@@ -35,7 +35,102 @@ pub struct StrataModel {
 /// - `context_tokens` from the integer field of that name.
 /// - Result sorted with runnable models first, then by name.
 pub fn parse_models_list(json: &str) -> Result<Vec<StrataModel>> {
-    todo!("delegated: see tests")
+    #[derive(Deserialize)]
+    struct StrataResponse {
+        ok: Option<bool>,
+        error: Option<String>,
+        message: Option<String>,
+        models: Option<Vec<StrataModelEntry>>,
+    }
+
+    #[derive(Deserialize, Clone)]
+    struct StrataModelEntry {
+        id: serde_json::Value,
+        name: Option<String>,
+        source_config: Option<serde_json::Value>,
+        context_tokens: Option<u64>,
+        execution_compatibility: Option<String>,
+        retired: Option<serde_json::Value>,
+        retired_line: Option<String>,
+        refusal: Option<String>,
+        missing: Option<Vec<String>>,
+    }
+
+    let response: StrataResponse = serde_json::from_str(json).map_err(|e| Error::Parse(e.to_string()))?;
+
+    if !response.ok.unwrap_or(false) {
+        let msg = response.error.or(response.message).unwrap_or_else(|| "unknown error".to_string());
+        return Err(Error::Parse(msg));
+    }
+
+    let models = response.models.ok_or_else(|| Error::Parse("missing models array".into()))?;
+
+    let mut result: Vec<StrataModel> = Vec::new();
+
+    for entry in models {
+        // Skip entries without a string id or source_config
+        let id = match &entry.id {
+            serde_json::Value::String(s) => s.clone(),
+            _ => continue,
+        };
+        
+        let config = match &entry.source_config {
+            Some(serde_json::Value::String(s)) => s.clone(),
+            _ => continue,
+        };
+
+        let name = entry.name.unwrap_or_else(|| id.clone());
+
+        // Determine runnable status
+        let retired_is_string = matches!(&entry.retired, Some(serde_json::Value::String(s)) if !s.is_empty());
+        let retired_is_bool_true = matches!(&entry.retired, Some(serde_json::Value::Bool(b)) if *b);
+        
+        let is_retired = retired_is_string || retired_is_bool_true;
+
+        let execution_compatibility = entry.execution_compatibility.as_deref();
+        let is_incompatible = matches!(execution_compatibility, Some("retired") | Some("incompatible") | Some("unsupported"));
+
+        let missing_items = entry.missing.as_ref().map(|v| v.as_slice()).unwrap_or_default();
+        let has_missing_files = !missing_items.is_empty();
+
+        let runnable = !(is_retired || is_incompatible || has_missing_files);
+
+        // Determine note
+        let note = if !runnable {
+            let refusal_text = entry.refusal.as_deref().and_then(|s| {
+                s.find(". ").map(|i| &s[..i + 1])
+            });
+            
+            let note_str = refusal_text
+                .or(entry.retired_line.as_deref())
+                .map(String::from)
+                .unwrap_or_else(|| format!("missing: {}", missing_items.join(", ")));
+                
+            Some(note_str)
+        } else {
+            None
+        };
+
+        result.push(StrataModel {
+            id,
+            name,
+            config,
+            context_tokens: entry.context_tokens,
+            runnable,
+            note,
+        });
+    }
+
+    // Sort: runnable first, then by name
+    result.sort_by(|a, b| {
+        match (a.runnable, b.runnable) {
+            (true, false) => std::cmp::Ordering::Less,
+            (false, true) => std::cmp::Ordering::Greater,
+            _ => a.name.cmp(&b.name),
+        }
+    });
+
+    Ok(result)
 }
 
 /// Arguments for `strata serve`.

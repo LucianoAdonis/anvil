@@ -45,7 +45,7 @@ pub fn suggested() -> Vec<SuggestedModel> {
           "A good first download: capable, and fits 8 to 12 GB GPUs with room for context."),
         m("qwen3.5-27b-q4", "Qwen3.5 27B", "27B dense", "unsloth/Qwen3.5-27B-GGUF", "Qwen3.5-27B-Q4_K_M.gguf", 16_740_812_704, "Q4_K_M", "workstation",
           "Larger dense model for 24 GB GPUs; slower per token than a mixture-of-experts model of similar quality."),
-        m("qwen3.8-27b-q4xl", "Qwen3.8 27B", "27B dense", "unsloth/Qwen3.8-27B-GGUF", "Qwen3.8-27B-UD-Q4_K_XL.gguf", 17_559_178_144, "UD-Q4_K_XL", "workstation",
+        m("qwen3.8-27b-q4xl", "Qwen3.8 27B", "27B dense", "unsloth/Qwen3.8-27B-GGUF", "Qwen3.8-UD-Q4_K_XL.gguf", 17_559_178_144, "UD-Q4_K_XL", "workstation",
           "Strong coding and agent model; Unsloth dynamic quant. Needs 24 GB of VRAM for long contexts."),
         m("qwen3.6-35b-a3b-q4xl", "Qwen3.6 35B A3B", "35B total / 3B active MoE", "unsloth/Qwen3.6-35B-A3B-MTP-GGUF", "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", 22_853_663_008, "UD-Q4_K_XL", "workstation",
           "Very fast for its size (only 3B parameters active per token). The reference model for Anvil's benchmarks."),
@@ -68,7 +68,20 @@ pub enum FitLabel {
 /// bytes * 1.2 <= vram -> Fits; bytes <= vram -> Tight; bytes <= vram + 0.7 * ram -> Offload;
 /// otherwise TooBig. Use f64 arithmetic. With vram == 0 (no GPU) the first two never apply.
 pub fn fit_label(bytes: u64, vram_bytes: u64, ram_bytes: u64) -> FitLabel {
-    todo!("delegated: see tests")
+    let b = bytes as f64;
+    let v = vram_bytes as f64;
+    let r = ram_bytes as f64;
+
+    if v > 0.0 && b * 1.2 <= v {
+        return FitLabel::Fits;
+    }
+    if b <= v {
+        return FitLabel::Tight;
+    }
+    if b <= v + 0.7 * r {
+        return FitLabel::Offload;
+    }
+    FitLabel::TooBig
 }
 
 #[cfg(test)]

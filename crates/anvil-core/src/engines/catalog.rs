@@ -110,7 +110,66 @@ pub struct Recommendation {
 ///
 /// Sorted by score, highest first.
 pub fn recommend(os: Os, gpu: GpuVendor) -> Vec<Recommendation> {
-    todo!("delegated: see tests")
+    let mut candidates = vec![];
+
+    for info in catalog() {
+        if !info.platforms.contains(&os) {
+            continue;
+        }
+
+        let (score, reason) = match os {
+            Os::Macos => {
+                // Apple GPU rules apply to macOS regardless of detected vendor.
+                match info.kind {
+                    EngineKind::LmStudio => (90, "Runs MLX models, the fastest path on Apple Silicon.".into()),
+                    EngineKind::LlamaCpp => (80, "Metal build; precise control over context and offload.".into()),
+                    EngineKind::Ollama => (70, "Simplest setup on a Mac.".into()),
+                    EngineKind::Strata => (40, "Check that your model is supported on macOS.".into()),
+                    _ => continue,
+                }
+            }
+            Os::Windows | Os::Linux => match gpu {
+                GpuVendor::Nvidia => match info.kind {
+                    EngineKind::LlamaCpp => (90, "Official CUDA build for your NVIDIA GPU; every setting is exposed.".into()),
+                    EngineKind::LmStudio => (85, "Easiest start on NVIDIA, with a model browser and JSON-safe output.".into()),
+                    EngineKind::Strata => (60, "Fast single-request decode on NVIDIA for the models it supports.".into()),
+                    EngineKind::Ollama => (50, "Simplest setup; fewer tuning options.".into()),
+                    _ => continue,
+                },
+                GpuVendor::Amd | GpuVendor::Intel => match info.kind {
+                    EngineKind::LlamaCpp => (90, "Vulkan build runs on AMD and Intel GPUs.".into()),
+                    EngineKind::LmStudio => (80, "Vulkan runtime with a model browser.".into()),
+                    EngineKind::Ollama => (50, "Simplest setup; GPU support varies by card.".into()),
+                    EngineKind::Strata => (20, "Built for NVIDIA GPUs.".into()),
+                    _ => continue,
+                },
+                GpuVendor::None => match info.kind {
+                    EngineKind::Ollama => (80, "Simplest setup for CPU-only machines.".into()),
+                    EngineKind::LlamaCpp => (75, "CPU build; set threads and context yourself.".into()),
+                    EngineKind::LmStudio => (70, "Works on CPU; expect slow replies with larger models.".into()),
+                    EngineKind::Strata => (10, "Needs a supported GPU.".into()),
+                    _ => continue,
+                },
+                GpuVendor::Apple => {
+                    // Apple GPU on Windows/Linux falls back to Apple rules.
+                    match info.kind {
+                        EngineKind::LmStudio => (90, "Runs MLX models, the fastest path on Apple Silicon.".into()),
+                        EngineKind::LlamaCpp => (80, "Metal build; precise control over context and offload.".into()),
+                        EngineKind::Ollama => (70, "Simplest setup on a Mac.".into()),
+                        EngineKind::Strata => (40, "Check that your model is supported on macOS.".into()),
+                        _ => continue,
+                    }
+                }
+            },
+        };
+
+        candidates.push(Recommendation { kind: info.kind, score, reason });
+    }
+
+    // Stable sort by descending score.
+    candidates.sort_by(|a, b| b.score.cmp(&a.score));
+    
+    candidates
 }
 
 #[cfg(test)]

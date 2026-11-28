@@ -6,3 +6,4 @@ pub mod fit;
 pub mod gguf;
 pub mod link;
 pub mod scan;
+pub mod shared;
