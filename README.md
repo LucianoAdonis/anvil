@@ -4,6 +4,8 @@
 
 A desktop app (and CLI) to manage local LLM engines and models, and benchmark them with standard, repeatable tests.
 
+![Anvil home page on a Ryzen 9 9950X3D + RTX 5090 PC](docs/screenshot-home.png)
+
 - **Engines**: finds LM Studio, llama.cpp (including llama-swap), Ollama, Strata and any OpenAI-compatible server on local ports; shows versions and loaded models; installs llama.cpp itself (the right official build for your GPU) and the others through their official installers; starts and stops engines from profiles.
 - **Models**: one library under `~/Anvil/models`, plus the folders engines already use; reads GGUF headers; estimates whether a model fits in VRAM at a given context and KV cache type; exposes a file to LM Studio with a hard link (no second copy); searches and downloads GGUF files from Hugging Face with resume and SHA-256 checks.
 - **Profiles**: one TOML file per engine configuration (context, parallel slots, GPU layers, KV cache, flash attention, thinking on/off, port), turned into `llama-server` / `lms load` arguments and request settings.
