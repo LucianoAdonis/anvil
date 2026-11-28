@@ -1,0 +1,39 @@
+name: Bug report
+description: Something in Anvil does not work as expected
+labels: ["bug", "needs-triage"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Engines, Models / library, Hugging Face downloads, Profiles, Benchmarks, Hardware, Settings, CLI, Installer / updates, Other]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Anvil version
+      placeholder: "0.1.0 (Settings > About, or `anvil` with no arguments)"
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11 26300 / macOS 15.x
+  - type: input
+    id: engine
+    attributes:
+      label: Engine and version, if relevant
+      placeholder: LM Studio 0.4.x / llama.cpp b11541 / Ollama 0.12 / Strata 0.2.21
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output or logs
+      description: Remove file paths, addresses and tokens first.
+      render: text

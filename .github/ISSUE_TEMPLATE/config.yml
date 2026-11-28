@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Benchmark results and engine findings
+    url: https://github.com/LucianoAdonis/local-llm-benchmarks
+    about: Measurements and write-ups live in the local-llm-benchmarks repository.

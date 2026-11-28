@@ -1,0 +1,21 @@
+name: Engine support
+description: Ask for a new engine, or report an engine Anvil detects or controls incorrectly
+labels: ["engine", "needs-triage"]
+body:
+  - type: input
+    id: engine
+    attributes:
+      label: Engine and version
+    validations:
+      required: true
+  - type: textarea
+    id: api
+    attributes:
+      label: How it is reached
+      description: Default port, OpenAI-compatible endpoints, CLI commands, model folder. Paste `/v1/models`, `/props` or `/health` output if you can (sanitized).
+      render: text
+  - type: textarea
+    id: wanted
+    attributes:
+      label: What Anvil should do with it
+      description: Detect, install, start with a profile, benchmark, expose models...
