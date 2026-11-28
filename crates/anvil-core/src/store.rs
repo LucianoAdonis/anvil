@@ -48,7 +48,7 @@ pub struct Settings {
 }
 
 /// Where shared results go unless the user changes it.
-pub const DEFAULT_COMMUNITY_URL: &str = "https://anvil-results.convex.site";
+pub const DEFAULT_COMMUNITY_URL: &str = "https://dashing-emu-340.convex.site";
 
 fn default_suite() -> String {
     "quick".into()

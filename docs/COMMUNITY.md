@@ -16,7 +16,7 @@ Not sent: prompts, outputs, per-request data, server addresses, file paths, prof
 
 ## The endpoint
 
-A Convex deployment (`convex/` in this repo):
+A Convex deployment (`convex/` in this repo), live at `https://dashing-emu-340.convex.site` (project `anvil`). Release builds get the submit key from the `ANVIL_SUBMIT_KEY` Actions secret.
 
 | Route | What |
 |---|---|
