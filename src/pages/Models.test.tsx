@@ -50,4 +50,19 @@ describe("Models", () => {
     await userEvent.click(dl[0]);
     expect(api.hfDownload).toHaveBeenCalledWith("unsloth/Qwen3.6-35B-A3B-GGUF", "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", "abc");
   });
+
+  it("suggests starter models with size, fit and a download button", async () => {
+    render(<Models />);
+    expect(await screen.findByRole("heading", { name: /suggested models/i })).toBeInTheDocument();
+    expect(api.suggestedModels).toHaveBeenCalled();
+    expect(await screen.findByText("Qwen3.5 9B")).toBeInTheDocument();
+    expect(screen.getByText("5.7 GB")).toBeInTheDocument();
+    expect(screen.getByText(/fits your gpu/i)).toBeInTheDocument();
+    expect(screen.getByText(/tight fit/i)).toBeInTheDocument();
+    expect(screen.getByText(/too big for this pc/i)).toBeInTheDocument();
+    expect(screen.getByText(/^downloaded$/i)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /download qwen3\.5 9b/i }));
+    expect(api.hfDownload).toHaveBeenCalledWith("unsloth/Qwen3.5-9B-GGUF", "Qwen3.5-9B-Q4_K_M.gguf", null);
+    expect(screen.queryByRole("button", { name: /download qwen3\.6 35b a3b/i })).not.toBeInTheDocument();
+  });
 });

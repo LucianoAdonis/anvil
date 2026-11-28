@@ -2,7 +2,9 @@
 
 pub mod detect;
 pub mod install;
+pub mod catalog;
 pub mod probe;
+pub mod strata;
 
 use serde::{Deserialize, Serialize};
 

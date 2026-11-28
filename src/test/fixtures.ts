@@ -1,5 +1,8 @@
 // Sample data for page tests, shaped like the real command results on the reference PC.
 import type {
+  CatalogEntry,
+  StrataModel,
+  SuggestedEntry,
   BenchResult,
   CommunityResult,
   EngineInstall,
@@ -195,4 +198,28 @@ export const community: CommunityResult[] = [
     chatDecodeTps: 88.4,
     scenarios: [],
   },
+];
+
+const info = (kind: CatalogEntry["info"]["kind"], name: string, monogram: string, can_install: boolean) => ({
+  kind, name, tagline: `${name} tagline`, description: `${name} description`, website: `https://example.org/${kind}`,
+  license: "MIT", platforms: ["windows", "macos", "linux"] as ("windows" | "macos" | "linux")[], monogram, color: "#334155",
+  can_install, can_launch: true,
+});
+
+export const catalog: CatalogEntry[] = [
+  { info: info("lmstudio", "LM Studio", "LM", true), installation: installed[0].installation, plan: installed[0].plan, rank: 2, reason: "Easiest start on NVIDIA, with a model browser and JSON-safe output." },
+  { info: info("llamacpp", "llama.cpp", "LC", true), installation: installed[1].installation, plan: installed[1].plan, rank: 1, reason: "Official CUDA build for your NVIDIA GPU; every setting is exposed." },
+  { info: info("ollama", "Ollama", "OL", true), installation: installed[2].installation, plan: installed[2].plan, rank: 4, reason: "Simplest setup; fewer tuning options." },
+  { info: info("strata", "Strata", "ST", false), installation: installed[3].installation, plan: installed[3].plan, rank: 3, reason: "Fast single-request decode on NVIDIA for the models it supports." },
+];
+
+export const strataModels: StrataModel[] = [
+  { id: "qwen3.6-35b-a3b", name: "Qwen3.6 35B A3B", config: "C:/S/install/strata-qwen36.json", context_tokens: 32768, runnable: true, note: null },
+  { id: "deepseek-v4.1-flash", name: "DeepSeek-V4.1-Flash", config: "C:/S/install/strata-deepseek.json", context_tokens: 8192, runnable: false, note: "This version of Strata no longer runs DeepSeek models." },
+];
+
+export const suggested: SuggestedEntry[] = [
+  { model: { id: "qwen3.5-9b-q4", name: "Qwen3.5 9B", params: "9B dense", repo: "unsloth/Qwen3.5-9B-GGUF", file: "Qwen3.5-9B-Q4_K_M.gguf", bytes: 5_680_522_464, quant: "Q4_K_M", tier: "starter", summary: "A good first download.", engines: ["lmstudio", "llamacpp", "ollama"] }, fit: "fits", downloaded: false },
+  { model: { id: "qwen3.6-35b-a3b-q4xl", name: "Qwen3.6 35B A3B", params: "35B total / 3B active MoE", repo: "unsloth/Qwen3.6-35B-A3B-MTP-GGUF", file: "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", bytes: 22_853_663_008, quant: "UD-Q4_K_XL", tier: "workstation", summary: "Very fast for its size.", engines: ["lmstudio", "llamacpp"] }, fit: "tight", downloaded: true },
+  { model: { id: "big", name: "Huge Model", params: "400B", repo: "x/huge-GGUF", file: "huge.gguf", bytes: 200_000_000_000, quant: "Q2_K", tier: "large", summary: "Too big.", engines: ["llamacpp"] }, fit: "too_big", downloaded: false },
 ];

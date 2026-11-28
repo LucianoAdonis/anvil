@@ -195,21 +195,147 @@ pub fn engine_install(app: AppHandle, state: State<'_, AppState>, kind: EngineKi
     Ok(job)
 }
 
-#[tauri::command]
-pub fn engine_start(state: State<'_, AppState>, profile: Profile) -> Result<StartedEngine> {
+fn strata_models_blocking(exe: &str) -> Result<Vec<anvil_core::engines::strata::StrataModel>> {
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(["models", "list", "--json"]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let out = cmd.output().map_err(|e| Error::Other(format!("could not run strata: {e}")))?;
+    anvil_core::engines::strata::parse_models_list(&String::from_utf8_lossy(&out.stdout))
+}
+
+fn resolve_and_start(app: &AppHandle, state: &State<'_, AppState>, profile: &Profile) -> Result<StartedEngine> {
     let dir = state.store.engines_dir();
     let inst = install::find_installation(profile.engine, &dir);
     let exe = inst
         .path
         .ok_or_else(|| Error::Other(format!("{} is not installed", profile.engine.display_name())))?;
-    let model_path = if profile.engine == EngineKind::LlamaCpp && !Path::new(&profile.model).is_file() {
-        // Resolve a file name against the scanned library.
-        let settings = state.store.settings()?;
-        library_files(&state, &settings).into_iter().find(|f| f.file_name == profile.model).map(|f| f.path)
-    } else {
-        None
+    let model_path = match profile.engine {
+        EngineKind::LlamaCpp if !Path::new(&profile.model).is_file() => {
+            // Resolve a file name against the scanned library.
+            let settings = state.store.settings()?;
+            library_files(state, &settings).into_iter().find(|f| f.file_name == profile.model).map(|f| f.path)
+        }
+        EngineKind::Strata => {
+            let models = strata_models_blocking(&exe)?;
+            let m = models
+                .into_iter()
+                .find(|m| m.id == profile.model || m.config == profile.model)
+                .ok_or_else(|| Error::Invalid(format!("Strata has no model '{}'", profile.model)))?;
+            if !m.runnable {
+                return Err(Error::Invalid(m.note.unwrap_or_else(|| "Strata cannot run this model".into())));
+            }
+            Some(m.config)
+        }
+        _ => None,
     };
-    state.running.start(&profile, &exe, model_path.as_deref())
+    state.running.start(app, profile, &exe, model_path.as_deref())
+}
+
+#[tauri::command]
+pub async fn engine_start(app: AppHandle, state: State<'_, AppState>, profile: Profile) -> Result<StartedEngine> {
+    resolve_and_start(&app, &state, &profile)
+}
+
+#[derive(Deserialize)]
+pub struct LaunchRequest {
+    pub engine: EngineKind,
+    /// Model to serve: a GGUF path or library file name (llama.cpp), a Strata model id, an LM
+    /// Studio model key (optional), or nothing (Ollama).
+    pub model: Option<String>,
+    pub port: Option<u16>,
+    pub context: Option<u64>,
+    pub parallel: Option<u32>,
+}
+
+/// Launch an engine without saving a profile ("quick launch" from an engine card).
+#[tauri::command]
+pub async fn engine_launch(app: AppHandle, state: State<'_, AppState>, req: LaunchRequest) -> Result<StartedEngine> {
+    let profile = Profile {
+        name: format!("{}-quick", serde_json::to_value(req.engine)?.as_str().unwrap_or("engine")),
+        engine: req.engine,
+        model: req.model.unwrap_or_default(),
+        context: req.context.unwrap_or(8192),
+        parallel: req.parallel.unwrap_or(1),
+        gpu_layers: anvil_core::profiles::GpuLayers::Max,
+        kv_cache: None,
+        flash_attention: None,
+        thinking: anvil_core::profiles::Thinking::Off,
+        port: req.port,
+        temperature: None,
+        extra: Default::default(),
+    };
+    resolve_and_start(&app, &state, &profile)
+}
+
+#[tauri::command]
+pub fn engine_logs(state: State<'_, AppState>, profile: String) -> Vec<String> {
+    state.running.logs(&profile)
+}
+
+#[tauri::command]
+pub async fn strata_models(state: State<'_, AppState>) -> Result<Vec<anvil_core::engines::strata::StrataModel>> {
+    let inst = install::find_installation(EngineKind::Strata, &state.store.engines_dir());
+    let exe = inst.path.ok_or_else(|| Error::Other("Strata is not installed".into()))?;
+    tokio::task::spawn_blocking(move || strata_models_blocking(&exe)).await.map_err(|e| Error::Other(e.to_string()))?
+}
+
+#[derive(Serialize)]
+pub struct CatalogEntry {
+    info: anvil_core::engines::catalog::EngineInfo,
+    installation: Installation,
+    plan: InstallPlan,
+    /// Rank for this machine (1 = best), and why.
+    rank: Option<usize>,
+    reason: Option<String>,
+}
+
+/// Engine cards: catalog info, install state and the recommendation for this machine.
+#[tauri::command]
+pub async fn engine_catalog(state: State<'_, AppState>) -> Result<Vec<CatalogEntry>> {
+    let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    let recs = anvil_core::engines::catalog::recommend(Os::current(), hw.primary_gpu_vendor());
+    let dir = state.store.engines_dir();
+    Ok(anvil_core::engines::catalog::catalog()
+        .into_iter()
+        .map(|info| {
+            let pos = recs.iter().position(|r| r.kind == info.kind);
+            CatalogEntry {
+                installation: install::find_installation(info.kind, &dir),
+                plan: install::install_plan(info.kind, Os::current()),
+                rank: pos.map(|p| p + 1),
+                reason: pos.map(|p| recs[p].reason.clone()),
+                info,
+            }
+        })
+        .collect())
+}
+
+#[derive(Serialize)]
+pub struct SuggestedEntry {
+    model: anvil_core::library::catalog::SuggestedModel,
+    fit: anvil_core::library::catalog::FitLabel,
+    /// Already somewhere in the library or an engine's folder.
+    downloaded: bool,
+}
+
+#[tauri::command]
+pub async fn suggested_models(state: State<'_, AppState>) -> Result<Vec<SuggestedEntry>> {
+    let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    let vram = hw.gpus.iter().map(|g| g.vram_total_mb).max().unwrap_or(0) * 1024 * 1024;
+    let settings = state.store.settings()?;
+    let files = library_files(&state, &settings);
+    Ok(anvil_core::library::catalog::suggested()
+        .into_iter()
+        .map(|m| SuggestedEntry {
+            fit: anvil_core::library::catalog::fit_label(m.bytes, vram, hw.ram_total_bytes),
+            downloaded: files.iter().any(|f| f.file_name.eq_ignore_ascii_case(&m.file)),
+            model: m,
+        })
+        .collect())
 }
 
 #[tauri::command]

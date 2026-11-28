@@ -1,6 +1,7 @@
 //! The shared model library: find model files, read their headers, estimate whether they fit,
 //! and expose one file to several engines without copying it.
 
+pub mod catalog;
 pub mod fit;
 pub mod gguf;
 pub mod link;

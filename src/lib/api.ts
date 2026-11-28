@@ -58,6 +58,72 @@ export interface StartedEngine {
   command: string[];
 }
 
+export interface EngineInfo {
+  kind: EngineKind;
+  name: string;
+  tagline: string;
+  description: string;
+  website: string;
+  license: string;
+  platforms: ("windows" | "macos" | "linux")[];
+  monogram: string;
+  color: string;
+  can_install: boolean;
+  can_launch: boolean;
+}
+
+export interface CatalogEntry {
+  info: EngineInfo;
+  installation: Installation;
+  plan: InstallPlan;
+  /** 1 = best engine for this machine. */
+  rank: number | null;
+  reason: string | null;
+}
+
+export interface StrataModel {
+  id: string;
+  name: string;
+  config: string;
+  context_tokens: number | null;
+  runnable: boolean;
+  note: string | null;
+}
+
+export interface LaunchRequest {
+  engine: EngineKind;
+  model: string | null;
+  port: number | null;
+  context: number | null;
+  parallel: number | null;
+}
+
+export interface EngineLogEvent {
+  profile: string;
+  line: string;
+}
+
+export type FitLabel = "fits" | "tight" | "offload" | "too_big";
+
+export interface SuggestedModel {
+  id: string;
+  name: string;
+  params: string;
+  repo: string;
+  file: string;
+  bytes: number;
+  quant: string;
+  tier: "starter" | "workstation" | "large";
+  summary: string;
+  engines: string[];
+}
+
+export interface SuggestedEntry {
+  model: SuggestedModel;
+  fit: FitLabel;
+  downloaded: boolean;
+}
+
 export interface Gpu {
   name: string;
   vendor: "nvidia" | "amd" | "intel" | "apple" | "none";
@@ -339,6 +405,11 @@ export const api = {
   engineInstall: (kind: EngineKind) => invoke<number>("engine_install", { kind }),
   engineStart: (profile: Profile) => invoke<StartedEngine>("engine_start", { profile }),
   engineStop: (profile: string) => invoke<boolean>("engine_stop", { profile }),
+  engineLaunch: (req: LaunchRequest) => invoke<StartedEngine>("engine_launch", { req }),
+  engineLogs: (profile: string) => invoke<string[]>("engine_logs", { profile }),
+  strataModels: () => invoke<StrataModel[]>("strata_models"),
+  engineCatalog: () => invoke<CatalogEntry[]>("engine_catalog"),
+  suggestedModels: () => invoke<SuggestedEntry[]>("suggested_models"),
   enginesStarted: () => invoke<StartedEngine[]>("engines_started"),
   libraryScan: () => invoke<LibraryFile[]>("library_scan"),
   ggufInfo: (path: string) => invoke<GgufInfo>("gguf_info", { path }),
@@ -368,6 +439,8 @@ export const api = {
   communityResults: (model: string | null) => invoke<CommunityResult[]>("community_results", { model }),
   onJobProgress: <T,>(cb: (e: JobProgressEvent<T>) => void): Promise<UnlistenFn> =>
     listen<JobProgressEvent<T>>("job://progress", (e) => cb(e.payload)),
+  onEngineLog: (cb: (e: EngineLogEvent) => void): Promise<UnlistenFn> =>
+    listen<EngineLogEvent>("engine://log", (e) => cb(e.payload)),
   onJobDone: (cb: (e: JobDoneEvent) => void): Promise<UnlistenFn> =>
     listen<JobDoneEvent>("job://done", (e) => cb(e.payload)),
 };

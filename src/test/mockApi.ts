@@ -13,6 +13,11 @@ export function mockApi() {
     engineInstall: vi.fn().mockResolvedValue(7),
     engineStart: vi.fn().mockResolvedValue({ profile: "qwen36-lmstudio", engine: "lmstudio", base_url: "http://127.0.0.1:1235", pid: null, command: ["lms", "load"] }),
     engineStop: vi.fn().mockResolvedValue(true),
+    engineLaunch: vi.fn().mockResolvedValue({ profile: "strata-quick", engine: "strata", base_url: "http://127.0.0.1:8080", pid: 4242, command: ["strata", "serve"] }),
+    engineLogs: vi.fn().mockResolvedValue(["$ strata serve --profile C:/S/install/strata-qwen36.json", "server ready on 127.0.0.1:8080"]),
+    strataModels: vi.fn().mockResolvedValue(f.strataModels),
+    engineCatalog: vi.fn().mockResolvedValue(f.catalog),
+    suggestedModels: vi.fn().mockResolvedValue(f.suggested),
     enginesStarted: vi.fn().mockResolvedValue([]),
     libraryScan: vi.fn().mockResolvedValue(f.library),
     ggufInfo: vi.fn().mockResolvedValue({
@@ -42,5 +47,6 @@ export function mockApi() {
     communityResults: vi.fn().mockResolvedValue(f.community),
     onJobProgress: vi.fn().mockResolvedValue(() => {}),
     onJobDone: vi.fn().mockResolvedValue(() => {}),
+    onEngineLog: vi.fn().mockResolvedValue(() => {}),
   };
 }
