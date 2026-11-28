@@ -1,0 +1,205 @@
+//! Where Anvil keeps its files, and reading/writing them.
+//!
+//! Layout under the Anvil home (default `~/Anvil`, override with `ANVIL_HOME`):
+//! ```text
+//! settings.json
+//! profiles/<name>.toml
+//! results/<id>.json
+//! models/<publisher>/<repo>/<file>.gguf      (the shared library)
+//! engines/llamacpp/<tag>/...                 (engines Anvil installed itself)
+//! ```
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::bench::BenchResult;
+use crate::profiles::Profile;
+use crate::{Error, Result};
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Settings {
+    /// Extra folders to scan for GGUF files (besides the library and engines' own folders).
+    #[serde(default)]
+    pub model_dirs: Vec<String>,
+    /// Extra OpenAI-compatible servers to probe (`http://host:port`).
+    #[serde(default)]
+    pub extra_endpoints: Vec<String>,
+    /// Ports probed on 127.0.0.1.
+    #[serde(default = "default_ports")]
+    pub ports: Vec<u16>,
+    #[serde(default = "default_theme")]
+    pub theme: String,
+}
+
+fn default_ports() -> Vec<u16> {
+    crate::engines::detect::DEFAULT_PORTS.to_vec()
+}
+fn default_theme() -> String {
+    "system".into()
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { model_dirs: vec![], extra_endpoints: vec![], ports: default_ports(), theme: default_theme() }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Store {
+    pub root: PathBuf,
+}
+
+impl Store {
+    pub fn default_root() -> PathBuf {
+        if let Some(p) = std::env::var_os("ANVIL_HOME") {
+            return PathBuf::from(p);
+        }
+        dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")).join("Anvil")
+    }
+
+    pub fn open(root: impl Into<PathBuf>) -> Result<Store> {
+        let s = Store { root: root.into() };
+        for d in [s.profiles_dir(), s.results_dir(), s.models_dir(), s.engines_dir()] {
+            std::fs::create_dir_all(d)?;
+        }
+        Ok(s)
+    }
+
+    pub fn profiles_dir(&self) -> PathBuf {
+        self.root.join("profiles")
+    }
+    pub fn results_dir(&self) -> PathBuf {
+        self.root.join("results")
+    }
+    pub fn models_dir(&self) -> PathBuf {
+        self.root.join("models")
+    }
+    pub fn engines_dir(&self) -> PathBuf {
+        self.root.join("engines")
+    }
+    fn settings_path(&self) -> PathBuf {
+        self.root.join("settings.json")
+    }
+
+    pub fn settings(&self) -> Result<Settings> {
+        match std::fs::read_to_string(self.settings_path()) {
+            Ok(t) => Ok(serde_json::from_str(&t)?),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    pub fn save_settings(&self, s: &Settings) -> Result<()> {
+        write_atomic(&self.settings_path(), serde_json::to_string_pretty(s)?.as_bytes())
+    }
+
+    pub fn profiles(&self) -> Result<Vec<Profile>> {
+        let mut out = Vec::new();
+        for e in std::fs::read_dir(self.profiles_dir())?.flatten() {
+            let p = e.path();
+            if p.extension().and_then(|x| x.to_str()) == Some("toml") {
+                if let Ok(prof) = std::fs::read_to_string(&p).map_err(Error::from).and_then(|t| Profile::from_toml(&t)) {
+                    out.push(prof);
+                }
+            }
+        }
+        out.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(out)
+    }
+
+    pub fn save_profile(&self, p: &Profile) -> Result<()> {
+        let problems = p.validate();
+        if !problems.is_empty() {
+            return Err(Error::Invalid(problems.join("; ")));
+        }
+        write_atomic(&self.profiles_dir().join(format!("{}.toml", p.name)), p.to_toml()?.as_bytes())
+    }
+
+    pub fn delete_profile(&self, name: &str) -> Result<()> {
+        check_name(name)?;
+        let p = self.profiles_dir().join(format!("{name}.toml"));
+        if p.exists() {
+            std::fs::remove_file(p)?;
+        }
+        Ok(())
+    }
+
+    pub fn save_result(&self, r: &BenchResult) -> Result<PathBuf> {
+        check_name(&r.id)?;
+        let p = self.results_dir().join(format!("{}.json", r.id));
+        write_atomic(&p, serde_json::to_string_pretty(r)?.as_bytes())?;
+        Ok(p)
+    }
+
+    /// All results, newest first. Files that do not parse as `anvil-result/1` are skipped.
+    pub fn results(&self) -> Result<Vec<BenchResult>> {
+        let mut out: Vec<BenchResult> = Vec::new();
+        for e in std::fs::read_dir(self.results_dir())?.flatten() {
+            let p = e.path();
+            if p.extension().and_then(|x| x.to_str()) == Some("json") {
+                if let Ok(r) = std::fs::read_to_string(&p).map_err(Error::from).and_then(|t| Ok(serde_json::from_str(&t)?)) {
+                    out.push(r);
+                }
+            }
+        }
+        out.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        Ok(out)
+    }
+
+    pub fn delete_result(&self, id: &str) -> Result<()> {
+        check_name(id)?;
+        let p = self.results_dir().join(format!("{id}.json"));
+        if p.exists() {
+            std::fs::remove_file(p)?;
+        }
+        Ok(())
+    }
+}
+
+fn check_name(name: &str) -> Result<()> {
+    if name.is_empty() || name.contains(['/', '\\']) || name.contains("..") {
+        return Err(Error::Invalid(format!("invalid name '{name}'")));
+    }
+    Ok(())
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engines::EngineKind;
+
+    #[test]
+    fn settings_default_then_round_trip() {
+        let d = tempfile::tempdir().unwrap();
+        let s = Store::open(d.path()).unwrap();
+        assert_eq!(s.settings().unwrap(), Settings::default());
+        let mut st = Settings::default();
+        st.model_dirs.push("D:/models".into());
+        s.save_settings(&st).unwrap();
+        assert_eq!(s.settings().unwrap(), st);
+    }
+
+    #[test]
+    fn profiles_crud_and_validation() {
+        let d = tempfile::tempdir().unwrap();
+        let s = Store::open(d.path()).unwrap();
+        let p = Profile::from_toml("name='a'\nengine='ollama'\nmodel='qwen3:8b'\n").unwrap();
+        s.save_profile(&p).unwrap();
+        assert_eq!(s.profiles().unwrap(), vec![p.clone()]);
+        let mut bad = p.clone();
+        bad.parallel = 0;
+        assert!(s.save_profile(&bad).is_err());
+        s.delete_profile("a").unwrap();
+        assert!(s.profiles().unwrap().is_empty());
+        assert!(s.delete_profile("../x").is_err());
+        let _ = EngineKind::Ollama;
+    }
+}

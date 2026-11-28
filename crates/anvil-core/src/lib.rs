@@ -1,0 +1,17 @@
+//! Anvil core: everything the desktop app and the CLI share.
+//!
+//! Pure parsing and calculation live in small modules with unit tests
+//! (`engines::probe`, `library::gguf`, `library::fit`, `profiles`, `bench::sse`,
+//! `bench::metrics`, `hardware::parse_nvidia_smi`, `hf::parse_*`). Network and process code
+//! sits on top of them and is kept thin.
+
+pub mod bench;
+pub mod engines;
+pub mod error;
+pub mod hardware;
+pub mod hf;
+pub mod library;
+pub mod profiles;
+pub mod store;
+
+pub use error::{Error, Result};

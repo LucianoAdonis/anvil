@@ -1,0 +1,343 @@
+//! Where engines are installed, and how to install them.
+//!
+//! Anvil never bundles an engine. llama.cpp is installed by downloading the official release
+//! zip into the Anvil engines folder; the others go through their own official installers,
+//! which the app shows (command and URL) before running anything.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use super::EngineKind;
+use crate::{Error, Result};
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Installation {
+    pub kind: EngineKind,
+    pub installed: bool,
+    /// The engine's main executable or CLI, when found.
+    pub path: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct InstallPlan {
+    pub kind: EngineKind,
+    pub summary: String,
+    /// Official page the user can open to check or install by hand.
+    pub official_url: String,
+    /// Command Anvil runs when the user clicks Install (shown first). `None` means "open the page".
+    pub command: Option<Vec<String>>,
+    /// True when Anvil can do it end to end (download + extract), without an external installer.
+    pub managed: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Os {
+    Windows,
+    Macos,
+    Linux,
+}
+
+impl Os {
+    pub fn current() -> Os {
+        if cfg!(target_os = "windows") {
+            Os::Windows
+        } else if cfg!(target_os = "macos") {
+            Os::Macos
+        } else {
+            Os::Linux
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum GpuVendor {
+    Nvidia,
+    Amd,
+    Intel,
+    Apple,
+    None,
+}
+
+pub fn install_plan(kind: EngineKind, os: Os) -> InstallPlan {
+    match kind {
+        EngineKind::LlamaCpp => InstallPlan {
+            kind,
+            summary: "Download the official llama.cpp release build for this GPU into the Anvil engines folder.".into(),
+            official_url: "https://github.com/ggml-org/llama.cpp/releases/latest".into(),
+            command: None,
+            managed: true,
+        },
+        EngineKind::Ollama => InstallPlan {
+            kind,
+            summary: "Install Ollama with its official installer.".into(),
+            official_url: "https://ollama.com/download".into(),
+            command: match os {
+                Os::Windows => Some(vec!["winget".into(), "install".into(), "--id".into(), "Ollama.Ollama".into(), "-e".into()]),
+                Os::Macos => Some(vec!["brew".into(), "install".into(), "--cask".into(), "ollama".into()]),
+                Os::Linux => None,
+            },
+            managed: false,
+        },
+        EngineKind::LmStudio => InstallPlan {
+            kind,
+            summary: "Install LM Studio (desktop app, includes the lms CLI and the llmster headless server).".into(),
+            official_url: "https://lmstudio.ai/download".into(),
+            command: match os {
+                Os::Windows => Some(vec!["winget".into(), "install".into(), "--id".into(), "ElementLabs.LMStudio".into(), "-e".into()]),
+                Os::Macos => Some(vec!["brew".into(), "install".into(), "--cask".into(), "lm-studio".into()]),
+                Os::Linux => None,
+            },
+            managed: false,
+        },
+        EngineKind::Strata => InstallPlan {
+            kind,
+            summary: "Install Strata from its official release page (installer script or desktop installer).".into(),
+            official_url: "https://github.com/Niko1221/Strata/releases/latest".into(),
+            command: None,
+            managed: false,
+        },
+        EngineKind::OpenAiCompatible => InstallPlan {
+            kind,
+            summary: "Any OpenAI-compatible server can be added by URL in Settings.".into(),
+            official_url: "https://platform.openai.com/docs/api-reference/chat".into(),
+            command: None,
+            managed: false,
+        },
+    }
+}
+
+fn exe(name: &str) -> String {
+    if cfg!(windows) { format!("{name}.exe") } else { name.to_string() }
+}
+
+fn which(name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).map(|d| d.join(exe(name))).find(|p| p.is_file())
+}
+
+/// Known install locations per engine, checked after `PATH`.
+fn known_locations(kind: EngineKind, engines_dir: &Path) -> Vec<PathBuf> {
+    let home = dirs::home_dir().unwrap_or_default();
+    let local = dirs::data_local_dir().unwrap_or_default();
+    match kind {
+        EngineKind::Strata => vec![
+            local.join("Strata").join("terminal").join("current").join("bin").join(exe("strata")),
+            home.join(".strata").join("bin").join(exe("strata")),
+        ],
+        EngineKind::LmStudio => vec![home.join(".lmstudio").join("bin").join(exe("lms"))],
+        EngineKind::Ollama => vec![
+            local.join("Programs").join("Ollama").join(exe("ollama")),
+            PathBuf::from("/usr/local/bin/ollama"),
+            PathBuf::from("/Applications/Ollama.app/Contents/Resources/ollama"),
+        ],
+        EngineKind::LlamaCpp => {
+            let mut v = vec![engines_dir.join("llamacpp").join("current").join(exe("llama-server"))];
+            v.push(PathBuf::from("C:\\ai\\llama.cpp\\current").join(exe("llama-server")));
+            v
+        }
+        EngineKind::OpenAiCompatible => vec![],
+    }
+}
+
+fn cli_name(kind: EngineKind) -> Option<&'static str> {
+    match kind {
+        EngineKind::Strata => Some("strata"),
+        EngineKind::LmStudio => Some("lms"),
+        EngineKind::Ollama => Some("ollama"),
+        EngineKind::LlamaCpp => Some("llama-server"),
+        EngineKind::OpenAiCompatible => None,
+    }
+}
+
+/// Look for an engine's executable on `PATH` and in its usual folders.
+pub fn find_installation(kind: EngineKind, engines_dir: &Path) -> Installation {
+    let found = cli_name(kind)
+        .and_then(which)
+        .or_else(|| known_locations(kind, engines_dir).into_iter().find(|p| p.is_file()));
+    Installation { kind, installed: found.is_some(), path: found.map(|p| p.display().to_string()) }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ReleaseAsset {
+    pub name: String,
+    pub url: String,
+    pub size: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Release {
+    pub tag: String,
+    pub published_at: Option<String>,
+    pub notes_url: String,
+    pub assets: Vec<ReleaseAsset>,
+}
+
+/// The llama.cpp zip(s) to install: the build itself, plus runtime zips it needs
+/// (the matching `cudart-...` zip for a CUDA build on Windows).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct LlamaCppAssets {
+    pub main: ReleaseAsset,
+    pub extra: Vec<ReleaseAsset>,
+}
+
+/// Pick the llama.cpp release zip for this OS and GPU. Asset names look like
+/// `llama-b7100-bin-win-cuda-12.4-x64.zip`, `llama-b7100-bin-win-cuda-13.1-x64.zip`,
+/// `cudart-llama-bin-win-cuda-12.4-x64.zip`, `llama-b7100-bin-win-vulkan-x64.zip`,
+/// `llama-b7100-bin-win-cpu-x64.zip`, `llama-b7100-bin-win-cpu-arm64.zip`,
+/// `llama-b7100-bin-win-hip-radeon-x64.zip`, `llama-b7100-bin-win-sycl-x64.zip`,
+/// `llama-b7100-bin-macos-arm64.zip`, `llama-b7100-bin-macos-x64.zip`,
+/// `llama-b7100-bin-ubuntu-x64.zip`, `llama-b7100-bin-ubuntu-vulkan-x64.zip`.
+///
+/// Rules (x64 assumed except macOS, where `apple` GPU means arm64):
+/// - Windows + Nvidia: the `llama-*-bin-win-cuda-<ver>-x64.zip` with the highest CUDA version
+///   (compare versions numerically: 13.1 > 12.10 > 12.4), plus `cudart-llama-bin-win-cuda-<same ver>-x64.zip`
+///   in `extra` when present.
+/// - Windows + Amd or Intel: `win-vulkan-x64`.
+/// - Windows + None: `win-cpu-x64`.
+/// - macOS + Apple: `macos-arm64`; macOS otherwise: `macos-x64`.
+/// - Linux + Nvidia/Amd/Intel: `ubuntu-vulkan-x64`; Linux + None: `ubuntu-x64`.
+///
+/// Only names that start with `llama-` and end with `.zip` count as main builds.
+/// Returns `None` when no asset matches.
+pub fn choose_llamacpp_asset(assets: &[ReleaseAsset], os: Os, gpu: GpuVendor) -> Option<LlamaCppAssets> {
+    todo!("delegated: see tests")
+}
+
+/// Fetch the latest release of a GitHub repo (`owner/name`).
+pub async fn latest_github_release(repo: &str) -> Result<Release> {
+    let url = format!("https://api.github.com/repos/{repo}/releases/latest");
+    let client = reqwest::Client::builder().user_agent("anvil-app").build()?;
+    let resp = client.get(&url).send().await?;
+    if !resp.status().is_success() {
+        return Err(Error::Http(format!("{} returned {}", url, resp.status())));
+    }
+    let v: serde_json::Value = resp.json().await?;
+    let assets = v["assets"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| {
+                    Some(ReleaseAsset {
+                        name: x["name"].as_str()?.to_string(),
+                        url: x["browser_download_url"].as_str()?.to_string(),
+                        size: x["size"].as_u64().unwrap_or(0),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(Release {
+        tag: v["tag_name"].as_str().unwrap_or_default().to_string(),
+        published_at: v["published_at"].as_str().map(str::to_string),
+        notes_url: v["html_url"].as_str().unwrap_or_default().to_string(),
+        assets,
+    })
+}
+
+/// Extract a zip into `dest` (created if missing). Rejects entries that would escape `dest`.
+pub fn extract_zip(zip_path: &Path, dest: &Path) -> Result<usize> {
+    let file = std::fs::File::open(zip_path)?;
+    let mut archive = zip::ZipArchive::new(file).map_err(|e| Error::Parse(e.to_string()))?;
+    std::fs::create_dir_all(dest)?;
+    let mut count = 0;
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(|e| Error::Parse(e.to_string()))?;
+        let Some(rel) = entry.enclosed_name() else {
+            return Err(Error::Invalid(format!("unsafe path in zip: {}", entry.name())));
+        };
+        let out = dest.join(rel);
+        if entry.is_dir() {
+            std::fs::create_dir_all(&out)?;
+            continue;
+        }
+        if let Some(parent) = out.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let mut f = std::fs::File::create(&out)?;
+        std::io::copy(&mut entry, &mut f)?;
+        count += 1;
+    }
+    Ok(count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn a(name: &str) -> ReleaseAsset {
+        ReleaseAsset { name: name.into(), url: format!("https://example.invalid/{name}"), size: 1 }
+    }
+
+    fn release() -> Vec<ReleaseAsset> {
+        [
+            "cudart-llama-bin-win-cuda-12.4-x64.zip",
+            "cudart-llama-bin-win-cuda-13.1-x64.zip",
+            "llama-b7100-bin-macos-arm64.zip",
+            "llama-b7100-bin-macos-x64.zip",
+            "llama-b7100-bin-ubuntu-vulkan-x64.zip",
+            "llama-b7100-bin-ubuntu-x64.zip",
+            "llama-b7100-bin-win-cpu-arm64.zip",
+            "llama-b7100-bin-win-cpu-x64.zip",
+            "llama-b7100-bin-win-cuda-12.4-x64.zip",
+            "llama-b7100-bin-win-cuda-13.1-x64.zip",
+            "llama-b7100-bin-win-hip-radeon-x64.zip",
+            "llama-b7100-bin-win-sycl-x64.zip",
+            "llama-b7100-bin-win-vulkan-x64.zip",
+            "llama-b7100-xcframework.zip.sha256",
+        ]
+        .iter()
+        .map(|n| a(n))
+        .collect()
+    }
+
+    #[test]
+    fn windows_nvidia_takes_newest_cuda_and_its_runtime() {
+        let pick = choose_llamacpp_asset(&release(), Os::Windows, GpuVendor::Nvidia).unwrap();
+        assert_eq!(pick.main.name, "llama-b7100-bin-win-cuda-13.1-x64.zip");
+        assert_eq!(pick.extra.len(), 1);
+        assert_eq!(pick.extra[0].name, "cudart-llama-bin-win-cuda-13.1-x64.zip");
+    }
+
+    #[test]
+    fn cuda_versions_compare_numerically() {
+        let assets: Vec<_> = ["llama-b1-bin-win-cuda-12.4-x64.zip", "llama-b1-bin-win-cuda-12.10-x64.zip"]
+            .iter()
+            .map(|n| a(n))
+            .collect();
+        let pick = choose_llamacpp_asset(&assets, Os::Windows, GpuVendor::Nvidia).unwrap();
+        assert_eq!(pick.main.name, "llama-b1-bin-win-cuda-12.10-x64.zip");
+        assert!(pick.extra.is_empty(), "no cudart zip listed");
+    }
+
+    #[test]
+    fn other_platforms() {
+        let r = release();
+        let name = |os, gpu| choose_llamacpp_asset(&r, os, gpu).map(|p| p.main.name);
+        assert_eq!(name(Os::Windows, GpuVendor::Amd).as_deref(), Some("llama-b7100-bin-win-vulkan-x64.zip"));
+        assert_eq!(name(Os::Windows, GpuVendor::Intel).as_deref(), Some("llama-b7100-bin-win-vulkan-x64.zip"));
+        assert_eq!(name(Os::Windows, GpuVendor::None).as_deref(), Some("llama-b7100-bin-win-cpu-x64.zip"));
+        assert_eq!(name(Os::Macos, GpuVendor::Apple).as_deref(), Some("llama-b7100-bin-macos-arm64.zip"));
+        assert_eq!(name(Os::Macos, GpuVendor::None).as_deref(), Some("llama-b7100-bin-macos-x64.zip"));
+        assert_eq!(name(Os::Linux, GpuVendor::Nvidia).as_deref(), Some("llama-b7100-bin-ubuntu-vulkan-x64.zip"));
+        assert_eq!(name(Os::Linux, GpuVendor::None).as_deref(), Some("llama-b7100-bin-ubuntu-x64.zip"));
+    }
+
+    #[test]
+    fn nothing_matches() {
+        assert_eq!(choose_llamacpp_asset(&[], Os::Windows, GpuVendor::Nvidia), None);
+        let only_mac = vec![a("llama-b1-bin-macos-arm64.zip")];
+        assert_eq!(choose_llamacpp_asset(&only_mac, Os::Windows, GpuVendor::None), None);
+    }
+
+    #[test]
+    fn plans_point_at_official_sources() {
+        for k in [EngineKind::Strata, EngineKind::LmStudio, EngineKind::LlamaCpp, EngineKind::Ollama] {
+            let p = install_plan(k, Os::Windows);
+            assert!(p.official_url.starts_with("https://"));
+        }
+        assert!(install_plan(EngineKind::LlamaCpp, Os::Windows).managed);
+    }
+}

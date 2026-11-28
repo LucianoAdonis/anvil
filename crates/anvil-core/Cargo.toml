@@ -1,0 +1,23 @@
+[package]
+name = "anvil-core"
+description = "Engine detection, model library, profiles and benchmarks for Anvil"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+futures-util.workspace = true
+sysinfo.workspace = true
+dirs.workspace = true
+sha2.workspace = true
+chrono.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

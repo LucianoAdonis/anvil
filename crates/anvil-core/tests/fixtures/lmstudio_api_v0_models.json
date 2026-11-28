@@ -1,0 +1,13 @@
+{
+  "object": "list",
+  "data": [
+    {"id": "qwen3.6-35b-a3b", "object": "model", "type": "vlm", "publisher": "unsloth", "arch": "qwen3moe",
+     "compatibility_type": "gguf", "quantization": "Q4_K_M", "state": "loaded",
+     "max_context_length": 262144, "loaded_context_length": 32768},
+    {"id": "thinkingmachines/inkling-2-mini", "object": "model", "type": "vlm", "publisher": "thinkingmachines",
+     "compatibility_type": "gguf", "state": "not-loaded", "max_context_length": 1048576},
+    {"id": "text-embedding-qwen3-0.6b", "object": "model", "type": "embeddings", "state": "not-loaded",
+     "quantization": "Q8_0", "max_context_length": 32768},
+    {"id": "nomic-embed-v2", "object": "model", "type": "llm", "state": "not-loaded", "max_context_length": 2048}
+  ]
+}

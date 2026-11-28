@@ -1,0 +1,23 @@
+[package]
+name = "anvil"
+description = "Anvil: manage local LLM engines and models, and benchmark them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "anvil_lib"
+# Desktop only. A cdylib export table overflows the MinGW linker ("export ordinal too large"),
+# and the cdylib/staticlib types are only needed for mobile targets.
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+anvil-core.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
