@@ -36,6 +36,7 @@ pub fn run() {
             commands::strata_models,
             commands::engine_catalog,
             commands::suggested_models,
+            commands::chat_send,
             commands::engines_started,
             commands::library_scan,
             commands::gguf_info,

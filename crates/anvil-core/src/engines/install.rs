@@ -94,10 +94,13 @@ pub fn install_plan(kind: EngineKind, os: Os) -> InstallPlan {
         },
         EngineKind::Strata => InstallPlan {
             kind,
-            summary: "Install Strata from its official release page (installer script or desktop installer).".into(),
+            summary: "Run Strata's official installer script from its latest release (checked against the release's SHA-256 sums).".into(),
             official_url: "https://github.com/Niko1221/Strata/releases/latest".into(),
-            command: None,
-            managed: false,
+            command: Some(match os {
+                Os::Windows => vec!["powershell".into(), "-NoProfile".into(), "-ExecutionPolicy".into(), "Bypass".into(), "-File".into(), "install.ps1".into()],
+                _ => vec!["bash".into(), "install.sh".into()],
+            }),
+            managed: true,
         },
         EngineKind::OpenAiCompatible => InstallPlan {
             kind,
@@ -349,6 +352,39 @@ pub async fn latest_github_release(repo: &str) -> Result<Release> {
     })
 }
 
+/// The SHA-256 for `file` in a `SHA256SUMS.txt` body (`<hex>  <name>` or `<hex> *<name>` lines).
+pub fn checksum_for(sums: &str, file: &str) -> Option<String> {
+    sums.lines().find_map(|l| {
+        let mut parts = l.split_whitespace();
+        let hash = parts.next()?;
+        let name = parts.next()?.trim_start_matches('*');
+        (name == file && hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit())).then(|| hash.to_ascii_lowercase())
+    })
+}
+
+/// Download Strata's official installer script from its latest GitHub release into `dir`, and
+/// check it against the release's SHA256SUMS.txt. Returns the script path and the release tag.
+pub async fn fetch_strata_installer(dir: &Path, os: Os) -> Result<(PathBuf, String)> {
+    use sha2::{Digest, Sha256};
+    let name = if os == Os::Windows { "install.ps1" } else { "install.sh" };
+    let release = latest_github_release("Niko1221/Strata").await?;
+    let asset = |n: &str| release.assets.iter().find(|a| a.name == n).cloned();
+    let script = asset(name).ok_or_else(|| Error::Other(format!("Strata {} has no {name}", release.tag)))?;
+    let sums = asset("SHA256SUMS.txt").ok_or_else(|| Error::Other(format!("Strata {} publishes no SHA256SUMS.txt", release.tag)))?;
+    let client = reqwest::Client::builder().user_agent("anvil-app").build()?;
+    let body = client.get(&script.url).send().await?.error_for_status()?.bytes().await?;
+    let sums_text = client.get(&sums.url).send().await?.error_for_status()?.text().await?;
+    let expected = checksum_for(&sums_text, name).ok_or_else(|| Error::Other(format!("{name} is not listed in SHA256SUMS.txt")))?;
+    let got = format!("{:x}", Sha256::digest(&body));
+    if got != expected {
+        return Err(Error::Invalid(format!("{name} checksum mismatch: expected {expected}, got {got}")));
+    }
+    std::fs::create_dir_all(dir)?;
+    let path = dir.join(name);
+    std::fs::write(&path, &body)?;
+    Ok((path, release.tag))
+}
+
 /// Extract a zip into `dest` (created if missing). Rejects entries that would escape `dest`.
 pub fn extract_zip(zip_path: &Path, dest: &Path) -> Result<usize> {
     let file = std::fs::File::open(zip_path)?;
@@ -448,6 +484,16 @@ mod tests {
         assert_eq!(choose_llamacpp_asset(&[], Os::Windows, GpuVendor::Nvidia), None);
         let only_mac = vec![a("llama-b1-bin-macos-arm64.zip")];
         assert_eq!(choose_llamacpp_asset(&only_mac, Os::Windows, GpuVendor::None), None);
+    }
+
+    #[test]
+    fn checksums() {
+        let sums = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789ABCDEF  install.ps1
+ffff *install.sh
+";
+        assert_eq!(checksum_for(sums, "install.ps1").unwrap(), "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+        assert_eq!(checksum_for(sums, "install.sh"), None, "too short to be a SHA-256");
+        assert_eq!(checksum_for(sums, "other"), None);
     }
 
     #[test]

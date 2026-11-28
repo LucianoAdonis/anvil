@@ -9,11 +9,13 @@ import Benchmarks from "./pages/Benchmarks";
 import Hardware from "./pages/Hardware";
 import SettingsPage from "./pages/Settings";
 import Community from "./pages/Community";
+import Chat from "./pages/Chat";
 
-export type PageId = "home" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings";
+export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings";
 
 const PAGES: { id: PageId; label: string }[] = [
   { id: "home", label: "Home" },
+  { id: "chat", label: "Chat" },
   { id: "engines", label: "Engines" },
   { id: "models", label: "Models" },
   { id: "profiles", label: "Profiles" },
@@ -59,6 +61,7 @@ export default function App() {
       </nav>
       <main>
         {page === "home" && <Home onNavigate={setPage} />}
+        {page === "chat" && <Chat />}
         {page === "engines" && <Engines />}
         {page === "models" && <Models />}
         {page === "profiles" && <Profiles />}

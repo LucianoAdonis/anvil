@@ -124,6 +124,33 @@ export interface SuggestedEntry {
   downloaded: boolean;
 }
 
+export interface ChatMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+export interface ChatRequest {
+  base_url: string;
+  model: string;
+  messages: ChatMessage[];
+  thinking: Thinking;
+  max_tokens: number | null;
+}
+
+export interface ChatDelta {
+  job: number;
+  content: string;
+  reasoning: string;
+}
+
+export interface ChatStats {
+  ttft_s: number | null;
+  seconds: number;
+  completion_tokens: number | null;
+  tokens_per_s: number | null;
+  finish_reason: string | null;
+}
+
 export interface Gpu {
   name: string;
   vendor: "nvidia" | "amd" | "intel" | "apple" | "none";
@@ -391,7 +418,7 @@ export interface JobProgressEvent<T = unknown> {
 
 export interface JobDoneEvent {
   job: number;
-  kind: "install" | "download" | "bench";
+  kind: "install" | "download" | "bench" | "chat";
   ok: boolean;
   message: string;
   value: string | null;
@@ -410,6 +437,9 @@ export const api = {
   strataModels: () => invoke<StrataModel[]>("strata_models"),
   engineCatalog: () => invoke<CatalogEntry[]>("engine_catalog"),
   suggestedModels: () => invoke<SuggestedEntry[]>("suggested_models"),
+  chatSend: (req: ChatRequest) => invoke<number>("chat_send", { req }),
+  onChatDelta: (cb: (e: ChatDelta) => void): Promise<UnlistenFn> =>
+    listen<ChatDelta>("chat://delta", (e) => cb(e.payload)),
   enginesStarted: () => invoke<StartedEngine[]>("engines_started"),
   libraryScan: () => invoke<LibraryFile[]>("library_scan"),
   ggufInfo: (path: string) => invoke<GgufInfo>("gguf_info", { path }),

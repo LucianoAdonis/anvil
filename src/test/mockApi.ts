@@ -48,5 +48,7 @@ export function mockApi() {
     onJobProgress: vi.fn().mockResolvedValue(() => {}),
     onJobDone: vi.fn().mockResolvedValue(() => {}),
     onEngineLog: vi.fn().mockResolvedValue(() => {}),
+    chatSend: vi.fn().mockResolvedValue(21),
+    onChatDelta: vi.fn().mockResolvedValue(() => {}),
   };
 }

@@ -154,6 +154,44 @@ async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, cance
     Ok(Some(release.tag))
 }
 
+/// Strata: download its official installer script from the latest release, verify it against
+/// the release's SHA-256 sums, then run it (it installs per user and needs no admin rights).
+async fn install_strata(app: &AppHandle, job: u64, engines_dir: PathBuf) -> Result<Option<String>> {
+    let progress = |msg: String| {
+        let _ = app.emit("job://progress", JobProgress { job, kind: "install", data: msg });
+    };
+    progress("Downloading Strata's installer from its latest release".into());
+    let (script, tag) = install::fetch_strata_installer(&engines_dir.join("strata-installer"), Os::current()).await?;
+    progress(format!("Checksum verified ({tag}); running {}", script.display()));
+    let script2 = script.clone();
+    let out = tokio::task::spawn_blocking(move || {
+        let mut cmd = if cfg!(windows) {
+            let mut c = std::process::Command::new("powershell");
+            c.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]).arg(&script2);
+            c
+        } else {
+            let mut c = std::process::Command::new("bash");
+            c.arg(&script2);
+            c
+        };
+        cmd.output()
+    })
+    .await
+    .map_err(|e| Error::Other(e.to_string()))??;
+    for line in String::from_utf8_lossy(&out.stdout).lines().rev().take(15).collect::<Vec<_>>().into_iter().rev() {
+        progress(line.to_string());
+    }
+    if !out.status.success() {
+        return Err(Error::Other(format!(
+            "the Strata installer exited with {}: {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("")
+        )));
+    }
+    progress(format!("Installed Strata {tag}"));
+    Ok(Some(tag))
+}
+
 /// Install an engine. llama.cpp is downloaded and extracted by Anvil; the others run the
 /// official installer command shown in the plan (winget/brew), or fail with the page to open.
 #[tauri::command]
@@ -164,6 +202,8 @@ pub fn engine_install(app: AppHandle, state: State<'_, AppState>, kind: EngineKi
     tauri::async_runtime::spawn(async move {
         let r = if kind == EngineKind::LlamaCpp {
             install_llamacpp(&app, job, engines_dir, cancel).await
+        } else if kind == EngineKind::Strata {
+            install_strata(&app, job, engines_dir).await
         } else {
             let plan = install::install_plan(kind, Os::current());
             match plan.command {
@@ -609,4 +649,45 @@ pub async fn result_share(state: State<'_, AppState>, id: String) -> Result<anvi
 pub async fn community_results(state: State<'_, AppState>, model: Option<String>) -> Result<Vec<serde_json::Value>> {
     let url = state.store.settings()?.community_url;
     anvil_core::share::community(&url, model.as_deref(), 100).await
+}
+
+#[derive(Deserialize)]
+pub struct ChatRequest {
+    pub base_url: String,
+    pub model: String,
+    pub messages: Vec<anvil_core::chat::ChatMessage>,
+    /// "off", "on" or "default".
+    pub thinking: String,
+    pub max_tokens: Option<u32>,
+}
+
+#[derive(Serialize, Clone)]
+struct ChatDelta {
+    job: u64,
+    content: String,
+    reasoning: String,
+}
+
+/// Stream a chat reply. Text arrives as `chat://delta` events; `job://done` carries the stats as
+/// JSON in `value`.
+#[tauri::command]
+pub fn chat_send(app: AppHandle, state: State<'_, AppState>, req: ChatRequest) -> Result<u64> {
+    let (job, cancel) = state.jobs.start();
+    let jobs = state.jobs.clone();
+    let overrides = match req.thinking.as_str() {
+        "off" => serde_json::json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false}}),
+        "on" => serde_json::json!({"chat_template_kwargs":{"enable_thinking":true}}),
+        _ => serde_json::json!({}),
+    };
+    tauri::async_runtime::spawn(async move {
+        let app2 = app.clone();
+        let r = anvil_core::chat::stream_chat(&req.base_url, &req.model, &req.messages, &overrides, req.max_tokens.unwrap_or(4096), &cancel, move |c, r| {
+            let _ = app2.emit("chat://delta", ChatDelta { job, content: c.to_string(), reasoning: r.to_string() });
+        })
+        .await
+        .and_then(|stats| Ok(Some(serde_json::to_string(&stats)?)));
+        jobs.finish(job);
+        emit_done(&app, job, "chat", r);
+    });
+    Ok(job)
 }

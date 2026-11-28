@@ -6,6 +6,7 @@
 //! sits on top of them and is kept thin.
 
 pub mod bench;
+pub mod chat;
 pub mod engines;
 pub mod error;
 pub mod hardware;
