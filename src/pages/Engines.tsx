@@ -65,6 +65,49 @@ export default function Engines() {
     }
   }
 
+  function parsePort(base_url: string): number | null {
+    try {
+      const url = new URL(base_url);
+      if (!url.port) return null;
+      const port = parseInt(url.port, 10);
+      if (isNaN(port)) return null;
+      return port;
+    } catch {
+      return null;
+    }
+  }
+
+  function sanitizeName(kind: string, modelId: string): string {
+    const raw = `${kind}-${modelId}`.toLowerCase();
+    const sanitized = raw.replace(/[^a-z0-9._-]/g, "-");
+    return sanitized.slice(0, 60);
+  }
+
+  async function handleCreateProfile(kind: EngineStatus["kind"], modelId: string, contextLength: number | null, base_url: string) {
+    const name = sanitizeName(kind, modelId);
+    const port = parsePort(base_url);
+    const clampedContext = contextLength == null ? 8192 : Math.min(contextLength, 32768);
+
+    try {
+      await api.profileSave({
+        name,
+        engine: kind,
+        model: modelId,
+        port,
+        context: clampedContext,
+        parallel: 1,
+        gpu_layers: "max",
+        thinking: "off",
+        kv_cache: null,
+        flash_attention: null,
+        temperature: null,
+      });
+      setDoneMsg(`Profile ${name} created.`);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
   return (
     <div>
       <h1>Engines</h1>
@@ -99,7 +142,7 @@ export default function Engines() {
                   <td className="mono">{eng.version ?? "—"}</td>
                   <td>
                     {eng.models.filter((m) => !m.embedding).map((model, idx) => (
-                      <div key={idx}>
+                      <div key={idx} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                         {model.loaded ? (
                           <>
                             <span className="pill ok">loaded</span>{" "}
@@ -107,6 +150,9 @@ export default function Engines() {
                             {" ("}
                             <span className="num mono">{model.context_length ?? "—"}</span>
                             {")"}
+                            <button onClick={() => handleCreateProfile(eng.kind, model.id, model.context_length, eng.base_url)}>
+                              Create profile
+                            </button>
                           </>
                         ) : (
                           <>

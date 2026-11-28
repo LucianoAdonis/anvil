@@ -28,6 +28,10 @@ export default function Benchmarks() {
   const [markdownContent, setMarkdownContent] = useState<string | null>(null);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
 
+  // Share state
+  const [shareInfo, setShareInfo] = useState<{ available: boolean; enabled: boolean }>({ available: false, enabled: false });
+  const [shareStatuses, setShareStatuses] = useState<Map<string, "Shared" | "Already shared" | string>>(new Map());
+
   useEffect(() => {
     let cancelled = false;
     async function load() {
@@ -56,6 +60,26 @@ export default function Benchmarks() {
     load();
     return () => { cancelled = true; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadSettings() {
+      try {
+        const [settings, share] = await Promise.all([
+          api.settingsGet(),
+          api.shareInfo(),
+        ]);
+        if (cancelled) return;
+        setSelectedSuiteId(settings.default_suite || "quick");
+        setThinking((settings.default_thinking as "off" | "on" | "default") || "off");
+        setShareInfo({ available: share.available, enabled: share.enabled });
+      } catch {
+        // ignore failures
+      }
+    }
+    loadSettings();
+    return () => { cancelled = true; };
+  }, []);
 
   const currentEngine = engines.find((e) => e.base_url === selectedEngineUrl);
   const nonEmbeddingModels = currentEngine?.models.filter((m) => !m.embedding) ?? [];
@@ -204,6 +228,24 @@ export default function Benchmarks() {
     }
   };
 
+  const handleShare = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      const outcome = await api.resultShare(id);
+      setShareStatuses((prev) => {
+        const next = new Map(prev);
+        next.set(id, outcome.status === "duplicate" ? "Already shared" : "Shared");
+        return next;
+      });
+    } catch (err: unknown) {
+      setShareStatuses((prev) => {
+        const next = new Map(prev);
+        next.set(id, errorText(err));
+        return next;
+      });
+    }
+  };
+
   const toggleCheck = (id: string) => {
     setCheckedIds((prev) => {
       const next = new Set(prev);
@@ -219,6 +261,15 @@ export default function Benchmarks() {
   // Derived state for markdown display
   const isComparing = selectedResultId === null && checkedIds.size === 2;
   const compareFirst = results.find((r) => checkedIds.has(r.id));
+
+  // Compute max decode tps for bar chart scaling
+  let maxDecodeTps = 0;
+  for (const r of results) {
+    const chatScenario = r.scenarios.find((s) => s.id === "chat");
+    if (chatScenario?.decode_tps.median != null && chatScenario.decode_tps.median > maxDecodeTps) {
+      maxDecodeTps = chatScenario.decode_tps.median;
+    }
+  }
 
   return (
     <div>
@@ -352,6 +403,38 @@ export default function Benchmarks() {
 
       {/* Results Table */}
       <h2>Results</h2>
+      
+      {/* Decode Bar Chart */}
+      {results.length > 0 && maxDecodeTps > 0 && (
+        <div style={{ marginBottom: "16px" }}>
+          <table>
+            <thead>
+              <tr>
+                <th>Model</th>
+                <th>Chat decode bar</th>
+              </tr>
+            </thead>
+            <tbody>
+              {results.map((r) => {
+                const chatScenario = r.scenarios.find((s) => s.id === "chat");
+                const median = chatScenario?.decode_tps.median ?? 0;
+                const pct = (median / maxDecodeTps) * 100;
+                return (
+                  <tr key={`chart-${r.id}`}>
+                    <td className="mono">{r.model}</td>
+                    <td style={{ width: "60%" }}>
+                      <div className="bar">
+                        <span data-testid="decode-bar" style={{ width: `${pct}%` }} />
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       <table>
         <thead>
           <tr>
@@ -370,6 +453,9 @@ export default function Benchmarks() {
           {results.map((r) => {
             const chatScenario = r.scenarios.find((s) => s.id === "chat");
             const decodeTpsMedian = chatScenario?.decode_tps.median ?? null;
+            const shareStatus = shareStatuses.get(r.id);
+            const showShare = shareInfo.available && shareInfo.enabled && r.validity !== "invalid" && !shareStatus;
+            
             return (
               <tr
                 key={r.id}
@@ -399,6 +485,19 @@ export default function Benchmarks() {
                   </span>
                 </td>
                 <td>
+                  {showShare && (
+                    <button
+                      className="primary"
+                      onClick={(e) => handleShare(r.id, e)}
+                    >
+                      Share
+                    </button>
+                  )}
+                  {shareStatus && (
+                    <span style={{ fontSize: "12px", color: shareStatus === "Shared" ? "var(--ok)" : shareStatus === "Already shared" ? "var(--text-2)" : "var(--bad)" }}>
+                      {shareStatus}
+                    </span>
+                  )}
                   <button
                     className="danger"
                     onClick={(e) => {

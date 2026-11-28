@@ -90,6 +90,10 @@ Tests never start engines or download models; they use fixtures. A real end-to-e
 
 Everything Anvil writes lives in `~/Anvil` (set `ANVIL_HOME` to move it): `settings.json`, `profiles/*.toml`, `results/*.json` (schema `anvil-result/1`), `models/`, `engines/`.
 
+## Community results
+
+Sharing is opt-in (Settings). What is sent, how the Convex endpoint protects itself, and what "only from the app" can and cannot guarantee: [docs/COMMUNITY.md](docs/COMMUNITY.md). Plans: [ROADMAP.md](ROADMAP.md).
+
 ## Releases and signing
 
 Windows signing with Azure Artifact Signing: [docs/WINDOWS-SIGNING.md](docs/WINDOWS-SIGNING.md).

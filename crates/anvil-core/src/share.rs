@@ -77,7 +77,68 @@ pub struct Submission {
 /// - validity "valid" or "noisy"; schema = SHARE_SCHEMA; hardware copied field by field
 ///   (os, cpu, ram_gb, gpus, vram_gb).
 pub fn build_submission(r: &BenchResult, install_id: &str) -> Result<Submission> {
-    todo!("delegated: see tests")
+    if matches!(r.validity, Validity::Invalid) {
+        return Err(Error::Invalid("only valid or noisy results can be shared".to_string()));
+    }
+
+    let hardware = r.hardware.as_ref().ok_or_else(|| Error::Invalid("the result has no hardware summary".to_string()))?;
+
+    let mut scenarios: Vec<SharedScenario> = Vec::new();
+    for s in &r.scenarios {
+        if s.requests.is_empty() {
+            continue;
+        }
+        scenarios.push(SharedScenario {
+            id: s.id.clone(),
+            concurrency: s.concurrency,
+            prompt_tokens: s.prompt_tokens_target,
+            max_tokens: s.max_tokens,
+            n: s.requests.len() as u32,
+            ttft_s: s.ttft_s.median,
+            prefill_tps: s.prefill_tps.median,
+            decode_tps: s.decode_tps.median,
+            decode_cv: s.decode_tps.cv,
+            aggregate_tps: s.aggregate_tps,
+            errors: s.errors.len() as u32,
+        });
+    }
+
+    if scenarios.is_empty() {
+        return Err(Error::Invalid("the result has no successful requests".to_string()));
+    }
+
+    let (context, parallel) = match &r.profile {
+        Some(p) => (Some(p.context), Some(p.parallel)),
+        None => (None, None),
+    };
+
+    Ok(Submission {
+        schema: SHARE_SCHEMA.into(),
+        install_id: install_id.into(),
+        result_id: r.id.clone(),
+        created_at: r.created_at.clone(),
+        anvil_version: r.anvil_version.clone(),
+        engine: r.engine,
+        engine_version: r.engine_version.clone(),
+        model: public_model_id(&r.model),
+        suite: r.suite.clone(),
+        thinking: r.thinking.clone(),
+        context,
+        parallel,
+        hardware: SharedHardware {
+            os: hardware.os.clone(),
+            cpu: hardware.cpu.clone(),
+            ram_gb: hardware.ram_gb,
+            gpus: hardware.gpus.clone(),
+            vram_gb: hardware.vram_gb,
+        },
+        validity: match r.validity {
+            Validity::Valid => "valid".into(),
+            Validity::Noisy => "noisy".into(),
+            Validity::Invalid => unreachable!(),
+        },
+        scenarios,
+    })
 }
 
 /// Hex HMAC-SHA256 of `"{timestamp}.{body}"`. Must match `convex/signature.ts`.
@@ -158,9 +219,6 @@ pub async fn community(base_url: &str, model: Option<&str>, limit: u32) -> Resul
     let v: serde_json::Value = resp.json().await?;
     Ok(v["results"].as_array().cloned().unwrap_or_default())
 }
-
-#[allow(dead_code)]
-fn _uses(_: Validity) {}
 
 #[cfg(test)]
 mod tests {

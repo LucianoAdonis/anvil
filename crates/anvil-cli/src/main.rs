@@ -26,6 +26,10 @@ USAGE:
   anvil results                    List saved results
   anvil report <id> [--vs <id>]    Print a result (or a comparison) as Markdown
   anvil profiles                   List profiles
+  anvil share <id> [--url URL] [--yes]
+                                   Share a result with the community server (opt-in)
+  anvil community [--model ID] [--url URL]
+                                   List results others shared
 
 Files live in ~/Anvil (set ANVIL_HOME to move them).";
 
@@ -179,12 +183,12 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                     chat.iter().find(|m| m.loaded).or(chat.first()).map(|m| m.id.clone())
                 })
                 .ok_or_else(|| anvil_core::Error::Invalid("pass --model (the server lists none)".into()))?;
-            let suite_id = flag(args, "--suite").unwrap_or_else(|| "quick".into());
+            let suite_id = flag(args, "--suite").unwrap_or_else(|| settings.default_suite.clone());
             let suite = suite::suite(&suite_id).ok_or_else(|| anvil_core::Error::Invalid(format!("unknown suite {suite_id}")))?;
             let (overrides, thinking) = match &profile {
                 Some(p) => (p.request_overrides(), format!("{:?}", p.thinking).to_lowercase()),
                 None => {
-                    let t = flag(args, "--thinking").unwrap_or_else(|| "off".into());
+                    let t = flag(args, "--thinking").unwrap_or_else(|| settings.default_thinking.clone());
                     let v = match t.as_str() {
                         "off" => serde_json::json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false}}),
                         "on" => serde_json::json!({"chat_template_kwargs":{"enable_thinking":true}}),
@@ -236,6 +240,50 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
             match flag(args, "--vs") {
                 Some(b) => println!("{}", report::compare_markdown(find(id)?, find(&b)?)),
                 None => println!("{}", report::to_markdown(find(id)?)),
+            }
+        }
+        Some("share") => {
+            let id = args.get(1).ok_or_else(|| anvil_core::Error::Invalid("share needs a result id".into()))?;
+            let key = anvil_core::share::SUBMIT_KEY.ok_or_else(|| {
+                anvil_core::Error::Other("this build cannot share results (no submit key); official releases can".into())
+            })?;
+            let mut settings = store.settings()?;
+            if !settings.share_results && !args.iter().any(|a| a == "--yes") {
+                return Err(anvil_core::Error::Invalid(
+                    "sharing is off; turn it on in the app's Settings, or pass --yes to share this one result".into(),
+                ));
+            }
+            let install_id = match settings.install_id.clone() {
+                Some(i) => i,
+                None => {
+                    let i = anvil_core::share::new_install_id();
+                    settings.install_id = Some(i.clone());
+                    store.save_settings(&settings)?;
+                    i
+                }
+            };
+            let result = store
+                .results()?
+                .into_iter()
+                .find(|r| &r.id == id)
+                .ok_or_else(|| anvil_core::Error::Invalid(format!("no result {id}")))?;
+            let sub = anvil_core::share::build_submission(&result, &install_id)?;
+            let url = flag(args, "--url").unwrap_or(settings.community_url);
+            let out = anvil_core::share::submit(&url, &sub, key).await?;
+            println!("{} ({})", out.status, url);
+        }
+        Some("community") => {
+            let url = flag(args, "--url").unwrap_or(store.settings()?.community_url);
+            for r in anvil_core::share::community(&url, flag(args, "--model").as_deref(), 50).await? {
+                println!(
+                    "{:<36} {:<10} {:<8} thinking {:<7} chat {:>7} tok/s  {}",
+                    r["model"].as_str().unwrap_or(""),
+                    r["engine"].as_str().unwrap_or(""),
+                    r["suite"].as_str().unwrap_or(""),
+                    r["thinking"].as_str().unwrap_or(""),
+                    r["chatDecodeTps"].as_f64().map(|v| format!("{v:.1}")).unwrap_or_else(|| "n/a".into()),
+                    r["hardware"]["gpus"].as_array().map(|g| g.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(" + ")).unwrap_or_default()
+                );
             }
         }
         Some("profiles") => {

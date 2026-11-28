@@ -370,6 +370,12 @@ pub fn extract_zip(zip_path: &Path, dest: &Path) -> Result<usize> {
         }
         let mut f = std::fs::File::create(&out)?;
         std::io::copy(&mut entry, &mut f)?;
+        // Keep the executable bit on macOS and Linux (llama-server, *.dylib).
+        #[cfg(unix)]
+        if let Some(mode) = entry.unix_mode() {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&out, std::fs::Permissions::from_mode(mode & 0o777))?;
+        }
         count += 1;
     }
     Ok(count)

@@ -1,12 +1,18 @@
 import { useEffect, useState } from "react";
+import type { Settings as SettingsType } from "../lib/api";
 import { api } from "../lib/api";
 import { errorText } from "../lib/format";
 
 export default function SettingsPage() {
+  const [loaded, setLoaded] = useState<SettingsType | null>(null);
   const [portsStr, setPortsStr] = useState("");
   const [modelDirsStr, setModelDirsStr] = useState("");
   const [extraServersStr, setExtraServersStr] = useState("");
   const [theme, setTheme] = useState("system");
+  const [defaultSuite, setDefaultSuite] = useState("quick");
+  const [defaultThinking, setDefaultThinking] = useState<"off" | "on" | "default">("off");
+  const [shareResults, setShareResults] = useState(false);
+  const [communityUrl, setCommunityUrl] = useState("");
   const [version, setVersion] = useState("");
   const [home, setHome] = useState("");
   const [saving, setSaving] = useState(false);
@@ -18,10 +24,15 @@ export default function SettingsPage() {
     Promise.all([api.settingsGet(), api.appInfo()])
       .then(([settings, appInfo]) => {
         if (cancelled) return;
+        setLoaded(settings);
         setPortsStr(settings.ports.map(String).join(", "));
         setModelDirsStr(settings.model_dirs.join("\n"));
         setExtraServersStr(settings.extra_endpoints.join("\n"));
         setTheme(settings.theme);
+        setDefaultSuite(settings.default_suite || "quick");
+        setDefaultThinking(settings.default_thinking || "off");
+        setShareResults(!!settings.share_results);
+        setCommunityUrl(settings.community_url || "");
         setVersion(appInfo.version);
         setHome(appInfo.home);
       })
@@ -63,14 +74,15 @@ export default function SettingsPage() {
         .filter(Boolean);
 
       await api.settingsSave({
+        ...(loaded || {}),
         ports,
         model_dirs,
         extra_endpoints,
         theme,
-        default_suite: "quick",
-        default_thinking: "off",
-        share_results: false,
-        community_url: "https://anvil-results.convex.site",
+        default_suite: defaultSuite,
+        default_thinking: defaultThinking,
+        share_results: shareResults,
+        community_url: communityUrl,
       });
       setSaved(true);
     } catch (e) {
@@ -131,6 +143,48 @@ export default function SettingsPage() {
       {error && (
         <div className="notice error">{error}</div>
       )}
+
+      <h2>Defaults</h2>
+      <label>
+        Default suite
+        <select value={defaultSuite} onChange={(e) => setDefaultSuite(e.target.value)}>
+          <option value="quick">Quick</option>
+          <option value="standard">Standard</option>
+          <option value="deep">Deep</option>
+        </select>
+      </label>
+
+      <label>
+        Default thinking
+        <select value={defaultThinking} onChange={(e) => setDefaultThinking(e.target.value as "off" | "on" | "default")}>
+          <option value="off">Off</option>
+          <option value="on">On</option>
+          <option value="default">Default</option>
+        </select>
+      </label>
+
+      <h2>Community results</h2>
+      <label>
+        Share results (opt-in)
+        <input
+          type="checkbox"
+          checked={shareResults}
+          onChange={(e) => setShareResults(e.target.checked)}
+        />
+      </label>
+
+      <label>
+        Community server
+        <input
+          type="text"
+          value={communityUrl}
+          onChange={(e) => setCommunityUrl(e.target.value)}
+        />
+      </label>
+
+      <p className="muted">
+        Sharing sends the model name, engine, suite, thinking state, the speed numbers and a hardware summary (CPU, GPU, RAM). Anvil never sends file paths, addresses, prompts or your install id in readable form.
+      </p>
 
       <div className="card" style={{ marginTop: "20px" }}>
         <h3>About</h3>
