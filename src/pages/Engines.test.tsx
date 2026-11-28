@@ -49,4 +49,22 @@ describe("Engines", () => {
     render(<Engines />);
     expect(await screen.findByText(/connection refused/)).toBeInTheDocument();
   });
+
+  it("creates a starter profile from a loaded model", async () => {
+    render(<Engines />);
+    await screen.findByText("http://127.0.0.1:1235");
+    const buttons = screen.getAllByRole("button", { name: /create profile/i });
+    expect(buttons.length).toBe(2);
+    await userEvent.click(buttons[0]);
+    await waitFor(() => expect(api.profileSave).toHaveBeenCalled());
+    const p = vi.mocked(api.profileSave).mock.calls[0][0];
+    expect(p.engine).toBe("lmstudio");
+    expect(p.model).toBe("qwen3.6-35b-a3b");
+    expect(p.port).toBe(1235);
+    expect(p.thinking).toBe("off");
+    expect(p.context).toBe(32768);
+    expect(p.parallel).toBe(1);
+    expect(p.name).toMatch(/^[A-Za-z0-9._-]+$/);
+    expect(await screen.findByText(/profile .* created/i)).toBeInTheDocument();
+  });
 });

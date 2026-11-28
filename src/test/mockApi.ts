@@ -37,6 +37,9 @@ export function mockApi() {
     resultMarkdown: vi.fn().mockResolvedValue("# Anvil benchmark: qwen3.6-35b-a3b\n\n| chat | 1 |"),
     settingsGet: vi.fn().mockResolvedValue(f.settings),
     settingsSave: vi.fn().mockResolvedValue(undefined),
+    shareInfo: vi.fn().mockResolvedValue({ available: true, enabled: true, community_url: "https://anvil-results.convex.site" }),
+    resultShare: vi.fn().mockResolvedValue({ status: "stored", id: "k9" }),
+    communityResults: vi.fn().mockResolvedValue(f.community),
     onJobProgress: vi.fn().mockResolvedValue(() => {}),
     onJobDone: vi.fn().mockResolvedValue(() => {}),
   };

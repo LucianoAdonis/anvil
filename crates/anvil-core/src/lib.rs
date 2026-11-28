@@ -12,6 +12,7 @@ pub mod hardware;
 pub mod hf;
 pub mod library;
 pub mod profiles;
+pub mod share;
 pub mod store;
 
 pub use error::{Error, Result};

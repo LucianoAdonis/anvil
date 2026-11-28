@@ -35,4 +35,29 @@ describe("Settings", () => {
     expect(s.extra_endpoints).toEqual(["http://192.168.1.20:11434"]);
     expect(await screen.findByText(/saved/i)).toBeInTheDocument();
   });
+
+  it("edits defaults and the opt-in for sharing", async () => {
+    render(<SettingsPage />);
+    const suite = (await screen.findByLabelText(/default suite/i)) as HTMLSelectElement;
+    expect(suite.value).toBe("quick");
+    await userEvent.selectOptions(suite, "standard");
+    await userEvent.selectOptions(screen.getByLabelText(/default thinking/i), "on");
+    const share = screen.getByLabelText(/share results/i) as HTMLInputElement;
+    expect(share.checked).toBe(false);
+    await userEvent.click(share);
+    const url = screen.getByLabelText(/community server/i) as HTMLInputElement;
+    expect(url.value).toBe("https://anvil-results.convex.site");
+    await userEvent.click(screen.getByRole("button", { name: /^save/i }));
+    await waitFor(() => expect(api.settingsSave).toHaveBeenCalled());
+    const s = vi.mocked(api.settingsSave).mock.calls[0][0];
+    expect(s.default_suite).toBe("standard");
+    expect(s.default_thinking).toBe("on");
+    expect(s.share_results).toBe(true);
+    expect(s.community_url).toBe("https://anvil-results.convex.site");
+  });
+
+  it("explains what sharing sends", async () => {
+    render(<SettingsPage />);
+    expect(await screen.findByText(/never sends file paths/i)).toBeInTheDocument();
+  });
 });

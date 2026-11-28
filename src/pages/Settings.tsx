@@ -67,6 +67,10 @@ export default function SettingsPage() {
         model_dirs,
         extra_endpoints,
         theme,
+        default_suite: "quick",
+        default_thinking: "off",
+        share_results: false,
+        community_url: "https://anvil-results.convex.site",
       });
       setSaved(true);
     } catch (e) {

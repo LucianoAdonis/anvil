@@ -51,6 +51,9 @@ pub fn run() {
             commands::result_markdown,
             commands::settings_get,
             commands::settings_save,
+            commands::share_info,
+            commands::result_share,
+            commands::community_results,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")

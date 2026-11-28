@@ -243,6 +243,56 @@ export interface Settings {
   extra_endpoints: string[];
   ports: number[];
   theme: string;
+  default_suite: string;
+  default_thinking: Thinking;
+  share_results: boolean;
+  community_url: string;
+  install_id?: string | null;
+}
+
+export interface ShareInfo {
+  /** This build can sign submissions (official releases). */
+  available: boolean;
+  /** The user turned sharing on in Settings. */
+  enabled: boolean;
+  community_url: string;
+}
+
+export interface SubmitOutcome {
+  status: "stored" | "duplicate";
+  id: string | null;
+}
+
+/** One shared result as the community endpoint returns it. */
+export interface CommunityResult {
+  _id: string;
+  resultId: string;
+  receivedAt: number;
+  createdAt: string;
+  anvilVersion: string;
+  engine: EngineKind;
+  engineVersion: string | null;
+  model: string;
+  suite: string;
+  thinking: string;
+  context: number | null;
+  parallel: number | null;
+  hardware: { os: string; cpu: string; ram_gb: number; gpus: string[]; vram_gb: number };
+  validity: "valid" | "noisy";
+  chatDecodeTps: number | null;
+  scenarios: {
+    id: string;
+    concurrency: number;
+    prompt_tokens: number;
+    max_tokens: number;
+    n: number;
+    ttft_s: number;
+    prefill_tps: number;
+    decode_tps: number;
+    decode_cv: number;
+    aggregate_tps: number;
+    errors: number;
+  }[];
 }
 
 export interface AppInfo {
@@ -313,6 +363,9 @@ export const api = {
     invoke<string>("result_markdown", { id, compareTo }),
   settingsGet: () => invoke<Settings>("settings_get"),
   settingsSave: (settings: Settings) => invoke<void>("settings_save", { settings }),
+  shareInfo: () => invoke<ShareInfo>("share_info"),
+  resultShare: (id: string) => invoke<SubmitOutcome>("result_share", { id }),
+  communityResults: (model: string | null) => invoke<CommunityResult[]>("community_results", { model }),
   onJobProgress: <T,>(cb: (e: JobProgressEvent<T>) => void): Promise<UnlistenFn> =>
     listen<JobProgressEvent<T>>("job://progress", (e) => cb(e.payload)),
   onJobDone: (cb: (e: JobDoneEvent) => void): Promise<UnlistenFn> =>

@@ -8,8 +8,9 @@ import Profiles from "./pages/Profiles";
 import Benchmarks from "./pages/Benchmarks";
 import Hardware from "./pages/Hardware";
 import SettingsPage from "./pages/Settings";
+import Community from "./pages/Community";
 
-export type PageId = "home" | "engines" | "models" | "profiles" | "benchmarks" | "hardware" | "settings";
+export type PageId = "home" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings";
 
 const PAGES: { id: PageId; label: string }[] = [
   { id: "home", label: "Home" },
@@ -17,6 +18,7 @@ const PAGES: { id: PageId; label: string }[] = [
   { id: "models", label: "Models" },
   { id: "profiles", label: "Profiles" },
   { id: "benchmarks", label: "Benchmarks" },
+  { id: "community", label: "Community" },
   { id: "hardware", label: "Hardware" },
   { id: "settings", label: "Settings" },
 ];
@@ -61,6 +63,7 @@ export default function App() {
         {page === "models" && <Models />}
         {page === "profiles" && <Profiles />}
         {page === "benchmarks" && <Benchmarks />}
+        {page === "community" && <Community />}
         {page === "hardware" && <Hardware />}
         {page === "settings" && <SettingsPage />}
       </main>

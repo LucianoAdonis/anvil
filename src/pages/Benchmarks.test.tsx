@@ -57,4 +57,38 @@ describe("Benchmarks", () => {
     await userEvent.click(screen.getByRole("button", { name: /compare/i }));
     expect(api.resultMarkdown).toHaveBeenCalledWith("20261128-120000-qwen3.6-35b-a3b", "20261127-090000-local-coder");
   });
+
+  it("preselects the default suite and thinking from settings", async () => {
+    vi.mocked(api.settingsGet).mockResolvedValueOnce({
+      model_dirs: [], extra_endpoints: [], ports: [1235], theme: "system",
+      default_suite: "standard", default_thinking: "default", share_results: false,
+      community_url: "https://anvil-results.convex.site", install_id: null,
+    });
+    render(<Benchmarks />);
+    await waitFor(() => expect((screen.getByLabelText(/^suite/i) as HTMLSelectElement).value).toBe("standard"));
+    expect((screen.getByLabelText(/^thinking/i) as HTMLSelectElement).value).toBe("default");
+  });
+
+  it("shares a valid result when sharing is on", async () => {
+    render(<Benchmarks />);
+    await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
+    const share = await screen.findAllByRole("button", { name: /^share/i });
+    await userEvent.click(share[0]);
+    expect(api.resultShare).toHaveBeenCalledWith("20261128-120000-qwen3.6-35b-a3b");
+    expect(await screen.findByText(/shared/i)).toBeInTheDocument();
+  });
+
+  it("hides sharing when it is off or unavailable", async () => {
+    vi.mocked(api.shareInfo).mockResolvedValueOnce({ available: true, enabled: false, community_url: "x" });
+    render(<Benchmarks />);
+    await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
+    expect(screen.queryByRole("button", { name: /^share/i })).not.toBeInTheDocument();
+  });
+
+  it("draws a decode bar for each result", async () => {
+    render(<Benchmarks />);
+    await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
+    const bars = document.querySelectorAll("[data-testid='decode-bar']");
+    expect(bars.length).toBe(2);
+  });
 });

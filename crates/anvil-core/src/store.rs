@@ -30,6 +30,34 @@ pub struct Settings {
     pub ports: Vec<u16>,
     #[serde(default = "default_theme")]
     pub theme: String,
+    /// Suite preselected on the Benchmarks page and used by `anvil bench` without `--suite`.
+    #[serde(default = "default_suite")]
+    pub default_suite: String,
+    /// Thinking state preselected for new runs ("off", "on", "default").
+    #[serde(default = "default_thinking")]
+    pub default_thinking: String,
+    /// Opt-in: offer to share results with the community endpoint. Off by default.
+    #[serde(default)]
+    pub share_results: bool,
+    /// Community endpoint (a Convex HTTP actions URL).
+    #[serde(default = "default_community_url")]
+    pub community_url: String,
+    /// Random id for this installation, created the first time a result is shared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install_id: Option<String>,
+}
+
+/// Where shared results go unless the user changes it.
+pub const DEFAULT_COMMUNITY_URL: &str = "https://anvil-results.convex.site";
+
+fn default_suite() -> String {
+    "quick".into()
+}
+fn default_thinking() -> String {
+    "off".into()
+}
+fn default_community_url() -> String {
+    DEFAULT_COMMUNITY_URL.into()
 }
 
 fn default_ports() -> Vec<u16> {
@@ -41,7 +69,17 @@ fn default_theme() -> String {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { model_dirs: vec![], extra_endpoints: vec![], ports: default_ports(), theme: default_theme() }
+        Settings {
+            model_dirs: vec![],
+            extra_endpoints: vec![],
+            ports: default_ports(),
+            theme: default_theme(),
+            default_suite: default_suite(),
+            default_thinking: default_thinking(),
+            share_results: false,
+            community_url: default_community_url(),
+            install_id: None,
+        }
     }
 }
 
@@ -185,6 +223,16 @@ mod tests {
         st.model_dirs.push("D:/models".into());
         s.save_settings(&st).unwrap();
         assert_eq!(s.settings().unwrap(), st);
+    }
+
+    #[test]
+    fn old_settings_files_get_new_defaults() {
+        let s: Settings = serde_json::from_str(r#"{"model_dirs":[],"extra_endpoints":[],"ports":[1234],"theme":"dark"}"#).unwrap();
+        assert_eq!(s.default_suite, "quick");
+        assert_eq!(s.default_thinking, "off");
+        assert!(!s.share_results);
+        assert_eq!(s.community_url, DEFAULT_COMMUNITY_URL);
+        assert_eq!(s.install_id, None);
     }
 
     #[test]
