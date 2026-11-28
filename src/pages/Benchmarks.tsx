@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { api } from "../lib/api";
+import { api, ENGINE_NAMES } from "../lib/api";
 import type { EngineStatus, Suite, Profile, BenchResult, BenchProgress, JobDoneEvent } from "../lib/api";
 import { tps, errorText } from "../lib/format";
 
@@ -243,9 +243,7 @@ export default function Benchmarks() {
           >
             {engines.map((eng) => (
               <option key={eng.base_url} value={eng.base_url}>
-                {" "}
-                {/* Space before text to separate from label if needed, but spec says text = ENGINE_NAMES[kind] + ' ' + base_url */}
-                {""}
+                {`${ENGINE_NAMES[eng.kind]} ${eng.base_url}`}
               </option>
             ))}
           </select>
@@ -390,7 +388,7 @@ export default function Benchmarks() {
                   />
                 </td>
                 <td className="mono">{r.id}</td>
-                <td>{r.engine}{r.engine_version ? ` ${r.engine_version}` : ""}</td>
+                <td>{ENGINE_NAMES[r.engine] ?? r.engine}{r.engine_version ? ` ${r.engine_version}` : ""}</td>
                 <td>{r.model}</td>
                 <td>{r.suite}</td>
                 <td>{r.thinking || "default"}</td>

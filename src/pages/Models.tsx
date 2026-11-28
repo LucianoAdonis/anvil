@@ -154,7 +154,7 @@ export default function Models() {
                 <p><strong>Architecture:</strong> {ggufInfo.architecture ?? "-"}</p>
                 <p><strong>Name:</strong> {ggufInfo.name ?? "-"}</p>
                 <p><strong>Layers (block_count):</strong> {ggufInfo.block_count ?? "-"}</p>
-                <p><strong>Trained Context:</strong> {ggufInfo.context_length != null ? bytes(ggufInfo.context_length * 4) : "-"}</p>
+                <p><strong>Trained Context:</strong> {ggufInfo.context_length != null ? `${ggufInfo.context_length.toLocaleString("en-US")} tokens` : "-"}</p>
                 <p><strong>KV Heads:</strong> {ggufInfo.head_count_kv ?? "-"}</p>
                 <p><strong>Experts:</strong> {ggufInfo.expert_count ?? "-"}</p>
 

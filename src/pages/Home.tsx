@@ -54,12 +54,12 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
           {runningEngines.length > 0 ? (
             <>
               <div className="big num">{runningEngines.length}</div>
-              <p className="muted mono">{`${runningEngines.length} engines running`}</p>
+              <p className="muted mono">{`${runningEngines.length} ${runningEngines.length === 1 ? "engine" : "engines"} running`}</p>
               <ul style={{ margin: "8px 0", paddingLeft: "20px" }}>
                 {runningEngines.map((eng) => (
                   <li key={eng.kind} className="muted mono" style={{ marginBottom: "4px" }}>
                     <strong>{ENGINE_NAMES[eng.kind]}</strong>:{" "}
-                    {eng.models.length > 0 ? eng.models.map((m) => m.id).join(", ") : "no models loaded"}
+                    {eng.models.some((m) => m.loaded && !m.embedding) ? eng.models.filter((m) => m.loaded && !m.embedding).map((m) => m.id).join(", ") : "no model loaded"}
                   </li>
                 ))}
               </ul>
@@ -82,7 +82,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
               <ul style={{ margin: "4px 0", paddingLeft: "20px" }}>
                 {hardware.gpus.map((gpu, i) => (
                   <li key={i} className="muted mono">
-                    {gpu.name} ({bytes(gpu.vram_total_mb * 1024)})
+                    {gpu.name} ({(gpu.vram_total_mb / 1024).toFixed(0)} GB VRAM)
                   </li>
                 ))}
               </ul>
@@ -99,7 +99,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
           {lastResult ? (
             <>
               <p><strong>Model:</strong> {lastResult.model}</p>
-              <p><strong>Engine:</strong> {lastResult.engine}</p>
+              <p><strong>Engine:</strong> {ENGINE_NAMES[lastResult.engine] ?? lastResult.engine}</p>
               <p><strong>Suite:</strong> {lastResult.suite}</p>
               {(() => {
                 const chatScenario = lastResult.scenarios.find((s) => s.id === "chat");
