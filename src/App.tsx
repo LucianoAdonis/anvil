@@ -1,51 +1,69 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
-import "./App.css";
+import { useEffect, useState } from "react";
+import "./styles.css";
+import { api, type AppInfo } from "./lib/api";
+import Home from "./pages/Home";
+import Engines from "./pages/Engines";
+import Models from "./pages/Models";
+import Profiles from "./pages/Profiles";
+import Benchmarks from "./pages/Benchmarks";
+import Hardware from "./pages/Hardware";
+import SettingsPage from "./pages/Settings";
 
-function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+export type PageId = "home" | "engines" | "models" | "profiles" | "benchmarks" | "hardware" | "settings";
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
-  }
+const PAGES: { id: PageId; label: string }[] = [
+  { id: "home", label: "Home" },
+  { id: "engines", label: "Engines" },
+  { id: "models", label: "Models" },
+  { id: "profiles", label: "Profiles" },
+  { id: "benchmarks", label: "Benchmarks" },
+  { id: "hardware", label: "Hardware" },
+  { id: "settings", label: "Settings" },
+];
 
+function Mark() {
   return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
-
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
-
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
+    <svg className="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3 9h13l3-3h2v5h-3l-2 2v2h2v3H5v-3h2v-2L3 11z" fill="currentColor" />
+    </svg>
   );
 }
 
-export default App;
+export default function App() {
+  const [page, setPage] = useState<PageId>("home");
+  const [info, setInfo] = useState<AppInfo | null>(null);
+
+  useEffect(() => {
+    api.appInfo().then(setInfo).catch(() => setInfo(null));
+  }, []);
+
+  return (
+    <div className="app">
+      <nav className="sidebar" aria-label="Sections">
+        <div className="brand">
+          <Mark /> Anvil
+        </div>
+        {PAGES.map((p) => (
+          <button
+            key={p.id}
+            className="nav-item"
+            aria-current={page === p.id ? "page" : undefined}
+            onClick={() => setPage(p.id)}
+          >
+            {p.label}
+          </button>
+        ))}
+        <div className="sidebar-foot">{info ? `v${info.version}` : ""}</div>
+      </nav>
+      <main>
+        {page === "home" && <Home onNavigate={setPage} />}
+        {page === "engines" && <Engines />}
+        {page === "models" && <Models />}
+        {page === "profiles" && <Profiles />}
+        {page === "benchmarks" && <Benchmarks />}
+        {page === "hardware" && <Hardware />}
+        {page === "settings" && <SettingsPage />}
+      </main>
+    </div>
+  );
+}

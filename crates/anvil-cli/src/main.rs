@@ -1,1 +1,249 @@
-fn main() {}
+//! `anvil`: the command-line side of Anvil. Same core as the desktop app, same files in ~/Anvil.
+
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+
+use anvil_core::bench::runner::{self, Progress, RunConfig};
+use anvil_core::bench::{report, suite};
+use anvil_core::engines::install::{self, Os};
+use anvil_core::engines::{EngineKind, detect};
+use anvil_core::hardware;
+use anvil_core::library::{fit, gguf, scan};
+use anvil_core::store::Store;
+
+const HELP: &str = "anvil: manage local LLM engines and models, and benchmark them
+
+USAGE:
+  anvil hw                         Show CPU, memory, GPUs and disks
+  anvil engines                    Find running engines on local ports
+  anvil installed                  Show which engines are installed, and how to install the rest
+  anvil models                     List GGUF files in the library and engine folders
+  anvil info <file.gguf> [--context N] [--kv q8_0]
+                                   Read a GGUF header and estimate whether it fits
+  anvil suites                     List the standard benchmark suites
+  anvil bench [--url URL] [--model ID] [--suite quick|standard|deep] [--thinking off|on|default]
+              [--profile NAME]     Run a suite and save the result
+  anvil results                    List saved results
+  anvil report <id> [--vs <id>]    Print a result (or a comparison) as Markdown
+  anvil profiles                   List profiles
+
+Files live in ~/Anvil (set ANVIL_HOME to move them).";
+
+fn flag(args: &[String], name: &str) -> Option<String> {
+    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned())
+}
+
+fn gb(b: u64) -> String {
+    format!("{:.1} GB", b as f64 / 1e9)
+}
+
+#[tokio::main]
+async fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let code = match run(&args).await {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("error: {e}");
+            1
+        }
+    };
+    std::process::exit(code);
+}
+
+async fn run(args: &[String]) -> anvil_core::Result<()> {
+    let store = Store::open(Store::default_root())?;
+    match args.first().map(String::as_str) {
+        Some("hw") => {
+            let h = tokio::task::spawn_blocking(hardware::detect).await.unwrap();
+            println!("OS     {} {}", h.os, h.os_version.clone().unwrap_or_default());
+            println!("CPU    {} ({} cores, {} threads)", h.cpu_brand, h.cpu_cores, h.cpu_threads);
+            println!("RAM    {} total, {} available", gb(h.ram_total_bytes), gb(h.ram_available_bytes));
+            for g in &h.gpus {
+                println!(
+                    "GPU    {} {} MiB VRAM{}{}",
+                    g.name,
+                    g.vram_total_mb,
+                    g.vram_used_mb.map(|u| format!(", {u} MiB used")).unwrap_or_default(),
+                    g.driver.as_ref().map(|d| format!(", driver {d}")).unwrap_or_default()
+                );
+            }
+            for d in &h.disks {
+                println!("Disk   {} {} {} ({} free)", d.mount, d.kind, gb(d.total_bytes), gb(d.available_bytes));
+            }
+        }
+        Some("engines") => {
+            let settings = store.settings()?;
+            let found = detect::detect_local(&settings.ports, None).await;
+            if found.is_empty() {
+                println!("No engine is answering on ports {:?}.", settings.ports);
+            }
+            for e in found {
+                println!(
+                    "{:<12} {:<24} {}{}",
+                    e.kind.display_name(),
+                    e.base_url,
+                    e.version.clone().unwrap_or_default(),
+                    e.note.as_ref().map(|n| format!("  ({n})")).unwrap_or_default()
+                );
+                for m in e.models.iter().filter(|m| !m.embedding) {
+                    println!(
+                        "    {} {}{}",
+                        if m.loaded { "*" } else { " " },
+                        m.id,
+                        m.context_length.map(|c| format!("  ctx {c}")).unwrap_or_default()
+                    );
+                }
+            }
+        }
+        Some("installed") => {
+            for k in [EngineKind::LmStudio, EngineKind::LlamaCpp, EngineKind::Ollama, EngineKind::Strata] {
+                let i = install::find_installation(k, &store.engines_dir());
+                let p = install::install_plan(k, Os::current());
+                match i.path {
+                    Some(path) => println!("{:<10} installed  {}", k.display_name(), path),
+                    None => println!("{:<10} missing    {}", k.display_name(), p.official_url),
+                }
+            }
+        }
+        Some("models") => {
+            let mut dirs = scan::default_model_dirs(&store.models_dir());
+            dirs.extend(store.settings()?.model_dirs.iter().map(std::path::PathBuf::from));
+            for d in dirs {
+                let files: Vec<_> = scan::scan_dir(&d).into_iter().filter(|f| !f.mmproj && !f.extra_shard).collect();
+                if files.is_empty() {
+                    continue;
+                }
+                println!("{}", d.display());
+                for f in files {
+                    println!("  {:>9}  {}", gb(f.size), f.repo.map(|r| format!("{r}/{}", f.file_name)).unwrap_or(f.file_name));
+                }
+            }
+        }
+        Some("info") => {
+            let path = args.get(1).ok_or_else(|| anvil_core::Error::Invalid("info needs a .gguf path".into()))?;
+            let info = gguf::read_gguf_header(std::path::Path::new(path))?;
+            println!("{}", serde_json::to_string_pretty(&serde_json::json!({
+                "name": info.name, "architecture": info.architecture, "layers": info.block_count,
+                "trained_context": info.context_length, "kv_heads": info.head_count_kv, "experts": info.expert_count,
+            })).unwrap());
+            let context: u64 = flag(args, "--context").and_then(|s| s.parse().ok()).unwrap_or(32768);
+            let kv = flag(args, "--kv").unwrap_or_else(|| "f16".into());
+            let h = tokio::task::spawn_blocking(hardware::detect).await.unwrap();
+            let vram = h.gpus.iter().map(|g| g.vram_total_mb).max().unwrap_or(0) * (1 << 20);
+            let size = std::fs::metadata(path)?.len();
+            match fit::input_from_gguf(&info, size, context, &kv, vram, h.ram_total_bytes) {
+                Some(i) => {
+                    let e = fit::estimate(&i);
+                    println!(
+                        "At {context} tokens with a {kv} KV cache: weights {} + KV {} + overhead = {} -> {:?} ({:.0}% on GPU)",
+                        gb(size), gb(e.kv_cache_bytes), gb(e.total_bytes), e.verdict, e.gpu_fraction * 100.0
+                    );
+                }
+                None => println!("The header lacks what a fit estimate needs (or the KV type is unknown)."),
+            }
+        }
+        Some("suites") => {
+            for s in suite::suites() {
+                println!("{:<9} {}", s.id, s.description);
+                for sc in &s.scenarios {
+                    println!("    {:<12} {} (x{} rounds)", sc.id, sc.description, sc.repeats);
+                }
+            }
+        }
+        Some("bench") => {
+            let profile = match flag(args, "--profile") {
+                Some(name) => Some(
+                    store
+                        .profiles()?
+                        .into_iter()
+                        .find(|p| p.name == name)
+                        .ok_or_else(|| anvil_core::Error::Invalid(format!("no profile named {name}")))?,
+                ),
+                None => None,
+            };
+            let settings = store.settings()?;
+            let found = detect::detect_local(&settings.ports, None).await;
+            let url = flag(args, "--url").or_else(|| profile.as_ref().and_then(|p| p.port.map(|port| format!("http://127.0.0.1:{port}"))));
+            let engine = match &url {
+                Some(u) => found.iter().find(|e| e.base_url == u.trim_end_matches('/')).cloned(),
+                None => found.first().cloned(),
+            };
+            let base_url = url.or_else(|| engine.as_ref().map(|e| e.base_url.clone())).ok_or_else(|| {
+                anvil_core::Error::Invalid("no running engine found; start one or pass --url".into())
+            })?;
+            let model = flag(args, "--model")
+                .or_else(|| profile.as_ref().map(|p| p.name.clone()).filter(|_| profile.as_ref().is_some_and(|p| p.engine == EngineKind::LmStudio)))
+                .or_else(|| {
+                    let e = engine.as_ref()?;
+                    let chat: Vec<_> = e.models.iter().filter(|m| !m.embedding).collect();
+                    chat.iter().find(|m| m.loaded).or(chat.first()).map(|m| m.id.clone())
+                })
+                .ok_or_else(|| anvil_core::Error::Invalid("pass --model (the server lists none)".into()))?;
+            let suite_id = flag(args, "--suite").unwrap_or_else(|| "quick".into());
+            let suite = suite::suite(&suite_id).ok_or_else(|| anvil_core::Error::Invalid(format!("unknown suite {suite_id}")))?;
+            let (overrides, thinking) = match &profile {
+                Some(p) => (p.request_overrides(), format!("{:?}", p.thinking).to_lowercase()),
+                None => {
+                    let t = flag(args, "--thinking").unwrap_or_else(|| "off".into());
+                    let v = match t.as_str() {
+                        "off" => serde_json::json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false}}),
+                        "on" => serde_json::json!({"chat_template_kwargs":{"enable_thinking":true}}),
+                        _ => serde_json::json!({}),
+                    };
+                    (v, t)
+                }
+            };
+            println!("Benchmarking {model} at {base_url}, suite {suite_id}, thinking {thinking}");
+            let hw = tokio::task::spawn_blocking(hardware::detect).await.ok().map(|h| h.summary());
+            let cfg = RunConfig {
+                base_url,
+                model,
+                api_key: None,
+                suite,
+                overrides,
+                thinking,
+                engine: engine.as_ref().map(|e| e.kind).unwrap_or(EngineKind::OpenAiCompatible),
+                engine_version: engine.as_ref().and_then(|e| e.version.clone()),
+                profile,
+                hardware: hw,
+                warmup: true,
+            };
+            let on_progress: Arc<dyn Fn(Progress) + Send + Sync> = Arc::new(|p| match p {
+                Progress::Warmup => println!("  warm-up"),
+                Progress::Scenario { index, total, id } => println!("  [{}/{}] {id}", index + 1, total),
+                Progress::Request { done, total, metrics: Some(m), .. } => println!(
+                    "      {done}/{total}: ttft {:.2}s, decode {:.1} tok/s, {} tokens",
+                    m.ttft_s, m.decode_tps, m.output_tokens
+                ),
+                Progress::Request { done, total, error: Some(e), .. } => println!("      {done}/{total}: error {e}"),
+                _ => {}
+            });
+            let result = runner::run(cfg, Arc::new(AtomicBool::new(false)), on_progress).await?;
+            let path = store.save_result(&result)?;
+            println!("\n{}", report::to_markdown(&result));
+            println!("Saved {}", path.display());
+        }
+        Some("results") => {
+            for r in store.results()? {
+                let decode = r.scenarios.iter().find(|s| s.id == "chat").map(|s| s.decode_tps.median).unwrap_or(0.0);
+                println!("{}  {:<10} {:<9} {:?}  chat decode {:.1} tok/s  {}", r.id, r.engine.display_name(), r.suite, r.validity, decode, r.model);
+            }
+        }
+        Some("report") => {
+            let id = args.get(1).ok_or_else(|| anvil_core::Error::Invalid("report needs a result id".into()))?;
+            let all = store.results()?;
+            let find = |x: &str| all.iter().find(|r| r.id == x).ok_or_else(|| anvil_core::Error::Invalid(format!("no result {x}")));
+            match flag(args, "--vs") {
+                Some(b) => println!("{}", report::compare_markdown(find(id)?, find(&b)?)),
+                None => println!("{}", report::to_markdown(find(id)?)),
+            }
+        }
+        Some("profiles") => {
+            for p in store.profiles()? {
+                println!("{:<24} {:<10} {} (ctx {} x {}, thinking {:?})", p.name, p.engine.display_name(), p.model, p.context, p.parallel, p.thinking);
+            }
+        }
+        _ => println!("{HELP}"),
+    }
+    Ok(())
+}

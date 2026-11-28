@@ -1,0 +1,322 @@
+// Typed wrappers around the Tauri commands in src-tauri/src/commands.rs.
+// Pages import from here only, so tests can mock this one module.
+
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+
+export type EngineKind = "strata" | "lmstudio" | "llamacpp" | "ollama" | "openai";
+
+export const ENGINE_NAMES: Record<EngineKind, string> = {
+  strata: "Strata",
+  lmstudio: "LM Studio",
+  llamacpp: "llama.cpp",
+  ollama: "Ollama",
+  openai: "OpenAI-compatible",
+};
+
+export interface EngineModel {
+  id: string;
+  loaded: boolean;
+  context_length: number | null;
+  quantization: string | null;
+  embedding: boolean;
+}
+
+export interface EngineStatus {
+  kind: EngineKind;
+  base_url: string;
+  running: boolean;
+  version: string | null;
+  models: EngineModel[];
+  note: string | null;
+}
+
+export interface Installation {
+  kind: EngineKind;
+  installed: boolean;
+  path: string | null;
+}
+
+export interface InstallPlan {
+  kind: EngineKind;
+  summary: string;
+  official_url: string;
+  command: string[] | null;
+  managed: boolean;
+}
+
+export interface EngineInstall {
+  installation: Installation;
+  plan: InstallPlan;
+}
+
+export interface StartedEngine {
+  profile: string;
+  engine: EngineKind;
+  base_url: string;
+  pid: number | null;
+  command: string[];
+}
+
+export interface Gpu {
+  name: string;
+  vendor: "nvidia" | "amd" | "intel" | "apple" | "none";
+  vram_total_mb: number;
+  vram_used_mb: number | null;
+  driver: string | null;
+  utilization_pct: number | null;
+  temperature_c: number | null;
+}
+
+export interface Disk {
+  name: string;
+  mount: string;
+  kind: string;
+  total_bytes: number;
+  available_bytes: number;
+}
+
+export interface HardwareInfo {
+  os: string;
+  os_version: string | null;
+  cpu_brand: string;
+  cpu_cores: number;
+  cpu_threads: number;
+  ram_total_bytes: number;
+  ram_available_bytes: number;
+  gpus: Gpu[];
+  disks: Disk[];
+}
+
+export interface LibraryFile {
+  path: string;
+  root: string;
+  repo: string | null;
+  file_name: string;
+  size: number;
+  mmproj: boolean;
+  extra_shard: boolean;
+}
+
+export interface GgufInfo {
+  version: number;
+  tensor_count: number;
+  architecture: string | null;
+  name: string | null;
+  file_type: number | null;
+  block_count: number | null;
+  context_length: number | null;
+  embedding_length: number | null;
+  head_count: number | null;
+  head_count_kv: number | null;
+  key_length: number | null;
+  value_length: number | null;
+  expert_count: number | null;
+  metadata: Record<string, string>;
+}
+
+export type Verdict = "fits_vram" | "partial_offload" | "does_not_fit";
+
+export interface FitEstimate {
+  kv_cache_bytes: number;
+  total_bytes: number;
+  verdict: Verdict;
+  gpu_fraction: number;
+}
+
+export type LinkMode = "existing" | "hardlink" | "symlink" | "copy";
+
+export interface HfModel {
+  id: string;
+  downloads: number;
+  likes: number;
+  last_modified: string | null;
+}
+
+export interface HfFile {
+  path: string;
+  size: number;
+  sha256: string | null;
+  quant: string | null;
+}
+
+export type Thinking = "off" | "on" | "default";
+export type GpuLayers = "max" | "off" | number;
+
+export interface Profile {
+  name: string;
+  engine: EngineKind;
+  model: string;
+  context: number;
+  parallel: number;
+  gpu_layers: GpuLayers;
+  kv_cache?: string | null;
+  flash_attention?: boolean | null;
+  thinking: Thinking;
+  port?: number | null;
+  temperature?: number | null;
+  extra?: Record<string, unknown>;
+}
+
+export interface Scenario {
+  id: string;
+  description: string;
+  prompt_tokens: number;
+  max_tokens: number;
+  concurrency: number;
+  repeats: number;
+}
+
+export interface Suite {
+  id: string;
+  name: string;
+  description: string;
+  scenarios: Scenario[];
+}
+
+export interface Stats {
+  n: number;
+  mean: number;
+  median: number;
+  min: number;
+  max: number;
+  stdev: number;
+  cv: number;
+}
+
+export interface RequestMetrics {
+  ttft_s: number;
+  e2e_s: number;
+  prompt_tokens: number;
+  output_tokens: number;
+  prefill_tps: number;
+  decode_tps: number;
+  engine_prefill_tps: number | null;
+  engine_decode_tps: number | null;
+  token_source: string;
+}
+
+export interface ScenarioResult {
+  id: string;
+  description: string;
+  concurrency: number;
+  prompt_tokens_target: number;
+  max_tokens: number;
+  requests: RequestMetrics[];
+  ttft_s: Stats;
+  prefill_tps: Stats;
+  decode_tps: Stats;
+  aggregate_tps: number;
+  errors: string[];
+}
+
+export type Validity = "valid" | "noisy" | "invalid";
+
+export interface HardwareSummary {
+  os: string;
+  cpu: string;
+  ram_gb: number;
+  gpus: string[];
+  vram_gb: number;
+}
+
+export interface BenchResult {
+  schema: string;
+  id: string;
+  created_at: string;
+  anvil_version: string;
+  engine: EngineKind;
+  engine_version: string | null;
+  endpoint: string;
+  model: string;
+  suite: string;
+  thinking: string;
+  profile: Profile | null;
+  hardware: HardwareSummary | null;
+  scenarios: ScenarioResult[];
+  validity: Validity;
+  validity_notes: string[];
+}
+
+export interface Settings {
+  model_dirs: string[];
+  extra_endpoints: string[];
+  ports: number[];
+  theme: string;
+}
+
+export interface AppInfo {
+  version: string;
+  home: string;
+  os: "windows" | "macos" | "linux";
+}
+
+export interface BenchRequest {
+  base_url: string;
+  model: string;
+  suite: string;
+  engine: EngineKind;
+  engine_version: string | null;
+  profile: Profile | null;
+  thinking: Thinking | null;
+}
+
+export type BenchProgress =
+  | { type: "warmup" }
+  | { type: "scenario"; index: number; total: number; id: string }
+  | { type: "request"; scenario: string; done: number; total: number; metrics: RequestMetrics | null; error: string | null }
+  | { type: "finished" };
+
+export interface JobProgressEvent<T = unknown> {
+  job: number;
+  kind: "install" | "download" | "bench";
+  data: T;
+}
+
+export interface JobDoneEvent {
+  job: number;
+  kind: "install" | "download" | "bench";
+  ok: boolean;
+  message: string;
+  value: string | null;
+}
+
+export const api = {
+  appInfo: () => invoke<AppInfo>("app_info"),
+  hardware: () => invoke<HardwareInfo>("hardware"),
+  enginesDetect: () => invoke<EngineStatus[]>("engines_detect"),
+  enginesInstalled: () => invoke<EngineInstall[]>("engines_installed"),
+  engineInstall: (kind: EngineKind) => invoke<number>("engine_install", { kind }),
+  engineStart: (profile: Profile) => invoke<StartedEngine>("engine_start", { profile }),
+  engineStop: (profile: string) => invoke<boolean>("engine_stop", { profile }),
+  enginesStarted: () => invoke<StartedEngine[]>("engines_started"),
+  libraryScan: () => invoke<LibraryFile[]>("library_scan"),
+  ggufInfo: (path: string) => invoke<GgufInfo>("gguf_info", { path }),
+  fitEstimate: (path: string, context: number, cacheType: string) =>
+    invoke<FitEstimate | null>("fit_estimate", { path, context, cacheType }),
+  modelExpose: (path: string, engine: EngineKind, allowCopy: boolean) =>
+    invoke<LinkMode>("model_expose", { path, engine, allowCopy }),
+  hfSearch: (query: string) => invoke<HfModel[]>("hf_search", { query }),
+  hfFiles: (repo: string) => invoke<HfFile[]>("hf_files", { repo }),
+  hfDownload: (repo: string, path: string, sha256: string | null) =>
+    invoke<number>("hf_download", { repo, path, sha256 }),
+  jobCancel: (job: number) => invoke<boolean>("job_cancel", { job }),
+  profilesList: () => invoke<Profile[]>("profiles_list"),
+  profileSave: (profile: Profile) => invoke<void>("profile_save", { profile }),
+  profileDelete: (name: string) => invoke<void>("profile_delete", { name }),
+  profileValidate: (profile: Profile) => invoke<string[]>("profile_validate", { profile }),
+  suites: () => invoke<Suite[]>("suites"),
+  benchRun: (req: BenchRequest) => invoke<number>("bench_run", { req }),
+  resultsList: () => invoke<BenchResult[]>("results_list"),
+  resultDelete: (id: string) => invoke<void>("result_delete", { id }),
+  resultMarkdown: (id: string, compareTo: string | null) =>
+    invoke<string>("result_markdown", { id, compareTo }),
+  settingsGet: () => invoke<Settings>("settings_get"),
+  settingsSave: (settings: Settings) => invoke<void>("settings_save", { settings }),
+  onJobProgress: <T,>(cb: (e: JobProgressEvent<T>) => void): Promise<UnlistenFn> =>
+    listen<JobProgressEvent<T>>("job://progress", (e) => cb(e.payload)),
+  onJobDone: (cb: (e: JobDoneEvent) => void): Promise<UnlistenFn> =>
+    listen<JobDoneEvent>("job://done", (e) => cb(e.payload)),
+};
+
+export type Api = typeof api;

@@ -48,7 +48,17 @@ pub struct FitEstimate {
 /// f32 4; f16, fp16, bf16 2; q8_0 34/32; q5_1 24/32; q5_0 22/32; q4_1 20/32; q4_0 and iq4_nl 18/32.
 /// Unknown types return `None`.
 pub fn kv_bytes_per_element(cache_type: &str) -> Option<f64> {
-    todo!("delegated: see tests")
+    let lower = cache_type.to_lowercase();
+    match lower.as_str() {
+        "f32" => Some(4.0),
+        "f16" | "fp16" | "bf16" => Some(2.0),
+        "q8_0" => Some(34.0 / 32.0),
+        "q5_1" => Some(24.0 / 32.0),
+        "q5_0" => Some(22.0 / 32.0),
+        "q4_1" => Some(20.0 / 32.0),
+        "q4_0" | "iq4_nl" => Some(18.0 / 32.0),
+        _ => None,
+    }
 }
 
 /// kv = context * block_count * head_count_kv * (key_length + value_length) * bytes_per_element,
@@ -57,7 +67,51 @@ pub fn kv_bytes_per_element(cache_type: &str) -> Option<f64> {
 /// PartialOffload (gpu_fraction = vram / total); otherwise DoesNotFit (gpu_fraction = vram / total).
 /// A zero total gives FitsVram with fraction 1.0.
 pub fn estimate(input: &FitInput) -> FitEstimate {
-    todo!("delegated: see tests")
+    let kv_cache_bytes_f64 = input.context as f64
+        * input.block_count as f64
+        * input.head_count_kv as f64
+        * (input.key_length + input.value_length) as f64
+        * input.kv_bytes_per_element;
+    let kv_cache_bytes = kv_cache_bytes_f64.ceil() as u64;
+
+    let total_bytes = input.weights_bytes.saturating_add(kv_cache_bytes).saturating_add(input.overhead_bytes);
+
+    if total_bytes == 0 {
+        return FitEstimate {
+            kv_cache_bytes,
+            total_bytes: 0,
+            verdict: Verdict::FitsVram,
+            gpu_fraction: 1.0,
+        };
+    }
+
+    let vram = input.vram_bytes as f64;
+    let ram = input.ram_bytes as f64;
+    let total_f64 = total_bytes as f64;
+    let gpu_fraction = vram / total_f64;
+
+    if total_bytes <= input.vram_bytes {
+        FitEstimate {
+            kv_cache_bytes,
+            total_bytes,
+            verdict: Verdict::FitsVram,
+            gpu_fraction: 1.0,
+        }
+    } else if total_bytes as f64 <= vram + 0.8 * ram {
+        FitEstimate {
+            kv_cache_bytes,
+            total_bytes,
+            verdict: Verdict::PartialOffload,
+            gpu_fraction,
+        }
+    } else {
+        FitEstimate {
+            kv_cache_bytes,
+            total_bytes,
+            verdict: Verdict::DoesNotFit,
+            gpu_fraction,
+        }
+    }
 }
 
 /// Build a `FitInput` from a GGUF header. `key_length` and `value_length` default to
@@ -72,7 +126,33 @@ pub fn input_from_gguf(
     vram_bytes: u64,
     ram_bytes: u64,
 ) -> Option<FitInput> {
-    todo!("delegated: see tests")
+    let block_count = info.block_count?;
+    let head_count_kv = info.head_count_kv?;
+
+    let kv_bpe = kv_bytes_per_element(cache_type)?;
+
+    let (key_length, value_length) = match (info.key_length, info.value_length) {
+        (Some(k), Some(v)) => (k, v),
+        _ => {
+            let embedding_length = info.embedding_length?;
+            let head_count = info.head_count?;
+            let dim = embedding_length / head_count;
+            (dim, dim)
+        }
+    };
+
+    Some(FitInput {
+        weights_bytes,
+        block_count,
+        head_count_kv,
+        key_length,
+        value_length,
+        context,
+        kv_bytes_per_element: kv_bpe,
+        vram_bytes,
+        ram_bytes,
+        overhead_bytes: GIB,
+    })
 }
 
 #[cfg(test)]

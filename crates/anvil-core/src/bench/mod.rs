@@ -5,6 +5,7 @@
 //! client clock; engine-reported timings (llama.cpp `timings`) are kept next to them when present.
 
 pub mod metrics;
+pub mod report;
 pub mod runner;
 pub mod sse;
 pub mod suite;

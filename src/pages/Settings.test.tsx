@@ -1,0 +1,38 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+vi.mock("../lib/api", async (orig) => {
+  const { mockApi } = await import("../test/mockApi");
+  return { ...(await orig<typeof import("../lib/api")>()), api: mockApi() };
+});
+
+import { api } from "../lib/api";
+import SettingsPage from "./Settings";
+
+describe("Settings", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("loads settings and app info", async () => {
+    render(<SettingsPage />);
+    expect(await screen.findByDisplayValue("1234, 1235, 8080, 8081, 11434, 9931")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("D:/models")).toBeInTheDocument();
+    expect(await screen.findByText(/C:\/Users\/me\/Anvil/)).toBeInTheDocument();
+  });
+
+  it("saves edited ports, folders and endpoints", async () => {
+    render(<SettingsPage />);
+    const ports = await screen.findByLabelText(/ports/i);
+    await userEvent.clear(ports);
+    await userEvent.type(ports, "1234, 8080");
+    const endpoints = screen.getByLabelText(/extra servers/i);
+    await userEvent.type(endpoints, "http://192.168.1.20:11434");
+    await userEvent.click(screen.getByRole("button", { name: /^save/i }));
+    await waitFor(() => expect(api.settingsSave).toHaveBeenCalled());
+    const s = vi.mocked(api.settingsSave).mock.calls[0][0];
+    expect(s.ports).toEqual([1234, 8080]);
+    expect(s.model_dirs).toEqual(["D:/models"]);
+    expect(s.extra_endpoints).toEqual(["http://192.168.1.20:11434"]);
+    expect(await screen.findByText(/saved/i)).toBeInTheDocument();
+  });
+});

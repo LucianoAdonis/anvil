@@ -51,15 +51,17 @@ Rules:
 FILE_RE = re.compile(r"###\s*FILE:\s*(\S+)\s*\n```[a-zA-Z0-9_+-]*\n(.*?)\n```", re.S)
 
 
-def chat(base_url: str, model: str, messages: list, max_tokens: int, timeout: int = 900) -> tuple[str, dict]:
+def chat(base_url: str, model: str, messages: list, max_tokens: int, think: bool = False, timeout: int = 1800) -> tuple[str, dict]:
+    # Thinking off is several times faster; it is switched on only after two failed rounds.
     body = {
         "model": model,
         "messages": messages,
         "max_tokens": max_tokens,
-        "temperature": 0.2,
-        "reasoning_effort": "none",
-        "chat_template_kwargs": {"enable_thinking": False},
+        "temperature": 0.6 if think else 0.2,
+        "chat_template_kwargs": {"enable_thinking": think},
     }
+    if not think:
+        body["reasoning_effort"] = "none"
     req = urllib.request.Request(
         base_url.rstrip("/") + "/chat/completions",
         json.dumps(body).encode(),
@@ -85,12 +87,24 @@ def run_check(cmd: str, cwd: Path, timeout: int) -> tuple[int, str]:
         return 124, f"timed out after {timeout}s\n{e.stdout or ''}{e.stderr or ''}"
 
 
-def tail(text: str, lines: int = 120) -> str:
-    # Keep compiler errors (they come first) and the test summary (it comes last).
-    rows = [r for r in text.splitlines() if r.strip() and "Compiling " not in r and "Blocking waiting" not in r]
-    errors = [r for r in rows if r.lstrip().startswith(("error", "-->", "|", "=", "thread", "assertion", "panicked", "left", "right", "FAIL", "AssertionError", "Expected", "Received"))]
-    head = "\n".join(errors[:80])
-    return (head + "\n...\n" + "\n".join(rows[-lines // 2:]))[-12000:]
+def tail(text: str, lines: int = 40) -> str:
+    """Whole compiler error blocks (with their source snippets) and failing-test blocks first,
+    then the end of the output (test summary). Warnings are dropped."""
+    blocks, cur = [], []
+    for row in text.splitlines():
+        if not row.strip():
+            if cur:
+                blocks.append(cur)
+            cur = []
+        else:
+            cur.append(row)
+    if cur:
+        blocks.append(cur)
+    keep = [b for b in blocks if b[0].lstrip().startswith(("error", "thread", "---- ", "FAIL", "×", "AssertionError"))
+            or any(k in "\n".join(b) for k in ("panicked", "assertion", "Expected", "Received", "TestingLibraryElementError"))]
+    head = "\n\n".join("\n".join(b[:40]) for b in keep[:12])
+    rows = [r for r in text.splitlines() if r.strip() and "Compiling " not in r and not r.startswith("warning")]
+    return (head[:14000] + "\n...\n" + "\n".join(rows[-lines:]))[-16000:]
 
 
 def main() -> int:
@@ -137,7 +151,7 @@ def main() -> int:
     started = time.time()
     for round_no in range(1, args.max_rounds + 1):
         t = time.time()
-        reply, usage = chat(args.base_url, args.model, messages, args.max_tokens)
+        reply, usage = chat(args.base_url, args.model, messages, args.max_tokens, think=round_no >= 3)
         say(f"round {round_no}: model replied in {time.time() - t:.0f}s, usage={usage}")
         log.write(reply + "\n")
         blocks = FILE_RE.findall(reply)
@@ -169,7 +183,13 @@ def main() -> int:
         say(f"  check failed (exit {code})")
         messages += [{"role": "assistant", "content": reply},
                      {"role": "user", "content": f"The check `{task['check']}` failed (exit {code}). Output:\n```\n{tail(out)}\n```\nFix the code, not the tests. Return the complete corrected files."}]
-    say(f"FAIL after {args.max_rounds} rounds")
+    say(f"FAIL after {args.max_rounds} rounds; restoring the original files")
+    failed_dir = logdir / f"{name}.failed"
+    failed_dir.mkdir(exist_ok=True)
+    for p, text in originals.items():
+        if (root / p).exists():
+            (failed_dir / Path(p).name).write_text((root / p).read_text(encoding="utf-8"), encoding="utf-8")
+        (root / p).write_text(text, encoding="utf-8")
     print(json.dumps({"ok": False, "task": name, "rounds": args.max_rounds, "seconds": round(time.time() - started)}))
     return 1
 

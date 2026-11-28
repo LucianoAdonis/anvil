@@ -133,7 +133,45 @@ impl Profile {
     /// - port, when set: not 0 -> "port must not be 0"
     /// - temperature, when set: 0.0..=2.0 -> "temperature must be between 0 and 2"
     pub fn validate(&self) -> Vec<String> {
-        todo!("delegated: see tests")
+        let mut errors = Vec::new();
+
+        if self.name.is_empty() {
+            errors.push("name is required".into());
+        } else if !self.name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.') {
+            errors.push("name may only contain letters, digits, '-', '_' and '.'".into());
+        }
+
+        if self.model.trim().is_empty() {
+            errors.push("model is required".into());
+        }
+
+        if !(512..=2_097_152).contains(&self.context) {
+            errors.push("context must be between 512 and 2097152 tokens".into());
+        }
+
+        if !(1..=64).contains(&self.parallel) {
+            errors.push("parallel must be between 1 and 64".into());
+        }
+
+        if let Some(ref kv) = self.kv_cache {
+            if !KV_CACHE_TYPES.iter().any(|t| t.eq_ignore_ascii_case(kv)) {
+                errors.push(format!("unknown kv_cache type '{}'", kv));
+            }
+        }
+
+        if let Some(port) = self.port {
+            if port == 0 {
+                errors.push("port must not be 0".into());
+            }
+        }
+
+        if let Some(temp) = self.temperature {
+            if !(0.0..=2.0).contains(&temp) {
+                errors.push("temperature must be between 0 and 2".into());
+            }
+        }
+
+        errors
     }
 
     /// Total context to allocate: `context * parallel`.
@@ -149,14 +187,104 @@ impl Profile {
     /// starts with `-`, otherwise prefixed with `--`; boolean true adds only the flag, false adds
     /// nothing; strings are passed as-is; other values use their TOML display (`20`, `0.5`).
     pub fn llama_server_args(&self, model_path: &str) -> Vec<String> {
-        todo!("delegated: see tests")
+        let mut args = Vec::new();
+
+        // Base arguments
+        args.extend_from_slice(&["-m".into(), model_path.into()]);
+        args.extend_from_slice(&["-c".into(), self.total_context().to_string()]);
+        args.extend_from_slice(&["-np".into(), self.parallel.to_string()]);
+
+        // gpu_layers -> -ngl
+        let ngl = match &self.gpu_layers {
+            GpuLayers::Max => "all",
+            GpuLayers::Off => "0",
+            GpuLayers::Count(n) => &n.to_string(),
+        };
+        args.extend_from_slice(&["-ngl".into(), ngl.into()]);
+
+        // Host and Port
+        args.extend_from_slice(&["--host".into(), "127.0.0.1".into()]);
+        let port = self.port.unwrap_or(8080);
+        args.extend_from_slice(&["--port".into(), port.to_string()]);
+
+        // flash_attention -> -fa on|off
+        if let Some(fa) = self.flash_attention {
+            args.extend_from_slice(&["-fa".into(), if fa { "on" } else { "off" }.into()]);
+        }
+
+        // kv_cache -> -ctk/-ctv
+        if let Some(ref kv) = self.kv_cache {
+            args.extend_from_slice(&["-ctk".into(), kv.clone()]);
+            args.extend_from_slice(&["-ctv".into(), kv.clone()]);
+        }
+
+        // --jinja always present for llama-server in this context? The test shows it.
+        args.push("--jinja".into());
+
+        // thinking -> --reasoning-budget 0 if Off
+        if matches!(self.thinking, Thinking::Off) {
+            args.extend_from_slice(&["--reasoning-budget".into(), "0".into()]);
+        }
+
+        // temperature -> --temp <t>
+        if let Some(temp) = self.temperature {
+            args.extend_from_slice(&["--temp".into(), temp.to_string()]);
+        }
+
+        // extra entries in key order
+        for (key, value) in &self.extra {
+            let arg_name = if key.starts_with('-') {
+                key.clone()
+            } else {
+                format!("--{}", key)
+            };
+
+            match value {
+                toml::Value::Boolean(true) => {
+                    args.push(arg_name);
+                }
+                toml::Value::Boolean(false) => {
+                    // false adds nothing
+                }
+                toml::Value::String(s) => {
+                    args.extend_from_slice(&[arg_name, s.clone()]);
+                }
+                other => {
+                    args.extend_from_slice(&[arg_name, other.to_string()]);
+                }
+            }
+        }
+
+        args
     }
 
     /// Arguments for `lms` (after the program name), in this exact order:
     /// `load <model> -c <total_context> --parallel <parallel> --gpu <max|off> --identifier <name> -y`.
     /// `--gpu` is omitted for `GpuLayers::Count` (lms takes a ratio, not a layer count).
     pub fn lms_load_args(&self) -> Vec<String> {
-        todo!("delegated: see tests")
+        let mut args = Vec::new();
+
+        args.push("load".into());
+        args.push(self.model.clone());
+        args.extend_from_slice(&["-c".into(), self.total_context().to_string()]);
+        args.extend_from_slice(&["--parallel".into(), self.parallel.to_string()]);
+
+        match &self.gpu_layers {
+            GpuLayers::Max => {
+                args.extend_from_slice(&["--gpu".into(), "max".into()]);
+            }
+            GpuLayers::Off => {
+                args.extend_from_slice(&["--gpu".into(), "off".into()]);
+            }
+            GpuLayers::Count(_) => {
+                // omitted
+            }
+        }
+
+        args.extend_from_slice(&["--identifier".into(), self.name.clone()]);
+        args.push("-y".into());
+
+        args
     }
 
     /// Extra JSON fields merged into every chat request made with this profile:
@@ -164,7 +292,28 @@ impl Profile {
     /// On -> `{"chat_template_kwargs":{"enable_thinking":true}}`; Default -> `{}`.
     /// Plus `"temperature": t` when set.
     pub fn request_overrides(&self) -> serde_json::Value {
-        todo!("delegated: see tests")
+        let mut obj = serde_json::Map::new();
+
+        match self.thinking {
+            Thinking::Off => {
+                obj.insert("reasoning_effort".into(), "none".into());
+                let mut kwargs = serde_json::Map::new();
+                kwargs.insert("enable_thinking".into(), false.into());
+                obj.insert("chat_template_kwargs".into(), kwargs.into());
+            }
+            Thinking::On => {
+                let mut kwargs = serde_json::Map::new();
+                kwargs.insert("enable_thinking".into(), true.into());
+                obj.insert("chat_template_kwargs".into(), kwargs.into());
+            }
+            Thinking::Default => {}
+        }
+
+        if let Some(temp) = self.temperature {
+            obj.insert("temperature".into(), temp.into());
+        }
+
+        serde_json::Value::Object(obj)
     }
 }
 

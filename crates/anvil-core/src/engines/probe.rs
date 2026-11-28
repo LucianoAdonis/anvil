@@ -8,7 +8,12 @@ use crate::{Error, Result};
 /// True when a model id looks like an embedding or rerank model
 /// (case-insensitive match on "embed", "rerank", "bge-", "e5-" or "nomic").
 pub fn is_embedding_id(id: &str) -> bool {
-    todo!("delegated: see tests")
+    let lower = id.to_lowercase();
+    lower.contains("embed")
+        || lower.contains("rerank")
+        || lower.starts_with("bge-")
+        || lower.contains("e5-")
+        || lower.contains("nomic")
 }
 
 /// OpenAI `GET /v1/models`: `{"data":[{"id":"..."}]}`.
@@ -16,7 +21,22 @@ pub fn is_embedding_id(id: &str) -> bool {
 /// `embedding` from `is_embedding_id`, and no context or quantization. Entries without a string
 /// `id` are skipped. Invalid JSON is `Err(Error::Parse)`.
 pub fn parse_openai_models(body: &str) -> Result<Vec<EngineModel>> {
-    todo!("delegated: see tests")
+    let value: serde_json::Value = serde_json::from_str(body).map_err(|e| Error::Parse(e.to_string()))?;
+    let data = value.get("data").and_then(|v| v.as_array()).ok_or_else(|| Error::Parse("missing or invalid data array".into()))?;
+    
+    let mut models = Vec::new();
+    for item in data {
+        if let Some(id) = item.get("id").and_then(|v| v.as_str()) {
+            models.push(EngineModel {
+                id: id.to_string(),
+                loaded: true,
+                context_length: None,
+                quantization: None,
+                embedding: is_embedding_id(id),
+            });
+        }
+    }
+    Ok(models)
 }
 
 /// LM Studio `GET /api/v0/models`: `{"data":[{"id","type","state","quantization",
@@ -27,12 +47,46 @@ pub fn parse_openai_models(body: &str) -> Result<Vec<EngineModel>> {
 ///
 /// Returns `Err(Error::Parse)` when `data` is missing or not an array.
 pub fn parse_lmstudio_models(body: &str) -> Result<Vec<EngineModel>> {
-    todo!("delegated: see tests")
+    let value: serde_json::Value = serde_json::from_str(body).map_err(|e| Error::Parse(e.to_string()))?;
+    let data = value.get("data").and_then(|v| v.as_array()).ok_or_else(|| Error::Parse("missing or invalid data array".into()))?;
+    
+    let mut models = Vec::new();
+    for item in data {
+        let id = match item.get("id").and_then(|v| v.as_str()) {
+            Some(id) => id.to_string(),
+            None => continue,
+        };
+        
+        let state = item.get("state").and_then(|v| v.as_str()).unwrap_or("");
+        let loaded = state == "loaded";
+        
+        let context_length = match (item.get("loaded_context_length"), item.get("max_context_length")) {
+            (Some(lcl), _) if lcl.is_u64() => Some(lcl.as_u64().unwrap()),
+            (_, Some(mcl)) if mcl.is_u64() => Some(mcl.as_u64().unwrap()),
+            _ => None,
+        };
+        
+        let quantization = item.get("quantization").and_then(|v| v.as_str()).map(String::from);
+        
+        let model_type = item.get("type").and_then(|v| v.as_str()).unwrap_or("");
+        let embedding = model_type == "embeddings" || model_type == "embedding" || is_embedding_id(&id);
+        
+        models.push(EngineModel {
+            id,
+            loaded,
+            context_length,
+            quantization,
+            embedding,
+        });
+    }
+    Ok(models)
 }
 
 /// Ollama `GET /api/version`: `{"version":"0.12.3"}` -> `"0.12.3"`. Missing version is an error.
 pub fn parse_ollama_version(body: &str) -> Result<String> {
-    todo!("delegated: see tests")
+    let value: serde_json::Value = serde_json::from_str(body).map_err(|e| Error::Parse(e.to_string()))?;
+    let version = value.get("version").and_then(|v| v.as_str()).ok_or_else(|| Error::Parse("missing version".into()))?;
+    Ok(version.to_string())
 }
 
 /// Ollama `GET /api/tags` (downloaded) and `GET /api/ps` (loaded).
@@ -41,7 +95,54 @@ pub fn parse_ollama_version(body: &str) -> Result<String> {
 /// Result: one entry per tag, `loaded` when its name appears in ps, `context_length` from ps
 /// when loaded, `quantization` from `details.quantization_level`. `ps_body` may be `None`.
 pub fn parse_ollama_models(tags_body: &str, ps_body: Option<&str>) -> Result<Vec<EngineModel>> {
-    todo!("delegated: see tests")
+    let tags_value: serde_json::Value = serde_json::from_str(tags_body).map_err(|e| Error::Parse(e.to_string()))?;
+    let models_data = tags_value.get("models").and_then(|v| v.as_array()).ok_or_else(|| Error::Parse("missing models in tags".into()))?;
+    
+    // Build a lookup for ps data: name -> context_length
+    let mut ps_lookup = std::collections::HashMap::new();
+    if let Some(ps_str) = ps_body {
+        let ps_value: serde_json::Value = serde_json::from_str(ps_str).map_err(|e| Error::Parse(e.to_string()))?;
+        if let Some(ps_models) = ps_value.get("models").and_then(|v| v.as_array()) {
+            for pm in ps_models {
+                if let (Some(name), Some(cl)) = (pm.get("name").and_then(|v| v.as_str()), pm.get("context_length").and_then(|v| v.as_u64())) {
+                    ps_lookup.insert(name.to_string(), cl);
+                }
+            }
+        }
+    }
+    
+    let mut result = Vec::new();
+    for model in models_data {
+        let name = match model.get("name").and_then(|v| v.as_str()) {
+            Some(n) => n.to_string(),
+            None => continue,
+        };
+        
+        let loaded = ps_lookup.contains_key(&name);
+        let context_length = if loaded {
+            ps_lookup.get(&name).copied()
+        } else {
+            None
+        };
+        
+        let quantization = model
+            .get("details")
+            .and_then(|d| d.as_object())
+            .and_then(|d| d.get("quantization_level"))
+            .and_then(|v| v.as_str())
+            .map(String::from);
+            
+        let embedding = is_embedding_id(&name);
+        
+        result.push(EngineModel {
+            id: name,
+            loaded,
+            context_length,
+            quantization,
+            embedding,
+        });
+    }
+    Ok(result)
 }
 
 /// What `/props` and `/health` say about a llama.cpp or Strata server.
@@ -68,7 +169,118 @@ pub struct ServerProps {
 /// Returns `None` when the server is neither: not strata, and props has none of the keys
 /// `default_generation_settings`, `build_info`, `total_slots`.
 pub fn parse_server_props(props_body: Option<&str>, health_body: Option<&str>) -> Option<ServerProps> {
-    todo!("delegated: see tests")
+    let mut props: Option<serde_json::Value> = None;
+    if let Some(pb) = props_body {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(pb) {
+            props = Some(v);
+        }
+    }
+    
+    let mut health: Option<serde_json::Value> = None;
+    if let Some(hb) = health_body {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(hb) {
+            health = Some(v);
+        }
+    }
+    
+    // Check if it's strata
+    let mut is_strata = false;
+    if let Some(ref h) = health {
+        if let Some(service) = h.get("service").and_then(|v| v.as_str()) {
+            if service.to_lowercase() == "strata" {
+                is_strata = true;
+            }
+        }
+    }
+    if let Some(ref p) = props {
+        if let Some(build_info) = p.get("build_info").and_then(|v| v.as_str()) {
+            if build_info.to_lowercase().starts_with("strata") {
+                is_strata = true;
+            }
+        }
+    }
+    
+    // Check if props has any of the relevant keys
+    let has_relevant_keys = props.as_ref().map(|p| {
+        p.get("default_generation_settings").is_some() 
+            || p.get("build_info").is_some() 
+            || p.get("total_slots").is_some()
+    }).unwrap_or(false);
+    
+    if !is_strata && !has_relevant_keys {
+        return None;
+    }
+    
+    let mut version = None;
+    if let Some(ref p) = props {
+        for key in &["build_info", "engine_version", "version"] {
+            if let Some(v) = p.get(*key).and_then(|val| val.as_str()) {
+                if !v.is_empty() {
+                    version = Some(v.to_string());
+                    break;
+                }
+            }
+        }
+    }
+    
+    let mut context_length = None;
+    // Check props first
+    if let Some(ref p) = props {
+        // default_generation_settings.n_ctx
+        if let Some(dgs) = p.get("default_generation_settings").and_then(|v| v.as_object()) {
+            if let Some(n_ctx) = dgs.get("n_ctx").and_then(|v| v.as_u64()) {
+                if n_ctx > 0 {
+                    context_length = Some(n_ctx);
+                }
+            }
+        }
+        // props n_ctx
+        if context_length.is_none() {
+            if let Some(n_ctx) = p.get("n_ctx").and_then(|v| v.as_u64()) {
+                if n_ctx > 0 {
+                    context_length = Some(n_ctx);
+                }
+            }
+        }
+    }
+    // Check health max_context
+    if context_length.is_none() {
+        if let Some(ref h) = health {
+            if let Some(max_context) = h.get("max_context").and_then(|v| v.as_u64()) {
+                if max_context > 0 {
+                    context_length = Some(max_context);
+                }
+            }
+        }
+    }
+    
+    let mut model_file = None;
+    if let Some(ref p) = props {
+        if let Some(model_path) = p.get("model_path").and_then(|v| v.as_str()) {
+            // Split on both / and \, take last component
+            let parts: Vec<&str> = model_path.split(['/', '\\']).collect();
+            if let Some(last) = parts.last() {
+                if !last.is_empty() {
+                    model_file = Some(last.to_string());
+                }
+            }
+        }
+    }
+    
+    let mut slots = None;
+    if let Some(ref p) = props {
+        if let Some(total_slots) = p.get("total_slots").and_then(|v| v.as_u64()) {
+            slots = Some(total_slots);
+        }
+    }
+    
+    Some(ServerProps {
+        is_strata,
+        version,
+        context_length,
+        model_file,
+        slots,
+    })
 }
 
 #[cfg(test)]

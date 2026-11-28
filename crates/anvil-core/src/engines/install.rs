@@ -203,7 +203,106 @@ pub struct LlamaCppAssets {
 /// Only names that start with `llama-` and end with `.zip` count as main builds.
 /// Returns `None` when no asset matches.
 pub fn choose_llamacpp_asset(assets: &[ReleaseAsset], os: Os, gpu: GpuVendor) -> Option<LlamaCppAssets> {
-    todo!("delegated: see tests")
+    // Helper to parse CUDA version from a name like "...cuda-12.4-x64..."
+    let parse_cuda_version = |name: &str| -> Option<Vec<u32>> {
+        if let Some(start) = name.find("cuda-") {
+            let rest = &name[start + 5..];
+            if let Some(end) = rest.find("-x64") {
+                let ver_str = &rest[..end];
+                return Some(
+                    ver_str
+                        .split('.')
+                        .filter_map(|s| s.parse::<u32>().ok())
+                        .collect(),
+                );
+            }
+        }
+        None
+    };
+
+    // Filter main candidates: start with "llama-" and end with ".zip"
+    let main_candidates: Vec<&ReleaseAsset> = assets
+        .iter()
+        .filter(|a| a.name.starts_with("llama-") && a.name.ends_with(".zip"))
+        .collect();
+
+    // Filter extra candidates (cudart zips)
+    let cudart_candidates: Vec<&ReleaseAsset> = assets
+        .iter()
+        .filter(|a| a.name.starts_with("cudart-llama-bin-win-cuda-") && a.name.ends_with("-x64.zip"))
+        .collect();
+
+    match os {
+        Os::Windows => match gpu {
+            GpuVendor::Nvidia => {
+                // Find best CUDA version among main candidates
+                let mut best: Option<(&ReleaseAsset, Vec<u32>)> = None;
+                for asset in &main_candidates {
+                    if let Some(ver) = parse_cuda_version(&asset.name) {
+                        match &best {
+                            Some((_, current_ver)) => {
+                                // Compare lexicographically as numbers
+                                if ver > *current_ver {
+                                    best = Some((asset, ver));
+                                }
+                            }
+                            None => {
+                                best = Some((asset, ver));
+                            }
+                        }
+                    }
+                }
+
+                if let Some((main_asset, cuda_ver)) = best {
+                    // Find matching cudart extra asset
+                    let cuda_ver_str = cuda_ver.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(".");
+                    let expected_cudart_name = format!("cudart-llama-bin-win-cuda-{cuda_ver_str}-x64.zip");
+                    let extra: Vec<ReleaseAsset> = cudart_candidates
+                        .iter()
+                        .filter(|a| a.name == expected_cudart_name)
+                        .map(|a| (**a).clone())
+                        .collect();
+
+                    Some(LlamaCppAssets {
+                        main: (*main_asset).clone(),
+                        extra,
+                    })
+                } else {
+                    None
+                }
+            }
+            GpuVendor::Amd | GpuVendor::Intel => {
+                let asset = main_candidates.iter().find(|a| a.name.contains("-win-vulkan-x64.zip"));
+                asset.map(|a| LlamaCppAssets { main: (*a).clone(), extra: vec![] })
+            }
+            GpuVendor::None => {
+                let asset = main_candidates.iter().find(|a| a.name.contains("-win-cpu-x64.zip"));
+                asset.map(|a| LlamaCppAssets { main: (*a).clone(), extra: vec![] })
+            }
+            _ => None, // Apple GPU on Windows not specified in rules
+        },
+        Os::Macos => match gpu {
+            GpuVendor::Apple => {
+                let asset = main_candidates.iter().find(|a| a.name.contains("-macos-arm64.zip"));
+                asset.map(|a| LlamaCppAssets { main: (*a).clone(), extra: vec![] })
+            }
+            _ => {
+                let asset = main_candidates.iter().find(|a| a.name.contains("-macos-x64.zip"));
+                asset.map(|a| LlamaCppAssets { main: (*a).clone(), extra: vec![] })
+            }
+        },
+        Os::Linux => match gpu {
+            GpuVendor::Nvidia | GpuVendor::Amd | GpuVendor::Intel => {
+                let asset = main_candidates.iter().find(|a| a.name.contains("-ubuntu-vulkan-x64.zip"));
+                asset.map(|a| LlamaCppAssets { main: (*a).clone(), extra: vec![] })
+            }
+            GpuVendor::None => {
+                let asset = main_candidates.iter().find(|a| a.name.contains("-ubuntu-x64.zip"));
+                asset.map(|a| LlamaCppAssets { main: (*a).clone(), extra: vec![] })
+            }
+            _ => None,
+        },
+    }
 }
 
 /// Fetch the latest release of a GitHub repo (`owner/name`).

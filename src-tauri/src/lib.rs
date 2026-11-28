@@ -1,14 +1,63 @@
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-#[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
+//! Tauri shell: exposes anvil-core to the React UI as commands, and long work as events.
+
+mod commands;
+mod engines_run;
+
+use std::sync::Arc;
+
+use anvil_core::store::Store;
+
+pub struct AppState {
+    pub store: Store,
+    pub jobs: Arc<commands::Jobs>,
+    pub running: Arc<engines_run::RunningEngines>,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let store = Store::open(Store::default_root()).expect("cannot create the Anvil folder");
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .manage(AppState {
+            store,
+            jobs: Arc::new(commands::Jobs::default()),
+            running: Arc::new(engines_run::RunningEngines::default()),
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::app_info,
+            commands::hardware,
+            commands::engines_detect,
+            commands::engines_installed,
+            commands::engine_install,
+            commands::engine_start,
+            commands::engine_stop,
+            commands::engines_started,
+            commands::library_scan,
+            commands::gguf_info,
+            commands::fit_estimate,
+            commands::model_expose,
+            commands::hf_search,
+            commands::hf_files,
+            commands::hf_download,
+            commands::job_cancel,
+            commands::profiles_list,
+            commands::profile_save,
+            commands::profile_delete,
+            commands::profile_validate,
+            commands::suites,
+            commands::bench_run,
+            commands::results_list,
+            commands::result_delete,
+            commands::result_markdown,
+            commands::settings_get,
+            commands::settings_save,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building the Anvil app")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                use tauri::Manager;
+                app.state::<AppState>().running.stop_all();
+            }
+        });
 }

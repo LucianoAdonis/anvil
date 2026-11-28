@@ -1,0 +1,153 @@
+// Sample data for page tests, shaped like the real command results on the reference PC.
+import type {
+  BenchResult,
+  EngineInstall,
+  EngineStatus,
+  HardwareInfo,
+  HfFile,
+  HfModel,
+  LibraryFile,
+  Profile,
+  Settings,
+  Suite,
+} from "../lib/api";
+
+export const engines: EngineStatus[] = [
+  {
+    kind: "lmstudio",
+    base_url: "http://127.0.0.1:1235",
+    running: true,
+    version: null,
+    models: [
+      { id: "qwen3.6-35b-a3b", loaded: true, context_length: 131072, quantization: "Q4_K_M", embedding: false },
+      { id: "inkling-2-mini", loaded: false, context_length: 1048576, quantization: null, embedding: false },
+      { id: "text-embedding-nomic", loaded: false, context_length: 2048, quantization: "Q4_K_M", embedding: true },
+    ],
+    note: null,
+  },
+  {
+    kind: "llamacpp",
+    base_url: "http://127.0.0.1:8080",
+    running: true,
+    version: "b11541",
+    models: [{ id: "local-coder", loaded: true, context_length: 65536, quantization: null, embedding: false }],
+    note: "llama-swap router",
+  },
+];
+
+export const installed: EngineInstall[] = [
+  {
+    installation: { kind: "lmstudio", installed: true, path: "C:/Users/me/.lmstudio/bin/lms.exe" },
+    plan: { kind: "lmstudio", summary: "Install LM Studio", official_url: "https://lmstudio.ai/download", command: ["winget", "install", "--id", "ElementLabs.LMStudio", "-e"], managed: false },
+  },
+  {
+    installation: { kind: "llamacpp", installed: false, path: null },
+    plan: { kind: "llamacpp", summary: "Download the official llama.cpp release build", official_url: "https://github.com/ggml-org/llama.cpp/releases/latest", command: null, managed: true },
+  },
+  {
+    installation: { kind: "ollama", installed: false, path: null },
+    plan: { kind: "ollama", summary: "Install Ollama with its official installer.", official_url: "https://ollama.com/download", command: ["winget", "install", "--id", "Ollama.Ollama", "-e"], managed: false },
+  },
+  {
+    installation: { kind: "strata", installed: true, path: "C:/Users/me/AppData/Local/Strata/terminal/current/bin/strata.exe" },
+    plan: { kind: "strata", summary: "Install Strata from its official release page", official_url: "https://github.com/Niko1221/Strata/releases/latest", command: null, managed: false },
+  },
+];
+
+export const hardware: HardwareInfo = {
+  os: "Windows",
+  os_version: "11 (26300)",
+  cpu_brand: "AMD Ryzen 9 9950X3D 16-Core Processor",
+  cpu_cores: 16,
+  cpu_threads: 32,
+  ram_total_bytes: 137_000_000_000,
+  ram_available_bytes: 108_000_000_000,
+  gpus: [
+    { name: "NVIDIA GeForce RTX 5090", vendor: "nvidia", vram_total_mb: 32607, vram_used_mb: 2010, driver: "621.01", utilization_pct: 5, temperature_c: 47 },
+  ],
+  disks: [
+    { name: "Kingston", mount: "C:\\", kind: "SSD", total_bytes: 4_000_000_000_000, available_bytes: 1_200_000_000_000 },
+  ],
+};
+
+export const library: LibraryFile[] = [
+  { path: "C:/Users/me/Anvil/models/unsloth/Qwen3.6-GGUF/Qwen3.6-UD-Q4_K_XL.gguf", root: "C:/Users/me/Anvil/models", repo: "unsloth/Qwen3.6-GGUF", file_name: "Qwen3.6-UD-Q4_K_XL.gguf", size: 22_100_000_000, mmproj: false, extra_shard: false },
+  { path: "C:/Users/me/Anvil/models/unsloth/Qwen3.6-GGUF/mmproj-F16.gguf", root: "C:/Users/me/Anvil/models", repo: "unsloth/Qwen3.6-GGUF", file_name: "mmproj-F16.gguf", size: 900_000_000, mmproj: true, extra_shard: false },
+  { path: "C:/ai/models/x/y/Big-Q8_0-00002-of-00002.gguf", root: "C:/ai/models", repo: "x/y", file_name: "Big-Q8_0-00002-of-00002.gguf", size: 40_000_000_000, mmproj: false, extra_shard: true },
+];
+
+export const hfModels: HfModel[] = [
+  { id: "unsloth/Qwen3.6-35B-A3B-GGUF", downloads: 120345, likes: 321, last_modified: "2026-11-01T10:00:00Z" },
+];
+
+export const hfFiles: HfFile[] = [
+  { path: "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", size: 22_100_000_000, sha256: "abc", quant: "UD-Q4_K_XL" },
+  { path: "Qwen3.6-35B-A3B-Q8_0.gguf", size: 37_000_000_000, sha256: "def", quant: "Q8_0" },
+];
+
+export const profiles: Profile[] = [
+  { name: "qwen36-lmstudio", engine: "lmstudio", model: "qwen3.6-35b-a3b", context: 32768, parallel: 4, gpu_layers: "max", kv_cache: "q8_0", flash_attention: true, thinking: "off", port: 1235, temperature: 0 },
+];
+
+export const suites: Suite[] = [
+  {
+    id: "quick",
+    name: "Quick",
+    description: "About a minute",
+    scenarios: [
+      { id: "chat", description: "Short prompt, 256 tokens out", prompt_tokens: 64, max_tokens: 256, concurrency: 1, repeats: 3 },
+      { id: "parallel-2", description: "Two at once", prompt_tokens: 64, max_tokens: 256, concurrency: 2, repeats: 2 },
+    ],
+  },
+  { id: "standard", name: "Standard", description: "A few minutes", scenarios: [] },
+];
+
+const stats = (median: number) => ({ n: 3, mean: median, median, min: median, max: median, stdev: 0, cv: 0.02 });
+
+export const results: BenchResult[] = [
+  {
+    schema: "anvil-result/1",
+    id: "20261128-120000-qwen3.6-35b-a3b",
+    created_at: "2026-11-28T12:00:00Z",
+    anvil_version: "0.1.0",
+    engine: "lmstudio",
+    engine_version: null,
+    endpoint: "loopback:1235",
+    model: "qwen3.6-35b-a3b",
+    suite: "quick",
+    thinking: "off",
+    profile: null,
+    hardware: { os: "Windows", cpu: "AMD Ryzen 9 9950X3D", ram_gb: 128, gpus: ["NVIDIA GeForce RTX 5090"], vram_gb: 32 },
+    scenarios: [
+      { id: "chat", description: "Short prompt", concurrency: 1, prompt_tokens_target: 64, max_tokens: 256, requests: [], ttft_s: stats(0.08), prefill_tps: stats(900), decode_tps: stats(212.4), aggregate_tps: 205, errors: [] },
+    ],
+    validity: "valid",
+    validity_notes: [],
+  },
+  {
+    schema: "anvil-result/1",
+    id: "20261127-090000-local-coder",
+    created_at: "2026-11-27T09:00:00Z",
+    anvil_version: "0.1.0",
+    engine: "llamacpp",
+    engine_version: "b11541",
+    endpoint: "loopback:8080",
+    model: "local-coder",
+    suite: "quick",
+    thinking: "default",
+    profile: null,
+    hardware: null,
+    scenarios: [
+      { id: "chat", description: "Short prompt", concurrency: 1, prompt_tokens_target: 64, max_tokens: 256, requests: [], ttft_s: stats(0.2), prefill_tps: stats(300), decode_tps: stats(61.0), aggregate_tps: 60, errors: ["timeout"] },
+    ],
+    validity: "noisy",
+    validity_notes: ["chat: 1 of 4 requests failed"],
+  },
+];
+
+export const settings: Settings = {
+  model_dirs: ["D:/models"],
+  extra_endpoints: [],
+  ports: [1234, 1235, 8080, 8081, 11434, 9931],
+  theme: "system",
+};
