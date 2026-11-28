@@ -50,7 +50,65 @@ pub struct RequestMetrics {
 /// - engine speeds: prompt_n / (prompt_ms / 1000) and predicted_n / (predicted_ms / 1000), each
 ///   `None` when its ms is <= 0 or timings is absent.
 pub fn request_metrics(t: &RequestTrace) -> RequestMetrics {
-    todo!("delegated: see tests")
+    let ttft_s = t.first_token_s.unwrap_or(t.end_s);
+    
+    let (prompt_tokens, output_tokens, token_source) = match t.completion_tokens {
+        Some(completion) => {
+            let prompt = t.prompt_tokens.unwrap_or(0);
+            (prompt, completion, "usage".to_string())
+        }
+        None => {
+            let prompt = t.prompt_tokens_estimate;
+            let output = if t.streamed_chars == 0 {
+                0
+            } else {
+                ((t.streamed_chars as f64) / 4.0).ceil() as u64
+            };
+            (prompt, output, "estimate".to_string())
+        }
+    };
+
+    let prefill_tps = if ttft_s > 0.0 {
+        prompt_tokens as f64 / ttft_s
+    } else {
+        0.0
+    };
+
+    let decode_duration = t.end_s - ttft_s;
+    let decode_tps = if output_tokens < 2 || decode_duration <= 0.0 {
+        0.0
+    } else {
+        (output_tokens as f64 - 1.0) / decode_duration
+    };
+
+    let (engine_prefill_tps, engine_decode_tps) = match t.timings {
+        Some(ref timings) => {
+            let ep = if timings.prompt_ms > 0.0 {
+                Some(timings.prompt_n as f64 / (timings.prompt_ms / 1000.0))
+            } else {
+                None
+            };
+            let ed = if timings.predicted_ms > 0.0 {
+                Some(timings.predicted_n as f64 / (timings.predicted_ms / 1000.0))
+            } else {
+                None
+            };
+            (ep, ed)
+        }
+        None => (None, None),
+    };
+
+    RequestMetrics {
+        ttft_s,
+        e2e_s: t.end_s,
+        prompt_tokens,
+        output_tokens,
+        prefill_tps,
+        decode_tps,
+        engine_prefill_tps,
+        engine_decode_tps,
+        token_source,
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -69,7 +127,47 @@ pub struct Stats {
 /// Summary statistics. Non-finite values (NaN, inf) are dropped first. Empty input gives all zeros.
 /// Median of an even count is the mean of the two middle values.
 pub fn summarize(values: &[f64]) -> Stats {
-    todo!("delegated: see tests")
+    let finite: Vec<f64> = values.iter().filter(|v| v.is_finite()).copied().collect();
+    
+    if finite.is_empty() {
+        return Stats::default();
+    }
+
+    let n = finite.len();
+    let min = *finite.iter().min_by(|a, b| a.partial_cmp(b).unwrap()).unwrap();
+    let max = *finite.iter().max_by(|a, b| a.partial_cmp(b).unwrap()).unwrap();
+    
+    let sum: f64 = finite.iter().sum();
+    let mean = sum / n as f64;
+
+    let mut sorted = finite.clone();
+    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap());
+
+    let median = if n % 2 == 1 {
+        sorted[n / 2]
+    } else {
+        (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0
+    };
+
+    let variance = if n < 2 {
+        0.0
+    } else {
+        let sum_sq_diff: f64 = finite.iter().map(|v| (v - mean).powi(2)).sum();
+        sum_sq_diff / (n - 1) as f64
+    };
+    
+    let stdev = variance.sqrt();
+    let cv = if mean == 0.0 { 0.0 } else { stdev / mean.abs() };
+
+    Stats {
+        n,
+        mean,
+        median,
+        min,
+        max,
+        stdev,
+        cv,
+    }
 }
 
 #[cfg(test)]

@@ -48,7 +48,129 @@ pub enum SseEvent {
 /// fields (integers may arrive as floats: accept both). A missing or empty `choices` array still
 /// yields a `Chunk` (usage-only chunks look like that).
 pub fn parse_sse_line(line: &str) -> SseEvent {
-    todo!("delegated: see tests")
+    let line = line.strip_suffix('\r').unwrap_or(line);
+
+    if !line.starts_with("data:") {
+        return SseEvent::Ignore;
+    }
+
+    let payload = line[5..].strip_prefix(' ').unwrap_or(&line[5..]);
+
+    // Handle [DONE]
+    if payload == "[DONE]" {
+        return SseEvent::Done;
+    }
+
+    // Try to parse as JSON
+    let json: serde_json::Value = match serde_json::from_str(payload) {
+        Ok(v) => v,
+        Err(_) => return SseEvent::Ignore,
+    };
+
+    // Check for error object
+    if let Some(error_val) = json.get("error") {
+        let msg = match error_val {
+            serde_json::Value::Object(map) => map.get("message").and_then(|v| v.as_str()).unwrap_or(""),
+            _ => &payload,
+        };
+        return SseEvent::Error(msg.to_string());
+    }
+
+    // Parse Chunk
+    let empty_vec = vec![];
+    let choices = json.get("choices").and_then(|c| c.as_array()).unwrap_or(&empty_vec);
+    
+    let mut content_chars: usize = 0;
+    let mut reasoning_chars: usize = 0;
+    let mut finish_reason: Option<String> = None;
+
+    if !choices.is_empty() {
+        if let Some(choice) = choices.first() {
+            if let Some(delta) = choice.get("delta") {
+                // Content
+                if let Some(content) = delta.get("content").and_then(|c| c.as_str()) {
+                    content_chars = content.chars().count();
+                }
+
+                // Reasoning: check reasoning_content first, then reasoning
+                if let Some(reasoning) = delta.get("reasoning_content")
+                    .or_else(|| delta.get("reasoning"))
+                    .and_then(|r| r.as_str()) {
+                    reasoning_chars = reasoning.chars().count();
+                }
+
+                // Finish reason
+                finish_reason = choice.get("finish_reason").and_then(|f| f.as_str()).map(String::from);
+            }
+        }
+    }
+
+    // Usage: needs prompt_tokens and completion_tokens
+    let usage = json.get("usage").and_then(|u| u.as_object()).map(|u_map| {
+        let pt = u_map.get("prompt_tokens");
+        let ct = u_map.get("completion_tokens");
+        
+        match (pt, ct) {
+            (Some(serde_json::Value::Number(p)), Some(serde_json::Value::Number(c))) => {
+                let p_u64 = p.as_u64();
+                let c_u64 = c.as_u64();
+                
+                if let (Some(p_val), Some(c_val)) = (p_u64, c_u64) {
+                    // Check for reasoning_tokens in completion_tokens_details
+                    let rt = u_map.get("completion_tokens_details")
+                        .and_then(|d| d.as_object())
+                        .and_then(|d_map| d_map.get("reasoning_tokens"))
+                        .and_then(|r| r.as_u64());
+
+                    Some(Usage {
+                        prompt_tokens: p_val,
+                        completion_tokens: c_val,
+                        reasoning_tokens: rt,
+                    })
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }).flatten();
+
+    // Timings: needs all four fields (prompt_n, prompt_ms, predicted_n, predicted_ms)
+    let timings = json.get("timings").and_then(|t| t.as_object()).map(|t_map| {
+        let pn = t_map.get("prompt_n");
+        let pm = t_map.get("prompt_ms");
+        let pnn = t_map.get("predicted_n");
+        let pmm = t_map.get("predicted_ms");
+
+        match (pn, pm, pnn, pmm) {
+            (Some(serde_json::Value::Number(pn_val)), Some(serde_json::Value::Number(pm_val)), 
+             Some(serde_json::Value::Number(pnn_val)), Some(serde_json::Value::Number(pmm_val))) => {
+                
+                let pn_u64 = pn_val.as_u64().or_else(|| pn_val.as_f64().map(|f| f as u64));
+                let pnn_u64 = pnn_val.as_u64().or_else(|| pnn_val.as_f64().map(|f| f as u64));
+
+                if let (Some(pn_final), Some(pnn_final)) = (pn_u64, pnn_u64) {
+                    Some(EngineTimings {
+                        prompt_n: pn_final,
+                        prompt_ms: pm_val.as_f64().unwrap_or(0.0),
+                        predicted_n: pnn_final,
+                        predicted_ms: pmm_val.as_f64().unwrap_or(0.0),
+                    })
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }).flatten();
+
+    SseEvent::Chunk(Chunk {
+        content_chars,
+        reasoning_chars,
+        finish_reason,
+        usage,
+        timings,
+    })
 }
 
 #[cfg(test)]
