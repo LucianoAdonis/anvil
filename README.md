@@ -1,7 +1,99 @@
-# Tauri + React + Typescript
+# Anvil
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+A desktop app (and CLI) to manage local LLM engines and models, and benchmark them with standard, repeatable tests.
 
-## Recommended IDE Setup
+- **Engines**: finds LM Studio, llama.cpp (including llama-swap), Ollama, Strata and any OpenAI-compatible server on local ports; shows versions and loaded models; installs llama.cpp itself (the right official build for your GPU) and the others through their official installers; starts and stops engines from profiles.
+- **Models**: one library under `~/Anvil/models`, plus the folders engines already use; reads GGUF headers; estimates whether a model fits in VRAM at a given context and KV cache type; exposes a file to LM Studio with a hard link (no second copy); searches and downloads GGUF files from Hugging Face with resume and SHA-256 checks.
+- **Profiles**: one TOML file per engine configuration (context, parallel slots, GPU layers, KV cache, flash attention, thinking on/off, port), turned into `llama-server` / `lms load` arguments and request settings.
+- **Benchmarks**: three standard suites (quick, standard, deep) with deterministic prompts; streamed requests measure time to first token, prefill and decode speed, and parallel throughput; results carry the machine summary, the thinking state and a validity verdict; Markdown reports and comparisons that refuse to name a winner when the thinking state differs.
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+The benchmark method and the engine findings behind its defaults (thinking off, explicit parallel slots) come from [local-llm-benchmarks](https://github.com/LucianoAdonis/local-llm-benchmarks), which stays the place for measurements and write-ups. The full product plan is `docs/PLAN.md` in that repository.
+
+## Stack
+
+Tauri 2 (Rust) with a React + TypeScript UI. The Rust side is a Cargo workspace:
+
+| Crate | What |
+|---|---|
+| `crates/anvil-core` | Everything testable: engine probes and installs, GGUF reader, fit estimate, Hugging Face client, profiles, benchmark runner and reports, hardware detection, storage |
+| `crates/anvil-cli` | The `anvil` command |
+| `src-tauri` | The desktop shell: Tauri commands and job events over `anvil-core` |
+| `src/` | React UI (`src/lib/api.ts` is the only place that talks to Rust) |
+
+## Run it on Windows
+
+Prerequisites: Rust (stable), Node 22+, pnpm, and the WebView2 runtime (already on Windows 11).
+
+The Rust toolchain on this PC is `x86_64-pc-windows-gnu`, which needs MinGW's `dlltool`. It was installed with:
+
+```powershell
+winget install --id BrechtSanders.WinLibs.POSIX.MSVCRT -e --scope user
+```
+
+Put its `bin` folder first on `PATH` for the shell you build in (or add it to your user `PATH` once):
+
+```powershell
+$env:PATH = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.MSVCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin;$env:PATH"
+```
+
+(The alternative is the MSVC toolchain: Visual Studio Build Tools with "Desktop development with C++", then `rustup default stable-x86_64-pc-windows-msvc`. GitHub's Windows runners use MSVC.)
+
+Then:
+
+```powershell
+pnpm install
+```
+
+```powershell
+pnpm tauri dev
+```
+
+Build an installer (`target\release\bundle\nsis\` and `msi\`):
+
+```powershell
+pnpm tauri build
+```
+
+The CLI:
+
+```powershell
+cargo run -p anvil-cli --release -- engines
+```
+
+```powershell
+cargo run -p anvil-cli --release -- bench --suite quick
+```
+
+`anvil` with no arguments prints every command (`hw`, `engines`, `installed`, `models`, `info`, `suites`, `bench`, `results`, `report`, `profiles`).
+
+## Test
+
+```powershell
+cargo test -p anvil-core
+```
+
+```powershell
+pnpm test
+```
+
+```powershell
+pnpm typecheck
+```
+
+Tests never start engines or download models; they use fixtures. A real end-to-end check is `anvil bench --suite quick` against a running engine.
+
+## Files
+
+Everything Anvil writes lives in `~/Anvil` (set `ANVIL_HOME` to move it): `settings.json`, `profiles/*.toml`, `results/*.json` (schema `anvil-result/1`), `models/`, `engines/`.
+
+## Releases and signing
+
+Windows signing with Azure Artifact Signing: [docs/WINDOWS-SIGNING.md](docs/WINDOWS-SIGNING.md).
+
+## Building with a local model
+
+Most of `anvil-core`'s parsers and the UI pages were written by a local model (Qwen3.6-35B-A3B in LM Studio) through `scripts/local-dev.py`: a loop that gives the model a spec and the current file, writes what it returns, runs the test command, and feeds failures back. Tests are written first and protected. See [AGENTS.md](AGENTS.md).
+
+## License
+
+MIT
