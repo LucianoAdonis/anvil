@@ -35,7 +35,27 @@ pub struct HfFile {
 /// `modelId`), `downloads`, `likes`, `lastModified`. Missing numbers are 0. Entries without an id
 /// are skipped. A body that is not a JSON array is `Err(Error::Parse)`.
 pub fn parse_search(body: &str) -> Result<Vec<HfModel>> {
-    todo!("delegated: see tests")
+    let arr: serde_json::Value = serde_json::from_str(body).map_err(|e| Error::Parse(e.to_string()))?;
+    if !arr.is_array() {
+        return Err(Error::Parse("expected JSON array".into()));
+    }
+    let mut models = Vec::new();
+    for item in arr.as_array().unwrap() {
+        let id = match (item.get("id"), item.get("modelId")) {
+            (Some(v), _) | (_, Some(v)) => v.as_str().ok_or_else(|| Error::Parse("id/modelId not a string".into()))?,
+            _ => continue, // skip entries without an id
+        };
+        let downloads = item["downloads"].as_u64().unwrap_or(0);
+        let likes = item["likes"].as_u64().unwrap_or(0);
+        let last_modified = item["lastModified"].as_str().map(String::from);
+        models.push(HfModel {
+            id: id.to_string(),
+            downloads,
+            likes,
+            last_modified,
+        });
+    }
+    Ok(models)
 }
 
 /// Parse `GET /api/models/<repo>/tree/main?recursive=true`: a JSON array of
@@ -43,7 +63,39 @@ pub fn parse_search(body: &str) -> Result<Vec<HfModel>> {
 /// entries whose path ends with `.gguf` (case-insensitive). `size` is `lfs.size` when present,
 /// else `size`. `sha256` is `lfs.oid` (strip a leading `sha256:` if present). Sorted by path.
 pub fn parse_tree(body: &str) -> Result<Vec<HfFile>> {
-    todo!("delegated: see tests")
+    let arr: serde_json::Value = serde_json::from_str(body).map_err(|e| Error::Parse(e.to_string()))?;
+    if !arr.is_array() {
+        return Err(Error::Parse("expected JSON array".into()));
+    }
+    let mut files = Vec::new();
+    for item in arr.as_array().unwrap() {
+        let t = item["type"].as_str().ok_or_else(|| Error::Parse("missing type".into()))?;
+        if t != "file" {
+            continue;
+        }
+        let path = item["path"].as_str().ok_or_else(|| Error::Parse("missing path".into()))?.to_string();
+        if !path.to_lowercase().ends_with(".gguf") {
+            continue;
+        }
+        let size = match &item["lfs"]["size"] {
+            serde_json::Value::Number(n) => n.as_u64().unwrap_or(0),
+            _ => item["size"].as_u64().unwrap_or(0),
+        };
+        let sha256 = match &item["lfs"]["oid"] {
+            serde_json::Value::String(s) => {
+                let s = s.as_str();
+                if let Some(stripped) = s.strip_prefix("sha256:") {
+                    Some(stripped.to_string())
+                } else {
+                    Some(s.to_string())
+                }
+            }
+            _ => None,
+        };
+        files.push(HfFile { path, size, sha256, quant: None });
+    }
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(files)
 }
 
 /// The quantization label in a GGUF file name, upper-cased, or `None`.
@@ -56,7 +108,144 @@ pub fn parse_tree(body: &str) -> Result<Vec<HfFile>> {
 /// Q5_K_S Q5_K_M Q5_K_L Q5_K_XL Q6_K Q6_K_L Q6_K_XL Q8_0 Q8_K_XL MXFP4 BF16 F16 F32`.
 /// Prefer the longest label at a position (Q4_K_XL over Q4_K).
 pub fn gguf_quant(path: &str) -> Option<String> {
-    todo!("delegated: see tests")
+    // Extract filename after last '/'
+    let name = path.rsplit('/').next().unwrap_or(path);
+
+    // Drop .gguf suffix (case-insensitive)
+    let stem_lower = name.to_lowercase();
+    let stem = if let Some(s) = stem_lower.strip_suffix(".gguf") {
+        s.to_string()
+    } else {
+        return None;
+    };
+
+    // Drop trailing shard suffix like -00001-of-00003 or just -NNNNN
+    let mut cleaned = stem.clone();
+    loop {
+        if let Some(pos) = cleaned.rfind('-') {
+            let after_dash = &cleaned[pos + 1..];
+            // Shard is either all digits, or NNNNN-of-NNNNM pattern
+            let is_shard = after_dash.chars().all(|c| c.is_ascii_digit()) ||
+                (after_dash.contains("-of-") && {
+                    let parts: Vec<&str> = after_dash.split('-').collect();
+                    parts.len() == 3 &&
+                        parts[0].chars().all(|c| c.is_ascii_digit()) &&
+                        parts[1] == "of" &&
+                        parts[2].chars().all(|c| c.is_ascii_digit())
+                });
+            if is_shard {
+                cleaned.truncate(pos);
+            } else {
+                break;
+            }
+        } else {
+            break;
+        }
+    }
+
+    // Split into tokens on '-', '_', '.'
+    let mut tokens: Vec<String> = Vec::new();
+    let mut start = 0;
+    for (i, c) in cleaned.char_indices() {
+        if c == '-' || c == '_' || c == '.' {
+            if start < i {
+                tokens.push(cleaned[start..i].to_string());
+            }
+            start = i + 1;
+        }
+    }
+    if start < cleaned.len() {
+        tokens.push(cleaned[start..].to_string());
+    }
+
+    // Labels: UD-prefixed first, then base labels
+    let ud_labels = ["UD-Q4_K_XL", "UD-Q4_K_M", "UD-Q8_0"];
+    let base_labels = [
+        "IQ1_S", "IQ1_M", "IQ2_XXS", "IQ2_XS", "IQ2_S", "IQ2_M",
+        "IQ3_XXS", "IQ3_XS", "IQ3_S", "IQ3_M", "IQ4_XS", "IQ4_NL",
+        "Q2_K", "Q2_K_L", "Q2_K_XL", "Q3_K_S", "Q3_K_M", "Q3_K_L", "Q3_K_XL",
+        "Q4_0", "Q4_1", "Q4_K_S", "Q4_K_M", "Q4_K_L", "Q4_K_XL",
+        "Q5_0", "Q5_1", "Q5_K_S", "Q5_K_M", "Q5_K_L", "Q5_K_XL",
+        "Q6_K", "Q6_K_L", "Q6_K_XL", "Q8_0", "Q8_K_XL",
+        "MXFP4", "BF16", "F16", "F32"
+    ];
+
+    // For each label, compute its token representation (split on '-', '_', '.')
+    let mut all_labels: Vec<(String, Vec<String>)> = Vec::new();
+    for ud_label in &ud_labels {
+        let toks = split_on_delimiters(ud_label);
+        all_labels.push((ud_label.to_string(), toks));
+    }
+    for base_label in &base_labels {
+        let toks = split_on_delimiters(base_label);
+        all_labels.push((base_label.to_string(), toks));
+    }
+
+    // Find all matches: (end_token_index, label_name)
+    // end_token_index is the last token index consumed by this match.
+    let mut matches: Vec<(usize, String)> = Vec::new();
+
+    for start_pos in 0..tokens.len() {
+        for (label_name, label_toks) in &all_labels {
+            if can_match_at(&tokens, start_pos, label_toks) {
+                // end position is start_pos + label_toks.len() - 1
+                let end_pos = start_pos + label_toks.len() - 1;
+                matches.push((end_pos, label_name.to_string()));
+            }
+        }
+    }
+
+    if matches.is_empty() {
+        return None;
+    }
+
+    // Sort by end position ascending (last match wins), then by label length descending (longest preferred)
+    matches.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.len().cmp(&a.1.len())));
+
+    Some(matches.first().unwrap().1.to_uppercase())
+}
+
+fn split_on_delimiters(s: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut start = 0;
+    for (i, c) in s.char_indices() {
+        if c == '-' || c == '_' || c == '.' {
+            if start < i {
+                tokens.push(s[start..i].to_string());
+            }
+            start = i + 1;
+        }
+    }
+    if start < s.len() {
+        tokens.push(s[start..].to_string());
+    }
+    tokens
+}
+
+fn can_match_at(tokens: &[String], start_pos: usize, label_toks: &[String]) -> bool {
+    if start_pos + label_toks.len() > tokens.len() {
+        return false;
+    }
+
+    // Check each token matches (case-insensitive exact match)
+    for (i, lt) in label_toks.iter().enumerate() {
+        if tokens[start_pos + i].to_lowercase() != lt.to_lowercase() {
+            return false;
+        }
+    }
+
+    // Boundary check: the last matched token must be an exact match (not a prefix of a longer token)
+    let end_idx = start_pos + label_toks.len();
+    if end_idx < tokens.len() {
+        let last_token = &tokens[end_idx - 1];
+        let last_label_tok = label_toks.last().unwrap();
+
+        if !last_token.to_lowercase().starts_with(&last_label_tok.to_lowercase()) {
+            return false;
+        }
+    }
+
+    true
 }
 
 fn client(token: Option<&str>) -> Result<reqwest::Client> {

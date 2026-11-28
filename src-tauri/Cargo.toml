@@ -1,5 +1,5 @@
 [package]
-name = "anvil"
+name = "anvil-app"
 description = "Anvil: manage local LLM engines and models, and benchmark them"
 version.workspace = true
 edition.workspace = true

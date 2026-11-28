@@ -67,7 +67,20 @@ impl HardwareInfo {
 /// Nvidia; "amd", "radeon" -> Amd; "intel", "arc", "iris", "uhd graphics" -> Intel;
 /// "apple" -> Apple; anything else None.
 pub fn vendor_from_name(name: &str) -> GpuVendor {
-    todo!("delegated: see tests")
+    let lower = name.to_lowercase();
+    if lower.contains("nvidia") || lower.contains("geforce") || lower.contains("rtx") || lower.contains("quadro") || lower.contains("tesla") {
+        return GpuVendor::Nvidia;
+    }
+    if lower.contains("amd") || lower.contains("radeon") {
+        return GpuVendor::Amd;
+    }
+    if lower.contains("intel") || lower.contains("arc") || lower.contains("iris") || lower.contains("uhd graphics") {
+        return GpuVendor::Intel;
+    }
+    if lower.contains("apple") {
+        return GpuVendor::Apple;
+    }
+    GpuVendor::None
 }
 
 /// Parse the output of
@@ -76,7 +89,59 @@ pub fn vendor_from_name(name: &str) -> GpuVendor {
 /// Fields that are `[N/A]`, `N/A`, empty or unparsable become `None` (for memory.total: 0).
 /// Lines with fewer than 2 fields are skipped. Vendor is always Nvidia.
 pub fn parse_nvidia_smi(csv: &str) -> Vec<Gpu> {
-    todo!("delegated: see tests")
+    let mut gpus = Vec::new();
+    for line in csv.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = trimmed.split(',').map(|s| s.trim()).collect();
+        if fields.len() < 2 {
+            continue;
+        }
+
+        let name = fields[0].to_string();
+        
+        // Parse vram_total_mb (index 1)
+        let vram_total_mb = parse_nvidia_value::<u64>(fields.get(1).copied()).unwrap_or(0);
+        
+        // Parse vram_used_mb (index 2)
+        let vram_used_mb = parse_nvidia_value::<u64>(fields.get(2).copied());
+        
+        // Parse driver_version (index 3)
+        let driver = fields.get(3).and_then(|s| {
+            if s.is_empty() || *s == "N/A" || *s == "[N/A]" {
+                None
+            } else {
+                Some(s.to_string())
+            }
+        });
+        
+        // Parse utilization.gpu (index 4)
+        let utilization_pct = parse_nvidia_value::<u32>(fields.get(4).copied());
+        
+        // Parse temperature.gpu (index 5)
+        let temperature_c = parse_nvidia_value::<u32>(fields.get(5).copied());
+
+        gpus.push(Gpu {
+            name,
+            vendor: GpuVendor::Nvidia,
+            vram_total_mb,
+            vram_used_mb,
+            driver,
+            utilization_pct,
+            temperature_c,
+        });
+    }
+    gpus
+}
+
+fn parse_nvidia_value<T: std::str::FromStr>(s: Option<&str>) -> Option<T> {
+    match s {
+        Some(val) if val.is_empty() || val == "N/A" || val == "[N/A]" => None,
+        Some(val) => val.parse::<T>().ok(),
+        None => None,
+    }
 }
 
 fn nvidia_gpus() -> Vec<Gpu> {
