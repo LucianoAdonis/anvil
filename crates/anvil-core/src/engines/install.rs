@@ -113,9 +113,19 @@ fn exe(name: &str) -> String {
     if cfg!(windows) { format!("{name}.exe") } else { name.to_string() }
 }
 
+/// Executable file names to try: on Windows, `.exe` and the `.cmd`/`.bat` shims some installers
+/// use (Strata installs `strata.cmd`).
+fn candidates(dir: &Path, name: &str) -> Vec<PathBuf> {
+    if cfg!(windows) {
+        ["exe", "cmd", "bat"].iter().map(|ext| dir.join(format!("{name}.{ext}"))).collect()
+    } else {
+        vec![dir.join(name)]
+    }
+}
+
 fn which(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path).map(|d| d.join(exe(name))).find(|p| p.is_file())
+    std::env::split_paths(&path).flat_map(|d| candidates(&d, name)).find(|p| p.is_file())
 }
 
 /// Known install locations per engine, checked after `PATH`.
@@ -123,10 +133,13 @@ fn known_locations(kind: EngineKind, engines_dir: &Path) -> Vec<PathBuf> {
     let home = dirs::home_dir().unwrap_or_default();
     let local = dirs::data_local_dir().unwrap_or_default();
     match kind {
-        EngineKind::Strata => vec![
-            local.join("Strata").join("terminal").join("current").join("bin").join(exe("strata")),
-            home.join(".strata").join("bin").join(exe("strata")),
-        ],
+        EngineKind::Strata => [
+            local.join("Strata").join("terminal").join("current").join("bin"),
+            home.join(".strata").join("bin"),
+        ]
+        .iter()
+        .flat_map(|d| candidates(d, "strata"))
+        .collect(),
         EngineKind::LmStudio => vec![home.join(".lmstudio").join("bin").join(exe("lms"))],
         EngineKind::Ollama => vec![
             local.join("Programs").join("Ollama").join(exe("ollama")),

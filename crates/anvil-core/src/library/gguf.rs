@@ -55,7 +55,147 @@ pub struct GgufInfo {
 /// Parse a GGUF header from the start of a file. Integer metadata of any integer type
 /// (u8..i64) must be accepted for the typed fields above; negative values count as absent.
 pub fn parse_gguf_header(bytes: &[u8]) -> Result<GgufInfo> {
-    todo!("delegated: see tests")
+    let mut r = Reader { data: bytes, pos: 0 };
+    if r.take(4)? != b"GGUF" {
+        return Err(Error::Invalid("not a GGUF file (bad magic)".into()));
+    }
+    let version = r.u32()?;
+    if version != 2 && version != 3 {
+        return Err(Error::Invalid(format!("unsupported GGUF version {version}")));
+    }
+    let tensor_count = r.u64()?;
+    let kv_count = r.u64()?;
+    let mut values: BTreeMap<String, Value> = BTreeMap::new();
+    for _ in 0..kv_count {
+        let key = r.string()?;
+        let ty = r.u32()?;
+        let v = r.value(ty)?;
+        values.insert(key, v);
+    }
+
+    let mut info = GgufInfo { version, tensor_count, ..Default::default() };
+    let text = |k: &str| match values.get(k) {
+        Some(Value::Str(s)) => Some(s.clone()),
+        _ => None,
+    };
+    info.architecture = text("general.architecture");
+    info.name = text("general.name");
+    info.file_type = values.get("general.file_type").and_then(Value::as_u64).map(|v| v as u32);
+    if let Some(arch) = info.architecture.clone() {
+        let num = |suffix: &str| values.get(&format!("{arch}.{suffix}")).and_then(Value::as_u64);
+        info.block_count = num("block_count");
+        info.context_length = num("context_length");
+        info.embedding_length = num("embedding_length");
+        info.head_count = num("attention.head_count");
+        info.head_count_kv = num("attention.head_count_kv");
+        info.key_length = num("attention.key_length");
+        info.value_length = num("attention.value_length");
+        info.expert_count = num("expert_count");
+    }
+    info.metadata = values
+        .into_iter()
+        .filter(|(k, _)| !k.starts_with("tokenizer.ggml."))
+        .map(|(k, v)| (k, v.to_text()))
+        .collect();
+    Ok(info)
+}
+
+enum Value {
+    Int(i128),
+    Float(f64),
+    Bool(bool),
+    Str(String),
+    /// Element count, plus the integer elements (kept only for small integer arrays).
+    Array(u64, Vec<i128>),
+}
+
+impl Value {
+    /// Non-negative integer value; for an integer array, its maximum (per-layer values).
+    fn as_u64(&self) -> Option<u64> {
+        match self {
+            Value::Int(i) if *i >= 0 => u64::try_from(*i).ok(),
+            Value::Array(_, ints) => ints.iter().copied().filter(|i| *i >= 0).max().and_then(|i| u64::try_from(i).ok()),
+            _ => None,
+        }
+    }
+
+    fn to_text(&self) -> String {
+        match self {
+            Value::Int(i) => i.to_string(),
+            Value::Float(f) => f.to_string(),
+            Value::Bool(b) => b.to_string(),
+            Value::Str(s) => s.clone(),
+            Value::Array(n, _) => format!("[array of {n}]"),
+        }
+    }
+}
+
+struct Reader<'a> {
+    data: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Reader<'a> {
+    fn take(&mut self, n: usize) -> Result<&'a [u8]> {
+        let end = self.pos.checked_add(n).filter(|e| *e <= self.data.len());
+        let Some(end) = end else {
+            return Err(Error::Parse(format!("GGUF header truncated at byte {}", self.pos)));
+        };
+        let s = &self.data[self.pos..end];
+        self.pos = end;
+        Ok(s)
+    }
+    fn arr<const N: usize>(&mut self) -> Result<[u8; N]> {
+        Ok(self.take(N)?.try_into().expect("length checked"))
+    }
+    fn u32(&mut self) -> Result<u32> {
+        Ok(u32::from_le_bytes(self.arr()?))
+    }
+    fn u64(&mut self) -> Result<u64> {
+        Ok(u64::from_le_bytes(self.arr()?))
+    }
+    fn string(&mut self) -> Result<String> {
+        let len = self.u64()?;
+        let len = usize::try_from(len).map_err(|_| Error::Parse("string length overflows".into()))?;
+        Ok(String::from_utf8_lossy(self.take(len)?).into_owned())
+    }
+    fn int(&mut self, ty: u32) -> Result<Option<i128>> {
+        Ok(Some(match ty {
+            0 => self.arr::<1>()?[0] as i128,
+            1 => self.arr::<1>()?[0] as i8 as i128,
+            2 => u16::from_le_bytes(self.arr()?) as i128,
+            3 => i16::from_le_bytes(self.arr()?) as i128,
+            4 => u32::from_le_bytes(self.arr()?) as i128,
+            5 => i32::from_le_bytes(self.arr()?) as i128,
+            10 => u64::from_le_bytes(self.arr()?) as i128,
+            11 => i64::from_le_bytes(self.arr()?) as i128,
+            _ => return Ok(None),
+        }))
+    }
+    fn value(&mut self, ty: u32) -> Result<Value> {
+        if let Some(i) = self.int(ty)? {
+            return Ok(Value::Int(i));
+        }
+        Ok(match ty {
+            6 => Value::Float(f32::from_le_bytes(self.arr()?) as f64),
+            7 => Value::Bool(self.arr::<1>()?[0] != 0),
+            8 => Value::Str(self.string()?),
+            12 => Value::Float(f64::from_le_bytes(self.arr()?)),
+            9 => {
+                let elem = self.u32()?;
+                let count = self.u64()?;
+                let mut ints = Vec::new();
+                for _ in 0..count {
+                    match self.value(elem)? {
+                        Value::Int(i) if ints.len() < 4096 => ints.push(i),
+                        _ => {}
+                    }
+                }
+                Value::Array(count, ints)
+            }
+            other => return Err(Error::Invalid(format!("unknown GGUF value type {other}"))),
+        })
+    }
 }
 
 /// Read a GGUF file's header from disk. Reads the first 8 MiB, and retries with 64 MiB and then
