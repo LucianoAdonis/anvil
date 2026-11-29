@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import type { FitEstimate, GgufInfo, JobDoneEvent, JobProgressEvent, LibraryFile } from "../lib/api";
+import type { FitEstimate, GgufInfo, JobDoneEvent, JobProgressEvent, LibraryFile, SuggestedEntry } from "../lib/api";
 import { bytes, errorText, pct } from "../lib/format";
 
 export default function Models() {
@@ -19,6 +19,10 @@ export default function Models() {
 
   // Download progress state
   const [downloadProgress, setDownloadProgress] = useState<{ job: number; downloaded: number; total: number } | null>(null);
+
+  // Suggested models state
+  const [suggestedModels, setSuggestedModels] = useState<SuggestedEntry[]>([]);
+  const [suggestedError, setSuggestedError] = useState<string | null>(null);
 
   useEffect(() => {
     api.libraryScan().then(setFiles).catch((e) => console.error(e));
@@ -47,6 +51,13 @@ export default function Models() {
       unsubProgress?.();
       unsubDone?.();
     };
+  }, []);
+
+  // Load suggested models on mount
+  useEffect(() => {
+    api.suggestedModels()
+      .then(setSuggestedModels)
+      .catch((e) => setSuggestedError(errorText(e)));
   }, []);
 
   const handleSelectFile = async (path: string) => {
@@ -105,9 +116,11 @@ export default function Models() {
     }
   };
 
-  const handleDownload = async (repo: string, file: import("../lib/api").HfFile) => {
+  const handleDownload = async (repo: string, fileOrPath: string | import("../lib/api").HfFile) => {
+    const path = typeof fileOrPath === "string" ? fileOrPath : fileOrPath.path;
+    const sha256 = typeof fileOrPath === "string" ? null : fileOrPath.sha256;
     try {
-      await api.hfDownload(repo, file.path, file.sha256);
+      await api.hfDownload(repo, path, sha256);
     } catch (e) {
       console.error(e);
     }
@@ -291,6 +304,64 @@ export default function Models() {
               <span style={{ width: `${(downloadProgress.downloaded / downloadProgress.total) * 100}%` }} />
             </div>
             <p className="mono">{bytes(downloadProgress.downloaded)} / {bytes(downloadProgress.total)}</p>
+          </div>
+        )}
+      </section>
+
+      {/* Suggested Models Section */}
+      <section>
+        <h2>Suggested models</h2>
+        {suggestedError && (
+          <div className="notice error">{suggestedError}</div>
+        )}
+        {!suggestedError && suggestedModels.length > 0 && (
+          <div className="cards">
+            {suggestedModels.map((entry) => {
+              const fitLabel = entry.fit;
+              let pillClass = "";
+              let pillText = "";
+              switch (fitLabel) {
+                case "fits":
+                  pillClass = "ok";
+                  pillText = "Fits your GPU";
+                  break;
+                case "tight":
+                  pillClass = "warn";
+                  pillText = "Tight fit";
+                  break;
+                case "offload":
+                  pillClass = "warn";
+                  pillText = "Needs RAM offload";
+                  break;
+                case "too_big":
+                  pillClass = "bad";
+                  pillText = "Too big for this PC";
+                  break;
+              }
+
+              return (
+                <div className="card" key={entry.model.id}>
+                  <h3>{entry.model.name}</h3>
+                  <p><strong>Params:</strong> {entry.model.params}</p>
+                  <p><strong>Quant:</strong> {entry.model.quant.toLowerCase()}</p>
+                  <p><strong>Size:</strong> {bytes(entry.model.bytes)}</p>
+                  <p className="muted">{entry.model.summary}</p>
+                  {pillText && (
+                    <span className={`pill ${pillClass}`}>{pillText}</span>
+                  )}
+                  {entry.downloaded ? (
+                    <span className="pill">Downloaded</span>
+                  ) : (
+                    <button
+                      aria-label={`Download ${entry.model.name}`}
+                      onClick={() => handleDownload(entry.model.repo, entry.model.file)}
+                    >
+                      Download
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </section>
