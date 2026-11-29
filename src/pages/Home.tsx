@@ -49,7 +49,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
 
       <div className="cards">
         {/* Engines Card */}
-        <div className="card">
+        <div className="card stat-card" style={{ "--bar": "var(--accent)" } as React.CSSProperties}>
           <h3>Engines</h3>
           {runningEngines.length > 0 ? (
             <>
@@ -74,7 +74,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
         </div>
 
         {/* This Machine Card */}
-        <div className="card">
+        <div className="card stat-card" style={{ "--bar": "#2f7d5b" } as React.CSSProperties}>
           <h3>This machine</h3>
           {hardware ? (
             <>
@@ -94,7 +94,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
         </div>
 
         {/* Last Benchmark Card */}
-        <div className="card">
+        <div className="card stat-card" style={{ "--bar": "#b7791f" } as React.CSSProperties}>
           <h3>Last benchmark</h3>
           {lastResult ? (
             <>

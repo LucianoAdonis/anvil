@@ -3,6 +3,8 @@ import { api, type EngineStatus, type CatalogEntry, type StartedEngine, type Eng
 import { errorText } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
 
+type LaunchFormState = { kind: EngineKind; model: string; port: number };
+
 export default function Engines() {
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
   const [running, setRunning] = useState<EngineStatus[]>([]);
@@ -17,11 +19,34 @@ export default function Engines() {
   // Feature 2: Engine version checking.
   const [versions, setVersions] = useState<EngineVersionInfo[]>([]);
 
-  // Launch form state per card.
-  type LaunchForm = { kind: string; model: string; port: number };
-  const [launchingKind, setLaunchingKind] = useState<string | null>(null);
-  const [form, setForm] = useState<LaunchForm>({ kind: "", model: "", port: 8080 });
-  const [showStrataForm, setShowStrataForm] = useState(false);
+  // Launch form state: one open at a time (single source of truth for which card is open).
+  const [openFor, setOpenFor] = useState<EngineKind | null>(null);
+  const [form, setForm] = useState<LaunchFormState>({ kind: "strata", model: "", port: 8080 });
+
+  function openLaunch(kind: EngineKind) {
+    const defaults: Record<EngineKind, number> = { strata: 8080, llamacpp: 8080, lmstudio: 1234, ollama: 11434, openai: 8080 };
+    setForm({ kind, model: "", port: defaults[kind] ?? 8080 });
+    setOpenFor(kind);
+  }
+
+  function closeLaunch() { setOpenFor(null); }
+
+  // Guard against launching with no model selected (the backend would reject it anyway).
+  function handleLaunch(kind: EngineKind) {
+    const needsModel = kind === "strata" || kind === "llamacpp";
+    if (needsModel && !form.model) {
+      setError(`Select a ${ENGINE_NAMES[kind]} model before starting.`);
+      return;
+    }
+    api.engineLaunch({ engine: kind, model: form.model || null, port: form.port, context: null, parallel: null })
+      .then((started) => {
+        // Fetch logs using the profile returned by launch
+        api.engineLogs(started.profile).then((lines) => {
+          setConsoleLog(lines.join("\n"));
+        }).catch(() => {});
+      })
+      .catch((e) => setError(errorText(e)));
+  }
 
   // Initial load on mount.
   useEffect(() => { void refresh(); }, []);
@@ -83,10 +108,10 @@ export default function Engines() {
     return () => { if (unlistenProgress) unlistenProgress(); if (unlistenDone) unlistenDone(); };
   }, []);
 
-  async function handleInstall(kind: string) {
+  async function handleInstall(kind: EngineKind) {
     setLog("");
     setDoneMsg(null);
-    try { await api.engineInstall(kind as any); } catch (e) { setError(errorText(e)); }
+    try { await api.engineInstall(kind); } catch (e) { setError(errorText(e)); }
   }
 
   const startedByKind = new Map<string, StartedEngine>();
@@ -144,7 +169,7 @@ export default function Engines() {
               {/* Install button */}
               {!entry.installation.installed && entry.info.can_install && (
                 <button onClick={() => handleInstall(entry.info.kind)}>
-                  Install {ENGINE_NAMES[entry.info.kind as EngineKind]}
+                  Install {ENGINE_NAMES[entry.info.kind]}
                 </button>
               )}
 
@@ -156,36 +181,24 @@ export default function Engines() {
               )}
 
               {/* Launch form */}
-              {(showStrataForm && entry.info.kind === "strata") || (launchingKind === entry.info.kind && entry.info.kind !== "strata") ? (
+              {openFor === entry.info.kind ? (
                 <LaunchForm
+                  key={entry.info.kind}
                   kind={entry.info.kind}
-                  profileName={`${entry.info.kind}-${form.port}`}
+                  profileName={`${entry.info.kind}-quick`}
                   form={form}
                   setForm={setForm}
                   onLog={(line) => setConsoleLog(prev => (prev ? prev + "\n" + line : line))}
-                  onLaunch={() => {
-                    api.engineLaunch({ engine: entry.info.kind, model: form.model || null, port: form.port, context: null, parallel: null })
-                      .then((started) => {
-                        // Fetch logs using the profile returned by launch
-                        api.engineLogs(started.profile).then((lines) => {
-                          setConsoleLog(lines.join("\n"));
-                        }).catch(() => {});
-                      })
-                      .catch((e) => setError(errorText(e)));
-                  }}
-
+                  onLaunch={() => handleLaunch(entry.info.kind)}
+                  onCancel={closeLaunch}
                 />
               ) : null}
 
               {/* Launch button */}
-              {(showStrataForm && entry.info.kind === "strata") || (launchingKind === entry.info.kind && entry.info.kind !== "strata") ? null :
+              {openFor === entry.info.kind ? null :
                entry.installation.installed && entry.info.can_launch && (
-                <button onClick={() => {
-                  const defaults: Record<string, number> = { strata: 8080, llamacpp: 8080, lmstudio: 1234, ollama: 11434 };
-                  setForm({ kind: entry.info.kind as any, model: "", port: defaults[entry.info.kind] ?? 8080 });
-                  if (entry.info.kind === "strata") setShowStrataForm(true); else setLaunchingKind(entry.info.kind);
-                }}>
-                  Launch {ENGINE_NAMES[entry.info.kind as EngineKind]}
+                <button onClick={() => openLaunch(entry.info.kind)}>
+                  Launch {ENGINE_NAMES[entry.info.kind]}
                 </button>
               )}
             </article>
@@ -197,7 +210,10 @@ export default function Engines() {
       <section style={{ marginTop: 24 }}>
         <h2>Running now</h2>
         {running.length === 0 ? (
-          <p className="muted">No engine is currently running.</p>
+          <div className="empty-state">
+            <p className="big">No engines running</p>
+            <p>Launch an engine from a card above to see it here.</p>
+          </div>
         ) : (
           <table>
             <thead>
@@ -212,7 +228,7 @@ export default function Engines() {
             <tbody>
               {running.map((e) => (
                 <tr key={e.base_url}>
-                  <td>{ENGINE_NAMES[e.kind as EngineKind]}</td>
+                  <td>{ENGINE_NAMES[e.kind]}</td>
                   <td className="mono">{e.base_url}</td>
                   <td className="mono">{e.version ?? "—"}</td>
                   <td>
@@ -241,7 +257,7 @@ export default function Engines() {
               <div key={m.id} className="row" style={{ marginTop: 8 }}>
                 <button onClick={() => {
                   api.profileSave({
-                    name, engine: e.kind as EngineKind, model: m.id, port, context: m.context_length ? Math.min(m.context_length, 32768) : 8192, parallel: 1, gpu_layers: "max", kv_cache: null, flash_attention: null, thinking: "off" as Thinking, temperature: null,
+                    name, engine: e.kind, model: m.id, port, context: m.context_length ? Math.min(m.context_length, 32768) : 8192, parallel: 1, gpu_layers: "max", kv_cache: null, flash_attention: null, thinking: "off" as Thinking, temperature: null,
                   }).then(() => setDoneMsg(`Profile ${name} created.`)).catch((err) => setError(errorText(err)));
                 }}>
                   Create profile for {m.id}
@@ -302,55 +318,68 @@ export default function Engines() {
 }
 
 // Launch form component rendered inside each card.
-function LaunchForm({ kind, profileName, form, setForm, onLaunch, onLog }: {
-  kind: string;
+function LaunchForm({ kind, profileName, form, setForm, onLaunch, onCancel, onLog }: {
+  kind: EngineKind;
   profileName: string;
-  form: { kind: string; model: string; port: number };
-  setForm: React.Dispatch<React.SetStateAction<{ kind: string; model: string; port: number }>>;
+  form: LaunchFormState;
+  setForm: React.Dispatch<React.SetStateAction<LaunchFormState>>;
   onLaunch: () => void;
+  onCancel: () => void;
   onLog: (line: string) => void;
 }) {
   const [modelOptions, setModelOptions] = useState<{ id: string; name: string; disabled?: boolean }[]>([]);
+  const [modelsLoaded, setModelsLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Subscribe to new logs; initial fetch happens in onLaunch.
   useEffect(() => {
-    const unsubPromise = api.onEngineLog((e) => {
+    let unsub: (() => void) | undefined;
+    api.onEngineLog((e) => {
       if (e.profile === profileName) onLog(e.line);
-    });
-    return () => {
-      unsubPromise.then((fn) => { if (typeof fn === "function") fn(); }).catch(() => {});
-    };
-  }, [profileName]);
+    }).then((fn) => { unsub = fn; }).catch(() => {});
+    return () => { if (unsub) unsub(); };
+  }, [profileName]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
+    setModelsLoaded(false);
+    setLoadError(null);
+    let cancelled = false;
+
+    const applyOptions = (opts: { id: string; name: string; disabled?: boolean }[]) => {
+      if (cancelled) return;
+      setModelOptions(opts);
+      // Auto-select the first usable option only when nothing is selected yet.
+      if (form.model === "") {
+        const first = opts.find((o) => !o.disabled) ?? null;
+        if (first) setForm((f) => ({ ...f, model: first.id }));
+      }
+      setModelsLoaded(true);
+    };
+
     if (kind === "strata") {
-      api.strataModels().then((models) => {
-        const opts = models.map((m) => ({ id: m.id, name: `${m.name}${m.note ? ` (${m.note})` : ""}`, disabled: !m.runnable }));
-        setModelOptions(opts);
-        if (form.model === "") {
-          const first = opts.find((o) => !o.disabled) ?? opts[0];
-          if (first) setForm((f: { kind: string; model: string; port: number }) => ({ ...f, model: first.id }));
-        }
-      }).catch(() => {});
+      api.strataModels().then((models) => applyOptions(models.map((m) => ({ id: m.id, name: `${m.name}${m.note ? ` (${m.note})` : ""}`, disabled: !m.runnable }))))
+        .catch((e) => { if (!cancelled) { setModelOptions([]); setLoadError(errorText(e)); setModelsLoaded(true); } });
     } else if (kind === "llamacpp") {
-      api.libraryScan().then((files) => {
-        const filtered = files.filter((f) => !f.file_name.includes("mmproj") && !f.file_name.includes("_shard"));
-        setModelOptions(filtered.map((f) => ({ id: f.path, name: f.file_name + " (" + f.size + ")" })));
-        if (form.model === "" && filtered.length > 0) {
-          setForm((f: { kind: string; model: string; port: number }) => ({ ...f, model: filtered[0].path }));
-        }
-      }).catch(() => {});
-    } else if (kind === "lmstudio") {
-      setModelOptions([]); // text input used instead
+      api.libraryScan().then((files) => applyOptions(files.filter((f) => !f.file_name.includes("mmproj") && !f.file_name.includes("_shard")).map((f) => ({ id: f.path, name: `${f.file_name} (${f.size})` }))))
+        .catch((e) => { if (!cancelled) { setModelOptions([]); setLoadError(errorText(e)); setModelsLoaded(true); } });
+    } else {
+      // lmstudio uses a text input, ollama needs no model; always ready.
+      setModelOptions([]);
+      setModelsLoaded(true);
     }
-  }, [kind]);
+    return () => { cancelled = true; };
+  }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const needsModel = kind === "strata" || kind === "llamacpp";
+  const hasModels = modelOptions.length > 0;
+  const startDisabled = !modelsLoaded || (needsModel && (!hasModels || form.model === ""));
 
   return (
     <div className="form" style={{ marginTop: 12 }}>
-      {(kind !== "ollama") && modelOptions.length > 0 && (
+      {kind !== "ollama" && kind !== "lmstudio" && hasModels && (
         <label>Model
-          <select value={form.model} onChange={(e) => setForm((f: { kind: string; model: string; port: number }) => ({ ...f, model: e.target.value }))}>
-            <option value="">— select —</option>
+          <select value={form.model} onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}>
+            <option value="">Select a model</option>
             {modelOptions.map((o) => (
               <option key={o.id} value={o.id} disabled={o.disabled}>{o.name}</option>
             ))}
@@ -359,13 +388,28 @@ function LaunchForm({ kind, profileName, form, setForm, onLaunch, onLog }: {
       )}
       {(kind === "lmstudio") && (
         <label>Model
-          <input type="text" value={form.model} onChange={(e) => setForm((f: { kind: string; model: string; port: number }) => ({ ...f, model: e.target.value }))} />
+          <input type="text" value={form.model} onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))} />
         </label>
       )}
       <label>Port
-        <input type="number" value={form.port} onChange={(e) => setForm((f: { kind: string; model: string; port: number }) => ({ ...f, port: parseInt(e.target.value, 10) || 8080 }))} />
+        <input type="number" value={form.port} onChange={(e) => setForm((f) => ({ ...f, port: parseInt(e.target.value, 10) || 8080 }))} />
       </label>
-      <button className="primary" onClick={onLaunch}>Start</button>
+      {needsModel && !hasModels && (
+        <p className="muted" style={{ gridColumn: "1 / -1", fontSize: 12 }}>
+          {loadError ? `Could not load models: ${loadError}` : kind === "strata"
+            ? "No runnable Strata models found; check that Strata is installed and has a model configured."
+            : "No GGUF files found in your library."}
+        </p>
+      )}
+      {needsModel && hasModels && form.model === "" && (
+        <p className="muted" style={{ gridColumn: "1 / -1", fontSize: 12 }}>Select a model to continue.</p>
+      )}
+      <div className="row" style={{ gridColumn: "1 / -1" }}>
+        <button className="primary" onClick={onLaunch} disabled={startDisabled}>
+          {modelsLoaded ? "Start" : "Loading models…"}
+        </button>
+        <button type="button" onClick={onCancel}>Cancel</button>
+      </div>
     </div>
   );
 }

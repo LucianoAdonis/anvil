@@ -63,7 +63,7 @@ export default function App() {
       </nav>
       <main>
         {page === "home" && <Home onNavigate={setPage} />}
-        {page === "dashboard" && <Dashboard />}
+        {page === "dashboard" && <Dashboard onNavigate={setPage} />}
         {page === "chat" && <Chat />}
         {page === "engines" && <Engines />}
         {page === "models" && <Models />}

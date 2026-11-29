@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import type { FitEstimate, GgufInfo, JobDoneEvent, JobProgressEvent, LibraryFile, SuggestedEntry, HfModel, HfFile } from "../lib/api";
 import { bytes, errorText, pct } from "../lib/format";
 
-type DownloadJob = { job: number; repo: string; file: string; downloaded: number; total: number };
+type DownloadJob = { job: number; repo: string; file: string; downloaded: number; total: number | null };
 
 export default function Models() {
   const [files, setFiles] = useState<LibraryFile[]>([]);
@@ -20,8 +20,12 @@ export default function Models() {
   const [hfFiles, setHfFiles] = useState<HfFile[]>([]);
   const [selectedRepo, setSelectedRepo] = useState<string | null>(null);
 
-  // Download progress state — track multiple jobs.
+  // Download progress state: track multiple jobs. Total is null until the backend reports it.
   const [downloadJobs, setDownloadJobs] = useState<DownloadJob[]>([]);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  // Ref mirror so the job-done listener (registered once) can read current jobs.
+  const downloadJobsRef = useRef<DownloadJob[]>([]);
+  useEffect(() => { downloadJobsRef.current = downloadJobs; }, [downloadJobs]);
 
   // Suggested models state
   const [suggestedModels, setSuggestedModels] = useState<SuggestedEntry[]>([]);
@@ -48,10 +52,10 @@ export default function Models() {
         setDownloadJobs((prev) => {
           const existing = prev.find((j) => j.job === e.job);
           if (existing) {
-            return prev.map((j) => j.job === e.job ? { ...j, downloaded: e.data.downloaded!, total: e.data.total! } : j);
+            return prev.map((j) => j.job === e.job ? { ...j, downloaded: e.data.downloaded!, total: e.data.total ?? j.total } : j);
           }
-          // New job — we'll fill in repo/file from the done event.
-          return [...prev, { job: e.job, repo: "", file: "", downloaded: e.data.downloaded!, total: e.data.total! }];
+          // New job; repo/file stay empty until a later progress or done event fills them in.
+          return [...prev, { job: e.job, repo: "", file: "", downloaded: e.data.downloaded!, total: e.data.total ?? null }];
         });
       }
     }).then((fn) => { unsubProgress = fn; });
@@ -63,6 +67,8 @@ export default function Models() {
         api.libraryScan().then(setFiles).catch(() => {});
       } else if (e.kind === "download" && !e.ok) {
         setDownloadJobs((prev) => prev.filter((j) => j.job !== e.job));
+        const failed = downloadJobsRef.current.find((j) => j.job === e.job);
+        setDownloadError(`Download failed${failed?.file ? ` (${failed.file})` : ""}: ${e.message || "unknown error"}`);
       }
     }).then((fn) => { unsubDone = fn; });
 
@@ -141,11 +147,12 @@ export default function Models() {
   const handleDownload = async (repo: string, fileOrPath: HfFile | string) => {
     const path = typeof fileOrPath === "string" ? fileOrPath : fileOrPath.path;
     const sha256 = typeof fileOrPath === "string" ? null : fileOrPath.sha256;
+    setDownloadError(null);
     try {
       const job = await api.hfDownload(repo, path, sha256);
-      setDownloadJobs((prev) => [...prev, { job, repo, file: typeof fileOrPath === "string" ? fileOrPath : fileOrPath.path, downloaded: 0, total: 1 }]);
+      setDownloadJobs((prev) => [...prev, { job, repo, file: path, downloaded: 0, total: null }]);
     } catch (e) {
-      console.error(e);
+      setDownloadError(`Could not start download of ${path}: ${errorText(e)}`);
     }
   };
 
@@ -181,28 +188,35 @@ export default function Models() {
         <>
           <section>
             <h2>Library</h2>
-            <table>
-              <thead>
-                <tr>
-                  <th>File</th>
-                  <th>Repo</th>
-                  <th className="num">Size</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredFiles.map((f) => (
-                  <tr
-                    key={f.path}
-                    className={`selectable ${selectedPath === f.path ? "selected" : ""}`}
-                    onClick={() => handleSelectFile(f.path)}
-                  >
-                    <td>{f.file_name}</td>
-                    <td>{f.repo ?? "-"}</td>
-                    <td className="num mono">{bytes(f.size)}</td>
+            {filteredFiles.length === 0 ? (
+              <div className="empty-state">
+                <p className="big">No models in your library</p>
+                <p>Download a GGUF from Hugging Face on the Downloads tab to get started.</p>
+              </div>
+            ) : (
+              <table>
+                <thead>
+                  <tr>
+                    <th>File</th>
+                    <th>Repo</th>
+                    <th className="num">Size</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {filteredFiles.map((f) => (
+                    <tr
+                      key={f.path}
+                      className={`selectable ${selectedPath === f.path ? "selected" : ""}`}
+                      onClick={() => handleSelectFile(f.path)}
+                    >
+                      <td>{f.file_name}</td>
+                      <td>{f.repo ?? "-"}</td>
+                      <td className="num mono">{bytes(f.size)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
 
             {selectedPath && (
               <div style={{ marginTop: "16px" }}>
@@ -273,6 +287,12 @@ export default function Models() {
             {suggestedError && (
               <div className="notice error">{suggestedError}</div>
             )}
+            {!suggestedError && suggestedModels.length === 0 && (
+              <div className="empty-state">
+                <p className="big">No suggestions for this PC</p>
+                <p>Suggestions appear once hardware info is available and the catalog has entries.</p>
+              </div>
+            )}
             {!suggestedError && suggestedModels.length > 0 && (
               <div className="cards">
                 {suggestedModels.map((entry) => {
@@ -332,7 +352,11 @@ export default function Models() {
         <section>
           <h2>Download from Hugging Face</h2>
 
-          {/* Search bar — Stability Matrix style with icon */}
+          {downloadError && (
+            <div className="notice error" role="alert">{downloadError}</div>
+          )}
+
+          {/* Search bar, Stability Matrix style */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -351,7 +375,7 @@ export default function Models() {
             <button type="submit">Search</button>
           </form>
 
-          {/* Search results — model cards */}
+          {/* Search results: model cards */}
           {hfModels.length > 0 && (
             <div className="cards" style={{ marginTop: 16 }}>
               {hfModels.map((m) => (
@@ -365,7 +389,7 @@ export default function Models() {
             </div>
           )}
 
-          {/* Repo file tree — Stability Matrix style */}
+          {/* Repo file tree, Stability Matrix style */}
           {selectedRepo && hfFiles.length > 0 && (
             <section style={{ marginTop: 24 }}>
               <h3>Files in {selectedRepo}</h3>
@@ -425,23 +449,24 @@ export default function Models() {
               <h3>Active downloads</h3>
               {downloadJobs.map((job) => (
                 <div key={job.job} className="card" style={{ marginBottom: 8 }}>
-                  <p><strong>{job.file}</strong></p>
+                  <p><strong>{job.file || "Download in progress"}</strong></p>
                   <div className="bar">
-                    <span style={{ width: job.total > 0 ? `${(job.downloaded / job.total) * 100}%` : "0%" }} />
+                    <span style={{ width: job.total ? `${Math.min(100, (job.downloaded / job.total) * 100)}%` : "0%" }} />
                   </div>
                   <p className="mono" style={{ fontSize: 12 }}>
-                    {bytes(job.downloaded)} / {bytes(Math.max(job.total, job.downloaded))}
+                    {job.total ? `${bytes(job.downloaded)} / ${bytes(job.total)}` : `${bytes(job.downloaded)} downloaded…`}
                   </p>
                 </div>
               ))}
             </section>
           )}
 
-          {/* No results state */}
-          {hfModels.length === 0 && selectedRepo === null && (
-            <p className="muted" style={{ marginTop: 16 }}>
-              Search for GGUF models on Hugging Face. Popular repos include unsloth/Qwen3.6-GGUF, TheBloke variants, and more.
-            </p>
+          {/* Nothing to show yet */}
+          {hfModels.length === 0 && selectedRepo === null && downloadJobs.length === 0 && (
+            <div className="empty-state" style={{ marginTop: 16 }}>
+              <p className="big">Search for a model</p>
+              <p>Popular repos include unsloth/Qwen3.6-GGUF, TheBloke variants, and more.</p>
+            </div>
           )}
         </section>
       )}

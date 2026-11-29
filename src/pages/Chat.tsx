@@ -24,6 +24,13 @@ export default function Chat() {
   const [sendError, setSendError] = useState<string | null>(null);
   const jobRef = useRef<number | null>(null);
   const genRef = useRef(0);
+  const threadRef = useRef<HTMLDivElement | null>(null);
+
+  // Keep the latest message in view as it streams in.
+  useEffect(() => {
+    const el = threadRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages]);
 
   // Load running engines on mount.
   useEffect(() => {
@@ -153,20 +160,21 @@ export default function Chat() {
         <textarea value={systemPrompt} onChange={(e) => setSystemPrompt(e.target.value)} rows={2} />
       </label>
 
-      <div className="cards" style={{ marginTop: 12 }}>
+      <div className="chat-thread" ref={threadRef} style={{ marginTop: 12 }} aria-live="polite">
+        {messages.length === 0 && (
+          <p className="muted" style={{ textAlign: "center", padding: "18px 0" }}>Start the conversation; your messages will appear here.</p>
+        )}
         {messages.map((m, i) => (
-          <div key={i} className="card">
-            <strong>{m.role === "user" ? "You" : "Assistant"}:</strong>
+          <div key={i} className={`bubble ${m.role === "user" ? "user" : "assistant"}`}>
+            <span className="role">{m.role === "user" ? "You" : "Assistant"}</span>
             {m.reasoning && m.reasoning.trim() !== "" && (
-              <p className="muted" style={{ marginTop: 6 }}>Reasoning: {m.reasoning}</p>
+              <p className="reasoning">Reasoning: {m.reasoning}</p>
             )}
-            <p>{m.content || (job === m.job ? "…" : "")}</p>
+            <p>{m.content || (job === m.job ? <span className="typing">…</span> : "")}</p>
             {m.stats && (
-              <p className="muted num" style={{ marginTop: 6 }}>
-                {tps(m.stats.tokens_per_s)} tok/s · TTFT {seconds(m.stats.ttft_s)}
-              </p>
+              <p className="stats num">{tps(m.stats.tokens_per_s)} tok/s · TTFT {seconds(m.stats.ttft_s)}</p>
             )}
-            {m.error && <p className="notice error" style={{ margin: "6px 0 0" }}>{m.error}</p>}
+            {m.error && <p className="error">{m.error}</p>}
           </div>
         ))}
       </div>
