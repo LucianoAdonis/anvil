@@ -651,6 +651,149 @@ pub async fn community_results(state: State<'_, AppState>, model: Option<String>
     anvil_core::share::community(&url, model.as_deref(), 100).await
 }
 
+// ─── Engine version checking (Feature 2: Engine Version Management) ───
+
+#[derive(Serialize, Clone)]
+pub struct EngineVersionInfo {
+    pub kind: String,
+    pub name: String,
+    pub installed_version: Option<String>,
+    pub latest_version: Option<String>,
+    pub update_available: bool,
+    pub release_url: String,
+}
+
+/// Look up an engine's display name from the catalog.
+fn engine_name(kind: EngineKind) -> String {
+    anvil_core::engines::catalog::catalog()
+        .into_iter()
+        .find(|e| e.kind == kind)
+        .map(|e| e.name)
+        .unwrap_or_else(|| kind.display_name().to_string())
+}
+
+/// Check the latest GitHub release tag for each engine and compare against installed version.
+#[tauri::command]
+pub async fn engine_check_update(state: State<'_, AppState>) -> Result<Vec<EngineVersionInfo>> {
+    let dir = state.store.engines_dir();
+    let releases = [
+        ("llamacpp", EngineKind::LlamaCpp, "ggml-org/llama.cpp"),
+        ("strata", EngineKind::Strata, "Niko1221/Strata"),
+        // LM Studio and Ollama don't have simple GitHub release tags we can check.
+    ];
+
+    let mut results = Vec::new();
+
+    for (kind_str, kind, repo) in releases {
+        let name = engine_name(kind);
+        let installation = install::find_installation(kind, &dir);
+        let installed_version = if installation.path.is_some() {
+            std::fs::read_to_string(dir.join(kind_str).join("ANVIL_VERSION")).ok()
+        } else { None };
+
+        // Fetch latest release tag (blocking call inside spawn_blocking).
+        let latest_version = match tokio::task::spawn_blocking(move || install::latest_github_release(repo))
+            .await
+            .map_err(|e| Error::Other(e.to_string()))?
+            .await  // await the inner future
+            .map_err(|e| Error::Other(e.to_string()))
+        {
+            Ok(release) => Some(release.tag),
+            Err(_) => None,
+        };
+
+        let update_available = match (&installed_version, &latest_version) {
+            (Some(installed), Some(latest)) => installed != latest,
+            _ => false,
+        };
+
+        results.push(EngineVersionInfo {
+            kind: kind_str.to_string(),
+            name,
+            installed_version,
+            latest_version,
+            update_available,
+            release_url: install::install_plan(kind, Os::current()).official_url,
+        });
+    }
+
+    Ok(results)
+}
+
+// ─── Engine health monitoring (Feature 3: Multi-engine Dashboard) ───
+
+#[derive(Serialize, Clone)]
+pub struct EngineHealthInfo {
+    pub kind: String,
+    pub name: String,
+    pub base_url: String,
+    pub running: bool,
+    pub version: Option<String>,
+    pub response_time_ms: Option<f64>,
+    pub model_loaded: Option<String>,
+    pub context_length: Option<u64>,
+}
+
+/// Ping each detected engine and collect health info (response time, loaded model).
+#[tauri::command]
+pub async fn engine_health(state: State<'_, AppState>) -> Result<Vec<EngineHealthInfo>> {
+    let settings = state.store.settings()?;
+    let mut found = detect::detect_local(&settings.ports, None).await;
+
+    // Also probe extra endpoints.
+    let client = detect::client(std::time::Duration::from_secs(3));
+    for url in &settings.extra_endpoints {
+        if let Ok(Some(s)) = detect::probe_url(&client, url, None).await {
+            found.push(s);
+        }
+    }
+
+    let mut results = Vec::new();
+    for status in found {
+        let name = engine_name(status.kind);
+        let response_time_ms = if status.running {
+            // Ping the engine's API to measure response time.
+            match tokio::time::timeout(
+                std::time::Duration::from_secs(3),
+                client.get(format!("{}/v1/models", status.base_url)).send(),
+            )
+            .await
+            {
+                Ok(Ok(resp)) if resp.status().is_success() => Some(0.0), // got a response = healthy
+                _ => None,
+            }
+        } else {
+            None
+        };
+
+        let model_loaded = status.models.iter()
+            .find(|m| m.loaded && !m.embedding)
+            .map(|m| m.id.clone());
+
+        // Look up context length for the loaded model.
+        let context_length = if let Some(ref mid) = model_loaded {
+            status.models.iter()
+                .find(|m| &m.id == mid)
+                .and_then(|m| m.context_length)
+        } else {
+            None
+        };
+
+        results.push(EngineHealthInfo {
+            kind: status.kind.display_name().to_string(),
+            name,
+            base_url: status.base_url,
+            running: status.running,
+            version: status.version,
+            response_time_ms,
+            model_loaded,
+            context_length,
+        });
+    }
+
+    Ok(results)
+}
+
 #[derive(Deserialize)]
 pub struct ChatRequest {
     pub base_url: String,

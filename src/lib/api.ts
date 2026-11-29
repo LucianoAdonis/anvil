@@ -388,6 +388,30 @@ export interface CommunityResult {
   }[];
 }
 
+// ─── Engine Version Management (Feature 2) ───
+
+export interface EngineVersionInfo {
+  kind: string;
+  name: string;
+  installed_version: string | null;
+  latest_version: string | null;
+  update_available: boolean;
+  release_url: string;
+}
+
+// ─── Multi-engine Dashboard (Feature 3) ───
+
+export interface EngineHealthInfo {
+  kind: string;
+  name: string;
+  base_url: string;
+  running: boolean;
+  version: string | null;
+  response_time_ms: number | null;
+  model_loaded: string | null;
+  context_length: number | null;
+}
+
 export interface AppInfo {
   version: string;
   home: string;
@@ -467,6 +491,10 @@ export const api = {
   shareInfo: () => invoke<ShareInfo>("share_info"),
   resultShare: (id: string) => invoke<SubmitOutcome>("result_share", { id }),
   communityResults: (model: string | null) => invoke<CommunityResult[]>("community_results", { model }),
+  // Feature 2: Engine version checking
+  engineCheckUpdate: () => invoke<EngineVersionInfo[]>("engine_check_update"),
+  // Feature 3: Multi-engine dashboard health monitoring
+  engineHealth: () => invoke<EngineHealthInfo[]>("engine_health"),
   onJobProgress: <T,>(cb: (e: JobProgressEvent<T>) => void): Promise<UnlistenFn> =>
     listen<JobProgressEvent<T>>("job://progress", (e) => cb(e.payload)),
   onEngineLog: (cb: (e: EngineLogEvent) => void): Promise<UnlistenFn> =>

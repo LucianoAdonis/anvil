@@ -40,13 +40,17 @@ describe("Models", () => {
 
   it("searches Hugging Face and downloads a file", async () => {
     render(<Models />);
+    // Click the Downloads tab first
+    await userEvent.click(screen.getByRole("button", { name: "Downloads" }));
     const box = await screen.findByPlaceholderText(/search hugging face/i);
     await userEvent.type(box, "qwen3.6{Enter}");
     expect(api.hfSearch).toHaveBeenCalledWith("qwen3.6");
     await userEvent.click(await screen.findByText("unsloth/Qwen3.6-35B-A3B-GGUF"));
     expect(api.hfFiles).toHaveBeenCalledWith("unsloth/Qwen3.6-35B-A3B-GGUF");
     expect(await screen.findByText("UD-Q4_K_XL")).toBeInTheDocument();
-    const dl = screen.getAllByRole("button", { name: /download/i });
+    // Click the download button for the GGUF file (not the suggested model buttons)
+    const dl = await screen.findAllByRole("button", { name: /Download Qwen3\.6-35B-A3B-UD-Q4_K_XL/i });
+    expect(dl.length).toBeGreaterThan(0);
     await userEvent.click(dl[0]);
     expect(api.hfDownload).toHaveBeenCalledWith("unsloth/Qwen3.6-35B-A3B-GGUF", "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", "abc");
   });

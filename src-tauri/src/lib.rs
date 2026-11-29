@@ -60,6 +60,10 @@ pub fn run() {
             commands::share_info,
             commands::result_share,
             commands::community_results,
+            // Feature 2: Engine version checking
+            commands::engine_check_update,
+            // Feature 3: Multi-engine dashboard health monitoring
+            commands::engine_health,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")

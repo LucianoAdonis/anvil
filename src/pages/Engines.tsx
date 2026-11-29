@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type EngineStatus, type CatalogEntry, type StartedEngine, type EngineKind, type Thinking, ENGINE_NAMES } from "../lib/api";
+import { api, type EngineStatus, type CatalogEntry, type StartedEngine, type EngineKind, type Thinking, type EngineVersionInfo, ENGINE_NAMES } from "../lib/api";
 import { errorText } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
 
@@ -14,6 +14,9 @@ export default function Engines() {
   const [doneMsg, setDoneMsg] = useState<string | null>(null);
   const [consoleLog, setConsoleLog] = useState<string | null>(null);
 
+  // Feature 2: Engine version checking.
+  const [versions, setVersions] = useState<EngineVersionInfo[]>([]);
+
   // Launch form state per card.
   type LaunchForm = { kind: string; model: string; port: number };
   const [launchingKind, setLaunchingKind] = useState<string | null>(null);
@@ -22,6 +25,20 @@ export default function Engines() {
 
   // Initial load on mount.
   useEffect(() => { void refresh(); }, []);
+
+  // Feature 2: Check engine versions on mount and periodically.
+  useEffect(() => {
+    void checkVersions();
+    const id = setInterval(() => { void checkVersions(); }, 60_000); // every minute
+    return () => clearInterval(id);
+  }, []);
+
+  async function checkVersions() {
+    try {
+      const v = await api.engineCheckUpdate();
+      setVersions(v);
+    } catch (_e) { /* ignore version check errors */ }
+  }
 
   async function refresh() {
     const [catalogRes, detectRes, startedRes] = await Promise.allSettled([
@@ -234,6 +251,49 @@ export default function Engines() {
           })
         ))}
       </section>
+
+      {/* Feature 2: Engine version summary */}
+      {versions.length > 0 && (
+        <section style={{ marginTop: 24 }}>
+          <h2>Engine versions</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Engine</th>
+                <th>Installed</th>
+                <th>Latest</th>
+                <th>Status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {versions.map((v) => (
+                <tr key={v.kind}>
+                  <td>{v.name}</td>
+                  <td className="mono">{v.installed_version ?? "\u2014"}</td>
+                  <td className="mono">{v.latest_version ?? "\u2014"}</td>
+                  <td>
+                    {v.update_available ? (
+                      <span className="pill warn">Update available</span>
+                    ) : v.installed_version ? (
+                      <span className="pill ok">Up to date</span>
+                    ) : (
+                      <span className="muted">Not installed</span>
+                    )}
+                  </td>
+                  <td>
+                    {v.update_available && (
+                      <a href={v.release_url} target="_blank" rel="noreferrer">
+                        Release page \u2192
+                      </a>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
 
       {log && <div className="log">{log}</div>}
       {consoleLog && <pre className="log" style={{ marginTop: 8, whiteSpace: "pre-wrap", maxHeight: 400, overflow: "auto" }}>{consoleLog}</pre>}

@@ -45,6 +45,8 @@ export function mockApi() {
     shareInfo: vi.fn().mockResolvedValue({ available: true, enabled: true, community_url: "https://anvil-results.convex.site" }),
     resultShare: vi.fn().mockResolvedValue({ status: "stored", id: "k9" }),
     communityResults: vi.fn().mockResolvedValue(f.community),
+    engineCheckUpdate: vi.fn().mockResolvedValue([]),
+    engineHealth: vi.fn().mockResolvedValue([]),
     onJobProgress: vi.fn().mockResolvedValue(() => {}),
     onJobDone: vi.fn().mockResolvedValue(() => {}),
     onEngineLog: vi.fn().mockResolvedValue(() => {}),
