@@ -538,8 +538,8 @@ export const storageView: StorageView = {
       "attachment_basis": "Likely chipset lanes: the path to the CPU passes through AMD Promontory 21 (600/800-series chipset) bridges.",
       "chipset": "AMD Promontory 21 (600/800-series chipset)",
       "shares_uplink_with": [
-        "AMD USB 3.10 eXtensible Host Controller - 1.10 (Microsoft)",
-        "AMD USB 3.20 eXtensible Host Controller - 1.10 (Microsoft)",
+        "AMD USB 3.10 eXtensible Host Controller",
+        "AMD USB 3.20 eXtensible Host Controller",
         "NVMe drive (CT4000T500SSD3)",
         "Qualcomm FastConnect 7800 Wi-Fi 7 High Band Simultaneous (HBS) Network Adapter",
         "Realtek PCIe 2.5GbE Family Controller",
@@ -571,8 +571,8 @@ export const storageView: StorageView = {
       "attachment_basis": "Likely chipset lanes: the path to the CPU passes through AMD Promontory 21 (600/800-series chipset) bridges.",
       "chipset": "AMD Promontory 21 (600/800-series chipset)",
       "shares_uplink_with": [
-        "AMD USB 3.10 eXtensible Host Controller - 1.10 (Microsoft)",
-        "AMD USB 3.20 eXtensible Host Controller - 1.10 (Microsoft)",
+        "AMD USB 3.10 eXtensible Host Controller",
+        "AMD USB 3.20 eXtensible Host Controller",
         "Qualcomm FastConnect 7800 Wi-Fi 7 High Band Simultaneous (HBS) Network Adapter",
         "SATA controller (ST8000DM004-2U9188)",
         "Realtek PCIe 2.5GbE Family Controller",
@@ -675,7 +675,7 @@ export const storageView: StorageView = {
         "level": "info",
         "drive_id": "disk2",
         "title": "E: (CT4000T500SSD3) likely shares the chipset uplink",
-        "detail": "It reaches the CPU through the chipset's single link (PCIe 4.0 x4), shared with AMD USB 3.10 eXtensible Host Controller - 1.10 (Microsoft), AMD USB 3.20 eXtensible Host Controller - 1.10 (Microsoft), Qualcomm FastConnect 7800 Wi-Fi 7 High Band Simultaneous (HBS) Network Adapter, SATA controller (ST8000DM004-2U9188), Realtek PCIe 2.5GbE Family Controller, Standard SATA AHCI Controller. A big copy to or from those devices while a model loads slows the load. Generation speed is unaffected once the model is in memory."
+        "detail": "It reaches the CPU through the chipset's single link (PCIe 4.0 x4), shared with AMD USB 3.10 eXtensible Host Controller, AMD USB 3.20 eXtensible Host Controller, Qualcomm FastConnect 7800 Wi-Fi 7 High Band Simultaneous (HBS) Network Adapter, SATA controller (ST8000DM004-2U9188), Realtek PCIe 2.5GbE Family Controller, Standard SATA AHCI Controller. A big copy to or from those devices while a model loads slows the load. Generation speed is unaffected once the model is in memory."
       },
       {
         "level": "info",
@@ -757,7 +757,7 @@ export const storageView: StorageView = {
           "Copy the library (197.3 GB) to the new folder, keeping the publisher/repo layout: robocopy \"C:\\Users\\me\\Anvil\\models\" \"E:\\Anvil\\models\" /E /COPY:DAT /R:1 /W:1",
           "In Settings, Models, add E:\\Anvil\\models as a model folder, then check the Models page lists every file from it.",
           "Open one model per engine and load it; use Hash on the Models page to compare a copy with its original if in doubt.",
-          "To make the new drive the library itself (where downloads go), set ANVIL_HOME to the folder that contains `models` on that drive and restart Anvil.",
+          "To make it the library itself (where downloads go), copy the rest of the Anvil folder (profiles, results, settings.json) next to it, set ANVIL_HOME to E:\\Anvil and restart Anvil.",
           "Re-run Adopt and Link on the Models page: hard links cannot cross drives, so engine folders on the old drive need their own links or copies.",
           "Only after everything loads from the new drive, delete the old copies in C:\\Users\\me\\Anvil\\models yourself."
         ]

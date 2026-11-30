@@ -256,7 +256,7 @@ fn uplink_neighbours(top: &Dev, own: Option<&str>, devices: &[Dev], children: &H
             }
             let disks: Vec<&str> = kids.iter().filter(|k| k.class == "DiskDrive").map(|k| k.name.as_str()).collect();
             let label = if disks.is_empty() {
-                d.name.clone()
+                short_name(&d.name)
             } else if d.class == "SCSIAdapter" || d.name.contains("NVM") {
                 format!("NVMe drive ({})", disks.join(", "))
             } else {
@@ -274,6 +274,15 @@ fn uplink_neighbours(top: &Dev, own: Option<&str>, devices: &[Dev], children: &H
     }
     counts.sort_by(|a, b| b.0.contains('(').cmp(&a.0.contains('(')).then(a.0.cmp(&b.0)));
     counts.into_iter().map(|(k, c)| if c > 1 { format!("{c} x {k}") } else { k }).collect()
+}
+
+/// `AMD USB 3.10 eXtensible Host Controller - 1.10 (Microsoft)` -> `AMD USB 3.10 eXtensible Host
+/// Controller`: drops the driver suffix Windows appends.
+pub fn short_name(name: &str) -> String {
+    match name.find(" - ") {
+        Some(i) if name[i + 3..].starts_with(|c: char| c.is_ascii_digit()) => name[..i].to_string(),
+        _ => name.to_string(),
+    }
 }
 
 /// Base64 (standard alphabet, padded), for `powershell -EncodedCommand`.
@@ -373,6 +382,13 @@ mod tests {
         assert_eq!(d[0].volumes[0].free_bytes, 400);
         assert_eq!(d[0].attachment, Attachment::Unknown);
         assert_eq!(d[0].link, None);
+    }
+
+    #[test]
+    fn driver_suffixes_are_dropped() {
+        assert_eq!(short_name("AMD USB 3.10 eXtensible Host Controller - 1.10 (Microsoft)"), "AMD USB 3.10 eXtensible Host Controller");
+        assert_eq!(short_name("Realtek PCIe 2.5GbE Family Controller"), "Realtek PCIe 2.5GbE Family Controller");
+        assert_eq!(short_name("A - B"), "A - B");
     }
 
     #[test]

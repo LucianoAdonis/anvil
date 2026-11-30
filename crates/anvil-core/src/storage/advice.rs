@@ -356,7 +356,10 @@ pub fn move_steps(from: &str, to: &str, bytes: u64) -> Vec<String> {
         format!("Copy the library ({}) to the new folder, keeping the publisher/repo layout: {copy}", gb(bytes)),
         format!("In Settings, Models, add {to} as a model folder, then check the Models page lists every file from it."),
         "Open one model per engine and load it; use Hash on the Models page to compare a copy with its original if in doubt.".into(),
-        format!("To make the new drive the library itself (where downloads go), set ANVIL_HOME to the folder that contains `models` on that drive and restart Anvil."),
+        format!(
+            "To make it the library itself (where downloads go), copy the rest of the Anvil folder (profiles, results, settings.json) next to it, set ANVIL_HOME to {} and restart Anvil.",
+            to.trim_end_matches(['\\', '/']).trim_end_matches("models").trim_end_matches(['\\', '/'])
+        ),
         "Re-run Adopt and Link on the Models page: hard links cannot cross drives, so engine folders on the old drive need their own links or copies.".into(),
         format!("Only after everything loads from the new drive, delete the old copies in {from} yourself."),
     ]
@@ -425,6 +428,7 @@ mod tests {
         assert_eq!(p.target_dir, "C:\\Anvil\\models");
         assert!(p.saves_s > 1.0);
         assert!(p.steps.iter().any(|s| s.contains("robocopy")));
+        assert!(p.steps.iter().any(|s| s.contains("set ANVIL_HOME to C:\\Anvil and")), "{:?}", p.steps);
         assert!(a.ranking[0].measured);
     }
 

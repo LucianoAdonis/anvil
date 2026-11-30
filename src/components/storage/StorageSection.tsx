@@ -37,7 +37,8 @@ function attachmentBadge(d: StorageDrive): { text: string; tone: Tone } {
 const LEVEL_TONE: Record<string, "success" | "info" | "warn"> = { good: "success", info: "info", warn: "warn" };
 
 function SpeedRow({ label, result, expected, scale }: { label: string; result: SpeedResult | undefined; expected?: number; scale: number }) {
-  const value = result?.mb_per_s ?? expected ?? null;
+  // 0, not null: a null value would draw an indeterminate (busy) bar.
+  const value = result?.mb_per_s ?? expected ?? 0;
   return (
     <div className="stack" style={{ gap: 4 }}>
       <div className="row small" style={{ justifyContent: "space-between" }}>
