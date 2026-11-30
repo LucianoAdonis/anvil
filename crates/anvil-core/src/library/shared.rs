@@ -75,6 +75,31 @@ pub fn find_duplicates(files: &[LibraryFile]) -> Vec<DuplicateGroup> {
     result
 }
 
+/// Drop paths that are hard links of a path already in the group (they take no extra space),
+/// recompute `wasted_bytes`, and drop groups left with a single real copy. `is_same(a, b)` tells
+/// whether two paths are the same file on disk.
+pub fn collapse_linked(groups: Vec<DuplicateGroup>, is_same: impl Fn(&str, &str) -> bool) -> Vec<DuplicateGroup> {
+    let mut out: Vec<DuplicateGroup> = groups
+        .into_iter()
+        .filter_map(|mut g| {
+            let mut distinct: Vec<String> = Vec::new();
+            for p in &g.paths {
+                if !distinct.iter().any(|d| is_same(d, p)) {
+                    distinct.push(p.clone());
+                }
+            }
+            if distinct.len() < 2 {
+                return None;
+            }
+            g.wasted_bytes = g.size * (distinct.len() as u64 - 1);
+            g.paths = distinct;
+            Some(g)
+        })
+        .collect();
+    out.sort_by(|a, b| b.wasted_bytes.cmp(&a.wasted_bytes).then_with(|| a.file_name.cmp(&b.file_name)));
+    out
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct LinkTarget {
     pub source: String,
@@ -188,6 +213,22 @@ mod tests {
         assert_eq!(d[1].file_name, "small.gguf");
         assert_eq!(d[1].wasted_bytes, 5);
         assert!(find_duplicates(&[]).is_empty());
+    }
+
+    #[test]
+    fn hard_linked_copies_are_not_duplicates() {
+        let g = |paths: &[&str]| DuplicateGroup {
+            file_name: "m.gguf".into(),
+            size: 10,
+            paths: paths.iter().map(|p| p.to_string()).collect(),
+            wasted_bytes: 10 * (paths.len() as u64 - 1),
+        };
+        // "/lib/m" and "/lm/m" are one file (adopted with a hard link); "/ai/m" is a real copy.
+        let same = |a: &str, b: &str| a == b || (a.starts_with("/lib") && b.starts_with("/lm")) || (a.starts_with("/lm") && b.starts_with("/lib"));
+        let out = collapse_linked(vec![g(&["/ai/m", "/lib/m", "/lm/m"]), g(&["/lib/m", "/lm/m"])], same);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].paths, vec!["/ai/m", "/lib/m"]);
+        assert_eq!(out[0].wasted_bytes, 10);
     }
 
     #[test]

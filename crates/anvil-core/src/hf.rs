@@ -332,6 +332,11 @@ pub async fn list_files(repo: &str, token: Option<&str>) -> Result<Vec<HfFile>> 
     Ok(files)
 }
 
+/// Download URL of a file in a repo's main branch.
+pub fn resolve_url(repo: &str, path: &str) -> String {
+    format!("{HF}/{repo}/resolve/main/{path}")
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct DownloadProgress {
     pub downloaded: u64,
@@ -351,7 +356,7 @@ pub async fn download(
     mut progress: impl FnMut(DownloadProgress),
 ) -> Result<()> {
     use std::sync::atomic::Ordering;
-    let url = format!("{HF}/{repo}/resolve/main/{path}");
+    let url = resolve_url(repo, path);
     let part = dest.with_extension(format!(
         "{}.part",
         dest.extension().and_then(|e| e.to_str()).unwrap_or("bin")

@@ -1,10 +1,13 @@
 //! Local LLM engines: what kinds exist, how to find them, and what they report.
 
+pub mod builds;
 pub mod detect;
 pub mod install;
 pub mod catalog;
 pub mod probe;
+pub mod runstate;
 pub mod strata;
+pub mod versions;
 
 use serde::{Deserialize, Serialize};
 

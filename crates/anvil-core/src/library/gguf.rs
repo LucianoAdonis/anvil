@@ -47,9 +47,35 @@ pub struct GgufInfo {
     pub value_length: Option<u64>,
     /// `<arch>.expert_count` (mixture-of-experts models)
     pub expert_count: Option<u64>,
+    /// `<arch>.attention.head_count_kv` when the header stores it per layer (an array). A zero
+    /// entry is a layer without a KV cache (a recurrent or convolution layer in hybrid models
+    /// such as Jamba, Nemotron-H, Granite 4 or LFM2).
+    #[serde(default)]
+    pub head_count_kv_per_layer: Option<Vec<u64>>,
+    /// `<arch>.full_attention_interval`: in hybrid models such as Qwen3-Next, Qwen3.5 and
+    /// Qwen3.6 only every n-th layer uses full attention (and keeps a KV cache); the others are
+    /// linear-attention (recurrent) layers with a fixed-size state.
+    #[serde(default)]
+    pub full_attention_interval: Option<u64>,
+    /// `<arch>.ssm.*`: the recurrent-state shape of hybrid and state-space models.
+    #[serde(default)]
+    pub ssm: Option<SsmShape>,
     /// Every scalar metadata value as text (`true`, `42`, `0.5`, strings as-is). Arrays appear as
     /// `"[array of N]"`. Keys starting with `tokenizer.ggml.` are left out (they are huge).
     pub metadata: BTreeMap<String, String>,
+}
+
+/// Shape of a recurrent (state-space or linear-attention) layer, from `<arch>.ssm.*`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct SsmShape {
+    /// `ssm.conv_kernel`
+    pub conv_kernel: u64,
+    /// `ssm.state_size`
+    pub state_size: u64,
+    /// `ssm.inner_size`
+    pub inner_size: u64,
+    /// `ssm.group_count` (0 when absent, as in Mamba 1)
+    pub group_count: u64,
 }
 
 /// Parse a GGUF header from the start of a file. Integer metadata of any integer type
@@ -91,6 +117,18 @@ pub fn parse_gguf_header(bytes: &[u8]) -> Result<GgufInfo> {
         info.key_length = num("attention.key_length");
         info.value_length = num("attention.value_length");
         info.expert_count = num("expert_count");
+        if let Some(Value::Array(_, ints)) = values.get(&format!("{arch}.attention.head_count_kv")) {
+            info.head_count_kv_per_layer = Some(ints.iter().map(|i| u64::try_from(*i).unwrap_or(0)).collect());
+        }
+        info.full_attention_interval = num("full_attention_interval");
+        if let (Some(state_size), Some(inner_size)) = (num("ssm.state_size"), num("ssm.inner_size")) {
+            info.ssm = Some(SsmShape {
+                conv_kernel: num("ssm.conv_kernel").unwrap_or(0),
+                state_size,
+                inner_size,
+                group_count: num("ssm.group_count").unwrap_or(0),
+            });
+        }
     }
     info.metadata = values
         .into_iter()
@@ -334,6 +372,47 @@ mod tests {
         let info = parse_gguf_header(&w.0).unwrap();
         assert_eq!(info.head_count_kv, Some(16));
         assert_eq!(info.metadata.get("gemma3.attention.head_count_kv").map(String::as_str), Some("[array of 4]"));
+    }
+
+    /// The keys of a real Qwen3.6-35B-A3B header (`qwen35moe`, read from
+    /// `Qwen3.6-35B-A3B-...-Q4_K_M.gguf` on the reference PC on 2026-11-30).
+    fn qwen36_hybrid() -> Vec<u8> {
+        let mut w = W::new(3, 733, 14);
+        w.kv_str("general.architecture", "qwen35moe");
+        w.kv_u32("qwen35moe.block_count", 40);
+        w.kv_u32("qwen35moe.context_length", 262144);
+        w.kv_u32("qwen35moe.embedding_length", 2048);
+        w.kv_u32("qwen35moe.attention.head_count", 16);
+        w.kv_u32("qwen35moe.attention.head_count_kv", 2);
+        w.kv_u32("qwen35moe.attention.key_length", 256);
+        w.kv_u32("qwen35moe.attention.value_length", 256);
+        w.kv_u32("qwen35moe.ssm.conv_kernel", 4);
+        w.kv_u32("qwen35moe.ssm.state_size", 128);
+        w.kv_u32("qwen35moe.ssm.group_count", 16);
+        w.kv_u32("qwen35moe.ssm.time_step_rank", 32);
+        w.kv_u32("qwen35moe.ssm.inner_size", 4096);
+        w.kv_u32("qwen35moe.full_attention_interval", 4);
+        w.0
+    }
+
+    #[test]
+    fn hybrid_attention_keys() {
+        let info = parse_gguf_header(&qwen36_hybrid()).unwrap();
+        assert_eq!(info.full_attention_interval, Some(4));
+        assert_eq!(info.head_count_kv_per_layer, None);
+        assert_eq!(info.ssm, Some(SsmShape { conv_kernel: 4, state_size: 128, inner_size: 4096, group_count: 16 }));
+        let plain = parse_gguf_header(&qwen_like()).unwrap();
+        assert_eq!((plain.full_attention_interval, plain.ssm), (None, None));
+    }
+
+    #[test]
+    fn per_layer_kv_heads_are_kept_in_order() {
+        let mut w = W::new(3, 1, 2);
+        w.kv_str("general.architecture", "jamba");
+        w.kv_arr_u32("jamba.attention.head_count_kv", &[0, 0, 0, 8, 0, 0, 0, 8]);
+        let info = parse_gguf_header(&w.0).unwrap();
+        assert_eq!(info.head_count_kv_per_layer, Some(vec![0, 0, 0, 8, 0, 0, 0, 8]));
+        assert_eq!(info.head_count_kv, Some(8));
     }
 
     #[test]

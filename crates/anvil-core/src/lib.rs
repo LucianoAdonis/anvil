@@ -7,11 +7,14 @@
 
 pub mod bench;
 pub mod chat;
+pub mod downloads;
 pub mod engines;
 pub mod error;
 pub mod hardware;
 pub mod hf;
+pub mod integrations;
 pub mod library;
+pub mod presets;
 pub mod profiles;
 pub mod share;
 pub mod store;

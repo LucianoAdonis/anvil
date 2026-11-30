@@ -6,8 +6,9 @@ Anvil manages local LLM engines (LM Studio, llama.cpp, Ollama, Strata), organise
 |---|---|
 | `Anvil_*_x64-setup.exe` | Windows installer (per user, no admin) |
 | `Anvil_*_x64_en-US.msi` | Windows MSI |
-| `Anvil_*_aarch64.dmg` | macOS on Apple Silicon (not yet tested on a real Mac) |
+| `Anvil_*_universal.dmg` | macOS 11 or later, Apple Silicon and Intel |
 | `anvil-cli-windows-x64.exe`, `anvil-cli-macos-arm64` | The `anvil` command-line tool |
+| `latest.json`, `*.sig`, `*.app.tar.gz` | Used by the in-app updater; no need to download them |
 
 ## New in this release
 
@@ -22,6 +23,10 @@ Anvil manages local LLM engines (LM Studio, llama.cpp, Ollama, Strata), organise
 
 ## Before you install
 
-These builds are **not code-signed yet**. Windows SmartScreen will warn: choose "More info", then "Run anyway". On macOS, right-click the app and choose Open the first time (or run `xattr -dr com.apple.quarantine /Applications/Anvil.app`). Signing is planned (docs/WINDOWS-SIGNING.md, milestone v0.3).
+Installed copies of Anvil update themselves: when a new release is out, an "Update ready" button appears in the sidebar (Settings > About also has "Check for updates"). It never installs while a download, install or benchmark is running.
+
+If this release was built without code signing (the release log says so), Windows SmartScreen warns: choose "More info", then "Run anyway". On macOS, an unnotarized build needs right-click > Open the first time (or `xattr -dr com.apple.quarantine /Applications/Anvil.app`). Signing: docs/WINDOWS-SIGNING.md and docs/MACOS.md.
+
+Logs and crash notes are in `~/Anvil/logs`; please attach them to bug reports.
 
 The full plan: ROADMAP.md.
