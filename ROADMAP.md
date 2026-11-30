@@ -57,6 +57,8 @@ The design behind most of this is the full plan in [local-llm-benchmarks/docs/PL
 - Linux packages (AppImage, deb) once someone tests them.
 - Translations (Spanish first); strings are kept in components today, so they need extracting.
 - Accessibility pass and keyboard shortcuts.
+- Chat: audio generation (text to speech, and speech in) with local models.
+- Chat: a small desktop widget for quick questions to the running engine, outside the main window.
 
 ## Not planned
 
