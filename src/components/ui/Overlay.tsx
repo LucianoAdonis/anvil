@@ -40,13 +40,13 @@ function useDialogFocus(ref: RefObject<HTMLElement | null>, onClose: () => void)
 }
 
 /** A centred dialog. Render it only while open. */
-export function Modal({ title, onClose, children, footer, width }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: number }) {
+export function Modal({ title, onClose, children, footer, width, className }: { title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: number; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useDialogFocus(ref, onClose);
   return (
     <div className="overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={ref} className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} style={width ? { width: `min(${width}px, 100%)` } : undefined}>
+      <div ref={ref} className={className ? `modal ${className}` : "modal"} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} style={width ? { width: `min(${width}px, 100%)` } : undefined}>
         <div className="modal-head">
           <h2 id={titleId}>{title}</h2>
           <Button variant="ghost" size="sm" icon="x" className="close" aria-label="Close dialog" onClick={onClose} />

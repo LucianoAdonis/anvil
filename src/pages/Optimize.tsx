@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
   benchApi,
@@ -17,6 +17,8 @@ import { bytes, errorText } from "../lib/format";
 import { Badge, Button, Card, CardHeader, EmptyState, Icon, Notice, PageHeader, SegmentedControl, Section, Select, Skeleton, Stat, TableWrap, TextInput, useToast, type Tone } from "../components/ui";
 import PromptBuilder, { CopyButton } from "./OptimizePrompts";
 import { HelpTip } from "../components/help/HelpTip";
+import { INTENT_EVENT, takeIntent } from "../lib/intents";
+import { parseOptimizeIntent, selectProfileIntent, useGoTo, type OptimizePrefill } from "../lib/nav";
 
 type Tab = "optimizer" | "prompts";
 
@@ -48,17 +50,23 @@ function ctxLabel(n: number): string {
   return `${n / 1024}K`;
 }
 
-function Optimizer() {
+function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
   const notify = useToast();
+  const goTo = useGoTo();
+  // Opened from a profile, an engine card or a built-in default: those values win over the
+  // running engine's, and the page links back to where it came from.
+  const prefilled = useRef(prefill);
+  const [fromProfile, setFromProfile] = useState<string | null>(prefill?.profile ?? null);
+  const [created, setCreated] = useState<string | null>(null);
   const [engines, setEngines] = useState<EngineStatus[] | null>(null);
   const [library, setLibrary] = useState<LibraryFile[]>([]);
   const [hardware, setHardware] = useState<HardwareInfo | null>(null);
-  const [goal, setGoal] = useState<OptimizeGoal>("subagents");
-  const [engine, setEngine] = useState<EngineKind>("lmstudio");
-  const [model, setModel] = useState("");
+  const [goal, setGoal] = useState<OptimizeGoal>(prefill?.goal ?? "subagents");
+  const [engine, setEngine] = useState<EngineKind>(prefill?.engine && ENGINES.includes(prefill.engine) ? prefill.engine : "lmstudio");
+  const [model, setModel] = useState(prefill?.model ?? "");
   const [modelPath, setModelPath] = useState("");
-  const [agents, setAgents] = useState(4);
-  const [context, setContext] = useState<number | null>(null);
+  const [agents, setAgents] = useState(prefill?.agents ?? 4);
+  const [context, setContext] = useState<number | null>(prefill?.context && CONTEXTS.includes(prefill.context) ? prefill.context : null);
   const [draft, setDraft] = useState("");
   const [rec, setRec] = useState<Recommendation | null>(null);
   const [busy, setBusy] = useState(false);
@@ -70,6 +78,7 @@ function Optimizer() {
     api.enginesDetect().then((e) => {
       setEngines(e);
       const first = e.find((x) => x.running && ENGINES.includes(x.kind));
+      if (prefilled.current?.engine || prefilled.current?.model) return;
       if (first) {
         setEngine(first.kind);
         const m = first.models.find((x) => x.loaded && !x.embedding) ?? first.models.find((x) => !x.embedding);
@@ -143,6 +152,7 @@ function Optimizer() {
         return;
       }
       await api.profileSave(profile);
+      setCreated(profile.name);
       notify({ title: "Profile created", text: `${profile.name} is on the Profiles page.`, tone: "ok" });
     } catch (e) {
       setError(errorText(e));
@@ -177,6 +187,18 @@ function Optimizer() {
   const client = rec?.clients[clientTab] ?? null;
 
   return (
+    <>
+    {fromProfile && (
+      <div style={{ marginBottom: 16 }}>
+        <Notice>
+          <span className="row" style={{ gap: 8 }}>
+            Opened from profile <strong>{fromProfile}</strong> with its engine, model and context.
+            <Button size="sm" variant="ghost" icon="profiles" onClick={() => goTo("profiles", selectProfileIntent(fromProfile))}>Back to {fromProfile}</Button>
+            <button type="button" className="link-button small" onClick={() => setFromProfile(null)}>Dismiss</button>
+          </span>
+        </Notice>
+      </div>
+    )}
     <div className="split-left">
       <Card className="sticky-panel" aria-label="Optimizer inputs">
         <CardHeader title="Your setup" />
@@ -310,6 +332,16 @@ function Optimizer() {
                     Verify with the multi-agent benchmark
                   </Button>
                 </div>
+                {created && (
+                  <div style={{ marginTop: 12 }}>
+                    <Notice tone="success">
+                      <span className="row" style={{ gap: 8 }}>
+                        Saved as profile <strong>{created}</strong>.
+                        <Button size="sm" icon="profiles" onClick={() => goTo("profiles", selectProfileIntent(created))}>Open {created}</Button>
+                      </span>
+                    </Notice>
+                  </div>
+                )}
                 <div className="small muted" style={{ marginTop: 8 }}>
                   The benchmark runs {rec.verify_levels.join(", ")} agent{rec.verify_levels.length === 1 && rec.verify_levels[0] === 1 ? "" : "s"} against the running engine; load the model with this profile first so the slots match.
                 </div>
@@ -344,11 +376,26 @@ function Optimizer() {
         )}
       </div>
     </div>
+    </>
   );
 }
 
 export default function Optimize() {
   const [tab, setTab] = useState<Tab>("optimizer");
+  // A prefill from another page (src/lib/nav.ts). A new one remounts the optimizer with it.
+  const [prefill, setPrefill] = useState<{ key: number; value: OptimizePrefill | null }>({ key: 0, value: null });
+  useEffect(() => {
+    const on = () => {
+      const v = parseOptimizeIntent(takeIntent("optimize"));
+      if (v) {
+        setTab("optimizer");
+        setPrefill((p) => ({ key: p.key + 1, value: v }));
+      }
+    };
+    on();
+    window.addEventListener(INTENT_EVENT, on);
+    return () => window.removeEventListener(INTENT_EVENT, on);
+  }, []);
   return (
     <div className="page">
       <PageHeader
@@ -367,7 +414,7 @@ export default function Optimize() {
           />
         }
       />
-      {tab === "optimizer" ? <Optimizer /> : <PromptBuilder />}
+      {tab === "optimizer" ? <Optimizer key={prefill.key} prefill={prefill.value} /> : <PromptBuilder />}
     </div>
   );
 }

@@ -1,13 +1,17 @@
-import { useEffect, useState } from "react";
-import { api, uxApi, type Profile, type EngineKind } from "../lib/api";
+import { useEffect, useRef, useState } from "react";
+import { api, defaultsApi, uxApi, type DefaultProfile, type DefaultsView, type EngineStatus, type LibraryFile, type OptimizeGoal, type Profile, type EngineKind } from "../lib/api";
 import { ENGINE_NAMES } from "../lib/api";
 import { errorText } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
-import { Badge, Button, Card, EmptyState, Notice, PageHeader, Skeleton, Toggle } from "../components/ui";
+import { Badge, Button, Card, EmptyState, Modal, Notice, PageHeader, Skeleton, Toggle } from "../components/ui";
 import { HelpTip } from "../components/help/HelpTip";
 import { AdvancedEditor, joinArgs, parseExtraValue, rowsFrom, type KvRow } from "../components/profiles/AdvancedEditor";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
+import { EffectPanel } from "../components/profiles/EffectPanel";
+import { DefaultDetail, DefaultsList, type ApplyResult } from "../components/profiles/Defaults";
+import { matchFile } from "./Optimize";
+import { optimizeIntent, useGoTo } from "../lib/nav";
 
 const DEFAULT_PROFILE: Omit<Profile, "name"> = {
   engine: "lmstudio",
@@ -60,13 +64,22 @@ function shortContext(n: number): string {
   return n >= 1024 && n % 1024 === 0 ? `${n / 1024}K` : n.toLocaleString("en-US");
 }
 
+/** The optimizer goal closest to a profile, for "Open in Optimize". */
+function goalFor(p: Profile): OptimizeGoal {
+  if (p.parallel > 1) return p.temperature === 0 ? "extraction" : "subagents";
+  if (p.temperature === 0) return "extraction";
+  if (p.context >= 131072) return "long-documents";
+  if (p.context >= 65536) return "coding-agent";
+  return "chat";
+}
+
 export default function Profiles() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [editing, setEditing] = useState<Profile | null>(null);
   const [editingOriginal, setEditingOriginal] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
-  const [startResult, setStartResult] = useState<{ url: string; error?: string } | { error: string } | null>(null);
+  const [startResult, setStartResult] = useState<{ url: string; command: string[]; model: string; engine: EngineKind } | { error: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [advancedDefault, setAdvancedDefault] = useState(false);
@@ -74,16 +87,151 @@ export default function Profiles() {
   const [argsDirty, setArgsDirty] = useState(false);
   const [extraRows, setExtraRows] = useState<KvRow[]>([]);
   const [envRows, setEnvRows] = useState<KvRow[]>([]);
+  const goTo = useGoTo();
+  const editorRef = useRef<HTMLElement>(null);
+  // In one column the editor sits above the lists; bring it into view when something is picked.
+  const revealEditor = () => window.setTimeout(() => {
+    if (window.matchMedia?.("(max-width: 1100px)").matches) editorRef.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  }, 0);
+  const [defaults, setDefaults] = useState<DefaultsView | null>(null);
+  const [selectedDefault, setSelectedDefault] = useState<DefaultProfile | null>(null);
+  const [engineFilter, setEngineFilter] = useState<EngineKind | "all">("all");
+  const [engines, setEngines] = useState<EngineStatus[]>([]);
+  const [library, setLibrary] = useState<LibraryFile[]>([]);
+  const [applyBusy, setApplyBusy] = useState(false);
+  const [applyResult, setApplyResult] = useState<ApplyResult | null>(null);
+  const [restoreOpen, setRestoreOpen] = useState(false);
+  const [restoreMsg, setRestoreMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    api.profilesList().then(setProfiles).catch(console.error).finally(() => setLoaded(true));
+    const profilesP = api
+      .profilesList()
+      .then((list) => { setProfiles(list); return list; })
+      .catch((e) => { console.error(e); return [] as Profile[]; })
+      .finally(() => setLoaded(true));
     api.settingsGet().then((s) => setAdvancedDefault(!!s?.show_advanced)).catch(() => {});
+    api.libraryScan().then((l) => setLibrary(l ?? [])).catch(() => setLibrary([]));
+    // The page never opens empty: the first built-in default for a running engine (or the first
+    // one at all) shows what it changes until a profile is picked.
+    const enginesP = api.enginesDetect().then((e) => { setEngines(e ?? []); return e ?? []; }).catch(() => { setEngines([]); return [] as EngineStatus[]; });
+    Promise.all([defaultsApi.list(), profilesP, enginesP])
+      .then(([view, , running]) => {
+        setDefaults(view);
+        const hidden = new Set(view.status.filter((x) => x.hidden).map((x) => x.id));
+        const visible = view.defaults.filter((d) => !hidden.has(d.id));
+        const kinds = new Set((running ?? []).filter((e) => e.running).map((e) => e.kind));
+        const first = visible.find((d) => kinds.has(d.engine)) ?? visible[0];
+        if (first) setSelectedDefault((cur) => cur ?? first);
+      })
+      .catch(() => setDefaults(null));
   }, []);
+
+  async function refreshDefaults() {
+    try {
+      setDefaults(await defaultsApi.list());
+    } catch {
+      // The list keeps its last state.
+    }
+  }
+
+  function modelPathFor(engine: EngineKind, model: string): string | null {
+    if (engine === "llamacpp" && /\.gguf$/i.test(model) && /[\\/]/.test(model)) return model;
+    return matchFile(model, library)?.path ?? null;
+  }
+
+  function selectDefault(d: DefaultProfile) {
+    setSelectedDefault(d);
+    revealEditor();
+    setEditing(null);
+    setEditingOriginal(null);
+    setApplyResult(null);
+    setErrors([]);
+    setStartResult(null);
+  }
+
+  async function applyDefault(d: DefaultProfile, model: string, start: boolean) {
+    setApplyBusy(true);
+    setApplyResult(null);
+    try {
+      const profile = await defaultsApi.apply(d.id, model, null);
+      setProfiles(await api.profilesList());
+      void refreshDefaults();
+      if (!start) {
+        setApplyResult({ profile, started: null });
+        return;
+      }
+      try {
+        const s = await api.engineStart(profile);
+        setApplyResult({ profile, started: { base_url: s.base_url, command: s.command ?? [] } });
+      } catch (e) {
+        setApplyResult({ profile, started: null, error: errorText(e) });
+      }
+    } catch (e) {
+      setApplyResult({ error: errorText(e) });
+    } finally {
+      setApplyBusy(false);
+    }
+  }
+
+  function duplicateDefault(d: DefaultProfile, model: string) {
+    setSelectedDefault(null);
+    const copy: Profile = { ...d.profile, name: `${d.id}-copy`, model };
+    setEditing(copy);
+    loadAdvanced(copy);
+    setEditingOriginal(null);
+    setErrors([]);
+    setStartResult(null);
+  }
+
+  async function hideDefault(d: DefaultProfile) {
+    try {
+      await defaultsApi.hide(d.id, true);
+      setSelectedDefault(null);
+      await refreshDefaults();
+      setRestoreMsg(`Hid ${d.title}. Restore defaults brings it back.`);
+    } catch (e) {
+      setRestoreMsg(errorText(e));
+    }
+  }
+
+  async function restoreDefaults() {
+    try {
+      const out = await defaultsApi.restore();
+      setRestoreOpen(false);
+      setProfiles(await api.profilesList());
+      await refreshDefaults();
+      const parts = [];
+      if (out.unhidden.length) parts.push(`${out.unhidden.length} shown again`);
+      if (out.reset.length) parts.push(`reset ${out.reset.join(", ")}`);
+      setRestoreMsg(parts.length ? `Defaults restored: ${parts.join("; ")}.` : "Every built-in default was already showing and unchanged.");
+    } catch (e) {
+      setRestoreOpen(false);
+      setRestoreMsg(errorText(e));
+    }
+  }
+
+  function openOptimize(engine: EngineKind, model: string, goal: OptimizeGoal, agents: number | null, context: number | null, profile: string | undefined) {
+    goTo("optimize", optimizeIntent({ engine, model, goal, agents, context, profile }));
+  }
+
+  function openProfile(name: string) {
+    const p = profiles.find((x) => x.name === name);
+    if (p) handleEdit(p);
+    else
+      api.profilesList().then((list) => {
+        setProfiles(list);
+        const q = list.find((x) => x.name === name);
+        if (q) handleEdit(q);
+      }).catch(() => {});
+  }
 
   // "New profile" from the command palette.
   useEffect(() => {
     const go = () => {
-      if (takeIntent("profiles") === "new") handleNew();
+      const intent = takeIntent("profiles");
+      if (intent === "new") handleNew();
+      else if (intent?.startsWith("select:")) openProfile(intent.slice("select:".length));
+      else if (intent?.startsWith("engine:")) setEngineFilter(intent.slice("engine:".length) as EngineKind);
     };
     go();
     window.addEventListener(INTENT_EVENT, go);
@@ -101,6 +249,7 @@ export default function Profiles() {
   }
 
   function handleNew() {
+    setSelectedDefault(null);
     setEditing({ name: "new-profile", ...DEFAULT_PROFILE });
     loadAdvanced(null);
     setEditingOriginal(null);
@@ -109,6 +258,8 @@ export default function Profiles() {
   }
 
   function handleEdit(profile: Profile) {
+    setSelectedDefault(null);
+    revealEditor();
     setEditing({ ...profile });
     loadAdvanced(profile);
     setEditingOriginal(profile.name);
@@ -147,6 +298,7 @@ export default function Profiles() {
       }
       await api.profileSave(profile);
       setProfiles(await api.profilesList());
+      void refreshDefaults();
       setEditing(null);
       setEditingOriginal(null);
       setStartResult(null);
@@ -161,7 +313,7 @@ export default function Profiles() {
     if (!editing) return;
     try {
       const result = await api.engineStart(editing);
-      setStartResult({ url: result.base_url });
+      setStartResult({ url: result.base_url, command: result.command ?? [], model: editing.model, engine: editing.engine });
     } catch (e: unknown) {
       setStartResult({ error: errorText(e) });
     }
@@ -181,6 +333,7 @@ export default function Profiles() {
     try {
       await api.profileDelete(editing.name);
       setProfiles(await api.profilesList());
+      void refreshDefaults();
       setEditing(null);
       setEditingOriginal(null);
       setStartResult(null);
@@ -190,24 +343,56 @@ export default function Profiles() {
   }
 
   function renderEditor() {
+    if (!editing && selectedDefault) {
+      const d = selectedDefault;
+      return (
+        <DefaultDetail
+          key={d.id}
+          d={d}
+          family={defaults?.families.find((f) => f.id === d.family)}
+          status={defaults?.status.find((x) => x.id === d.id)}
+          engines={engines}
+          library={library}
+          modelPathFor={modelPathFor}
+          busy={applyBusy}
+          result={applyResult}
+          onApply={(model, start) => void applyDefault(d, model, start)}
+          onDuplicate={(model) => duplicateDefault(d, model)}
+          onHide={() => void hideDefault(d)}
+          onOptimize={(model) => {
+            const fam = defaults?.families.find((f) => f.id === d.family);
+            openOptimize(d.engine, model, fam?.goal ?? "chat", fam?.agents ?? null, d.profile.context, undefined);
+          }}
+          onOpenProfile={openProfile}
+          onIntegrations={() => goTo("integrations")}
+        />
+      );
+    }
     if (!editing) {
       return (
         <EmptyState icon="profiles" title="No profile selected">
-          Pick a profile on the left to edit it, start its engine or delete it. A profile is one engine configuration saved as a TOML file.
+          Pick one of your profiles to edit it, start its engine or delete it, or a built-in default to see what it changes and apply it. A profile is one engine configuration saved as a TOML file.
         </EmptyState>
       );
     }
     const e = editing;
     const exists = profiles.some((p) => p.name === e.name);
     const meta = engineMeta(e.engine);
+    const fromDefault = defaults?.defaults.find((d) => d.id === e.name);
+    const fromStatus = defaults?.status.find((x) => x.id === e.name);
     return (
-      <Card>
+      <Card className="profile-editor">
         <div className="card-head">
           <EngineIcon {...meta} size={32} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2>{editingOriginal ? "Edit profile" : "New profile"}</h2>
             <div className="small muted">Saved as one TOML file and turned into engine arguments at launch.</div>
           </div>
+          {fromDefault && exists && (
+            <Badge tone={fromStatus?.changed ? "warn" : "accent"} title={fromStatus?.changed ? "Changed since it was made from the built-in default" : "Made from a built-in default"}>
+              {fromStatus?.changed ? "Changed default" : "From a default"}
+            </Badge>
+          )}
         </div>
 
         <form
@@ -328,6 +513,10 @@ export default function Profiles() {
           </div>
         )}
 
+        <div style={{ marginTop: 20 }}>
+          <EffectPanel profile={buildProfile(e)} modelPath={modelPathFor(e.engine, e.model)} showCommand={!advanced} />
+        </div>
+
         {errors.length > 0 && (
           <div style={{ marginTop: 16 }}>
             <Notice tone="error">
@@ -342,12 +531,21 @@ export default function Profiles() {
         {startResult && (
           <div style={{ marginTop: 16 }}>
             <Notice tone={"url" in startResult ? "success" : "error"}>
-              {"url" in startResult ? `Base URL: ${startResult.url}` : `Error: ${startResult.error}`}
+              {"url" in startResult ? (
+                <div className="stack" style={{ gap: 6 }}>
+                  <span>Running: <strong>{startResult.model || "no model"}</strong> loaded into {ENGINE_NAMES[startResult.engine]} at <code className="mono">{startResult.url}</code>.</span>
+                  {startResult.command.length > 0 && <code className="mono small">{startResult.command.join(" ")}</code>}
+                  <div className="row" style={{ gap: 8 }}>
+                    <Button size="sm" icon="link" onClick={() => goTo("integrations")}>Connect a tool</Button>
+                    <Button size="sm" icon="chat" onClick={() => goTo("chat")}>Chat with it</Button>
+                  </div>
+                </div>
+              ) : `Error: ${startResult.error}`}
             </Notice>
           </div>
         )}
 
-        <div className="card-foot" style={{ marginTop: 20 }}>
+        <div className="card-foot wrap" style={{ marginTop: 20 }}>
           <Button type="submit" form="profile-form" variant="primary" icon="check" loading={saving}>
             Save
           </Button>
@@ -355,6 +553,13 @@ export default function Profiles() {
             <>
               <Button icon="play" onClick={handleStart}>Start</Button>
               <Button icon="stop" onClick={handleStop}>Stop</Button>
+              <Button
+                icon="zap"
+                variant="ghost"
+                onClick={() => openOptimize(e.engine, e.model, goalFor(e), e.parallel > 1 ? e.parallel : null, e.context, e.name)}
+              >
+                Open in Optimize
+              </Button>
               <span className="spacer" />
               <Button variant="danger" icon="trash" onClick={handleDelete}>Delete</Button>
             </>
@@ -364,25 +569,45 @@ export default function Profiles() {
     );
   }
 
+  const shownProfiles = profiles.filter((p) => engineFilter === "all" || p.engine === engineFilter);
+  const hiddenCount = defaults?.status.filter((x) => x.hidden).length ?? 0;
+  const changedCopies = (defaults?.status ?? []).filter((x) => x.changed && x.copy).map((x) => x.copy as string);
+
   return (
     <div className="page">
       <PageHeader
         eyebrow="Run"
         title="Profiles"
-        description="A profile is one engine configuration: context, parallel slots, GPU layers, KV cache and thinking state. Benchmarks record the profile they ran with."
-        actions={<Button variant="primary" icon="plus" onClick={handleNew}>New profile</Button>}
+        description="A profile is one engine configuration: context, parallel slots, GPU layers, KV cache and thinking state. Start from a built-in default or make your own; each one shows what it changes."
+        actions={
+          <>
+            <Button icon="refresh" onClick={() => setRestoreOpen(true)}>Restore defaults</Button>
+            <Button variant="primary" icon="plus" onClick={handleNew}>New profile</Button>
+          </>
+        }
       />
 
-      <div className="split-left">
+      {restoreMsg && <div style={{ marginBottom: 16 }}><Notice tone="success">{restoreMsg}</Notice></div>}
+
+      <div className="split-left profiles-layout">
+        <div className="stack profiles-side" style={{ gap: 18 }}>
+        <label className="profiles-filter">
+          <span>Engine</span>
+          <select aria-label="Show profiles for" value={engineFilter} onChange={(ev) => setEngineFilter(ev.target.value as EngineKind | "all")}>
+            <option value="all">All engines</option>
+            {ENGINE_OPTIONS.map((k) => <option key={k} value={k}>{ENGINE_NAMES[k]}</option>)}
+          </select>
+        </label>
         <section aria-label="Saved profiles" className="stack" style={{ gap: 8 }}>
+          <div className="side-head"><h2>Your profiles</h2>{loaded && <span className="small subtle num">{shownProfiles.length}</span>}</div>
           {!loaded ? (
             [0, 1].map((i) => <Skeleton key={i} height={64} style={{ borderRadius: 11 }} />)
-          ) : profiles.length === 0 ? (
-            <EmptyState icon="profiles" title="No profiles yet" compact>
-              Create one here, or from a loaded model on the Engines page.
+          ) : shownProfiles.length === 0 ? (
+            <EmptyState icon="profiles" title={profiles.length === 0 ? "No profiles of your own yet" : "None for this engine"} compact>
+              Apply or duplicate a built-in default below, create one with New profile, or save one from Optimize.
             </EmptyState>
           ) : (
-            profiles.map((p) => {
+            shownProfiles.map((p) => {
               const meta = engineMeta(p.engine);
               return (
                 <button
@@ -411,8 +636,54 @@ export default function Profiles() {
           )}
         </section>
 
-        <section aria-label="Profile editor">{renderEditor()}</section>
+        {defaults && (
+          <section aria-label="Built-in defaults" className="stack" style={{ gap: 8 }}>
+            <div className="side-head">
+              <h2>Built-in defaults</h2>
+              {hiddenCount > 0 && (
+                <button type="button" className="link-button small" onClick={() => setRestoreOpen(true)}>{hiddenCount} hidden</button>
+              )}
+            </div>
+            <p className="small muted" style={{ margin: 0 }}>Read-only templates from measured settings. Pick one to see what it changes, then apply it with a model or duplicate it to edit.</p>
+            <DefaultsList
+              families={defaults.families}
+              defaults={defaults.defaults}
+              status={defaults.status}
+              engine={engineFilter}
+              selected={selectedDefault?.id ?? null}
+              onSelect={selectDefault}
+            />
+          </section>
+        )}
+        </div>
+
+        <section aria-label="Profile editor" className="profiles-editor-slot" ref={editorRef}>{renderEditor()}</section>
       </div>
+
+      {restoreOpen && (
+        <Modal
+          title="Restore defaults"
+          onClose={() => setRestoreOpen(false)}
+          footer={
+            <>
+              <Button onClick={() => setRestoreOpen(false)}>Cancel</Button>
+              <Button variant="primary" icon="refresh" onClick={() => void restoreDefaults()}>Restore</Button>
+            </>
+          }
+        >
+          <div className="stack" style={{ gap: 10 }}>
+            <p className="small">Brings back every built-in default you hid, and resets your profiles made from a default whose settings you changed. Their model stays; nothing else is touched.</p>
+            {hiddenCount === 0 && changedCopies.length === 0 ? (
+              <Notice>Nothing to restore: every built-in default is showing and unchanged.</Notice>
+            ) : (
+              <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
+                {hiddenCount > 0 && <li>{hiddenCount} hidden {hiddenCount === 1 ? "default" : "defaults"} shown again</li>}
+                {changedCopies.map((n) => <li key={n}>Reset <strong>{n}</strong> to its default settings</li>)}
+              </ul>
+            )}
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

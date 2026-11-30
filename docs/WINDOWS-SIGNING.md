@@ -1,6 +1,8 @@
 # Signing Anvil's Windows releases with Azure Artifact Signing
 
-Status: wired in `.github/workflows/release.yml`; it turns on by itself once the secrets and variables below exist. Checked 2026-11-30 against Microsoft's and Tauri's docs of that date. Azure renamed **Trusted Signing** to **Artifact Signing**; older posts, the `trusted-signing-cli` crate (now `artifact-signing-cli`) and the old action name still use the old one.
+> **Alternative, off by default.** Anvil's primary Windows signer is SignPath Foundation ([SIGNING.md](SIGNING.md)), because Artifact Signing's public identity validation is only offered in some countries (not in Chile, where the owner is). This guide stays for forks and maintainers in a region where Artifact Signing is available.
+
+Status: wired in `.github/workflows/release.yml`, but only used when the repository variable `WINDOWS_SIGNING` is `azure` and the secrets and variables below exist (`gh variable set WINDOWS_SIGNING --repo LucianoAdonis/anvil --body azure`). With `WINDOWS_SIGNING=azure` and a setting missing, the run fails rather than shipping unsigned. Checked 2026-11-30 against Microsoft's and Tauri's docs of that date. Azure renamed **Trusted Signing** to **Artifact Signing**; older posts, the `trusted-signing-cli` crate (now `artifact-signing-cli`) and the old action name still use the old one.
 
 Why: an unsigned installer triggers SmartScreen ("Windows protected your PC") and some antivirus tools. Artifact Signing gives an Authenticode signature from a Microsoft-managed certificate, with no certificate to buy and no hardware token. Expect roughly US$10 a month for the Basic tier (check the pricing page).
 
@@ -22,7 +24,7 @@ A Tauri release carries two separate signatures:
 
 Tauri signs the app exe, then the NSIS and MSI installers, and only then computes the updater `.sig` files, so the update feed matches the signed installers. The release job also signs the standalone `anvil.exe` CLI.
 
-The signing step is skipped (with a warning in the run) unless **all six** of these exist: secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`; variables `ARTIFACT_SIGNING_ENDPOINT`, `ARTIFACT_SIGNING_ACCOUNT`, `ARTIFACT_SIGNING_PROFILE`.
+The signing steps run only with `WINDOWS_SIGNING=azure`, and then **all six** of these must exist: secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`; variables `ARTIFACT_SIGNING_ENDPOINT`, `ARTIFACT_SIGNING_ACCOUNT`, `ARTIFACT_SIGNING_PROFILE`.
 
 ## One-time setup (owner checklist)
 
@@ -59,7 +61,8 @@ Identity validation can only be done in the **Azure portal**. Steps 1 to 5 are p
   ```
 
 - [ ] **10. Optional: guard the environment.** `gh api -X PUT repos/LucianoAdonis/anvil/environments/release` creates it explicitly; in Settings > Environments > release you can add yourself as a required reviewer, so every signed release waits for your click.
-- [ ] **11. Test.** Push a prerelease tag (`git tag v0.4.0-rc.1 && git push origin v0.4.0-rc.1`), then check the run log for "Signing" lines and the downloaded installer with the commands in "Check a release".
+- [ ] **11. Choose Azure.** `gh variable set WINDOWS_SIGNING --repo $repo --body azure` (without it the workflow uses SignPath when configured, otherwise builds unsigned).
+- [ ] **12. Test.** Push a prerelease tag (`git tag v0.4.0-rc.1 && git push origin v0.4.0-rc.1`), then check the run log for "Signing" lines and the downloaded installer with the commands in "Check a release".
 
 Endpoints (the region you picked in step 3; a mismatch fails with 403):
 
@@ -103,7 +106,8 @@ Get-AuthenticodeSignature .\Anvil_0.4.0_x64-setup.exe | Format-List Status, Sign
 
 | Symptom | Likely cause |
 |---|---|
-| Run log: "Azure Artifact Signing is not configured" | One of the six secrets/variables is missing or misspelled. |
+| Run log: "Windows code signing is not configured" | `WINDOWS_SIGNING` is not `azure`, so Azure is not used. |
+| Run fails: "WINDOWS_SIGNING=azure but one of the six..." | One of the six secrets/variables is missing or misspelled. |
 | `azure/login` fails with `AADSTS70021` / no matching federated identity | The federated credential subject is not `repo:LucianoAdonis/anvil:environment:release`, or the job did not run in the `release` environment. |
 | 403 Forbidden while signing | Endpoint region does not match the account; wrong account or profile name; the CI app lacks the Certificate Profile Signer role; identity validation not Completed or profile not Active. |
 | `SignTool Error: An unexpected internal error has occurred` | Old SignTool (the dlib needs 10.0.22621 or later; the 20348 SDK is not supported) or a missing .NET 8 runtime. The workflow installs both. |

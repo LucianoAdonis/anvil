@@ -163,6 +163,33 @@ const PATHS = {
       <path d="M12 12l4.5-3.5M7 15.5h.01M12 6.5h.01M17 15.5h.01" />
     </>
   ),
+  // Chat page
+  paperclip: <path d="M20 11.5 12.2 19.3a5 5 0 0 1-7.1-7.1l8.1-8.1a3.3 3.3 0 0 1 4.7 4.7l-8.1 8.1a1.7 1.7 0 0 1-2.4-2.4l7.4-7.4" />,
+  pencil: (
+    <>
+      <path d="M4 20h4L19 9l-4-4L4 16z" />
+      <path d="M13.5 6.5l4 4" />
+    </>
+  ),
+  pin: (
+    <>
+      <path d="M9 4h6l-1 5 3.5 3.5v1.5h-11v-1.5L10 9z" />
+      <path d="M12 14v6" />
+    </>
+  ),
+  sidebar: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+    </>
+  ),
+  image: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="9" cy="10" r="1.6" />
+      <path d="m21 16-5-5-9 9" />
+    </>
+  ),
   anvil: <path d="M3 9h13l3-3h2v5h-3l-2 2v2h2v3H5v-3h2v-2L3 11z" fill="currentColor" stroke="none" />,
 } satisfies Record<string, ReactNode>;
 

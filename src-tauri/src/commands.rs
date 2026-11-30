@@ -1812,3 +1812,270 @@ impl Jobs {
         self.finish(id)
     }
 }
+
+// ─── Chat page: saved chats, folders, memories, rich messages (anvil-core chats) ───
+
+use anvil_core::chats::{self as chats_core, Chat, ChatSummary, Folder, Library as ChatLibrary, Memory};
+
+fn chat_now() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+/// Saved chats, pinned first then newest; with `query`, only chats whose title or text matches.
+#[tauri::command]
+pub async fn chats_list(state: State<'_, AppState>, query: Option<String>) -> Result<Vec<ChatSummary>> {
+    let dir = chats_core::dir(&state.store.root);
+    tokio::task::spawn_blocking(move || chats_core::list(&chats_core::load_all(&dir), query.as_deref()))
+        .await
+        .map_err(|e| Error::Other(e.to_string()))
+}
+
+#[tauri::command]
+pub fn chat_get(state: State<'_, AppState>, id: String) -> Result<Chat> {
+    chats_core::load(&chats_core::dir(&state.store.root), &id)
+}
+
+/// Store a chat (creates or replaces it) and return it with its dates set.
+#[tauri::command]
+pub fn chat_save(state: State<'_, AppState>, chat: Chat) -> Result<Chat> {
+    chats_core::save(&chats_core::dir(&state.store.root), chat, &chat_now())
+}
+
+#[tauri::command]
+pub fn chat_delete(state: State<'_, AppState>, id: String) -> Result<bool> {
+    chats_core::delete(&chats_core::dir(&state.store.root), &id)
+}
+
+#[tauri::command]
+pub fn chat_library(state: State<'_, AppState>) -> Result<ChatLibrary> {
+    chats_core::load_library(&state.store.root)
+}
+
+#[tauri::command]
+pub fn chat_folder_save(state: State<'_, AppState>, folder: Folder) -> Result<ChatLibrary> {
+    let root = &state.store.root;
+    let mut lib = chats_core::load_library(root)?;
+    chats_core::upsert_folder(&mut lib, folder, &chat_now())?;
+    chats_core::save_library(root, &lib)?;
+    Ok(lib)
+}
+
+/// Delete a folder: its chats move out of it and its memories become global, switched off.
+#[tauri::command]
+pub fn chat_folder_delete(state: State<'_, AppState>, id: String) -> Result<ChatLibrary> {
+    let root = &state.store.root;
+    let dir = chats_core::dir(root);
+    let mut lib = chats_core::load_library(root)?;
+    let mut all = chats_core::load_all(&dir);
+    let changed = chats_core::delete_folder(&mut lib, &mut all, &id);
+    for c in all.into_iter().filter(|c| changed.contains(&c.id)) {
+        // Moving out of a folder is not a new message: keep the chat's place in the list.
+        let updated = c.updated_at.clone();
+        chats_core::save(&dir, c, &updated)?;
+    }
+    chats_core::save_library(root, &lib)?;
+    Ok(lib)
+}
+
+#[tauri::command]
+pub fn chat_memory_save(state: State<'_, AppState>, memory: Memory) -> Result<ChatLibrary> {
+    let root = &state.store.root;
+    let mut lib = chats_core::load_library(root)?;
+    chats_core::upsert_memory(&mut lib, memory, &chat_now())?;
+    chats_core::save_library(root, &lib)?;
+    Ok(lib)
+}
+
+#[tauri::command]
+pub fn chat_memory_delete(state: State<'_, AppState>, id: String) -> Result<ChatLibrary> {
+    let root = &state.store.root;
+    let mut lib = chats_core::load_library(root)?;
+    chats_core::delete_memory(&mut lib, &id);
+    chats_core::save_library(root, &lib)?;
+    Ok(lib)
+}
+
+#[derive(Serialize)]
+pub struct ChatExport {
+    pub path: String,
+    pub text: String,
+    pub chats: usize,
+}
+
+/// Export chats (the given ids, or all) as "markdown" or "json" to `<home>/exports/`; "memories"
+/// exports the memories as Markdown. JSON carries folders and memories too, for import.
+#[tauri::command]
+pub fn chats_export(state: State<'_, AppState>, ids: Option<Vec<String>>, format: String) -> Result<ChatExport> {
+    let root = &state.store.root;
+    let lib = chats_core::load_library(root)?;
+    let dir = chats_core::dir(root);
+    let mut chats = match &ids {
+        Some(ids) => ids.iter().map(|id| chats_core::load(&dir, id)).collect::<Result<Vec<_>>>()?,
+        None => chats_core::load_all(&dir),
+    };
+    chats.sort_by(|a, b| a.created_at.cmp(&b.created_at));
+    let (text, ext) = match format.as_str() {
+        "json" => (serde_json::to_string_pretty(&chats_core::bundle(chats.clone(), &lib, &chat_now()))?, "json"),
+        "markdown" => {
+            let folder_name = |c: &Chat| c.folder_id.as_ref().and_then(|f| lib.folders.iter().find(|x| &x.id == f)).map(|f| f.name.clone());
+            let parts: Vec<String> = chats.iter().map(|c| chats_core::to_markdown(c, folder_name(c).as_deref())).collect();
+            (parts.join("\n---\n\n"), "md")
+        }
+        "memories" => (chats_core::memories_markdown(&lib), "md"),
+        other => return Err(Error::Invalid(format!("unknown export format {other}"))),
+    };
+    let stem = match (&ids, format.as_str()) {
+        (_, "memories") => "anvil-memories".to_string(),
+        (Some(ids), _) if ids.len() == 1 => format!("anvil-chat-{}", ids[0].chars().take(8).collect::<String>()),
+        _ => "anvil-chats".to_string(),
+    };
+    let out_dir = root.join("exports");
+    std::fs::create_dir_all(&out_dir)?;
+    let path = out_dir.join(format!("{stem}-{}.{ext}", chrono::Utc::now().format("%Y%m%d-%H%M%S")));
+    std::fs::write(&path, &text)?;
+    let count = if format == "memories" { 0 } else { chats.len() };
+    Ok(ChatExport { path: path.display().to_string(), text, chats: count })
+}
+
+/// Import an `anvil-chats/1` file (or one exported chat). Never overwrites anything.
+#[tauri::command]
+pub fn chats_import(state: State<'_, AppState>, text: String) -> Result<chats_core::ImportOutcome> {
+    let root = &state.store.root;
+    let mut lib = chats_core::load_library(root)?;
+    let out = chats_core::import(&chats_core::dir(root), &mut lib, chats_core::parse_import(&text)?, &chat_now())?;
+    chats_core::save_library(root, &lib)?;
+    Ok(out)
+}
+
+/// Whether a model takes images and the context it is loaded with, asked of its own engine.
+#[tauri::command]
+pub async fn chat_model_caps(base_url: String, engine: String, model: String) -> anvil_core::chat::ModelCaps {
+    anvil_core::chat::model_caps(&base_url, &engine, &model).await
+}
+
+#[derive(Deserialize)]
+pub struct ChatStreamRequest {
+    pub base_url: String,
+    pub model: String,
+    /// Text or OpenAI-style content parts; images only as `data:` URLs.
+    pub messages: Vec<anvil_core::chat::ChatMessage>,
+    /// "off", "on" or "default".
+    pub thinking: String,
+    pub max_tokens: Option<u32>,
+    pub temperature: Option<f64>,
+}
+
+/// `chat_send` with images, text attachments and temperature. Same events: `chat://delta`, then
+/// `job://done` with the stats as JSON.
+#[tauri::command]
+pub fn chat_stream(app: AppHandle, state: State<'_, AppState>, req: ChatStreamRequest) -> Result<u64> {
+    anvil_core::chat::check_local_images(&req.messages)?;
+    if let Some(t) = req.temperature {
+        if !(0.0..=2.0).contains(&t) {
+            return Err(Error::Invalid("temperature must be between 0 and 2".into()));
+        }
+    }
+    let (job, cancel) = state.jobs.start();
+    let jobs = state.jobs.clone();
+    let mut overrides = match req.thinking.as_str() {
+        "off" => serde_json::json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false}}),
+        "on" => serde_json::json!({"chat_template_kwargs":{"enable_thinking":true}}),
+        _ => serde_json::json!({}),
+    };
+    if let (Some(t), Some(o)) = (req.temperature, overrides.as_object_mut()) {
+        o.insert("temperature".into(), serde_json::json!(t));
+    }
+    tauri::async_runtime::spawn(async move {
+        let app2 = app.clone();
+        let r = anvil_core::chat::stream_chat(&req.base_url, &req.model, &req.messages, &overrides, req.max_tokens.unwrap_or(4096), &cancel, move |c, r| {
+            let _ = app2.emit("chat://delta", ChatDelta { job, content: c.to_string(), reasoning: r.to_string() });
+        })
+        .await
+        .and_then(|stats| Ok(Some(serde_json::to_string(&stats)?)));
+        jobs.finish(job);
+        emit_done(&app, job, "chat", r);
+    });
+    Ok(job)
+}
+
+// Built-in default profiles (Profiles page): read-only templates, hide and restore, apply, and
+// what a profile changes (command, request settings, VRAM estimate, trade-off).
+
+#[derive(Serialize)]
+pub struct DefaultsView {
+    families: Vec<anvil_core::defaults::DefaultFamily>,
+    defaults: Vec<anvil_core::defaults::DefaultProfile>,
+    status: Vec<anvil_core::defaults::DefaultStatus>,
+}
+
+#[tauri::command]
+pub fn defaults_list(state: State<'_, AppState>) -> Result<DefaultsView> {
+    use anvil_core::defaults as d;
+    let all = d::defaults();
+    let status = d::status(&all, &state.store.profiles()?, &state.store.settings()?.hidden_defaults);
+    Ok(DefaultsView { families: d::families(), defaults: all, status })
+}
+
+#[tauri::command]
+pub fn default_hide(state: State<'_, AppState>, id: String, hidden: bool) -> Result<()> {
+    anvil_core::defaults::set_hidden(&state.store, &id, hidden)
+}
+
+#[tauri::command]
+pub fn defaults_restore(state: State<'_, AppState>) -> Result<anvil_core::defaults::RestoreOutcome> {
+    anvil_core::defaults::restore(&state.store)
+}
+
+#[tauri::command]
+pub fn default_apply(state: State<'_, AppState>, id: String, model: String, name: Option<String>) -> Result<Profile> {
+    anvil_core::defaults::apply(&state.store, &id, &model, name.as_deref())
+}
+
+#[derive(Serialize)]
+pub struct ProfileEffect {
+    /// The exact command Anvil runs at Start.
+    command: anvil_core::profiles::CommandPreview,
+    /// Fields merged into every chat request made with the profile.
+    request: serde_json::Value,
+    /// Memory estimate for the whole setup (all slots); `None` without a GGUF file.
+    fit: Option<fit::FitEstimate>,
+    /// The file the estimate read (file name only).
+    model_file: Option<String>,
+    tradeoff: String,
+}
+
+/// What a profile changes. `model_path` is the GGUF file for the estimate; for llama.cpp the
+/// profile's own model path is used when it is a file.
+#[tauri::command]
+pub async fn profile_effect(state: State<'_, AppState>, profile: Profile, model_path: Option<String>) -> Result<ProfileEffect> {
+    let share = state.store.settings()?.unified_gpu_share;
+    let inst = install::find_installation(profile.engine, &state.store.engines_dir());
+    let program = inst.path.unwrap_or_else(|| anvil_core::profiles::default_program(profile.engine).to_string());
+    tokio::task::spawn_blocking(move || {
+        let command = profile.command_preview(&program, None);
+        let file = model_path
+            .map(|p| p.trim().to_string())
+            .filter(|p| !p.is_empty())
+            .or_else(|| (profile.model.to_ascii_lowercase().ends_with(".gguf") && Path::new(&profile.model).is_file()).then(|| profile.model.clone()));
+        let mut estimate = None;
+        let mut model_file = None;
+        if let Some(f) = file {
+            let p = Path::new(&f);
+            if let (Ok(info), Ok(meta)) = (gguf::read_gguf_header(p), std::fs::metadata(p)) {
+                let budget = fit::memory_budget(&hardware::detect(), share);
+                let kv = profile.kv_cache.clone().unwrap_or_else(|| "f16".into());
+                estimate = fit::input_for_budget(&info, meta.len(), profile.total_context(), &kv, &budget, profile.parallel as u64).map(|i| fit::estimate(&i));
+                model_file = p.file_name().map(|n| n.to_string_lossy().into_owned());
+            }
+        }
+        Ok(ProfileEffect {
+            command,
+            request: profile.request_overrides(),
+            fit: estimate,
+            model_file,
+            tradeoff: anvil_core::defaults::tradeoff_line(&profile),
+        })
+    })
+    .await
+    .map_err(|e| Error::Other(e.to_string()))?
+}

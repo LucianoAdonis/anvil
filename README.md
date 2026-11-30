@@ -1,6 +1,6 @@
 # Anvil
 
-**Website and downloads: https://lucianoadonis.github.io/anvil/**
+**Website and downloads: https://lucianoadonis.github.io/anvil/** · [Code signing policy](CODE_SIGNING_POLICY.md)
 
 [![ci](https://github.com/LucianoAdonis/anvil/actions/workflows/ci.yml/badge.svg)](https://github.com/LucianoAdonis/anvil/actions/workflows/ci.yml) ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
@@ -12,6 +12,7 @@ A desktop app (and CLI) to manage local LLM engines and models, and benchmark th
 - **Models**: one library under `~/Anvil/models`, plus the folders engines already use; reads GGUF headers; estimates whether a model fits in VRAM at a given context and KV cache type; exposes a file to LM Studio with a hard link (no second copy); searches and downloads GGUF files from Hugging Face with resume and SHA-256 checks.
 - **Profiles**: one TOML file per engine configuration (context, parallel slots, GPU layers, KV cache, flash attention, thinking on/off, port), turned into `llama-server` / `lms load` arguments and request settings. Advanced options add raw arguments, extra flags and environment variables, with a live preview of the exact command line. Profiles and settings export to and import from one JSON or TOML file.
 - **Benchmarks**: three standard suites (quick, standard, deep) with deterministic prompts, plus one-click run types: a thinking off/on pair, a parallel sweep (1, 2, 4, 8), a 41-question quality check scored automatically, and a multi-agent test ([docs/MULTI-AGENT.md](docs/MULTI-AGENT.md)). Thinking is detected from the responses, not trusted from the request, and comparisons refuse pairs whose requested or observed thinking differs. Runs sample the GPU once a second and flag VRAM near full. A measured engine capability table (JSON schema held, parallel gain, thinking switch honoured) and llmbench import/export. Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+- **Chat**: a local chat app for the running engine: Markdown replies with highlighted code, many chats with search, pins, folders (each with its own default prompt, model and settings) and memories, per-chat context budget with a token estimate, image and text-file attachments for vision models, export and import as Markdown or JSON. Saved in the Anvil home; requests go only to your engine ([docs/CHAT.md](docs/CHAT.md)).
 - **Optimize**: settings for a goal (several subagents on one model, a coding agent, extraction, long documents, chat) on this machine, each labelled measured, estimate or rule of thumb, with one-click profile, a multi-agent check and subagent configs for Claude Code and OpenCode; plus a prompt builder that writes a sanitized prompt about your setup for a stronger model ([docs/OPTIMIZE.md](docs/OPTIMIZE.md)).
 - **Help for newcomers**: a first-run guide (skippable, reopened from Settings) that reads your hardware, explains what Anvil will and will not do, and suggests an engine and a first model that fits; a glossary of the words local LLM tools use (engine, GGUF, quantization, context, KV cache, VRAM vs RAM, offload, MoE, thinking...); a ? next to settings that explains them in plain words.
 - **Keyboard**: `Ctrl+K` opens a command palette for pages, actions and glossary terms; `?` lists every shortcut; `Ctrl+1` to `Ctrl+9` jump to pages.
@@ -23,7 +24,8 @@ The benchmark method and the engine findings behind its defaults (thinking off, 
 | | |
 |---|---|
 | ![Engines, package cards](docs/screenshots/engines-light.png) | ![Discover, the model hub](docs/screenshots/discover-dark.png) |
-| ![Models library with the VRAM fit panel](docs/screenshots/models-detail-light.png) | ![Chat](docs/screenshots/chat-conversation-dark.png) |
+| ![Models library with the VRAM fit panel](docs/screenshots/models-detail-light.png) | ![Chat with a Markdown reply](docs/screenshots/chat-conversation-dark.png) |
+| ![Chat folders and memories](docs/screenshots/chat-library-light.png) | ![Chat list and settings](docs/screenshots/chat-dark.png) |
 | ![Benchmarks](docs/screenshots/benchmarks-light.png) | ![Dashboard](docs/screenshots/dashboard-dark.png) |
 | ![First-run guide](docs/screenshots/onboarding-light.png) | ![Profile advanced options with the command preview](docs/screenshots/profiles-advanced-dark.png) |
 | ![Glossary](docs/screenshots/glossary-light.png) | ![Command palette, Ctrl+K](docs/screenshots/palette-dark.png) |
@@ -121,7 +123,7 @@ Sharing is opt-in (Settings). What is sent, how the Convex endpoint protects its
 
 Pushing a `v*` tag runs `.github/workflows/release.yml`: Windows NSIS + MSI, a universal macOS DMG, the CLI, and a signed `latest.json` that installed apps poll for updates (at startup and every 6 hours). Each signature switches on when its secrets exist and is skipped with a warning when they do not.
 
-- Windows signing with Azure Artifact Signing: [docs/WINDOWS-SIGNING.md](docs/WINDOWS-SIGNING.md).
+- Windows signing: [Code signing policy](CODE_SIGNING_POLICY.md). Windows releases are meant to be signed through the SignPath Foundation program (free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)); that is not active yet, so today's Windows builds are unsigned. Setup and the owner checklist: [docs/SIGNING.md](docs/SIGNING.md). Azure Artifact Signing stays wired as an alternative for regions where it is offered: [docs/WINDOWS-SIGNING.md](docs/WINDOWS-SIGNING.md).
 - macOS signing, notarization, and building and testing on a Mac: [docs/MACOS.md](docs/MACOS.md).
 - Updater key: `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets; the public half is in `src-tauri/tauri.conf.json`. Losing the private key means installed copies can no longer update, so keep an offline backup.
 - App icon source: `assets/anvil-icon.svg`; regenerate the set with `pnpm tauri icon assets/anvil-icon-1024.png`.

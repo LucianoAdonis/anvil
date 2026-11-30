@@ -1,0 +1,165 @@
+// What the Chat page sends: settings resolved chat over folder over defaults, memories folded
+// into the system prompt, attachments turned into OpenAI content parts, and history trimmed to
+// the engine's context. Pure functions, tested in chatPrompt.test.ts.
+import type { ChatMemory, ChatSettings, ContentPart, RichMessage, StoredMessage, Thinking } from "./api";
+
+export interface EffectiveSettings {
+  engine_url: string | null;
+  model: string | null;
+  system_prompt: string;
+  temperature: number | null;
+  thinking: Thinking;
+  max_tokens: number;
+  history: number | null;
+  use_memories: boolean;
+}
+
+export const DEFAULT_MAX_TOKENS = 4096;
+/** A rough cost per attached image; real costs depend on the model's vision encoder. */
+export const IMAGE_TOKENS = 800;
+
+function pick<T>(...values: (T | null | undefined)[]): T | null {
+  for (const v of values) if (v !== null && v !== undefined) return v;
+  return null;
+}
+
+/** Chat settings win, then the folder's, then the defaults (thinking off, 4096 tokens, all history). */
+export function effectiveSettings(chat: ChatSettings, folder?: ChatSettings | null): EffectiveSettings {
+  const f = folder ?? {};
+  return {
+    engine_url: pick(chat.engine_url, f.engine_url),
+    model: pick(chat.model, f.model),
+    system_prompt: pick(chat.system_prompt, f.system_prompt) ?? "",
+    temperature: pick(chat.temperature, f.temperature),
+    thinking: pick(chat.thinking, f.thinking) ?? "off",
+    max_tokens: pick(chat.max_tokens, f.max_tokens) ?? DEFAULT_MAX_TOKENS,
+    history: pick(chat.history, f.history),
+    use_memories: pick(chat.use_memories, f.use_memories) ?? true,
+  };
+}
+
+/** Enabled memories for a chat: the global ones and those of its folder. */
+export function activeMemories(memories: ChatMemory[], folderId: string | null): ChatMemory[] {
+  return memories.filter((m) => m.enabled && (m.folder_id === null || m.folder_id === folderId));
+}
+
+/** The system prompt with memories appended as a short list. Empty when there is neither. */
+export function composeSystemPrompt(base: string, memories: ChatMemory[]): string {
+  const parts: string[] = [];
+  if (base.trim()) parts.push(base.trim());
+  if (memories.length > 0) {
+    parts.push(["Notes the user asked you to remember:", ...memories.map((m) => `- ${m.text.trim().replace(/\n/g, "\n  ")}`)].join("\n"));
+  }
+  return parts.join("\n\n");
+}
+
+/** About four characters per token: a planning estimate, not the engine's tokenizer. */
+export function estimateTokens(text: string): number {
+  return Math.ceil(text.length / 4);
+}
+
+/** The text a message sends: text attachments first, as fenced blocks, then what the user typed. */
+export function messageText(m: Pick<StoredMessage, "content" | "attachments">): string {
+  const files = m.attachments.filter((a) => a.kind === "text");
+  if (files.length === 0) return m.content;
+  const blocks = files.map((a) => `Attached file ${a.name}:\n\`\`\`\n${a.data.replace(/\n$/, "")}\n\`\`\``);
+  return [...blocks, m.content].filter((s) => s.trim() !== "").join("\n\n");
+}
+
+export function messageTokens(m: Pick<StoredMessage, "content" | "attachments">): number {
+  return estimateTokens(messageText(m)) + m.attachments.filter((a) => a.kind === "image").length * IMAGE_TOKENS + 4;
+}
+
+/** A stored message as the engine gets it: plain text, or content parts when it has images. */
+export function toRich(m: StoredMessage): RichMessage {
+  const text = messageText(m);
+  const images = m.attachments.filter((a) => a.kind === "image");
+  if (m.role !== "user" || images.length === 0) return { role: m.role, content: text };
+  const parts: ContentPart[] = [];
+  if (text.trim()) parts.push({ type: "text", text });
+  for (const img of images) parts.push({ type: "image_url", image_url: { url: img.data } });
+  return { role: "user", content: parts };
+}
+
+export interface RequestPlan {
+  messages: RichMessage[];
+  /** Estimated prompt tokens of what is sent (system prompt included). */
+  promptTokens: number;
+  /** Estimated tokens of the whole conversation, as if all of it were sent. */
+  conversationTokens: number;
+  /** Conversation messages left out (oldest first). */
+  dropped: number;
+  /** Even the newest message plus the reply budget does not fit the context. */
+  overflow: boolean;
+}
+
+/**
+ * The messages to send for a conversation that ends with the user's newest message.
+ * Assistant messages that failed or are empty are skipped. `history` keeps only the last N
+ * messages; a known `context` drops the oldest until the prompt plus `max_tokens` fits.
+ * The newest message is always sent.
+ */
+export function planRequest(conversation: StoredMessage[], s: EffectiveSettings, memories: ChatMemory[], context: number | null): RequestPlan {
+  const usable = conversation.filter((m) => m.role === "user" || (!m.error && m.content.trim() !== ""));
+  const system = composeSystemPrompt(s.system_prompt, s.use_memories ? memories : []);
+  const systemTokens = system ? estimateTokens(system) + 4 : 0;
+  const costs = usable.map(messageTokens);
+  const conversationTokens = systemTokens + costs.reduce((a, b) => a + b, 0);
+
+  let start = 0;
+  if (s.history !== null && s.history > 0) start = Math.max(0, usable.length - s.history);
+  const budget = context !== null ? context - s.max_tokens - systemTokens : Infinity;
+  let used = costs.slice(start).reduce((a, b) => a + b, 0);
+  while (used > budget && start < usable.length - 1) {
+    used -= costs[start];
+    start++;
+  }
+  // Never start on an assistant reply: the engine expects the user to speak first.
+  while (start < usable.length - 1 && usable[start].role === "assistant") {
+    used -= costs[start];
+    start++;
+  }
+  const kept = usable.slice(start);
+  const messages: RichMessage[] = [];
+  if (system) messages.push({ role: "system", content: system });
+  messages.push(...kept.map(toRich));
+  return {
+    messages,
+    promptTokens: systemTokens + used,
+    conversationTokens,
+    dropped: start,
+    overflow: used > budget,
+  };
+}
+
+/** A chat title from the first user message (the Rust side uses the same rule). */
+export function titleFrom(text: string): string {
+  const line = text.split("\n").map((l) => l.trim()).find((l) => l !== "") ?? "";
+  const clean = line.split(/\s+/).filter(Boolean).join(" ");
+  if (!clean) return "New chat";
+  if (clean.length <= 60) return clean;
+  const cut = clean.slice(0, 60);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 30 ? cut.slice(0, space) : cut).trimEnd()}...`;
+}
+
+export function newId(): string {
+  const c = globalThis.crypto as Crypto | undefined;
+  if (c?.randomUUID) return c.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (ch) => {
+    const r = (Math.random() * 16) | 0;
+    return (ch === "x" ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
+/** "just now", "5 min", "3 h", "Mon 14", "12 Nov" for the chat list. */
+export function shortWhen(iso: string, now: Date = new Date()): string {
+  const t = new Date(iso);
+  if (Number.isNaN(t.getTime())) return "";
+  const s = (now.getTime() - t.getTime()) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h`;
+  if (s < 7 * 86400) return t.toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
+  return t.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
