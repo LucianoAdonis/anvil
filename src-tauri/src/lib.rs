@@ -147,6 +147,12 @@ pub fn run() {
             // Specialized models (Discover page)
             commands::specialized_models,
             commands::specialized_refresh,
+            // Newcomer and power-user layer
+            commands::profile_command_preview,
+            commands::bundle_export,
+            commands::bundle_preview,
+            commands::bundle_import,
+            commands::footprint,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")

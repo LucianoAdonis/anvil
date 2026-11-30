@@ -1580,3 +1580,72 @@ pub async fn bench_preflight(engine: Option<EngineKind>) -> Result<anvil_core::p
         .await
         .map_err(|e| Error::Other(e.to_string()))
 }
+
+// ─── Newcomer and power-user layer: command preview, import/export, footprint, home ───
+
+use anvil_core::profiles::CommandPreview;
+use anvil_core::transfer::{self, Format as BundleFormat, ImportOptions, ImportOutcome, ImportPlan};
+
+#[derive(Serialize)]
+pub struct ArgsPreview {
+    /// The raw-arguments text split into arguments, or an empty list when it does not parse.
+    pub parsed: Vec<String>,
+    /// Why the text does not parse ("unclosed double quote"), when it does not.
+    pub parse_error: Option<String>,
+    pub command: CommandPreview,
+}
+
+/// The exact command a profile would start, with `args_text` (the raw-arguments box) split in
+/// place of `profile.args` when given. Resolves the installed engine but never starts anything.
+#[tauri::command]
+pub fn profile_command_preview(state: State<'_, AppState>, mut profile: Profile, args_text: Option<String>) -> ArgsPreview {
+    let mut parse_error = None;
+    if let Some(text) = args_text {
+        match anvil_core::profiles::split_args(&text) {
+            Ok(a) => profile.args = a,
+            Err(e) => {
+                parse_error = Some(e);
+                profile.args = vec![];
+            }
+        }
+    }
+    let inst = install::find_installation(profile.engine, &state.store.engines_dir());
+    let program = inst.path.unwrap_or_else(|| anvil_core::profiles::default_program(profile.engine).to_string());
+    let command = profile.command_preview(&program, None);
+    ArgsPreview { parsed: profile.args.clone(), parse_error, command }
+}
+
+#[derive(Serialize)]
+pub struct ExportOutcome {
+    pub path: String,
+    pub text: String,
+    pub profiles: usize,
+}
+
+/// Write profiles (all, or the named ones) and optionally settings to `<home>/exports/`.
+#[tauri::command]
+pub fn bundle_export(state: State<'_, AppState>, format: BundleFormat, include_settings: bool, names: Option<Vec<String>>) -> Result<ExportOutcome> {
+    let now = chrono::Utc::now();
+    let bundle = transfer::build(&state.store, include_settings, names.as_deref(), &now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))?;
+    let path = transfer::write_export(&state.store, &bundle, format, &now.format("%Y%m%d-%H%M%S").to_string())?;
+    Ok(ExportOutcome { path: path.display().to_string(), text: transfer::to_text(&bundle, format)?, profiles: bundle.profiles.len() })
+}
+
+/// What importing `text` would do. Changes nothing.
+#[tauri::command]
+pub fn bundle_preview(state: State<'_, AppState>, text: String) -> Result<ImportPlan> {
+    transfer::plan(&state.store, &transfer::parse(&text)?)
+}
+
+#[tauri::command]
+pub fn bundle_import(state: State<'_, AppState>, text: String, options: ImportOptions) -> Result<ImportOutcome> {
+    transfer::apply(&state.store, &transfer::parse(&text)?, options)
+}
+
+/// Every file and folder Anvil writes under its home, with sizes, and why the home is there.
+#[tauri::command]
+pub async fn footprint(state: State<'_, AppState>) -> Result<anvil_core::footprint::Footprint> {
+    let store = state.store.clone();
+    let (_, source) = anvil_core::store::Store::locate();
+    tokio::task::spawn_blocking(move || anvil_core::footprint::footprint(&store, source)).await.map_err(|e| Error::Other(e.to_string()))
+}
