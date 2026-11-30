@@ -12,8 +12,9 @@ import Community from "./pages/Community";
 import Chat from "./pages/Chat";
 import Dashboard from "./pages/Dashboard";
 import Discover from "./pages/Discover";
+import Integrations from "./pages/Integrations";
 
-export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "discover";
+export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "discover" | "integrations";
 
 const PAGES: { id: PageId; label: string }[] = [
   { id: "home", label: "Home" },
@@ -21,12 +22,13 @@ const PAGES: { id: PageId; label: string }[] = [
   { id: "chat", label: "Chat" },
   { id: "engines", label: "Engines" },
   { id: "models", label: "Models" },
-  { id: "discover", label: "Discover" },
   { id: "profiles", label: "Profiles" },
   { id: "benchmarks", label: "Benchmarks" },
   { id: "community", label: "Community" },
   { id: "hardware", label: "Hardware" },
   { id: "settings", label: "Settings" },
+  { id: "discover", label: "Discover" },
+  { id: "integrations", label: "Integrations" },
 ];
 
 function Mark() {
@@ -69,12 +71,13 @@ export default function App() {
         {page === "chat" && <Chat />}
         {page === "engines" && <Engines />}
         {page === "models" && <Models />}
-        {page === "discover" && <Discover />}
         {page === "profiles" && <Profiles />}
         {page === "benchmarks" && <Benchmarks />}
         {page === "community" && <Community />}
         {page === "hardware" && <Hardware />}
         {page === "settings" && <SettingsPage />}
+        {page === "discover" && <Discover />}
+        {page === "integrations" && <Integrations />}
       </main>
     </div>
   );
