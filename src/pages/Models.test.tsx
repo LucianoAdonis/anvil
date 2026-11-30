@@ -52,7 +52,7 @@ describe("Models", () => {
     const dl = await screen.findAllByRole("button", { name: /Download Qwen3\.6-35B-A3B-UD-Q4_K_XL/i });
     expect(dl.length).toBeGreaterThan(0);
     await userEvent.click(dl[0]);
-    expect(api.hfDownload).toHaveBeenCalledWith("unsloth/Qwen3.6-35B-A3B-GGUF", "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", "abc");
+    expect(api.downloadEnqueue).toHaveBeenCalledWith({ repo: "unsloth/Qwen3.6-35B-A3B-GGUF", path: "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", sha256: "abc", size: 22_100_000_000 });
   });
 
   it("suggests starter models with size, fit and a download button", async () => {
@@ -66,7 +66,7 @@ describe("Models", () => {
     expect(screen.getByText(/too big for this pc/i)).toBeInTheDocument();
     expect(screen.getByText(/^downloaded$/i)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /download qwen3\.5 9b/i }));
-    expect(api.hfDownload).toHaveBeenCalledWith("unsloth/Qwen3.5-9B-GGUF", "Qwen3.5-9B-Q4_K_M.gguf", null);
+    expect(api.downloadEnqueue).toHaveBeenCalledWith({ repo: "unsloth/Qwen3.5-9B-GGUF", path: "Qwen3.5-9B-Q4_K_M.gguf", sha256: null, size: 5_680_522_464 });
     expect(screen.queryByRole("button", { name: /download qwen3\.6 35b a3b/i })).not.toBeInTheDocument();
   });
 
@@ -82,5 +82,14 @@ describe("Models", () => {
     render(<Models />);
     await userEvent.click(screen.getByRole("button", { name: "Storage" }));
     expect(await screen.findByRole("heading", { name: /shared storage/i })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /engine folders/i })).toBeInTheDocument();
+    expect(api.libraryAdoptPlan).toHaveBeenCalled();
+  });
+
+  it("shows the download queue on the Downloads tab", async () => {
+    render(<Models />);
+    await userEvent.click(screen.getByRole("button", { name: "Downloads" }));
+    expect(await screen.findByRole("group", { name: "Qwen3.5-9B-Q4_K_M.gguf" })).toBeInTheDocument();
+    expect(api.downloadsList).toHaveBeenCalled();
   });
 });

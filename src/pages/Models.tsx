@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import SharedStorage from "../components/SharedStorage";
 import FitDetails from "../components/library/FitDetails";
+import DownloadsPanel from "../components/library/DownloadsPanel";
+import AdoptFolders from "../components/library/AdoptFolders";
 import type { HfModelInfo, FitEstimate, GgufInfo, JobDoneEvent, JobProgressEvent, LibraryFile, SuggestedEntry, HfModel, HfFile } from "../lib/api";
 import { bytes, errorText, pct } from "../lib/format";
 
@@ -153,13 +155,15 @@ export default function Models() {
     }
   };
 
-  const handleDownload = async (repo: string, fileOrPath: HfFile | string) => {
+  const handleDownload = async (repo: string, fileOrPath: HfFile | string, knownSize?: number) => {
     const path = typeof fileOrPath === "string" ? fileOrPath : fileOrPath.path;
     const sha256 = typeof fileOrPath === "string" ? null : fileOrPath.sha256;
+    const size = typeof fileOrPath === "string" ? (knownSize ?? null) : fileOrPath.size;
     setDownloadError(null);
     try {
-      const job = await api.hfDownload(repo, path, sha256);
-      setDownloadJobs((prev) => [...prev, { job, repo, file: path, downloaded: 0, total: null }]);
+      // Queued downloads persist, resume after a restart and check disk space first (#12).
+      await api.downloadEnqueue({ repo, path, sha256, size });
+      setDownloadJobs((prev) => [...prev, { job: 0, repo, file: path, downloaded: 0, total: size }]);
     } catch (e) {
       setDownloadError(`Could not start download of ${path}: ${errorText(e)}`);
     }
@@ -198,7 +202,12 @@ export default function Models() {
         </button>
       </section>
 
-      {activeTab === "storage" && <SharedStorage />}
+      {activeTab === "storage" && (
+        <>
+          <AdoptFolders onAdopted={() => api.libraryScan().then(setFiles).catch(() => {})} />
+          <SharedStorage />
+        </>
+      )}
 
       {/* ═══════════ LIBRARY TAB ═══════════ */}
       {activeTab === "library" && (
@@ -364,7 +373,7 @@ export default function Models() {
                       ) : (
                         <button
                           aria-label={`Download ${entry.model.name}`}
-                          onClick={() => handleDownload(entry.model.repo, entry.model.file)}
+                          onClick={() => handleDownload(entry.model.repo, entry.model.file, entry.model.bytes)}
                         >
                           Download
                         </button>
@@ -474,26 +483,10 @@ export default function Models() {
             </section>
           )}
 
-          {/* Active download progress */}
-          {downloadJobs.length > 0 && (
-            <section style={{ marginTop: 24 }}>
-              <h3>Active downloads</h3>
-              {downloadJobs.map((job) => (
-                <div key={job.job} className="card" style={{ marginBottom: 8 }}>
-                  <p><strong>{job.file || "Download in progress"}</strong></p>
-                  <div className="bar">
-                    <span style={{ width: job.total ? `${Math.min(100, (job.downloaded / job.total) * 100)}%` : "0%" }} />
-                  </div>
-                  <p className="mono" style={{ fontSize: 12 }}>
-                    {job.total ? `${bytes(job.downloaded)} / ${bytes(job.total)}` : `${bytes(job.downloaded)} downloaded…`}
-                  </p>
-                </div>
-              ))}
-            </section>
-          )}
+          <DownloadsPanel onDone={() => api.libraryScan().then(setFiles).catch(() => {})} />
 
           {/* Nothing to show yet */}
-          {hfModels.length === 0 && selectedRepo === null && downloadJobs.length === 0 && (
+          {hfModels.length === 0 && selectedRepo === null && (
             <div className="empty-state" style={{ marginTop: 16 }}>
               <p className="big">Search for a model</p>
               <p>Popular repos include unsloth/Qwen3.6-GGUF, TheBloke variants, and more.</p>

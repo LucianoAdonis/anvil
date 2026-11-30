@@ -153,10 +153,11 @@ impl DownloadQueue {
         Ok(())
     }
 
-    /// Cancel a download that has not finished. The caller deletes its partial file.
+    /// Cancel a download that has not completed (a failed one included). The caller deletes
+    /// its partial file.
     pub fn cancel(&mut self, id: &str) -> Result<()> {
         let i = self.get_or_err(id)?;
-        if !i.state.is_finished() {
+        if !matches!(i.state, DownloadState::Done | DownloadState::Cancelled) {
             i.state = DownloadState::Cancelled;
             i.speed_bps = 0.0;
             i.eta_s = None;
@@ -568,6 +569,10 @@ mod tests {
         assert_eq!(q.get("a").unwrap().state, DownloadState::Cancelled, "a cancelled download stays cancelled");
         q.remove("a").unwrap();
         assert!(q.items.is_empty());
+        q.enqueue(item("f", "/m/f", 10)).unwrap();
+        q.get_mut("f").unwrap().state = DownloadState::Failed;
+        q.cancel("f").unwrap();
+        assert_eq!(q.get("f").unwrap().state, DownloadState::Cancelled, "a failed download can be cancelled");
         assert!(q.pause("nope").is_err());
     }
 
