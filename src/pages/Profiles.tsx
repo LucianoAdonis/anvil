@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
-import { api, type Profile, type EngineKind } from "../lib/api";
+import { api, uxApi, type Profile, type EngineKind } from "../lib/api";
 import { ENGINE_NAMES } from "../lib/api";
 import { errorText } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
-import { Badge, Button, Card, EmptyState, Notice, PageHeader, Skeleton } from "../components/ui";
+import { Badge, Button, Card, EmptyState, Notice, PageHeader, Skeleton, Toggle } from "../components/ui";
+import { HelpTip } from "../components/help/HelpTip";
+import { AdvancedEditor, joinArgs, parseExtraValue, rowsFrom, type KvRow } from "../components/profiles/AdvancedEditor";
+import { INTENT_EVENT, takeIntent } from "../lib/intents";
 
 const DEFAULT_PROFILE: Omit<Profile, "name"> = {
   engine: "lmstudio",
@@ -46,6 +49,10 @@ function buildProfile(profile: Profile): Profile {
     thinking: profile.thinking as "off" | "on" | "default",
     port: typeof profile.port === "number" ? profile.port : null,
     temperature: typeof profile.temperature === "number" ? profile.temperature : null,
+    // Keep what the basic form does not show, so saving never drops it.
+    ...(profile.extra && Object.keys(profile.extra).length ? { extra: profile.extra } : {}),
+    ...(profile.args && profile.args.length ? { args: profile.args } : {}),
+    ...(profile.env && Object.keys(profile.env).length ? { env: profile.env } : {}),
   };
 }
 
@@ -61,13 +68,41 @@ export default function Profiles() {
   const [errors, setErrors] = useState<string[]>([]);
   const [startResult, setStartResult] = useState<{ url: string; error?: string } | { error: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [advanced, setAdvanced] = useState(false);
+  const [advancedDefault, setAdvancedDefault] = useState(false);
+  const [argsText, setArgsText] = useState("");
+  const [argsDirty, setArgsDirty] = useState(false);
+  const [extraRows, setExtraRows] = useState<KvRow[]>([]);
+  const [envRows, setEnvRows] = useState<KvRow[]>([]);
 
   useEffect(() => {
     api.profilesList().then(setProfiles).catch(console.error).finally(() => setLoaded(true));
+    api.settingsGet().then((s) => setAdvancedDefault(!!s?.show_advanced)).catch(() => {});
   }, []);
+
+  // "New profile" from the command palette.
+  useEffect(() => {
+    const go = () => {
+      if (takeIntent("profiles") === "new") handleNew();
+    };
+    go();
+    window.addEventListener(INTENT_EVENT, go);
+    return () => window.removeEventListener(INTENT_EVENT, go);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function loadAdvanced(p: Profile | null) {
+    setArgsText(joinArgs(p?.args));
+    setArgsDirty(false);
+    setExtraRows(rowsFrom(p?.extra));
+    setEnvRows(rowsFrom(p?.env));
+    const hasAdvanced = !!p && ((p.args?.length ?? 0) > 0 || Object.keys(p.extra ?? {}).length > 0 || Object.keys(p.env ?? {}).length > 0);
+    setAdvanced(advancedDefault || hasAdvanced);
+  }
 
   function handleNew() {
     setEditing({ name: "new-profile", ...DEFAULT_PROFILE });
+    loadAdvanced(null);
     setEditingOriginal(null);
     setErrors([]);
     setStartResult(null);
@@ -75,6 +110,7 @@ export default function Profiles() {
 
   function handleEdit(profile: Profile) {
     setEditing({ ...profile });
+    loadAdvanced(profile);
     setEditingOriginal(profile.name);
     setErrors([]);
     setStartResult(null);
@@ -87,9 +123,23 @@ export default function Profiles() {
 
   async function handleSave() {
     if (!editing) return;
-    const profile = buildProfile(editing);
+    const profile = buildProfile({
+      ...editing,
+      extra: Object.fromEntries(extraRows.filter((r) => r.key.trim()).map((r) => [r.key.trim(), parseExtraValue(r.value)])),
+      env: Object.fromEntries(envRows.filter((r) => r.key.trim()).map((r) => [r.key.trim(), r.value])),
+    });
     setSaving(true);
     try {
+      if (argsDirty) {
+        // Rust splits the raw-arguments box, so the preview and the saved profile always agree.
+        const split = await uxApi.commandPreview(profile, argsText);
+        if (split.parse_error) {
+          setErrors([`Raw arguments: ${split.parse_error}`]);
+          return;
+        }
+        if (split.parsed.length) profile.args = split.parsed;
+        else delete profile.args;
+      }
       const problems = await api.profileValidate(profile);
       if (problems.length > 0) {
         setErrors(problems);
@@ -176,7 +226,7 @@ export default function Profiles() {
                 <input type="text" value={e.name} onChange={(ev) => handleChange("name", ev.target.value)} />
               </label>
               <label>
-                Engine
+                <span>Engine <HelpTip term="engine" /></span>
                 <select value={e.engine} onChange={(ev) => handleChange("engine", ev.target.value)}>
                   {ENGINE_OPTIONS.map((k) => (
                     <option key={k} value={k}>
@@ -186,7 +236,7 @@ export default function Profiles() {
                 </select>
               </label>
               <label>
-                Model
+                <span>Model <HelpTip term="model" /></span>
                 <input type="text" value={e.model} placeholder="Model id or file" onChange={(ev) => handleChange("model", ev.target.value)} />
               </label>
             </div>
@@ -196,20 +246,20 @@ export default function Profiles() {
             <legend className="fieldset-title">Runtime</legend>
             <div className="form-3">
               <label>
-                Context
+                <span>Context <HelpTip term="context" /></span>
                 <input type="number" value={e.context} onChange={(ev) => handleChange("context", Number(ev.target.value))} />
               </label>
               <label>
-                Parallel
+                <span>Parallel <HelpTip term="parallel" /></span>
                 <input type="number" value={e.parallel} onChange={(ev) => handleChange("parallel", Number(ev.target.value))} />
               </label>
               <label>
-                GPU layers
+                <span>GPU layers <HelpTip term="offload" /></span>
                 <input type="text" value={String(e.gpu_layers)} onChange={(ev) => handleChange("gpu_layers", ev.target.value)} />
                 <span className="field-hint">max, off or a number</span>
               </label>
               <label>
-                KV cache
+                <span>KV cache <HelpTip term="kv-cache-quant" /></span>
                 <select value={e.kv_cache ?? ""} onChange={(ev) => handleChange("kv_cache", ev.target.value === "" ? null : ev.target.value)}>
                   {KV_CACHE_OPTIONS.map((opt) => (
                     <option key={opt == null ? "none" : opt} value={opt == null ? "" : opt}>
@@ -219,7 +269,7 @@ export default function Profiles() {
                 </select>
               </label>
               <label>
-                Flash attention
+                <span>Flash attention <HelpTip term="flash-attention" /></span>
                 <select value={e.flash_attention == null ? "" : String(e.flash_attention)} onChange={(ev) => handleChange("flash_attention", ev.target.value === "" ? null : ev.target.value === "true")}>
                   {FLASH_ATTENTION_OPTIONS.map((opt) => (
                     <option key={opt == null ? "default" : String(opt)} value={opt == null ? "" : String(opt)}>
@@ -229,7 +279,7 @@ export default function Profiles() {
                 </select>
               </label>
               <label>
-                Port
+                <span>Port <HelpTip term="port" /></span>
                 <input type="number" value={e.port ?? ""} placeholder="engine default" onChange={(ev) => handleChange("port", ev.target.value === "" ? null : Number(ev.target.value))} />
               </label>
             </div>
@@ -239,7 +289,7 @@ export default function Profiles() {
             <legend className="fieldset-title">Generation</legend>
             <div className="form-3">
               <label>
-                Thinking
+                <span>Thinking <HelpTip term="thinking" /></span>
                 <select value={e.thinking} onChange={(ev) => handleChange("thinking", ev.target.value)}>
                   {THINKING_OPTIONS.map((opt) => (
                     <option key={opt} value={opt}>
@@ -249,12 +299,34 @@ export default function Profiles() {
                 </select>
               </label>
               <label>
-                Temperature
+                <span>Temperature <HelpTip term="temperature" /></span>
                 <input type="number" step="0.1" value={e.temperature ?? ""} placeholder="engine default" onChange={(ev) => handleChange("temperature", ev.target.value === "" ? null : Number(ev.target.value))} />
               </label>
             </div>
           </fieldset>
         </form>
+
+        <div className="card-section" style={{ marginTop: 20 }}>
+          <Toggle
+            label="Show advanced options"
+            hint="Raw arguments, extra flags, environment variables and the exact command line."
+            checked={advanced}
+            onChange={(ev) => setAdvanced(ev.target.checked)}
+          />
+        </div>
+        {advanced && (
+          <div style={{ marginTop: 16 }}>
+            <AdvancedEditor
+              profile={buildProfile(e)}
+              argsText={argsText}
+              onArgsText={(t) => { setArgsText(t); setArgsDirty(true); }}
+              extraRows={extraRows}
+              onExtraRows={setExtraRows}
+              envRows={envRows}
+              onEnvRows={setEnvRows}
+            />
+          </div>
+        )}
 
         {errors.length > 0 && (
           <div style={{ marginTop: 16 }}>

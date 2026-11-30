@@ -5,10 +5,16 @@ import { errorText } from "../lib/format";
 import { applyTheme, THEME_EVENT, type ThemeChoice } from "../lib/theme";
 import { useUpdates } from "../lib/updates";
 import { Badge, Button, Card, Notice, PageHeader, SegmentedControl, Toggle } from "../components/ui";
+import { HelpTip } from "../components/help/HelpTip";
+import { useHelp } from "../components/help/HelpContext";
+import { TransferPanel } from "../components/help/TransferPanel";
+import { WhatAnvilChanges } from "../components/help/WhatAnvilChanges";
+import { INTENT_EVENT, takeIntent } from "../lib/intents";
+import { MOD } from "../lib/shortcuts";
 
-function SettingsSection({ title, description, children }: { title: string; description: ReactNode; children: ReactNode }) {
+function SettingsSection({ title, description, children, id }: { title: string; description: ReactNode; children: ReactNode; id?: string }) {
   return (
-    <section className="settings-section">
+    <section className="settings-section" id={id}>
       <div className="about">
         <h2>{title}</h2>
         <p>{description}</p>
@@ -28,6 +34,10 @@ export default function SettingsPage() {
   const [defaultThinking, setDefaultThinking] = useState<"off" | "on" | "default">("off");
   const [shareResults, setShareResults] = useState(false);
   const [communityUrl, setCommunityUrl] = useState("");
+  const [updateChecks, setUpdateChecks] = useState(true);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const help = useHelp();
   const [version, setVersion] = useState("");
   const [home, setHome] = useState("");
   const [saving, setSaving] = useState(false);
@@ -49,6 +59,8 @@ export default function SettingsPage() {
         setDefaultThinking(settings.default_thinking || "off");
         setShareResults(!!settings.share_results);
         setCommunityUrl(settings.community_url || "");
+        setUpdateChecks(settings.update_checks !== false);
+        setShowAdvanced(!!settings.show_advanced);
         setVersion(appInfo.version);
         setHome(appInfo.home);
       })
@@ -56,6 +68,17 @@ export default function SettingsPage() {
         if (!cancelled) setError(errorText(e));
       });
     return () => { cancelled = true; };
+  }, [reloadKey]);
+
+  // The command palette can ask for a section (transfer, privacy, updates).
+  useEffect(() => {
+    const go = () => {
+      const intent = takeIntent("settings");
+      if (intent) window.setTimeout(() => document.getElementById(`settings-${intent}`)?.scrollIntoView?.({ block: "start" }), 50);
+    };
+    go();
+    window.addEventListener(INTENT_EVENT, go);
+    return () => window.removeEventListener(INTENT_EVENT, go);
   }, []);
 
   // Preview the theme as soon as it is picked.
@@ -102,6 +125,8 @@ export default function SettingsPage() {
         default_thinking: defaultThinking,
         share_results: shareResults,
         community_url: communityUrl,
+        update_checks: updateChecks,
+        show_advanced: showAdvanced,
       } as SettingsType);
       setSaved(true);
     } catch (e) {
@@ -149,7 +174,7 @@ export default function SettingsPage() {
 
           <SettingsSection title="Engine discovery" description="Anvil probes these local ports for running engines, plus any servers you list.">
             <label>
-              Ports to probe
+              Ports to probe <HelpTip term="port" />
               <input type="text" value={portsStr} onChange={(e) => setPortsStr(e.target.value)} />
               <span className="field-hint">Comma separated, for example 1234, 8080, 11434</span>
             </label>
@@ -158,6 +183,34 @@ export default function SettingsPage() {
               <textarea rows={3} value={extraServersStr} placeholder="http://192.168.1.20:11434" onChange={(e) => setExtraServersStr(e.target.value)} />
               <span className="field-hint">One OpenAI-compatible base URL per line</span>
             </label>
+          </SettingsSection>
+
+          <SettingsSection
+            id="settings-updates"
+            title="Privacy and updates"
+            description="Anvil has no telemetry and no account. These are the only things it checks on its own."
+          >
+            <Toggle
+              label="Check for Anvil updates automatically"
+              hint="At start-up and every 6 hours, from the public GitHub release. Updates never install without your click."
+              checked={updateChecks}
+              onChange={(e) => setUpdateChecks(e.target.checked)}
+            />
+          </SettingsSection>
+
+          <SettingsSection title="Help" description="New to local models? Start here. Every ? next to a setting explains it in plain words.">
+            <div className="row">
+              <Button icon="sparkles" onClick={() => help.openOnboarding?.()}>Run the first-run guide</Button>
+              <Button icon="info" onClick={() => help.openGlossary?.()}>Open the glossary</Button>
+              <Button icon="zap" onClick={() => help.openShortcuts?.()}>Keyboard shortcuts</Button>
+            </div>
+            <p className="small muted">Press <kbd>{MOD}</kbd> <kbd>K</kbd> anywhere to jump to a page, run an action or look up a term.</p>
+            <Toggle
+              label="Show advanced options by default"
+              hint="Profiles open with raw arguments, environment variables and the command preview showing."
+              checked={showAdvanced}
+              onChange={(e) => setShowAdvanced(e.target.checked)}
+            />
           </SettingsSection>
 
           <SettingsSection title="Models" description="Folders scanned for GGUF files, in addition to the Anvil library and each engine's own folder.">
@@ -205,7 +258,15 @@ export default function SettingsPage() {
             </label>
           </SettingsSection>
 
-          <SettingsSection title="About" description="Anvil is open source under the MIT license.">
+          <SettingsSection
+            id="settings-transfer"
+            title="Backup and transfer"
+            description="Save your profiles and settings to one JSON or TOML file, or bring them in from another PC. Files go to the exports folder in the data folder."
+          >
+            <TransferPanel onImported={() => setReloadKey((k) => k + 1)} />
+          </SettingsSection>
+
+          <SettingsSection id="settings-privacy" title="About" description="Anvil is open source under the MIT license.">
             <dl className="dl">
               <dt>Version</dt>
               <dd className="num">Anvil v{version}</dd>
@@ -244,6 +305,10 @@ export default function SettingsPage() {
               {updates.status === "installing" && "Installing the update..."}
             </p>
             {updates.error && <Notice tone="error">Update: {updates.error}</Notice>}
+            <WhatAnvilChanges />
+            <p className="small muted">
+              Portable mode <HelpTip term="portable" />: put an empty portable.flag file next to the Anvil program to keep everything in an AnvilData folder beside it, or set ANVIL_HOME to any folder.
+            </p>
           </SettingsSection>
         </Card>
       </form>
