@@ -133,3 +133,15 @@ export function mockStorageApi() {
   };
 }
 
+
+// Newcomer and power-user layer (`uxApi` in src/lib/api.ts). Usage:
+//   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), uxApi: mockUxApi() }));
+export function mockUxApi() {
+  return {
+    commandPreview: vi.fn().mockResolvedValue(f.argsPreview),
+    exportBundle: vi.fn().mockResolvedValue({ path: "C:/Users/me/Anvil/exports/anvil-export-20261130-100000.json", text: '{"schema":"anvil-bundle/1"}', profiles: 1 }),
+    previewImport: vi.fn().mockResolvedValue(f.importPlan),
+    importBundle: vi.fn().mockResolvedValue({ added: ["coder-llamacpp"], replaced: [], skipped: ["qwen36-lmstudio", "broken"], settings_applied: false }),
+    footprint: vi.fn().mockResolvedValue(f.footprint),
+  };
+}

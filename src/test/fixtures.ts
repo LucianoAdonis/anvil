@@ -1370,3 +1370,49 @@ export const preflight: Preflight = {
     { pid: 202, name: "chrome.exe", kind: "browser", cpu_pct: 4, ram_bytes: 6_120_000_000, vram_bytes: 322_122_547, reason: "Holds 5.7 GB of RAM, less room for offloaded layers.", impact: "medium" },
   ],
 };
+
+// Newcomer and power-user layer (uxApi in src/lib/api.ts).
+export const argsPreview: import("../lib/api").ArgsPreview = {
+  parsed: ["--mlock"],
+  parse_error: null,
+  command: {
+    program: "C:/Users/me/Anvil/engines/llamacpp/b11541/llama-server.exe",
+    args: ["-m", "C:/models/q.gguf", "-c", "32768", "-np", "1", "-ngl", "all", "--host", "127.0.0.1", "--port", "8080", "--jinja", "--reasoning-budget", "0", "--mlock"],
+    env: [["CUDA_VISIBLE_DEVICES", "0"]],
+    line: "C:/Users/me/Anvil/engines/llamacpp/b11541/llama-server.exe -m C:/models/q.gguf -c 32768 -np 1 -ngl all --host 127.0.0.1 --port 8080 --jinja --reasoning-budget 0 --mlock",
+    warnings: [],
+    errors: [],
+  },
+};
+
+export const importPlan: import("../lib/api").ImportPlan = {
+  exported_at: "2026-11-30T10:00:00Z",
+  anvil_version: "0.3.0",
+  profiles: [
+    { name: "qwen36-lmstudio", engine: "LM Studio", status: "changed", problems: [] },
+    { name: "coder-llamacpp", engine: "llama.cpp", status: "new", problems: [] },
+    { name: "broken", engine: "Ollama", status: "invalid", problems: ["parallel must be between 1 and 64"] },
+  ],
+  has_settings: true,
+  settings_changes: ["theme", "ports"],
+};
+
+export const footprint: import("../lib/api").Footprint = {
+  home: "C:/Users/me/Anvil",
+  source: "default",
+  total_bytes: 23_480_000_000,
+  entries: [
+    { name: "settings.json", purpose: "Your settings.", exists: true, bytes: 612, user_data: true },
+    { name: "profiles/", purpose: "Engine profiles, one TOML file each.", exists: true, bytes: 1_840, user_data: true },
+    { name: "results/", purpose: "Benchmark results, one JSON file each.", exists: true, bytes: 412_000, user_data: true },
+    { name: "capabilities/", purpose: "Measured engine capabilities.", exists: true, bytes: 9_200, user_data: false },
+    { name: "models/", purpose: "The model library: GGUF files you downloaded through Anvil.", exists: true, bytes: 23_000_000_000, user_data: true },
+    { name: "engines/", purpose: "Engines Anvil installed itself (llama.cpp builds, the Strata installer).", exists: true, bytes: 455_000_000, user_data: false },
+    { name: "logs/", purpose: "Anvil's log, crash notes and the console of engines it started.", exists: true, bytes: 2_100_000, user_data: false },
+    { name: "hub/", purpose: "Cached model lists for Discover.", exists: true, bytes: 310_000, user_data: false },
+    { name: "exports/", purpose: "Files you exported from Settings.", exists: false, bytes: 0, user_data: true },
+    { name: "downloads.json", purpose: "The download queue, so downloads resume after a restart.", exists: true, bytes: 1_200, user_data: false },
+    { name: "hashes.json", purpose: "SHA-256 checksums of model files, so they are not hashed twice.", exists: true, bytes: 900, user_data: false },
+    { name: "storage-speed.json", purpose: "Results of drive speed tests you ran.", exists: false, bytes: 0, user_data: false },
+  ],
+};

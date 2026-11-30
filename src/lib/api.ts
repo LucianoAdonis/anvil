@@ -1505,3 +1505,97 @@ export interface Preflight {
 export const preflightApi = {
   check: (engine: EngineKind | null) => invoke<Preflight>("bench_preflight", { engine }),
 };
+
+// Newcomer and power-user layer: raw arguments and environment per profile, the command preview,
+// import/export bundles (anvil-core transfer), the disk footprint and the first-run guide state.
+
+export interface Profile {
+  /** Raw arguments appended last, verbatim (llama.cpp and `lms load`). */
+  args?: string[];
+  /** Environment variables for the engine process. */
+  env?: Record<string, string>;
+}
+
+export interface Settings {
+  /** The first-run guide was finished or skipped. */
+  onboarded?: boolean;
+  /** Check for Anvil updates at start-up and every 6 hours (default on). */
+  update_checks?: boolean;
+  /** Open editors with advanced options showing. */
+  show_advanced?: boolean;
+}
+
+export interface CommandPreview {
+  program: string;
+  args: string[];
+  env: [string, string][];
+  line: string;
+  warnings: string[];
+  errors: string[];
+}
+
+export interface ArgsPreview {
+  parsed: string[];
+  parse_error: string | null;
+  command: CommandPreview;
+}
+
+export type BundleFormat = "json" | "toml";
+export type ImportStatus = "new" | "same" | "changed" | "invalid";
+
+export interface ImportItem {
+  name: string;
+  engine: string;
+  status: ImportStatus;
+  problems: string[];
+}
+
+export interface ImportPlan {
+  exported_at: string;
+  anvil_version: string;
+  profiles: ImportItem[];
+  has_settings: boolean;
+  settings_changes: string[];
+}
+
+export interface ImportOutcome {
+  added: string[];
+  replaced: string[];
+  skipped: string[];
+  settings_applied: boolean;
+}
+
+export interface ExportOutcome {
+  path: string;
+  text: string;
+  profiles: number;
+}
+
+export type HomeSource = "env" | "portable" | "default";
+
+export interface FootprintEntry {
+  name: string;
+  purpose: string;
+  exists: boolean;
+  bytes: number;
+  user_data: boolean;
+}
+
+export interface Footprint {
+  home: string;
+  source: HomeSource;
+  entries: FootprintEntry[];
+  total_bytes: number;
+}
+
+export const uxApi = {
+  /** The exact command a profile would run; `argsText` is the raw-arguments box, split by Rust. */
+  commandPreview: (profile: Profile, argsText: string | null) =>
+    invoke<ArgsPreview>("profile_command_preview", { profile, argsText }),
+  exportBundle: (format: BundleFormat, includeSettings: boolean, names: string[] | null) =>
+    invoke<ExportOutcome>("bundle_export", { format, includeSettings, names }),
+  previewImport: (text: string) => invoke<ImportPlan>("bundle_preview", { text }),
+  importBundle: (text: string, options: { overwrite: boolean; settings: boolean }) =>
+    invoke<ImportOutcome>("bundle_import", { text, options }),
+  footprint: () => invoke<Footprint>("footprint"),
+};

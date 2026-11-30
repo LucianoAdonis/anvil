@@ -6,6 +6,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import * as f from "../test/fixtures";
 import specializedData from "../../data/specialized.json";
+import { previewCommand } from "./previewCommand";
 import type { SpecializedFilter } from "./api";
 import type { CatalogEntry, DownloadItem, EngineHealthInfo, EngineVersionInfo, Profile, Settings, StartedEngine } from "./api";
 
@@ -253,6 +254,20 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "storage_hint": return null;
     case "specialized_models": return specializedPreview(args?.filter as SpecializedFilter | undefined);
     case "specialized_refresh": return { version: specializedData.version, updated: specializedData.updated, models: specializedData.models.length };
+    // Newcomer and power-user layer
+    case "profile_command_preview": return previewCommand(args?.profile as Profile, (args?.argsText as string | null) ?? null);
+    case "bundle_export": {
+      const fmt = String(args?.format ?? "json");
+      const text = fmt === "toml" ? `schema = "anvil-bundle/1"
+
+[[profiles]]
+name = "${profiles[0]?.name ?? "x"}"
+` : JSON.stringify({ schema: "anvil-bundle/1", profiles }, null, 2);
+      return { path: `C:/Users/you/Anvil/exports/anvil-export-20261130-100000.${fmt}`, text, profiles: profiles.length };
+    }
+    case "bundle_preview": return f.importPlan;
+    case "bundle_import": return { added: ["coder-llamacpp"], replaced: [], skipped: ["qwen36-lmstudio", "broken"], settings_applied: false };
+    case "footprint": return { ...f.footprint, home: "C:/Users/you/Anvil" };
     default:
       throw new Error(`${cmd} is not available in the browser preview`);
   }
