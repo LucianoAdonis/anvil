@@ -531,6 +531,124 @@ export const api = {
     listen<EngineLogEvent>("engine://log", (e) => cb(e.payload)),
   onJobDone: (cb: (e: JobDoneEvent) => void): Promise<UnlistenFn> =>
     listen<JobDoneEvent>("job://done", (e) => cb(e.payload)),
+  // Integrations and presets
+  integrationsList: () => invoke<ToolInfo[]>("integrations_list"),
+  integrationRender: (tool: ToolId, endpoint: IntegrationEndpoint) =>
+    invoke<Integration>("integration_render", { tool, endpoint }),
+  integrationWrite: (tool: ToolId, endpoint: IntegrationEndpoint, path: string, file: number) =>
+    invoke<WriteOutcome>("integration_write", { tool, endpoint, path, file }),
+  integrationStrata: (tool: ToolId, endpoint: IntegrationEndpoint | null) =>
+    invoke<Integration | null>("integration_strata", { tool, endpoint }),
+  integrationTolerantTemplate: (path: string) => invoke<string>("integration_tolerant_template", { path }),
+  presetsList: () => invoke<PresetsView>("presets_list"),
+  presetApply: (id: string, model: string, name: string | null) => invoke<Profile>("preset_apply", { id, model, name }),
+  strataPresets: () => invoke<StrataPreset[]>("strata_presets"),
 };
 
 export type Api = typeof api;
+
+// Integrations and presets (crates/anvil-core/src/integrations.rs, presets.rs).
+
+export type ToolId =
+  | "claude-code"
+  | "opencode"
+  | "continue"
+  | "aider"
+  | "cline"
+  | "roo-code"
+  | "zed"
+  | "open-webui"
+  | "curl"
+  | "python"
+  | "typescript";
+
+export interface ToolInfo {
+  id: ToolId;
+  name: string;
+  tagline: string;
+  monogram: string;
+  color: string;
+  protocol: "anthropic" | "openai";
+  docs: string[];
+  strata_harness: string | null;
+}
+
+export interface IntegrationEndpoint {
+  engine: EngineKind;
+  /** Server root, e.g. http://127.0.0.1:1234 (a trailing /v1 is ignored). */
+  base_url: string;
+  model: string;
+  api_key: string | null;
+  context: number | null;
+  max_output: number | null;
+  thinking: Thinking;
+}
+
+export interface GeneratedFile {
+  path_hint: string;
+  language: string;
+  content: string;
+  merge: boolean;
+}
+
+export interface EnvVar {
+  name: string;
+  value: string;
+}
+
+export interface Integration {
+  tool: ToolId;
+  title: string;
+  files: GeneratedFile[];
+  env: EnvVar[];
+  notes: string[];
+  run: string | null;
+}
+
+export interface WriteOutcome {
+  path: string;
+  backup: string | null;
+  unchanged: boolean;
+  merged: boolean;
+}
+
+export type UseCase = "agent" | "chat" | "extraction" | "long-documents";
+
+export interface Preset {
+  id: string;
+  engine: EngineKind;
+  use_case: UseCase;
+  title: string;
+  summary: string;
+  context: number;
+  parallel: number;
+  thinking: Thinking;
+  kv_cache: string | null;
+  flash_attention: boolean | null;
+  temperature: number | null;
+  port: number | null;
+  why: string[];
+  tools: string[];
+}
+
+export interface Guide {
+  id: string;
+  title: string;
+  engine: EngineKind | null;
+  steps: string[];
+}
+
+export interface PresetsView {
+  presets: Preset[];
+  guides: Guide[];
+}
+
+export interface StrataPreset {
+  name: string;
+  model: string | null;
+  context: number | null;
+  use_case: string | null;
+  active: boolean;
+  decode_tok_s: number | null;
+  gain_pct: number | null;
+}

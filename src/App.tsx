@@ -11,8 +11,9 @@ import SettingsPage from "./pages/Settings";
 import Community from "./pages/Community";
 import Chat from "./pages/Chat";
 import Dashboard from "./pages/Dashboard";
+import Integrations from "./pages/Integrations";
 
-export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard";
+export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "integrations";
 
 const PAGES: { id: PageId; label: string }[] = [
   { id: "home", label: "Home" },
@@ -25,6 +26,7 @@ const PAGES: { id: PageId; label: string }[] = [
   { id: "community", label: "Community" },
   { id: "hardware", label: "Hardware" },
   { id: "settings", label: "Settings" },
+  { id: "integrations", label: "Integrations" },
 ];
 
 function Mark() {
@@ -72,6 +74,7 @@ export default function App() {
         {page === "community" && <Community />}
         {page === "hardware" && <Hardware />}
         {page === "settings" && <SettingsPage />}
+        {page === "integrations" && <Integrations />}
       </main>
     </div>
   );

@@ -223,3 +223,43 @@ export const suggested: SuggestedEntry[] = [
   { model: { id: "qwen3.6-35b-a3b-q4xl", name: "Qwen3.6 35B A3B", params: "35B total / 3B active MoE", repo: "unsloth/Qwen3.6-35B-A3B-MTP-GGUF", file: "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", bytes: 22_853_663_008, quant: "UD-Q4_K_XL", tier: "workstation", summary: "Very fast for its size.", engines: ["lmstudio", "llamacpp"] }, fit: "tight", downloaded: true },
   { model: { id: "big", name: "Huge Model", params: "400B", repo: "x/huge-GGUF", file: "huge.gguf", bytes: 200_000_000_000, quant: "Q2_K", tier: "large", summary: "Too big.", engines: ["llamacpp"] }, fit: "too_big", downloaded: false },
 ];
+
+// Integrations and presets.
+import type { Integration, PresetsView, StrataPreset, ToolInfo } from "../lib/api";
+
+export const tools: ToolInfo[] = [
+  { id: "claude-code", name: "Claude Code", tagline: "Anthropic's coding agent, through the engine's /v1/messages endpoint", monogram: "CC", color: "#d97757", protocol: "anthropic", docs: ["https://code.claude.com/docs/en/settings"], strata_harness: "claude-code" },
+  { id: "opencode", name: "OpenCode", tagline: "Terminal coding agent with a custom OpenAI-compatible provider", monogram: "OC", color: "#4f7cff", protocol: "openai", docs: ["https://opencode.ai/docs/providers/"], strata_harness: "opencode" },
+  { id: "continue", name: "Continue", tagline: "VS Code and JetBrains assistant, one model entry in config.yaml", monogram: "Co", color: "#2fb3a1", protocol: "openai", docs: [], strata_harness: null },
+  { id: "curl", name: "curl", tagline: "One request from any shell, to check the server answers", monogram: "$_", color: "#334155", protocol: "openai", docs: [], strata_harness: null },
+];
+
+export const claudeCodeIntegration: Integration = {
+  tool: "claude-code",
+  title: "Claude Code on LM Studio",
+  files: [
+    { path_hint: ".claude/settings.local.json", language: "json", content: '{\n  "env": {\n    "ANTHROPIC_BASE_URL": "http://127.0.0.1:1235"\n  }\n}', merge: true },
+    { path_hint: "bash / zsh", language: "bash", content: 'export ANTHROPIC_BASE_URL="http://127.0.0.1:1235"\nclaude\n', merge: false },
+  ],
+  env: [
+    { name: "ANTHROPIC_BASE_URL", value: "http://127.0.0.1:1235" },
+    { name: "ANTHROPIC_MODEL", value: "qwen3.6-35b-a3b" },
+  ],
+  notes: ["ANTHROPIC_BASE_URL is the server root without /v1: Claude Code adds /v1/messages itself."],
+  run: "claude",
+};
+
+export const presetsView: PresetsView = {
+  presets: [
+    { id: "lmstudio-agent", engine: "lmstudio", use_case: "agent", title: "LM Studio: Agent and coding", summary: "Claude Code, OpenCode or Cline against LM Studio's server", context: 65536, parallel: 1, thinking: "off", kv_cache: null, flash_attention: null, temperature: null, port: null, why: ["Thinking off: an extraction job ran 4.2 times faster with it off."], tools: ["claude-code"] },
+    { id: "lmstudio-extraction", engine: "lmstudio", use_case: "extraction", title: "LM Studio: Batch extraction (JSON)", summary: "Many JSON jobs at once with a response_format schema", context: 32768, parallel: 4, thinking: "off", kv_cache: null, flash_attention: null, temperature: 0, port: null, why: ["4 slots: LM Studio wrote 1.7 times more in total."], tools: ["python"] },
+    { id: "strata-extraction", engine: "strata", use_case: "extraction", title: "Strata: Batch extraction (JSON)", summary: "JSON jobs one at a time; validate every answer", context: 32768, parallel: 1, thinking: "off", kv_cache: null, flash_attention: null, temperature: 0, port: 8080, why: ["Strata 0.2.21 does not enforce JSON schemas."], tools: ["python"] },
+  ],
+  guides: [
+    { id: "bionic", title: "Bionic (LM Studio's agent app)", engine: "lmstudio", steps: ["Bionic runs on LM Studio's engine.", "Turn thinking off in that model's settings in LM Studio."] },
+  ],
+};
+
+export const strataPresetsList: StrataPreset[] = [
+  { name: "qwen36-q4-32k", model: "qwen3.6-35b-a3b", context: 32768, use_case: "coding", active: true, decode_tok_s: 305, gain_pct: 0 },
+];
