@@ -29,7 +29,7 @@ export function useUpdates(): Updates {
   return useContext(UpdatesContext);
 }
 
-/** `auto`: check at startup and every 6 hours (off in `pnpm dev`, where the version never moves). */
+/** `auto`: check at startup and every 6 hours (off in `pnpm dev`, where the version never moves, and when Settings turns update checks off). */
 export function UpdatesProvider({ children, auto = !import.meta.env.DEV }: { children: ReactNode; auto?: boolean }) {
   const [status, setStatus] = useState<UpdateStatus>("idle");
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
@@ -74,11 +74,22 @@ export function UpdatesProvider({ children, auto = !import.meta.env.DEV }: { chi
     }
   }, []);
 
+  // Automatic checks follow Settings (update_checks, on unless turned off); the manual check in
+  // Settings > About always works.
   useEffect(() => {
     if (!auto) return;
-    void check();
-    const t = setInterval(() => void check(), CHECK_INTERVAL_MS);
-    return () => clearInterval(t);
+    let alive = true;
+    let t: ReturnType<typeof setInterval> | undefined;
+    const start = () => {
+      if (!alive) return;
+      void check();
+      t = setInterval(() => void check(), CHECK_INTERVAL_MS);
+    };
+    api.settingsGet().then((s) => { if (s?.update_checks !== false) start(); }, start);
+    return () => {
+      alive = false;
+      if (t) clearInterval(t);
+    };
   }, [auto, check]);
 
   useEffect(() => {

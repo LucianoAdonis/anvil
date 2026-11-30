@@ -1,0 +1,74 @@
+// First-run advice: what kind of machine this is, which engine to start with and which first
+// model fits. Pure functions over the hardware, engine and suggestion data the app already has.
+import type { EngineInstall, EngineKind, EngineStatus, HardwareInfo, SuggestedEntry } from "./api";
+
+const GB = 1024 ** 3;
+
+export interface MachineSummary {
+  gpuName: string | null;
+  vendor: string;
+  vramGb: number;
+  ramGb: number;
+  unified: boolean;
+  /** One plain sentence about what this machine can run. */
+  verdict: string;
+}
+
+export function summarizeMachine(hw: HardwareInfo): MachineSummary {
+  const gpus = [...hw.gpus].sort((a, b) => b.vram_total_mb - a.vram_total_mb);
+  const gpu = gpus.find((g) => g.vendor !== "none") ?? null;
+  const ramGb = hw.ram_total_bytes / GB;
+  const unified = gpu?.vendor === "apple";
+  const vramGb = unified ? ramGb * 0.75 : (gpu?.vram_total_mb ?? 0) / 1024;
+  let verdict: string;
+  if (!gpu || vramGb < 3) verdict = "No usable GPU memory found. Small models (1B to 4B) run on the CPU, slowly but fine for trying things.";
+  else if (vramGb < 7) verdict = `${vramGb.toFixed(0)} GB of GPU memory: good for 3B to 8B models at Q4.`;
+  else if (vramGb < 13) verdict = `${vramGb.toFixed(0)} GB of GPU memory: 8B to 14B models run fully on the GPU.`;
+  else if (vramGb < 20) verdict = `${vramGb.toFixed(0)} GB of GPU memory: 14B models comfortably, and MoE models like 30B-A3B with some offload.`;
+  else if (vramGb < 40) verdict = `${vramGb.toFixed(0)} GB of GPU memory: 27B to 35B models at Q4 with a long context.`;
+  else verdict = `${vramGb.toFixed(0)} GB of GPU memory: 70B-class models at Q4, or large MoE models.`;
+  return { gpuName: gpu?.name ?? null, vendor: gpu?.vendor ?? "none", vramGb, ramGb, unified, verdict };
+}
+
+export interface EngineAdvice {
+  kind: EngineKind;
+  reason: string;
+  /** Already installed or running on this PC. */
+  present: boolean;
+  running: boolean;
+}
+
+/**
+ * The engine to start with:
+ * 1. an engine that is already running with a model loaded (keep what works);
+ * 2. LM Studio when it is installed (the friendliest app, and Anvil can drive it);
+ * 3. otherwise llama.cpp, which Anvil installs itself in the right build for this GPU.
+ */
+export function recommendEngine(hw: HardwareInfo, installs: EngineInstall[], running: EngineStatus[]): EngineAdvice {
+  const live = running.find((e) => e.running && e.kind !== "openai" && e.models.some((m) => m.loaded));
+  if (live) {
+    return { kind: live.kind, present: true, running: true, reason: "It is already running with a model loaded. Keep using it; Anvil works with what you have." };
+  }
+  const has = (k: EngineKind) => installs.some((i) => i.installation.kind === k && i.installation.installed);
+  if (has("lmstudio")) {
+    return { kind: "lmstudio", present: true, running: running.some((e) => e.kind === "lmstudio" && e.running), reason: "It is already installed, has a friendly model browser, and Anvil can start it and load models from profiles." };
+  }
+  const m = summarizeMachine(hw);
+  const why = m.vendor === "none" ? "its CPU build" : m.vendor === "apple" ? "its Metal build" : "the right build for your GPU";
+  return {
+    kind: "llamacpp",
+    present: has("llamacpp"),
+    running: running.some((e) => e.kind === "llamacpp" && e.running),
+    reason: `It is open source (MIT), exposes every setting, and Anvil installs ${why} from the official GitHub release with one click.`,
+  };
+}
+
+const FIT_RANK: Record<string, number> = { fits: 0, tight: 1, offload: 2, too_big: 3 };
+
+/** The first model to try: the largest one that fits fully, else the smallest that comes closest. */
+export function pickFirstModel(entries: SuggestedEntry[]): SuggestedEntry | null {
+  if (entries.length === 0) return null;
+  const fits = entries.filter((e) => e.fit === "fits");
+  if (fits.length) return [...fits].sort((a, b) => b.model.bytes - a.model.bytes)[0];
+  return [...entries].sort((a, b) => FIT_RANK[a.fit] - FIT_RANK[b.fit] || a.model.bytes - b.model.bytes)[0];
+}

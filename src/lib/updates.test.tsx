@@ -33,6 +33,14 @@ describe("updates", () => {
     expect(api.checkForUpdates).not.toHaveBeenCalled();
   });
 
+  it("does not check on its own when Settings turns update checks off", async () => {
+    vi.mocked(api.settingsGet).mockResolvedValueOnce({ ...(await api.settingsGet()), update_checks: false });
+    render(<UpdatesProvider auto><UpdateButton /></UpdatesProvider>);
+    await act(async () => {});
+    await act(async () => {});
+    expect(api.checkForUpdates).not.toHaveBeenCalled();
+  });
+
   it("checks again every 6 hours", async () => {
     vi.useFakeTimers();
     render(<UpdatesProvider auto><UpdateButton /></UpdatesProvider>);

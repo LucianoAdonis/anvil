@@ -1,0 +1,36 @@
+// Every network call Anvil makes and every place outside its home it can write, for Settings >
+// About and docs/PRIVACY-AND-SAFETY.md (keep the two in step).
+
+export interface NetworkCall {
+  host: string;
+  when: string;
+  sends: string;
+}
+
+export const NETWORK_CALLS: NetworkCall[] = [
+  { host: "127.0.0.1 (your own PC)", when: "Always: finding engines on the ports in Settings, and talking to them.", sends: "Requests to your own engines. Nothing leaves the PC." },
+  { host: "Servers you list in Settings", when: "Only if you add extra servers.", sends: "The same probes and requests, to those addresses." },
+  { host: "huggingface.co", when: "When you search, open or download a model.", sends: "Your search text and the files you pick. No account needed." },
+  { host: "github.com, api.github.com", when: "When you install or update an engine, and when the Engines or Dashboard page checks engine versions.", sends: "Requests for public release lists and files (llama.cpp, Strata)." },
+  { host: "github.com/LucianoAdonis/anvil", when: "Anvil update check at start-up and every 6 hours. Turn it off in Settings; the manual check still works.", sends: "A request for the public, signed latest.json." },
+  { host: "raw.githubusercontent.com", when: "Only when you press Refresh in Discover.", sends: "A request for the public model lists (data/models.json, data/specialized.json)." },
+  { host: "Community endpoint (Convex)", when: "Reading: when you open the Community page. Sending: only when sharing is on and you press Share on a result.", sends: "Model, engine, suite, thinking state, speed numbers and a hardware summary. Never paths, prompts or addresses." },
+  { host: "Official installers (winget, Homebrew)", when: "Only when you install Ollama or LM Studio, after Anvil shows the command.", sends: "Whatever that installer sends; Anvil runs it as shown." },
+];
+
+export interface OutsideWrite {
+  what: string;
+  when: string;
+}
+
+/** Places outside the Anvil home that Anvil can change, each only on request. */
+export const OUTSIDE_WRITES: OutsideWrite[] = [
+  { what: "Hard links in LM Studio's model folder", when: "When you press Add to LM Studio, or link duplicates. Deleting the link never deletes Anvil's copy." },
+  { what: "Engine model folders you adopt", when: "When you adopt a folder with 'move and link back'; Anvil shows the plan and asks first." },
+  { what: "Config files of coding tools (Integrations)", when: "When you press Write. Anvil keeps a backup of the old file next to it (.anvil-backup)." },
+  { what: "A test file on a drive", when: "When you run a write speed test on the Hardware page. It is deleted afterwards." },
+  { what: "Programs installed by winget or Homebrew", when: "When you install Ollama or LM Studio. Uninstall them as usual for your system." },
+  { what: "WebView2 cache (Windows) or WebKit data (macOS)", when: "Always, like any desktop app built on a web view. It holds the window's state, not your data." },
+];
+
+export const NO_TELEMETRY = "Anvil has no telemetry, no analytics and no account. Nothing is sent unless one of the actions above happens.";

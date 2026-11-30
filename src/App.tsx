@@ -18,8 +18,17 @@ import Dashboard from "./pages/Dashboard";
 import Discover from "./pages/Discover";
 import Integrations from "./pages/Integrations";
 import Builds from "./pages/Builds";
+import Glossary from "./pages/Glossary";
+import { HelpContext, type HelpActions } from "./components/help/HelpContext";
+import { CommandPalette, type PaletteItem } from "./components/help/CommandPalette";
+import { ShortcutsSheet } from "./components/help/ShortcutsSheet";
+import { GlossaryDrawer } from "./components/help/GlossaryDrawer";
+import { Onboarding } from "./components/help/Onboarding";
+import { GLOSSARY } from "./lib/glossary";
+import { setIntent } from "./lib/intents";
+import { matchShortcut, MOD, NUMBERED_PAGES } from "./lib/shortcuts";
 
-export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "discover" | "integrations" | "builds";
+export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "discover" | "integrations" | "builds" | "glossary";
 
 interface NavItem {
   id: PageId;
@@ -59,10 +68,24 @@ export const NAV: { label: string | null; items: NavItem[] }[] = [
     items: [
       { id: "integrations", label: "Integrations", icon: "link" },
       { id: "hardware", label: "Hardware", icon: "hardware" },
+      { id: "glossary", label: "Glossary", icon: "info" },
       { id: "settings", label: "Settings", icon: "settings" },
     ],
   },
 ];
+
+// Extra words the command palette matches for each page.
+const PAGE_WORDS: Partial<Record<PageId, string>> = {
+  engines: "runtime backend server llama.cpp lm studio ollama install",
+  models: "library gguf files downloads storage",
+  discover: "hugging face search download new models",
+  profiles: "launch config arguments flags env",
+  benchmarks: "speed test tokens per second",
+  builds: "hardware what to expect",
+  integrations: "tools claude code continue cline opencode",
+  glossary: "help terms explain learn",
+  settings: "preferences options privacy updates export import",
+};
 
 const THEME_NEXT: Record<ThemeChoice, ThemeChoice> = { system: "light", light: "dark", dark: "system" };
 const THEME_ICON: Record<ThemeChoice, IconName> = { system: "monitor", light: "sun", dark: "moon" };
@@ -83,6 +106,7 @@ function renderPage(page: PageId, navigate: (p: PageId) => void) {
     case "discover": return <Discover />;
     case "integrations": return <Integrations />;
     case "builds": return <Builds onNavigate={navigate} />;
+    case "glossary": return <Glossary />;
   }
 }
 
@@ -92,6 +116,10 @@ function Shell() {
   const [theme, setTheme] = useState<ThemeChoice>("system");
   const status = useShellStatus();
   const mainRef = useRef<HTMLElement>(null);
+  const [palette, setPalette] = useState(false);
+  const [shortcuts, setShortcuts] = useState(false);
+  const [onboarding, setOnboarding] = useState(false);
+  const [glossaryId, setGlossaryId] = useState<string | null>(null);
 
   useEffect(() => {
     api.appInfo().then(setInfo).catch(() => setInfo(null));
@@ -101,6 +129,9 @@ function Shell() {
         const t = (["light", "dark"].includes(s.theme) ? s.theme : "system") as ThemeChoice;
         setTheme(t);
         applyTheme(t);
+        // First run: the guide opens once. In browser preview only on request (#onboarding).
+        const preview = !!window.__ANVIL_PREVIEW__;
+        if (preview ? window.location.hash.includes("onboarding") : !s.onboarded) setOnboarding(true);
       })
       .catch(() => {});
     const onTheme = (e: Event) => setTheme((e as CustomEvent<ThemeChoice>).detail);
@@ -125,9 +156,80 @@ function Shell() {
     }
   }
 
+  const help: HelpActions = {
+    openGlossary: (id?: string) => {
+      if (id) setGlossaryId(id);
+      else setPage("glossary");
+    },
+    openPalette: () => setPalette(true),
+    openShortcuts: () => setShortcuts(true),
+    openOnboarding: () => setOnboarding(true),
+  };
+
+  function goTo(p: PageId, intent?: string) {
+    if (intent) setIntent(p, intent);
+    setPage(p);
+  }
+
+  // Global shortcuts (src/lib/shortcuts.ts). Only Ctrl+K works while one of our dialogs is open.
+  const cycleRef = useRef(cycleTheme);
+  cycleRef.current = cycleTheme;
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const action = matchShortcut(e);
+      if (!action) return;
+      if (action.type === "palette") {
+        e.preventDefault();
+        setPalette((o) => !o);
+        return;
+      }
+      if (document.querySelector(".overlay, .drawer-layer")) return;
+      e.preventDefault();
+      if (action.type === "shortcuts") setShortcuts(true);
+      else if (action.type === "glossary") setPage("glossary");
+      else if (action.type === "theme") void cycleRef.current();
+      else if (action.type === "page") setPage(action.page as PageId);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const paletteItems: PaletteItem[] = [
+    ...NAV.flatMap((g) => g.items).map((item) => {
+      const n = NUMBERED_PAGES.indexOf(item.id as (typeof NUMBERED_PAGES)[number]);
+      return {
+        id: `page-${item.id}`,
+        label: item.label,
+        group: "Pages" as const,
+        icon: item.icon,
+        keywords: `go to open ${item.id} ${PAGE_WORDS[item.id] ?? ""}`,
+        keys: n >= 0 ? [MOD, String(n + 1)] : item.id === "settings" ? [MOD, ","] : undefined,
+        run: () => setPage(item.id),
+      };
+    }),
+    { id: "act-new-profile", label: "New profile", group: "Actions", icon: "plus", keywords: "create profile launch config engine", run: () => goTo("profiles", "new") },
+    { id: "act-guide", label: "Run the first-run guide", group: "Actions", icon: "sparkles", keywords: "onboarding welcome wizard setup help start", run: () => setOnboarding(true) },
+    { id: "act-shortcuts", label: "Keyboard shortcuts", group: "Actions", icon: "info", keys: ["?"], keywords: "keys cheat sheet hotkeys", run: () => setShortcuts(true) },
+    { id: "act-theme", label: `Switch theme (now ${THEME_LABEL[theme]})`, group: "Actions", icon: THEME_ICON[theme], keys: [MOD, "Shift", "L"], keywords: "dark light appearance", run: () => void cycleTheme() },
+    { id: "act-export", label: "Export or import profiles and settings", group: "Actions", icon: "share", keywords: "backup transfer json toml", run: () => goTo("settings", "transfer") },
+    { id: "act-privacy", label: "What Anvil changes on your PC", group: "Actions", icon: "folder", keywords: "privacy telemetry network files uninstall disk", run: () => goTo("settings", "privacy") },
+    { id: "act-updates", label: "Check for Anvil updates", group: "Actions", icon: "refresh", keywords: "version upgrade", run: () => goTo("settings", "updates") },
+    { id: "act-bench", label: "Run a benchmark", group: "Actions", icon: "benchmarks", keywords: "speed test tokens per second", run: () => setPage("benchmarks") },
+    ...GLOSSARY.map((e) => ({
+      id: `term-${e.id}`,
+      label: e.term,
+      group: "Glossary" as const,
+      icon: "info" as const,
+      hint: e.short,
+      keywords: (e.aka ?? []).join(" "),
+      run: () => setGlossaryId(e.id),
+    })),
+  ];
+
   const runningCount = (status.engines ?? []).filter((e) => e.running).length;
 
   return (
+    <HelpContext.Provider value={help}>
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
@@ -190,7 +292,22 @@ function Shell() {
           onOpenEngines={() => setPage("engines")}
         />
       </div>
+      {palette && <CommandPalette items={paletteItems} onClose={() => setPalette(false)} />}
+      {shortcuts && <ShortcutsSheet onClose={() => setShortcuts(false)} />}
+      {onboarding && <Onboarding onClose={() => setOnboarding(false)} onNavigate={(p) => setPage(p as PageId)} />}
+      {glossaryId && (
+        <GlossaryDrawer
+          key={glossaryId}
+          id={glossaryId}
+          onClose={() => setGlossaryId(null)}
+          onOpenPage={(id) => {
+            setGlossaryId(null);
+            goTo("glossary", `term:${id}`);
+          }}
+        />
+      )}
     </div>
+    </HelpContext.Provider>
   );
 }
 
