@@ -9,6 +9,7 @@
 import {
   ENGINE_NAMES,
   type BenchResult,
+  type BuildView,
   type BenchResultExtras,
   type EngineKind,
   type EngineStatus,
@@ -180,6 +181,8 @@ export interface LiveData {
   results?: (BenchResult & BenchResultExtras)[];
   hardware?: HardwareInfo | null;
   storage?: StorageView | null;
+  /** This machine's build tier from the Your build planner. */
+  build?: BuildView | null;
   /** The user's own options per field, from prompts.json. */
   custom?: Record<string, string[]>;
 }
@@ -341,6 +344,17 @@ export function fieldOptions(data: LiveData): Record<FieldId, FieldOption[]> {
   }
   if (data.hardware) {
     opts.hardware.push({ id: "hardware:this", label: "This machine", text: hardwareText(data.hardware), group: "detected", short: hardwareShort(data.hardware) });
+    if (data.build) {
+      const b = data.build;
+      const next = b.upgrade ? `; the next tier up is ${b.upgrade.tier.name}` : "";
+      opts.hardware.push({
+        id: "hardware:tier",
+        label: `This machine (${b.tier.name} tier)`,
+        text: `${hardwareText(data.hardware)}. Anvil's build tier: ${b.tier.name} (${b.tier.summary.replace(/\.$/, "")})${next}`,
+        group: "detected",
+        short: hardwareShort(data.hardware),
+      });
+    }
   }
   if (data.storage) opts.storage = storageOptions(data.storage);
   for (const r of data.results ?? []) {
@@ -365,6 +379,8 @@ export const FINDINGS = [
   "LM Studio wrote 1.7 times more in total with 4 parallel slots at 4 requests, and enforced JSON schemas (3 of 3).",
   "Strata 0.2.21 gained nothing from parallel slots (4 slots was slower) and did not enforce schemas (0 of 3).",
   "The drive only changed load time (14.0 s against 11.8 s); writing speed was identical once loaded.",
+  "llama-server with 4 slots served four agents at 74.8 tok/s in total against 50.4 for one (a 27B fully on the GPU); eight agents on four slots queued.",
+  "With a MoE model's experts in RAM, -b 4096 -ub 4096 read prompts 5.5 times faster than the default batch, and four agents shared about the throughput of one.",
 ];
 
 function pick(opts: FieldOption[], value: string | undefined): FieldOption | null {

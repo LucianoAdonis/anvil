@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, optimizeApi, storageApi, type PromptLibrary } from "../lib/api";
+import { api, buildsApi, optimizeApi, storageApi, type PromptLibrary } from "../lib/api";
 import { errorText } from "../lib/format";
 import {
   FIELDS,
@@ -136,8 +136,9 @@ export default function PromptBuilder() {
       safe(storageApi.overview(), null),
       safe(optimizeApi.promptsGet(), { options: {}, saved: [] }),
       safe(api.settingsGet(), null),
-    ]).then(([engines, library, profiles, results, hardware, storage, prompts, settings]) => {
-      setData({ engines, library, profiles, results: [...results].sort((a, b) => b.created_at.localeCompare(a.created_at)), hardware, storage });
+      safe(buildsApi.buildView(null), null),
+    ]).then(([engines, library, profiles, results, hardware, storage, prompts, settings, build]) => {
+      setData({ engines, library, profiles, results: [...results].sort((a, b) => b.created_at.localeCompare(a.created_at)), hardware, storage, build });
       setLib(prompts);
       setInstallId(settings?.install_id ?? null);
       setLoaded(true);
@@ -286,7 +287,7 @@ export default function PromptBuilder() {
             )}
             <Toggle
               label="Add Anvil's measured findings"
-              hint="Four results from the reference PC, marked as measured"
+              hint="Six results from the reference PC, marked as measured"
               checked={findings}
               onChange={(e) => setFindings(e.target.checked)}
             />

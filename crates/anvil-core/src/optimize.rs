@@ -7,6 +7,11 @@
 //!   more in total with 4 parallel slots and held JSON schemas 3 of 3 times; Strata 0.2.21 gained
 //!   nothing from parallel slots and held 0 of 3 schemas; 16K context lost the longest documents
 //!   where 32K did not; the drive changed load time only (14.0 s against 11.8 s, same tok/s).
+//!   And from `docs/RESULTS-exia.md` (2026-11-30, llama.cpp b11541, same PC): a 27B fully on the
+//!   GPU with 4 slots served four agents at 74.8 tok/s in total against 50.4 for one, and eight
+//!   agents on four slots queued (59.4); with a MoE model's experts in RAM, `-b 4096 -ub 4096`
+//!   read prompts 5.5 times faster than the default batch, and four agents shared about the
+//!   throughput of one (17.8 against 15.3 tok/s, turn p95 41 s).
 //! - `Estimate`: computed from the GGUF header with `library::fit` (weights, KV cache, overhead).
 //! - `RuleOfThumb`: common practice that was not measured here.
 //! - `EngineDefault`: the engine's own default, kept on purpose.
@@ -344,8 +349,12 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
             "One slot per concurrent agent. LM Studio wrote 1.7 times more in total with 4 slots at 4 requests (measured); each request got slower.".to_string(),
             Evidence::Measured,
         ),
+        (Goal::Subagents | Goal::Extraction, EngineKind::LlamaCpp) => (
+            "One slot per concurrent agent. llama-server with 4 slots served four agents at 74.8 tok/s in total against 50.4 for one (a 27B fully on the GPU, measured); eight agents on four slots queued and fell to 59.4, so match slots to agents.".to_string(),
+            Evidence::Measured,
+        ),
         (Goal::Subagents | Goal::Extraction, _) => (
-            "One slot per concurrent request. llama.cpp-based servers usually gain total throughput with parallel slots (LM Studio, which runs llama.cpp, gained 1.7 times); this engine was not measured.".to_string(),
+            "One slot per concurrent request. llama.cpp-based servers gain total throughput with parallel slots (LM Studio 1.7 times, llama-server 1.5 times at four, measured); this engine was not measured.".to_string(),
             Evidence::RuleOfThumb,
         ),
         _ => ("An agent or a person sends one request at a time, so the whole context goes to one slot.".to_string(), Evidence::RuleOfThumb),
@@ -506,6 +515,7 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
 
     // 6. GPU offload.
     let mut gpu_layers = GpuLayers::Max;
+    let mut moe_offloaded = false;
     if let (Some((_, _, e)), Some(facts)) = (&offload, &input.model_facts) {
         let blocks = facts.info.block_count.unwrap_or(1).max(1);
         let target_vram = budget.vram_bytes as f64 * VRAM_TARGET;
@@ -514,6 +524,12 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
             let per_layer = facts.weights_bytes as f64 * MOE_EXPERT_SHARE / blocks as f64;
             let k = ((overflow / per_layer.max(1.0)).ceil() as u64).clamp(1, blocks);
             extra.insert("n-cpu-moe".into(), toml::Value::Integer(k as i64));
+            moe_offloaded = true;
+            if slots > 1 {
+                warnings.push(format!(
+                    "With experts in RAM the CPU sets the pace: on the reference PC four agents shared about the throughput of one (17.8 against 15.3 tok/s, turn p95 41 s; measured). {slots} slots will mostly queue; a model that fits the GPU serves agents far better."
+                ));
+            }
             advice.push(Advice {
                 id: "offload".into(),
                 label: "MoE expert offload".into(),
@@ -571,7 +587,18 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
     if engine == EngineKind::LlamaCpp {
         let headroom = est.as_ref().map(|e| budget.vram_bytes as f64 * VRAM_TARGET - e.total_bytes as f64).unwrap_or(0.0);
         let prompt_heavy = matches!(goal, Goal::Extraction | Goal::LongDocuments);
-        if prompt_heavy && headroom >= 1.5 * GIB as f64 {
+        if moe_offloaded {
+            extra.insert("batch-size".into(), toml::Value::Integer(4096));
+            extra.insert("ubatch-size".into(), toml::Value::Integer(4096));
+            advice.push(Advice {
+                id: "batch".into(),
+                label: "Batch sizes".into(),
+                value: "-b 4096 -ub 4096".into(),
+                why: "With experts in RAM, prompt reading is CPU-bound at the default -ub 512. On the reference PC -b 4096 -ub 4096 read prompts 5.5 times faster (239 to 1,306 tok/s; a 16K prompt waited 11 s instead of 61 s), measured.".into(),
+                evidence: Evidence::Measured,
+                apply: None,
+            });
+        } else if prompt_heavy && headroom >= 1.5 * GIB as f64 {
             extra.insert("batch-size".into(), toml::Value::Integer(4096));
             extra.insert("ubatch-size".into(), toml::Value::Integer(1024));
             advice.push(Advice {
@@ -978,6 +1005,16 @@ mod tests {
         assert!(adv(&r, "offload").why.contains("-ot"));
         assert!(r.launch[0].contains("--n-cpu-moe"));
         assert_eq!(r.context_per_slot, 65_536);
+        assert_eq!(adv(&r, "batch").value, "-b 4096 -ub 4096");
+        assert_eq!(adv(&r, "batch").evidence, Evidence::Measured);
+        assert!(r.launch[0].contains("--ubatch-size 4096"));
+        // Several agents on an offloaded MoE: warned, with the measurement.
+        let mut i = input(Goal::Subagents, EngineKind::LlamaCpp, Some(qwen_moe()), 16);
+        i.agents = Some(4);
+        let r = recommend(&i);
+        assert!(r.warnings.iter().any(|w| w.contains("17.8 against 15.3")));
+        assert_eq!(adv(&r, "slots").evidence, Evidence::Measured);
+        assert_eq!(r.context_per_slot, 32_768);
     }
 
     #[test]

@@ -3,8 +3,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../lib/api", async (orig) => {
-  const { mockApi, mockBenchApi, mockStorageApi, mockOptimizeApi } = await import("../test/mockApi");
-  return { ...(await orig<typeof import("../lib/api")>()), api: mockApi(), benchApi: mockBenchApi(), storageApi: mockStorageApi(), optimizeApi: mockOptimizeApi() };
+  const { mockApi, mockBenchApi, mockBuildsApi, mockStorageApi, mockOptimizeApi } = await import("../test/mockApi");
+  return { ...(await orig<typeof import("../lib/api")>()), api: mockApi(), benchApi: mockBenchApi(), buildsApi: mockBuildsApi(), storageApi: mockStorageApi(), optimizeApi: mockOptimizeApi() };
 });
 
 import { api, benchApi, optimizeApi } from "../lib/api";
@@ -80,6 +80,7 @@ describe("Optimize: prompt builder", () => {
     expect(pre.textContent).toContain("# Troubleshoot slow speed");
     expect(pre.textContent).toContain("NVIDIA GeForce RTX 5090");
     expect(pre.textContent).toContain("## What I already measured on a reference PC");
+    expect(screen.getByRole("option", { name: /this machine \(.+ tier\)/i })).toBeInTheDocument();
     expect(screen.getAllByRole("radio")).toHaveLength(7);
     expect(screen.getByText("Why is Strata slower with 4 agents?")).toBeInTheDocument();
   });
