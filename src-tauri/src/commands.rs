@@ -100,10 +100,10 @@ pub async fn hardware() -> Result<HardwareInfo> {
 #[tauri::command]
 pub async fn engines_detect(state: State<'_, AppState>) -> Result<Vec<EngineStatus>> {
     let settings = state.store.settings()?;
-    let mut found = detect::detect_local(&settings.ports, None).await;
+    let mut found = crate::engine_extras::detect_keyed(&state, &settings.ports).await;
     let client = detect::client(std::time::Duration::from_secs(3));
     for url in &settings.extra_endpoints {
-        if let Ok(Some(s)) = detect::probe_url(&client, url, None).await {
+        if let Ok(Some(s)) = detect::probe_url(&client, url, crate::engine_extras::key_for(&state, url).as_deref()).await {
             found.push(s);
         }
     }
@@ -549,6 +549,7 @@ pub fn bench_run(app: AppHandle, state: State<'_, AppState>, req: BenchRequest) 
             (v, t)
         }
     };
+    let endpoint_key = crate::engine_extras::key_for(&state, &req.base_url);
     let (job, cancel) = state.jobs.start();
     let jobs = state.jobs.clone();
     let store = state.store.clone();
@@ -557,7 +558,7 @@ pub fn bench_run(app: AppHandle, state: State<'_, AppState>, req: BenchRequest) 
         let cfg = RunConfig {
             base_url: req.base_url,
             model: req.model,
-            api_key: None,
+            api_key: endpoint_key,
             suite,
             overrides,
             thinking,
@@ -697,9 +698,14 @@ pub async fn engine_check_update(state: State<'_, AppState>) -> Result<Vec<Engin
     for (kind_str, kind, repo) in releases {
         let name = engine_name(kind);
         let installation = install::find_installation(kind, &dir);
-        let installed_version = if installation.path.is_some() {
-            std::fs::read_to_string(dir.join(kind_str).join("ANVIL_VERSION")).ok()
-        } else { None };
+        // llama.cpp builds sit side by side now (engines/llamacpp/<tag>); the active one is the
+        // installed version. ANVIL_VERSION is the older single-folder layout.
+        let active = (kind == EngineKind::LlamaCpp)
+            .then(|| builds::list_builds(&dir, &builds::default_external_roots()).into_iter().find(|b| b.active).map(|b| b.tag))
+            .flatten();
+        let installed_version = active.or_else(|| if installation.path.is_some() {
+            std::fs::read_to_string(dir.join(kind_str).join("ANVIL_VERSION")).ok().map(|v| v.trim().to_string())
+        } else { None });
 
         // Fetch latest release tag (blocking call inside spawn_blocking).
         let latest_version = match tokio::task::spawn_blocking(move || install::latest_engine_release(repo))
@@ -748,12 +754,12 @@ pub struct EngineHealthInfo {
 #[tauri::command]
 pub async fn engine_health(state: State<'_, AppState>) -> Result<Vec<EngineHealthInfo>> {
     let settings = state.store.settings()?;
-    let mut found = detect::detect_local(&settings.ports, None).await;
+    let mut found = crate::engine_extras::detect_keyed(&state, &settings.ports).await;
 
     // Also probe extra endpoints.
     let client = detect::client(std::time::Duration::from_secs(3));
     for url in &settings.extra_endpoints {
-        if let Ok(Some(s)) = detect::probe_url(&client, url, None).await {
+        if let Ok(Some(s)) = detect::probe_url(&client, url, crate::engine_extras::key_for(&state, url).as_deref()).await {
             found.push(s);
         }
     }
@@ -765,7 +771,13 @@ pub async fn engine_health(state: State<'_, AppState>) -> Result<Vec<EngineHealt
             // Ping the engine's API to measure response time.
             match tokio::time::timeout(
                 std::time::Duration::from_secs(3),
-                client.get(format!("{}/v1/models", status.base_url)).send(),
+                {
+                    let mut rq = client.get(format!("{}/v1/models", status.base_url));
+                    if let Some(k) = crate::engine_extras::key_for(&state, &status.base_url) {
+                        rq = rq.bearer_auth(k);
+                    }
+                    rq.send()
+                },
             )
             .await
             {
@@ -832,9 +844,10 @@ pub fn chat_send(app: AppHandle, state: State<'_, AppState>, req: ChatRequest) -
         "on" => serde_json::json!({"chat_template_kwargs":{"enable_thinking":true}}),
         _ => serde_json::json!({}),
     };
+    let endpoint_key = crate::engine_extras::key_for(&state, &req.base_url);
     tauri::async_runtime::spawn(async move {
         let app2 = app.clone();
-        let r = anvil_core::chat::stream_chat(&req.base_url, &req.model, &req.messages, &overrides, req.max_tokens.unwrap_or(4096), &cancel, move |c, r| {
+        let r = anvil_core::chat::stream_chat_keyed(&req.base_url, endpoint_key.as_deref(), &req.model, &req.messages, &overrides, req.max_tokens.unwrap_or(4096), &cancel, move |c, r| {
             let _ = app2.emit("chat://delta", ChatDelta { job, content: c.to_string(), reasoning: r.to_string() });
         })
         .await
@@ -912,6 +925,10 @@ pub fn bench_run_types() -> Vec<modes::RunType> {
 pub fn bench_run_typed(app: AppHandle, state: State<'_, AppState>, req: modes::TypedRequest) -> Result<u64> {
     // Fail fast on a bad request instead of inside the job.
     modes::base_config(&req, None)?;
+    let mut req = req;
+    if req.api_key.as_deref().map(str::is_empty).unwrap_or(true) {
+        req.api_key = crate::engine_extras::key_for(&state, &req.base_url);
+    }
     let (job, cancel) = state.jobs.start();
     let jobs = state.jobs.clone();
     let store = state.store.clone();
@@ -938,6 +955,10 @@ pub fn bench_run_typed(app: AppHandle, state: State<'_, AppState>, req: modes::T
 /// Probe an engine's capabilities (schema, parallel gain, thinking honoured) as a job.
 #[tauri::command]
 pub fn capability_probe(app: AppHandle, state: State<'_, AppState>, req: probes::ProbeConfig) -> Result<u64> {
+    let mut req = req;
+    if req.api_key.as_deref().map(str::is_empty).unwrap_or(true) {
+        req.api_key = crate::engine_extras::key_for(&state, &req.base_url);
+    }
     let (job, cancel) = state.jobs.start();
     let jobs = state.jobs.clone();
     let store = state.store.clone();
@@ -1109,10 +1130,10 @@ where
 #[tauri::command]
 pub async fn engine_runs(state: State<'_, AppState>) -> Result<Vec<EngineRun>> {
     let settings = state.store.settings()?;
-    let mut found = detect::detect_local(&settings.ports, None).await;
+    let mut found = crate::engine_extras::detect_keyed(&state, &settings.ports).await;
     let client = detect::client(std::time::Duration::from_secs(3));
     for url in &settings.extra_endpoints {
-        if let Ok(Some(s)) = detect::probe_url(&client, url, None).await {
+        if let Ok(Some(s)) = detect::probe_url(&client, url, crate::engine_extras::key_for(&state, url).as_deref()).await {
             found.push(s);
         }
     }
@@ -1120,7 +1141,7 @@ pub async fn engine_runs(state: State<'_, AppState>) -> Result<Vec<EngineRun>> {
     // Engines Anvil started on a port the settings do not probe still count.
     for r in &records {
         if r.alive && !found.iter().any(|f| runstate::same_endpoint(&f.base_url, &r.base_url)) {
-            if let Ok(Some(s)) = detect::probe_url(&client, &r.base_url, None).await {
+            if let Ok(Some(s)) = detect::probe_url(&client, &r.base_url, crate::engine_extras::key_for(&state, &r.base_url).as_deref()).await {
                 found.push(s);
             }
         }
@@ -1256,16 +1277,18 @@ pub fn integrations_list() -> Vec<ToolInfo> {
 }
 
 #[tauri::command]
-pub fn integration_render(tool: Tool, endpoint: Endpoint) -> Integration {
-    integrations::render(tool, &endpoint)
+pub fn integration_render(state: State<'_, AppState>, tool: Tool, endpoint: Endpoint) -> Integration {
+    let has_key = crate::engine_extras::key_for(&state, &endpoint.base_url).is_some();
+    integrations::render_with_stored_key(tool, &endpoint, has_key)
 }
 
 /// Save one generated file to the path the user chose. The content is generated again here (the
 /// UI never sends file content), JSON is merged into an existing object, and a replaced file is
 /// backed up first.
 #[tauri::command]
-pub fn integration_write(tool: Tool, endpoint: Endpoint, path: String, file: Option<usize>) -> Result<WriteOutcome> {
-    let rendered = integrations::render(tool, &endpoint);
+pub fn integration_write(state: State<'_, AppState>, tool: Tool, endpoint: Endpoint, path: String, file: Option<usize>) -> Result<WriteOutcome> {
+    let has_key = crate::engine_extras::key_for(&state, &endpoint.base_url).is_some();
+    let rendered = integrations::render_with_stored_key(tool, &endpoint, has_key);
     let f = rendered
         .files
         .get(file.unwrap_or(0))
@@ -1775,6 +1798,19 @@ pub async fn footprint(state: State<'_, AppState>) -> Result<anvil_core::footpri
     let store = state.store.clone();
     let (_, source) = anvil_core::store::Store::locate();
     tokio::task::spawn_blocking(move || anvil_core::footprint::footprint(&store, source)).await.map_err(|e| Error::Other(e.to_string()))
+}
+
+// ─── Jobs for other modules (engine_extras) ───
+
+impl Jobs {
+    /// Start a job from another module: its id and cancel flag.
+    pub fn begin(&self) -> (u64, Arc<AtomicBool>) {
+        self.start()
+    }
+    /// Finish a job started with `begin`.
+    pub fn end(&self, id: u64) {
+        self.finish(id)
+    }
 }
 
 // ─── Chat page: saved chats, folders, memories, rich messages (anvil-core chats) ───

@@ -168,6 +168,28 @@ export function mockOptimizeApi() {
   };
 }
 
+// Engine presence, API keys and model operations (`engineOpsApi` in src/lib/api.ts).
+export function mockEngineOpsApi() {
+  return {
+    presence: vi.fn().mockResolvedValue(f.presence),
+    keys: vi.fn().mockResolvedValue(f.endpointKeys),
+    keySet: vi.fn().mockImplementation(async (endpoint: string) => ({ endpoint, backend: "keychain", hint: "...cdef" })),
+    keyClear: vi.fn().mockResolvedValue(undefined),
+    support: vi.fn().mockResolvedValue([
+      { kind: "lmstudio", can_pull: true, can_load: true, pull_hint: "A model key or Hugging Face repo, for example qwen/qwen3-4b" },
+      { kind: "ollama", can_pull: true, can_load: true, pull_hint: "A tag from ollama.com/library, for example qwen3:4b" },
+      { kind: "llamacpp", can_pull: false, can_load: true, pull_hint: "Download GGUF files on the Discover page; they appear here" },
+    ]),
+    localModels: vi.fn().mockImplementation(async (kind: string) => (kind === "ollama" ? f.ollamaLocalModels : f.lmsLocalModels)),
+    pullCommand: vi.fn().mockImplementation(async (kind: string, model: string) => (kind === "ollama" ? `POST http://127.0.0.1:11434/api/pull {"model":"${model}"}` : `lms get ${model} -y`)),
+    pull: vi.fn().mockResolvedValue(31),
+    load: vi.fn().mockImplementation(async (kind: string, model: string) => ({ engine: kind, model, base_url: "http://127.0.0.1:1234", message: `${model} is loaded`, command: `lms load ${model} -y` })),
+    unload: vi.fn().mockImplementation(async (kind: string, model: string) => ({ engine: kind, model, base_url: null, message: `${model} is unloaded`, command: `lms unload ${model}` })),
+    runPlan: vi.fn().mockResolvedValue(f.runPlan),
+    run: vi.fn().mockResolvedValue({ engine: "lmstudio", model: "qwen3.6-35b-a3b", base_url: "http://127.0.0.1:1234", message: "qwen3.6-35b-a3b is loaded in LM Studio", command: "lms load qwen3.6-35b-a3b -y" }),
+  };
+}
+
 // The Chat page additions (`chatApi` in src/lib/api.ts). Usage:
 //   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), chatApi: mockChatApi() }));
 export function mockChatApi() {

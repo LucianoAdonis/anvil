@@ -1081,6 +1081,28 @@ pub fn write_config(path: &Path, file: &GeneratedFile) -> Result<WriteOutcome> {
     Ok(WriteOutcome { path: path.display().to_string(), backup, unchanged: false, merged })
 }
 
+/// The text written where a stored endpoint key belongs. Anvil never writes the key itself into
+/// a generated file; the user pastes it, or points the tool at an environment variable.
+pub fn stored_key_placeholder(engine: EngineKind) -> String {
+    let name: String = engine.display_name().chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_uppercase() } else { '-' }).collect();
+    format!("PASTE-YOUR-{}-API-KEY", name.trim_matches('-'))
+}
+
+/// Render for an endpoint whose server has a key stored in Anvil: the files get a placeholder
+/// (never the key) and a note says where to paste it.
+pub fn render_with_stored_key(tool: Tool, endpoint: &Endpoint, has_stored_key: bool) -> Integration {
+    let given = endpoint.api_key.as_deref().map(str::trim).filter(|k| !k.is_empty()).is_some();
+    if !has_stored_key || given {
+        return render(tool, endpoint);
+    }
+    let mut ep = endpoint.clone();
+    let ph = stored_key_placeholder(endpoint.engine);
+    ep.api_key = Some(ph.clone());
+    let mut out = render(tool, &ep);
+    out.notes.insert(0, format!("This server asks for an API key. Anvil keeps it in your OS credential store and does not write it into files: replace {ph} with the key (Engines > {} > API key shows which one is set).", endpoint.engine.display_name()));
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1428,5 +1450,17 @@ mod tests {
 
         assert!(write_config(&dir.path().join("missing/x.json"), &genf).is_err(), "no folders are created");
         assert!(write_config(dir.path(), &genf).is_err(), "a folder is not a file");
+    }
+
+    #[test]
+    fn a_stored_key_becomes_a_placeholder_never_the_key() {
+        let ep = Endpoint { engine: EngineKind::LmStudio, base_url: "http://127.0.0.1:1234".into(), model: "qwen".into(), api_key: None, context: None, max_output: None, thinking: Default::default() };
+        let out = render_with_stored_key(Tool::Python, &ep, true);
+        let text: String = out.files.iter().map(|f| f.content.clone()).collect::<Vec<_>>().join("
+");
+        assert!(text.contains("PASTE-YOUR-LM-STUDIO-API-KEY"), "{text}");
+        assert!(out.notes[0].contains("credential store"));
+        let plain = render_with_stored_key(Tool::Python, &ep, false);
+        assert!(!plain.files.iter().any(|f| f.content.contains("PASTE-YOUR")));
     }
 }

@@ -7,6 +7,7 @@ import { bytes, errorText } from "../lib/format";
 import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, SegmentedControl, SkeletonCards, type Tone } from "../components/ui";
 import SpecializedModels from "../components/discover/SpecializedModels";
 import { HelpTip } from "../components/help/HelpTip";
+import RunModelButton from "../components/engines/RunModelButton";
 
 const STRENGTHS = ["coding", "reasoning", "chat", "vision", "tools"];
 
@@ -306,7 +307,14 @@ export default function Discover() {
                         <Badge tone={qf.cls as Tone}>{qf.text}</Badge>
                         <span className="spacer" />
                         {q.downloaded || done.has(key) ? (
-                          <Badge tone="ok">Downloaded</Badge>
+                          <>
+                            <Badge tone="ok">Downloaded</Badge>
+                            {(() => {
+                              const first = m.gguf.quants.find((x) => x.label === q.label)?.files[0]?.path;
+                              const file = first ? first.split("/").pop() ?? null : null;
+                              return file ? <RunModelButton target={{ path: null, file_name: file, name: null }} label={`${m.name} ${q.label}`} /> : null;
+                            })()}
+                          </>
                         ) : jobs[key] ? (
                           <Badge tone="accent" dot>Downloading</Badge>
                         ) : (

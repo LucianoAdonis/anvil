@@ -40,6 +40,9 @@ export function kindId(nameOrId: string): string {
   return META[lower] ? lower : BY_NAME[lower] ?? lower;
 }
 
-export function engineMeta(kindOrName: string): { monogram: string; color: string } {
-  return META[kindId(kindOrName)] ?? { monogram: kindOrName.slice(0, 2).toUpperCase(), color: "#3d6a8a" };
+/** Monogram, colour and kind id; spread into `<EngineIcon {...meta} />` to get the engine's
+ * logo where one ships (src/assets/engines) and the monogram otherwise. */
+export function engineMeta(kindOrName: string): { monogram: string; color: string; kind: string } {
+  const kind = kindId(kindOrName);
+  return { ...(META[kind] ?? { monogram: kindOrName.slice(0, 2).toUpperCase(), color: "#3d6a8a" }), kind };
 }

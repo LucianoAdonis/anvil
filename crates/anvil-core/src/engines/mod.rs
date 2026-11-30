@@ -8,6 +8,8 @@ pub mod catalog;
 pub mod launch;
 pub mod release_install;
 pub mod probe;
+pub mod presence;
+pub mod model_ops;
 pub mod runstate;
 pub mod strata;
 pub mod versions;

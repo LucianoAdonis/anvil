@@ -1521,6 +1521,42 @@ export const footprint: import("../lib/api").Footprint = {
   ],
 };
 
+// Engine presence, endpoint keys and model operations (engineOpsApi).
+import type { EndpointKeyEntry, EngineLocalModel, PresenceView, RunPlan } from "../lib/api";
+
+/** LM Studio with its window closed and its server still up with no model (the owner's case),
+ * and llama.cpp serving a model. */
+export const presence: PresenceView = {
+  engines: [
+    {
+      kind: "lmstudio", base_url: "http://127.0.0.1:1234", app: "background", server: "no_model", loaded: [], available: 3, version: null,
+      label: "Server on, no model", tone: "idle",
+      detail: "The LM Studio window is closed, but the app keeps running in the background (tray). The LM Studio server answers at http://127.0.0.1:1234 but no model is loaded (3 on disk). Load one before chatting or benchmarking.",
+    },
+    {
+      kind: "llamacpp", base_url: "http://127.0.0.1:8080", app: "headless", server: "model_loaded", loaded: [{ id: "local-coder", context_length: 65536 }], available: 0, version: "b11541",
+      label: "Model loaded", tone: "ok",
+      detail: "llama.cpp runs as a background service with no window. llama.cpp is serving local-coder at http://127.0.0.1:8080.",
+    },
+  ],
+  summary: "llama.cpp: local-coder · 1 idle server",
+};
+
+export const endpointKeys: EndpointKeyEntry[] = [];
+
+export const lmsLocalModels: EngineLocalModel[] = [
+  { id: "qwen3.6-35b-a3b", name: "Qwen3.6 35B A3B", size_bytes: 22_066_041_088, loaded: false, loaded_as: null, quantization: "Q4_K_M", context_length: 262144, file_name: "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", embedding: false },
+  { id: "gemma-3-4b", name: "Gemma 3 4B", size_bytes: 3_000_000_000, loaded: false, loaded_as: null, quantization: "Q4_K_M", context_length: 131072, file_name: "gemma-3-4b-Q4_K_M.gguf", embedding: false },
+];
+
+export const ollamaLocalModels: EngineLocalModel[] = [
+  { id: "qwen3:4b", name: "qwen3:4b", size_bytes: 2_500_000_000, loaded: true, loaded_as: "qwen3:4b", quantization: "Q4_K_M", context_length: 8192, file_name: null, embedding: false },
+];
+
+export const runPlan: RunPlan = {
+  engine: "lmstudio", model: "qwen3.6-35b-a3b", steps: ["lms load qwen3.6-35b-a3b -y"], reason: "LM Studio already has this model in its library",
+};
+
 // ---- Chat page: saved chats, folders and memories ----
 import type { ChatLibrary, ChatSummary, SavedChat } from "../lib/api";
 

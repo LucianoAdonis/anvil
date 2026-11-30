@@ -344,6 +344,8 @@ pub fn agent_run(app: AppHandle, state: State<'_, AppState>, req: AgentRequest) 
         let setting = cfg.get(id).filter(|s| s.enabled).ok_or_else(|| Error::Invalid(format!("{id} is not enabled on the Tools page")))?;
         specs.push(config::launch_spec(setting, &catalog)?);
     }
+    // The endpoint's stored API key (Engines page), never sent from the UI.
+    let api_key = crate::engine_extras::key_for(&state, &req.base_url);
     let r = runs();
     let job = r.next.fetch_add(1, Ordering::Relaxed);
     let cancel = Arc::new(AtomicBool::new(false));
@@ -378,7 +380,7 @@ pub fn agent_run(app: AppHandle, state: State<'_, AppState>, req: AgentRequest) 
             }
             let bindings = agent::bind(&bound);
             status(format!("{} tools ready", bindings.len()));
-            let backend = OpenAiBackend::new(&req.base_url, &req.model, None, overrides, req.max_tokens.unwrap_or(4096))?;
+            let backend = OpenAiBackend::new(&req.base_url, &req.model, api_key.clone(), overrides, req.max_tokens.unwrap_or(4096))?;
             let runner = SessionRunner { sessions: &sessions, timeout: Duration::from_secs(300) };
             let approver = UiApprover { job, app: app.clone() };
             let opts = LoopOptions { max_steps: req.max_steps.unwrap_or(8).clamp(1, 30), ..Default::default() };
@@ -395,7 +397,11 @@ pub fn agent_run(app: AppHandle, state: State<'_, AppState>, req: AgentRequest) 
         r.approvals.lock().unwrap_or_else(|e| e.into_inner()).retain(|(j, _), _| *j != job);
         let done = match result {
             Ok(outcome) => ToolsDone { job, ok: true, message: "done".into(), outcome: Some(outcome) },
-            Err(e) => ToolsDone { job, ok: false, message: e.to_string(), outcome: None },
+            Err(e) => {
+                let msg = e.to_string();
+                let msg = api_key.as_deref().map(|k| anvil_core::secrets::redact(&msg, k)).unwrap_or(msg);
+                ToolsDone { job, ok: false, message: msg, outcome: None }
+            }
         };
         let _ = app.emit("tools://done", done);
     });

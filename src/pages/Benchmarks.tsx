@@ -362,7 +362,7 @@ export default function Benchmarks() {
         <Card>
           <CardHeader
             title="New run"
-            icon={selectedEngineMeta ? <EngineIcon monogram={selectedEngineMeta.monogram} color={selectedEngineMeta.color} size={26} /> : undefined}
+            icon={selectedEngineMeta ? <EngineIcon {...selectedEngineMeta} size={26} /> : undefined}
           />
           <form
             onSubmit={(e) => {
@@ -599,7 +599,7 @@ export default function Benchmarks() {
                         <td className="small muted">{r.run_type ?? "suite"}{r.source === "llmbench" ? " (llmbench)" : ""}</td>
                         <td>
                           <div className="cell-flex">
-                            <EngineIcon monogram={meta.monogram} color={meta.color} size={24} />
+                            <EngineIcon {...meta} size={24} />
                             <span>{ENGINE_NAMES[r.engine] ?? r.engine}{r.engine_version ? ` ${r.engine_version}` : ""}</span>
                           </div>
                         </td>
