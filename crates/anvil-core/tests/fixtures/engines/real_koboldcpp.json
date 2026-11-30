@@ -1,0 +1,58 @@
+{
+ "/.well-known/localai.json": {
+  "status": 404,
+  "body": "Error: KoboldCpp HTTP Server is running, but this endpoint does not exist. Please check the URL and METHOD.<br><a href=\"/api\">[Read API documentation here]</a><br><br>Current path: /.well-known/localai.json"
+ },
+ "/.well-known/serviceinfo": {
+  "status": 200,
+  "body": "{\"version\":\"0.2\",\"software\":{\"name\":\"KoboldCpp\",\"version\":\"1.125.1\",\"repository\":\"https://github.com/LostRuins/koboldcpp\",\"homepage\":\"https://github.com/LostRuins/koboldcpp\",\"logo\":\"https://raw.githubusercontent.com/LostRuins/koboldcpp/refs/heads/concedo/niko.ico\"},\"api\":{\"koboldai\":{\"name\":\"KoboldAI API\",\"rel_url\":\"/api\",\"documentation\":\"https://lite.koboldai.net/koboldcpp_api\",\"version\":\"1.125.1\"},\"openai\":{\"name\":\"OpenAI API\",\"rel_url \":\"/v1\",\"documentation\":\"https://openai.com/documentation/api\",\"version\":\"1.125.1\"}}}"
+ },
+ "/api/extra/version": {
+  "status": 200,
+  "body": "{\"result\":\"KoboldCpp\",\"version\":\"1.125.1\",\"protected\":false,\"llm\":true,\"txt2img\":false,\"vision\":false,\"audio\":false,\"transcribe\":false,\"multiplayer\":false,\"websearch\":false,\"tts\":false,\"embeddings\":false,\"music\":false,\"musicllm\":false,\"musicfamily\":\"none\",\"savedata\":false,\"admin\":0,\"router\":false,\"guidance\":false,\"jinja\":false,\"mcp\":false,\"parallelrequests\":1,\"defaults_modified\":false}"
+ },
+ "/api/v0/models": {
+  "status": 404,
+  "body": "Error: KoboldCpp HTTP Server is running, but this endpoint does not exist. Please check the URL and METHOD.<br><a href=\"/api\">[Read API documentation here]</a><br><br>Current path: /api/v0/models"
+ },
+ "/api/v1/health": {
+  "status": 404,
+  "body": "Error: KoboldCpp HTTP Server is running, but this endpoint does not exist. Please check the URL and METHOD.<br><a href=\"/api\">[Read API documentation here]</a><br><br>Current path: /api/v1/health"
+ },
+ "/api/version": {
+  "status": 200,
+  "body": "{\"version\":\"0.7.0\"}"
+ },
+ "/health": {
+  "status": 404,
+  "body": "Error: KoboldCpp HTTP Server is running, but this endpoint does not exist. Please check the URL and METHOD.<br><a href=\"/api\">[Read API documentation here]</a><br><br>Current path: /health"
+ },
+ "/props": {
+  "status": 200,
+  "body": "{\"chat_template\":\"{%- set image_count = namespace(value=0) %}\\n{%- set video_co...\",\"id\":0,\"id_task\":-1,\"total_slots\":1,\"modalities\":{\"vision\":false,\"audio\":false},\"model_path\":\"koboldcpp/Qwen3.5-4B-Q4_K_M\",\"n_ctx\":8192,\"default_generation_settings\":{\"n_ctx\":8192}}"
+ },
+ "/running": {
+  "status": 404,
+  "body": "Error: KoboldCpp HTTP Server is running, but this endpoint does not exist. Please check the URL and METHOD.<br><a href=\"/api\">[Read API documentation here]</a><br><br>Current path: /running"
+ },
+ "/server_info": {
+  "status": 404,
+  "body": "Error: KoboldCpp HTTP Server is running, but this endpoint does not exist. Please check the URL and METHOD.<br><a href=\"/api\">[Read API documentation here]</a><br><br>Current path: /server_info"
+ },
+ "/v1/health": {
+  "status": 404,
+  "body": "Error: KoboldCpp HTTP Server is running, but this endpoint does not exist. Please check the URL and METHOD.<br><a href=\"/api\">[Read API documentation here]</a><br><br>Current path: /v1/health"
+ },
+ "/v1/internal/model/info": {
+  "status": 404,
+  "body": "Error: KoboldCpp HTTP Server is running, but this endpoint does not exist. Please check the URL and METHOD.<br><a href=\"/api\">[Read API documentation here]</a><br><br>Current path: /v1/internal/model/info"
+ },
+ "/v1/models": {
+  "status": 200,
+  "body": "{\"object\":\"list\",\"data\":[{\"id\":\"koboldcpp/Qwen3.5-4B-Q4_K_M\",\"object\":\"model\",\"created\":1796078947,\"owned_by\":\"koboldcpp\",\"status\":{\"value\":\"loaded\"},\"permission\":[],\"root\":\"koboldcpp\"}]}"
+ },
+ "/version": {
+  "status": 404,
+  "body": "Error: KoboldCpp HTTP Server is running, but this endpoint does not exist. Please check the URL and METHOD.<br><a href=\"/api\">[Read API documentation here]</a><br><br>Current path: /version"
+ }
+}

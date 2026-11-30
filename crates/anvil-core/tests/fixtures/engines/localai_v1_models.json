@@ -1,1 +1,1 @@
-{"object":"list","data":[{"id":"qwen3-8b","object":"model"},{"id":"text-embedding-ada-002","object":"model"}]}
+{"object":"list","data":[{"id":"anvil-e2e-qwen","object":"model"}]}

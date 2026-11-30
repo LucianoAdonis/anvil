@@ -503,7 +503,8 @@ impl Profile {
         if self.engine == EngineKind::LmStudio && !self.env.is_empty() {
             warnings.push("LM Studio's server belongs to LM Studio; environment variables only reach the lms command".into());
         }
-        let env: Vec<(String, String)> = self.env.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        let env_map = if self.engine == EngineKind::Ollama { crate::engines::launch::ollama_env(self) } else { self.env.clone() };
+        let env: Vec<(String, String)> = env_map.into_iter().collect();
         let line = std::iter::once(quote_arg(program)).chain(args.iter().map(|a| quote_arg(a))).collect::<Vec<_>>().join(" ");
         CommandPreview { program: program.to_string(), args, env, line, warnings, errors: self.validate() }
     }

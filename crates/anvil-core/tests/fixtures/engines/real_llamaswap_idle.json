@@ -1,0 +1,58 @@
+{
+ "/.well-known/localai.json": {
+  "status": 404,
+  "body": "404 page not found\n"
+ },
+ "/.well-known/serviceinfo": {
+  "status": 404,
+  "body": "404 page not found\n"
+ },
+ "/api/extra/version": {
+  "status": 404,
+  "body": "404 page not found\n"
+ },
+ "/api/v0/models": {
+  "status": 404,
+  "body": "404 page not found\n"
+ },
+ "/api/v1/health": {
+  "status": 404,
+  "body": "404 page not found\n"
+ },
+ "/api/version": {
+  "status": 200,
+  "body": "{\"build_date\":\"2026-11-30T01:31:56Z\",\"commit\":\"c86d913\",\"version\":\"v278\"}"
+ },
+ "/health": {
+  "status": 200,
+  "body": "OK"
+ },
+ "/props": {
+  "status": 404,
+  "body": "{\"src\":\"llama-swap\",\"error\":{\"message\":\"no model id could be identified\",\"type\":\"invalid_request_error\",\"param\":null,\"code\":\"not_found\"}}"
+ },
+ "/running": {
+  "status": 200,
+  "body": "{\"running\":[]}"
+ },
+ "/server_info": {
+  "status": 404,
+  "body": "404 page not found\n"
+ },
+ "/v1/health": {
+  "status": 404,
+  "body": "404 page not found\n"
+ },
+ "/v1/internal/model/info": {
+  "status": 404,
+  "body": "404 page not found\n"
+ },
+ "/v1/models": {
+  "status": 200,
+  "body": "{\"data\":[{\"id\":\"qwen3.5-4b\",\"object\":\"model\",\"created\":1796079297,\"owned_by\":\"llama-swap\",\"meta\":{\"llamaswap\":{\"type\":\"model\"}},\"status\":{\"value\":\"unloaded\"}}],\"object\":\"list\"}"
+ },
+ "/version": {
+  "status": 404,
+  "body": "404 page not found\n"
+ }
+}

@@ -12,7 +12,8 @@
 //! - KoboldCpp 1.125.1, koboldcpp.py argparse: `--model`, `--host`, `--port`, `--contextsize`
 //!   (256 to 524288), `--gpulayers` (default -1, autofit), `--parallelrequests` (up to 32),
 //!   `--noflashattention` (flash attention is on by default), `--quantkv` (f16, bf16, q8_0,
-//!   q5_1, q4_0), `--skiplauncher` (no GUI launcher).
+//!   q5_1, q4_0), `--skiplauncher` (no GUI launcher), `--jinja` (use the model's chat template)
+//!   and `--jinjathink {default,true,false}` (checked against `koboldcpp.exe --help`).
 //! - llamafile 0.10.6, docs/cli_arguments.md: llama-server's flags plus `--server`; GPU offload
 //!   is opt-in with `-ngl 999` (docs/support.md).
 //! - MLX-LM 0.32.2, mlx_lm/server.py: `--model`, `--host`, `--port`, `--decode-concurrency`,
@@ -22,7 +23,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::EngineKind;
-use crate::profiles::{GpuLayers, Profile};
+use crate::profiles::{GpuLayers, Profile, Thinking};
 use crate::{Error, Result};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -70,6 +71,16 @@ pub fn launch_args(kind: EngineKind, p: &Profile, model: &str) -> Result<LaunchA
             let ctx = p.total_context();
             out.args = vec![s("--model"), s(model), s("--host"), s("127.0.0.1"), s("--port"), port, s("--skiplauncher")];
             out.args.extend([s("--contextsize"), ctx.clamp(256, 524_288).to_string()]);
+            // Without --jinja KoboldCpp formats chats with its own ChatML guess and ignores the
+            // request's `chat_template_kwargs`, so "thinking off" did nothing: on 2026-11-30 a
+            // Qwen3.5 quick suite came back "thinking forced by engine" on 9 of 9 requests.
+            // --jinjathink sets the template's thinking switch for every request.
+            out.args.push(s("--jinja"));
+            match p.thinking {
+                Thinking::Off => out.args.extend([s("--jinjathink"), s("false")]),
+                Thinking::On => out.args.extend([s("--jinjathink"), s("true")]),
+                Thinking::Default => {}
+            }
             if ctx > 524_288 {
                 out.not_applied.push(format!("context {ctx} (KoboldCpp allows at most 524288 in total; 524288 used)"));
             }
@@ -159,6 +170,39 @@ pub fn launch_args(kind: EngineKind, p: &Profile, model: &str) -> Result<LaunchA
     Ok(out)
 }
 
+/// The environment for `ollama serve` from a profile: its own variables, plus
+/// `OLLAMA_HOST=127.0.0.1:<port>` when the profile names a port and does not set `OLLAMA_HOST`
+/// itself. `ollama serve` has no port flag; without this a profile's port was ignored and the
+/// server always took 11434, which the Ollama tray app already holds right after the winget
+/// install (the start then failed with "Only one usage of each socket address").
+pub fn ollama_env(p: &Profile) -> std::collections::BTreeMap<String, String> {
+    let mut env = p.env.clone();
+    if let Some(port) = p.port {
+        env.entry("OLLAMA_HOST".into()).or_insert_with(|| format!("127.0.0.1:{port}"));
+    }
+    env
+}
+
+/// The port `ollama serve` will listen on for a profile (its `OLLAMA_HOST` wins).
+pub fn ollama_port(p: &Profile) -> u16 {
+    ollama_env(p).get("OLLAMA_HOST").and_then(|h| h.rsplit(':').next()?.trim_end_matches('/').parse().ok()).unwrap_or(11434)
+}
+
+/// Temp folders a stopped one-file PyInstaller program (KoboldCpp's Windows and Linux builds)
+/// leaves behind. Its bootloader unpacks about 1.1 GB into `<temp>/_MEI<pid><n>` and deletes
+/// it on a clean exit, but Anvil stops engines by killing the process tree, so the folder
+/// stayed: one per start, seen on 2026-11-30 as `_MEI430042` for PID 43004. Returns the
+/// entries of `names` (a temp folder listing) that belong to `pid`: `_MEI<pid>` followed by
+/// one or two digits.
+pub fn pyinstaller_leftovers(names: &[String], pid: u32) -> Vec<String> {
+    let prefix = format!("_MEI{pid}");
+    names
+        .iter()
+        .filter(|n| n.strip_prefix(&prefix).is_some_and(|rest| (1..=2).contains(&rest.len()) && rest.chars().all(|c| c.is_ascii_digit())))
+        .cloned()
+        .collect()
+}
+
 /// Engines whose launch goes through `launch_args`.
 pub fn uses_launch_args(kind: EngineKind) -> bool {
     matches!(kind, EngineKind::KoboldCpp | EngineKind::Llamafile | EngineKind::MlxLm | EngineKind::LlamaSwap)
@@ -167,7 +211,6 @@ pub fn uses_launch_args(kind: EngineKind) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::profiles::Thinking;
     use std::collections::BTreeMap;
 
     fn profile(engine: EngineKind) -> Profile {
@@ -194,7 +237,7 @@ mod tests {
         let a = launch_args(EngineKind::KoboldCpp, &profile(EngineKind::KoboldCpp), "C:/m/q.gguf").unwrap();
         assert_eq!(
             a.command_line(),
-            vec!["--model", "C:/m/q.gguf", "--host", "127.0.0.1", "--port", "5001", "--skiplauncher", "--contextsize", "16384"]
+            vec!["--model", "C:/m/q.gguf", "--host", "127.0.0.1", "--port", "5001", "--skiplauncher", "--contextsize", "16384", "--jinja", "--jinjathink", "false"]
         );
         assert!(a.not_applied.is_empty());
     }
@@ -214,7 +257,7 @@ mod tests {
             a.args,
             vec![
                 "--model", "q.gguf", "--host", "127.0.0.1", "--port", "5050", "--skiplauncher", "--contextsize", "65536",
-                "--gpulayers", "30", "--parallelrequests", "4", "--noflashattention", "--quantkv", "q8_0",
+                "--jinja", "--jinjathink", "false", "--gpulayers", "30", "--parallelrequests", "4", "--noflashattention", "--quantkv", "q8_0",
             ]
         );
         assert_eq!(a.extra_args, vec!["--threads", "8", "--usevulkan"]);
@@ -225,6 +268,18 @@ mod tests {
         assert!(a.args.windows(2).any(|w| w == ["--gpulayers", "0"]));
         assert!(!a.args.contains(&"--quantkv".to_string()));
         assert!(a.not_applied[0].starts_with("kv_cache iq4_nl"));
+    }
+
+    #[test]
+    fn koboldcpp_thinking_goes_through_its_jinja_switch() {
+        let mut p = profile(EngineKind::KoboldCpp);
+        p.thinking = Thinking::On;
+        let a = launch_args(EngineKind::KoboldCpp, &p, "q.gguf").unwrap();
+        assert!(a.args.windows(2).any(|w| w == ["--jinjathink", "true"]));
+        p.thinking = Thinking::Default;
+        let a = launch_args(EngineKind::KoboldCpp, &p, "q.gguf").unwrap();
+        assert!(a.args.contains(&"--jinja".to_string()));
+        assert!(!a.args.contains(&"--jinjathink".to_string()), "left to the model");
     }
 
     #[test]
@@ -287,6 +342,26 @@ mod tests {
         assert_eq!(a.extra_args, vec!["--watch-config"]);
         assert!(a.not_applied.iter().all(|n| n.contains("llama-swap config")));
         assert_eq!(a.not_applied.len(), 2);
+    }
+
+    #[test]
+    fn ollama_takes_its_port_from_ollama_host() {
+        let mut p = profile(EngineKind::Ollama);
+        assert!(ollama_env(&p).is_empty());
+        assert_eq!(ollama_port(&p), 11434);
+        p.port = Some(11500);
+        assert_eq!(ollama_env(&p).get("OLLAMA_HOST").map(String::as_str), Some("127.0.0.1:11500"));
+        assert_eq!(ollama_port(&p), 11500);
+        p.env.insert("OLLAMA_HOST".into(), "http://127.0.0.1:11600".into());
+        assert_eq!(ollama_env(&p).get("OLLAMA_HOST").map(String::as_str), Some("http://127.0.0.1:11600"), "the profile's own value wins");
+        assert_eq!(ollama_port(&p), 11600);
+    }
+
+    #[test]
+    fn koboldcpp_temp_folders_of_one_process_only() {
+        let names: Vec<String> = ["_MEI430042", "_MEI4300", "_MEI43004123", "_MEI430041", "other", "_MEI12345"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(pyinstaller_leftovers(&names, 43004), vec!["_MEI430042", "_MEI430041"]);
+        assert!(pyinstaller_leftovers(&names, 1).is_empty());
     }
 
     #[test]
