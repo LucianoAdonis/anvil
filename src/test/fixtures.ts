@@ -488,3 +488,70 @@ export const adoptPlan: AdoptCandidate[] = [
   { path: "C:/ai/models/x/y/linked.gguf", root: "C:/ai/models", repo: "x/y", file_name: "linked.gguf", size: 1_000_000_000, target: "C:/Users/me/Anvil/models/x/y/linked.gguf", status: "in_library", mmproj: false, extra_shard: false },
   { path: "D:/models/a/b/far.gguf", root: "D:/models", repo: "a/b", file_name: "far.gguf", size: 3_000_000_000, target: "C:/Users/me/Anvil/models/a/b/far.gguf", status: "other_drive", mmproj: false, extra_shard: false },
 ];
+
+// Specialized models (Discover page): a frozen slice of data/specialized.json, fitted with the
+// same rules as anvil-core library::specialized for the 32 GB GPU / 137 GB RAM machine above.
+import type { FitLabel, SpecializedCategory, SpecializedEntry, SpecializedModel, SpecializedView } from "../lib/api";
+import specializedSlice from "./specialized-fixture.json";
+
+const FIT_ORDER: FitLabel[] = ["fits", "tight", "offload", "too_big"];
+
+/** `catalog::fit_label`: file plus 20% in VRAM, file in VRAM, file in VRAM plus 70% of RAM. */
+export function fileFit(bytes: number, vram: number, ram: number): FitLabel {
+  if (vram > 0 && bytes * 1.2 <= vram) return "fits";
+  if (bytes <= vram) return "tight";
+  if (bytes <= vram + 0.7 * ram) return "offload";
+  return "too_big";
+}
+
+/** `specialized::need_fit` for a stated memory need. */
+export function needFit(need: number, cpuOk: boolean, vram: number, ram: number): FitLabel {
+  if (vram > 0 && need <= vram) return "fits";
+  if (vram > 0 && need <= vram * 1.2) return "tight";
+  if ((cpuOk && need <= 0.7 * ram) || need <= vram + 0.7 * ram) return "offload";
+  return "too_big";
+}
+
+/** Build what `specialized_models` returns (no filtering) from dataset rows. */
+export function buildSpecializedView(
+  data: { version: string; updated: string; categories: SpecializedCategory[]; models: SpecializedModel[] },
+  vram: number,
+  ram: number,
+  downloaded: string[] = [],
+): SpecializedView {
+  const entries: SpecializedEntry[] = data.models.map((m) => {
+    const options = m.downloads.map((d) => {
+      const names = d.files.map((f) => f.path.split("/").pop()!.toLowerCase());
+      return {
+        label: d.label,
+        bytes: d.bytes,
+        fit: fileFit(d.bytes, vram, ram),
+        downloadable: !d.gated && new Set(names).size === names.length,
+        downloaded: downloaded.includes(`${m.id}/${d.label}`),
+      };
+    });
+    const best = options.map((o) => o.fit).sort((a, b) => FIT_ORDER.indexOf(a) - FIT_ORDER.indexOf(b))[0] ?? "too_big";
+    const fit = m.vram.gb != null ? needFit(m.vram.gb * 1e9, m.vram.cpu_ok, vram, ram) : best;
+    return { model: m, fit, options };
+  });
+  const rank = (c: string) => data.categories.findIndex((x) => x.id === c);
+  entries.sort((a, b) => rank(a.model.category) - rank(b.model.category)
+    || (b.model.popularity.hf_downloads_30d ?? 0) - (a.model.popularity.hf_downloads_30d ?? 0)
+    || a.model.name.localeCompare(b.model.name));
+  return {
+    entries,
+    categories: data.categories,
+    counts: data.categories.map((c) => [c.id, data.models.filter((m) => m.category === c.id).length] as [string, number]),
+    version: data.version,
+    updated: data.updated,
+    vram_bytes: vram,
+    ram_bytes: ram,
+  };
+}
+
+export const specializedView: SpecializedView = buildSpecializedView(
+  specializedSlice as unknown as Parameters<typeof buildSpecializedView>[0],
+  32607 * 1_048_576,
+  137_000_000_000,
+  ["glm-ocr/Q8_0"],
+);

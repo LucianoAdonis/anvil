@@ -137,6 +137,9 @@ pub fn run() {
             commands::presets_list,
             commands::preset_apply,
             commands::strata_presets,
+            // Specialized models (Discover page)
+            commands::specialized_models,
+            commands::specialized_refresh,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")
