@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import type { FitLabel, FrontierModel, HubEntry, HubFilter, HubSort, HubView, JobDoneEvent } from "../lib/api";
 import { bytes, errorText } from "../lib/format";
-import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, SkeletonCards, type Tone } from "../components/ui";
+import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, SegmentedControl, SkeletonCards, type Tone } from "../components/ui";
+import SpecializedModels from "../components/discover/SpecializedModels";
 
 const STRENGTHS = ["coding", "reasoning", "chat", "vision", "tools"];
 
@@ -50,7 +51,11 @@ function ScoreBar({ label, value, scale, reference }: { label: string; value: nu
   );
 }
 
+type DiscoverSection = "general" | "specialized";
+
 export default function Discover() {
+  // General chat and coding models (the Model Hub) or single-job models (docs/SPECIALIZED.md).
+  const [section, setSection] = useState<DiscoverSection>("general");
   const [view, setView] = useState<HubView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -150,9 +155,25 @@ export default function Discover() {
       <PageHeader
         eyebrow="Run"
         title="Discover"
-        description="Popular open models you can run on this PC, with ready downloads and how they compare with frontier models such as Claude."
-        actions={<Button icon="refresh" loading={refreshing} onClick={refresh}>{refreshing ? "Refreshing..." : "Refresh list"}</Button>}
+        description={section === "general"
+          ? "Popular open models you can run on this PC, with ready downloads and how they compare with frontier models such as Claude."
+          : "Open models that do one job well: images, documents and OCR, speech, embeddings, vision and code completion."}
+        actions={section === "general" ? <Button icon="refresh" loading={refreshing} onClick={refresh}>{refreshing ? "Refreshing..." : "Refresh list"}</Button> : undefined}
       />
+
+      <div className="discover-switch">
+        <SegmentedControl<DiscoverSection>
+          label="Model list"
+          value={section}
+          onChange={setSection}
+          options={[
+            { id: "general", label: "General", icon: "models" },
+            { id: "specialized", label: "Specialized", icon: "sparkles" },
+          ]}
+        />
+      </div>
+
+      {section === "specialized" ? <SpecializedModels /> : (<>
 
       <section className="filter-bar" aria-label="Filters">
         <div className="search">
@@ -315,6 +336,7 @@ export default function Discover() {
       )}
 
       {!view && !error && <SkeletonCards count={4} lines={4} label="Loading the model list" />}
+      </>)}
     </div>
   );
 }
