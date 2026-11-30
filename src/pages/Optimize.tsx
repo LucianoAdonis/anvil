@@ -16,6 +16,7 @@ import {
 import { bytes, errorText } from "../lib/format";
 import { Badge, Button, Card, CardHeader, EmptyState, Icon, Notice, PageHeader, SegmentedControl, Section, Select, Skeleton, Stat, TableWrap, TextInput, useToast, type Tone } from "../components/ui";
 import PromptBuilder, { CopyButton } from "./OptimizePrompts";
+import { HelpTip } from "../components/help/HelpTip";
 
 type Tab = "optimizer" | "prompts";
 
@@ -183,7 +184,7 @@ function Optimizer() {
           <Select label="Goal" value={goal} onChange={(e) => setGoal(e.target.value as OptimizeGoal)}>
             {GOALS.map((g) => <option key={g} value={g}>{GOAL_LABELS[g]}</option>)}
           </Select>
-          <Select label="Engine" value={engine} onChange={(e) => setEngine(e.target.value as EngineKind)} hint={running ? `Running at ${running.base_url}` : "Not running: recommendations still work"}>
+          <Select label={<span>Engine <HelpTip term="engine" /></span>} value={engine} onChange={(e) => setEngine(e.target.value as EngineKind)} hint={running ? `Running at ${running.base_url}` : "Not running: recommendations still work"}>
             {ENGINES.map((k) => <option key={k} value={k}>{ENGINE_NAMES[k]}</option>)}
           </Select>
           <Select label="Model" value={model} onChange={(e) => setModel(e.target.value)} hint="What the engine lists; client configs use this id">
@@ -194,7 +195,7 @@ function Optimizer() {
               <option key={f.path} value={f.file_name.replace(/\.gguf$/i, "")}>{f.file_name} (library)</option>
             ))}
           </Select>
-          <Select label="Model file" value={modelPath} onChange={(e) => setModelPath(e.target.value)} hint="Its header drives the memory estimate">
+          <Select label={<span>Model file <HelpTip term="gguf" /></span>} value={modelPath} onChange={(e) => setModelPath(e.target.value)} hint="Its header drives the memory estimate">
             <option value="">No file (no estimate)</option>
             {files.map((f) => <option key={f.path} value={f.path}>{f.file_name} ({bytes(f.size)})</option>)}
           </Select>
@@ -208,11 +209,11 @@ function Optimizer() {
               onChange={(e) => setAgents(Math.min(16, Math.max(1, Number(e.target.value) || 1)))}
             />
           )}
-          <Select label="Context per slot" value={context ?? ""} onChange={(e) => setContext(e.target.value ? Number(e.target.value) : null)}>
+          <Select label={<span>Context per slot <HelpTip term="context" /></span>} value={context ?? ""} onChange={(e) => setContext(e.target.value ? Number(e.target.value) : null)}>
             <option value="">Recommended for the goal</option>
             {CONTEXTS.map((c) => <option key={c} value={c}>{ctxLabel(c)}</option>)}
           </Select>
-          <Select label="Draft model" value={draft} onChange={(e) => setDraft(e.target.value)} hint="Optional, for speculative decoding on llama.cpp">
+          <Select label={<span>Draft model <HelpTip term="speculative" /></span>} value={draft} onChange={(e) => setDraft(e.target.value)} hint="Optional, for speculative decoding on llama.cpp">
             <option value="">None</option>
             {files.map((f) => <option key={f.path} value={f.path}>{f.file_name}</option>)}
           </Select>

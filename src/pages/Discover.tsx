@@ -6,6 +6,7 @@ import type { FitLabel, FrontierModel, HubEntry, HubFilter, HubSort, HubView, Jo
 import { bytes, errorText } from "../lib/format";
 import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, SegmentedControl, SkeletonCards, type Tone } from "../components/ui";
 import SpecializedModels from "../components/discover/SpecializedModels";
+import { HelpTip } from "../components/help/HelpTip";
 
 const STRENGTHS = ["coding", "reasoning", "chat", "vision", "tools"];
 
@@ -188,7 +189,7 @@ export default function Discover() {
         </div>
         <label className="check">
           <input type="checkbox" checked={fitsOnly} onChange={(e) => setFitsOnly(e.target.checked)} />
-          Fits my PC
+          Fits my PC <HelpTip term="fit" />
         </label>
         <label className="inline">
           Strength

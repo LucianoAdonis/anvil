@@ -7,6 +7,7 @@ import type { BuildPick, BuildPlacement, BuildSpeed, BuildView, FitLabel } from 
 import type { PageId } from "../App";
 import { bytes, errorText } from "../lib/format";
 import { Badge, Button, Card, Chip, Icon, Notice, PageHeader, Section, SkeletonCards, Stat, TableWrap, useToast, type Tone } from "../components/ui";
+import { HelpTip } from "../components/help/HelpTip";
 
 const FIT: Record<FitLabel, { tone: Tone; text: string }> = {
   fits: { tone: "ok", text: "Fits the GPU" },
@@ -229,7 +230,7 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
                   <tr>
                     <th>Model</th>
                     <th>Setup</th>
-                    <th>Placement</th>
+                    <th>Placement <HelpTip term="offload" /></th>
                     <th className="num">Decode tok/s</th>
                     <th className="num">Prefill tok/s</th>
                     <th>Test</th>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { preflightApi, type EngineKind, type Preflight as PreflightData, type PreflightFinding } from "../../lib/api";
 import { errorText } from "../../lib/format";
 import { Badge, Button, Card, CardHeader } from "../ui";
+import { HelpTip } from "../help/HelpTip";
 
 const KIND_LABEL: Record<PreflightFinding["kind"], string> = {
   game: "Game",
@@ -44,7 +45,7 @@ export default function Preflight({ engine }: { engine: EngineKind | null }) {
   return (
     <Card>
       <CardHeader
-        title="Before you run"
+        title={<>Before you run <HelpTip title="Before you run">Games, browsers with many tabs and other model servers hold GPU memory and GPU time. Close what this list flags for numbers you can compare.</HelpTip></>}
         actions={
           <Button size="sm" icon="refresh" onClick={() => void run()} loading={busy}>
             Check again

@@ -731,4 +731,16 @@ temperature = 0.0
         assert_eq!(c.line, "ollama serve");
         assert!(c.warnings.iter().any(|w| w.contains("does not take raw arguments")));
     }
+
+    #[test]
+    fn raw_args_reach_single_executable_engines_too() {
+        let mut k = llama();
+        k.engine = EngineKind::KoboldCpp;
+        k.extra.insert("--usecublas".into(), toml::Value::Boolean(true));
+        k.args = vec!["--threads".into(), "8".into()];
+        let c = k.command_preview(default_program(EngineKind::KoboldCpp), Some("C:/m/q.gguf"));
+        assert!(c.line.starts_with("koboldcpp --model C:/m/q.gguf"), "{}", c.line);
+        assert!(c.line.ends_with("--usecublas --threads 8"), "{}", c.line);
+        assert!(c.warnings.is_empty(), "{:?}", c.warnings);
+    }
 }

@@ -13,6 +13,7 @@ import { pct, progressFraction, progressLine } from "../components/bench/logic";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
 import { Badge, Button, Card, CardHeader, Chip, Drawer, EmptyState, Icon, Notice, PageHeader, Section, TableWrap, type Tone } from "../components/ui";
+import { HelpTip } from "../components/help/HelpTip";
 
 const VERDICT_TONE: Record<string, Tone> = { valid: "ok", noisy: "warn", invalid: "bad" };
 
@@ -384,7 +385,7 @@ export default function Benchmarks() {
                 </select>
               </label>
               <label>
-                Engine
+                <span>Engine <HelpTip term="engine" /></span>
                 <select value={selectedEngineUrl} onChange={(e) => setSelectedEngineUrl(e.target.value)} disabled={running}>
                   {engines.map((eng) => (
                     <option key={eng.base_url} value={eng.base_url}>
@@ -405,7 +406,7 @@ export default function Benchmarks() {
               </label>
               {usesSuite && (
                 <label>
-                  Suite
+                  <span>Suite <HelpTip term="benchmark" /></span>
                   <select value={selectedSuiteId} onChange={(e) => setSelectedSuiteId(e.target.value)} disabled={running}>
                     {suites.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -417,7 +418,7 @@ export default function Benchmarks() {
               )}
               {runOpts.runType !== "thinking-pair" && (
                 <label>
-                  Thinking
+                  <span>Thinking <HelpTip term="thinking" /></span>
                   <select
                     value={thinking}
                     onChange={(e) => setThinking(e.target.value as "off" | "on" | "default")}

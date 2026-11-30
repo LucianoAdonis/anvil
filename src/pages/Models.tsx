@@ -7,6 +7,7 @@ import AdoptFolders from "../components/library/AdoptFolders";
 import type { HfModelInfo, FitEstimate, GgufInfo, JobDoneEvent, JobProgressEvent, LibraryFile, SuggestedEntry, HfModel, HfFile, FitLabel } from "../lib/api";
 import { bytes, errorText, pct, quantOf } from "../lib/format";
 import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, ProgressBar, SegmentedControl, Skeleton, TableWrap, type Tone } from "../components/ui";
+import { HelpTip } from "../components/help/HelpTip";
 
 type DownloadJob = { job: number; repo: string; file: string; downloaded: number; total: number | null };
 type Tab = "library" | "downloads" | "storage";
@@ -310,14 +311,14 @@ export default function Models() {
                       )}
 
                       <div className="card-section">
-                        <div className="fieldset-title">VRAM fit</div>
+                        <div className="fieldset-title">VRAM fit <HelpTip term="fit" /></div>
                         <div className="form-2">
                           <label>
-                            Context
+                            <span>Context <HelpTip term="context" /></span>
                             <input type="number" value={context} onChange={(e) => setContext(Number(e.target.value))} />
                           </label>
                           <label>
-                            KV cache
+                            <span>KV cache <HelpTip term="kv-cache-quant" /></span>
                             <select value={kvCache} onChange={(e) => setKvCache(e.target.value)}>
                               <option value="f16">f16</option>
                               <option value="q8_0">q8_0</option>

@@ -7,6 +7,7 @@ import EngineStatusPanel from "../components/engines/EngineStatusPanel";
 import EngineUpdates from "../components/engines/EngineUpdates";
 import LlamaCppBuilds from "../components/engines/LlamaCppBuilds";
 import { Badge, Button, Card, Chip, Drawer, EmptyState, Icon, Menu, Modal, Notice, PageHeader, Section, SkeletonCards, TableWrap, type MenuEntry } from "../components/ui";
+import { HelpTip } from "../components/help/HelpTip";
 
 type LaunchFormState = { kind: EngineKind; model: string; port: number };
 
@@ -413,7 +414,7 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, launching 
           </label>
         )}
         {!text && (kind === "ollama" || (pickModel && !hasModels)) && <div />}
-        <label>Port
+        <label><span>Port <HelpTip term="port" /></span>
           <input type="number" value={form.port} onChange={(e) => setForm((f) => ({ ...f, port: parseInt(e.target.value, 10) || 8080 }))} />
         </label>
       </div>
@@ -443,7 +444,7 @@ function EngineExplainer() {
     <Card as="section" className="engine-explainer" aria-labelledby="engine-explainer-title">
       <div className="engine-explainer-icon"><Icon name="engine" size={20} /></div>
       <div className="engine-explainer-body">
-        <h2 id="engine-explainer-title">What is an engine?</h2>
+        <h2 id="engine-explainer-title">What is an engine? <HelpTip term="engine" /></h2>
         <p>
           The program that loads a model file into memory and answers requests over HTTP. Other apps call it a
           {" "}<strong>runtime</strong>, <strong>backend</strong>, <strong>inference server</strong> or <strong>loader</strong>; it is the same thing.

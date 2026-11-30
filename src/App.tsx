@@ -244,6 +244,11 @@ function Shell() {
             <div className="brand-sub">Local LLM workbench</div>
           </span>
         </div>
+        <button type="button" className="nav-search" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K">
+          <Icon name="search" size={15} />
+          <span>Search and jump</span>
+          <span className="kbd-row" aria-hidden="true"><kbd>{MOD}</kbd><kbd>K</kbd></span>
+        </button>
         <nav className="nav" aria-label="Sections">
           {NAV.map((group, gi) => (
             <div className="nav-group" key={group.label ?? gi}>
