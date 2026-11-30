@@ -4,6 +4,11 @@
 //! endpoint, no model path, no profile details beyond context and parallel slots. Requests are
 //! signed with a key injected into release builds at compile time (`ANVIL_SUBMIT_KEY`), so
 //! builds from source cannot submit unless their builder supplies a key.
+//!
+//! Two formats: `anvil-share/1` carries speed scenarios only; `anvil-share/2` adds the run type,
+//! the observed thinking state, quality accuracy and multi-agent levels. The app sends version 2
+//! and falls back to version 1 when a server that predates it refuses the schema and the result
+//! fits version 1 (a plain quick, standard or deep suite). See docs/COMMUNITY.md.
 
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
@@ -13,7 +18,14 @@ use crate::bench::runner::public_model_id;
 use crate::bench::{BenchResult, Validity};
 use crate::{Error, Result};
 
-pub const SHARE_SCHEMA: &str = "anvil-share/1";
+/// The format this build sends first.
+pub const SHARE_SCHEMA: &str = "anvil-share/2";
+/// The original speed-only format, still accepted by every server.
+pub const SHARE_SCHEMA_V1: &str = "anvil-share/1";
+/// Suites a version 1 server accepts.
+pub const V1_SUITES: [&str; 3] = ["quick", "standard", "deep"];
+/// Run types that can be shared (imported llmbench results are someone else's measurement).
+pub const SHARE_RUN_TYPES: [&str; 5] = ["suite", "thinking-pair", "parallel-sweep", "quality", "multi-agent"];
 
 /// The submit key baked into this build, if any.
 pub const SUBMIT_KEY: Option<&str> = option_env!("ANVIL_SUBMIT_KEY");
@@ -42,6 +54,45 @@ pub struct SharedHardware {
     pub vram_gb: u64,
 }
 
+/// Quality check summary (v2): accuracy and time, never the questions or answers.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SharedQuality {
+    pub version: String,
+    pub questions: u32,
+    pub passed: u32,
+    pub accuracy: f64,
+    pub by_category: std::collections::BTreeMap<String, crate::bench::quality::CategoryScore>,
+    pub total_s: f64,
+    pub mean_latency_s: f64,
+    pub output_tokens: u64,
+    pub output_tps: f64,
+    pub errors: u32,
+}
+
+/// One multi-agent level (v2), without the per-turn records.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SharedAgentLevel {
+    pub agents: u32,
+    pub wall_s: f64,
+    pub output_tokens: u64,
+    pub aggregate_tps: f64,
+    pub latency_p50_s: f64,
+    pub latency_p95_s: f64,
+    pub ttft_p50_s: f64,
+    pub fairness: f64,
+    pub errors: u32,
+    pub timeouts: u32,
+    pub cache_reuse_pct: Option<f64>,
+}
+
+/// Multi-agent summary (v2).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SharedAgents {
+    pub turns: u32,
+    pub system_tokens: u32,
+    pub levels: Vec<SharedAgentLevel>,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Submission {
     pub schema: String,
@@ -61,10 +112,50 @@ pub struct Submission {
     /// "valid" or "noisy".
     pub validity: String,
     pub scenarios: Vec<SharedScenario>,
+    /// v2: "suite", "thinking-pair", "parallel-sweep", "quality" or "multi-agent".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_type: Option<String>,
+    /// v2: what the responses showed ("off", "on" or "mixed"); None when unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thinking_observed: Option<String>,
+    /// v2: quality check summary (run type "quality").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quality: Option<SharedQuality>,
+    /// v2: multi-agent levels (run type "multi-agent").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agents: Option<SharedAgents>,
 }
 
-/// Build the payload for a result.
+impl Submission {
+    /// The same result in the speed-only `anvil-share/1` format, when it fits: a quick, standard
+    /// or deep suite with at least one scenario that has prompt tokens. None for quality,
+    /// multi-agent and parallel sweep results, which a version 1 server refuses.
+    pub fn to_v1(&self) -> Option<Submission> {
+        if self.quality.is_some() || self.agents.is_some() || !V1_SUITES.contains(&self.suite.as_str()) {
+            return None;
+        }
+        let scenarios: Vec<SharedScenario> = self.scenarios.iter().filter(|s| s.prompt_tokens > 0).cloned().collect();
+        if scenarios.is_empty() {
+            return None;
+        }
+        Some(Submission {
+            schema: SHARE_SCHEMA_V1.into(),
+            scenarios,
+            run_type: None,
+            thinking_observed: None,
+            quality: None,
+            agents: None,
+            ..self.clone()
+        })
+    }
+}
+
+/// Build the `anvil-share/2` payload for a result.
 /// - `Err(Error::Invalid("only valid or noisy results can be shared"))` when validity is Invalid.
+/// - Imported results (run type "imported" or any other unknown type) are refused.
+/// - Quality results carry `quality` (no scenarios); multi-agent results carry `agents` (their
+///   per-level scenarios have no prompt size, so they are left out).
+/// - `thinking_observed` is the observed state when it is off, on or mixed.
 /// - `Err(Error::Invalid("the result has no hardware summary"))` when `hardware` is None.
 /// - Scenarios with no successful requests are left out; if none remain,
 ///   `Err(Error::Invalid("the result has no successful requests"))`.
@@ -82,10 +173,64 @@ pub fn build_submission(r: &BenchResult, install_id: &str) -> Result<Submission>
     }
 
     let hardware = r.hardware.as_ref().ok_or_else(|| Error::Invalid("the result has no hardware summary".to_string()))?;
+    let run_type = if r.run_type.is_empty() { "suite".to_string() } else { r.run_type.clone() };
+    if !SHARE_RUN_TYPES.contains(&run_type.as_str()) {
+        return Err(Error::Invalid(format!("{run_type} results cannot be shared, only Anvil's own runs")));
+    }
+
+    let quality = match (&r.quality, run_type.as_str()) {
+        (Some(q), "quality") => {
+            if q.questions == 0 || q.errors >= q.questions {
+                return Err(Error::Invalid("the result has no successful requests".to_string()));
+            }
+            Some(SharedQuality {
+                version: q.version.clone(),
+                questions: q.questions,
+                passed: q.passed,
+                accuracy: q.accuracy,
+                by_category: q.by_category.clone(),
+                total_s: q.total_s,
+                mean_latency_s: q.mean_latency_s,
+                output_tokens: q.output_tokens,
+                output_tps: q.output_tps,
+                errors: q.errors,
+            })
+        }
+        _ => None,
+    };
+    let agents = match (&r.agents, run_type.as_str()) {
+        (Some(a), "multi-agent") => {
+            let levels: Vec<SharedAgentLevel> = a
+                .levels
+                .iter()
+                .filter(|l| l.output_tokens > 0)
+                .map(|l| SharedAgentLevel {
+                    agents: l.agents,
+                    wall_s: l.wall_s,
+                    output_tokens: l.output_tokens,
+                    aggregate_tps: l.aggregate_tps,
+                    latency_p50_s: l.latency_p50_s,
+                    latency_p95_s: l.latency_p95_s,
+                    ttft_p50_s: l.ttft_p50_s,
+                    fairness: l.fairness,
+                    errors: l.errors,
+                    timeouts: l.timeouts,
+                    cache_reuse_pct: l.cache_reuse_pct,
+                })
+                .collect();
+            if levels.is_empty() {
+                return Err(Error::Invalid("the result has no successful requests".to_string()));
+            }
+            let cfg = a.config.clone().unwrap_or_default();
+            Some(SharedAgents { turns: cfg.turns, system_tokens: cfg.system_tokens, levels })
+        }
+        _ => None,
+    };
 
     let mut scenarios: Vec<SharedScenario> = Vec::new();
     for s in &r.scenarios {
-        if s.requests.is_empty() {
+        // Multi-agent levels are carried by `agents`; their scenarios have no prompt size.
+        if s.requests.is_empty() || agents.is_some() || s.prompt_tokens_target == 0 {
             continue;
         }
         scenarios.push(SharedScenario {
@@ -103,7 +248,7 @@ pub fn build_submission(r: &BenchResult, install_id: &str) -> Result<Submission>
         });
     }
 
-    if scenarios.is_empty() {
+    if scenarios.is_empty() && quality.is_none() && agents.is_none() {
         return Err(Error::Invalid("the result has no successful requests".to_string()));
     }
 
@@ -138,6 +283,10 @@ pub fn build_submission(r: &BenchResult, install_id: &str) -> Result<Submission>
             Validity::Invalid => unreachable!(),
         },
         scenarios,
+        run_type: Some(run_type),
+        thinking_observed: r.thinking_observed.as_ref().map(|o| o.state.clone()).filter(|s| matches!(s.as_str(), "off" | "on" | "mixed")),
+        quality,
+        agents,
     })
 }
 
@@ -161,10 +310,63 @@ pub struct SubmitOutcome {
     /// "stored" or "duplicate".
     pub status: String,
     pub id: Option<String>,
+    /// The format the server accepted ("anvil-share/2", or "anvil-share/1" after a fallback).
+    #[serde(default)]
+    pub schema: Option<String>,
 }
 
-/// POST a submission to `<base_url>/v1/results`.
+/// True when a refusal means "this server does not know this schema" (a server older than v2).
+pub fn refused_schema(status: u16, body: &str) -> bool {
+    status == 422
+        && serde_json::from_str::<serde_json::Value>(body)
+            .ok()
+            .and_then(|v| v["details"].as_array().cloned())
+            .is_some_and(|d| d.iter().filter_map(|x| x.as_str()).any(|x| x.starts_with("schema:")))
+}
+
+/// POST a submission to `<base_url>/v1/results`. A version 2 submission refused by a server that
+/// only knows version 1 is sent again as version 1 when it fits (see `Submission::to_v1`).
 pub async fn submit(base_url: &str, sub: &Submission, key: &str) -> Result<SubmitOutcome> {
+    match post(base_url, sub, key).await? {
+        Ok(out) => Ok(out),
+        Err((status, text)) => {
+            if sub.schema != SHARE_SCHEMA_V1 && refused_schema(status, &text) {
+                if let Some(v1) = sub.to_v1() {
+                    return match post(base_url, &v1, key).await? {
+                        Ok(out) => Ok(out),
+                        Err((status, text)) => Err(http_error(status, &text)),
+                    };
+                }
+                return Err(Error::Http(format!(
+                    "sharing failed: this server accepts speed suites only (anvil-share/1), and this is a {} result that needs a server with anvil-share/2",
+                    sub.run_type.as_deref().unwrap_or("non-suite")
+                )));
+            }
+            Err(http_error(status, &text))
+        }
+    }
+}
+
+fn http_error(status: u16, text: &str) -> Error {
+    let detail = serde_json::from_str::<serde_json::Value>(text)
+        .ok()
+        .map(|v| {
+            let mut s = v["error"].as_str().unwrap_or("").to_string();
+            if let Some(d) = v["details"].as_array() {
+                let list: Vec<_> = d.iter().filter_map(|x| x.as_str()).collect();
+                if !list.is_empty() {
+                    s.push_str(": ");
+                    s.push_str(&list.join("; "));
+                }
+            }
+            s
+        })
+        .unwrap_or_else(|| text.to_string());
+    Error::Http(format!("sharing failed ({status}): {detail}"))
+}
+
+/// One signed POST. Outer error: transport; inner error: the server's status and body.
+async fn post(base_url: &str, sub: &Submission, key: &str) -> Result<std::result::Result<SubmitOutcome, (u16, String)>> {
     let body = serde_json::to_string(sub)?;
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -186,31 +388,34 @@ pub async fn submit(base_url: &str, sub: &Submission, key: &str) -> Result<Submi
     let status = resp.status();
     let text = resp.text().await.unwrap_or_default();
     if !status.is_success() {
-        let detail = serde_json::from_str::<serde_json::Value>(&text)
-            .ok()
-            .map(|v| {
-                let mut s = v["error"].as_str().unwrap_or("").to_string();
-                if let Some(d) = v["details"].as_array() {
-                    let list: Vec<_> = d.iter().filter_map(|x| x.as_str()).collect();
-                    if !list.is_empty() {
-                        s.push_str(": ");
-                        s.push_str(&list.join("; "));
-                    }
-                }
-                s
-            })
-            .unwrap_or(text);
-        return Err(Error::Http(format!("sharing failed ({status}): {detail}")));
+        return Ok(Err((status.as_u16(), text)));
     }
-    Ok(serde_json::from_str(&text)?)
+    let mut out: SubmitOutcome = serde_json::from_str(&text)?;
+    out.schema = Some(sub.schema.clone());
+    Ok(Ok(out))
 }
+
+/// Query parameters a server may use to filter (`engine`, `suite`, `run_type`, `thinking`,
+/// `validity`, `gpu`, `since`). Servers older than the filters ignore them, so callers filter
+/// the rows again on their side.
+pub const COMMUNITY_FILTERS: [&str; 7] = ["engine", "suite", "run_type", "thinking", "validity", "gpu", "since"];
 
 /// Fetch recent community results (`GET /v1/results`). Returned as raw JSON objects.
 pub async fn community(base_url: &str, model: Option<&str>, limit: u32) -> Result<Vec<serde_json::Value>> {
+    community_filtered(base_url, model, limit, &[]).await
+}
+
+/// `community` with extra filter parameters (names outside `COMMUNITY_FILTERS` are dropped).
+pub async fn community_filtered(base_url: &str, model: Option<&str>, limit: u32, filters: &[(String, String)]) -> Result<Vec<serde_json::Value>> {
     let url = format!("{}/v1/results", base_url.trim_end_matches('/'));
     let mut req = reqwest::Client::builder().user_agent("anvil-app").build()?.get(&url).query(&[("limit", limit.to_string())]);
     if let Some(m) = model {
         req = req.query(&[("model", m)]);
+    }
+    for (k, v) in filters {
+        if COMMUNITY_FILTERS.contains(&k.as_str()) && !v.is_empty() {
+            req = req.query(&[(k.as_str(), v.as_str())]);
+        }
     }
     let resp = req.send().await?;
     if !resp.status().is_success() {
@@ -287,7 +492,8 @@ mod tests {
     #[test]
     fn builds_a_sanitized_submission() {
         let s = build_submission(&result(), "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e").unwrap();
-        assert_eq!(s.schema, "anvil-share/1");
+        assert_eq!(s.schema, "anvil-share/2");
+        assert_eq!(s.run_type.as_deref(), Some("suite"));
         assert_eq!(s.model, "Qwen3.6-UD-Q4_K_XL.gguf");
         assert_eq!(s.result_id, "20261128-175430-q");
         assert_eq!(s.engine, EngineKind::LlamaCpp);
@@ -321,5 +527,122 @@ mod tests {
         r.validity = Validity::Valid;
         let s = build_submission(&r, "x").unwrap();
         assert_eq!((s.context, s.parallel, s.validity.as_str()), (None, None, "valid"));
+    }
+
+    fn quality_result() -> BenchResult {
+        use crate::bench::quality::{summarize, QualityItem};
+        let items = (0..4)
+            .map(|i| QualityItem { id: format!("q{i}"), category: if i < 2 { "arithmetic".into() } else { "json".into() }, passed: i != 1, latency_s: 0.5, output_tokens: Some(10), ..Default::default() })
+            .collect();
+        let mut r = result();
+        r.id = "20261130-152114-q-quality".into();
+        r.run_type = "quality".into();
+        r.suite = "anvil-quality/1".into();
+        r.scenarios = vec![];
+        r.quality = Some(summarize(items, 2.0));
+        r.thinking_observed = Some(crate::bench::thinking::ThinkingObserved { state: "off".into(), requests: 4, ..Default::default() });
+        r
+    }
+
+    fn agent_result() -> BenchResult {
+        use crate::bench::agents::{AgentConfig, AgentLevel, MultiAgentReport};
+        let level = |n: u32, tps: f64| AgentLevel { agents: n, wall_s: 10.0, output_tokens: (tps * 10.0) as u64, aggregate_tps: tps, latency_p50_s: 1.0, latency_p95_s: 3.0, ttft_p50_s: 0.3, fairness: 1.1, cache_reuse_pct: Some(85.0), ..Default::default() };
+        let mut r = result();
+        r.id = "20261130-152357-q-multi-agent".into();
+        r.run_type = "multi-agent".into();
+        r.suite = "multi-agent".into();
+        let mut sc = scenario("agents-1", 8, 0);
+        sc.prompt_tokens_target = 0;
+        r.scenarios = vec![sc];
+        r.agents = Some(MultiAgentReport { config: Some(AgentConfig { levels: vec![1, 2, 4], turns: 8, ..Default::default() }), levels: vec![level(1, 50.0), level(2, 69.0), level(4, 75.0), level(8, 0.0)], notes: vec![] });
+        r
+    }
+
+    #[test]
+    fn v2_carries_quality_accuracy() {
+        let s = build_submission(&quality_result(), "x").unwrap();
+        assert_eq!((s.schema.as_str(), s.run_type.as_deref(), s.thinking_observed.as_deref()), ("anvil-share/2", Some("quality"), Some("off")));
+        let q = s.quality.as_ref().unwrap();
+        assert_eq!((q.questions, q.passed, q.accuracy), (4, 3, 0.75));
+        assert_eq!(q.by_category["arithmetic"].passed, 1);
+        assert!(s.scenarios.is_empty() && s.agents.is_none());
+        assert!(s.to_v1().is_none(), "a v1 server cannot take a quality result");
+        let json = serde_json::to_value(&s).unwrap();
+        assert!(json["quality"].get("items").is_none(), "answers are never shared");
+        assert!(json["quality"].get("disclaimer").is_none());
+    }
+
+    #[test]
+    fn v2_carries_multi_agent_levels() {
+        let s = build_submission(&agent_result(), "x").unwrap();
+        let a = s.agents.as_ref().unwrap();
+        assert_eq!(a.turns, 8);
+        assert_eq!(a.levels.iter().map(|l| l.agents).collect::<Vec<_>>(), [1, 2, 4], "a level with no output is left out");
+        assert_eq!(a.levels[2].cache_reuse_pct, Some(85.0));
+        assert!(s.scenarios.is_empty(), "agent scenarios have no prompt size and stay out");
+        let json = serde_json::to_value(&s).unwrap();
+        assert!(json["agents"]["levels"][0].get("turns").is_none(), "no per-turn records");
+    }
+
+    #[test]
+    fn v2_refuses_imported_and_empty_runs() {
+        let mut r = result();
+        r.run_type = "imported".into();
+        assert!(matches!(build_submission(&r, "x"), Err(Error::Invalid(m)) if m.contains("imported")));
+        let mut r = quality_result();
+        r.quality.as_mut().unwrap().errors = 4;
+        assert!(matches!(build_submission(&r, "x"), Err(Error::Invalid(m)) if m.contains("successful")));
+        let mut r = agent_result();
+        r.agents.as_mut().unwrap().levels.retain(|l| l.output_tokens == 0);
+        assert!(matches!(build_submission(&r, "x"), Err(Error::Invalid(m)) if m.contains("successful")));
+    }
+
+    #[test]
+    fn downgrades_speed_suites_to_v1() {
+        let s = build_submission(&result(), "x").unwrap();
+        let v1 = s.to_v1().unwrap();
+        assert_eq!(v1.schema, "anvil-share/1");
+        let json = serde_json::to_value(&v1).unwrap();
+        for k in ["run_type", "thinking_observed", "quality", "agents"] {
+            assert!(json.get(k).is_none(), "{k} is not part of v1");
+        }
+        let mut sweep = s.clone();
+        sweep.suite = "parallel-sweep".into();
+        assert!(sweep.to_v1().is_none());
+    }
+
+    #[test]
+    fn recognises_a_schema_refusal() {
+        assert!(refused_schema(422, r#"{"error":"invalid result","details":["schema: must be \"anvil-share/1\""]}"#));
+        assert!(!refused_schema(422, r#"{"error":"invalid result","details":["model: must be a string"]}"#));
+        assert!(!refused_schema(401, r#"{"error":"bad signature"}"#));
+    }
+
+    #[tokio::test]
+    async fn falls_back_to_v1_on_an_old_server() {
+        // A server that knows only v1, like the production deployment before the v2 deploy.
+        let url = crate::bench::testserver::serve(|body| {
+            if body["schema"] == "anvil-share/1" {
+                (201, "application/json", r#"{"status":"stored","id":"k1"}"#.into())
+            } else {
+                (422, "application/json", r#"{"error":"invalid result","details":["schema: must be \"anvil-share/1\""]}"#.into())
+            }
+        });
+        let speed = build_submission(&result(), "x").unwrap();
+        let out = submit(&url, &speed, "k").await.unwrap();
+        assert_eq!((out.status.as_str(), out.schema.as_deref()), ("stored", Some("anvil-share/1")));
+        let quality = build_submission(&quality_result(), "x").unwrap();
+        let err = submit(&url, &quality, "k").await.unwrap_err().to_string();
+        assert!(err.contains("anvil-share/2"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn sends_v2_to_a_new_server() {
+        let url = crate::bench::testserver::serve(|body| {
+            assert_eq!(body["schema"], "anvil-share/2");
+            (201, "application/json", r#"{"status":"stored","id":"k2"}"#.into())
+        });
+        let out = submit(&url, &build_submission(&agent_result(), "x").unwrap(), "k").await.unwrap();
+        assert_eq!(out.schema.as_deref(), Some("anvil-share/2"));
     }
 }

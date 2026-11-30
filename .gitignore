@@ -29,3 +29,6 @@ target-*/
 
 # Local model runs
 .local-dev/
+
+# Local Convex deployment (CONVEX_AGENT_MODE=anonymous npx convex dev)
+.convex/

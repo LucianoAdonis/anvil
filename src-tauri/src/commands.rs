@@ -656,9 +656,15 @@ pub async fn result_share(state: State<'_, AppState>, id: String) -> Result<anvi
 }
 
 #[tauri::command]
-pub async fn community_results(state: State<'_, AppState>, model: Option<String>) -> Result<Vec<serde_json::Value>> {
+pub async fn community_results(
+    state: State<'_, AppState>,
+    model: Option<String>,
+    filters: Option<std::collections::BTreeMap<String, String>>,
+) -> Result<Vec<serde_json::Value>> {
+    // Filters are hints: a server older than them ignores them, so the page filters again.
     let url = state.store.settings()?.community_url;
-    anvil_core::share::community(&url, model.as_deref(), 100).await
+    let filters: Vec<(String, String)> = filters.unwrap_or_default().into_iter().collect();
+    anvil_core::share::community_filtered(&url, model.as_deref(), 200, &filters).await
 }
 
 // ─── Engine version checking (Feature 2: Engine Version Management) ───

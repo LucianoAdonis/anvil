@@ -1,0 +1,378 @@
+// The Community page's rows: three sources put side by side without mixing them up.
+//
+// - "community": results people shared from Anvil (the Convex endpoint, docs/COMMUNITY.md).
+// - "reported": speeds people published elsewhere, collected in data/builds.json with a link to
+//   each source. Anvil did not measure them.
+// - "reference": the owner's own runs on the reference PC (data/builds.json rows with origin
+//   "reference_pc", written up in docs/RESULTS-exia.md).
+//
+// Everything here is pure so it can be tested without the page.
+import type { BuildTier, CommunityResult } from "./api";
+import { ENGINE_NAMES } from "./api";
+
+export type Source = "community" | "reported" | "reference";
+export const SOURCES: Source[] = ["community", "reported", "reference"];
+export const SOURCE_NAMES: Record<Source, string> = { community: "Community", reported: "Reported", reference: "Reference" };
+export const SOURCE_HINTS: Record<Source, string> = {
+  community: "Shared from Anvil by the people who ran them. Not verified.",
+  reported: "Published elsewhere and collected with a link to each source. Not measured by Anvil.",
+  reference: "Measured by Anvil on the owner's PC (RTX 5090 32 GB, Ryzen 9 9950X3D, 128 GB).",
+};
+
+export type Verdict = "valid" | "noisy" | "measured" | "verified" | "snippet";
+export const VERDICT_NAMES: Record<Verdict, string> = {
+  valid: "valid",
+  noisy: "noisy",
+  measured: "measured",
+  verified: "source read",
+  snippet: "snippet only",
+};
+
+export interface CommunityRow {
+  key: string;
+  source: Source;
+  /** As the submitter or reporter named it. */
+  model: string;
+  /** Normalized for grouping: quant, extension and separators removed. */
+  modelKey: string;
+  /** An engine kind ("llamacpp", "lmstudio", ...) or "other". */
+  engine: string;
+  engineLabel: string;
+  /** "RTX 5090", "Apple GPU", "CPU only". */
+  gpu: string;
+  /** "32 GB GPU", "Apple Silicon, 64 GB", "CPU only, 128 GB RAM". */
+  hardwareClass: string;
+  hardwareDetail: string;
+  /** Suite id, run type id, or "report" for reported rows. */
+  run: string;
+  runLabel: string;
+  /** Requested thinking; "n/a" when unknown (reports). */
+  thinking: string;
+  /** Observed thinking (off, on, mixed), or null when not recorded. */
+  thinkingObserved: string | null;
+  decodeTps: number | null;
+  prefillTps: number | null;
+  /** Quality check accuracy, 0..1. */
+  accuracy: number | null;
+  /** Best multi-agent total tok/s and the agent count it came at. */
+  agentTps: number | null;
+  agentAt: number | null;
+  verdict: Verdict;
+  /** ISO date or time, or a year or year-month for reports that give no day. */
+  date: string;
+  sourceUrl: string | null;
+  note: string;
+}
+
+const strip = (s: string) => s.replace(/^NVIDIA\s+/i, "").replace(/^GeForce\s+/i, "").replace(/^AMD\s+/i, "").trim();
+
+/** "Qwen3.8-27B-UD-Q4_K_XL.gguf" and "Qwen3.8 27B" both become "qwen3.8 27b". */
+export function modelKey(name: string): string {
+  let s = name.trim().toLowerCase();
+  s = s.slice(s.lastIndexOf("/") + 1);
+  s = s.replace(/\.gguf$/, "").replace(/-gguf$/, "").replace(/-\d{5}-of-\d{5}$/, "");
+  const quant = /[-_. ](ud[-_])?(i?q\d(_[a-z0-9]+)*|q\d_k(_[a-z]+)?|f16|bf16|fp16|fp8|mxfp4|int4|int8|awq|gptq)$/;
+  for (let i = 0; i < 3 && quant.test(s); i++) s = s.replace(quant, "");
+  return s.replace(/[-_ ]+/g, " ").trim();
+}
+
+const GPU_PATTERN =
+  /(RTX\s?(PRO\s)?\d{4}(\s?(Ti|SUPER))*|GTX\s?\d{3,4}(\sTi)?|RX\s?\d{4}(\s?(XTX|XT|GRE))?|Radeon\s\d{4}S|Arc\s[AB]\d{3}|M\d(\s(Pro|Max|Ultra))?(?=[\s,]|$)|Ryzen AI Max\+?\s?\d{3}|A100|H100|H200|L40S?|P40|MI\d{3}X?)/i;
+
+/** A short GPU name for a community submission. */
+export function gpuOf(gpus: string[] | undefined, vramGb: number | undefined): string {
+  const g = (gpus ?? []).filter(Boolean);
+  if (g.length === 0 || vramGb === 0) return "CPU only";
+  if (/apple/i.test(g[0])) return "Apple GPU";
+  const names = g.map(strip);
+  const same = names.every((n) => n === names[0]);
+  return same && names.length > 1 ? `${names.length}x ${names[0]}` : names[0];
+}
+
+const GPU_BUCKETS = [4, 6, 8, 10, 12, 16, 20, 24, 32, 48, 64, 80, 96, 128, 192];
+
+/** The memory class of a GPU budget, matching the build tiers ("32 GB GPU"). */
+export function gpuClass(vramGb: number): string {
+  const fit = GPU_BUCKETS.filter((b) => b <= vramGb * 1.05);
+  return `${fit.length ? fit[fit.length - 1] : Math.round(vramGb)} GB GPU`;
+}
+
+function hardwareClassOf(r: CommunityResult): string {
+  const h = r.hardware;
+  if (!h) return "unknown";
+  const gpus = h.gpus ?? [];
+  if (gpus.length === 0 || h.vram_gb === 0) return `CPU only, ${h.ram_gb} GB RAM`;
+  if (gpus.some((g) => /apple/i.test(g))) return `Apple Silicon, ${h.ram_gb} GB`;
+  return gpuClass(h.vram_gb);
+}
+
+/** Map an engine as reporters wrote it ("llama.cpp llama-bench (Vulkan)") to an engine kind. */
+export function engineKindOf(text: string): string {
+  const t = text.toLowerCase();
+  if (t.includes("lm studio")) return "lmstudio";
+  if (t.startsWith("ollama")) return "ollama";
+  if (t.includes("llama.cpp")) return "llamacpp";
+  if (t.includes("strata")) return "strata";
+  return "other";
+}
+
+export const engineName = (kind: string): string => ENGINE_NAMES[kind as keyof typeof ENGINE_NAMES] ?? kind;
+
+const RUN_NAMES: Record<string, string> = {
+  quick: "Quick suite",
+  standard: "Standard suite",
+  deep: "Deep suite",
+  "parallel-sweep": "Parallel sweep",
+  quality: "Quality check",
+  "multi-agent": "Multi-agent",
+  report: "Reported test",
+};
+
+export function runLabel(run: string): string {
+  return RUN_NAMES[run] ?? run;
+}
+
+/** One shared result as a row. v1 rows have no run type, observed thinking or summaries. */
+export function fromCommunity(r: CommunityResult): CommunityRow {
+  const runType = r.runType ?? "suite";
+  const run = runType === "quality" ? "quality" : runType === "multi-agent" ? "multi-agent" : r.suite;
+  const best = r.agents?.levels?.length ? r.agents.levels.reduce((a, b) => (b.aggregate_tps > a.aggregate_tps ? b : a)) : null;
+  const chat = r.scenarios?.find((s) => s.id === "chat");
+  const prefill = r.scenarios?.filter((s) => s.prompt_tokens >= 1024).sort((a, b) => b.prompt_tokens - a.prompt_tokens)[0];
+  const h = r.hardware;
+  return {
+    key: `c:${r._id}`,
+    source: "community",
+    model: r.model,
+    modelKey: modelKey(r.model),
+    engine: r.engine,
+    engineLabel: `${engineName(r.engine)}${r.engineVersion ? ` ${r.engineVersion}` : ""}`,
+    gpu: gpuOf(h?.gpus, h?.vram_gb),
+    hardwareClass: hardwareClassOf(r),
+    hardwareDetail: h ? [h.cpu, `${h.ram_gb} GB RAM`, h.vram_gb ? `${h.vram_gb} GB VRAM` : null].filter(Boolean).join(" · ") : "",
+    run,
+    runLabel: runLabel(run),
+    thinking: r.thinking,
+    thinkingObserved: r.thinkingObserved ?? null,
+    decodeTps: r.chatDecodeTps ?? chat?.decode_tps ?? null,
+    prefillTps: prefill ? prefill.prefill_tps : null,
+    accuracy: r.quality ? r.quality.accuracy : null,
+    agentTps: best ? best.aggregate_tps : null,
+    agentAt: best ? best.agents : null,
+    verdict: r.validity === "valid" ? "valid" : "noisy",
+    date: r.createdAt,
+    sourceUrl: null,
+    note: r.quality ? `${r.quality.passed} of ${r.quality.questions} right` : "",
+  };
+}
+
+function reportGpu(setup: string, tier: BuildTier): string {
+  if (tier.kind === "cpu") return "CPU only";
+  const m = setup.match(GPU_PATTERN);
+  if (!m) return tier.name;
+  const name = m[0].replace(/\s+/g, " ").trim();
+  const multi = setup.match(/(\d)x\s/);
+  return tier.kind === "multi_gpu" && multi ? `${multi[1]}x ${name}` : name;
+}
+
+/** Reported and reference rows from data/builds.json (every tier). */
+export function fromBuilds(tiers: BuildTier[]): CommunityRow[] {
+  const rows: CommunityRow[] = [];
+  for (const t of tiers) {
+    t.reports.forEach((r, i) => {
+      const reference = r.origin === "reference_pc";
+      const thinking = /thinking (off|on)/i.exec(r.test)?.[1]?.toLowerCase() ?? "n/a";
+      const kind = engineKindOf(r.engine);
+      rows.push({
+        key: `b:${t.id}:${i}`,
+        source: reference ? "reference" : "reported",
+        model: r.quant ? `${r.model} ${r.quant.split(" ")[0]}` : r.model,
+        modelKey: modelKey(r.hub_id ?? r.model),
+        engine: kind,
+        engineLabel: r.engine,
+        gpu: reportGpu(r.setup, t),
+        hardwareClass: t.kind === "gpu" ? gpuClass(t.memory_gb) : t.name,
+        hardwareDetail: r.setup,
+        run: reference && /standard suite/i.test(r.test) ? "standard" : reference && /quality/i.test(r.test) ? "quality" : "report",
+        runLabel: r.test,
+        thinking,
+        thinkingObserved: reference && thinking !== "n/a" ? thinking : null,
+        decodeTps: r.decode_tps,
+        prefillTps: r.prefill_tps,
+        accuracy: null,
+        agentTps: null,
+        agentAt: null,
+        verdict: reference ? "measured" : r.verified ? "verified" : "snippet",
+        date: r.date,
+        sourceUrl: r.source_url,
+        note: [r.flags ? `flags ${r.flags}` : "", r.note].filter(Boolean).join(". "),
+      });
+    });
+  }
+  return rows;
+}
+
+export function sourceSite(url: string | null): string {
+  if (!url) return "";
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+// ---- Filtering, grouping, sorting ----
+
+export interface Filters {
+  sources: Source[];
+  /** Part of the model name, any case. */
+  model: string;
+  engine: string;
+  /** "gpu:<name>" or "class:<name>" or "". */
+  hardware: string;
+  /** Suite, run type, or "report". */
+  run: string;
+  /** "off", "on", "mixed", "unknown" or "". */
+  thinking: string;
+  /** Days back, 0 for any time. */
+  days: number;
+  verdict: string;
+}
+
+export const NO_FILTERS: Filters = { sources: [...SOURCES], model: "", engine: "", hardware: "", run: "", thinking: "", days: 0, verdict: "" };
+
+/** The thinking state to filter on: observed when recorded, else the requested one. */
+export function effectiveThinking(r: CommunityRow): string {
+  if (r.thinkingObserved) return r.thinkingObserved;
+  if (r.thinking === "off" || r.thinking === "on") return r.thinking;
+  return "unknown";
+}
+
+/** Reports may give only a year or a month: count them from the end of that period. */
+export function dateValue(d: string): number {
+  if (/^\d{4}$/.test(d)) return Date.parse(`${d}-12-31`);
+  if (/^\d{4}-\d{2}$/.test(d)) return Date.parse(`${d}-28`);
+  return Date.parse(d);
+}
+
+export function applyFilters(rows: CommunityRow[], f: Filters, now: number): CommunityRow[] {
+  const model = f.model.trim().toLowerCase();
+  return rows.filter((r) => {
+    if (!f.sources.includes(r.source)) return false;
+    if (model && !r.model.toLowerCase().includes(model) && !r.modelKey.includes(model)) return false;
+    if (f.engine && r.engine !== f.engine) return false;
+    if (f.hardware.startsWith("gpu:") && r.gpu !== f.hardware.slice(4)) return false;
+    if (f.hardware.startsWith("class:") && r.hardwareClass !== f.hardware.slice(6)) return false;
+    if (f.run && r.run !== f.run) return false;
+    if (f.thinking && effectiveThinking(r) !== f.thinking) return false;
+    if (f.days > 0) {
+      const t = dateValue(r.date);
+      if (!Number.isFinite(t) || t < now - f.days * 86400000) return false;
+    }
+    if (f.verdict && r.verdict !== f.verdict) return false;
+    return true;
+  });
+}
+
+/** Query parameters for a server that filters (convex/filters.ts); older servers ignore them. */
+export function serverFilters(f: Filters, now: number): Record<string, string> {
+  const q: Record<string, string> = {};
+  if (f.engine && f.engine !== "other") q.engine = f.engine;
+  if (f.run === "quality" || f.run === "multi-agent") q.run_type = f.run;
+  else if (["quick", "standard", "deep", "parallel-sweep"].includes(f.run)) q.suite = f.run;
+  if (["off", "on", "mixed"].includes(f.thinking)) q.thinking = f.thinking;
+  if (f.verdict === "valid" || f.verdict === "noisy") q.validity = f.verdict;
+  if (f.hardware.startsWith("gpu:") && !["CPU only", "Apple GPU"].includes(f.hardware.slice(4))) q.gpu = f.hardware.slice(4).replace(/^\dx /, "");
+  if (f.days > 0) q.since = new Date(now - f.days * 86400000).toISOString().slice(0, 10);
+  return q;
+}
+
+export type SortKey = "decode" | "prefill" | "accuracy" | "agents" | "date" | "model";
+export const SORT_NAMES: Record<SortKey, string> = {
+  decode: "Decode tok/s",
+  prefill: "Prefill tok/s",
+  accuracy: "Quality accuracy",
+  agents: "Multi-agent tok/s",
+  date: "Newest",
+  model: "Model name",
+};
+
+/** The number a sort (and the group chart) uses; null when the row has none. */
+export function metric(r: CommunityRow, key: SortKey): number | null {
+  switch (key) {
+    case "decode":
+      return r.decodeTps;
+    case "prefill":
+      return r.prefillTps;
+    case "accuracy":
+      return r.accuracy != null ? r.accuracy * 100 : null;
+    case "agents":
+      return r.agentTps;
+    case "date": {
+      const t = dateValue(r.date);
+      return Number.isFinite(t) ? t : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** Highest first; rows without the metric go last; model name sorts A to Z. */
+export function sortRows(rows: CommunityRow[], key: SortKey): CommunityRow[] {
+  const out = [...rows];
+  if (key === "model") return out.sort((a, b) => a.modelKey.localeCompare(b.modelKey) || a.model.localeCompare(b.model));
+  return out.sort((a, b) => {
+    const x = metric(a, key);
+    const y = metric(b, key);
+    if (x == null && y == null) return 0;
+    if (x == null) return 1;
+    if (y == null) return -1;
+    return y - x;
+  });
+}
+
+export type GroupKey = "none" | "model" | "gpu" | "class" | "engine";
+export const GROUP_NAMES: Record<GroupKey, string> = {
+  none: "No grouping",
+  model: "Model",
+  gpu: "GPU model",
+  class: "Memory class",
+  engine: "Engine",
+};
+
+export interface Group {
+  key: string;
+  label: string;
+  rows: CommunityRow[];
+}
+
+/** Groups in order of their best row under the current sort (largest groups first for names). */
+export function groupRows(rows: CommunityRow[], by: GroupKey, sort: SortKey): Group[] {
+  const sorted = sortRows(rows, sort);
+  if (by === "none") return [{ key: "all", label: "All results", rows: sorted }];
+  const map = new Map<string, Group>();
+  for (const r of sorted) {
+    const k = by === "model" ? r.modelKey : by === "gpu" ? r.gpu : by === "class" ? r.hardwareClass : r.engine;
+    const label = by === "engine" ? (k === "other" ? "Other engines" : engineName(k)) : by === "model" ? r.modelKey : k;
+    const g = map.get(k) ?? { key: k, label, rows: [] };
+    g.rows.push(r);
+    map.set(k, g);
+  }
+  const groups = [...map.values()];
+  if (sort === "model") return groups.sort((a, b) => a.label.localeCompare(b.label));
+  return groups.sort((a, b) => {
+    const x = metric(a.rows[0], sort);
+    const y = metric(b.rows[0], sort);
+    if (x == null && y == null) return b.rows.length - a.rows.length;
+    if (x == null) return 1;
+    if (y == null) return -1;
+    return y - x;
+  });
+}
+
+/** Options for a filter select: distinct values with counts, most common first. */
+export function optionsOf(rows: CommunityRow[], pick: (r: CommunityRow) => string): { value: string; count: number }[] {
+  const m = new Map<string, number>();
+  for (const r of rows) m.set(pick(r), (m.get(pick(r)) ?? 0) + 1);
+  return [...m.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
+}

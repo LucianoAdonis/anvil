@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as filters from "../filters.js";
 import type * as http from "../http.js";
 import type * as results from "../results.js";
 import type * as signature from "../signature.js";
@@ -20,6 +21,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  filters: typeof filters;
   http: typeof http;
   results: typeof results;
   signature: typeof signature;

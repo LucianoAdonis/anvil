@@ -15,6 +15,40 @@ const scenario = v.object({
   errors: v.number(),
 });
 
+// anvil-share/2 summaries. Optional on the table so rows stored from v1 still validate.
+const quality = v.object({
+  version: v.string(),
+  questions: v.number(),
+  passed: v.number(),
+  accuracy: v.number(),
+  by_category: v.record(v.string(), v.object({ passed: v.number(), total: v.number() })),
+  total_s: v.number(),
+  mean_latency_s: v.number(),
+  output_tokens: v.number(),
+  output_tps: v.number(),
+  errors: v.number(),
+});
+
+const agents = v.object({
+  turns: v.number(),
+  system_tokens: v.number(),
+  levels: v.array(
+    v.object({
+      agents: v.number(),
+      wall_s: v.number(),
+      output_tokens: v.number(),
+      aggregate_tps: v.number(),
+      latency_p50_s: v.number(),
+      latency_p95_s: v.number(),
+      ttft_p50_s: v.number(),
+      fairness: v.number(),
+      errors: v.number(),
+      timeouts: v.number(),
+      cache_reuse_pct: v.union(v.number(), v.null()),
+    }),
+  ),
+});
+
 export default defineSchema({
   // Shared benchmark results. Written only by the signed HTTP endpoint in http.ts.
   results: defineTable({
@@ -42,6 +76,14 @@ export default defineSchema({
     scenarios: v.array(scenario),
     chatDecodeTps: v.union(v.number(), v.null()), // denormalized for sorting
     status: v.union(v.literal("visible"), v.literal("hidden")),
+    // anvil-share/2 (absent on rows stored from v1: read them as schemaVersion 1, runType "suite")
+    schemaVersion: v.optional(v.number()),
+    runType: v.optional(v.string()),
+    thinkingObserved: v.optional(v.union(v.string(), v.null())),
+    quality: v.optional(v.union(quality, v.null())),
+    agents: v.optional(v.union(agents, v.null())),
+    qualityAccuracy: v.optional(v.union(v.number(), v.null())), // denormalized for sorting
+    peakAgentTps: v.optional(v.union(v.number(), v.null())), // best multi-agent total tok/s
   })
     .index("by_received", ["receivedAt"])
     .index("by_model", ["modelKey", "receivedAt"])

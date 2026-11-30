@@ -1,12 +1,14 @@
 // Public HTTP API.
 //   POST /v1/results   submit a result (signed, validated, rate limited)
-//   GET  /v1/results   recent visible results (?model=<id>&limit=<n>)
+//   GET  /v1/results   recent visible results (?model=<id>&limit=<n>, plus the optional filters
+//                      engine, suite, run_type, thinking, validity, gpu, since: see filters.ts)
 //   GET  /v1/health    liveness
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { api, internal } from "./_generated/api";
 import { validateSubmission } from "./validate";
 import { freshTimestamp, verify } from "./signature";
+import { parseFilters } from "./filters";
 
 const MAX_BODY = 64 * 1024;
 
@@ -66,7 +68,8 @@ http.route({
     const url = new URL(req.url);
     const model = url.searchParams.get("model") ?? undefined;
     const limit = Number(url.searchParams.get("limit") ?? "50");
-    const rows = await ctx.runQuery(api.results.recent, { model, limit: Number.isFinite(limit) ? limit : 50 });
+    const filters = parseFilters((n) => url.searchParams.get(n));
+    const rows = await ctx.runQuery(api.results.recent, { model, limit: Number.isFinite(limit) ? limit : 50, ...filters });
     return json(200, { results: rows });
   }),
 });

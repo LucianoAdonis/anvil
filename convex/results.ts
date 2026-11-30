@@ -1,5 +1,6 @@
 import { internalMutation, query } from "./_generated/server";
 import { v } from "convex/values";
+import { hasFilters, matchesFilters, type ResultFilters } from "./filters";
 
 export const LIMITS = {
   windowMs: 60 * 60 * 1000,
@@ -54,6 +55,13 @@ export const insert = internalMutation({
       scenarios: s.scenarios,
       chatDecodeTps: chat ? chat.decode_tps : null,
       status: "visible",
+      schemaVersion: s.schema === "anvil-share/2" ? 2 : 1,
+      runType: s.run_type ?? "suite",
+      thinkingObserved: s.thinking_observed ?? null,
+      quality: s.quality ?? null,
+      agents: s.agents ?? null,
+      qualityAccuracy: s.quality ? s.quality.accuracy : null,
+      peakAgentTps: s.agents ? Math.max(...(s.agents.levels as { aggregate_tps: number }[]).map((l) => l.aggregate_tps)) : null,
     });
     return { status: "stored" as const, id };
   },
@@ -65,19 +73,35 @@ function publicView(r: any) {
   return rest;
 }
 
-/** Most recent visible results, optionally for one model. */
+/** Most recent visible results, optionally for one model and narrowed by the filters in filters.ts. */
 export const recent = query({
-  args: { model: v.optional(v.string()), limit: v.optional(v.number()) },
-  handler: async (ctx, { model, limit }) => {
+  args: {
+    model: v.optional(v.string()),
+    limit: v.optional(v.number()),
+    engine: v.optional(v.string()),
+    suite: v.optional(v.string()),
+    runType: v.optional(v.string()),
+    thinking: v.optional(v.string()),
+    validity: v.optional(v.string()),
+    gpu: v.optional(v.string()),
+    since: v.optional(v.number()),
+  },
+  handler: async (ctx, { model, limit, ...filters }) => {
     const n = Math.min(Math.max(limit ?? 50, 1), 200);
+    const f: ResultFilters = filters;
+    // With filters, read further back so a narrow filter still finds older matches.
+    const scan = hasFilters(f) ? Math.min(n * 10, 2000) : n * 2;
     const rows = model
       ? await ctx.db
           .query("results")
           .withIndex("by_model", (q) => q.eq("modelKey", model.toLowerCase()))
           .order("desc")
-          .take(n * 2)
-      : await ctx.db.query("results").withIndex("by_received").order("desc").take(n * 2);
-    return rows.filter((r) => r.status === "visible").slice(0, n).map(publicView);
+          .take(scan)
+      : await ctx.db.query("results").withIndex("by_received").order("desc").take(scan);
+    return rows
+      .filter((r) => r.status === "visible" && matchesFilters(r, f))
+      .slice(0, n)
+      .map(publicView);
   },
 });
 

@@ -295,13 +295,20 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
         Some("community") => {
             let url = flag(args, "--url").unwrap_or(store.settings()?.community_url);
             for r in anvil_core::share::community(&url, flag(args, "--model").as_deref(), 50).await? {
+                // v2 rows add a run type, observed thinking, quality accuracy and agent throughput.
+                let measure = match r["runType"].as_str().unwrap_or("suite") {
+                    "quality" => r["qualityAccuracy"].as_f64().map(|a| format!("quality {:>5.1}%", a * 100.0)),
+                    "multi-agent" => r["peakAgentTps"].as_f64().map(|v| format!("agents {v:>7.1} tok/s")),
+                    _ => r["chatDecodeTps"].as_f64().map(|v| format!("chat {v:>7.1} tok/s")),
+                }
+                .unwrap_or_else(|| "n/a".into());
                 println!(
-                    "{:<36} {:<10} {:<8} thinking {:<7} chat {:>7} tok/s  {}",
+                    "{:<36} {:<10} {:<15} thinking {:<7} {:<20}  {}",
                     r["model"].as_str().unwrap_or(""),
                     r["engine"].as_str().unwrap_or(""),
                     r["suite"].as_str().unwrap_or(""),
-                    r["thinking"].as_str().unwrap_or(""),
-                    r["chatDecodeTps"].as_f64().map(|v| format!("{v:.1}")).unwrap_or_else(|| "n/a".into()),
+                    r["thinkingObserved"].as_str().or(r["thinking"].as_str()).unwrap_or(""),
+                    measure,
                     r["hardware"]["gpus"].as_array().map(|g| g.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(" + ")).unwrap_or_default()
                 );
             }

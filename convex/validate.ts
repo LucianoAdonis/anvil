@@ -1,11 +1,54 @@
-// Validation of a shared benchmark result ("anvil-share/1"). Pure: no Convex imports, so it
-// runs in vitest and in the Convex runtime alike. Every rule here is a guard against garbage
-// or abuse, since anyone can call the public endpoint.
+// Validation of a shared benchmark result ("anvil-share/1" or "anvil-share/2"). Pure: no Convex
+// imports, so it runs in vitest and in the Convex runtime alike. Every rule here is a guard
+// against garbage or abuse, since anyone can call the public endpoint.
+//
+// Version 1 carries speed scenarios only. Version 2 adds the run type, the observed thinking
+// state, a quality check summary and multi-agent levels; version 1 bodies are still accepted
+// unchanged, so older apps keep working.
 
 export const ENGINES = ["strata", "lmstudio", "llamacpp", "ollama", "openai"] as const;
 export const SUITES = ["quick", "standard", "deep"] as const;
 export const THINKING = ["off", "on", "default"] as const;
 export const VALIDITY = ["valid", "noisy"] as const;
+export const SCHEMAS = ["anvil-share/1", "anvil-share/2"] as const;
+/** v2 also accepts the suite ids of the other run types (quality: "anvil-quality/<n>"). */
+export const SUITES_V2 = [...SUITES, "parallel-sweep", "multi-agent"] as const;
+export const QUALITY_SUITE = /^anvil-quality\/\d{1,3}$/;
+export const RUN_TYPES = ["suite", "thinking-pair", "parallel-sweep", "quality", "multi-agent"] as const;
+export const THINKING_OBSERVED = ["off", "on", "mixed"] as const;
+
+export interface SharedQuality {
+  version: string;
+  questions: number;
+  passed: number;
+  accuracy: number;
+  by_category: Record<string, { passed: number; total: number }>;
+  total_s: number;
+  mean_latency_s: number;
+  output_tokens: number;
+  output_tps: number;
+  errors: number;
+}
+
+export interface SharedAgentLevel {
+  agents: number;
+  wall_s: number;
+  output_tokens: number;
+  aggregate_tps: number;
+  latency_p50_s: number;
+  latency_p95_s: number;
+  ttft_p50_s: number;
+  fairness: number;
+  errors: number;
+  timeouts: number;
+  cache_reuse_pct: number | null;
+}
+
+export interface SharedAgents {
+  turns: number;
+  system_tokens: number;
+  levels: SharedAgentLevel[];
+}
 
 export interface SharedScenario {
   id: string;
@@ -30,7 +73,7 @@ export interface SharedHardware {
 }
 
 export interface Submission {
-  schema: "anvil-share/1";
+  schema: (typeof SCHEMAS)[number];
   install_id: string;
   result_id: string;
   created_at: string;
@@ -38,13 +81,19 @@ export interface Submission {
   engine: (typeof ENGINES)[number];
   engine_version: string | null;
   model: string;
-  suite: (typeof SUITES)[number];
+  /** quick, standard or deep in v1; v2 adds parallel-sweep, multi-agent and anvil-quality/<n>. */
+  suite: string;
   thinking: (typeof THINKING)[number];
   context: number | null;
   parallel: number | null;
   hardware: SharedHardware;
   validity: (typeof VALIDITY)[number];
   scenarios: SharedScenario[];
+  /** v1 bodies are stored as "suite". */
+  run_type: (typeof RUN_TYPES)[number];
+  thinking_observed: (typeof THINKING_OBSERVED)[number] | null;
+  quality: SharedQuality | null;
+  agents: SharedAgents | null;
 }
 
 export type Validation = { ok: true; value: Submission } | { ok: false; errors: string[] };
@@ -77,6 +126,22 @@ export type Validation = { ok: true; value: Submission } | { ok: false; errors: 
  *   ttft_s number 0..600; prefill_tps number 0..1000000; decode_tps number 0..5000;
  *   decode_cv number 0..10; aggregate_tps number 0..20000; errors integer 0..1000.
  *   Scenario ids must be unique ("scenarios: duplicate id '<id>'").
+ *
+ * Version 2 ("anvil-share/2") differs as follows:
+ * - suite may also be parallel-sweep, multi-agent or anvil-quality/<n>.
+ * - scenarios may be empty (0..12) when quality or agents carry the result.
+ * - run_type in RUN_TYPES; thinking_observed null or in THINKING_OBSERVED.
+ * - quality: null or { version "anvil-quality/<n>", questions integer 1..1000, passed integer
+ *   0..questions, accuracy 0..1 and equal to passed / questions (within 0.001), by_category of
+ *   at most 20 keys [a-z0-9-] each { passed <= total, integers }, total_s 0..86400,
+ *   mean_latency_s 0..3600, output_tokens integer 0..100000000, output_tps 0..5000, errors
+ *   integer 0..questions }.
+ * - agents: null or { turns integer 1..100, system_tokens integer 0..1048576, levels: 1..8
+ *   objects with unique agents (integer 1..64), wall_s 0..86400, output_tokens integer
+ *   0..100000000, aggregate_tps 0..20000, latency_p50_s / latency_p95_s / ttft_p50_s 0..3600,
+ *   fairness 0..1000, errors and timeouts integers 0..100000, cache_reuse_pct null or 0..100 }.
+ * - consistency: run_type quality needs quality (and no agents); multi-agent needs agents (and
+ *   no quality); the other run types need at least one scenario and neither summary.
  * - "number" means a finite JS number (not NaN/Infinity, not a string). "integer" additionally
  *   Number.isInteger.
  */
@@ -154,10 +219,11 @@ export function validateSubmission(body: unknown, now: number): Validation {
   const obj = body as Record<string, unknown>;
 
   // 2. schema
-  const schema = str("schema", obj.schema);
-  if (schema !== "anvil-share/1") {
-    err("schema", 'must be "anvil-share/1"');
+  const schema = typeof obj.schema === "string" ? obj.schema : undefined;
+  if (!SCHEMAS.includes(schema as any)) {
+    err("schema", 'must be "anvil-share/1" or "anvil-share/2"');
   }
+  const v2 = schema === "anvil-share/2";
 
   // 3. install_id: UUID text, 36 chars, hex and dashes in 8-4-4-4-12 form
   const uuidPattern = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -202,11 +268,13 @@ export function validateSubmission(body: unknown, now: number): Validation {
   }
 
   // 8. suite in SUITES
-  let suite: (typeof SUITES)[number] | undefined;
+  let suite: string | undefined;
   if (SUITES.includes(obj.suite as any)) {
-    suite = obj.suite as (typeof SUITES)[number];
+    suite = obj.suite as string;
+  } else if (v2 && typeof obj.suite === "string" && (SUITES_V2.includes(obj.suite as any) || QUALITY_SUITE.test(obj.suite))) {
+    suite = obj.suite;
   } else {
-    err("suite", `must be one of ${SUITES.join(", ")}`);
+    err("suite", `must be one of ${(v2 ? [...SUITES_V2, "anvil-quality/<n>"] : SUITES).join(", ")}`);
   }
 
   // 9. thinking in THINKING
@@ -365,15 +433,45 @@ export function validateSubmission(body: unknown, now: number): Validation {
       }
     }
 
-    if (scenarioOk && obj.scenarios.length >= 1 && obj.scenarios.length <= 12) {
+    if (scenarioOk && obj.scenarios.length >= (v2 ? 0 : 1) && obj.scenarios.length <= 12) {
       scenarios = validScenarios;
     } else if (!scenarioOk) {
        // Errors already pushed for individual fields and duplicates
     } else {
-       err("scenarios", "must be an array of 1 to 12 objects");
+       err("scenarios", v2 ? "must be an array of 0 to 12 objects" : "must be an array of 1 to 12 objects");
     }
   } else {
     err("scenarios", "must be an array");
+  }
+
+  // 17. Version 2 fields
+  let run_type: (typeof RUN_TYPES)[number] = "suite";
+  let thinking_observed: (typeof THINKING_OBSERVED)[number] | null = null;
+  let quality: SharedQuality | null = null;
+  let agents: SharedAgents | null = null;
+  if (v2) {
+    if (RUN_TYPES.includes(obj.run_type as any)) run_type = obj.run_type as (typeof RUN_TYPES)[number];
+    else err("run_type", `must be one of ${RUN_TYPES.join(", ")}`);
+
+    if (obj.thinking_observed === null || obj.thinking_observed === undefined) thinking_observed = null;
+    else if (THINKING_OBSERVED.includes(obj.thinking_observed as any)) thinking_observed = obj.thinking_observed as (typeof THINKING_OBSERVED)[number];
+    else err("thinking_observed", `must be null or one of ${THINKING_OBSERVED.join(", ")}`);
+
+    if (obj.quality !== null && obj.quality !== undefined) quality = validateQuality(obj.quality, err, str, num);
+    if (obj.agents !== null && obj.agents !== undefined) agents = validateAgents(obj.agents, err, num);
+
+    const hasQuality = obj.quality !== null && obj.quality !== undefined;
+    const hasAgents = obj.agents !== null && obj.agents !== undefined;
+    if (run_type === "quality") {
+      if (!hasQuality) err("quality", "a quality result needs its quality summary");
+      if (hasAgents) err("agents", "a quality result carries no agent levels");
+    } else if (run_type === "multi-agent") {
+      if (!hasAgents) err("agents", "a multi-agent result needs its agent levels");
+      if (hasQuality) err("quality", "a multi-agent result carries no quality summary");
+    } else {
+      if (hasQuality || hasAgents) err("run_type", `a ${run_type} result carries scenarios only`);
+      if (Array.isArray(obj.scenarios) && obj.scenarios.length === 0) err("scenarios", `a ${run_type} result needs at least one scenario`);
+    }
   }
 
   // If there are errors, return them
@@ -383,7 +481,7 @@ export function validateSubmission(body: unknown, now: number): Validation {
 
   // Build the result object with only known fields
   const value: Submission = {
-    schema: "anvil-share/1",
+    schema: v2 ? "anvil-share/2" : "anvil-share/1",
     install_id: install_id!,
     result_id: result_id!,
     created_at: created_at!,
@@ -397,8 +495,133 @@ export function validateSubmission(body: unknown, now: number): Validation {
     parallel,
     hardware: hardware!,
     validity: validity!,
-    scenarios: scenarios!
+    scenarios: scenarios!,
+    run_type,
+    thinking_observed,
+    quality,
+    agents,
   };
 
   return { ok: true, value };
+}
+
+type Err = (path: string, msg: string) => undefined;
+type Str = (path: string, value: unknown, min?: number, max?: number, pattern?: RegExp) => string | undefined;
+type Num = (path: string, value: unknown, min?: number, max?: number, integer?: boolean) => number | undefined;
+
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+function validateQuality(raw: unknown, err: Err, str: Str, num: Num): SharedQuality | null {
+  if (!isObject(raw)) {
+    err("quality", "must be null or a JSON object");
+    return null;
+  }
+  const version = str("quality.version", raw.version, 1, 30, QUALITY_SUITE);
+  const questions = num("quality.questions", raw.questions, 1, 1000, true);
+  const passed = num("quality.passed", raw.passed, 0, 1000, true);
+  const accuracy = num("quality.accuracy", raw.accuracy, 0, 1);
+  const total_s = num("quality.total_s", raw.total_s, 0, 86400);
+  const mean_latency_s = num("quality.mean_latency_s", raw.mean_latency_s, 0, 3600);
+  const output_tokens = num("quality.output_tokens", raw.output_tokens, 0, 100_000_000, true);
+  const output_tps = num("quality.output_tps", raw.output_tps, 0, 5000);
+  const errors = num("quality.errors", raw.errors, 0, 1000, true);
+  if (questions !== undefined && passed !== undefined && passed > questions) err("quality.passed", "must not exceed questions");
+  if (questions !== undefined && errors !== undefined && errors > questions) err("quality.errors", "must not exceed questions");
+  if (questions !== undefined && passed !== undefined && accuracy !== undefined && Math.abs(accuracy - passed / questions) > 0.001) {
+    err("quality.accuracy", "must equal passed / questions");
+  }
+  const by_category: Record<string, { passed: number; total: number }> = {};
+  let catOk = true;
+  if (!isObject(raw.by_category)) {
+    err("quality.by_category", "must be a JSON object");
+    catOk = false;
+  } else {
+    const keys = Object.keys(raw.by_category);
+    if (keys.length > 20) {
+      err("quality.by_category", "must have at most 20 categories");
+      catOk = false;
+    }
+    for (const k of keys.slice(0, 20)) {
+      if (!/^[a-z0-9-]{1,30}$/.test(k)) {
+        err(`quality.by_category`, `bad category name '${k.slice(0, 30)}'`);
+        catOk = false;
+        continue;
+      }
+      const c = raw.by_category[k];
+      if (!isObject(c)) {
+        err(`quality.by_category.${k}`, "must be a JSON object");
+        catOk = false;
+        continue;
+      }
+      const p = num(`quality.by_category.${k}.passed`, c.passed, 0, 1000, true);
+      const t = num(`quality.by_category.${k}.total`, c.total, 1, 1000, true);
+      if (p === undefined || t === undefined) {
+        catOk = false;
+        continue;
+      }
+      if (p > t) {
+        err(`quality.by_category.${k}.passed`, "must not exceed total");
+        catOk = false;
+        continue;
+      }
+      by_category[k] = { passed: p, total: t };
+    }
+  }
+  if (
+    version === undefined || questions === undefined || passed === undefined || accuracy === undefined || total_s === undefined ||
+    mean_latency_s === undefined || output_tokens === undefined || output_tps === undefined || errors === undefined || !catOk
+  ) {
+    return null;
+  }
+  return { version, questions, passed, accuracy, by_category, total_s, mean_latency_s, output_tokens, output_tps, errors };
+}
+
+function validateAgents(raw: unknown, err: Err, num: Num): SharedAgents | null {
+  if (!isObject(raw)) {
+    err("agents", "must be null or a JSON object");
+    return null;
+  }
+  const turns = num("agents.turns", raw.turns, 1, 100, true);
+  const system_tokens = num("agents.system_tokens", raw.system_tokens, 0, 1048576, true);
+  if (!Array.isArray(raw.levels) || raw.levels.length < 1 || raw.levels.length > 8) {
+    err("agents.levels", "must be an array of 1 to 8 objects");
+    return null;
+  }
+  const levels: SharedAgentLevel[] = [];
+  const seen = new Set<number>();
+  let ok = true;
+  raw.levels.forEach((l: unknown, i: number) => {
+    const at = `agents.levels[${i}]`;
+    if (!isObject(l)) {
+      err(at, "must be a JSON object");
+      ok = false;
+      return;
+    }
+    const agents = num(`${at}.agents`, l.agents, 1, 64, true);
+    if (agents !== undefined && seen.has(agents)) {
+      err("agents.levels", `duplicate agent count ${agents}`);
+      ok = false;
+    }
+    if (agents !== undefined) seen.add(agents);
+    const lvl = {
+      agents,
+      wall_s: num(`${at}.wall_s`, l.wall_s, 0, 86400),
+      output_tokens: num(`${at}.output_tokens`, l.output_tokens, 0, 100_000_000, true),
+      aggregate_tps: num(`${at}.aggregate_tps`, l.aggregate_tps, 0, 20000),
+      latency_p50_s: num(`${at}.latency_p50_s`, l.latency_p50_s, 0, 3600),
+      latency_p95_s: num(`${at}.latency_p95_s`, l.latency_p95_s, 0, 3600),
+      ttft_p50_s: num(`${at}.ttft_p50_s`, l.ttft_p50_s, 0, 3600),
+      fairness: num(`${at}.fairness`, l.fairness, 0, 1000),
+      errors: num(`${at}.errors`, l.errors, 0, 100000, true),
+      timeouts: num(`${at}.timeouts`, l.timeouts, 0, 100000, true),
+      cache_reuse_pct: l.cache_reuse_pct === null || l.cache_reuse_pct === undefined ? null : num(`${at}.cache_reuse_pct`, l.cache_reuse_pct, 0, 100),
+    };
+    if (Object.values(lvl).some((v) => v === undefined)) {
+      ok = false;
+      return;
+    }
+    levels.push(lvl as SharedAgentLevel);
+  });
+  if (turns === undefined || system_tokens === undefined || !ok) return null;
+  return { turns, system_tokens, levels };
 }

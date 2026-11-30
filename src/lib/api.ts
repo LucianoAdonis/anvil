@@ -405,6 +405,8 @@ export interface ShareInfo {
 export interface SubmitOutcome {
   status: "stored" | "duplicate";
   id: string | null;
+  /** The format the server took: "anvil-share/2", or "anvil-share/1" from a server without v2. */
+  schema?: string | null;
 }
 
 /** One shared result as the community endpoint returns it. */
@@ -437,6 +439,41 @@ export interface CommunityResult {
     aggregate_tps: number;
     errors: number;
   }[];
+  // anvil-share/2 (absent on results shared in the v1 format: read them as a speed suite)
+  schemaVersion?: number;
+  runType?: string;
+  thinkingObserved?: string | null;
+  quality?: {
+    version: string;
+    questions: number;
+    passed: number;
+    accuracy: number;
+    by_category: Record<string, { passed: number; total: number }>;
+    total_s: number;
+    mean_latency_s: number;
+    output_tokens: number;
+    output_tps: number;
+    errors: number;
+  } | null;
+  agents?: {
+    turns: number;
+    system_tokens: number;
+    levels: {
+      agents: number;
+      wall_s: number;
+      output_tokens: number;
+      aggregate_tps: number;
+      latency_p50_s: number;
+      latency_p95_s: number;
+      ttft_p50_s: number;
+      fairness: number;
+      errors: number;
+      timeouts: number;
+      cache_reuse_pct: number | null;
+    }[];
+  } | null;
+  qualityAccuracy?: number | null;
+  peakAgentTps?: number | null;
 }
 
 // ─── Engine Version Management (Feature 2) ───
@@ -553,7 +590,9 @@ export const api = {
   settingsSave: (settings: Settings) => invoke<void>("settings_save", { settings }),
   shareInfo: () => invoke<ShareInfo>("share_info"),
   resultShare: (id: string) => invoke<SubmitOutcome>("result_share", { id }),
-  communityResults: (model: string | null) => invoke<CommunityResult[]>("community_results", { model }),
+  /** `filters` are hints for servers that filter (convex/filters.ts); older ones ignore them. */
+  communityResults: (model: string | null, filters?: Record<string, string>) =>
+    invoke<CommunityResult[]>("community_results", { model, filters: filters ?? null }),
   // Feature 2: Engine version checking
   engineCheckUpdate: () => invoke<EngineVersionInfo[]>("engine_check_update"),
   // Feature 3: Multi-engine dashboard health monitoring

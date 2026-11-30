@@ -51,7 +51,7 @@ describe("validateSubmission", () => {
 
   it("collects several problems with their paths", () => {
     const b = good();
-    b.schema = "anvil-share/2";
+    b.schema = "anvil-share/9";
     b.engine = "vllm";
     b.model = "";
     const errs = errorsOf(b);
@@ -147,5 +147,93 @@ describe("validateSubmission", () => {
     const errs = errorsOf(b);
     expect(errs.some((e) => e.startsWith("parallel:"))).toBe(true);
     expect(errs.some((e) => e.startsWith("context:"))).toBe(true);
+  });
+});
+
+describe("validateSubmission, anvil-share/2", () => {
+  const quality = () => ({
+    version: "anvil-quality/1",
+    questions: 41,
+    passed: 32,
+    accuracy: 32 / 41,
+    by_category: { arithmetic: { passed: 9, total: 13 }, code: { passed: 7, total: 10 }, format: { passed: 8, total: 10 }, json: { passed: 8, total: 8 } },
+    total_s: 15.2,
+    mean_latency_s: 0.37,
+    output_tokens: 491,
+    output_tps: 32.2,
+    errors: 0,
+  });
+  const level = (agents: number, tps: number) => ({
+    agents, wall_s: 11.5, output_tokens: 577, aggregate_tps: tps, latency_p50_s: 0.6, latency_p95_s: 4.7, ttft_p50_s: 0.3,
+    fairness: 1, errors: 0, timeouts: 0, cache_reuse_pct: 82.5,
+  });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const v2 = (extra: Record<string, unknown>): Record<string, any> => ({ ...good(), schema: "anvil-share/2", run_type: "suite", thinking_observed: "off", ...extra });
+  const qualityBody = () => v2({ run_type: "quality", suite: "anvil-quality/1", scenarios: [], quality: quality() });
+  const agentsBody = () => v2({ run_type: "multi-agent", suite: "multi-agent", scenarios: [], agents: { turns: 8, system_tokens: 3000, levels: [level(1, 50.4), level(2, 68.9), level(4, 74.8)] } });
+
+  it("still accepts v1 bodies and reads them as speed suites", () => {
+    const r = validateSubmission(good(), NOW);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect([r.value.schema, r.value.run_type, r.value.thinking_observed, r.value.quality, r.value.agents]).toEqual(["anvil-share/1", "suite", null, null, null]);
+  });
+
+  it("v1 bodies keep the v1 rules", () => {
+    const b = good();
+    b.suite = "multi-agent";
+    expect(errorsOf(b).some((e) => e.startsWith("suite:"))).toBe(true);
+    b.suite = "quick";
+    b.scenarios = [];
+    expect(errorsOf(b).some((e) => e.startsWith("scenarios:"))).toBe(true);
+  });
+
+  it("accepts a v2 speed suite with observed thinking", () => {
+    const r = validateSubmission(v2({ thinking_observed: "mixed" }), NOW);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect([r.value.schema, r.value.thinking_observed]).toEqual(["anvil-share/2", "mixed"]);
+  });
+
+  it("accepts a quality result and checks its arithmetic", () => {
+    const r = validateSubmission(qualityBody(), NOW);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.value.quality?.passed).toBe(32);
+    const lying = qualityBody();
+    (lying.quality as ReturnType<typeof quality>).accuracy = 1;
+    expect(errorsOf(lying)).toContain("quality.accuracy: must equal passed / questions");
+    const over = qualityBody();
+    (over.quality as ReturnType<typeof quality>).by_category.json = { passed: 9, total: 8 };
+    expect(errorsOf(over)).toContain("quality.by_category.json.passed: must not exceed total");
+    const badVersion = qualityBody();
+    (badVersion.quality as Record<string, unknown>).version = "mmlu";
+    expect(errorsOf(badVersion).some((e) => e.startsWith("quality.version:"))).toBe(true);
+  });
+
+  it("accepts multi-agent levels and checks them", () => {
+    const r = validateSubmission(agentsBody(), NOW);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.value.agents?.levels.map((l) => l.agents)).toEqual([1, 2, 4]);
+    const dup = agentsBody();
+    (dup.agents as { levels: unknown[] }).levels.push(level(4, 10));
+    expect(errorsOf(dup)).toContain("agents.levels: duplicate agent count 4");
+    const fast = agentsBody();
+    (fast.agents as { levels: Record<string, unknown>[] }).levels[0].aggregate_tps = 99999;
+    expect(errorsOf(fast).some((e) => e.startsWith("agents.levels[0].aggregate_tps:"))).toBe(true);
+    const none = agentsBody();
+    (none.agents as { levels: unknown[] }).levels = [];
+    expect(errorsOf(none)).toContain("agents.levels: must be an array of 1 to 8 objects");
+  });
+
+  it("requires the summary that matches the run type", () => {
+    expect(errorsOf(v2({ run_type: "quality", suite: "anvil-quality/1", scenarios: [] }))).toContain("quality: a quality result needs its quality summary");
+    expect(errorsOf(v2({ run_type: "multi-agent", suite: "multi-agent", scenarios: [] }))).toContain("agents: a multi-agent result needs its agent levels");
+    expect(errorsOf(v2({ quality: quality() }))).toContain("run_type: a suite result carries scenarios only");
+    expect(errorsOf(v2({ scenarios: [] }))).toContain("scenarios: a suite result needs at least one scenario");
+    expect(errorsOf(v2({ run_type: "imported" })).some((e) => e.startsWith("run_type:"))).toBe(true);
+    expect(errorsOf(v2({ thinking_observed: "unknown" })).some((e) => e.startsWith("thinking_observed:"))).toBe(true);
+  });
+
+  it("drops unknown fields in v2 too", () => {
+    const r = validateSubmission({ ...qualityBody(), items: [{ answer: "secret" }] }, NOW);
+    expect(r.ok && "items" in r.value).toBe(false);
   });
 });
