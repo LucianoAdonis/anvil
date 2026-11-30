@@ -133,9 +133,9 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
             let context: u64 = flag(args, "--context").and_then(|s| s.parse().ok()).unwrap_or(32768);
             let kv = flag(args, "--kv").unwrap_or_else(|| "f16".into());
             let h = tokio::task::spawn_blocking(hardware::detect).await.unwrap();
-            let vram = h.gpus.iter().map(|g| g.vram_total_mb).max().unwrap_or(0) * (1 << 20);
+            let (vram, ram) = h.fit_budget();
             let size = std::fs::metadata(path)?.len();
-            match fit::input_from_gguf(&info, size, context, &kv, vram, h.ram_total_bytes) {
+            match fit::input_from_gguf(&info, size, context, &kv, vram, ram) {
                 Some(i) => {
                     let e = fit::estimate(&i);
                     println!(

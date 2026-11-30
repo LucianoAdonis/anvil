@@ -17,6 +17,12 @@ pub struct AppState {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // A GUI app on macOS starts with a bare PATH; add Homebrew's and the engines' folders so
+    // `brew`, `bash install.sh`, `lms`, `ollama` and `strata` resolve (no-op on Windows).
+    if let Some(path) = anvil_core::engines::install::augmented_path() {
+        // SAFETY: first thing in run(), before Tauri, tokio or any other thread starts.
+        unsafe { std::env::set_var("PATH", path) };
+    }
     let home = Store::default_root();
     diagnostics::install_panic_hook(&home);
     let store = Store::open(home.clone()).expect("cannot create the Anvil folder");

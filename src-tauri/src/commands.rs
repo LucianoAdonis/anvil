@@ -130,7 +130,7 @@ async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, cance
         let _ = app.emit("job://progress", JobProgress { job, kind: "install", data: msg });
     };
     progress("Reading the latest llama.cpp release".into());
-    let release = install::latest_github_release("ggml-org/llama.cpp").await?;
+    let release = install::latest_engine_release("ggml-org/llama.cpp").await?;
     let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
     let pick = install::choose_llamacpp_asset(&release.assets, Os::current(), hw.primary_gpu_vendor())
         .ok_or_else(|| Error::Other(format!("no llama.cpp build in {} matches this machine", release.tag)))?;
@@ -148,12 +148,17 @@ async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, cance
         let zip_path = staging.join(&asset.name);
         std::fs::write(&zip_path, &bytes)?;
         progress(format!("Extracting {}", asset.name));
-        install::extract_zip(&zip_path, &staging)?;
+        install::extract_archive(&zip_path, &staging)?;
         std::fs::remove_file(&zip_path)?;
     }
-    std::fs::write(staging.join("ANVIL_VERSION"), &release.tag)?;
+    // The server sits at the top of the Windows zips but inside a folder in the macOS/Linux
+    // tarballs; install that folder as `current` so known_locations finds `current/llama-server`.
+    let bin_dir = install::find_binary_dir(&staging, "llama-server")
+        .ok_or_else(|| Error::Other(format!("llama-server not found in the {} archive", release.tag)))?;
+    std::fs::write(bin_dir.join("ANVIL_VERSION"), &release.tag)?;
     let _ = std::fs::remove_dir_all(&target);
-    std::fs::rename(&staging, &target)?;
+    std::fs::rename(&bin_dir, &target)?;
+    let _ = std::fs::remove_dir_all(&staging);
     progress(format!("Installed llama.cpp {}", release.tag));
     Ok(Some(release.tag))
 }
@@ -369,13 +374,13 @@ pub struct SuggestedEntry {
 #[tauri::command]
 pub async fn suggested_models(state: State<'_, AppState>) -> Result<Vec<SuggestedEntry>> {
     let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
-    let vram = hw.gpus.iter().map(|g| g.vram_total_mb).max().unwrap_or(0) * 1024 * 1024;
+    let (vram, ram) = hw.fit_budget();
     let settings = state.store.settings()?;
     let files = library_files(&state, &settings);
     Ok(anvil_core::library::catalog::suggested()
         .into_iter()
         .map(|m| SuggestedEntry {
-            fit: anvil_core::library::catalog::fit_label(m.bytes, vram, hw.ram_total_bytes),
+            fit: anvil_core::library::catalog::fit_label(m.bytes, vram, ram),
             downloaded: files.iter().any(|f| f.file_name.eq_ignore_ascii_case(&m.file)),
             model: m,
         })
@@ -423,8 +428,8 @@ pub async fn fit_estimate(path: String, context: u64, cache_type: String) -> Res
         let info = gguf::read_gguf_header(p)?;
         let size = std::fs::metadata(p)?.len();
         let hw = hardware::detect();
-        let vram = hw.gpus.iter().map(|g| g.vram_total_mb).max().unwrap_or(0) * (1 << 20);
-        Ok(fit::input_from_gguf(&info, size, context, &cache_type, vram, hw.ram_total_bytes).map(|i| fit::estimate(&i)))
+        let (vram, ram) = hw.fit_budget();
+        Ok(fit::input_from_gguf(&info, size, context, &cache_type, vram, ram).map(|i| fit::estimate(&i)))
     })
     .await
     .map_err(|e| Error::Other(e.to_string()))?
@@ -696,7 +701,7 @@ pub async fn engine_check_update(state: State<'_, AppState>) -> Result<Vec<Engin
         } else { None };
 
         // Fetch latest release tag (blocking call inside spawn_blocking).
-        let latest_version = match tokio::task::spawn_blocking(move || install::latest_github_release(repo))
+        let latest_version = match tokio::task::spawn_blocking(move || install::latest_engine_release(repo))
             .await
             .map_err(|e| Error::Other(e.to_string()))?
             .await  // await the inner future
