@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { api, type Profile, type EngineKind } from "../lib/api";
 import { ENGINE_NAMES } from "../lib/api";
 import { errorText } from "../lib/format";
+import EngineIcon from "../components/EngineIcon";
+import { engineMeta } from "../components/engineMeta";
+import { Badge, Button, Card, EmptyState, Notice, PageHeader, Skeleton } from "../components/ui";
 
 const DEFAULT_PROFILE: Omit<Profile, "name"> = {
   engine: "lmstudio",
@@ -46,24 +49,33 @@ function buildProfile(profile: Profile): Profile {
   };
 }
 
+function shortContext(n: number): string {
+  return n >= 1024 && n % 1024 === 0 ? `${n / 1024}K` : n.toLocaleString("en-US");
+}
+
 export default function Profiles() {
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [editing, setEditing] = useState<Profile | null>(null);
+  const [editingOriginal, setEditingOriginal] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [startResult, setStartResult] = useState<{ url: string; error?: string } | { error: string } | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    api.profilesList().then(setProfiles).catch(console.error);
+    api.profilesList().then(setProfiles).catch(console.error).finally(() => setLoaded(true));
   }, []);
 
   function handleNew() {
     setEditing({ name: "new-profile", ...DEFAULT_PROFILE });
+    setEditingOriginal(null);
     setErrors([]);
     setStartResult(null);
   }
 
   function handleEdit(profile: Profile) {
     setEditing({ ...profile });
+    setEditingOriginal(profile.name);
     setErrors([]);
     setStartResult(null);
   }
@@ -76,6 +88,7 @@ export default function Profiles() {
   async function handleSave() {
     if (!editing) return;
     const profile = buildProfile(editing);
+    setSaving(true);
     try {
       const problems = await api.profileValidate(profile);
       if (problems.length > 0) {
@@ -85,9 +98,12 @@ export default function Profiles() {
       await api.profileSave(profile);
       setProfiles(await api.profilesList());
       setEditing(null);
+      setEditingOriginal(null);
       setStartResult(null);
     } catch (e: unknown) {
       setErrors([errorText(e)]);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -116,154 +132,215 @@ export default function Profiles() {
       await api.profileDelete(editing.name);
       setProfiles(await api.profilesList());
       setEditing(null);
+      setEditingOriginal(null);
       setStartResult(null);
     } catch (e: unknown) {
       setErrors([errorText(e)]);
     }
   }
 
-  function renderForm() {
-    if (!editing) return null;
+  function renderEditor() {
+    if (!editing) {
+      return (
+        <EmptyState icon="profiles" title="No profile selected">
+          Pick a profile on the left to edit it, start its engine or delete it. A profile is one engine configuration saved as a TOML file.
+        </EmptyState>
+      );
+    }
     const e = editing;
+    const exists = profiles.some((p) => p.name === e.name);
+    const meta = engineMeta(e.engine);
     return (
-      <div className="card" style={{ marginTop: "16px" }}>
-        <h2>Edit Profile</h2>
-        <form className="form">
-          <label>
-            Name
-            <input type="text" value={e.name} onChange={(ev) => handleChange("name", ev.target.value)} />
-          </label>
-          <label>
-            Engine
-            <select value={e.engine} onChange={(ev) => handleChange("engine", ev.target.value)}>
-              {ENGINE_OPTIONS.map((k) => (
-                <option key={k} value={k}>
-                  {ENGINE_NAMES[k]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Model
-            <input type="text" value={e.model} onChange={(ev) => handleChange("model", ev.target.value)} />
-          </label>
-          <label>
-            Context
-            <input type="number" value={e.context} onChange={(ev) => handleChange("context", Number(ev.target.value))} />
-          </label>
-          <label>
-            Parallel
-            <input type="number" value={e.parallel} onChange={(ev) => handleChange("parallel", Number(ev.target.value))} />
-          </label>
-          <label>
-            GPU layers
-            <input type="text" value={String(e.gpu_layers)} onChange={(ev) => handleChange("gpu_layers", ev.target.value)} />
-          </label>
-          <label>
-            KV cache
-            <select value={e.kv_cache ?? ""} onChange={(ev) => handleChange("kv_cache", ev.target.value === "" ? null : ev.target.value)}>
-              {KV_CACHE_OPTIONS.map((opt) => (
-                <option key={opt == null ? "none" : opt} value={opt == null ? "" : opt}>
-                  {opt == null ? "none" : opt}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Flash attention
-            <select value={e.flash_attention == null ? "" : String(e.flash_attention)} onChange={(ev) => handleChange("flash_attention", ev.target.value === "" ? null : ev.target.value === "true")}>
-              {FLASH_ATTENTION_OPTIONS.map((opt) => (
-                <option key={opt == null ? "default" : String(opt)} value={opt == null ? "" : String(opt)}>
-                  {opt == null ? "engine default" : opt ? "on" : "off"}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Thinking
-            <select value={e.thinking} onChange={(ev) => handleChange("thinking", ev.target.value)}>
-              {THINKING_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Port
-            <input type="number" value={e.port ?? ""} onChange={(ev) => handleChange("port", ev.target.value === "" ? null : Number(ev.target.value))} />
-          </label>
-          <label>
-            Temperature
-            <input type="number" step="0.1" value={e.temperature ?? ""} onChange={(ev) => handleChange("temperature", ev.target.value === "" ? null : Number(ev.target.value))} />
-          </label>
+      <Card>
+        <div className="card-head">
+          <EngineIcon monogram={meta.monogram} color={meta.color} size={32} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h2>{editingOriginal ? "Edit profile" : "New profile"}</h2>
+            <div className="small muted">Saved as one TOML file and turned into engine arguments at launch.</div>
+          </div>
+        </div>
+
+        <form
+          id="profile-form"
+          className="stack-lg"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            void handleSave();
+          }}
+        >
+          <fieldset className="card-section" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="fieldset-title">Identity</legend>
+            <div className="form-3">
+              <label>
+                Name
+                <input type="text" value={e.name} onChange={(ev) => handleChange("name", ev.target.value)} />
+              </label>
+              <label>
+                Engine
+                <select value={e.engine} onChange={(ev) => handleChange("engine", ev.target.value)}>
+                  {ENGINE_OPTIONS.map((k) => (
+                    <option key={k} value={k}>
+                      {ENGINE_NAMES[k]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Model
+                <input type="text" value={e.model} placeholder="Model id or file" onChange={(ev) => handleChange("model", ev.target.value)} />
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="fieldset-title">Runtime</legend>
+            <div className="form-3">
+              <label>
+                Context
+                <input type="number" value={e.context} onChange={(ev) => handleChange("context", Number(ev.target.value))} />
+              </label>
+              <label>
+                Parallel
+                <input type="number" value={e.parallel} onChange={(ev) => handleChange("parallel", Number(ev.target.value))} />
+              </label>
+              <label>
+                GPU layers
+                <input type="text" value={String(e.gpu_layers)} onChange={(ev) => handleChange("gpu_layers", ev.target.value)} />
+                <span className="field-hint">max, off or a number</span>
+              </label>
+              <label>
+                KV cache
+                <select value={e.kv_cache ?? ""} onChange={(ev) => handleChange("kv_cache", ev.target.value === "" ? null : ev.target.value)}>
+                  {KV_CACHE_OPTIONS.map((opt) => (
+                    <option key={opt == null ? "none" : opt} value={opt == null ? "" : opt}>
+                      {opt == null ? "none" : opt}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Flash attention
+                <select value={e.flash_attention == null ? "" : String(e.flash_attention)} onChange={(ev) => handleChange("flash_attention", ev.target.value === "" ? null : ev.target.value === "true")}>
+                  {FLASH_ATTENTION_OPTIONS.map((opt) => (
+                    <option key={opt == null ? "default" : String(opt)} value={opt == null ? "" : String(opt)}>
+                      {opt == null ? "engine default" : opt ? "on" : "off"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Port
+                <input type="number" value={e.port ?? ""} placeholder="engine default" onChange={(ev) => handleChange("port", ev.target.value === "" ? null : Number(ev.target.value))} />
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="fieldset-title">Generation</legend>
+            <div className="form-3">
+              <label>
+                Thinking
+                <select value={e.thinking} onChange={(ev) => handleChange("thinking", ev.target.value)}>
+                  {THINKING_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Temperature
+                <input type="number" step="0.1" value={e.temperature ?? ""} placeholder="engine default" onChange={(ev) => handleChange("temperature", ev.target.value === "" ? null : Number(ev.target.value))} />
+              </label>
+            </div>
+          </fieldset>
         </form>
+
         {errors.length > 0 && (
-          <div className="notice error">
-            <ul>
-              {errors.map((err, i) => (
-                <li key={i}>{err}</li>
-              ))}
-            </ul>
+          <div style={{ marginTop: 16 }}>
+            <Notice tone="error">
+              <ul>
+                {errors.map((err, i) => (
+                  <li key={i}>{err}</li>
+                ))}
+              </ul>
+            </Notice>
           </div>
         )}
-        <div className="toolbar">
-          <button className="primary" onClick={handleSave}>
+        {startResult && (
+          <div style={{ marginTop: 16 }}>
+            <Notice tone={"url" in startResult ? "success" : "error"}>
+              {"url" in startResult ? `Base URL: ${startResult.url}` : `Error: ${startResult.error}`}
+            </Notice>
+          </div>
+        )}
+
+        <div className="card-foot" style={{ marginTop: 20 }}>
+          <Button type="submit" form="profile-form" variant="primary" icon="check" loading={saving}>
             Save
-          </button>
-          {profiles.some((p) => p.name === e.name) && (
+          </Button>
+          {exists && (
             <>
-              <button onClick={handleStart}>Start</button>
-              <button onClick={handleStop}>Stop</button>
-              <button className="danger" onClick={handleDelete}>Delete</button>
+              <Button icon="play" onClick={handleStart}>Start</Button>
+              <Button icon="stop" onClick={handleStop}>Stop</Button>
+              <span className="spacer" />
+              <Button variant="danger" icon="trash" onClick={handleDelete}>Delete</Button>
             </>
           )}
         </div>
-        {startResult && (
-          <div className={`notice ${startResult.error ? "error" : ""}`}>
-            {"url" in startResult ? `Base URL: ${startResult.url}` : `Error: ${startResult.error}`}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  function renderTable() {
-    return (
-      <table>
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Engine</th>
-            <th>Model</th>
-            <th className="num">Context x Parallel</th>
-            <th>Thinking</th>
-          </tr>
-        </thead>
-        <tbody>
-          {profiles.map((p) => (
-            <tr key={p.name} className="selectable" onClick={() => handleEdit(p)}>
-              <td>{p.name}</td>
-              <td>{ENGINE_NAMES[p.engine]}</td>
-              <td>{p.model}</td>
-              <td className="num">{p.context} x {p.parallel}</td>
-              <td>{p.thinking}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      </Card>
     );
   }
 
   return (
-    <div>
-      <h1>Profiles</h1>
-      <p className="lead">A profile is one engine configuration.</p>
-      <div className="toolbar">
-        <button onClick={handleNew}>New profile</button>
+    <div className="page">
+      <PageHeader
+        eyebrow="Run"
+        title="Profiles"
+        description="A profile is one engine configuration: context, parallel slots, GPU layers, KV cache and thinking state. Benchmarks record the profile they ran with."
+        actions={<Button variant="primary" icon="plus" onClick={handleNew}>New profile</Button>}
+      />
+
+      <div className="split-left">
+        <section aria-label="Saved profiles" className="stack" style={{ gap: 8 }}>
+          {!loaded ? (
+            [0, 1].map((i) => <Skeleton key={i} height={64} style={{ borderRadius: 11 }} />)
+          ) : profiles.length === 0 ? (
+            <EmptyState icon="profiles" title="No profiles yet" compact>
+              Create one here, or from a loaded model on the Engines page.
+            </EmptyState>
+          ) : (
+            profiles.map((p) => {
+              const meta = engineMeta(p.engine);
+              return (
+                <button
+                  key={p.name}
+                  type="button"
+                  className="profile-item"
+                  aria-pressed={editingOriginal === p.name}
+                  onClick={() => handleEdit(p)}
+                >
+                  <EngineIcon monogram={meta.monogram} color={meta.color} size={34} />
+                  <span className="info">
+                    <span className="name">{p.name}</span>
+                    <span className="meta">
+                      <span>{ENGINE_NAMES[p.engine]}</span>
+                      <span className="truncate">{p.model}</span>
+                    </span>
+                    <span className="meta">
+                      <span className="num">{shortContext(p.context)} ctx x {p.parallel}</span>
+                      <span>thinking {p.thinking}</span>
+                    </span>
+                  </span>
+                  {p.port != null && <Badge>:{p.port}</Badge>}
+                </button>
+              );
+            })
+          )}
+        </section>
+
+        <section aria-label="Profile editor">{renderEditor()}</section>
       </div>
-      {renderTable()}
-      {renderForm()}
     </div>
   );
 }

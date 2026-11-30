@@ -1,13 +1,23 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { api, ENGINE_NAMES } from "../lib/api";
 import type { EngineStatus, Suite, Profile, BenchResult, BenchProgress, JobDoneEvent } from "../lib/api";
 import { tps, errorText } from "../lib/format";
+import EngineIcon from "../components/EngineIcon";
+import { engineMeta } from "../components/engineMeta";
+import { Badge, Button, Card, CardHeader, Chip, Drawer, EmptyState, Icon, Notice, PageHeader, ProgressBar, Section, TableWrap, type Tone } from "../components/ui";
+
+const VERDICT_TONE: Record<string, Tone> = { valid: "ok", noisy: "warn", invalid: "bad" };
+
+function chatDecode(r: BenchResult): number | null {
+  return r.scenarios.find((s) => s.id === "chat")?.decode_tps.median ?? null;
+}
 
 export default function Benchmarks() {
   const [engines, setEngines] = useState<EngineStatus[]>([]);
   const [suites, setSuites] = useState<Suite[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [results, setResults] = useState<BenchResult[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Form state
@@ -22,11 +32,14 @@ export default function Benchmarks() {
   const [jobId, setJobId] = useState<number | null>(null);
   const [logLines, setLogLines] = useState<string[]>([]);
   const [doneMessage, setDoneMessage] = useState<string | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const scenarioPos = useRef({ index: 0, total: 1 });
 
   // View state
   const [selectedResultId, setSelectedResultId] = useState<string | null>(null);
   const [markdownContent, setMarkdownContent] = useState<string | null>(null);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
+  const [reportOpen, setReportOpen] = useState(false);
 
   // Share state
   const [shareInfo, setShareInfo] = useState<{ available: boolean; enabled: boolean }>({ available: false, enabled: false });
@@ -55,6 +68,8 @@ export default function Benchmarks() {
         }
       } catch (e: unknown) {
         if (!cancelled) setError(errorText(e));
+      } finally {
+        if (!cancelled) setLoaded(true);
       }
     }
     load();
@@ -94,22 +109,27 @@ export default function Benchmarks() {
 
   const currentSuite = suites.find((s) => s.id === selectedSuiteId);
 
-  // Subscribe/unsubscribe job listeners once on first run
+  // Subscribe to job events while a run is active.
   useEffect(() => {
     if (!running || jobId === null) return;
 
     let unsubProgress: (() => void) | undefined;
     let unsubDone: (() => void) | undefined;
+    let disposed = false;
 
     async function subscribe() {
       try {
-        unsubProgress = await api.onJobProgress((e) => {
+        const p = await api.onJobProgress((e) => {
           const data = e.data as BenchProgress;
           if (data.type === "warmup") {
             setLogLines((prev) => [...prev, "warm-up"]);
           } else if (data.type === "scenario") {
+            scenarioPos.current = { index: data.index, total: Math.max(1, data.total) };
+            setProgress(data.index / Math.max(1, data.total));
             setLogLines((prev) => [...prev, `[${data.index + 1}/${data.total}] ${data.id}`]);
           } else if (data.type === "request") {
+            const pos = scenarioPos.current;
+            if (data.total > 0) setProgress((pos.index + data.done / data.total) / pos.total);
             if (data.error) {
               setLogLines((prev) => [...prev, `${data.done}/${data.total}: error: ${data.error}`]);
             } else if (data.metrics) {
@@ -120,17 +140,21 @@ export default function Benchmarks() {
                 `${data.done}/${data.total}: ttft ${ttft.toFixed(2)} s, decode ${tps(decodeTps)} tok/s`,
               ]);
             }
+          } else if (data.type === "finished") {
+            setProgress(1);
           }
         });
-        unsubDone = await api.onJobDone((e: JobDoneEvent) => {
+        if (disposed) p(); else unsubProgress = p;
+        const d = await api.onJobDone((e: JobDoneEvent) => {
           if (e.job === jobId && e.kind === "bench") {
             setRunning(false);
+            setProgress(1);
             setLogLines((prev) => [...prev, e.message]);
             setDoneMessage(e.message);
-            // Reload results
             api.resultsList().then(setResults).catch(() => {});
           }
         });
+        if (disposed) d(); else unsubDone = d;
       } catch (e: unknown) {
         console.error("Failed to subscribe", e);
       }
@@ -139,6 +163,7 @@ export default function Benchmarks() {
     subscribe();
 
     return () => {
+      disposed = true;
       unsubProgress?.();
       unsubDone?.();
     };
@@ -149,11 +174,12 @@ export default function Benchmarks() {
     setError(null);
     setDoneMessage(null);
     setLogLines([]);
+    setProgress(null);
     setRunning(true);
 
     try {
       const profileObj = profiles.find((p) => p.name === selectedProfileName) ?? null;
-      // If a profile is chosen, thinking is sent as null. Otherwise send the selected thinking value.
+      // With a profile, thinking comes from the profile (sent as null). Otherwise send the selected value.
       const thinkingToSend = selectedProfileName ? null : (thinking as "off" | "on" | "default");
 
       const id = await api.benchRun({
@@ -186,6 +212,7 @@ export default function Benchmarks() {
 
   const handleResultClick = async (id: string) => {
     setSelectedResultId(id);
+    setReportOpen(true);
     try {
       const md = await api.resultMarkdown(id, null);
       setMarkdownContent(md);
@@ -196,13 +223,14 @@ export default function Benchmarks() {
 
   const handleCompare = async () => {
     if (checkedIds.size !== 2) return;
-    // Find first two checked IDs in table order (results array order)
+    // The first two checked ids in table order.
     const sortedChecked = results.filter((r) => checkedIds.has(r.id));
     if (sortedChecked.length < 2) return;
     try {
       const md = await api.resultMarkdown(sortedChecked[0].id, sortedChecked[1].id);
       setMarkdownContent(md);
       setSelectedResultId(null); // Clear single result view to show compare
+      setReportOpen(true);
     } catch {
       // ignore
     }
@@ -213,10 +241,10 @@ export default function Benchmarks() {
     try {
       await api.resultDelete(id);
       setResults((prev) => prev.filter((r) => r.id !== id));
-      // If the deleted result was selected or checked, update state
       if (selectedResultId === id) {
         setSelectedResultId(null);
         setMarkdownContent(null);
+        setReportOpen(false);
       }
       setCheckedIds((prev) => {
         const next = new Set(prev);
@@ -258,271 +286,328 @@ export default function Benchmarks() {
     });
   };
 
-  // Derived state for markdown display
+  // Report drawer content
   const isComparing = selectedResultId === null && checkedIds.size === 2;
   const compareFirst = results.find((r) => checkedIds.has(r.id));
+  const reportText = isComparing ? `${compareFirst?.id}\n\n${markdownContent}` : markdownContent;
+  const showReport = reportOpen && (markdownContent || isComparing);
 
-  // Compute max decode tps for bar chart scaling
+  // Scale for the decode chart
   let maxDecodeTps = 0;
   for (const r of results) {
-    const chatScenario = r.scenarios.find((s) => s.id === "chat");
-    if (chatScenario?.decode_tps.median != null && chatScenario.decode_tps.median > maxDecodeTps) {
-      maxDecodeTps = chatScenario.decode_tps.median;
-    }
+    const median = chatDecode(r);
+    if (median != null && median > maxDecodeTps) maxDecodeTps = median;
   }
 
+  const selectedEngineMeta = currentEngine ? engineMeta(currentEngine.kind) : null;
+
   return (
-    <div>
-      <h1>Benchmarks</h1>
+    <div className="page">
+      <PageHeader
+        eyebrow="Measure"
+        title="Benchmarks"
+        description="Standard suites with deterministic prompts. Every result records its thinking state, and results with different thinking states are never ranked as a race."
+      />
 
-      {error && <div className="notice error">{error}</div>}
+      {error && <Notice tone="error">{error}</Notice>}
 
-      {/* Form */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          handleRun();
-        }}
-        className="form"
-      >
-        <label>
-          Engine
-          <select
-            value={selectedEngineUrl}
-            onChange={(e) => setSelectedEngineUrl(e.target.value)}
-            disabled={running}
+      <div className="split">
+        <Card>
+          <CardHeader
+            title="New run"
+            icon={selectedEngineMeta ? <EngineIcon monogram={selectedEngineMeta.monogram} color={selectedEngineMeta.color} size={26} /> : undefined}
+          />
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleRun();
+            }}
+            className="stack"
           >
-            {engines.map((eng) => (
-              <option key={eng.base_url} value={eng.base_url}>
-                {`${ENGINE_NAMES[eng.kind]} ${eng.base_url}`}
-              </option>
-            ))}
-          </select>
-        </label>
+            <div className="form-2">
+              <label>
+                Engine
+                <select value={selectedEngineUrl} onChange={(e) => setSelectedEngineUrl(e.target.value)} disabled={running}>
+                  {engines.map((eng) => (
+                    <option key={eng.base_url} value={eng.base_url}>
+                      {`${ENGINE_NAMES[eng.kind]} ${eng.base_url}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
-        <label>
-          Model
-          <select
-            value={selectedModel}
-            onChange={(e) => setSelectedModel(e.target.value)}
-            disabled={running || nonEmbeddingModels.length === 0}
-          >
-            {nonEmbeddingModels.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.id}
-              </option>
-            ))}
-          </select>
-        </label>
+              <label>
+                Model
+                <select value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)} disabled={running || nonEmbeddingModels.length === 0}>
+                  {nonEmbeddingModels.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="form-3">
+              <label>
+                Suite
+                <select value={selectedSuiteId} onChange={(e) => setSelectedSuiteId(e.target.value)} disabled={running}>
+                  {suites.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.id}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
-        <label>
-          Suite
-          <select
-            value={selectedSuiteId}
-            onChange={(e) => setSelectedSuiteId(e.target.value)}
-            disabled={running}
-          >
-            {suites.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.id}
-              </option>
-            ))}
-          </select>
-        </label>
+              <label>
+                Thinking
+                <select
+                  value={thinking}
+                  onChange={(e) => setThinking(e.target.value as "off" | "on" | "default")}
+                  disabled={running || !!selectedProfileName}
+                >
+                  <option value="off">off</option>
+                  <option value="on">on</option>
+                  <option value="default">default</option>
+                </select>
+              </label>
 
-        <label>
-          Thinking
-          <select
-            value={thinking}
-            onChange={(e) => setThinking(e.target.value as "off" | "on" | "default")}
-            disabled={running || !!selectedProfileName}
-          >
-            <option value="off">off</option>
-            <option value="on">on</option>
-            <option value="default">default</option>
-          </select>
-        </label>
-
-        <label>
-          Profile
-          <select
-            value={selectedProfileName}
-            onChange={(e) => setSelectedProfileName(e.target.value)}
-            disabled={running}
-          >
-            <option value="">none</option>
-            {profiles.map((p) => (
-              <option key={p.name} value={p.name}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <button type="submit" className="primary" disabled={running || !selectedEngineUrl || !selectedModel}>
-          Run
-        </button>
-      </form>
-
-      {/* Suite Description */}
-      {currentSuite && (
-        <div className="muted">
-          {currentSuite.description}
-        </div>
-      )}
-
-      {/* Running UI */}
-      {(running || doneMessage) && (
-        <div style={{ marginTop: "16px" }}>
-          <div className="row">
-            {running && (
-              <>
-                <button onClick={handleCancel} className="danger">
-                  Cancel
-                </button>
-              </>
+              <label>
+                Profile
+                <select value={selectedProfileName} onChange={(e) => setSelectedProfileName(e.target.value)} disabled={running}>
+                  <option value="">none</option>
+                  {profiles.map((p) => (
+                    <option key={p.name} value={p.name}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {selectedProfileName && <p className="small muted">Thinking comes from the profile.</p>}
+            {loaded && engines.length === 0 && (
+              <Notice tone="warn">No engine detected. Start one on the Engines page, then come back.</Notice>
             )}
-            {doneMessage && <span>{doneMessage}</span>}
-          </div>
-          {logLines.length > 0 && (
-            <pre className="log" style={{ marginTop: "8px" }}>
-              {logLines.join("\n")}
-            </pre>
+            <div className="row">
+              <Button type="submit" variant="primary" icon="play" disabled={running || !selectedEngineUrl || !selectedModel}>
+                Run benchmark
+              </Button>
+              {running && (
+                <Button variant="danger" icon="stop" onClick={handleCancel}>
+                  Cancel
+                </Button>
+              )}
+            </div>
+          </form>
+        </Card>
+
+        <Card>
+          {running || doneMessage ? (
+            <>
+              <CardHeader
+                title="Progress"
+                actions={running ? <Badge tone="accent" dot>Running</Badge> : <Badge tone="ok" dot>Finished</Badge>}
+              />
+              <div className="stack">
+                <ProgressBar label="Benchmark progress" value={running ? progress : 1} size="lg" tone={running ? undefined : "ok"} />
+                {doneMessage && <p className="small">{doneMessage}</p>}
+                {logLines.length > 0 && <pre className="console" style={{ maxHeight: 220 }}>{logLines.join("\n")}</pre>}
+              </div>
+            </>
+          ) : (
+            <>
+              <CardHeader title={currentSuite ? `${currentSuite.name} suite` : "Suite"} />
+              {currentSuite ? (
+                <div className="stack">
+                  <p className="muted">{currentSuite.description}</p>
+                  {currentSuite.scenarios.length > 0 && (
+                    <ul className="stack" style={{ listStyle: "none", margin: 0, padding: 0, gap: 8 }}>
+                      {currentSuite.scenarios.map((s) => (
+                        <li key={s.id} className="row" style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
+                          <span className="truncate">
+                            <Chip>{s.id}</Chip> <span className="small muted">{s.description}</span>
+                          </span>
+                          <span className="small subtle num" style={{ whiteSpace: "nowrap" }}>{s.concurrency}x, {s.repeats} reps</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ) : (
+                <p className="muted">Pick a suite to see its scenarios.</p>
+              )}
+            </>
           )}
-        </div>
-      )}
-
-      {/* Markdown View */}
-      {(markdownContent || isComparing) && (
-        <div style={{ marginTop: "16px" }}>
-          <pre className="markdown">
-            {isComparing ? `${compareFirst?.id}\n\n${markdownContent}` : markdownContent}
-          </pre>
-        </div>
-      )}
-
-      {/* Results Table */}
-      <h2>Results</h2>
-      
-      {/* Decode Bar Chart */}
-      {results.length > 0 && maxDecodeTps > 0 && (
-        <div style={{ marginBottom: "16px" }}>
-          <table>
-            <thead>
-              <tr>
-                <th>Model</th>
-                <th>Chat decode bar</th>
-              </tr>
-            </thead>
-            <tbody>
-              {results.map((r) => {
-                const chatScenario = r.scenarios.find((s) => s.id === "chat");
-                const median = chatScenario?.decode_tps.median ?? 0;
-                const pct = (median / maxDecodeTps) * 100;
-                return (
-                  <tr key={`chart-${r.id}`}>
-                    <td className="mono">{r.model}</td>
-                    <td style={{ width: "60%" }}>
-                      <div className="bar">
-                        <span data-testid="decode-bar" style={{ width: `${pct}%` }} />
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <table>
-        <thead>
-          <tr>
-            <th style={{ width: "40px" }}></th>
-            <th>Result</th>
-            <th>Engine</th>
-            <th>Model</th>
-            <th>Suite</th>
-            <th>Thinking</th>
-            <th className="num">Chat decode (tok/s)</th>
-            <th>Verdict</th>
-            <th style={{ width: "80px" }}></th>
-          </tr>
-        </thead>
-        <tbody>
-          {results.map((r) => {
-            const chatScenario = r.scenarios.find((s) => s.id === "chat");
-            const decodeTpsMedian = chatScenario?.decode_tps.median ?? null;
-            const shareStatus = shareStatuses.get(r.id);
-            const showShare = shareInfo.available && shareInfo.enabled && r.validity !== "invalid" && !shareStatus;
-            
-            return (
-              <tr
-                key={r.id}
-                className={`selectable ${checkedIds.has(r.id) ? "selected" : ""}`}
-                onClick={() => handleResultClick(r.id)}
-              >
-                <td>
-                  <input
-                    type="checkbox"
-                    checked={checkedIds.has(r.id)}
-                    onChange={(e) => {
-                      e.stopPropagation();
-                      toggleCheck(r.id);
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                </td>
-                <td className="mono">{r.id}</td>
-                <td>{ENGINE_NAMES[r.engine] ?? r.engine}{r.engine_version ? ` ${r.engine_version}` : ""}</td>
-                <td>{r.model}</td>
-                <td>{r.suite}</td>
-                <td>{r.thinking || "default"}</td>
-                <td className="num mono">{tps(decodeTpsMedian)}</td>
-                <td>
-                  <span className={`pill ${r.validity === "valid" ? "ok" : r.validity === "noisy" ? "warn" : "bad"}`}>
-                    {r.validity}
-                  </span>
-                </td>
-                <td>
-                  {showShare && (
-                    <button
-                      className="primary"
-                      onClick={(e) => handleShare(r.id, e)}
-                    >
-                      Share
-                    </button>
-                  )}
-                  {shareStatus && (
-                    <span style={{ fontSize: "12px", color: shareStatus === "Shared" ? "var(--ok)" : shareStatus === "Already shared" ? "var(--text-2)" : "var(--bad)" }}>
-                      {shareStatus}
-                    </span>
-                  )}
-                  <button
-                    className="danger"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDelete(r.id);
-                    }}
-                  >
-                    Delete
-                  </button>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-
-      {/* Compare Button */}
-      <div className="toolbar">
-        <button
-          onClick={handleCompare}
-          disabled={checkedIds.size !== 2}
-        >
-          Compare
-        </button>
+        </Card>
       </div>
+
+      <Section
+        title="Results"
+        hint={results.length ? `${results.length} saved` : undefined}
+        actions={
+          <>
+            <span className="small subtle">{checkedIds.size === 2 ? "Two selected" : "Select two to compare"}</span>
+            <Button icon="compare" onClick={handleCompare} disabled={checkedIds.size !== 2}>
+              Compare
+            </Button>
+          </>
+        }
+      >
+        {results.length === 0 ? (
+          <EmptyState icon="benchmarks" title="No results yet">
+            Run a suite above. Each run is saved with its machine summary, thinking state and a validity verdict.
+          </EmptyState>
+        ) : (
+          <div className="stack-lg">
+            {maxDecodeTps > 0 && (
+              <Card>
+                <CardHeader title="Chat decode speed" actions={<span className="small subtle">Median tokens per second, higher is faster</span>} />
+                <div className="stack" style={{ gap: 10 }}>
+                  {results.map((r) => {
+                    const median = chatDecode(r) ?? 0;
+                    const pctWidth = (median / maxDecodeTps) * 100;
+                    return (
+                      <div key={`chart-${r.id}`} style={{ display: "grid", gridTemplateColumns: "minmax(140px, 220px) minmax(0, 1fr) 96px", gap: 12, alignItems: "center" }}>
+                        <div style={{ minWidth: 0 }}>
+                          <div className="small truncate" style={{ fontWeight: 600 }} title={r.model}>{r.model}</div>
+                          <div className="small subtle truncate">{ENGINE_NAMES[r.engine] ?? r.engine}, thinking {r.thinking || "default"}</div>
+                        </div>
+                        <svg className="chart" height="14" role="img" aria-label={`${r.model}: ${tps(median)} tokens per second`}>
+                          <rect className="track" x="0" y="0" width="100%" height="14" rx="4" />
+                          <rect data-testid="decode-bar" className={`bar-${r.validity}`} x="0" y="0" width={`${pctWidth}%`} height="14" rx="4" />
+                        </svg>
+                        <div className="num small" style={{ textAlign: "right", fontWeight: 650 }}>{`${tps(median)} tok/s`}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="legend" style={{ marginTop: 14 }}>
+                  <span><i style={{ background: "var(--accent)" }} />Valid run</span>
+                  <span><i style={{ background: "var(--warn)" }} />Noisy run</span>
+                  <span><i style={{ background: "var(--bad)" }} />Invalid run</span>
+                </div>
+              </Card>
+            )}
+
+            <TableWrap>
+              <table>
+                <thead>
+                  <tr>
+                    <th style={{ width: 44 }}><span className="sr-only">Compare</span></th>
+                    <th>Result</th>
+                    <th>Engine</th>
+                    <th>Model</th>
+                    <th>Suite</th>
+                    <th>Thinking</th>
+                    <th className="num">Chat decode (tok/s)</th>
+                    <th>Verdict</th>
+                    <th><span className="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {results.map((r) => {
+                    const decodeTpsMedian = chatDecode(r);
+                    const shareStatus = shareStatuses.get(r.id);
+                    const showShare = shareInfo.available && shareInfo.enabled && r.validity !== "invalid" && !shareStatus;
+                    const meta = engineMeta(r.engine);
+                    return (
+                      <tr
+                        key={r.id}
+                        className={`selectable ${checkedIds.has(r.id) ? "selected" : ""}`}
+                        tabIndex={0}
+                        onClick={() => handleResultClick(r.id)}
+                        onKeyDown={(e) => {
+                          if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                            e.preventDefault();
+                            handleResultClick(r.id);
+                          }
+                        }}
+                      >
+                        <td>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${r.id} to compare`}
+                            checked={checkedIds.has(r.id)}
+                            onChange={(e) => {
+                              e.stopPropagation();
+                              toggleCheck(r.id);
+                            }}
+                            onClick={(e) => e.stopPropagation()}
+                          />
+                        </td>
+                        <td>
+                          <div className="mono small">{r.id}</div>
+                          <div className="cell-sub">{r.created_at.slice(0, 16).replace("T", " ")}</div>
+                        </td>
+                        <td>
+                          <div className="cell-flex">
+                            <EngineIcon monogram={meta.monogram} color={meta.color} size={24} />
+                            <span>{ENGINE_NAMES[r.engine] ?? r.engine}{r.engine_version ? ` ${r.engine_version}` : ""}</span>
+                          </div>
+                        </td>
+                        <td className="cell-main">{r.model}</td>
+                        <td>{r.suite}</td>
+                        <td><Badge>{r.thinking || "default"}</Badge></td>
+                        <td className="num" style={{ fontWeight: 650 }}>{tps(decodeTpsMedian)}</td>
+                        <td>
+                          <Badge tone={VERDICT_TONE[r.validity] ?? "neutral"} title={r.validity_notes.join("; ") || undefined}>{r.validity}</Badge>
+                        </td>
+                        <td className="actions">
+                          <div className="row">
+                            {showShare && (
+                              <Button size="sm" icon="share" onClick={(e) => handleShare(r.id, e)}>
+                                Share
+                              </Button>
+                            )}
+                            {shareStatus && (
+                              <span className="small" style={{ color: shareStatus === "Shared" ? "var(--ok)" : shareStatus === "Already shared" ? "var(--text-2)" : "var(--bad)" }}>
+                                {shareStatus}
+                              </span>
+                            )}
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              icon="trash"
+                              aria-label={`Delete result ${r.id}`}
+                              title="Delete result"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDelete(r.id);
+                              }}
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableWrap>
+          </div>
+        )}
+      </Section>
+
+      {showReport && (
+        <Drawer
+          title={isComparing ? "Comparison" : "Report"}
+          subtitle={selectedResultId ?? undefined}
+          onClose={() => setReportOpen(false)}
+          width={720}
+          actions={
+            reportText ? (
+              <Button size="sm" icon="copy" onClick={() => void navigator.clipboard?.writeText(reportText)}>
+                Copy Markdown
+              </Button>
+            ) : undefined
+          }
+        >
+          {reportText ? (
+            <pre className="markdown">{reportText}</pre>
+          ) : (
+            <p className="muted"><Icon name="refresh" size={14} className="spin" /> Building the report</p>
+          )}
+        </Drawer>
+      )}
     </div>
   );
 }
