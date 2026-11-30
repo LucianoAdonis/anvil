@@ -1,0 +1,115 @@
+import { useEffect, useState } from "react";
+import { defaultsApi, type Profile, type ProfileEffect } from "../../lib/api";
+import { bytes, errorText } from "../../lib/format";
+import { Badge, Button, Icon, Notice } from "../ui";
+
+function CopyLine({ text, label }: { text: string; label: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      icon={done ? "check" : "copy"}
+      aria-label={`Copy ${label}`}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setDone(true);
+          window.setTimeout(() => setDone(false), 1500);
+        } catch {
+          // The text stays selectable.
+        }
+      }}
+    >
+      {done ? "Copied" : "Copy"}
+    </Button>
+  );
+}
+
+const VERDICT: Record<string, { text: string; tone: "ok" | "warn" | "bad" }> = {
+  fits_vram: { text: "fits in VRAM", tone: "ok" },
+  partial_offload: { text: "spills to RAM", tone: "warn" },
+  does_not_fit: { text: "does not fit", tone: "bad" },
+};
+
+/**
+ * What a profile changes: the trade-off in one line, the exact launch command, the request
+ * settings sent with every chat request, and the expected VRAM from the fit estimator.
+ * `modelPath` is the GGUF file for the estimate (a library match); without one the estimate says so.
+ */
+export function EffectPanel({ profile, modelPath, showCommand = true }: { profile: Profile; modelPath: string | null; showCommand?: boolean }) {
+  const [effect, setEffect] = useState<ProfileEffect | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const key = JSON.stringify([profile, modelPath]);
+
+  useEffect(() => {
+    let alive = true;
+    const t = window.setTimeout(() => {
+      defaultsApi
+        .effect(profile, modelPath)
+        .then((e) => { if (alive) { setEffect(e); setError(null); } })
+        .catch((e) => { if (alive) setError(errorText(e)); });
+    }, 150);
+    return () => { alive = false; window.clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  if (error) return <Notice tone="error">{error}</Notice>;
+  if (!effect) return <div className="effect-panel small muted">Working out what this profile changes...</div>;
+
+  const envLines = effect.command.env.map(([k, v]) => `${k}=${v}`);
+  const commandText = [...envLines, effect.command.line].filter(Boolean).join("\n");
+  const request = JSON.stringify(effect.request, null, 2);
+  const verdict = effect.fit ? VERDICT[effect.fit.verdict] : null;
+
+  return (
+    <section className="effect-panel" aria-label="What it changes">
+      <div className="effect-tradeoff">
+        <Icon name="info" size={15} />
+        <span><strong>Trade-off.</strong> {effect.tradeoff}</span>
+      </div>
+      <div className="effect-grid">
+        {showCommand && (
+          <div className="effect-block">
+            <div className="effect-head">
+              <span className="fieldset-title">Launch command</span>
+              <span className="spacer" />
+              <CopyLine text={commandText} label="launch command" />
+            </div>
+            <pre className="cmd-preview" aria-label="Launch command">
+              {envLines.map((e) => <span className="env" key={e}>{e}{"\n"}</span>)}
+              {effect.command.line || "(this engine is not started by Anvil)"}
+            </pre>
+          </div>
+        )}
+        <div className="effect-block">
+          <div className="effect-head">
+            <span className="fieldset-title">Request settings</span>
+            <span className="spacer" />
+            <CopyLine text={request} label="request settings" />
+          </div>
+          <pre className="cmd-preview" aria-label="Request settings">{request === "{}" ? "{} (nothing added; the engine decides)" : request}</pre>
+          <span className="field-hint">Merged into every chat request Anvil sends with this profile.</span>
+        </div>
+        <div className="effect-block">
+          <span className="fieldset-title">Expected VRAM</span>
+          {effect.fit && verdict ? (
+            <div className="effect-vram">
+              <strong className="num">{bytes(effect.fit.total_bytes)}</strong>
+              <Badge tone={verdict.tone} dot>{verdict.text}</Badge>
+              <span className="small muted">
+                {bytes(effect.fit.kv_cache_bytes)} of cache for {profile.parallel} {profile.parallel === 1 ? "slot" : "slots"}
+                {effect.model_file ? `, ${effect.model_file}` : ""} (estimate)
+              </span>
+            </div>
+          ) : (
+            <span className="small muted">Pick a model that matches a GGUF file in the library to estimate memory.</span>
+          )}
+        </div>
+      </div>
+      {effect.command.warnings.length > 0 && (
+        <Notice tone="warn"><ul>{effect.command.warnings.map((w) => <li key={w}>{w}</li>)}</ul></Notice>
+      )}
+    </section>
+  );
+}

@@ -1,5 +1,24 @@
-// Anvil draws its own engine icons (a monogram tile) instead of shipping other projects' logos.
-export default function EngineIcon({ monogram, color, size = 44 }: { monogram: string; color: string; size?: number }) {
+import { engineLogo } from "./engineLogos";
+import { kindId } from "./engineMeta";
+
+// An engine's mark. With `kind`, the project's own logo (src/assets/engines, see
+// docs/ENGINE-LOGOS.md) on a neutral light surface that reads in both themes; otherwise, or
+// when there is no logo, Anvil's monogram tile.
+export default function EngineIcon({ monogram, color, size = 44, kind, name }: { monogram: string; color: string; size?: number; kind?: string; name?: string }) {
+  const logo = kind ? engineLogo(kindId(kind)) : null;
+  if (logo) {
+    const pad = Math.max(3, Math.round(size * (logo.wide ? 0.08 : 0.14)));
+    return (
+      <span
+        className={`engine-icon engine-logo${logo.wide ? " wide" : ""}`}
+        role="img"
+        aria-label={`${name ?? monogram} logo`}
+        style={{ width: size, height: size, padding: pad, borderRadius: Math.round(size * 0.25) }}
+      >
+        <img src={logo.url} alt="" draggable={false} />
+      </span>
+    );
+  }
   const gid = `g-${monogram}-${color.replace(/[^a-z0-9]/gi, "")}`;
   return (
     <svg className="engine-icon" width={size} height={size} viewBox="0 0 44 44" role="img" aria-label={`${monogram} icon`}>

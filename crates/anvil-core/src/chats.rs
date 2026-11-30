@@ -1,0 +1,790 @@
+//! Saved conversations for the Chat page, with folders and memories, all under the Anvil home:
+//!
+//! - `chats/<id>.json`: one conversation (messages, attachments, its own settings).
+//! - `chats/_library.json`: folders (each with default settings and system prompt) and memories
+//!   (notes the user writes, global or per folder, that can be added to the system prompt).
+//!
+//! Nothing here touches the network; there is no account and no sync. Exports are plain
+//! Markdown or JSON (`anvil-chats/1`) written to `<home>/exports/`.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{Error, Result};
+
+pub const DIR: &str = "chats";
+pub const LIBRARY_FILE: &str = "_library.json";
+pub const SCHEMA: &str = "anvil-chats/1";
+/// One attachment, after base64 for images.
+pub const MAX_ATTACHMENT_BYTES: usize = 20 * 1024 * 1024;
+pub const MAX_TITLE: usize = 120;
+pub const MAX_MEMORY: usize = 4000;
+pub const MAX_MEMORIES: usize = 500;
+pub const MAX_FOLDERS: usize = 200;
+
+/// Settings a chat or a folder can set. `None` means "inherit": a chat inherits from its folder,
+/// a folder from the app defaults (thinking off, all history that fits).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct ChatSettings {
+    pub engine_url: Option<String>,
+    pub model: Option<String>,
+    pub system_prompt: Option<String>,
+    pub temperature: Option<f64>,
+    /// "off", "on" or "default".
+    pub thinking: Option<String>,
+    /// Max tokens for each reply.
+    pub max_tokens: Option<u32>,
+    /// How many recent messages to send; `None` sends everything that fits the context.
+    pub history: Option<u32>,
+    /// Add enabled memories to the system prompt (`None` is on).
+    pub use_memories: Option<bool>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Attachment {
+    /// "image" (data is a `data:` URL) or "text" (data is the file's text).
+    pub kind: String,
+    pub name: String,
+    #[serde(default)]
+    pub mime: String,
+    pub data: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct StoredMessage {
+    pub id: String,
+    /// "user" or "assistant".
+    pub role: String,
+    pub content: String,
+    #[serde(default)]
+    pub reasoning: String,
+    #[serde(default)]
+    pub attachments: Vec<Attachment>,
+    /// The model that wrote an assistant message.
+    #[serde(default)]
+    pub model: Option<String>,
+    /// `ChatStats` of the reply, as the engine reported it.
+    #[serde(default)]
+    pub stats: Option<serde_json::Value>,
+    #[serde(default)]
+    pub error: Option<String>,
+    #[serde(default)]
+    pub created_at: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Chat {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub folder_id: Option<String>,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub updated_at: String,
+    #[serde(default)]
+    pub settings: ChatSettings,
+    #[serde(default)]
+    pub messages: Vec<StoredMessage>,
+}
+
+/// A chat in the list, without its messages.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ChatSummary {
+    pub id: String,
+    pub title: String,
+    pub folder_id: Option<String>,
+    pub pinned: bool,
+    pub created_at: String,
+    pub updated_at: String,
+    pub messages: usize,
+    pub model: Option<String>,
+    /// Text around the first match when listing with a query.
+    pub snippet: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Folder {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub settings: ChatSettings,
+    #[serde(default)]
+    pub created_at: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Memory {
+    pub id: String,
+    pub text: String,
+    /// `None` applies to every chat; otherwise to chats in that folder.
+    #[serde(default)]
+    pub folder_id: Option<String>,
+    #[serde(default = "yes")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub updated_at: String,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct Library {
+    #[serde(default)]
+    pub folders: Vec<Folder>,
+    #[serde(default)]
+    pub memories: Vec<Memory>,
+}
+
+/// The JSON export and import format.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Bundle {
+    pub schema: String,
+    #[serde(default)]
+    pub exported_at: String,
+    #[serde(default)]
+    pub chats: Vec<Chat>,
+    #[serde(default)]
+    pub folders: Vec<Folder>,
+    #[serde(default)]
+    pub memories: Vec<Memory>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct ImportOutcome {
+    pub chats: usize,
+    pub folders: usize,
+    pub memories: usize,
+    /// Chats that got a new id because one with the same id already exists (nothing is overwritten).
+    pub renamed: usize,
+}
+
+pub fn dir(root: &Path) -> PathBuf {
+    root.join(DIR)
+}
+
+pub fn library_path(root: &Path) -> PathBuf {
+    dir(root).join(LIBRARY_FILE)
+}
+
+pub fn new_id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+/// Ids name files, so they are letters, digits and `-` only (1 to 64 characters).
+pub fn valid_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+fn check_id(id: &str) -> Result<()> {
+    if valid_id(id) {
+        Ok(())
+    } else {
+        Err(Error::Invalid(format!("'{id}' is not a valid chat id")))
+    }
+}
+
+pub fn chat_path(dir: &Path, id: &str) -> Result<PathBuf> {
+    check_id(id)?;
+    Ok(dir.join(format!("{id}.json")))
+}
+
+/// A chat title from the first user message: its first line, whitespace collapsed, at most 60
+/// characters (cut at a word when possible).
+pub fn title_from(text: &str) -> String {
+    let line = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
+    let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.is_empty() {
+        return "New chat".into();
+    }
+    if line.chars().count() <= 60 {
+        return line;
+    }
+    let cut: String = line.chars().take(60).collect();
+    let cut = match cut.rfind(' ') {
+        Some(i) if i > 30 => cut[..i].to_string(),
+        _ => cut,
+    };
+    format!("{}...", cut.trim_end())
+}
+
+fn clean_title(t: &str) -> String {
+    let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.is_empty() {
+        "New chat".into()
+    } else {
+        t.chars().take(MAX_TITLE).collect()
+    }
+}
+
+fn write_atomic(path: &Path, text: &str) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+/// Check a chat before it is stored: a valid id, known roles, attachments within the size limit.
+pub fn validate(chat: &Chat) -> Result<()> {
+    check_id(&chat.id)?;
+    if let Some(f) = &chat.folder_id {
+        check_id(f)?;
+    }
+    for m in &chat.messages {
+        if m.role != "user" && m.role != "assistant" {
+            return Err(Error::Invalid(format!("unknown message role '{}'", m.role)));
+        }
+        for a in &m.attachments {
+            if a.kind != "image" && a.kind != "text" {
+                return Err(Error::Invalid(format!("unknown attachment kind '{}'", a.kind)));
+            }
+            if a.kind == "image" && !a.data.starts_with("data:image/") {
+                return Err(Error::Invalid(format!("{} is not an embedded image", a.name)));
+            }
+            if a.data.len() > MAX_ATTACHMENT_BYTES {
+                return Err(Error::Invalid(format!("{} is larger than {} MB", a.name, MAX_ATTACHMENT_BYTES / (1024 * 1024))));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Store a chat, stamping `updated_at` (and `created_at` the first time). Returns what was stored.
+pub fn save(dir: &Path, mut chat: Chat, now: &str) -> Result<Chat> {
+    validate(&chat)?;
+    chat.title = clean_title(&chat.title);
+    if chat.created_at.is_empty() {
+        chat.created_at = now.to_string();
+    }
+    chat.updated_at = now.to_string();
+    write_atomic(&chat_path(dir, &chat.id)?, &serde_json::to_string_pretty(&chat)?)?;
+    Ok(chat)
+}
+
+pub fn load(dir: &Path, id: &str) -> Result<Chat> {
+    let path = chat_path(dir, id)?;
+    let text = std::fs::read_to_string(&path).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => Error::Invalid(format!("chat {id} does not exist")),
+        _ => e.into(),
+    })?;
+    serde_json::from_str(&text).map_err(|e| Error::Invalid(format!("{} is not valid: {e}", path.display())))
+}
+
+/// Delete a chat. Returns whether there was one.
+pub fn delete(dir: &Path, id: &str) -> Result<bool> {
+    let path = chat_path(dir, id)?;
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Every stored chat, in no particular order. Files that do not parse are skipped (they stay on
+/// disk untouched).
+pub fn load_all(dir: &Path) -> Vec<Chat> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return vec![] };
+    let mut out = vec![];
+    for e in entries.flatten() {
+        let p = e.path();
+        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        if !name.ends_with(".json") || name.starts_with('_') {
+            continue;
+        }
+        if let Ok(text) = std::fs::read_to_string(&p) {
+            if let Ok(c) = serde_json::from_str::<Chat>(&text) {
+                out.push(c);
+            }
+        }
+    }
+    out
+}
+
+/// Text around the first case-insensitive match of `q` in `text`, or None.
+fn snippet(text: &str, q: &str) -> Option<String> {
+    let lower = text.to_lowercase();
+    let pos = lower.find(q)?;
+    // Lowercasing can shift byte offsets in some scripts; map back by characters.
+    let char_pos = lower[..pos].chars().count();
+    let chars: Vec<char> = text.chars().collect();
+    let start = char_pos.saturating_sub(30);
+    let end = (char_pos + q.chars().count() + 50).min(chars.len());
+    let mut s: String = chars[start..end].iter().collect();
+    s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    if start > 0 {
+        s = format!("...{s}");
+    }
+    if end < chars.len() {
+        s.push_str("...");
+    }
+    Some(s)
+}
+
+pub fn summary(c: &Chat, snippet: Option<String>) -> ChatSummary {
+    let model = c.messages.iter().rev().find_map(|m| m.model.clone()).or_else(|| c.settings.model.clone());
+    ChatSummary {
+        id: c.id.clone(),
+        title: c.title.clone(),
+        folder_id: c.folder_id.clone(),
+        pinned: c.pinned,
+        created_at: c.created_at.clone(),
+        updated_at: c.updated_at.clone(),
+        messages: c.messages.len(),
+        model,
+        snippet,
+    }
+}
+
+/// Chats as list entries: pinned first, then most recently updated. With a query, only chats
+/// whose title or any message contains it (case-insensitive), with a snippet of the match.
+pub fn list(chats: &[Chat], query: Option<&str>) -> Vec<ChatSummary> {
+    let q = query.map(|q| q.trim().to_lowercase()).filter(|q| !q.is_empty());
+    let mut out: Vec<ChatSummary> = chats
+        .iter()
+        .filter_map(|c| match &q {
+            None => Some(summary(c, None)),
+            Some(q) => {
+                if c.title.to_lowercase().contains(q.as_str()) {
+                    return Some(summary(c, None));
+                }
+                c.messages.iter().find_map(|m| snippet(&m.content, q)).map(|s| summary(c, Some(s)))
+            }
+        })
+        .collect();
+    out.sort_by(|a, b| b.pinned.cmp(&a.pinned).then_with(|| b.updated_at.cmp(&a.updated_at)).then_with(|| a.title.cmp(&b.title)));
+    out
+}
+
+// ---- Folders and memories ----
+
+pub fn load_library(root: &Path) -> Result<Library> {
+    let path = library_path(root);
+    match std::fs::read_to_string(&path) {
+        Ok(t) => serde_json::from_str(&t).map_err(|e| Error::Invalid(format!("{} is not valid: {e}", path.display()))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Library::default()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+pub fn save_library(root: &Path, lib: &Library) -> Result<()> {
+    write_atomic(&library_path(root), &serde_json::to_string_pretty(lib)?)
+}
+
+/// Add or replace a folder (by id). An empty id gets a new one.
+pub fn upsert_folder(lib: &mut Library, mut folder: Folder, now: &str) -> Result<Folder> {
+    if folder.id.is_empty() {
+        folder.id = new_id();
+    }
+    check_id(&folder.id)?;
+    folder.name = folder.name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if folder.name.is_empty() {
+        return Err(Error::Invalid("a folder needs a name".into()));
+    }
+    folder.name = folder.name.chars().take(MAX_TITLE).collect();
+    match lib.folders.iter_mut().find(|f| f.id == folder.id) {
+        Some(existing) => {
+            folder.created_at = existing.created_at.clone();
+            *existing = folder.clone();
+        }
+        None => {
+            if lib.folders.len() >= MAX_FOLDERS {
+                return Err(Error::Invalid(format!("at most {MAX_FOLDERS} folders")));
+            }
+            if folder.created_at.is_empty() {
+                folder.created_at = now.to_string();
+            }
+            lib.folders.push(folder.clone());
+        }
+    }
+    Ok(folder)
+}
+
+/// Remove a folder. Its chats move out of it (into no folder), and its memories become global
+/// but switched off, so nothing the user wrote is lost. Returns the chats that changed.
+pub fn delete_folder(lib: &mut Library, chats: &mut [Chat], id: &str) -> Vec<String> {
+    lib.folders.retain(|f| f.id != id);
+    for m in lib.memories.iter_mut().filter(|m| m.folder_id.as_deref() == Some(id)) {
+        m.folder_id = None;
+        m.enabled = false;
+    }
+    let mut changed = vec![];
+    for c in chats.iter_mut().filter(|c| c.folder_id.as_deref() == Some(id)) {
+        c.folder_id = None;
+        changed.push(c.id.clone());
+    }
+    changed
+}
+
+/// Add or replace a memory (by id). An empty id gets a new one.
+pub fn upsert_memory(lib: &mut Library, mut memory: Memory, now: &str) -> Result<Memory> {
+    if memory.id.is_empty() {
+        memory.id = new_id();
+    }
+    check_id(&memory.id)?;
+    memory.text = memory.text.trim().to_string();
+    if memory.text.is_empty() {
+        return Err(Error::Invalid("a memory needs some text".into()));
+    }
+    if memory.text.chars().count() > MAX_MEMORY {
+        return Err(Error::Invalid(format!("keep a memory under {MAX_MEMORY} characters")));
+    }
+    if let Some(f) = &memory.folder_id {
+        if !lib.folders.iter().any(|x| &x.id == f) {
+            return Err(Error::Invalid("that folder does not exist".into()));
+        }
+    }
+    memory.updated_at = now.to_string();
+    match lib.memories.iter_mut().find(|m| m.id == memory.id) {
+        Some(existing) => {
+            memory.created_at = existing.created_at.clone();
+            *existing = memory.clone();
+        }
+        None => {
+            if lib.memories.len() >= MAX_MEMORIES {
+                return Err(Error::Invalid(format!("at most {MAX_MEMORIES} memories")));
+            }
+            memory.created_at = now.to_string();
+            lib.memories.push(memory.clone());
+        }
+    }
+    Ok(memory)
+}
+
+pub fn delete_memory(lib: &mut Library, id: &str) -> bool {
+    let before = lib.memories.len();
+    lib.memories.retain(|m| m.id != id);
+    before != lib.memories.len()
+}
+
+// ---- Export and import ----
+
+/// A chat as Markdown: title, folder and model, then each message under a heading.
+pub fn to_markdown(chat: &Chat, folder: Option<&str>) -> String {
+    let mut s = format!("# {}\n\n", chat.title);
+    let mut meta = vec![];
+    if let Some(f) = folder {
+        meta.push(format!("Folder: {f}"));
+    }
+    if let Some(m) = chat.messages.iter().rev().find_map(|m| m.model.clone()).or_else(|| chat.settings.model.clone()) {
+        meta.push(format!("Model: {m}"));
+    }
+    if !chat.created_at.is_empty() {
+        meta.push(format!("Started: {}", chat.created_at));
+    }
+    if !meta.is_empty() {
+        s.push_str(&format!("{}\n\n", meta.join(" · ")));
+    }
+    if let Some(p) = chat.settings.system_prompt.as_deref().filter(|p| !p.trim().is_empty()) {
+        s.push_str(&format!("## System prompt\n\n{}\n\n", p.trim()));
+    }
+    for m in &chat.messages {
+        let who = if m.role == "user" { "You".to_string() } else { m.model.clone().unwrap_or_else(|| "Assistant".into()) };
+        s.push_str(&format!("## {who}\n\n"));
+        for a in &m.attachments {
+            s.push_str(&format!("_Attached {}: {}_\n\n", a.kind, a.name));
+        }
+        s.push_str(m.content.trim_end());
+        s.push_str("\n\n");
+        if let Some(e) = &m.error {
+            s.push_str(&format!("_Error: {e}_\n\n"));
+        }
+    }
+    s
+}
+
+/// Memories as a Markdown list, global ones first, then by folder.
+pub fn memories_markdown(lib: &Library) -> String {
+    let mut s = String::from("# Memories\n\n");
+    let mut section = |title: &str, items: Vec<&Memory>| {
+        if items.is_empty() {
+            return;
+        }
+        s.push_str(&format!("## {title}\n\n"));
+        for m in items {
+            let off = if m.enabled { "" } else { " (off)" };
+            s.push_str(&format!("- {}{off}\n", m.text.replace('\n', "\n  ")));
+        }
+        s.push('\n');
+    };
+    section("All chats", lib.memories.iter().filter(|m| m.folder_id.is_none()).collect());
+    for f in &lib.folders {
+        section(&f.name, lib.memories.iter().filter(|m| m.folder_id.as_deref() == Some(f.id.as_str())).collect());
+    }
+    s
+}
+
+pub fn bundle(chats: Vec<Chat>, lib: &Library, now: &str) -> Bundle {
+    Bundle { schema: SCHEMA.into(), exported_at: now.into(), chats, folders: lib.folders.clone(), memories: lib.memories.clone() }
+}
+
+/// An `anvil-chats/1` bundle, or a single chat as exported on its own.
+pub fn parse_import(text: &str) -> Result<Bundle> {
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|e| Error::Invalid(format!("not a JSON file: {e}")))?;
+    if let Some(schema) = v.get("schema").and_then(|s| s.as_str()) {
+        if schema != SCHEMA {
+            return Err(Error::Invalid(format!("unknown format '{schema}' (expected {SCHEMA})")));
+        }
+        return serde_json::from_value(v).map_err(|e| Error::Invalid(format!("not a valid chat export: {e}")));
+    }
+    if v.get("messages").is_some() && v.get("id").is_some() {
+        let chat: Chat = serde_json::from_value(v).map_err(|e| Error::Invalid(format!("not a valid chat: {e}")))?;
+        return Ok(Bundle { schema: SCHEMA.into(), exported_at: String::new(), chats: vec![chat], folders: vec![], memories: vec![] });
+    }
+    Err(Error::Invalid(format!("not an Anvil chat export (expected {SCHEMA})")))
+}
+
+/// Merge a bundle into the library and the chats folder. Never overwrites: a chat whose id is
+/// taken gets a new id, and folders and memories that already exist (same id) are kept as they
+/// are. Chats pointing at a folder that does not exist land in no folder.
+pub fn import(dir: &Path, lib: &mut Library, b: Bundle, now: &str) -> Result<ImportOutcome> {
+    let mut out = ImportOutcome::default();
+    for f in b.folders {
+        if !valid_id(&f.id) || lib.folders.iter().any(|x| x.id == f.id) {
+            continue;
+        }
+        upsert_folder(lib, f, now)?;
+        out.folders += 1;
+    }
+    for m in b.memories {
+        if !valid_id(&m.id) || lib.memories.iter().any(|x| x.id == m.id) {
+            continue;
+        }
+        let mut m = m;
+        if m.folder_id.as_ref().is_some_and(|f| !lib.folders.iter().any(|x| &x.id == f)) {
+            m.folder_id = None;
+        }
+        let created = m.created_at.clone();
+        let stored = upsert_memory(lib, m, now)?;
+        if !created.is_empty() {
+            if let Some(x) = lib.memories.iter_mut().find(|x| x.id == stored.id) {
+                x.created_at = created;
+            }
+        }
+        out.memories += 1;
+    }
+    let taken: HashSet<String> = load_all(dir).into_iter().map(|c| c.id).collect();
+    for mut c in b.chats {
+        if !valid_id(&c.id) || taken.contains(&c.id) {
+            c.id = new_id();
+            out.renamed += 1;
+        }
+        if c.folder_id.as_ref().is_some_and(|f| !lib.folders.iter().any(|x| &x.id == f)) {
+            c.folder_id = None;
+        }
+        // Keep the original dates; fill them only when missing.
+        validate(&c)?;
+        c.title = clean_title(&c.title);
+        for d in [&mut c.created_at, &mut c.updated_at] {
+            if d.is_empty() {
+                *d = now.to_string();
+            }
+        }
+        write_atomic(&chat_path(dir, &c.id)?, &serde_json::to_string_pretty(&c)?)?;
+        out.chats += 1;
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOW: &str = "2026-11-30T10:00:00.000Z";
+    const LATER: &str = "2026-11-30T11:00:00.000Z";
+
+    fn msg(role: &str, text: &str) -> StoredMessage {
+        StoredMessage { id: new_id(), role: role.into(), content: text.into(), reasoning: String::new(), attachments: vec![], model: None, stats: None, error: None, created_at: NOW.into() }
+    }
+
+    fn chat(id: &str, title: &str, msgs: Vec<StoredMessage>) -> Chat {
+        Chat { id: id.into(), title: title.into(), folder_id: None, pinned: false, created_at: String::new(), updated_at: String::new(), settings: ChatSettings::default(), messages: msgs }
+    }
+
+    #[test]
+    fn ids_cannot_escape_the_folder() {
+        assert!(valid_id("3f2a-11"));
+        assert!(!valid_id(""));
+        assert!(!valid_id("../settings"));
+        assert!(!valid_id("a/b"));
+        assert!(!valid_id("_library"));
+        assert!(!valid_id(&"a".repeat(65)));
+        assert!(chat_path(Path::new("x"), "..").is_err());
+    }
+
+    #[test]
+    fn titles_come_from_the_first_line() {
+        assert_eq!(title_from("\n  Explain   KV cache\nmore"), "Explain KV cache");
+        assert_eq!(title_from("   "), "New chat");
+        let long = "word ".repeat(30);
+        let t = title_from(&long);
+        assert!(t.ends_with("...") && t.chars().count() <= 63, "{t}");
+    }
+
+    #[test]
+    fn save_load_list_delete() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join(DIR);
+        let a = save(&dir, chat("a1", "First", vec![msg("user", "Hello"), msg("assistant", "Hi there, about GGUF files")]), NOW).unwrap();
+        assert_eq!(a.created_at, NOW);
+        let mut b = chat("b2", "  Second   chat ", vec![msg("user", "Other")]);
+        b.pinned = false;
+        let b = save(&dir, b, LATER).unwrap();
+        assert_eq!(b.title, "Second chat");
+        assert_eq!(load(&dir, "a1").unwrap(), a);
+
+        let all = load_all(&dir);
+        let l = list(&all, None);
+        assert_eq!(l.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["b2", "a1"], "newest first");
+        assert_eq!(l[1].messages, 2);
+
+        // Pinned goes first even when older.
+        let mut a2 = a.clone();
+        a2.pinned = true;
+        let a2 = save(&dir, a2, NOW).unwrap();
+        assert_eq!(a2.created_at, NOW, "created_at kept");
+        let l = list(&load_all(&dir), None);
+        assert_eq!(l[0].id, "a1");
+
+        // Search finds titles and message text, with a snippet.
+        let l = list(&load_all(&dir), Some("gguf"));
+        assert_eq!(l.len(), 1);
+        assert_eq!(l[0].snippet.as_deref(), Some("Hi there, about GGUF files"));
+        assert_eq!(list(&load_all(&dir), Some("SECOND"))[0].id, "b2");
+        assert!(list(&load_all(&dir), Some("nothing like this")).is_empty());
+
+        assert!(delete(&dir, "a1").unwrap());
+        assert!(!delete(&dir, "a1").unwrap());
+        assert!(load(&dir, "a1").is_err());
+    }
+
+    #[test]
+    fn broken_files_and_the_library_are_not_chats() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join(DIR);
+        save(&dir, chat("ok", "Fine", vec![]), NOW).unwrap();
+        std::fs::write(dir.join("broken.json"), "{ not json").unwrap();
+        save_library(d.path(), &Library::default()).unwrap();
+        let all = load_all(&dir);
+        assert_eq!(all.len(), 1);
+        assert!(dir.join("broken.json").exists(), "left untouched");
+    }
+
+    #[test]
+    fn validation_refuses_bad_messages_and_attachments() {
+        let mut c = chat("v", "x", vec![msg("system", "no")]);
+        assert!(validate(&c).is_err());
+        c.messages = vec![msg("user", "look")];
+        c.messages[0].attachments.push(Attachment { kind: "image".into(), name: "a.png".into(), mime: "image/png".into(), data: "https://example.com/a.png".into() });
+        assert!(validate(&c).is_err(), "images must be embedded, never fetched");
+        c.messages[0].attachments[0].data = "data:image/png;base64,iVBORw0KGgo=".into();
+        assert!(validate(&c).is_ok());
+        c.messages[0].attachments[0].data = format!("data:image/png;base64,{}", "A".repeat(MAX_ATTACHMENT_BYTES));
+        assert!(validate(&c).is_err());
+    }
+
+    #[test]
+    fn folders_and_memories() {
+        let mut lib = Library::default();
+        let f = upsert_folder(&mut lib, Folder { id: String::new(), name: "  Work  ".into(), settings: ChatSettings { system_prompt: Some("Be brief.".into()), ..Default::default() }, created_at: String::new() }, NOW).unwrap();
+        assert_eq!(f.name, "Work");
+        assert!(valid_id(&f.id));
+        assert!(upsert_folder(&mut lib, Folder { id: String::new(), name: " ".into(), settings: Default::default(), created_at: String::new() }, NOW).is_err());
+        // Rename keeps created_at.
+        let renamed = upsert_folder(&mut lib, Folder { name: "Job".into(), created_at: String::new(), ..f.clone() }, LATER).unwrap();
+        assert_eq!(renamed.created_at, NOW);
+        assert_eq!(lib.folders.len(), 1);
+
+        let g = upsert_memory(&mut lib, Memory { id: String::new(), text: " I use Windows 11. ".into(), folder_id: None, enabled: true, created_at: String::new(), updated_at: String::new() }, NOW).unwrap();
+        assert_eq!(g.text, "I use Windows 11.");
+        let m = upsert_memory(&mut lib, Memory { id: String::new(), text: "Answer in Spanish.".into(), folder_id: Some(f.id.clone()), enabled: true, created_at: String::new(), updated_at: String::new() }, NOW).unwrap();
+        assert!(upsert_memory(&mut lib, Memory { id: String::new(), text: "x".into(), folder_id: Some("nope".into()), enabled: true, created_at: String::new(), updated_at: String::new() }, NOW).is_err());
+        assert!(upsert_memory(&mut lib, Memory { id: String::new(), text: "  ".into(), folder_id: None, enabled: true, created_at: String::new(), updated_at: String::new() }, NOW).is_err());
+        let edited = upsert_memory(&mut lib, Memory { text: "I use Windows 11 Pro.".into(), ..g.clone() }, LATER).unwrap();
+        assert_eq!((edited.created_at.as_str(), edited.updated_at.as_str()), (NOW, LATER));
+
+        let md = memories_markdown(&lib);
+        assert!(md.contains("## All chats\n\n- I use Windows 11 Pro."));
+        assert!(md.contains("## Job\n\n- Answer in Spanish."));
+
+        // Deleting the folder frees its chats and keeps its memories, switched off.
+        let mut chats = vec![chat("c1", "in", vec![]), chat("c2", "out", vec![])];
+        chats[0].folder_id = Some(f.id.clone());
+        let changed = delete_folder(&mut lib, &mut chats, &f.id);
+        assert_eq!(changed, ["c1"]);
+        assert!(chats[0].folder_id.is_none());
+        let kept = lib.memories.iter().find(|x| x.id == m.id).unwrap();
+        assert!(kept.folder_id.is_none() && !kept.enabled);
+
+        assert!(delete_memory(&mut lib, &m.id));
+        assert!(!delete_memory(&mut lib, &m.id));
+
+        let d = tempfile::tempdir().unwrap();
+        save_library(d.path(), &lib).unwrap();
+        assert_eq!(load_library(d.path()).unwrap(), lib);
+        std::fs::write(library_path(d.path()), "nope").unwrap();
+        assert!(load_library(d.path()).is_err(), "a broken library is an error, never silently emptied");
+    }
+
+    #[test]
+    fn markdown_export() {
+        let mut c = chat("m", "KV cache", vec![msg("user", "What is it?"), msg("assistant", "Keys and values.\n")]);
+        c.messages[1].model = Some("qwen3.6".into());
+        c.messages[0].attachments.push(Attachment { kind: "text".into(), name: "notes.txt".into(), mime: "text/plain".into(), data: "x".into() });
+        c.settings.system_prompt = Some("Be brief.".into());
+        let md = to_markdown(&c, Some("Work"));
+        assert!(md.starts_with("# KV cache\n\nFolder: Work · Model: qwen3.6\n\n## System prompt\n\nBe brief.\n\n## You\n\n_Attached text: notes.txt_\n\nWhat is it?\n\n## qwen3.6\n\nKeys and values.\n"), "{md}");
+    }
+
+    #[test]
+    fn import_never_overwrites() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join(DIR);
+        let mut lib = Library::default();
+        let f = upsert_folder(&mut lib, Folder { id: "f1".into(), name: "Work".into(), settings: Default::default(), created_at: String::new() }, NOW).unwrap();
+        save(&dir, chat("c1", "Mine", vec![msg("user", "keep me")]), NOW).unwrap();
+
+        let mut incoming = chat("c1", "Theirs", vec![msg("user", "imported")]);
+        incoming.folder_id = Some("f2".into());
+        incoming.updated_at = "2026-01-01T00:00:00.000Z".into();
+        let mut orphan = chat("c3", "Orphan", vec![]);
+        orphan.folder_id = Some("gone".into());
+        let b = Bundle {
+            schema: SCHEMA.into(),
+            exported_at: NOW.into(),
+            chats: vec![incoming, orphan],
+            folders: vec![f.clone(), Folder { id: "f2".into(), name: "Home".into(), settings: Default::default(), created_at: NOW.into() }],
+            memories: vec![Memory { id: "m1".into(), text: "Short answers".into(), folder_id: Some("gone".into()), enabled: true, created_at: "2026-01-01T00:00:00.000Z".into(), updated_at: String::new() }],
+        };
+        let text = serde_json::to_string(&b).unwrap();
+        let out = import(&dir, &mut lib, parse_import(&text).unwrap(), LATER).unwrap();
+        assert_eq!(out, ImportOutcome { chats: 2, folders: 1, memories: 1, renamed: 1 });
+        assert_eq!(load(&dir, "c1").unwrap().title, "Mine");
+        let all = load_all(&dir);
+        let theirs = all.iter().find(|c| c.title == "Theirs").unwrap();
+        assert_ne!(theirs.id, "c1");
+        assert_eq!(theirs.folder_id.as_deref(), Some("f2"));
+        assert_eq!(theirs.updated_at, "2026-01-01T00:00:00.000Z", "dates survive");
+        assert!(all.iter().find(|c| c.id == "c3").unwrap().folder_id.is_none());
+        assert_eq!(lib.memories[0].folder_id, None);
+        assert_eq!(lib.memories[0].created_at, "2026-01-01T00:00:00.000Z");
+
+        // A single exported chat imports too; other JSON does not.
+        let one = serde_json::to_string(&chat("solo", "Solo", vec![])).unwrap();
+        assert_eq!(parse_import(&one).unwrap().chats.len(), 1);
+        assert!(parse_import(r#"{"schema":"anvil-bundle/1"}"#).is_err());
+        assert!(parse_import(r#"{"hello":1}"#).is_err());
+        assert!(parse_import("not json").is_err());
+    }
+}

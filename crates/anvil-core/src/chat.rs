@@ -12,7 +12,150 @@ use crate::{Error, Result};
 pub struct ChatMessage {
     /// "system", "user" or "assistant".
     pub role: String,
-    pub content: String,
+    /// Plain text, or OpenAI-style content parts (text and images as `data:` URLs).
+    pub content: MessageContent,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(untagged)]
+pub enum MessageContent {
+    Text(String),
+    Parts(Vec<ContentPart>),
+}
+
+impl From<&str> for MessageContent {
+    fn from(s: &str) -> Self {
+        MessageContent::Text(s.to_string())
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ContentPart {
+    Text { text: String },
+    ImageUrl { image_url: ImageUrl },
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ImageUrl {
+    pub url: String,
+}
+
+/// Images go to the engine embedded in the request, never as links it would fetch.
+pub fn check_local_images(messages: &[ChatMessage]) -> Result<()> {
+    for m in messages {
+        if let MessageContent::Parts(parts) = &m.content {
+            for p in parts {
+                if let ContentPart::ImageUrl { image_url } = p {
+                    if !image_url.url.starts_with("data:image/") {
+                        return Err(Error::Invalid("images must be attached as data: URLs".into()));
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What the Chat page needs to know about a model: whether it reads images and its context.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct ModelCaps {
+    /// `Some(true)` when the engine says it takes images, `Some(false)` when it says it does not,
+    /// `None` when nothing says either way.
+    pub vision: Option<bool>,
+    /// Context the model is loaded with (or its maximum when the engine only reports that).
+    pub context_length: Option<u64>,
+    /// "engine" (the engine reported it), "name" (guessed from the model id) or "unknown".
+    pub source: String,
+}
+
+/// LM Studio `GET /api/v0/models/{id}`: `type` is "vlm" for vision models, "llm" for text only.
+pub fn parse_lmstudio_caps(body: &str) -> Option<ModelCaps> {
+    let v: serde_json::Value = serde_json::from_str(body).ok()?;
+    let kind = v["type"].as_str()?;
+    let vision = match kind {
+        "vlm" => Some(true),
+        "llm" | "embeddings" | "embedding" => Some(false),
+        _ => None,
+    };
+    let context_length = v["loaded_context_length"].as_u64().or_else(|| v["max_context_length"].as_u64());
+    Some(ModelCaps { vision, context_length, source: "engine".into() })
+}
+
+/// llama.cpp `GET /props`: `modalities.vision` (newer builds) and `default_generation_settings.n_ctx`.
+pub fn parse_llamacpp_props(body: &str) -> Option<ModelCaps> {
+    let v: serde_json::Value = serde_json::from_str(body).ok()?;
+    let ctx = v["default_generation_settings"]["n_ctx"].as_u64().or_else(|| v["n_ctx"].as_u64());
+    let vision = v["modalities"]["vision"].as_bool();
+    if ctx.is_none() && vision.is_none() {
+        return None;
+    }
+    Some(ModelCaps { vision, context_length: ctx, source: "engine".into() })
+}
+
+/// Ollama `POST /api/show`: `capabilities` lists "vision"; `model_info` has `<arch>.context_length`.
+pub fn parse_ollama_show(body: &str) -> Option<ModelCaps> {
+    let v: serde_json::Value = serde_json::from_str(body).ok()?;
+    let vision = v["capabilities"].as_array().map(|c| c.iter().any(|x| x.as_str() == Some("vision")));
+    let ctx = v["model_info"].as_object().and_then(|o| o.iter().find(|(k, _)| k.ends_with(".context_length")).and_then(|(_, n)| n.as_u64()));
+    if vision.is_none() && ctx.is_none() {
+        return None;
+    }
+    Some(ModelCaps { vision, context_length: ctx, source: "engine".into() })
+}
+
+/// A guess from the model id when the engine does not say: common vision families.
+pub fn looks_vision_id(id: &str) -> bool {
+    let id = id.to_lowercase();
+    let token_hit = id.split(|c: char| !c.is_ascii_alphanumeric()).filter(|t| !t.is_empty()).any(|t| {
+        matches!(t, "vl" | "vlm" | "vision" | "pixtral" | "moondream" | "moondream2" | "bakllava" | "omni")
+            || t.ends_with("vl")
+            || t.starts_with("llava")
+            || t.starts_with("internvl")
+            || t.starts_with("smolvlm")
+    });
+    token_hit || ["gemma-3", "gemma3", "minicpm-v", "llama4", "mistral-small-3.1"].iter().any(|k| id.contains(k))
+}
+
+/// Ask the engine about a model. `engine` is the Anvil engine kind ("lmstudio", "llamacpp",
+/// "ollama", ...). Only talks to `base_url`; falls back to a guess from the id.
+pub async fn model_caps(base_url: &str, engine: &str, model: &str) -> ModelCaps {
+    let base = base_url.trim_end_matches('/');
+    let Ok(client) = reqwest::Client::builder().timeout(Duration::from_secs(3)).no_proxy().build() else {
+        return guess_caps(model);
+    };
+    let found = match engine {
+        "lmstudio" => get_text(client.get(format!("{base}/api/v0/models/{model}"))).await.and_then(|b| parse_lmstudio_caps(&b)),
+        "ollama" => get_text(client.post(format!("{base}/api/show")).json(&serde_json::json!({ "model": model }))).await.and_then(|b| parse_ollama_show(&b)),
+        "llamacpp" | "llamafile" | "koboldcpp" => get_text(client.get(format!("{base}/props"))).await.and_then(|b| parse_llamacpp_props(&b)),
+        "llamaswap" => get_text(client.get(format!("{base}/upstream/{model}/props"))).await.and_then(|b| parse_llamacpp_props(&b)),
+        _ => None,
+    };
+    match found {
+        Some(mut c) => {
+            if c.vision.is_none() && looks_vision_id(model) {
+                c.vision = Some(true);
+            }
+            c
+        }
+        None => guess_caps(model),
+    }
+}
+
+fn guess_caps(model: &str) -> ModelCaps {
+    if looks_vision_id(model) {
+        ModelCaps { vision: Some(true), context_length: None, source: "name".into() }
+    } else {
+        ModelCaps { vision: None, context_length: None, source: "unknown".into() }
+    }
+}
+
+async fn get_text(req: reqwest::RequestBuilder) -> Option<String> {
+    let resp = req.send().await.ok()?;
+    if !resp.status().is_success() {
+        return None;
+    }
+    resp.text().await.ok()
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -46,6 +189,22 @@ pub async fn stream_chat(
     overrides: &serde_json::Value,
     max_tokens: u32,
     cancel: &AtomicBool,
+    on_delta: impl FnMut(&str, &str),
+) -> Result<ChatStats> {
+    stream_chat_keyed(base_url, None, model, messages, overrides, max_tokens, cancel, on_delta).await
+}
+
+/// `stream_chat` with the endpoint's API key sent as a bearer token. The key never appears in
+/// an error message.
+#[allow(clippy::too_many_arguments)]
+pub async fn stream_chat_keyed(
+    base_url: &str,
+    api_key: Option<&str>,
+    model: &str,
+    messages: &[ChatMessage],
+    overrides: &serde_json::Value,
+    max_tokens: u32,
+    cancel: &AtomicBool,
     mut on_delta: impl FnMut(&str, &str),
 ) -> Result<ChatStats> {
     let mut body = serde_json::json!({
@@ -62,11 +221,17 @@ pub async fn stream_chat(
     }
     let client = reqwest::Client::builder().timeout(Duration::from_secs(1800)).no_proxy().build()?;
     let started = Instant::now();
-    let resp = client.post(format!("{}/v1/chat/completions", base_url.trim_end_matches('/'))).json(&body).send().await?;
+    let mut req = client.post(format!("{}/v1/chat/completions", base_url.trim_end_matches('/'))).json(&body);
+    if let Some(k) = api_key.filter(|k| !k.is_empty()) {
+        req = req.bearer_auth(k);
+    }
+    let resp = req.send().await?;
     if !resp.status().is_success() {
         let status = resp.status();
         let text = resp.text().await.unwrap_or_default();
-        return Err(Error::Http(format!("HTTP {status}: {}", text.chars().take(300).collect::<String>())));
+        let text: String = text.chars().take(300).collect();
+        let text = api_key.map(|k| crate::secrets::redact(&text, k)).unwrap_or(text);
+        return Err(Error::Http(format!("HTTP {status}: {text}")));
     }
     let mut stats = ChatStats::default();
     let mut chars = 0usize;
@@ -128,5 +293,50 @@ mod tests {
         assert_eq!(delta_text(r#"data: {"choices":[{"delta":{}}]}"#), None);
         assert_eq!(delta_text("data: [DONE]"), None);
         assert_eq!(delta_text(": ping"), None);
+    }
+
+    #[test]
+    fn content_is_text_or_openai_parts() {
+        let plain: ChatMessage = serde_json::from_str(r#"{"role":"user","content":"Hi"}"#).unwrap();
+        assert_eq!(plain.content, MessageContent::Text("Hi".into()));
+        let rich: ChatMessage = serde_json::from_str(
+            r#"{"role":"user","content":[{"type":"text","text":"What is this?"},{"type":"image_url","image_url":{"url":"data:image/png;base64,AAA"}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(&rich).unwrap(),
+            serde_json::json!({"role":"user","content":[{"type":"text","text":"What is this?"},{"type":"image_url","image_url":{"url":"data:image/png;base64,AAA"}}]})
+        );
+        assert!(check_local_images(std::slice::from_ref(&rich)).is_ok());
+        let remote: ChatMessage = serde_json::from_str(r#"{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://example.com/x.png"}}]}"#).unwrap();
+        assert!(check_local_images(&[remote]).is_err());
+        assert_eq!(serde_json::to_string(&ChatMessage { role: "system".into(), content: "x".into() }).unwrap(), r#"{"role":"system","content":"x"}"#);
+    }
+
+    #[test]
+    fn model_capabilities() {
+        let vlm = parse_lmstudio_caps(r#"{"id":"qwen2.5-vl-7b","type":"vlm","state":"loaded","max_context_length":128000,"loaded_context_length":32768}"#).unwrap();
+        assert_eq!((vlm.vision, vlm.context_length), (Some(true), Some(32768)));
+        let llm = parse_lmstudio_caps(r#"{"id":"qwen3","type":"llm","max_context_length":40960}"#).unwrap();
+        assert_eq!((llm.vision, llm.context_length), (Some(false), Some(40960)));
+        assert!(parse_lmstudio_caps(r#"{"error":"not found"}"#).is_none());
+
+        let props = parse_llamacpp_props(r#"{"default_generation_settings":{"n_ctx":65536},"modalities":{"vision":false,"audio":false}}"#).unwrap();
+        assert_eq!((props.vision, props.context_length), (Some(false), Some(65536)));
+        let old = parse_llamacpp_props(r#"{"default_generation_settings":{"n_ctx":8192}}"#).unwrap();
+        assert_eq!(old.vision, None);
+        assert!(parse_llamacpp_props("{}").is_none());
+
+        let show = parse_ollama_show(r#"{"capabilities":["completion","vision"],"model_info":{"gemma3.context_length":131072}}"#).unwrap();
+        assert_eq!((show.vision, show.context_length), (Some(true), Some(131072)));
+        assert_eq!(parse_ollama_show(r#"{"capabilities":["completion"]}"#).unwrap().vision, Some(false));
+
+        for id in ["qwen2.5-vl-7b-instruct", "Qwen3-VL-30B-A3B", "llava-v1.6", "gemma-3-12b-it", "pixtral-12b", "internvl3-8b", "SmolVLM2", "minicpm-v-4"] {
+            assert!(looks_vision_id(id), "{id}");
+        }
+        for id in ["qwen3.6-35b-a3b", "local-coder", "llama-3.1-8b", "devstral-small"] {
+            assert!(!looks_vision_id(id), "{id}");
+        }
+        assert_eq!(guess_caps("local-coder").source, "unknown");
     }
 }

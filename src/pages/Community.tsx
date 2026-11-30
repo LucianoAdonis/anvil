@@ -28,6 +28,8 @@ import {
   type SortKey,
   type Source,
 } from "../lib/community";
+import EngineIcon from "../components/EngineIcon";
+import { engineMeta } from "../components/engineMeta";
 import { Badge, Button, Card, EmptyState, Notice, PageHeader, Select, Skeleton, TableWrap, TextInput, type Tone } from "../components/ui";
 
 const SOURCE_COLOR: Record<Source, string> = { community: "var(--accent)", reported: "var(--text-3)", reference: "var(--ok)" };
@@ -135,7 +137,12 @@ function RowsTable({ rows, sort }: { rows: CommunityRow[]; sort: SortKey }) {
                 )}
               </td>
               <td className="cell-main" style={{ whiteSpace: "nowrap" }} title={r.note || undefined}>{r.model}</td>
-              <td style={{ whiteSpace: "nowrap" }}>{r.engineLabel}</td>
+              <td>
+                <div className="cell-flex" style={{ whiteSpace: "nowrap" }}>
+                  {r.engine !== "other" && <EngineIcon {...engineMeta(r.engine)} size={20} />}
+                  <span>{r.engineLabel}</span>
+                </div>
+              </td>
               <td>
                 <div className="cell-main">{r.gpu}</div>
                 <div className="cell-sub" title={r.hardwareDetail}>{r.hardwareClass}{r.source === "community" && r.hardwareDetail ? ` · ${r.hardwareDetail}` : ""}</div>

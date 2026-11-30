@@ -1577,3 +1577,131 @@ export const footprint: import("../lib/api").Footprint = {
     { name: "storage-speed.json", purpose: "Results of drive speed tests you ran.", exists: false, bytes: 0, user_data: false },
   ],
 };
+
+// Engine presence, endpoint keys and model operations (engineOpsApi).
+import type { EndpointKeyEntry, EngineLocalModel, PresenceView, RunPlan } from "../lib/api";
+
+/** LM Studio with its window closed and its server still up with no model (the owner's case),
+ * and llama.cpp serving a model. */
+export const presence: PresenceView = {
+  engines: [
+    {
+      kind: "lmstudio", base_url: "http://127.0.0.1:1234", app: "background", server: "no_model", loaded: [], available: 3, version: null,
+      label: "Server on, no model", tone: "idle",
+      detail: "The LM Studio window is closed, but the app keeps running in the background (tray). The LM Studio server answers at http://127.0.0.1:1234 but no model is loaded (3 on disk). Load one before chatting or benchmarking.",
+    },
+    {
+      kind: "llamacpp", base_url: "http://127.0.0.1:8080", app: "headless", server: "model_loaded", loaded: [{ id: "local-coder", context_length: 65536 }], available: 0, version: "b11541",
+      label: "Model loaded", tone: "ok",
+      detail: "llama.cpp runs as a background service with no window. llama.cpp is serving local-coder at http://127.0.0.1:8080.",
+    },
+  ],
+  summary: "llama.cpp: local-coder · 1 idle server",
+};
+
+export const endpointKeys: EndpointKeyEntry[] = [];
+
+export const lmsLocalModels: EngineLocalModel[] = [
+  { id: "qwen3.6-35b-a3b", name: "Qwen3.6 35B A3B", size_bytes: 22_066_041_088, loaded: false, loaded_as: null, quantization: "Q4_K_M", context_length: 262144, file_name: "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", embedding: false },
+  { id: "gemma-3-4b", name: "Gemma 3 4B", size_bytes: 3_000_000_000, loaded: false, loaded_as: null, quantization: "Q4_K_M", context_length: 131072, file_name: "gemma-3-4b-Q4_K_M.gguf", embedding: false },
+];
+
+export const ollamaLocalModels: EngineLocalModel[] = [
+  { id: "qwen3:4b", name: "qwen3:4b", size_bytes: 2_500_000_000, loaded: true, loaded_as: "qwen3:4b", quantization: "Q4_K_M", context_length: 8192, file_name: null, embedding: false },
+];
+
+export const runPlan: RunPlan = {
+  engine: "lmstudio", model: "qwen3.6-35b-a3b", steps: ["lms load qwen3.6-35b-a3b -y"], reason: "LM Studio already has this model in its library",
+};
+
+// ---- Chat page: saved chats, folders and memories ----
+import type { ChatLibrary, ChatSummary, SavedChat } from "../lib/api";
+
+export const chatReplyMarkdown = [
+  "Here is how the two compare on this machine:",
+  "",
+  "| Setting | KV cache | Decode tok/s |",
+  "|---|---|---:|",
+  "| f16 | 6.0 GB | 212.4 |",
+  "| q8_0 | 3.2 GB | 209.8 |",
+  "",
+  "1. **q8_0** halves the cache with no quality loss you can measure.",
+  "2. Use the saved memory for a [longer context](https://github.com/ggml-org/llama.cpp).",
+  "",
+  "```python",
+  "def kv_bytes(ctx: int, layers: int, heads: int, dim: int, bytes_per: float = 1.0) -> float:",
+  "    # keys and values, every layer",
+  "    return 2 * ctx * layers * heads * dim * bytes_per",
+  "```",
+].join("\n");
+
+export const chatLibrary: ChatLibrary = {
+  folders: [
+    { id: "f-work", name: "Work", settings: { system_prompt: "Answer briefly. Cite file names.", model: "qwen3.6-35b-a3b", thinking: "off" }, created_at: "2026-11-20T09:00:00.000Z" },
+    { id: "f-home", name: "Home lab", settings: {}, created_at: "2026-11-21T09:00:00.000Z" },
+  ],
+  memories: [
+    { id: "m-os", text: "I use Windows 11 and PowerShell.", folder_id: null, enabled: true, created_at: "2026-11-20T09:00:00.000Z", updated_at: "2026-11-20T09:00:00.000Z" },
+    { id: "m-gpu", text: "My GPU is an RTX 5090 with 32 GB of VRAM.", folder_id: "f-work", enabled: true, created_at: "2026-11-20T09:00:00.000Z", updated_at: "2026-11-20T09:00:00.000Z" },
+    { id: "m-old", text: "Prefer Python examples.", folder_id: null, enabled: false, created_at: "2026-11-20T09:00:00.000Z", updated_at: "2026-11-20T09:00:00.000Z" },
+  ],
+};
+
+export const savedChats: SavedChat[] = [
+  {
+    id: "c-kv", title: "KV cache: f16 or q8_0?", folder_id: "f-work", pinned: true, created_at: "2026-11-30T08:00:00.000Z", updated_at: "2026-11-30T08:05:00.000Z", settings: {},
+    messages: [
+      { id: "u1", role: "user", content: "Should I quantize the KV cache to q8_0 for a 64K context?", reasoning: "", attachments: [], model: null, stats: null, error: null, created_at: "2026-11-30T08:00:00.000Z" },
+      { id: "a1", role: "assistant", content: chatReplyMarkdown, reasoning: "", attachments: [], model: "qwen3.6-35b-a3b", stats: { ttft_s: 0.09, seconds: 2.1, completion_tokens: 182, tokens_per_s: 211.7, finish_reason: "stop" }, error: null, created_at: "2026-11-30T08:00:02.000Z" },
+    ],
+  },
+  {
+    id: "c-gguf", title: "Parse a GGUF header", folder_id: null, pinned: false, created_at: "2026-11-29T15:00:00.000Z", updated_at: "2026-11-29T15:10:00.000Z", settings: { temperature: 0.2 },
+    messages: [
+      { id: "u2", role: "user", content: "Write a Python function that parses a GGUF header.", reasoning: "", attachments: [], model: null, stats: null, error: null, created_at: "2026-11-29T15:00:00.000Z" },
+      { id: "a2", role: "assistant", content: "```python\nimport struct\n\ndef header(path):\n    with open(path, 'rb') as f:\n        magic, version = struct.unpack('<4sI', f.read(8))\n    return magic, version\n```", reasoning: "", attachments: [], model: "local-coder", stats: { ttft_s: 0.05, seconds: 1.0, completion_tokens: 60, tokens_per_s: 98.3, finish_reason: "stop" }, error: null, created_at: "2026-11-29T15:00:01.000Z" },
+    ],
+  },
+  {
+    id: "c-lab", title: "Fan curve for the lab box", folder_id: "f-home", pinned: false, created_at: "2026-11-27T10:00:00.000Z", updated_at: "2026-11-27T10:20:00.000Z", settings: {},
+    messages: [
+      { id: "u3", role: "user", content: "What fan curve keeps the GPU under 70 C during long benchmarks?", reasoning: "", attachments: [], model: null, stats: null, error: null, created_at: "2026-11-27T10:00:00.000Z" },
+    ],
+  },
+];
+
+export function chatSummary(c: SavedChat): ChatSummary {
+  return { id: c.id, title: c.title, folder_id: c.folder_id, pinned: c.pinned, created_at: c.created_at, updated_at: c.updated_at, messages: c.messages.length, model: c.messages.map((m) => m.model).filter(Boolean).pop() ?? null, snippet: null };
+}
+
+export const chatSummaries: ChatSummary[] = savedChats.map(chatSummary);
+
+// Built-in default profiles: the real anvil-core table (defaults-fixture.json is written by
+// `ANVIL_WRITE_FIXTURES=1 cargo test -p anvil-core defaults`, and that test fails when it is stale).
+import type { DefaultsView, ProfileEffect } from "../lib/api";
+import defaultsSlice from "./defaults-fixture.json";
+
+export const defaultsView: DefaultsView = {
+  ...(defaultsSlice as unknown as Omit<DefaultsView, "status">),
+  status: (defaultsSlice as unknown as Omit<DefaultsView, "status">).defaults.map((d) => ({
+    id: d.id,
+    hidden: d.id === "ollama-low-memory",
+    copy: d.id === "lmstudio-agents-x4" ? "lmstudio-agents-x4" : null,
+    changed: false,
+  })),
+};
+
+export const profileEffect: ProfileEffect = {
+  command: {
+    program: "lms",
+    args: ["load", "qwen3.6-35b-a3b", "-c", "131072", "--parallel", "4", "--gpu", "max", "--identifier", "lmstudio-agents-x4", "-y"],
+    env: [],
+    line: "lms load qwen3.6-35b-a3b -c 131072 --parallel 4 --gpu max --identifier lmstudio-agents-x4 -y",
+    warnings: [],
+    errors: [],
+  },
+  request: { reasoning_effort: "none", chat_template_kwargs: { enable_thinking: false } },
+  fit: { kv_cache_bytes: 3_221_225_472, total_bytes: 26_394_967_296, verdict: "fits_vram", gpu_fraction: 1 },
+  model_file: "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf",
+  tradeoff: "4 slots: more output in total, but each turn is slower and the context is split 4 ways (32K each).",
+};
