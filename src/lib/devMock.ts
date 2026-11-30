@@ -170,6 +170,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       return job;
     }
     case "results_list": return [...f.results, f.qualityResult, f.agentResult, f.sweepResult];
+    case "bench_preflight": return f.preflight;
     case "bench_run_types": return f.runTypes;
     case "bench_run_typed": {
       const job = nextJob++;

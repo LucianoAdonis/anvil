@@ -55,6 +55,7 @@ pub fn run() {
             downloads: downloads_state,
         })
         .invoke_handler(tauri::generate_handler![
+            commands::bench_preflight,
             commands::app_info,
             commands::hardware,
             commands::engines_detect,

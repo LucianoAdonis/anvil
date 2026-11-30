@@ -834,3 +834,15 @@ export const specializedView: SpecializedView = buildSpecializedView(
   137_000_000_000,
   ["glm-ocr/Q8_0"],
 );
+
+import type { Preflight } from "../lib/api";
+
+export const preflight: Preflight = {
+  summary: "1 program will likely change the results. Close it before benchmarking.",
+  total_cpu_pct: 120,
+  other_vram_bytes: 9_000_000_000,
+  findings: [
+    { pid: 101, name: "LOP-Win64-Shipping.exe", kind: "game", cpu_pct: 35, ram_bytes: 6_442_450_944, vram_bytes: 8_589_934_592, reason: "A game holds GPU memory and GPU time; close it for a clean test.", impact: "high" },
+    { pid: 202, name: "chrome.exe", kind: "browser", cpu_pct: 4, ram_bytes: 6_120_000_000, vram_bytes: 322_122_547, reason: "Holds 5.7 GB of RAM, less room for offloaded layers.", impact: "medium" },
+  ],
+};

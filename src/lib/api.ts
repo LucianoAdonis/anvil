@@ -1369,3 +1369,27 @@ export interface SpecializedRefreshInfo {
   updated: string;
   models: number;
 }
+
+
+// Pre-run check: programs that would skew a benchmark.
+export interface PreflightFinding {
+  pid: number;
+  name: string;
+  kind: "game" | "llm_server" | "browser" | "creative" | "capture" | "launcher" | "other";
+  cpu_pct: number;
+  ram_bytes: number;
+  vram_bytes: number | null;
+  reason: string;
+  impact: "high" | "medium";
+}
+
+export interface Preflight {
+  findings: PreflightFinding[];
+  other_vram_bytes: number | null;
+  total_cpu_pct: number;
+  summary: string;
+}
+
+export const preflightApi = {
+  check: (engine: EngineKind | null) => invoke<Preflight>("bench_preflight", { engine }),
+};

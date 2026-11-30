@@ -124,3 +124,4 @@ export function mockStorageApi() {
     hint: vi.fn().mockResolvedValue(null),
   };
 }
+

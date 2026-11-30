@@ -29,6 +29,7 @@ USAGE:
               [--profile NAME]     Run a suite and save the result
   anvil results                    List saved results
   anvil report <id> [--vs <id>]    Print a result (or a comparison) as Markdown
+  anvil preflight                  Show running programs that would skew a benchmark
   anvil profiles                   List profiles
   anvil share <id> [--url URL] [--yes]
                                    Share a result with the community server (opt-in)
@@ -297,6 +298,21 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                     r["thinking"].as_str().unwrap_or(""),
                     r["chatDecodeTps"].as_f64().map(|v| format!("{v:.1}")).unwrap_or_else(|| "n/a".into()),
                     r["hardware"]["gpus"].as_array().map(|g| g.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(" + ")).unwrap_or_default()
+                );
+            }
+        }
+        Some("preflight") => {
+            let r = tokio::task::spawn_blocking(|| anvil_core::preflight::check(&[])).await.unwrap();
+            println!("{}", r.summary);
+            for f in &r.findings {
+                println!(
+                    "  [{}] {:<28} cpu {:>5.0}%  ram {:>5.1} GB  vram {}  {}",
+                    f.impact,
+                    f.name,
+                    f.cpu_pct,
+                    f.ram_bytes as f64 / 1073741824.0,
+                    f.vram_bytes.map(|v| format!("{:>5.1} GB", v as f64 / 1073741824.0)).unwrap_or_else(|| "  n/a".into()),
+                    f.reason
                 );
             }
         }

@@ -1544,3 +1544,19 @@ pub async fn specialized_refresh(state: State<'_, AppState>) -> Result<Specializ
     let active = specialized::load(&state.store.root);
     Ok(SpecializedRefreshInfo { version: active.version, updated: active.updated, models: active.models.len() })
 }
+
+/// Heavy programs that would skew a benchmark (games, other model servers, GPU-hungry apps).
+/// `engine` is the engine under test, so its own processes are not reported.
+#[tauri::command]
+pub async fn bench_preflight(engine: Option<EngineKind>) -> Result<anvil_core::preflight::Preflight> {
+    let exclude: Vec<&'static str> = match engine {
+        Some(EngineKind::LmStudio) => vec!["lm studio", "lms", "llmster", "llama-server"],
+        Some(EngineKind::LlamaCpp) => vec!["llama-server", "llama-swap"],
+        Some(EngineKind::Ollama) => vec!["ollama"],
+        Some(EngineKind::Strata) => vec!["strata", "python"],
+        _ => vec![],
+    };
+    tokio::task::spawn_blocking(move || anvil_core::preflight::check(&exclude))
+        .await
+        .map_err(|e| Error::Other(e.to_string()))
+}

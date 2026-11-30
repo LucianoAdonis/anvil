@@ -807,3 +807,7 @@ table.bars .bar { height: 8px; }
 .spec-run details summary a { margin-left: auto; font-weight: 500; }
 .spec-run ol { margin: 6px 0 2px; padding-left: 20px; display: grid; gap: 4px; }
 .spec-run ol .mono { overflow-wrap: anywhere; }
+
+/* Pre-run check */
+.preflight-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
+.preflight-list li { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius, 8px); }
