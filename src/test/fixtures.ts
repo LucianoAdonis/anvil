@@ -1520,3 +1520,65 @@ export const footprint: import("../lib/api").Footprint = {
     { name: "storage-speed.json", purpose: "Results of drive speed tests you ran.", exists: false, bytes: 0, user_data: false },
   ],
 };
+
+// ---- Chat page: saved chats, folders and memories ----
+import type { ChatLibrary, ChatSummary, SavedChat } from "../lib/api";
+
+export const chatReplyMarkdown = [
+  "Here is how the two compare on this machine:",
+  "",
+  "| Setting | KV cache | Decode tok/s |",
+  "|---|---|---:|",
+  "| f16 | 6.0 GB | 212.4 |",
+  "| q8_0 | 3.2 GB | 209.8 |",
+  "",
+  "1. **q8_0** halves the cache with no quality loss you can measure.",
+  "2. Use the saved memory for a [longer context](https://github.com/ggml-org/llama.cpp).",
+  "",
+  "```python",
+  "def kv_bytes(ctx: int, layers: int, heads: int, dim: int, bytes_per: float = 1.0) -> float:",
+  "    # keys and values, every layer",
+  "    return 2 * ctx * layers * heads * dim * bytes_per",
+  "```",
+].join("\n");
+
+export const chatLibrary: ChatLibrary = {
+  folders: [
+    { id: "f-work", name: "Work", settings: { system_prompt: "Answer briefly. Cite file names.", model: "qwen3.6-35b-a3b", thinking: "off" }, created_at: "2026-11-20T09:00:00.000Z" },
+    { id: "f-home", name: "Home lab", settings: {}, created_at: "2026-11-21T09:00:00.000Z" },
+  ],
+  memories: [
+    { id: "m-os", text: "I use Windows 11 and PowerShell.", folder_id: null, enabled: true, created_at: "2026-11-20T09:00:00.000Z", updated_at: "2026-11-20T09:00:00.000Z" },
+    { id: "m-gpu", text: "My GPU is an RTX 5090 with 32 GB of VRAM.", folder_id: "f-work", enabled: true, created_at: "2026-11-20T09:00:00.000Z", updated_at: "2026-11-20T09:00:00.000Z" },
+    { id: "m-old", text: "Prefer Python examples.", folder_id: null, enabled: false, created_at: "2026-11-20T09:00:00.000Z", updated_at: "2026-11-20T09:00:00.000Z" },
+  ],
+};
+
+export const savedChats: SavedChat[] = [
+  {
+    id: "c-kv", title: "KV cache: f16 or q8_0?", folder_id: "f-work", pinned: true, created_at: "2026-11-30T08:00:00.000Z", updated_at: "2026-11-30T08:05:00.000Z", settings: {},
+    messages: [
+      { id: "u1", role: "user", content: "Should I quantize the KV cache to q8_0 for a 64K context?", reasoning: "", attachments: [], model: null, stats: null, error: null, created_at: "2026-11-30T08:00:00.000Z" },
+      { id: "a1", role: "assistant", content: chatReplyMarkdown, reasoning: "", attachments: [], model: "qwen3.6-35b-a3b", stats: { ttft_s: 0.09, seconds: 2.1, completion_tokens: 182, tokens_per_s: 211.7, finish_reason: "stop" }, error: null, created_at: "2026-11-30T08:00:02.000Z" },
+    ],
+  },
+  {
+    id: "c-gguf", title: "Parse a GGUF header", folder_id: null, pinned: false, created_at: "2026-11-29T15:00:00.000Z", updated_at: "2026-11-29T15:10:00.000Z", settings: { temperature: 0.2 },
+    messages: [
+      { id: "u2", role: "user", content: "Write a Python function that parses a GGUF header.", reasoning: "", attachments: [], model: null, stats: null, error: null, created_at: "2026-11-29T15:00:00.000Z" },
+      { id: "a2", role: "assistant", content: "```python\nimport struct\n\ndef header(path):\n    with open(path, 'rb') as f:\n        magic, version = struct.unpack('<4sI', f.read(8))\n    return magic, version\n```", reasoning: "", attachments: [], model: "local-coder", stats: { ttft_s: 0.05, seconds: 1.0, completion_tokens: 60, tokens_per_s: 98.3, finish_reason: "stop" }, error: null, created_at: "2026-11-29T15:00:01.000Z" },
+    ],
+  },
+  {
+    id: "c-lab", title: "Fan curve for the lab box", folder_id: "f-home", pinned: false, created_at: "2026-11-27T10:00:00.000Z", updated_at: "2026-11-27T10:20:00.000Z", settings: {},
+    messages: [
+      { id: "u3", role: "user", content: "What fan curve keeps the GPU under 70 C during long benchmarks?", reasoning: "", attachments: [], model: null, stats: null, error: null, created_at: "2026-11-27T10:00:00.000Z" },
+    ],
+  },
+];
+
+export function chatSummary(c: SavedChat): ChatSummary {
+  return { id: c.id, title: c.title, folder_id: c.folder_id, pinned: c.pinned, created_at: c.created_at, updated_at: c.updated_at, messages: c.messages.length, model: c.messages.map((m) => m.model).filter(Boolean).pop() ?? null, snippet: null };
+}
+
+export const chatSummaries: ChatSummary[] = savedChats.map(chatSummary);

@@ -10,6 +10,7 @@ import { previewCommand } from "./previewCommand";
 import type { SpecializedFilter } from "./api";
 import type { CatalogEntry, DownloadItem, EngineHealthInfo, EngineVersionInfo, Profile, Settings, StartedEngine } from "./api";
 import type { OptimizeRequest, PromptLibrary, Recommendation, SavedPrompt } from "./api";
+import type { ChatFolder, ChatLibrary, ChatMemory, SavedChat } from "./api";
 
 declare global {
   interface Window {
@@ -290,6 +291,46 @@ name = "${profiles[0]?.name ?? "x"}"
       return saved;
     }
     case "prompt_delete": promptLib = { ...promptLib, saved: promptLib.saved.filter((p) => p.id !== args?.id) }; return promptLib;
+    // Chat page: saved chats, folders, memories (kept in memory for the preview)
+    case "chats_list": {
+      const q = String(args?.query ?? "").trim().toLowerCase();
+      const hit = (c: SavedChat) => !q || c.title.toLowerCase().includes(q) || c.messages.some((m) => m.content.toLowerCase().includes(q));
+      return previewChats.filter(hit).map(f.chatSummary).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_at.localeCompare(a.updated_at));
+    }
+    case "chat_get": return structuredClone(previewChats.find((c) => c.id === args?.id));
+    case "chat_save": {
+      const c = { ...(args?.chat as SavedChat) };
+      const now = new Date().toISOString();
+      c.created_at = c.created_at || now;
+      c.updated_at = now;
+      previewChats = [c, ...previewChats.filter((x) => x.id !== c.id)];
+      return c;
+    }
+    case "chat_delete": previewChats = previewChats.filter((c) => c.id !== args?.id); return true;
+    case "chat_library": return previewLibrary;
+    case "chat_folder_save": {
+      const folder = { ...(args?.folder as ChatFolder) };
+      folder.id = folder.id || `f-${nextJob++}`;
+      previewLibrary = { ...previewLibrary, folders: [...previewLibrary.folders.filter((x) => x.id !== folder.id), folder] };
+      return previewLibrary;
+    }
+    case "chat_folder_delete": previewLibrary = { ...previewLibrary, folders: previewLibrary.folders.filter((x) => x.id !== args?.id) }; return previewLibrary;
+    case "chat_memory_save": {
+      const m = { ...(args?.memory as ChatMemory) };
+      m.id = m.id || `m-${nextJob++}`;
+      const i = previewLibrary.memories.findIndex((x) => x.id === m.id);
+      previewLibrary = { ...previewLibrary, memories: i >= 0 ? previewLibrary.memories.map((x) => (x.id === m.id ? m : x)) : [...previewLibrary.memories, m] };
+      return previewLibrary;
+    }
+    case "chat_memory_delete": previewLibrary = { ...previewLibrary, memories: previewLibrary.memories.filter((x) => x.id !== args?.id) }; return previewLibrary;
+    case "chats_export": return { path: `C:/Users/you/Anvil/exports/anvil-chats-20261130-120000.${args?.format === "json" ? "json" : "md"}`, text: "", chats: previewChats.length };
+    case "chats_import": return { chats: 0, folders: 0, memories: 0, renamed: 0 };
+    case "chat_model_caps": return { vision: /vl|vision/i.test(String(args?.model ?? "")) ? true : false, context_length: 131072, source: "engine" };
+    case "chat_stream": {
+      const job = nextJob++;
+      simulateChatText(job, f.chatReplyMarkdown);
+      return job;
+    }
     default:
       throw new Error(`${cmd} is not available in the browser preview`);
   }
@@ -342,4 +383,24 @@ function optimizePreview(req: OptimizeRequest): Recommendation {
     verify_levels: levels,
     clients: req.goal === "subagents" || req.goal === "coding-agent" ? base.clients : [],
   };
+}
+
+// Chat page preview state: sample chats, folders and memories, and a Markdown reply streamed
+// word by word like a real engine.
+let previewChats: SavedChat[] = structuredClone(f.savedChats);
+let previewLibrary: ChatLibrary = structuredClone(f.chatLibrary);
+
+function simulateChatText(job: number, text: string) {
+  const words = text.split(/(?<=[ \n])/);
+  let i = 0;
+  const tick = () => {
+    if (i < words.length) {
+      void emit("chat://delta", { job, content: words.slice(i, i + 3).join(""), reasoning: "" });
+      i += 3;
+      later(24, tick);
+    } else {
+      void emit("job://done", { job, kind: "chat", ok: true, message: "done", value: JSON.stringify({ ttft_s: 0.09, seconds: 2.1, completion_tokens: 182, tokens_per_s: 211.7, finish_reason: "stop" }) });
+    }
+  };
+  later(250, tick);
 }

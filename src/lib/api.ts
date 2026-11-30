@@ -1712,3 +1712,149 @@ export const uxApi = {
     invoke<ImportOutcome>("bundle_import", { text, options }),
   footprint: () => invoke<Footprint>("footprint"),
 };
+
+// ---- Chat page: saved chats, folders, memories, images (anvil-core chats, docs/CHAT.md) ----
+
+/** Settings a chat or folder can set; null inherits (chat from folder, folder from defaults). */
+export interface ChatSettings {
+  engine_url?: string | null;
+  model?: string | null;
+  system_prompt?: string | null;
+  temperature?: number | null;
+  thinking?: Thinking | null;
+  max_tokens?: number | null;
+  /** Recent messages to send; null sends everything that fits. */
+  history?: number | null;
+  /** Add enabled memories to the system prompt (null is on). */
+  use_memories?: boolean | null;
+}
+
+export interface ChatAttachment {
+  kind: "image" | "text";
+  name: string;
+  mime: string;
+  /** A data: URL for images, the file's text for text files. */
+  data: string;
+}
+
+export interface StoredMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  reasoning: string;
+  attachments: ChatAttachment[];
+  model: string | null;
+  stats: ChatStats | null;
+  error: string | null;
+  created_at: string;
+}
+
+export interface SavedChat {
+  id: string;
+  title: string;
+  folder_id: string | null;
+  pinned: boolean;
+  created_at: string;
+  updated_at: string;
+  settings: ChatSettings;
+  messages: StoredMessage[];
+}
+
+export interface ChatSummary {
+  id: string;
+  title: string;
+  folder_id: string | null;
+  pinned: boolean;
+  created_at: string;
+  updated_at: string;
+  messages: number;
+  model: string | null;
+  snippet: string | null;
+}
+
+export interface ChatFolder {
+  id: string;
+  name: string;
+  settings: ChatSettings;
+  created_at: string;
+}
+
+export interface ChatMemory {
+  id: string;
+  text: string;
+  folder_id: string | null;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatLibrary {
+  folders: ChatFolder[];
+  memories: ChatMemory[];
+}
+
+export interface ChatExportOutcome {
+  path: string;
+  text: string;
+  chats: number;
+}
+
+export interface ChatImportOutcome {
+  chats: number;
+  folders: number;
+  memories: number;
+  renamed: number;
+}
+
+export interface ModelCaps {
+  /** true: takes images; false: the engine says it does not; null: unknown. */
+  vision: boolean | null;
+  context_length: number | null;
+  source: "engine" | "name" | "unknown";
+}
+
+export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+
+export interface RichMessage {
+  role: "system" | "user" | "assistant";
+  content: string | ContentPart[];
+}
+
+export interface ChatStreamRequest {
+  base_url: string;
+  model: string;
+  messages: RichMessage[];
+  thinking: Thinking;
+  max_tokens: number | null;
+  temperature: number | null;
+}
+
+export type ChatExportFormat = "markdown" | "json" | "memories";
+
+export const chatApi = {
+  list: (query: string | null) => invoke<ChatSummary[]>("chats_list", { query }),
+  get: (id: string) => invoke<SavedChat>("chat_get", { id }),
+  save: (chat: SavedChat) => invoke<SavedChat>("chat_save", { chat }),
+  remove: (id: string) => invoke<boolean>("chat_delete", { id }),
+  library: () => invoke<ChatLibrary>("chat_library"),
+  folderSave: (folder: ChatFolder) => invoke<ChatLibrary>("chat_folder_save", { folder }),
+  folderDelete: (id: string) => invoke<ChatLibrary>("chat_folder_delete", { id }),
+  memorySave: (memory: ChatMemory) => invoke<ChatLibrary>("chat_memory_save", { memory }),
+  memoryDelete: (id: string) => invoke<ChatLibrary>("chat_memory_delete", { id }),
+  /** Writes to `<home>/exports/`; ids null exports every chat. */
+  exportChats: (ids: string[] | null, format: ChatExportFormat) => invoke<ChatExportOutcome>("chats_export", { ids, format }),
+  importChats: (text: string) => invoke<ChatImportOutcome>("chats_import", { text }),
+  modelCaps: (baseUrl: string, engine: EngineKind, model: string) => invoke<ModelCaps>("chat_model_caps", { baseUrl, engine, model }),
+  stream: (req: ChatStreamRequest) => invoke<number>("chat_stream", { req }),
+  /** Open a link from a reply in the system browser (http, https and mailto only). */
+  openLink: async (url: string) => {
+    if (!/^(https?:|mailto:)/i.test(url)) return;
+    const { openUrl } = await import("@tauri-apps/plugin-opener");
+    await openUrl(url);
+  },
+  /** Show an exported file in the system file manager. */
+  revealFile: async (path: string) => {
+    const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
+    await revealItemInDir(path);
+  },
+};

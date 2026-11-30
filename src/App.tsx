@@ -97,7 +97,7 @@ function renderPage(page: PageId, navigate: (p: PageId) => void) {
   switch (page) {
     case "home": return <Home onNavigate={navigate} />;
     case "dashboard": return <Dashboard onNavigate={navigate} />;
-    case "chat": return <Chat />;
+    case "chat": return <Chat onNavigate={navigate} />;
     case "engines": return <Engines />;
     case "models": return <Models />;
     case "profiles": return <Profiles />;

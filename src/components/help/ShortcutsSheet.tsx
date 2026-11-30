@@ -3,7 +3,7 @@ import { Modal } from "../ui";
 
 /** The keyboard cheat sheet ("?"). */
 export function ShortcutsSheet({ onClose }: { onClose: () => void }) {
-  const groups = ["General", "Go to", "Editing"] as const;
+  const groups = ["General", "Go to", "Editing", "Chat"] as const;
   return (
     <Modal title="Keyboard shortcuts" onClose={onClose} width={560}>
       <div className="shortcut-groups">

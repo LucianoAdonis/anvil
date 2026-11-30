@@ -6,7 +6,7 @@ export interface Shortcut {
   /** Display keys, one entry per key ("Ctrl", "K"). */
   keys: string[];
   label: string;
-  group: "General" | "Go to" | "Editing";
+  group: "General" | "Go to" | "Editing" | "Chat";
 }
 
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || "");
@@ -25,6 +25,12 @@ export const SHORTCUTS: Shortcut[] = [
   ...NUMBERED_PAGES.map((p, i) => ({ id: `page-${p}`, keys: [MOD, String(i + 1)], label: PAGE_LABEL[p] ?? p[0].toUpperCase() + p.slice(1), group: "Go to" as const })),
   { id: "escape", keys: ["Esc"], label: "Close a dialog, panel or popover", group: "Editing" },
   { id: "save", keys: ["Enter"], label: "Save the form you are in (Profiles, Settings)", group: "Editing" },
+  { id: "chat-new", keys: [MOD, "Shift", "O"], label: "New chat", group: "Chat" },
+  { id: "chat-search", keys: [MOD, "Shift", "F"], label: "Search chats", group: "Chat" },
+  { id: "chat-regenerate", keys: [MOD, "Shift", "G"], label: "Regenerate the last reply", group: "Chat" },
+  { id: "chat-settings", keys: [MOD, "Shift", "S"], label: "Show or hide chat settings", group: "Chat" },
+  { id: "chat-edit", keys: ["Up"], label: "Edit your last message (in an empty message box)", group: "Chat" },
+  { id: "chat-stop", keys: ["Esc"], label: "Stop the reply being written", group: "Chat" },
 ];
 
 export type ShortcutAction =

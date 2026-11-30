@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, act } from "@testing-library/react";
+import { render, screen, waitFor, act, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../lib/api", async (orig) => {
-  const { mockApi } = await import("../test/mockApi");
-  return { ...(await orig<typeof import("../lib/api")>()), api: mockApi() };
+  const { mockApi, mockChatApi } = await import("../test/mockApi");
+  return { ...(await orig<typeof import("../lib/api")>()), api: mockApi(), chatApi: mockChatApi() };
 });
 
-import { api, type ChatDelta, type JobDoneEvent } from "../lib/api";
+import { api, chatApi, type ChatDelta, type JobDoneEvent } from "../lib/api";
+import * as f from "../test/fixtures";
 import Chat from "./Chat";
 
 function captureListeners() {
@@ -24,94 +25,300 @@ function captureListeners() {
   return { delta: (e: ChatDelta) => onDelta?.(e), done: (e: JobDoneEvent) => onDone?.(e) };
 }
 
+const modelSelect = () => screen.getByLabelText(/^model$/i) as HTMLSelectElement;
+const ready = () => waitFor(() => expect(modelSelect().value).toBe("qwen3.6-35b-a3b"));
+const lastStream = () => vi.mocked(chatApi.stream).mock.calls.at(-1)![0];
+
 describe("Chat", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(api.enginesDetect).mockResolvedValue(f.engines);
+    vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: false, context_length: 131072, source: "engine" });
+  });
 
   it("picks a running engine and its loaded model, thinking off", async () => {
     render(<Chat />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Chat");
-    await waitFor(() => expect((screen.getByLabelText(/^model/i) as HTMLSelectElement).value).toBe("qwen3.6-35b-a3b"));
-    const engine = screen.getByLabelText(/^engine/i) as HTMLSelectElement;
-    expect(engine.value).toBe("http://127.0.0.1:1235");
-    expect((screen.getByLabelText(/^thinking/i) as HTMLSelectElement).value).toBe("off");
-    const modelOptions = Array.from((screen.getByLabelText(/^model/i) as HTMLSelectElement).options).map((o) => o.value);
-    expect(modelOptions).not.toContain("text-embedding-nomic");
+    await ready();
+    expect((screen.getByLabelText(/^engine$/i) as HTMLSelectElement).value).toBe("http://127.0.0.1:1235");
+    const thinking = screen.getByLabelText(/^thinking/i) as HTMLSelectElement;
+    expect(thinking.selectedOptions[0].textContent).toMatch(/^off/);
+    expect(Array.from(modelSelect().options).map((o) => o.value)).not.toContain("text-embedding-nomic");
+    expect(await screen.findByText(/128K tokens, as loaded/)).toBeInTheDocument();
+    expect(chatApi.modelCaps).toHaveBeenCalledWith("http://127.0.0.1:1235", "lmstudio", "qwen3.6-35b-a3b");
   });
 
-  it("sends the conversation with the system prompt and streams the reply", async () => {
+  it("sends with the system prompt and memories, streams Markdown and saves the chat", async () => {
     const l = captureListeners();
     render(<Chat />);
-    await waitFor(() => expect((screen.getByLabelText(/^model/i) as HTMLSelectElement).value).toBe("qwen3.6-35b-a3b"));
-    await userEvent.clear(screen.getByLabelText(/^system prompt/i));
+    await ready();
     await userEvent.type(screen.getByLabelText(/^system prompt/i), "Be brief.");
     await userEvent.type(screen.getByLabelText(/^message/i), "Hello there");
     await userEvent.click(screen.getByRole("button", { name: /^send/i }));
-    expect(api.chatSend).toHaveBeenCalledWith({
+    expect(chatApi.stream).toHaveBeenCalledWith({
       base_url: "http://127.0.0.1:1235",
       model: "qwen3.6-35b-a3b",
       messages: [
-        { role: "system", content: "Be brief." },
+        { role: "system", content: "Be brief.\n\nNotes the user asked you to remember:\n- I use Windows 11 and PowerShell." },
         { role: "user", content: "Hello there" },
       ],
       thinking: "off",
-      max_tokens: null,
+      max_tokens: 4096,
+      temperature: null,
     });
-    expect(screen.getByText("Hello there")).toBeInTheDocument();
+    const saved = vi.mocked(chatApi.save).mock.calls[0][0];
+    expect(saved.title).toBe("Hello there");
+    expect(saved.messages.map((m) => m.role)).toEqual(["user", "assistant"]);
     expect((screen.getByLabelText(/^message/i) as HTMLTextAreaElement).value).toBe("");
+    await waitFor(() => expect(vi.mocked(chatApi.stream).mock.results[0].value).toBeDefined());
+    await act(async () => {});
     act(() => {
-      l.delta({ job: 21, content: "Hi! ", reasoning: "" });
-      l.delta({ job: 21, content: "How can I help?", reasoning: "" });
+      l.delta({ job: 31, content: "Use **q8_0**.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n", reasoning: "" });
       l.delta({ job: 99, content: "other job", reasoning: "" });
     });
-    expect(await screen.findByText("Hi! How can I help?")).toBeInTheDocument();
+    expect(await screen.findByText("q8_0", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByRole("table")).toBeInTheDocument();
     expect(screen.queryByText(/other job/)).not.toBeInTheDocument();
     act(() => {
-      l.done({ job: 21, kind: "chat", ok: true, message: "done", value: JSON.stringify({ ttft_s: 0.08, seconds: 1.2, completion_tokens: 9, tokens_per_s: 212.4, finish_reason: "stop" }) });
+      l.done({ job: 31, kind: "chat", ok: true, message: "done", value: JSON.stringify({ ttft_s: 0.08, seconds: 1.2, completion_tokens: 9, tokens_per_s: 212.4, finish_reason: "stop" }) });
     });
     expect(await screen.findByText(/212\.4 tok\/s/)).toBeInTheDocument();
+    expect(screen.getByText("9 tokens")).toBeInTheDocument();
+    const final = vi.mocked(chatApi.save).mock.calls.at(-1)![0];
+    expect(final.messages[1].content).toContain("Use **q8_0**.");
+    expect(final.messages[1].stats?.tokens_per_s).toBe(212.4);
   });
 
-  it("keeps history: the second message includes the first exchange", async () => {
+  it("keeps history, can stop, regenerate and edit and resend", async () => {
     const l = captureListeners();
     render(<Chat />);
-    await waitFor(() => expect((screen.getByLabelText(/^model/i) as HTMLSelectElement).value).toBe("qwen3.6-35b-a3b"));
-    await userEvent.clear(screen.getByLabelText(/^system prompt/i));
+    await ready();
+    await userEvent.click(screen.getByRole("switch", { name: /include memories/i }));
     await userEvent.type(screen.getByLabelText(/^message/i), "One");
     await userEvent.click(screen.getByRole("button", { name: /^send/i }));
+    await act(async () => {});
     act(() => {
-      l.delta({ job: 21, content: "Uno", reasoning: "" });
-      l.done({ job: 21, kind: "chat", ok: true, message: "done", value: null });
+      l.delta({ job: 31, content: "Uno", reasoning: "Let me consider" });
     });
+    expect(await screen.findByText(/Let me consider/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^stop/i }));
+    expect(api.jobCancel).toHaveBeenCalledWith(31);
+    act(() => l.done({ job: 31, kind: "chat", ok: true, message: "done", value: null }));
     await screen.findByText("Uno");
+
     await userEvent.type(screen.getByLabelText(/^message/i), "Two");
     await userEvent.click(screen.getByRole("button", { name: /^send/i }));
-    const second = vi.mocked(api.chatSend).mock.calls[1][0];
-    expect(second.messages).toEqual([
+    expect(lastStream().messages).toEqual([
       { role: "user", content: "One" },
       { role: "assistant", content: "Uno" },
       { role: "user", content: "Two" },
     ]);
+    await act(async () => {});
+    act(() => {
+      l.delta({ job: 31, content: "Dos", reasoning: "" });
+      l.done({ job: 31, kind: "chat", ok: true, message: "done", value: null });
+    });
+    await screen.findByText("Dos");
+
+    await userEvent.click(screen.getByRole("button", { name: /regenerate/i }));
+    expect(lastStream().messages.at(-1)).toEqual({ role: "user", content: "Two" });
+    expect(lastStream().messages).toHaveLength(3);
+    await act(async () => {});
+    act(() => l.done({ job: 31, kind: "chat", ok: true, message: "done", value: null }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^stop/i })).not.toBeInTheDocument());
+
+    const edits = screen.getAllByRole("button", { name: /^edit$/i });
+    await userEvent.click(edits[0]);
+    const box = screen.getByLabelText(/^message/i) as HTMLTextAreaElement;
+    expect(box.value).toBe("One");
+    await userEvent.clear(box);
+    await userEvent.type(box, "Uno, please");
+    await userEvent.click(screen.getByRole("button", { name: /^resend/i }));
+    expect(lastStream().messages).toEqual([{ role: "user", content: "Uno, please" }]);
   });
 
-  it("shows reasoning separately, can stop, and can start a new chat", async () => {
+  it("lists saved chats with pinned and folders, opens, searches and deletes with confirm", async () => {
+    render(<Chat />);
+    await ready();
+    const list = screen.getByRole("navigation", { name: /chats/i });
+    expect(await within(list).findByText("Pinned")).toBeInTheDocument();
+    expect(within(list).getByText("KV cache: f16 or q8_0?")).toBeInTheDocument();
+    expect(within(list).getByRole("button", { name: /work/i, expanded: true })).toBeInTheDocument();
+
+    await userEvent.click(within(list).getByText("Parse a GGUF header"));
+    expect(chatApi.get).toHaveBeenCalledWith("c-gguf");
+    expect(await screen.findByText("import", { selector: "span" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /copy code/i })).toBeInTheDocument();
+
+    await userEvent.type(within(list).getByRole("searchbox", { name: /search chats/i }), "fan");
+    await waitFor(() => expect(chatApi.list).toHaveBeenLastCalledWith("fan"));
+
+    await userEvent.click(within(list).getByRole("button", { name: /actions for parse a gguf header/i }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /delete/i }));
+    const dialog = screen.getByRole("dialog", { name: /delete this chat/i });
+    await userEvent.click(within(dialog).getByRole("button", { name: /delete chat/i }));
+    expect(chatApi.remove).toHaveBeenCalledWith("c-gguf");
+  });
+
+  it("renames, pins, exports and imports chats", async () => {
+    render(<Chat />);
+    await ready();
+    const list = screen.getByRole("navigation", { name: /chats/i });
+    await within(list).findByText("Parse a GGUF header");
+    await userEvent.click(within(list).getByRole("button", { name: /actions for parse a gguf header/i }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /rename/i }));
+    const title = within(list).getByRole("textbox", { name: /chat title/i });
+    await userEvent.clear(title);
+    await userEvent.type(title, "GGUF header parser{Enter}");
+    await waitFor(() => expect(chatApi.save).toHaveBeenCalledWith(expect.objectContaining({ id: "c-gguf", title: "GGUF header parser" })));
+
+    await userEvent.click(within(list).getByRole("button", { name: /actions for fan curve/i }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /pin to top/i }));
+    await waitFor(() => expect(chatApi.save).toHaveBeenCalledWith(expect.objectContaining({ id: "c-lab", pinned: true })));
+
+    await userEvent.click(within(list).getByRole("button", { name: /actions for fan curve/i }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /export as markdown/i }));
+    expect(chatApi.exportChats).toHaveBeenCalledWith(["c-lab"], "markdown");
+
+    await userEvent.click(within(list).getByRole("button", { name: /chat list options/i }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /export all as json/i }));
+    expect(chatApi.exportChats).toHaveBeenCalledWith(null, "json");
+
+    const file = new File([JSON.stringify({ schema: "anvil-chats/1", chats: [] })], "chats.json", { type: "application/json" });
+    await userEvent.upload(screen.getByTestId("import-input"), file);
+    await waitFor(() => expect(chatApi.importChats).toHaveBeenCalledWith(expect.stringContaining("anvil-chats/1")));
+  });
+
+  it("manages folders and memories, and a folder's prompt and memories reach its chats", async () => {
     const l = captureListeners();
     render(<Chat />);
-    await waitFor(() => expect((screen.getByLabelText(/^model/i) as HTMLSelectElement).value).toBe("qwen3.6-35b-a3b"));
-    await userEvent.type(screen.getByLabelText(/^message/i), "Think");
+    await ready();
+    await userEvent.click(screen.getByRole("button", { name: /folders and memories/i }));
+    const drawer = screen.getByRole("dialog", { name: /folders and memories/i });
+    expect(within(drawer).getByText("Work")).toBeInTheDocument();
+    await userEvent.click(within(drawer).getByRole("button", { name: /^memories/i }));
+    expect(within(drawer).getByText("I use Windows 11 and PowerShell.")).toBeInTheDocument();
+    await userEvent.type(within(drawer).getByLabelText(/^new memory/i), "Answer in metric units.");
+    await userEvent.click(within(drawer).getByRole("button", { name: /add memory/i }));
+    expect(chatApi.memorySave).toHaveBeenCalledWith(expect.objectContaining({ id: "", text: "Answer in metric units.", folder_id: null, enabled: true }));
+    await userEvent.click(within(drawer).getByRole("button", { name: /export memories/i }));
+    expect(chatApi.exportChats).toHaveBeenCalledWith(null, "memories");
+    await userEvent.click(within(drawer).getByRole("button", { name: /close panel/i }));
+
+    // A new chat in the Work folder uses the folder's prompt and its memory.
+    const list = screen.getByRole("navigation", { name: /chats/i });
+    await userEvent.click(within(list).getByRole("button", { name: /new chat in work/i }));
+    await userEvent.type(screen.getByLabelText(/^message/i), "Hi");
     await userEvent.click(screen.getByRole("button", { name: /^send/i }));
-    act(() => l.delta({ job: 21, content: "", reasoning: "Let me consider" }));
-    expect(await screen.findByText(/Let me consider/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /^stop/i }));
-    expect(api.jobCancel).toHaveBeenCalledWith(21);
-    act(() => l.done({ job: 21, kind: "chat", ok: true, message: "done", value: null }));
-    await userEvent.click(screen.getByRole("button", { name: /new chat/i }));
-    expect(screen.queryByText("Think")).not.toBeInTheDocument();
+    const sys = lastStream().messages[0];
+    expect(sys.role).toBe("system");
+    expect(sys.content).toContain("Answer briefly. Cite file names.");
+    expect(sys.content).toContain("My GPU is an RTX 5090");
+    expect(sys.content).not.toContain("Prefer Python examples.");
+    void l;
   });
 
-  it("explains when no engine is running and shows send errors", async () => {
-    vi.mocked(api.enginesDetect).mockResolvedValueOnce([]);
+  it("attaches images and text files, and warns when the model cannot read images", async () => {
+    render(<Chat />);
+    await ready();
+    await waitFor(() => expect(chatApi.modelCaps).toHaveBeenCalled());
+    const png = new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" });
+    const notes = new File(["alpha\nbeta"], "notes.txt", { type: "text/plain" });
+    fireEvent.change(screen.getByTestId("attach-input"), { target: { files: [png, notes] } });
+    expect(await screen.findByText("shot.png")).toBeInTheDocument();
+    expect(await screen.findByText("notes.txt")).toBeInTheDocument();
+    expect(screen.getByText(/does not read images/i)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/^message/i), "What is this?");
+    expect(screen.getByRole("button", { name: /^send/i })).toBeDisabled();
+
+    // A vision model takes it as OpenAI content parts with a data: URL.
+    vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: true, context_length: 32768, source: "engine" });
+    await userEvent.selectOptions(screen.getByLabelText(/^engine$/i), "http://127.0.0.1:8080");
+    await waitFor(() => expect(screen.getByRole("button", { name: /^send/i })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: /^send/i }));
+    const user = lastStream().messages.at(-1)!;
+    expect(lastStream().model).toBe("local-coder");
+    expect(Array.isArray(user.content)).toBe(true);
+    const parts = user.content as { type: string; text?: string; image_url?: { url: string } }[];
+    expect(parts[0]).toEqual({ type: "text", text: "Attached file notes.txt:\n```\nalpha\nbeta\n```\n\nWhat is this?" });
+    expect(parts[1].type).toBe("image_url");
+    expect(parts[1].image_url!.url).toMatch(/^data:image\/png;base64,/);
+  });
+
+  it("refuses unsupported files", async () => {
+    render(<Chat />);
+    await ready();
+    const exe = new File([new Uint8Array([77, 90])], "tool.exe", { type: "application/x-msdownload" });
+    fireEvent.change(screen.getByTestId("attach-input"), { target: { files: [exe] } });
+    expect(await screen.findByText(/only images .* and text files can be attached/i)).toBeInTheDocument();
+  });
+
+  it("warns when the conversation is longer than the context", async () => {
+    vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: false, context_length: 4608, source: "engine" });
+    render(<Chat />);
+    await ready();
+    await screen.findByText(/5K tokens, as loaded/);
+    fireEvent.change(screen.getByLabelText(/^message/i), { target: { value: "x".repeat(4000) } });
+    expect(await screen.findByText(/longer than the context/i)).toBeInTheDocument();
+    expect(screen.getByText(/newest message alone does not fit/i)).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText(/^max tokens per reply/i));
+    await userEvent.type(screen.getByLabelText(/^max tokens per reply/i), "256");
+    await waitFor(() => expect(screen.queryByText(/newest message alone does not fit/i)).not.toBeInTheDocument());
+  });
+
+  it("renders Markdown safely: links open in the browser, raw HTML and images never run or load", async () => {
+    const l = captureListeners();
+    render(<Chat />);
+    await ready();
+    await userEvent.type(screen.getByLabelText(/^message/i), "Links");
+    await userEvent.click(screen.getByRole("button", { name: /^send/i }));
+    await act(async () => {});
+    act(() => {
+      l.delta({ job: 31, content: 'See [the docs](https://example.com/docs) <img src="x" onerror="alert(1)"><script>alert(2)</script> ![chart](https://example.com/c.png) [bad](javascript:alert(3))', reasoning: "" });
+      l.done({ job: 31, kind: "chat", ok: true, message: "done", value: null });
+    });
+    const link = await screen.findByRole("link", { name: /the docs/i });
+    await userEvent.click(link);
+    expect(chatApi.openLink).toHaveBeenCalledWith("https://example.com/docs");
+    const thread = screen.getByRole("log", { name: /messages/i });
+    expect(thread.querySelector("script")).toBeNull();
+    expect(thread.querySelectorAll(".bubble img")).toHaveLength(0);
+    expect(within(thread).getByText(/chart \(not loaded\)/)).toBeInTheDocument();
+    const bad = within(thread).getByText("bad").closest("a");
+    expect(bad?.getAttribute("href") ?? "").not.toMatch(/javascript/i);
+  });
+
+  it("offers to start an engine when none is running", async () => {
+    vi.mocked(api.enginesDetect).mockResolvedValueOnce([]).mockResolvedValue(f.engines);
     render(<Chat />);
     expect(await screen.findByText(/no engine is running/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^send/i })).toBeDisabled();
+    const region = screen.getByRole("region", { name: /start an engine/i });
+    const start = await within(region).findAllByRole("button", { name: /^start/i });
+    await userEvent.click(start[0]);
+    expect(api.engineStart).toHaveBeenCalledWith(f.profiles[0]);
+    await ready();
+  });
+
+  it("offers to load a model when the engine has none loaded", async () => {
+    vi.mocked(api.enginesDetect).mockResolvedValue([{ ...f.engines[0], models: f.engines[0].models.map((m) => ({ ...m, loaded: false })) }]);
+    render(<Chat />);
+    const region = await screen.findByRole("region", { name: /load a model/i });
+    await userEvent.click(within(region).getAllByRole("button", { name: /^load/i })[0]);
+    expect(api.engineLaunch).toHaveBeenCalledWith({ engine: "lmstudio", model: "qwen3.6-35b-a3b", port: 1235, context: null, parallel: null });
+  });
+
+  it("has keyboard shortcuts for a new chat and stopping a reply", async () => {
+    captureListeners();
+    render(<Chat />);
+    await ready();
+    await userEvent.type(screen.getByLabelText(/^message/i), "Long one{Enter}");
+    expect(chatApi.stream).toHaveBeenCalled();
+    await act(async () => {});
+    await userEvent.keyboard("{Escape}");
+    expect(api.jobCancel).toHaveBeenCalledWith(31);
+    await userEvent.keyboard("{Control>}{Shift>}o{/Shift}{/Control}");
+    expect(screen.queryByText("Long one", { selector: "p" })).not.toBeInTheDocument();
+    expect(screen.getByText("Start the conversation")).toBeInTheDocument();
   });
 });
