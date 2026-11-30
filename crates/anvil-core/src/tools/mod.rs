@@ -13,3 +13,8 @@ pub mod clients;
 pub mod config;
 pub mod mcp;
 pub mod skills;
+
+/// The user's home folder (for `~` in config paths).
+pub fn home_dir() -> Option<std::path::PathBuf> {
+    dirs::home_dir()
+}
