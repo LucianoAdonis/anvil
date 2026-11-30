@@ -8,9 +8,11 @@ A desktop app (and CLI) to manage local LLM engines and models, and benchmark th
 
 - **Engines**: finds LM Studio, llama.cpp (including llama-swap), Ollama, Strata and any OpenAI-compatible server on local ports; shows versions and loaded models; installs llama.cpp itself (the right official build for your GPU) and the others through their official installers; starts and stops engines from profiles.
 - **Models**: one library under `~/Anvil/models`, plus the folders engines already use; reads GGUF headers; estimates whether a model fits in VRAM at a given context and KV cache type; exposes a file to LM Studio with a hard link (no second copy); searches and downloads GGUF files from Hugging Face with resume and SHA-256 checks.
-- **Profiles**: one TOML file per engine configuration (context, parallel slots, GPU layers, KV cache, flash attention, thinking on/off, port), turned into `llama-server` / `lms load` arguments and request settings.
+- **Profiles**: one TOML file per engine configuration (context, parallel slots, GPU layers, KV cache, flash attention, thinking on/off, port), turned into `llama-server` / `lms load` arguments and request settings. Advanced options add raw arguments, extra flags and environment variables, with a live preview of the exact command line. Profiles and settings export to and import from one JSON or TOML file.
 - **Benchmarks**: three standard suites (quick, standard, deep) with deterministic prompts, plus one-click run types: a thinking off/on pair, a parallel sweep (1, 2, 4, 8), a 41-question quality check scored automatically, and a multi-agent test ([docs/MULTI-AGENT.md](docs/MULTI-AGENT.md)). Thinking is detected from the responses, not trusted from the request, and comparisons refuse pairs whose requested or observed thinking differs. Runs sample the GPU once a second and flag VRAM near full. A measured engine capability table (JSON schema held, parallel gain, thinking switch honoured) and llmbench import/export. Details: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 - **Optimize**: settings for a goal (several subagents on one model, a coding agent, extraction, long documents, chat) on this machine, each labelled measured, estimate or rule of thumb, with one-click profile, a multi-agent check and subagent configs for Claude Code and OpenCode; plus a prompt builder that writes a sanitized prompt about your setup for a stronger model ([docs/OPTIMIZE.md](docs/OPTIMIZE.md)).
+- **Help for newcomers**: a first-run guide (skippable, reopened from Settings) that reads your hardware, explains what Anvil will and will not do, and suggests an engine and a first model that fits; a glossary of the words local LLM tools use (engine, GGUF, quantization, context, KV cache, VRAM vs RAM, offload, MoE, thinking...); a ? next to settings that explains them in plain words.
+- **Keyboard**: `Ctrl+K` opens a command palette for pages, actions and glossary terms; `?` lists every shortcut; `Ctrl+1` to `Ctrl+9` jump to pages.
 
 The benchmark method and the engine findings behind its defaults (thinking off, explicit parallel slots) come from [local-llm-benchmarks](https://github.com/LucianoAdonis/local-llm-benchmarks), which stays the place for measurements and write-ups. The full product plan is `docs/PLAN.md` in that repository.
 
@@ -103,7 +105,9 @@ Tests never start engines or download models; they use fixtures. A real end-to-e
 
 ## Files
 
-Everything Anvil writes lives in `~/Anvil` (set `ANVIL_HOME` to move it): `settings.json`, `profiles/*.toml`, `results/*.json` (schema `anvil-result/1`), `models/`, `engines/`, and `logs/` (`anvil.log`, rotated at 5 MB, plus a `crash-*.txt` note for every crash).
+Everything Anvil writes lives in `~/Anvil`: `settings.json`, `profiles/*.toml`, `results/*.json` (schema `anvil-result/1`), `models/`, `engines/`, `exports/`, and `logs/` (`anvil.log`, rotated at 5 MB, plus a `crash-*.txt` note for every crash). Set `ANVIL_HOME` to move it, or put an empty `portable.flag` file next to the Anvil program to keep everything in an `AnvilData` folder beside it (portable mode).
+
+No telemetry, no account, and no network call you did not cause: every folder, every network call and how to uninstall cleanly are in [docs/PRIVACY-AND-SAFETY.md](docs/PRIVACY-AND-SAFETY.md) (also in the app: Settings, About). Automatic update checks can be turned off in Settings.
 
 ## Community results
 

@@ -1,0 +1,86 @@
+# What Anvil changes on your PC
+
+Short version: Anvil keeps its files in one folder, sends nothing unless you do something that needs the network, has no telemetry and no account, and never changes an engine's own settings or files without asking. The same lists are in the app under Settings, About, "What Anvil changes on your PC", with the size of each folder.
+
+If anything here disagrees with what the app does, that is a bug: please open an issue.
+
+## Promises
+
+- **No telemetry, no analytics, no account.** There is no tracking code in the app.
+- **Sharing is opt-in.** Benchmark results leave your PC only when you turn sharing on in Settings and press Share on a result. What is sent is listed in [COMMUNITY.md](COMMUNITY.md).
+- **Official sources only.** Engines and models download from their own GitHub releases, Hugging Face, winget or Homebrew. Anvil never bundles or mirrors them.
+- **You see commands first.** Installers show the exact command before they run. Profiles show the exact engine command line (Profiles, Show advanced options) before you press Start.
+- **No silent elevation.** Anvil never asks for administrator rights on its own. An installer you start (winget, for example) may ask, and you will see its prompt.
+- **Engines stay yours.** Anvil reads engine folders to find models. It changes them only when you press a button that says so (see "Outside that folder" below).
+
+## Files Anvil writes
+
+Everything lives in one folder, the Anvil home:
+
+| Where | When |
+|---|---|
+| `~/Anvil` (for example `C:\Users\you\Anvil`) | By default |
+| Any folder you choose | When the `ANVIL_HOME` environment variable is set |
+| `AnvilData` next to the Anvil program | Portable mode: when an empty file named `portable.flag` sits next to the program |
+
+`ANVIL_HOME` wins over portable mode, and portable mode wins over the default.
+
+Inside it:
+
+| Path | What it is | Yours? |
+|---|---|---|
+| `settings.json` | Your settings | yes |
+| `profiles/*.toml` | Engine profiles, one plain TOML file each | yes |
+| `results/*.json` | Benchmark results (`anvil-result/1`) | yes |
+| `capabilities/` | Measured engine capabilities | cache |
+| `models/` | The model library: GGUF files you downloaded through Anvil | yes |
+| `engines/` | Engines Anvil installed itself (llama.cpp builds side by side, the Strata installer) | cache |
+| `logs/` | `anvil.log` (rotated at 5 MB), crash notes, the console of engines Anvil started | cache |
+| `hub/` | Cached model lists for Discover | cache |
+| `exports/` | Files you exported in Settings, Backup and transfer | yes |
+| `downloads.json` | The download queue, so downloads resume after a restart | cache |
+| `hashes.json` | SHA-256 checksums of model files, so they are hashed once | cache |
+| `storage-speed.json` | Drive speed test results | cache |
+
+"Cache" means Anvil rebuilds it when it is missing.
+
+### Outside that folder, only when you ask
+
+- **Hard links in LM Studio's model folder**, when you press Add to LM Studio or link duplicates. A hard link is a second name for the same file, not a copy. Deleting it never deletes Anvil's copy.
+- **Engine model folders you adopt**, when you choose "move and link back". Anvil shows the plan and asks first.
+- **Config files of coding tools** (Integrations page), when you press Write. The old file is kept next to it as `.anvil-backup`.
+- **A temporary test file on a drive**, when you run a write speed test on the Hardware page. It is deleted afterwards, whatever happens.
+- **Programs installed by winget or Homebrew**, when you install Ollama or LM Studio.
+- **The web view's own data.** Like any desktop app built on a web view, the window keeps a small cache: on Windows under `%LOCALAPPDATA%\io.github.lucianoadonis.anvil`, on macOS under `~/Library` with the same identifier. It holds window state, not your data.
+
+## Network calls
+
+| Where | When | What is sent |
+|---|---|---|
+| `127.0.0.1` | Always: finding engines on the ports in Settings, and talking to them | Requests to your own engines; nothing leaves the PC |
+| Servers you list in Settings | Only if you add extra servers | The same probes and requests |
+| `huggingface.co` | When you search, open or download a model | Your search text and the files you pick |
+| `github.com`, `api.github.com` | When you install or update an engine, and when the Engines or Dashboard page checks engine versions | Requests for public release lists and files |
+| `github.com/LucianoAdonis/anvil` | Anvil's own update check, at start-up and every 6 hours. Turn it off in Settings, Privacy and updates; the manual check still works | A request for the public, signed `latest.json` |
+| `raw.githubusercontent.com` | Only when you press Refresh in Discover | A request for the public model lists |
+| The community endpoint (Convex) | Reading when you open the Community page; sending only when sharing is on and you press Share | See [COMMUNITY.md](COMMUNITY.md): model, engine, suite, thinking state, speeds and a hardware summary; never paths, prompts or addresses |
+| winget, Homebrew | Only when you install Ollama or LM Studio, after Anvil shows the command | Whatever that installer sends |
+
+Updates are signed: the app checks the signature against the public key built into it before installing, and never installs without your click.
+
+Offline use: everything except the rows above works with no network. Engines, profiles, chat, benchmarks and the library are all local.
+
+## Remove Anvil completely
+
+1. Stop any engine Anvil started (Engines page), then quit Anvil.
+2. Uninstall it: Windows Settings, Apps, Anvil. On macOS, drag Anvil out of Applications.
+3. Delete the Anvil home (`~/Anvil`, your `ANVIL_HOME`, or `AnvilData` next to a portable copy). Move `models/` somewhere else first if you want to keep your models.
+4. Optional: uninstall engines you installed through Anvil (winget or Homebrew, as usual for your system), delete hard links Anvil made in LM Studio's model folder, and delete `.anvil-backup` files next to tool configs.
+
+## Moving to another PC
+
+Settings, Backup and transfer exports your profiles and settings to one JSON or TOML file under `exports/`. Importing shows what would change before anything does. Two things never travel: your install id, and your sharing choice (sharing, the community server and the first-run state always stay as set on the PC you import into).
+
+## Reporting a problem
+
+Security issues: see [SECURITY.md](../SECURITY.md). Everything else: GitHub issues.

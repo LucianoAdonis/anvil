@@ -41,7 +41,7 @@ USAGE:
   anvil build [--tier ID]          This PC's build tier, community-reported speeds and the
                                    biggest models it can run (JSON)
 
-Files live in ~/Anvil (set ANVIL_HOME to move them).";
+Files live in ~/Anvil (set ANVIL_HOME to move them, or put portable.flag next to the program).";
 
 fn flag(args: &[String], name: &str) -> Option<String> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned())
