@@ -167,3 +167,40 @@ export function mockOptimizeApi() {
     promptDelete: vi.fn().mockResolvedValue({ ...f.promptLibrary, saved: [] }),
   };
 }
+
+// The Chat page additions (`chatApi` in src/lib/api.ts). Usage:
+//   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), chatApi: mockChatApi() }));
+export function mockChatApi() {
+  return {
+    list: vi.fn().mockResolvedValue(f.chatSummaries),
+    get: vi.fn().mockImplementation(async (id: string) => structuredClone(f.savedChats.find((c) => c.id === id)!)),
+    save: vi.fn().mockImplementation(async (chat: import("../lib/api").SavedChat) => ({ ...chat, created_at: chat.created_at || "2026-11-30T12:00:00.000Z", updated_at: "2026-11-30T12:00:00.000Z" })),
+    remove: vi.fn().mockResolvedValue(true),
+    library: vi.fn().mockResolvedValue(f.chatLibrary),
+    folderSave: vi.fn().mockImplementation(async (folder: import("../lib/api").ChatFolder) => ({ ...f.chatLibrary, folders: [...f.chatLibrary.folders, { ...folder, id: folder.id || "f-new" }] })),
+    folderDelete: vi.fn().mockResolvedValue({ ...f.chatLibrary, folders: f.chatLibrary.folders.slice(1) }),
+    memorySave: vi.fn().mockImplementation(async (m: import("../lib/api").ChatMemory) => ({ ...f.chatLibrary, memories: [...f.chatLibrary.memories, { ...m, id: m.id || "m-new" }] })),
+    memoryDelete: vi.fn().mockResolvedValue({ ...f.chatLibrary, memories: f.chatLibrary.memories.slice(1) }),
+    exportChats: vi.fn().mockResolvedValue({ path: "C:/Users/me/Anvil/exports/anvil-chats-20261130-120000.md", text: "# KV cache", chats: 3 }),
+    importChats: vi.fn().mockResolvedValue({ chats: 2, folders: 1, memories: 0, renamed: 1 }),
+    modelCaps: vi.fn().mockResolvedValue({ vision: false, context_length: 131072, source: "engine" }),
+    stream: vi.fn().mockResolvedValue(31),
+    openLink: vi.fn().mockResolvedValue(undefined),
+    revealFile: vi.fn().mockResolvedValue(undefined),
+  };
+}
+
+// Built-in default profiles and what a profile changes (`defaultsApi` in src/lib/api.ts). Usage:
+//   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), defaultsApi: mockDefaultsApi() }));
+export function mockDefaultsApi() {
+  return {
+    list: vi.fn().mockResolvedValue(f.defaultsView),
+    hide: vi.fn().mockResolvedValue(undefined),
+    restore: vi.fn().mockResolvedValue({ unhidden: ["ollama-low-memory"], reset: [] }),
+    apply: vi.fn().mockImplementation(async (id: string, model: string, name: string | null) => {
+      const d = f.defaultsView.defaults.find((x) => x.id === id)!;
+      return { ...d.profile, name: name ?? id, model };
+    }),
+    effect: vi.fn().mockResolvedValue(f.profileEffect),
+  };
+}

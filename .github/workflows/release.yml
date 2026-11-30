@@ -5,9 +5,16 @@ name: release
 # Every signature turns on by itself when its secrets exist and is skipped (with a warning)
 # when they do not, so an unconfigured fork still produces unsigned builds:
 #   updater:  secrets TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD
-#   Windows:  secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID and variables
-#             ARTIFACT_SIGNING_ENDPOINT, ARTIFACT_SIGNING_ACCOUNT, ARTIFACT_SIGNING_PROFILE
-#             (docs/WINDOWS-SIGNING.md)
+#   Windows:  one signer, picked by the variable WINDOWS_SIGNING (unset = "auto"):
+#             auto     SignPath when it is configured, otherwise unsigned
+#             signpath SignPath Foundation (docs/SIGNING.md): secret SIGNPATH_API_TOKEN and
+#                      variables SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG,
+#                      SIGNPATH_SIGNING_POLICY_SLUG; fails the run if any is missing
+#             azure    Azure Artifact Signing, off unless chosen here (docs/WINDOWS-SIGNING.md):
+#                      secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID and
+#                      variables ARTIFACT_SIGNING_ENDPOINT, ARTIFACT_SIGNING_ACCOUNT,
+#                      ARTIFACT_SIGNING_PROFILE; fails the run if any is missing
+#             none     unsigned
 #   macOS:    secrets APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, plus either
 #             APPLE_API_ISSUER + APPLE_API_KEY + APPLE_API_PRIVATE_KEY or
 #             APPLE_ID + APPLE_PASSWORD + APPLE_TEAM_ID for notarization (docs/MACOS.md)
@@ -40,12 +47,15 @@ jobs:
 
   build:
     needs: create-release
-    # The Azure federated credential trusts this environment (subject
-    # repo:LucianoAdonis/anvil:environment:release), so the job must run in it.
+    # Signing secrets may live in this environment, and the Azure federated credential trusts
+    # it (subject repo:LucianoAdonis/anvil:environment:release), so the job must run in it.
     environment: release
     permissions:
       contents: write
       id-token: write # OIDC login to Azure
+      # The SignPath action reads this job's details and downloads the unsigned artifact with
+      # GITHUB_TOKEN (https://docs.signpath.io/trusted-build-systems/github).
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -66,6 +76,7 @@ jobs:
       ANVIL_SUBMIT_KEY: ${{ secrets.ANVIL_SUBMIT_KEY }}
       # Mirrored here only so steps can test whether they are set.
       HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+      HAS_SIGNPATH: ${{ secrets.SIGNPATH_API_TOKEN != '' && vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_PROJECT_SLUG != '' && vars.SIGNPATH_SIGNING_POLICY_SLUG != '' }}
       HAS_AZURE: ${{ secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_TENANT_ID != '' && secrets.AZURE_SUBSCRIPTION_ID != '' && vars.ARTIFACT_SIGNING_ENDPOINT != '' && vars.ARTIFACT_SIGNING_ACCOUNT != '' && vars.ARTIFACT_SIGNING_PROFILE != '' }}
       HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' }}
     steps:
@@ -99,28 +110,52 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "args=--config src-tauri/tauri.updater.conf.json" >> "$GITHUB_OUTPUT"
 
-      # Windows: Azure Artifact Signing through bundle.windows.signCommand, so the exe and both
-      # installers are Authenticode-signed before Tauri computes the updater signatures.
-      - name: Windows signing disabled
-        if: runner.os == 'Windows' && env.HAS_AZURE != 'true'
+      # Windows: pick one signer (see the header). SignPath signs after the build, in two rounds
+      # (steps after tauri-action below); Azure signs during the build through
+      # bundle.windows.signCommand, so Tauri computes the updater signatures on signed files.
+      - name: Windows signing mode
+        if: runner.os == 'Windows'
         shell: bash
+        env:
+          WANT: ${{ vars.WINDOWS_SIGNING }}
         run: |
-          echo "::warning::Azure Artifact Signing is not configured (docs/WINDOWS-SIGNING.md): Windows builds are unsigned."
+          mode="${WANT:-auto}"
+          case "$mode" in
+            auto) if [ "$HAS_SIGNPATH" = "true" ]; then mode=signpath; else mode=none; fi ;;
+            signpath)
+              if [ "$HAS_SIGNPATH" != "true" ]; then
+                echo "::error::WINDOWS_SIGNING=signpath but SIGNPATH_API_TOKEN, SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG or SIGNPATH_SIGNING_POLICY_SLUG is missing (docs/SIGNING.md)."
+                exit 1
+              fi ;;
+            azure)
+              if [ "$HAS_AZURE" != "true" ]; then
+                echo "::error::WINDOWS_SIGNING=azure but one of the six Azure secrets or variables is missing (docs/WINDOWS-SIGNING.md)."
+                exit 1
+              fi ;;
+            none) ;;
+            *) echo "::error::WINDOWS_SIGNING must be auto, signpath, azure or none, not '$mode'."; exit 1 ;;
+          esac
+          echo "WIN_SIGNER=$mode" >> "$GITHUB_ENV"
+          if [ "$mode" = "none" ]; then
+            echo "::warning::Windows code signing is not configured (docs/SIGNING.md): Windows builds are unsigned."
+          else
+            echo "Windows signing: $mode"
+          fi
       - name: Azure login (OIDC)
-        if: runner.os == 'Windows' && env.HAS_AZURE == 'true'
+        if: runner.os == 'Windows' && env.WIN_SIGNER == 'azure'
         uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: .NET 8 runtime for the signing dlib
-        if: runner.os == 'Windows' && env.HAS_AZURE == 'true'
+        if: runner.os == 'Windows' && env.WIN_SIGNER == 'azure'
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
       - name: SignTool and the Artifact Signing dlib
         id: winsign
-        if: runner.os == 'Windows' && env.HAS_AZURE == 'true'
+        if: runner.os == 'Windows' && env.WIN_SIGNER == 'azure'
         shell: pwsh
         run: |
           ./scripts/setup-artifact-signing.ps1 `
@@ -168,6 +203,8 @@ jobs:
           fi
 
       - uses: tauri-apps/tauri-action@v1
+        # With SignPath the Windows app is built and packed by the SignPath steps below instead.
+        if: runner.os != 'Windows' || env.WIN_SIGNER != 'signpath'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -177,9 +214,130 @@ jobs:
           # jobs never race on it.
           uploadUpdaterJson: false
 
+      # SignPath Foundation (docs/SIGNING.md). SignPath signs after the build, so the Windows
+      # release goes through two signing requests, each approved by hand in SignPath:
+      #   round 1  the app exe and the CLI       (.signpath/artifact-configurations/binaries.xml)
+      #   pack     tauri bundle wraps the signed exe into the NSIS and MSI installers
+      #   round 2  both installers               (.signpath/artifact-configurations/installers.xml)
+      #   then     the updater .sig files are computed on the signed installers, and uploaded
+      # Origin verification wants every job of this run on GitHub-hosted runners and the files
+      # handed over as actions/upload-artifact (v4+) artifacts, and SignPath may refuse to sign
+      # a re-run: if a run fails after round 1, push a new tag rather than re-running it.
+      # https://docs.signpath.io/trusted-build-systems/github
+      # https://github.com/SignPath/github-action-submit-signing-request/blob/main/action.yml
+      - name: "SignPath: build the app and the CLI"
+        id: sp-build
+        if: env.WIN_SIGNER == 'signpath'
+        shell: bash
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          cargo_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          if [ "$version" != "$cargo_version" ]; then
+            echo "::error::tauri.conf.json says $version but Cargo.toml says $cargo_version; SignPath only signs binaries whose ProductVersion matches the version parameter."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # No bundling yet: the exe is signed exactly as built.
+          pnpm tauri build --no-bundle
+          cargo build -p anvil-cli --release
+          mkdir -p signpath/unsigned-binaries
+          cp target/release/anvil-app.exe target/release/anvil.exe signpath/unsigned-binaries/
+      - name: "SignPath: upload the unsigned binaries"
+        id: sp-up1
+        if: env.WIN_SIGNER == 'signpath'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-binaries-unsigned
+          path: signpath/unsigned-binaries/
+          if-no-files-found: error
+      - name: "SignPath: sign the binaries (round 1, waits for approval)"
+        id: sp-sign1
+        if: env.WIN_SIGNER == 'signpath'
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: binaries
+          github-artifact-id: ${{ steps.sp-up1.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.sp-build.outputs.version }}"
+          wait-for-completion: true
+          # The approver has this long to approve (the action's default is 600 seconds).
+          wait-for-completion-timeout-in-seconds: ${{ vars.SIGNPATH_WAIT_SECONDS || '3600' }}
+          output-artifact-directory: signpath/signed-binaries
+      - name: "SignPath: check round 1 and pack the installers"
+        if: env.WIN_SIGNER == 'signpath'
+        shell: bash
+        run: |
+          pwsh -NoProfile -File scripts/assert-authenticode.ps1 -ExpectSubject 'SignPath Foundation' \
+            signpath/signed-binaries/anvil-app.exe signpath/signed-binaries/anvil.exe
+          cp signpath/signed-binaries/anvil-app.exe target/release/anvil-app.exe
+          cp signpath/signed-binaries/anvil.exe target/release/anvil.exe
+          # --no-binary-patching: Tauri would otherwise write the bundle type into the exe and
+          # break its signature (the updater then falls back to the plain windows-x86_64 entry,
+          # which is the only one latest.json carries). --no-sign: SignPath signs, not Tauri.
+          pnpm tauri bundle --bundles nsis,msi --no-binary-patching --no-sign
+          mkdir -p signpath/unsigned-installers
+          cp target/release/bundle/nsis/*-setup.exe target/release/bundle/msi/*.msi signpath/unsigned-installers/
+      - name: "SignPath: upload the unsigned installers"
+        id: sp-up2
+        if: env.WIN_SIGNER == 'signpath'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers-unsigned
+          path: signpath/unsigned-installers/
+          if-no-files-found: error
+      - name: "SignPath: sign the installers (round 2, waits for approval)"
+        id: sp-sign2
+        if: env.WIN_SIGNER == 'signpath'
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: installers
+          github-artifact-id: ${{ steps.sp-up2.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.sp-build.outputs.version }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: ${{ vars.SIGNPATH_WAIT_SECONDS || '3600' }}
+          output-artifact-directory: signpath/signed-installers
+      - name: "SignPath: updater signatures and release upload"
+        if: env.WIN_SIGNER == 'signpath'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.sp-build.outputs.version }}
+          REQUEST_1: ${{ steps.sp-sign1.outputs.signing-request-web-url }}
+          REQUEST_2: ${{ steps.sp-sign2.outputs.signing-request-web-url }}
+        run: |
+          dir="$PWD/signpath/signed-installers"
+          pwsh -NoProfile -File scripts/assert-authenticode.ps1 -ExpectSubject 'SignPath Foundation' "$dir"/*-setup.exe "$dir"/*.msi
+          # The updater signature covers the installer bytes, so it is computed here, on the
+          # Authenticode-signed files. --app-version binds it to this version, as `tauri build`
+          # does by itself.
+          if [ "$HAS_UPDATER_KEY" = "true" ]; then
+            for f in "$dir"/*-setup.exe "$dir"/*.msi; do
+              pnpm tauri signer sign --app-version "$VERSION" "$f"
+            done
+          else
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not set: no updater artifacts, so installed apps will not see this release."
+          fi
+          gh release upload "$GITHUB_REF_NAME" "$dir"/* --clobber
+          {
+            echo "### Windows signing (SignPath)"
+            echo "- Round 1, app and CLI: $REQUEST_1"
+            echo "- Round 2, installers: $REQUEST_2"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - run: cargo build -p anvil-cli --release
+        # On the SignPath path the CLI is already built, signed and copied back here.
+        if: runner.os != 'Windows' || env.WIN_SIGNER != 'signpath'
       - name: Sign the CLI (Windows)
-        if: runner.os == 'Windows' && env.HAS_AZURE == 'true'
+        if: runner.os == 'Windows' && env.WIN_SIGNER == 'azure'
         shell: pwsh
         run: ./scripts/sign-windows.ps1 target/release/anvil.exe
       - name: Upload the CLI

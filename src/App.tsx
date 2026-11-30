@@ -27,6 +27,7 @@ import { GlossaryDrawer } from "./components/help/GlossaryDrawer";
 import { Onboarding } from "./components/help/Onboarding";
 import { GLOSSARY } from "./lib/glossary";
 import { setIntent } from "./lib/intents";
+import { NavContext } from "./lib/nav";
 import { matchShortcut, MOD, NUMBERED_PAGES } from "./lib/shortcuts";
 
 export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "discover" | "integrations" | "builds" | "optimize" | "glossary";
@@ -97,7 +98,7 @@ function renderPage(page: PageId, navigate: (p: PageId) => void) {
   switch (page) {
     case "home": return <Home onNavigate={navigate} />;
     case "dashboard": return <Dashboard onNavigate={navigate} />;
-    case "chat": return <Chat />;
+    case "chat": return <Chat onNavigate={navigate} />;
     case "engines": return <Engines />;
     case "models": return <Models />;
     case "profiles": return <Profiles />;
@@ -233,6 +234,7 @@ function Shell() {
 
   return (
     <HelpContext.Provider value={help}>
+    <NavContext.Provider value={(p, intent) => goTo(p as PageId, intent)}>
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
@@ -315,6 +317,7 @@ function Shell() {
         />
       )}
     </div>
+    </NavContext.Provider>
     </HelpContext.Provider>
   );
 }

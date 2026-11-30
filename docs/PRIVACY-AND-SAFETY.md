@@ -11,6 +11,7 @@ If anything here disagrees with what the app does, that is a bug: please open an
 - **Official sources only.** Engines and models download from their own GitHub releases, Hugging Face, winget or Homebrew. Anvil never bundles or mirrors them.
 - **You see commands first.** Installers show the exact command before they run. Profiles show the exact engine command line (Profiles, Show advanced options) before you press Start.
 - **No silent elevation.** Anvil never asks for administrator rights on its own. An installer you start (winget, for example) may ask, and you will see its prompt.
+- **Chat stays on this PC.** Chat sends your messages, attachments and memories only to the engine you pick. Links in replies open in your browser only when you click them, and images named in a reply are never loaded. Chats are saved in the Anvil home, nowhere else ([CHAT.md](CHAT.md)).
 - **Engines stay yours.** Anvil reads engine folders to find models. It changes them only when you press a button that says so (see "Outside that folder" below).
 
 ## Files Anvil writes
@@ -37,10 +38,11 @@ Inside it:
 | `engines/` | Engines Anvil installed itself (llama.cpp builds side by side, the Strata installer) | cache |
 | `logs/` | `anvil.log` (rotated at 5 MB), crash notes, the console of engines Anvil started | cache |
 | `hub/` | Cached model lists for Discover | cache |
-| `exports/` | Files you exported in Settings, Backup and transfer | yes |
+| `exports/` | Files you exported in Settings, Backup and transfer, and chats or memories you exported from Chat | yes |
 | `downloads.json` | The download queue, so downloads resume after a restart | cache |
 | `hashes.json` | SHA-256 checksums of model files, so they are hashed once | cache |
 | `storage-speed.json` | Drive speed test results | cache |
+| `chats/` | Chat conversations, one JSON file each, plus folders and memories (`_library.json`) | yes |
 
 "Cache" means Anvil rebuilds it when it is missing.
 

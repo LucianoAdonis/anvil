@@ -7,6 +7,7 @@ import EngineStatusPanel from "../components/engines/EngineStatusPanel";
 import EngineUpdates from "../components/engines/EngineUpdates";
 import LlamaCppBuilds from "../components/engines/LlamaCppBuilds";
 import { Badge, Button, Card, Chip, Drawer, EmptyState, Icon, Menu, Modal, Notice, PageHeader, Section, SkeletonCards, TableWrap, type MenuEntry } from "../components/ui";
+import { engineProfilesIntent, optimizeIntent, useGoTo } from "../lib/nav";
 import { HelpTip } from "../components/help/HelpTip";
 
 type LaunchFormState = { kind: EngineKind; model: string; port: number };
@@ -32,7 +33,11 @@ function needsModel(kind: EngineKind) {
   return kind === "strata" || LIBRARY_MODEL.includes(kind);
 }
 
+/** Engines that profiles and the optimizer cover. */
+const PROFILE_ENGINES: EngineKind[] = ["lmstudio", "llamacpp", "ollama", "strata"];
+
 export default function Engines() {
+  const goTo = useGoTo();
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
   const [running, setRunning] = useState<EngineStatus[]>([]);
   const [started, setStarted] = useState<StartedEngine[]>([]);
@@ -200,6 +205,12 @@ export default function Engines() {
         onLaunch={() => openLaunch(kind)}
         onStop={(profile) => { api.engineStop(profile).then(() => void refresh()).catch((err) => setDetectError(errorText(err))); }}
         onConsole={() => setConsoleOpen(true)}
+        onProfiles={PROFILE_ENGINES.includes(kind) ? () => goTo("profiles", engineProfilesIntent(kind)) : undefined}
+        onOptimize={PROFILE_ENGINES.includes(kind) ? () => {
+          const r = running.find((x) => x.running && x.kind === kind);
+          const m = r?.models.find((x) => x.loaded && !x.embedding) ?? r?.models.find((x) => !x.embedding);
+          goTo("optimize", optimizeIntent({ engine: kind, model: m?.id ?? "" }));
+        } : undefined}
       />
     );
   }
@@ -290,6 +301,16 @@ export default function Engines() {
                                 title="Create a profile from this model"
                                 onClick={() => createProfile(e, m.id, m.context_length)}
                               />
+                              {PROFILE_ENGINES.includes(e.kind) && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  icon="zap"
+                                  aria-label={`Optimize ${m.id}`}
+                                  title="Open Optimize with this engine and model"
+                                  onClick={() => goTo("optimize", optimizeIntent({ engine: e.kind, model: m.id, context: m.context_length }))}
+                                />
+                              )}
                             </div>
                           ))}
                         </div>
@@ -466,7 +487,7 @@ function withCode(text: string) {
   return text.split("`").map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part));
 }
 
-function PackageCard({ entry, running, startedFor, hasConsole, onInstall, onLaunch, onStop, onConsole }: {
+function PackageCard({ entry, running, startedFor, hasConsole, onInstall, onLaunch, onStop, onConsole, onProfiles, onOptimize }: {
   entry: CatalogEntry;
   running: boolean;
   startedFor: StartedEngine | undefined;
@@ -475,12 +496,16 @@ function PackageCard({ entry, running, startedFor, hasConsole, onInstall, onLaun
   onLaunch: () => void;
   onStop: (profile: string) => void;
   onConsole: () => void;
+  onProfiles?: () => void;
+  onOptimize?: () => void;
 }) {
   const { info, plan, installation } = entry;
   const kind = info.kind;
   const name = info.name;
   const menu: MenuEntry[] = [{ label: "Official download page", icon: "external", href: plan.official_url }];
   if (startedFor && hasConsole) menu.push({ label: "Open console", icon: "terminal", onSelect: onConsole });
+  if (onProfiles) menu.push({ label: `${name} profiles and defaults`, icon: "profiles", onSelect: onProfiles });
+  if (onOptimize) menu.push({ label: `Optimize settings for ${name}`, icon: "zap", onSelect: onOptimize });
   const also = info.also_called ?? [];
   return (
     <Card as="article" aria-label={name} className="package">

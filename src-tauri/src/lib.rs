@@ -162,6 +162,26 @@ pub fn run() {
             commands::prompt_option_remove,
             commands::prompt_save,
             commands::prompt_delete,
+            // Chat page: saved chats, folders, memories, images
+            commands::chats_list,
+            commands::chat_get,
+            commands::chat_save,
+            commands::chat_delete,
+            commands::chat_library,
+            commands::chat_folder_save,
+            commands::chat_folder_delete,
+            commands::chat_memory_save,
+            commands::chat_memory_delete,
+            commands::chats_export,
+            commands::chats_import,
+            commands::chat_model_caps,
+            commands::chat_stream,
+            // Built-in default profiles and what a profile changes (Profiles page)
+            commands::defaults_list,
+            commands::default_hide,
+            commands::defaults_restore,
+            commands::default_apply,
+            commands::profile_effect,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")
