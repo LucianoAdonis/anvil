@@ -1,1 +1,1 @@
-{"running":[{"model":"qwen","state":"ready","cmd":"llama-server --port 5800 -m qwen.gguf","proxy":"http://127.0.0.1:5800","ttl":300,"name":"","description":""}]}
+{"running":[{"model":"qwen3.5-4b","state":"ready","cmd":"\"C:\\llama.cpp\\llama-server.exe\" --port 5800 -m \"C:\\models\\Qwen3.5-4B-Q4_K_M.gguf\" -c 8192 -ngl 0 --jinja --reasoning-budget 0\n","proxy":"http://localhost:5800","ttl":300,"name":"","description":""}]}

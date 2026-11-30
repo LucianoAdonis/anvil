@@ -323,16 +323,20 @@ mod tests {
 
     #[test]
     fn openai_models_status_and_context() {
+        // Real llama-swap v278 answers (2026-11-30), with the model loaded and idle.
         let swap = parse_openai_models(include_str!("../../tests/fixtures/engines/llamaswap_v1_models.json")).unwrap();
         assert!(swap[0].loaded);
-        assert_eq!(swap[0].context_length, Some(65536));
-        assert!(!swap[1].loaded, "status unloaded");
+        assert_eq!(swap[0].context_length, Some(8192));
+        let idle = parse_openai_models(r#"{"data":[{"id":"qwen3.5-4b","object":"model","created":1796079297,"owned_by":"llama-swap","meta":{"llamaswap":{"type":"model"}},"status":{"value":"unloaded"}}],"object":"list"}"#).unwrap();
+        assert!(!idle[0].loaded, "status unloaded");
         let vllm = parse_openai_models(include_str!("../../tests/fixtures/engines/vllm_v1_models.json")).unwrap();
         assert_eq!(vllm[0].context_length, Some(40960));
         let local = parse_openai_models(include_str!("../../tests/fixtures/engines/localai_v1_models.json")).unwrap();
-        assert_eq!(local.len(), 2);
-        assert!(local[1].embedding);
+        assert_eq!(local.len(), 1);
+        assert!(!local[0].embedding);
         assert_eq!(local[0].context_length, None);
+        let local = parse_openai_models(r#"{"object":"list","data":[{"id":"qwen3-8b","object":"model"},{"id":"text-embedding-ada-002","object":"model"}]}"#).unwrap();
+        assert!(local[1].embedding);
     }
 
     #[test]

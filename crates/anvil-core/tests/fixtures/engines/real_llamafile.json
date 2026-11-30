@@ -1,0 +1,58 @@
+{
+ "/.well-known/localai.json": {
+  "status": 404,
+  "body": "{\"error\":{\"message\":\"File Not Found\",\"type\":\"not_found_error\",\"code\":404}}"
+ },
+ "/.well-known/serviceinfo": {
+  "status": 404,
+  "body": "{\"error\":{\"message\":\"File Not Found\",\"type\":\"not_found_error\",\"code\":404}}"
+ },
+ "/api/extra/version": {
+  "status": 404,
+  "body": "{\"error\":{\"message\":\"File Not Found\",\"type\":\"not_found_error\",\"code\":404}}"
+ },
+ "/api/v0/models": {
+  "status": 404,
+  "body": "{\"error\":{\"message\":\"File Not Found\",\"type\":\"not_found_error\",\"code\":404}}"
+ },
+ "/api/v1/health": {
+  "status": 404,
+  "body": "{\"error\":{\"message\":\"File Not Found\",\"type\":\"not_found_error\",\"code\":404}}"
+ },
+ "/api/version": {
+  "status": 404,
+  "body": "{\"error\":{\"message\":\"File Not Found\",\"type\":\"not_found_error\",\"code\":404}}"
+ },
+ "/health": {
+  "status": 200,
+  "body": "{\"status\":\"ok\"}"
+ },
+ "/props": {
+  "status": 200,
+  "body": "{\"default_generation_settings\":{\"params\":{\"seed\":4294967295,\"temperature\":0.800000011920929,\"dynatemp_range\":0.0,\"dynatemp_exponent\":1.0,\"top_k\":40,\"top_p\":0.949999988079071,\"min_p\":0.05000000074505806,\"top_n_sigma\":-1.0,\"xtc_probability\":0.0,\"xtc_threshold\":0.10000000149011612,\"typical_p\":1.0,\"repeat_last_n\":64,\"repeat_penalty\":1.0,\"presence_penalty\":0.0,\"frequency_penalty\":0.0,\"dry_multiplier\":0.0,\"dry_base\":1.75,\"dry_allowed_length\":2,\"dry_penalty_last_n\":64,\"mirostat\":0,\"mirostat_tau\":5.0,\"mirostat_eta\":0.10000000149011612,\"adaptive_target\":-1.0,\"adaptive_decay\":0.8999999761581421,\"max_tokens\":-1,\"n_predict\":-1,\"n_keep\":0,\"n_discard\":0,\"ignore_eos\":false,\"stream\":false,\"n_probs\":0,\"min_keep\":0,\"chat_format\":\"Content-only\",\"reasoning_format\":\"none\",\"reasoning_in_content\":false,\"generation_prompt\":\"\",\"samplers\":[\"penalties\",\"dry\",\"top_n_sigma\",\"top_k\",\"typ_p\",\"top_p\",\"min_p\",\"xtc\",\"temperature\"],\"speculative.types\":\"none\",\"timings_per_token\":false,\"post_sampling_probs\":false,\"backend_sampling\":false,\"lora\":[]},\"n_ctx\":8192},\"total_slots\":1,\"model_alias\":\"/C/models/Qwen3.5-4B-Q4_K_M.gguf\",\"model_ftype\":\"Q4_K - Medium\",\"model_path\":\"/C/models/Qwen3.5-4B-Q4_K_M.gguf\",\"modalities\":{\"vision\":false,\"video\":false,\"audio\":false},\"media_marker\":\"<__media_gxZw4LOUPxREYCRcD33QuhyhHa2Vej3Q__>\",\"endpoint_slots\":true,\"endpoint_props\":false,\"endpoint_metrics\":false,\"ui\":true,\"ui_settings\":{},\"chat_template\":\"{%- set image_count = namespace(value=0) %}\\n{%- set video_co...\",\"chat_template_caps\":{\"supports_object_arguments\":true,\"supports_parallel_tool_calls\":true,\"supports_preserve_reasoning\":false,\"supports_reasoning_effort\":false,\"supports_string_content\":true,\"supports_system_role\":true,\"supports_tool_calls\":true,\"supports_tools\":true,\"supports_typed_content\":false},\"bos_token\":\",\",\"eos_token\":\"<|im_end|>\",\"build_info\":\"b1789468725-0177dcc73\",\"is_sleeping\":false,\"cors_proxy_enabled\":false}"
+ },
+ "/running": {
+  "status": 404,
+  "body": "{\"error\":{\"message\":\"File Not Found\",\"type\":\"not_found_error\",\"code\":404}}"
+ },
+ "/server_info": {
+  "status": 404,
+  "body": "{\"error\":{\"message\":\"File Not Found\",\"type\":\"not_found_error\",\"code\":404}}"
+ },
+ "/v1/health": {
+  "status": 200,
+  "body": "{\"status\":\"ok\"}"
+ },
+ "/v1/internal/model/info": {
+  "status": 404,
+  "body": "{\"error\":{\"message\":\"File Not Found\",\"type\":\"not_found_error\",\"code\":404}}"
+ },
+ "/v1/models": {
+  "status": 200,
+  "body": "{\"models\":[{\"name\":\"/C/models/Qwen3.5-4B-Q4_K_M.gguf\",\"model\":\"/C/models/Qwen3.5-4B-Q4_K_M.gguf\",\"modified_at\":\"\",\"size\":\"\",\"digest\":\"\",\"type\":\"model\",\"description\":\"\",\"tags\":[\"\"],\"capabilities\":[\"completion\"],\"parameters\":\"\",\"details\":{\"parent_model\":\"\",\"format\":\"gguf\",\"family\":\"\",\"families\":[\"\"],\"parameter_size\":\"\",\"quantization_level\":\"\"}}],\"object\":\"list\",\"data\":[{\"id\":\"/C/models/Qwen3.5-4B-Q4_K_M.gguf\",\"aliases\":[\"/C/models/Qwen3.5-4B-Q4_K_M.gguf\"],\"tags\":[],\"object\":\"model\",\"created\":1796079156,\"owned_by\":\"llamacpp\",\"meta\":{\"vocab_type\":2,\"n_vocab\":248320,\"n_ctx\":8192,\"n_ctx_train\":262144,\"n_embd\":2560,\"n_params\":4205751296,\"size\":2729969664,\"ftype\":\"Q4_K - Medium\"}}]}"
+ },
+ "/version": {
+  "status": 404,
+  "body": "{\"error\":{\"message\":\"File Not Found\",\"type\":\"not_found_error\",\"code\":404}}"
+ }
+}

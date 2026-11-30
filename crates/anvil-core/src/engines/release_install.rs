@@ -13,8 +13,9 @@
 //! - mostlygeek/llama-swap v278: `llama-swap_278_{linux,darwin}_{amd64,arm64}.tar.gz`,
 //!   `llama-swap_278_windows_amd64.zip`, `llama-swap_278_checksums.txt` (SHA-256).
 //!
-//! Downloads come over HTTPS from GitHub, their size must match what the release lists, and
-//! llama-swap's archive is checked against its SHA-256 sums.
+//! Downloads come over HTTPS from GitHub, their size must match what the release lists, each
+//! file is checked against the SHA-256 digest GitHub records for it (when listed), and
+//! llama-swap's archive is also checked against its own SHA-256 sums file.
 
 use std::path::{Path, PathBuf};
 
@@ -119,6 +120,15 @@ pub async fn install_release(engines_dir: &Path, kind: EngineKind, os: Os, gpu: 
     if asset.size > 0 && bytes.len() as u64 != asset.size {
         return Err(Error::Invalid(format!("{} is {} bytes; the release lists {}", asset.name, bytes.len(), asset.size)));
     }
+    // GitHub records a SHA-256 for every release file (2025 on), so KoboldCpp and llamafile,
+    // which publish no checksum file, are checked too.
+    if let Some(expected) = asset.digest.as_deref().and_then(install::sha256_of_digest) {
+        let got = format!("{:x}", Sha256::digest(&bytes));
+        if got != expected {
+            return Err(Error::Invalid(format!("{} checksum mismatch: GitHub lists {expected}, got {got}", asset.name)));
+        }
+        progress(format!("SHA-256 matches the digest GitHub lists for {}", asset.name));
+    }
     if let Some(sums) = checksum_asset(&release.assets) {
         let text = client.get(&sums.url).send().await?.error_for_status()?.text().await?;
         let expected = install::checksum_for(&text, &asset.name).ok_or_else(|| Error::Other(format!("{} is not listed in {}", asset.name, sums.name)))?;
@@ -164,7 +174,7 @@ mod tests {
     use super::*;
 
     fn assets(names: &[&str]) -> Vec<ReleaseAsset> {
-        names.iter().map(|n| ReleaseAsset { name: n.to_string(), url: format!("https://example.invalid/{n}"), size: 1 }).collect()
+        names.iter().map(|n| ReleaseAsset { name: n.to_string(), url: format!("https://example.invalid/{n}"), size: 1, digest: None }).collect()
     }
 
     #[test]

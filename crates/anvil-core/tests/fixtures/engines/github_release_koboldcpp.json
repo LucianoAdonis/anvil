@@ -1,0 +1,51 @@
+{
+ "tag_name": "v1.125.1",
+ "html_url": "https://github.com/LostRuins/koboldcpp/releases/tag/v1.125.1",
+ "published_at": "2026-11-22T07:54:20Z",
+ "draft": false,
+ "prerelease": false,
+ "assets": [
+  {
+   "name": "koboldcpp-linux-x64",
+   "size": 666620328,
+   "digest": "sha256:9b553b0ddab4af10ca39b20ed125f7673a8bbf048323e4b7c1cbd2f27ad3ac9e",
+   "browser_download_url": "https://github.com/LostRuins/koboldcpp/releases/download/v1.125.1/koboldcpp-linux-x64"
+  },
+  {
+   "name": "koboldcpp-linux-x64-nocuda",
+   "size": 110715296,
+   "digest": "sha256:bac6758da1a72e04175bf619d32cc09c33b1891b8dd224fd6b8afbc182801397",
+   "browser_download_url": "https://github.com/LostRuins/koboldcpp/releases/download/v1.125.1/koboldcpp-linux-x64-nocuda"
+  },
+  {
+   "name": "koboldcpp-linux-x64-oldpc",
+   "size": 500373784,
+   "digest": "sha256:1847945dd5fcf5df2f4a2f79fd10e04a6ad39309c12997d44434444d4036b35d",
+   "browser_download_url": "https://github.com/LostRuins/koboldcpp/releases/download/v1.125.1/koboldcpp-linux-x64-oldpc"
+  },
+  {
+   "name": "koboldcpp-mac-arm64",
+   "size": 71239136,
+   "digest": "sha256:e9599602eb79d57e80c374b4e60130581b118dfd23e88fbbefb45f8014cb18a8",
+   "browser_download_url": "https://github.com/LostRuins/koboldcpp/releases/download/v1.125.1/koboldcpp-mac-arm64"
+  },
+  {
+   "name": "koboldcpp-nocuda.exe",
+   "size": 93204495,
+   "digest": "sha256:eb2bf8f8ef81745592c8a3d6032676871ffe708e17c6cd3e6698484b8605c5f4",
+   "browser_download_url": "https://github.com/LostRuins/koboldcpp/releases/download/v1.125.1/koboldcpp-nocuda.exe"
+  },
+  {
+   "name": "koboldcpp-oldpc.exe",
+   "size": 503702821,
+   "digest": "sha256:2f37eaf5f5768307672ee4c5819de4aab16f49c8abdd1f3ea5010c8b88443408",
+   "browser_download_url": "https://github.com/LostRuins/koboldcpp/releases/download/v1.125.1/koboldcpp-oldpc.exe"
+  },
+  {
+   "name": "koboldcpp.exe",
+   "size": 659164749,
+   "digest": "sha256:7c5b28ef064a8e3671884947bb6814215b6b78d77ac41ee5e44caa71f3d7d5a9",
+   "browser_download_url": "https://github.com/LostRuins/koboldcpp/releases/download/v1.125.1/koboldcpp.exe"
+  }
+ ]
+}

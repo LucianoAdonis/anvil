@@ -1,0 +1,58 @@
+{
+ "/.well-known/localai.json": {
+  "status": 404,
+  "body": "404 page not found"
+ },
+ "/.well-known/serviceinfo": {
+  "status": 404,
+  "body": "404 page not found"
+ },
+ "/api/extra/version": {
+  "status": 404,
+  "body": "404 page not found"
+ },
+ "/api/v0/models": {
+  "status": 404,
+  "body": "404 page not found"
+ },
+ "/api/v1/health": {
+  "status": 404,
+  "body": "404 page not found"
+ },
+ "/api/version": {
+  "status": 200,
+  "body": "{\"version\":\"0.40.19\"}"
+ },
+ "/health": {
+  "status": 404,
+  "body": "404 page not found"
+ },
+ "/props": {
+  "status": 404,
+  "body": "404 page not found"
+ },
+ "/running": {
+  "status": 404,
+  "body": "404 page not found"
+ },
+ "/server_info": {
+  "status": 404,
+  "body": "404 page not found"
+ },
+ "/v1/health": {
+  "status": 404,
+  "body": "404 page not found"
+ },
+ "/v1/internal/model/info": {
+  "status": 404,
+  "body": "404 page not found"
+ },
+ "/v1/models": {
+  "status": 200,
+  "body": "{\"object\":\"list\",\"data\":[]}"
+ },
+ "/version": {
+  "status": 404,
+  "body": "404 page not found"
+ }
+}
