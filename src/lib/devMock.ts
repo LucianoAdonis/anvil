@@ -170,6 +170,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       return job;
     }
     case "results_list": return [...f.results, f.qualityResult, f.agentResult, f.sweepResult];
+    case "bench_preflight": return f.preflight;
     case "bench_run_types": return f.runTypes;
     case "bench_run_typed": {
       const job = nextJob++;
@@ -246,6 +247,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       return p;
     }
     case "strata_presets": return f.strataPresetsList;
+    case "build_view": return f.buildView;
     case "storage_overview": return f.storageView;
     case "storage_speed_test": return new Promise((resolve) => later(900, () => resolve(f.storageView)));
     case "storage_hint": return null;

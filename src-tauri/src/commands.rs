@@ -1414,6 +1414,24 @@ pub async fn hub_refresh(state: State<'_, AppState>) -> Result<HubRefreshInfo> {
     Ok(HubRefreshInfo { version: active.version, updated: active.updated, models: active.models.len() })
 }
 
+// "Your build: what to expect" (Builds page), see docs/BUILDS.md.
+#[tauri::command]
+pub async fn build_view(state: State<'_, AppState>, tier: Option<String>) -> Result<anvil_core::library::builds::BuildView> {
+    use anvil_core::library::{builds, hub};
+    let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    let data = builds::bundled();
+    let hub_data = hub::load(&state.store.root);
+    let mut view = builds::view(&hub_data, &data, &hw, tier.as_deref().filter(|t| !t.is_empty()))
+        .ok_or_else(|| Error::Invalid("no build tier matches this machine".into()))?;
+    let settings = state.store.settings()?;
+    let files = library_files(&state, &settings);
+    for pick in [view.plan.full_gpu.as_mut(), view.plan.offload.as_mut()].into_iter().flatten() {
+        let first = pick.files.first().and_then(|f| Path::new(f).file_name().map(|n| n.to_string_lossy().to_string()));
+        pick.downloaded = first.is_some_and(|n| files.iter().any(|f| f.file_name.eq_ignore_ascii_case(&n)));
+    }
+    Ok(view)
+}
+
 // ─── Storage insights: drives, PCIe links, CPU or chipset lanes, speed tests, advice ───
 
 use anvil_core::storage::{self as storage_core, service as storage_service, speed as storage_speed};
@@ -1545,4 +1563,20 @@ pub async fn specialized_refresh(state: State<'_, AppState>) -> Result<Specializ
     specialized::refresh(&state.store.root, specialized::REMOTE_URL).await?;
     let active = specialized::load(&state.store.root);
     Ok(SpecializedRefreshInfo { version: active.version, updated: active.updated, models: active.models.len() })
+}
+
+/// Heavy programs that would skew a benchmark (games, other model servers, GPU-hungry apps).
+/// `engine` is the engine under test, so its own processes are not reported.
+#[tauri::command]
+pub async fn bench_preflight(engine: Option<EngineKind>) -> Result<anvil_core::preflight::Preflight> {
+    let exclude: Vec<&'static str> = match engine {
+        Some(EngineKind::LmStudio) => vec!["lm studio", "lms", "llmster", "llama-server"],
+        Some(EngineKind::LlamaCpp) => vec!["llama-server", "llama-swap"],
+        Some(EngineKind::Ollama) => vec!["ollama"],
+        Some(EngineKind::Strata) => vec!["strata", "python"],
+        _ => vec![],
+    };
+    tokio::task::spawn_blocking(move || anvil_core::preflight::check(&exclude))
+        .await
+        .map_err(|e| Error::Other(e.to_string()))
 }

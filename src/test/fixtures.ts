@@ -490,6 +490,530 @@ export const adoptPlan: AdoptCandidate[] = [
   { path: "D:/models/a/b/far.gguf", root: "D:/models", repo: "a/b", file_name: "far.gguf", size: 3_000_000_000, target: "C:/Users/me/Anvil/models/a/b/far.gguf", status: "other_drive", mmproj: false, extra_shard: false },
 ];
 
+// Your build (Builds page): `anvil build` on the reference PC (RTX 5090 32 GB, 128 GB RAM), 2026-11-30.
+export const buildView: import("../lib/api").BuildView = {
+  "version": "2026.11.30",
+  "updated": "2026-11-30",
+  "label": "community report",
+  "note": "Every community figure below was read in the linked source and is what that person reported for their own setup; none of them were measured by Anvil, and none are promises for your PC. Rows marked as Anvil's reference PC are the owner's own runs (docs/RESULTS-exia.md). Engine builds, drivers, quants, context depth and test method differ between reports, so read them as ranges, not a leaderboard. Schema and sources: docs/BUILDS.md.",
+  "machine": {
+    "kind": "gpu",
+    "memory_gb": 31.8427734375,
+    "gpu_count": 1,
+    "largest_gpu_gb": 31.8427734375,
+    "ram_gb": 127.61200714111328
+  },
+  "matched": {
+    "tier_id": "gpu-32gb",
+    "exact": true,
+    "reason": "32 GB matches the 32 GB GPU tier."
+  },
+  "tier": {
+    "id": "gpu-32gb",
+    "name": "32 GB GPU",
+    "kind": "gpu",
+    "memory_gb": 32.0,
+    "typical": {
+      "vram_gb": 32.0,
+      "ram_gb": 64.0
+    },
+    "examples": [
+      "RTX 5090"
+    ],
+    "summary": "The best models that fit one consumer GPU (27B to 33B dense at Q4 to Q6, 35B mixture-of-experts at Q4 or Q6) with long context. gpt-oss-120b and 80B coders run at 30 to 70 tok/s with experts in RAM; with 128 GB of RAM, 180B-class mixture-of-experts models load too.",
+    "next": "dual-48gb",
+    "reports": [
+      {
+        "model": "Qwen3.8 27B",
+        "moe": false,
+        "active_b": 27.8,
+        "in_ranges": true,
+        "hub_id": "qwen3.8-27b",
+        "quant": "UD-Q4_K_XL",
+        "context": 65536,
+        "engine": "llama.cpp b11541",
+        "flags": "-ngl 99 -fa on -c 65536 -np 4",
+        "placement": "gpu",
+        "setup": "Anvil reference PC: RTX 5090 32 GB, Ryzen 9 9950X3D, 128 GB DDR5, Windows 11",
+        "decode_tps": 72.5,
+        "prefill_tps": 3362.5,
+        "test": "Anvil standard suite, thinking off: chat decode median; prefill at a 16K prompt, client side",
+        "source_url": "https://github.com/LucianoAdonis/anvil/blob/main/docs/RESULTS-exia.md",
+        "date": "2026-11-30",
+        "verified": true,
+        "note": "67.9 tok/s decode at a 16K prompt. 23.4 GB of VRAM in use, loaded in about 8 s.",
+        "origin": "reference_pc"
+      },
+      {
+        "model": "Qwen3.8 Flash Next",
+        "moe": true,
+        "active_b": 6.0,
+        "in_ranges": true,
+        "hub_id": "qwen3.8-flash-next",
+        "quant": "UD-IQ4_XS (94 GB, 3 files)",
+        "context": 65536,
+        "engine": "llama.cpp b11541",
+        "flags": "-ngl 99 --n-cpu-moe 35 -fa on -c 65536 -np 4 -b 4096 -ub 4096",
+        "placement": "moe_offload",
+        "setup": "Anvil reference PC: RTX 5090 32 GB, Ryzen 9 9950X3D, 128 GB DDR5, Windows 11",
+        "decode_tps": 32.1,
+        "prefill_tps": 1305.9,
+        "test": "Anvil standard suite, thinking off: chat decode median; prefill at a 16K prompt, client side",
+        "source_url": "https://github.com/LucianoAdonis/anvil/blob/main/docs/RESULTS-exia.md",
+        "date": "2026-11-30",
+        "verified": true,
+        "note": "With the default batch (-ub 512) and --n-cpu-moe 38, prefill was 239 tok/s and decode 30.1. 27.5 GB of VRAM and about 76 GB of RAM in use.",
+        "origin": "reference_pc"
+      },
+      {
+        "model": "gpt-oss-20b",
+        "moe": true,
+        "active_b": 3.6,
+        "in_ranges": true,
+        "hub_id": "gpt-oss-20b",
+        "quant": "MXFP4",
+        "context": null,
+        "engine": "llama.cpp llama-bench",
+        "flags": "-b 4096 -ub 2048",
+        "placement": "gpu",
+        "setup": "RTX 5090 32 GB",
+        "decode_tps": 282.51,
+        "prefill_tps": 9848.38,
+        "test": "pp2048 / tg128",
+        "source_url": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+        "date": "2025-08",
+        "verified": true,
+        "note": "pp32768: 6290.76.",
+        "origin": "community"
+      },
+      {
+        "model": "Qwen3.5-35B-A3B",
+        "moe": true,
+        "active_b": 3.0,
+        "in_ranges": true,
+        "hub_id": null,
+        "quant": "UD-Q4_K_XL",
+        "context": 32768,
+        "engine": "llama.cpp llama-bench",
+        "flags": "-ngl 99 -fa 1, q8_0 KV",
+        "placement": "gpu",
+        "setup": "RTX 5090, Ryzen 9 9900X, CUDA 13.0",
+        "decode_tps": 194.0,
+        "prefill_tps": 6461.0,
+        "test": "pp32768 / average generation",
+        "source_url": "https://github.com/ggml-org/llama.cpp/discussions/19890",
+        "date": "2026-02-25",
+        "verified": true,
+        "note": "pp512: 7026.",
+        "origin": "community"
+      },
+      {
+        "model": "gpt-oss-120b",
+        "moe": true,
+        "active_b": 5.1,
+        "in_ranges": true,
+        "hub_id": "gpt-oss-120b",
+        "quant": "MXFP4",
+        "context": null,
+        "engine": "llama.cpp",
+        "flags": "--n-cpu-moe 24",
+        "placement": "moe_offload",
+        "setup": "RTX 5090 32 GB, 64 GB DDR5-6000",
+        "decode_tps": 36.2,
+        "prefill_tps": null,
+        "test": "generation, stock build",
+        "source_url": "https://github.com/ggml-org/llama.cpp/issues/20757",
+        "date": "2026-07",
+        "verified": true,
+        "note": "47.6 tok/s with an unmerged hot/cold expert experiment; the stock figure is the one to expect.",
+        "origin": "community"
+      },
+      {
+        "model": "gpt-oss-120b",
+        "moe": true,
+        "active_b": 5.1,
+        "in_ranges": true,
+        "hub_id": "gpt-oss-120b",
+        "quant": "MXFP4",
+        "context": 0,
+        "engine": "llama.cpp",
+        "flags": "--n-cpu-moe 21",
+        "placement": "moe_offload",
+        "setup": "RTX 5090 (from the official guide's tips)",
+        "decode_tps": 30.0,
+        "prefill_tps": null,
+        "test": "about, at zero context",
+        "source_url": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+        "date": "2025-08-18",
+        "verified": true,
+        "note": "A rounded figure from the guide, not a benchmark table.",
+        "origin": "community"
+      },
+      {
+        "model": "Qwen3-Coder-Next 80B-A3B",
+        "moe": true,
+        "active_b": 3.0,
+        "in_ranges": true,
+        "hub_id": "qwen3-coder-next",
+        "quant": "MXFP4",
+        "context": null,
+        "engine": "llama.cpp",
+        "flags": "--n-cpu-moe 24",
+        "placement": "moe_offload",
+        "setup": "RTX 5090 32 GB, 64 GB DDR5-6000",
+        "decode_tps": 72.1,
+        "prefill_tps": null,
+        "test": "generation, stock build",
+        "source_url": "https://github.com/ggml-org/llama.cpp/issues/20757",
+        "date": "2026-07",
+        "verified": true,
+        "note": "About 91 tok/s with the same unmerged experiment.",
+        "origin": "community"
+      }
+    ],
+    "caveats": [
+      {
+        "text": "Windows can spill VRAM into shared system memory without an error once the card is nearly full; decode then slows sharply. Leave 1 to 2 GB free.",
+        "source_url": "https://github.com/ggml-org/llama.cpp/issues/19480"
+      },
+      {
+        "text": "Offloaded decode speed depends on RAM bandwidth and on how many expert layers stay on the GPU, so tune --n-cpu-moe until VRAM is nearly but not completely full.",
+        "source_url": "https://github.com/ggml-org/llama.cpp/discussions/15396"
+      }
+    ]
+  },
+  "browsing": false,
+  "budget": {
+    "vram_bytes": 34190917632,
+    "ram_bytes": 137022349312
+  },
+  "plan": {
+    "full_gpu": {
+      "model_id": "nanbeige4.3-33b",
+      "name": "Nanbeige4.3 33B",
+      "repo": "bartowski/Nanbeige_Nanbeige4.3-33B-GGUF",
+      "quant": "Q4_K_M",
+      "bytes": 20788825216,
+      "files": [
+        "Nanbeige_Nanbeige4.3-33B-Q4_K_M.gguf"
+      ],
+      "fit": "fits",
+      "gpu_share": 1.0,
+      "score": 20.4,
+      "params_b": 33.1,
+      "active_params_b": null,
+      "expected": {
+        "decode_low": 72.5,
+        "decode_high": 72.5,
+        "prefill_low": 3362.5,
+        "prefill_high": 3362.5,
+        "basis": "tier_similar_placement",
+        "label": "measured on Anvil's reference PC",
+        "reports": [
+          {
+            "tier_id": "gpu-32gb",
+            "model": "Qwen3.8 27B",
+            "setup": "Anvil reference PC: RTX 5090 32 GB, Ryzen 9 9950X3D, 128 GB DDR5, Windows 11",
+            "decode_tps": 72.5,
+            "prefill_tps": 3362.5,
+            "test": "Anvil standard suite, thinking off: chat decode median; prefill at a 16K prompt, client side",
+            "source_url": "https://github.com/LucianoAdonis/anvil/blob/main/docs/RESULTS-exia.md",
+            "date": "2026-11-30",
+            "origin": "reference_pc"
+          }
+        ]
+      },
+      "notes": [],
+      "downloaded": false
+    },
+    "offload": {
+      "model_id": "qwen3.8-flash-next",
+      "name": "Qwen3.8 Flash Next",
+      "repo": "unsloth/Qwen3.8-Flash-Next-GGUF",
+      "quant": "UD-Q4_K_XL",
+      "bytes": 111334654778,
+      "files": [
+        "UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf",
+        "UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00002-of-00004.gguf",
+        "UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00003-of-00004.gguf",
+        "UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00004-of-00004.gguf"
+      ],
+      "fit": "offload",
+      "gpu_share": 0.30710040553120044,
+      "score": 28.5,
+      "params_b": 180.0,
+      "active_params_b": 6.0,
+      "expected": {
+        "decode_low": 32.1,
+        "decode_high": 32.1,
+        "prefill_low": 1305.9,
+        "prefill_high": 1305.9,
+        "basis": "same_model_this_tier",
+        "label": "measured on Anvil's reference PC",
+        "reports": [
+          {
+            "tier_id": "gpu-32gb",
+            "model": "Qwen3.8 Flash Next",
+            "setup": "Anvil reference PC: RTX 5090 32 GB, Ryzen 9 9950X3D, 128 GB DDR5, Windows 11",
+            "decode_tps": 32.1,
+            "prefill_tps": 1305.9,
+            "test": "Anvil standard suite, thinking off: chat decode median; prefill at a 16K prompt, client side",
+            "source_url": "https://github.com/LucianoAdonis/anvil/blob/main/docs/RESULTS-exia.md",
+            "date": "2026-11-30",
+            "origin": "reference_pc"
+          }
+        ]
+      },
+      "notes": [
+        "Mixture of experts: keep attention and as many expert layers on the GPU as fit, the rest in RAM (llama.cpp --n-cpu-moe N, raise N until it loads; LM Studio: force expert weights onto the CPU). About 31% of the file fits in GPU memory."
+      ],
+      "downloaded": false
+    },
+    "offload_is_step_up": true
+  },
+  "upgrade": {
+    "tier": {
+      "id": "dual-48gb",
+      "name": "Two GPUs, 48 GB",
+      "kind": "multi_gpu",
+      "memory_gb": 48.0,
+      "typical": {
+        "vram_gb": 48.0,
+        "ram_gb": 64.0
+      },
+      "examples": [
+        "2x RTX 3090",
+        "2x RTX 4090",
+        "2x RX 7900 XTX"
+      ],
+      "summary": "70B dense models at Q4 run entirely in VRAM, at 13 to 32 tok/s depending on the split mode and the cards.",
+      "next": null,
+      "reports": [
+        {
+          "model": "Llama 3.3 70B",
+          "moe": false,
+          "active_b": 70.0,
+          "in_ranges": true,
+          "hub_id": "llama-3.3-70b",
+          "quant": "Q4_K_M",
+          "context": null,
+          "engine": "llama.cpp b11741",
+          "flags": "tensor split",
+          "placement": "gpu",
+          "setup": "2x RTX 3090 (290 W cap), PCIe Gen3 x16 each, no NVLink, Xeon E5-2680 v4, 62 GB RAM, Ubuntu 24.04",
+          "decode_tps": 31.9,
+          "prefill_tps": 763.0,
+          "test": "generation / prompt",
+          "source_url": "https://computingforgeeks.com/build-dual-rtx-3090-llm/",
+          "date": "2026-10-19",
+          "verified": true,
+          "note": "Layer split on the same machine: 19.5 tok/s and 577 prefill. vLLM AWQ tensor parallel: 31.3 tok/s for one user, 148.8 total for eight.",
+          "origin": "community"
+        },
+        {
+          "model": "Llama 3.1 70B",
+          "moe": false,
+          "active_b": 70.0,
+          "in_ranges": true,
+          "hub_id": null,
+          "quant": "Q4_K_M",
+          "context": null,
+          "engine": "llama.cpp llama-bench (ROCm 7.1.1)",
+          "flags": "-ngl 99 -fa 1",
+          "placement": "gpu",
+          "setup": "2x RX 7900 XTX, Arch Linux",
+          "decode_tps": 13.37,
+          "prefill_tps": 341.41,
+          "test": "pp512 / tg128",
+          "source_url": "https://github.com/1337hero/rx7900xtx-llama-bench-rocm",
+          "date": "2025",
+          "verified": true,
+          "note": "Default layer split.",
+          "origin": "community"
+        },
+        {
+          "model": "gpt-oss-120b",
+          "moe": true,
+          "active_b": 5.1,
+          "in_ranges": true,
+          "hub_id": "gpt-oss-120b",
+          "quant": "MXFP4",
+          "context": null,
+          "engine": "llama.cpp llama-bench",
+          "flags": "-ngl 24 --tensor-split 50/50 -ub 2048, no --n-cpu-moe",
+          "placement": "layer_offload",
+          "setup": "2x RTX 3090 (one on PCIe 3.0 x16, one eGPU on PCIe 3.0 x4), 384 GB DDR4",
+          "decode_tps": 7.09,
+          "prefill_tps": 544.36,
+          "test": "pp2048 / tg128",
+          "source_url": "https://gist.github.com/slewsys/da27a118587b6a50abe1218c55f215a0",
+          "date": "2026",
+          "verified": true,
+          "note": "Naive layer offload over a slow eGPU link; expert offload would do better.",
+          "origin": "community"
+        }
+      ],
+      "caveats": [
+        {
+          "text": "Split mode matters: tensor split gave 31.9 tok/s and layer split 19.5 on the same two 3090s.",
+          "source_url": "https://computingforgeeks.com/build-dual-rtx-3090-llm/"
+        },
+        {
+          "text": "A PCIe x4 or eGPU link for the second card hurts.",
+          "source_url": "https://gist.github.com/slewsys/da27a118587b6a50abe1218c55f215a0"
+        }
+      ]
+    },
+    "plan": {
+      "full_gpu": {
+        "model_id": "nanbeige4.3-33b",
+        "name": "Nanbeige4.3 33B",
+        "repo": "bartowski/Nanbeige_Nanbeige4.3-33B-GGUF",
+        "quant": "Q8_0",
+        "bytes": 35195128960,
+        "files": [
+          "Nanbeige_Nanbeige4.3-33B-Q8_0.gguf"
+        ],
+        "fit": "fits",
+        "gpu_share": 1.0,
+        "score": 20.4,
+        "params_b": 33.1,
+        "active_params_b": null,
+        "expected": null,
+        "notes": [],
+        "downloaded": false
+      },
+      "offload": {
+        "model_id": "qwen3.8-flash-next",
+        "name": "Qwen3.8 Flash Next",
+        "repo": "unsloth/Qwen3.8-Flash-Next-GGUF",
+        "quant": "UD-Q4_K_XL",
+        "bytes": 111334654778,
+        "files": [
+          "UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf",
+          "UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00002-of-00004.gguf",
+          "UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00003-of-00004.gguf",
+          "UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00004-of-00004.gguf"
+        ],
+        "fit": "offload",
+        "gpu_share": 0.4629251121743663,
+        "score": 28.5,
+        "params_b": 180.0,
+        "active_params_b": 6.0,
+        "expected": {
+          "decode_low": 32.1,
+          "decode_high": 32.1,
+          "prefill_low": 1305.9,
+          "prefill_high": 1305.9,
+          "basis": "same_model_other_tier",
+          "label": "measured on Anvil's reference PC",
+          "reports": [
+            {
+              "tier_id": "gpu-32gb",
+              "model": "Qwen3.8 Flash Next",
+              "setup": "Anvil reference PC: RTX 5090 32 GB, Ryzen 9 9950X3D, 128 GB DDR5, Windows 11",
+              "decode_tps": 32.1,
+              "prefill_tps": 1305.9,
+              "test": "Anvil standard suite, thinking off: chat decode median; prefill at a 16K prompt, client side",
+              "source_url": "https://github.com/LucianoAdonis/anvil/blob/main/docs/RESULTS-exia.md",
+              "date": "2026-11-30",
+              "origin": "reference_pc"
+            }
+          ]
+        },
+        "notes": [
+          "Mixture of experts: keep attention and as many expert layers on the GPU as fit, the rest in RAM (llama.cpp --n-cpu-moe N, raise N until it loads; LM Studio: force expert weights onto the CPU). About 46% of the file fits in GPU memory."
+        ],
+        "downloaded": false
+      },
+      "offload_is_step_up": true
+    },
+    "unlocks": [
+      "Fully on the GPU: Nanbeige4.3 33B at Q8_0 instead of Q4_K_M."
+    ]
+  },
+  "tiers": [
+    {
+      "id": "gpu-8gb",
+      "name": "8 GB GPU",
+      "kind": "gpu",
+      "memory_gb": 8.0
+    },
+    {
+      "id": "gpu-12gb",
+      "name": "12 GB GPU",
+      "kind": "gpu",
+      "memory_gb": 12.0
+    },
+    {
+      "id": "gpu-16gb",
+      "name": "16 GB GPU",
+      "kind": "gpu",
+      "memory_gb": 16.0
+    },
+    {
+      "id": "gpu-24gb",
+      "name": "24 GB GPU",
+      "kind": "gpu",
+      "memory_gb": 24.0
+    },
+    {
+      "id": "gpu-32gb",
+      "name": "32 GB GPU",
+      "kind": "gpu",
+      "memory_gb": 32.0
+    },
+    {
+      "id": "dual-48gb",
+      "name": "Two GPUs, 48 GB",
+      "kind": "multi_gpu",
+      "memory_gb": 48.0
+    },
+    {
+      "id": "cpu-64gb",
+      "name": "CPU only, 64 GB RAM",
+      "kind": "cpu",
+      "memory_gb": 64.0
+    },
+    {
+      "id": "cpu-128gb",
+      "name": "CPU only, 128 GB RAM",
+      "kind": "cpu",
+      "memory_gb": 128.0
+    },
+    {
+      "id": "apple-16gb",
+      "name": "Apple Silicon, 16 GB",
+      "kind": "apple",
+      "memory_gb": 16.0
+    },
+    {
+      "id": "apple-36gb",
+      "name": "Apple Silicon, 36 GB",
+      "kind": "apple",
+      "memory_gb": 36.0
+    },
+    {
+      "id": "apple-64gb",
+      "name": "Apple Silicon, 64 GB",
+      "kind": "apple",
+      "memory_gb": 64.0
+    },
+    {
+      "id": "apple-128gb",
+      "name": "Apple Silicon, 128 GB",
+      "kind": "apple",
+      "memory_gb": 128.0
+    },
+    {
+      "id": "strix-halo-128gb",
+      "name": "AMD Strix Halo, 128 GB",
+      "kind": "apu",
+      "memory_gb": 128.0
+    }
+  ]
+};
+
 // Storage view captured with `anvil storage --json` on the reference PC (exia), user folder renamed.
 export const storageView: StorageView = {
   "drives": [
@@ -834,3 +1358,15 @@ export const specializedView: SpecializedView = buildSpecializedView(
   137_000_000_000,
   ["glm-ocr/Q8_0"],
 );
+
+import type { Preflight } from "../lib/api";
+
+export const preflight: Preflight = {
+  summary: "1 program will likely change the results. Close it before benchmarking.",
+  total_cpu_pct: 120,
+  other_vram_bytes: 9_000_000_000,
+  findings: [
+    { pid: 101, name: "LOP-Win64-Shipping.exe", kind: "game", cpu_pct: 35, ram_bytes: 6_442_450_944, vram_bytes: 8_589_934_592, reason: "A game holds GPU memory and GPU time; close it for a clean test.", impact: "high" },
+    { pid: 202, name: "chrome.exe", kind: "browser", cpu_pct: 4, ram_bytes: 6_120_000_000, vram_bytes: 322_122_547, reason: "Holds 5.7 GB of RAM, less room for offloaded layers.", impact: "medium" },
+  ],
+};

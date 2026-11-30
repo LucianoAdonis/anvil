@@ -3,6 +3,7 @@ import { api, benchApi, ENGINE_NAMES } from "../lib/api";
 import type { EngineStatus, Suite, Profile, BenchResult, BenchProgress, BenchProgressExtra, JobDoneEvent, RunTypeInfo } from "../lib/api";
 import { tps, errorText } from "../lib/format";
 import CapabilityTable from "../components/bench/CapabilityTable";
+import Preflight from "../components/bench/Preflight";
 import CompareView from "../components/bench/CompareView";
 import LiveProgress, { EMPTY_LIVE, type LiveState } from "../components/bench/LiveProgress";
 import ResultDetail from "../components/bench/ResultDetail";
@@ -353,6 +354,8 @@ export default function Benchmarks() {
       />
 
       {error && <Notice tone="error">{error}</Notice>}
+
+      <Preflight engine={currentEngine ? currentEngine.kind : null} />
 
       <div className="split">
         <Card>
