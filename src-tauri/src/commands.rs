@@ -884,3 +884,68 @@ pub async fn library_link_all(state: State<'_, AppState>) -> Result<Vec<LinkOutc
 pub async fn hf_model_info(repo: String) -> Result<hf::HfModelInfo> {
     hf::model_info(&repo, None).await
 }
+
+// Model Hub: the curated model list behind the Discover page (see docs/MODEL-HUB.md).
+
+#[derive(Serialize)]
+pub struct HubView {
+    entries: Vec<anvil_core::library::hub::HubEntry>,
+    frontier: Vec<anvil_core::library::hub::FrontierModel>,
+    /// The frontier model `pct_of_reference` is measured against.
+    reference: Option<String>,
+    index: anvil_core::library::hub::IndexInfo,
+    version: String,
+    updated: String,
+    vram_bytes: u64,
+    ram_bytes: u64,
+}
+
+#[tauri::command]
+pub async fn hub_models(state: State<'_, AppState>, filter: Option<anvil_core::library::hub::HubFilter>) -> Result<HubView> {
+    use anvil_core::library::hub;
+    let filter = filter.unwrap_or_default();
+    let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    let vram = hw.gpus.iter().map(|g| g.vram_total_mb).max().unwrap_or(0) * 1024 * 1024;
+    let data = hub::load(&state.store.root);
+    let settings = state.store.settings()?;
+    let files = library_files(&state, &settings);
+    let mut entries = hub::entries(&data, vram, hw.ram_total_bytes, &filter);
+    for e in &mut entries {
+        for q in &mut e.quants {
+            let first = data
+                .models
+                .iter()
+                .find(|m| m.id == e.model.id)
+                .and_then(|m| m.gguf.quants.iter().find(|x| x.label == q.label))
+                .and_then(|x| x.files.first())
+                .and_then(|f| Path::new(&f.path).file_name().map(|n| n.to_string_lossy().to_string()));
+            q.downloaded = first.is_some_and(|n| files.iter().any(|f| f.file_name.eq_ignore_ascii_case(&n)));
+        }
+    }
+    Ok(HubView {
+        reference: hub::reference(&data, filter.reference.as_deref()).map(|r| r.id.clone()),
+        entries,
+        frontier: data.frontier.clone(),
+        index: data.index.clone(),
+        version: data.version.clone(),
+        updated: data.updated.clone(),
+        vram_bytes: vram,
+        ram_bytes: hw.ram_total_bytes,
+    })
+}
+
+#[derive(Serialize)]
+pub struct HubRefreshInfo {
+    version: String,
+    updated: String,
+    models: usize,
+}
+
+#[tauri::command]
+pub async fn hub_refresh(state: State<'_, AppState>) -> Result<HubRefreshInfo> {
+    use anvil_core::library::hub;
+    hub::refresh(&state.store.root, hub::REMOTE_URL).await?;
+    // Report what the app will actually use: an older remote file never beats newer bundled data.
+    let active = hub::load(&state.store.root);
+    Ok(HubRefreshInfo { version: active.version, updated: active.updated, models: active.models.len() })
+}

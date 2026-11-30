@@ -1,7 +1,8 @@
 //! Suggested models: a short curated starter list, each a single Hugging Face GGUF download.
 //!
-//! Sizes are exact byte counts of the files (checked 2026-11-25/28 against Hugging Face and
-//! downloaded copies on the reference PC). Publishers replace files; recheck before a release.
+//! Everything except the Qwen3.6 MTP entry comes from the Model Hub dataset (`data/models.json`,
+//! sizes checked against the Hugging Face tree API on 2026-11-30). Publishers replace files;
+//! recheck before a release.
 
 use serde::{Deserialize, Serialize};
 
@@ -37,19 +38,39 @@ fn m(id: &str, name: &str, params: &str, repo: &str, file: &str, bytes: u64, qua
     }
 }
 
+/// Starter picks taken from the Model Hub (`data/models.json`), so file names and byte sizes stay
+/// in one place: (hub model id, quant label, id, tier, summary).
+const HUB_PICKS: &[(&str, &str, &str, &str, &str)] = &[
+    ("qwen3.5-4b", "Q4_K_M", "qwen3.5-4b-q4", "starter", "Small and quick. Runs on most GPUs with 6 GB of VRAM, or on the CPU."),
+    ("qwen3.5-9b", "Q4_K_M", "qwen3.5-9b-q4", "starter", "A good first download: capable, and fits 8 to 12 GB GPUs with room for context."),
+    ("qwen3.5-27b", "Q4_K_M", "qwen3.5-27b-q4", "workstation",
+     "Larger dense model for 24 GB GPUs; slower per token than a mixture-of-experts model of similar quality."),
+    ("qwen3.8-27b", "UD-Q4_K_XL", "qwen3.8-27b-q4xl", "workstation",
+     "Strong coding and agent model; Unsloth dynamic quant. Needs 24 GB of VRAM for long contexts."),
+];
+
+fn params_text(h: &super::hub::HubModel) -> String {
+    let total = h.params_b.map(|p| if p < 10.0 { format!("{p:.1}B") } else { format!("{p:.0}B") }).unwrap_or_else(|| "?".into());
+    match h.active_params_b {
+        Some(a) => format!("{total} total / {a}B active MoE"),
+        None => format!("{total} dense"),
+    }
+}
+
 pub fn suggested() -> Vec<SuggestedModel> {
-    vec![
-        m("qwen3.5-4b-q4", "Qwen3.5 4B", "4B dense", "unsloth/Qwen3.5-4B-GGUF", "Qwen3.5-4B-Q4_K_M.gguf", 2_740_937_888, "Q4_K_M", "starter",
-          "Small and quick. Runs on most GPUs with 6 GB of VRAM, or on the CPU."),
-        m("qwen3.5-9b-q4", "Qwen3.5 9B", "9B dense", "unsloth/Qwen3.5-9B-GGUF", "Qwen3.5-9B-Q4_K_M.gguf", 5_680_522_464, "Q4_K_M", "starter",
-          "A good first download: capable, and fits 8 to 12 GB GPUs with room for context."),
-        m("qwen3.5-27b-q4", "Qwen3.5 27B", "27B dense", "unsloth/Qwen3.5-27B-GGUF", "Qwen3.5-27B-Q4_K_M.gguf", 16_740_812_704, "Q4_K_M", "workstation",
-          "Larger dense model for 24 GB GPUs; slower per token than a mixture-of-experts model of similar quality."),
-        m("qwen3.8-27b-q4xl", "Qwen3.8 27B", "27B dense", "unsloth/Qwen3.8-27B-GGUF", "Qwen3.8-UD-Q4_K_XL.gguf", 17_559_178_144, "UD-Q4_K_XL", "workstation",
-          "Strong coding and agent model; Unsloth dynamic quant. Needs 24 GB of VRAM for long contexts."),
-        m("qwen3.6-35b-a3b-q4xl", "Qwen3.6 35B A3B", "35B total / 3B active MoE", "unsloth/Qwen3.6-35B-A3B-MTP-GGUF", "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", 22_853_663_008, "UD-Q4_K_XL", "workstation",
-          "Very fast for its size (only 3B parameters active per token). The reference model for Anvil's benchmarks."),
-    ]
+    let hub = super::hub::bundled();
+    let mut out: Vec<SuggestedModel> = HUB_PICKS
+        .iter()
+        .filter_map(|(hub_id, label, id, tier, summary)| {
+            let (h, q) = super::hub::find_quant(&hub, hub_id, label)?;
+            let f = q.files.first()?;
+            Some(m(id, &h.name, &params_text(h), &h.gguf.repo, &f.path, f.bytes, &q.label, tier, summary))
+        })
+        .collect();
+    // The MTP build Anvil's benchmarks use; it lives in its own repo, outside the hub list.
+    out.push(m("qwen3.6-35b-a3b-q4xl", "Qwen3.6 35B A3B", "35B total / 3B active MoE", "unsloth/Qwen3.6-35B-A3B-MTP-GGUF", "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", 22_853_663_008, "UD-Q4_K_XL", "workstation",
+          "Very fast for its size (only 3B parameters active per token). The reference model for Anvil's benchmarks."));
+    out
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,7 +114,7 @@ mod tests {
     #[test]
     fn list_is_sane() {
         let s = suggested();
-        assert!(s.len() >= 5);
+        assert_eq!(s.len(), 5, "every hub pick must resolve");
         for x in &s {
             assert!(x.file.to_lowercase().ends_with(".gguf"));
             assert!(x.repo.contains('/'));
