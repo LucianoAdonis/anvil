@@ -17,10 +17,10 @@ declare global {
 
 // Fuller catalog copy than the test fixtures, so the preview reads like the real app.
 const CATALOG_COPY: Record<string, Partial<CatalogEntry["info"]>> = {
-  llamacpp: { tagline: "The reference engine. Every setting exposed.", color: "#0f766e", license: "MIT" },
-  lmstudio: { tagline: "A desktop app with a model browser and a local server.", color: "#4f46e5", license: "Proprietary (free)" },
-  strata: { tagline: "Fast single-request decode on NVIDIA.", color: "#b45309", license: "Apache-2.0" },
-  ollama: { tagline: "One command to pull and run a model.", color: "#334155", license: "MIT" },
+  llamacpp: { tagline: "The reference engine. Every setting exposed.", color: "#0f766e", license: "MIT", also_called: ["llama-server", "ggml"] },
+  lmstudio: { tagline: "A desktop app with a model browser and a local server.", color: "#4f46e5", license: "Proprietary (free)", also_called: ["LM Studio server", "llmster", "lms"] },
+  strata: { tagline: "Fast single-request decode on NVIDIA.", color: "#b45309", license: "Apache-2.0", also_called: ["strata serve"] },
+  ollama: { tagline: "One command to pull and run a model.", color: "#334155", license: "MIT", also_called: ["model runner"] },
 };
 
 const health: EngineHealthInfo[] = [

@@ -460,6 +460,11 @@ function EngineExplainer() {
   );
 }
 
+/** Text with `code` spans rendered as code. */
+function withCode(text: string) {
+  return text.split("`").map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part));
+}
+
 function PackageCard({ entry, running, startedFor, hasConsole, onInstall, onLaunch, onStop, onConsole }: {
   entry: CatalogEntry;
   running: boolean;
@@ -507,7 +512,7 @@ function PackageCard({ entry, running, startedFor, hasConsole, onInstall, onLaun
         {info.connect_note && (
           <p className="package-connect small">
             <Icon name="link" size={14} />
-            <span>{info.connect_note}</span>
+            <span>{withCode(info.connect_note)}</span>
           </p>
         )}
         {!installation.installed && plan.command && (
@@ -519,7 +524,7 @@ function PackageCard({ entry, running, startedFor, hasConsole, onInstall, onLaun
       </div>
 
       <div className="package-foot">
-        {!installation.installed && info.can_install && (
+        {!installation.installed && info.can_install && (plan.command || plan.release || plan.managed) && (
           <Button variant="primary" size="sm" icon="download" onClick={onInstall}>
             Install {ENGINE_NAMES[kind]}
           </Button>
