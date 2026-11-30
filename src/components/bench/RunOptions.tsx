@@ -7,10 +7,20 @@ export interface RunOptionsValue {
   levels: string;
   agentTurns: number;
   apiKey: string;
+  /** Quality runs against a hosted model: its server root and model id (both or neither). */
+  hostedUrl: string;
+  hostedModel: string;
   label: string;
 }
 
-export const DEFAULT_RUN_OPTIONS: RunOptionsValue = { runType: "suite", levels: "1,2,4,8", agentTurns: 8, apiKey: "", label: "" };
+export const DEFAULT_RUN_OPTIONS: RunOptionsValue = { runType: "suite", levels: "1,2,4,8", agentTurns: 8, apiKey: "", hostedUrl: "", hostedModel: "", label: "" };
+
+/** The hosted endpoint to use instead of the selected engine, when both fields are filled. */
+export function hostedTarget(v: RunOptionsValue): { base_url: string; model: string } | null {
+  const url = v.hostedUrl.trim().replace(/\/+$/, "").replace(/\/v1$/, "");
+  const model = v.hostedModel.trim();
+  return v.runType === "quality" && url && model ? { base_url: url, model } : null;
+}
 
 /** "1, 2,4 x 8" -> [1, 2, 4, 8]; invalid entries are dropped. */
 export function parseLevels(s: string): number[] {
@@ -44,6 +54,18 @@ export function RunTypeOptions({ value, onChange, disabled }: { value: RunOption
         <label>
           Turns per agent
           <input type="number" min={1} max={40} value={value.agentTurns} onChange={(e) => onChange({ ...value, agentTurns: Number(e.target.value) || 8 })} disabled={disabled} />
+        </label>
+      )}
+      {t === "quality" && (
+        <label>
+          Hosted endpoint (optional)
+          <input value={value.hostedUrl} onChange={(e) => onChange({ ...value, hostedUrl: e.target.value })} disabled={disabled} placeholder="https://api.example.com" />
+        </label>
+      )}
+      {t === "quality" && (
+        <label>
+          Hosted model id
+          <input value={value.hostedModel} onChange={(e) => onChange({ ...value, hostedModel: e.target.value })} disabled={disabled} />
         </label>
       )}
       {t === "quality" && (

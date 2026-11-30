@@ -6,7 +6,7 @@ import CapabilityTable from "../components/bench/CapabilityTable";
 import CompareView from "../components/bench/CompareView";
 import LiveProgress, { EMPTY_LIVE, type LiveState } from "../components/bench/LiveProgress";
 import ResultDetail from "../components/bench/ResultDetail";
-import { DEFAULT_RUN_OPTIONS, parseLevels, RunTypeOptions, RunTypeSelect, type RunOptionsValue } from "../components/bench/RunOptions";
+import { DEFAULT_RUN_OPTIONS, hostedTarget, parseLevels, RunTypeOptions, RunTypeSelect, type RunOptionsValue } from "../components/bench/RunOptions";
 import { ThinkingCell } from "../components/bench/Thinking";
 import { pct, progressFraction, progressLine } from "../components/bench/logic";
 
@@ -183,8 +183,10 @@ export default function Benchmarks() {
     setJobId(id);
   };
 
+  const hosted = hostedTarget(runOpts);
+
   const handleRun = async () => {
-    if (!currentEngine) return;
+    if (!currentEngine && !hosted) return;
     setError(null);
     setDoneMessage(null);
     setLogLines([]);
@@ -197,7 +199,7 @@ export default function Benchmarks() {
       const thinkingToSend = selectedProfileName ? null : (thinking as "off" | "on" | "default");
 
       let id: number;
-      if (runOpts.runType === "suite") {
+      if (runOpts.runType === "suite" && currentEngine) {
         id = await api.benchRun({
           base_url: currentEngine.base_url,
           model: selectedModel,
@@ -211,11 +213,11 @@ export default function Benchmarks() {
         const levels = parseLevels(runOpts.levels);
         id = await benchApi.runTyped({
           run_type: runOpts.runType,
-          base_url: currentEngine.base_url,
-          model: selectedModel,
+          base_url: hosted?.base_url ?? currentEngine!.base_url,
+          model: hosted?.model ?? selectedModel,
           api_key: runOpts.apiKey || null,
-          engine: currentEngine.kind,
-          engine_version: currentEngine.version,
+          engine: hosted ? "openai" : currentEngine!.kind,
+          engine_version: hosted ? null : currentEngine!.version,
           profile: profileObj,
           thinking: thinkingToSend,
           suite: usesSuite ? selectedSuiteId : null,
@@ -430,7 +432,7 @@ export default function Benchmarks() {
 
         <RunTypeOptions value={runOpts} onChange={setRunOpts} disabled={running} />
 
-        <button type="submit" className="primary" disabled={running || !selectedEngineUrl || !selectedModel}>
+        <button type="submit" className="primary" disabled={running || (!hosted && (!selectedEngineUrl || !selectedModel))}>
           Run
         </button>
       </form>

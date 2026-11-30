@@ -212,4 +212,16 @@ describe("Benchmarks", () => {
     await userEvent.click(await screen.findByRole("button", { name: /export to llmbench/i }));
     expect(benchApi.resultExportLlmbench).toHaveBeenCalledWith("20261128-120000-qwen3.6-35b-a3b");
   });
+
+  it("runs the quality check against a hosted model with its key", async () => {
+    render(<Benchmarks />);
+    await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
+    await waitFor(() => expect(screen.getByRole("option", { name: "Quality check" })).toBeInTheDocument());
+    await userEvent.selectOptions(screen.getByLabelText(/^run type/i), "quality");
+    await userEvent.type(screen.getByLabelText(/^hosted endpoint/i), "https://api.example.com/v1/");
+    await userEvent.type(screen.getByLabelText(/^hosted model id/i), "frontier-1");
+    await userEvent.type(screen.getByLabelText(/^api key/i), "sk-test");
+    await userEvent.click(screen.getByRole("button", { name: /^run$/i }));
+    expect(benchApi.runTyped).toHaveBeenCalledWith(expect.objectContaining({ run_type: "quality", base_url: "https://api.example.com", model: "frontier-1", engine: "openai", api_key: "sk-test" }));
+  });
 });
