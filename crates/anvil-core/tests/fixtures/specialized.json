@@ -1,0 +1,331 @@
+{
+  "schema": 1,
+  "version": "fixture",
+  "updated": "2026-11-30",
+  "categories": [
+    {
+      "id": "images",
+      "label": "Images",
+      "description": ""
+    },
+    {
+      "id": "documents",
+      "label": "Documents & OCR",
+      "description": ""
+    },
+    {
+      "id": "speech",
+      "label": "Speech",
+      "description": ""
+    }
+  ],
+  "models": [
+    {
+      "id": "small-image",
+      "name": "Small Image",
+      "publisher": "Acme",
+      "category": "images",
+      "tasks": [
+        "text-to-image"
+      ],
+      "summary": "Small Image test model.",
+      "good_at": [
+        "one thing"
+      ],
+      "limits": [
+        "another"
+      ],
+      "params_b": 1.0,
+      "released": "2026-01-01",
+      "license": {
+        "id": "LicenseRef-Test",
+        "commercial": "no",
+        "note": "Research only.",
+        "url": "https://example.com/license"
+      },
+      "vram": {
+        "gb": 8.0,
+        "precision": "Q8_0",
+        "cpu_ok": false,
+        "source": "fixture",
+        "note": null
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server -m model.gguf"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "fp8",
+          "repo": "acme/small-image",
+          "gated": false,
+          "bytes": 6300000000,
+          "files": [
+            {
+              "path": "diffusion_models/small.safetensors",
+              "bytes": 6000000000,
+              "role": "model"
+            },
+            {
+              "path": "vae/vae.safetensors",
+              "bytes": 300000000,
+              "role": "model"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 100,
+        "likes": 1,
+        "source_url": "https://huggingface.co/acme/small-image",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/acme/small-image"
+        }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "big-image",
+      "name": "Big Image",
+      "publisher": "Acme",
+      "category": "images",
+      "tasks": [
+        "text-to-image",
+        "image-editing"
+      ],
+      "summary": "Big Image test model.",
+      "good_at": [
+        "one thing"
+      ],
+      "limits": [
+        "another"
+      ],
+      "params_b": 1.0,
+      "released": "2026-01-01",
+      "license": {
+        "id": "LicenseRef-Test",
+        "commercial": "restricted",
+        "note": "Revenue cap.",
+        "url": "https://example.com/license"
+      },
+      "vram": {
+        "gb": 49.0,
+        "precision": "Q8_0",
+        "cpu_ok": false,
+        "source": "fixture",
+        "note": null
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server -m model.gguf"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "bf16",
+          "repo": "acme/big-image",
+          "gated": true,
+          "bytes": 40000000000,
+          "files": [
+            {
+              "path": "big.safetensors",
+              "bytes": 40000000000,
+              "role": "model"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 500,
+        "likes": 1,
+        "source_url": "https://huggingface.co/acme/big-image",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/acme/big-image"
+        }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "ocr",
+      "name": "Page OCR",
+      "publisher": "Acme",
+      "category": "documents",
+      "tasks": [
+        "ocr",
+        "tables"
+      ],
+      "summary": "Page OCR test model.",
+      "good_at": [
+        "one thing"
+      ],
+      "limits": [
+        "another"
+      ],
+      "params_b": 1.0,
+      "released": "2026-01-01",
+      "license": {
+        "id": "MIT",
+        "commercial": "yes",
+        "note": null,
+        "url": "https://example.com/license"
+      },
+      "vram": {
+        "gb": 2.5,
+        "precision": "Q8_0",
+        "cpu_ok": true,
+        "source": "fixture",
+        "note": null
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server -m model.gguf"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q8_0",
+          "repo": "acme/ocr-gguf",
+          "gated": false,
+          "bytes": 1430000000,
+          "files": [
+            {
+              "path": "ocr-Q8_0.gguf",
+              "bytes": 950000000,
+              "role": "model"
+            },
+            {
+              "path": "mmproj-ocr-Q8_0.gguf",
+              "bytes": 480000000,
+              "role": "model"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 300,
+        "likes": 1,
+        "source_url": "https://huggingface.co/acme/ocr",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/acme/ocr"
+        }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "tts",
+      "name": "Tiny Voice",
+      "publisher": "Acme",
+      "category": "speech",
+      "tasks": [
+        "text-to-speech"
+      ],
+      "summary": "Tiny Voice test model.",
+      "good_at": [
+        "one thing"
+      ],
+      "limits": [
+        "another"
+      ],
+      "params_b": 1.0,
+      "released": "2026-01-01",
+      "license": {
+        "id": "MIT",
+        "commercial": "yes",
+        "note": null,
+        "url": "https://example.com/license"
+      },
+      "vram": {
+        "gb": null,
+        "precision": "Q8_0",
+        "cpu_ok": true,
+        "source": null,
+        "note": null
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server -m model.gguf"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "onnx",
+          "repo": "acme/tts",
+          "gated": false,
+          "bytes": 300000000,
+          "files": [
+            {
+              "path": "model.onnx",
+              "bytes": 300000000,
+              "role": "model"
+            }
+          ]
+        },
+        {
+          "label": "full",
+          "repo": "acme/tts",
+          "gated": false,
+          "bytes": 400001900,
+          "files": [
+            {
+              "path": "config.json",
+              "bytes": 1000,
+              "role": "model"
+            },
+            {
+              "path": "tokenizer/config.json",
+              "bytes": 900,
+              "role": "model"
+            },
+            {
+              "path": "model.safetensors",
+              "bytes": 400000000,
+              "role": "model"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 50,
+        "likes": 1,
+        "source_url": "https://huggingface.co/acme/tts",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/acme/tts"
+        }
+      ],
+      "notes": ""
+    }
+  ]
+}
