@@ -91,6 +91,31 @@ pub struct Comparison {
     /// Differences to keep in mind when it is compared.
     pub warnings: Vec<String>,
     pub rows: Vec<CompareRow>,
+    /// Quality accuracy and time, when both are quality runs.
+    #[serde(default)]
+    pub quality: Option<QualityCompare>,
+    /// Multi-agent levels present in both.
+    #[serde(default)]
+    pub agents: Vec<AgentCompareRow>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct QualityCompare {
+    pub a_accuracy: f64,
+    pub b_accuracy: f64,
+    pub a_total_s: f64,
+    pub b_total_s: f64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct AgentCompareRow {
+    pub agents: u32,
+    pub a_tps: f64,
+    pub b_tps: f64,
+    pub a_p95_s: f64,
+    pub b_p95_s: f64,
+    pub a_wall_s: f64,
+    pub b_wall_s: f64,
 }
 
 fn change(a: f64, b: f64) -> Option<f64> {
@@ -152,6 +177,24 @@ pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
                 a_aggregate: sa.aggregate_tps,
                 b_aggregate: sb.aggregate_tps,
             });
+        }
+    }
+    if let (Some(qa), Some(qb)) = (&a.quality, &b.quality) {
+        c.quality = Some(QualityCompare { a_accuracy: qa.accuracy, b_accuracy: qb.accuracy, a_total_s: qa.total_s, b_total_s: qb.total_s });
+    }
+    if let (Some(aa), Some(ab)) = (&a.agents, &b.agents) {
+        for la in &aa.levels {
+            if let Some(lb) = ab.levels.iter().find(|l| l.agents == la.agents) {
+                c.agents.push(AgentCompareRow {
+                    agents: la.agents,
+                    a_tps: la.aggregate_tps,
+                    b_tps: lb.aggregate_tps,
+                    a_p95_s: la.latency_p95_s,
+                    b_p95_s: lb.latency_p95_s,
+                    a_wall_s: la.wall_s,
+                    b_wall_s: lb.wall_s,
+                });
+            }
         }
     }
     c
@@ -292,6 +335,30 @@ mod tests {
         let mut q = result("q", "off", 1.0);
         q.run_type = "quality".into();
         assert!(!compare(&result("s", "off", 1.0), &q).comparable);
+    }
+
+    #[test]
+    fn compare_quality_and_agents() {
+        use crate::bench::agents::{AgentLevel, MultiAgentReport};
+        use crate::bench::quality::QualityReport;
+        let mut a = result("a", "off", 1.0);
+        let mut b = result("b", "off", 1.0);
+        a.run_type = "quality".into();
+        b.run_type = "quality".into();
+        b.model = "frontier-x".into();
+        a.quality = Some(QualityReport { accuracy: 0.8, total_s: 40.0, ..Default::default() });
+        b.quality = Some(QualityReport { accuracy: 0.95, total_s: 90.0, ..Default::default() });
+        let c = compare(&a, &b);
+        assert!(c.comparable);
+        assert_eq!(c.quality.as_ref().unwrap().b_accuracy, 0.95);
+        let lvl = |n: u32, t: f64| AgentLevel { agents: n, aggregate_tps: t, ..Default::default() };
+        a.run_type = "multi-agent".into();
+        b.run_type = "multi-agent".into();
+        a.agents = Some(MultiAgentReport { levels: vec![lvl(1, 200.0), lvl(4, 380.0)], ..Default::default() });
+        b.agents = Some(MultiAgentReport { levels: vec![lvl(1, 300.0), lvl(2, 290.0), lvl(4, 300.0)], ..Default::default() });
+        let c = compare(&a, &b);
+        assert_eq!(c.agents.iter().map(|r| r.agents).collect::<Vec<_>>(), [1, 4]);
+        assert_eq!(c.agents[1].b_tps, 300.0);
     }
 
     #[test]

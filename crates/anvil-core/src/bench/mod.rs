@@ -4,7 +4,9 @@
 //! suite. Every request is streamed so time to first token, prefill and decode speed come from the
 //! client clock; engine-reported timings (llama.cpp `timings`) are kept next to them when present.
 
+pub mod agents;
 pub mod metrics;
+pub mod modes;
 pub mod probes;
 pub mod quality;
 pub mod report;
@@ -96,6 +98,9 @@ pub struct BenchResult {
     /// Quality check answers and accuracy (run type "quality").
     #[serde(default)]
     pub quality: Option<quality::QualityReport>,
+    /// Multi-agent levels (run type "multi-agent").
+    #[serde(default)]
+    pub agents: Option<agents::MultiAgentReport>,
 }
 
 fn default_run_type() -> String {
@@ -129,6 +134,7 @@ impl Default for BenchResult {
             source: None,
             gpu: None,
             quality: None,
+            agents: None,
         }
     }
 }
