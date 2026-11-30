@@ -20,6 +20,7 @@ import Integrations from "./pages/Integrations";
 import Builds from "./pages/Builds";
 import Optimize from "./pages/Optimize";
 import Glossary from "./pages/Glossary";
+import Tools from "./pages/Tools";
 import { HelpContext, type HelpActions } from "./components/help/HelpContext";
 import { CommandPalette, type PaletteItem } from "./components/help/CommandPalette";
 import { ShortcutsSheet } from "./components/help/ShortcutsSheet";
@@ -30,7 +31,7 @@ import { setIntent } from "./lib/intents";
 import { NavContext } from "./lib/nav";
 import { matchShortcut, MOD, NUMBERED_PAGES } from "./lib/shortcuts";
 
-export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "discover" | "integrations" | "builds" | "optimize" | "glossary";
+export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "discover" | "integrations" | "builds" | "optimize" | "glossary" | "tools";
 
 interface NavItem {
   id: PageId;
@@ -69,6 +70,7 @@ export const NAV: { label: string | null; items: NavItem[] }[] = [
     label: "System",
     items: [
       { id: "integrations", label: "Integrations", icon: "link" },
+      { id: "tools", label: "Tools", icon: "wrench" },
       { id: "hardware", label: "Hardware", icon: "hardware" },
       { id: "glossary", label: "Glossary", icon: "info" },
       { id: "settings", label: "Settings", icon: "settings" },
@@ -86,6 +88,7 @@ const PAGE_WORDS: Partial<Record<PageId, string>> = {
   benchmarks: "speed test tokens per second",
   builds: "hardware what to expect",
   integrations: "tools claude code continue cline opencode",
+  tools: "mcp servers web search fetch browser playwright filesystem git memory skills agent tool calls",
   glossary: "help terms explain learn",
   settings: "preferences options privacy updates export import",
 };
@@ -111,6 +114,7 @@ function renderPage(page: PageId, navigate: (p: PageId) => void) {
     case "builds": return <Builds onNavigate={navigate} />;
     case "optimize": return <Optimize />;
     case "glossary": return <Glossary />;
+    case "tools": return <Tools />;
   }
 }
 
