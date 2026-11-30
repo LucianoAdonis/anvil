@@ -1073,7 +1073,7 @@ fn run_version(exe: &str, args: &[&str], timeout: std::time::Duration) -> Option
 #[tauri::command]
 pub async fn engine_updates(state: State<'_, AppState>) -> Result<Vec<UpdateCheck>> {
     let dir = state.store.engines_dir();
-    let kinds = [EngineKind::LlamaCpp, EngineKind::LmStudio, EngineKind::Ollama, EngineKind::Strata];
+    let kinds = versions::UPDATE_KINDS;
     let checks = kinds.into_iter().map(|kind| {
         let dir = dir.clone();
         async move {

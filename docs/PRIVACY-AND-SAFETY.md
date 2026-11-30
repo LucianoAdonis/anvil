@@ -77,7 +77,7 @@ window. It reads names only and keeps nothing. It never runs `lms` to check stat
 | `127.0.0.1` | Always: finding engines on the ports in Settings, and talking to them | Requests to your own engines; nothing leaves the PC |
 | Servers you list in Settings | Only if you add extra servers | The same probes and requests |
 | `huggingface.co` | When you search, open or download a model | Your search text and the files you pick |
-| `github.com`, `api.github.com` | When you install or update an engine, and when the Engines or Dashboard page checks engine versions | Requests for public release lists and files |
+| `github.com`, `api.github.com` | When you install or update an engine, and when the Engines or Dashboard page checks engine versions | Requests for public release lists and files. When `GITHUB_TOKEN` or `GH_TOKEN` is set in the environment, it goes to `api.github.com` with those requests (raising the 60-an-hour limit); Anvil never stores it. When the API limit is used up, the release is read from the github.com release pages instead |
 | `github.com/LucianoAdonis/anvil` | Anvil's own update check, at start-up and every 6 hours. Turn it off in Settings, Privacy and updates; the manual check still works | A request for the public, signed `latest.json` |
 | `raw.githubusercontent.com` | Only when you press Refresh in Discover | A request for the public model lists |
 | The community endpoint (Convex) | Reading when you open the Community page; sending only when sharing is on and you press Share | See [COMMUNITY.md](COMMUNITY.md): model, engine, suite, thinking state, speeds and a hardware summary; never paths, prompts or addresses |

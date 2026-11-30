@@ -190,7 +190,7 @@ fn more_engines() -> Vec<EngineInfo> {
             "A drop-in OpenAI API replacement that installs backends on demand: text, embeddings, speech and images. Native on Linux, Apple Silicon Macs and Windows (llama.cpp backend), or in Docker.",
             "https://localai.io", "MIT", &all, true, false,
             &["local-ai"],
-            Some("Detect and connect: start `local-ai run`; Anvil finds it on port 8080.")),
+            Some("Detect and connect: start `local-ai run --address 127.0.0.1:8080` (without --address it listens on every network interface); Anvil finds it on port 8080.")),
         entry(Lemonade, "LE", "#ca8a04", "AMD's local server for Radeon GPUs and Ryzen AI.",
             "Runs models through llama.cpp, ONNX Runtime GenAI and other recipes, tuned for AMD GPUs and NPUs. Installs as a service that starts with the system, on port 13305.",
             "https://github.com/lemonade-sdk/lemonade", "Apache-2.0", &all, true, false,

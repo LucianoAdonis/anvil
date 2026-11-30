@@ -296,6 +296,20 @@ mod tests {
     }
 
     #[test]
+    fn deltas_from_real_streams() {
+        // Lines captured 2026-11-30 from KoboldCpp 1.125.1 (spaced JSON, reasoning first) and
+        // LocalAI 5.1.1 (a first chunk with `"content": null`).
+        let kobold = r#"data: {"id": "chatcmpl-A5526696", "object": "chat.completion.chunk", "created": 1796079120, "model": "koboldcpp/Qwen3.5-4B-Q4_K_M", "choices": [{"index": 0, "finish_reason": null, "delta": {"role": "assistant", "reasoning_content": "\n(Reasoning"}}]}"#;
+        assert_eq!(delta_text(kobold), Some(("".into(), "\n(Reasoning".into())));
+        let kobold_end = r#"data: {"id": "chatcmpl-A5526696", "object": "chat.completion.chunk", "created": 1796079120, "model": "koboldcpp/Qwen3.5-4B-Q4_K_M", "choices": [{"index": 0, "finish_reason": "length", "delta": {"role": "assistant", "content": ""}}]}"#;
+        assert_eq!(delta_text(kobold_end), None);
+        let localai_first = r#"data: {"created":1796079751,"object":"chat.completion.chunk","id":"37a1bcef","model":"anvil-e2e-qwen","choices":[{"index":0,"finish_reason":null,"delta":{"role":"assistant","content":null}}],"service_tier":"default"}"#;
+        assert_eq!(delta_text(localai_first), None);
+        let localai = r#"data: {"created":1796079751,"object":"chat.completion.chunk","id":"37a1bcef","model":"anvil-e2e-qwen","choices":[{"index":0,"finish_reason":null,"delta":{"content":"Hello"}}],"service_tier":"default"}"#;
+        assert_eq!(delta_text(localai), Some(("Hello".into(), "".into())));
+    }
+
+    #[test]
     fn content_is_text_or_openai_parts() {
         let plain: ChatMessage = serde_json::from_str(r#"{"role":"user","content":"Hi"}"#).unwrap();
         assert_eq!(plain.content, MessageContent::Text("Hi".into()));

@@ -56,6 +56,20 @@ pub fn release_repo(kind: EngineKind) -> Option<&'static str> {
     }
 }
 
+/// Engines whose installed version Anvil reads (`--version`) and compares with their latest
+/// GitHub release: the four first-class engines and the three Anvil installs from release
+/// files. Engines that are apps (Jan, GPT4All) or Linux servers are left out.
+pub const UPDATE_KINDS: [EngineKind; 8] = [
+    EngineKind::LlamaCpp,
+    EngineKind::LmStudio,
+    EngineKind::Ollama,
+    EngineKind::Strata,
+    EngineKind::KoboldCpp,
+    EngineKind::Llamafile,
+    EngineKind::LlamaSwap,
+    EngineKind::LocalAi,
+];
+
 /// Arguments that print an engine's version without starting a server.
 pub fn version_args(kind: EngineKind) -> &'static [&'static str] {
     match kind {
@@ -84,12 +98,28 @@ pub fn parse_version_output(kind: EngineKind, text: &str) -> Option<String> {
             let n: String = rest.chars().take_while(char::is_ascii_digit).collect();
             (!n.is_empty() && !rest[n.len()..].starts_with('.')).then(|| format!("b{n}"))
         }
-        EngineKind::Ollama => text.lines().find_map(|l| l.trim().strip_prefix("ollama version is ").map(|v| v.trim().to_string())),
+        // With no server running, Ollama 0.40 prints only `Warning: client version is 0.40.19`.
+        EngineKind::Ollama => text
+            .lines()
+            .find_map(|l| l.trim().strip_prefix("ollama version is ").map(|v| v.trim().to_string()))
+            .or_else(|| text.lines().find_map(|l| l.split("client version is ").nth(1).map(|v| v.trim().to_string()))),
         EngineKind::Strata => text.lines().find_map(|l| {
             let rest = l.trim().strip_prefix("strata ")?;
             first_version_token(rest)
         }),
         EngineKind::LmStudio => text.lines().find_map(|l| l.trim().strip_prefix("CLI commit:").map(|c| format!("CLI {}", c.trim()))),
+        // Captured 2026-11-30 from the release builds Anvil installs:
+        // KoboldCpp 1.125.1 prints `1.125.1`; llamafile 0.10.6 `llamafile v0.10.6`;
+        // LocalAI 5.1.1 `v5.1.1`. Each is reported in the form of its release tag.
+        EngineKind::KoboldCpp => text.lines().find_map(|l| first_version_token(l.trim())),
+        EngineKind::Llamafile => text.lines().find_map(|l| first_version_token(l.trim().strip_prefix("llamafile")?)),
+        EngineKind::LocalAi => text.lines().find_map(|l| first_version_token(l.trim()).map(|v| format!("v{v}"))),
+        // llama-swap v278: `version: v278 (c86d913), built at 2026-11-30T01:31:56Z` -> `v278`.
+        EngineKind::LlamaSwap => text.lines().find_map(|l| {
+            let tok = l.trim().strip_prefix("version:")?.split_whitespace().next()?;
+            let digits = tok.trim_start_matches('v');
+            (!digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit() || c == '.')).then(|| format!("v{digits}"))
+        }),
         _ => None,
     }
 }
@@ -143,10 +173,32 @@ mod tests {
         assert_eq!(parse_version_output(EngineKind::LlamaCpp, "nothing"), None);
         let ollama = "Warning: could not connect to a running Ollama instance\nollama version is 0.12.3\n";
         assert_eq!(parse_version_output(EngineKind::Ollama, ollama).as_deref(), Some("0.12.3"));
+        // Captured from Ollama 0.40.19 on 2026-11-30 with no server running.
+        let ollama_alone = "Warning: could not connect to a running Ollama instance\nWarning: client version is 0.40.19\n";
+        assert_eq!(parse_version_output(EngineKind::Ollama, ollama_alone).as_deref(), Some("0.40.19"));
         let strata = "strata 0.2.21.1 (build 0.1.68; python 3.12.15 at C:\\S\\python.exe)\n";
         assert_eq!(parse_version_output(EngineKind::Strata, strata).as_deref(), Some("0.2.21.1"));
         let lms = "   __   __\nlms is LM Studio's CLI utility\nCLI commit: 138dcff\n";
         assert_eq!(parse_version_output(EngineKind::LmStudio, lms).as_deref(), Some("CLI 138dcff"));
+    }
+
+    #[test]
+    fn parses_the_release_file_engines_as_captured() {
+        // stdout and stderr of `--version`, joined as `commands::run_version` joins them.
+        let p = |k, t: &str| parse_version_output(k, &format!("{t}\n\n"));
+        assert_eq!(p(EngineKind::KoboldCpp, "1.125.1").as_deref(), Some("1.125.1"));
+        assert_eq!(p(EngineKind::Llamafile, "llamafile v0.10.6").as_deref(), Some("0.10.6"));
+        assert_eq!(p(EngineKind::LlamaSwap, "version: v278 (c86d913), built at 2026-11-30T01:31:56Z").as_deref(), Some("v278"));
+        assert_eq!(p(EngineKind::LocalAi, "v5.1.1").as_deref(), Some("v5.1.1"));
+        // Each compares with its latest release tag.
+        assert_eq!(compare(p(EngineKind::KoboldCpp, "1.125.1").as_deref(), Some("v1.125.1"), true), UpdateState::UpToDate);
+        assert_eq!(compare(p(EngineKind::Llamafile, "llamafile v0.10.6").as_deref(), Some("0.10.6"), true), UpdateState::UpToDate);
+        assert_eq!(compare(Some("v278"), Some("v279"), true), UpdateState::UpdateAvailable);
+        assert_eq!(p(EngineKind::LlamaSwap, "version: local-build"), None);
+        assert_eq!(p(EngineKind::KoboldCpp, "usage: koboldcpp"), None);
+        for k in UPDATE_KINDS {
+            assert!(k == EngineKind::LmStudio || release_repo(k).is_some(), "{k:?} has a release feed");
+        }
     }
 
     #[test]

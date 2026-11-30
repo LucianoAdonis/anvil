@@ -189,7 +189,12 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
             let found = detect::detect_local(&settings.ports, None).await;
             let url = flag(args, "--url").or_else(|| profile.as_ref().and_then(|p| p.port.map(|port| format!("http://127.0.0.1:{port}"))));
             let engine = match &url {
-                Some(u) => found.iter().find(|e| e.base_url == u.trim_end_matches('/')).cloned(),
+                // A server on a port the settings do not probe is still identified, so the
+                // result names its engine and version instead of "OpenAI-compatible server".
+                Some(u) => match found.iter().find(|e| anvil_core::engines::runstate::same_endpoint(&e.base_url, u)).cloned() {
+                    Some(e) => Some(e),
+                    None => detect::probe_url(&detect::client(std::time::Duration::from_secs(3)), u, None).await.ok().flatten(),
+                },
                 None => found.first().cloned(),
             };
             let base_url = url.or_else(|| engine.as_ref().map(|e| e.base_url.clone())).ok_or_else(|| {

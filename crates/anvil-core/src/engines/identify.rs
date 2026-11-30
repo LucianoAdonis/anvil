@@ -174,14 +174,20 @@ pub fn identify(r: &Responses) -> Option<Identity> {
     let owner = owner.as_deref();
 
     // KoboldCpp first: it imitates llama.cpp's /props and Ollama's /api/*.
+    // Its /props carries the context it was started with (`n_ctx`), like llama-server's.
+    let kobold_ctx = || probe::parse_server_props(ok(&r.props), None).and_then(|p| p.context_length);
     if let Some(v) = json(&r.kobold_version).filter(|v| str_at(v, &["result"]).is_some_and(|s| s.eq_ignore_ascii_case("koboldcpp"))) {
-        return Some(id(EngineKind::KoboldCpp, str_at(&v, &["version"]).map(str::to_string), auth_note));
+        let mut i = id(EngineKind::KoboldCpp, str_at(&v, &["version"]).map(str::to_string), auth_note);
+        i.context_length = kobold_ctx();
+        return Some(i);
     }
     let service = json(&r.serviceinfo);
     let service_name = service.as_ref().and_then(|v| str_at(v, &["software", "name"]).map(str::to_ascii_lowercase));
     if service_name.as_deref() == Some("koboldcpp") || owner == Some("koboldcpp") {
         let v = service.as_ref().and_then(|v| str_at(v, &["software", "version"]).map(str::to_string));
-        return Some(id(EngineKind::KoboldCpp, v, auth_note));
+        let mut i = id(EngineKind::KoboldCpp, v, auth_note);
+        i.context_length = kobold_ctx();
+        return Some(i);
     }
     if service_name.as_deref() == Some("tabbyapi") || owner == Some("tabbyAPI") {
         let v = service.as_ref().and_then(|v| str_at(v, &["software", "version"]).map(str::to_string));
@@ -358,7 +364,7 @@ mod tests {
         r.api_version = ok(SWAP_VERSION);
         let i = identify(&r).unwrap();
         assert_eq!(i.kind, EngineKind::LlamaSwap);
-        assert_eq!(i.version.as_deref(), Some("278"));
+        assert_eq!(i.version.as_deref(), Some("v278"));
         let mut only_running = base(8080, LLAMA_MODELS);
         only_running.running = ok(SWAP_RUNNING);
         assert_eq!(kind(&only_running), EngineKind::LlamaSwap);
@@ -436,7 +442,7 @@ mod tests {
         let mut r = base(8080, LOCALAI_MODELS);
         r.localai = ok(LOCALAI_JSON);
         r.health = Some(Reply::new(404, "not found"));
-        assert_eq!(identify(&r).unwrap().version.as_deref(), Some("v5.1.1 (9f8e7d6)"));
+        assert_eq!(identify(&r).unwrap().version.as_deref(), Some("v5.1.1 (cd087078284be57eab60b2fe5c7901d6ea2c133d)"));
         assert_eq!(kind(&r), EngineKind::LocalAi);
         let mut v = base(8080, LOCALAI_MODELS);
         v.version = ok(r#"{"version":"v5.1.1 (9f8e7d6)"}"#);
@@ -503,6 +509,44 @@ mod tests {
         let i = identify(&base(1337, r#"{"data":[{"id":"x","owned_by":"someone"}]}"#)).unwrap();
         assert!(i.note.unwrap().contains("Jan"));
         assert_eq!(kind(&base(9999, "garbage")), EngineKind::OpenAiCompatible);
+    }
+
+    /// A whole probe captured from a real server (`examples/engine_e2e.rs dump`, sanitized):
+    /// every path in `PROBE_PATHS` plus `/v1/models`, each `{status, body}` or null.
+    fn real(capture: &str, port: u16) -> Responses {
+        let v: Value = serde_json::from_str(capture).unwrap();
+        let reply = |p: &str| v.get(p).filter(|x| !x.is_null()).map(|x| Reply::new(x["status"].as_u64().unwrap() as u16, x["body"].as_str().unwrap()));
+        Responses::from_probes(Some(port), reply("/v1/models"), PROBE_PATHS.iter().map(|p| reply(p)).collect())
+    }
+
+    #[test]
+    fn real_servers_captured_on_windows() {
+        // Captured 2026-11-30 on Windows 11 from the builds Anvil installs (docs/E2E-ENGINES.md).
+        let i = identify(&real(include_str!("../../tests/fixtures/engines/real_koboldcpp.json"), 5001)).unwrap();
+        assert_eq!((i.kind, i.version.as_deref(), i.context_length), (EngineKind::KoboldCpp, Some("1.125.1"), Some(8192)));
+        let i = identify(&real(include_str!("../../tests/fixtures/engines/real_llamafile.json"), 8080)).unwrap();
+        assert_eq!((i.kind, i.context_length), (EngineKind::Llamafile, Some(8192)));
+        assert!(i.version.unwrap().starts_with("b1789468725-"), "llamafile 0.10.6 numbers builds by Unix time");
+        for (capture, loaded) in [
+            (include_str!("../../tests/fixtures/engines/real_llamaswap_idle.json"), false),
+            (include_str!("../../tests/fixtures/engines/real_llamaswap_loaded.json"), true),
+        ] {
+            let r = real(capture, 8080);
+            let i = identify(&r).unwrap();
+            assert_eq!((i.kind, i.version.as_deref()), (EngineKind::LlamaSwap, Some("v278")));
+            let models = probe::parse_openai_models(&r.models.unwrap().body).unwrap();
+            assert_eq!(models[0].loaded, loaded);
+        }
+        let i = identify(&real(include_str!("../../tests/fixtures/engines/real_ollama_empty.json"), 11434)).unwrap();
+        assert_eq!((i.kind, i.version.as_deref()), (EngineKind::Ollama, Some("0.40.19")));
+        // LocalAI also answers Ollama's /api/version ("0.9.0"); it must stay LocalAI.
+        for capture in [include_str!("../../tests/fixtures/engines/real_localai.json"), include_str!("../../tests/fixtures/engines/real_localai_empty.json")] {
+            let r = real(capture, 8080);
+            assert_eq!(r.api_version.as_ref().unwrap().status, 200);
+            let i = identify(&r).unwrap();
+            assert_eq!(i.kind, EngineKind::LocalAi);
+            assert!(i.version.unwrap().starts_with("v5.1.1 ("));
+        }
     }
 
     #[test]

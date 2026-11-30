@@ -43,6 +43,19 @@ fn v(items: &[&str]) -> Option<Vec<String>> {
     Some(items.iter().map(|s| s.to_string()).collect())
 }
 
+/// Flags every winget command Anvil runs ends with. Anvil runs winget without a console, so a
+/// package or source agreement prompt cannot be answered and winget fails with 0x8a150042
+/// ("Error reading input in prompt"; seen with nomic.gpt4all on 2026-11-30). The command, with
+/// these flags, is shown before the user clicks Install.
+pub const WINGET_NONINTERACTIVE: [&str; 3] = ["--accept-source-agreements", "--accept-package-agreements", "--disable-interactivity"];
+
+/// `winget install --id <id> -e <extra...>` plus [`WINGET_NONINTERACTIVE`].
+fn winget(id: &str, extra: &[&str]) -> Option<Vec<String>> {
+    let mut c: Vec<String> = ["winget", "install", "--id", id, "-e"].iter().map(|s| s.to_string()).collect();
+    c.extend(extra.iter().chain(WINGET_NONINTERACTIVE.iter()).map(|s| s.to_string()));
+    Some(c)
+}
+
 fn plan(kind: EngineKind, summary: &str, url: &str, command: Option<Vec<String>>, manual: Option<&str>) -> InstallPlan {
     InstallPlan { kind, summary: summary.into(), official_url: url.into(), command, managed: false, release: None, manual: manual.map(str::to_string) }
 }
@@ -71,17 +84,17 @@ fn more_plans(kind: EngineKind, os: Os) -> InstallPlan {
         TabbyApi => plan(kind, "TabbyAPI is a git checkout whose start script sets up its own Python environment (NVIDIA on Windows and Linux, AMD ROCm on Linux). Clone it, run the start script, and give Anvil the api_key from its api_tokens.yml.", "https://github.com/theroyallab/tabbyAPI", None, Some(if os == Os::Windows { "git clone https://github.com/theroyallab/tabbyAPI && cd tabbyAPI && start.bat" } else { "git clone https://github.com/theroyallab/tabbyAPI && cd tabbyAPI && ./start.sh" })),
         TextGen => plan(kind, "Download a portable build (no install) from the releases page, or use the one-click installer. Start it with --api so Anvil finds it on port 5000.", "https://github.com/oobabooga/textgen/releases/latest", None, Some("python server.py --api")),
         Jan => plan(kind, "Install Jan, then switch on its Local API Server (Settings, Local API Server, Start Server); Anvil finds it on port 1337.", "https://jan.ai/download", match os {
-            Os::Windows => v(&["winget", "install", "--id", "Jan.Jan", "-e", "--scope", "user"]),
+            Os::Windows => winget("Jan.Jan", &["--scope", "user"]),
             Os::Macos => v(&["brew", "install", "--cask", "jan"]),
             Os::Linux => None,
         }, None),
-        LocalAi => plan(kind, "Install LocalAI with its official script (per user on Windows, into %LOCALAPPDATA%\\LocalAI). Start it with `local-ai run`; Anvil finds it on port 8080.", "https://localai.io/installation/", match os {
+        LocalAi => plan(kind, "Install LocalAI with its official script (per user on Windows, into %LOCALAPPDATA%\\LocalAI). Start it with `local-ai run --address 127.0.0.1:8080` (plain `local-ai run` listens on every network interface); Anvil finds it on port 8080. On Windows its gallery's llama-cpp backend had no Windows build on 2026-11-30; `local-ai backends install localai@windows-llama-cpp-development` worked.", "https://localai.io/installation/", match os {
             Os::Windows => v(&["powershell", "-NoProfile", "-Command", "irm https://localai.io/install.ps1 | iex"]),
             Os::Macos => v(&["brew", "install", "localai"]),
             Os::Linux => v(&["sh", "-c", "curl -sSL https://localai.io/install.sh | sh"]),
         }, None),
         Gpt4All => plan(kind, "Install GPT4All, then switch on Settings, Application, Advanced, Enable Local API Server; Anvil finds it on port 4891. Its last release was 3.10.0 in February 2025.", "https://www.nomic.ai/gpt4all", match os {
-            Os::Windows => v(&["winget", "install", "--id", "nomic.gpt4all", "-e"]),
+            Os::Windows => winget("nomic.gpt4all", &[]),
             Os::Macos => v(&["brew", "install", "--cask", "gpt4all"]),
             Os::Linux => None,
         }, None),
@@ -90,7 +103,7 @@ fn more_plans(kind: EngineKind, os: Os) -> InstallPlan {
             _ => None,
         }, None),
         Lemonade => plan(kind, "Install Lemonade Server with its official installer; it starts with the system and Anvil finds it on port 13305.", "https://lemonade-server.ai", match os {
-            Os::Windows => v(&["winget", "install", "--id", "AMD.LemonadeServer", "-e"]),
+            Os::Windows => winget("AMD.LemonadeServer", &[]),
             Os::Macos => v(&["brew", "install", "--cask", "lemonade-server"]),
             Os::Linux => None,
         }, if os == Os::Linux { Some("sudo snap install lemonade-server") } else { None }),
@@ -144,7 +157,7 @@ pub fn install_plan(kind: EngineKind, os: Os) -> InstallPlan {
             summary: "Install Ollama with its official installer.".into(),
             official_url: "https://ollama.com/download".into(),
             command: match os {
-                Os::Windows => Some(vec!["winget".into(), "install".into(), "--id".into(), "Ollama.Ollama".into(), "-e".into()]),
+                Os::Windows => winget("Ollama.Ollama", &[]),
                 Os::Macos => Some(vec!["brew".into(), "install".into(), "--cask".into(), "ollama".into()]),
                 Os::Linux => None,
             },
@@ -157,7 +170,7 @@ pub fn install_plan(kind: EngineKind, os: Os) -> InstallPlan {
             summary: "Install LM Studio (desktop app, includes the lms CLI and the llmster headless server).".into(),
             official_url: "https://lmstudio.ai/download".into(),
             command: match os {
-                Os::Windows => Some(vec!["winget".into(), "install".into(), "--id".into(), "ElementLabs.LMStudio".into(), "-e".into()]),
+                Os::Windows => winget("ElementLabs.LMStudio", &[]),
                 Os::Macos => Some(vec!["brew".into(), "install".into(), "--cask".into(), "lm-studio".into()]),
                 Os::Linux => None,
             },
@@ -283,7 +296,14 @@ fn known_locations(kind: EngineKind, engines_dir: &Path) -> Vec<PathBuf> {
             super::release_install::installed_path(engines_dir, kind, Os::current()).into_iter().collect()
         }
         // Jan installs its CLI to ~/.local/bin/jan or /usr/local/bin/jan (docs, desktop/cli.mdx).
-        EngineKind::Jan => vec![home.join(".local").join("bin").join("jan"), PathBuf::from("/usr/local/bin/jan")],
+        // On Windows the winget (user scope) install is %LOCALAPPDATA%\Programs\Jan\Jan-Desktop.exe
+        // with no CLI next to it (Jan 0.8.8, installed 2026-11-30).
+        EngineKind::Jan => vec![
+            home.join(".local").join("bin").join("jan"),
+            PathBuf::from("/usr/local/bin/jan"),
+            local.join("Programs").join("Jan").join("Jan-Desktop.exe"),
+            local.join("Programs").join("Jan").join("Jan.exe"),
+        ],
         // LocalAI's install.ps1 puts the binary in %LOCALAPPDATA%\LocalAI\bin.
         EngineKind::LocalAi => vec![local.join("LocalAI").join("bin").join(exe("local-ai"))],
         EngineKind::Gpt4All
@@ -336,6 +356,10 @@ pub struct ReleaseAsset {
     pub name: String,
     pub url: String,
     pub size: u64,
+    /// `sha256:<hex>` as GitHub reports it for each release file (API `digest`, also shown on
+    /// the release page). Checked after download when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digest: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -478,10 +502,81 @@ pub fn choose_llamacpp_asset(assets: &[ReleaseAsset], os: Os, gpu: GpuVendor) ->
     }
 }
 
-/// Fetch the latest release of a GitHub repo (`owner/name`).
+/// Fetch the latest release of a GitHub repo (`owner/name`). When the API refuses (its limit is
+/// 60 requests an hour per address without a token, and other tools on the same network count
+/// too), the release is read from github.com's own pages instead.
 pub async fn latest_github_release(repo: &str) -> Result<Release> {
-    let v = github_get(&format!("https://api.github.com/repos/{repo}/releases/latest")).await?;
-    Ok(release_from_json(&v))
+    match github_get(&format!("https://api.github.com/repos/{repo}/releases/latest")).await {
+        Ok(v) => Ok(release_from_json(&v)),
+        Err(Error::Http(msg)) if msg.contains("rate limit") => latest_release_from_web(repo).await.map_err(|e| Error::Http(format!("{msg}; the release page also failed: {e}"))),
+        Err(e) => Err(e),
+    }
+}
+
+/// The latest release read from `github.com/<repo>/releases/latest` (a redirect to the tag) and
+/// the tag's asset list page. Sizes are not listed exactly there (0), but each file's SHA-256 is.
+pub async fn latest_release_from_web(repo: &str) -> Result<Release> {
+    let client = reqwest::Client::builder().user_agent("anvil-app").build()?;
+    let resp = client.get(format!("https://github.com/{repo}/releases/latest")).send().await?.error_for_status()?;
+    let tag = tag_from_release_url(resp.url().as_str()).ok_or_else(|| Error::Other(format!("{repo} has no latest release")))?;
+    let html = client.get(format!("https://github.com/{repo}/releases/expanded_assets/{tag}")).send().await?.error_for_status()?.text().await?;
+    Ok(Release {
+        assets: parse_expanded_assets(&html, repo, &tag),
+        notes_url: format!("https://github.com/{repo}/releases/tag/{tag}"),
+        published_at: None,
+        tag,
+    })
+}
+
+/// `https://github.com/o/r/releases/tag/v1.2` -> `v1.2`.
+pub fn tag_from_release_url(url: &str) -> Option<String> {
+    let tag = url.split("/releases/tag/").nth(1)?.split(['?', '#']).next()?;
+    (!tag.is_empty()).then(|| tag.to_string())
+}
+
+/// Release files listed on GitHub's `expanded_assets/<tag>` page: each download link, with the
+/// first `sha256:` digest that follows it. Source archives (`/archive/`) are not release files.
+pub fn parse_expanded_assets(html: &str, repo: &str, tag: &str) -> Vec<ReleaseAsset> {
+    let marker = format!("href=\"/{repo}/releases/download/{tag}/");
+    let mut out: Vec<ReleaseAsset> = Vec::new();
+    for part in html.split(marker.as_str()).skip(1) {
+        let Some(name) = part.split('"').next().filter(|n| !n.is_empty() && !n.contains('/')) else { continue };
+        if out.iter().any(|a| a.name == name) {
+            continue;
+        }
+        let digest = part.find("sha256:").and_then(|i| {
+            let hex: String = part[i + 7..].chars().take_while(char::is_ascii_hexdigit).collect();
+            (hex.len() == 64).then(|| format!("sha256:{}", hex.to_ascii_lowercase()))
+        });
+        out.push(ReleaseAsset { name: name.to_string(), url: format!("https://github.com/{repo}/releases/download/{tag}/{name}"), size: 0, digest });
+    }
+    out
+}
+
+/// The SHA-256 hex of a `sha256:<hex>` digest, or `None` for another algorithm or a bad value.
+pub fn sha256_of_digest(digest: &str) -> Option<String> {
+    let hex = digest.strip_prefix("sha256:")?;
+    (hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit())).then(|| hex.to_ascii_lowercase())
+}
+
+/// A token for GitHub's API from `GITHUB_TOKEN` or `GH_TOKEN`, when set (raises the limit from
+/// 60 to 5,000 requests an hour). Read-only use; it is never stored.
+fn github_token() -> Option<String> {
+    ["GITHUB_TOKEN", "GH_TOKEN"].iter().filter_map(|k| std::env::var(k).ok()).map(|t| t.trim().to_string()).find(|t| !t.is_empty())
+}
+
+/// A readable error for a refused GitHub API call. `remaining` and `reset` are the
+/// `x-ratelimit-remaining` and `x-ratelimit-reset` headers (Unix seconds).
+pub fn github_refusal(url: &str, status: u16, remaining: Option<&str>, reset: Option<&str>) -> String {
+    if (status == 403 || status == 429) && remaining == Some("0") {
+        let when = reset
+            .and_then(|r| r.parse::<i64>().ok())
+            .and_then(|r| chrono::DateTime::from_timestamp(r, 0))
+            .map(|t| format!(" until {} UTC", t.format("%H:%M")))
+            .unwrap_or_default();
+        return format!("GitHub's API rate limit for this network is used up{when} (60 requests an hour without a token; set GITHUB_TOKEN to raise it)");
+    }
+    format!("{url} returned {status}")
 }
 
 /// The newest release to install for an engine. llama.cpp publishes every build (`b12859`) as a
@@ -497,9 +592,15 @@ pub async fn latest_engine_release(repo: &str) -> Result<Release> {
 
 async fn github_get(url: &str) -> Result<serde_json::Value> {
     let client = reqwest::Client::builder().user_agent("anvil-app").build()?;
-    let resp = client.get(url).send().await?;
+    let mut req = client.get(url);
+    if let Some(t) = github_token() {
+        req = req.bearer_auth(t);
+    }
+    let resp = req.send().await?;
     if !resp.status().is_success() {
-        return Err(Error::Http(format!("{} returned {}", url, resp.status())));
+        let h = |n: &str| resp.headers().get(n).and_then(|v| v.to_str().ok()).map(str::to_string);
+        let (remaining, reset) = (h("x-ratelimit-remaining"), h("x-ratelimit-reset"));
+        return Err(Error::Http(github_refusal(url, resp.status().as_u16(), remaining.as_deref(), reset.as_deref())));
     }
     Ok(resp.json().await?)
 }
@@ -515,6 +616,7 @@ pub fn release_from_json(v: &serde_json::Value) -> Release {
                         name: x["name"].as_str()?.to_string(),
                         url: x["browser_download_url"].as_str()?.to_string(),
                         size: x["size"].as_u64().unwrap_or(0),
+                        digest: x["digest"].as_str().filter(|d| !d.is_empty()).map(str::to_string),
                     })
                 })
                 .collect()
@@ -740,7 +842,7 @@ mod tests {
     }
 
     fn a(name: &str) -> ReleaseAsset {
-        ReleaseAsset { name: name.into(), url: format!("https://example.invalid/{name}"), size: 1 }
+        ReleaseAsset { name: name.into(), url: format!("https://example.invalid/{name}"), size: 1, digest: None }
     }
 
     fn release() -> Vec<ReleaseAsset> {
@@ -815,6 +917,50 @@ ffff *install.sh
     }
 
     #[test]
+    fn release_files_carry_githubs_digest() {
+        // Trimmed from the real api.github.com/repos/LostRuins/koboldcpp/releases/latest (2026-11-30).
+        let v: serde_json::Value = serde_json::from_str(include_str!("../../tests/fixtures/engines/github_release_koboldcpp.json")).unwrap();
+        let r = release_from_json(&v);
+        assert_eq!(r.tag, "v1.125.1");
+        let exe = r.assets.iter().find(|a| a.name == "koboldcpp.exe").unwrap();
+        assert_eq!(exe.size, 659164749);
+        let hex = sha256_of_digest(exe.digest.as_deref().unwrap()).unwrap();
+        assert_eq!(hex.len(), 64);
+        assert_eq!(sha256_of_digest("md5:abc"), None);
+        assert_eq!(sha256_of_digest("sha256:xyz"), None);
+        let no_digest = release_from_json(&serde_json::json!({"tag_name": "v1", "assets": [{"name": "a", "browser_download_url": "u", "size": 1}]}));
+        assert_eq!(no_digest.assets[0].digest, None);
+    }
+
+    #[test]
+    fn release_page_fallback_lists_files_and_digests() {
+        // Trimmed from the real github.com/mostlygeek/llama-swap/releases/expanded_assets/v278.
+        let html = include_str!("../../tests/fixtures/engines/github_expanded_assets_llamaswap.html");
+        let a = parse_expanded_assets(html, "mostlygeek/llama-swap", "v278");
+        let names: Vec<_> = a.iter().map(|x| x.name.as_str()).collect();
+        assert!(names.contains(&"llama-swap_278_windows_amd64.zip"), "{names:?}");
+        assert!(names.contains(&"llama-swap_278_checksums.txt"));
+        assert!(names.iter().all(|n| !n.contains("archive")), "source archives are not release files");
+        let mac = a.iter().find(|x| x.name == "llama-swap_278_darwin_amd64.tar.gz").unwrap();
+        assert_eq!(mac.digest.as_deref(), Some("sha256:1ffeb693df37da5f5d53bd23f9f7c2a591bc68a1b6d8920fa0c4173afdad7f55"));
+        assert_eq!(mac.url, "https://github.com/mostlygeek/llama-swap/releases/download/v278/llama-swap_278_darwin_amd64.tar.gz");
+        assert_eq!(mac.size, 0, "the page shows rounded sizes only");
+        // The same choice is made from the page as from the API.
+        let pick = super::super::release_install::choose_asset(EngineKind::LlamaSwap, &a, Os::Windows, GpuVendor::Nvidia, "x86_64").unwrap();
+        assert_eq!(pick.name, "llama-swap_278_windows_amd64.zip");
+        assert_eq!(tag_from_release_url("https://github.com/LostRuins/koboldcpp/releases/tag/v1.125.1").as_deref(), Some("v1.125.1"));
+        assert_eq!(tag_from_release_url("https://github.com/o/r/releases"), None);
+    }
+
+    #[test]
+    fn rate_limit_refusals_say_so() {
+        let m = github_refusal("https://api.github.com/x", 403, Some("0"), Some("1796078753"));
+        assert!(m.contains("rate limit") && m.contains("UTC") && m.contains("GITHUB_TOKEN"), "{m}");
+        assert_eq!(github_refusal("https://api.github.com/x", 404, None, None), "https://api.github.com/x returned 404");
+        assert!(!github_refusal("u", 403, Some("12"), None).contains("rate limit"), "a 403 with requests left is something else");
+    }
+
+    #[test]
     fn plans_point_at_official_sources() {
         for k in [EngineKind::Strata, EngineKind::LmStudio, EngineKind::LlamaCpp, EngineKind::Ollama] {
             let p = install_plan(k, Os::Windows);
@@ -849,5 +995,27 @@ ffff *install.sh
         assert_eq!(install_plan(EngineKind::MlxLm, Os::Macos).command.unwrap(), vec!["brew", "install", "mlx-lm"]);
         assert!(install_plan(EngineKind::MlxLm, Os::Windows).command.is_none());
         assert!(install_plan(EngineKind::Msty, Os::Windows).command.is_none(), "the winget package is the old 1.x app");
+    }
+
+    #[test]
+    fn winget_commands_never_wait_for_a_prompt() {
+        for k in EngineKind::ALL {
+            let Some(cmd) = install_plan(k, Os::Windows).command else { continue };
+            if cmd[0] != "winget" {
+                continue;
+            }
+            for f in WINGET_NONINTERACTIVE {
+                assert!(cmd.iter().any(|c| c == f), "{k:?} is missing {f}");
+            }
+            assert_eq!(&cmd[..3], ["winget", "install", "--id"]);
+        }
+        let jan = install_plan(EngineKind::Jan, Os::Windows).command.unwrap();
+        assert!(jan.windows(2).any(|w| w == ["--scope", "user"]));
+    }
+
+    #[test]
+    fn jan_is_found_where_its_windows_installer_puts_it() {
+        let local = dirs::data_local_dir().unwrap_or_default();
+        assert!(known_locations(EngineKind::Jan, Path::new("/e")).contains(&local.join("Programs").join("Jan").join("Jan-Desktop.exe")));
     }
 }

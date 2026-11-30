@@ -260,7 +260,13 @@ impl RunningEngines {
                 self.tracked.lock().unwrap().insert(key, Tracked { child: None, started: started.clone(), record });
                 Ok(started)
             }
-            EngineKind::Ollama => self.spawn(app, profile, &key, exe, vec!["serve".into()], "http://127.0.0.1:11434".into()),
+            EngineKind::Ollama => {
+                // `ollama serve` takes its address from OLLAMA_HOST, not a flag.
+                let mut with_host = profile.clone();
+                with_host.env = anvil_core::engines::launch::ollama_env(profile);
+                let port = anvil_core::engines::launch::ollama_port(profile);
+                self.spawn(app, &with_host, &key, exe, vec!["serve".into()], format!("http://127.0.0.1:{port}"))
+            }
             // KoboldCpp, llamafile, MLX-LM and llama-swap: one executable, arguments from
             // `engines::launch`. Fields the engine has no flag for are listed in the console.
             kind if anvil_core::engines::launch::uses_launch_args(kind) => {
@@ -283,8 +289,12 @@ impl RunningEngines {
         match entry {
             Some(mut t) => {
                 if let Some(child) = t.child.as_mut() {
+                    let pid = child.id();
                     kill_tree(child);
                     t.record.exit_code = child.try_wait().ok().flatten().and_then(|s| s.code());
+                    if t.record.engine == EngineKind::KoboldCpp {
+                        remove_unpacked_copy(pid);
+                    }
                 }
                 t.record.alive = false;
                 t.record.stopped_by_user = true;
@@ -302,9 +312,25 @@ impl RunningEngines {
         let mut map = self.tracked.lock().unwrap();
         for (_, mut t) in std::mem::take(&mut *map) {
             if let Some(child) = t.child.as_mut() {
+                let pid = child.id();
                 kill_tree(child);
+                if t.record.engine == EngineKind::KoboldCpp {
+                    remove_unpacked_copy(pid);
+                }
             }
         }
+    }
+}
+
+/// KoboldCpp is a one-file PyInstaller program: killed, it leaves its 1.1 GB unpacked copy in
+/// the temp folder (`anvil_core::engines::launch::pyinstaller_leftovers`). Remove it.
+fn remove_unpacked_copy(pid: u32) {
+    let temp = std::env::temp_dir();
+    let names: Vec<String> = std::fs::read_dir(&temp)
+        .map(|rd| rd.flatten().filter_map(|e| e.file_name().into_string().ok()).collect())
+        .unwrap_or_default();
+    for name in anvil_core::engines::launch::pyinstaller_leftovers(&names, pid) {
+        let _ = std::fs::remove_dir_all(temp.join(name));
     }
 }
 
