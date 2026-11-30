@@ -145,7 +145,7 @@ function RowsTable({ rows, sort }: { rows: CommunityRow[]; sort: SortKey }) {
               </td>
               <td>
                 <div className="cell-main">{r.gpu}</div>
-                <div className="cell-sub" title={r.hardwareDetail}>{r.hardwareClass}{r.source === "community" && r.hardwareDetail ? ` · ${r.hardwareDetail}` : ""}</div>
+                <div className="cell-sub" title={r.hardwareDetail} style={{ whiteSpace: "nowrap" }}>{r.hardwareClass}</div>
               </td>
               <td title={r.runLabel} style={{ maxWidth: 220 }}>
                 <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.source === "community" ? runLabel(r.run) : r.runLabel}</div>
