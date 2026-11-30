@@ -1,5 +1,5 @@
 name: pages
-# Publishes the landing page in site/ to GitHub Pages (https://lucianoadonis.github.io/anvil/).
+# Publishes the landing page in site/ to GitHub Pages (https://anvil.neorgon.com/).
 # It only reads site/, the app icon and the screenshots; it never builds or touches the app.
 on:
   push:

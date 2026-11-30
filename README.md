@@ -1,6 +1,6 @@
 # Anvil
 
-**Website and downloads: https://lucianoadonis.github.io/anvil/** · [Code signing policy](CODE_SIGNING_POLICY.md)
+**Website and downloads: https://anvil.neorgon.com/** · [Code signing policy](CODE_SIGNING_POLICY.md)
 
 [![ci](https://github.com/LucianoAdonis/anvil/actions/workflows/ci.yml/badge.svg)](https://github.com/LucianoAdonis/anvil/actions/workflows/ci.yml) ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 

@@ -53,7 +53,7 @@ Azure is no longer chosen automatically: a fork that has Azure configured must s
 SignPath Foundation reviews the project against its [terms](https://signpath.org/terms). What it asks for, and where Anvil stands:
 
 - [x] OSI-approved license, no proprietary code, no commercial dual license: MIT, everything in the repo.
-- [x] Already released in the form to be signed, and the download page describes what it does: [releases](https://github.com/LucianoAdonis/anvil/releases), [landing page](https://lucianoadonis.github.io/anvil/).
+- [x] Already released in the form to be signed, and the download page describes what it does: [releases](https://github.com/LucianoAdonis/anvil/releases), [landing page](https://anvil.neorgon.com/).
 - [x] A code signing policy page with the attribution line, the team roles and a privacy statement: [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md), linked as "Code signing policy" from the README, the landing page and the release notes. Merge it to `main` before applying, so the link SignPath opens works.
 - [x] Binaries built from source by an automated build on GitHub-hosted runners: `release.yml` uses only `ubuntu-latest`, `windows-latest` and `macos-latest`.
 - [x] Product name and version on every signed file (the "metadata restrictions"): the app exe gets them from Tauri, the CLI from `crates/anvil-cli/build.rs`, the installers from Tauri's templates; both artifact configurations enforce `Anvil` and the release version.
@@ -78,7 +78,7 @@ SignPath Foundation reviews the project against its [terms](https://signpath.org
 - [ ] Open <https://signpath.org/apply> and fill in the form. The form loads in the browser, so this guide cannot list its fields; have these ready:
   - Project: **Anvil**, <https://github.com/LucianoAdonis/anvil>, license **MIT**.
   - One line on what it does: "A desktop app and CLI that installs local LLM engines, manages GGUF models and benchmarks them."
-  - Download page: <https://github.com/LucianoAdonis/anvil/releases> (and <https://lucianoadonis.github.io/anvil/>).
+  - Download page: <https://github.com/LucianoAdonis/anvil/releases> (and <https://anvil.neorgon.com/>).
   - Code signing policy: <https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md>.
   - Build system: GitHub Actions on GitHub-hosted runners, workflow `.github/workflows/release.yml`.
   - What is signed: the Windows NSIS and MSI installers, the app exe inside them and the CLI exe (all built from this repository; no third-party binaries are signed).
