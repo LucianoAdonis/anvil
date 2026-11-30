@@ -104,7 +104,8 @@ jobs:
       - name: Windows signing disabled
         if: runner.os == 'Windows' && env.HAS_AZURE != 'true'
         shell: bash
-        run: echo "::warning::Azure Artifact Signing is not configured (docs/WINDOWS-SIGNING.md): Windows builds are unsigned."
+        run: |
+          echo "::warning::Azure Artifact Signing is not configured (docs/WINDOWS-SIGNING.md): Windows builds are unsigned."
       - name: Azure login (OIDC)
         if: runner.os == 'Windows' && env.HAS_AZURE == 'true'
         uses: azure/login@v2
