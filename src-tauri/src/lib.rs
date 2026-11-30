@@ -94,6 +94,18 @@ pub fn run() {
             updates::check_for_updates,
             updates::install_update,
             updates::jobs_active,
+            // Model Hub (Discover page)
+            commands::hub_models,
+            commands::hub_refresh,
+            // Integrations and presets
+            commands::integrations_list,
+            commands::integration_render,
+            commands::integration_write,
+            commands::integration_strata,
+            commands::integration_tolerant_template,
+            commands::presets_list,
+            commands::preset_apply,
+            commands::strata_presets,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")

@@ -223,3 +223,121 @@ export const suggested: SuggestedEntry[] = [
   { model: { id: "qwen3.6-35b-a3b-q4xl", name: "Qwen3.6 35B A3B", params: "35B total / 3B active MoE", repo: "unsloth/Qwen3.6-35B-A3B-MTP-GGUF", file: "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", bytes: 22_853_663_008, quant: "UD-Q4_K_XL", tier: "workstation", summary: "Very fast for its size.", engines: ["lmstudio", "llamacpp"] }, fit: "tight", downloaded: true },
   { model: { id: "big", name: "Huge Model", params: "400B", repo: "x/huge-GGUF", file: "huge.gguf", bytes: 200_000_000_000, quant: "Q2_K", tier: "large", summary: "Too big.", engines: ["llamacpp"] }, fit: "too_big", downloaded: false },
 ];
+
+// Integrations and presets.
+import type { Integration, PresetsView, StrataPreset, ToolInfo } from "../lib/api";
+
+export const tools: ToolInfo[] = [
+  { id: "claude-code", name: "Claude Code", tagline: "Anthropic's coding agent, through the engine's /v1/messages endpoint", monogram: "CC", color: "#d97757", protocol: "anthropic", docs: ["https://code.claude.com/docs/en/settings"], strata_harness: "claude-code" },
+  { id: "opencode", name: "OpenCode", tagline: "Terminal coding agent with a custom OpenAI-compatible provider", monogram: "OC", color: "#4f7cff", protocol: "openai", docs: ["https://opencode.ai/docs/providers/"], strata_harness: "opencode" },
+  { id: "continue", name: "Continue", tagline: "VS Code and JetBrains assistant, one model entry in config.yaml", monogram: "Co", color: "#2fb3a1", protocol: "openai", docs: [], strata_harness: null },
+  { id: "curl", name: "curl", tagline: "One request from any shell, to check the server answers", monogram: "$_", color: "#334155", protocol: "openai", docs: [], strata_harness: null },
+];
+
+export const claudeCodeIntegration: Integration = {
+  tool: "claude-code",
+  title: "Claude Code on LM Studio",
+  files: [
+    { path_hint: ".claude/settings.local.json", language: "json", content: '{\n  "env": {\n    "ANTHROPIC_BASE_URL": "http://127.0.0.1:1235"\n  }\n}', merge: true },
+    { path_hint: "bash / zsh", language: "bash", content: 'export ANTHROPIC_BASE_URL="http://127.0.0.1:1235"\nclaude\n', merge: false },
+  ],
+  env: [
+    { name: "ANTHROPIC_BASE_URL", value: "http://127.0.0.1:1235" },
+    { name: "ANTHROPIC_MODEL", value: "qwen3.6-35b-a3b" },
+  ],
+  notes: ["ANTHROPIC_BASE_URL is the server root without /v1: Claude Code adds /v1/messages itself."],
+  run: "claude",
+};
+
+export const presetsView: PresetsView = {
+  presets: [
+    { id: "lmstudio-agent", engine: "lmstudio", use_case: "agent", title: "LM Studio: Agent and coding", summary: "Claude Code, OpenCode or Cline against LM Studio's server", context: 65536, parallel: 1, thinking: "off", kv_cache: null, flash_attention: null, temperature: null, port: null, why: ["Thinking off: an extraction job ran 4.2 times faster with it off."], tools: ["claude-code"] },
+    { id: "lmstudio-extraction", engine: "lmstudio", use_case: "extraction", title: "LM Studio: Batch extraction (JSON)", summary: "Many JSON jobs at once with a response_format schema", context: 32768, parallel: 4, thinking: "off", kv_cache: null, flash_attention: null, temperature: 0, port: null, why: ["4 slots: LM Studio wrote 1.7 times more in total."], tools: ["python"] },
+    { id: "strata-extraction", engine: "strata", use_case: "extraction", title: "Strata: Batch extraction (JSON)", summary: "JSON jobs one at a time; validate every answer", context: 32768, parallel: 1, thinking: "off", kv_cache: null, flash_attention: null, temperature: 0, port: 8080, why: ["Strata 0.2.21 does not enforce JSON schemas."], tools: ["python"] },
+  ],
+  guides: [
+    { id: "bionic", title: "Bionic (LM Studio's agent app)", engine: "lmstudio", steps: ["Bionic runs on LM Studio's engine.", "Turn thinking off in that model's settings in LM Studio."] },
+  ],
+};
+
+export const strataPresetsList: StrataPreset[] = [
+  { name: "qwen36-q4-32k", model: "qwen3.6-35b-a3b", context: 32768, use_case: "coding", active: true, decode_tok_s: 305, gain_pct: 0 },
+];
+
+// Model Hub (Discover page): a small slice of data/models.json as hub_models returns it.
+import type { HubModel, HubView, HubScore } from "../lib/api";
+
+const aaScore = (value: number, variant: string, slug: string): HubScore => ({
+  value, variant, index_version: "v5.0.2", source_url: `https://artificialanalysis.ai/models/${slug}`, as_of: "2026-11-30",
+});
+
+const hubModel = (m: Partial<HubModel> & Pick<HubModel, "id" | "name" | "gguf">): HubModel => ({
+  family: "Qwen", publisher: "Alibaba Qwen", base_repo: `org/${m.id}`, params_b: 27.8, active_params_b: null, context: 262144,
+  license: "Apache-2.0", released: "2026-08-14", modalities: ["text"], strengths: ["chat"], ollama: null, lmstudio: null,
+  settings: { context: 32768, temperature: 1, top_p: 0.95, top_k: 20, thinking: "hybrid", thinking_default: "off" },
+  popularity: { hf_downloads_30d: 1000, source_url: `https://huggingface.co/${m.gguf.repo}`, as_of: "2026-11-30" },
+  scores: { aa_intelligence: null, aa_coding: null, aa_math: null }, notes: "",
+  ...m,
+});
+
+export const hubView: HubView = {
+  entries: [
+    {
+      model: hubModel({
+        id: "qwen3.8-27b", name: "Qwen3.8 27B", strengths: ["coding", "reasoning", "vision"], modalities: ["text", "image"],
+        ollama: "qwen3.8:27b", lmstudio: "qwen/qwen3.8-27b", notes: "The strongest dense model that fits a 24 GB GPU.",
+        gguf: { repo: "unsloth/Qwen3.8-27B-GGUF", mmproj: { path: "mmproj-F16.gguf", bytes: 927_607_488 }, quants: [
+          { label: "UD-Q4_K_XL", bytes: 17_659_407_264, files: [{ path: "Qwen3.8-27B-UD-Q4_K_XL.gguf", bytes: 17_659_407_264 }] },
+          { label: "Q8_0", bytes: 29_047_086_048, files: [{ path: "Qwen3.8-27B-Q8_0.gguf", bytes: 29_047_086_048 }] },
+        ] },
+        popularity: { hf_downloads_30d: 8_547_607, source_url: "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF", as_of: "2026-11-30" },
+        scores: { aa_intelligence: aaScore(20.1, "Qwen3.8 27B (Xhigh)", "qwen3-8-27b"), aa_coding: null, aa_math: null },
+      }),
+      quants: [
+        { label: "UD-Q4_K_XL", bytes: 17_659_407_264, fit: "fits", downloaded: false },
+        { label: "Q8_0", bytes: 29_047_086_048, fit: "tight", downloaded: false },
+      ],
+      best_fit: "fits",
+      pct_of_reference: 34.0,
+    },
+    {
+      model: hubModel({
+        id: "gpt-oss-120b", name: "gpt-oss 120B", family: "GPT-OSS", publisher: "OpenAI", params_b: 116.8, active_params_b: 5.1,
+        strengths: ["reasoning", "tools"], ollama: "gpt-oss:120b", lmstudio: "openai/gpt-oss-120b",
+        settings: { context: 32768, temperature: null, top_p: null, top_k: null, thinking: "effort", thinking_default: "off" },
+        gguf: { repo: "unsloth/gpt-oss-120b-GGUF", mmproj: null, quants: [
+          { label: "UD-Q4_K_XL", bytes: 63_016_311_392, files: [
+            { path: "UD-Q4_K_XL/gpt-oss-120b-UD-Q4_K_XL-00001-of-00002.gguf", bytes: 49_866_326_912 },
+            { path: "UD-Q4_K_XL/gpt-oss-120b-UD-Q4_K_XL-00002-of-00002.gguf", bytes: 13_149_984_480 },
+          ] },
+        ] },
+        popularity: { hf_downloads_30d: 135_454, source_url: "https://huggingface.co/unsloth/gpt-oss-120b-GGUF", as_of: "2026-11-30" },
+        scores: { aa_intelligence: aaScore(3.8, "gpt-oss-120b (High)", "gpt-oss-120b"), aa_coding: null, aa_math: null },
+      }),
+      quants: [{ label: "UD-Q4_K_XL", bytes: 63_016_311_392, fit: "offload", downloaded: false }],
+      best_fit: "offload",
+      pct_of_reference: 6.4,
+    },
+    {
+      model: hubModel({
+        id: "qwen3.6-35b-a3b", name: "Qwen3.6 35B A3B", params_b: 36, active_params_b: 3, license: "LicenseRef-qwen-community-1.0",
+        gguf: { repo: "unsloth/Qwen3.6-35B-A3B-GGUF", mmproj: null, quants: [
+          { label: "UD-Q4_K_XL", bytes: 22_400_000_000, files: [{ path: "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", bytes: 22_400_000_000 }] },
+        ] },
+      }),
+      quants: [{ label: "UD-Q4_K_XL", bytes: 22_400_000_000, fit: "fits", downloaded: true }],
+      best_fit: "fits",
+      pct_of_reference: null,
+    },
+  ],
+  frontier: [
+    { id: "claude-fable-5-2", name: "Claude Fable 5.2", organization: "Anthropic", released: "2026-11-09", open_weights: false, scores: { aa_intelligence: aaScore(64.8, "Claude Fable 5.2 (Max)", "claude-fable-5-2"), aa_coding: null, aa_math: null } },
+    { id: "claude-opus-5-5", name: "Claude Opus 5.5", organization: "Anthropic", released: "2026-09-22", open_weights: false, scores: { aa_intelligence: aaScore(59.1, "Claude Opus 5.5 (Max)", "claude-opus-5-5"), aa_coding: null, aa_math: null } },
+  ],
+  reference: "claude-opus-5-5",
+  index: { name: "Artificial Analysis Intelligence Index", version: "v5.0.2", url: "https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index", note: "" },
+  version: "2026.11.30",
+  updated: "2026-11-30",
+  vram_bytes: 34_359_738_368,
+  ram_bytes: 137_438_953_472,
+};
