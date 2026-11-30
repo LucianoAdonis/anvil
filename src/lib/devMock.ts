@@ -5,7 +5,7 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import * as f from "../test/fixtures";
-import type { CatalogEntry, EngineHealthInfo, EngineVersionInfo, Profile, Settings, StartedEngine } from "./api";
+import type { CatalogEntry, DownloadItem, EngineHealthInfo, EngineVersionInfo, Profile, Settings, StartedEngine } from "./api";
 
 declare global {
   interface Window {
@@ -81,6 +81,26 @@ function simulateBench(job: number) {
   ];
   steps.forEach((data, i) => later(500 * (i + 1), () => void emit("job://progress", { job, kind: "bench", data })));
   later(500 * (steps.length + 1), () => void emit("job://done", { job, kind: "bench", ok: true, message: "Benchmark saved", value: null }));
+}
+
+let queue: DownloadItem[] = [...f.downloadItems];
+
+function setState(id: string, state: DownloadItem["state"]) {
+  queue = queue.map((i) => (i.id === id ? { ...i, state } : i));
+  void emit("downloads://update", queue);
+}
+
+function simulateQueue(id: string) {
+  const tick = () => {
+    const item = queue.find((i) => i.id === id);
+    if (!item || item.state !== "running") return;
+    const downloaded = Math.min(item.total, item.downloaded + item.total / 40);
+    const done = downloaded >= item.total;
+    queue = queue.map((i) => (i.id === id ? { ...i, downloaded, speed_bps: 85_000_000, eta_s: done ? null : ((item.total - downloaded) / 85_000_000), state: done ? "done" : "running" } : i));
+    void emit("downloads://update", queue);
+    if (!done) later(400, tick);
+  };
+  later(300, tick);
 }
 
 function handle(cmd: string, args: Record<string, unknown> | undefined): unknown {
@@ -162,6 +182,32 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       simulateChat(job);
       return job;
     }
+    case "check_for_updates": return null;
+    case "install_update": return null;
+    case "jobs_active": return 0;
+    case "llamacpp_builds": return f.llamacppBuilds;
+    case "llamacpp_set_active": return { ...f.llamacppBuilds.find((b) => b.id === args?.id), active: true };
+    case "llamacpp_remove_build": return null;
+    case "engine_updates": return f.updates;
+    case "engine_runs": return f.engineRuns;
+    case "engine_restart": return { profile: String(args?.key ?? ""), engine: "llamacpp", base_url: "http://127.0.0.1:8082", pid: 5000, command: ["llama-server"] };
+    case "downloads_list": return queue;
+    case "download_enqueue": {
+      const req = args?.req as { repo: string; path: string; sha256: string | null; size: number | null };
+      const item: DownloadItem = { ...f.downloadItems[0], id: `dl-${nextJob++}`, repo: req.repo, path: req.path, sha256: req.sha256, total: req.size ?? 0, downloaded: 0, state: "running", error: null };
+      queue = [item, ...queue];
+      simulateQueue(item.id);
+      void emit("downloads://update", queue);
+      return item;
+    }
+    case "download_pause": setState(String(args?.id), "paused"); return null;
+    case "download_resume": setState(String(args?.id), "running"); return null;
+    case "download_cancel": setState(String(args?.id), "cancelled"); return null;
+    case "download_remove": queue = queue.filter((i) => i.id !== args?.id); return null;
+    case "downloads_clear_finished": queue = queue.filter((i) => !["done", "failed", "cancelled"].includes(i.state)); return null;
+    case "library_adopt_plan": return f.adoptPlan;
+    case "library_adopt": return { source: String(args?.path ?? ""), target: "C:/Users/you/Anvil/models/linked.gguf", mode: args?.mode, verified: true };
+    case "library_hash": return "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
     case "hub_models": return f.hubView;
     case "hub_refresh": return { version: "2026.12.01", updated: "2026-12-01", models: 36 };
     case "integrations_list": return f.tools;

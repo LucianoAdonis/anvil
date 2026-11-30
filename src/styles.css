@@ -185,7 +185,8 @@ button { font: inherit; color: inherit; }
   font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums;
   background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok);
 }
-.sidebar-foot { padding: 10px 12px 12px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
+.sidebar-foot { padding: 10px 12px 12px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sidebar-foot .update-ready { flex-basis: 100%; }
 .sidebar-foot .version { font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 
 .workspace { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -744,3 +745,7 @@ pre.markdown {
 .code-file .code-save { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border-top: 1px solid var(--line); }
 .code-file .code-save input { flex: 1 1 280px; }
 .code-file .notice { margin: 10px 12px; }
+
+/* Download queue rows */
+.download-row { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-2); }
+.adopt .table-wrap { border: 0; border-radius: 0; box-shadow: none; }

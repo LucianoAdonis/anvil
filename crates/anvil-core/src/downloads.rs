@@ -1,0 +1,794 @@
+//! The download queue: several files at once, pause and resume, persisted in
+//! `<Anvil home>/downloads.json` so downloads continue after a restart, parallel ranged
+//! connections for big files, and a disk-space check before anything is written.
+//!
+//! The queue itself is plain data with pure transitions (tested here); the desktop app runs the
+//! transfers (`download_chunked` here, or `hf::download` for one stream) and saves the queue.
+
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
+use serde::{Deserialize, Serialize};
+
+use crate::hardware::Disk;
+use crate::{Error, Result};
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DownloadState {
+    Queued,
+    Running,
+    Paused,
+    Done,
+    Failed,
+    Cancelled,
+}
+
+impl DownloadState {
+    pub fn is_finished(self) -> bool {
+        matches!(self, DownloadState::Done | DownloadState::Failed | DownloadState::Cancelled)
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct DownloadItem {
+    pub id: String,
+    /// Hugging Face `publisher/repo`.
+    pub repo: String,
+    /// Path of the file inside the repo.
+    pub path: String,
+    /// Where it goes on disk (inside the Anvil library).
+    pub dest: String,
+    pub sha256: Option<String>,
+    /// Expected size in bytes (0 when unknown).
+    pub total: u64,
+    pub downloaded: u64,
+    pub state: DownloadState,
+    pub error: Option<String>,
+    pub added_at: String,
+    pub finished_at: Option<String>,
+    /// Bytes per second over the last few seconds (0 when not running).
+    #[serde(default)]
+    pub speed_bps: f64,
+    /// Seconds left at the current speed.
+    #[serde(default)]
+    pub eta_s: Option<f64>,
+    /// Parallel connections in use (1 for a single stream).
+    #[serde(default)]
+    pub connections: u32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct DownloadQueue {
+    pub items: Vec<DownloadItem>,
+    /// Files downloaded at the same time.
+    #[serde(default = "default_max_active")]
+    pub max_active: usize,
+}
+
+fn default_max_active() -> usize {
+    2
+}
+
+impl Default for DownloadQueue {
+    fn default() -> Self {
+        DownloadQueue { items: vec![], max_active: default_max_active() }
+    }
+}
+
+impl DownloadQueue {
+    /// Load the saved queue. A missing file is an empty queue. Downloads that were running
+    /// when Anvil closed are queued again (they resume from their partial file).
+    pub fn load(path: &Path) -> Result<DownloadQueue> {
+        let mut q: DownloadQueue = match std::fs::read_to_string(path) {
+            Ok(t) => serde_json::from_str(&t)?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(DownloadQueue::default()),
+            Err(e) => return Err(e.into()),
+        };
+        for i in q.items.iter_mut() {
+            if i.state == DownloadState::Running {
+                i.state = DownloadState::Queued;
+            }
+            i.speed_bps = 0.0;
+            i.eta_s = None;
+            i.connections = 0;
+        }
+        Ok(q)
+    }
+
+    pub fn save(&self, path: &Path) -> Result<()> {
+        crate::store::write_atomic(path, serde_json::to_string_pretty(self)?.as_bytes())
+    }
+
+    pub fn get(&self, id: &str) -> Option<&DownloadItem> {
+        self.items.iter().find(|i| i.id == id)
+    }
+
+    pub fn get_mut(&mut self, id: &str) -> Option<&mut DownloadItem> {
+        self.items.iter_mut().find(|i| i.id == id)
+    }
+
+    fn get_or_err(&mut self, id: &str) -> Result<&mut DownloadItem> {
+        self.get_mut(id).ok_or_else(|| Error::Invalid(format!("no download {id}")))
+    }
+
+    /// Add a download. Refuses a second unfinished download to the same file.
+    pub fn enqueue(&mut self, item: DownloadItem) -> Result<()> {
+        if self.items.iter().any(|i| !i.state.is_finished() && same_path(&i.dest, &item.dest)) {
+            return Err(Error::Invalid(format!("{} is already in the download queue", item.path)));
+        }
+        // A finished entry for the same file is replaced by the new one.
+        self.items.retain(|i| !same_path(&i.dest, &item.dest));
+        self.items.push(item);
+        Ok(())
+    }
+
+    /// Queued downloads to start now, oldest first, up to `max_active` running at once.
+    pub fn next_to_start(&self) -> Vec<String> {
+        let running = self.items.iter().filter(|i| i.state == DownloadState::Running).count();
+        let free = self.max_active.max(1).saturating_sub(running);
+        self.items.iter().filter(|i| i.state == DownloadState::Queued).take(free).map(|i| i.id.clone()).collect()
+    }
+
+    /// Pause a queued or running download (the partial file is kept).
+    pub fn pause(&mut self, id: &str) -> Result<()> {
+        let i = self.get_or_err(id)?;
+        if matches!(i.state, DownloadState::Queued | DownloadState::Running) {
+            i.state = DownloadState::Paused;
+            i.speed_bps = 0.0;
+            i.eta_s = None;
+        }
+        Ok(())
+    }
+
+    /// Queue a paused or failed download again; it resumes from its partial file.
+    pub fn resume(&mut self, id: &str) -> Result<()> {
+        let i = self.get_or_err(id)?;
+        if matches!(i.state, DownloadState::Paused | DownloadState::Failed) {
+            i.state = DownloadState::Queued;
+            i.error = None;
+        }
+        Ok(())
+    }
+
+    /// Cancel a download that has not completed (a failed one included). The caller deletes
+    /// its partial file.
+    pub fn cancel(&mut self, id: &str) -> Result<()> {
+        let i = self.get_or_err(id)?;
+        if !matches!(i.state, DownloadState::Done | DownloadState::Cancelled) {
+            i.state = DownloadState::Cancelled;
+            i.speed_bps = 0.0;
+            i.eta_s = None;
+        }
+        Ok(())
+    }
+
+    /// Drop a finished entry from the list (the downloaded file is not touched).
+    pub fn remove(&mut self, id: &str) -> Result<()> {
+        let i = self.get_or_err(id)?;
+        if !i.state.is_finished() {
+            return Err(Error::Invalid("cancel the download before removing it from the list".into()));
+        }
+        self.items.retain(|i| i.id != id);
+        Ok(())
+    }
+
+    pub fn clear_finished(&mut self) {
+        self.items.retain(|i| !i.state.is_finished());
+    }
+
+    /// Bytes still to download for unfinished items whose destination passes `filter`.
+    pub fn pending_bytes(&self, filter: impl Fn(&DownloadItem) -> bool) -> u64 {
+        self.items
+            .iter()
+            .filter(|i| !i.state.is_finished() && filter(i))
+            .map(|i| i.total.saturating_sub(i.downloaded))
+            .sum()
+    }
+}
+
+fn same_path(a: &str, b: &str) -> bool {
+    let n = |s: &str| s.replace('\\', "/").to_lowercase();
+    n(a) == n(b)
+}
+
+/// Where a Hugging Face file goes in the library: `<models>/<publisher>/<repo>/<file name>`.
+/// Rejects repo ids and paths that could leave the library folder.
+pub fn dest_for(models_dir: &Path, repo: &str, path: &str) -> Result<PathBuf> {
+    let parts: Vec<&str> = repo.split('/').collect();
+    let ok = |p: &str| !p.is_empty() && p != "." && p != ".." && !p.contains(['\\', ':']);
+    if parts.len() != 2 || !parts.iter().all(|p| ok(p)) {
+        return Err(Error::Invalid(format!("'{repo}' is not a Hugging Face repo id")));
+    }
+    let file = path.rsplit('/').next().unwrap_or("");
+    if !ok(file) || path.contains('\\') || path.split('/').any(|c| c == "..") {
+        return Err(Error::Invalid(format!("'{path}' is not a file in the repo")));
+    }
+    Ok(models_dir.join(parts[0]).join(parts[1]).join(file))
+}
+
+/// The partial file next to a download's destination (`model.gguf.part`).
+pub fn part_path(dest: &Path) -> PathBuf {
+    let mut s = dest.as_os_str().to_owned();
+    s.push(".part");
+    PathBuf::from(s)
+}
+
+/// The chunk map of a parallel download (`model.gguf.part.chunks.json`).
+pub fn chunks_path(dest: &Path) -> PathBuf {
+    let mut s = part_path(dest).into_os_string();
+    s.push(".chunks.json");
+    PathBuf::from(s)
+}
+
+/// Bytes on disk for a partial download (resumes start from here).
+pub fn partial_bytes(dest: &Path) -> u64 {
+    if let Ok(t) = std::fs::read_to_string(chunks_path(dest)) {
+        if let Ok(m) = serde_json::from_str::<ChunkMap>(&t) {
+            return m.done();
+        }
+    }
+    std::fs::metadata(part_path(dest)).map(|m| m.len()).unwrap_or(0)
+}
+
+/// Delete a download's partial file and chunk map (Anvil's own temporary files only).
+pub fn remove_partial(dest: &Path) {
+    let _ = std::fs::remove_file(part_path(dest));
+    let _ = std::fs::remove_file(chunks_path(dest));
+}
+
+// ─── Disk space ───
+
+/// Space kept free on the drive after every queued download finishes.
+pub const DISK_RESERVE: u64 = 2 << 30;
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SpaceCheck {
+    pub ok: bool,
+    /// Bytes the queued downloads on this drive still need, this one included.
+    pub needed: u64,
+    pub available: u64,
+    pub reserve: u64,
+    pub mount: Option<String>,
+}
+
+/// The disk holding `path`: the longest mount point that is a prefix of it (case-insensitive,
+/// either slash).
+pub fn disk_for<'a>(disks: &'a [Disk], path: &Path) -> Option<&'a Disk> {
+    let p = path.display().to_string().replace('\\', "/").to_lowercase();
+    let p = p.trim_start_matches("//?/").to_string();
+    disks
+        .iter()
+        .filter(|d| {
+            let m = d.mount.replace('\\', "/").to_lowercase();
+            let m = m.trim_end_matches('/');
+            !d.mount.is_empty() && (p == m || p.starts_with(&format!("{m}/")))
+        })
+        .max_by_key(|d| d.mount.len())
+}
+
+/// Is there room for `needed` more bytes while keeping `reserve` free? Unknown disks pass
+/// (the transfer then fails with the OS error if the drive fills).
+pub fn check_space(needed: u64, disk: Option<&Disk>, reserve: u64) -> SpaceCheck {
+    match disk {
+        Some(d) => SpaceCheck {
+            ok: needed.saturating_add(reserve) <= d.available_bytes,
+            needed,
+            available: d.available_bytes,
+            reserve,
+            mount: Some(d.mount.clone()),
+        },
+        None => SpaceCheck { ok: true, needed, available: 0, reserve, mount: None },
+    }
+}
+
+impl SpaceCheck {
+    pub fn message(&self) -> String {
+        format!(
+            "Not enough disk space on {}: the queued downloads need {:.1} GB, {:.1} GB is free, and Anvil keeps {:.1} GB spare.",
+            self.mount.as_deref().unwrap_or("the drive"),
+            self.needed as f64 / 1e9,
+            self.available as f64 / 1e9,
+            self.reserve as f64 / 1e9
+        )
+    }
+}
+
+// ─── Speed and ETA ───
+
+/// Download speed over a sliding window.
+#[derive(Debug, Default, Clone)]
+pub struct SpeedMeter {
+    samples: VecDeque<(f64, u64)>,
+}
+
+impl SpeedMeter {
+    pub const WINDOW_S: f64 = 5.0;
+
+    /// Record that `bytes` have been downloaded in total at time `t` (seconds).
+    pub fn sample(&mut self, t: f64, bytes: u64) {
+        self.samples.push_back((t, bytes));
+        while self.samples.len() > 2 && self.samples.front().is_some_and(|(t0, _)| t - t0 > Self::WINDOW_S) {
+            self.samples.pop_front();
+        }
+    }
+
+    pub fn bytes_per_s(&self) -> f64 {
+        match (self.samples.front(), self.samples.back()) {
+            (Some((t0, b0)), Some((t1, b1))) if t1 > t0 => b1.saturating_sub(*b0) as f64 / (t1 - t0),
+            _ => 0.0,
+        }
+    }
+
+    /// Seconds to download `remaining` bytes at the current speed.
+    pub fn eta(&self, remaining: u64) -> Option<f64> {
+        let s = self.bytes_per_s();
+        (s > 0.0).then(|| remaining as f64 / s)
+    }
+}
+
+// ─── Parallel chunks ───
+
+/// Files at least this big are fetched over several ranged connections.
+pub const PARALLEL_THRESHOLD: u64 = 1 << 30;
+/// Connections per file.
+pub const PARALLEL_CONNECTIONS: u32 = 4;
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Chunk {
+    pub start: u64,
+    /// Exclusive.
+    pub end: u64,
+    /// Bytes of this chunk already on disk, from `start`.
+    pub done: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ChunkMap {
+    pub total: u64,
+    pub chunks: Vec<Chunk>,
+}
+
+impl ChunkMap {
+    /// Split `total` bytes into `parts` nearly equal ranges (no empty ones).
+    pub fn plan(total: u64, parts: u32) -> ChunkMap {
+        let parts = (parts.max(1) as u64).min(total.max(1));
+        let size = total.div_ceil(parts);
+        let chunks = (0..parts)
+            .map(|i| Chunk { start: i * size, end: ((i + 1) * size).min(total), done: 0 })
+            .filter(|c| c.end > c.start)
+            .collect();
+        ChunkMap { total, chunks }
+    }
+
+    pub fn done(&self) -> u64 {
+        self.chunks.iter().map(|c| c.done.min(c.end - c.start)).sum()
+    }
+
+    pub fn complete(&self) -> bool {
+        self.chunks.iter().all(|c| c.start + c.done >= c.end)
+    }
+
+    /// The HTTP range still missing for chunk `i` (`bytes=a-b`, inclusive end), if any.
+    pub fn range_header(&self, i: usize) -> Option<String> {
+        let c = self.chunks.get(i)?;
+        let from = c.start + c.done;
+        (from < c.end).then(|| format!("bytes={}-{}", from, c.end - 1))
+    }
+}
+
+/// Should this file use parallel connections?
+pub fn use_parallel(total: u64) -> bool {
+    total >= PARALLEL_THRESHOLD
+}
+
+/// Download `url` (a Hugging Face resolve URL) of `total` bytes to `dest` over
+/// `connections` ranged requests, writing each range in place in `dest.part` and recording
+/// progress in the chunk map so a pause or a restart resumes every range where it stopped.
+/// Verifies SHA-256 at the end when given. `cancel` stops all ranges (the partial file stays).
+/// Returns `Err(Error::Http("no-range"))` when the server ignores ranges, so the caller can
+/// fall back to one stream.
+pub async fn download_chunked(
+    url: &str,
+    dest: &Path,
+    total: u64,
+    sha256: Option<&str>,
+    connections: u32,
+    cancel: Arc<AtomicBool>,
+    progress: Arc<dyn Fn(u64) + Send + Sync>,
+) -> Result<()> {
+    use futures_util::StreamExt;
+    use tokio::io::{AsyncSeekExt, AsyncWriteExt};
+
+    if let Some(parent) = dest.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    let part = part_path(dest);
+    let map_path = chunks_path(dest);
+    let map = match std::fs::read_to_string(&map_path).ok().and_then(|t| serde_json::from_str::<ChunkMap>(&t).ok()) {
+        Some(m) if m.total == total && part.exists() => m,
+        _ => {
+            let f = std::fs::OpenOptions::new().create(true).truncate(true).write(true).open(&part)?;
+            f.set_len(total)?;
+            let m = ChunkMap::plan(total, connections);
+            crate::store::write_atomic(&map_path, serde_json::to_string(&m)?.as_bytes())?;
+            m
+        }
+    };
+    let client = reqwest::Client::builder().user_agent("anvil-app").build()?;
+    let done_counter = Arc::new(AtomicU64::new(map.done()));
+    let shared = Arc::new(Mutex::new(map));
+    progress(done_counter.load(Ordering::Relaxed));
+
+    let n = shared.lock().unwrap().chunks.len();
+    let tasks = (0..n).map(|i| {
+        let client = client.clone();
+        let shared = shared.clone();
+        let done_counter = done_counter.clone();
+        let cancel = cancel.clone();
+        let progress = progress.clone();
+        let part = part.clone();
+        let map_path = map_path.clone();
+        let url = url.to_string();
+        async move {
+            let Some(range) = shared.lock().unwrap().range_header(i) else { return Ok(()) };
+            let resp = client.get(&url).header(reqwest::header::RANGE, range).send().await?;
+            if resp.status().as_u16() == 200 {
+                return Err(Error::Http("no-range".into()));
+            }
+            if resp.status().as_u16() != 206 {
+                return Err(Error::Http(format!("{url} returned {}", resp.status())));
+            }
+            let offset = {
+                let m = shared.lock().unwrap();
+                m.chunks[i].start + m.chunks[i].done
+            };
+            let mut file = tokio::fs::OpenOptions::new().write(true).open(&part).await?;
+            file.seek(std::io::SeekFrom::Start(offset)).await?;
+            let mut stream = resp.bytes_stream();
+            let mut since_save = 0u64;
+            while let Some(bytes) = stream.next().await {
+                if cancel.load(Ordering::Relaxed) {
+                    break;
+                }
+                let bytes = bytes?;
+                let room = {
+                    let m = shared.lock().unwrap();
+                    let c = &m.chunks[i];
+                    (c.end - c.start - c.done) as usize
+                };
+                let slice = &bytes[..bytes.len().min(room)];
+                file.write_all(slice).await?;
+                shared.lock().unwrap().chunks[i].done += slice.len() as u64;
+                since_save += slice.len() as u64;
+                let total_done = done_counter.fetch_add(slice.len() as u64, Ordering::Relaxed) + slice.len() as u64;
+                progress(total_done);
+                if since_save >= 64 << 20 {
+                    since_save = 0;
+                    file.flush().await?;
+                    let snapshot = serde_json::to_string(&*shared.lock().unwrap())?;
+                    crate::store::write_atomic(&map_path, snapshot.as_bytes())?;
+                }
+                if slice.len() < bytes.len() {
+                    break;
+                }
+            }
+            file.flush().await?;
+            Ok::<(), Error>(())
+        }
+    });
+    let results = futures_util::future::join_all(tasks).await;
+    let snapshot = serde_json::to_string(&*shared.lock().unwrap())?;
+    crate::store::write_atomic(&map_path, snapshot.as_bytes())?;
+    if cancel.load(Ordering::Relaxed) {
+        return Err(Error::Other("download paused".into()));
+    }
+    if let Some(e) = results.into_iter().find_map(|r| r.err()) {
+        return Err(e);
+    }
+    if !shared.lock().unwrap().complete() {
+        return Err(Error::Http("the server closed a connection early; resume to continue".into()));
+    }
+    if let Some(expected) = sha256 {
+        let p = part.clone();
+        let got = tokio::task::spawn_blocking(move || crate::library::shared::sha256_file(&p))
+            .await
+            .map_err(|e| Error::Other(e.to_string()))??;
+        if !got.eq_ignore_ascii_case(expected) {
+            remove_partial(dest);
+            return Err(Error::Invalid(format!("checksum mismatch: expected {expected}, got {got}")));
+        }
+    }
+    tokio::fs::rename(&part, dest).await?;
+    let _ = tokio::fs::remove_file(&map_path).await;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(id: &str, dest: &str, total: u64) -> DownloadItem {
+        DownloadItem {
+            id: id.into(),
+            repo: "u/r".into(),
+            path: format!("{id}.gguf"),
+            dest: dest.into(),
+            sha256: None,
+            total,
+            downloaded: 0,
+            state: DownloadState::Queued,
+            error: None,
+            added_at: "2026-11-30T00:00:00Z".into(),
+            finished_at: None,
+            speed_bps: 0.0,
+            eta_s: None,
+            connections: 0,
+        }
+    }
+
+    #[test]
+    fn queue_starts_up_to_max_active_in_order() {
+        let mut q = DownloadQueue::default();
+        for (i, d) in ["a", "b", "c"].iter().enumerate() {
+            q.enqueue(item(d, &format!("/m/{i}.gguf"), 10)).unwrap();
+        }
+        assert_eq!(q.next_to_start(), vec!["a", "b"]);
+        q.get_mut("a").unwrap().state = DownloadState::Running;
+        assert_eq!(q.next_to_start(), vec!["b"]);
+        q.max_active = 1;
+        assert!(q.next_to_start().is_empty());
+    }
+
+    #[test]
+    fn refuses_the_same_file_twice_until_finished() {
+        let mut q = DownloadQueue::default();
+        q.enqueue(item("a", "C:\\m\\x.gguf", 10)).unwrap();
+        assert!(q.enqueue(item("b", "c:/m/X.gguf", 10)).is_err());
+        q.get_mut("a").unwrap().state = DownloadState::Done;
+        q.enqueue(item("b", "c:/m/X.gguf", 10)).unwrap();
+        assert_eq!(q.items.len(), 1, "the finished entry is replaced");
+    }
+
+    #[test]
+    fn pause_resume_cancel_remove() {
+        let mut q = DownloadQueue::default();
+        q.enqueue(item("a", "/m/a", 10)).unwrap();
+        q.get_mut("a").unwrap().state = DownloadState::Running;
+        q.pause("a").unwrap();
+        assert_eq!(q.get("a").unwrap().state, DownloadState::Paused);
+        assert!(q.next_to_start().is_empty());
+        q.resume("a").unwrap();
+        assert_eq!(q.next_to_start(), vec!["a"]);
+        assert!(q.remove("a").is_err(), "unfinished");
+        q.cancel("a").unwrap();
+        assert_eq!(q.get("a").unwrap().state, DownloadState::Cancelled);
+        q.resume("a").unwrap();
+        assert_eq!(q.get("a").unwrap().state, DownloadState::Cancelled, "a cancelled download stays cancelled");
+        q.remove("a").unwrap();
+        assert!(q.items.is_empty());
+        q.enqueue(item("f", "/m/f", 10)).unwrap();
+        q.get_mut("f").unwrap().state = DownloadState::Failed;
+        q.cancel("f").unwrap();
+        assert_eq!(q.get("f").unwrap().state, DownloadState::Cancelled, "a failed download can be cancelled");
+        assert!(q.pause("nope").is_err());
+    }
+
+    #[test]
+    fn persists_and_requeues_running_downloads_after_a_restart() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("downloads.json");
+        assert_eq!(DownloadQueue::load(&path).unwrap(), DownloadQueue::default());
+        let mut q = DownloadQueue::default();
+        q.enqueue(item("a", "/m/a", 10)).unwrap();
+        q.enqueue(item("b", "/m/b", 10)).unwrap();
+        q.get_mut("a").unwrap().state = DownloadState::Running;
+        q.get_mut("a").unwrap().speed_bps = 5.0;
+        q.get_mut("b").unwrap().state = DownloadState::Paused;
+        q.save(&path).unwrap();
+        let back = DownloadQueue::load(&path).unwrap();
+        assert_eq!(back.get("a").unwrap().state, DownloadState::Queued);
+        assert_eq!(back.get("a").unwrap().speed_bps, 0.0);
+        assert_eq!(back.get("b").unwrap().state, DownloadState::Paused, "a paused download stays paused");
+        q.clear_finished();
+    }
+
+    #[test]
+    fn destinations_stay_inside_the_library() {
+        let m = Path::new("/lib");
+        assert_eq!(dest_for(m, "unsloth/Qwen-GGUF", "Q4/model-Q4.gguf").unwrap(), m.join("unsloth").join("Qwen-GGUF").join("model-Q4.gguf"));
+        for (repo, path) in [("../x", "a.gguf"), ("a", "a.gguf"), ("a/b/c", "a.gguf"), ("a/b", "../a.gguf"), ("a/b", "x\\..\\a.gguf"), ("a/..", "a.gguf"), ("a/b", "")] {
+            assert!(dest_for(m, repo, path).is_err(), "{repo} {path}");
+        }
+        assert_eq!(part_path(Path::new("/lib/a.gguf")), PathBuf::from("/lib/a.gguf.part"));
+        assert_eq!(chunks_path(Path::new("/lib/a.gguf")), PathBuf::from("/lib/a.gguf.part.chunks.json"));
+    }
+
+    fn disk(mount: &str, free: u64) -> Disk {
+        Disk { name: "d".into(), mount: mount.into(), kind: "SSD".into(), total_bytes: free * 2, available_bytes: free }
+    }
+
+    #[test]
+    fn picks_the_disk_of_a_path_and_checks_space() {
+        let disks = vec![disk("C:\\", 100), disk("D:\\", 5), disk("/", 1), disk("/mnt/data", 7)];
+        assert_eq!(disk_for(&disks, Path::new("C:\\Users\\me\\Anvil\\models\\a.gguf")).unwrap().mount, "C:\\");
+        assert_eq!(disk_for(&disks, Path::new("d:/x")).unwrap().mount, "D:\\");
+        assert_eq!(disk_for(&disks, Path::new("/mnt/data/x")).unwrap().mount, "/mnt/data");
+        assert_eq!(disk_for(&disks, Path::new("/mnt/database/x")).unwrap().mount, "/", "a prefix must end at a folder");
+        assert!(disk_for(&disks, Path::new("E:\\x")).is_none());
+
+        let ok = check_space(50, Some(&disks[0]), 10);
+        assert!(ok.ok);
+        let full = check_space(95, Some(&disks[0]), 10);
+        assert!(!full.ok);
+        assert!(full.message().contains("Not enough disk space on C:\\"));
+        assert!(check_space(u64::MAX, None, 10).ok);
+    }
+
+    #[test]
+    fn pending_bytes_count_only_unfinished_items() {
+        let mut q = DownloadQueue::default();
+        q.enqueue(item("a", "/m/a", 100)).unwrap();
+        q.get_mut("a").unwrap().downloaded = 40;
+        q.enqueue(item("b", "/m/b", 50)).unwrap();
+        q.get_mut("b").unwrap().state = DownloadState::Done;
+        q.enqueue(item("c", "/other/c", 7)).unwrap();
+        assert_eq!(q.pending_bytes(|_| true), 67);
+        assert_eq!(q.pending_bytes(|i| i.dest.starts_with("/m")), 60);
+    }
+
+    #[test]
+    fn speed_and_eta() {
+        let mut s = SpeedMeter::default();
+        assert_eq!(s.eta(10), None);
+        s.sample(0.0, 0);
+        s.sample(1.0, 100);
+        s.sample(2.0, 200);
+        assert_eq!(s.bytes_per_s(), 100.0);
+        assert_eq!(s.eta(1000), Some(10.0));
+        s.sample(10.0, 1000);
+        // Old samples fall out of the 5 s window (two are always kept).
+        assert!((s.bytes_per_s() - 100.0).abs() < 1e-9);
+        s.sample(11.0, 1000);
+        assert_eq!(s.bytes_per_s(), 0.0);
+    }
+
+    #[test]
+    fn chunk_plans_cover_the_file_and_resume() {
+        let m = ChunkMap::plan(10, 4);
+        assert_eq!(m.chunks.iter().map(|c| (c.start, c.end)).collect::<Vec<_>>(), vec![(0, 3), (3, 6), (6, 9), (9, 10)]);
+        assert_eq!(ChunkMap::plan(2, 4).chunks.len(), 2);
+        assert_eq!(ChunkMap::plan(0, 4).chunks.len(), 0);
+        let mut m = ChunkMap::plan(100, 2);
+        assert_eq!(m.range_header(0).as_deref(), Some("bytes=0-49"));
+        m.chunks[0].done = 20;
+        m.chunks[1].done = 50;
+        assert_eq!(m.range_header(0).as_deref(), Some("bytes=20-49"));
+        assert_eq!(m.range_header(1), None);
+        assert_eq!(m.done(), 70);
+        assert!(!m.complete());
+        m.chunks[0].done = 50;
+        assert!(m.complete());
+        assert!(use_parallel(2 << 30) && !use_parallel(10 << 20));
+    }
+
+    #[test]
+    fn partial_bytes_read_the_chunk_map_or_the_part_file() {
+        let d = tempfile::tempdir().unwrap();
+        let dest = d.path().join("m.gguf");
+        assert_eq!(partial_bytes(&dest), 0);
+        std::fs::write(part_path(&dest), b"12345").unwrap();
+        assert_eq!(partial_bytes(&dest), 5);
+        let mut m = ChunkMap::plan(1000, 2);
+        m.chunks[1].done = 30;
+        std::fs::write(chunks_path(&dest), serde_json::to_string(&m).unwrap()).unwrap();
+        assert_eq!(partial_bytes(&dest), 30);
+        remove_partial(&dest);
+        assert!(!part_path(&dest).exists() && !chunks_path(&dest).exists());
+    }
+
+    /// A tiny local HTTP server that serves `body` and honours `Range` (or ignores it), so the
+    /// parallel downloader is tested without the network.
+    async fn serve(body: Vec<u8>, ranges: bool) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let body = Arc::new(body);
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else { return };
+                let body = body.clone();
+                tokio::spawn(async move {
+                    let mut buf = vec![0u8; 4096];
+                    let n = sock.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]).to_lowercase();
+                    let range = req.lines().find_map(|l| l.strip_prefix("range: bytes=")).map(|r| {
+                        let (a, b) = r.trim().split_once('-').unwrap();
+                        (a.parse::<usize>().unwrap(), b.parse::<usize>().unwrap())
+                    });
+                    let (status, slice, extra) = match range {
+                        Some((a, b)) if ranges => ("206 Partial Content", &body[a..=b], format!("Content-Range: bytes {a}-{b}/{}\r\n", body.len())),
+                        _ => ("200 OK", &body[..], String::new()),
+                    };
+                    let head = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\n{extra}Connection: close\r\n\r\n", slice.len());
+                    let _ = sock.write_all(head.as_bytes()).await;
+                    let _ = sock.write_all(slice).await;
+                });
+            }
+        });
+        format!("http://{addr}/file.gguf")
+    }
+
+    fn sha(bytes: &[u8]) -> String {
+        use sha2::{Digest, Sha256};
+        format!("{:x}", Sha256::digest(bytes))
+    }
+
+    #[tokio::test]
+    async fn parallel_download_writes_every_range_and_checks_the_hash() {
+        let body: Vec<u8> = (0..1_000_003u32).map(|i| (i * 7 % 251) as u8).collect();
+        let url = serve(body.clone(), true).await;
+        let d = tempfile::tempdir().unwrap();
+        let dest = d.path().join("u").join("r").join("m.gguf");
+        let seen = Arc::new(AtomicU64::new(0));
+        let s2 = seen.clone();
+        let progress: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(move |n| s2.store(n, Ordering::Relaxed));
+        download_chunked(&url, &dest, body.len() as u64, Some(&sha(&body)), 4, Arc::new(AtomicBool::new(false)), progress).await.unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), body);
+        assert_eq!(seen.load(Ordering::Relaxed), body.len() as u64);
+        assert!(!part_path(&dest).exists() && !chunks_path(&dest).exists());
+    }
+
+    #[tokio::test]
+    async fn parallel_download_resumes_from_the_chunk_map() {
+        let body: Vec<u8> = (0..200_000u32).map(|i| (i % 253) as u8).collect();
+        let url = serve(body.clone(), true).await;
+        let d = tempfile::tempdir().unwrap();
+        let dest = d.path().join("m.gguf");
+        // As if a first run wrote the first half of each of two ranges, then paused.
+        let mut m = ChunkMap::plan(body.len() as u64, 2);
+        let mut part = vec![0u8; body.len()];
+        for c in m.chunks.iter_mut() {
+            let half = (c.end - c.start) / 2;
+            part[c.start as usize..(c.start + half) as usize].copy_from_slice(&body[c.start as usize..(c.start + half) as usize]);
+            c.done = half;
+        }
+        std::fs::write(part_path(&dest), &part).unwrap();
+        std::fs::write(chunks_path(&dest), serde_json::to_string(&m).unwrap()).unwrap();
+        assert_eq!(partial_bytes(&dest), body.len() as u64 / 2);
+        let progress: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(|_| {});
+        download_chunked(&url, &dest, body.len() as u64, Some(&sha(&body)), 2, Arc::new(AtomicBool::new(false)), progress).await.unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), body);
+    }
+
+    #[tokio::test]
+    async fn parallel_download_reports_servers_without_ranges_and_bad_hashes() {
+        let body = vec![1u8; 5000];
+        let url = serve(body.clone(), false).await;
+        let d = tempfile::tempdir().unwrap();
+        let dest = d.path().join("m.gguf");
+        let progress: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(|_| {});
+        let e = download_chunked(&url, &dest, 5000, None, 2, Arc::new(AtomicBool::new(false)), progress.clone()).await.unwrap_err();
+        assert!(matches!(e, Error::Http(ref m) if m == "no-range"), "{e}");
+        remove_partial(&dest);
+
+        let url = serve(body.clone(), true).await;
+        let e = download_chunked(&url, &dest, 5000, Some("00"), 2, Arc::new(AtomicBool::new(false)), progress).await.unwrap_err();
+        assert!(e.to_string().contains("checksum mismatch"));
+        assert!(!dest.exists() && !part_path(&dest).exists(), "a bad download is not kept");
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_parallel_download_keeps_its_partial_file() {
+        let body = vec![9u8; 100_000];
+        let url = serve(body, true).await;
+        let d = tempfile::tempdir().unwrap();
+        let dest = d.path().join("m.gguf");
+        let progress: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(|_| {});
+        let e = download_chunked(&url, &dest, 100_000, None, 2, Arc::new(AtomicBool::new(true)), progress).await.unwrap_err();
+        assert!(e.to_string().contains("paused"));
+        assert!(part_path(&dest).exists() && chunks_path(&dest).exists() && !dest.exists());
+    }
+}

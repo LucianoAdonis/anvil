@@ -58,9 +58,26 @@ impl HardwareInfo {
         }
     }
 
+    /// Memory a model can use, as (GPU bytes, RAM bytes left for CPU offload). On unified memory
+    /// (Apple Silicon) the GPU budget is carved out of RAM, so only the remainder is offload room;
+    /// counting both would promise the same gigabytes twice.
+    pub fn fit_budget(&self) -> (u64, u64) {
+        let vram = self.gpus.iter().map(|g| g.vram_total_mb).max().unwrap_or(0) * (1 << 20);
+        let unified = self.gpus.iter().any(|g| g.vendor == GpuVendor::Apple);
+        let ram = if unified { self.ram_total_bytes.saturating_sub(vram) } else { self.ram_total_bytes };
+        (vram, ram)
+    }
+
     pub fn primary_gpu_vendor(&self) -> GpuVendor {
         self.gpus.iter().max_by_key(|g| g.vram_total_mb).map(|g| g.vendor).unwrap_or(GpuVendor::None)
     }
+}
+
+/// How much of `total_mb` of unified memory the GPU may use on Apple Silicon by default: about two
+/// thirds up to 36 GB and three quarters above (macOS' default GPU wired limit; it can be raised with
+/// `sudo sysctl iogpu.wired_limit_mb=<MB>`, which Anvil does not read).
+pub fn apple_gpu_budget_mb(total_mb: u64) -> u64 {
+    if total_mb <= 36 * 1024 { total_mb * 2 / 3 } else { total_mb * 3 / 4 }
 }
 
 /// Vendor from a GPU name, case-insensitive: "nvidia", "geforce", "rtx", "quadro", "tesla" ->
@@ -161,15 +178,9 @@ fn nvidia_gpus() -> Vec<Gpu> {
     }
 }
 
-/// Read the machine. Takes about a second (CPU usage needs two samples; nvidia-smi starts up).
-pub fn detect() -> HardwareInfo {
-    use sysinfo::{Disks, System};
-    let mut sys = System::new();
-    sys.refresh_memory();
-    sys.refresh_cpu_all();
-    let cpus = sys.cpus();
-    let cpu_brand = cpus.first().map(|c| c.brand().trim().to_string()).unwrap_or_default();
-    let disks = Disks::new_with_refreshed_list()
+/// Mounted disks with their free space (fast: no GPU query).
+pub fn disks() -> Vec<Disk> {
+    sysinfo::Disks::new_with_refreshed_list()
         .iter()
         .map(|d| Disk {
             name: d.name().to_string_lossy().to_string(),
@@ -178,14 +189,25 @@ pub fn detect() -> HardwareInfo {
             total_bytes: d.total_space(),
             available_bytes: d.available_space(),
         })
-        .collect();
+        .collect()
+}
+
+/// Read the machine. Takes about a second (CPU usage needs two samples; nvidia-smi starts up).
+pub fn detect() -> HardwareInfo {
+    use sysinfo::System;
+    let mut sys = System::new();
+    sys.refresh_memory();
+    sys.refresh_cpu_all();
+    let cpus = sys.cpus();
+    let cpu_brand = cpus.first().map(|c| c.brand().trim().to_string()).unwrap_or_default();
+    let disks = disks();
     let mut gpus = nvidia_gpus();
     #[cfg(target_os = "macos")]
     if gpus.is_empty() {
         gpus.push(Gpu {
             name: "Apple GPU (unified memory)".into(),
             vendor: GpuVendor::Apple,
-            vram_total_mb: sys.total_memory() / (1 << 20),
+            vram_total_mb: apple_gpu_budget_mb(sys.total_memory() / (1 << 20)),
             vram_used_mb: None,
             driver: None,
             utilization_pct: None,
@@ -209,6 +231,36 @@ pub fn detect() -> HardwareInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn apple_unified_memory_budget() {
+        assert_eq!(apple_gpu_budget_mb(16 * 1024), 16 * 1024 * 2 / 3);
+        assert_eq!(apple_gpu_budget_mb(36 * 1024), 24 * 1024);
+        assert_eq!(apple_gpu_budget_mb(64 * 1024), 48 * 1024);
+        assert_eq!(apple_gpu_budget_mb(128 * 1024), 96 * 1024);
+    }
+
+    fn machine(vendor: GpuVendor, vram_mb: u64, ram_gb: u64) -> HardwareInfo {
+        HardwareInfo {
+            os: "x".into(),
+            os_version: None,
+            cpu_brand: "cpu".into(),
+            cpu_cores: 8,
+            cpu_threads: 16,
+            ram_total_bytes: ram_gb << 30,
+            ram_available_bytes: 0,
+            gpus: vec![Gpu { name: "g".into(), vendor, vram_total_mb: vram_mb, vram_used_mb: None, driver: None, utilization_pct: None, temperature_c: None }],
+            disks: vec![],
+        }
+    }
+
+    #[test]
+    fn fit_budget_does_not_count_unified_memory_twice() {
+        let mac = machine(GpuVendor::Apple, apple_gpu_budget_mb(64 * 1024), 64);
+        assert_eq!(mac.fit_budget(), (48 << 30, 16 << 30));
+        let pc = machine(GpuVendor::Nvidia, 32 * 1024, 64);
+        assert_eq!(pc.fit_budget(), (32 << 30, 64 << 30));
+    }
 
     #[test]
     fn vendors() {

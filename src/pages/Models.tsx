@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ENGINE_NAMES, type EngineKind } from "../lib/api";
 import SharedStorage from "../components/SharedStorage";
+import FitDetails from "../components/library/FitDetails";
+import DownloadsPanel from "../components/library/DownloadsPanel";
+import AdoptFolders from "../components/library/AdoptFolders";
 import type { HfModelInfo, FitEstimate, GgufInfo, JobDoneEvent, JobProgressEvent, LibraryFile, SuggestedEntry, HfModel, HfFile, FitLabel } from "../lib/api";
 import { bytes, errorText, pct, quantOf } from "../lib/format";
-import { Badge, Button, Card, CardHeader, Chip, EmptyState, Icon, Notice, PageHeader, ProgressBar, SegmentedControl, Skeleton, TableWrap, type Tone } from "../components/ui";
+import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, ProgressBar, SegmentedControl, Skeleton, TableWrap, type Tone } from "../components/ui";
 
 type DownloadJob = { job: number; repo: string; file: string; downloaded: number; total: number | null };
 type Tab = "library" | "downloads" | "storage";
@@ -166,13 +169,15 @@ export default function Models() {
     }
   };
 
-  const handleDownload = async (repo: string, fileOrPath: HfFile | string) => {
+  const handleDownload = async (repo: string, fileOrPath: HfFile | string, knownSize?: number) => {
     const path = typeof fileOrPath === "string" ? fileOrPath : fileOrPath.path;
     const sha256 = typeof fileOrPath === "string" ? null : fileOrPath.sha256;
+    const size = typeof fileOrPath === "string" ? (knownSize ?? null) : fileOrPath.size;
     setDownloadError(null);
     try {
-      const job = await api.hfDownload(repo, path, sha256);
-      setDownloadJobs((prev) => [...prev, { job, repo, file: path, downloaded: 0, total: null }]);
+      // Queued downloads persist, resume after a restart and check disk space first (#12).
+      await api.downloadEnqueue({ repo, path, sha256, size });
+      setDownloadJobs((prev) => [...prev, { job: 0, repo, file: path, downloaded: 0, total: size }]);
     } catch (e) {
       setDownloadError(`Could not start download of ${path}: ${errorText(e)}`);
     }
@@ -199,14 +204,19 @@ export default function Models() {
             onChange={setActiveTab}
             options={[
               { id: "library", label: "Library", icon: "models", count: filteredFiles.length },
-              { id: "downloads", label: "Downloads", icon: "download", count: downloadJobs.length },
+              { id: "downloads", label: "Downloads", icon: "download" },
               { id: "storage", label: "Storage", icon: "disk" },
             ]}
           />
         }
       />
 
-      {activeTab === "storage" && <SharedStorage />}
+      {activeTab === "storage" && (
+        <div className="stack-lg">
+          <AdoptFolders onAdopted={() => api.libraryScan().then(setFiles).catch(() => {})} />
+          <SharedStorage />
+        </div>
+      )}
 
       {/* ═══════════ LIBRARY ═══════════ */}
       {activeTab === "library" && (
@@ -333,7 +343,7 @@ export default function Models() {
                               value={fitEstimate.gpu_fraction}
                               tone={fitEstimate.verdict === "fits_vram" ? "ok" : fitEstimate.verdict === "partial_offload" ? "warn" : "bad"}
                             />
-                            <span className="small subtle num">KV cache {bytes(fitEstimate.kv_cache_bytes)} at {context.toLocaleString("en-US")} tokens</span>
+                            <FitDetails estimate={fitEstimate} info={ggufInfo} />
                           </div>
                         )}
                       </div>
@@ -412,7 +422,7 @@ export default function Models() {
                             icon="download"
                             loading={downloading}
                             aria-label={`Download ${entry.model.name}`}
-                            onClick={() => handleDownload(entry.model.repo, entry.model.file)}
+                            onClick={() => handleDownload(entry.model.repo, entry.model.file, entry.model.bytes)}
                           >
                             Download
                           </Button>
@@ -453,27 +463,7 @@ export default function Models() {
             <Button type="submit" variant="primary" loading={searching}>Search</Button>
           </form>
 
-          {downloadJobs.length > 0 && (
-            <Card>
-              <CardHeader title="Active downloads" />
-              <div className="stack">
-                {downloadJobs.map((job) => (
-                  <div key={job.job} className="stack" style={{ gap: 6 }}>
-                    <div className="row" style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
-                      <span className="cell-main truncate">{job.file || "Download in progress"}</span>
-                      <span className="row" style={{ flexWrap: "nowrap" }}>
-                        <span className="small muted num">
-                          {job.total ? `${bytes(job.downloaded)} / ${bytes(job.total)}` : `${bytes(job.downloaded)} downloaded`}
-                        </span>
-                        <Button size="sm" variant="ghost" icon="x" aria-label={`Cancel download of ${job.file || "file"}`} onClick={() => void api.jobCancel(job.job)} />
-                      </span>
-                    </div>
-                    <ProgressBar label={`Download of ${job.file || "file"}`} value={job.total ? job.downloaded : null} max={job.total ?? 1} size="lg" />
-                  </div>
-                ))}
-              </div>
-            </Card>
-          )}
+          <DownloadsPanel onDone={() => api.libraryScan().then(setFiles).catch(() => {})} />
 
           {hfModels.length > 0 && (
             <section>
@@ -558,7 +548,7 @@ export default function Models() {
             </section>
           )}
 
-          {hfModels.length === 0 && selectedRepo === null && downloadJobs.length === 0 && (
+          {hfModels.length === 0 && selectedRepo === null && (
             <EmptyState
               icon="search"
               title="Search for a model"

@@ -7,6 +7,7 @@
 
 pub mod bench;
 pub mod chat;
+pub mod downloads;
 pub mod engines;
 pub mod error;
 pub mod hardware;

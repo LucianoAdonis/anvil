@@ -102,7 +102,7 @@ Tests never start engines or download models; they use fixtures. A real end-to-e
 
 ## Files
 
-Everything Anvil writes lives in `~/Anvil` (set `ANVIL_HOME` to move it): `settings.json`, `profiles/*.toml`, `results/*.json` (schema `anvil-result/1`), `models/`, `engines/`.
+Everything Anvil writes lives in `~/Anvil` (set `ANVIL_HOME` to move it): `settings.json`, `profiles/*.toml`, `results/*.json` (schema `anvil-result/1`), `models/`, `engines/`, and `logs/` (`anvil.log`, rotated at 5 MB, plus a `crash-*.txt` note for every crash).
 
 ## Community results
 
@@ -110,7 +110,12 @@ Sharing is opt-in (Settings). What is sent, how the Convex endpoint protects its
 
 ## Releases and signing
 
-Windows signing with Azure Artifact Signing: [docs/WINDOWS-SIGNING.md](docs/WINDOWS-SIGNING.md).
+Pushing a `v*` tag runs `.github/workflows/release.yml`: Windows NSIS + MSI, a universal macOS DMG, the CLI, and a signed `latest.json` that installed apps poll for updates (at startup and every 6 hours). Each signature switches on when its secrets exist and is skipped with a warning when they do not.
+
+- Windows signing with Azure Artifact Signing: [docs/WINDOWS-SIGNING.md](docs/WINDOWS-SIGNING.md).
+- macOS signing, notarization, and building and testing on a Mac: [docs/MACOS.md](docs/MACOS.md).
+- Updater key: `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets; the public half is in `src-tauri/tauri.conf.json`. Losing the private key means installed copies can no longer update, so keep an offline backup.
+- App icon source: `assets/anvil-icon.svg`; regenerate the set with `pnpm tauri icon assets/anvil-icon-1024.png`.
 
 ## Building with a local model
 

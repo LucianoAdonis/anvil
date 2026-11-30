@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type EngineStatus, type CatalogEntry, type StartedEngine, type EngineKind, type Thinking, type EngineVersionInfo, ENGINE_NAMES } from "../lib/api";
+import { api, type EngineStatus, type CatalogEntry, type StartedEngine, type EngineKind, type Thinking, ENGINE_NAMES } from "../lib/api";
 import { errorText } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
+import EngineStatusPanel from "../components/engines/EngineStatusPanel";
+import EngineUpdates from "../components/engines/EngineUpdates";
+import LlamaCppBuilds from "../components/engines/LlamaCppBuilds";
 import { Badge, Button, Card, Chip, Drawer, EmptyState, Icon, Menu, Modal, Notice, PageHeader, Section, SkeletonCards, TableWrap, type MenuEntry } from "../components/ui";
 
 type LaunchFormState = { kind: EngineKind; model: string; port: number };
@@ -24,8 +27,8 @@ export default function Engines() {
   const [consoleTitle, setConsoleTitle] = useState("Console");
   const consoleProfile = useRef<string | null>(null);
 
-  // Engine version checking.
-  const [versions, setVersions] = useState<EngineVersionInfo[]>([]);
+  // Bumped after installs and launches so the status, builds and versions panels reload.
+  const [panelsKey, setPanelsKey] = useState(0);
 
   // Launch dialog: one open at a time.
   const [openFor, setOpenFor] = useState<EngineKind | null>(null);
@@ -55,6 +58,7 @@ export default function Engines() {
     api.engineLaunch({ engine: kind, model: form.model || null, port: form.port, context: null, parallel: null })
       .then((startedEngine) => {
         consoleProfile.current = startedEngine.profile;
+        setPanelsKey((k) => k + 1);
         setConsoleTitle(`${ENGINE_NAMES[kind]} console`);
         setOpenFor(null);
         setConsoleOpen(true);
@@ -70,19 +74,6 @@ export default function Engines() {
 
   // Initial load on mount.
   useEffect(() => { void refresh(); }, []);
-
-  // Check engine versions on mount and every minute.
-  useEffect(() => {
-    void checkVersions();
-    const id = setInterval(() => { void checkVersions(); }, 60_000);
-    return () => clearInterval(id);
-  }, []);
-
-  async function checkVersions() {
-    try {
-      setVersions(await api.engineCheckUpdate());
-    } catch { /* version checks are best-effort */ }
-  }
 
   async function refresh() {
     setDetectError(null);
@@ -129,6 +120,7 @@ export default function Engines() {
           if (e.kind !== "install") return;
           if (e.ok) {
             setDoneMsg("Installation complete.");
+            setPanelsKey((k) => k + 1);
             const [detected, startedList, cat] = await Promise.all([api.enginesDetect(), api.enginesStarted(), api.engineCatalog()]);
             setRunning(detected);
             setStarted(startedList);
@@ -165,7 +157,6 @@ export default function Engines() {
   const startedByKind = new Map<string, StartedEngine>();
   for (const s of started) startedByKind.set(s.engine, s);
   const runningKinds = new Set(running.filter((r) => r.running).map((r) => r.kind));
-  const versionByKind = new Map(versions.map((v) => [v.kind, v]));
 
   // Sort catalog by rank ascending; null ranks go last.
   const sortedCatalog = [...catalog].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity));
@@ -201,7 +192,6 @@ export default function Engines() {
               const name = entry.info.name;
               const startedFor = startedByKind.get(kind);
               const isRunning = runningKinds.has(kind) || !!startedFor;
-              const version = versionByKind.get(kind);
               const menu: MenuEntry[] = [
                 { label: "Official download page", icon: "external", href: entry.plan.official_url },
               ];
@@ -221,7 +211,6 @@ export default function Engines() {
                       {entry.rank === 1 && <Badge tone="accent">Recommended</Badge>}
                       {entry.installation.installed ? <Badge tone="ok" dot>Installed</Badge> : <Badge>Not installed</Badge>}
                       {isRunning && <Badge tone="ok" dot>Running</Badge>}
-                      {version?.update_available && <Badge tone="warn">Update {version.latest_version}</Badge>}
                       <Chip title="License">{entry.info.license}</Chip>
                       <span className="small subtle">{entry.info.platforms.map((p) => PLATFORM_LABEL[p]).join(", ")}</span>
                     </div>
@@ -325,46 +314,9 @@ export default function Engines() {
         )}
       </Section>
 
-      {versions.length > 0 && (
-        <Section title="Engine versions">
-          <TableWrap>
-            <table>
-              <thead>
-                <tr>
-                  <th>Engine</th>
-                  <th>Installed</th>
-                  <th>Latest</th>
-                  <th>Status</th>
-                  <th><span className="sr-only">Release notes</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {versions.map((v) => (
-                  <tr key={v.kind}>
-                    <td className="cell-main">{v.name}</td>
-                    <td className="mono">{v.installed_version ?? "none"}</td>
-                    <td className="mono">{v.latest_version ?? "none"}</td>
-                    <td>
-                      {v.update_available ? (
-                        <Badge tone="warn" dot>Update available</Badge>
-                      ) : v.installed_version ? (
-                        <Badge tone="ok" dot>Up to date</Badge>
-                      ) : (
-                        <span className="muted">Not installed</span>
-                      )}
-                    </td>
-                    <td className="actions">
-                      {v.update_available && (
-                        <a href={v.release_url} target="_blank" rel="noreferrer">Release page</a>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableWrap>
-        </Section>
-      )}
+      <EngineStatusPanel refreshKey={panelsKey} />
+      <EngineUpdates onUpdate={(kind) => void handleInstall(kind)} />
+      <LlamaCppBuilds refreshKey={panelsKey} />
 
       {openEntry && (
         <Modal title={`Launch ${openEntry.info.name}`} onClose={closeLaunch}>

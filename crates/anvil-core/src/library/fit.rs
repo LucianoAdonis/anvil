@@ -1,8 +1,20 @@
-//! "Will it fit?": weights + KV cache + overhead against VRAM and RAM.
+//! "Will it fit?": weights + KV cache + recurrent state + overhead against VRAM and RAM.
+//!
+//! Two refinements over the naive formula:
+//! - Hybrid attention (`attention_layout`): Qwen3-Next, Qwen3.5 and Qwen3.6 keep a KV cache in
+//!   only every n-th layer (`<arch>.full_attention_interval`); Jamba, Nemotron-H, Granite 4 and
+//!   LFM2 mark the layers without one by a zero in a per-layer `head_count_kv` array. The other
+//!   layers hold a fixed-size recurrent state per sequence instead of a cache that grows with
+//!   the context.
+//! - Unified memory (`memory_budget`): on Apple Silicon the GPU shares system RAM, and macOS
+//!   lets it wire only about 75% of it by default, so counting all of RAM as VRAM overstates
+//!   what fits.
 
 use serde::{Deserialize, Serialize};
 
 use super::gguf::GgufInfo;
+use crate::engines::install::GpuVendor;
+use crate::hardware::HardwareInfo;
 
 pub const GIB: u64 = 1 << 30;
 
@@ -22,6 +34,26 @@ pub struct FitInput {
     pub ram_bytes: u64,
     /// Compute buffers, CUDA context and similar. Default 1 GiB.
     pub overhead_bytes: u64,
+    /// Layers that keep a KV cache, when not all of them do (hybrid attention).
+    #[serde(default)]
+    pub kv_layers: Option<u64>,
+    /// Sum of KV heads over the layers that keep a KV cache. When set it replaces
+    /// `block_count * head_count_kv` in the KV formula.
+    #[serde(default)]
+    pub kv_head_layers: Option<u64>,
+    /// Fixed recurrent state of all non-attention layers, for one sequence (f32).
+    #[serde(default)]
+    pub recurrent_state_bytes: u64,
+    /// Parallel sequences (slots): the recurrent state is kept once per slot.
+    #[serde(default = "one")]
+    pub slots: u64,
+    /// The GPU shares system memory (Apple Silicon); `vram_bytes` is then the GPU's share of it.
+    #[serde(default)]
+    pub unified_memory: bool,
+}
+
+fn one() -> u64 {
+    1
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +74,108 @@ pub struct FitEstimate {
     pub verdict: Verdict,
     /// Share of the total that can sit in VRAM, 0.0..=1.0 (1.0 when it fits).
     pub gpu_fraction: f64,
+    /// Recurrent state for all slots (hybrid and state-space models), included in the total.
+    #[serde(default)]
+    pub recurrent_state_bytes: u64,
+    /// The GPU memory the verdict was measured against.
+    #[serde(default)]
+    pub vram_bytes: u64,
+    /// Plain-language notes on how the estimate was made (hybrid attention, unified memory).
+    #[serde(default)]
+    pub notes: Vec<String>,
+}
+
+/// Which layers keep a KV cache, and how big the recurrent state of the others is.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct AttentionLayout {
+    pub total_layers: u64,
+    /// Layers with a KV cache.
+    pub kv_layers: u64,
+    /// Sum of KV heads over `kv_layers`.
+    pub kv_head_layers: u64,
+    /// Layers with a fixed recurrent state instead (0 for ordinary transformers).
+    pub recurrent_layers: u64,
+    /// Recurrent state of all those layers for one sequence, in bytes (0 when unknown).
+    pub recurrent_state_bytes: u64,
+    /// `uniform`, `full_attention_interval` or `per_layer_heads`.
+    pub source: String,
+}
+
+/// The attention layout from a GGUF header. Returns `None` without `block_count`, or without any
+/// KV head count.
+///
+/// - A per-layer `head_count_kv` array: layers with a non-zero entry keep a KV cache; the sum of
+///   the entries replaces `block_count * head_count_kv`.
+/// - `full_attention_interval = n` (n > 1): layer `i` (0-based) uses full attention when
+///   `(i + 1) % n == 0`, which is llama.cpp's rule for Qwen3-Next and Qwen3.5/3.6.
+/// - Otherwise every layer keeps a KV cache.
+///
+/// Recurrent state per layer and sequence, in f32 as llama.cpp keeps it:
+/// conv `(conv_kernel - 1) * (inner_size + 2 * group_count * state_size)` plus
+/// ssm `state_size * inner_size` elements.
+pub fn attention_layout(info: &GgufInfo) -> Option<AttentionLayout> {
+    let total = info.block_count?;
+    let (kv_layers, kv_head_layers, source) = match (&info.head_count_kv_per_layer, info.full_attention_interval) {
+        (Some(per_layer), _) if !per_layer.is_empty() => {
+            let layers: Vec<u64> = per_layer.iter().copied().take(total as usize).collect();
+            let kv = layers.iter().filter(|h| **h > 0).count() as u64;
+            (kv, layers.iter().sum(), "per_layer_heads")
+        }
+        (_, Some(n)) if n > 1 => {
+            let heads = info.head_count_kv?;
+            let kv = (0..total).filter(|i| (i + 1) % n == 0).count() as u64;
+            (kv, kv * heads, "full_attention_interval")
+        }
+        _ => {
+            let heads = info.head_count_kv?;
+            (total, total * heads, "uniform")
+        }
+    };
+    let recurrent_layers = total.saturating_sub(kv_layers);
+    let per_layer_state = info.ssm.as_ref().map_or(0, |s| {
+        let conv = s.conv_kernel.saturating_sub(1) * (s.inner_size + 2 * s.group_count * s.state_size);
+        (conv + s.state_size * s.inner_size) * 4
+    });
+    Some(AttentionLayout {
+        total_layers: total,
+        kv_layers,
+        kv_head_layers,
+        recurrent_layers,
+        recurrent_state_bytes: recurrent_layers * per_layer_state,
+        source: source.into(),
+    })
+}
+
+/// How much memory the GPU can use, and how much RAM is left for offloaded layers.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct MemoryBudget {
+    pub vram_bytes: u64,
+    pub ram_bytes: u64,
+    /// The GPU shares system RAM (Apple Silicon).
+    pub unified: bool,
+    /// Share of RAM counted as GPU memory when unified (1.0 for a discrete GPU).
+    pub gpu_share: f64,
+}
+
+/// Rough share of unified memory macOS lets the GPU wire by default (see
+/// `hardware::apple_gpu_budget_mb`: two thirds up to 36 GB, three quarters above).
+pub const UNIFIED_GPU_SHARE: f64 = 0.75;
+
+/// The memory budget for fit estimates. With an Apple GPU (unified memory) the GPU gets the
+/// macOS default limit that hardware detection already put in its `vram_total_mb`, or `share`
+/// of RAM (clamped to 0.1..=1.0) when the user set one, and offloaded layers get the rest of
+/// RAM; otherwise the largest GPU's VRAM and all of RAM (`HardwareInfo::fit_budget`).
+pub fn memory_budget(hw: &HardwareInfo, share: Option<f64>) -> MemoryBudget {
+    let (vram, ram) = hw.fit_budget();
+    if hw.gpus.iter().any(|g| g.vendor == GpuVendor::Apple) {
+        let vram = match share {
+            Some(s) => (hw.ram_total_bytes as f64 * s.clamp(0.1, 1.0)) as u64,
+            None => vram.min(hw.ram_total_bytes),
+        };
+        let gpu_share = if hw.ram_total_bytes > 0 { vram as f64 / hw.ram_total_bytes as f64 } else { 1.0 };
+        return MemoryBudget { vram_bytes: vram, ram_bytes: hw.ram_total_bytes - vram, unified: true, gpu_share };
+    }
+    MemoryBudget { vram_bytes: vram, ram_bytes: ram, unified: false, gpu_share: 1.0 }
 }
 
 /// Bytes per element for a llama.cpp KV cache type (case-insensitive):
@@ -62,62 +196,74 @@ pub fn kv_bytes_per_element(cache_type: &str) -> Option<f64> {
 }
 
 /// kv = context * block_count * head_count_kv * (key_length + value_length) * bytes_per_element,
-/// rounded up to a whole byte. total = weights + kv + overhead.
+/// rounded up to a whole byte (`kv_head_layers`, when set, replaces `block_count * head_count_kv`).
+/// total = weights + kv + recurrent_state_bytes * slots + overhead.
 /// Verdict: total <= vram -> FitsVram (gpu_fraction 1.0); total <= vram + 0.8 * ram ->
 /// PartialOffload (gpu_fraction = vram / total); otherwise DoesNotFit (gpu_fraction = vram / total).
 /// A zero total gives FitsVram with fraction 1.0.
 pub fn estimate(input: &FitInput) -> FitEstimate {
-    let kv_cache_bytes_f64 = input.context as f64
-        * input.block_count as f64
-        * input.head_count_kv as f64
-        * (input.key_length + input.value_length) as f64
-        * input.kv_bytes_per_element;
+    let head_layers = input.kv_head_layers.unwrap_or(input.block_count * input.head_count_kv);
+    let kv_cache_bytes_f64 =
+        input.context as f64 * head_layers as f64 * (input.key_length + input.value_length) as f64 * input.kv_bytes_per_element;
     let kv_cache_bytes = kv_cache_bytes_f64.ceil() as u64;
+    let recurrent_state_bytes = input.recurrent_state_bytes.saturating_mul(input.slots.max(1));
 
-    let total_bytes = input.weights_bytes.saturating_add(kv_cache_bytes).saturating_add(input.overhead_bytes);
+    let total_bytes = input
+        .weights_bytes
+        .saturating_add(kv_cache_bytes)
+        .saturating_add(recurrent_state_bytes)
+        .saturating_add(input.overhead_bytes);
 
-    if total_bytes == 0 {
-        return FitEstimate {
-            kv_cache_bytes,
-            total_bytes: 0,
-            verdict: Verdict::FitsVram,
-            gpu_fraction: 1.0,
-        };
+    let mut notes = Vec::new();
+    if let Some(kv_layers) = input.kv_layers.filter(|k| *k < input.block_count) {
+        notes.push(format!(
+            "Hybrid attention: only {kv_layers} of {} layers keep a KV cache; the others hold a fixed state of {} per slot.",
+            input.block_count,
+            size_text(input.recurrent_state_bytes)
+        ));
     }
+    if input.unified_memory {
+        notes.push(format!(
+            "Unified memory: {} of RAM counted as GPU memory, the default macOS limit (about two thirds up to 36 GB of RAM, three quarters above; raising iogpu.wired_limit_mb allows more).",
+            size_text(input.vram_bytes)
+        ));
+    }
+    let base = FitEstimate {
+        kv_cache_bytes,
+        total_bytes,
+        verdict: Verdict::FitsVram,
+        gpu_fraction: 1.0,
+        recurrent_state_bytes,
+        vram_bytes: input.vram_bytes,
+        notes,
+    };
 
+    if total_bytes == 0 || total_bytes <= input.vram_bytes {
+        return base;
+    }
     let vram = input.vram_bytes as f64;
     let ram = input.ram_bytes as f64;
     let total_f64 = total_bytes as f64;
     let gpu_fraction = vram / total_f64;
-
-    if total_bytes <= input.vram_bytes {
-        FitEstimate {
-            kv_cache_bytes,
-            total_bytes,
-            verdict: Verdict::FitsVram,
-            gpu_fraction: 1.0,
-        }
-    } else if total_bytes as f64 <= vram + 0.8 * ram {
-        FitEstimate {
-            kv_cache_bytes,
-            total_bytes,
-            verdict: Verdict::PartialOffload,
-            gpu_fraction,
-        }
+    if total_f64 <= vram + 0.8 * ram {
+        FitEstimate { verdict: Verdict::PartialOffload, gpu_fraction, ..base }
     } else {
-        FitEstimate {
-            kv_cache_bytes,
-            total_bytes,
-            verdict: Verdict::DoesNotFit,
-            gpu_fraction,
-        }
+        FitEstimate { verdict: Verdict::DoesNotFit, gpu_fraction, ..base }
     }
 }
 
-/// Build a `FitInput` from a GGUF header. `key_length` and `value_length` default to
-/// `embedding_length / head_count` when the header lacks them. Returns `None` when `block_count`,
-/// `head_count_kv`, or both the explicit lengths and the embedding/head pair are missing, or when
-/// `cache_type` is unknown. Overhead is 1 GiB.
+fn size_text(b: u64) -> String {
+    let g = b as f64 / GIB as f64;
+    if g >= 10.0 {
+        format!("{g:.0} GiB")
+    } else if g >= 0.1 {
+        format!("{g:.1} GiB")
+    } else {
+        format!("{:.0} MiB", b as f64 / (1 << 20) as f64)
+    }
+}
+
+/// Build a `FitInput` from a GGUF header for a discrete GPU and one slot; see `input_for_budget`.
 pub fn input_from_gguf(
     info: &GgufInfo,
     weights_bytes: u64,
@@ -126,8 +272,26 @@ pub fn input_from_gguf(
     vram_bytes: u64,
     ram_bytes: u64,
 ) -> Option<FitInput> {
+    let budget = MemoryBudget { vram_bytes, ram_bytes, unified: false, gpu_share: 1.0 };
+    input_for_budget(info, weights_bytes, context, cache_type, &budget, 1)
+}
+
+/// Build a `FitInput` from a GGUF header. `key_length` and `value_length` default to
+/// `embedding_length / head_count` when the header lacks them. Returns `None` when `block_count`,
+/// `head_count_kv`, or both the explicit lengths and the embedding/head pair are missing, or when
+/// `cache_type` is unknown. Overhead is 1 GiB. The attention layout (`attention_layout`) sets the
+/// KV layers and the recurrent state of hybrid models.
+pub fn input_for_budget(
+    info: &GgufInfo,
+    weights_bytes: u64,
+    context: u64,
+    cache_type: &str,
+    budget: &MemoryBudget,
+    slots: u64,
+) -> Option<FitInput> {
     let block_count = info.block_count?;
     let head_count_kv = info.head_count_kv?;
+    let layout = attention_layout(info)?;
 
     let kv_bpe = kv_bytes_per_element(cache_type)?;
 
@@ -140,6 +304,7 @@ pub fn input_from_gguf(
             (dim, dim)
         }
     };
+    let hybrid = layout.source != "uniform";
 
     Some(FitInput {
         weights_bytes,
@@ -149,9 +314,14 @@ pub fn input_from_gguf(
         value_length,
         context,
         kv_bytes_per_element: kv_bpe,
-        vram_bytes,
-        ram_bytes,
+        vram_bytes: budget.vram_bytes,
+        ram_bytes: budget.ram_bytes,
         overhead_bytes: GIB,
+        kv_layers: hybrid.then_some(layout.kv_layers),
+        kv_head_layers: hybrid.then_some(layout.kv_head_layers),
+        recurrent_state_bytes: layout.recurrent_state_bytes,
+        slots: slots.max(1),
+        unified_memory: budget.unified,
     })
 }
 
@@ -171,6 +341,11 @@ mod tests {
             vram_bytes: 32 * GIB,
             ram_bytes: 128 * GIB,
             overhead_bytes: GIB,
+            kv_layers: None,
+            kv_head_layers: None,
+            recurrent_state_bytes: 0,
+            slots: 1,
+            unified_memory: false,
         }
     }
 
@@ -246,5 +421,162 @@ mod tests {
         };
         let i = input_from_gguf(&explicit, 1, 1, "f16", 1, 1).unwrap();
         assert_eq!((i.key_length, i.value_length), (64, 32));
+    }
+
+    #[test]
+    fn old_fit_inputs_still_deserialize() {
+        let json = r#"{"weights_bytes":1,"block_count":1,"head_count_kv":1,"key_length":1,"value_length":1,
+            "context":1,"kv_bytes_per_element":2.0,"vram_bytes":1,"ram_bytes":1,"overhead_bytes":0}"#;
+        let i: FitInput = serde_json::from_str(json).unwrap();
+        assert_eq!((i.slots, i.kv_head_layers, i.unified_memory), (1, None, false));
+    }
+
+    /// Qwen3.6-35B-A3B as its GGUF header states it (read from the Q4_K_M file on the reference
+    /// PC, 2026-11-30): 40 layers, full attention every 4th, 2 KV heads of 256+256.
+    fn qwen36() -> GgufInfo {
+        use crate::library::gguf::SsmShape;
+        GgufInfo {
+            architecture: Some("qwen35moe".into()),
+            block_count: Some(40),
+            head_count: Some(16),
+            head_count_kv: Some(2),
+            embedding_length: Some(2048),
+            key_length: Some(256),
+            value_length: Some(256),
+            full_attention_interval: Some(4),
+            ssm: Some(SsmShape { conv_kernel: 4, state_size: 128, inner_size: 4096, group_count: 16 }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn hybrid_interval_layout_matches_llama_cpp() {
+        let l = attention_layout(&qwen36()).unwrap();
+        assert_eq!(l.kv_layers, 10, "layers 3, 7, ..., 39");
+        assert_eq!(l.kv_head_layers, 20);
+        assert_eq!(l.recurrent_layers, 30);
+        // per layer: conv 3 * (4096 + 2*16*128) = 24576, ssm 128*4096 = 524288 -> 548864 f32
+        assert_eq!(l.recurrent_state_bytes, 30 * 548_864 * 4);
+        assert_eq!(l.source, "full_attention_interval");
+        // Qwen3.8-27B: 65 blocks (one MTP layer), interval 4 -> 16 attention layers.
+        let mut q = qwen36();
+        q.block_count = Some(65);
+        assert_eq!(attention_layout(&q).unwrap().kv_layers, 16);
+    }
+
+    #[test]
+    fn hybrid_kv_cache_is_a_quarter_of_the_naive_one() {
+        let info = qwen36();
+        let i = input_from_gguf(&info, 21 * GIB, 262_144, "f16", 32 * GIB, 128 * GIB).unwrap();
+        let e = estimate(&i);
+        // 262144 tokens * 10 layers * 2 heads * 512 * 2 bytes = 5 GiB (the naive formula says 20).
+        assert_eq!(e.kv_cache_bytes, 5 * GIB);
+        assert_eq!(e.recurrent_state_bytes, 30 * 548_864 * 4);
+        assert_eq!(e.total_bytes, 21 * GIB + 5 * GIB + 30 * 548_864 * 4 + GIB);
+        assert_eq!(e.verdict, Verdict::FitsVram);
+        assert!(e.notes[0].contains("10 of 40 layers"), "{:?}", e.notes);
+        let mut naive = i.clone();
+        naive.kv_head_layers = None;
+        assert_eq!(estimate(&naive).kv_cache_bytes, 20 * GIB);
+    }
+
+    #[test]
+    fn recurrent_state_scales_with_slots() {
+        let budget = MemoryBudget { vram_bytes: 32 * GIB, ram_bytes: 0, unified: false, gpu_share: 1.0 };
+        let one = estimate(&input_for_budget(&qwen36(), GIB, 1024, "q8_0", &budget, 1).unwrap());
+        let four = estimate(&input_for_budget(&qwen36(), GIB, 1024, "q8_0", &budget, 4).unwrap());
+        assert_eq!(four.recurrent_state_bytes, 4 * one.recurrent_state_bytes);
+        assert_eq!(four.kv_cache_bytes, one.kv_cache_bytes, "context is the total across slots");
+    }
+
+    #[test]
+    fn per_layer_head_array_counts_only_attention_layers() {
+        let info = GgufInfo {
+            block_count: Some(8),
+            head_count_kv: Some(8),
+            head_count_kv_per_layer: Some(vec![0, 0, 0, 8, 0, 0, 0, 8]),
+            key_length: Some(128),
+            value_length: Some(128),
+            ..Default::default()
+        };
+        let l = attention_layout(&info).unwrap();
+        assert_eq!((l.kv_layers, l.kv_head_layers, l.recurrent_layers), (2, 16, 6));
+        assert_eq!(l.recurrent_state_bytes, 0, "no ssm shape in the header");
+        let i = input_from_gguf(&info, 0, 1000, "f16", GIB, GIB).unwrap();
+        assert_eq!(estimate(&i).kv_cache_bytes, 1000 * 16 * 256 * 2);
+    }
+
+    #[test]
+    fn plain_transformers_are_unchanged() {
+        let info = GgufInfo {
+            block_count: Some(48),
+            head_count_kv: Some(4),
+            key_length: Some(128),
+            value_length: Some(128),
+            ..Default::default()
+        };
+        let l = attention_layout(&info).unwrap();
+        assert_eq!((l.kv_layers, l.recurrent_layers, l.source.as_str()), (48, 0, "uniform"));
+        let i = input_from_gguf(&info, 20 * GIB, 32768, "f16", 32 * GIB, 128 * GIB).unwrap();
+        assert_eq!(i.kv_layers, None);
+        let e = estimate(&i);
+        assert_eq!(e.kv_cache_bytes, 3 * GIB);
+        assert!(e.notes.is_empty());
+        assert!(attention_layout(&GgufInfo::default()).is_none());
+    }
+
+    fn mac(ram_gib: u64) -> HardwareInfo {
+        HardwareInfo {
+            os: "Darwin".into(),
+            os_version: None,
+            cpu_brand: "Apple M4 Max".into(),
+            cpu_cores: 16,
+            cpu_threads: 16,
+            ram_total_bytes: ram_gib * GIB,
+            ram_available_bytes: 0,
+            gpus: vec![crate::hardware::Gpu {
+                name: "Apple GPU (unified memory)".into(),
+                vendor: GpuVendor::Apple,
+                vram_total_mb: crate::hardware::apple_gpu_budget_mb(ram_gib * 1024),
+                vram_used_mb: None,
+                driver: None,
+                utilization_pct: None,
+                temperature_c: None,
+            }],
+            disks: vec![],
+        }
+    }
+
+    #[test]
+    fn apple_silicon_counts_three_quarters_of_ram_as_gpu_memory() {
+        let b = memory_budget(&mac(64), None);
+        assert!(b.unified);
+        assert_eq!(b.vram_bytes, 48 * GIB);
+        assert_eq!(b.ram_bytes, 16 * GIB);
+        assert_eq!(memory_budget(&mac(64), Some(0.9)).vram_bytes, (64.0 * 0.9 * GIB as f64) as u64);
+        assert_eq!(memory_budget(&mac(64), Some(5.0)).vram_bytes, 64 * GIB, "clamped to all of RAM");
+        assert_eq!(memory_budget(&mac(24), None).vram_bytes, 16 * GIB, "two thirds up to 36 GB");
+        // A 50 GiB model on a 64 GiB Mac no longer "fits in VRAM".
+        let info = GgufInfo {
+            block_count: Some(1),
+            head_count_kv: Some(1),
+            key_length: Some(1),
+            value_length: Some(1),
+            ..Default::default()
+        };
+        let e = estimate(&input_for_budget(&info, 50 * GIB, 1, "f16", &b, 1).unwrap());
+        assert_eq!(e.verdict, Verdict::PartialOffload);
+        assert_eq!(e.vram_bytes, 48 * GIB);
+        assert!(e.notes.iter().any(|n| n.contains("Unified memory")), "{:?}", e.notes);
+    }
+
+    #[test]
+    fn discrete_gpu_budget_uses_the_largest_card_and_all_ram() {
+        let mut h = mac(128);
+        h.gpus[0].vendor = GpuVendor::Nvidia;
+        h.gpus[0].vram_total_mb = 32 * 1024;
+        let b = memory_budget(&h, Some(0.5));
+        assert!(!b.unified);
+        assert_eq!((b.vram_bytes, b.ram_bytes), (32 * GIB, 128 * GIB));
     }
 }

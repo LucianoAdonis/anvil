@@ -4,6 +4,7 @@ import { api, type AppInfo } from "./lib/api";
 import { applyTheme, announceTheme, THEME_EVENT, type ThemeChoice } from "./lib/theme";
 import { Button, Icon, ToastProvider, type IconName } from "./components/ui";
 import StatusBar, { useShellStatus } from "./components/StatusBar";
+import { UpdateButton, UpdatesProvider } from "./lib/updates";
 import Home from "./pages/Home";
 import Engines from "./pages/Engines";
 import Models from "./pages/Models";
@@ -158,6 +159,7 @@ function Shell() {
           ))}
         </nav>
         <div className="sidebar-foot">
+          <UpdateButton />
           <Button
             variant="ghost"
             size="sm"
@@ -191,8 +193,10 @@ function Shell() {
 
 export default function App() {
   return (
-    <ToastProvider>
-      <Shell />
-    </ToastProvider>
+    <UpdatesProvider>
+      <ToastProvider>
+        <Shell />
+      </ToastProvider>
+    </UpdatesProvider>
   );
 }
