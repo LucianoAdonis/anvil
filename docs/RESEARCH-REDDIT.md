@@ -205,7 +205,7 @@ Judged against Anvil as it is on 2026-11-30: MIT license, first commit 2026-11-2
 - P0 3 and 6: [PRIVACY-AND-SAFETY.md](PRIVACY-AND-SAFETY.md) lists every folder, every network call and the uninstall steps; Settings, About shows the same with folder sizes. The README links it.
 - P0 4: Settings, Privacy and updates turns automatic update checks off (`update_checks`); the manual check still works.
 - P1 9: profiles take raw arguments (split like a shell, appended last), `[extra]` flags and environment variables, with a live preview of the exact command and warnings when a raw flag repeats one Anvil already sets.
-- P1 10 (part): a glossary (33 entries, including MoE total vs active parameters, VRAM vs RAM with the Windows shared-memory spill, offload with `--n-cpu-moe`, thinking) and a ? next to the settings that use those words. The first-run guide explains the machine in plain words and suggests an engine and a first model that fits.
+- P1 10 (part): a glossary (32 entries, including MoE total vs active parameters, VRAM vs RAM with the Windows shared-memory spill, offload with `--n-cpu-moe`, thinking) and a ? next to the settings that use those words. The first-run guide explains the machine in plain words and suggests an engine and a first model that fits.
 - P2 13: export and import of profiles and settings as JSON or TOML, with a preview before anything changes. Sharing, the community server and the install id never travel.
 - Portable mode (`portable.flag` next to the program, or `ANVIL_HOME`), a `Ctrl+K` command palette and a shortcut sheet.
 
