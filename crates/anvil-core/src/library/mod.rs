@@ -2,6 +2,7 @@
 //! and expose one file to several engines without copying it.
 
 pub mod adopt;
+pub mod builds;
 pub mod catalog;
 pub mod fit;
 pub mod gguf;

@@ -16,6 +16,7 @@ pub mod integrations;
 pub mod library;
 pub mod optimize;
 pub mod presets;
+pub mod preflight;
 pub mod profiles;
 pub mod prompts;
 pub mod share;

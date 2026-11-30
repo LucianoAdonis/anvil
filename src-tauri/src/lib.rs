@@ -55,6 +55,7 @@ pub fn run() {
             downloads: downloads_state,
         })
         .invoke_handler(tauri::generate_handler![
+            commands::bench_preflight,
             commands::app_info,
             commands::hardware,
             commands::engines_detect,
@@ -137,6 +138,8 @@ pub fn run() {
             commands::presets_list,
             commands::preset_apply,
             commands::strata_presets,
+            // Your build (Builds page)
+            commands::build_view,
             // Storage insights (Hardware page, Models hint)
             commands::storage_overview,
             commands::storage_speed_test,
