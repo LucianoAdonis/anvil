@@ -115,6 +115,14 @@ export function mockBenchApi() {
   };
 }
 
+// The Builds page additions (`buildsApi` in src/lib/api.ts). Usage:
+//   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), buildsApi: mockBuildsApi() }));
+export function mockBuildsApi() {
+  return {
+    buildView: vi.fn().mockResolvedValue(f.buildView),
+  };
+}
+
 // Storage insights (`storageApi` in src/lib/api.ts). Usage:
 //   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), storageApi: mockStorageApi() }));
 export function mockStorageApi() {
@@ -129,5 +137,20 @@ export function mockStorageApi() {
 export function mockEngineMoreApi() {
   return {
     installRelease: vi.fn().mockResolvedValue(8),
+  };
+}
+// Optimize page (`optimizeApi` in src/lib/api.ts). Usage:
+//   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), benchApi: mockBenchApi(), storageApi: mockStorageApi(), optimizeApi: mockOptimizeApi() }));
+export function mockOptimizeApi() {
+  return {
+    setup: vi.fn().mockResolvedValue(f.recommendation),
+    promptsGet: vi.fn().mockResolvedValue(f.promptLibrary),
+    promptOptionAdd: vi.fn().mockImplementation(async (category: string, value: string) => ({
+      ...f.promptLibrary,
+      options: { ...f.promptLibrary.options, [category]: [...(f.promptLibrary.options[category] ?? []), value] },
+    })),
+    promptOptionRemove: vi.fn().mockResolvedValue(f.promptLibrary),
+    promptSave: vi.fn().mockImplementation(async (name: string, template: string, markdown: string) => ({ id: "p2", name, template, created_at: "2026-11-30T10:00:00Z", markdown })),
+    promptDelete: vi.fn().mockResolvedValue({ ...f.promptLibrary, saved: [] }),
   };
 }

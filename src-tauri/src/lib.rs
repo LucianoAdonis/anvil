@@ -55,6 +55,7 @@ pub fn run() {
             downloads: downloads_state,
         })
         .invoke_handler(tauri::generate_handler![
+            commands::bench_preflight,
             commands::app_info,
             commands::hardware,
             commands::engines_detect,
@@ -137,6 +138,8 @@ pub fn run() {
             commands::presets_list,
             commands::preset_apply,
             commands::strata_presets,
+            // Your build (Builds page)
+            commands::build_view,
             // Storage insights (Hardware page, Models hint)
             commands::storage_overview,
             commands::storage_speed_test,
@@ -146,6 +149,13 @@ pub fn run() {
             commands::specialized_refresh,
             // Engines installed from a release file
             commands::engine_install_release,
+            // Optimize page: setup optimizer and prompt builder
+            commands::optimize_setup,
+            commands::prompts_get,
+            commands::prompt_option_add,
+            commands::prompt_option_remove,
+            commands::prompt_save,
+            commands::prompt_delete,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")

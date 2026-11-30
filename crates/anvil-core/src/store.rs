@@ -149,6 +149,10 @@ impl Store {
             Ok(t) => {
                 let mut s: Settings = serde_json::from_str(&t)?;
                 s.ports = crate::engines::detect::upgrade_ports(&s.ports);
+                // 0.2 builds saved this placeholder before the real deployment existed.
+                if s.community_url.trim_end_matches('/') == "https://anvil-results.convex.site" {
+                    s.community_url = DEFAULT_COMMUNITY_URL.into();
+                }
                 Ok(s)
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),

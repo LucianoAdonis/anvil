@@ -1177,6 +1177,118 @@ export interface AdoptOutcome {
   verified: boolean;
 }
 
+// "Your build: what to expect" (Builds page). Shapes mirror anvil-core library::builds; data and
+// sources in data/builds.json and docs/BUILDS.md. Every speed is a community report.
+export type BuildTierKind = "gpu" | "multi_gpu" | "cpu" | "apple" | "apu";
+export type BuildPlacement = "gpu" | "moe_offload" | "layer_offload" | "cpu" | "unified";
+export type BuildBasis = "same_model_this_tier" | "same_model_other_tier" | "tier_similar_placement";
+
+export interface BuildReport {
+  model: string;
+  moe: boolean | null;
+  active_b: number | null;
+  in_ranges: boolean;
+  hub_id: string | null;
+  quant: string | null;
+  context: number | null;
+  engine: string;
+  flags: string;
+  placement: BuildPlacement;
+  setup: string;
+  decode_tps: number;
+  prefill_tps: number | null;
+  test: string;
+  source_url: string;
+  date: string;
+  verified: boolean;
+  note: string;
+  /** "community", or "reference_pc" for the owner's own runs (docs/RESULTS-exia.md). */
+  origin: string;
+}
+
+export interface BuildCaveat {
+  text: string;
+  source_url: string;
+}
+
+export interface BuildTier {
+  id: string;
+  name: string;
+  kind: BuildTierKind;
+  memory_gb: number;
+  typical: { vram_gb: number; ram_gb: number };
+  examples: string[];
+  summary: string;
+  next: string | null;
+  reports: BuildReport[];
+  caveats: BuildCaveat[];
+}
+
+export interface BuildReportRef {
+  tier_id: string;
+  model: string;
+  setup: string;
+  decode_tps: number;
+  prefill_tps: number | null;
+  test: string;
+  source_url: string;
+  date: string;
+  origin: string;
+}
+
+export interface BuildSpeed {
+  decode_low: number;
+  decode_high: number;
+  prefill_low: number | null;
+  prefill_high: number | null;
+  basis: BuildBasis;
+  label: string;
+  reports: BuildReportRef[];
+}
+
+export interface BuildPick {
+  model_id: string;
+  name: string;
+  repo: string;
+  quant: string;
+  bytes: number;
+  files: string[];
+  fit: FitLabel;
+  gpu_share: number;
+  score: number | null;
+  params_b: number | null;
+  active_params_b: number | null;
+  expected: BuildSpeed | null;
+  notes: string[];
+  downloaded: boolean;
+}
+
+export interface BuildPlan {
+  full_gpu: BuildPick | null;
+  offload: BuildPick | null;
+  offload_is_step_up: boolean;
+}
+
+export interface BuildView {
+  version: string;
+  updated: string;
+  label: string;
+  note: string;
+  machine: { kind: BuildTierKind; memory_gb: number; gpu_count: number; largest_gpu_gb: number; ram_gb: number };
+  matched: { tier_id: string; exact: boolean; reason: string };
+  tier: BuildTier;
+  browsing: boolean;
+  budget: { vram_bytes: number; ram_bytes: number };
+  plan: BuildPlan;
+  upgrade: { tier: BuildTier; plan: BuildPlan; unlocks: string[] } | null;
+  tiers: { id: string; name: string; kind: BuildTierKind; memory_gb: number }[];
+}
+
+export const buildsApi = {
+  /** This PC's tier and plan, or another tier's (`tier`) with that tier's typical memory. */
+  buildView: (tier: string | null) => invoke<BuildView>("build_view", { tier }),
+};
+
 // ─── Storage insights (Hardware page, Models hint) ───
 
 export type StorageBus = "nvme" | "sata" | "usb" | "sas" | "raid" | "virtual" | "other";
@@ -1398,4 +1510,111 @@ export interface SpecializedRefreshInfo {
 export const engineMoreApi = {
   /** Download the engine's release file into the Anvil engines folder; progress arrives as `install` job events. */
   installRelease: (kind: EngineKind) => invoke<number>("engine_install_release", { kind }),
+};
+// ---- Optimize page: setup optimizer and prompt builder (docs/OPTIMIZE.md) ----
+
+export type OptimizeGoal = "subagents" | "coding-agent" | "extraction" | "long-documents" | "chat";
+
+export const GOAL_LABELS: Record<OptimizeGoal, string> = {
+  subagents: "Several subagents on one model",
+  "coding-agent": "Coding agent (Claude Code, OpenCode)",
+  extraction: "Batch JSON extraction",
+  "long-documents": "Long documents",
+  chat: "Plain chat",
+};
+
+/** Where a recommendation comes from. */
+export type Evidence = "measured" | "estimate" | "rule_of_thumb" | "engine_default";
+
+export interface OptimizeRequest {
+  goal: OptimizeGoal;
+  engine: EngineKind;
+  /** The engine's model id; used in client configs. */
+  model: string;
+  /** GGUF file for the memory estimate and llama.cpp profiles. Never put into client configs. */
+  model_path: string | null;
+  agents: number | null;
+  context: number | null;
+  draft_model: string | null;
+  base_url: string | null;
+}
+
+export interface OptimizeAdvice {
+  id: string;
+  label: string;
+  value: string;
+  why: string;
+  evidence: Evidence;
+  apply: string | null;
+}
+
+export interface TradeOff {
+  title: string;
+  text: string;
+  evidence: Evidence;
+}
+
+export interface Recommendation {
+  goal: OptimizeGoal;
+  engine: EngineKind;
+  profile: Profile;
+  slots: number;
+  context_per_slot: number;
+  total_context: number;
+  kv_cache: string;
+  fit: (FitEstimate & { vram_bytes?: number; notes?: string[] }) | null;
+  kv_per_slot_bytes: number | null;
+  advice: OptimizeAdvice[];
+  tradeoffs: TradeOff[];
+  warnings: string[];
+  launch: string[];
+  verify_levels: number[];
+  clients: Integration[];
+}
+
+export interface SavedPrompt {
+  id: string;
+  name: string;
+  template: string;
+  created_at: string;
+  markdown: string;
+}
+
+export interface PromptLibrary {
+  /** Category id to the user's own dropdown options. */
+  options: Record<string, string[]>;
+  saved: SavedPrompt[];
+}
+
+export const optimizeApi = {
+  setup: (req: OptimizeRequest) => invoke<Recommendation>("optimize_setup", { req }),
+  promptsGet: () => invoke<PromptLibrary>("prompts_get"),
+  promptOptionAdd: (category: string, value: string) => invoke<PromptLibrary>("prompt_option_add", { category, value }),
+  promptOptionRemove: (category: string, value: string) => invoke<PromptLibrary>("prompt_option_remove", { category, value }),
+  promptSave: (name: string, template: string, markdown: string) => invoke<SavedPrompt>("prompt_save", { name, template, markdown }),
+  promptDelete: (id: string) => invoke<PromptLibrary>("prompt_delete", { id }),
+};
+
+
+// Pre-run check: programs that would skew a benchmark.
+export interface PreflightFinding {
+  pid: number;
+  name: string;
+  kind: "game" | "llm_server" | "browser" | "creative" | "capture" | "launcher" | "other";
+  cpu_pct: number;
+  ram_bytes: number;
+  vram_bytes: number | null;
+  reason: string;
+  impact: "high" | "medium";
+}
+
+export interface Preflight {
+  findings: PreflightFinding[];
+  other_vram_bytes: number | null;
+  total_cpu_pct: number;
+  summary: string;
+}
+
+export const preflightApi = {
+  check: (engine: EngineKind | null) => invoke<Preflight>("bench_preflight", { engine }),
 };

@@ -1412,6 +1412,24 @@ pub async fn hub_refresh(state: State<'_, AppState>) -> Result<HubRefreshInfo> {
     Ok(HubRefreshInfo { version: active.version, updated: active.updated, models: active.models.len() })
 }
 
+// "Your build: what to expect" (Builds page), see docs/BUILDS.md.
+#[tauri::command]
+pub async fn build_view(state: State<'_, AppState>, tier: Option<String>) -> Result<anvil_core::library::builds::BuildView> {
+    use anvil_core::library::{builds, hub};
+    let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    let data = builds::bundled();
+    let hub_data = hub::load(&state.store.root);
+    let mut view = builds::view(&hub_data, &data, &hw, tier.as_deref().filter(|t| !t.is_empty()))
+        .ok_or_else(|| Error::Invalid("no build tier matches this machine".into()))?;
+    let settings = state.store.settings()?;
+    let files = library_files(&state, &settings);
+    for pick in [view.plan.full_gpu.as_mut(), view.plan.offload.as_mut()].into_iter().flatten() {
+        let first = pick.files.first().and_then(|f| Path::new(f).file_name().map(|n| n.to_string_lossy().to_string()));
+        pick.downloaded = first.is_some_and(|n| files.iter().any(|f| f.file_name.eq_ignore_ascii_case(&n)));
+    }
+    Ok(view)
+}
+
 // ─── Storage insights: drives, PCIe links, CPU or chipset lanes, speed tests, advice ───
 
 use anvil_core::storage::{self as storage_core, service as storage_service, speed as storage_speed};
@@ -1573,4 +1591,117 @@ pub fn engine_install_release(app: AppHandle, state: State<'_, AppState>, kind: 
         emit_done(&app, job, "install", r);
     });
     Ok(job)
+}
+// ─── Optimize page: setup optimizer and prompt builder (see docs/OPTIMIZE.md) ───
+
+use anvil_core::optimize as optimize_core;
+use anvil_core::prompts as prompts_core;
+
+#[derive(Deserialize)]
+pub struct OptimizeRequest {
+    goal: optimize_core::Goal,
+    engine: EngineKind,
+    model: String,
+    #[serde(default)]
+    model_path: Option<String>,
+    #[serde(default)]
+    agents: Option<u32>,
+    #[serde(default)]
+    context: Option<u64>,
+    #[serde(default)]
+    draft_model: Option<String>,
+    #[serde(default)]
+    base_url: Option<String>,
+}
+
+/// Recommended settings for a goal on this machine, engine and model file. Reads the GGUF header
+/// (when a path is given) and the hardware; writes nothing.
+#[tauri::command]
+pub async fn optimize_setup(state: State<'_, AppState>, req: OptimizeRequest) -> Result<optimize_core::Recommendation> {
+    let share = state.store.settings()?.unified_gpu_share;
+    tokio::task::spawn_blocking(move || {
+        let budget = fit::memory_budget(&hardware::detect(), share);
+        let model_facts = match req.model_path.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+            Some(p) => {
+                let path = Path::new(p);
+                let info = gguf::read_gguf_header(path)?;
+                let weights_bytes = std::fs::metadata(path)?.len();
+                Some(optimize_core::ModelFacts { info, weights_bytes })
+            }
+            None => None,
+        };
+        Ok(optimize_core::recommend(&optimize_core::OptimizeInput {
+            goal: req.goal,
+            engine: req.engine,
+            model: req.model,
+            model_path: req.model_path,
+            agents: req.agents,
+            context: req.context,
+            budget,
+            model_facts,
+            draft_model: req.draft_model,
+            base_url: req.base_url,
+        }))
+    })
+    .await
+    .map_err(|e| Error::Other(e.to_string()))?
+}
+
+/// One writer at a time for prompts.json.
+static PROMPTS_LOCK: Mutex<()> = Mutex::new(());
+
+fn prompts_edit<T>(state: &State<'_, AppState>, f: impl FnOnce(&mut prompts_core::PromptLibrary) -> Result<T>) -> Result<(T, prompts_core::PromptLibrary)> {
+    let _guard = PROMPTS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let path = prompts_core::path(&state.store.root);
+    let mut lib = prompts_core::load(&path)?;
+    let out = f(&mut lib)?;
+    prompts_core::save(&path, &lib)?;
+    Ok((out, lib))
+}
+
+/// The user's own dropdown options and saved prompts.
+#[tauri::command]
+pub fn prompts_get(state: State<'_, AppState>) -> Result<prompts_core::PromptLibrary> {
+    prompts_core::load(&prompts_core::path(&state.store.root))
+}
+
+#[tauri::command]
+pub fn prompt_option_add(state: State<'_, AppState>, category: String, value: String) -> Result<prompts_core::PromptLibrary> {
+    prompts_edit(&state, |lib| prompts_core::add_option(lib, &category, &value)).map(|(_, lib)| lib)
+}
+
+#[tauri::command]
+pub fn prompt_option_remove(state: State<'_, AppState>, category: String, value: String) -> Result<prompts_core::PromptLibrary> {
+    prompts_edit(&state, |lib| Ok(prompts_core::remove_option(lib, &category, &value))).map(|(_, lib)| lib)
+}
+
+/// Keep a prompt. The user folder, the install id and API keys are taken out before it is stored.
+#[tauri::command]
+pub fn prompt_save(state: State<'_, AppState>, name: String, template: String, markdown: String) -> Result<prompts_core::SavedPrompt> {
+    let install_id = state.store.settings()?.install_id.unwrap_or_default();
+    let home = dirs_home().ok();
+    let now = chrono::Utc::now().to_rfc3339();
+    prompts_edit(&state, |lib| Ok(prompts_core::add_saved(lib, &name, &template, &markdown, &now, home.as_deref(), &[install_id.as_str()])))
+        .map(|(p, _)| p)
+}
+
+#[tauri::command]
+pub fn prompt_delete(state: State<'_, AppState>, id: String) -> Result<prompts_core::PromptLibrary> {
+    prompts_edit(&state, |lib| Ok(prompts_core::delete_saved(lib, &id))).map(|(_, lib)| lib)
+}
+
+/// Heavy programs that would skew a benchmark (games, other model servers, GPU-hungry apps).
+/// `engine` is the engine under test, so its own processes are not reported.
+#[tauri::command]
+pub async fn bench_preflight(engine: Option<EngineKind>) -> Result<anvil_core::preflight::Preflight> {
+    let exclude: Vec<&'static str> = match engine {
+        Some(EngineKind::LmStudio) => vec!["lm studio", "lms", "llmster", "llama-server"],
+        Some(EngineKind::LlamaCpp) => vec!["llama-server", "llama-swap"],
+        Some(EngineKind::Ollama) => vec!["ollama"],
+        Some(EngineKind::Strata) => vec!["strata", "python"],
+        _ => vec![],
+    };
+    tokio::task::spawn_blocking(move || anvil_core::preflight::check(&exclude))
+        .await
+        .map_err(|e| Error::Other(e.to_string()))
 }

@@ -1,0 +1,1202 @@
+{
+  "schema": 1,
+  "version": "2026.11.30",
+  "updated": "2026-11-30",
+  "label": "community report",
+  "note": "Every community figure below was read in the linked source and is what that person reported for their own setup; none of them were measured by Anvil, and none are promises for your PC. Rows marked as Anvil's reference PC are the owner's own runs (docs/RESULTS-exia.md). Engine builds, drivers, quants, context depth and test method differ between reports, so read them as ranges, not a leaderboard. Schema and sources: docs/BUILDS.md.",
+  "tiers": [
+    {
+      "id": "gpu-8gb",
+      "name": "8 GB GPU",
+      "kind": "gpu",
+      "memory_gb": 8,
+      "typical": {
+        "vram_gb": 8,
+        "ram_gb": 32
+      },
+      "examples": [
+        "RTX 4060",
+        "RTX 4060 Ti 8 GB",
+        "RTX 3070",
+        "RTX 3070 Ti"
+      ],
+      "summary": "Small dense models (4B to 9B) fit with room for context. Mixture-of-experts models with about 3B active parameters run by keeping most experts in system RAM (llama.cpp --n-cpu-moe), which is how people get 30B-class models going on these cards.",
+      "next": "gpu-12gb",
+      "reports": [
+        {
+          "model": "Qwen3.6-35B-A3B",
+          "moe": true,
+          "active_b": 3,
+          "hub_id": "qwen3.6-35b-a3b",
+          "quant": "UD-IQ3_XXS",
+          "context": 65536,
+          "engine": "llama.cpp",
+          "flags": "-ncmoe 25",
+          "placement": "moe_offload",
+          "setup": "RTX 3070 Ti 8 GB (as cited by the blog post below; the original post was not read)",
+          "decode_tps": 40.9,
+          "prefill_tps": null,
+          "test": "chat generation",
+          "source_url": "https://jeanfbrito.github.io/posts/running-qwen3.6-35b-moe-rtx3060-ncmoe/",
+          "date": "2026-05-09",
+          "verified": true,
+          "note": "Secondhand: the blog quotes another user's 3070 Ti numbers. With -ncmoe 30 and 35 the same source lists 32.5 and 27.5 tok/s."
+        },
+        {
+          "model": "Llama 2 7B",
+          "moe": false,
+          "active_b": 7,
+          "hub_id": null,
+          "quant": "Q4_0",
+          "context": null,
+          "engine": "llama.cpp",
+          "flags": "llama-bench -ngl 99 -fa 1",
+          "placement": "gpu",
+          "setup": "RTX 4060 Ti 8 GB",
+          "decode_tps": 64.03,
+          "prefill_tps": 3803.45,
+          "test": "pp512 / tg128",
+          "source_url": "https://github.com/ggml-org/llama.cpp/discussions/15013",
+          "date": "2025-08",
+          "verified": true,
+          "note": "An old reference model: useful only to compare GPUs with each other."
+        }
+      ],
+      "caveats": [
+        {
+          "text": "The best --n-cpu-moe value depends on the context you need: each step of about five layers moved to RAM cost about 1.8 tok/s in one 3060 test.",
+          "source_url": "https://jeanfbrito.github.io/posts/running-qwen3.6-35b-moe-rtx3060-ncmoe/"
+        },
+        {
+          "text": "Dense models larger than VRAM fall off a cliff; expert offload of a mixture-of-experts model is the realistic way past 8 GB.",
+          "source_url": "https://github.com/ggml-org/llama.cpp/issues/19480"
+        }
+      ]
+    },
+    {
+      "id": "gpu-12gb",
+      "name": "12 GB GPU",
+      "kind": "gpu",
+      "memory_gb": 12,
+      "typical": {
+        "vram_gb": 12,
+        "ram_gb": 32
+      },
+      "examples": [
+        "RTX 3060 12 GB",
+        "RTX 4070",
+        "RTX 4070 Super",
+        "RTX 5070"
+      ],
+      "summary": "gpt-oss-20b and 9B to 14B dense models run fully on the GPU. 30B to 35B mixture-of-experts models run well with a few expert layers in RAM.",
+      "next": "gpu-16gb",
+      "reports": [
+        {
+          "model": "gpt-oss-20b",
+          "moe": true,
+          "active_b": 3.6,
+          "hub_id": "gpt-oss-20b",
+          "quant": "MXFP4",
+          "context": 16384,
+          "engine": "llama.cpp llama-server",
+          "flags": "--n-cpu-moe 2 -c 16384",
+          "placement": "moe_offload",
+          "setup": "RTX 3060 12 GB, Ryzen 7 5700X, 32 GB RAM",
+          "decode_tps": 64,
+          "prefill_tps": null,
+          "test": "llama-server, start of a chat",
+          "source_url": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+          "date": "2025-08",
+          "verified": true,
+          "note": "Same source: 56 tok/s at 32K context, 75 tok/s with a 2K context fully on the GPU."
+        },
+        {
+          "model": "gpt-oss-20b",
+          "moe": true,
+          "active_b": 3.6,
+          "hub_id": "gpt-oss-20b",
+          "quant": "MXFP4",
+          "context": null,
+          "engine": "llama.cpp llama-bench",
+          "flags": "-fa 1 -b 2048 -ub 2048, -ot moves ffn_up_exps of layers 10-99 to CPU",
+          "placement": "moe_offload",
+          "setup": "RTX 3060 12 GB, Ryzen 7 5700X, 32 GB RAM, CUDA 13.0",
+          "decode_tps": 30.64,
+          "prefill_tps": 2229.95,
+          "test": "pp2048 / tg128",
+          "source_url": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+          "date": "2025-08",
+          "verified": true,
+          "note": "A heavier tensor override than the llama-server run above, so slower decode."
+        },
+        {
+          "model": "Qwen3.6-35B-A3B",
+          "moe": true,
+          "active_b": 3,
+          "hub_id": "qwen3.6-35b-a3b",
+          "quant": "UD-IQ3_XXS",
+          "context": 65536,
+          "engine": "llama.cpp",
+          "flags": "-ngl 99 --flash-attn on -ncmoe 25, q8_0 KV",
+          "placement": "moe_offload",
+          "setup": "RTX 3060 12 GB, Xeon E5-2650 v4, 31 GB DDR4",
+          "decode_tps": 22.9,
+          "prefill_tps": null,
+          "test": "average generation",
+          "source_url": "https://jeanfbrito.github.io/posts/running-qwen3.6-35b-moe-rtx3060-ncmoe/",
+          "date": "2026-05-09",
+          "verified": true,
+          "note": "Used 7.1 GB of VRAM. Without -ncmoe the model ran out of memory at load. Old DDR4 server RAM: a desktop with DDR5 should do better."
+        }
+      ],
+      "caveats": [
+        {
+          "text": "Context length competes with expert layers for VRAM: more context means a higher --n-cpu-moe and lower decode speed.",
+          "source_url": "https://jeanfbrito.github.io/posts/running-qwen3.6-35b-moe-rtx3060-ncmoe/"
+        }
+      ]
+    },
+    {
+      "id": "gpu-16gb",
+      "name": "16 GB GPU",
+      "kind": "gpu",
+      "memory_gb": 16,
+      "typical": {
+        "vram_gb": 16,
+        "ram_gb": 64
+      },
+      "examples": [
+        "RTX 4060 Ti 16 GB",
+        "RTX 5060 Ti 16 GB",
+        "RTX 4080",
+        "RTX 5080",
+        "RX 9070 XT"
+      ],
+      "summary": "gpt-oss-20b at very high speed; 24B dense models at Q4. With 64 GB of RAM, 80B mixture-of-experts coders run at chat speed when the experts go to RAM explicitly.",
+      "next": "gpu-24gb",
+      "reports": [
+        {
+          "model": "gpt-oss-20b",
+          "moe": true,
+          "active_b": 3.6,
+          "hub_id": "gpt-oss-20b",
+          "quant": "MXFP4",
+          "context": null,
+          "engine": "llama.cpp llama-bench",
+          "flags": "-fa 1 -b 4096 -ub 2048",
+          "placement": "gpu",
+          "setup": "RTX 5080 16 GB",
+          "decode_tps": 204.85,
+          "prefill_tps": 7476.55,
+          "test": "pp2048 / tg128",
+          "source_url": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+          "date": "2025-08",
+          "verified": true,
+          "note": "pp32768: 5531.03."
+        },
+        {
+          "model": "gpt-oss-20b",
+          "moe": true,
+          "active_b": 3.6,
+          "hub_id": "gpt-oss-20b",
+          "quant": "MXFP4",
+          "context": null,
+          "engine": "llama.cpp llama-bench",
+          "flags": "-b 2048 -ub 2048",
+          "placement": "gpu",
+          "setup": "RTX 4080 SUPER 16 GB",
+          "decode_tps": 186.51,
+          "prefill_tps": 8170.95,
+          "test": "pp2048 / tg128",
+          "source_url": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+          "date": "2025-08",
+          "verified": true,
+          "note": "pp32768: 6739.51."
+        },
+        {
+          "model": "gpt-oss-20b",
+          "moe": true,
+          "active_b": 3.6,
+          "hub_id": "gpt-oss-20b",
+          "quant": "MXFP4",
+          "context": null,
+          "engine": "llama.cpp llama-bench",
+          "flags": "-b 4096 -ub 2048",
+          "placement": "gpu",
+          "setup": "RTX 5060 Ti 16 GB",
+          "decode_tps": 111.51,
+          "prefill_tps": 3839.21,
+          "test": "pp2048 / tg128",
+          "source_url": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+          "date": "2025-08",
+          "verified": true,
+          "note": "The slowest 16 GB card in that thread: half the memory bandwidth of a 5080."
+        },
+        {
+          "model": "Qwen3-Coder-Next 80B-A3B",
+          "moe": true,
+          "active_b": 3,
+          "hub_id": "qwen3-coder-next",
+          "quant": "Q4_K_M",
+          "context": 2048,
+          "engine": "LM Studio 0.4.6",
+          "flags": "GPU offload 48 layers, 34 expert layers forced to CPU, 12 threads",
+          "placement": "moe_offload",
+          "setup": "RTX 5060 Ti 16 GB, Ryzen 9 9900X, 64 GB DDR5-6000 CL30",
+          "decode_tps": 36,
+          "prefill_tps": null,
+          "test": "chat generation",
+          "source_url": "https://github.com/ggml-org/llama.cpp/issues/19480",
+          "date": "2026-03-15",
+          "verified": true,
+          "note": "Same reporter: plain layer offload gave 20 to 21 tok/s, and letting the driver spill into shared memory gave 4.85."
+        },
+        {
+          "model": "Qwen3-Coder-Next 80B-A3B",
+          "moe": true,
+          "active_b": 3,
+          "hub_id": "qwen3-coder-next",
+          "quant": "Q4_K_M",
+          "context": null,
+          "engine": "LM Studio",
+          "flags": "all layers on GPU, 39 expert layers to CPU",
+          "placement": "moe_offload",
+          "setup": "RX 9070 XT 16 GB, 64 GB DDR5",
+          "decode_tps": 25,
+          "prefill_tps": null,
+          "test": "chat generation (about)",
+          "source_url": "https://github.com/ggml-org/llama.cpp/issues/19480",
+          "date": "2026-02-12",
+          "verified": true,
+          "note": "With 13 layers on the GPU instead: about 10 tok/s."
+        },
+        {
+          "model": "Gemma 4 26B-A4B",
+          "moe": true,
+          "active_b": 4,
+          "hub_id": "gemma-4-26b-a4b",
+          "quant": null,
+          "context": null,
+          "engine": "llama.cpp (Vulkan)",
+          "flags": "-ngl 30 -ot exps=CPU",
+          "placement": "moe_offload",
+          "setup": "RX 9070 XT 16 GB",
+          "decode_tps": 27.9,
+          "prefill_tps": 142,
+          "test": "pp128 / generation, stock build",
+          "source_url": "https://github.com/ggml-org/llama.cpp/issues/20757",
+          "date": "2026-04-07",
+          "verified": true,
+          "note": "All experts on the CPU although much of the model would fit in 16 GB: a conservative setting."
+        }
+      ],
+      "caveats": [
+        {
+          "text": "Letting the driver spill into shared system memory is far worse than explicit expert offload: 4.85 against 36 tok/s on the same 5060 Ti.",
+          "source_url": "https://github.com/ggml-org/llama.cpp/issues/19480"
+        },
+        {
+          "text": "Too high an --n-cpu-moe wastes VRAM: a 4080 with every expert of a 30B-A3B model on the CPU managed 8 tok/s.",
+          "source_url": "https://github.com/ggml-org/llama.cpp/issues/20757"
+        }
+      ]
+    },
+    {
+      "id": "gpu-24gb",
+      "name": "24 GB GPU",
+      "kind": "gpu",
+      "memory_gb": 24,
+      "typical": {
+        "vram_gb": 24,
+        "ram_gb": 64
+      },
+      "examples": [
+        "RTX 3090",
+        "RTX 3090 Ti",
+        "RTX 4090",
+        "RX 7900 XTX"
+      ],
+      "summary": "27B to 33B dense models and 30B to 35B mixture-of-experts models at Q4 fit with long context. gpt-oss-120b runs at about 20 tok/s with its experts in RAM.",
+      "next": "gpu-32gb",
+      "reports": [
+        {
+          "model": "gpt-oss-20b",
+          "moe": true,
+          "active_b": 3.6,
+          "hub_id": "gpt-oss-20b",
+          "quant": "MXFP4",
+          "context": null,
+          "engine": "llama.cpp llama-bench",
+          "flags": "-b 4096 -ub 2048",
+          "placement": "gpu",
+          "setup": "RTX 4090 24 GB",
+          "decode_tps": 221.95,
+          "prefill_tps": 8022.33,
+          "test": "pp2048 / tg128",
+          "source_url": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+          "date": "2025-08",
+          "verified": true,
+          "note": "pp32768: 5112.35."
+        },
+        {
+          "model": "gpt-oss-20b",
+          "moe": true,
+          "active_b": 3.6,
+          "hub_id": "gpt-oss-20b",
+          "quant": "MXFP4",
+          "context": null,
+          "engine": "llama.cpp llama-bench",
+          "flags": "-b 4096 -ub 2048",
+          "placement": "gpu",
+          "setup": "RTX 3090 24 GB",
+          "decode_tps": 161.77,
+          "prefill_tps": 5170.56,
+          "test": "pp2048 / tg128",
+          "source_url": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+          "date": "2025-08",
+          "verified": true,
+          "note": "pp32768: 3577.10."
+        },
+        {
+          "model": "Qwen3.5-35B-A3B",
+          "moe": true,
+          "active_b": 3,
+          "hub_id": null,
+          "quant": "Q4_0",
+          "context": 32768,
+          "engine": "llama.cpp",
+          "flags": "ubatch 1024",
+          "placement": "gpu",
+          "setup": "RTX 3090 Ti",
+          "decode_tps": 132.9,
+          "prefill_tps": 3048,
+          "test": "at 32K depth",
+          "source_url": "https://github.com/ggml-org/llama.cpp/discussions/19890",
+          "date": "2026-03-24",
+          "verified": true,
+          "note": "At depth 0: 152.6 tok/s decode, 4256 tok/s prefill."
+        },
+        {
+          "model": "gpt-oss-120b",
+          "moe": true,
+          "active_b": 5.1,
+          "hub_id": "gpt-oss-120b",
+          "quant": "MXFP4 (ggml-org GGUF)",
+          "context": null,
+          "engine": "llama.cpp llama-server",
+          "flags": "-c 0 -fa on --jinja --n-cpu-moe 28",
+          "placement": "moe_offload",
+          "setup": "RTX 4090, Core i5-13400F, RAM not stated",
+          "decode_tps": 21.96,
+          "prefill_tps": null,
+          "test": "chat generation",
+          "source_url": "https://zenn.dev/kota_iizuka/articles/d5dbb66008305a",
+          "date": "2025-10-04",
+          "verified": true,
+          "note": "Same article: --cpu-moe (all experts in RAM, about 8.5 GB of VRAM) 17.77, -ngl 12 (layer split) 12.98, CPU only 9.41, Ollama 9.8."
+        },
+        {
+          "model": "gpt-oss-120b",
+          "moe": true,
+          "active_b": 5.1,
+          "hub_id": "gpt-oss-120b",
+          "quant": "MXFP4",
+          "context": null,
+          "engine": "llama.cpp llama-bench",
+          "flags": "-ngl 12 -fa 1 -ub 4096 (layer split, no --n-cpu-moe)",
+          "placement": "layer_offload",
+          "setup": "RTX 3090 FE on PCIe 3.0 x16, 2x Xeon Gold 6230, 384 GB DDR4-2666",
+          "decode_tps": 3.23,
+          "prefill_tps": 303.17,
+          "test": "pp2048 / tg128",
+          "source_url": "https://gist.github.com/slewsys/da27a118587b6a50abe1218c55f215a0",
+          "date": "2026",
+          "verified": true,
+          "note": "The counter-example: splitting whole layers instead of moving experts is several times slower."
+        }
+      ],
+      "caveats": [
+        {
+          "text": "With experts in RAM, decode speed follows system RAM bandwidth; one user went from about 24 to about 31 tok/s on gpt-oss-120b by moving from DDR4 to DDR5 (read from a search snippet; the thread itself could not be fetched).",
+          "source_url": "https://www.reddit.com/r/LocalLLaMA/comments/1ndit0a/"
+        },
+        {
+          "text": "Plain -ngl layer splitting is several times slower than expert offload for mixture-of-experts models.",
+          "source_url": "https://gist.github.com/slewsys/da27a118587b6a50abe1218c55f215a0"
+        },
+        {
+          "text": "RX 7900 XTX generation speeds vary widely between reports on the same card (driver and ROCm version).",
+          "source_url": "https://github.com/ggml-org/llama.cpp/discussions/15021"
+        }
+      ]
+    },
+    {
+      "id": "gpu-32gb",
+      "name": "32 GB GPU",
+      "kind": "gpu",
+      "memory_gb": 32,
+      "typical": {
+        "vram_gb": 32,
+        "ram_gb": 64
+      },
+      "examples": [
+        "RTX 5090"
+      ],
+      "summary": "The best models that fit one consumer GPU (27B to 33B dense at Q4 to Q6, 35B mixture-of-experts at Q4 or Q6) with long context. gpt-oss-120b and 80B coders run at 30 to 70 tok/s with experts in RAM; with 128 GB of RAM, 180B-class mixture-of-experts models load too.",
+      "next": "dual-48gb",
+      "reports": [
+        {
+          "model": "Qwen3.8 27B",
+          "moe": false,
+          "active_b": 27.8,
+          "hub_id": "qwen3.8-27b",
+          "quant": "UD-Q4_K_XL",
+          "context": 65536,
+          "engine": "llama.cpp b11541",
+          "flags": "-ngl 99 -fa on -c 65536 -np 4",
+          "placement": "gpu",
+          "setup": "Anvil reference PC: RTX 5090 32 GB, Ryzen 9 9950X3D, 128 GB DDR5, Windows 11",
+          "decode_tps": 72.5,
+          "prefill_tps": 3362.5,
+          "test": "Anvil standard suite, thinking off: chat decode median; prefill at a 16K prompt, client side",
+          "source_url": "https://github.com/LucianoAdonis/anvil/blob/main/docs/RESULTS-exia.md",
+          "date": "2026-11-30",
+          "verified": true,
+          "origin": "reference_pc",
+          "note": "67.9 tok/s decode at a 16K prompt. 23.4 GB of VRAM in use, loaded in about 8 s."
+        },
+        {
+          "model": "Qwen3.8 Flash Next",
+          "moe": true,
+          "active_b": 6,
+          "hub_id": "qwen3.8-flash-next",
+          "quant": "UD-IQ4_XS (94 GB, 3 files)",
+          "context": 65536,
+          "engine": "llama.cpp b11541",
+          "flags": "-ngl 99 --n-cpu-moe 35 -fa on -c 65536 -np 4 -b 4096 -ub 4096",
+          "placement": "moe_offload",
+          "setup": "Anvil reference PC: RTX 5090 32 GB, Ryzen 9 9950X3D, 128 GB DDR5, Windows 11",
+          "decode_tps": 32.1,
+          "prefill_tps": 1305.9,
+          "test": "Anvil standard suite, thinking off: chat decode median; prefill at a 16K prompt, client side",
+          "source_url": "https://github.com/LucianoAdonis/anvil/blob/main/docs/RESULTS-exia.md",
+          "date": "2026-11-30",
+          "verified": true,
+          "origin": "reference_pc",
+          "note": "With the default batch (-ub 512) and --n-cpu-moe 38, prefill was 239 tok/s and decode 30.1. 27.5 GB of VRAM and about 76 GB of RAM in use."
+        },
+        {
+          "model": "gpt-oss-20b",
+          "moe": true,
+          "active_b": 3.6,
+          "hub_id": "gpt-oss-20b",
+          "quant": "MXFP4",
+          "context": null,
+          "engine": "llama.cpp llama-bench",
+          "flags": "-b 4096 -ub 2048",
+          "placement": "gpu",
+          "setup": "RTX 5090 32 GB",
+          "decode_tps": 282.51,
+          "prefill_tps": 9848.38,
+          "test": "pp2048 / tg128",
+          "source_url": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+          "date": "2025-08",
+          "verified": true,
+          "note": "pp32768: 6290.76."
+        },
+        {
+          "model": "Qwen3.5-35B-A3B",
+          "moe": true,
+          "active_b": 3,
+          "hub_id": null,
+          "quant": "UD-Q4_K_XL",
+          "context": 32768,
+          "engine": "llama.cpp llama-bench",
+          "flags": "-ngl 99 -fa 1, q8_0 KV",
+          "placement": "gpu",
+          "setup": "RTX 5090, Ryzen 9 9900X, CUDA 13.0",
+          "decode_tps": 194.0,
+          "prefill_tps": 6461,
+          "test": "pp32768 / average generation",
+          "source_url": "https://github.com/ggml-org/llama.cpp/discussions/19890",
+          "date": "2026-02-25",
+          "verified": true,
+          "note": "pp512: 7026."
+        },
+        {
+          "model": "gpt-oss-120b",
+          "moe": true,
+          "active_b": 5.1,
+          "hub_id": "gpt-oss-120b",
+          "quant": "MXFP4",
+          "context": null,
+          "engine": "llama.cpp",
+          "flags": "--n-cpu-moe 24",
+          "placement": "moe_offload",
+          "setup": "RTX 5090 32 GB, 64 GB DDR5-6000",
+          "decode_tps": 36.2,
+          "prefill_tps": null,
+          "test": "generation, stock build",
+          "source_url": "https://github.com/ggml-org/llama.cpp/issues/20757",
+          "date": "2026-07",
+          "verified": true,
+          "note": "47.6 tok/s with an unmerged hot/cold expert experiment; the stock figure is the one to expect."
+        },
+        {
+          "model": "gpt-oss-120b",
+          "moe": true,
+          "active_b": 5.1,
+          "hub_id": "gpt-oss-120b",
+          "quant": "MXFP4",
+          "context": 0,
+          "engine": "llama.cpp",
+          "flags": "--n-cpu-moe 21",
+          "placement": "moe_offload",
+          "setup": "RTX 5090 (from the official guide's tips)",
+          "decode_tps": 30,
+          "prefill_tps": null,
+          "test": "about, at zero context",
+          "source_url": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+          "date": "2025-08-18",
+          "verified": true,
+          "note": "A rounded figure from the guide, not a benchmark table."
+        },
+        {
+          "model": "Qwen3-Coder-Next 80B-A3B",
+          "moe": true,
+          "active_b": 3,
+          "hub_id": "qwen3-coder-next",
+          "quant": "MXFP4",
+          "context": null,
+          "engine": "llama.cpp",
+          "flags": "--n-cpu-moe 24",
+          "placement": "moe_offload",
+          "setup": "RTX 5090 32 GB, 64 GB DDR5-6000",
+          "decode_tps": 72.1,
+          "prefill_tps": null,
+          "test": "generation, stock build",
+          "source_url": "https://github.com/ggml-org/llama.cpp/issues/20757",
+          "date": "2026-07",
+          "verified": true,
+          "note": "About 91 tok/s with the same unmerged experiment."
+        }
+      ],
+      "caveats": [
+        {
+          "text": "Windows can spill VRAM into shared system memory without an error once the card is nearly full; decode then slows sharply. Leave 1 to 2 GB free.",
+          "source_url": "https://github.com/ggml-org/llama.cpp/issues/19480"
+        },
+        {
+          "text": "Offloaded decode speed depends on RAM bandwidth and on how many expert layers stay on the GPU, so tune --n-cpu-moe until VRAM is nearly but not completely full.",
+          "source_url": "https://github.com/ggml-org/llama.cpp/discussions/15396"
+        }
+      ]
+    },
+    {
+      "id": "dual-48gb",
+      "name": "Two GPUs, 48 GB",
+      "kind": "multi_gpu",
+      "memory_gb": 48,
+      "typical": {
+        "vram_gb": 48,
+        "ram_gb": 64
+      },
+      "examples": [
+        "2x RTX 3090",
+        "2x RTX 4090",
+        "2x RX 7900 XTX"
+      ],
+      "summary": "70B dense models at Q4 run entirely in VRAM, at 13 to 32 tok/s depending on the split mode and the cards.",
+      "next": null,
+      "reports": [
+        {
+          "model": "Llama 3.3 70B",
+          "moe": false,
+          "active_b": 70,
+          "hub_id": "llama-3.3-70b",
+          "quant": "Q4_K_M",
+          "context": null,
+          "engine": "llama.cpp b11741",
+          "flags": "tensor split",
+          "placement": "gpu",
+          "setup": "2x RTX 3090 (290 W cap), PCIe Gen3 x16 each, no NVLink, Xeon E5-2680 v4, 62 GB RAM, Ubuntu 24.04",
+          "decode_tps": 31.9,
+          "prefill_tps": 763,
+          "test": "generation / prompt",
+          "source_url": "https://computingforgeeks.com/build-dual-rtx-3090-llm/",
+          "date": "2026-10-19",
+          "verified": true,
+          "note": "Layer split on the same machine: 19.5 tok/s and 577 prefill. vLLM AWQ tensor parallel: 31.3 tok/s for one user, 148.8 total for eight."
+        },
+        {
+          "model": "Llama 3.1 70B",
+          "moe": false,
+          "active_b": 70,
+          "hub_id": null,
+          "quant": "Q4_K_M",
+          "context": null,
+          "engine": "llama.cpp llama-bench (ROCm 7.1.1)",
+          "flags": "-ngl 99 -fa 1",
+          "placement": "gpu",
+          "setup": "2x RX 7900 XTX, Arch Linux",
+          "decode_tps": 13.37,
+          "prefill_tps": 341.41,
+          "test": "pp512 / tg128",
+          "source_url": "https://github.com/1337hero/rx7900xtx-llama-bench-rocm",
+          "date": "2025",
+          "verified": true,
+          "note": "Default layer split."
+        },
+        {
+          "model": "gpt-oss-120b",
+          "moe": true,
+          "active_b": 5.1,
+          "hub_id": "gpt-oss-120b",
+          "quant": "MXFP4",
+          "context": null,
+          "engine": "llama.cpp llama-bench",
+          "flags": "-ngl 24 --tensor-split 50/50 -ub 2048, no --n-cpu-moe",
+          "placement": "layer_offload",
+          "setup": "2x RTX 3090 (one on PCIe 3.0 x16, one eGPU on PCIe 3.0 x4), 384 GB DDR4",
+          "decode_tps": 7.09,
+          "prefill_tps": 544.36,
+          "test": "pp2048 / tg128",
+          "source_url": "https://gist.github.com/slewsys/da27a118587b6a50abe1218c55f215a0",
+          "date": "2026",
+          "verified": true,
+          "note": "Naive layer offload over a slow eGPU link; expert offload would do better."
+        }
+      ],
+      "caveats": [
+        {
+          "text": "Split mode matters: tensor split gave 31.9 tok/s and layer split 19.5 on the same two 3090s.",
+          "source_url": "https://computingforgeeks.com/build-dual-rtx-3090-llm/"
+        },
+        {
+          "text": "A PCIe x4 or eGPU link for the second card hurts.",
+          "source_url": "https://gist.github.com/slewsys/da27a118587b6a50abe1218c55f215a0"
+        }
+      ]
+    },
+    {
+      "id": "cpu-64gb",
+      "name": "CPU only, 64 GB RAM",
+      "kind": "cpu",
+      "memory_gb": 64,
+      "typical": {
+        "vram_gb": 0,
+        "ram_gb": 64
+      },
+      "examples": [
+        "Desktop with dual-channel DDR4 or DDR5, no usable GPU"
+      ],
+      "summary": "Mixture-of-experts models with about 3B active parameters are the sweet spot: around 10 tok/s even on DDR4. Dense models above 8B are slow. Prompt reading is the bottleneck for long inputs.",
+      "next": "cpu-128gb",
+      "reports": [
+        {
+          "model": "Qwen3-VL-30B-A3B",
+          "moe": true,
+          "active_b": 3,
+          "hub_id": null,
+          "quant": "Q4_K_M",
+          "context": null,
+          "engine": "llama.cpp",
+          "flags": "-ngl 0, 6 threads",
+          "placement": "cpu",
+          "setup": "Core i7-8700, 64 GB DDR4-2400 dual channel",
+          "decode_tps": 10.6,
+          "prefill_tps": null,
+          "test": "generation",
+          "source_url": "https://inventivehq.com/blog/moe-on-cpu-benchmark",
+          "date": "2026-06-26",
+          "verified": true,
+          "note": "Same machine: dense 8B 4.2 tok/s, dense 7B 4.9 tok/s."
+        },
+        {
+          "model": "Qwen3-30B-A3B",
+          "moe": true,
+          "active_b": 3,
+          "hub_id": null,
+          "quant": "Q6_K",
+          "context": null,
+          "engine": "llama.cpp",
+          "flags": "CPU only",
+          "placement": "cpu",
+          "setup": "Ryzen 9 7950X3D, 32 GB RAM",
+          "decode_tps": 12,
+          "prefill_tps": null,
+          "test": "generation (12 to 15 reported)",
+          "source_url": "https://www.reddit.com/r/LocalLLaMA/comments/1kag4er/",
+          "date": "2025-04-29",
+          "verified": false,
+          "note": "Read from the post title only; the thread could not be fetched."
+        }
+      ],
+      "caveats": [
+        {
+          "text": "Dual-channel desktop memory is the ceiling for decode; server figures with 8 to 12 channels do not transfer.",
+          "source_url": "https://github.com/ggml-org/llama.cpp/issues/17936"
+        },
+        {
+          "text": "Prompt processing on a CPU is roughly 100 to 270 tok/s even on large CPUs, so a 10K-token prompt takes about a minute.",
+          "source_url": "https://github.com/ikawrakow/ik_llama.cpp/discussions/164"
+        }
+      ]
+    },
+    {
+      "id": "cpu-128gb",
+      "name": "CPU only, 128 GB RAM",
+      "kind": "cpu",
+      "memory_gb": 128,
+      "typical": {
+        "vram_gb": 0,
+        "ram_gb": 128
+      },
+      "examples": [
+        "Desktop with 128 GB DDR5, no usable GPU"
+      ],
+      "summary": "gpt-oss-120b and 80B mixture-of-experts coders fit in RAM and run at single-digit to about 10 tok/s. Adding even an 8 to 16 GB GPU for attention and a few experts roughly doubles that.",
+      "next": "gpu-24gb",
+      "reports": [
+        {
+          "model": "gpt-oss-120b",
+          "moe": true,
+          "active_b": 5.1,
+          "hub_id": "gpt-oss-120b",
+          "quant": "MXFP4 (ggml-org GGUF)",
+          "context": null,
+          "engine": "llama.cpp llama-server",
+          "flags": "--n-gpu-layers 0, CUDA disabled",
+          "placement": "cpu",
+          "setup": "Core i5-13400F, RAM size and type not stated",
+          "decode_tps": 9.41,
+          "prefill_tps": null,
+          "test": "chat generation",
+          "source_url": "https://zenn.dev/kota_iizuka/articles/d5dbb66008305a",
+          "date": "2025-10-04",
+          "verified": true,
+          "note": "The same PC with its RTX 4090 and --n-cpu-moe 28 reached 21.96."
+        },
+        {
+          "model": "Qwen3-Coder-Next 80B-A3B",
+          "moe": true,
+          "active_b": 3,
+          "hub_id": "qwen3-coder-next",
+          "quant": "Q4_K_M",
+          "context": null,
+          "engine": "llama.cpp b7973 / Ollama 0.15.6",
+          "flags": "CPU only",
+          "placement": "cpu",
+          "setup": "Ryzen AI 9 HX PRO 370 laptop, 96 GB DDR5-5600 dual channel",
+          "decode_tps": 7.74,
+          "prefill_tps": null,
+          "test": "generation",
+          "source_url": "https://github.com/ggml-org/llama.cpp/issues/19480",
+          "date": "2026-02-10",
+          "verified": true,
+          "note": "Measured before native kernels for this architecture landed (March 2026); newer builds should be faster. Dense Qwen2.5-Coder 32B on the same laptop: 3.54."
+        },
+        {
+          "model": "gpt-oss-120b",
+          "moe": true,
+          "active_b": 5.1,
+          "hub_id": "gpt-oss-120b",
+          "quant": "Q4_0",
+          "context": null,
+          "engine": "llama.cpp llama-bench b7315",
+          "flags": "24 threads",
+          "placement": "cpu",
+          "setup": "Server reference: EPYC 9454P 48 cores, 12-channel DDR5-4800, Debian 12",
+          "decode_tps": 35.75,
+          "prefill_tps": 108.56,
+          "test": "pp512 / tg128",
+          "source_url": "https://github.com/ggml-org/llama.cpp/issues/17936",
+          "date": "2025-12-11",
+          "verified": true,
+          "note": "An upper bound, not a desktop figure: this server has six times the memory channels of a desktop.",
+          "in_ranges": false
+        }
+      ],
+      "caveats": [
+        {
+          "text": "No measured CPU-only run of a 100B-class model on a 128 GB dual-channel desktop was found; the figures here come from a laptop, a desktop with unstated RAM, and a server.",
+          "source_url": "https://github.com/ggml-org/llama.cpp/issues/17936"
+        },
+        {
+          "text": "New architectures can be slow on CPU until llama.cpp gains kernels for them.",
+          "source_url": "https://github.com/ggml-org/llama.cpp/issues/19480"
+        }
+      ]
+    },
+    {
+      "id": "apple-16gb",
+      "name": "Apple Silicon, 16 GB",
+      "kind": "apple",
+      "memory_gb": 16,
+      "typical": {
+        "vram_gb": 10.7,
+        "ram_gb": 16
+      },
+      "examples": [
+        "Mac mini M4 16 GB",
+        "MacBook Air M2/M3/M4 16 GB"
+      ],
+      "summary": "macOS lets the GPU use about two thirds of memory by default, so about 10 GB. 8B to 9B models and gpt-oss-20b (with tricks) are the ceiling.",
+      "next": "apple-36gb",
+      "reports": [
+        {
+          "model": "gpt-oss-20b",
+          "moe": true,
+          "active_b": 3.6,
+          "hub_id": "gpt-oss-20b",
+          "quant": "MXFP4 (ggml-org GGUF)",
+          "context": 32768,
+          "engine": "llama.cpp llama-cli",
+          "flags": "--n-cpu-moe 12 -fa on -c 32768 --no-mmap",
+          "placement": "unified",
+          "setup": "Mac mini M4 16 GB",
+          "decode_tps": 26,
+          "prefill_tps": null,
+          "test": "around, the reporter's estimate",
+          "source_url": "https://github.com/ml-explore/mlx-lm/issues/644",
+          "date": "2025-12-03",
+          "verified": true,
+          "note": "The MLX build of the same model failed with Insufficient Memory; the suggested fix raises iogpu.wired_limit_mb."
+        },
+        {
+          "model": "Llama 2 7B",
+          "moe": false,
+          "active_b": 7,
+          "hub_id": null,
+          "quant": "Q4_0",
+          "context": null,
+          "engine": "llama.cpp llama-bench (Metal)",
+          "flags": "",
+          "placement": "unified",
+          "setup": "M4, 10-core GPU, 120 GB/s",
+          "decode_tps": 24.11,
+          "prefill_tps": 221.29,
+          "test": "pp512 / tg128",
+          "source_url": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+          "date": "2025",
+          "verified": true,
+          "note": "Chip baseline; memory size not given per row."
+        }
+      ],
+      "caveats": [
+        {
+          "text": "The GPU wired-memory limit is what fails first; sudo sysctl iogpu.wired_limit_mb raises it at your own risk.",
+          "source_url": "https://github.com/ml-explore/mlx-lm/issues/644"
+        }
+      ]
+    },
+    {
+      "id": "apple-36gb",
+      "name": "Apple Silicon, 36 GB",
+      "kind": "apple",
+      "memory_gb": 36,
+      "typical": {
+        "vram_gb": 24,
+        "ram_gb": 36
+      },
+      "examples": [
+        "MacBook Pro M3 Pro / M4 Max 36 GB"
+      ],
+      "summary": "About 24 GB for the GPU by default: 30B to 35B mixture-of-experts models at Q4 and gpt-oss-20b at full speed. Prompt reading slows a lot as context grows.",
+      "next": "apple-64gb",
+      "reports": [
+        {
+          "model": "gpt-oss-20b",
+          "moe": true,
+          "active_b": 3.6,
+          "hub_id": "gpt-oss-20b",
+          "quant": "MXFP4",
+          "context": null,
+          "engine": "llama.cpp llama-bench",
+          "flags": "-ngl 99 -fa 1 -ub 2048",
+          "placement": "unified",
+          "setup": "M4 Max 36 GB",
+          "decode_tps": 92.36,
+          "prefill_tps": 1277.42,
+          "test": "pp2048 / tg128",
+          "source_url": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+          "date": "2025-08-26",
+          "verified": true,
+          "note": "pp32768 drops to 568.13."
+        },
+        {
+          "model": "Qwen3-30B-A3B",
+          "moe": true,
+          "active_b": 3,
+          "hub_id": null,
+          "quant": "Q6_K",
+          "context": null,
+          "engine": "llama.cpp (Metal)",
+          "flags": "stock build",
+          "placement": "unified",
+          "setup": "M3 Pro 36 GB",
+          "decode_tps": 40.4,
+          "prefill_tps": 100.1,
+          "test": "200-token run",
+          "source_url": "https://github.com/ggml-org/llama.cpp/issues/20757",
+          "date": "2026-05-17",
+          "verified": true,
+          "note": "The baseline row of an experiment thread."
+        }
+      ],
+      "caveats": [
+        {
+          "text": "Prompt processing falls steeply with context on Macs: 1277 tok/s at 2K and 568 at 32K for gpt-oss-20b on an M4 Max.",
+          "source_url": "https://github.com/ggml-org/llama.cpp/discussions/15396"
+        }
+      ]
+    },
+    {
+      "id": "apple-64gb",
+      "name": "Apple Silicon, 64 GB",
+      "kind": "apple",
+      "memory_gb": 64,
+      "typical": {
+        "vram_gb": 48,
+        "ram_gb": 64
+      },
+      "examples": [
+        "MacBook Pro M1/M4 Max 64 GB",
+        "Mac mini M4 Pro 64 GB",
+        "Mac Studio 64 GB"
+      ],
+      "summary": "About 48 GB for the GPU: 70B dense at Q3 to Q4 is possible but slow; 80B-A3B coders at Q3 and 30B-class models at Q8 fit.",
+      "next": "apple-128gb",
+      "reports": [
+        {
+          "model": "gpt-oss-20b",
+          "moe": true,
+          "active_b": 3.6,
+          "hub_id": "gpt-oss-20b",
+          "quant": "MXFP4",
+          "context": null,
+          "engine": "llama.cpp llama-bench",
+          "flags": "-ngl 99 -fa 1 -ub 2048",
+          "placement": "unified",
+          "setup": "MacBook Pro M1 Max 64 GB",
+          "decode_tps": 75.15,
+          "prefill_tps": 994.75,
+          "test": "pp2048 / tg128",
+          "source_url": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+          "date": "2025-08-18",
+          "verified": true,
+          "note": "pp32768: 497.65."
+        },
+        {
+          "model": "gpt-oss-20b",
+          "moe": true,
+          "active_b": 3.6,
+          "hub_id": "gpt-oss-20b",
+          "quant": "MXFP4",
+          "context": null,
+          "engine": "llama.cpp llama-bench",
+          "flags": "-ngl 99 -fa 1",
+          "placement": "unified",
+          "setup": "Mac mini M4 Pro 64 GB",
+          "decode_tps": 63.34,
+          "prefill_tps": 700.78,
+          "test": "pp2048 / tg128",
+          "source_url": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+          "date": "2025-08-26",
+          "verified": true,
+          "note": "pp32768: 419.74."
+        }
+      ],
+      "caveats": [
+        {
+          "text": "MLX builds usually decode faster than GGUF on the same Mac (24 against 16 tok/s on one large model).",
+          "source_url": "https://www.macstories.net/notes/notes-on-early-mac-studio-ai-benchmarks-with-qwen3-235b-a22b-and-qwen2-5-vl-72b/"
+        }
+      ]
+    },
+    {
+      "id": "apple-128gb",
+      "name": "Apple Silicon, 128 GB",
+      "kind": "apple",
+      "memory_gb": 128,
+      "typical": {
+        "vram_gb": 96,
+        "ram_gb": 128
+      },
+      "examples": [
+        "MacBook Pro M3/M4 Max 128 GB",
+        "Mac Studio M2 Ultra 128 GB"
+      ],
+      "summary": "About 96 GB for the GPU: gpt-oss-120b at 60 to 75 tok/s, GLM-class 100B mixture-of-experts at Q4. 235B models at 4 bits need more than 128 GB.",
+      "next": null,
+      "reports": [
+        {
+          "model": "gpt-oss-120b",
+          "moe": true,
+          "active_b": 5.1,
+          "hub_id": "gpt-oss-120b",
+          "quant": "MXFP4-Q8 (MLX)",
+          "context": 4096,
+          "engine": "oMLX v0.3.8",
+          "flags": "",
+          "placement": "unified",
+          "setup": "M4 Max 40-core GPU, 128 GB, macOS 26.3.1",
+          "decode_tps": 71.7,
+          "prefill_tps": 833.4,
+          "test": "at 4K prompt",
+          "source_url": "https://omlx.ai/benchmarks/yjj3dzhc",
+          "date": "2026-05-15",
+          "verified": true,
+          "note": "75.3 tok/s at 1K. Peak memory 59.5 GB."
+        },
+        {
+          "model": "GLM-4.5-Air",
+          "moe": true,
+          "active_b": 12,
+          "hub_id": null,
+          "quant": "4-bit (MLX)",
+          "context": 4096,
+          "engine": "oMLX v0.2.7",
+          "flags": "",
+          "placement": "unified",
+          "setup": "M3 Max 40-core GPU, 128 GB",
+          "decode_tps": 27.1,
+          "prefill_tps": 289.2,
+          "test": "at 4K prompt",
+          "source_url": "https://omlx.ai/benchmarks/wa35aqk8",
+          "date": "2026-03-10",
+          "verified": true,
+          "note": "35.2 tok/s at 1K. Peak memory about 57 GB."
+        },
+        {
+          "model": "gpt-oss-120b",
+          "moe": true,
+          "active_b": 5.1,
+          "hub_id": "gpt-oss-120b",
+          "quant": "MXFP4",
+          "context": null,
+          "engine": "llama.cpp llama-bench",
+          "flags": "-ngl 99 -fa 1",
+          "placement": "unified",
+          "setup": "Mac Studio M2 Ultra 60-core GPU, 128 GB",
+          "decode_tps": 63.65,
+          "prefill_tps": 857.73,
+          "test": "pp512 / tg128",
+          "source_url": "https://zenn.dev/robustonian/articles/gpt_oss_bench",
+          "date": "2025-08-06",
+          "verified": true,
+          "note": "tg8192 57.99, pp8192 757.24."
+        }
+      ],
+      "caveats": [
+        {
+          "text": "Qwen3-235B-A22B at 4 bits needed about 124 GB on a 512 GB Mac Studio, so it does not fit a 128 GB Mac.",
+          "source_url": "https://www.macstories.net/notes/notes-on-early-mac-studio-ai-benchmarks-with-qwen3-235b-a22b-and-qwen2-5-vl-72b/"
+        }
+      ]
+    },
+    {
+      "id": "strix-halo-128gb",
+      "name": "AMD Strix Halo, 128 GB",
+      "kind": "apu",
+      "memory_gb": 128,
+      "typical": {
+        "vram_gb": 96,
+        "ram_gb": 128
+      },
+      "examples": [
+        "Ryzen AI Max+ 395 with 128 GB (Framework Desktop, GMKtec EVO-X2, Beelink GTR9 Pro)"
+      ],
+      "summary": "Up to 96 GB or more usable by the GPU at about 215 GB/s: gpt-oss-120b at 30 to 40 tok/s, 30B-A3B models at 70 to 85 tok/s, dense 70B at about 5. Prompt reading is slower than on a discrete GPU.",
+      "next": null,
+      "reports": [
+        {
+          "model": "gpt-oss-120b",
+          "moe": true,
+          "active_b": 5.1,
+          "hub_id": "gpt-oss-120b",
+          "quant": "MXFP4",
+          "context": null,
+          "engine": "llama.cpp llama-bench (Vulkan AMDVLK)",
+          "flags": "-fa 1",
+          "placement": "unified",
+          "setup": "Framework Desktop, Ryzen AI Max+ 395, 128 GB",
+          "decode_tps": 33.06,
+          "prefill_tps": 448.94,
+          "test": "pp512 / tg128",
+          "source_url": "https://community.frame.work/t/tracking-will-the-ai-max-395-128gb-be-able-to-run-gpt-oss-120b/73280",
+          "date": "2025-08-08",
+          "verified": true,
+          "note": "RADV on the same machine: 33.16 decode, 209.98 prefill."
+        },
+        {
+          "model": "gpt-oss-120b",
+          "moe": true,
+          "active_b": 5.1,
+          "hub_id": "gpt-oss-120b",
+          "quant": "MXFP4",
+          "context": 8192,
+          "engine": "llama.cpp llama-bench (Vulkan)",
+          "flags": "-fa 0",
+          "placement": "unified",
+          "setup": "GMKtec EVO-X2, Ryzen AI Max+ 395, 128 GB",
+          "decode_tps": 30.12,
+          "prefill_tps": 207.36,
+          "test": "pp8192 / tg8192",
+          "source_url": "https://zenn.dev/robustonian/articles/gpt_oss_bench",
+          "date": "2025-08-06",
+          "verified": true,
+          "note": "tg128 32.54. gpt-oss-20b on the same box: 44.65 tok/s."
+        },
+        {
+          "model": "Qwen3-30B-A3B",
+          "moe": true,
+          "active_b": 3,
+          "hub_id": null,
+          "quant": "UD-Q4_K_XL",
+          "context": null,
+          "engine": "llama.cpp llama-bench (Vulkan RADV)",
+          "flags": "-fa 1 --mmap 0",
+          "placement": "unified",
+          "setup": "Ryzen AI Max+ 395",
+          "decode_tps": 85.11,
+          "prefill_tps": 755.14,
+          "test": "pp512 / tg128 at depth 0",
+          "source_url": "https://raw.githubusercontent.com/kyuz0/strixhalo-homelab/HEAD/AI/llamacpp-performance.md",
+          "date": "2025",
+          "verified": true,
+          "note": "At a 130K-token depth RADV fell to 12.54 tok/s decode and 17.24 prefill."
+        },
+        {
+          "model": "Qwen3-235B-A22B",
+          "moe": true,
+          "active_b": 22,
+          "hub_id": null,
+          "quant": "Q3_K_M",
+          "context": null,
+          "engine": "llama.cpp",
+          "flags": "best configuration per row",
+          "placement": "unified",
+          "setup": "GMKtec EVO-X2 / Beelink GTR9 Pro, Ryzen AI Max+ 395, 128 GB, Fedora 43",
+          "decode_tps": 17.2,
+          "prefill_tps": 101,
+          "test": "pp512 / tg128",
+          "source_url": "https://raw.githubusercontent.com/visorcraft/strix-halo-llm-perf/main/README.md",
+          "date": "2026-03",
+          "verified": true,
+          "note": "Same table: Llama 3.1 70B Q4_K_M 5.1 tok/s; Qwen3-Coder-Next Q4_K_M 42.7 tok/s."
+        }
+      ],
+      "caveats": [
+        {
+          "text": "Vulkan and ROCm trade places: AMDVLK reads prompts about twice as fast as RADV at short context but collapses at very long context, where tuned ROCm holds up best.",
+          "source_url": "https://raw.githubusercontent.com/kyuz0/strixhalo-homelab/HEAD/AI/llamacpp-performance.md"
+        },
+        {
+          "text": "Dense 70B models run at about 5 tok/s: memory bandwidth, not capacity, is the limit.",
+          "source_url": "https://forum.level1techs.com/t/strix-halo-ryzen-ai-max-395-llm-benchmark-results/233796"
+        }
+      ]
+    }
+  ]
+}

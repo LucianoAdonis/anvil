@@ -1,0 +1,293 @@
+// Your build: what to expect. The tier this PC falls in, what people with similar hardware run and
+// how fast (community reports with sources), the most capable model that runs fully on the GPU,
+// the most capable one that needs RAM offload, and what an upgrade would unlock. docs/BUILDS.md.
+import { useEffect, useState } from "react";
+import { api, buildsApi } from "../lib/api";
+import type { BuildPick, BuildPlacement, BuildSpeed, BuildView, FitLabel } from "../lib/api";
+import type { PageId } from "../App";
+import { bytes, errorText } from "../lib/format";
+import { Badge, Button, Card, Chip, Icon, Notice, PageHeader, Section, SkeletonCards, Stat, TableWrap, useToast, type Tone } from "../components/ui";
+
+const FIT: Record<FitLabel, { tone: Tone; text: string }> = {
+  fits: { tone: "ok", text: "Fits the GPU" },
+  tight: { tone: "warn", text: "Tight fit" },
+  offload: { tone: "warn", text: "Needs RAM offload" },
+  too_big: { tone: "bad", text: "Too big" },
+};
+
+const PLACEMENT: Record<BuildPlacement, string> = {
+  gpu: "All on GPU",
+  moe_offload: "Experts in RAM",
+  layer_offload: "Layers in RAM",
+  cpu: "CPU only",
+  unified: "Unified memory",
+};
+
+const BASIS: Record<BuildSpeed["basis"], string> = {
+  same_model_this_tier: "reported for this model on this tier",
+  same_model_other_tier: "reported for this model on other builds",
+  tier_similar_placement: "reported for other models set up the same way on this tier, so only a rough guide",
+};
+
+function tps(n: number): string {
+  return n >= 100 ? n.toFixed(0) : n.toFixed(1);
+}
+
+function range(lo: number, hi: number): string {
+  return lo === hi ? tps(lo) : `${tps(lo)} to ${tps(hi)}`;
+}
+
+function gb(bytesN: number): string {
+  return `${Math.round(bytesN / 1024 ** 3)} GB`;
+}
+
+function paramsText(p: BuildPick): string {
+  if (p.params_b == null) return "size unknown";
+  const total = p.params_b >= 10 ? p.params_b.toFixed(0) : p.params_b.toFixed(1);
+  return p.active_params_b != null ? `${total}B total, ${p.active_params_b}B active (MoE)` : `${total}B dense`;
+}
+
+function Speed({ s }: { s: BuildSpeed | null }) {
+  if (!s) return <p className="small muted">No community report covers this setup yet.</p>;
+  const sources = s.reports.slice(0, 3);
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <div className="row">
+        <Badge tone="accent">Decode {range(s.decode_low, s.decode_high)} tok/s</Badge>
+        {s.prefill_low != null && s.prefill_high != null && <Badge>Prefill {range(s.prefill_low, s.prefill_high)} tok/s</Badge>}
+        <Badge title={s.label === "community report" ? "Not measured by Anvil" : undefined}>{s.label}</Badge>
+      </div>
+      <p className="small muted">
+        {BASIS[s.basis]}. Sources:{" "}
+        {sources.map((r, i) => (
+          <span key={`${r.source_url}-${i}`}>
+            {i > 0 && "; "}
+            <a href={r.source_url} target="_blank" rel="noreferrer">{r.setup.split(",")[0]}, {r.date}</a>
+          </span>
+        ))}
+        {s.reports.length > sources.length && `; ${s.reports.length - sources.length} more`}.
+      </p>
+    </div>
+  );
+}
+
+function PickCard({ title, hint, pick, busy, done, onDownload, onBenchmark }: {
+  title: string;
+  hint: string;
+  pick: BuildPick | null;
+  busy: boolean;
+  done: boolean;
+  onDownload: (p: BuildPick) => void;
+  onBenchmark: (p: BuildPick) => void;
+}) {
+  const id = `pick-${title.replace(/\W+/g, "-").toLowerCase()}`;
+  return (
+    <Card as="article" aria-labelledby={id}>
+      <div className="card-head">
+        <span className="stat-icon"><Icon name={pick?.fit === "offload" ? "layers" : "zap"} size={15} /></span>
+        <h2 id={id} className="card-title-sm">{title}</h2>
+      </div>
+      <p className="small subtle">{hint}</p>
+      {!pick ? (
+        <p className="small muted">Nothing in the Model Hub fits this way.</p>
+      ) : (
+        <div className="stack" style={{ gap: 10 }}>
+          <div>
+            <h3>{pick.name}</h3>
+            <p className="small muted">{paramsText(pick)}{pick.score != null ? ` · index ${pick.score.toFixed(1)}` : " · not scored on the index"}</p>
+          </div>
+          <div className="chips">
+            <Chip accent>{pick.quant}</Chip>
+            <Badge>{bytes(pick.bytes)}{pick.files.length > 1 ? ` in ${pick.files.length} files` : ""}</Badge>
+            <Badge tone={FIT[pick.fit].tone} dot>{FIT[pick.fit].text}</Badge>
+            {pick.gpu_share < 1 && <Badge>About {Math.round(pick.gpu_share * 100)}% in GPU memory</Badge>}
+          </div>
+          <Speed s={pick.expected} />
+          {pick.notes.map((n) => <p className="small" key={n}>{n}</p>)}
+          <div className="row">
+            {pick.downloaded || done ? (
+              <Badge tone="ok">Downloaded</Badge>
+            ) : (
+              <Button size="sm" icon="download" loading={busy} aria-label={`Download ${pick.name} ${pick.quant}`} onClick={() => onDownload(pick)}>
+                Download
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" icon="benchmarks" aria-label={`Benchmark ${pick.name}`} onClick={() => onBenchmark(pick)}>
+              Benchmark this
+            </Button>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => void }) {
+  const [view, setView] = useState<BuildView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tier, setTier] = useState("");
+  const [busy, setBusy] = useState<Set<string>>(new Set());
+  const [done, setDone] = useState<Set<string>>(new Set());
+  const toast = useToast();
+
+  useEffect(() => {
+    let live = true;
+    buildsApi.buildView(tier || null)
+      .then((v) => { if (live) { setView(v); setError(null); } })
+      .catch((e) => { if (live) setError(errorText(e)); });
+    return () => { live = false; };
+  }, [tier]);
+
+  const download = async (p: BuildPick) => {
+    const key = `${p.model_id}/${p.quant}`;
+    setBusy((b) => new Set(b).add(key));
+    try {
+      for (const f of p.files) await api.hfDownload(p.repo, f, null);
+      setDone((d) => new Set(d).add(key));
+      toast({ tone: "ok", title: `Downloading ${p.name} ${p.quant}`, text: "Progress shows on the Models page." });
+    } catch (e) {
+      setError(`Download failed: ${errorText(e)}`);
+    } finally {
+      setBusy((b) => { const n = new Set(b); n.delete(key); return n; });
+    }
+  };
+
+  const benchmark = (p: BuildPick) => {
+    toast({ tone: "info", title: `Load ${p.name} in an engine, then run a suite`, text: p.fit === "offload" ? "For offload, start llama.cpp with --n-cpu-moe and a large -ub (4096) so prompts read fast." : "Thinking off makes runs comparable." });
+    onNavigate?.("benchmarks");
+  };
+
+  const t = view?.tier;
+  const plan = view?.plan;
+  const pickProps = (p: BuildPick | null) => ({
+    pick: p,
+    busy: p ? busy.has(`${p.model_id}/${p.quant}`) : false,
+    done: p ? done.has(`${p.model_id}/${p.quant}`) : false,
+    onDownload: download,
+    onBenchmark: benchmark,
+  });
+
+  return (
+    <div className="page">
+      <PageHeader
+        eyebrow="Run"
+        title="Your build"
+        description="What people with hardware like yours run, how fast it goes, and the biggest model you can push to. Every speed here is a community report, not a promise."
+        actions={
+          <label className="inline">
+            Show
+            <select aria-label="Build tier" value={tier} onChange={(e) => setTier(e.target.value)}>
+              <option value="">This PC</option>
+              {(view?.tiers ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+          </label>
+        }
+      />
+
+      {error && <Notice tone="error">{error}</Notice>}
+      {!view && !error && <SkeletonCards count={3} lines={4} label="Matching your hardware" />}
+
+      {view && t && plan && (
+        <div className="stack-lg">
+          <Card as="section" aria-labelledby="build-tier">
+            <div className="card-head">
+              <span className="stat-icon"><Icon name="hardware" size={15} /></span>
+              <h2 id="build-tier">{t.name}</h2>
+              <span style={{ marginLeft: "auto" }}>
+                {view.browsing ? <Badge>Browsing another build</Badge> : <Badge tone={view.matched.exact ? "ok" : "warn"} dot>{view.matched.exact ? "Your tier" : "Nearest tier"}</Badge>}
+              </span>
+            </div>
+            <p>{t.summary}</p>
+            <p className="small muted">{view.browsing ? `Planned for a typical ${t.name} machine.` : view.matched.reason}</p>
+            <div className="chips" style={{ margin: "8px 0 14px" }}>
+              {t.examples.map((x) => <Chip key={x}>{x}</Chip>)}
+            </div>
+            <div className="grid-tiles">
+              <Stat label="GPU memory to plan with" icon="memory" value={gb(view.budget.vram_bytes)} hint={view.machine.kind === "apple" || t.kind === "apple" ? "Unified memory: the GPU's default share" : undefined} />
+              <Stat label="RAM for offload" icon="layers" value={gb(view.budget.ram_bytes)} />
+              <Stat label="Reports on this tier" icon="community" value={t.reports.length} hint={`Data ${view.version}`} />
+            </div>
+          </Card>
+
+          <Notice tone="info">{view.note}</Notice>
+
+          <Section title="Push your limits" hint="Ranked by the Artificial Analysis index; unscored models by size">
+            <div className="grid-cards" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
+              <PickCard title="Runs fully on the GPU" hint="The most capable model whose file fits in GPU memory: full speed." {...pickProps(plan.full_gpu)} />
+              <PickCard
+                title="With RAM offload"
+                hint={plan.offload_is_step_up ? "A step up: part of the model lives in system RAM, so it is slower but smarter." : "Bigger, but not higher on the index than the GPU pick."}
+                {...pickProps(plan.offload)}
+              />
+            </div>
+          </Section>
+
+          <Section title="What people report on this tier" hint="Each row as its reporter measured it, with the source">
+            <TableWrap>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Model</th>
+                    <th>Setup</th>
+                    <th>Placement</th>
+                    <th className="num">Decode tok/s</th>
+                    <th className="num">Prefill tok/s</th>
+                    <th>Test</th>
+                    <th>Source</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {t.reports.map((r, i) => (
+                    <tr key={`${r.source_url}-${i}`}>
+                      <td>
+                        <div>{r.model}</div>
+                        <div className="small muted">{[r.quant, r.engine].filter(Boolean).join(" · ")}</div>
+                      </td>
+                      <td className="small">{r.setup}{r.flags && <div className="mono small muted">{r.flags}</div>}</td>
+                      <td><Badge>{PLACEMENT[r.placement]}</Badge></td>
+                      <td className="num">{tps(r.decode_tps)}</td>
+                      <td className="num">{r.prefill_tps != null ? tps(r.prefill_tps) : "n/a"}</td>
+                      <td className="small">{r.test}{r.note && <div className="small muted">{r.note}</div>}</td>
+                      <td className="small">
+                        <a href={r.source_url} target="_blank" rel="noreferrer">{new URL(r.source_url).hostname.replace(/^www\./, "")}</a>
+                        <div className="muted">{r.date}</div>
+                        {!r.verified && <Badge tone="warn">Snippet only</Badge>}
+                        {r.origin === "reference_pc" && <Badge tone="accent">Anvil reference PC</Badge>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableWrap>
+            <ul className="small" aria-label="Caveats" style={{ marginTop: 12 }}>
+              {t.caveats.map((c) => (
+                <li key={c.text}>{c.text} <a href={c.source_url} target="_blank" rel="noreferrer">Source</a></li>
+              ))}
+            </ul>
+          </Section>
+
+          {view.upgrade && (
+            <Card as="section" aria-labelledby="build-upgrade">
+              <div className="card-head">
+                <span className="stat-icon"><Icon name="sparkles" size={15} /></span>
+                <h2 id="build-upgrade">What an upgrade unlocks: {view.upgrade.tier.name}</h2>
+                <span style={{ marginLeft: "auto" }}>
+                  <Button size="sm" variant="ghost" onClick={() => setTier(view.upgrade!.tier.id)}>See that build</Button>
+                </span>
+              </div>
+              <p className="small muted">{view.upgrade.tier.summary}</p>
+              <ul>
+                {view.upgrade.unlocks.map((u) => <li key={u}>{u}</li>)}
+              </ul>
+              {view.upgrade.plan.full_gpu?.expected && (
+                <p className="small muted">
+                  {view.upgrade.plan.full_gpu.name} there: decode {range(view.upgrade.plan.full_gpu.expected.decode_low, view.upgrade.plan.full_gpu.expected.decode_high)} tok/s ({view.upgrade.plan.full_gpu.expected.label}).
+                </p>
+              )}
+            </Card>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -29,11 +29,17 @@ USAGE:
               [--profile NAME]     Run a suite and save the result
   anvil results                    List saved results
   anvil report <id> [--vs <id>]    Print a result (or a comparison) as Markdown
+  anvil preflight                  Show running programs that would skew a benchmark
   anvil profiles                   List profiles
   anvil share <id> [--url URL] [--yes]
                                    Share a result with the community server (opt-in)
   anvil community [--model ID] [--url URL]
                                    List results others shared
+  anvil run <quality|multi-agent|thinking-pair|parallel-sweep|suite> --url URL --model ID
+            [--thinking off|on|default] [--suite S] [--levels 1,2,4] [--turns N] [--label L]
+                                   Run any of the app's run types and save the result
+  anvil build [--tier ID]          This PC's build tier, community-reported speeds and the
+                                   biggest models it can run (JSON)
 
 Files live in ~/Anvil (set ANVIL_HOME to move them).";
 
@@ -300,10 +306,74 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 );
             }
         }
+        Some("preflight") => {
+            let r = tokio::task::spawn_blocking(|| anvil_core::preflight::check(&[])).await.unwrap();
+            println!("{}", r.summary);
+            for f in &r.findings {
+                println!(
+                    "  [{}] {:<28} cpu {:>5.0}%  ram {:>5.1} GB  vram {}  {}",
+                    f.impact,
+                    f.name,
+                    f.cpu_pct,
+                    f.ram_bytes as f64 / 1073741824.0,
+                    f.vram_bytes.map(|v| format!("{:>5.1} GB", v as f64 / 1073741824.0)).unwrap_or_else(|| "  n/a".into()),
+                    f.reason
+                );
+            }
+        }
         Some("profiles") => {
             for p in store.profiles()? {
                 println!("{:<24} {:<10} {} (ctx {} x {}, thinking {:?})", p.name, p.engine.display_name(), p.model, p.context, p.parallel, p.thinking);
             }
+        }
+        Some("run") => {
+            // Any run type the app offers (quality, multi-agent, thinking-pair, parallel-sweep, suite).
+            let run_type = args.get(1).cloned().ok_or_else(|| anvil_core::Error::Invalid("run needs a run type".into()))?;
+            let url = flag(args, "--url").ok_or_else(|| anvil_core::Error::Invalid("run needs --url".into()))?;
+            let model = flag(args, "--model").ok_or_else(|| anvil_core::Error::Invalid("run needs --model".into()))?;
+            let settings = store.settings()?;
+            let found = detect::detect_local(&settings.ports, None).await;
+            let engine = found.iter().find(|e| e.base_url == url.trim_end_matches('/')).cloned();
+            let levels = flag(args, "--levels").map(|s| s.split(',').filter_map(|x| x.trim().parse().ok()).collect::<Vec<u32>>());
+            let req = anvil_core::bench::modes::TypedRequest {
+                run_type: run_type.clone(),
+                base_url: url,
+                model,
+                api_key: None,
+                engine: engine.as_ref().map(|e| e.kind).unwrap_or(EngineKind::OpenAiCompatible),
+                engine_version: engine.as_ref().and_then(|e| e.version.clone()),
+                profile: None,
+                thinking: Some(flag(args, "--thinking").unwrap_or_else(|| "off".into())),
+                suite: flag(args, "--suite"),
+                levels,
+                agent_turns: flag(args, "--turns").and_then(|t| t.parse().ok()),
+                label: flag(args, "--label"),
+                gpu_sampling: Some(true),
+            };
+            println!("Running {run_type} on {} at {}", req.model, req.base_url);
+            let hw = tokio::task::spawn_blocking(hardware::detect).await.ok().map(|h| h.summary());
+            let on_progress: Arc<dyn Fn(Progress) + Send + Sync> = Arc::new(|p| match p {
+                Progress::Phase { label, .. } => println!("  {label}"),
+                Progress::Scenario { index, total, id } => println!("  [{}/{}] {id}", index + 1, total),
+                Progress::Quality { done, total, id, passed, .. } => println!("      {done}/{total} {id}: {}", if passed { "pass" } else { "fail" }),
+                Progress::AgentTurn { agents, agent, turn, turns, latency_s, error } => {
+                    println!("      {agents} agents: agent {agent} turn {turn}/{turns} {latency_s:.1}s{}", error.map(|e| format!(" error {e}")).unwrap_or_default())
+                }
+                _ => {}
+            });
+            for result in anvil_core::bench::modes::run_typed(req, hw, Arc::new(AtomicBool::new(false)), on_progress).await? {
+                let path = store.save_result(&result)?;
+                println!("\n{}", report::to_markdown(&result));
+                println!("Saved {}", path.display());
+            }
+        }
+        Some("build") => {
+            // "Your build: what to expect" as JSON: tier, plan, upgrade (docs/BUILDS.md).
+            use anvil_core::library::{builds, hub};
+            let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| anvil_core::Error::Other(e.to_string()))?;
+            let view = builds::view(&hub::load(&store.root), &builds::bundled(), &hw, flag(args, "--tier").as_deref())
+                .ok_or_else(|| anvil_core::Error::Invalid("no build tier matches (or unknown --tier)".into()))?;
+            println!("{}", serde_json::to_string_pretty(&view)?);
         }
         _ => println!("{HELP}"),
     }

@@ -826,3 +826,9 @@ table.bars .bar { height: 8px; }
 @media (max-width: 640px) {
   .engine-explainer { flex-direction: column; }
 }
+/* Optimize page: the prompt preview wraps long lines instead of scrolling sideways. */
+.prompt-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 620px; margin: 0; }
+
+/* Pre-run check */
+.preflight-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
+.preflight-list li { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius, 8px); }
