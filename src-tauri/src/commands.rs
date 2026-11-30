@@ -884,3 +884,173 @@ pub async fn library_link_all(state: State<'_, AppState>) -> Result<Vec<LinkOutc
 pub async fn hf_model_info(repo: String) -> Result<hf::HfModelInfo> {
     hf::model_info(&repo, None).await
 }
+
+// ---------------------------------------------------------------------------------------------
+// Integrations and presets: settings for other tools, and recommended profiles.
+
+use anvil_core::integrations::{self, Endpoint, Integration, Tool, ToolInfo, WriteOutcome};
+use anvil_core::presets::{self, Guide, Preset, StrataPreset};
+
+#[tauri::command]
+pub fn integrations_list() -> Vec<ToolInfo> {
+    integrations::tools()
+}
+
+#[tauri::command]
+pub fn integration_render(tool: Tool, endpoint: Endpoint) -> Integration {
+    integrations::render(tool, &endpoint)
+}
+
+/// Save one generated file to the path the user chose. The content is generated again here (the
+/// UI never sends file content), JSON is merged into an existing object, and a replaced file is
+/// backed up first.
+#[tauri::command]
+pub fn integration_write(tool: Tool, endpoint: Endpoint, path: String, file: Option<usize>) -> Result<WriteOutcome> {
+    let rendered = integrations::render(tool, &endpoint);
+    let f = rendered
+        .files
+        .get(file.unwrap_or(0))
+        .ok_or_else(|| Error::Invalid("this setup has no file to save".into()))?;
+    let target = integrations::expand_home(path.trim(), &dirs_home()?);
+    integrations::write_config(&target, f)
+}
+
+fn run_strata_json(engines_dir: &Path, args: &[String]) -> Result<String> {
+    let inst = install::find_installation(EngineKind::Strata, engines_dir);
+    let exe = inst.path.ok_or_else(|| Error::Other("Strata is not installed".into()))?;
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(args);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let out = cmd.output().map_err(|e| Error::Other(format!("could not run strata: {e}")))?;
+    Ok(String::from_utf8_lossy(&out.stdout).to_string())
+}
+
+/// Strata's own tested setup for a tool (`strata connect <app> --output json`), read-only: Anvil
+/// never passes `--write`. `None` when Strata has no setup for this tool.
+#[tauri::command]
+pub async fn integration_strata(state: State<'_, AppState>, tool: Tool, endpoint: Option<Endpoint>) -> Result<Option<Integration>> {
+    let dir = state.store.engines_dir();
+    let Some(harness) = integrations::tool_info(tool).strata_harness else {
+        return Ok(None);
+    };
+    let mut args = vec!["connect".to_string(), harness, "--output".into(), "json".into()];
+    if let Some(ep) = endpoint.filter(|e| e.engine == EngineKind::Strata) {
+        args.extend(["--url".into(), ep.root(), "--model".into(), ep.model.clone(), "--context".into(), ep.context().to_string()]);
+    }
+    let text = tokio::task::spawn_blocking(move || run_strata_json(&dir, &args)).await.map_err(|e| Error::Other(e.to_string()))??;
+    integrations::parse_strata_connect(tool, &text).map(Some)
+}
+
+/// A copy of a GGUF's chat template that tolerates system messages mid-conversation (for Claude
+/// Code with Qwen models). Nothing is written: the UI shows it to copy or save.
+#[tauri::command]
+pub async fn integration_tolerant_template(path: String) -> Result<String> {
+    let info = tokio::task::spawn_blocking(move || gguf::read_gguf_header(Path::new(&path)))
+        .await
+        .map_err(|e| Error::Other(e.to_string()))??;
+    let tpl = info
+        .metadata
+        .get("tokenizer.chat_template")
+        .ok_or_else(|| Error::Invalid("this model file has no chat template".into()))?;
+    integrations::tolerant_template(tpl).ok_or_else(|| {
+        Error::Invalid("this template does not raise on later system messages in the way Anvil can patch (it may not need a fix)".into())
+    })
+}
+
+#[derive(Serialize)]
+pub struct PresetsView {
+    presets: Vec<Preset>,
+    guides: Vec<Guide>,
+}
+
+#[tauri::command]
+pub fn presets_list() -> PresetsView {
+    PresetsView { presets: presets::presets(), guides: presets::guides() }
+}
+
+/// Create (or replace) a profile from a preset through the profile store.
+#[tauri::command]
+pub fn preset_apply(state: State<'_, AppState>, id: String, model: String, name: Option<String>) -> Result<Profile> {
+    let preset = presets::find(&id).ok_or_else(|| Error::Invalid(format!("unknown preset '{id}'")))?;
+    let profile = presets::to_profile(&preset, &model, name.as_deref())?;
+    state.store.save_profile(&profile)?;
+    Ok(profile)
+}
+
+/// Strata's saved presets (`strata presets list --output json`), read-only.
+#[tauri::command]
+pub async fn strata_presets(state: State<'_, AppState>) -> Result<Vec<StrataPreset>> {
+    let dir = state.store.engines_dir();
+    let args = vec!["presets".to_string(), "list".into(), "--output".into(), "json".into()];
+    let text = tokio::task::spawn_blocking(move || run_strata_json(&dir, &args)).await.map_err(|e| Error::Other(e.to_string()))??;
+    presets::parse_strata_presets(&text)
+}
+
+// Model Hub: the curated model list behind the Discover page (see docs/MODEL-HUB.md).
+
+#[derive(Serialize)]
+pub struct HubView {
+    entries: Vec<anvil_core::library::hub::HubEntry>,
+    frontier: Vec<anvil_core::library::hub::FrontierModel>,
+    /// The frontier model `pct_of_reference` is measured against.
+    reference: Option<String>,
+    index: anvil_core::library::hub::IndexInfo,
+    version: String,
+    updated: String,
+    vram_bytes: u64,
+    ram_bytes: u64,
+}
+
+#[tauri::command]
+pub async fn hub_models(state: State<'_, AppState>, filter: Option<anvil_core::library::hub::HubFilter>) -> Result<HubView> {
+    use anvil_core::library::hub;
+    let filter = filter.unwrap_or_default();
+    let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    let vram = hw.gpus.iter().map(|g| g.vram_total_mb).max().unwrap_or(0) * 1024 * 1024;
+    let data = hub::load(&state.store.root);
+    let settings = state.store.settings()?;
+    let files = library_files(&state, &settings);
+    let mut entries = hub::entries(&data, vram, hw.ram_total_bytes, &filter);
+    for e in &mut entries {
+        for q in &mut e.quants {
+            let first = data
+                .models
+                .iter()
+                .find(|m| m.id == e.model.id)
+                .and_then(|m| m.gguf.quants.iter().find(|x| x.label == q.label))
+                .and_then(|x| x.files.first())
+                .and_then(|f| Path::new(&f.path).file_name().map(|n| n.to_string_lossy().to_string()));
+            q.downloaded = first.is_some_and(|n| files.iter().any(|f| f.file_name.eq_ignore_ascii_case(&n)));
+        }
+    }
+    Ok(HubView {
+        reference: hub::reference(&data, filter.reference.as_deref()).map(|r| r.id.clone()),
+        entries,
+        frontier: data.frontier.clone(),
+        index: data.index.clone(),
+        version: data.version.clone(),
+        updated: data.updated.clone(),
+        vram_bytes: vram,
+        ram_bytes: hw.ram_total_bytes,
+    })
+}
+
+#[derive(Serialize)]
+pub struct HubRefreshInfo {
+    version: String,
+    updated: String,
+    models: usize,
+}
+
+#[tauri::command]
+pub async fn hub_refresh(state: State<'_, AppState>) -> Result<HubRefreshInfo> {
+    use anvil_core::library::hub;
+    hub::refresh(&state.store.root, hub::REMOTE_URL).await?;
+    // Report what the app will actually use: an older remote file never beats newer bundled data.
+    let active = hub::load(&state.store.root);
+    Ok(HubRefreshInfo { version: active.version, updated: active.updated, models: active.models.len() })
+}

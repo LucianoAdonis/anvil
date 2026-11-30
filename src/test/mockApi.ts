@@ -63,5 +63,15 @@ export function mockApi() {
     ]),
     hfModelInfo: vi.fn().mockResolvedValue({ id: "unsloth/Qwen3.6-GGUF", license: "apache-2.0", downloads: 120345, likes: 321, pipeline_tag: "text-generation", base_model: "Qwen/Qwen3.6-35B-A3B", gated: false, last_modified: "2026-11-01T00:00:00Z", tags: ["gguf", "qwen"] }),
     onChatDelta: vi.fn().mockResolvedValue(() => {}),
+    hubModels: vi.fn().mockResolvedValue(f.hubView),
+    hubRefresh: vi.fn().mockResolvedValue({ version: "2026.12.01", updated: "2026-12-01", models: 36 }),
+    integrationsList: vi.fn().mockResolvedValue(f.tools),
+    integrationRender: vi.fn().mockResolvedValue(f.claudeCodeIntegration),
+    integrationWrite: vi.fn().mockResolvedValue({ path: "C:/work/.claude/settings.local.json", backup: "C:/work/.claude/settings.local.json.anvil-backup", unchanged: false, merged: true }),
+    integrationStrata: vi.fn().mockResolvedValue(null),
+    integrationTolerantTemplate: vi.fn().mockResolvedValue("{%- set sysns = namespace(text='') %}"),
+    presetsList: vi.fn().mockResolvedValue(f.presetsView),
+    presetApply: vi.fn().mockResolvedValue({ name: "lmstudio-agent", engine: "lmstudio", model: "qwen3.6-35b-a3b", context: 65536, parallel: 1, gpu_layers: "max", kv_cache: null, flash_attention: null, thinking: "off", port: null, temperature: null }),
+    strataPresets: vi.fn().mockResolvedValue(f.strataPresetsList),
   };
 }

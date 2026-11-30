@@ -14,8 +14,10 @@ import SettingsPage from "./pages/Settings";
 import Community from "./pages/Community";
 import Chat from "./pages/Chat";
 import Dashboard from "./pages/Dashboard";
+import Discover from "./pages/Discover";
+import Integrations from "./pages/Integrations";
 
-export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard";
+export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "discover" | "integrations";
 
 interface NavItem {
   id: PageId;
@@ -38,6 +40,7 @@ export const NAV: { label: string | null; items: NavItem[] }[] = [
       { id: "chat", label: "Chat", icon: "chat" },
       { id: "engines", label: "Engines", icon: "engine" },
       { id: "models", label: "Models", icon: "models" },
+      { id: "discover", label: "Discover", icon: "sparkles" },
       { id: "profiles", label: "Profiles", icon: "profiles" },
     ],
   },
@@ -51,6 +54,7 @@ export const NAV: { label: string | null; items: NavItem[] }[] = [
   {
     label: "System",
     items: [
+      { id: "integrations", label: "Integrations", icon: "link" },
       { id: "hardware", label: "Hardware", icon: "hardware" },
       { id: "settings", label: "Settings", icon: "settings" },
     ],
@@ -73,6 +77,8 @@ function renderPage(page: PageId, navigate: (p: PageId) => void) {
     case "community": return <Community />;
     case "hardware": return <Hardware />;
     case "settings": return <SettingsPage />;
+    case "discover": return <Discover />;
+    case "integrations": return <Integrations />;
   }
 }
 

@@ -162,6 +162,20 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       simulateChat(job);
       return job;
     }
+    case "hub_models": return f.hubView;
+    case "hub_refresh": return { version: "2026.12.01", updated: "2026-12-01", models: 36 };
+    case "integrations_list": return f.tools;
+    case "integration_render": return f.claudeCodeIntegration;
+    case "integration_write": return { path: String(args?.path ?? ""), backup: null, unchanged: false, merged: false };
+    case "integration_strata": return null;
+    case "integration_tolerant_template": return "{%- set sysns = namespace(text='') %}";
+    case "presets_list": return f.presetsView;
+    case "preset_apply": {
+      const p: Profile = { name: String(args?.id ?? "preset"), engine: "lmstudio", model: String(args?.model ?? ""), context: 65536, parallel: 1, gpu_layers: "max", kv_cache: null, flash_attention: null, thinking: "off", port: null, temperature: null };
+      profiles = [...profiles.filter((x) => x.name !== p.name), p];
+      return p;
+    }
+    case "strata_presets": return f.strataPresetsList;
     default:
       throw new Error(`${cmd} is not available in the browser preview`);
   }

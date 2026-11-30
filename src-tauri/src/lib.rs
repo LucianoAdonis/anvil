@@ -68,6 +68,18 @@ pub fn run() {
             commands::engine_check_update,
             // Feature 3: Multi-engine dashboard health monitoring
             commands::engine_health,
+            // Model Hub (Discover page)
+            commands::hub_models,
+            commands::hub_refresh,
+            // Integrations and presets
+            commands::integrations_list,
+            commands::integration_render,
+            commands::integration_write,
+            commands::integration_strata,
+            commands::integration_tolerant_template,
+            commands::presets_list,
+            commands::preset_apply,
+            commands::strata_presets,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")
