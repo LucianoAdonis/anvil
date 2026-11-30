@@ -135,3 +135,165 @@ flags, so it would read as a slower duplicate of the tuned run.
 
 All servers were stopped after the runs; `lms unload --all` found nothing loaded, and VRAM was back
 to 2.4 GB.
+
+# Thinking off and on, and DeepSeek, 2026-11-30 (evening)
+
+Same machine. When this round was due the GPU held 30 GB: LM Studio had a model loaded for
+someone else (Qwen3.6 35B A3B). It was unloaded by its owner within about 10 minutes, and the runs
+started once VRAM was back to 2.6 GB with no game running. KoboldCpp and Ollama were open but idle
+with nothing on the GPU; an Ollama model was loaded only after the last run had finished. Engine:
+llama.cpp b11541 (`C:\ai\llama.cpp\current\llama-server.exe`, started by hand). Client: the Anvil
+0.3.0 CLI built from the `ws/community` branch (`anvil run suite|quality|multi-agent`).
+Multi-agent: 8 turns per agent, levels 1, 2 and 4.
+
+**LM Studio was not run.** Neither model is in LM Studio's library: it holds a different
+Qwen3.8 27B (an uncensored fine-tune with an MTP head, so not the same weights) and no DeepSeek
+model.
+
+## What was downloaded
+
+One file, into `~/Anvil/models/deepseek/` with the Hugging Face CLI (`hf download`):
+**DeepSeek-R1-Distill-Qwen-32B-Q4_K_M.gguf** from `unsloth/DeepSeek-R1-Distill-Qwen-32B-GGUF`,
+19.85 GB. Why this one: the current DeepSeek releases (V4 and V4.1 Flash) are far beyond 32 GB
+even at 1-bit (the smallest V4.1 Flash quant on Hugging Face is 250 GB), and the other
+DeepSeek-named models that fit are third-party distills or uncensored re-tunes. R1-Distill-Qwen-32B
+is DeepSeek's own distill, dense 32B, the largest official DeepSeek release that fits the card at
+Q4. It is a reasoning model with no thinking switch.
+
+## Qwen3.8 27B UD-Q4_K_XL, thinking off and on
+
+`llama-server -m Qwen3.8-27B-UD-Q4_K_XL.gguf -ngl 99 -fa on -c 65536 -np 4 --jinja`; healthy in
+15 s, 23.8 GB of VRAM (73%) including the desktop. Observed thinking matched the request in every
+run (off: no request thought; on: every request did).
+
+| Standard suite | Off: TTFT s | Off: prefill tok/s | Off: decode tok/s | On: TTFT s | On: prefill tok/s | On: decode tok/s |
+|---|---:|---:|---:|---:|---:|---:|
+| chat | 0.16 | 474 | **72.3** | 3.86 | 30 | **72.0** |
+| long-output | 0.13 | 562 | 72.2 | 2.00 | 57 | 72.7 |
+| prefill-4k | 1.17 | 3,132 | 72.2 | 4.71 | 784 | 60.4 |
+| prefill-16k | 4.26 | **3,424** | 69.0 | 5.03 | 2,905 | 58.3 |
+| parallel-4 | 0.50 | 149 | 56.0 per request, 132.6 total | 1.42 | 80 | 45.2 per request, 143.4 total |
+
+How to read the "on" columns: decode speed is unchanged (72 tok/s); what changes is the wait
+before the first streamed token (2 to 4 s more), and the client-side prefill figure falls with it
+because it is prompt tokens over that wait. Every chat request used its full 256 tokens with
+thinking on (45 to 117 without).
+
+| Quality check | Score | Time | Output tokens | By category |
+|---|---:|---:|---:|---|
+| Thinking off | 32 of 41 (78%) | 14.6 s | 491 | arithmetic 9/13, code 7/10, format 8/10, JSON 8/8 |
+| Thinking on | **41 of 41 (100%)** | 77.6 s | 4,456 | all correct |
+
+Thinking fixed every miss (four arithmetic, three "what does this program print", two word counts)
+for 5.3 times the time and 9 times the tokens. The thinking-off score repeats this morning's
+32 of 41 exactly.
+
+| Multi-agent | Agents | Total tok/s | Turn p50 s | Turn p95 s | To finish s | Fairness | Cache reuse |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Thinking off | 1 | 43.6 | 0.8 | 5.2 | 13.2 | 1.00 | 83% |
+| | 2 | 35.2 | 1.6 | 17.8 | 36.3 | 1.06 | 90% |
+| | 4 | **65.9** | 2.1 | 14.3 | 38.6 | 1.21 | 88% |
+| Thinking off, repeated | 1 | 43.2 | 0.8 | 5.1 | 13.3 | 1.00 | 83% |
+| | 2 | 56.8 | 1.9 | 7.2 | 20.0 | 1.01 | 90% |
+| | 4 | **69.4** | 2.4 | 13.9 | 36.4 | 1.07 | 88% |
+| Thinking on | 1 | 58.4 | 1.7 | 5.4 | 19.1 | 1.00 | 83% |
+| | 2 | 81.1 | 2.5 | 9.7 | 33.3 | 1.26 | 90% |
+| | 4 | **109.8** | 4.5 | 12.6 | 51.7 | 1.14 | 88% |
+
+The two-agent level is noisy: 35, 57 and (this morning) 69 tok/s in three runs of the same
+script, so read it as a range; one and four agents and the cache reuse repeat closely. With thinking
+on the total tok/s is higher because every turn writes more (5,671 tokens at four agents against
+2,543), not because the work finishes sooner: the four agents took 52 s instead of 36 to 39 s.
+No errors or timeouts in any Qwen run.
+
+## DeepSeek R1 Distill Qwen 32B Q4_K_M
+
+`llama-server -m DeepSeek-R1-Distill-Qwen-32B-Q4_K_M.gguf -ngl 99 -fa on -c 32768 -np 4 -kvu -ctk q8_0 -ctv q8_0 --jinja`;
+healthy in 8 to 10 s, 26.2 to 26.7 GB of VRAM (82% peak). The KV cache is q8_0 and the context
+32K so the 19.9 GB file leaves headroom; `-kvu` (one KV cache shared by the four slots) is what
+lets one request use the whole 32K.
+
+**Thinking cannot be turned off.** Asked for off, the model thought in every request (25 of 25 in
+the suite, 41 of 41 in the quality check, 52 of 52 agent turns), so Anvil marks those runs
+"thinking forced by engine" and noisy; they must not be compared with anyone's thinking-off runs.
+The off and on runs are the same workload: the quality answers were identical (14,179 output
+tokens both times).
+
+A first set of DeepSeek runs used `-c 32768 -np 4` without `-kvu`, which gives each slot only 8K:
+the 16K prompts and the longest agent histories were refused ("exceeds the available context
+size"), and Anvil marked those standard suites invalid. They are kept as results but not used
+below; the suite and multi-agent tables come from the rerun with `-kvu`. The quality check needs no
+long context and comes from the first set.
+
+| Standard suite (`-kvu`) | Off asked: TTFT s | prefill tok/s | decode tok/s | On: TTFT s | prefill tok/s | decode tok/s |
+|---|---:|---:|---:|---:|---:|---:|
+| chat | 0.10 | 695 | **65.7** | 0.09 | 744 | **66.6** |
+| long-output | 0.10 | 622 | 65.2 | 0.09 | 678 | 66.0 |
+| prefill-4k | 1.35 | 2,674 | 61.7 | 0.18 | (cached) | 60.6 |
+| prefill-16k | 5.76 | **2,501** | 55.5 | 0.49 | (cached) | 50.9 |
+| parallel-4 | 1.65 | 40 | 50.4 per request, 160.9 total | 1.20 | 56 | 51.1 per request, 169.2 total |
+
+Unlike Qwen, the first streamed piece arrives at once even though the model is thinking (both
+stream the reasoning as `reasoning_content`; why Qwen's first piece comes seconds later was not
+investigated). The "on" prefill rows measured 19,535 and 30,857 tok/s: the same long prompts had
+just been run with "off" on the same server and came from llama.cpp's prompt cache. Those are not
+prefill speeds and are left out.
+
+| Quality check | Score | Time | Output tokens | By category |
+|---|---:|---:|---:|---|
+| Off asked (thought anyway) | 33 of 41 (80%) | 220.7 s | 14,179 | arithmetic 12/13, code 6/10, format 7/10, JSON 8/8 |
+| On | 33 of 41 (80%) | 217.5 s | 14,179 | the same answers |
+
+Three of its eight misses are "what does this program print" questions answered with a
+description instead of the output. Qwen3.8 27B with thinking on scored 41 in about a third of the
+time.
+
+| Multi-agent (`-kvu`) | Agents | Total tok/s | Turn p50 s | Turn p95 s | To finish s | Errors |
+|---|---:|---:|---:|---:|---:|---:|
+| Off asked | 1 | 51.6 | 1.9 | 8.9 | 31.0 | 0 |
+| | 2 | **82.1** | 2.8 | 11.6 | 38.7 | 0 |
+| | 4 | 67.0 | 6.6 | 17.1 | 64.1 | 4 of 32 turns |
+| On | 1 | 52.5 | 1.9 | 8.9 | 30.5 | 0 |
+| | 2 | **76.8** | 3.0 | 12.7 | 41.7 | 0 |
+| | 4 | 66.7 | 8.2 | 16.6 | 65.3 | 4 of 32 turns |
+
+At four agents the shared 32K context runs out ("Context size has been exceeded") on the last
+turns: four growing agent histories with long reasoning need more than 32K. More context needs more
+VRAM (64K of q8_0 cache would put the card near 30 GB of 32), so on this card the model serves two
+agents comfortably.
+
+## The honest picture, evening
+
+- **Thinking costs time, not decode speed.** Decode is the same with thinking on (72 tok/s for
+  Qwen3.8 27B, 66 for the DeepSeek distill); answers take many more tokens.
+- **It bought accuracy where it was asked for.** Qwen3.8 27B went from 32 to 41 of 41 on Anvil's
+  quick check. A 41-question check is not proof of general ability; it shows that the misses
+  without thinking were the kind thinking fixes (arithmetic, tracing code, counting words).
+- **DeepSeek R1 Distill 32B has no off switch** on llama.cpp: every request thinks, whatever is
+  asked. It decodes at 66 tok/s, a little slower than Qwen3.8 27B, and scored 33 of 41 in three and
+  a half minutes against Qwen's 41 in 78 s.
+- **Configuration mistakes show up as invalid runs, not as wrong numbers.** With 8K per slot Anvil
+  refused to call the first DeepSeek suites valid; the rerun with `-kvu` fixed it.
+
+All servers were stopped after the runs (`taskkill` on llama-server); `lms unload --all` found
+nothing loaded, and VRAM was back to 2.6 GB.
+
+## Shared with the community (evening)
+
+Submitted with the v0.2.0 release CLI (`anvil-cli-windows-x64.exe share <id> --yes --url
+https://dashing-emu-340.convex.site`), which sends the `anvil-share/1` format:
+
+| Result id | What | Stored |
+|---|---|---|
+| `20261130-225221-Qwen3.8-27B-UD-Q4-K-XL.gguf-2a97` | Qwen3.8 27B, standard suite, thinking off (observed off) | yes |
+| `20261130-225608-Qwen3.8-27B-UD-Q4-K-XL.gguf-87b0` | Qwen3.8 27B, standard suite, thinking on (observed on) | yes |
+
+Not shared, and why:
+
+- DeepSeek, standard suite, off asked (`...-f5be`): thinking was forced on. Version 1 carries only
+  the requested state, so the row would read "thinking off" and mislead anyone comparing.
+- DeepSeek, standard suite, thinking on (`...-4e37`): its 4K and 16K prefill came from the prompt
+  cache (19,535 and 30,857 tok/s), and version 1 would publish them as prefill speeds.
+- The first DeepSeek suites (`...-c8ed`, `...-d9db`): invalid (8K per slot).
+- Quality and multi-agent runs: the production server still speaks version 1 only. Once
+  `anvil-share/2` is deployed (docs/COMMUNITY.md), they can be shared from a build of this branch.

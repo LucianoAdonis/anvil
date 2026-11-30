@@ -41,3 +41,86 @@ npx convex env set ANVIL_SUBMIT_KEYS "<random key 1>,<random key 2>"
 ```
 
 Then build Anvil with `ANVIL_SUBMIT_KEY=<one of those keys>` set, and set the Community server URL in Settings to the deployment's `https://<name>.convex.site`.
+
+## Format version 2 (`anvil-share/2`)
+
+Added 2026-11-30. Version 1 carries speed scenarios only, so quality checks and multi-agent runs
+could not be shared (the app refused them with "the result has no successful requests" and the
+server answered 422 for their suites). Version 2 is version 1 plus:
+
+| Field | What |
+|---|---|
+| `run_type` | `suite`, `thinking-pair`, `parallel-sweep`, `quality` or `multi-agent` (imported llmbench results are refused: they are someone else's measurement) |
+| `thinking_observed` | what the responses showed (`off`, `on`, `mixed`), or null |
+| `quality` | for a quality check: version, questions, passed, accuracy, passed and total per category, total and mean time, output tokens and tok/s, errors. Never the questions or answers |
+| `agents` | for a multi-agent run: turns per agent, system prompt size, and per level the agent count, wall time, output tokens, total tok/s, turn p50 and p95, TTFT p50, fairness, errors, timeouts and cache reuse. Never the per-turn records |
+
+`suite` may also be `parallel-sweep`, `multi-agent` or `anvil-quality/<n>`, and `scenarios` may be
+empty when `quality` or `agents` carries the result (multi-agent scenarios have no prompt size, so
+they stay out). The server checks the summaries too: accuracy must equal passed over questions,
+no category can pass more than it holds, agent counts are unique, speeds stay under the same
+plausibility caps as the scenarios. Rules: `convex/validate.ts`; tests: `convex/validate.test.ts`.
+
+**Compatibility, both ways.** The server accepts version 1 bodies unchanged and stores them as
+run type `suite` with no observed thinking, so released apps keep sharing. The app sends version 2
+first; when a server that predates it answers 422 with a `schema:` error, the app sends the same
+result again as version 1 if it fits (a quick, standard or deep suite) and otherwise says that the
+result needs a server with `anvil-share/2` (`share::submit`, tested against a v1-only test server
+in `share.rs`).
+
+Stored rows gain optional fields: `schemaVersion`, `runType`, `thinkingObserved`, `quality`,
+`agents`, and two denormalized numbers for sorting, `qualityAccuracy` and `peakAgentTps`. They are
+optional in `convex/schema.ts` so rows stored from version 1 still validate.
+
+## Filtering `GET /v1/results`
+
+Optional query parameters, each dropped when malformed rather than refused (`convex/filters.ts`):
+`engine`, `suite`, `run_type` (rows from version 1 count as `suite`), `thinking` (observed when
+recorded, else requested), `validity`, `gpu` (part of a GPU name, any case) and `since` (a date).
+With any filter set the server reads up to ten times `limit` recent rows (at most 2,000) before
+filtering, so a narrow filter still finds older matches. A server without the filters ignores the
+parameters; the app's Community page filters every row again on its side, so it works against
+both.
+
+## The Community page
+
+Three sources, never mixed without a label: **Community** (shared from Anvil through this
+endpoint), **Reported** (published speeds from `data/builds.json`, each with its link; not measured
+by Anvil) and **Reference** (the owner's own runs on the reference PC, `origin: reference_pc` in
+`data/builds.json`, written up in `RESULTS-exia.md`). Reported and reference rows ship with the app,
+so they show even when the server cannot be reached.
+
+Filters: model (part of the name), engine, hardware (memory class such as "32 GB GPU", or GPU
+model), run (suite, quality, multi-agent or reported test), observed thinking, date and verdict.
+Grouping: by model (file names and reported names are normalized, so
+`Qwen3.8-27B-UD-Q4_K_XL.gguf` and "Qwen3.8 27B" meet), GPU model, memory class or engine. Sorting:
+decode, prefill, quality accuracy, multi-agent tok/s, date or name. Each group gets a small bar chart
+of the sorted measure, coloured by source. Logic: `src/lib/community.ts` (tested in
+`src/lib/community.test.ts`).
+
+## Deploying version 2 (owner)
+
+Not deployed by the change that added it. Production still runs the version 1 server until
+someone deploys, and every app keeps working meanwhile (the fallback above).
+
+```sh
+npx convex login                 # once, with the account that owns the "anvil" project
+pnpm exec vitest run convex      # the server tests
+npx convex deploy                # pushes convex/ (schema with the new optional fields, functions)
+curl https://dashing-emu-340.convex.site/v1/health
+curl "https://dashing-emu-340.convex.site/v1/results?run_type=quality&limit=5"
+```
+
+`ANVIL_SUBMIT_KEYS` does not change, so existing release keys keep working. To check end to end,
+share a quality result from a build of this branch with a release key: the answer should be
+`stored`, and the row should come back with `runType: "quality"` and `qualityAccuracy`.
+
+Rolling back: deploying the previous `convex/` works while no version 2 row is stored. Once one is,
+Convex refuses a schema that existing documents do not match, so a rollback must keep the new
+optional fields in `convex/schema.ts` (or first hide and delete the version 2 rows).
+
+Tested locally before release with `CONVEX_AGENT_MODE=anonymous npx convex dev` and
+`ANVIL_SUBMIT_KEYS` set on that local deployment: a standard suite, a quality check and a
+multi-agent run from the reference PC were stored through `anvil share`, a hand-signed version 1
+body was stored as run type `suite`, a repeat was reported as a duplicate, and the filters returned
+the expected rows.
