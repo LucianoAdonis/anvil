@@ -561,7 +561,7 @@ pub fn bench_run(app: AppHandle, state: State<'_, AppState>, req: BenchRequest) 
         let on_progress: Arc<dyn Fn(Progress) + Send + Sync> = Arc::new(move |p| {
             let _ = app2.emit("job://progress", JobProgress { job, kind: "bench", data: p });
         });
-        let r = runner::run(cfg, cancel, on_progress).await.and_then(|res| {
+        let r = runner::run_with(cfg, runner::RunOptions { gpu_sampling: true, ..Default::default() }, cancel, on_progress).await.and_then(|res| {
             store.save_result(&res)?;
             Ok(Some(res.id))
         });
@@ -883,4 +883,92 @@ pub async fn library_link_all(state: State<'_, AppState>) -> Result<Vec<LinkOutc
 #[tauri::command]
 pub async fn hf_model_info(repo: String) -> Result<hf::HfModelInfo> {
     hf::model_info(&repo, None).await
+}
+
+// ---- Benchmarks: run types, capability probes, comparisons, llmbench files ----
+
+use anvil_core::bench::{llmbench, modes, probes};
+
+#[tauri::command]
+pub fn bench_run_types() -> Vec<modes::RunType> {
+    modes::run_types()
+}
+
+/// Start any run type (suite, thinking-pair, parallel-sweep, quality, multi-agent) as a job.
+/// The job's done value lists the saved result ids, comma-separated.
+#[tauri::command]
+pub fn bench_run_typed(app: AppHandle, state: State<'_, AppState>, req: modes::TypedRequest) -> Result<u64> {
+    // Fail fast on a bad request instead of inside the job.
+    modes::base_config(&req, None)?;
+    let (job, cancel) = state.jobs.start();
+    let jobs = state.jobs.clone();
+    let store = state.store.clone();
+    tauri::async_runtime::spawn(async move {
+        let hw = tokio::task::spawn_blocking(hardware::detect).await.ok().map(|h| h.summary());
+        let app2 = app.clone();
+        let on_progress: Arc<dyn Fn(Progress) + Send + Sync> = Arc::new(move |p| {
+            let _ = app2.emit("job://progress", JobProgress { job, kind: "bench", data: p });
+        });
+        let r = modes::run_typed(req, hw, cancel, on_progress).await.and_then(|results| {
+            let mut ids = Vec::new();
+            for res in &results {
+                store.save_result(res)?;
+                ids.push(res.id.clone());
+            }
+            Ok(Some(ids.join(",")))
+        });
+        jobs.finish(job);
+        emit_done(&app, job, "bench", r);
+    });
+    Ok(job)
+}
+
+/// Probe an engine's capabilities (schema, parallel gain, thinking honoured) as a job.
+#[tauri::command]
+pub fn capability_probe(app: AppHandle, state: State<'_, AppState>, req: probes::ProbeConfig) -> Result<u64> {
+    let (job, cancel) = state.jobs.start();
+    let jobs = state.jobs.clone();
+    let store = state.store.clone();
+    tauri::async_runtime::spawn(async move {
+        let app2 = app.clone();
+        let on_progress: Arc<dyn Fn(Progress) + Send + Sync> = Arc::new(move |p| {
+            let _ = app2.emit("job://progress", JobProgress { job, kind: "bench", data: p });
+        });
+        let r = probes::probe(req, cancel, on_progress).await.and_then(|rep| {
+            store.save_capability(&rep)?;
+            Ok(Some(rep.model))
+        });
+        jobs.finish(job);
+        emit_done(&app, job, "bench", r);
+    });
+    Ok(job)
+}
+
+#[tauri::command]
+pub fn capabilities_list(state: State<'_, AppState>) -> Result<Vec<probes::CapabilityReport>> {
+    state.store.capabilities()
+}
+
+/// Line two results up, or refuse when their thinking (requested or observed) differs.
+#[tauri::command]
+pub fn result_compare(state: State<'_, AppState>, a: String, b: String) -> Result<report::Comparison> {
+    let all = state.store.results()?;
+    let find = |x: &str| all.iter().find(|r| r.id == x).cloned().ok_or_else(|| Error::Invalid(format!("no result {x}")));
+    Ok(report::compare(&find(&a)?, &find(&b)?))
+}
+
+/// Import an llmbench-result/2 file's text; the result is saved and returned.
+#[tauri::command]
+pub fn result_import_llmbench(state: State<'_, AppState>, text: String) -> Result<BenchResult> {
+    let r = llmbench::import(&text)?;
+    state.store.save_result(&r)?;
+    Ok(r)
+}
+
+/// A result as llmbench-result/2 JSON text.
+#[tauri::command]
+pub fn result_export_llmbench(state: State<'_, AppState>, id: String) -> Result<String> {
+    let all = state.store.results()?;
+    let r = all.iter().find(|r| r.id == id).ok_or_else(|| Error::Invalid(format!("no result {id}")))?;
+    Ok(serde_json::to_string_pretty(&llmbench::export(r))?)
 }
