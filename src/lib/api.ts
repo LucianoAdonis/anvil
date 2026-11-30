@@ -5,7 +5,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { relaunch } from "@tauri-apps/plugin-process";
 
-export type EngineKind = "strata" | "lmstudio" | "llamacpp" | "ollama" | "openai";
+export type EngineKind =
+  | "strata" | "lmstudio" | "llamacpp" | "ollama" | "openai"
+  | "koboldcpp" | "llamafile" | "llamaswap" | "mlxlm" | "vllm" | "sglang" | "tabbyapi" | "textgen"
+  | "jan" | "localai" | "lemonade" | "gpt4all" | "msty";
 
 export const ENGINE_NAMES: Record<EngineKind, string> = {
   strata: "Strata",
@@ -13,6 +16,19 @@ export const ENGINE_NAMES: Record<EngineKind, string> = {
   llamacpp: "llama.cpp",
   ollama: "Ollama",
   openai: "OpenAI-compatible",
+  koboldcpp: "KoboldCpp",
+  llamafile: "llamafile",
+  llamaswap: "llama-swap",
+  mlxlm: "MLX-LM",
+  vllm: "vLLM",
+  sglang: "SGLang",
+  tabbyapi: "TabbyAPI",
+  textgen: "text-generation-webui",
+  jan: "Jan",
+  localai: "LocalAI",
+  lemonade: "Lemonade Server",
+  gpt4all: "GPT4All",
+  msty: "Msty Studio",
 };
 
 export interface EngineModel {
@@ -44,6 +60,10 @@ export interface InstallPlan {
   official_url: string;
   command: string[] | null;
   managed: boolean;
+  /** GitHub repo Anvil installs a release file from (KoboldCpp, llamafile, llama-swap); use engineMoreApi.installRelease. */
+  release?: string | null;
+  /** A command the user runs themselves; Anvil never runs it. */
+  manual?: string | null;
 }
 
 export interface EngineInstall {
@@ -71,6 +91,10 @@ export interface EngineInfo {
   color: string;
   can_install: boolean;
   can_launch: boolean;
+  /** Other names people use for it. */
+  also_called?: string[];
+  /** For engines Anvil finds but does not start: how to get it answering. */
+  connect_note?: string | null;
 }
 
 export interface CatalogEntry {
@@ -1369,3 +1393,9 @@ export interface SpecializedRefreshInfo {
   updated: string;
   models: number;
 }
+
+// Engines installed from one GitHub release file (KoboldCpp, llamafile, llama-swap).
+export const engineMoreApi = {
+  /** Download the engine's release file into the Anvil engines folder; progress arrives as `install` job events. */
+  installRelease: (kind: EngineKind) => invoke<number>("engine_install_release", { kind }),
+};

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type EngineStatus, type CatalogEntry, type StartedEngine, type EngineKind, type Thinking, ENGINE_NAMES } from "../lib/api";
+import { api, engineMoreApi, type EngineStatus, type CatalogEntry, type StartedEngine, type EngineKind, type Thinking, ENGINE_NAMES } from "../lib/api";
 import { errorText } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
@@ -11,6 +11,25 @@ import { Badge, Button, Card, Chip, Drawer, EmptyState, Icon, Menu, Modal, Notic
 type LaunchFormState = { kind: EngineKind; model: string; port: number };
 
 const PLATFORM_LABEL = { windows: "Windows", macos: "macOS", linux: "Linux" } as const;
+
+/** Port each launchable engine listens on unless the launch form says otherwise. */
+const LAUNCH_PORT: Partial<Record<EngineKind, number>> = {
+  strata: 8080, llamacpp: 8080, lmstudio: 1234, ollama: 11434, koboldcpp: 5001, llamafile: 8080, llamaswap: 8080, mlxlm: 8080,
+};
+
+/** Engines that serve a GGUF file picked from the library. */
+const LIBRARY_MODEL: EngineKind[] = ["llamacpp", "koboldcpp", "llamafile"];
+
+/** Engines that take the model as typed text; `required` ones cannot start without it. */
+const TEXT_MODEL: Partial<Record<EngineKind, { label: string; placeholder: string; required: boolean }>> = {
+  lmstudio: { label: "Model", placeholder: "Model key, for example qwen3.6-35b-a3b", required: false },
+  mlxlm: { label: "Model", placeholder: "Hugging Face id or folder, for example mlx-community/Qwen3-4B-4bit", required: true },
+  llamaswap: { label: "Config file", placeholder: "Path to llama-swap's YAML config", required: true },
+};
+
+function needsModel(kind: EngineKind) {
+  return kind === "strata" || LIBRARY_MODEL.includes(kind);
+}
 
 export default function Engines() {
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
@@ -37,8 +56,7 @@ export default function Engines() {
   const [launching, setLaunching] = useState(false);
 
   function openLaunch(kind: EngineKind) {
-    const defaults: Record<EngineKind, number> = { strata: 8080, llamacpp: 8080, lmstudio: 1234, ollama: 11434, openai: 8080 };
-    setForm({ kind, model: "", port: defaults[kind] ?? 8080 });
+    setForm({ kind, model: "", port: LAUNCH_PORT[kind] ?? 8080 });
     setLaunchError(null);
     setOpenFor(kind);
   }
@@ -47,8 +65,7 @@ export default function Engines() {
 
   // Guard against launching with no model selected (the backend would reject it anyway).
   function handleLaunch(kind: EngineKind) {
-    const needsModel = kind === "strata" || kind === "llamacpp";
-    if (needsModel && !form.model) {
+    if ((needsModel(kind) || TEXT_MODEL[kind]?.required) && !form.model.trim()) {
       setLaunchError(`Select a ${ENGINE_NAMES[kind]} model before starting.`);
       return;
     }
@@ -142,7 +159,11 @@ export default function Engines() {
     setDoneMsg(null);
     setConsoleTitle(`Installing ${ENGINE_NAMES[kind]}`);
     setConsoleOpen(true);
-    try { await api.engineInstall(kind); } catch (e) { setDetectError(errorText(e)); }
+    const plan = catalog.find((c) => c.info.kind === kind)?.plan;
+    try {
+      if (plan?.release) await engineMoreApi.installRelease(kind);
+      else await api.engineInstall(kind);
+    } catch (e) { setDetectError(errorText(e)); }
   }
 
   function createProfile(e: EngineStatus, modelId: string, contextLength: number | null) {
@@ -161,6 +182,26 @@ export default function Engines() {
   // Sort catalog by rank ascending; null ranks go last.
   const sortedCatalog = [...catalog].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity));
   const openEntry = sortedCatalog.find((c) => c.info.kind === openFor) ?? null;
+  const launchable = sortedCatalog.filter((c) => c.info.can_launch);
+  const connectOnly = sortedCatalog.filter((c) => !c.info.can_launch);
+
+  function cardFor(entry: CatalogEntry) {
+    const kind = entry.info.kind;
+    const startedFor = startedByKind.get(kind);
+    return (
+      <PackageCard
+        key={kind}
+        entry={entry}
+        running={runningKinds.has(kind) || !!startedFor}
+        startedFor={startedFor}
+        hasConsole={hasConsole}
+        onInstall={() => void handleInstall(kind)}
+        onLaunch={() => openLaunch(kind)}
+        onStop={(profile) => { api.engineStop(profile).then(() => void refresh()).catch((err) => setDetectError(errorText(err))); }}
+        onConsole={() => setConsoleOpen(true)}
+      />
+    );
+  }
   const hasConsole = !!(log || consoleLog);
 
   return (
@@ -182,77 +223,25 @@ export default function Engines() {
       {startedError && <Notice tone="error">{startedError}</Notice>}
       {doneMsg && <Notice tone="success">{doneMsg}</Notice>}
 
-      <Section title="Packages" hint="Sorted by fit for this PC">
+      <EngineExplainer />
+
+      <Section title="Packages" hint="Anvil installs and starts these; sorted by fit for this PC">
         {!loaded && catalog.length === 0 ? (
           <SkeletonCards count={4} label="Loading engines" />
         ) : (
           <div className="grid-cards">
-            {sortedCatalog.map((entry) => {
-              const kind = entry.info.kind;
-              const name = entry.info.name;
-              const startedFor = startedByKind.get(kind);
-              const isRunning = runningKinds.has(kind) || !!startedFor;
-              const menu: MenuEntry[] = [
-                { label: "Official download page", icon: "external", href: entry.plan.official_url },
-              ];
-              if (startedFor && hasConsole) menu.push({ label: "Open console", icon: "terminal", onSelect: () => setConsoleOpen(true) });
-              return (
-                <Card as="article" key={kind} aria-label={name} className="package">
-                  <div className="package-top">
-                    <EngineIcon monogram={entry.info.monogram} color={entry.info.color} size={52} />
-                    <div className="titles">
-                      <h3>{name}</h3>
-                      <p className="package-tagline">{entry.info.tagline}</p>
-                    </div>
-                  </div>
-
-                  <div className="package-body">
-                    <div className="package-meta">
-                      {entry.rank === 1 && <Badge tone="accent">Recommended</Badge>}
-                      {entry.installation.installed ? <Badge tone="ok" dot>Installed</Badge> : <Badge>Not installed</Badge>}
-                      {isRunning && <Badge tone="ok" dot>Running</Badge>}
-                      <Chip title="License">{entry.info.license}</Chip>
-                      <span className="small subtle">{entry.info.platforms.map((p) => PLATFORM_LABEL[p]).join(", ")}</span>
-                    </div>
-                    {entry.rank === 1 && entry.reason && (
-                      <div className="package-reason">
-                        <Icon name="sparkles" size={14} />
-                        <span>{entry.reason}</span>
-                      </div>
-                    )}
-                    {!entry.installation.installed && entry.plan.command && (
-                      <div className="cmd" title="Installer command Anvil runs">{entry.plan.command.join(" ")}</div>
-                    )}
-                  </div>
-
-                  <div className="package-foot">
-                    {!entry.installation.installed && entry.info.can_install && (
-                      <Button variant="primary" size="sm" icon="download" onClick={() => void handleInstall(kind)}>
-                        Install {ENGINE_NAMES[kind]}
-                      </Button>
-                    )}
-                    {entry.installation.installed && entry.info.can_launch && (
-                      <Button variant={startedFor ? "secondary" : "primary"} size="sm" icon="play" onClick={() => openLaunch(kind)}>
-                        Launch {ENGINE_NAMES[kind]}
-                      </Button>
-                    )}
-                    {startedFor && (
-                      <Button variant="danger" size="sm" icon="stop" onClick={() => { api.engineStop(startedFor.profile).then(() => void refresh()).catch((err) => setDetectError(errorText(err))); }}>
-                        Stop
-                      </Button>
-                    )}
-                    <a className="web" href={entry.info.website} target="_blank" rel="noreferrer">
-                      <Icon name="globe" size={14} />
-                      Website
-                    </a>
-                    <Menu label={`More actions for ${name}`} items={menu} />
-                  </div>
-                </Card>
-              );
-            })}
+            {launchable.map((entry) => cardFor(entry))}
           </div>
         )}
       </Section>
+
+      {connectOnly.length > 0 && (
+        <Section title="Detect and connect" hint="Start these yourself; Anvil finds them on their ports and points your tools at them">
+          <div className="grid-cards">
+            {connectOnly.map((entry) => cardFor(entry))}
+          </div>
+        </Section>
+      )}
 
       <Section title="Running now" hint={running.length ? `${running.length} detected on local ports` : undefined}>
         {running.length === 0 ? (
@@ -382,20 +371,21 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, launching 
     if (kind === "strata") {
       api.strataModels().then((models) => applyOptions(models.map((m) => ({ id: m.id, name: `${m.name}${m.note ? ` (${m.note})` : ""}`, disabled: !m.runnable }))))
         .catch((e) => { if (!cancelled) { setModelOptions([]); setLoadError(errorText(e)); setModelsLoaded(true); } });
-    } else if (kind === "llamacpp") {
+    } else if (LIBRARY_MODEL.includes(kind)) {
       api.libraryScan().then((files) => applyOptions(files.filter((f) => !f.file_name.includes("mmproj") && !f.file_name.includes("_shard")).map((f) => ({ id: f.path, name: `${f.file_name} (${f.size})` }))))
         .catch((e) => { if (!cancelled) { setModelOptions([]); setLoadError(errorText(e)); setModelsLoaded(true); } });
     } else {
-      // LM Studio uses a text input, Ollama needs no model; always ready.
+      // LM Studio, MLX-LM and llama-swap use a text input; Ollama needs no model. Always ready.
       setModelOptions([]);
       setModelsLoaded(true);
     }
     return () => { cancelled = true; };
   }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const needsModel = kind === "strata" || kind === "llamacpp";
+  const pickModel = needsModel(kind);
+  const text = TEXT_MODEL[kind];
   const hasModels = modelOptions.length > 0;
-  const startDisabled = !modelsLoaded || (needsModel && (!hasModels || form.model === ""));
+  const startDisabled = !modelsLoaded || (pickModel && (!hasModels || form.model === "")) || (!!text?.required && !form.model.trim());
 
   return (
     <form
@@ -407,7 +397,7 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, launching 
     >
       {error && <Notice tone="error">{error}</Notice>}
       <div className="form-3" style={{ gridTemplateColumns: "minmax(0, 1fr) 120px" }}>
-        {kind !== "ollama" && kind !== "lmstudio" && hasModels && (
+        {pickModel && hasModels && (
           <label>Model
             <select value={form.model} onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}>
               <option value="">Select a model</option>
@@ -417,24 +407,24 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, launching 
             </select>
           </label>
         )}
-        {kind === "lmstudio" && (
-          <label>Model
-            <input type="text" value={form.model} placeholder="Model key, for example qwen3.6-35b-a3b" onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))} />
+        {text && (
+          <label>{text.label}
+            <input type="text" value={form.model} placeholder={text.placeholder} onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))} />
           </label>
         )}
-        {(kind === "ollama" || (needsModel && !hasModels)) && <div />}
+        {!text && (kind === "ollama" || (pickModel && !hasModels)) && <div />}
         <label>Port
           <input type="number" value={form.port} onChange={(e) => setForm((f) => ({ ...f, port: parseInt(e.target.value, 10) || 8080 }))} />
         </label>
       </div>
-      {needsModel && !hasModels && modelsLoaded && (
+      {pickModel && !hasModels && modelsLoaded && (
         <p className="muted small">
           {loadError ? `Could not load models: ${loadError}` : kind === "strata"
             ? "No runnable Strata models found; check that Strata is installed and has a model configured."
             : "No GGUF files found in your library."}
         </p>
       )}
-      {needsModel && hasModels && form.model === "" && (
+      {pickModel && hasModels && form.model === "" && (
         <p className="muted small">Select a model to continue.</p>
       )}
       <div className="row" style={{ justifyContent: "flex-end" }}>
@@ -444,5 +434,112 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, launching 
         </Button>
       </div>
     </form>
+  );
+}
+
+// What an engine is, and the other words for it, so people coming from other apps recognise it.
+function EngineExplainer() {
+  return (
+    <Card as="section" className="engine-explainer" aria-labelledby="engine-explainer-title">
+      <div className="engine-explainer-icon"><Icon name="engine" size={20} /></div>
+      <div className="engine-explainer-body">
+        <h2 id="engine-explainer-title">What is an engine?</h2>
+        <p>
+          The program that loads a model file into memory and answers requests over HTTP. Other apps call it a
+          {" "}<strong>runtime</strong>, <strong>backend</strong>, <strong>inference server</strong> or <strong>loader</strong>; it is the same thing.
+          Anvil installs and starts some engines itself, and connects to the others when they are running.
+        </p>
+        <div className="engine-explainer-terms" aria-label="Where each word comes from">
+          <Chip title="LM Studio calls its llama.cpp and MLX engines runtimes">runtime: LM Studio</Chip>
+          <Chip title="LocalAI installs backends on demand">backend: LocalAI</Chip>
+          <Chip title="vLLM describes itself as an inference and serving engine">inference server: vLLM, SGLang</Chip>
+          <Chip title="text-generation-webui picks a loader per model">loader: text-generation-webui</Chip>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function PackageCard({ entry, running, startedFor, hasConsole, onInstall, onLaunch, onStop, onConsole }: {
+  entry: CatalogEntry;
+  running: boolean;
+  startedFor: StartedEngine | undefined;
+  hasConsole: boolean;
+  onInstall: () => void;
+  onLaunch: () => void;
+  onStop: (profile: string) => void;
+  onConsole: () => void;
+}) {
+  const { info, plan, installation } = entry;
+  const kind = info.kind;
+  const name = info.name;
+  const menu: MenuEntry[] = [{ label: "Official download page", icon: "external", href: plan.official_url }];
+  if (startedFor && hasConsole) menu.push({ label: "Open console", icon: "terminal", onSelect: onConsole });
+  const also = info.also_called ?? [];
+  return (
+    <Card as="article" aria-label={name} className="package">
+      <div className="package-top">
+        <EngineIcon monogram={info.monogram} color={info.color} size={52} />
+        <div className="titles">
+          <h3>{name}</h3>
+          <p className="package-tagline">{info.tagline}</p>
+        </div>
+      </div>
+
+      <div className="package-body">
+        <div className="package-meta">
+          {entry.rank === 1 && <Badge tone="accent">Recommended</Badge>}
+          {installation.installed ? <Badge tone="ok" dot>Installed</Badge> : <Badge>Not installed</Badge>}
+          {running && <Badge tone="ok" dot>Running</Badge>}
+          {!info.can_launch && <Badge>Detect and connect</Badge>}
+          <Chip title="License">{info.license}</Chip>
+          <span className="small subtle">{info.platforms.map((p) => PLATFORM_LABEL[p]).join(", ")}</span>
+        </div>
+        {also.length > 0 && (
+          <p className="package-aka small"><span className="subtle">Also called</span> {also.join(", ")}</p>
+        )}
+        {entry.rank === 1 && entry.reason && (
+          <div className="package-reason">
+            <Icon name="sparkles" size={14} />
+            <span>{entry.reason}</span>
+          </div>
+        )}
+        {info.connect_note && (
+          <p className="package-connect small">
+            <Icon name="link" size={14} />
+            <span>{info.connect_note}</span>
+          </p>
+        )}
+        {!installation.installed && plan.command && (
+          <div className="cmd" title="Installer command Anvil runs">{plan.command.join(" ")}</div>
+        )}
+        {!installation.installed && plan.manual && (
+          <div className="cmd" title="Run this yourself; Anvil does not run it">{plan.manual}</div>
+        )}
+      </div>
+
+      <div className="package-foot">
+        {!installation.installed && info.can_install && (
+          <Button variant="primary" size="sm" icon="download" onClick={onInstall}>
+            Install {ENGINE_NAMES[kind]}
+          </Button>
+        )}
+        {installation.installed && info.can_launch && (
+          <Button variant={startedFor ? "secondary" : "primary"} size="sm" icon="play" onClick={onLaunch}>
+            Launch {ENGINE_NAMES[kind]}
+          </Button>
+        )}
+        {startedFor && (
+          <Button variant="danger" size="sm" icon="stop" onClick={() => onStop(startedFor.profile)}>
+            Stop
+          </Button>
+        )}
+        <a className="web" href={info.website} target="_blank" rel="noreferrer">
+          <Icon name="globe" size={14} />
+          Website
+        </a>
+        <Menu label={`More actions for ${name}`} items={menu} />
+      </div>
+    </Card>
   );
 }

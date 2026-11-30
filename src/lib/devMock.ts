@@ -109,11 +109,12 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
   switch (cmd) {
     case "app_info": return { version: "0.3.0", home: "C:/Users/you/Anvil", os: "windows" };
     case "hardware": return f.hardware;
-    case "engines_detect": return f.engines;
+    case "engines_detect": return [...f.engines, ...f.moreEngines];
     case "engines_installed": return f.installed;
-    case "engine_catalog": return f.catalog.map((c) => ({ ...c, info: { ...c.info, ...CATALOG_COPY[c.info.kind] } }));
+    case "engine_catalog": return [...f.catalog.map((c) => ({ ...c, info: { ...c.info, ...CATALOG_COPY[c.info.kind] } })), ...f.moreCatalog];
     case "engines_started": return started;
     case "engine_install": return nextJob++;
+    case "engine_install_release": return nextJob++;
     case "engine_start": {
       const p = (args?.profile ?? {}) as Profile;
       return { profile: p.name, engine: p.engine, base_url: `http://127.0.0.1:${p.port ?? 8080}`, pid: 4242, command: ["preview"] };

@@ -807,3 +807,22 @@ table.bars .bar { height: 8px; }
 .spec-run details summary a { margin-left: auto; font-weight: 500; }
 .spec-run ol { margin: 6px 0 2px; padding-left: 20px; display: grid; gap: 4px; }
 .spec-run ol .mono { overflow-wrap: anywhere; }
+
+/* ─── Engines: explainer and the added package details ─── */
+.engine-explainer { display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; margin-bottom: 22px; }
+.engine-explainer-icon {
+  flex: none; width: 36px; height: 36px; border-radius: 9px; display: grid; place-items: center;
+  color: var(--accent); background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.engine-explainer-body { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.engine-explainer-body h2 { font-size: 15px; font-weight: 680; letter-spacing: -0.01em; }
+.engine-explainer-body p { color: var(--text-2); font-size: 13px; max-width: 86ch; margin: 0; }
+.engine-explainer-body strong { color: var(--text); font-weight: 620; }
+.engine-explainer-terms { display: flex; flex-wrap: wrap; gap: 6px; }
+.package-aka { margin: 0; color: var(--text-2); overflow-wrap: anywhere; }
+.package-aka .subtle { margin-right: 4px; }
+.package-connect { margin: 0; display: flex; gap: 8px; color: var(--text-2); font-size: 12.5px; }
+.package-connect svg { flex: none; margin-top: 2px; color: var(--text-3); }
+@media (max-width: 640px) {
+  .engine-explainer { flex-direction: column; }
+}

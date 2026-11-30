@@ -124,3 +124,10 @@ export function mockStorageApi() {
     hint: vi.fn().mockResolvedValue(null),
   };
 }
+
+// Engines installed from a release file (`engineMoreApi` in src/lib/api.ts).
+export function mockEngineMoreApi() {
+  return {
+    installRelease: vi.fn().mockResolvedValue(8),
+  };
+}
