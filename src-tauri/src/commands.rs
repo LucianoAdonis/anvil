@@ -834,3 +834,53 @@ pub fn chat_send(app: AppHandle, state: State<'_, AppState>, req: ChatRequest) -
     });
     Ok(job)
 }
+
+/// Models stored more than once across the library and engine folders.
+#[tauri::command]
+pub async fn library_duplicates(state: State<'_, AppState>) -> Result<Vec<anvil_core::library::shared::DuplicateGroup>> {
+    let settings = state.store.settings()?;
+    Ok(anvil_core::library::shared::find_duplicates(&library_files(&state, &settings)))
+}
+
+/// Replace `duplicate` with a hard link to `keep` after checking both are byte-identical
+/// (SHA-256). Takes a while for large files.
+#[tauri::command]
+pub async fn library_dedupe(keep: String, duplicate: String) -> Result<link::LinkMode> {
+    tokio::task::spawn_blocking(move || anvil_core::library::shared::dedupe_into_links(Path::new(&keep), Path::new(&duplicate)))
+        .await
+        .map_err(|e| Error::Other(e.to_string()))?
+}
+
+#[derive(Serialize)]
+pub struct LinkOutcome {
+    source: String,
+    target: String,
+    mode: Option<link::LinkMode>,
+    error: Option<String>,
+}
+
+/// Link every model in the Anvil library into LM Studio's folder (llama.cpp reads the library
+/// directly; Ollama and Strata import into their own stores).
+#[tauri::command]
+pub async fn library_link_all(state: State<'_, AppState>) -> Result<Vec<LinkOutcome>> {
+    let settings = state.store.settings()?;
+    let files = library_files(&state, &settings);
+    let lm = dirs_home()?.join(".lmstudio").join("models");
+    let plan = anvil_core::library::shared::link_plan(&files, &state.store.models_dir(), &lm);
+    Ok(tokio::task::spawn_blocking(move || anvil_core::library::shared::apply_links(&plan))
+        .await
+        .map_err(|e| Error::Other(e.to_string()))?
+        .into_iter()
+        .map(|(t, r)| LinkOutcome {
+            source: t.source,
+            target: t.target,
+            mode: r.as_ref().ok().copied(),
+            error: r.err(),
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub async fn hf_model_info(repo: String) -> Result<hf::HfModelInfo> {
+    hf::model_info(&repo, None).await
+}

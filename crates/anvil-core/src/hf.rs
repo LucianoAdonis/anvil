@@ -248,6 +248,54 @@ fn can_match_at(tokens: &[String], start_pos: usize, label_toks: &[String]) -> b
     true
 }
 
+/// What Hugging Face says about a model repo, shown next to files in the library.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct HfModelInfo {
+    pub id: String,
+    pub license: Option<String>,
+    pub downloads: u64,
+    pub likes: u64,
+    pub pipeline_tag: Option<String>,
+    pub base_model: Option<String>,
+    pub gated: bool,
+    pub last_modified: Option<String>,
+    pub tags: Vec<String>,
+}
+
+/// Parse `GET /api/models/<repo>`. License comes from `cardData.license` or a `license:<x>` tag;
+/// base model from `cardData.base_model` (string, or the first of a list); `gated` is true for
+/// any value other than `false`.
+pub fn parse_model_info(body: &str) -> Result<HfModelInfo> {
+    let v: serde_json::Value = serde_json::from_str(body)?;
+    let id = v["id"].as_str().or_else(|| v["modelId"].as_str()).ok_or_else(|| Error::Parse("no model id".into()))?.to_string();
+    let tags: Vec<String> = v["tags"].as_array().map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_string)).collect()).unwrap_or_default();
+    let card = &v["cardData"];
+    let license = card["license"]
+        .as_str()
+        .map(str::to_string)
+        .or_else(|| tags.iter().find_map(|t| t.strip_prefix("license:").map(str::to_string)));
+    let base_model = card["base_model"].as_str().map(str::to_string).or_else(|| card["base_model"][0].as_str().map(str::to_string));
+    Ok(HfModelInfo {
+        id,
+        license,
+        downloads: v["downloads"].as_u64().unwrap_or(0),
+        likes: v["likes"].as_u64().unwrap_or(0),
+        pipeline_tag: v["pipeline_tag"].as_str().map(str::to_string),
+        base_model,
+        gated: !matches!(v["gated"], serde_json::Value::Bool(false) | serde_json::Value::Null),
+        last_modified: v["lastModified"].as_str().map(str::to_string),
+        tags: tags.into_iter().filter(|t| !t.starts_with("license:") && !t.starts_with("region:")).take(12).collect(),
+    })
+}
+
+pub async fn model_info(repo: &str, token: Option<&str>) -> Result<HfModelInfo> {
+    let resp = client(token)?.get(format!("{HF}/api/models/{repo}")).send().await?;
+    if !resp.status().is_success() {
+        return Err(Error::Http(format!("{repo}: Hugging Face returned {}", resp.status())));
+    }
+    parse_model_info(&resp.text().await?)
+}
+
 fn client(token: Option<&str>) -> Result<reqwest::Client> {
     let mut headers = reqwest::header::HeaderMap::new();
     if let Some(t) = token {
@@ -417,6 +465,22 @@ mod tests {
         assert_eq!(r[2].sha256, None);
         assert_eq!(r[2].size, 900);
         assert!(parse_tree("nope").is_err());
+    }
+
+    #[test]
+    fn model_info_fields() {
+        let body = r#"{"id":"unsloth/Qwen3.6-GGUF","downloads":120,"likes":7,"pipeline_tag":"text-generation","gated":false,
+            "lastModified":"2026-11-01T00:00:00.000Z","tags":["gguf","license:apache-2.0","region:us","qwen"],
+            "cardData":{"base_model":["Qwen/Qwen3.6-35B-A3B"]}}"#;
+        let i = parse_model_info(body).unwrap();
+        assert_eq!(i.license.as_deref(), Some("apache-2.0"));
+        assert_eq!(i.base_model.as_deref(), Some("Qwen/Qwen3.6-35B-A3B"));
+        assert!(!i.gated);
+        assert_eq!(i.tags, vec!["gguf", "qwen"]);
+        let gated = parse_model_info(r#"{"id":"m/x","gated":"manual","cardData":{"license":"llama3"}}"#).unwrap();
+        assert!(gated.gated);
+        assert_eq!(gated.license.as_deref(), Some("llama3"));
+        assert!(parse_model_info("{}").is_err());
     }
 
     #[test]

@@ -151,6 +151,32 @@ export interface ChatStats {
   finish_reason: string | null;
 }
 
+export interface DuplicateGroup {
+  file_name: string;
+  size: number;
+  paths: string[];
+  wasted_bytes: number;
+}
+
+export interface LinkOutcome {
+  source: string;
+  target: string;
+  mode: LinkMode | null;
+  error: string | null;
+}
+
+export interface HfModelInfo {
+  id: string;
+  license: string | null;
+  downloads: number;
+  likes: number;
+  pipeline_tag: string | null;
+  base_model: string | null;
+  gated: boolean;
+  last_modified: string | null;
+  tags: string[];
+}
+
 export interface Gpu {
   name: string;
   vendor: "nvidia" | "amd" | "intel" | "apple" | "none";
@@ -461,6 +487,10 @@ export const api = {
   strataModels: () => invoke<StrataModel[]>("strata_models"),
   engineCatalog: () => invoke<CatalogEntry[]>("engine_catalog"),
   suggestedModels: () => invoke<SuggestedEntry[]>("suggested_models"),
+  libraryDuplicates: () => invoke<DuplicateGroup[]>("library_duplicates"),
+  libraryDedupe: (keep: string, duplicate: string) => invoke<LinkMode>("library_dedupe", { keep, duplicate }),
+  libraryLinkAll: () => invoke<LinkOutcome[]>("library_link_all"),
+  hfModelInfo: (repo: string) => invoke<HfModelInfo>("hf_model_info", { repo }),
   chatSend: (req: ChatRequest) => invoke<number>("chat_send", { req }),
   onChatDelta: (cb: (e: ChatDelta) => void): Promise<UnlistenFn> =>
     listen<ChatDelta>("chat://delta", (e) => cb(e.payload)),

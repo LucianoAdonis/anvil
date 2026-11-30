@@ -69,4 +69,18 @@ describe("Models", () => {
     expect(api.hfDownload).toHaveBeenCalledWith("unsloth/Qwen3.5-9B-GGUF", "Qwen3.5-9B-Q4_K_M.gguf", null);
     expect(screen.queryByRole("button", { name: /download qwen3\.6 35b a3b/i })).not.toBeInTheDocument();
   });
+
+  it("shows Hugging Face metadata for a library file from a known repo", async () => {
+    render(<Models />);
+    await userEvent.click(await screen.findByText("Qwen3.6-UD-Q4_K_XL.gguf"));
+    expect(api.hfModelInfo).toHaveBeenCalledWith("unsloth/Qwen3.6-GGUF");
+    expect(await screen.findByText(/License apache-2\.0/)).toBeInTheDocument();
+    expect(screen.getByText(/Base model: Qwen\/Qwen3\.6-35B-A3B/)).toBeInTheDocument();
+  });
+
+  it("has a Storage tab with shared storage", async () => {
+    render(<Models />);
+    await userEvent.click(screen.getByRole("button", { name: "Storage" }));
+    expect(await screen.findByRole("heading", { name: /shared storage/i })).toBeInTheDocument();
+  });
 });

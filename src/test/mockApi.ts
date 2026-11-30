@@ -51,6 +51,17 @@ export function mockApi() {
     onJobDone: vi.fn().mockResolvedValue(() => {}),
     onEngineLog: vi.fn().mockResolvedValue(() => {}),
     chatSend: vi.fn().mockResolvedValue(21),
+    libraryDuplicates: vi.fn().mockResolvedValue([
+      { file_name: "Qwen3.6-UD-Q4_K_XL.gguf", size: 22_100_000_000, paths: ["C:/Users/me/.lmstudio/models/u/Q/Qwen3.6-UD-Q4_K_XL.gguf", "C:/ai/models/u/Q/Qwen3.6-UD-Q4_K_XL.gguf"], wasted_bytes: 22_100_000_000 },
+      { file_name: "small.gguf", size: 2_000_000_000, paths: ["C:/a/small.gguf", "C:/b/small.gguf", "D:/c/small.gguf"], wasted_bytes: 4_000_000_000 },
+    ]),
+    libraryDedupe: vi.fn().mockResolvedValue("hardlink"),
+    libraryLinkAll: vi.fn().mockResolvedValue([
+      { source: "C:/Users/me/Anvil/models/u/Q/a.gguf", target: "C:/Users/me/.lmstudio/models/u/Q/a.gguf", mode: "hardlink", error: null },
+      { source: "C:/Users/me/Anvil/models/u/Q/b.gguf", target: "C:/Users/me/.lmstudio/models/u/Q/b.gguf", mode: "existing", error: null },
+      { source: "D:/x/c.gguf", target: "C:/Users/me/.lmstudio/models/anvil/library/c.gguf", mode: null, error: "could not link (different drive)" },
+    ]),
+    hfModelInfo: vi.fn().mockResolvedValue({ id: "unsloth/Qwen3.6-GGUF", license: "apache-2.0", downloads: 120345, likes: 321, pipeline_tag: "text-generation", base_model: "Qwen/Qwen3.6-35B-A3B", gated: false, last_modified: "2026-11-01T00:00:00Z", tags: ["gguf", "qwen"] }),
     onChatDelta: vi.fn().mockResolvedValue(() => {}),
   };
 }

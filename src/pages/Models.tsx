@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
-import type { FitEstimate, GgufInfo, JobDoneEvent, JobProgressEvent, LibraryFile, SuggestedEntry, HfModel, HfFile } from "../lib/api";
+import SharedStorage from "../components/SharedStorage";
+import type { HfModelInfo, FitEstimate, GgufInfo, JobDoneEvent, JobProgressEvent, LibraryFile, SuggestedEntry, HfModel, HfFile } from "../lib/api";
 import { bytes, errorText, pct } from "../lib/format";
 
 type DownloadJob = { job: number; repo: string; file: string; downloaded: number; total: number | null };
@@ -32,7 +33,7 @@ export default function Models() {
   const [suggestedError, setSuggestedError] = useState<string | null>(null);
 
   // Downloads page state (Feature 1: Model Download Manager)
-  type Tab = "library" | "downloads";
+  type Tab = "library" | "downloads" | "storage";
   const [activeTab, setActiveTab] = useState<Tab>("library");
 
   // Filter state for downloads tab
@@ -85,8 +86,15 @@ export default function Models() {
       .catch((e) => setSuggestedError(errorText(e)));
   }, []);
 
+  const [hfInfo, setHfInfo] = useState<HfModelInfo | null>(null);
+
   const handleSelectFile = async (path: string) => {
     setSelectedPath(path);
+    setHfInfo(null);
+    const repo = files.find((f) => f.path === path)?.repo;
+    if (repo) {
+      api.hfModelInfo(repo).then(setHfInfo).catch(() => setHfInfo(null));
+    }
     setGgufInfo(null);
     setFitEstimate(null);
     setExposeResult(null);
@@ -181,7 +189,15 @@ export default function Models() {
         >
           Downloads
         </button>
+        <button
+          className={activeTab === "storage" ? "primary" : ""}
+          onClick={() => setActiveTab("storage")}
+        >
+          Storage
+        </button>
       </section>
+
+      {activeTab === "storage" && <SharedStorage />}
 
       {/* ═══════════ LIBRARY TAB ═══════════ */}
       {activeTab === "library" && (
@@ -230,6 +246,19 @@ export default function Models() {
                     <p><strong>Trained Context:</strong> {ggufInfo.context_length != null ? `${ggufInfo.context_length.toLocaleString("en-US")} tokens` : "-"}</p>
                     <p><strong>KV Heads:</strong> {ggufInfo.head_count_kv ?? "-"}</p>
                     <p><strong>Experts:</strong> {ggufInfo.expert_count ?? "-"}</p>
+                    {hfInfo && (
+                      <div className="muted" style={{ marginTop: "8px" }}>
+                        <p>
+                          <strong>Hugging Face:</strong>{" "}
+                          <a href={`https://huggingface.co/${hfInfo.id}`} target="_blank" rel="noreferrer">{hfInfo.id}</a>
+                        </p>
+                        <p>
+                          License {hfInfo.license ?? "not stated"} · {hfInfo.downloads.toLocaleString("en-US")} downloads · {hfInfo.likes} likes
+                          {hfInfo.gated ? " · gated" : ""}
+                        </p>
+                        {hfInfo.base_model && <p>Base model: {hfInfo.base_model}</p>}
+                      </div>
+                    )}
 
                     {/* Fit Estimate Controls */}
                     <div className="form" style={{ marginTop: "12px" }}>

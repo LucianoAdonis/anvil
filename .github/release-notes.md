@@ -11,10 +11,14 @@ Anvil manages local LLM engines (LM Studio, llama.cpp, Ollama, Strata), organise
 
 ## New in this release
 
-- Opt-in sharing of benchmark results to the community server, and a Community page to compare them (see docs/COMMUNITY.md).
-- Defaults in Settings: suite, thinking state, sharing.
-- One-click starter profiles from loaded models; a decode-speed chart on Benchmarks.
-- `anvil share` and `anvil community` in the CLI.
+- **Engines as package cards**: icon, description, website, install state, and a "Recommended" badge picked from your hardware.
+- **One-click install** for LM Studio, llama.cpp, Ollama and Strata (Strata via its official installer script, checked against the release's SHA-256 sums).
+- **Launch from the app** with a live console, Strata included (pick one of its installed models); Stop ends the whole process tree.
+- **Chat**: one built-in chat page for any running engine, with thinking on/off and a speed readout.
+- **Suggested models** with exact sizes and a "fits your GPU" label, one click to download.
+- **Shared storage**: finds models stored more than once ("Save X GB"), replaces verified copies with hard links, and links the Anvil library into LM Studio.
+- **Model metadata** from Hugging Face (license, downloads, base model) for files in your library.
+- Dashboard and engine health checks.
 
 ## Before you install
 

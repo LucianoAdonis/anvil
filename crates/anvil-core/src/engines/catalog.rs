@@ -79,7 +79,7 @@ pub fn catalog() -> Vec<EngineInfo> {
             platforms: vec![Os::Windows, Os::Macos],
             monogram: "ST".into(),
             color: "#b45309".into(),
-            can_install: false,
+            can_install: true,
             can_launch: true,
         },
     ]
