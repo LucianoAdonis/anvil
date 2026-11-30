@@ -202,6 +202,8 @@ pub fn to_profile(preset: &Preset, model: &str, name: Option<&str>) -> Result<Pr
         port: preset.port,
         temperature: preset.temperature,
         extra: BTreeMap::new(),
+        args: vec![],
+        env: BTreeMap::new(),
     };
     let problems = p.validate();
     if problems.is_empty() {

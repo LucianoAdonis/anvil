@@ -10,6 +10,7 @@ pub mod chat;
 pub mod downloads;
 pub mod engines;
 pub mod error;
+pub mod footprint;
 pub mod hardware;
 pub mod hf;
 pub mod integrations;
@@ -19,5 +20,6 @@ pub mod profiles;
 pub mod share;
 pub mod storage;
 pub mod store;
+pub mod transfer;
 
 pub use error::{Error, Result};

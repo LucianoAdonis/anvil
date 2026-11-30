@@ -54,6 +54,20 @@ pub struct Settings {
     /// 1.0. `None` uses the macOS default of about 75%.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unified_gpu_share: Option<f64>,
+    /// The first-run guide was finished or skipped. Settings can open it again.
+    #[serde(default)]
+    pub onboarded: bool,
+    /// Check GitHub for a new Anvil release at start-up and every 6 hours. On by default; the
+    /// manual check in Settings works either way.
+    #[serde(default = "default_true")]
+    pub update_checks: bool,
+    /// Open every editor with its advanced options showing.
+    #[serde(default)]
+    pub show_advanced: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// Where shared results go unless the user changes it.
@@ -89,6 +103,9 @@ impl Default for Settings {
             community_url: default_community_url(),
             install_id: None,
             unified_gpu_share: None,
+            onboarded: false,
+            update_checks: true,
+            show_advanced: false,
         }
     }
 }
@@ -100,10 +117,13 @@ pub struct Store {
 
 impl Store {
     pub fn default_root() -> PathBuf {
-        if let Some(p) = std::env::var_os("ANVIL_HOME") {
-            return PathBuf::from(p);
-        }
-        dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")).join("Anvil")
+        Self::locate().0
+    }
+
+    /// The Anvil home and why it was chosen, from the real environment (see `resolve_root`).
+    pub fn locate() -> (PathBuf, HomeSource) {
+        let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
+        resolve_root(std::env::var_os("ANVIL_HOME"), exe_dir.as_deref(), dirs::home_dir())
     }
 
     pub fn open(root: impl Into<PathBuf>) -> Result<Store> {
@@ -257,6 +277,37 @@ impl Store {
     }
 }
 
+/// Why the Anvil home is where it is.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum HomeSource {
+    /// The `ANVIL_HOME` environment variable.
+    Env,
+    /// Portable mode: a `portable.flag` file next to the executable.
+    Portable,
+    /// `~/Anvil`.
+    Default,
+}
+
+/// The marker file that turns on portable mode when it sits next to the Anvil executable.
+pub const PORTABLE_FLAG: &str = "portable.flag";
+/// The data folder used in portable mode, next to the executable.
+pub const PORTABLE_DIR: &str = "AnvilData";
+
+/// Pick the Anvil home, in this order: `ANVIL_HOME` when set and not empty; then portable mode,
+/// `<exe dir>/AnvilData` when `<exe dir>/portable.flag` exists; then `<home>/Anvil`.
+pub fn resolve_root(env: Option<std::ffi::OsString>, exe_dir: Option<&Path>, home: Option<PathBuf>) -> (PathBuf, HomeSource) {
+    if let Some(p) = env.filter(|p| !p.is_empty()) {
+        return (PathBuf::from(p), HomeSource::Env);
+    }
+    if let Some(dir) = exe_dir {
+        if dir.join(PORTABLE_FLAG).is_file() {
+            return (dir.join(PORTABLE_DIR), HomeSource::Portable);
+        }
+    }
+    (home.unwrap_or_else(|| PathBuf::from(".")).join("Anvil"), HomeSource::Default)
+}
+
 fn check_name(name: &str) -> Result<()> {
     if name.is_empty() || name.contains(['/', '\\']) || name.contains("..") {
         return Err(Error::Invalid(format!("invalid name '{name}'")));
@@ -315,6 +366,39 @@ mod tests {
         assert!(!s.share_results);
         assert_eq!(s.community_url, DEFAULT_COMMUNITY_URL);
         assert_eq!(s.install_id, None);
+    }
+
+    #[test]
+    fn new_settings_fields_default_safely() {
+        let s: Settings = serde_json::from_str(r#"{"theme":"dark"}"#).unwrap();
+        assert!(!s.onboarded);
+        assert!(s.update_checks, "update checks stay on for existing installs");
+        assert!(!s.show_advanced);
+        let mut st = Settings::default();
+        st.update_checks = false;
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&st).unwrap()).unwrap();
+        assert!(!back.update_checks);
+    }
+
+    #[test]
+    fn home_resolution_order() {
+        let d = tempfile::tempdir().unwrap();
+        let exe = d.path().join("app");
+        std::fs::create_dir_all(&exe).unwrap();
+        let home = Some(d.path().join("me"));
+        // Default: ~/Anvil.
+        assert_eq!(resolve_root(None, Some(&exe), home.clone()), (d.path().join("me").join("Anvil"), HomeSource::Default));
+        // An empty ANVIL_HOME is ignored.
+        assert_eq!(resolve_root(Some("".into()), Some(&exe), home.clone()).1, HomeSource::Default);
+        // portable.flag next to the executable.
+        std::fs::write(exe.join(PORTABLE_FLAG), "").unwrap();
+        assert_eq!(resolve_root(None, Some(&exe), home.clone()), (exe.join("AnvilData"), HomeSource::Portable));
+        // ANVIL_HOME wins over portable mode.
+        assert_eq!(resolve_root(Some("E:/anvil".into()), Some(&exe), home.clone()), (PathBuf::from("E:/anvil"), HomeSource::Env));
+        // A folder named portable.flag does not count.
+        let exe2 = d.path().join("app2");
+        std::fs::create_dir_all(exe2.join(PORTABLE_FLAG)).unwrap();
+        assert_eq!(resolve_root(None, Some(&exe2), home).1, HomeSource::Default);
     }
 
     #[test]

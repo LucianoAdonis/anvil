@@ -314,6 +314,8 @@ pub async fn engine_launch(app: AppHandle, state: State<'_, AppState>, req: Laun
         port: req.port,
         temperature: None,
         extra: Default::default(),
+        args: Default::default(),
+        env: Default::default(),
     };
     resolve_and_start(&app, &state, &profile)
 }

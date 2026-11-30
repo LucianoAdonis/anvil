@@ -12,8 +12,11 @@
 //! thinking = "off"         # "off" (default), "on", or "default" (engine decides)
 //! port = 1235
 //! temperature = 0.0
+//! args = ["--mlock"]       # raw arguments, added last and verbatim (llama.cpp, lms load)
 //! [extra]                  # passed through to the engine verbatim
 //! "--top-k" = 20
+//! [env]                    # environment variables for the engine process
+//! OLLAMA_NUM_PARALLEL = "4"
 //! ```
 
 use std::collections::BTreeMap;
@@ -109,6 +112,12 @@ pub struct Profile {
     pub temperature: Option<f64>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub extra: BTreeMap<String, toml::Value>,
+    /// Raw arguments appended last, exactly as written (llama.cpp and `lms load`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub args: Vec<String>,
+    /// Environment variables set for the engine process Anvil starts.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
 }
 
 pub const KV_CACHE_TYPES: &[&str] = &["f32", "f16", "bf16", "q8_0", "q5_1", "q5_0", "q4_1", "q4_0", "iq4_nl"];
@@ -169,6 +178,15 @@ impl Profile {
             if !(0.0..=2.0).contains(&temp) {
                 errors.push("temperature must be between 0 and 2".into());
             }
+        }
+
+        for key in self.env.keys() {
+            if !valid_env_name(key) {
+                errors.push(format!("environment variable name '{key}' may only contain letters, digits and '_', and must not start with a digit"));
+            }
+        }
+        if self.env.values().chain(self.args.iter()).any(|v| v.contains('\0')) {
+            errors.push("arguments and environment values must not contain a NUL character".into());
         }
 
         errors
@@ -255,6 +273,7 @@ impl Profile {
             }
         }
 
+        args.extend(self.args.iter().cloned());
         args
     }
 
@@ -283,6 +302,7 @@ impl Profile {
 
         args.extend_from_slice(&["--identifier".into(), self.name.clone()]);
         args.push("-y".into());
+        args.extend(self.args.iter().cloned());
 
         args
     }
@@ -314,6 +334,172 @@ impl Profile {
         }
 
         serde_json::Value::Object(obj)
+    }
+}
+
+/// Environment variable names Anvil accepts: ASCII letters, digits and `_`, not starting with a digit.
+pub fn valid_env_name(name: &str) -> bool {
+    !name.is_empty() && !name.starts_with(|c: char| c.is_ascii_digit()) && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// Split a command line the way a POSIX shell would for plain words: whitespace separates
+/// arguments, single quotes keep everything literal, double quotes keep spaces and allow `\"`
+/// and `\\`, and a backslash outside quotes escapes a space, a quote or another backslash.
+/// Backslashes before any other character are kept, so `C:\models\a.gguf` survives unquoted.
+/// Errors are short sentences ("unclosed double quote").
+pub fn split_args(text: &str) -> std::result::Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut in_word = false;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\'' => {
+                in_word = true;
+                loop {
+                    match chars.next() {
+                        Some('\'') => break,
+                        Some(ch) => cur.push(ch),
+                        None => return Err("unclosed single quote".into()),
+                    }
+                }
+            }
+            '"' => {
+                in_word = true;
+                loop {
+                    match chars.next() {
+                        Some('"') => break,
+                        Some('\\') if matches!(chars.peek(), Some('"') | Some('\\')) => cur.push(chars.next().unwrap_or('\\')),
+                        Some(ch) => cur.push(ch),
+                        None => return Err("unclosed double quote".into()),
+                    }
+                }
+            }
+            '\\' => {
+                in_word = true;
+                match chars.peek() {
+                    Some(&n) if n.is_whitespace() || n == '"' || n == '\'' || n == '\\' => {
+                        cur.push(n);
+                        chars.next();
+                    }
+                    _ => cur.push('\\'),
+                }
+            }
+            c if c.is_whitespace() => {
+                if in_word {
+                    out.push(std::mem::take(&mut cur));
+                    in_word = false;
+                }
+            }
+            c => {
+                in_word = true;
+                cur.push(c);
+            }
+        }
+    }
+    if in_word {
+        out.push(cur);
+    }
+    Ok(out)
+}
+
+/// One argument quoted for display, so the preview line can be pasted back into `split_args` or
+/// a shell. Plain words stay as they are; anything else is wrapped in double quotes.
+pub fn quote_arg(arg: &str) -> String {
+    if !arg.is_empty() && arg.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:=,+@%".contains(c)) {
+        return arg.to_string();
+    }
+    format!("\"{}\"", arg.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// Flags Anvil already sets from the profile's own fields, per engine, with the field's name.
+fn managed_flags(engine: EngineKind) -> &'static [(&'static str, &'static str)] {
+    match engine {
+        EngineKind::LlamaCpp => &[
+            ("-m", "model"),
+            ("--model", "model"),
+            ("-c", "context"),
+            ("--ctx-size", "context"),
+            ("-np", "parallel"),
+            ("--parallel", "parallel"),
+            ("-ngl", "GPU layers"),
+            ("--n-gpu-layers", "GPU layers"),
+            ("--gpu-layers", "GPU layers"),
+            ("--host", "host"),
+            ("--port", "port"),
+            ("-fa", "flash attention"),
+            ("--flash-attn", "flash attention"),
+            ("-ctk", "KV cache"),
+            ("--cache-type-k", "KV cache"),
+            ("-ctv", "KV cache"),
+            ("--cache-type-v", "KV cache"),
+            ("--reasoning-budget", "thinking"),
+            ("--temp", "temperature"),
+        ],
+        EngineKind::LmStudio => &[("-c", "context"), ("--context-length", "context"), ("--parallel", "parallel"), ("--gpu", "GPU layers"), ("--identifier", "name")],
+        _ => &[],
+    }
+}
+
+/// The exact process Anvil would start for a profile: the live preview in the profile editor.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct CommandPreview {
+    pub program: String,
+    pub args: Vec<String>,
+    /// Environment variables added to the engine process, in key order.
+    pub env: Vec<(String, String)>,
+    /// One pasteable line: `program arg arg`, quoted where needed.
+    pub line: String,
+    /// Things that work but may not do what was meant (a repeated managed flag, an engine that
+    /// ignores raw arguments).
+    pub warnings: Vec<String>,
+    /// Problems that stop the profile from saving (`Profile::validate`).
+    pub errors: Vec<String>,
+}
+
+/// The program name shown in previews when the engine is not installed yet.
+pub fn default_program(engine: EngineKind) -> &'static str {
+    match engine {
+        EngineKind::LlamaCpp => "llama-server",
+        EngineKind::LmStudio => "lms",
+        EngineKind::Ollama => "ollama",
+        EngineKind::Strata => "strata",
+        EngineKind::OpenAiCompatible => "",
+    }
+}
+
+impl Profile {
+    /// The command Anvil would run for this profile. `program` is the resolved executable (or
+    /// `default_program`), `model_path` the GGUF file (llama.cpp) or run config (Strata) when it
+    /// differs from `model`.
+    pub fn command_preview(&self, program: &str, model_path: Option<&str>) -> CommandPreview {
+        let args: Vec<String> = match self.engine {
+            EngineKind::LlamaCpp => self.llama_server_args(model_path.unwrap_or(&self.model)),
+            EngineKind::LmStudio => self.lms_load_args(),
+            EngineKind::Ollama => vec!["serve".into()],
+            EngineKind::Strata => {
+                let parallel = (self.parallel > 1).then_some(self.parallel);
+                crate::engines::strata::serve_args(model_path.unwrap_or(&self.model), self.port.unwrap_or(8080), parallel)
+            }
+            EngineKind::OpenAiCompatible => vec![],
+        };
+        let mut warnings = Vec::new();
+        let managed = managed_flags(self.engine);
+        for raw in &self.args {
+            let flag = raw.split('=').next().unwrap_or(raw);
+            if let Some((_, field)) = managed.iter().find(|(f, _)| *f == flag) {
+                warnings.push(format!("{flag} is already set from the {field} field; the engine will likely use the last value"));
+            }
+        }
+        if !self.args.is_empty() && matches!(self.engine, EngineKind::Ollama | EngineKind::Strata) {
+            warnings.push(format!("{} does not take raw arguments from Anvil; use environment variables instead", self.engine.display_name()));
+        }
+        if self.engine == EngineKind::LmStudio && !self.env.is_empty() {
+            warnings.push("LM Studio's server belongs to LM Studio; environment variables only reach the lms command".into());
+        }
+        let env: Vec<(String, String)> = self.env.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        let line = std::iter::once(quote_arg(program)).chain(args.iter().map(|a| quote_arg(a))).collect::<Vec<_>>().join(" ");
+        CommandPreview { program: program.to_string(), args, env, line, warnings, errors: self.validate() }
     }
 }
 
@@ -355,6 +541,8 @@ temperature = 0.0
             port: None,
             temperature: None,
             extra: BTreeMap::new(),
+            args: vec![],
+            env: BTreeMap::new(),
         }
     }
 
@@ -461,5 +649,80 @@ temperature = 0.0
         d.thinking = Thinking::Default;
         d.temperature = Some(0.7);
         assert_eq!(d.request_overrides(), serde_json::json!({"temperature":0.7}));
+    }
+
+    #[test]
+    fn raw_args_and_env_round_trip_and_go_last() {
+        let mut p = llama();
+        p.args = vec!["--mlock".into(), "--override-kv".into(), "a=b c".into()];
+        p.env.insert("CUDA_VISIBLE_DEVICES".into(), "0".into());
+        assert_eq!(Profile::from_toml(&p.to_toml().unwrap()).unwrap(), p);
+        let a = p.llama_server_args("x");
+        assert_eq!(&a[a.len() - 3..], &["--mlock", "--override-kv", "a=b c"]);
+        assert_eq!(p.lms_load_args().last().unwrap(), "a=b c");
+        // Files written before these fields existed still load, and stay free of them.
+        let old = Profile::from_toml("name='a'\nengine='ollama'\nmodel='m'\n").unwrap();
+        assert!(old.args.is_empty() && old.env.is_empty());
+        let text = old.to_toml().unwrap();
+        assert!(!text.contains("[env]") && !text.contains("args"));
+    }
+
+    #[test]
+    fn env_names_are_validated() {
+        assert!(valid_env_name("OLLAMA_NUM_PARALLEL"));
+        assert!(valid_env_name("_x1"));
+        assert!(!valid_env_name("1X"));
+        assert!(!valid_env_name("A-B"));
+        assert!(!valid_env_name(""));
+        let mut p = llama();
+        p.env.insert("BAD NAME".into(), "1".into());
+        let problems = p.validate();
+        assert_eq!(problems.len(), 1);
+        assert!(problems[0].contains("BAD NAME"));
+        p.env.clear();
+        p.args = vec!["a\0b".into()];
+        assert_eq!(p.validate(), vec!["arguments and environment values must not contain a NUL character"]);
+    }
+
+    #[test]
+    fn split_args_handles_quotes_and_windows_paths() {
+        assert_eq!(split_args("  --mlock   -t 8 ").unwrap(), vec!["--mlock", "-t", "8"]);
+        assert_eq!(split_args(r#"--alias "my model" --x 'a "b"'"#).unwrap(), vec!["--alias", "my model", "--x", "a \"b\""]);
+        assert_eq!(split_args(r"--lora C:\models\a.gguf").unwrap(), vec!["--lora", r"C:\models\a.gguf"]);
+        assert_eq!(split_args(r#"--x "a\"b" a\ b"#).unwrap(), vec!["--x", "a\"b", "a b"]);
+        assert_eq!(split_args("--x ''").unwrap(), vec!["--x", ""]);
+        assert!(split_args("").unwrap().is_empty());
+        assert_eq!(split_args("--x \"open").unwrap_err(), "unclosed double quote");
+        assert_eq!(split_args("--x 'open").unwrap_err(), "unclosed single quote");
+    }
+
+    #[test]
+    fn quoted_args_split_back_to_themselves() {
+        for a in ["plain", "--x=1", "two words", "quote\"in", r"C:\a b\c.gguf", r"C:\m\a.gguf", ""] {
+            assert_eq!(split_args(&quote_arg(a)).unwrap(), vec![a.to_string()], "{a}");
+        }
+        assert_eq!(quote_arg("C:/m/a.gguf"), "C:/m/a.gguf");
+    }
+
+    #[test]
+    fn command_preview_shows_the_exact_line_and_warns() {
+        let mut p = llama();
+        p.args = vec!["--port".into(), "9000".into(), "--alias".into(), "my model".into()];
+        p.env.insert("CUDA_VISIBLE_DEVICES".into(), "1".into());
+        let c = p.command_preview("C:/Program Files/llama/llama-server.exe", Some("C:/m/q.gguf"));
+        assert_eq!(c.args[1], "C:/m/q.gguf");
+        assert!(c.line.starts_with("\"C:/Program Files/llama/llama-server.exe\" -m C:/m/q.gguf -c 32768"), "{}", c.line);
+        assert!(c.line.ends_with("--port 9000 --alias \"my model\""), "{}", c.line);
+        assert_eq!(c.env, vec![("CUDA_VISIBLE_DEVICES".to_string(), "1".to_string())]);
+        assert_eq!(c.warnings.len(), 1);
+        assert!(c.warnings[0].starts_with("--port is already set from the port field"));
+        assert!(c.errors.is_empty());
+
+        let mut o = llama();
+        o.engine = EngineKind::Ollama;
+        o.args = vec!["--x".into()];
+        let c = o.command_preview(default_program(EngineKind::Ollama), None);
+        assert_eq!(c.line, "ollama serve");
+        assert!(c.warnings.iter().any(|w| w.contains("does not take raw arguments")));
     }
 }

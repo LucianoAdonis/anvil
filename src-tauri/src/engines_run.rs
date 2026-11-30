@@ -175,7 +175,7 @@ impl RunningEngines {
             return Err(Error::Invalid(format!("{key} is already running; stop it first")));
         }
         let mut cmd = Command::new(exe);
-        cmd.args(&args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        cmd.args(&args).envs(&profile.env).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         no_window(&mut cmd);
         let mut child = cmd.spawn().map_err(|e| Error::Other(format!("could not start {exe}: {e}")))?;
         self.open_log(key);
@@ -204,10 +204,10 @@ impl RunningEngines {
     }
 
     /// Run a short command (e.g. `lms load`) to completion, logging its output.
-    fn run_once(&self, app: &AppHandle, key: &str, exe: &str, args: &[String]) -> Result<()> {
+    fn run_once(&self, app: &AppHandle, key: &str, exe: &str, args: &[String], env: &std::collections::BTreeMap<String, String>) -> Result<()> {
         Self::push_log(&self.logs, &self.files, app, key, format!("$ {} {}", exe, args.join(" ")));
         let mut cmd = Command::new(exe);
-        cmd.args(args);
+        cmd.args(args).envs(env);
         no_window(&mut cmd);
         let out = cmd.output().map_err(|e| Error::Other(format!("could not run {exe}: {e}")))?;
         for line in String::from_utf8_lossy(&out.stdout).lines().chain(String::from_utf8_lossy(&out.stderr).lines()) {
@@ -247,9 +247,9 @@ impl RunningEngines {
             EngineKind::LmStudio => {
                 let port = profile.port.unwrap_or(1234);
                 self.open_log(&key);
-                self.run_once(app, &key, exe, &["server".into(), "start".into(), "--port".into(), port.to_string()])?;
+                self.run_once(app, &key, exe, &["server".into(), "start".into(), "--port".into(), port.to_string()], &profile.env)?;
                 if !profile.model.trim().is_empty() {
-                    self.run_once(app, &key, exe, &profile.lms_load_args())?;
+                    self.run_once(app, &key, exe, &profile.lms_load_args(), &profile.env)?;
                 }
                 let base_url = format!("http://127.0.0.1:{port}");
                 let command = vec![exe.to_string(), "server".into(), "start".into()];
