@@ -144,6 +144,13 @@ pub fn run() {
             // Specialized models (Discover page)
             commands::specialized_models,
             commands::specialized_refresh,
+            // Optimize page: setup optimizer and prompt builder
+            commands::optimize_setup,
+            commands::prompts_get,
+            commands::prompt_option_add,
+            commands::prompt_option_remove,
+            commands::prompt_save,
+            commands::prompt_delete,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")
