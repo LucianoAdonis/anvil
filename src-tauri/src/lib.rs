@@ -5,6 +5,7 @@ mod downloads_run;
 mod diagnostics;
 mod engines_run;
 mod updates;
+mod tools_run;
 
 use std::sync::Arc;
 
@@ -182,6 +183,25 @@ pub fn run() {
             commands::defaults_restore,
             commands::default_apply,
             commands::profile_effect,
+            // Tools: MCP servers, client configs, skills and the tool-calling loop
+            tools_run::tools_view,
+            tools_run::tools_setting_save,
+            tools_run::tools_setting_remove,
+            tools_run::tools_prereqs,
+            tools_run::tools_install_plan,
+            tools_run::tools_install,
+            tools_run::tools_launch_preview,
+            tools_run::tools_test,
+            tools_run::tools_clients,
+            tools_run::tools_client_render,
+            tools_run::tools_client_write,
+            tools_run::skills_list,
+            tools_run::skill_save,
+            tools_run::skill_delete,
+            tools_run::tools_model_support,
+            tools_run::agent_run,
+            tools_run::agent_approve,
+            tools_run::agent_cancel,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")

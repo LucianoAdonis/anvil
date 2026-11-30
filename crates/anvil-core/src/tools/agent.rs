@@ -340,6 +340,80 @@ impl ToolRunner for SessionRunner<'_> {
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Does the model call tools? Asked of the engine before a chat turns tools on.
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ToolSupport {
+    /// `Some(true)`: the engine says the model calls tools. `Some(false)`: it says it does not.
+    /// `None`: nothing says either way.
+    pub supported: Option<bool>,
+    /// One sentence for the UI.
+    pub note: String,
+}
+
+/// LM Studio `GET /api/v0/models/{id}`: `capabilities` lists "tool_use".
+pub fn parse_lmstudio_tools(body: &str) -> Option<bool> {
+    let v: Value = serde_json::from_str(body).ok()?;
+    v["capabilities"].as_array().map(|c| c.iter().any(|x| x.as_str() == Some("tool_use")))
+}
+
+/// Ollama `POST /api/show`: `capabilities` lists "tools".
+pub fn parse_ollama_tools(body: &str) -> Option<bool> {
+    let v: Value = serde_json::from_str(body).ok()?;
+    v["capabilities"].as_array().map(|c| c.iter().any(|x| x.as_str() == Some("tools")))
+}
+
+/// llama-server `GET /props`: `chat_template_caps.supports_tool_calls` (needs `--jinja`).
+pub fn parse_llamacpp_tools(body: &str) -> Option<bool> {
+    let v: Value = serde_json::from_str(body).ok()?;
+    let caps = &v["chat_template_caps"];
+    caps["supports_tool_calls"].as_bool().or_else(|| caps["supports_tools"].as_bool())
+}
+
+/// Engines whose OpenAI API is not documented to take `tools`.
+fn no_tools_api(engine: &str) -> bool {
+    matches!(engine, "gpt4all")
+}
+
+pub fn support_note(engine: &str, supported: Option<bool>) -> String {
+    match supported {
+        Some(true) => "The engine reports that this model calls tools.".into(),
+        Some(false) if engine == "llamacpp" || engine == "llamaswap" || engine == "llamafile" => {
+            "llama-server reports that this model's chat template has no tool calls. Start it with --jinja and a template that supports tools, or pick another model.".into()
+        }
+        Some(false) => "The engine reports that this model does not call tools. Tool calls will not happen; pick a model trained for tool use (Qwen3, Llama 3.1+, Mistral Small, gpt-oss).".into(),
+        None if no_tools_api(engine) => "This engine's API does not document tool calls; they will probably be ignored.".into(),
+        None => "Anvil cannot tell whether this model calls tools. If it answers without using them, pick a model trained for tool use.".into(),
+    }
+}
+
+/// Ask the engine whether `model` calls tools. Only talks to `base_url` (3 seconds at most).
+pub async fn tool_support(base_url: &str, engine: &str, model: &str) -> ToolSupport {
+    let base = base_url.trim_end_matches('/').trim_end_matches("/v1");
+    let supported = match reqwest::Client::builder().timeout(Duration::from_secs(3)).no_proxy().build() {
+        Ok(client) => {
+            let get = |req: reqwest::RequestBuilder| async move {
+                let r = req.send().await.ok()?;
+                if !r.status().is_success() {
+                    return None;
+                }
+                r.text().await.ok()
+            };
+            match engine {
+                "lmstudio" => get(client.get(format!("{base}/api/v0/models/{model}"))).await.and_then(|b| parse_lmstudio_tools(&b)),
+                "ollama" => get(client.post(format!("{base}/api/show")).json(&json!({ "model": model }))).await.and_then(|b| parse_ollama_tools(&b)),
+                "llamacpp" | "llamafile" => get(client.get(format!("{base}/props"))).await.and_then(|b| parse_llamacpp_tools(&b)),
+                "llamaswap" => get(client.get(format!("{base}/upstream/{model}/props"))).await.and_then(|b| parse_llamacpp_tools(&b)),
+                _ => None,
+            }
+        }
+        Err(_) => None,
+    };
+    let supported = if supported.is_none() && no_tools_api(engine) { Some(false) } else { supported };
+    ToolSupport { supported, note: support_note(engine, supported) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -517,6 +591,19 @@ mod tests {
         let out = run_loop(&backend, &runner, &approver, &[], vec![], &LoopOptions::default(), &AtomicBool::new(true), |_| {}).await.unwrap();
         assert_eq!(out.reason, StopReason::Cancelled);
         assert_eq!(out.steps, 0);
+    }
+
+    #[test]
+    fn tool_support_parsers() {
+        assert_eq!(parse_lmstudio_tools(r#"{"type":"llm","capabilities":["tool_use"]}"#), Some(true));
+        assert_eq!(parse_lmstudio_tools(r#"{"type":"llm","capabilities":[]}"#), Some(false));
+        assert_eq!(parse_lmstudio_tools(r#"{"type":"llm"}"#), None);
+        assert_eq!(parse_ollama_tools(r#"{"capabilities":["completion","tools"]}"#), Some(true));
+        assert_eq!(parse_ollama_tools(r#"{"capabilities":["completion"]}"#), Some(false));
+        assert_eq!(parse_llamacpp_tools(r#"{"chat_template_caps":{"supports_tool_calls":true}}"#), Some(true));
+        assert_eq!(parse_llamacpp_tools(r#"{"n_ctx":4096}"#), None);
+        assert!(support_note("llamacpp", Some(false)).contains("--jinja"));
+        assert!(support_note("strata", None).contains("cannot tell"));
     }
 
     #[test]
