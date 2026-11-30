@@ -1,31 +1,42 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type EngineStatus, type CatalogEntry, type StartedEngine, type EngineKind, type Thinking, type EngineVersionInfo, ENGINE_NAMES } from "../lib/api";
 import { errorText } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
+import { engineMeta } from "../components/engineMeta";
+import { Badge, Button, Card, Chip, Drawer, EmptyState, Icon, Menu, Modal, Notice, PageHeader, Section, SkeletonCards, TableWrap, type MenuEntry } from "../components/ui";
 
 type LaunchFormState = { kind: EngineKind; model: string; port: number };
+
+const PLATFORM_LABEL = { windows: "Windows", macos: "macOS", linux: "Linux" } as const;
 
 export default function Engines() {
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
   const [running, setRunning] = useState<EngineStatus[]>([]);
   const [started, setStarted] = useState<StartedEngine[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [detectError, setDetectError] = useState<string | null>(null);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [startedError, setStartedError] = useState<string | null>(null);
   const [log, setLog] = useState("");
   const [doneMsg, setDoneMsg] = useState<string | null>(null);
   const [consoleLog, setConsoleLog] = useState<string | null>(null);
+  const [consoleOpen, setConsoleOpen] = useState(false);
+  const [consoleTitle, setConsoleTitle] = useState("Console");
+  const consoleProfile = useRef<string | null>(null);
 
-  // Feature 2: Engine version checking.
+  // Engine version checking.
   const [versions, setVersions] = useState<EngineVersionInfo[]>([]);
 
-  // Launch form state: one open at a time (single source of truth for which card is open).
+  // Launch dialog: one open at a time.
   const [openFor, setOpenFor] = useState<EngineKind | null>(null);
   const [form, setForm] = useState<LaunchFormState>({ kind: "strata", model: "", port: 8080 });
+  const [launchError, setLaunchError] = useState<string | null>(null);
+  const [launching, setLaunching] = useState(false);
 
   function openLaunch(kind: EngineKind) {
     const defaults: Record<EngineKind, number> = { strata: 8080, llamacpp: 8080, lmstudio: 1234, ollama: 11434, openai: 8080 };
     setForm({ kind, model: "", port: defaults[kind] ?? 8080 });
+    setLaunchError(null);
     setOpenFor(kind);
   }
 
@@ -35,37 +46,46 @@ export default function Engines() {
   function handleLaunch(kind: EngineKind) {
     const needsModel = kind === "strata" || kind === "llamacpp";
     if (needsModel && !form.model) {
-      setError(`Select a ${ENGINE_NAMES[kind]} model before starting.`);
+      setLaunchError(`Select a ${ENGINE_NAMES[kind]} model before starting.`);
       return;
     }
+    setLaunching(true);
+    setLaunchError(null);
+    consoleProfile.current = `${kind}-quick`;
     api.engineLaunch({ engine: kind, model: form.model || null, port: form.port, context: null, parallel: null })
-      .then((started) => {
-        // Fetch logs using the profile returned by launch
-        api.engineLogs(started.profile).then((lines) => {
+      .then((startedEngine) => {
+        consoleProfile.current = startedEngine.profile;
+        setConsoleTitle(`${ENGINE_NAMES[kind]} console`);
+        setOpenFor(null);
+        setConsoleOpen(true);
+        setStarted((list) => [...list.filter((s) => s.profile !== startedEngine.profile), startedEngine]);
+        // Fetch logs using the profile returned by launch.
+        api.engineLogs(startedEngine.profile).then((lines) => {
           setConsoleLog(lines.join("\n"));
         }).catch(() => {});
       })
-      .catch((e) => setError(errorText(e)));
+      .catch((e) => setLaunchError(errorText(e)))
+      .finally(() => setLaunching(false));
   }
 
   // Initial load on mount.
   useEffect(() => { void refresh(); }, []);
 
-  // Feature 2: Check engine versions on mount and periodically.
+  // Check engine versions on mount and every minute.
   useEffect(() => {
     void checkVersions();
-    const id = setInterval(() => { void checkVersions(); }, 60_000); // every minute
+    const id = setInterval(() => { void checkVersions(); }, 60_000);
     return () => clearInterval(id);
   }, []);
 
   async function checkVersions() {
     try {
-      const v = await api.engineCheckUpdate();
-      setVersions(v);
-    } catch (_e) { /* ignore version check errors */ }
+      setVersions(await api.engineCheckUpdate());
+    } catch { /* version checks are best-effort */ }
   }
 
   async function refresh() {
+    setDetectError(null);
     const [catalogRes, detectRes, startedRes] = await Promise.allSettled([
       api.engineCatalog(),
       api.enginesDetect(),
@@ -77,268 +97,319 @@ export default function Engines() {
     else setDetectError(errorText(detectRes.reason));
     if (startedRes.status === "fulfilled") setStarted(startedRes.value);
     else setStartedError(errorText(startedRes.reason));
+    setLoaded(true);
   }
 
-  // Subscribe once to job events for install progress/done notifications.
+  // Live engine output for the console of the engine launched from here.
+  useEffect(() => {
+    let unsub: (() => void) | undefined;
+    let disposed = false;
+    api.onEngineLog((e) => {
+      if (e.profile === consoleProfile.current) setConsoleLog((prev) => (prev ? `${prev}\n${e.line}` : e.line));
+    }).then((fn) => { if (disposed) fn(); else unsub = fn; }).catch(() => {});
+    return () => { disposed = true; unsub?.(); };
+  }, []);
+
+  // Install progress and completion.
   useEffect(() => {
     let unlistenProgress: (() => void) | undefined;
     let unlistenDone: (() => void) | undefined;
+    let disposed = false;
 
     async function subscribe() {
       try {
-        unlistenProgress = await api.onJobProgress((e) => {
+        const p = await api.onJobProgress((e) => {
+          if (e.kind !== "install") return;
           const dataStr = typeof e.data === "string" ? e.data : JSON.stringify(e.data);
           setLog((prev) => (prev ? `${prev}\n${dataStr}` : dataStr));
         });
+        if (disposed) p(); else unlistenProgress = p;
 
-        unlistenDone = await api.onJobDone(async (e) => {
+        const d = await api.onJobDone(async (e) => {
+          if (e.kind !== "install") return;
           if (e.ok) {
             setDoneMsg("Installation complete.");
-            const [detected, startedList] = await Promise.all([api.enginesDetect(), api.enginesStarted()]);
+            const [detected, startedList, cat] = await Promise.all([api.enginesDetect(), api.enginesStarted(), api.engineCatalog()]);
             setRunning(detected);
             setStarted(startedList);
+            setCatalog(cat);
           } else {
             setDoneMsg(e.message);
           }
         });
-      } catch (e) { /* ignore */ }
+        if (disposed) d(); else unlistenDone = d;
+      } catch { /* events are unavailable outside Tauri */ }
     }
 
-    subscribe();
-    return () => { if (unlistenProgress) unlistenProgress(); if (unlistenDone) unlistenDone(); };
+    void subscribe();
+    return () => { disposed = true; unlistenProgress?.(); unlistenDone?.(); };
   }, []);
 
   async function handleInstall(kind: EngineKind) {
     setLog("");
     setDoneMsg(null);
-    try { await api.engineInstall(kind); } catch (e) { setError(errorText(e)); }
+    setConsoleTitle(`Installing ${ENGINE_NAMES[kind]}`);
+    setConsoleOpen(true);
+    try { await api.engineInstall(kind); } catch (e) { setDetectError(errorText(e)); }
+  }
+
+  function createProfile(e: EngineStatus, modelId: string, contextLength: number | null) {
+    const portMatch = e.base_url.match(/:(\d+)$/);
+    const port = portMatch ? parseInt(portMatch[1], 10) : null;
+    const name = `${e.kind}-${modelId}`.toLowerCase().replace(/[^a-z0-9._-]/g, "-").slice(0, 60);
+    api.profileSave({
+      name, engine: e.kind, model: modelId, port, context: contextLength ? Math.min(contextLength, 32768) : 8192, parallel: 1, gpu_layers: "max", kv_cache: null, flash_attention: null, thinking: "off" as Thinking, temperature: null,
+    }).then(() => setDoneMsg(`Profile ${name} created.`)).catch((err) => setDetectError(errorText(err)));
   }
 
   const startedByKind = new Map<string, StartedEngine>();
   for (const s of started) startedByKind.set(s.engine, s);
+  const runningKinds = new Set(running.filter((r) => r.running).map((r) => r.kind));
+  const versionByKind = new Map(versions.map((v) => [v.kind, v]));
 
   // Sort catalog by rank ascending; null ranks go last.
-  const sortedCatalog = [...catalog].sort((a, b) => {
-    const ra = a.rank ?? Infinity;
-    const rb = b.rank ?? Infinity;
-    return ra - rb;
-  });
-
-  function setError(msg: string) { setDetectError(msg); }
+  const sortedCatalog = [...catalog].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity));
+  const openEntry = sortedCatalog.find((c) => c.info.kind === openFor) ?? null;
+  const hasConsole = !!(log || consoleLog);
 
   return (
-    <div>
-      <h1 className="big">Engines</h1>
-      <p className="lead">Install and launch local inference engines.</p>
+    <div className="page">
+      <PageHeader
+        eyebrow="Run"
+        title="Engines"
+        description="Install, launch and stop local inference engines. Anvil downloads only from each project's official source."
+        actions={
+          <>
+            {hasConsole && <Button icon="terminal" onClick={() => setConsoleOpen(true)}>Console</Button>}
+            <Button icon="refresh" onClick={() => void refresh()}>Refresh</Button>
+          </>
+        }
+      />
 
-      <section className="toolbar">
-        <button onClick={refresh}>Refresh</button>
-      </section>
+      {detectError && <Notice tone="error">{detectError}</Notice>}
+      {catalogError && <Notice tone="error">{catalogError}</Notice>}
+      {startedError && <Notice tone="error">{startedError}</Notice>}
+      {doneMsg && <Notice tone="success">{doneMsg}</Notice>}
 
-      {detectError && <div className="notice error">{detectError}</div>}
-      {catalogError && <div className="notice error">{catalogError}</div>}
-      {startedError && <div className="notice error">{startedError}</div>}
-      {doneMsg && <div className="notice">{doneMsg}</div>}
-
-      {/* Engine catalog cards */}
-      <section>
-        <h2>Engines</h2>
-        <div className="cards">
-          {sortedCatalog.map((entry) => (
-            <article key={entry.info.kind} aria-label={entry.info.name} className="card">
-              <EngineIcon monogram={entry.info.monogram} color={entry.info.color} />
-              <h3>{entry.info.name}</h3>
-              <p className="muted">{entry.info.tagline}</p>
-              {entry.installation.installed ? (
-                <span className="pill ok">installed</span>
-              ) : (
-                <span className="pill warn">not installed</span>
-              )}
-              {entry.rank === 1 && entry.reason && (
-                <>
-                  {" "}
-                  <span className="pill ok">Recommended</span>
-                  <p className="muted">{entry.reason}</p>
-                </>
-              )}
-              {entry.plan.command && (
-                <p><code className="mono">{entry.plan.command.join(" ")}</code></p>
-              )}
-              <a href={entry.info.website} target="_blank" rel="noreferrer">Website</a>
-
-              {/* Install button */}
-              {!entry.installation.installed && entry.info.can_install && (
-                <button onClick={() => handleInstall(entry.info.kind)}>
-                  Install {ENGINE_NAMES[entry.info.kind]}
-                </button>
-              )}
-
-              {/* Stop button if already running */}
-              {startedByKind.has(entry.info.kind) && (
-                <button className="danger" onClick={() => api.engineStop(startedByKind.get(entry.info.kind)!.profile)}>
-                  Stop
-                </button>
-              )}
-
-              {/* Launch form */}
-              {openFor === entry.info.kind ? (
-                <LaunchForm
-                  key={entry.info.kind}
-                  kind={entry.info.kind}
-                  profileName={`${entry.info.kind}-quick`}
-                  form={form}
-                  setForm={setForm}
-                  onLog={(line) => setConsoleLog(prev => (prev ? prev + "\n" + line : line))}
-                  onLaunch={() => handleLaunch(entry.info.kind)}
-                  onCancel={closeLaunch}
-                />
-              ) : null}
-
-              {/* Launch button */}
-              {openFor === entry.info.kind ? null :
-               entry.installation.installed && entry.info.can_launch && (
-                <button onClick={() => openLaunch(entry.info.kind)}>
-                  Launch {ENGINE_NAMES[entry.info.kind]}
-                </button>
-              )}
-            </article>
-          ))}
-        </div>
-      </section>
-
-      {/* Running engines table */}
-      <section style={{ marginTop: 24 }}>
-        <h2>Running now</h2>
-        {running.length === 0 ? (
-          <div className="empty-state">
-            <p className="big">No engines running</p>
-            <p>Launch an engine from a card above to see it here.</p>
-          </div>
+      <Section title="Packages" hint="Sorted by fit for this PC">
+        {!loaded && catalog.length === 0 ? (
+          <SkeletonCards count={4} label="Loading engines" />
         ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Engine</th>
-                <th>Address</th>
-                <th>Version</th>
-                <th>Models</th>
-                <th>Note</th>
-              </tr>
-            </thead>
-            <tbody>
-              {running.map((e) => (
-                <tr key={e.base_url}>
-                  <td>{ENGINE_NAMES[e.kind]}</td>
-                  <td className="mono">{e.base_url}</td>
-                  <td className="mono">{e.version ?? "—"}</td>
-                  <td>
-                    {e.models.filter((m) => m.loaded && !m.embedding).map((m) => (
-                      <span key={m.id} style={{ display: "inline-block", marginRight: 8 }}>
-                        <span className="pill ok">loaded</span>{" "}
-                        <code className="mono">{m.id}</code>
-                        {m.context_length && ` · ${m.context_length}`}
-                      </span>
-                    ))}
-                  </td>
-                  <td className="muted">{e.note ?? "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="grid-cards">
+            {sortedCatalog.map((entry) => {
+              const kind = entry.info.kind;
+              const name = entry.info.name;
+              const startedFor = startedByKind.get(kind);
+              const isRunning = runningKinds.has(kind) || !!startedFor;
+              const version = versionByKind.get(kind);
+              const menu: MenuEntry[] = [
+                { label: "Official download page", icon: "external", href: entry.plan.official_url },
+              ];
+              if (startedFor && hasConsole) menu.push({ label: "Open console", icon: "terminal", onSelect: () => setConsoleOpen(true) });
+              return (
+                <Card as="article" key={kind} aria-label={name} className="package">
+                  <div className="package-top">
+                    <EngineIcon monogram={entry.info.monogram} color={entry.info.color} size={52} />
+                    <div className="titles">
+                      <h3>{name}</h3>
+                      <p className="package-tagline">{entry.info.tagline}</p>
+                    </div>
+                  </div>
+
+                  <div className="package-body">
+                    <div className="package-meta">
+                      {entry.rank === 1 && <Badge tone="accent">Recommended</Badge>}
+                      {entry.installation.installed ? <Badge tone="ok" dot>Installed</Badge> : <Badge>Not installed</Badge>}
+                      {isRunning && <Badge tone="ok" dot>Running</Badge>}
+                      {version?.update_available && <Badge tone="warn">Update {version.latest_version}</Badge>}
+                      <Chip title="License">{entry.info.license}</Chip>
+                      <span className="small subtle">{entry.info.platforms.map((p) => PLATFORM_LABEL[p]).join(", ")}</span>
+                    </div>
+                    {entry.rank === 1 && entry.reason && (
+                      <div className="package-reason">
+                        <Icon name="sparkles" size={14} />
+                        <span>{entry.reason}</span>
+                      </div>
+                    )}
+                    {!entry.installation.installed && entry.plan.command && (
+                      <div className="cmd" title="Installer command Anvil runs">{entry.plan.command.join(" ")}</div>
+                    )}
+                  </div>
+
+                  <div className="package-foot">
+                    {!entry.installation.installed && entry.info.can_install && (
+                      <Button variant="primary" size="sm" icon="download" onClick={() => void handleInstall(kind)}>
+                        Install {ENGINE_NAMES[kind]}
+                      </Button>
+                    )}
+                    {entry.installation.installed && entry.info.can_launch && (
+                      <Button variant={startedFor ? "secondary" : "primary"} size="sm" icon="play" onClick={() => openLaunch(kind)}>
+                        Launch {ENGINE_NAMES[kind]}
+                      </Button>
+                    )}
+                    {startedFor && (
+                      <Button variant="danger" size="sm" icon="stop" onClick={() => { api.engineStop(startedFor.profile).then(() => void refresh()).catch((err) => setDetectError(errorText(err))); }}>
+                        Stop
+                      </Button>
+                    )}
+                    <a className="web" href={entry.info.website} target="_blank" rel="noreferrer">
+                      <Icon name="globe" size={14} />
+                      Website
+                    </a>
+                    <Menu label={`More actions for ${name}`} items={menu} />
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
         )}
+      </Section>
 
-        {/* Create profile buttons for loaded models */}
-        {running.map((e) => (
-          e.models.filter((m) => m.loaded && !m.embedding).map((m) => {
-            const portMatch = e.base_url.match(/:(\d+)$/);
-            const port = portMatch ? parseInt(portMatch[1], 10) : null;
-            const name = `${e.kind}-${m.id}`.toLowerCase().replace(/[^a-z0-9._-]/g, "-").slice(0, 60);
-            return (
-              <div key={m.id} className="row" style={{ marginTop: 8 }}>
-                <button onClick={() => {
-                  api.profileSave({
-                    name, engine: e.kind, model: m.id, port, context: m.context_length ? Math.min(m.context_length, 32768) : 8192, parallel: 1, gpu_layers: "max", kv_cache: null, flash_attention: null, thinking: "off" as Thinking, temperature: null,
-                  }).then(() => setDoneMsg(`Profile ${name} created.`)).catch((err) => setError(errorText(err)));
-                }}>
-                  Create profile for {m.id}
-                </button>
-              </div>
-            );
-          })
-        ))}
-      </section>
-
-      {/* Feature 2: Engine version summary */}
-      {versions.length > 0 && (
-        <section style={{ marginTop: 24 }}>
-          <h2>Engine versions</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Engine</th>
-                <th>Installed</th>
-                <th>Latest</th>
-                <th>Status</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {versions.map((v) => (
-                <tr key={v.kind}>
-                  <td>{v.name}</td>
-                  <td className="mono">{v.installed_version ?? "\u2014"}</td>
-                  <td className="mono">{v.latest_version ?? "\u2014"}</td>
-                  <td>
-                    {v.update_available ? (
-                      <span className="pill warn">Update available</span>
-                    ) : v.installed_version ? (
-                      <span className="pill ok">Up to date</span>
-                    ) : (
-                      <span className="muted">Not installed</span>
-                    )}
-                  </td>
-                  <td>
-                    {v.update_available && (
-                      <a href={v.release_url} target="_blank" rel="noreferrer">
-                        Release page \u2192
-                      </a>
-                    )}
-                  </td>
+      <Section title="Running now" hint={running.length ? `${running.length} detected on local ports` : undefined}>
+        {running.length === 0 ? (
+          <EmptyState icon="engine" title="No engines running">
+            Launch an engine from a card above to see it here.
+          </EmptyState>
+        ) : (
+          <TableWrap>
+            <table>
+              <thead>
+                <tr>
+                  <th>Engine</th>
+                  <th>Address</th>
+                  <th>Version</th>
+                  <th>Loaded models</th>
+                  <th>Note</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
+              </thead>
+              <tbody>
+                {running.map((e) => {
+                  const meta = engineMeta(e.kind);
+                  const chatModels = e.models.filter((m) => m.loaded && !m.embedding);
+                  return (
+                    <tr key={e.base_url}>
+                      <td>
+                        <div className="cell-flex">
+                          <EngineIcon monogram={meta.monogram} color={meta.color} size={28} />
+                          <span className="cell-main">{ENGINE_NAMES[e.kind]}</span>
+                        </div>
+                      </td>
+                      <td className="mono">{e.base_url}</td>
+                      <td className="mono">{e.version ?? "unknown"}</td>
+                      <td>
+                        <div className="stack" style={{ gap: 6 }}>
+                          {chatModels.length === 0 && <span className="muted">none</span>}
+                          {chatModels.map((m) => (
+                            <div key={m.id} className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+                              <Chip accent>{m.id}</Chip>
+                              {m.context_length && <span className="small subtle num">{m.context_length.toLocaleString("en-US")} ctx</span>}
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                icon="plus"
+                                aria-label={`Create profile for ${m.id}`}
+                                title="Create a profile from this model"
+                                onClick={() => createProfile(e, m.id, m.context_length)}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="muted">{e.note ?? "none"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableWrap>
+        )}
+      </Section>
+
+      {versions.length > 0 && (
+        <Section title="Engine versions">
+          <TableWrap>
+            <table>
+              <thead>
+                <tr>
+                  <th>Engine</th>
+                  <th>Installed</th>
+                  <th>Latest</th>
+                  <th>Status</th>
+                  <th><span className="sr-only">Release notes</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {versions.map((v) => (
+                  <tr key={v.kind}>
+                    <td className="cell-main">{v.name}</td>
+                    <td className="mono">{v.installed_version ?? "none"}</td>
+                    <td className="mono">{v.latest_version ?? "none"}</td>
+                    <td>
+                      {v.update_available ? (
+                        <Badge tone="warn" dot>Update available</Badge>
+                      ) : v.installed_version ? (
+                        <Badge tone="ok" dot>Up to date</Badge>
+                      ) : (
+                        <span className="muted">Not installed</span>
+                      )}
+                    </td>
+                    <td className="actions">
+                      {v.update_available && (
+                        <a href={v.release_url} target="_blank" rel="noreferrer">Release page</a>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+        </Section>
       )}
 
-      {log && <div className="log">{log}</div>}
-      {consoleLog && <pre className="log" style={{ marginTop: 8, whiteSpace: "pre-wrap", maxHeight: 400, overflow: "auto" }}>{consoleLog}</pre>}
+      {openEntry && (
+        <Modal title={`Launch ${openEntry.info.name}`} onClose={closeLaunch}>
+          <LaunchForm
+            key={openEntry.info.kind}
+            kind={openEntry.info.kind}
+            form={form}
+            setForm={setForm}
+            error={launchError}
+            launching={launching}
+            onLaunch={() => handleLaunch(openEntry.info.kind)}
+            onCancel={closeLaunch}
+          />
+        </Modal>
+      )}
+
+      {consoleOpen && (
+        <Drawer title={consoleTitle} subtitle="Engine output, newest at the bottom" onClose={() => setConsoleOpen(false)} width={680}>
+          {log || consoleLog ? (
+            <div className="stack">
+              {log && <pre className="console">{log}</pre>}
+              {consoleLog && <pre className="console" style={{ maxHeight: "none" }}>{consoleLog}</pre>}
+            </div>
+          ) : (
+            <EmptyState icon="terminal" title="Waiting for output" compact>Lines appear here as the engine prints them.</EmptyState>
+          )}
+        </Drawer>
+      )}
     </div>
   );
 }
 
-// Launch form component rendered inside each card.
-function LaunchForm({ kind, profileName, form, setForm, onLaunch, onCancel, onLog }: {
+// Launch form, shown inside the launch dialog.
+function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, launching }: {
   kind: EngineKind;
-  profileName: string;
   form: LaunchFormState;
   setForm: React.Dispatch<React.SetStateAction<LaunchFormState>>;
   onLaunch: () => void;
   onCancel: () => void;
-  onLog: (line: string) => void;
+  error: string | null;
+  launching: boolean;
 }) {
   const [modelOptions, setModelOptions] = useState<{ id: string; name: string; disabled?: boolean }[]>([]);
   const [modelsLoaded, setModelsLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-
-  // Subscribe to new logs; initial fetch happens in onLaunch.
-  useEffect(() => {
-    let unsub: (() => void) | undefined;
-    api.onEngineLog((e) => {
-      if (e.profile === profileName) onLog(e.line);
-    }).then((fn) => { unsub = fn; }).catch(() => {});
-    return () => { if (unsub) unsub(); };
-  }, [profileName]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setModelsLoaded(false);
@@ -363,7 +434,7 @@ function LaunchForm({ kind, profileName, form, setForm, onLaunch, onCancel, onLo
       api.libraryScan().then((files) => applyOptions(files.filter((f) => !f.file_name.includes("mmproj") && !f.file_name.includes("_shard")).map((f) => ({ id: f.path, name: `${f.file_name} (${f.size})` }))))
         .catch((e) => { if (!cancelled) { setModelOptions([]); setLoadError(errorText(e)); setModelsLoaded(true); } });
     } else {
-      // lmstudio uses a text input, ollama needs no model; always ready.
+      // LM Studio uses a text input, Ollama needs no model; always ready.
       setModelOptions([]);
       setModelsLoaded(true);
     }
@@ -375,41 +446,51 @@ function LaunchForm({ kind, profileName, form, setForm, onLaunch, onCancel, onLo
   const startDisabled = !modelsLoaded || (needsModel && (!hasModels || form.model === ""));
 
   return (
-    <div className="form" style={{ marginTop: 12 }}>
-      {kind !== "ollama" && kind !== "lmstudio" && hasModels && (
-        <label>Model
-          <select value={form.model} onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}>
-            <option value="">Select a model</option>
-            {modelOptions.map((o) => (
-              <option key={o.id} value={o.id} disabled={o.disabled}>{o.name}</option>
-            ))}
-          </select>
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!startDisabled) onLaunch();
+      }}
+    >
+      {error && <Notice tone="error">{error}</Notice>}
+      <div className="form-3" style={{ gridTemplateColumns: "minmax(0, 1fr) 120px" }}>
+        {kind !== "ollama" && kind !== "lmstudio" && hasModels && (
+          <label>Model
+            <select value={form.model} onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}>
+              <option value="">Select a model</option>
+              {modelOptions.map((o) => (
+                <option key={o.id} value={o.id} disabled={o.disabled}>{o.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {kind === "lmstudio" && (
+          <label>Model
+            <input type="text" value={form.model} placeholder="Model key, for example qwen3.6-35b-a3b" onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))} />
+          </label>
+        )}
+        {(kind === "ollama" || (needsModel && !hasModels)) && <div />}
+        <label>Port
+          <input type="number" value={form.port} onChange={(e) => setForm((f) => ({ ...f, port: parseInt(e.target.value, 10) || 8080 }))} />
         </label>
-      )}
-      {(kind === "lmstudio") && (
-        <label>Model
-          <input type="text" value={form.model} onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))} />
-        </label>
-      )}
-      <label>Port
-        <input type="number" value={form.port} onChange={(e) => setForm((f) => ({ ...f, port: parseInt(e.target.value, 10) || 8080 }))} />
-      </label>
-      {needsModel && !hasModels && (
-        <p className="muted" style={{ gridColumn: "1 / -1", fontSize: 12 }}>
+      </div>
+      {needsModel && !hasModels && modelsLoaded && (
+        <p className="muted small">
           {loadError ? `Could not load models: ${loadError}` : kind === "strata"
             ? "No runnable Strata models found; check that Strata is installed and has a model configured."
             : "No GGUF files found in your library."}
         </p>
       )}
       {needsModel && hasModels && form.model === "" && (
-        <p className="muted" style={{ gridColumn: "1 / -1", fontSize: 12 }}>Select a model to continue.</p>
+        <p className="muted small">Select a model to continue.</p>
       )}
-      <div className="row" style={{ gridColumn: "1 / -1" }}>
-        <button className="primary" onClick={onLaunch} disabled={startDisabled}>
-          {modelsLoaded ? "Start" : "Loading models…"}
-        </button>
-        <button type="button" onClick={onCancel}>Cancel</button>
+      <div className="row" style={{ justifyContent: "flex-end" }}>
+        <Button onClick={onCancel}>Cancel</Button>
+        <Button type="submit" variant="primary" icon="play" disabled={startDisabled} loading={launching}>
+          {modelsLoaded ? "Start" : "Loading models"}
+        </Button>
       </div>
-    </div>
+    </form>
   );
 }

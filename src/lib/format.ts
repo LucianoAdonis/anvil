@@ -29,3 +29,8 @@ export function errorText(e: unknown): string {
   if (e instanceof Error) return e.message;
   return JSON.stringify(e);
 }
+
+/** "0.3.31" becomes "v0.3.31"; build tags such as "b11541" stay as they are. */
+export function version(v: string): string {
+  return /^\d/.test(v) ? `v${v}` : v;
+}

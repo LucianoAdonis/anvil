@@ -1,0 +1,132 @@
+import { useEffect, useState } from "react";
+import { api, ENGINE_NAMES, type EngineStatus, type HardwareInfo, type JobDoneEvent, type JobProgressEvent } from "../lib/api";
+import { ProgressBar, useToast } from "./ui";
+
+export interface ActiveJob {
+  job: number;
+  kind: "install" | "download" | "bench";
+  /** 0..1 when known. */
+  fraction: number | null;
+}
+
+const POLL_MS = 15_000;
+
+const DONE_TITLES: Record<JobDoneEvent["kind"], [string, string]> = {
+  install: ["Install finished", "Install failed"],
+  download: ["Download finished", "Download failed"],
+  bench: ["Benchmark finished", "Benchmark failed"],
+  chat: ["", ""],
+};
+
+/** Live machine state for the shell: running engines, GPU memory and background jobs. */
+export function useShellStatus() {
+  const [engines, setEngines] = useState<EngineStatus[] | null>(null);
+  const [hardware, setHardware] = useState<HardwareInfo | null>(null);
+  const [jobs, setJobs] = useState<ActiveJob[]>([]);
+  const notify = useToast();
+
+  useEffect(() => {
+    let cancelled = false;
+    const poll = () => {
+      api.enginesDetect().then((e) => { if (!cancelled) setEngines(e); }).catch(() => { if (!cancelled) setEngines([]); });
+      api.hardware().then((h) => { if (!cancelled) setHardware(h); }).catch(() => {});
+    };
+    poll();
+    const id = setInterval(poll, POLL_MS);
+    return () => { cancelled = true; clearInterval(id); };
+  }, []);
+
+  useEffect(() => {
+    let offProgress: (() => void) | undefined;
+    let offDone: (() => void) | undefined;
+    let disposed = false;
+    api.onJobProgress((e: JobProgressEvent<Record<string, unknown>>) => {
+      const d = e.data ?? {};
+      let fraction: number | null = null;
+      if (typeof d.downloaded === "number" && typeof d.total === "number" && d.total > 0) fraction = d.downloaded / d.total;
+      if (d.type === "request" && typeof d.done === "number" && typeof d.total === "number" && d.total > 0) fraction = d.done / d.total;
+      setJobs((list) => {
+        const rest = list.filter((j) => j.job !== e.job);
+        const prev = list.find((j) => j.job === e.job);
+        return [...rest, { job: e.job, kind: e.kind, fraction: fraction ?? prev?.fraction ?? null }].sort((a, b) => a.job - b.job);
+      });
+    }).then((fn) => { if (disposed) fn(); else offProgress = fn; }).catch(() => {});
+    api.onJobDone((e) => {
+      setJobs((list) => list.filter((j) => j.job !== e.job));
+      if (e.kind === "chat") return;
+      const [okTitle, badTitle] = DONE_TITLES[e.kind];
+      notify({ title: e.ok ? okTitle : badTitle, text: e.message || undefined, tone: e.ok ? "ok" : "bad" });
+      if (e.kind === "install") api.enginesDetect().then(setEngines).catch(() => {});
+    }).then((fn) => { if (disposed) fn(); else offDone = fn; }).catch(() => {});
+    return () => { disposed = true; offProgress?.(); offDone?.(); };
+  }, [notify]);
+
+  return { engines, hardware, jobs };
+}
+
+const JOB_LABEL: Record<ActiveJob["kind"], string> = { install: "Installing", download: "Downloading", bench: "Benchmarking" };
+
+function gb(mb: number) {
+  return (mb / 1024).toFixed(1);
+}
+
+export default function StatusBar({ engines, hardware, jobs, version, preview, onOpenEngines }: {
+  engines: EngineStatus[] | null;
+  hardware: HardwareInfo | null;
+  jobs: ActiveJob[];
+  version: string | null;
+  preview: boolean;
+  onOpenEngines: () => void;
+}) {
+  const running = (engines ?? []).filter((e) => e.running);
+  const gpu = hardware?.gpus[0] ?? null;
+  const ramUsed = hardware ? hardware.ram_total_bytes - hardware.ram_available_bytes : 0;
+  const firstJob = jobs[0];
+
+  return (
+    <footer className="statusbar" aria-label="Status">
+      <span className="status-item">
+        <button type="button" onClick={onOpenEngines} title={running.map((e) => `${ENGINE_NAMES[e.kind]} at ${e.base_url}`).join("\n") || undefined}>
+          <span className={`dot${running.length ? " ok" : ""}`} aria-hidden="true" />
+          {engines == null ? "Looking for engines" : running.length === 0 ? "No engine running" : running.length === 1 ? `${ENGINE_NAMES[running[0].kind]} running` : `${running.length} engines running`}
+        </button>
+      </span>
+      {gpu && (
+        <span className="status-item" title={gpu.name}>
+          <span className="subtle">VRAM</span>
+          {gpu.vram_used_mb != null ? (
+            <>
+              <span className="meter"><ProgressBar label="GPU memory in use" value={gpu.vram_used_mb} max={gpu.vram_total_mb} tone={gpu.vram_used_mb / gpu.vram_total_mb > 0.9 ? "warn" : undefined} /></span>
+              <span className="num">{gb(gpu.vram_used_mb)} / {gb(gpu.vram_total_mb)} GB</span>
+            </>
+          ) : (
+            <span className="num">{gb(gpu.vram_total_mb)} GB</span>
+          )}
+          {gpu.utilization_pct != null && <span className="subtle num">{Math.round(gpu.utilization_pct)}%</span>}
+        </span>
+      )}
+      {hardware && (
+        <span className="status-item">
+          <span className="subtle">RAM</span>
+          <span className="num">{(ramUsed / 1e9).toFixed(0)} / {(hardware.ram_total_bytes / 1e9).toFixed(0)} GB</span>
+        </span>
+      )}
+      <span className="status-item" aria-live="polite">
+        <span className={`dot${jobs.length ? " busy" : ""}`} aria-hidden="true" />
+        {firstJob ? (
+          <>
+            {JOB_LABEL[firstJob.kind]}
+            {firstJob.fraction != null && <span className="num">{Math.round(firstJob.fraction * 100)}%</span>}
+            {jobs.length > 1 && <span className="subtle">+{jobs.length - 1} more</span>}
+          </>
+        ) : (
+          "No active jobs"
+        )}
+      </span>
+      <span className="status-item right">
+        {preview && <span className="pill accent" title="Running in a browser with sample data">Browser preview</span>}
+        {version && <span className="num">Anvil {version}</span>}
+      </span>
+    </footer>
+  );
+}

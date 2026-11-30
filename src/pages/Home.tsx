@@ -2,9 +2,13 @@ import { useEffect, useState } from "react";
 import type { PageId } from "../App";
 import { api, type EngineStatus, type HardwareInfo, type BenchResult, ENGINE_NAMES } from "../lib/api";
 import { bytes, errorText, tps } from "../lib/format";
+import EngineIcon from "../components/EngineIcon";
+import { engineMeta } from "../components/engineMeta";
+import { Badge, Button, Card, CardHeader, Chip, EmptyState, Notice, ProgressBar, Skeleton, Stat } from "../components/ui";
 
 export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }) {
   const [engines, setEngines] = useState<EngineStatus[]>([]);
+  const [enginesLoaded, setEnginesLoaded] = useState(false);
   const [hardware, setHardware] = useState<HardwareInfo | null>(null);
   const [results, setResults] = useState<BenchResult[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -17,6 +21,8 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
         await Promise.allSettled([
           api.enginesDetect().then((data) => {
             if (!cancelled) setEngines(data);
+          }).finally(() => {
+            if (!cancelled) setEnginesLoaded(true);
           }),
           api.hardware().then((data) => {
             if (!cancelled) setHardware(data);
@@ -26,7 +32,6 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
           }),
         ]);
       } catch (e) {
-        // Handle any unexpected top-level error, though individual failures are caught above
         if (!cancelled) setError(errorText(e));
       }
     }
@@ -40,85 +45,148 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
 
   const runningEngines = engines.filter((e) => e.running);
   const lastResult = results[0] ?? null;
+  const lastChat = lastResult?.scenarios.find((s) => s.id === "chat") ?? null;
+  const gpu = hardware?.gpus[0] ?? null;
+  const vramFreeMb = gpu ? gpu.vram_total_mb - (gpu.vram_used_mb ?? 0) : null;
+  const loadedModels = runningEngines.reduce((n, e) => n + e.models.filter((m) => m.loaded && !m.embedding).length, 0);
 
   return (
-    <div>
-      <h1>Anvil</h1>
-      {error && <div className="notice error">{error}</div>}
-      <p className="lead">Overview of your local LLM setup.</p>
-
-      <div className="cards">
-        {/* Engines Card */}
-        <div className="card stat-card" style={{ "--bar": "var(--accent)" } as React.CSSProperties}>
-          <h3>Engines</h3>
-          {runningEngines.length > 0 ? (
-            <>
-              <div className="big num">{runningEngines.length}</div>
-              <p className="muted mono">{`${runningEngines.length} ${runningEngines.length === 1 ? "engine" : "engines"} running`}</p>
-              <ul style={{ margin: "8px 0", paddingLeft: "20px" }}>
-                {runningEngines.map((eng) => (
-                  <li key={eng.kind} className="muted mono" style={{ marginBottom: "4px" }}>
-                    <strong>{ENGINE_NAMES[eng.kind]}</strong>:{" "}
-                    {eng.models.some((m) => m.loaded && !m.embedding) ? eng.models.filter((m) => m.loaded && !m.embedding).map((m) => m.id).join(", ") : "no model loaded"}
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <>
-              <div className="big num">0</div>
-              <p className="muted mono">No engine is running</p>
-            </>
-          )}
-          <button onClick={() => onNavigate("engines")}>Manage engines</button>
+    <div className="page">
+      <div className="hero" style={{ margin: "24px 0 20px" }}>
+        <div style={{ position: "relative", zIndex: 1 }}>
+          <div className="eyebrow">Home</div>
+          <h1>Anvil</h1>
+          <p className="lead">Your local LLM workbench. Run engines, keep one model library, and measure speed with repeatable tests.</p>
         </div>
-
-        {/* This Machine Card */}
-        <div className="card stat-card" style={{ "--bar": "#2f7d5b" } as React.CSSProperties}>
-          <h3>This machine</h3>
-          {hardware ? (
-            <>
-              <p><strong>CPU:</strong> {hardware.cpu_brand}</p>
-              <ul style={{ margin: "4px 0", paddingLeft: "20px" }}>
-                {hardware.gpus.map((gpu, i) => (
-                  <li key={i} className="muted mono">
-                    {gpu.name} ({(gpu.vram_total_mb / 1024).toFixed(0)} GB VRAM)
-                  </li>
-                ))}
-              </ul>
-              <p><strong>RAM:</strong> {bytes(hardware.ram_total_bytes)}</p>
-            </>
-          ) : (
-            <p className="muted mono">Loading hardware info...</p>
-          )}
+        <div className="actions">
+          <Button icon="engine" onClick={() => onNavigate("engines")}>Manage engines</Button>
+          <Button variant="primary" icon="benchmarks" onClick={() => onNavigate("benchmarks")}>Run a benchmark</Button>
         </div>
+      </div>
 
-        {/* Last Benchmark Card */}
-        <div className="card stat-card" style={{ "--bar": "#b7791f" } as React.CSSProperties}>
-          <h3>Last benchmark</h3>
-          {lastResult ? (
+      {error && <Notice tone="error">{error}</Notice>}
+
+      <div className="grid-tiles">
+        <Stat
+          label="Engines"
+          icon="engine"
+          tone={runningEngines.length ? "ok" : undefined}
+          value={enginesLoaded ? runningEngines.length : <Skeleton width={28} height={24} />}
+          unit="running"
+          hint={`${loadedModels} ${loadedModels === 1 ? "model" : "models"} loaded`}
+        />
+        <Stat
+          label="Free VRAM"
+          icon="hardware"
+          value={vramFreeMb != null ? (vramFreeMb / 1024).toFixed(1) : <Skeleton width={60} height={24} />}
+          unit="GB"
+          hint={gpu ? `of ${(gpu.vram_total_mb / 1024).toFixed(1)} GB` : "Reading GPU"}
+        >
+          {gpu && gpu.vram_used_mb != null && <ProgressBar label="GPU memory in use" value={gpu.vram_used_mb} max={gpu.vram_total_mb} />}
+        </Stat>
+        <Stat
+          label="Free memory"
+          icon="memory"
+          value={hardware ? (hardware.ram_available_bytes / 1e9).toFixed(0) : <Skeleton width={60} height={24} />}
+          unit="GB"
+          hint={hardware ? `of ${bytes(hardware.ram_total_bytes)}` : "Reading memory"}
+        >
+          {hardware && <ProgressBar label="Memory in use" value={hardware.ram_total_bytes - hardware.ram_available_bytes} max={hardware.ram_total_bytes} />}
+        </Stat>
+        <Stat label="Saved results" icon="benchmarks" value={results.length} hint={lastResult ? `Latest ${lastResult.created_at.slice(0, 10)}` : "None yet"} />
+      </div>
+
+      <div className="split" style={{ marginTop: 20 }}>
+        <Card>
+          <CardHeader title="Running engines" actions={<Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => onNavigate("dashboard")}>Dashboard</Button>} />
+          {!enginesLoaded ? (
+            <div className="stack">
+              <Skeleton height={40} />
+              <Skeleton height={40} />
+            </div>
+          ) : runningEngines.length > 0 ? (
             <>
-              <p><strong>Model:</strong> {lastResult.model}</p>
-              <p><strong>Engine:</strong> {ENGINE_NAMES[lastResult.engine] ?? lastResult.engine}</p>
-              <p><strong>Suite:</strong> {lastResult.suite}</p>
-              {(() => {
-                const chatScenario = lastResult.scenarios.find((s) => s.id === "chat");
-                if (chatScenario && chatScenario.decode_tps.median != null) {
+              <p className="muted small" style={{ marginBottom: 12 }}>{`${runningEngines.length} ${runningEngines.length === 1 ? "engine" : "engines"} running`}</p>
+              <div className="stack">
+                {runningEngines.map((eng) => {
+                  const meta = engineMeta(eng.kind);
+                  const loaded = eng.models.filter((m) => m.loaded && !m.embedding);
                   return (
-                    <p className="num">
-                      Chat decode: {tps(chatScenario.decode_tps.median)} tok/s
-                    </p>
+                    <div key={eng.base_url} className="cell-flex" style={{ padding: "10px 12px", border: "1px solid var(--line)", borderRadius: 10, background: "var(--surface-2)" }}>
+                      <EngineIcon monogram={meta.monogram} color={meta.color} size={36} />
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div className="row" style={{ gap: 8 }}>
+                          <strong>{ENGINE_NAMES[eng.kind]}</strong>
+                          {eng.version && <Chip>{eng.version}</Chip>}
+                        </div>
+                        <div className="small muted truncate">
+                          {loaded.length > 0 ? loaded.map((m) => m.id).join(", ") : "no model loaded"}
+                        </div>
+                      </div>
+                      <Badge tone="ok" dot>Up</Badge>
+                    </div>
                   );
-                }
-                return null;
-              })()}
+                })}
+              </div>
             </>
           ) : (
-            <>
-              <p className="muted mono">No benchmarks yet</p>
-            </>
+            <EmptyState icon="engine" title="No engine is running" compact action={<Button size="sm" icon="play" onClick={() => onNavigate("engines")}>Open Engines</Button>}>
+              Start LM Studio, llama.cpp, Ollama or Strata to chat and benchmark.
+            </EmptyState>
           )}
-          <button onClick={() => onNavigate("benchmarks")}>Run a benchmark</button>
+        </Card>
+
+        <div className="stack">
+          <Card>
+            <CardHeader title="This machine" actions={<Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => onNavigate("hardware")}>Details</Button>} />
+            {hardware ? (
+              <dl className="dl">
+                <dt>CPU</dt>
+                <dd>{hardware.cpu_brand}</dd>
+                {hardware.gpus.map((g, i) => (
+                  <div key={i} style={{ display: "contents" }}>
+                    <dt>GPU</dt>
+                    <dd>{g.name} <span className="muted">({(g.vram_total_mb / 1024).toFixed(0)} GB VRAM)</span></dd>
+                  </div>
+                ))}
+                <dt>RAM</dt>
+                <dd className="num">{bytes(hardware.ram_total_bytes)}</dd>
+                <dt>OS</dt>
+                <dd>{hardware.os}{hardware.os_version ? ` ${hardware.os_version}` : ""}</dd>
+              </dl>
+            ) : (
+              <div className="stack" role="status" aria-label="Loading hardware info">
+                <Skeleton width="80%" />
+                <Skeleton width="60%" />
+                <Skeleton width="40%" />
+              </div>
+            )}
+          </Card>
+
+          <Card>
+            <CardHeader title="Last benchmark" actions={<Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => onNavigate("community")}>Community</Button>} />
+            {lastResult ? (
+              <>
+                <div className="row" style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="cell-main truncate">{lastResult.model}</div>
+                    <div className="small muted">
+                      {ENGINE_NAMES[lastResult.engine] ?? lastResult.engine} · {lastResult.suite} suite · thinking {lastResult.thinking || "default"}
+                    </div>
+                  </div>
+                  <Badge tone={lastResult.validity === "valid" ? "ok" : lastResult.validity === "noisy" ? "warn" : "bad"}>{lastResult.validity}</Badge>
+                </div>
+                {lastChat && lastChat.decode_tps.median != null && (
+                  <div style={{ marginTop: 12 }}>
+                    <span className="big-num">{tps(lastChat.decode_tps.median)}</span>
+                    <span className="muted"> tok/s chat decode</span>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="muted">No benchmarks yet</p>
+            )}
+          </Card>
         </div>
       </div>
     </div>

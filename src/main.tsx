@@ -2,8 +2,17 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>,
-);
+async function start() {
+  // Outside Tauri (a plain browser) there is no backend: use the browser preview mock.
+  if (!("__TAURI_INTERNALS__" in window)) {
+    const { installBrowserPreview } = await import("./lib/devMock");
+    installBrowserPreview();
+  }
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>,
+  );
+}
+
+void start();

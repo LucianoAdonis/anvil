@@ -1,0 +1,173 @@
+// Browser preview mode: when the UI runs in a plain browser (no Tauri), every command
+// answers with the sample data in src/test/fixtures.ts and jobs are simulated, so the
+// interface can be seen and screenshotted without the Rust side. main.tsx loads this
+// module only when window.__TAURI_INTERNALS__ is missing, so the desktop app never runs it.
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { emit } from "@tauri-apps/api/event";
+import * as f from "../test/fixtures";
+import type { CatalogEntry, EngineHealthInfo, EngineVersionInfo, Profile, Settings, StartedEngine } from "./api";
+
+declare global {
+  interface Window {
+    __ANVIL_PREVIEW__?: boolean;
+  }
+}
+
+// Fuller catalog copy than the test fixtures, so the preview reads like the real app.
+const CATALOG_COPY: Record<string, Partial<CatalogEntry["info"]>> = {
+  llamacpp: { tagline: "The reference engine. Every setting exposed.", color: "#0f766e", license: "MIT" },
+  lmstudio: { tagline: "A desktop app with a model browser and a local server.", color: "#4f46e5", license: "Proprietary (free)" },
+  strata: { tagline: "Fast single-request decode on NVIDIA.", color: "#b45309", license: "Apache-2.0" },
+  ollama: { tagline: "One command to pull and run a model.", color: "#334155", license: "MIT" },
+};
+
+const health: EngineHealthInfo[] = [
+  { kind: "lmstudio", name: "LM Studio", base_url: "http://127.0.0.1:1235", running: true, version: "0.3.31", response_time_ms: 12, model_loaded: "qwen3.6-35b-a3b", context_length: 131072 },
+  { kind: "llamacpp", name: "llama.cpp", base_url: "http://127.0.0.1:8080", running: true, version: "b11541", response_time_ms: 4, model_loaded: "local-coder", context_length: 65536 },
+  { kind: "ollama", name: "Ollama", base_url: "http://127.0.0.1:11434", running: false, version: null, response_time_ms: null, model_loaded: null, context_length: null },
+];
+
+const versions: EngineVersionInfo[] = [
+  { kind: "llamacpp", name: "llama.cpp", installed_version: "b11540", latest_version: "b11541", update_available: true, release_url: "https://github.com/ggml-org/llama.cpp/releases/latest" },
+  { kind: "lmstudio", name: "LM Studio", installed_version: "0.3.31", latest_version: "0.3.31", update_available: false, release_url: "https://lmstudio.ai/download" },
+  { kind: "ollama", name: "Ollama", installed_version: null, latest_version: "0.12.3", update_available: false, release_url: "https://ollama.com/download" },
+];
+
+const REPLY =
+  "KV cache quantization stores the attention keys and values at lower precision, usually q8_0 or q4_0.\n\n" +
+  "At q8_0 the quality loss is hard to measure and the cache takes about half the memory of f16, so you can fit a longer context in the same VRAM.";
+
+let nextJob = 100;
+let profiles: Profile[] = [...f.profiles];
+let settings: Settings = { ...f.settings };
+const started: StartedEngine[] = [];
+
+function later(ms: number, fn: () => void) {
+  window.setTimeout(fn, ms);
+}
+
+function simulateChat(job: number) {
+  const words = REPLY.split(/(?<= )/);
+  let i = 0;
+  const tick = () => {
+    if (i < words.length) {
+      void emit("chat://delta", { job, content: words[i++], reasoning: "" });
+      later(28, tick);
+    } else {
+      void emit("job://done", { job, kind: "chat", ok: true, message: "done", value: JSON.stringify({ ttft_s: 0.08, seconds: 1.4, completion_tokens: 78, tokens_per_s: 214.6, finish_reason: "stop" }) });
+    }
+  };
+  later(250, tick);
+}
+
+function simulateDownload(job: number, total: number) {
+  let done = 0;
+  const tick = () => {
+    done = Math.min(total, done + total / 40);
+    void emit("job://progress", { job, kind: "download", data: { downloaded: done, total } });
+    if (done < total) later(400, tick);
+    else void emit("job://done", { job, kind: "download", ok: true, message: "Downloaded and verified", value: null });
+  };
+  later(300, tick);
+}
+
+function simulateBench(job: number) {
+  const steps: unknown[] = [
+    { type: "warmup" },
+    { type: "scenario", index: 0, total: 2, id: "chat" },
+    ...[1, 2, 3].map((n) => ({ type: "request", scenario: "chat", done: n, total: 3, metrics: { ttft_s: 0.08, e2e_s: 1.3, prompt_tokens: 64, output_tokens: 256, prefill_tps: 900, decode_tps: 210 + n, engine_prefill_tps: null, engine_decode_tps: null, token_source: "usage" }, error: null })),
+    { type: "scenario", index: 1, total: 2, id: "parallel-2" },
+    { type: "finished" },
+  ];
+  steps.forEach((data, i) => later(500 * (i + 1), () => void emit("job://progress", { job, kind: "bench", data })));
+  later(500 * (steps.length + 1), () => void emit("job://done", { job, kind: "bench", ok: true, message: "Benchmark saved", value: null }));
+}
+
+function handle(cmd: string, args: Record<string, unknown> | undefined): unknown {
+  switch (cmd) {
+    case "app_info": return { version: "0.3.0", home: "C:/Users/you/Anvil", os: "windows" };
+    case "hardware": return f.hardware;
+    case "engines_detect": return f.engines;
+    case "engines_installed": return f.installed;
+    case "engine_catalog": return f.catalog.map((c) => ({ ...c, info: { ...c.info, ...CATALOG_COPY[c.info.kind] } }));
+    case "engines_started": return started;
+    case "engine_install": return nextJob++;
+    case "engine_start": {
+      const p = (args?.profile ?? {}) as Profile;
+      return { profile: p.name, engine: p.engine, base_url: `http://127.0.0.1:${p.port ?? 8080}`, pid: 4242, command: ["preview"] };
+    }
+    case "engine_stop": return true;
+    case "engine_launch": {
+      const req = args?.req as { engine: StartedEngine["engine"]; port: number | null };
+      const s: StartedEngine = { profile: `${req.engine}-quick`, engine: req.engine, base_url: `http://127.0.0.1:${req.port ?? 8080}`, pid: 4242, command: [req.engine, "serve"] };
+      started.push(s);
+      return s;
+    }
+    case "engine_logs": return ["$ strata serve --profile C:/S/install/strata-qwen36.json", "loading weights (22.1 GB)", "CUDA graphs captured", "server ready on 127.0.0.1:8080"];
+    case "strata_models": return f.strataModels;
+    case "suggested_models": return f.suggested;
+    case "library_scan": return f.library;
+    case "library_duplicates": return [
+      { file_name: "Qwen3.6-UD-Q4_K_XL.gguf", size: 22_100_000_000, paths: ["C:/Users/you/.lmstudio/models/u/Q/Qwen3.6-UD-Q4_K_XL.gguf", "C:/ai/models/u/Q/Qwen3.6-UD-Q4_K_XL.gguf"], wasted_bytes: 22_100_000_000 },
+    ];
+    case "library_dedupe": return "hardlink";
+    case "library_link_all": return [];
+    case "gguf_info": return { version: 3, tensor_count: 579, architecture: "qwen3moe", name: "Qwen3.6 35B A3B", file_type: 15, block_count: 48, context_length: 262144, embedding_length: 2048, head_count: 32, head_count_kv: 4, key_length: 128, value_length: 128, expert_count: 128, metadata: {} };
+    case "fit_estimate": {
+      const ctx = Number(args?.context ?? 32768);
+      const total = 22_100_000_000 + ctx * 98_304;
+      const vram = f.hardware.gpus[0].vram_total_mb * 1_048_576;
+      return { kv_cache_bytes: ctx * 98_304, total_bytes: total, verdict: total < vram * 0.95 ? "fits_vram" : total < vram * 1.6 ? "partial_offload" : "does_not_fit", gpu_fraction: Math.min(1, vram / total) };
+    }
+    case "model_expose": return "hardlink";
+    case "hf_model_info": return { id: String(args?.repo ?? ""), license: "apache-2.0", downloads: 120345, likes: 321, pipeline_tag: "text-generation", base_model: "Qwen/Qwen3.6-35B-A3B", gated: false, last_modified: "2026-11-01T00:00:00Z", tags: ["gguf"] };
+    case "hf_search": return [
+      ...f.hfModels,
+      { id: "bartowski/Qwen3.6-35B-A3B-GGUF", downloads: 48210, likes: 97, last_modified: "2026-10-28T10:00:00Z" },
+      { id: "lmstudio-community/Qwen3.6-35B-A3B-GGUF", downloads: 31877, likes: 64, last_modified: "2026-10-30T10:00:00Z" },
+    ];
+    case "hf_files": return f.hfFiles;
+    case "hf_download": {
+      const job = nextJob++;
+      simulateDownload(job, 22_100_000_000);
+      return job;
+    }
+    case "job_cancel": return true;
+    case "profiles_list": return profiles;
+    case "profile_save": {
+      const p = args?.profile as Profile;
+      profiles = [...profiles.filter((x) => x.name !== p.name), p];
+      return null;
+    }
+    case "profile_delete": profiles = profiles.filter((x) => x.name !== args?.name); return null;
+    case "profile_validate": return [];
+    case "suites": return f.suites;
+    case "bench_run": {
+      const job = nextJob++;
+      simulateBench(job);
+      return job;
+    }
+    case "results_list": return f.results;
+    case "result_delete": return null;
+    case "result_markdown": return "# Anvil benchmark: qwen3.6-35b-a3b\n\nEngine: LM Studio, thinking off, suite quick\n\n| scenario | ttft | decode tok/s |\n|---|---|---|\n| chat | 0.08 s | 212.4 |\n";
+    case "settings_get": return settings;
+    case "settings_save": settings = { ...(args?.settings as Settings) }; return null;
+    case "share_info": return { available: true, enabled: true, community_url: settings.community_url };
+    case "result_share": return { status: "stored", id: "k9" };
+    case "community_results": return f.community;
+    case "engine_check_update": return versions;
+    case "engine_health": return health;
+    case "chat_send": {
+      const job = nextJob++;
+      simulateChat(job);
+      return job;
+    }
+    default:
+      throw new Error(`${cmd} is not available in the browser preview`);
+  }
+}
+
+export function installBrowserPreview() {
+  window.__ANVIL_PREVIEW__ = true;
+  mockIPC((cmd, args) => handle(cmd, args as Record<string, unknown> | undefined), { shouldMockEvents: true });
+}
