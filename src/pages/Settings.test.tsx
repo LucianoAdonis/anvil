@@ -17,7 +17,7 @@ describe("Settings", () => {
     render(<SettingsPage />);
     expect(await screen.findByDisplayValue("1234, 1235, 8080, 8081, 11434, 9931")).toBeInTheDocument();
     expect(screen.getByDisplayValue("D:/models")).toBeInTheDocument();
-    expect(await screen.findByText(/C:\/Users\/me\/Anvil/)).toBeInTheDocument();
+    expect(await screen.findByText(/kept in C:\/Users\/me\/Anvil/)).toBeInTheDocument();
   });
 
   it("saves edited ports, folders and endpoints", async () => {

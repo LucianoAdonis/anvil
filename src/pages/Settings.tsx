@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Settings as SettingsType } from "../lib/api";
 import { api } from "../lib/api";
 import { errorText } from "../lib/format";
+import { useUpdates } from "../lib/updates";
 
 export default function SettingsPage() {
   const [loaded, setLoaded] = useState<SettingsType | null>(null);
@@ -18,6 +19,7 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const updates = useUpdates();
 
   useEffect(() => {
     let cancelled = false;
@@ -190,6 +192,36 @@ export default function SettingsPage() {
         <h3>About</h3>
         <p>Anvil v{version}</p>
         <p>Files are kept in {home}</p>
+        <p className="muted">Logs and crash notes: {home ? `${home}/logs` : ""}</p>
+        <div className="row">
+          <button
+            type="button"
+            onClick={() => void updates.check()}
+            disabled={updates.status === "checking" || updates.status === "installing"}
+          >
+            Check for updates
+          </button>
+          {updates.status === "ready" && updates.update && (
+            <button
+              type="button"
+              className="primary"
+              onClick={() => void updates.install()}
+              disabled={updates.jobs > 0}
+            >
+              Install v{updates.update.version} and restart
+            </button>
+          )}
+        </div>
+        <p className="muted" role="status">
+          {updates.status === "checking" && "Checking for updates..."}
+          {updates.status === "current" && "Anvil is up to date."}
+          {updates.status === "ready" && updates.update &&
+            (updates.jobs > 0
+              ? `Anvil ${updates.update.version} is ready. It installs once the ${updates.jobs} running job${updates.jobs === 1 ? " finishes" : "s finish"}.`
+              : `Anvil ${updates.update.version} is downloaded and ready to install.`)}
+          {updates.status === "installing" && "Installing the update..."}
+        </p>
+        {updates.error && <div className="notice error">Update: {updates.error}</div>}
       </div>
     </div>
   );

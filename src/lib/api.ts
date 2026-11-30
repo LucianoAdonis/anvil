@@ -3,6 +3,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { relaunch } from "@tauri-apps/plugin-process";
 
 export type EngineKind = "strata" | "lmstudio" | "llamacpp" | "ollama" | "openai";
 
@@ -438,6 +439,14 @@ export interface EngineHealthInfo {
   context_length: number | null;
 }
 
+/** A downloaded update, ready to install (src-tauri/src/updates.rs). */
+export interface UpdateInfo {
+  version: string;
+  current_version: string;
+  notes: string | null;
+  date: string | null;
+}
+
 export interface AppInfo {
   version: string;
   home: string;
@@ -525,6 +534,10 @@ export const api = {
   engineCheckUpdate: () => invoke<EngineVersionInfo[]>("engine_check_update"),
   // Feature 3: Multi-engine dashboard health monitoring
   engineHealth: () => invoke<EngineHealthInfo[]>("engine_health"),
+  checkForUpdates: () => invoke<UpdateInfo | null>("check_for_updates"),
+  installUpdate: () => invoke<void>("install_update"),
+  jobsActive: () => invoke<number>("jobs_active"),
+  relaunch: () => relaunch(),
   onJobProgress: <T,>(cb: (e: JobProgressEvent<T>) => void): Promise<UnlistenFn> =>
     listen<JobProgressEvent<T>>("job://progress", (e) => cb(e.payload)),
   onEngineLog: (cb: (e: EngineLogEvent) => void): Promise<UnlistenFn> =>

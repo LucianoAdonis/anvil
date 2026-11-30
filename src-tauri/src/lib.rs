@@ -1,7 +1,9 @@
 //! Tauri shell: exposes anvil-core to the React UI as commands, and long work as events.
 
 mod commands;
+mod diagnostics;
 mod engines_run;
+mod updates;
 
 use std::sync::Arc;
 
@@ -15,9 +17,24 @@ pub struct AppState {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let store = Store::open(Store::default_root()).expect("cannot create the Anvil folder");
+    let home = Store::default_root();
+    diagnostics::install_panic_hook(&home);
+    let store = Store::open(home.clone()).expect("cannot create the Anvil folder");
     tauri::Builder::default()
+        .plugin(diagnostics::log_plugin(&home))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .setup(|app| {
+            log::info!(
+                "Anvil {} starting on {} {}",
+                app.package_info().version,
+                std::env::consts::OS,
+                std::env::consts::ARCH
+            );
+            Ok(())
+        })
+        .manage(updates::PendingUpdate::default())
         .manage(AppState {
             store,
             jobs: Arc::new(commands::Jobs::default()),
@@ -68,6 +85,9 @@ pub fn run() {
             commands::engine_check_update,
             // Feature 3: Multi-engine dashboard health monitoring
             commands::engine_health,
+            updates::check_for_updates,
+            updates::install_update,
+            updates::jobs_active,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")

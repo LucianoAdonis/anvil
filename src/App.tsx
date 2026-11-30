@@ -11,6 +11,7 @@ import SettingsPage from "./pages/Settings";
 import Community from "./pages/Community";
 import Chat from "./pages/Chat";
 import Dashboard from "./pages/Dashboard";
+import { UpdateButton, UpdatesProvider } from "./lib/updates";
 
 export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard";
 
@@ -44,35 +45,40 @@ export default function App() {
   }, []);
 
   return (
-    <div className="app">
-      <nav className="sidebar" aria-label="Sections">
-        <div className="brand">
-          <Mark /> Anvil
-        </div>
-        {PAGES.map((p) => (
-          <button
-            key={p.id}
-            className="nav-item"
-            aria-current={page === p.id ? "page" : undefined}
-            onClick={() => setPage(p.id)}
-          >
-            {p.label}
-          </button>
-        ))}
-        <div className="sidebar-foot">{info ? `v${info.version}` : ""}</div>
-      </nav>
-      <main>
-        {page === "home" && <Home onNavigate={setPage} />}
-        {page === "dashboard" && <Dashboard onNavigate={setPage} />}
-        {page === "chat" && <Chat />}
-        {page === "engines" && <Engines />}
-        {page === "models" && <Models />}
-        {page === "profiles" && <Profiles />}
-        {page === "benchmarks" && <Benchmarks />}
-        {page === "community" && <Community />}
-        {page === "hardware" && <Hardware />}
-        {page === "settings" && <SettingsPage />}
-      </main>
-    </div>
+    <UpdatesProvider>
+      <div className="app">
+        <nav className="sidebar" aria-label="Sections">
+          <div className="brand">
+            <Mark /> Anvil
+          </div>
+          {PAGES.map((p) => (
+            <button
+              key={p.id}
+              className="nav-item"
+              aria-current={page === p.id ? "page" : undefined}
+              onClick={() => setPage(p.id)}
+            >
+              {p.label}
+            </button>
+          ))}
+          <div className="sidebar-foot">
+            <UpdateButton />
+            {info ? `v${info.version}` : ""}
+          </div>
+        </nav>
+        <main>
+          {page === "home" && <Home onNavigate={setPage} />}
+          {page === "dashboard" && <Dashboard onNavigate={setPage} />}
+          {page === "chat" && <Chat />}
+          {page === "engines" && <Engines />}
+          {page === "models" && <Models />}
+          {page === "profiles" && <Profiles />}
+          {page === "benchmarks" && <Benchmarks />}
+          {page === "community" && <Community />}
+          {page === "hardware" && <Hardware />}
+          {page === "settings" && <SettingsPage />}
+        </main>
+      </div>
+    </UpdatesProvider>
   );
 }

@@ -38,6 +38,10 @@ impl Jobs {
     fn finish(&self, id: u64) {
         self.cancels.lock().unwrap().remove(&id);
     }
+    /// Jobs started and not yet finished.
+    pub fn active(&self) -> usize {
+        self.cancels.lock().unwrap().len()
+    }
 }
 
 #[derive(Serialize, Clone)]

@@ -83,6 +83,7 @@ body { background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); -w
   content: ""; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent);
 }
 .sidebar-foot { margin-top: auto; color: var(--text-2); font-size: 12px; padding: 10px 10px 0; border-top: 1px solid var(--line); }
+.sidebar-foot .update-ready { display: block; width: 100%; margin-bottom: 8px; font-size: 12px; }
 
 main { overflow: auto; padding: 28px 32px 48px; scrollbar-width: thin; scrollbar-color: var(--metal-2) transparent; }
 main::-webkit-scrollbar, .log::-webkit-scrollbar, .chat-thread::-webkit-scrollbar { width: 10px; height: 10px; }
