@@ -30,8 +30,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
-      - name: Release scripts (latest.json builder)
-        run: node --test scripts/updater-manifest.test.mjs
+      - name: Release scripts (latest.json builder, SignPath configurations)
+        run: node --test scripts/updater-manifest.test.mjs scripts/signpath-config.test.mjs
   app:
     name: desktop app (${{ matrix.os }})
     strategy:

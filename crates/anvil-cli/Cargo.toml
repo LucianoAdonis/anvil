@@ -4,6 +4,7 @@ description = "Command-line front end for Anvil"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+build = "build.rs"
 
 [[bin]]
 name = "anvil"
@@ -13,3 +14,9 @@ path = "src/main.rs"
 anvil-core.workspace = true
 tokio.workspace = true
 serde_json.workspace = true
+
+# Windows version resource (ProductName, ProductVersion, icon). SignPath Foundation requires the
+# product name and version attributes on every signed binary (https://signpath.org/terms), and
+# a cargo-built exe has none of its own. Same crate tauri-build already uses for the app.
+[target.'cfg(windows)'.build-dependencies]
+tauri-winres = "0.3"

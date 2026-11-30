@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration "installers": round 2 of Anvil's Windows signing.
+
+  The workflow builds these two installers with `tauri bundle` around the app exe that round 1
+  ("binaries.xml") already signed, then submits them with artifact-configuration-slug
+  "installers". The Tauri updater signatures (.sig) are computed only after this round, on the
+  signed files, because Authenticode signing changes the bytes they cover.
+
+  Why two rounds: SignPath can sign files inside an MSI (deep signing) but not inside an NSIS
+  installer, and the NSIS installer is what the in-app updater downloads. Signing the exe first
+  and packing it afterwards covers both installers the same way.
+
+  Paste this file into SignPath (Project > Artifact configurations > New, slug "installers").
+  This copy is the reviewed source of truth; keep the two in sync.
+
+  Metadata restrictions (https://signpath.org/terms): the NSIS installer is a PE file whose
+  ProductName / ProductVersion come from tauri.conf.json; for an MSI SignPath can restrict the
+  summary "subject", which Tauri's WiX template sets to the product name.
+  Reference: https://docs.signpath.io/artifact-configuration/reference
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="Anvil_${version}_x64-setup.exe" product-name="Anvil" product-version="${version}">
+      <authenticode-sign description="Anvil installer" description-url="https://github.com/LucianoAdonis/anvil" />
+    </pe-file>
+    <msi-file path="Anvil_${version}_x64_en-US.msi" subject="Anvil">
+      <authenticode-sign description="Anvil installer" description-url="https://github.com/LucianoAdonis/anvil" />
+    </msi-file>
+  </zip-file>
+</artifact-configuration>
