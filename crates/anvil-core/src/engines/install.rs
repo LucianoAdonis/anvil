@@ -30,6 +30,72 @@ pub struct InstallPlan {
     pub command: Option<Vec<String>>,
     /// True when Anvil can do it end to end (download + extract), without an external installer.
     pub managed: bool,
+    /// GitHub repo Anvil downloads the engine's release file from (`release_install`), for
+    /// KoboldCpp, llamafile and llama-swap. Those install through `engine_install_release`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<String>,
+    /// A command the user runs themselves; Anvil never runs it (Linux-only servers, git checkouts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manual: Option<String>,
+}
+
+fn v(items: &[&str]) -> Option<Vec<String>> {
+    Some(items.iter().map(|s| s.to_string()).collect())
+}
+
+fn plan(kind: EngineKind, summary: &str, url: &str, command: Option<Vec<String>>, manual: Option<&str>) -> InstallPlan {
+    InstallPlan { kind, summary: summary.into(), official_url: url.into(), command, managed: false, release: None, manual: manual.map(str::to_string) }
+}
+
+fn release_plan(kind: EngineKind, summary: &str, url: &str) -> InstallPlan {
+    let repo = super::release_install::release_source(kind).map(|s| s.repo.to_string());
+    InstallPlan { kind, summary: summary.into(), official_url: url.into(), command: None, managed: true, release: repo, manual: None }
+}
+
+/// Install plans for the engines added after the first four. Sources (2026-11-30): winget
+/// manifests in microsoft/winget-pkgs (`Jan.Jan` with scope user, `nomic.gpt4all`,
+/// `AMD.LemonadeServer`), Homebrew (`mlx-lm` and `localai` formulae; `jan`, `gpt4all`,
+/// `lemonade-server` and `mstystudio` casks), and each project's install docs.
+fn more_plans(kind: EngineKind, os: Os) -> InstallPlan {
+    use EngineKind::*;
+    match kind {
+        KoboldCpp => release_plan(kind, "Download KoboldCpp's single executable from its latest GitHub release into the Anvil engines folder (the CUDA build for NVIDIA, otherwise the Vulkan/CPU build).", "https://github.com/LostRuins/koboldcpp/releases/latest"),
+        Llamafile => release_plan(kind, "Download the llamafile executable from its latest GitHub release into the Anvil engines folder. Models stay separate GGUF files, so the 4 GB limit on Windows executables does not apply.", "https://github.com/mozilla-ai/llamafile/releases/latest"),
+        LlamaSwap => release_plan(kind, "Download llama-swap from its latest GitHub release into the Anvil engines folder, checked against the release's SHA-256 sums. It needs a YAML config naming the llama-server commands to run.", "https://github.com/mostlygeek/llama-swap/releases/latest"),
+        MlxLm => match os {
+            Os::Macos => plan(kind, "Install MLX-LM with Homebrew (Apple Silicon, macOS 13 or later). `pip install mlx-lm` also works.", "https://github.com/ml-explore/mlx-lm", v(&["brew", "install", "mlx-lm"]), None),
+            _ => plan(kind, "MLX-LM runs on Apple Silicon Macs only.", "https://github.com/ml-explore/mlx-lm", None, None),
+        },
+        Vllm => plan(kind, "vLLM needs Linux with an NVIDIA (CUDA) or AMD (ROCm) GPU. On Windows it runs inside WSL2, as vLLM's docs say; on macOS it is CPU only and built from source. Anvil does not install it: run the command in a Linux or WSL2 Python environment, start it with `vllm serve <model>`, and Anvil finds it on port 8000.", "https://docs.vllm.ai/en/latest/getting_started/installation/gpu.html", None, Some("uv pip install vllm --torch-backend=auto")),
+        Sglang => plan(kind, "SGLang documents Linux with NVIDIA GPUs (CUDA 13) and AMD on Linux. It says nothing about Windows; WSL2 is the likely route there, but SGLang does not document it. Anvil does not install it: run the command in a Linux Python environment, start it with `sglang serve <model>`, and Anvil finds it on port 30000.", "https://docs.sglang.ai/get_started/install.html", None, Some("uv pip install --prerelease=allow sglang")),
+        TabbyApi => plan(kind, "TabbyAPI is a git checkout whose start script sets up its own Python environment (NVIDIA on Windows and Linux, AMD ROCm on Linux). Clone it, run the start script, and give Anvil the api_key from its api_tokens.yml.", "https://github.com/theroyallab/tabbyAPI", None, Some(if os == Os::Windows { "git clone https://github.com/theroyallab/tabbyAPI && cd tabbyAPI && start.bat" } else { "git clone https://github.com/theroyallab/tabbyAPI && cd tabbyAPI && ./start.sh" })),
+        TextGen => plan(kind, "Download a portable build (no install) from the releases page, or use the one-click installer. Start it with --api so Anvil finds it on port 5000.", "https://github.com/oobabooga/textgen/releases/latest", None, Some("python server.py --api")),
+        Jan => plan(kind, "Install Jan, then switch on its Local API Server (Settings, Local API Server, Start Server); Anvil finds it on port 1337.", "https://jan.ai/download", match os {
+            Os::Windows => v(&["winget", "install", "--id", "Jan.Jan", "-e", "--scope", "user"]),
+            Os::Macos => v(&["brew", "install", "--cask", "jan"]),
+            Os::Linux => None,
+        }, None),
+        LocalAi => plan(kind, "Install LocalAI with its official script (per user on Windows, into %LOCALAPPDATA%\\LocalAI). Start it with `local-ai run`; Anvil finds it on port 8080.", "https://localai.io/installation/", match os {
+            Os::Windows => v(&["powershell", "-NoProfile", "-Command", "irm https://localai.io/install.ps1 | iex"]),
+            Os::Macos => v(&["brew", "install", "localai"]),
+            Os::Linux => v(&["sh", "-c", "curl -sSL https://localai.io/install.sh | sh"]),
+        }, None),
+        Gpt4All => plan(kind, "Install GPT4All, then switch on Settings, Application, Advanced, Enable Local API Server; Anvil finds it on port 4891. Its last release was 3.10.0 in February 2025.", "https://www.nomic.ai/gpt4all", match os {
+            Os::Windows => v(&["winget", "install", "--id", "nomic.gpt4all", "-e"]),
+            Os::Macos => v(&["brew", "install", "--cask", "gpt4all"]),
+            Os::Linux => None,
+        }, None),
+        Msty => plan(kind, "Install Msty Studio from its site. Its Local AI service speaks Ollama's API on port 11964 (check the port it shows). The winget package CloudStack.Msty is the discontinued 1.x app.", "https://msty.ai", match os {
+            Os::Macos => v(&["brew", "install", "--cask", "mstystudio"]),
+            _ => None,
+        }, None),
+        Lemonade => plan(kind, "Install Lemonade Server with its official installer; it starts with the system and Anvil finds it on port 13305.", "https://lemonade-server.ai", match os {
+            Os::Windows => v(&["winget", "install", "--id", "AMD.LemonadeServer", "-e"]),
+            Os::Macos => v(&["brew", "install", "--cask", "lemonade-server"]),
+            Os::Linux => None,
+        }, if os == Os::Linux { Some("sudo snap install lemonade-server") } else { None }),
+        _ => plan(kind, "Any OpenAI-compatible server can be added by URL in Settings.", "https://platform.openai.com/docs/api-reference/chat", None, None),
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,6 +136,8 @@ pub fn install_plan(kind: EngineKind, os: Os) -> InstallPlan {
             official_url: "https://github.com/ggml-org/llama.cpp/releases/latest".into(),
             command: None,
             managed: true,
+            release: None,
+            manual: None,
         },
         EngineKind::Ollama => InstallPlan {
             kind,
@@ -81,6 +149,8 @@ pub fn install_plan(kind: EngineKind, os: Os) -> InstallPlan {
                 Os::Linux => None,
             },
             managed: false,
+            release: None,
+            manual: None,
         },
         EngineKind::LmStudio => InstallPlan {
             kind,
@@ -92,6 +162,8 @@ pub fn install_plan(kind: EngineKind, os: Os) -> InstallPlan {
                 Os::Linux => None,
             },
             managed: false,
+            release: None,
+            manual: None,
         },
         EngineKind::Strata => InstallPlan {
             kind,
@@ -102,6 +174,8 @@ pub fn install_plan(kind: EngineKind, os: Os) -> InstallPlan {
                 _ => vec!["bash".into(), "install.sh".into()],
             }),
             managed: true,
+            release: None,
+            manual: None,
         },
         EngineKind::OpenAiCompatible => InstallPlan {
             kind,
@@ -109,7 +183,10 @@ pub fn install_plan(kind: EngineKind, os: Os) -> InstallPlan {
             official_url: "https://platform.openai.com/docs/api-reference/chat".into(),
             command: None,
             managed: false,
+            release: None,
+            manual: None,
         },
+        other => more_plans(other, os),
     }
 }
 
@@ -202,6 +279,21 @@ fn known_locations(kind: EngineKind, engines_dir: &Path) -> Vec<PathBuf> {
             v
         }
         EngineKind::OpenAiCompatible => vec![],
+        EngineKind::KoboldCpp | EngineKind::Llamafile | EngineKind::LlamaSwap => {
+            super::release_install::installed_path(engines_dir, kind, Os::current()).into_iter().collect()
+        }
+        // Jan installs its CLI to ~/.local/bin/jan or /usr/local/bin/jan (docs, desktop/cli.mdx).
+        EngineKind::Jan => vec![home.join(".local").join("bin").join("jan"), PathBuf::from("/usr/local/bin/jan")],
+        // LocalAI's install.ps1 puts the binary in %LOCALAPPDATA%\LocalAI\bin.
+        EngineKind::LocalAi => vec![local.join("LocalAI").join("bin").join(exe("local-ai"))],
+        EngineKind::Gpt4All
+        | EngineKind::MlxLm
+        | EngineKind::Vllm
+        | EngineKind::Sglang
+        | EngineKind::TabbyApi
+        | EngineKind::TextGen
+        | EngineKind::Msty
+        | EngineKind::Lemonade => vec![],
     }
 }
 
@@ -212,6 +304,16 @@ fn cli_name(kind: EngineKind) -> Option<&'static str> {
         EngineKind::Ollama => Some("ollama"),
         EngineKind::LlamaCpp => Some("llama-server"),
         EngineKind::OpenAiCompatible => None,
+        EngineKind::KoboldCpp => Some("koboldcpp"),
+        EngineKind::Llamafile => Some("llamafile"),
+        EngineKind::LlamaSwap => Some("llama-swap"),
+        EngineKind::MlxLm => Some("mlx_lm.server"),
+        EngineKind::Vllm => Some("vllm"),
+        EngineKind::Sglang => Some("sglang"),
+        EngineKind::Jan => Some("jan"),
+        EngineKind::LocalAi => Some("local-ai"),
+        EngineKind::Lemonade => Some("lemonade"),
+        EngineKind::TabbyApi | EngineKind::TextGen | EngineKind::Gpt4All | EngineKind::Msty => None,
     }
 }
 
@@ -719,5 +821,33 @@ ffff *install.sh
             assert!(p.official_url.starts_with("https://"));
         }
         assert!(install_plan(EngineKind::LlamaCpp, Os::Windows).managed);
+    }
+
+    #[test]
+    fn plans_for_the_added_engines() {
+        for k in EngineKind::ALL {
+            for os in [Os::Windows, Os::Macos, Os::Linux] {
+                let p = install_plan(k, os);
+                assert_eq!(p.kind, k);
+                assert!(p.official_url.starts_with("https://"), "{k:?}");
+                assert!(!p.summary.contains('\u{2014}'), "no em dashes");
+                if p.release.is_some() {
+                    assert!(p.managed && p.command.is_none());
+                }
+            }
+        }
+        for k in [EngineKind::KoboldCpp, EngineKind::Llamafile, EngineKind::LlamaSwap] {
+            assert!(install_plan(k, Os::Windows).release.is_some());
+        }
+        let vllm = install_plan(EngineKind::Vllm, Os::Windows);
+        assert!(vllm.command.is_none(), "never run on Windows");
+        assert!(vllm.summary.contains("WSL2") && vllm.summary.contains("Linux"));
+        assert!(vllm.manual.unwrap().contains("vllm"));
+        assert!(install_plan(EngineKind::Sglang, Os::Linux).command.is_none());
+        assert_eq!(install_plan(EngineKind::Jan, Os::Windows).command.unwrap()[3], "Jan.Jan");
+        assert_eq!(install_plan(EngineKind::Lemonade, Os::Windows).command.unwrap()[3], "AMD.LemonadeServer");
+        assert_eq!(install_plan(EngineKind::MlxLm, Os::Macos).command.unwrap(), vec!["brew", "install", "mlx-lm"]);
+        assert!(install_plan(EngineKind::MlxLm, Os::Windows).command.is_none());
+        assert!(install_plan(EngineKind::Msty, Os::Windows).command.is_none(), "the winget package is the old 1.x app");
     }
 }

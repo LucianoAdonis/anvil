@@ -1,0 +1,1 @@
+{"version":0.1,"software":{"name":"TabbyAPI","repository":"https://github.com/theroyallab/tabbyAPI"},"api":{"openai":{"relative_url":"/v1"},"koboldai":{"relative_url":"/api"}}}

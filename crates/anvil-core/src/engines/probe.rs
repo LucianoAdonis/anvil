@@ -17,9 +17,11 @@ pub fn is_embedding_id(id: &str) -> bool {
 }
 
 /// OpenAI `GET /v1/models`: `{"data":[{"id":"..."}]}`.
-/// Every listed model is reported with `loaded: true` (an OpenAI server only lists what it serves),
-/// `embedding` from `is_embedding_id`, and no context or quantization. Entries without a string
-/// `id` are skipped. Invalid JSON is `Err(Error::Parse)`.
+/// Every listed model is reported with `loaded: true` (an OpenAI server only lists what it serves)
+/// unless its `status.value` is `"unloaded"` (llama-swap and KoboldCpp report a status),
+/// `embedding` from `is_embedding_id`, and no quantization. Context comes from the first positive
+/// integer of `max_model_len` (vLLM, SGLang), `context_length`, `meta.n_ctx` (llama-swap), else
+/// none. Entries without a string `id` are skipped. Invalid JSON is `Err(Error::Parse)`.
 pub fn parse_openai_models(body: &str) -> Result<Vec<EngineModel>> {
     let value: serde_json::Value = serde_json::from_str(body).map_err(|e| Error::Parse(e.to_string()))?;
     let data = value.get("data").and_then(|v| v.as_array()).ok_or_else(|| Error::Parse("missing or invalid data array".into()))?;
@@ -27,10 +29,15 @@ pub fn parse_openai_models(body: &str) -> Result<Vec<EngineModel>> {
     let mut models = Vec::new();
     for item in data {
         if let Some(id) = item.get("id").and_then(|v| v.as_str()) {
+            let unloaded = item.pointer("/status/value").and_then(|v| v.as_str()) == Some("unloaded");
+            let context_length = [item.get("max_model_len"), item.get("context_length"), item.pointer("/meta/n_ctx")]
+                .into_iter()
+                .flatten()
+                .find_map(|v| v.as_u64().filter(|n| *n > 0));
             models.push(EngineModel {
                 id: id.to_string(),
-                loaded: true,
-                context_length: None,
+                loaded: !unloaded,
+                context_length,
                 quantization: None,
                 embedding: is_embedding_id(id),
             });
@@ -312,6 +319,20 @@ mod tests {
         assert!(m[1].embedding);
         assert!(matches!(parse_openai_models("not json"), Err(Error::Parse(_))));
         assert_eq!(parse_openai_models(r#"{"data":[]}"#).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn openai_models_status_and_context() {
+        let swap = parse_openai_models(include_str!("../../tests/fixtures/engines/llamaswap_v1_models.json")).unwrap();
+        assert!(swap[0].loaded);
+        assert_eq!(swap[0].context_length, Some(65536));
+        assert!(!swap[1].loaded, "status unloaded");
+        let vllm = parse_openai_models(include_str!("../../tests/fixtures/engines/vllm_v1_models.json")).unwrap();
+        assert_eq!(vllm[0].context_length, Some(40960));
+        let local = parse_openai_models(include_str!("../../tests/fixtures/engines/localai_v1_models.json")).unwrap();
+        assert_eq!(local.len(), 2);
+        assert!(local[1].embedding);
+        assert_eq!(local[0].context_length, None);
     }
 
     #[test]

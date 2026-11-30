@@ -18,6 +18,7 @@ import Dashboard from "./pages/Dashboard";
 import Discover from "./pages/Discover";
 import Integrations from "./pages/Integrations";
 import Builds from "./pages/Builds";
+import Optimize from "./pages/Optimize";
 import Glossary from "./pages/Glossary";
 import { HelpContext, type HelpActions } from "./components/help/HelpContext";
 import { CommandPalette, type PaletteItem } from "./components/help/CommandPalette";
@@ -28,7 +29,7 @@ import { GLOSSARY } from "./lib/glossary";
 import { setIntent } from "./lib/intents";
 import { matchShortcut, MOD, NUMBERED_PAGES } from "./lib/shortcuts";
 
-export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "discover" | "integrations" | "builds" | "glossary";
+export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "discover" | "integrations" | "builds" | "optimize" | "glossary";
 
 interface NavItem {
   id: PageId;
@@ -70,6 +71,7 @@ export const NAV: { label: string | null; items: NavItem[] }[] = [
       { id: "hardware", label: "Hardware", icon: "hardware" },
       { id: "glossary", label: "Glossary", icon: "info" },
       { id: "settings", label: "Settings", icon: "settings" },
+      { id: "optimize", label: "Optimize", icon: "zap" },
     ],
   },
 ];
@@ -106,6 +108,7 @@ function renderPage(page: PageId, navigate: (p: PageId) => void) {
     case "discover": return <Discover />;
     case "integrations": return <Integrations />;
     case "builds": return <Builds onNavigate={navigate} />;
+    case "optimize": return <Optimize />;
     case "glossary": return <Glossary />;
   }
 }

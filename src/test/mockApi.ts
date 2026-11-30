@@ -145,3 +145,25 @@ export function mockUxApi() {
     footprint: vi.fn().mockResolvedValue(f.footprint),
   };
 }
+
+// Engines installed from a release file (`engineMoreApi` in src/lib/api.ts).
+export function mockEngineMoreApi() {
+  return {
+    installRelease: vi.fn().mockResolvedValue(8),
+  };
+}
+// Optimize page (`optimizeApi` in src/lib/api.ts). Usage:
+//   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), benchApi: mockBenchApi(), storageApi: mockStorageApi(), optimizeApi: mockOptimizeApi() }));
+export function mockOptimizeApi() {
+  return {
+    setup: vi.fn().mockResolvedValue(f.recommendation),
+    promptsGet: vi.fn().mockResolvedValue(f.promptLibrary),
+    promptOptionAdd: vi.fn().mockImplementation(async (category: string, value: string) => ({
+      ...f.promptLibrary,
+      options: { ...f.promptLibrary.options, [category]: [...(f.promptLibrary.options[category] ?? []), value] },
+    })),
+    promptOptionRemove: vi.fn().mockResolvedValue(f.promptLibrary),
+    promptSave: vi.fn().mockImplementation(async (name: string, template: string, markdown: string) => ({ id: "p2", name, template, created_at: "2026-11-30T10:00:00Z", markdown })),
+    promptDelete: vi.fn().mockResolvedValue({ ...f.promptLibrary, saved: [] }),
+  };
+}

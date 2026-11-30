@@ -250,30 +250,28 @@ impl Profile {
         }
 
         // extra entries in key order
-        for (key, value) in &self.extra {
-            let arg_name = if key.starts_with('-') {
-                key.clone()
-            } else {
-                format!("--{}", key)
-            };
+        args.extend(self.extra_args());
 
+        // raw arguments last, verbatim
+        args.extend(self.args.iter().cloned());
+
+        args
+    }
+
+    /// The `[extra]` table as command-line arguments, in key order: a key is used as given if it
+    /// starts with `-`, otherwise prefixed with `--`; boolean true adds only the flag, false adds
+    /// nothing; strings are passed as-is; other values use their TOML display (`20`, `0.5`).
+    pub fn extra_args(&self) -> Vec<String> {
+        let mut args = Vec::new();
+        for (key, value) in &self.extra {
+            let arg_name = if key.starts_with('-') { key.clone() } else { format!("--{key}") };
             match value {
-                toml::Value::Boolean(true) => {
-                    args.push(arg_name);
-                }
-                toml::Value::Boolean(false) => {
-                    // false adds nothing
-                }
-                toml::Value::String(s) => {
-                    args.extend_from_slice(&[arg_name, s.clone()]);
-                }
-                other => {
-                    args.extend_from_slice(&[arg_name, other.to_string()]);
-                }
+                toml::Value::Boolean(true) => args.push(arg_name),
+                toml::Value::Boolean(false) => {}
+                toml::Value::String(s) => args.extend([arg_name, s.clone()]),
+                other => args.extend([arg_name, other.to_string()]),
             }
         }
-
-        args.extend(self.args.iter().cloned());
         args
     }
 
@@ -464,7 +462,11 @@ pub fn default_program(engine: EngineKind) -> &'static str {
         EngineKind::LmStudio => "lms",
         EngineKind::Ollama => "ollama",
         EngineKind::Strata => "strata",
-        EngineKind::OpenAiCompatible => "",
+        EngineKind::KoboldCpp => "koboldcpp",
+        EngineKind::Llamafile => "llamafile",
+        EngineKind::MlxLm => "mlx_lm.server",
+        EngineKind::LlamaSwap => "llama-swap",
+        _ => "",
     }
 }
 
@@ -481,7 +483,10 @@ impl Profile {
                 let parallel = (self.parallel > 1).then_some(self.parallel);
                 crate::engines::strata::serve_args(model_path.unwrap_or(&self.model), self.port.unwrap_or(8080), parallel)
             }
-            EngineKind::OpenAiCompatible => vec![],
+            kind if crate::engines::launch::uses_launch_args(kind) => {
+                crate::engines::launch::launch_args(kind, self, model_path.unwrap_or(&self.model)).map(|a| a.command_line()).unwrap_or_default()
+            }
+            _ => vec![],
         };
         let mut warnings = Vec::new();
         let managed = managed_flags(self.engine);
@@ -491,7 +496,8 @@ impl Profile {
                 warnings.push(format!("{flag} is already set from the {field} field; the engine will likely use the last value"));
             }
         }
-        if !self.args.is_empty() && matches!(self.engine, EngineKind::Ollama | EngineKind::Strata) {
+        let takes_raw = matches!(self.engine, EngineKind::LlamaCpp | EngineKind::LmStudio) || crate::engines::launch::uses_launch_args(self.engine);
+        if !self.args.is_empty() && !takes_raw {
             warnings.push(format!("{} does not take raw arguments from Anvil; use environment variables instead", self.engine.display_name()));
         }
         if self.engine == EngineKind::LmStudio && !self.env.is_empty() {

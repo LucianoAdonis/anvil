@@ -153,6 +153,15 @@ pub fn run() {
             commands::bundle_preview,
             commands::bundle_import,
             commands::footprint,
+            // Engines installed from a release file
+            commands::engine_install_release,
+            // Optimize page: setup optimizer and prompt builder
+            commands::optimize_setup,
+            commands::prompts_get,
+            commands::prompt_option_add,
+            commands::prompt_option_remove,
+            commands::prompt_save,
+            commands::prompt_delete,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")

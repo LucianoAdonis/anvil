@@ -1,0 +1,247 @@
+{
+  "goal": "subagents",
+  "engine": "lmstudio",
+  "profile": {
+    "name": "opt-subagents-lmstudio",
+    "engine": "lmstudio",
+    "model": "qwen3.6-35b-a3b",
+    "context": 32768,
+    "parallel": 4,
+    "gpu_layers": "max",
+    "thinking": "off",
+    "port": 1235
+  },
+  "slots": 4,
+  "context_per_slot": 32768,
+  "total_context": 131072,
+  "kv_cache": "f16",
+  "fit": {
+    "kv_cache_bytes": 3221225472,
+    "total_bytes": 26394967296,
+    "verdict": "fits_vram",
+    "gpu_fraction": 1.0,
+    "recurrent_state_bytes": 0,
+    "vram_bytes": 34190917632,
+    "notes": [
+      "Hybrid attention: only 12 of 48 layers keep a KV cache; the others hold a fixed state of 0 MiB per slot."
+    ]
+  },
+  "kv_per_slot_bytes": 805306368,
+  "advice": [
+    {
+      "id": "slots",
+      "label": "Parallel slots",
+      "value": "4",
+      "why": "One slot per concurrent agent. LM Studio wrote 1.7 times more in total with 4 slots at 4 requests (measured); each request got slower.",
+      "evidence": "measured",
+      "apply": null
+    },
+    {
+      "id": "context",
+      "label": "Context per slot",
+      "value": "32K (128K total)",
+      "why": "Each agent's history grows every turn; below about 16K the multi-agent test starts timing out. The engine divides its total context among the slots.",
+      "evidence": "rule_of_thumb",
+      "apply": null
+    },
+    {
+      "id": "kv_cache",
+      "label": "KV cache type",
+      "value": "f16",
+      "why": "f16 fits (3.0 GiB of cache), so there is no reason to trade precision.",
+      "evidence": "estimate",
+      "apply": null
+    },
+    {
+      "id": "flash_attention",
+      "label": "Flash attention",
+      "value": "on",
+      "why": "Less memory for attention at long context, usually as fast or faster on current GPUs.",
+      "evidence": "rule_of_thumb",
+      "apply": "LM Studio load settings: Flash Attention on"
+    },
+    {
+      "id": "offload",
+      "label": "GPU layers",
+      "value": "all",
+      "why": "Weights, cache and overhead fit in VRAM, so nothing goes to the CPU.",
+      "evidence": "estimate",
+      "apply": null
+    },
+    {
+      "id": "speculative",
+      "label": "Speculative decoding",
+      "value": "off",
+      "why": "With 4 slots busy the GPU has little idle time left for drafting, and every slot needs draft memory too.",
+      "evidence": "rule_of_thumb",
+      "apply": null
+    },
+    {
+      "id": "thinking",
+      "label": "Thinking",
+      "value": "off",
+      "why": "Off: an extraction job ran 4.2 times faster with it off at similar accuracy (measured on extraction; for agents it is a starting point). Switch it on for hard planning steps.",
+      "evidence": "measured",
+      "apply": "Claude Code cannot switch it per request: turn thinking off in the model's settings in LM Studio"
+    }
+  ],
+  "tradeoffs": [
+    {
+      "title": "More slots against faster turns",
+      "text": "4 slots raise total output but every turn takes longer, and the context is split 4 ways. Watch turn p95 in the multi-agent test: past the point where total tok/s flattens, more agents only wait.",
+      "evidence": "measured"
+    },
+    {
+      "title": "Drive speed",
+      "text": "A faster drive only shortens loading: the chipset-attached drive loaded in 14.0 s against 11.8 s and wrote at the same speed once loaded (measured).",
+      "evidence": "measured"
+    }
+  ],
+  "warnings": [],
+  "launch": [
+    "lms load qwen3.6-35b-a3b -c 131072 --parallel 4 --gpu max --identifier opt-subagents-lmstudio -y"
+  ],
+  "verify_levels": [
+    1,
+    2,
+    4
+  ],
+  "clients": [
+    {
+      "tool": "claude-code",
+      "title": "Claude Code with 4 subagents on LM Studio",
+      "files": [
+        {
+          "path_hint": ".claude/settings.local.json",
+          "language": "json",
+          "content": "{\n  \"env\": {\n    \"ANTHROPIC_AUTH_TOKEN\": \"lm-studio\",\n    \"ANTHROPIC_BASE_URL\": \"http://127.0.0.1:1235\",\n    \"ANTHROPIC_DEFAULT_HAIKU_MODEL\": \"qwen3.6-35b-a3b\",\n    \"ANTHROPIC_DEFAULT_OPUS_MODEL\": \"qwen3.6-35b-a3b\",\n    \"ANTHROPIC_DEFAULT_SONNET_MODEL\": \"qwen3.6-35b-a3b\",\n    \"ANTHROPIC_MODEL\": \"qwen3.6-35b-a3b\",\n    \"API_TIMEOUT_MS\": \"1200000\",\n    \"CLAUDE_CODE_ATTRIBUTION_HEADER\": \"0\",\n    \"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC\": \"1\",\n    \"CLAUDE_CODE_MAX_CONTEXT_TOKENS\": \"32768\",\n    \"CLAUDE_CODE_MAX_OUTPUT_TOKENS\": \"8192\",\n    \"CLAUDE_CODE_SIMPLE\": \"1\",\n    \"CLAUDE_CODE_SUBAGENT_MODEL\": \"qwen3.6-35b-a3b\"\n  }\n}",
+          "merge": true
+        },
+        {
+          "path_hint": "bash / zsh",
+          "language": "bash",
+          "content": "export ANTHROPIC_BASE_URL=\"http://127.0.0.1:1235\"\nexport ANTHROPIC_AUTH_TOKEN=\"lm-studio\"\nexport ANTHROPIC_MODEL=\"qwen3.6-35b-a3b\"\nexport ANTHROPIC_DEFAULT_OPUS_MODEL=\"qwen3.6-35b-a3b\"\nexport ANTHROPIC_DEFAULT_SONNET_MODEL=\"qwen3.6-35b-a3b\"\nexport ANTHROPIC_DEFAULT_HAIKU_MODEL=\"qwen3.6-35b-a3b\"\nexport CLAUDE_CODE_SUBAGENT_MODEL=\"qwen3.6-35b-a3b\"\nexport CLAUDE_CODE_MAX_CONTEXT_TOKENS=\"32768\"\nexport CLAUDE_CODE_MAX_OUTPUT_TOKENS=\"8192\"\nexport CLAUDE_CODE_ATTRIBUTION_HEADER=\"0\"\nexport CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=\"1\"\nexport API_TIMEOUT_MS=\"1200000\"\nexport CLAUDE_CODE_SIMPLE=\"1\"\nclaude\n",
+          "merge": false
+        },
+        {
+          "path_hint": "PowerShell",
+          "language": "powershell",
+          "content": "$env:ANTHROPIC_BASE_URL = \"http://127.0.0.1:1235\"\n$env:ANTHROPIC_AUTH_TOKEN = \"lm-studio\"\n$env:ANTHROPIC_MODEL = \"qwen3.6-35b-a3b\"\n$env:ANTHROPIC_DEFAULT_OPUS_MODEL = \"qwen3.6-35b-a3b\"\n$env:ANTHROPIC_DEFAULT_SONNET_MODEL = \"qwen3.6-35b-a3b\"\n$env:ANTHROPIC_DEFAULT_HAIKU_MODEL = \"qwen3.6-35b-a3b\"\n$env:CLAUDE_CODE_SUBAGENT_MODEL = \"qwen3.6-35b-a3b\"\n$env:CLAUDE_CODE_MAX_CONTEXT_TOKENS = \"32768\"\n$env:CLAUDE_CODE_MAX_OUTPUT_TOKENS = \"8192\"\n$env:CLAUDE_CODE_ATTRIBUTION_HEADER = \"0\"\n$env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = \"1\"\n$env:API_TIMEOUT_MS = \"1200000\"\n$env:CLAUDE_CODE_SIMPLE = \"1\"\nclaude\n",
+          "merge": false
+        },
+        {
+          "path_hint": ".claude/agents/explorer.md",
+          "language": "markdown",
+          "content": "---\nname: explorer\ndescription: Reads the codebase and reports where things are. Use for searches across many files.\nmodel: inherit\n---\n\nYou explore a codebase and report file paths, symbols and short excerpts. Do not edit files.\n",
+          "merge": false
+        },
+        {
+          "path_hint": ".claude/agents/implementer.md",
+          "language": "markdown",
+          "content": "---\nname: implementer\ndescription: Makes a scoped code change from a clear spec.\nmodel: inherit\n---\n\nYou implement one well-specified change, keep the diff small and run the tests named in the task.\n",
+          "merge": false
+        },
+        {
+          "path_hint": ".claude/agents/reviewer.md",
+          "language": "markdown",
+          "content": "---\nname: reviewer\ndescription: Reviews a diff for bugs and missed cases.\nmodel: inherit\n---\n\nYou review a diff. List concrete problems with file and line, most serious first. Do not rewrite the code.\n",
+          "merge": false
+        },
+        {
+          "path_hint": ".claude/agents/tester.md",
+          "language": "markdown",
+          "content": "---\nname: tester\ndescription: Writes and runs tests for a change.\nmodel: inherit\n---\n\nYou write focused tests for the described behaviour and run them. Report what passed and what failed.\n",
+          "merge": false
+        }
+      ],
+      "env": [
+        {
+          "name": "ANTHROPIC_BASE_URL",
+          "value": "http://127.0.0.1:1235"
+        },
+        {
+          "name": "ANTHROPIC_AUTH_TOKEN",
+          "value": "lm-studio"
+        },
+        {
+          "name": "ANTHROPIC_MODEL",
+          "value": "qwen3.6-35b-a3b"
+        },
+        {
+          "name": "ANTHROPIC_DEFAULT_OPUS_MODEL",
+          "value": "qwen3.6-35b-a3b"
+        },
+        {
+          "name": "ANTHROPIC_DEFAULT_SONNET_MODEL",
+          "value": "qwen3.6-35b-a3b"
+        },
+        {
+          "name": "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+          "value": "qwen3.6-35b-a3b"
+        },
+        {
+          "name": "CLAUDE_CODE_SUBAGENT_MODEL",
+          "value": "qwen3.6-35b-a3b"
+        },
+        {
+          "name": "CLAUDE_CODE_MAX_CONTEXT_TOKENS",
+          "value": "32768"
+        },
+        {
+          "name": "CLAUDE_CODE_MAX_OUTPUT_TOKENS",
+          "value": "8192"
+        },
+        {
+          "name": "CLAUDE_CODE_ATTRIBUTION_HEADER",
+          "value": "0"
+        },
+        {
+          "name": "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+          "value": "1"
+        },
+        {
+          "name": "API_TIMEOUT_MS",
+          "value": "1200000"
+        },
+        {
+          "name": "CLAUDE_CODE_SIMPLE",
+          "value": "1"
+        }
+      ],
+      "notes": [
+        "Every subagent uses the same local model (model: inherit, and CLAUDE_CODE_SUBAGENT_MODEL points at it). The engine serves 4 at once; more than that queue.",
+        "ANTHROPIC_BASE_URL is the server root without /v1: Claude Code adds /v1/messages itself.",
+        "Put the env block in .claude/settings.local.json (one project, not committed) or ~/.claude/settings.json (every session). A value in a settings env block wins over the same variable in the shell.",
+        "CLAUDE_CODE_MAX_CONTEXT_TOKENS matters: Claude Code does not know a local model's window, assumes a large one and then never compacts in time.",
+        "Claude Code sends a long system prompt with many tools. Load the model with at least 32K context per request; LM Studio's guide recommends more than 25K and Ollama's 64K or more. At this context CLAUDE_CODE_SIMPLE=1 keeps the prompt small (3 tools instead of about 20), as in Strata's tested setup.",
+        "Anthropic does not support routing Claude Code to non-Claude models through a gateway. It works, but quality depends on how well the model calls tools.",
+        "Qwen chat templates can stop a long session with \"System message must be at the beginning\": Claude Code adds system messages mid-conversation. Fix: use a template that merges every system message into the first one (Anvil can make one from the model file; see Tolerant template).",
+        "Thinking is off: on the reference PC an extraction job ran about 4 times faster with it off at similar accuracy. Turn it on only for problems that need reasoning.",
+        "LM Studio serves /v1/messages on the same port as its OpenAI API. Turn thinking off in the model's settings in LM Studio; Claude Code cannot do it per request."
+      ],
+      "run": "claude"
+    },
+    {
+      "tool": "opencode",
+      "title": "OpenCode with 4 subagents on LM Studio",
+      "files": [
+        {
+          "path_hint": "~/.config/opencode/opencode.json",
+          "language": "json",
+          "content": "{\n  \"$schema\": \"https://opencode.ai/config.json\",\n  \"agent\": {\n    \"explorer\": {\n      \"description\": \"Reads the codebase and reports where things are. Use for searches across many files.\",\n      \"mode\": \"subagent\",\n      \"model\": \"anvil-lmstudio/local\",\n      \"prompt\": \"You explore a codebase and report file paths, symbols and short excerpts. Do not edit files.\"\n    },\n    \"implementer\": {\n      \"description\": \"Makes a scoped code change from a clear spec.\",\n      \"mode\": \"subagent\",\n      \"model\": \"anvil-lmstudio/local\",\n      \"prompt\": \"You implement one well-specified change, keep the diff small and run the tests named in the task.\"\n    },\n    \"reviewer\": {\n      \"description\": \"Reviews a diff for bugs and missed cases.\",\n      \"mode\": \"subagent\",\n      \"model\": \"anvil-lmstudio/local\",\n      \"prompt\": \"You review a diff. List concrete problems with file and line, most serious first. Do not rewrite the code.\"\n    },\n    \"tester\": {\n      \"description\": \"Writes and runs tests for a change.\",\n      \"mode\": \"subagent\",\n      \"model\": \"anvil-lmstudio/local\",\n      \"prompt\": \"You write focused tests for the described behaviour and run them. Report what passed and what failed.\"\n    }\n  },\n  \"model\": \"anvil-lmstudio/local\",\n  \"providers\": {\n    \"anvil-lmstudio\": {\n      \"models\": {\n        \"local\": {\n          \"capabilities\": {\n            \"input\": [\n              \"text\"\n            ],\n            \"output\": [\n              \"text\"\n            ],\n            \"tools\": true\n          },\n          \"limit\": {\n            \"context\": 32768,\n            \"input\": 24576,\n            \"output\": 8192\n          },\n          \"modelID\": \"qwen3.6-35b-a3b\",\n          \"name\": \"qwen3.6-35b-a3b (LM Studio, local)\",\n          \"variants\": [\n            {\n              \"body\": {\n                \"chat_template_kwargs\": {\n                  \"enable_thinking\": false\n                },\n                \"reasoning_effort\": \"none\"\n              },\n              \"id\": \"anvil\"\n            }\n          ]\n        }\n      },\n      \"name\": \"LM Studio (Anvil)\",\n      \"package\": \"@opencode/ai/providers/openai-compatible\",\n      \"settings\": {\n        \"apiKey\": \"lm-studio\",\n        \"baseURL\": \"http://127.0.0.1:1235/v1\"\n      }\n    }\n  }\n}",
+          "merge": true
+        }
+      ],
+      "env": [],
+      "notes": [
+        "Each entry under \"agent\" is a subagent on the same provider and model; the engine serves 4 at once.",
+        "This is OpenCode's current config shape (providers / package / settings). Older versions use provider / npm / options; never mix the two inside one provider.",
+        "limit.context and limit.input matter: without them OpenCode assumes 200K and never compacts.",
+        "A project opencode.json overrides the global one in ~/.config/opencode/.",
+        "The first start downloads the provider package from npm once.",
+        "Thinking is off: on the reference PC an extraction job ran about 4 times faster with it off at similar accuracy. Turn it on only for problems that need reasoning."
+      ],
+      "run": "opencode"
+    }
+  ]
+}

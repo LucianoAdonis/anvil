@@ -1,0 +1,1 @@
+{"status":"ok","version":"2026.48.3","model_loaded":"Qwen3-0.6B-GGUF","update_check_done":true,"models_generation":5,"all_models_loaded":[{"model_name":"Qwen3-0.6B-GGUF","checkpoint":"unsloth/Qwen3-0.6B-GGUF:Q4_0","recipe":"llamacpp","backend_url":"http://127.0.0.1:8005/v1"}],"websocket_port":9001}

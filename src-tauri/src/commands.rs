@@ -1565,6 +1565,133 @@ pub async fn specialized_refresh(state: State<'_, AppState>) -> Result<Specializ
     Ok(SpecializedRefreshInfo { version: active.version, updated: active.updated, models: active.models.len() })
 }
 
+// Engines installed from one GitHub release file (KoboldCpp, llamafile, llama-swap).
+
+/// Install an engine whose plan names a `release` repo: download its release file for this
+/// machine into the Anvil engines folder (size and, where published, SHA-256 checked). Progress
+/// and completion arrive as `install` job events, like `engine_install`.
+#[tauri::command]
+pub fn engine_install_release(app: AppHandle, state: State<'_, AppState>, kind: EngineKind) -> Result<u64> {
+    let (job, _cancel) = state.jobs.start();
+    let jobs = state.jobs.clone();
+    let engines_dir = state.store.engines_dir();
+    tauri::async_runtime::spawn(async move {
+        let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()));
+        let r = match hw {
+            Ok(hw) => {
+                let app2 = app.clone();
+                let progress = move |msg: String| {
+                    let _ = app2.emit("job://progress", JobProgress { job, kind: "install", data: msg });
+                };
+                anvil_core::engines::release_install::install_release(&engines_dir, kind, Os::current(), hw.primary_gpu_vendor(), std::env::consts::ARCH, progress)
+                    .await
+                    .map(Some)
+            }
+            Err(e) => Err(e),
+        };
+        jobs.finish(job);
+        emit_done(&app, job, "install", r);
+    });
+    Ok(job)
+}
+// ─── Optimize page: setup optimizer and prompt builder (see docs/OPTIMIZE.md) ───
+
+use anvil_core::optimize as optimize_core;
+use anvil_core::prompts as prompts_core;
+
+#[derive(Deserialize)]
+pub struct OptimizeRequest {
+    goal: optimize_core::Goal,
+    engine: EngineKind,
+    model: String,
+    #[serde(default)]
+    model_path: Option<String>,
+    #[serde(default)]
+    agents: Option<u32>,
+    #[serde(default)]
+    context: Option<u64>,
+    #[serde(default)]
+    draft_model: Option<String>,
+    #[serde(default)]
+    base_url: Option<String>,
+}
+
+/// Recommended settings for a goal on this machine, engine and model file. Reads the GGUF header
+/// (when a path is given) and the hardware; writes nothing.
+#[tauri::command]
+pub async fn optimize_setup(state: State<'_, AppState>, req: OptimizeRequest) -> Result<optimize_core::Recommendation> {
+    let share = state.store.settings()?.unified_gpu_share;
+    tokio::task::spawn_blocking(move || {
+        let budget = fit::memory_budget(&hardware::detect(), share);
+        let model_facts = match req.model_path.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+            Some(p) => {
+                let path = Path::new(p);
+                let info = gguf::read_gguf_header(path)?;
+                let weights_bytes = std::fs::metadata(path)?.len();
+                Some(optimize_core::ModelFacts { info, weights_bytes })
+            }
+            None => None,
+        };
+        Ok(optimize_core::recommend(&optimize_core::OptimizeInput {
+            goal: req.goal,
+            engine: req.engine,
+            model: req.model,
+            model_path: req.model_path,
+            agents: req.agents,
+            context: req.context,
+            budget,
+            model_facts,
+            draft_model: req.draft_model,
+            base_url: req.base_url,
+        }))
+    })
+    .await
+    .map_err(|e| Error::Other(e.to_string()))?
+}
+
+/// One writer at a time for prompts.json.
+static PROMPTS_LOCK: Mutex<()> = Mutex::new(());
+
+fn prompts_edit<T>(state: &State<'_, AppState>, f: impl FnOnce(&mut prompts_core::PromptLibrary) -> Result<T>) -> Result<(T, prompts_core::PromptLibrary)> {
+    let _guard = PROMPTS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let path = prompts_core::path(&state.store.root);
+    let mut lib = prompts_core::load(&path)?;
+    let out = f(&mut lib)?;
+    prompts_core::save(&path, &lib)?;
+    Ok((out, lib))
+}
+
+/// The user's own dropdown options and saved prompts.
+#[tauri::command]
+pub fn prompts_get(state: State<'_, AppState>) -> Result<prompts_core::PromptLibrary> {
+    prompts_core::load(&prompts_core::path(&state.store.root))
+}
+
+#[tauri::command]
+pub fn prompt_option_add(state: State<'_, AppState>, category: String, value: String) -> Result<prompts_core::PromptLibrary> {
+    prompts_edit(&state, |lib| prompts_core::add_option(lib, &category, &value)).map(|(_, lib)| lib)
+}
+
+#[tauri::command]
+pub fn prompt_option_remove(state: State<'_, AppState>, category: String, value: String) -> Result<prompts_core::PromptLibrary> {
+    prompts_edit(&state, |lib| Ok(prompts_core::remove_option(lib, &category, &value))).map(|(_, lib)| lib)
+}
+
+/// Keep a prompt. The user folder, the install id and API keys are taken out before it is stored.
+#[tauri::command]
+pub fn prompt_save(state: State<'_, AppState>, name: String, template: String, markdown: String) -> Result<prompts_core::SavedPrompt> {
+    let install_id = state.store.settings()?.install_id.unwrap_or_default();
+    let home = dirs_home().ok();
+    let now = chrono::Utc::now().to_rfc3339();
+    prompts_edit(&state, |lib| Ok(prompts_core::add_saved(lib, &name, &template, &markdown, &now, home.as_deref(), &[install_id.as_str()])))
+        .map(|(p, _)| p)
+}
+
+#[tauri::command]
+pub fn prompt_delete(state: State<'_, AppState>, id: String) -> Result<prompts_core::PromptLibrary> {
+    prompts_edit(&state, |lib| Ok(prompts_core::delete_saved(lib, &id))).map(|(_, lib)| lib)
+}
+
 /// Heavy programs that would skew a benchmark (games, other model servers, GPU-hungry apps).
 /// `engine` is the engine under test, so its own processes are not reported.
 #[tauri::command]

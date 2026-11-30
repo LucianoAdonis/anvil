@@ -111,12 +111,12 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
             }
         }
         Some("installed") => {
-            for k in [EngineKind::LmStudio, EngineKind::LlamaCpp, EngineKind::Ollama, EngineKind::Strata] {
+            for k in EngineKind::ALL.into_iter().filter(|k| *k != EngineKind::OpenAiCompatible) {
                 let i = install::find_installation(k, &store.engines_dir());
                 let p = install::install_plan(k, Os::current());
                 match i.path {
-                    Some(path) => println!("{:<10} installed  {}", k.display_name(), path),
-                    None => println!("{:<10} missing    {}", k.display_name(), p.official_url),
+                    Some(path) => println!("{:<22} installed  {}", k.display_name(), path),
+                    None => println!("{:<22} missing    {}", k.display_name(), p.official_url),
                 }
             }
         }

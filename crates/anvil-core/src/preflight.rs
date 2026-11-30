@@ -51,7 +51,13 @@ pub struct Preflight {
 }
 
 const GAMES_HINT: &[&str] = &["-win64-shipping", "-shipping", "unityplayer", "steamapp"];
-const LLM: &[&str] = &["llama-server", "llama-swap", "ollama", "lm studio", "lms", "llmster", "strata", "koboldcpp", "llamafile", "vllm", "comfyui"];
+const LLM: &[&str] = &[
+    "llama-server", "llama-swap", "ollama", "lm studio", "lms", "llmster", "strata", "koboldcpp", "llamafile", "vllm", "comfyui",
+    // Engines added with the engine catalog's second wave (engines/catalog.rs).
+    "sglang", "local-ai", "lemonade", "lemond", "gpt4all", "msty", "mlx_lm", "tabbyapi",
+];
+/// Names too short to match inside others ("jan" would hit "janitor"); compared whole.
+const LLM_EXACT: &[&str] = &["jan"];
 const BROWSERS: &[&str] = &["chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc"];
 const CREATIVE: &[&str] = &["blender", "resolve", "premiere", "afterfx", "photoshop", "capcut", "davinci", "unreal", "unity"];
 const CAPTURE: &[&str] = &["obs64", "obs", "nvidia share", "nvcontainer", "gamebar", "wallpaper64", "wallpaper32", "wallpaperengine", "medal"];
@@ -68,7 +74,7 @@ fn base(name: &str) -> String {
 pub fn classify(name: &str) -> Kind {
     let n = base(name);
     let hit = |list: &[&str]| list.iter().any(|k| n == *k || n.starts_with(&format!("{k} ")) || n.starts_with(k));
-    if LLM.iter().any(|k| n.contains(k)) {
+    if LLM.iter().any(|k| n.contains(k)) || LLM_EXACT.contains(&n.as_str()) {
         Kind::LlmServer
     } else if GAMES_HINT.iter().any(|k| n.contains(k)) {
         Kind::Game
@@ -235,6 +241,10 @@ mod tests {
         assert_eq!(classify("steamwebhelper.exe"), Kind::Launcher);
         assert_eq!(classify("blender.exe"), Kind::Creative);
         assert_eq!(classify("svchost.exe"), Kind::Other);
+        for name in ["koboldcpp.exe", "llamafile.exe", "local-ai", "lemond.exe", "Jan.exe", "gpt4all", "Msty Studio.exe", "sglang"] {
+            assert_eq!(classify(name), Kind::LlmServer, "{name}");
+        }
+        assert_ne!(classify("janitor.exe"), Kind::LlmServer);
     }
 
     #[test]

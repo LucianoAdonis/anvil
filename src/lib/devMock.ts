@@ -9,6 +9,7 @@ import specializedData from "../../data/specialized.json";
 import { previewCommand } from "./previewCommand";
 import type { SpecializedFilter } from "./api";
 import type { CatalogEntry, DownloadItem, EngineHealthInfo, EngineVersionInfo, Profile, Settings, StartedEngine } from "./api";
+import type { OptimizeRequest, PromptLibrary, Recommendation, SavedPrompt } from "./api";
 
 declare global {
   interface Window {
@@ -18,10 +19,10 @@ declare global {
 
 // Fuller catalog copy than the test fixtures, so the preview reads like the real app.
 const CATALOG_COPY: Record<string, Partial<CatalogEntry["info"]>> = {
-  llamacpp: { tagline: "The reference engine. Every setting exposed.", color: "#0f766e", license: "MIT" },
-  lmstudio: { tagline: "A desktop app with a model browser and a local server.", color: "#4f46e5", license: "Proprietary (free)" },
-  strata: { tagline: "Fast single-request decode on NVIDIA.", color: "#b45309", license: "Apache-2.0" },
-  ollama: { tagline: "One command to pull and run a model.", color: "#334155", license: "MIT" },
+  llamacpp: { tagline: "The reference engine. Every setting exposed.", color: "#0f766e", license: "MIT", also_called: ["llama-server", "ggml"] },
+  lmstudio: { tagline: "A desktop app with a model browser and a local server.", color: "#4f46e5", license: "Proprietary (free)", also_called: ["LM Studio server", "llmster", "lms"] },
+  strata: { tagline: "Fast single-request decode on NVIDIA.", color: "#b45309", license: "Apache-2.0", also_called: ["strata serve"] },
+  ollama: { tagline: "One command to pull and run a model.", color: "#334155", license: "MIT", also_called: ["model runner"] },
 };
 
 const health: EngineHealthInfo[] = [
@@ -110,11 +111,12 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
   switch (cmd) {
     case "app_info": return { version: "0.3.0", home: "C:/Users/you/Anvil", os: "windows" };
     case "hardware": return f.hardware;
-    case "engines_detect": return f.engines;
+    case "engines_detect": return [...f.engines, ...f.moreEngines];
     case "engines_installed": return f.installed;
-    case "engine_catalog": return f.catalog.map((c) => ({ ...c, info: { ...c.info, ...CATALOG_COPY[c.info.kind] } }));
+    case "engine_catalog": return [...f.catalog.map((c) => ({ ...c, info: { ...c.info, ...CATALOG_COPY[c.info.kind] } })), ...f.moreCatalog];
     case "engines_started": return started;
     case "engine_install": return nextJob++;
+    case "engine_install_release": return nextJob++;
     case "engine_start": {
       const p = (args?.profile ?? {}) as Profile;
       return { profile: p.name, engine: p.engine, base_url: `http://127.0.0.1:${p.port ?? 8080}`, pid: 4242, command: ["preview"] };
@@ -268,6 +270,26 @@ name = "${profiles[0]?.name ?? "x"}"
     case "bundle_preview": return f.importPlan;
     case "bundle_import": return { added: ["coder-llamacpp"], replaced: [], skipped: ["qwen36-lmstudio", "broken"], settings_applied: false };
     case "footprint": return { ...f.footprint, home: "C:/Users/you/Anvil" };
+    case "optimize_setup": return optimizePreview(args?.req as OptimizeRequest);
+    case "prompts_get": return promptLib;
+    case "prompt_option_add": {
+      const c = String(args?.category ?? "");
+      const v = String(args?.value ?? "").trim();
+      const list = promptLib.options[c] ?? [];
+      if (v && !list.some((o) => o.toLowerCase() === v.toLowerCase())) promptLib = { ...promptLib, options: { ...promptLib.options, [c]: [...list, v] } };
+      return promptLib;
+    }
+    case "prompt_option_remove": {
+      const c = String(args?.category ?? "");
+      promptLib = { ...promptLib, options: { ...promptLib.options, [c]: (promptLib.options[c] ?? []).filter((o) => o !== args?.value) } };
+      return promptLib;
+    }
+    case "prompt_save": {
+      const saved: SavedPrompt = { id: `p-${nextJob++}`, name: String(args?.name || args?.template), template: String(args?.template), created_at: new Date().toISOString(), markdown: String(args?.markdown ?? "") };
+      promptLib = { ...promptLib, saved: [saved, ...promptLib.saved] };
+      return saved;
+    }
+    case "prompt_delete": promptLib = { ...promptLib, saved: promptLib.saved.filter((p) => p.id !== args?.id) }; return promptLib;
     default:
       throw new Error(`${cmd} is not available in the browser preview`);
   }
@@ -288,4 +310,36 @@ function specializedPreview(filter: SpecializedFilter | undefined) {
 export function installBrowserPreview() {
   window.__ANVIL_PREVIEW__ = true;
   mockIPC((cmd, args) => handle(cmd, args as Record<string, unknown> | undefined), { shouldMockEvents: true });
+}
+
+// Optimize page: the fixture recommendation reshaped for the chosen goal, engine and agent count,
+// so the preview reacts to the form (the real numbers come from anvil-core).
+let promptLib: PromptLibrary = { ...f.promptLibrary };
+
+function optimizePreview(req: OptimizeRequest): Recommendation {
+  const base = f.recommendation;
+  const many = req.goal === "subagents" || req.goal === "extraction";
+  const wanted = many ? Math.min(16, Math.max(1, req.agents ?? 4)) : 1;
+  const slots = req.engine === "strata" ? 1 : wanted;
+  const ctx = req.context ?? ({ subagents: 32768, "coding-agent": 65536, extraction: 32768, "long-documents": 131072, chat: 32768 } as const)[req.goal];
+  const kvPerSlot = (ctx / 32768) * 805_306_368;
+  const total = 22_100_000_000 + kvPerSlot * slots + 1_073_741_824;
+  const levels = [...new Set([1, Math.max(1, Math.floor((req.engine === "strata" ? wanted : slots) / 2)), req.engine === "strata" ? wanted : slots])];
+  const slug = { subagents: "subagents", "coding-agent": "coding", extraction: "extraction", "long-documents": "longdocs", chat: "chat" }[req.goal];
+  return {
+    ...base,
+    goal: req.goal,
+    engine: req.engine,
+    slots,
+    context_per_slot: ctx,
+    total_context: ctx * slots,
+    kv_per_slot_bytes: kvPerSlot,
+    fit: base.fit ? { ...base.fit, kv_cache_bytes: kvPerSlot * slots, total_bytes: total, verdict: total < 32607 * 1_048_576 * 0.95 ? "fits_vram" : "partial_offload" } : null,
+    profile: { ...base.profile, name: `opt-${slug}-${req.engine}`, engine: req.engine, model: req.model || base.profile.model, context: ctx, parallel: slots },
+    advice: base.advice.map((a) => (a.id === "slots" ? { ...a, value: String(slots) } : a.id === "context" ? { ...a, value: `${ctx / 1024}K (${(ctx * slots) / 1024}K total)` } : a)),
+    warnings: req.engine === "strata" && wanted > 1 ? [`${wanted} agents on Strata will take turns: it serves one request at a time well. For concurrent agents use LM Studio or llama.cpp with ${wanted} slots.`] : [],
+    launch: req.engine === "lmstudio" ? [`lms load ${req.model || base.profile.model} -c ${ctx * slots} --parallel ${slots} --gpu max --identifier opt-${slug}-lmstudio -y`] : base.launch,
+    verify_levels: levels,
+    clients: req.goal === "subagents" || req.goal === "coding-agent" ? base.clients : [],
+  };
 }

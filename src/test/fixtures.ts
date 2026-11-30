@@ -1359,6 +1359,110 @@ export const specializedView: SpecializedView = buildSpecializedView(
   ["glm-ocr/Q8_0"],
 );
 
+// Engines added after the first four, as the Rust catalog describes them (engines/catalog.rs).
+const moreInfo = (
+  kind: CatalogEntry["info"]["kind"], name: string, monogram: string, color: string, tagline: string, license: string,
+  platforms: ("windows" | "macos" | "linux")[], can_install: boolean, can_launch: boolean, also_called: string[], connect_note: string | null,
+): CatalogEntry["info"] => ({
+  kind, name, tagline, description: `${name} description`, website: `https://example.org/${kind}`, license, platforms, monogram, color,
+  can_install, can_launch, also_called, connect_note,
+});
+const missing = (kind: CatalogEntry["info"]["kind"]) => ({ kind, installed: false, path: null });
+const morePlan = (kind: CatalogEntry["info"]["kind"], extra: Partial<CatalogEntry["plan"]>): CatalogEntry["plan"] => ({
+  kind, summary: `Install ${kind}`, official_url: `https://example.org/${kind}/download`, command: null, managed: false, ...extra,
+});
+
+export const moreCatalog: CatalogEntry[] = [
+  {
+    info: moreInfo("koboldcpp", "KoboldCpp", "KC", "#9a3412", "One executable with llama.cpp inside, a chat UI and KoboldAI and OpenAI APIs.", "AGPL-3.0", ["windows", "macos", "linux"], true, true, ["Kobold", "koboldcpp.exe", "KoboldAI API"], null),
+    installation: { kind: "koboldcpp", installed: true, path: "C:/Users/me/Anvil/engines/koboldcpp/koboldcpp.exe" },
+    plan: morePlan("koboldcpp", { managed: true, release: "LostRuins/koboldcpp" }), rank: null, reason: null,
+  },
+  {
+    info: moreInfo("llamafile", "llamafile", "LF", "#be185d", "llama.cpp's server in one portable executable from Mozilla.", "Apache-2.0", ["windows", "macos", "linux"], true, true, ["Mozilla llamafile", "llama-server in one file"], null),
+    installation: missing("llamafile"), plan: morePlan("llamafile", { managed: true, release: "mozilla-ai/llamafile" }), rank: null, reason: null,
+  },
+  {
+    info: moreInfo("llamaswap", "llama-swap", "LS", "#0e7490", "A proxy that starts the right llama-server for each request and swaps models.", "MIT", ["windows", "macos", "linux"], true, true, ["model swapper", "router", "proxy"], null),
+    installation: missing("llamaswap"), plan: morePlan("llamaswap", { managed: true, release: "mostlygeek/llama-swap" }), rank: null, reason: null,
+  },
+  {
+    info: moreInfo("mlxlm", "MLX-LM", "MX", "#1f2937", "Apple's MLX models on Apple Silicon, served by mlx_lm.server.", "MIT", ["macos"], true, true, ["mlx_lm.server", "MLX"], null),
+    installation: missing("mlxlm"), plan: morePlan("mlxlm", { summary: "MLX-LM runs on Apple Silicon Macs only." }), rank: null, reason: null,
+  },
+  {
+    info: moreInfo("vllm", "vLLM", "VL", "#1d4ed8", "High-throughput serving for many users on Linux GPUs.", "Apache-2.0", ["linux"], false, false, ["inference server", "serving engine", "vllm serve"], "Detect and connect: start `vllm serve <model>` yourself (Linux or WSL2); Anvil finds it on port 8000."),
+    installation: missing("vllm"), plan: morePlan("vllm", { manual: "uv pip install vllm --torch-backend=auto" }), rank: null, reason: null,
+  },
+  {
+    info: moreInfo("sglang", "SGLang", "SG", "#7c3aed", "Fast serving runtime for large models on Linux GPUs.", "Apache-2.0", ["linux"], false, false, ["SGLang Runtime", "SRT", "sglang serve"], "Detect and connect: start `sglang serve <model>` yourself on Linux; Anvil finds it on port 30000."),
+    installation: missing("sglang"), plan: morePlan("sglang", { manual: "uv pip install --prerelease=allow sglang" }), rank: null, reason: null,
+  },
+  {
+    info: moreInfo("tabbyapi", "TabbyAPI", "TA", "#a16207", "ExLlamaV3 server for EXL3 quantized models.", "AGPL-3.0", ["windows", "linux"], false, false, ["tabbyAPI", "ExLlamaV3 server"], "Detect and connect: run its start script; Anvil finds it on port 5000. Add the api_key from api_tokens.yml in Settings."),
+    installation: missing("tabbyapi"), plan: morePlan("tabbyapi", { manual: "git clone https://github.com/theroyallab/tabbyAPI && cd tabbyAPI && start.bat" }), rank: null, reason: null,
+  },
+  {
+    info: moreInfo("textgen", "text-generation-webui", "TG", "#15803d", "The oobabooga web UI; its API answers when started with --api.", "AGPL-3.0", ["windows", "macos", "linux"], false, false, ["oobabooga", "ooba", "TextGen", "loader"], "Detect and connect: start it with --api; Anvil finds it on port 5000."),
+    installation: missing("textgen"), plan: morePlan("textgen", { manual: "python server.py --api" }), rank: null, reason: null,
+  },
+  {
+    info: moreInfo("jan", "Jan", "JN", "#2563eb", "Open-source desktop chat app with a Local API Server.", "Apache-2.0 (per its README)", ["windows", "macos", "linux"], true, false, ["Jan Local API Server", "jan serve"], "Detect and connect: in Jan, Settings, Local API Server, Start Server."),
+    installation: missing("jan"), plan: morePlan("jan", { command: ["winget", "install", "--id", "Jan.Jan", "-e", "--scope", "user"] }), rank: null, reason: null,
+  },
+  {
+    info: moreInfo("localai", "LocalAI", "LA", "#0369a1", "Many backends (llama.cpp, whisper, diffusers) behind one OpenAI-compatible API.", "MIT", ["windows", "macos", "linux"], true, false, ["local-ai"], "Detect and connect: start `local-ai run`; Anvil finds it on port 8080."),
+    installation: missing("localai"), plan: morePlan("localai", { command: ["powershell", "-NoProfile", "-Command", "irm https://localai.io/install.ps1 | iex"] }), rank: null, reason: null,
+  },
+  {
+    info: moreInfo("lemonade", "Lemonade Server", "LE", "#ca8a04", "AMD's local server for Radeon GPUs and Ryzen AI.", "Apache-2.0", ["windows", "macos", "linux"], true, false, ["Lemonade", "lemond", "Lemonade SDK"], "Detect and connect: it runs as a service after install; Anvil finds it on port 13305."),
+    installation: missing("lemonade"), plan: morePlan("lemonade", { command: ["winget", "install", "--id", "AMD.LemonadeServer", "-e"] }), rank: null, reason: null,
+  },
+  {
+    info: moreInfo("gpt4all", "GPT4All", "G4", "#059669", "Nomic's desktop chat app with an optional local API server.", "MIT", ["windows", "macos", "linux"], true, false, ["GPT4All API server"], "Detect and connect: Settings, Application, Advanced, Enable Local API Server."),
+    installation: missing("gpt4all"), plan: morePlan("gpt4all", { command: ["winget", "install", "--id", "nomic.gpt4all", "-e"] }), rank: null, reason: null,
+  },
+  {
+    info: moreInfo("msty", "Msty Studio", "MS", "#6d28d9", "Desktop app whose Local AI service speaks Ollama's API.", "Proprietary (free to use)", ["windows", "macos"], false, false, ["Msty", "Msty Local AI"], "Detect and connect: start Msty Studio; Anvil finds its Local AI service on port 11964."),
+    installation: missing("msty"), plan: morePlan("msty", {}), rank: null, reason: null,
+  },
+];
+
+/** Servers found on local ports, for the added engines. */
+export const moreEngines: EngineStatus[] = [
+  {
+    kind: "koboldcpp",
+    base_url: "http://127.0.0.1:5001",
+    running: true,
+    version: "1.125.1",
+    models: [{ id: "koboldcpp/Qwen3-8B-Q4_K_M", loaded: true, context_length: null, quantization: null, embedding: false }],
+    note: null,
+  },
+];
+// Optimize page: a real `optimize_setup` answer (four subagents on LM Studio, Qwen3.6 35B A3B on
+// the RTX 5090), generated by anvil-core, and a prompt library with custom options and one prompt.
+import type { PromptLibrary, Recommendation } from "../lib/api";
+import optimizeSlice from "./optimize-fixture.json";
+
+export const recommendation = optimizeSlice as unknown as Recommendation;
+
+export const promptLibrary: PromptLibrary = {
+  options: {
+    goal: ["review pull requests overnight with 4 agents"],
+    tools: ["my menu-reading pipeline"],
+    constraints: ["no cloud calls from the agents"],
+  },
+  saved: [
+    {
+      id: "p1",
+      name: "Why is Strata slower with 4 agents?",
+      template: "multi-agent",
+      created_at: "2026-11-29T18:00:00Z",
+      markdown: "# Tune settings for multiple agents\n\nI'm running **qwen3.6-35b-a3b** in **Strata 0.2.21**.",
+    },
+  ],
+};
+
 import type { Preflight } from "../lib/api";
 
 export const preflight: Preflight = {

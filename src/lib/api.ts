@@ -5,7 +5,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { relaunch } from "@tauri-apps/plugin-process";
 
-export type EngineKind = "strata" | "lmstudio" | "llamacpp" | "ollama" | "openai";
+export type EngineKind =
+  | "strata" | "lmstudio" | "llamacpp" | "ollama" | "openai"
+  | "koboldcpp" | "llamafile" | "llamaswap" | "mlxlm" | "vllm" | "sglang" | "tabbyapi" | "textgen"
+  | "jan" | "localai" | "lemonade" | "gpt4all" | "msty";
 
 export const ENGINE_NAMES: Record<EngineKind, string> = {
   strata: "Strata",
@@ -13,6 +16,19 @@ export const ENGINE_NAMES: Record<EngineKind, string> = {
   llamacpp: "llama.cpp",
   ollama: "Ollama",
   openai: "OpenAI-compatible",
+  koboldcpp: "KoboldCpp",
+  llamafile: "llamafile",
+  llamaswap: "llama-swap",
+  mlxlm: "MLX-LM",
+  vllm: "vLLM",
+  sglang: "SGLang",
+  tabbyapi: "TabbyAPI",
+  textgen: "text-generation-webui",
+  jan: "Jan",
+  localai: "LocalAI",
+  lemonade: "Lemonade Server",
+  gpt4all: "GPT4All",
+  msty: "Msty Studio",
 };
 
 export interface EngineModel {
@@ -44,6 +60,10 @@ export interface InstallPlan {
   official_url: string;
   command: string[] | null;
   managed: boolean;
+  /** GitHub repo Anvil installs a release file from (KoboldCpp, llamafile, llama-swap); use engineMoreApi.installRelease. */
+  release?: string | null;
+  /** A command the user runs themselves; Anvil never runs it. */
+  manual?: string | null;
 }
 
 export interface EngineInstall {
@@ -71,6 +91,10 @@ export interface EngineInfo {
   color: string;
   can_install: boolean;
   can_launch: boolean;
+  /** Other names people use for it. */
+  also_called?: string[];
+  /** For engines Anvil finds but does not start: how to get it answering. */
+  connect_note?: string | null;
 }
 
 export interface CatalogEntry {
@@ -1481,6 +1505,95 @@ export interface SpecializedRefreshInfo {
   updated: string;
   models: number;
 }
+
+// Engines installed from one GitHub release file (KoboldCpp, llamafile, llama-swap).
+export const engineMoreApi = {
+  /** Download the engine's release file into the Anvil engines folder; progress arrives as `install` job events. */
+  installRelease: (kind: EngineKind) => invoke<number>("engine_install_release", { kind }),
+};
+// ---- Optimize page: setup optimizer and prompt builder (docs/OPTIMIZE.md) ----
+
+export type OptimizeGoal = "subagents" | "coding-agent" | "extraction" | "long-documents" | "chat";
+
+export const GOAL_LABELS: Record<OptimizeGoal, string> = {
+  subagents: "Several subagents on one model",
+  "coding-agent": "Coding agent (Claude Code, OpenCode)",
+  extraction: "Batch JSON extraction",
+  "long-documents": "Long documents",
+  chat: "Plain chat",
+};
+
+/** Where a recommendation comes from. */
+export type Evidence = "measured" | "estimate" | "rule_of_thumb" | "engine_default";
+
+export interface OptimizeRequest {
+  goal: OptimizeGoal;
+  engine: EngineKind;
+  /** The engine's model id; used in client configs. */
+  model: string;
+  /** GGUF file for the memory estimate and llama.cpp profiles. Never put into client configs. */
+  model_path: string | null;
+  agents: number | null;
+  context: number | null;
+  draft_model: string | null;
+  base_url: string | null;
+}
+
+export interface OptimizeAdvice {
+  id: string;
+  label: string;
+  value: string;
+  why: string;
+  evidence: Evidence;
+  apply: string | null;
+}
+
+export interface TradeOff {
+  title: string;
+  text: string;
+  evidence: Evidence;
+}
+
+export interface Recommendation {
+  goal: OptimizeGoal;
+  engine: EngineKind;
+  profile: Profile;
+  slots: number;
+  context_per_slot: number;
+  total_context: number;
+  kv_cache: string;
+  fit: (FitEstimate & { vram_bytes?: number; notes?: string[] }) | null;
+  kv_per_slot_bytes: number | null;
+  advice: OptimizeAdvice[];
+  tradeoffs: TradeOff[];
+  warnings: string[];
+  launch: string[];
+  verify_levels: number[];
+  clients: Integration[];
+}
+
+export interface SavedPrompt {
+  id: string;
+  name: string;
+  template: string;
+  created_at: string;
+  markdown: string;
+}
+
+export interface PromptLibrary {
+  /** Category id to the user's own dropdown options. */
+  options: Record<string, string[]>;
+  saved: SavedPrompt[];
+}
+
+export const optimizeApi = {
+  setup: (req: OptimizeRequest) => invoke<Recommendation>("optimize_setup", { req }),
+  promptsGet: () => invoke<PromptLibrary>("prompts_get"),
+  promptOptionAdd: (category: string, value: string) => invoke<PromptLibrary>("prompt_option_add", { category, value }),
+  promptOptionRemove: (category: string, value: string) => invoke<PromptLibrary>("prompt_option_remove", { category, value }),
+  promptSave: (name: string, template: string, markdown: string) => invoke<SavedPrompt>("prompt_save", { name, template, markdown }),
+  promptDelete: (id: string) => invoke<PromptLibrary>("prompt_delete", { id }),
+};
 
 
 // Pre-run check: programs that would skew a benchmark.

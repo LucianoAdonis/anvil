@@ -2,8 +2,11 @@
 
 pub mod builds;
 pub mod detect;
+pub mod identify;
 pub mod install;
 pub mod catalog;
+pub mod launch;
+pub mod release_install;
 pub mod probe;
 pub mod runstate;
 pub mod strata;
@@ -23,6 +26,32 @@ pub enum EngineKind {
     /// Answers the OpenAI API but did not identify itself.
     #[serde(rename = "openai")]
     OpenAiCompatible,
+    /// KoboldCpp (LostRuins/koboldcpp): one executable, llama.cpp inside, KoboldAI and OpenAI APIs.
+    KoboldCpp,
+    /// llamafile (mozilla-ai/llamafile): llama.cpp's server in one portable executable.
+    Llamafile,
+    /// llama-swap (mostlygeek/llama-swap): a proxy that starts and swaps llama-server processes.
+    LlamaSwap,
+    /// vLLM (vllm-project/vllm): high-throughput serving on Linux GPUs.
+    Vllm,
+    /// SGLang (sgl-project/sglang): high-throughput serving on Linux GPUs.
+    Sglang,
+    /// TabbyAPI (theroyallab/tabbyAPI): ExLlamaV3 server.
+    TabbyApi,
+    /// text-generation-webui (oobabooga, now "TextGen"), with its API switched on.
+    TextGen,
+    /// Jan (janhq/jan): desktop app with a Local API Server.
+    Jan,
+    /// LocalAI (mudler/LocalAI): many backends behind one OpenAI-compatible API.
+    LocalAi,
+    /// GPT4All (nomic-ai/gpt4all): desktop app with an optional local API server.
+    Gpt4All,
+    /// Msty Studio: desktop app whose Local AI service speaks Ollama's API.
+    Msty,
+    /// Lemonade Server (lemonade-sdk/lemonade): AMD's local server.
+    Lemonade,
+    /// MLX-LM (ml-explore/mlx-lm): `mlx_lm.server` on Apple Silicon.
+    MlxLm,
 }
 
 impl EngineKind {
@@ -33,11 +62,47 @@ impl EngineKind {
             EngineKind::LlamaCpp => "llama.cpp",
             EngineKind::Ollama => "Ollama",
             EngineKind::OpenAiCompatible => "OpenAI-compatible server",
+            EngineKind::KoboldCpp => "KoboldCpp",
+            EngineKind::Llamafile => "llamafile",
+            EngineKind::LlamaSwap => "llama-swap",
+            EngineKind::Vllm => "vLLM",
+            EngineKind::Sglang => "SGLang",
+            EngineKind::TabbyApi => "TabbyAPI",
+            EngineKind::TextGen => "text-generation-webui",
+            EngineKind::Jan => "Jan",
+            EngineKind::LocalAi => "LocalAI",
+            EngineKind::Gpt4All => "GPT4All",
+            EngineKind::Msty => "Msty Studio",
+            EngineKind::Lemonade => "Lemonade Server",
+            EngineKind::MlxLm => "MLX-LM",
         }
     }
 
+    /// Every kind, in catalog order (the four first-class engines first).
+    pub const ALL: [EngineKind; 18] = [
+        EngineKind::LmStudio,
+        EngineKind::LlamaCpp,
+        EngineKind::Ollama,
+        EngineKind::Strata,
+        EngineKind::KoboldCpp,
+        EngineKind::Llamafile,
+        EngineKind::LlamaSwap,
+        EngineKind::MlxLm,
+        EngineKind::Vllm,
+        EngineKind::Sglang,
+        EngineKind::TabbyApi,
+        EngineKind::TextGen,
+        EngineKind::Jan,
+        EngineKind::LocalAi,
+        EngineKind::Lemonade,
+        EngineKind::Gpt4All,
+        EngineKind::Msty,
+        EngineKind::OpenAiCompatible,
+    ];
+
     /// Ports each engine uses out of the box. LM Studio's server defaults to 1234;
-    /// llama-swap and Strata both use 8080.
+    /// llama-swap and Strata both use 8080. llama-server moved from 8080 to 9931 in October 2026
+    /// (llama.cpp #30159); llamafile keeps 8080 on purpose. Sources are in `identify.rs`.
     pub fn default_ports(self) -> &'static [u16] {
         match self {
             EngineKind::Strata => &[8080],
@@ -45,6 +110,19 @@ impl EngineKind {
             EngineKind::LlamaCpp => &[8080, 8081, 9931],
             EngineKind::Ollama => &[11434],
             EngineKind::OpenAiCompatible => &[],
+            EngineKind::KoboldCpp => &[5001],
+            EngineKind::Llamafile => &[8080],
+            EngineKind::LlamaSwap => &[8080],
+            EngineKind::Vllm => &[8000],
+            EngineKind::Sglang => &[30000],
+            EngineKind::TabbyApi => &[5000],
+            EngineKind::TextGen => &[5000],
+            EngineKind::Jan => &[1337, 6767],
+            EngineKind::LocalAi => &[8080],
+            EngineKind::Gpt4All => &[4891],
+            EngineKind::Msty => &[11964],
+            EngineKind::Lemonade => &[13305],
+            EngineKind::MlxLm => &[8080],
         }
     }
 }

@@ -1,0 +1,1 @@
+{"running":[{"model":"qwen","state":"ready","cmd":"llama-server --port 5800 -m qwen.gguf","proxy":"http://127.0.0.1:5800","ttl":300,"name":"","description":""}]}

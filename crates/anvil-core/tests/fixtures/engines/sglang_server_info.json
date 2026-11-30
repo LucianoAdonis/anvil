@@ -1,0 +1,1 @@
+{"model_path":"Qwen/Qwen3-8B","context_length":40960,"tp_size":1,"host":"127.0.0.1","port":30000,"kv_cache_dtype":"auto","version":"0.5.23","frontend":"python","internal_states":[{}],"supports_inline_system":true}
