@@ -536,7 +536,7 @@
      "url": "https://github.com/zai-org/GLM-OCR"
     }
    ],
-   "notes": "params_b is the 0.9B the model card states; the safetensors total is 1.33B. The owner already runs the Q8_0 pair as local-ocr. vram is an estimate from file sizes, not a published figure."
+   "notes": "params_b is the 0.9B the model card states; the safetensors total is 1.33B. vram is an estimate from file sizes, not a published figure."
   },
   {
    "id": "florence-2-large",

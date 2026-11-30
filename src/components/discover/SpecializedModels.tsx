@@ -32,6 +32,11 @@ function vramText(m: SpecializedModel): string {
   return v.cpu_ok ? `${need}; also runs on the CPU` : need;
 }
 
+/** A step that is a command line (starts with a lowercase program name) shows in monospace. */
+function isCommand(step: string): boolean {
+  return /^[a-z0-9_./-]+(\s|$)/.test(step) && !/^[a-z]+ (the|a|an|it|to|your)\b/i.test(step);
+}
+
 function hfUrl(repo: string): string {
   return `https://huggingface.co/${repo}`;
 }
@@ -100,7 +105,7 @@ function SpecializedCard({ entry, state, onDownload }: {
               <Icon name="play" size={12} /> {r.runtime}
               {r.url && <a className="small" href={r.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>project page</a>}
             </summary>
-            <ol className="small">{r.steps.map((s, j) => <li key={j}><span className="mono">{s}</span></li>)}</ol>
+            <ol className="small">{r.steps.map((s, j) => <li key={j}>{isCommand(s) ? <code className="mono">{s}</code> : s}</li>)}</ol>
           </details>
         ))}
       </div>

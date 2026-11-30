@@ -1106,7 +1106,7 @@
           "url": "https://github.com/zai-org/GLM-OCR"
         }
       ],
-      "notes": "params_b is the 0.9B the model card states; the safetensors total is 1.33B. The owner already runs the Q8_0 pair as local-ocr. vram is an estimate from file sizes, not a published figure."
+      "notes": "params_b is the 0.9B the model card states; the safetensors total is 1.33B. vram is an estimate from file sizes, not a published figure."
     },
     {
       "id": "unlimited-ocr-2",
@@ -2771,7 +2771,7 @@
           "url": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF"
         }
       ],
-      "notes": "The owner runs the Q8_0 file as local-embed. params_b from safetensors (595.8M). The llama-server command is the one on the official GGUF card. vram is an estimate from file size."
+      "notes": "params_b from safetensors (595.8M). The llama-server command is the one on the official GGUF card. vram is an estimate from file size."
     },
     {
       "id": "qwen3-reranker-0-6b",
@@ -2855,7 +2855,7 @@
           "url": "https://huggingface.co/ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF"
         }
       ],
-      "notes": "The owner runs this file as local-rerank. The GGUF is ggml-org's GGUF-my-repo conversion (Q8_0 only). No Ollama library tag was checked for the reranker, so Ollama is not listed. vram is an estimate from file size."
+      "notes": "The GGUF is ggml-org's GGUF-my-repo conversion (Q8_0 only). No Ollama library tag was checked for the reranker, so Ollama is not listed. vram is an estimate from file size."
     },
     {
       "id": "bge-m3",
@@ -4583,7 +4583,7 @@
           "url": "https://huggingface.co/Qwen/Qwen3.5-0.8B"
         }
       ],
-      "notes": "Sampling values are the Qwen card's non-thinking text settings. llama.cpp runs Qwen3.5 GGUF (the owner runs unsloth/Qwen3.5-4B-GGUF Q4_K_M on CPU as local-fast); the LM Studio step was not separately verified. params_b is safetensors.total (includes the vision encoder; the card says 2B). The 0.8B option (Qwen/Qwen3.5-0.8B, 1661018 downloads) shares this entry. vram.gb is an estimate."
+      "notes": "Sampling values are the Qwen card's non-thinking text settings. llama.cpp runs Qwen3.5 GGUF; unsloth/Qwen3.5-4B-GGUF (Q4_K_M) is a larger option for the same jobs; the LM Studio step was not separately verified. params_b is safetensors.total (includes the vision encoder; the card says 2B). The 0.8B option (Qwen/Qwen3.5-0.8B, 1661018 downloads) shares this entry. vram.gb is an estimate."
     }
   ]
 }
