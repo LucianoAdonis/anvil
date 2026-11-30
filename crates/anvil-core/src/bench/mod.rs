@@ -9,6 +9,7 @@ pub mod report;
 pub mod runner;
 pub mod sse;
 pub mod gpu;
+pub mod llmbench;
 pub mod suite;
 #[cfg(test)]
 pub(crate) mod testserver;
