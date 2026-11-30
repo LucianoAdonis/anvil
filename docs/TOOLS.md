@@ -8,6 +8,46 @@ The Model Context Protocol is "an open protocol that enables seamless integratio
 
 `data/tools.json` lists MCP servers that were checked against their official sources on the date at the bottom of this page. The Tools page reads it and installs nothing silently: before anything runs, it shows the exact command, arguments and environment variables a server needs, which network class it belongs to, and whether it wants an API key. The servers you pick are kept in one source of truth, `<Anvil home>/tools.json`, and Anvil generates each client's own config file (LM Studio, Claude Code, OpenCode, Continue, Cline, Zed) from it, in the formats listed under [Client config formats](#client-config-formats). Allowed folders are filled in where the catalog uses `{dirs}` (one argument per folder), `{dir}` (a single folder) or `{file}` (a single file).
 
+## In the app
+
+![The Tools page](screenshots/tools-light.png)
+
+- **Tools page** (System, Tools): prerequisites (Node.js, uv, Docker, Python, Deno: found or not, with versions; Anvil never installs them), the catalog by group with network, risk, runtime, license and API-key badges, a search and a Local only filter. Each server has Configure (environment variables with secrets masked, allowed folders, a file, extra arguments, tools that run without asking), Install and Test.
+- **Install** shows the exact command first and runs it only when you press Run this command. It is always user scope: `npm cache add <package>` for npx servers, `uv tool install <package>` for uvx servers, `docker pull <image>` for Docker, and the catalog's own command for the two programs installed with uv or pip. Never `-g`, never elevated.
+- **Test** shows the command line, then starts the server, asks it for its tools over MCP (`server/discover`, falling back to `initialize`), lists them with their read-only hints and stops it. Two minutes at most, because a first start downloads the package.
+- **Use them in your apps** generates the MCP config for LM Studio, Claude Code, OpenCode, Continue, Cline and Zed from the enabled servers. Save merges JSON into the existing file and keeps the old one as `.anvil-backup`, exactly like the Integrations page (the same block also appears under a tool's setup there). API keys are left out unless you include them: Claude Code gets `${NAME}`, OpenCode `{env:NAME}`, Continue `${{ secrets.NAME }}`, the others a `<your NAME>` placeholder. On Windows, npx servers are written as `cmd /c npx ...`.
+- **Skills**: Markdown files in `<Anvil home>/skills/` (front matter `name`, `description`, `tools`; `a|b` means either server), seeded once with six built-ins: research a topic with sources, summarize a folder, compare models from the hub, explain recent repo changes, answer from current library docs, keep notes in memory. Edit them in any editor; a file that does not parse is listed and skipped.
+- **Try it**: runs Anvil's own tool loop against a running engine with the servers you tick.
+
+![Testing a server](screenshots/tools-test-light.png)
+
+### Chat
+
+Chat settings has a **Tools** card: turn tools on for that chat, tick which enabled servers it may call and optionally pick a skill (its prompt is added to the system prompt and its servers are started too). Replies then go through the tool loop instead of a plain stream; each tool call shows inline in the reply with its arguments, its result and, when it needs approval, Allow and Deny. The calls are saved with the message (`tool_calls`). Anvil asks the engine whether the model calls tools (LM Studio's `capabilities`, Ollama's `/api/show`, llama-server's `chat_template_caps`) and says so plainly when it does not, or when it cannot tell.
+
+![A chat with tools: one call ran on its own, the web fetch waits for Allow](screenshots/chat-tools-light.png)
+
+### The tool loop and its safety rules
+
+`crates/anvil-core/src/tools/agent.rs`: send the conversation with the tools (OpenAI `tools`, named `<server>__<tool>`), run the calls the model asks for through MCP, feed each result back as a `tool` message (cut at 16,000 characters), repeat until the model answers without a tool call or 8 steps (Chat's limit is per chat). Arguments that are not valid JSON, unknown tool names and tool errors go back to the model as text; nothing is retried silently.
+
+- A call runs without asking only when the server is `local` and the tool is read-only (its `readOnlyHint`, or a `read` server whose tool does not say it writes), or when you listed the tool under Run without asking. Everything that writes, runs code, browses or leaves the PC waits for Allow. Ten minutes without an answer is a Deny.
+- Every call is shown, also the automatic ones, with its result.
+- Filesystem servers get only the folders you allowed (a whole drive is refused), passed as their arguments.
+- Stop ends the loop: waiting calls are denied and no further step starts. The servers a run started are stopped when it ends.
+- The engine's stored API key (Engines page) is sent by Rust; the UI never sees it.
+
+### Using ToolCalls elsewhere
+
+`src/components/tools/ToolCalls.tsx` renders a run's `LoopEvent` list (`toolsApi.onEvent`). `useToolRun()` (`src/components/tools/useToolRun.ts`) wraps one run: `start(request)`, `events`, `status`, `done`, `decide(callId, allow)`, `stop()`. Render `<ToolCalls events={run.events} onDecide={run.running ? run.decide : undefined} live={run.running} />`. Chat routes the same events itself because it also stores them with the message.
+
+### Code
+
+- `crates/anvil-core/src/tools/`: `catalog` (this catalog, install commands), `config` (`tools.json`), `clients` (config files per app), `mcp` (stdio client on the official Rust SDK [`rmcp`](https://crates.io/crates/rmcp) 3.12, which builds on the GNU toolchain), `agent` (the loop, approval policy, tool support probe), `skills`.
+- `src-tauri/src/tools_run.rs`: the commands and the `tools://event` / `tools://done` events.
+- UI: `src/pages/Tools.tsx`, `src/components/tools/`, the Tools card in `src/components/chat/ChatSettingsPanel.tsx`.
+- Tests: unit tests in each module (a scripted MCP server checks both the 2026-07-28 and the legacy handshake, pagination, calls and the loop). `cargo test -p anvil-core --test mcp_real -- --ignored` starts real servers (time, everything, filesystem, fetch) and runs the loop against the filesystem server; on the reference PC all four answered over MCP 2026-07-28 and listed their tools in 1 to 4 seconds.
+
 ## Privacy key
 
 | Network | Meaning |
