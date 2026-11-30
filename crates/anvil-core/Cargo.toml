@@ -23,6 +23,8 @@ flate2 = "1"
 hmac.workspace = true
 uuid.workspace = true
 same-file = "1"
+rmcp = { version = "3.12", default-features = false, features = ["client", "transport-child-process", "transport-async-rw"] }
 
 [dev-dependencies]
 tempfile = "3"
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "io-util"] }

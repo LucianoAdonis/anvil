@@ -1,0 +1,342 @@
+//! The user's tool setup, one file: `<Anvil home>/tools.json`. It is the single source of truth
+//! for which MCP servers are enabled, their environment variables, the folders they may touch and
+//! which tools run without asking. Client configs (LM Studio, Claude Code, ...) are generated from
+//! it, never the other way round.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use super::catalog::{self, Catalog, Network, Risk, Runtime, ServerEntry};
+use crate::{Error, Result};
+
+pub const FILE_NAME: &str = "tools.json";
+pub const SCHEMA: &str = "anvil-tools-config/1";
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ToolsConfig {
+    #[serde(default = "schema")]
+    pub schema: String,
+    #[serde(default)]
+    pub servers: Vec<ServerSetting>,
+}
+
+fn schema() -> String {
+    SCHEMA.into()
+}
+
+impl Default for ToolsConfig {
+    fn default() -> Self {
+        ToolsConfig { schema: schema(), servers: vec![] }
+    }
+}
+
+/// A server the user set up: one from the catalog (`id` matches) or their own (`custom`).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct ServerSetting {
+    pub id: String,
+    #[serde(default)]
+    pub enabled: bool,
+    /// Values for the server's environment variables. Secrets live here in plain text, in the
+    /// user's own Anvil home; they are masked in the UI and left out of client configs by default.
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+    /// Folders the server may use (`{dirs}` / `{dir}` in its arguments).
+    #[serde(default)]
+    pub dirs: Vec<String>,
+    /// File for servers that take one (`{file}`).
+    #[serde(default)]
+    pub file: Option<String>,
+    /// Appended after the catalog arguments (for example `--read-only`).
+    #[serde(default)]
+    pub extra_args: Vec<String>,
+    /// Tool names that run without asking in Anvil's own tool loop.
+    #[serde(default)]
+    pub auto_approve: Vec<String>,
+    #[serde(default)]
+    pub custom: Option<CustomServer>,
+}
+
+/// A server that is not in the catalog.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct CustomServer {
+    pub name: String,
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    /// Unknown servers are treated as able to do anything until the user says otherwise.
+    #[serde(default = "custom_risk")]
+    pub risk: Risk,
+    #[serde(default = "custom_network")]
+    pub network: Network,
+}
+
+fn custom_risk() -> Risk {
+    Risk::Execute
+}
+fn custom_network() -> Network {
+    Network::Internet
+}
+
+/// Everything needed to start one server.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct LaunchSpec {
+    pub id: String,
+    pub name: String,
+    pub command: String,
+    pub args: Vec<String>,
+    pub env: BTreeMap<String, String>,
+    /// Names of `env` entries that hold secrets.
+    pub secret_env: Vec<String>,
+    pub risk: Risk,
+    pub network: Network,
+    pub runtime: Runtime,
+    pub auto_approve: Vec<String>,
+}
+
+impl LaunchSpec {
+    /// The command line with secret values hidden, for showing before anything runs.
+    pub fn display_line(&self) -> String {
+        catalog::command_line(&self.command, &self.args)
+    }
+}
+
+pub fn path(root: &Path) -> PathBuf {
+    root.join(FILE_NAME)
+}
+
+/// The config at `path`; missing is empty. A file that does not parse is an error, so a later save
+/// never overwrites it with nothing.
+pub fn load(path: &Path) -> Result<ToolsConfig> {
+    match std::fs::read_to_string(path) {
+        Ok(t) => serde_json::from_str(&t).map_err(|e| Error::Invalid(format!("{} is not valid: {e}", path.display()))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(ToolsConfig::default()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+pub fn save(path: &Path, cfg: &ToolsConfig) -> Result<()> {
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_string_pretty(cfg)? + "\n")?;
+    std::fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+impl ToolsConfig {
+    pub fn get(&self, id: &str) -> Option<&ServerSetting> {
+        self.servers.iter().find(|s| s.id == id)
+    }
+
+    /// Insert or replace one server's setting.
+    pub fn upsert(&mut self, s: ServerSetting) {
+        match self.servers.iter_mut().find(|x| x.id == s.id) {
+            Some(x) => *x = s,
+            None => self.servers.push(s),
+        }
+    }
+
+    pub fn enabled(&self) -> impl Iterator<Item = &ServerSetting> {
+        self.servers.iter().filter(|s| s.enabled)
+    }
+}
+
+/// Problems that keep a setting from being saved or started, as sentences.
+pub fn problems(setting: &ServerSetting, entry: Option<&ServerEntry>) -> Vec<String> {
+    let mut out = vec![];
+    if setting.id.trim().is_empty() || !setting.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        out.push("The id may hold only letters, digits, - and _.".into());
+    }
+    for d in &setting.dirs {
+        let p = Path::new(d);
+        if !p.is_absolute() {
+            out.push(format!("{d} is not a full path."));
+        } else if p.parent().is_none() {
+            out.push(format!("{d} is a whole drive; allow a folder inside it instead."));
+        } else if !p.is_dir() {
+            out.push(format!("{d} is not a folder on this PC."));
+        }
+    }
+    match (entry, &setting.custom) {
+        (Some(e), _) => {
+            for v in e.env.iter().filter(|v| v.required) {
+                let has = setting.env.get(&v.name).is_some_and(|x| !x.trim().is_empty()) || v.default.is_some();
+                if !has {
+                    out.push(format!("Set {} ({}).", v.name, v.description));
+                }
+            }
+            if e.args.iter().any(|a| a == "{dirs}" || a == "{dir}") && setting.dirs.is_empty() {
+                out.push("Choose at least one folder the server may use.".into());
+            }
+            if e.takes_file() && setting.file.as_deref().is_none_or(|f| f.trim().is_empty()) {
+                out.push("Choose the file the server opens.".into());
+            }
+        }
+        (None, Some(c)) => {
+            if c.command.trim().is_empty() {
+                out.push("Give the command that starts the server.".into());
+            }
+        }
+        (None, None) => out.push(format!("{} is not in the catalog and has no command.", setting.id)),
+    }
+    out
+}
+
+/// Resolve one setting into a command to run.
+pub fn launch_spec(setting: &ServerSetting, catalog: &Catalog) -> Result<LaunchSpec> {
+    let entry = catalog.servers.iter().find(|s| s.id == setting.id);
+    let issues = problems(setting, entry);
+    if !issues.is_empty() {
+        return Err(Error::Invalid(issues.join(" ")));
+    }
+    let mut env = BTreeMap::new();
+    let mut secret_env = vec![];
+    let spec = match (entry, &setting.custom) {
+        (Some(e), _) => {
+            for v in &e.env {
+                let value = setting.env.get(&v.name).filter(|x| !x.trim().is_empty()).cloned().or_else(|| v.default.clone().filter(|_| v.required));
+                if let Some(value) = value {
+                    env.insert(v.name.clone(), value);
+                    if v.secret {
+                        secret_env.push(v.name.clone());
+                    }
+                }
+            }
+            let mut args = catalog::expand_args(&e.args, &setting.dirs, setting.file.as_deref())?;
+            if e.runtime == Runtime::Docker && !setting.extra_args.is_empty() {
+                // docker run flags must come before the image.
+                let image = catalog::package(e);
+                let at = image.and_then(|i| args.iter().position(|a| *a == i)).unwrap_or(args.len());
+                args.splice(at..at, setting.extra_args.iter().cloned());
+            } else {
+                args.extend(setting.extra_args.iter().cloned());
+            }
+            LaunchSpec {
+                id: e.id.clone(),
+                name: e.name.clone(),
+                command: e.command.clone(),
+                args,
+                env: BTreeMap::new(),
+                secret_env: vec![],
+                risk: e.risk,
+                network: e.network,
+                runtime: e.runtime,
+                auto_approve: setting.auto_approve.clone(),
+            }
+        }
+        (None, Some(c)) => LaunchSpec {
+            id: setting.id.clone(),
+            name: c.name.clone(),
+            command: c.command.clone(),
+            args: c.args.iter().chain(setting.extra_args.iter()).cloned().collect(),
+            env: BTreeMap::new(),
+            secret_env: vec![],
+            risk: c.risk,
+            network: c.network,
+            runtime: Runtime::Binary,
+            auto_approve: setting.auto_approve.clone(),
+        },
+        (None, None) => unreachable!("problems() reports this"),
+    };
+    // Custom variables the catalog does not list are passed through as given.
+    for (k, v) in &setting.env {
+        env.entry(k.clone()).or_insert_with(|| v.clone());
+    }
+    Ok(LaunchSpec { env, secret_env, ..spec })
+}
+
+/// Launch specs for every enabled server; ones that cannot start are reported, not dropped silently.
+pub fn enabled_specs(cfg: &ToolsConfig, catalog: &Catalog) -> (Vec<LaunchSpec>, Vec<(String, String)>) {
+    let mut ok = vec![];
+    let mut bad = vec![];
+    for s in cfg.enabled() {
+        match launch_spec(s, catalog) {
+            Ok(spec) => ok.push(spec),
+            Err(e) => bad.push((s.id.clone(), e.to_string())),
+        }
+    }
+    (ok, bad)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cat() -> Catalog {
+        catalog::bundled()
+    }
+
+    #[test]
+    fn missing_file_is_empty_and_round_trips() {
+        let d = tempfile::tempdir().unwrap();
+        let p = path(d.path());
+        assert_eq!(load(&p).unwrap(), ToolsConfig::default());
+        let mut c = ToolsConfig::default();
+        c.upsert(ServerSetting { id: "time".into(), enabled: true, ..Default::default() });
+        save(&p, &c).unwrap();
+        assert_eq!(load(&p).unwrap(), c);
+        std::fs::write(&p, "{broken").unwrap();
+        assert!(load(&p).is_err());
+    }
+
+    #[test]
+    fn filesystem_needs_real_folders() {
+        let d = tempfile::tempdir().unwrap();
+        let mut s = ServerSetting { id: "filesystem".into(), enabled: true, ..Default::default() };
+        assert!(launch_spec(&s, &cat()).is_err());
+        s.dirs = vec!["relative/path".into()];
+        assert!(problems(&s, cat().servers.iter().find(|x| x.id == "filesystem")).iter().any(|p| p.contains("full path")));
+        let root = if cfg!(windows) { "C:\\" } else { "/" };
+        s.dirs = vec![root.into()];
+        assert!(launch_spec(&s, &cat()).unwrap_err().to_string().contains("whole drive"));
+        let dir = d.path().display().to_string();
+        s.dirs = vec![dir.clone()];
+        let spec = launch_spec(&s, &cat()).unwrap();
+        assert_eq!(spec.command, "npx");
+        assert_eq!(spec.args.last().unwrap(), &dir);
+        assert_eq!(spec.risk, Risk::Write);
+    }
+
+    #[test]
+    fn required_env_and_secrets() {
+        let mut s = ServerSetting { id: "brave-search".into(), enabled: true, ..Default::default() };
+        assert!(launch_spec(&s, &cat()).unwrap_err().to_string().contains("BRAVE_API_KEY"));
+        s.env.insert("BRAVE_API_KEY".into(), "k".into());
+        let spec = launch_spec(&s, &cat()).unwrap();
+        assert_eq!(spec.env["BRAVE_API_KEY"], "k");
+        assert_eq!(spec.secret_env, vec!["BRAVE_API_KEY"]);
+        assert_eq!(spec.network, Network::Cloud);
+        // A required variable with a default needs nothing from the user.
+        let sx = ServerSetting { id: "searxng".into(), enabled: true, ..Default::default() };
+        assert_eq!(launch_spec(&sx, &cat()).unwrap().env["SEARXNG_URL"], "http://localhost:8888");
+    }
+
+    #[test]
+    fn docker_extra_args_go_before_the_image() {
+        let mut s = ServerSetting { id: "github".into(), enabled: true, ..Default::default() };
+        s.env.insert("GITHUB_PERSONAL_ACCESS_TOKEN".into(), "t".into());
+        s.extra_args = vec!["-e".into(), "GITHUB_READ_ONLY=1".into()];
+        let spec = launch_spec(&s, &cat()).unwrap();
+        let img = spec.args.iter().position(|a| a == "ghcr.io/github/github-mcp-server").unwrap();
+        let ro = spec.args.iter().position(|a| a == "GITHUB_READ_ONLY=1").unwrap();
+        assert!(ro < img);
+    }
+
+    #[test]
+    fn custom_servers_default_to_cautious() {
+        let s = ServerSetting {
+            id: "mine".into(),
+            enabled: true,
+            custom: Some(serde_json::from_value(serde_json::json!({"name": "Mine", "command": "my-server"})).unwrap()),
+            ..Default::default()
+        };
+        let spec = launch_spec(&s, &cat()).unwrap();
+        assert_eq!((spec.risk, spec.network), (Risk::Execute, Network::Internet));
+        let mut cfg = ToolsConfig::default();
+        cfg.upsert(s);
+        cfg.upsert(ServerSetting { id: "filesystem".into(), enabled: true, ..Default::default() });
+        let (ok, bad) = enabled_specs(&cfg, &cat());
+        assert_eq!(ok.len(), 1);
+        assert_eq!(bad[0].0, "filesystem");
+    }
+}

@@ -1,0 +1,978 @@
+{
+  "schema": "anvil-tools/1",
+  "checked": "2026-11-30",
+  "groups": [
+    {
+      "id": "web",
+      "name": "Web search and fetch",
+      "description": "Search the web and read pages as text, through a self-hosted engine or a vendor API."
+    },
+    {
+      "id": "browser",
+      "name": "Browser automation",
+      "description": "Drive a real browser: open pages, click, fill forms, take snapshots and inspect what loaded."
+    },
+    {
+      "id": "files",
+      "name": "Files and documents",
+      "description": "Read and edit files in folders you allow, and convert documents to Markdown."
+    },
+    {
+      "id": "code",
+      "name": "Git and GitHub",
+      "description": "Inspect and change local Git repositories, or work with GitHub issues, pull requests and code."
+    },
+    {
+      "id": "memory",
+      "name": "Memory and knowledge",
+      "description": "Give an agent a persistent store of facts or notes, or a structured scratchpad for step-by-step reasoning."
+    },
+    {
+      "id": "data",
+      "name": "Databases",
+      "description": "Query local SQLite, DuckDB or Postgres databases with SQL."
+    },
+    {
+      "id": "docs",
+      "name": "Documentation lookup",
+      "description": "Fetch current library and framework documentation for a coding agent."
+    },
+    {
+      "id": "sandbox",
+      "name": "Code execution",
+      "description": "Run code the model writes inside disposable containers instead of directly on the host."
+    },
+    {
+      "id": "utility",
+      "name": "Time and utilities",
+      "description": "Small helpers such as time zones, plus a test server for checking that a client works."
+    }
+  ],
+  "servers": [
+    {
+      "id": "searxng",
+      "name": "SearXNG Search",
+      "group": "web",
+      "summary": "Lets a local agent search the web through your own SearXNG instance and read result pages as text or Markdown.",
+      "publisher": "Ihor Sokoliuk (community)",
+      "license": "MIT",
+      "homepage": "https://github.com/ihor-sokoliuk/mcp-searxng",
+      "sources": [
+        "https://github.com/ihor-sokoliuk/mcp-searxng",
+        "https://raw.githubusercontent.com/ihor-sokoliuk/mcp-searxng/main/CONFIGURATION.md",
+        "https://docs.searxng.org/admin/installation-docker.html",
+        "https://docs.searxng.org/admin/settings/settings_search.html"
+      ],
+      "runtime": "npx",
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-searxng"
+      ],
+      "env": [
+        {
+          "name": "SEARXNG_URL",
+          "description": "Base URL of your SearXNG instance (not the MCP endpoint). Semicolon-separated values define replicas.",
+          "default": "http://localhost:8888",
+          "secret": false,
+          "required": true
+        },
+        {
+          "name": "AUTH_USERNAME",
+          "description": "Username if your SearXNG instance sits behind basic auth.",
+          "default": null,
+          "secret": true,
+          "required": false
+        },
+        {
+          "name": "AUTH_PASSWORD",
+          "description": "Password if your SearXNG instance sits behind basic auth.",
+          "default": null,
+          "secret": true,
+          "required": false
+        }
+      ],
+      "needs_api_key": false,
+      "network": "internet",
+      "privacy": "Search queries go to your SearXNG instance, which forwards them to the upstream engines it is configured for. The web_url_read tool fetches the pages the agent asks for directly from those sites.",
+      "risk": "browse",
+      "self_hostable": true,
+      "status": "maintained",
+      "notes": [
+        "Needs a running SearXNG. The SearXNG Docker guide publishes it at http://localhost:8888 (docker run -p 8888:8080 docker.io/searxng/searxng:latest).",
+        "SearXNG ships with only the html format enabled; add json under search.formats in settings.yml, which the mcp-searxng docs call the recommended setup.",
+        "Requires Node.js 22 or later for npx. A Docker image isokoliuk/mcp-searxng:latest is also published.",
+        "On Windows some clients need npx wrapped as cmd /c npx."
+      ]
+    },
+    {
+      "id": "fetch",
+      "name": "Fetch",
+      "group": "web",
+      "summary": "Lets a local agent download a web page and read it as Markdown, in chunks.",
+      "publisher": "Model Context Protocol (reference servers)",
+      "license": "MIT",
+      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/fetch",
+      "sources": [
+        "https://github.com/modelcontextprotocol/servers/tree/main/src/fetch",
+        "https://github.com/modelcontextprotocol/servers"
+      ],
+      "runtime": "uvx",
+      "command": "uvx",
+      "args": [
+        "mcp-server-fetch"
+      ],
+      "env": [
+        {
+          "name": "PYTHONIOENCODING",
+          "description": "The README recommends utf-8 on Windows if calls time out.",
+          "default": "utf-8",
+          "secret": false,
+          "required": false
+        },
+        {
+          "name": "FETCH_TIMEOUT_MS",
+          "description": "HTTP timeout used when --timeout-ms is not given.",
+          "default": "30000",
+          "secret": false,
+          "required": false
+        }
+      ],
+      "needs_api_key": false,
+      "network": "internet",
+      "privacy": "The server requests the URLs the agent asks for directly from those sites, with its own User-Agent. Nothing goes to a vendor service.",
+      "risk": "browse",
+      "self_hostable": true,
+      "status": "maintained",
+      "notes": [
+        "Requires Python 3.11.5 or newer (uvx handles the environment). Node.js is optional and used for Readability extraction; --no-readability-js keeps it pure Python.",
+        "robots.txt is honoured for model-initiated calls by default; --ignore-robots-txt turns that off. --user-agent=... overrides the User-Agent.",
+        "Private and loopback addresses are blocked by default (--allow-private-ips lifts it); --allowed-hosts restricts fetching to a list.",
+        "Docker alternative: docker run -i --rm mcp/fetch."
+      ]
+    },
+    {
+      "id": "duckduckgo",
+      "name": "DuckDuckGo Search",
+      "group": "web",
+      "summary": "Lets a local agent search DuckDuckGo and fetch result pages without an API key.",
+      "publisher": "Nick Clyde (community)",
+      "license": "MIT",
+      "homepage": "https://github.com/nickclyde/duckduckgo-mcp-server",
+      "sources": [
+        "https://github.com/nickclyde/duckduckgo-mcp-server",
+        "https://pypi.org/project/duckduckgo-mcp-server/"
+      ],
+      "runtime": "uvx",
+      "command": "uvx",
+      "args": [
+        "duckduckgo-mcp-server"
+      ],
+      "env": [
+        {
+          "name": "DDG_SAFE_SEARCH",
+          "description": "STRICT, MODERATE or OFF.",
+          "default": "MODERATE",
+          "secret": false,
+          "required": false
+        },
+        {
+          "name": "DDG_REGION",
+          "description": "Default region code such as us-en or wt-wt; empty uses DuckDuckGo's default.",
+          "default": null,
+          "secret": false,
+          "required": false
+        }
+      ],
+      "needs_api_key": false,
+      "network": "cloud",
+      "privacy": "Search queries are sent to DuckDuckGo. fetch_content then requests the chosen pages directly from those sites.",
+      "risk": "browse",
+      "self_hostable": false,
+      "status": "maintained",
+      "notes": [
+        "Version 0.7.0 on PyPI (September 4, 2026), Python 3.10 or later.",
+        "Built-in rate limits: 30 searches and 20 page fetches per minute by default.",
+        "Several similarly named packages exist (ddg-mcp-server, ddgs-mcp-server); this entry is the nickclyde package."
+      ]
+    },
+    {
+      "id": "brave-search",
+      "name": "Brave Search",
+      "group": "web",
+      "summary": "Lets a local agent run web, news, image, video and local searches through the Brave Search API.",
+      "publisher": "Brave Software (official)",
+      "license": "MIT",
+      "homepage": "https://github.com/brave/brave-search-mcp-server",
+      "sources": [
+        "https://github.com/brave/brave-search-mcp-server",
+        "https://github.com/modelcontextprotocol/servers"
+      ],
+      "runtime": "npx",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@brave/brave-search-mcp-server",
+        "--transport",
+        "stdio"
+      ],
+      "env": [
+        {
+          "name": "BRAVE_API_KEY",
+          "description": "Brave Search API key.",
+          "default": null,
+          "secret": true,
+          "required": true
+        }
+      ],
+      "needs_api_key": true,
+      "network": "cloud",
+      "privacy": "Every query, with your API key, is sent to Brave's Search API.",
+      "risk": "browse",
+      "self_hostable": false,
+      "status": "maintained",
+      "notes": [
+        "Replaces the archived reference Brave Search server.",
+        "BRAVE_API_KEY_FILE can point to a file holding the key instead of putting it in the config.",
+        "Docker alternative: docker run -i --rm -e BRAVE_API_KEY docker.io/mcp/brave-search."
+      ]
+    },
+    {
+      "id": "tavily",
+      "name": "Tavily",
+      "group": "web",
+      "summary": "Lets a local agent search, extract, map and crawl web content through Tavily's API.",
+      "publisher": "Tavily (official)",
+      "license": "MIT",
+      "homepage": "https://github.com/tavily-ai/tavily-mcp",
+      "sources": [
+        "https://github.com/tavily-ai/tavily-mcp"
+      ],
+      "runtime": "npx",
+      "command": "npx",
+      "args": [
+        "-y",
+        "tavily-mcp@latest"
+      ],
+      "env": [
+        {
+          "name": "TAVILY_API_KEY",
+          "description": "Tavily API key.",
+          "default": null,
+          "secret": true,
+          "required": true
+        }
+      ],
+      "needs_api_key": true,
+      "network": "cloud",
+      "privacy": "Queries and the URLs to extract or crawl are sent to Tavily's service, which fetches and returns the content.",
+      "risk": "browse",
+      "self_hostable": false,
+      "status": "maintained",
+      "notes": [
+        "Requires Node.js 20 or higher.",
+        "A hosted remote endpoint also exists at https://mcp.tavily.com/mcp (OAuth or Authorization: Bearer key)."
+      ]
+    },
+    {
+      "id": "playwright",
+      "name": "Playwright",
+      "group": "browser",
+      "summary": "Lets a local agent drive a real browser through Playwright: navigate, click, type and read page snapshots.",
+      "publisher": "Microsoft (official)",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/microsoft/playwright-mcp",
+      "sources": [
+        "https://github.com/microsoft/playwright-mcp"
+      ],
+      "runtime": "npx",
+      "command": "npx",
+      "args": [
+        "@playwright/mcp@latest"
+      ],
+      "env": [],
+      "needs_api_key": false,
+      "network": "internet",
+      "privacy": "The browser loads whatever sites the agent navigates to, so those sites see the visits and anything typed into them.",
+      "risk": "browse",
+      "self_hostable": true,
+      "status": "maintained",
+      "notes": [
+        "Requires Node.js 20 or newer.",
+        "The browser is headed by default; add --headless to hide it. --isolated keeps the profile in memory only.",
+        "On Windows the persistent profile lives in %USERPROFILE%\\AppData\\Local\\ms-playwright\\mcp-{channel}-{workspace-hash}; only one browser instance can use it at a time.",
+        "--allowed-origins is not a security boundary, per the README.",
+        "Docker image mcr.microsoft.com/playwright/mcp supports headless Chromium only."
+      ]
+    },
+    {
+      "id": "chrome-devtools",
+      "name": "Chrome DevTools",
+      "group": "browser",
+      "summary": "Lets a local agent control and inspect a live Chrome: navigation, console, network and performance traces.",
+      "publisher": "Chrome DevTools team, Google (official)",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
+      "sources": [
+        "https://github.com/ChromeDevTools/chrome-devtools-mcp"
+      ],
+      "runtime": "npx",
+      "command": "npx",
+      "args": [
+        "-y",
+        "chrome-devtools-mcp@latest"
+      ],
+      "env": [
+        {
+          "name": "CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS",
+          "description": "Set to any value to turn off usage statistics sent to Google.",
+          "default": null,
+          "secret": false,
+          "required": false
+        },
+        {
+          "name": "CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS",
+          "description": "Set to turn off the periodic npm registry update check.",
+          "default": null,
+          "secret": false,
+          "required": false
+        }
+      ],
+      "needs_api_key": false,
+      "network": "cloud",
+      "privacy": "Usage statistics (tool success rates, latency, environment) go to Google by default, and performance tools may send trace URLs to Google's CrUX API. The browser also visits the sites the agent opens.",
+      "risk": "browse",
+      "self_hostable": true,
+      "status": "maintained",
+      "notes": [
+        "Needs Chrome stable (or Chrome for Testing) and a Node.js LTS.",
+        "Add --no-usage-statistics and --no-performance-crux to the args to stop the Google traffic; it then only reaches the sites you browse.",
+        "Chrome starts only when a tool that needs it is called.",
+        "The README warns that browser content is exposed to the MCP client, so avoid signed-in sessions with sensitive data."
+      ]
+    },
+    {
+      "id": "filesystem",
+      "name": "Filesystem",
+      "group": "files",
+      "summary": "Lets a local agent list, read, search, write and move files inside the folders you allow.",
+      "publisher": "Model Context Protocol (reference servers)",
+      "license": "MIT",
+      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
+      "sources": [
+        "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
+        "https://github.com/modelcontextprotocol/servers"
+      ],
+      "runtime": "npx",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "{dirs}"
+      ],
+      "env": [],
+      "needs_api_key": false,
+      "network": "local",
+      "privacy": "Nothing leaves the PC. File contents go only to the client that called the tool.",
+      "risk": "write",
+      "self_hostable": true,
+      "status": "maintained",
+      "notes": [
+        "Requires Node.js 24 or later.",
+        "Write tools: write_file, append_file, edit_file, create_directory, move_file, copy_file. Everything else only reads.",
+        "Allowed directories are passed as trailing arguments. Roots are deprecated as of protocol 2026-07-28, so command-line directories are the portable choice.",
+        "On Windows some clients need npx wrapped as cmd /c npx."
+      ]
+    },
+    {
+      "id": "markitdown",
+      "name": "MarkItDown",
+      "group": "files",
+      "summary": "Lets a local agent convert a file, web page or data URI (PDF, Office documents and more) to Markdown.",
+      "publisher": "Microsoft (official)",
+      "license": "MIT",
+      "homepage": "https://github.com/microsoft/markitdown/tree/main/packages/markitdown-mcp",
+      "sources": [
+        "https://github.com/microsoft/markitdown/tree/main/packages/markitdown-mcp",
+        "https://pypi.org/project/markitdown-mcp/",
+        "https://raw.githubusercontent.com/microsoft/markitdown/main/LICENSE"
+      ],
+      "runtime": "binary",
+      "command": "markitdown-mcp",
+      "args": [],
+      "env": [],
+      "needs_api_key": false,
+      "network": "internet",
+      "privacy": "Local file: URIs are converted on the PC. http and https URIs are fetched directly from those hosts.",
+      "risk": "browse",
+      "self_hostable": true,
+      "status": "maintained",
+      "notes": [
+        "Install first with pip install markitdown-mcp (Python 3.10 or later). The README documents pip and Docker only.",
+        "PyPI version 0.0.1a8 (October 21, 2026) is a pre-release.",
+        "The one tool, convert_to_markdown(uri), can read any file the user running it can read; the README suggests a container for isolation.",
+        "Docker alternative: build markitdown-mcp:latest from the repo and mount a folder with -v host:/workdir."
+      ],
+      "install": [
+        "uv",
+        "tool",
+        "install",
+        "markitdown-mcp"
+      ]
+    },
+    {
+      "id": "git",
+      "name": "Git",
+      "group": "code",
+      "summary": "Lets a local agent read status, diffs and history of a Git repository, and stage, commit and branch.",
+      "publisher": "Model Context Protocol (reference servers)",
+      "license": "MIT",
+      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/git",
+      "sources": [
+        "https://github.com/modelcontextprotocol/servers/tree/main/src/git",
+        "https://github.com/modelcontextprotocol/servers"
+      ],
+      "runtime": "uvx",
+      "command": "uvx",
+      "args": [
+        "mcp-server-git",
+        "--repository",
+        "{dir}"
+      ],
+      "env": [],
+      "needs_api_key": false,
+      "network": "local",
+      "privacy": "Nothing leaves the PC. The server has no push or fetch tool.",
+      "risk": "write",
+      "self_hostable": true,
+      "status": "maintained",
+      "notes": [
+        "Write tools: git_add, git_commit, git_reset, git_create_branch, git_checkout, git_merge.",
+        "Without --repository the server can reach any repository the process can read; the README recommends always setting it. It admits the whole enclosing repository.",
+        "On Windows, --repository refuses repositories with directory junctions that resolve outside the allowed area."
+      ]
+    },
+    {
+      "id": "github",
+      "name": "GitHub",
+      "group": "code",
+      "summary": "Lets a local agent work with GitHub repositories, issues, pull requests and users through the GitHub API.",
+      "publisher": "GitHub (official)",
+      "license": "MIT",
+      "homepage": "https://github.com/github/github-mcp-server",
+      "sources": [
+        "https://github.com/github/github-mcp-server",
+        "https://github.com/modelcontextprotocol/servers-archived"
+      ],
+      "runtime": "docker",
+      "command": "docker",
+      "args": [
+        "run",
+        "-i",
+        "--rm",
+        "-e",
+        "GITHUB_PERSONAL_ACCESS_TOKEN",
+        "ghcr.io/github/github-mcp-server"
+      ],
+      "env": [
+        {
+          "name": "GITHUB_PERSONAL_ACCESS_TOKEN",
+          "description": "GitHub personal access token; its scopes limit what the agent can do.",
+          "default": null,
+          "secret": true,
+          "required": true
+        }
+      ],
+      "needs_api_key": true,
+      "network": "cloud",
+      "privacy": "Every call goes to GitHub's API with your token, and repository data comes back from GitHub. The hosted variant at https://api.githubcopilot.com/mcp/ is GitHub-run as well.",
+      "risk": "write",
+      "self_hostable": false,
+      "status": "maintained",
+      "notes": [
+        "Needs Docker running. The image comes from ghcr.io.",
+        "Read-only mode: add -e GITHUB_READ_ONLY=1 to the docker args (or --read-only for the binary) to offer read tools only.",
+        "Default toolsets: context, repos, issues, pull_requests, users. Choose others with GITHUB_TOOLSETS (passed into the container with another -e).",
+        "Replaces the archived reference GitHub server."
+      ]
+    },
+    {
+      "id": "memory",
+      "name": "Memory",
+      "group": "memory",
+      "summary": "Lets a local agent keep a persistent knowledge graph of entities, relations and observations across sessions.",
+      "publisher": "Model Context Protocol (reference servers)",
+      "license": "MIT",
+      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/memory",
+      "sources": [
+        "https://github.com/modelcontextprotocol/servers/tree/main/src/memory",
+        "https://github.com/modelcontextprotocol/servers"
+      ],
+      "runtime": "npx",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-memory"
+      ],
+      "env": [
+        {
+          "name": "MEMORY_FILE_PATH",
+          "description": "Path of the JSON Lines store. Use an absolute path you own; the default sits inside the package folder and can be wiped by npm.",
+          "default": null,
+          "secret": false,
+          "required": false
+        }
+      ],
+      "needs_api_key": false,
+      "network": "local",
+      "privacy": "Nothing leaves the PC. The graph is a local memory.jsonl file.",
+      "risk": "write",
+      "self_hostable": true,
+      "status": "maintained",
+      "notes": [
+        "Requires Node.js 24 or later.",
+        "Optional caps: MEMORY_MAX_ENTITIES, MEMORY_MAX_RELATIONS, MEMORY_MAX_FILE_BYTES.",
+        "On Windows the README launches it as cmd /c npx -y @modelcontextprotocol/server-memory."
+      ]
+    },
+    {
+      "id": "qdrant",
+      "name": "Qdrant",
+      "group": "memory",
+      "summary": "Lets a local agent store notes and find them again by meaning, using Qdrant as a vector store.",
+      "publisher": "Qdrant (official)",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/qdrant/mcp-server-qdrant",
+      "sources": [
+        "https://github.com/qdrant/mcp-server-qdrant"
+      ],
+      "runtime": "uvx",
+      "command": "uvx",
+      "args": [
+        "mcp-server-qdrant"
+      ],
+      "env": [
+        {
+          "name": "QDRANT_LOCAL_PATH",
+          "description": "Folder for an embedded local database. Use this or QDRANT_URL, not both.",
+          "default": null,
+          "secret": false,
+          "required": false
+        },
+        {
+          "name": "QDRANT_URL",
+          "description": "URL of a Qdrant server, including the port (for example http://localhost:6333).",
+          "default": null,
+          "secret": false,
+          "required": false
+        },
+        {
+          "name": "QDRANT_API_KEY",
+          "description": "API key for the Qdrant server, if it has one.",
+          "default": null,
+          "secret": true,
+          "required": false
+        },
+        {
+          "name": "COLLECTION_NAME",
+          "description": "Default collection.",
+          "default": null,
+          "secret": false,
+          "required": false
+        },
+        {
+          "name": "EMBEDDING_MODEL",
+          "description": "FastEmbed model used for embeddings.",
+          "default": "sentence-transformers/all-MiniLM-L6-v2",
+          "secret": false,
+          "required": false
+        },
+        {
+          "name": "QDRANT_READ_ONLY",
+          "description": "true disables the qdrant-store tool.",
+          "default": "false",
+          "secret": false,
+          "required": false
+        }
+      ],
+      "needs_api_key": false,
+      "network": "local",
+      "privacy": "With QDRANT_LOCAL_PATH or a local Qdrant, stored notes stay on the PC. If QDRANT_URL points at a remote Qdrant server, notes and queries go there.",
+      "risk": "write",
+      "self_hostable": true,
+      "status": "maintained",
+      "notes": [
+        "Set exactly one of QDRANT_LOCAL_PATH or QDRANT_URL.",
+        "Only FastEmbed embedding models are supported. The README does not say how or when the model is obtained, so expect a first-run download to be possible.",
+        "Tools: qdrant-store and qdrant-find."
+      ]
+    },
+    {
+      "id": "sequential-thinking",
+      "name": "Sequential Thinking",
+      "group": "memory",
+      "summary": "Gives a local agent a structured scratchpad for numbered, revisable, branching reasoning steps.",
+      "publisher": "Model Context Protocol (reference servers)",
+      "license": "MIT",
+      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking",
+      "sources": [
+        "https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking",
+        "https://github.com/modelcontextprotocol/servers"
+      ],
+      "runtime": "npx",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-sequential-thinking"
+      ],
+      "env": [
+        {
+          "name": "DISABLE_THOUGHT_LOGGING",
+          "description": "true stops the server logging thoughts.",
+          "default": null,
+          "secret": false,
+          "required": false
+        },
+        {
+          "name": "MAX_THOUGHT_HISTORY",
+          "description": "Maximum thoughts kept per connection.",
+          "default": "1000",
+          "secret": false,
+          "required": false
+        }
+      ],
+      "needs_api_key": false,
+      "network": "local",
+      "privacy": "Nothing leaves the PC. Thoughts are kept per connection and logged locally unless DISABLE_THOUGHT_LOGGING is true.",
+      "risk": "read",
+      "self_hostable": true,
+      "status": "maintained",
+      "notes": [
+        "Requires Node.js 24 or later.",
+        "One tool, sequentialthinking, with thought numbering, revision and branching parameters.",
+        "On Windows the README launches it as cmd /c npx -y @modelcontextprotocol/server-sequential-thinking."
+      ]
+    },
+    {
+      "id": "sqlite",
+      "name": "SQLite",
+      "group": "data",
+      "summary": "Lets a local agent explore and query a SQLite database file, with optional Datasette-style metadata and canned queries.",
+      "publisher": "panasenco (community)",
+      "license": "Apache-2.0",
+      "homepage": "https://github.com/panasenco/mcp-sqlite",
+      "sources": [
+        "https://github.com/panasenco/mcp-sqlite",
+        "https://raw.githubusercontent.com/panasenco/mcp-sqlite/main/.vscode/mcp.json",
+        "https://github.com/modelcontextprotocol/servers-archived"
+      ],
+      "runtime": "uvx",
+      "command": "uvx",
+      "args": [
+        "mcp-sqlite",
+        "{file}"
+      ],
+      "env": [],
+      "needs_api_key": false,
+      "network": "local",
+      "privacy": "Nothing leaves the PC. Query results go only to the client.",
+      "risk": "write",
+      "self_hostable": true,
+      "status": "maintained",
+      "notes": [
+        "The reference SQLite server is archived in modelcontextprotocol/servers-archived and unmaintained; this is a community replacement.",
+        "The argument is a database file path (the {file} token). Add --metadata path/to/file.yml for descriptions and canned queries.",
+        "sqlite_execute runs arbitrary SQL, including writes. Point it at a copy if the data matters.",
+        "Small project (about 37 commits); no release dates were visible on the pages checked."
+      ]
+    },
+    {
+      "id": "duckdb",
+      "name": "DuckDB (MotherDuck server)",
+      "group": "data",
+      "summary": "Lets a local agent run analytical SQL with DuckDB, in memory or on a local .duckdb file.",
+      "publisher": "MotherDuck (official)",
+      "license": "MIT",
+      "homepage": "https://github.com/motherduckdb/mcp-server-motherduck",
+      "sources": [
+        "https://github.com/motherduckdb/mcp-server-motherduck"
+      ],
+      "runtime": "uvx",
+      "command": "uvx",
+      "args": [
+        "mcp-server-motherduck",
+        "--db-path",
+        ":memory:",
+        "--read-write",
+        "--allow-switch-databases"
+      ],
+      "env": [
+        {
+          "name": "motherduck_token",
+          "description": "Only needed for MotherDuck cloud databases (md:).",
+          "default": null,
+          "secret": true,
+          "required": false
+        }
+      ],
+      "needs_api_key": false,
+      "network": "local",
+      "privacy": "With an in-memory or local file database nothing leaves the PC. Using md: or s3:// paths sends queries and data to MotherDuck or S3.",
+      "risk": "write",
+      "self_hostable": true,
+      "status": "maintained",
+      "notes": [
+        "For a local file in read-only mode use --db-path /absolute/path/to/file.duckdb without --read-write (read-only is the default).",
+        "The README says read-only mode alone is not sufficient when giving third parties access.",
+        "Tools: execute_query, list_databases, list_tables, list_columns, switch_database_connection."
+      ]
+    },
+    {
+      "id": "postgres",
+      "name": "Postgres MCP Pro",
+      "group": "data",
+      "summary": "Lets a local agent inspect a Postgres schema, run SQL, explain queries and get index and health advice.",
+      "publisher": "Crystal DBA (community)",
+      "license": "MIT",
+      "homepage": "https://github.com/crystaldba/postgres-mcp",
+      "sources": [
+        "https://github.com/crystaldba/postgres-mcp",
+        "https://github.com/modelcontextprotocol/servers-archived"
+      ],
+      "runtime": "uvx",
+      "command": "uvx",
+      "args": [
+        "postgres-mcp",
+        "--access-mode=restricted"
+      ],
+      "env": [
+        {
+          "name": "DATABASE_URI",
+          "description": "Connection URI, for example postgresql://user:password@localhost:5432/dbname. It contains the password.",
+          "default": null,
+          "secret": true,
+          "required": true
+        }
+      ],
+      "needs_api_key": false,
+      "network": "local",
+      "privacy": "Talks only to the database in DATABASE_URI. Nothing leaves the PC when that database is local.",
+      "risk": "read",
+      "self_hostable": true,
+      "status": "maintained",
+      "notes": [
+        "restricted mode runs read-only transactions with time limits; the README's quick-start uses --access-mode=unrestricted (full read and write) for development.",
+        "Supports Postgres 15 and later; 12 on a best-effort basis.",
+        "The reference PostgreSQL server is archived; this is a maintained alternative.",
+        "Docker alternative: docker run -i --rm -e DATABASE_URI crystaldba/postgres-mcp --access-mode=restricted."
+      ]
+    },
+    {
+      "id": "context7",
+      "name": "Context7",
+      "group": "docs",
+      "summary": "Lets a coding agent pull current documentation and code examples for a named library.",
+      "publisher": "Upstash (official)",
+      "license": "MIT",
+      "homepage": "https://github.com/upstash/context7",
+      "sources": [
+        "https://github.com/upstash/context7",
+        "https://context7.com/docs/resources/all-clients.md",
+        "https://context7.com/docs/resources/developer",
+        "https://unpkg.com/@upstash/context7-mcp/package.json"
+      ],
+      "runtime": "npx",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@upstash/context7-mcp"
+      ],
+      "env": [
+        {
+          "name": "CONTEXT7_API_KEY",
+          "description": "Context7 API key; the README recommends a free key for higher rate limits.",
+          "default": null,
+          "secret": true,
+          "required": false
+        }
+      ],
+      "needs_api_key": false,
+      "network": "cloud",
+      "privacy": "Library names and your documentation questions are sent to Context7's service, which returns the docs.",
+      "risk": "read",
+      "self_hostable": false,
+      "status": "maintained",
+      "notes": [
+        "Package 4.9.1 requires Node.js 20.18.1 or later.",
+        "The key can also be passed as --api-key; the flag wins over the env var. The server does not read .env files.",
+        "The docs show Windows as cmd /c npx -y @upstash/context7-mcp.",
+        "Hosted alternative: https://mcp.context7.com/mcp with an Authorization: Bearer header."
+      ]
+    },
+    {
+      "id": "node-sandbox",
+      "name": "Node.js Code Sandbox",
+      "group": "sandbox",
+      "summary": "Lets a local agent run JavaScript and shell commands inside disposable Docker containers.",
+      "publisher": "Alfonso Graziano (community; packaged by Docker as mcp/node-code-sandbox)",
+      "license": "MIT",
+      "homepage": "https://github.com/alfonsograziano/node-code-sandbox-mcp",
+      "sources": [
+        "https://github.com/alfonsograziano/node-code-sandbox-mcp"
+      ],
+      "runtime": "npx",
+      "command": "npx",
+      "args": [
+        "-y",
+        "node-code-sandbox-mcp"
+      ],
+      "env": [
+        {
+          "name": "FILES_DIR",
+          "description": "Host folder where files produced in the sandbox are written.",
+          "default": null,
+          "secret": false,
+          "required": true
+        },
+        {
+          "name": "SANDBOX_MEMORY_LIMIT",
+          "description": "Memory limit per container.",
+          "default": "512m",
+          "secret": false,
+          "required": false
+        },
+        {
+          "name": "SANDBOX_CPU_LIMIT",
+          "description": "CPU limit per container.",
+          "default": "0.75",
+          "secret": false,
+          "required": false
+        }
+      ],
+      "needs_api_key": false,
+      "network": "internet",
+      "privacy": "Code runs in local containers. search_npm_packages queries the npm registry and dependency installs download from it.",
+      "risk": "execute",
+      "self_hostable": true,
+      "status": "maintained",
+      "notes": [
+        "The server runs on the host; the code it is given runs inside Docker containers with CPU and memory limits. Docker must be installed and running.",
+        "run_js_ephemeral uses a fresh container that is removed afterwards; sandbox_initialize keeps one running until sandbox_stop.",
+        "The Docker-image variant mounts /var/run/docker.sock, which gives the server control of the Docker daemon."
+      ]
+    },
+    {
+      "id": "llm-sandbox",
+      "name": "LLM Sandbox",
+      "group": "sandbox",
+      "summary": "Lets a local agent run Python, JavaScript, Java, C++, Go, R or Ruby code inside Docker or Podman containers.",
+      "publisher": "vndee (community)",
+      "license": "MIT",
+      "homepage": "https://github.com/vndee/llm-sandbox",
+      "sources": [
+        "https://github.com/vndee/llm-sandbox"
+      ],
+      "runtime": "binary",
+      "command": "python",
+      "args": [
+        "-m",
+        "llm_sandbox.mcp_server.server"
+      ],
+      "env": [
+        {
+          "name": "BACKEND",
+          "description": "docker, podman or kubernetes.",
+          "default": "docker",
+          "secret": false,
+          "required": false
+        },
+        {
+          "name": "DOCKER_HOST",
+          "description": "Docker or Podman socket the server talks to.",
+          "default": null,
+          "secret": false,
+          "required": false
+        }
+      ],
+      "needs_api_key": false,
+      "network": "local",
+      "privacy": "Code and output stay on the PC inside containers. The README does not state whether sandbox containers have network access by default; SANDBOX_NETWORK_MODE controls it.",
+      "risk": "execute",
+      "self_hostable": true,
+      "status": "maintained",
+      "notes": [
+        "Install first: pip install 'llm-sandbox[mcp-docker]' (or [mcp-podman]). There is no documented npx or uvx launch.",
+        "Code runs in containers, not on the host. The README says its security policies are advisory and do not block execution.",
+        "On Windows the interpreter is usually python, not python3, and the README's DOCKER_HOST examples are Unix sockets. Windows backends are labelled experimental.",
+        "Anvil runs it with python, the interpreter name on Windows; on macOS and Linux edit the command to python3 if python is missing."
+      ],
+      "install": [
+        "python",
+        "-m",
+        "pip",
+        "install",
+        "--user",
+        "llm-sandbox[mcp-docker]"
+      ]
+    },
+    {
+      "id": "time",
+      "name": "Time",
+      "group": "utility",
+      "summary": "Lets a local agent get the current time in any IANA time zone and convert times between zones.",
+      "publisher": "Model Context Protocol (reference servers)",
+      "license": "MIT",
+      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/time",
+      "sources": [
+        "https://github.com/modelcontextprotocol/servers/tree/main/src/time",
+        "https://github.com/modelcontextprotocol/servers"
+      ],
+      "runtime": "uvx",
+      "command": "uvx",
+      "args": [
+        "mcp-server-time"
+      ],
+      "env": [],
+      "needs_api_key": false,
+      "network": "local",
+      "privacy": "Nothing leaves the PC.",
+      "risk": "read",
+      "self_hostable": true,
+      "status": "maintained",
+      "notes": [
+        "The system time zone is detected automatically; add --local-timezone=Area/City to override it.",
+        "Tools: get_current_time, convert_time, get_time_ago."
+      ]
+    },
+    {
+      "id": "everything",
+      "name": "Everything (test server)",
+      "group": "utility",
+      "summary": "A test server that exercises prompts, tools, resources and other protocol features, for checking that a client works.",
+      "publisher": "Model Context Protocol (reference servers)",
+      "license": "MIT",
+      "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/everything",
+      "sources": [
+        "https://github.com/modelcontextprotocol/servers/tree/main/src/everything",
+        "https://github.com/modelcontextprotocol/servers"
+      ],
+      "runtime": "npx",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-everything"
+      ],
+      "env": [],
+      "needs_api_key": false,
+      "network": "local",
+      "privacy": "Nothing leaves the PC.",
+      "risk": "read",
+      "self_hostable": true,
+      "status": "maintained",
+      "notes": [
+        "Not for everyday use: it has no practical function beyond testing a client.",
+        "Requires Node.js 24 or later. On Windows the README launches it as cmd /c npx -y @modelcontextprotocol/server-everything."
+      ]
+    }
+  ]
+}
