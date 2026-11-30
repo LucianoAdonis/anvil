@@ -64,6 +64,10 @@ pub struct Settings {
     /// Open every editor with its advanced options showing.
     #[serde(default)]
     pub show_advanced: bool,
+    /// Built-in default profiles the user hid from the Profiles page ("Restore defaults" brings
+    /// them back; see `defaults.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden_defaults: Vec<String>,
 }
 
 fn default_true() -> bool {
@@ -106,6 +110,7 @@ impl Default for Settings {
             onboarded: false,
             update_checks: true,
             show_advanced: false,
+            hidden_defaults: vec![],
         }
     }
 }

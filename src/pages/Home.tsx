@@ -113,7 +113,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
                   const loaded = eng.models.filter((m) => m.loaded && !m.embedding);
                   return (
                     <div key={eng.base_url} className="cell-flex" style={{ padding: "10px 12px", border: "1px solid var(--line)", borderRadius: 10, background: "var(--surface-2)" }}>
-                      <EngineIcon monogram={meta.monogram} color={meta.color} size={36} />
+                      <EngineIcon {...meta} size={36} />
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div className="row" style={{ gap: 8 }}>
                           <strong>{ENGINE_NAMES[eng.kind]}</strong>
@@ -123,7 +123,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
                           {loaded.length > 0 ? loaded.map((m) => m.id).join(", ") : "no model loaded"}
                         </div>
                       </div>
-                      <Badge tone="ok" dot>Up</Badge>
+                      {loaded.length > 0 ? <Badge tone="ok" dot>Model loaded</Badge> : <Badge tone="warn" dot title="The server answers but has no model in memory">Server on, no model</Badge>}
                     </div>
                   );
                 })}

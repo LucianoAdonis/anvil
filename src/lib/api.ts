@@ -1712,3 +1712,310 @@ export const uxApi = {
     invoke<ImportOutcome>("bundle_import", { text, options }),
   footprint: () => invoke<Footprint>("footprint"),
 };
+
+// ─── Engine presence, API keys per endpoint and model operations (engine_extras.rs) ───
+
+/** The engine's desktop app or background service. */
+export type AppPresence = "window_open" | "background" | "headless" | "running" | "not_running" | "unknown";
+/** The engine's HTTP server: off, asking for a key, on with no model, or serving a model. */
+export type ServerPresence = "off" | "locked" | "no_model" | "model_loaded";
+export type PresenceTone = "ok" | "idle" | "warn" | "off";
+
+export interface EnginePresence {
+  kind: EngineKind;
+  base_url: string | null;
+  app: AppPresence;
+  server: ServerPresence;
+  loaded: { id: string; context_length: number | null }[];
+  /** Models the server lists but has not loaded. */
+  available: number;
+  version: string | null;
+  /** Short badge text: "Model loaded", "Server on, no model", "App open, server off". */
+  label: string;
+  /** One sentence naming the model, or saying none is loaded. */
+  detail: string;
+  tone: PresenceTone;
+}
+
+export interface PresenceView {
+  engines: EnginePresence[];
+  /** One line for the status bar. */
+  summary: string;
+}
+
+/** An endpoint that has an API key stored (the key itself never reaches the UI). */
+export interface EndpointKeyEntry {
+  endpoint: string;
+  backend: "keychain" | "file";
+  /** Last four characters, e.g. "...a1b2". */
+  hint: string;
+}
+
+export interface EngineLocalModel {
+  id: string;
+  name: string;
+  size_bytes: number | null;
+  loaded: boolean;
+  loaded_as: string | null;
+  quantization: string | null;
+  context_length: number | null;
+  file_name: string | null;
+  embedding: boolean;
+}
+
+export interface ModelOpsSupport {
+  kind: EngineKind;
+  can_pull: boolean;
+  can_load: boolean;
+  pull_hint: string;
+}
+
+export interface RunTarget {
+  path: string | null;
+  file_name: string | null;
+  /** An Ollama tag or LM Studio key. */
+  name: string | null;
+}
+
+export interface RunPlan {
+  engine: EngineKind;
+  model: string;
+  /** Commands shown before anything runs (empty when the model is already loaded). */
+  steps: string[];
+  reason: string;
+}
+
+export interface ModelActionOutcome {
+  engine: EngineKind;
+  model: string;
+  base_url: string | null;
+  message: string;
+  command: string;
+}
+
+export const engineOpsApi = {
+  presence: () => invoke<PresenceView>("engines_presence"),
+  keys: () => invoke<EndpointKeyEntry[]>("endpoint_keys"),
+  keySet: (endpoint: string, key: string) => invoke<EndpointKeyEntry>("endpoint_key_set", { endpoint, key }),
+  keyClear: (endpoint: string) => invoke<void>("endpoint_key_clear", { endpoint }),
+  support: () => invoke<ModelOpsSupport[]>("model_ops_support"),
+  localModels: (kind: EngineKind) => invoke<EngineLocalModel[]>("engine_local_models", { kind }),
+  pullCommand: (kind: EngineKind, model: string) => invoke<string>("model_pull_command", { kind, model }),
+  pull: (kind: EngineKind, model: string) => invoke<number>("model_pull", { kind, model }),
+  load: (kind: EngineKind, model: string, context: number | null) => invoke<ModelActionOutcome>("model_load", { kind, model, context }),
+  unload: (kind: EngineKind, model: string) => invoke<ModelActionOutcome>("model_unload", { kind, model }),
+  runPlan: (target: RunTarget) => invoke<RunPlan | null>("model_run_plan", { target }),
+  run: (target: RunTarget) => invoke<ModelActionOutcome>("model_run", { target }),
+};
+
+// ---- Chat page: saved chats, folders, memories, images (anvil-core chats, docs/CHAT.md) ----
+
+/** Settings a chat or folder can set; null inherits (chat from folder, folder from defaults). */
+export interface ChatSettings {
+  engine_url?: string | null;
+  model?: string | null;
+  system_prompt?: string | null;
+  temperature?: number | null;
+  thinking?: Thinking | null;
+  max_tokens?: number | null;
+  /** Recent messages to send; null sends everything that fits. */
+  history?: number | null;
+  /** Add enabled memories to the system prompt (null is on). */
+  use_memories?: boolean | null;
+}
+
+export interface ChatAttachment {
+  kind: "image" | "text";
+  name: string;
+  mime: string;
+  /** A data: URL for images, the file's text for text files. */
+  data: string;
+}
+
+export interface StoredMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  reasoning: string;
+  attachments: ChatAttachment[];
+  model: string | null;
+  stats: ChatStats | null;
+  error: string | null;
+  created_at: string;
+}
+
+export interface SavedChat {
+  id: string;
+  title: string;
+  folder_id: string | null;
+  pinned: boolean;
+  created_at: string;
+  updated_at: string;
+  settings: ChatSettings;
+  messages: StoredMessage[];
+}
+
+export interface ChatSummary {
+  id: string;
+  title: string;
+  folder_id: string | null;
+  pinned: boolean;
+  created_at: string;
+  updated_at: string;
+  messages: number;
+  model: string | null;
+  snippet: string | null;
+}
+
+export interface ChatFolder {
+  id: string;
+  name: string;
+  settings: ChatSettings;
+  created_at: string;
+}
+
+export interface ChatMemory {
+  id: string;
+  text: string;
+  folder_id: string | null;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ChatLibrary {
+  folders: ChatFolder[];
+  memories: ChatMemory[];
+}
+
+export interface ChatExportOutcome {
+  path: string;
+  text: string;
+  chats: number;
+}
+
+export interface ChatImportOutcome {
+  chats: number;
+  folders: number;
+  memories: number;
+  renamed: number;
+}
+
+export interface ModelCaps {
+  /** true: takes images; false: the engine says it does not; null: unknown. */
+  vision: boolean | null;
+  context_length: number | null;
+  source: "engine" | "name" | "unknown";
+}
+
+export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+
+export interface RichMessage {
+  role: "system" | "user" | "assistant";
+  content: string | ContentPart[];
+}
+
+export interface ChatStreamRequest {
+  base_url: string;
+  model: string;
+  messages: RichMessage[];
+  thinking: Thinking;
+  max_tokens: number | null;
+  temperature: number | null;
+}
+
+export type ChatExportFormat = "markdown" | "json" | "memories";
+
+export const chatApi = {
+  list: (query: string | null) => invoke<ChatSummary[]>("chats_list", { query }),
+  get: (id: string) => invoke<SavedChat>("chat_get", { id }),
+  save: (chat: SavedChat) => invoke<SavedChat>("chat_save", { chat }),
+  remove: (id: string) => invoke<boolean>("chat_delete", { id }),
+  library: () => invoke<ChatLibrary>("chat_library"),
+  folderSave: (folder: ChatFolder) => invoke<ChatLibrary>("chat_folder_save", { folder }),
+  folderDelete: (id: string) => invoke<ChatLibrary>("chat_folder_delete", { id }),
+  memorySave: (memory: ChatMemory) => invoke<ChatLibrary>("chat_memory_save", { memory }),
+  memoryDelete: (id: string) => invoke<ChatLibrary>("chat_memory_delete", { id }),
+  /** Writes to `<home>/exports/`; ids null exports every chat. */
+  exportChats: (ids: string[] | null, format: ChatExportFormat) => invoke<ChatExportOutcome>("chats_export", { ids, format }),
+  importChats: (text: string) => invoke<ChatImportOutcome>("chats_import", { text }),
+  modelCaps: (baseUrl: string, engine: EngineKind, model: string) => invoke<ModelCaps>("chat_model_caps", { baseUrl, engine, model }),
+  stream: (req: ChatStreamRequest) => invoke<number>("chat_stream", { req }),
+  /** Open a link from a reply in the system browser (http, https and mailto only). */
+  openLink: async (url: string) => {
+    if (!/^(https?:|mailto:)/i.test(url)) return;
+    const { openUrl } = await import("@tauri-apps/plugin-opener");
+    await openUrl(url);
+  },
+  /** Show an exported file in the system file manager. */
+  revealFile: async (path: string) => {
+    const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
+    await revealItemInDir(path);
+  },
+};
+
+// Built-in default profiles (anvil-core defaults.rs): read-only templates on the Profiles page,
+// hidden and restored, applied with a model, and what any profile changes.
+
+export interface Settings {
+  /** Built-in default profiles hidden from the Profiles page. */
+  hidden_defaults?: string[];
+}
+
+export interface DefaultFamily {
+  id: string;
+  title: string;
+  summary: string;
+  goal: OptimizeGoal;
+  agents: number | null;
+  not_for: { engine: EngineKind; reason: string }[];
+}
+
+export interface DefaultProfile {
+  id: string;
+  family: string;
+  title: string;
+  engine: EngineKind;
+  tradeoff: string;
+  why: string[];
+  evidence: Evidence;
+  /** `model` is the placeholder `<model>` until one is picked. */
+  profile: Profile;
+}
+
+export interface DefaultStatus {
+  id: string;
+  hidden: boolean;
+  copy: string | null;
+  changed: boolean;
+}
+
+export interface DefaultsView {
+  families: DefaultFamily[];
+  defaults: DefaultProfile[];
+  status: DefaultStatus[];
+}
+
+export interface RestoreOutcome {
+  unhidden: string[];
+  reset: string[];
+}
+
+export interface ProfileEffect {
+  command: CommandPreview;
+  request: Record<string, unknown>;
+  fit: FitEstimate | null;
+  model_file: string | null;
+  tradeoff: string;
+}
+
+export const MODEL_PLACEHOLDER = "<model>";
+
+export const defaultsApi = {
+  list: () => invoke<DefaultsView>("defaults_list"),
+  hide: (id: string, hidden: boolean) => invoke<void>("default_hide", { id, hidden }),
+  restore: () => invoke<RestoreOutcome>("defaults_restore"),
+  apply: (id: string, model: string, name: string | null) => invoke<Profile>("default_apply", { id, model, name }),
+  /** What a profile changes; `modelPath` is the GGUF file for the VRAM estimate. */
+  effect: (profile: Profile, modelPath: string | null) => invoke<ProfileEffect>("profile_effect", { profile, modelPath }),
+};

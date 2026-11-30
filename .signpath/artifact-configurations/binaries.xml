@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration "binaries": round 1 of Anvil's Windows signing.
+
+  The release workflow (.github/workflows/release.yml) uploads a GitHub Actions artifact whose
+  zip holds exactly the two programs below, built from this repository on a GitHub-hosted
+  runner, and submits it with artifact-configuration-slug "binaries". The signed app exe is
+  then packed into the NSIS and MSI installers, which go through "installers.xml".
+
+  Paste this file into SignPath (Project > Artifact configurations > New, slug "binaries").
+  This copy is the reviewed source of truth; keep the two in sync.
+
+  product-name / product-version are SignPath Foundation's required metadata restrictions
+  (https://signpath.org/terms): every signed binary must carry the project name and the
+  release version. "version" is passed by the workflow from src-tauri/tauri.conf.json.
+  The app exe gets them from tauri-build; the CLI from crates/anvil-cli/build.rs.
+
+  Syntax: https://docs.signpath.io/artifact-configuration/syntax
+  Reference: https://docs.signpath.io/artifact-configuration/reference
+  Root element is zip-file because actions/upload-artifact zips the files:
+  https://docs.signpath.io/trusted-build-systems/github
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <!-- The desktop app (cargo package anvil-app). Tauri renames it to Anvil.exe when it
+         packs the installers, so the installed program carries this signature. -->
+    <pe-file path="anvil-app.exe" product-name="Anvil" product-version="${version}">
+      <authenticode-sign description="Anvil" description-url="https://github.com/LucianoAdonis/anvil" />
+    </pe-file>
+    <!-- The command-line tool, published as anvil-cli-windows-x64.exe. -->
+    <pe-file path="anvil.exe" product-name="Anvil" product-version="${version}">
+      <authenticode-sign description="Anvil CLI" description-url="https://github.com/LucianoAdonis/anvil" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

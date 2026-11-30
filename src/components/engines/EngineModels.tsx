@@ -1,0 +1,162 @@
+import { useEffect, useRef, useState } from "react";
+import { api, engineOpsApi, ENGINE_NAMES, type EngineKind, type EngineLocalModel } from "../../lib/api";
+import { errorText } from "../../lib/format";
+import { Badge, Button, Chip, Drawer, EmptyState, Notice, ProgressBar, SkeletonCards } from "../ui";
+
+/** Engines whose models Anvil can list, load and unload. */
+export const MODEL_OPS_KINDS: EngineKind[] = ["lmstudio", "ollama", "llamacpp"];
+
+const PULL_HINT: Partial<Record<EngineKind, string>> = {
+  lmstudio: "A model key or Hugging Face repo, for example qwen/qwen3-4b",
+  ollama: "A tag from ollama.com/library, for example qwen3:4b",
+};
+
+function gb(bytes: number | null) {
+  return bytes == null ? "" : `${(bytes / 1e9).toFixed(1)} GB`;
+}
+
+interface PullState { job: number; model: string; downloaded: number | null; total: number | null; status: string }
+
+/** Downloaded models of one engine, with Load, Unload and Start, and a pull box with progress. */
+export default function EngineModels({ kind, onClose, onChanged }: { kind: EngineKind; onClose: () => void; onChanged?: () => void }) {
+  const [models, setModels] = useState<EngineLocalModel[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [pullName, setPullName] = useState("");
+  const [pullCommand, setPullCommand] = useState<string | null>(null);
+  const [pull, setPull] = useState<PullState | null>(null);
+  const pullJob = useRef<number | null>(null);
+  const name = ENGINE_NAMES[kind];
+  const canPull = kind === "lmstudio" || kind === "ollama";
+
+  async function load() {
+    setError(null);
+    try { setModels(await engineOpsApi.localModels(kind)); } catch (e) { setModels([]); setError(errorText(e)); }
+  }
+  useEffect(() => { void load(); }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Pull progress arrives as download jobs of type "pull".
+  useEffect(() => {
+    let offP: (() => void) | undefined;
+    let offD: (() => void) | undefined;
+    let disposed = false;
+    Promise.resolve().then(() => api.onJobProgress((e) => {
+      const d = (e.data ?? {}) as Record<string, unknown>;
+      if (d.type !== "pull") return;
+      setPull((p) => (p && p.job === e.job ? { ...p, downloaded: (d.downloaded as number | null) ?? p.downloaded, total: (d.total as number | null) ?? p.total, status: String(d.status ?? p.status) } : p));
+    })).then((fn) => { if (disposed) fn(); else offP = fn; }).catch(() => {});
+    Promise.resolve().then(() => api.onJobDone((e) => {
+      if (pullJob.current !== e.job) return;
+      pullJob.current = null;
+      setPull(null);
+      if (e.ok) { setMessage(e.message); void load(); onChanged?.(); } else setError(e.message);
+    })).then((fn) => { if (disposed) fn(); else offD = fn; }).catch(() => {});
+    return () => { disposed = true; offP?.(); offD?.(); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function previewPull() {
+    setError(null);
+    try { setPullCommand(await engineOpsApi.pullCommand(kind, pullName.trim())); } catch (e) { setPullCommand(null); setError(errorText(e)); }
+  }
+
+  async function startPull() {
+    setError(null); setMessage(null);
+    try {
+      const job = await engineOpsApi.pull(kind, pullName.trim());
+      pullJob.current = job;
+      setPull({ job, model: pullName.trim(), downloaded: null, total: null, status: "Starting" });
+      setPullCommand(null);
+      setPullName("");
+    } catch (e) { setError(errorText(e)); }
+  }
+
+  async function act(m: EngineLocalModel, what: "load" | "unload") {
+    setBusy(m.id); setError(null); setMessage(null);
+    try {
+      const out = what === "load" ? await engineOpsApi.load(kind, m.id, null) : await engineOpsApi.unload(kind, m.loaded_as ?? m.id);
+      setMessage(`${out.message}${out.command ? ` (ran: ${out.command})` : ""}`);
+      await load();
+      onChanged?.();
+    } catch (e) { setError(errorText(e)); } finally { setBusy(null); }
+  }
+
+  const chat = (models ?? []).filter((m) => !m.embedding);
+  const embed = (models ?? []).filter((m) => m.embedding);
+  const loadLabel = kind === "llamacpp" ? "Start" : "Load";
+  const unloadLabel = kind === "llamacpp" ? "Stop" : "Unload";
+
+  return (
+    <Drawer
+      title={`Models in ${name}`}
+      subtitle={kind === "llamacpp" ? "GGUF files in your library; Start runs llama-server with one" : "Downloaded models; load one to chat or benchmark"}
+      onClose={onClose}
+      width={640}
+      actions={<Button size="sm" icon="refresh" onClick={() => void load()}>Refresh</Button>}
+    >
+      <div className="stack">
+        {error && <Notice tone="error">{error}</Notice>}
+        {message && <Notice tone="success">{message}</Notice>}
+
+        {canPull && (
+          <form className="stack" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); if (pullName.trim()) void previewPull(); }} aria-label={`Download into ${name}`}>
+            <label>Pull a model
+              <input type="text" value={pullName} onChange={(e) => { setPullName(e.target.value); setPullCommand(null); }} placeholder={PULL_HINT[kind]} spellCheck={false} />
+            </label>
+            {pullCommand && <div className="cmd" title="What Anvil will run">{pullCommand}</div>}
+            <div className="row" style={{ justifyContent: "flex-end" }}>
+              {!pullCommand ? (
+                <Button type="submit" icon="download" disabled={!pullName.trim() || !!pull}>Review pull</Button>
+              ) : (
+                <Button variant="primary" icon="download" onClick={() => void startPull()} disabled={!!pull}>Pull {pullName.trim()}</Button>
+              )}
+            </div>
+          </form>
+        )}
+        {kind === "llamacpp" && <p className="small muted">Download GGUF files on the Discover page or from Models; they show up here.</p>}
+
+        {pull && (
+          <div className="stack" style={{ gap: 6 }} aria-live="polite">
+            <div className="row" style={{ justifyContent: "space-between" }}>
+              <span className="small">Pulling <strong>{pull.model}</strong></span>
+              <Button size="sm" variant="ghost" onClick={() => { void api.jobCancel(pull.job).catch(() => {}); }}>Cancel</Button>
+            </div>
+            <ProgressBar label={`Pulling ${pull.model}`} value={pull.downloaded} max={pull.total ?? 1} />
+            <span className="small subtle truncate">{pull.status}{pull.total && pull.downloaded != null && pull.total > 1000 ? ` · ${gb(pull.downloaded)} / ${gb(pull.total)}` : ""}</span>
+          </div>
+        )}
+
+        {models === null ? (
+          <SkeletonCards count={2} lines={1} label={`Reading ${name}'s models`} />
+        ) : chat.length === 0 ? (
+          <EmptyState icon="models" title={`No ${name} models yet`} compact>
+            {kind === "llamacpp" ? "Download a GGUF file on the Discover page, or add a models folder in Settings." : canPull ? "Type a model name above and pull it." : null}
+          </EmptyState>
+        ) : (
+          <ul className="model-ops-list" aria-label={`${name} models`}>
+            {chat.map((m) => (
+              <li key={m.id} className="model-ops-row" aria-label={m.name}>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div className="cell-main truncate" title={m.id}>{m.name}</div>
+                  <div className="row small subtle" style={{ gap: 6 }}>
+                    {m.quantization && <Chip>{m.quantization}</Chip>}
+                    {m.size_bytes != null && <span className="num">{gb(m.size_bytes)}</span>}
+                    {m.loaded && m.context_length && <span className="num">{m.context_length.toLocaleString("en-US")} ctx</span>}
+                    {kind !== "llamacpp" && m.id !== m.name && <span className="mono truncate">{m.id}</span>}
+                  </div>
+                </div>
+                {m.loaded ? <Badge tone="ok" dot>Loaded</Badge> : <Badge>On disk</Badge>}
+                {m.loaded ? (
+                  <Button size="sm" variant="danger" icon="stop" loading={busy === m.id} disabled={busy !== null} onClick={() => void act(m, "unload")}>{unloadLabel}</Button>
+                ) : (
+                  <Button size="sm" variant="primary" icon="play" loading={busy === m.id} disabled={busy !== null} onClick={() => void act(m, "load")}>{loadLabel}</Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {embed.length > 0 && <p className="small subtle">{embed.length} embedding model{embed.length === 1 ? "" : "s"} not shown (they cannot chat).</p>}
+      </div>
+    </Drawer>
+  );
+}

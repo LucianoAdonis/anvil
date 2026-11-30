@@ -9,6 +9,7 @@ vi.mock("../lib/api", async (orig) => {
 
 import { api } from "../lib/api";
 import Integrations from "./Integrations";
+import { NavContext } from "../lib/nav";
 
 const expectedEndpoint = {
   engine: "lmstudio",
@@ -105,27 +106,31 @@ describe("Integrations", () => {
     );
   });
 
-  it("shows presets for the selected engine and creates a profile in one click", async () => {
+  it("opens the generated settings in a dialog and closes it again", async () => {
     render(<Integrations />);
     await waitFor(() => expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("qwen3.6-35b-a3b"));
-    const card = await screen.findByRole("article", { name: "LM Studio: Agent and coding" });
-    expect(within(card).getByText("thinking off")).toBeInTheDocument();
-    expect(screen.queryByRole("article", { name: "Strata: Batch extraction (JSON)" })).toBeNull();
-    await userEvent.click(within(card).getByRole("button", { name: "Create profile" }));
-    await waitFor(() => expect(api.presetApply).toHaveBeenCalledWith("lmstudio-agent", "qwen3.6-35b-a3b", null));
-    expect(await screen.findByText(/Created profile lmstudio-agent/)).toBeInTheDocument();
-
-    await userEvent.selectOptions(screen.getByLabelText("Preset engine"), "all");
-    expect(screen.getByRole("article", { name: "Strata: Batch extraction (JSON)" })).toBeInTheDocument();
-    expect(screen.getByRole("article", { name: "Bionic (LM Studio's agent app)" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Claude Code" }));
+    const dialog = await screen.findByRole("dialog", { name: "Claude Code on LM Studio" });
+    expect(within(dialog).getByLabelText("Endpoint in use")).toHaveTextContent("http://127.0.0.1:1235");
+    expect(within(dialog).getByLabelText("File .claude/settings.local.json")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Close dialog" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // The tool stays picked; its settings open again from the notice.
+    await userEvent.click(screen.getByRole("button", { name: "Show Claude Code settings" }));
+    expect(await screen.findByRole("dialog", { name: "Claude Code on LM Studio" })).toBeInTheDocument();
   });
 
-  it("shows a preset error from the store", async () => {
-    vi.mocked(api.presetApply).mockRejectedValueOnce("invalid input: model is required");
-    render(<Integrations />);
-    const card = await screen.findByRole("article", { name: "LM Studio: Batch extraction (JSON)" });
-    await userEvent.clear(within(card).getByLabelText("Model for lmstudio-extraction"));
-    await userEvent.click(within(card).getByRole("button", { name: "Create profile" }));
-    expect(await screen.findByText(/model is required/)).toBeInTheDocument();
+  it("points to the built-in defaults on Profiles and keeps the guides", async () => {
+    const goTo = vi.fn();
+    render(
+      <NavContext.Provider value={goTo}>
+        <Integrations />
+      </NavContext.Provider>,
+    );
+    await waitFor(() => expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("qwen3.6-35b-a3b"));
+    expect(screen.queryByRole("button", { name: "Create profile" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Open built-in defaults" }));
+    expect(goTo).toHaveBeenCalledWith("profiles", "engine:lmstudio");
+    expect(await screen.findByText("Bionic (LM Studio's agent app)")).toBeInTheDocument();
   });
 });

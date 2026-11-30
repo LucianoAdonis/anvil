@@ -8,6 +8,7 @@ import type { HfModelInfo, FitEstimate, GgufInfo, JobDoneEvent, JobProgressEvent
 import { bytes, errorText, pct, quantOf } from "../lib/format";
 import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, ProgressBar, SegmentedControl, Skeleton, TableWrap, type Tone } from "../components/ui";
 import { HelpTip } from "../components/help/HelpTip";
+import RunModelButton from "../components/engines/RunModelButton";
 
 type DownloadJob = { job: number; repo: string; file: string; downloaded: number; total: number | null };
 type Tab = "library" | "downloads" | "storage";
@@ -364,6 +365,7 @@ export default function Models() {
                   )}
 
                   <div className="card-foot" style={{ flexWrap: "wrap" }}>
+                    <RunModelButton size="md" target={{ path: selectedPath, file_name: selectedFile?.file_name ?? null, name: null }} label={selectedFile?.file_name ?? selectedPath} />
                     <Button icon="link" onClick={handleExpose}>Add to LM Studio</Button>
                     {exposeResult && (
                       <span className="small muted">
@@ -420,7 +422,10 @@ export default function Models() {
                         <Badge tone={fit.tone} dot>{fit.text}</Badge>
                         <span className="spacer" />
                         {entry.downloaded ? (
-                          <Badge tone="ok">Downloaded</Badge>
+                          <>
+                            <Badge tone="ok">Downloaded</Badge>
+                            <RunModelButton target={{ path: null, file_name: entry.model.file, name: null }} label={entry.model.name} />
+                          </>
                         ) : (
                           <Button
                             size="sm"

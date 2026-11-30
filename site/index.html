@@ -1,5 +1,8 @@
 <!doctype html>
-<html lang="en">
+<!-- data-windows-signing: "off" while Windows releases are unsigned, "signpath" once the first
+     release signed through SignPath Foundation is out (CODE_SIGNING_POLICY.md, docs/SIGNING.md).
+     It picks which [data-signing-when] notes show; styles.css hides the others. -->
+<html lang="en" data-windows-signing="off">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -171,7 +174,8 @@ pnpm tauri dev</code></pre>
           <a class="link" href="https://github.com/LucianoAdonis/anvil#readme">Build instructions</a>
         </div>
       </div>
-      <p class="fine" id="sign-note">Builds are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper will warn the first time. On Windows choose "More info", then "Run anyway". On macOS right-click the app and choose Open. Signed builds are coming.</p>
+      <p class="fine" id="sign-note" data-signing-when="off">Builds are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper will warn the first time. On Windows choose "More info", then "Run anyway". On macOS right-click the app and choose Open. Signed Windows builds are coming through the SignPath Foundation program: see the <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">code signing policy</a>.</p>
+      <p class="fine" data-signing-when="signpath">Windows builds are code-signed. Free code signing provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org">SignPath Foundation</a>, so the installer shows "SignPath Foundation" as the publisher. Read the <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">code signing policy</a>. If the macOS app is not notarized yet, right-click it and choose Open the first time.</p>
     </section>
 
     <section id="docs" class="docs wrap" aria-labelledby="docs-title">
@@ -210,7 +214,8 @@ pnpm tauri dev</code></pre>
       </details>
       <details>
         <summary>Why does my antivirus or SmartScreen warn about it?</summary>
-        <p>The current builds are not code-signed yet, so Windows does not recognise the publisher. The source code and the build process are public on GitHub. Signed builds are planned.</p>
+        <p data-signing-when="off">The current builds are not code-signed yet, so Windows does not recognise the publisher. The source code and the build process are public on GitHub. Signed Windows builds are planned through the SignPath Foundation program (<a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">code signing policy</a>).</p>
+        <p data-signing-when="signpath">Windows installers are signed by SignPath Foundation, which checks that they were built from Anvil's public source code on GitHub (<a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">code signing policy</a>). A new signature can still meet SmartScreen's "not commonly downloaded" warning for a few days after a release, until enough people have downloaded it. An antivirus warning on a signed file is worth reporting to us and to the antivirus vendor.</p>
       </details>
     </section>
   </main>
@@ -221,6 +226,7 @@ pnpm tauri dev</code></pre>
       <span>
         <a href="https://github.com/LucianoAdonis/anvil">GitHub</a> ·
         <a href="https://github.com/LucianoAdonis/anvil/releases">Releases</a> ·
+        <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">Code signing policy</a> ·
         <a href="https://github.com/LucianoAdonis/anvil/issues">Report a problem</a>
       </span>
     </div>

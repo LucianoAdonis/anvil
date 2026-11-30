@@ -1,0 +1,386 @@
+//! Pull, load, unload and run models from one place: LM Studio (`lms get/load/unload/ls/ps`),
+//! Ollama (`/api/pull`, `/api/tags`, `/api/ps`, `keep_alive`) and llama.cpp (start
+//! `llama-server` with a library file). Pure parsing and planning; the Tauri side runs the
+//! commands and requests.
+
+use serde::{Deserialize, Serialize};
+
+use super::EngineKind;
+use crate::{Error, Result};
+
+/// A model one engine has on disk, and whether it is in memory.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct EngineLocalModel {
+    /// What the engine calls it: LM Studio model key, Ollama tag, or the GGUF path (llama.cpp).
+    pub id: String,
+    pub name: String,
+    pub size_bytes: Option<u64>,
+    pub loaded: bool,
+    /// LM Studio: the identifier it is loaded under (needed to unload it).
+    pub loaded_as: Option<String>,
+    pub quantization: Option<String>,
+    pub context_length: Option<u64>,
+    /// GGUF file name, for matching against the library.
+    pub file_name: Option<String>,
+    pub embedding: bool,
+}
+
+/// Which engines can pull, load and unload, and how.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ModelOpsSupport {
+    pub kind: EngineKind,
+    pub can_pull: bool,
+    pub can_load: bool,
+    /// Example of what to type to pull.
+    pub pull_hint: String,
+}
+
+pub fn support(kind: EngineKind) -> Option<ModelOpsSupport> {
+    Some(match kind {
+        EngineKind::LmStudio => ModelOpsSupport { kind, can_pull: true, can_load: true, pull_hint: "A model key or Hugging Face repo, for example qwen/qwen3-4b".into() },
+        EngineKind::Ollama => ModelOpsSupport { kind, can_pull: true, can_load: true, pull_hint: "A tag from ollama.com/library, for example qwen3:4b".into() },
+        EngineKind::LlamaCpp => ModelOpsSupport { kind, can_pull: false, can_load: true, pull_hint: "Download GGUF files on the Discover page; they appear here".into() },
+        _ => return None,
+    })
+}
+
+fn val_str(v: &serde_json::Value, k: &str) -> Option<String> {
+    v.get(k).and_then(|x| x.as_str()).map(str::to_string)
+}
+
+/// `lms ls --json` (on disk) merged with `lms ps --json` (loaded).
+pub fn parse_lms_models(ls_json: &str, ps_json: Option<&str>) -> Result<Vec<EngineLocalModel>> {
+    let ls: Vec<serde_json::Value> = serde_json::from_str(ls_json.trim()).map_err(|e| Error::Parse(format!("lms ls: {e}")))?;
+    let ps: Vec<serde_json::Value> = ps_json.and_then(|p| serde_json::from_str(p.trim()).ok()).unwrap_or_default();
+    let mut out = Vec::new();
+    for item in &ls {
+        let Some(key) = val_str(item, "modelKey") else { continue };
+        let loaded_as = ps.iter().find(|p| val_str(p, "modelKey").as_deref() == Some(key.as_str())).and_then(|p| val_str(p, "identifier"));
+        let ctx = ps
+            .iter()
+            .find(|p| val_str(p, "modelKey").as_deref() == Some(key.as_str()))
+            .and_then(|p| p.get("contextLength").and_then(|c| c.as_u64()))
+            .or_else(|| item.get("maxContextLength").and_then(|c| c.as_u64()));
+        let path = val_str(item, "path").unwrap_or_default();
+        out.push(EngineLocalModel {
+            name: val_str(item, "displayName").unwrap_or_else(|| key.clone()),
+            size_bytes: item.get("sizeBytes").and_then(|s| s.as_u64()),
+            loaded: loaded_as.is_some(),
+            loaded_as,
+            quantization: item.pointer("/quantization/name").and_then(|q| q.as_str()).map(str::to_string),
+            context_length: ctx,
+            file_name: path.rsplit(['/', '\\']).next().filter(|f| f.to_ascii_lowercase().ends_with(".gguf")).map(str::to_string),
+            embedding: val_str(item, "type").as_deref() == Some("embedding"),
+            id: key,
+        });
+    }
+    out.sort_by(|a, b| b.loaded.cmp(&a.loaded).then(a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase())));
+    Ok(out)
+}
+
+/// Ollama `GET /api/tags` and `GET /api/ps`.
+pub fn parse_ollama_local(tags_json: &str, ps_json: Option<&str>) -> Result<Vec<EngineLocalModel>> {
+    let tags: serde_json::Value = serde_json::from_str(tags_json).map_err(|e| Error::Parse(format!("/api/tags: {e}")))?;
+    let ps: serde_json::Value = ps_json.and_then(|p| serde_json::from_str(p).ok()).unwrap_or_default();
+    let running: Vec<&serde_json::Value> = ps.get("models").and_then(|m| m.as_array()).map(|a| a.iter().collect()).unwrap_or_default();
+    let mut out = Vec::new();
+    for m in tags.get("models").and_then(|m| m.as_array()).into_iter().flatten() {
+        let Some(name) = val_str(m, "name").or_else(|| val_str(m, "model")) else { continue };
+        let run = running.iter().find(|r| val_str(r, "name").as_deref() == Some(name.as_str()) || val_str(r, "model").as_deref() == Some(name.as_str()));
+        out.push(EngineLocalModel {
+            id: name.clone(),
+            size_bytes: m.get("size").and_then(|s| s.as_u64()),
+            loaded: run.is_some(),
+            loaded_as: run.map(|_| name.clone()),
+            quantization: m.pointer("/details/quantization_level").and_then(|q| q.as_str()).map(str::to_string),
+            context_length: run.and_then(|r| r.get("context_length").and_then(|c| c.as_u64())),
+            embedding: name.contains("embed"),
+            file_name: None,
+            name,
+        });
+    }
+    out.sort_by(|a, b| b.loaded.cmp(&a.loaded).then(a.name.cmp(&b.name)));
+    Ok(out)
+}
+
+/// Progress of a pull, from one line of Ollama's `/api/pull` stream or of `lms get` output.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct PullProgress {
+    pub status: String,
+    pub downloaded: Option<u64>,
+    pub total: Option<u64>,
+    pub done: bool,
+    pub error: Option<String>,
+}
+
+/// One JSON line of `POST /api/pull` (`{"status":"pulling sha256:..","total":N,"completed":M}`).
+pub fn parse_ollama_pull_line(line: &str) -> Option<PullProgress> {
+    let v: serde_json::Value = serde_json::from_str(line.trim()).ok()?;
+    if let Some(e) = val_str(&v, "error") {
+        return Some(PullProgress { status: "error".into(), error: Some(e), ..Default::default() });
+    }
+    let status = val_str(&v, "status").unwrap_or_default();
+    Some(PullProgress {
+        done: status == "success",
+        downloaded: v.get("completed").and_then(|c| c.as_u64()),
+        total: v.get("total").and_then(|c| c.as_u64()),
+        status,
+        error: None,
+    })
+}
+
+/// One line of `lms get` output. It draws a bar with a percentage and sizes such as
+/// `45.20% | 1.02 GB / 2.26 GB`; any line with a percentage counts. Sizes are turned into bytes
+/// when present, otherwise the percentage becomes `downloaded / 1000`.
+pub fn parse_lms_get_line(line: &str) -> Option<PullProgress> {
+    let clean: String = strip_ansi(line);
+    let text = clean.trim();
+    if text.is_empty() {
+        return None;
+    }
+    let pct = text.split_whitespace().find_map(|w| w.strip_suffix('%').and_then(|n| n.trim_start_matches(['[', '(']).parse::<f64>().ok()));
+    let sizes = parse_sizes(text);
+    let lower = text.to_ascii_lowercase();
+    let done = lower.contains("download completed") || lower.contains("finished downloading") || lower.contains("already downloaded");
+    match (pct, sizes) {
+        (_, Some((d, t))) => Some(PullProgress { status: text.to_string(), downloaded: Some(d), total: Some(t), done, error: None }),
+        (Some(p), None) => Some(PullProgress { status: text.to_string(), downloaded: Some((p.clamp(0.0, 100.0) * 10.0) as u64), total: Some(1000), done, error: None }),
+        (None, None) => Some(PullProgress { status: text.to_string(), done, ..Default::default() }),
+    }
+}
+
+fn strip_ansi(s: &str) -> String {
+    let mut out = String::new();
+    let mut esc = false;
+    for c in s.chars() {
+        if esc {
+            if c.is_ascii_alphabetic() {
+                esc = false;
+            }
+            continue;
+        }
+        if c == '\u{1b}' {
+            esc = true;
+            continue;
+        }
+        if c == '\r' {
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// `1.02 GB / 2.26 GB` anywhere in the line.
+fn parse_sizes(text: &str) -> Option<(u64, u64)> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let size = |n: &str, u: &str| -> Option<u64> {
+        let n: f64 = n.parse().ok()?;
+        let mult = match u.trim_end_matches([',', ')']).to_ascii_uppercase().as_str() {
+            "B" => 1.0,
+            "KB" | "KIB" => 1024.0,
+            "MB" | "MIB" => 1024.0 * 1024.0,
+            "GB" | "GIB" => 1024.0 * 1024.0 * 1024.0,
+            _ => return None,
+        };
+        Some((n * mult) as u64)
+    };
+    for i in 0..words.len().saturating_sub(4) {
+        if words[i + 2] == "/" {
+            if let (Some(a), Some(b)) = (size(words[i], words[i + 1]), size(words[i + 3], words[i + 4])) {
+                return Some((a, b));
+            }
+        }
+    }
+    None
+}
+
+/// `lms get <model> -y`: download without questions.
+pub fn lms_get_args(model: &str) -> Vec<String> {
+    vec!["get".into(), model.trim().into(), "-y".into()]
+}
+
+/// `lms load <key> -y [-c ctx]`.
+pub fn lms_load_args(key: &str, context: Option<u64>) -> Vec<String> {
+    let mut v = vec!["load".into(), key.trim().into(), "-y".into()];
+    if let Some(c) = context.filter(|c| *c > 0) {
+        v.push("-c".into());
+        v.push(c.to_string());
+    }
+    v
+}
+
+/// `lms unload <identifier>`.
+pub fn lms_unload_args(identifier: &str) -> Vec<String> {
+    vec!["unload".into(), identifier.trim().into()]
+}
+
+/// A model name is safe to hand to a CLI or put in a URL: no spaces, quotes or shell characters.
+pub fn valid_model_ref(s: &str) -> bool {
+    let s = s.trim();
+    !s.is_empty() && s.len() <= 300 && !s.starts_with('-') && s.chars().all(|c| c.is_ascii_alphanumeric() || "._-/:@+".contains(c))
+}
+
+/// What "Run this model" will do.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct RunPlan {
+    pub engine: EngineKind,
+    /// What the engine is given: an LM Studio key, an Ollama tag, or a GGUF path.
+    pub model: String,
+    /// The commands, shown before anything runs.
+    pub steps: Vec<String>,
+    pub reason: String,
+}
+
+/// A model to run: a GGUF file from the library, or a name an engine already knows.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct RunTarget {
+    pub path: Option<String>,
+    pub file_name: Option<String>,
+    /// An Ollama tag or LM Studio key typed or picked by the user.
+    pub name: Option<String>,
+}
+
+/// Pick an engine for a model. Preference:
+/// 1. an engine that already has this exact model (LM Studio key matching the file, an Ollama tag);
+/// 2. llama.cpp for a GGUF file when it is installed (it loads any file directly);
+/// 3. LM Studio for a GGUF when installed (Anvil can link the file into its folder first).
+pub fn plan_run(target: &RunTarget, installed: &[EngineKind], lms_models: &[EngineLocalModel], ollama_models: &[EngineLocalModel], llama_port: u16) -> Option<RunPlan> {
+    let has = |k: EngineKind| installed.contains(&k);
+    let file = target.file_name.clone().or_else(|| target.path.as_deref().and_then(|p| p.rsplit(['/', '\\']).next().map(str::to_string)));
+    if has(EngineKind::LmStudio) {
+        let hit = lms_models.iter().find(|m| {
+            (file.is_some() && m.file_name.as_deref().map(|f| f.eq_ignore_ascii_case(file.as_deref().unwrap())).unwrap_or(false))
+                || target.name.as_deref() == Some(m.id.as_str())
+        });
+        if let Some(m) = hit {
+            return Some(RunPlan {
+                engine: EngineKind::LmStudio,
+                model: m.id.clone(),
+                steps: if m.loaded { vec![] } else { vec![format!("lms {}", lms_load_args(&m.id, None).join(" "))] },
+                reason: if m.loaded { format!("Already loaded in LM Studio as {}", m.loaded_as.clone().unwrap_or_else(|| m.id.clone())) } else { "LM Studio already has this model in its library".into() },
+            });
+        }
+    }
+    if let (true, Some(name)) = (has(EngineKind::Ollama), target.name.as_deref()) {
+        if target.path.is_none() {
+            let known = ollama_models.iter().any(|m| m.id == name || m.id == format!("{name}:latest"));
+            return Some(RunPlan {
+                engine: EngineKind::Ollama,
+                model: name.to_string(),
+                steps: if known { vec![format!("POST /api/generate {{\"model\":\"{name}\",\"keep_alive\":\"30m\"}}")] } else { vec![format!("ollama pull {name}"), format!("POST /api/generate {{\"model\":\"{name}\",\"keep_alive\":\"30m\"}}")] },
+                reason: if known { "Ollama has this tag".into() } else { "Ollama pulls the tag, then loads it".into() },
+            });
+        }
+    }
+    if let Some(path) = target.path.as_deref() {
+        if has(EngineKind::LlamaCpp) {
+            return Some(RunPlan {
+                engine: EngineKind::LlamaCpp,
+                model: path.to_string(),
+                steps: vec![format!("llama-server -m \"{path}\" --port {llama_port} -ngl 999")],
+                reason: "llama.cpp serves any GGUF file directly".into(),
+            });
+        }
+        if has(EngineKind::LmStudio) {
+            return Some(RunPlan {
+                engine: EngineKind::LmStudio,
+                model: path.to_string(),
+                steps: vec!["link the file into LM Studio's models folder".into(), "lms load <the linked model> -y".into()],
+                reason: "LM Studio is installed; the file is linked into its folder (no copy on the same drive)".into(),
+            });
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LS: &str = r#"[{"type":"llm","modelKey":"qwen3.6-35b-a3b","displayName":"Qwen3.6 35B A3B","path":"unsloth/Qwen3.6-GGUF/Qwen3.6-UD-Q4_K_XL.gguf","sizeBytes":22066041088,"quantization":{"name":"Q4_K_M","bits":4},"maxContextLength":262144},
+        {"type":"embedding","modelKey":"text-embedding-nomic","displayName":"Nomic Embed","path":"nomic/x.gguf","sizeBytes":84000000,"maxContextLength":2048},
+        {"type":"llm","modelKey":"gemma-3-4b","displayName":"Gemma 3 4B","path":"lmstudio-community/gemma/gemma-3-4b-Q4_K_M.gguf","sizeBytes":3000000000,"maxContextLength":131072}]"#;
+    const PS: &str = r#"[{"type":"llm","modelKey":"qwen3.6-35b-a3b","identifier":"qwen3.6-35b-a3b:2","contextLength":65536,"status":"idle"}]"#;
+
+    #[test]
+    fn lms_ls_and_ps_merge() {
+        let m = parse_lms_models(LS, Some(PS)).unwrap();
+        assert_eq!(m.len(), 3);
+        assert_eq!(m[0].id, "qwen3.6-35b-a3b");
+        assert!(m[0].loaded);
+        assert_eq!(m[0].loaded_as.as_deref(), Some("qwen3.6-35b-a3b:2"));
+        assert_eq!(m[0].context_length, Some(65536));
+        assert_eq!(m[0].file_name.as_deref(), Some("Qwen3.6-UD-Q4_K_XL.gguf"));
+        assert_eq!(m[0].quantization.as_deref(), Some("Q4_K_M"));
+        assert!(!m[1].loaded && m[1].id == "gemma-3-4b");
+        assert!(m[2].embedding);
+        assert!(parse_lms_models("not json", None).is_err());
+        assert_eq!(parse_lms_models(LS, None).unwrap().iter().filter(|m| m.loaded).count(), 0);
+    }
+
+    #[test]
+    fn ollama_tags_and_ps() {
+        let tags = r#"{"models":[{"name":"qwen3:4b","size":2500000000,"details":{"quantization_level":"Q4_K_M"}},{"name":"llama3.2:latest","size":2000000000,"details":{}}]}"#;
+        let ps = r#"{"models":[{"name":"qwen3:4b","model":"qwen3:4b","context_length":8192}]}"#;
+        let m = parse_ollama_local(tags, Some(ps)).unwrap();
+        assert_eq!((m[0].id.as_str(), m[0].loaded, m[0].context_length), ("qwen3:4b", true, Some(8192)));
+        assert!(!m[1].loaded);
+    }
+
+    #[test]
+    fn pull_progress_lines() {
+        let p = parse_ollama_pull_line(r#"{"status":"pulling 6a0746a1ec1a","digest":"sha256:6a07","total":2019377376,"completed":241970}"#).unwrap();
+        assert_eq!((p.downloaded, p.total, p.done), (Some(241970), Some(2019377376), false));
+        assert!(parse_ollama_pull_line(r#"{"status":"success"}"#).unwrap().done);
+        assert_eq!(parse_ollama_pull_line(r#"{"error":"pull model manifest: file does not exist"}"#).unwrap().error.as_deref(), Some("pull model manifest: file does not exist"));
+        assert!(parse_ollama_pull_line("garbage").is_none());
+
+        let l = parse_lms_get_line("\u{1b}[32m⠋\u{1b}[0m Downloading  45.20% | 1.00 GB / 2.00 GB | 20 MB/s").unwrap();
+        assert_eq!((l.downloaded, l.total), (Some(1024 * 1024 * 1024), Some(2 * 1024 * 1024 * 1024)));
+        let l = parse_lms_get_line("[####......] 37.5%").unwrap();
+        assert_eq!((l.downloaded, l.total), (Some(375), Some(1000)));
+        assert!(parse_lms_get_line("Download completed").unwrap().done);
+        assert!(parse_lms_get_line("   ").is_none());
+    }
+
+    #[test]
+    fn lms_commands_and_refs() {
+        assert_eq!(lms_get_args("qwen/qwen3-4b"), vec!["get", "qwen/qwen3-4b", "-y"]);
+        assert_eq!(lms_load_args("gemma-3-4b", Some(8192)), vec!["load", "gemma-3-4b", "-y", "-c", "8192"]);
+        assert_eq!(lms_load_args("gemma-3-4b", None), vec!["load", "gemma-3-4b", "-y"]);
+        assert_eq!(lms_unload_args("qwen:2"), vec!["unload", "qwen:2"]);
+        assert!(valid_model_ref("qwen3:4b"));
+        assert!(valid_model_ref("unsloth/Qwen3.6-GGUF@Q4_K_M"));
+        assert!(!valid_model_ref("qwen; rm -rf /"));
+        assert!(!valid_model_ref("--help"));
+        assert!(!valid_model_ref(""));
+    }
+
+    #[test]
+    fn run_plans_prefer_an_engine_that_has_the_model() {
+        let lms = parse_lms_models(LS, Some(PS)).unwrap();
+        let t = RunTarget { path: Some("D:/models/gemma-3-4b-Q4_K_M.gguf".into()), file_name: Some("gemma-3-4b-Q4_K_M.gguf".into()), name: None };
+        let all = [EngineKind::LmStudio, EngineKind::LlamaCpp, EngineKind::Ollama];
+        let p = plan_run(&t, &all, &lms, &[], 8080).unwrap();
+        assert_eq!((p.engine, p.model.as_str()), (EngineKind::LmStudio, "gemma-3-4b"));
+        assert_eq!(p.steps, vec!["lms load gemma-3-4b -y"]);
+
+        let loaded = RunTarget { file_name: Some("Qwen3.6-UD-Q4_K_XL.gguf".into()), path: Some("x/Qwen3.6-UD-Q4_K_XL.gguf".into()), name: None };
+        let p = plan_run(&loaded, &all, &lms, &[], 8080).unwrap();
+        assert!(p.steps.is_empty() && p.reason.contains("Already loaded"));
+
+        let other = RunTarget { path: Some("D:/m/other.gguf".into()), file_name: None, name: None };
+        let p = plan_run(&other, &all, &lms, &[], 8080).unwrap();
+        assert_eq!(p.engine, EngineKind::LlamaCpp);
+        assert!(p.steps[0].contains("--port 8080"));
+
+        let p = plan_run(&other, &[EngineKind::LmStudio], &lms, &[], 8080).unwrap();
+        assert_eq!(p.engine, EngineKind::LmStudio);
+
+        let tag = RunTarget { name: Some("qwen3:4b".into()), ..Default::default() };
+        let p = plan_run(&tag, &[EngineKind::Ollama], &[], &[], 8080).unwrap();
+        assert_eq!((p.engine, p.steps.len()), (EngineKind::Ollama, 2));
+        assert!(plan_run(&other, &[EngineKind::Ollama], &[], &[], 8080).is_none());
+    }
+}

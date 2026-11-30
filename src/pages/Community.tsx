@@ -100,7 +100,7 @@ export default function Community() {
                     <td className="cell-main" style={{ whiteSpace: "nowrap" }}>{r.model}</td>
                     <td>
                       <div className="cell-flex" style={{ whiteSpace: "nowrap" }}>
-                        <EngineIcon monogram={meta.monogram} color={meta.color} size={24} />
+                        <EngineIcon {...meta} size={24} />
                         <span>
                           {ENGINE_NAMES[r.engine as keyof typeof ENGINE_NAMES] || r.engine}
                           {r.engineVersion ? <span className="subtle"> {r.engineVersion}</span> : null}

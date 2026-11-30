@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, ENGINE_NAMES, type EngineStatus, type HardwareInfo, type JobDoneEvent, type JobProgressEvent } from "../lib/api";
+import { api, engineOpsApi, ENGINE_NAMES, type EngineStatus, type HardwareInfo, type JobDoneEvent, type JobProgressEvent, type PresenceView } from "../lib/api";
 import { ProgressBar, useToast } from "./ui";
 
 export interface ActiveJob {
@@ -23,6 +23,7 @@ export function useShellStatus() {
   const [engines, setEngines] = useState<EngineStatus[] | null>(null);
   const [hardware, setHardware] = useState<HardwareInfo | null>(null);
   const [jobs, setJobs] = useState<ActiveJob[]>([]);
+  const [presence, setPresence] = useState<PresenceView | null>(null);
   const notify = useToast();
 
   useEffect(() => {
@@ -30,6 +31,8 @@ export function useShellStatus() {
     const poll = () => {
       api.enginesDetect().then((e) => { if (!cancelled) setEngines(e); }).catch(() => { if (!cancelled) setEngines([]); });
       api.hardware().then((h) => { if (!cancelled) setHardware(h); }).catch(() => {});
+      // Window open, background, idle server or a loaded model; unavailable in older backends.
+      Promise.resolve().then(() => engineOpsApi.presence()).then((p) => { if (!cancelled) setPresence(p); }).catch(() => {});
     };
     poll();
     const id = setInterval(poll, POLL_MS);
@@ -61,7 +64,7 @@ export function useShellStatus() {
     return () => { disposed = true; offProgress?.(); offDone?.(); };
   }, [notify]);
 
-  return { engines, hardware, jobs };
+  return { engines, hardware, jobs, presence };
 }
 
 const JOB_LABEL: Record<ActiveJob["kind"], string> = { install: "Installing", download: "Downloading", bench: "Benchmarking" };
@@ -70,8 +73,10 @@ function gb(mb: number) {
   return (mb / 1024).toFixed(1);
 }
 
-export default function StatusBar({ engines, hardware, jobs, version, preview, onOpenEngines }: {
+export default function StatusBar({ engines, hardware, jobs, version, preview, onOpenEngines, presence }: {
   engines: EngineStatus[] | null;
+  /** When present, says exactly what is up: a loaded model by name, an idle server, an app. */
+  presence?: PresenceView | null;
   hardware: HardwareInfo | null;
   jobs: ActiveJob[];
   version: string | null;
@@ -86,10 +91,17 @@ export default function StatusBar({ engines, hardware, jobs, version, preview, o
   return (
     <footer className="statusbar" aria-label="Status">
       <span className="status-item">
-        <button type="button" onClick={onOpenEngines} title={running.map((e) => `${ENGINE_NAMES[e.kind]} at ${e.base_url}`).join("\n") || undefined}>
-          <span className={`dot${running.length ? " ok" : ""}`} aria-hidden="true" />
-          {engines == null ? "Looking for engines" : running.length === 0 ? "No engine running" : running.length === 1 ? `${ENGINE_NAMES[running[0].kind]} running` : `${running.length} engines running`}
-        </button>
+        {presence ? (
+          <button type="button" onClick={onOpenEngines} title={presence.engines.map((p) => p.detail).join("\n") || undefined}>
+            <span className={`dot${presence.engines.some((p) => p.server === "model_loaded") ? " ok" : presence.engines.some((p) => p.server !== "off") ? " warn" : ""}`} aria-hidden="true" />
+            <span className="truncate" style={{ maxWidth: 420 }}>{presence.summary}</span>
+          </button>
+        ) : (
+          <button type="button" onClick={onOpenEngines} title={running.map((e) => `${ENGINE_NAMES[e.kind]} at ${e.base_url}`).join("\n") || undefined}>
+            <span className={`dot${running.length ? " ok" : ""}`} aria-hidden="true" />
+            {engines == null ? "Looking for engines" : running.length === 0 ? "No engine running" : running.length === 1 ? `${ENGINE_NAMES[running[0].kind]} running` : `${running.length} engines running`}
+          </button>
+        )}
       </span>
       {gpu && (
         <span className="status-item" title={gpu.name}>

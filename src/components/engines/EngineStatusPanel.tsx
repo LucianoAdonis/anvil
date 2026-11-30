@@ -93,7 +93,7 @@ export default function EngineStatusPanel({ refreshKey = 0 }: { refreshKey?: num
               return (
                 <Card key={r.key} role="group" aria-label={r.key} className="stack" style={{ gap: 10 }}>
                   <div className="cell-flex">
-                    <EngineIcon monogram={meta.monogram} color={meta.color} size={34} />
+                    <EngineIcon {...meta} size={34} />
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <h3>{ENGINE_NAMES[r.engine]}</h3>
                       <p className="small subtle mono truncate">

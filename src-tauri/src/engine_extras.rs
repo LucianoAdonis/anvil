@@ -1,0 +1,537 @@
+//! Engine presence (window open, background, server on with or without a model), API keys per
+//! endpoint, and model operations (pull, load, unload, run) for LM Studio, Ollama and llama.cpp.
+//! The logic lives in `anvil_core::engines::{presence, model_ops}` and `anvil_core::secrets`.
+
+use std::path::Path;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use anvil_core::engines::install;
+use anvil_core::engines::model_ops::{self, EngineLocalModel, ModelOpsSupport, PullProgress, RunPlan, RunTarget};
+use anvil_core::engines::presence::{self, EnginePresence};
+use anvil_core::engines::{detect, EngineKind, EngineStatus};
+use anvil_core::secrets::{KeyEntry, KeyStore};
+use anvil_core::{Error, Result};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, State};
+
+use crate::AppState;
+
+fn keys(state: &AppState) -> KeyStore {
+    KeyStore::open(&state.store.root)
+}
+
+/// The stored key for an endpoint, if any.
+pub fn key_for(state: &AppState, url: &str) -> Option<String> {
+    keys(state).get(url)
+}
+
+/// Probe the local ports, each with its stored key.
+pub async fn detect_keyed(state: &AppState, ports: &[u16]) -> Vec<EngineStatus> {
+    let store = keys(state);
+    let table: Vec<(String, String)> = store.list().into_iter().filter_map(|e| store.get(&e.endpoint).map(|k| (e.endpoint, k))).collect();
+    detect::detect_local_keyed(ports, move |url| {
+        let n = anvil_core::secrets::normalize_endpoint(url);
+        table.iter().find(|(e, _)| *e == n).map(|(_, k)| k.clone())
+    })
+    .await
+}
+
+/// Local ports and the extra endpoints from Settings, with keys.
+pub async fn detect_all(state: &AppState) -> Result<Vec<EngineStatus>> {
+    let settings = state.store.settings()?;
+    let mut found = detect_keyed(state, &settings.ports).await;
+    let client = detect::client(Duration::from_secs(3));
+    for url in &settings.extra_endpoints {
+        if let Ok(Some(s)) = detect::probe_url(&client, url, key_for(state, url).as_deref()).await {
+            found.push(s);
+        }
+    }
+    Ok(found)
+}
+
+#[derive(Serialize)]
+pub struct PresenceView {
+    pub engines: Vec<EnginePresence>,
+    /// One line for the status bar.
+    pub summary: String,
+}
+
+/// What each engine is doing: window open or not, server on, model loaded (which one).
+#[tauri::command]
+pub async fn engines_presence(state: State<'_, AppState>) -> Result<PresenceView> {
+    let detected = detect_all(&state).await?;
+    let procs = tokio::task::spawn_blocking(presence::snapshot_processes).await.map_err(|e| Error::Other(e.to_string()))?;
+    let engines = presence::presence_all(&detected, &procs);
+    Ok(PresenceView { summary: presence::summary_line(&engines), engines })
+}
+
+// ─── API keys per endpoint ───
+
+#[tauri::command]
+pub fn endpoint_keys(state: State<'_, AppState>) -> Vec<KeyEntry> {
+    keys(&state).list()
+}
+
+/// Store a key for an endpoint. The key is never returned, logged or written to settings.
+#[tauri::command]
+pub fn endpoint_key_set(state: State<'_, AppState>, endpoint: String, key: String) -> Result<KeyEntry> {
+    let e = keys(&state).set(&endpoint, &key)?;
+    log::info!("stored an API key for {} in the {:?} store", e.endpoint, e.backend);
+    Ok(e)
+}
+
+#[tauri::command]
+pub fn endpoint_key_clear(state: State<'_, AppState>, endpoint: String) -> Result<()> {
+    keys(&state).clear(&endpoint)?;
+    log::info!("cleared the API key for {}", anvil_core::secrets::normalize_endpoint(&endpoint));
+    Ok(())
+}
+
+// ─── Model operations ───
+
+fn quiet(cmd: &mut std::process::Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let _ = cmd;
+}
+
+fn exe_of(state: &AppState, kind: EngineKind) -> Result<String> {
+    install::find_installation(kind, &state.store.engines_dir())
+        .path
+        .ok_or_else(|| Error::Other(format!("{} is not installed", kind.display_name())))
+}
+
+async fn run_cli(exe: String, args: Vec<String>, timeout: Duration) -> Result<String> {
+    tokio::task::spawn_blocking(move || {
+        use std::io::Read;
+        let mut cmd = std::process::Command::new(&exe);
+        cmd.args(&args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+        quiet(&mut cmd);
+        let mut child = cmd.spawn().map_err(|e| Error::Other(format!("could not run {exe}: {e}")))?;
+        let mut out = child.stdout.take().unwrap();
+        let mut err = child.stderr.take().unwrap();
+        let reader = std::thread::spawn(move || {
+            let mut s = String::new();
+            let _ = out.read_to_string(&mut s);
+            s
+        });
+        let ereader = std::thread::spawn(move || {
+            let mut s = String::new();
+            let _ = err.read_to_string(&mut s);
+            s
+        });
+        let start = std::time::Instant::now();
+        let status = loop {
+            if let Some(s) = child.try_wait()? {
+                break s;
+            }
+            if start.elapsed() > timeout {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(Error::Other(format!("{} {} took longer than {}s", short(&exe), args.join(" "), timeout.as_secs())));
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        };
+        let stdout = reader.join().unwrap_or_default();
+        let stderr = ereader.join().unwrap_or_default();
+        if status.success() {
+            Ok(stdout)
+        } else {
+            let msg = stderr.lines().chain(stdout.lines()).filter(|l| !l.trim().is_empty()).last().unwrap_or("").to_string();
+            Err(Error::Other(format!("{} {} failed: {msg}", short(&exe), args.join(" "))))
+        }
+    })
+    .await
+    .map_err(|e| Error::Other(e.to_string()))?
+}
+
+fn short(exe: &str) -> String {
+    Path::new(exe).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| exe.to_string())
+}
+
+fn ollama_url() -> String {
+    "http://127.0.0.1:11434".into()
+}
+
+fn http() -> reqwest::Client {
+    reqwest::Client::builder().no_proxy().connect_timeout(Duration::from_millis(800)).build().expect("reqwest client")
+}
+
+async fn lms_models(state: &AppState) -> Result<Vec<EngineLocalModel>> {
+    let exe = exe_of(state, EngineKind::LmStudio)?;
+    let ls = run_cli(exe.clone(), vec!["ls".into(), "--json".into()], Duration::from_secs(60)).await?;
+    let ps = run_cli(exe, vec!["ps".into(), "--json".into()], Duration::from_secs(30)).await.ok();
+    model_ops::parse_lms_models(&ls, ps.as_deref())
+}
+
+async fn ollama_models() -> Result<Vec<EngineLocalModel>> {
+    let c = http();
+    let base = ollama_url();
+    let tags = c.get(format!("{base}/api/tags")).timeout(Duration::from_secs(5)).send().await.map_err(|_| Error::Other("Ollama is not answering on port 11434: start it first (Launch on its card)".into()))?.text().await?;
+    let ps = match c.get(format!("{base}/api/ps")).timeout(Duration::from_secs(5)).send().await {
+        Ok(r) => r.text().await.ok(),
+        Err(_) => None,
+    };
+    model_ops::parse_ollama_local(&tags, ps.as_deref())
+}
+
+async fn llamacpp_models(state: &State<'_, AppState>) -> Result<Vec<EngineLocalModel>> {
+    let files = crate::commands::library_scan(state.clone()).await?;
+    let detected = detect_all(state).await.unwrap_or_default();
+    let served: Vec<String> = detected
+        .iter()
+        .filter(|d| d.kind == EngineKind::LlamaCpp)
+        .flat_map(|d| d.models.iter().filter(|m| m.loaded).map(|m| m.id.replace('\\', "/").to_ascii_lowercase()))
+        .collect();
+    let managed: Vec<String> = state.running.records().into_iter().filter(|r| r.alive && r.engine == EngineKind::LlamaCpp).filter_map(|r| r.profile.map(|p| p.model)).collect();
+    Ok(files
+        .into_iter()
+        .filter(|f| !f.mmproj && !f.extra_shard)
+        .map(|f| {
+            let norm = f.path.replace('\\', "/").to_ascii_lowercase();
+            let fname = f.file_name.to_ascii_lowercase();
+            let loaded = served.iter().any(|s| s == &norm || s.ends_with(&fname)) || managed.iter().any(|m| m == &f.path || m == &f.file_name);
+            EngineLocalModel {
+                id: f.path.clone(),
+                name: f.file_name.clone(),
+                size_bytes: Some(f.size),
+                loaded,
+                loaded_as: None,
+                quantization: None,
+                context_length: None,
+                file_name: Some(f.file_name.clone()),
+                embedding: fname.contains("embed"),
+            }
+        })
+        .collect())
+}
+
+/// Which engines support pull/load/unload from Anvil.
+#[tauri::command]
+pub fn model_ops_support() -> Vec<ModelOpsSupport> {
+    [EngineKind::LmStudio, EngineKind::Ollama, EngineKind::LlamaCpp].into_iter().filter_map(model_ops::support).collect()
+}
+
+/// Models an engine has on disk, with what is loaded.
+#[tauri::command]
+pub async fn engine_local_models(state: State<'_, AppState>, kind: EngineKind) -> Result<Vec<EngineLocalModel>> {
+    match kind {
+        EngineKind::LmStudio => lms_models(&state).await,
+        EngineKind::Ollama => ollama_models().await,
+        EngineKind::LlamaCpp => llamacpp_models(&state).await,
+        _ => Err(Error::Invalid(format!("Anvil cannot list {}'s models yet", kind.display_name()))),
+    }
+}
+
+#[derive(Serialize, Clone)]
+struct PullEvent {
+    job: u64,
+    kind: &'static str,
+    data: PullData,
+}
+
+#[derive(Serialize, Clone)]
+struct PullData {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    engine: EngineKind,
+    model: String,
+    status: String,
+    downloaded: Option<u64>,
+    total: Option<u64>,
+}
+
+#[derive(Serialize, Clone)]
+struct PullDone {
+    job: u64,
+    kind: &'static str,
+    ok: bool,
+    message: String,
+    value: Option<String>,
+}
+
+fn emit_pull(app: &AppHandle, job: u64, engine: EngineKind, model: &str, p: &PullProgress) {
+    let _ = app.emit(
+        "job://progress",
+        PullEvent { job, kind: "download", data: PullData { kind: "pull", engine, model: model.into(), status: p.status.clone(), downloaded: p.downloaded, total: p.total } },
+    );
+}
+
+/// The command a pull runs, shown before it starts.
+#[tauri::command]
+pub fn model_pull_command(kind: EngineKind, model: String) -> Result<String> {
+    if !model_ops::valid_model_ref(&model) {
+        return Err(Error::Invalid(format!("'{model}' is not a model name Anvil can pass on")));
+    }
+    Ok(match kind {
+        EngineKind::LmStudio => format!("lms {}", model_ops::lms_get_args(&model).join(" ")),
+        EngineKind::Ollama => format!("POST {}/api/pull {{\"model\":\"{}\"}} (or: ollama pull {})", ollama_url(), model.trim(), model.trim()),
+        _ => return Err(Error::Invalid(format!("{} downloads models on the Discover page", kind.display_name()))),
+    })
+}
+
+/// Download a model into an engine as a job. Progress goes out as `job://progress` events of
+/// kind `download` (`{type:"pull", downloaded, total, status}`), so the status bar shows it.
+#[tauri::command]
+pub fn model_pull(app: AppHandle, state: State<'_, AppState>, kind: EngineKind, model: String) -> Result<u64> {
+    model_pull_command(kind, model.clone())?;
+    let model = model.trim().to_string();
+    let lms = if kind == EngineKind::LmStudio { Some(exe_of(&state, kind)?) } else { None };
+    let ollama_exe = if kind == EngineKind::Ollama { install::find_installation(kind, &state.store.engines_dir()).path } else { None };
+    let (job, cancel) = state.jobs.begin();
+    let jobs = state.jobs.clone();
+    tauri::async_runtime::spawn(async move {
+        let r: Result<Option<String>> = match kind {
+            EngineKind::LmStudio => pull_with_cli(&app, job, kind, &model, lms.unwrap(), model_ops::lms_get_args(&model), cancel).await,
+            EngineKind::Ollama => match pull_ollama_http(&app, job, &model, &cancel).await {
+                Err(e) if e.to_string().contains("not answering") => match ollama_exe {
+                    Some(exe) => pull_with_cli(&app, job, kind, &model, exe, vec!["pull".into(), model.clone()], cancel).await,
+                    None => Err(e),
+                },
+                other => other,
+            },
+            _ => Err(Error::Invalid("unsupported".into())),
+        };
+        jobs.end(job);
+        let (ok, message) = match &r {
+            Ok(_) => (true, format!("{model} is ready in {}", kind.display_name())),
+            Err(e) => (false, e.to_string()),
+        };
+        let _ = app.emit("job://done", PullDone { job, kind: "download", ok, message, value: Some(model.clone()) });
+    });
+    Ok(job)
+}
+
+async fn pull_ollama_http(app: &AppHandle, job: u64, model: &str, cancel: &std::sync::atomic::AtomicBool) -> Result<Option<String>> {
+    let mut resp = http()
+        .post(format!("{}/api/pull", ollama_url()))
+        .json(&serde_json::json!({ "model": model, "stream": true }))
+        .send()
+        .await
+        .map_err(|_| Error::Other("Ollama is not answering on port 11434".into()))?;
+    if !resp.status().is_success() {
+        return Err(Error::Http(format!("Ollama answered {}", resp.status())));
+    }
+    let mut buf: Vec<u8> = Vec::new();
+    while let Some(chunk) = resp.chunk().await? {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Error::Other("cancelled".into()));
+        }
+        buf.extend_from_slice(&chunk);
+        while let Some(pos) = buf.iter().position(|&b| b == b'\n') {
+            let line: Vec<u8> = buf.drain(..=pos).collect();
+            if let Some(p) = model_ops::parse_ollama_pull_line(&String::from_utf8_lossy(&line)) {
+                if let Some(e) = p.error {
+                    return Err(Error::Other(format!("Ollama: {e}")));
+                }
+                emit_pull(app, job, EngineKind::Ollama, model, &p);
+                if p.done {
+                    return Ok(Some(model.into()));
+                }
+            }
+        }
+    }
+    Ok(Some(model.into()))
+}
+
+/// Run `exe args`, reading its output a chunk at a time (progress bars redraw with `\r`).
+async fn pull_with_cli(app: &AppHandle, job: u64, kind: EngineKind, model: &str, exe: String, args: Vec<String>, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Result<Option<String>> {
+    let app = app.clone();
+    let model = model.to_string();
+    tokio::task::spawn_blocking(move || {
+        use std::io::Read;
+        let mut cmd = std::process::Command::new(&exe);
+        cmd.args(&args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+        quiet(&mut cmd);
+        let mut child = cmd.spawn().map_err(|e| Error::Other(format!("could not run {}: {e}", short(&exe))))?;
+        let mut stdout = child.stdout.take().unwrap();
+        let mut stderr = child.stderr.take().unwrap();
+        let err_text = std::thread::spawn(move || {
+            let mut s = String::new();
+            let _ = stderr.read_to_string(&mut s);
+            s
+        });
+        let mut last = String::new();
+        let mut pending = String::new();
+        let mut buf = [0u8; 4096];
+        loop {
+            if cancel.load(Ordering::Relaxed) {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(Error::Other("cancelled".into()));
+            }
+            let n = stdout.read(&mut buf).unwrap_or(0);
+            if n == 0 {
+                break;
+            }
+            pending.push_str(&String::from_utf8_lossy(&buf[..n]));
+            while let Some(pos) = pending.find(['\n', '\r']) {
+                let line: String = pending.drain(..=pos).collect();
+                if let Some(p) = model_ops::parse_lms_get_line(&line) {
+                    last = p.status.clone();
+                    emit_pull(&app, job, kind, &model, &p);
+                }
+            }
+        }
+        let status = child.wait()?;
+        let errs = err_text.join().unwrap_or_default();
+        if status.success() {
+            Ok(Some(model))
+        } else {
+            let why = errs.lines().filter(|l| !l.trim().is_empty()).last().map(str::to_string).unwrap_or(last);
+            Err(Error::Other(format!("{} {} failed: {why}", short(&exe), args.join(" "))))
+        }
+    })
+    .await
+    .map_err(|e| Error::Other(e.to_string()))?
+}
+
+#[derive(Serialize)]
+pub struct ModelActionOutcome {
+    pub engine: EngineKind,
+    pub model: String,
+    /// The server to chat with or benchmark, when known.
+    pub base_url: Option<String>,
+    pub message: String,
+    /// What was run.
+    pub command: String,
+}
+
+/// Load a model into an engine: `lms load`, Ollama `keep_alive`, or start llama-server with
+/// the file (a quick launch Anvil can stop).
+#[tauri::command]
+pub async fn model_load(app: AppHandle, state: State<'_, AppState>, kind: EngineKind, model: String, context: Option<u64>) -> Result<ModelActionOutcome> {
+    match kind {
+        EngineKind::LmStudio => {
+            if !model_ops::valid_model_ref(&model) {
+                return Err(Error::Invalid(format!("'{model}' is not an LM Studio model key")));
+            }
+            let exe = exe_of(&state, kind)?;
+            // The server must be on for anything to reach the model; starting it twice is harmless.
+            let _ = run_cli(exe.clone(), vec!["server".into(), "start".into()], Duration::from_secs(60)).await;
+            let args = model_ops::lms_load_args(&model, context);
+            run_cli(exe, args.clone(), Duration::from_secs(900)).await?;
+            Ok(ModelActionOutcome { engine: kind, model: model.clone(), base_url: Some("http://127.0.0.1:1234".into()), message: format!("{model} is loaded in LM Studio"), command: format!("lms {}", args.join(" ")) })
+        }
+        EngineKind::Ollama => {
+            if !model_ops::valid_model_ref(&model) {
+                return Err(Error::Invalid(format!("'{model}' is not an Ollama tag")));
+            }
+            let body = serde_json::json!({ "model": model, "keep_alive": "30m", "prompt": "" });
+            let r = http().post(format!("{}/api/generate", ollama_url())).json(&body).timeout(Duration::from_secs(900)).send().await.map_err(|_| Error::Other("Ollama is not answering on port 11434: start it first".into()))?;
+            if !r.status().is_success() {
+                return Err(Error::Http(format!("Ollama answered {}: {}", r.status(), r.text().await.unwrap_or_default().chars().take(200).collect::<String>())));
+            }
+            Ok(ModelActionOutcome { engine: kind, model: model.clone(), base_url: Some(ollama_url()), message: format!("{model} is loaded in Ollama (kept for 30 minutes)"), command: format!("POST /api/generate {{\"model\":\"{model}\",\"keep_alive\":\"30m\"}}") })
+        }
+        EngineKind::LlamaCpp => {
+            let started = crate::commands::engine_launch(
+                app,
+                state,
+                crate::commands::LaunchRequest { engine: kind, model: Some(model.clone()), port: None, context, parallel: None },
+            )
+            .await?;
+            let name = Path::new(&model).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or(model.clone());
+            Ok(ModelActionOutcome { engine: kind, model: model.clone(), base_url: Some(started.base_url.clone()), message: format!("llama.cpp is starting with {name}"), command: started.command.join(" ") })
+        }
+        _ => Err(Error::Invalid(format!("Anvil cannot load models into {} yet", kind.display_name()))),
+    }
+}
+
+/// Unload a model: `lms unload`, Ollama `keep_alive: 0`, or stop the llama-server Anvil started.
+#[tauri::command]
+pub async fn model_unload(state: State<'_, AppState>, kind: EngineKind, model: String) -> Result<ModelActionOutcome> {
+    match kind {
+        EngineKind::LmStudio => {
+            if !model_ops::valid_model_ref(&model) {
+                return Err(Error::Invalid(format!("'{model}' is not an LM Studio identifier")));
+            }
+            let args = model_ops::lms_unload_args(&model);
+            run_cli(exe_of(&state, kind)?, args.clone(), Duration::from_secs(60)).await?;
+            Ok(ModelActionOutcome { engine: kind, model: model.clone(), base_url: None, message: format!("{model} is unloaded"), command: format!("lms {}", args.join(" ")) })
+        }
+        EngineKind::Ollama => {
+            if !model_ops::valid_model_ref(&model) {
+                return Err(Error::Invalid(format!("'{model}' is not an Ollama tag")));
+            }
+            let body = serde_json::json!({ "model": model, "keep_alive": 0, "prompt": "" });
+            http().post(format!("{}/api/generate", ollama_url())).json(&body).timeout(Duration::from_secs(60)).send().await?.error_for_status()?;
+            Ok(ModelActionOutcome { engine: kind, model: model.clone(), base_url: None, message: format!("{model} is unloaded from Ollama"), command: format!("POST /api/generate {{\"model\":\"{model}\",\"keep_alive\":0}}") })
+        }
+        EngineKind::LlamaCpp => {
+            let rec = state
+                .running
+                .records()
+                .into_iter()
+                .find(|r| r.alive && r.engine == EngineKind::LlamaCpp && r.profile.as_ref().map(|p| p.model == model || model.ends_with(&p.model)).unwrap_or(false))
+                .ok_or_else(|| Error::Invalid("This llama-server was not started by Anvil; stop it where it was started".into()))?;
+            state.running.stop(&rec.key)?;
+            Ok(ModelActionOutcome { engine: kind, model, base_url: None, message: format!("Stopped {}", rec.key), command: "stop llama-server".into() })
+        }
+        _ => Err(Error::Invalid(format!("Anvil cannot unload models from {} yet", kind.display_name()))),
+    }
+}
+
+/// A target named only by its file name (from a suggestion or Discover) gets its library path.
+async fn resolve_target(state: &State<'_, AppState>, mut target: RunTarget) -> RunTarget {
+    if target.path.is_none() {
+        if let Some(name) = target.file_name.clone() {
+            if let Ok(files) = crate::commands::library_scan(state.clone()).await {
+                target.path = files.into_iter().find(|f| f.file_name.eq_ignore_ascii_case(&name)).map(|f| f.path);
+            }
+        }
+    }
+    target
+}
+
+fn installed_kinds(state: &AppState) -> Vec<EngineKind> {
+    let dir = state.store.engines_dir();
+    [EngineKind::LmStudio, EngineKind::LlamaCpp, EngineKind::Ollama].into_iter().filter(|k| install::find_installation(*k, &dir).installed).collect()
+}
+
+/// What "Run this model" would do, without doing it.
+#[tauri::command]
+pub async fn model_run_plan(state: State<'_, AppState>, target: RunTarget) -> Result<Option<RunPlan>> {
+    let target = resolve_target(&state, target).await;
+    let installed = installed_kinds(&state);
+    let lms = if installed.contains(&EngineKind::LmStudio) { lms_models(&state).await.unwrap_or_default() } else { vec![] };
+    let ollama = if installed.contains(&EngineKind::Ollama) { ollama_models().await.unwrap_or_default() } else { vec![] };
+    Ok(model_ops::plan_run(&target, &installed, &lms, &ollama, 8080))
+}
+
+/// Run a model with the engine `model_run_plan` picks: load it (pulling or linking first when
+/// needed) and return where to reach it.
+#[tauri::command]
+pub async fn model_run(app: AppHandle, state: State<'_, AppState>, target: RunTarget) -> Result<ModelActionOutcome> {
+    let target = resolve_target(&state, target).await;
+    let plan = model_run_plan(state.clone(), target.clone())
+        .await?
+        .ok_or_else(|| Error::Invalid("No installed engine can run this model: install llama.cpp, LM Studio or Ollama on the Engines page".into()))?;
+    match plan.engine {
+        EngineKind::LmStudio if plan.steps.is_empty() => Ok(ModelActionOutcome { engine: plan.engine, model: plan.model.clone(), base_url: Some("http://127.0.0.1:1234".into()), message: plan.reason, command: String::new() }),
+        EngineKind::LmStudio if target.path.as_deref() == Some(plan.model.as_str()) => {
+            // A library file LM Studio does not have yet: link it into its folder, then find its key.
+            crate::commands::model_expose(plan.model.clone(), EngineKind::LmStudio, false)?;
+            let file = Path::new(&plan.model).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
+            let key = lms_models(&state)
+                .await?
+                .into_iter()
+                .find(|m| m.file_name.as_deref().map(|f| f.eq_ignore_ascii_case(&file)).unwrap_or(false))
+                .map(|m| m.id)
+                .ok_or_else(|| Error::Other(format!("LM Studio does not list {file} yet; open its My Models page once, then try again")))?;
+            model_load(app, state, EngineKind::LmStudio, key, None).await
+        }
+        EngineKind::Ollama => {
+            let known = ollama_models().await.unwrap_or_default().iter().any(|m| m.id == plan.model || m.id == format!("{}:latest", plan.model));
+            if !known {
+                return Err(Error::Invalid(format!("Pull {} first (Engines > Ollama > Models)", plan.model)));
+            }
+            model_load(app, state, EngineKind::Ollama, plan.model, None).await
+        }
+        kind => model_load(app, state, kind, plan.model, None).await,
+    }
+}

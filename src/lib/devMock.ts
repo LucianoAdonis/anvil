@@ -10,6 +10,7 @@ import { previewCommand } from "./previewCommand";
 import type { SpecializedFilter } from "./api";
 import type { CatalogEntry, DownloadItem, EngineHealthInfo, EngineVersionInfo, Profile, Settings, StartedEngine } from "./api";
 import type { OptimizeRequest, PromptLibrary, Recommendation, SavedPrompt } from "./api";
+import type { ChatFolder, ChatLibrary, ChatMemory, SavedChat } from "./api";
 
 declare global {
   interface Window {
@@ -290,6 +291,77 @@ name = "${profiles[0]?.name ?? "x"}"
       return saved;
     }
     case "prompt_delete": promptLib = { ...promptLib, saved: promptLib.saved.filter((p) => p.id !== args?.id) }; return promptLib;
+    // Chat page: saved chats, folders, memories (kept in memory for the preview)
+    case "chats_list": {
+      const q = String(args?.query ?? "").trim().toLowerCase();
+      const hit = (c: SavedChat) => !q || c.title.toLowerCase().includes(q) || c.messages.some((m) => m.content.toLowerCase().includes(q));
+      return previewChats.filter(hit).map(f.chatSummary).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_at.localeCompare(a.updated_at));
+    }
+    case "chat_get": return structuredClone(previewChats.find((c) => c.id === args?.id));
+    case "chat_save": {
+      const c = { ...(args?.chat as SavedChat) };
+      const now = new Date().toISOString();
+      c.created_at = c.created_at || now;
+      c.updated_at = now;
+      previewChats = [c, ...previewChats.filter((x) => x.id !== c.id)];
+      return c;
+    }
+    case "chat_delete": previewChats = previewChats.filter((c) => c.id !== args?.id); return true;
+    case "chat_library": return previewLibrary;
+    case "chat_folder_save": {
+      const folder = { ...(args?.folder as ChatFolder) };
+      folder.id = folder.id || `f-${nextJob++}`;
+      previewLibrary = { ...previewLibrary, folders: [...previewLibrary.folders.filter((x) => x.id !== folder.id), folder] };
+      return previewLibrary;
+    }
+    case "chat_folder_delete": previewLibrary = { ...previewLibrary, folders: previewLibrary.folders.filter((x) => x.id !== args?.id) }; return previewLibrary;
+    case "chat_memory_save": {
+      const m = { ...(args?.memory as ChatMemory) };
+      m.id = m.id || `m-${nextJob++}`;
+      const i = previewLibrary.memories.findIndex((x) => x.id === m.id);
+      previewLibrary = { ...previewLibrary, memories: i >= 0 ? previewLibrary.memories.map((x) => (x.id === m.id ? m : x)) : [...previewLibrary.memories, m] };
+      return previewLibrary;
+    }
+    case "chat_memory_delete": previewLibrary = { ...previewLibrary, memories: previewLibrary.memories.filter((x) => x.id !== args?.id) }; return previewLibrary;
+    case "chats_export": return { path: `C:/Users/you/Anvil/exports/anvil-chats-20261130-120000.${args?.format === "json" ? "json" : "md"}`, text: "", chats: previewChats.length };
+    case "chats_import": return { chats: 0, folders: 0, memories: 0, renamed: 0 };
+    case "chat_model_caps": return { vision: /vl|vision/i.test(String(args?.model ?? "")) ? true : false, context_length: 131072, source: "engine" };
+    case "chat_stream": {
+      const job = nextJob++;
+      simulateChatText(job, f.chatReplyMarkdown);
+      return job;
+    }
+    // Built-in default profiles (Profiles page)
+    case "defaults_list": return defaultsPreview();
+    case "default_hide": {
+      const id = String(args?.id ?? "");
+      hiddenDefaults = hiddenDefaults.filter((h) => h !== id);
+      if (args?.hidden) hiddenDefaults.push(id);
+      return null;
+    }
+    case "defaults_restore": {
+      const unhidden = hiddenDefaults;
+      hiddenDefaults = [];
+      const reset: string[] = [];
+      for (const d of f.defaultsView.defaults) {
+        const p = profiles.find((x) => x.name === d.id);
+        if (p && !sameSettings(d.profile, p)) {
+          profiles = [...profiles.filter((x) => x.name !== d.id), { ...d.profile, model: p.model }];
+          reset.push(d.id);
+        }
+      }
+      return { unhidden, reset };
+    }
+    case "default_apply": {
+      const d = f.defaultsView.defaults.find((x) => x.id === args?.id);
+      if (!d) throw new Error(`unknown default profile '${String(args?.id)}'`);
+      const model = String(args?.model ?? "").trim();
+      if (!model) throw new Error("invalid input: model is required");
+      const p: Profile = { ...d.profile, name: (args?.name as string | null) || d.id, model };
+      profiles = [...profiles.filter((x) => x.name !== p.name), p];
+      return p;
+    }
+    case "profile_effect": return effectPreview(args?.profile as Profile, (args?.modelPath as string | null) ?? null);
     default:
       throw new Error(`${cmd} is not available in the browser preview`);
   }
@@ -309,7 +381,7 @@ function specializedPreview(filter: SpecializedFilter | undefined) {
 
 export function installBrowserPreview() {
   window.__ANVIL_PREVIEW__ = true;
-  mockIPC((cmd, args) => handle(cmd, args as Record<string, unknown> | undefined), { shouldMockEvents: true });
+  mockIPC((cmd, args) => handleAll(cmd, args as Record<string, unknown> | undefined), { shouldMockEvents: true });
 }
 
 // Optimize page: the fixture recommendation reshaped for the chosen goal, engine and agent count,
@@ -342,4 +414,127 @@ function optimizePreview(req: OptimizeRequest): Recommendation {
     verify_levels: levels,
     clients: req.goal === "subagents" || req.goal === "coding-agent" ? base.clients : [],
   };
+}
+
+// Engine presence, API keys and model operations (engine_extras.rs) in the browser preview.
+const NOT_HANDLED = Symbol("not handled");
+const previewKeys: { endpoint: string; backend: "keychain" | "file"; hint: string }[] = [];
+const previewLms = f.lmsLocalModels.map((m) => ({ ...m }));
+
+function handleEngineOps(cmd: string, args: Record<string, unknown> | undefined): unknown {
+  switch (cmd) {
+    case "engines_presence": return f.presence;
+    case "endpoint_keys": return previewKeys;
+    case "endpoint_key_set": {
+      const endpoint = String(args?.endpoint ?? "").replace(/\/+$/, "").replace(/\/v1$/, "").replace("://localhost", "://127.0.0.1").toLowerCase();
+      const key = String(args?.key ?? "");
+      const entry = { endpoint, backend: "keychain" as const, hint: key.length >= 8 ? `...${key.slice(-4)}` : "set" };
+      const i = previewKeys.findIndex((k) => k.endpoint === endpoint);
+      if (i >= 0) previewKeys[i] = entry; else previewKeys.push(entry);
+      return entry;
+    }
+    case "endpoint_key_clear": {
+      const i = previewKeys.findIndex((k) => k.endpoint === String(args?.endpoint ?? "").toLowerCase());
+      if (i >= 0) previewKeys.splice(i, 1);
+      return null;
+    }
+    case "model_ops_support": return [];
+    case "engine_local_models": return args?.kind === "ollama" ? f.ollamaLocalModels : args?.kind === "llamacpp" ? f.library.map((l) => ({ id: l.path, name: l.file_name, size_bytes: l.size, loaded: false, loaded_as: null, quantization: null, context_length: null, file_name: l.file_name, embedding: false })) : previewLms;
+    case "model_pull_command": return args?.kind === "ollama" ? `POST http://127.0.0.1:11434/api/pull {"model":"${String(args?.model)}"}` : `lms get ${String(args?.model)} -y`;
+    case "model_pull": {
+      const job = nextJob++;
+      const total = 2_500_000_000;
+      let done = 0;
+      const tick = () => {
+        done = Math.min(total, done + total / 12);
+        void emit("job://progress", { job, kind: "download", data: { type: "pull", engine: args?.kind, model: args?.model, status: "downloading", downloaded: done, total } });
+        if (done < total) later(250, tick);
+        else void emit("job://done", { job, kind: "download", ok: true, message: `${String(args?.model)} is ready`, value: String(args?.model) });
+      };
+      later(200, tick);
+      return job;
+    }
+    case "model_load": {
+      const m = previewLms.find((x) => x.id === args?.model);
+      if (m) { m.loaded = true; m.loaded_as = m.id; }
+      return { engine: args?.kind, model: args?.model, base_url: "http://127.0.0.1:1234", message: `${String(args?.model)} is loaded`, command: `lms load ${String(args?.model)} -y` };
+    }
+    case "model_unload": {
+      const m = previewLms.find((x) => x.id === args?.model || x.loaded_as === args?.model);
+      if (m) { m.loaded = false; m.loaded_as = null; }
+      return { engine: args?.kind, model: args?.model, base_url: null, message: `${String(args?.model)} is unloaded`, command: `lms unload ${String(args?.model)}` };
+    }
+    case "model_run_plan": return f.runPlan;
+    case "model_run": return { engine: "lmstudio", model: f.runPlan.model, base_url: "http://127.0.0.1:1234", message: `${f.runPlan.model} is loaded in LM Studio`, command: f.runPlan.steps[0] };
+    default: return NOT_HANDLED;
+  }
+}
+
+function handleAll(cmd: string, args: Record<string, unknown> | undefined) {
+  const r = handleEngineOps(cmd, args);
+  return r === NOT_HANDLED ? handle(cmd, args) : r;
+}
+
+// Chat page preview state: sample chats, folders and memories, and a Markdown reply streamed
+// word by word like a real engine.
+let previewChats: SavedChat[] = structuredClone(f.savedChats);
+let previewLibrary: ChatLibrary = structuredClone(f.chatLibrary);
+
+function simulateChatText(job: number, text: string) {
+  const words = text.split(/(?<=[ \n])/);
+  let i = 0;
+  const tick = () => {
+    if (i < words.length) {
+      void emit("chat://delta", { job, content: words.slice(i, i + 3).join(""), reasoning: "" });
+      i += 3;
+      later(24, tick);
+    } else {
+      void emit("job://done", { job, kind: "chat", ok: true, message: "done", value: JSON.stringify({ ttft_s: 0.09, seconds: 2.1, completion_tokens: 182, tokens_per_s: 211.7, finish_reason: "stop" }) });
+    }
+  };
+  later(250, tick);
+}
+
+// Built-in default profiles: the real table from anvil-core (defaults-fixture.json), with the
+// preview's own hidden list and profiles, and a rough effect for the "What it changes" panel.
+let hiddenDefaults: string[] = [];
+
+function sameSettings(t: Profile, p: Profile): boolean {
+  const norm = (x: Profile) => JSON.stringify([
+    x.engine, x.context, x.parallel, x.gpu_layers, x.kv_cache ?? null, x.flash_attention ?? null, x.thinking, x.port ?? null, x.temperature ?? null,
+    Object.entries(x.extra ?? {}).sort(), x.args ?? [], Object.entries(x.env ?? {}).sort(),
+  ]);
+  return norm(t) === norm(p);
+}
+
+function defaultsPreview() {
+  const v = f.defaultsView;
+  return {
+    families: v.families,
+    defaults: v.defaults,
+    status: v.defaults.map((d) => {
+      const copy = profiles.find((p) => p.name === d.id);
+      return { id: d.id, hidden: hiddenDefaults.includes(d.id), copy: copy?.name ?? null, changed: !!copy && !sameSettings(d.profile, copy) };
+    }),
+  };
+}
+
+function effectPreview(profile: Profile, modelPath: string | null) {
+  const command = previewCommand(profile, null).command;
+  const request: Record<string, unknown> = profile.thinking === "off"
+    ? { reasoning_effort: "none", chat_template_kwargs: { enable_thinking: false } }
+    : profile.thinking === "on" ? { chat_template_kwargs: { enable_thinking: true } } : {};
+  if (profile.temperature != null) request.temperature = profile.temperature;
+  const file = modelPath ?? (/\.gguf$/i.test(profile.model) ? profile.model : null);
+  const quant = profile.kv_cache && profile.kv_cache !== "f16" ? 0.53 : 1;
+  const kv = Math.round((profile.context * profile.parallel / 32768) * 805_306_368 * quant);
+  const total = 22_100_000_000 + kv + 1_073_741_824;
+  const vram = f.hardware.gpus[0].vram_total_mb * 1_048_576;
+  const fit = file ? { kv_cache_bytes: kv, total_bytes: total, verdict: total < vram * 0.95 ? "fits_vram" : total < vram * 2 ? "partial_offload" : "does_not_fit", gpu_fraction: Math.min(1, vram / total) } : null;
+  const d = f.defaultsView.defaults.find((x) => x.id === profile.name);
+  const tradeoff = d && sameSettings(d.profile, profile) ? d.tradeoff
+    : profile.parallel > 1 ? `${profile.parallel} slots: more output in total, but each turn is slower and the context is split ${profile.parallel} ways.`
+    : profile.thinking === "on" ? "Thinking on: better on hard questions, but much slower (thinking off ran 4.2 times faster on extraction)."
+    : "One request at a time with thinking off: quick answers, nothing traded for throughput.";
+  return { command, request, fit, model_file: file ? file.split(/[\\/]/).pop() : null, tradeoff };
 }
