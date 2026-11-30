@@ -25,7 +25,7 @@ Anvil manages local LLM engines (LM Studio, llama.cpp, Ollama, Strata), organise
 
 Installed copies of Anvil update themselves: when a new release is out, an "Update ready" button appears in the sidebar (Settings > About also has "Check for updates"). It never installs while a download, install or benchmark is running.
 
-If this release was built without code signing (the release log says so), Windows SmartScreen warns: choose "More info", then "Run anyway". On macOS, an unnotarized build needs right-click > Open the first time (or `xattr -dr com.apple.quarantine /Applications/Anvil.app`). Signing: docs/WINDOWS-SIGNING.md and docs/MACOS.md.
+If this release was built without code signing (the release log says so), Windows SmartScreen warns: choose "More info", then "Run anyway". On macOS, an unnotarized build needs right-click > Open the first time (or `xattr -dr com.apple.quarantine /Applications/Anvil.app`). Signing: [Code signing policy](https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md) (free code signing provided by SignPath.io, certificate by SignPath Foundation, once accepted) and docs/MACOS.md.
 
 Logs and crash notes are in `~/Anvil/logs`; please attach them to bug reports.
 

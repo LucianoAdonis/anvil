@@ -1,5 +1,7 @@
 # Signing Anvil's Windows releases with Azure Artifact Signing
 
+> Not used for official releases. Azure only validates individuals in the US and Canada, and organizations in a short list of countries, so the maintainer cannot use it. Official builds are moving to SignPath Foundation: see [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md). This guide stays for forks whose maintainers are eligible.
+
 Status: wired in `.github/workflows/release.yml`; it turns on by itself once the secrets and variables below exist. Checked 2026-11-30 against Microsoft's and Tauri's docs of that date. Azure renamed **Trusted Signing** to **Artifact Signing**; older posts, the `trusted-signing-cli` crate (now `artifact-signing-cli`) and the old action name still use the old one.
 
 Why: an unsigned installer triggers SmartScreen ("Windows protected your PC") and some antivirus tools. Artifact Signing gives an Authenticode signature from a Microsoft-managed certificate, with no certificate to buy and no hardware token. Expect roughly US$10 a month for the Basic tier (check the pricing page).

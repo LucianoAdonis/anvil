@@ -121,7 +121,7 @@ Sharing is opt-in (Settings). What is sent, how the Convex endpoint protects its
 
 Pushing a `v*` tag runs `.github/workflows/release.yml`: Windows NSIS + MSI, a universal macOS DMG, the CLI, and a signed `latest.json` that installed apps poll for updates (at startup and every 6 hours). Each signature switches on when its secrets exist and is skipped with a warning when they do not.
 
-- Windows signing with Azure Artifact Signing: [docs/WINDOWS-SIGNING.md](docs/WINDOWS-SIGNING.md).
+- Windows signing: Anvil has applied to the [SignPath Foundation](https://signpath.org) program for free open-source code signing. See the **[Code signing policy](CODE_SIGNING_POLICY.md)**. The Azure Artifact Signing setup in [docs/WINDOWS-SIGNING.md](docs/WINDOWS-SIGNING.md) is not available to individuals outside the US and Canada.
 - macOS signing, notarization, and building and testing on a Mac: [docs/MACOS.md](docs/MACOS.md).
 - Updater key: `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets; the public half is in `src-tauri/tauri.conf.json`. Losing the private key means installed copies can no longer update, so keep an offline backup.
 - App icon source: `assets/anvil-icon.svg`; regenerate the set with `pnpm tauri icon assets/anvil-icon-1024.png`.
