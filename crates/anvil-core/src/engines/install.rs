@@ -170,6 +170,12 @@ fn cli_name(kind: EngineKind) -> Option<&'static str> {
 
 /// Look for an engine's executable on `PATH` and in its usual folders.
 pub fn find_installation(kind: EngineKind, engines_dir: &Path) -> Installation {
+    // The llama.cpp build picked in Anvil wins over one on PATH (side-by-side builds, #9).
+    if kind == EngineKind::LlamaCpp {
+        if let Some(p) = super::builds::active_server(engines_dir, &super::builds::default_external_roots()) {
+            return Installation { kind, installed: true, path: Some(p.display().to_string()) };
+        }
+    }
     let found = cli_name(kind)
         .and_then(which)
         .or_else(|| known_locations(kind, engines_dir).into_iter().find(|p| p.is_file()));

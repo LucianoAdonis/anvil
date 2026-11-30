@@ -6,7 +6,10 @@
 //! profiles/<name>.toml
 //! results/<id>.json
 //! models/<publisher>/<repo>/<file>.gguf      (the shared library)
-//! engines/llamacpp/<tag>/...                 (engines Anvil installed itself)
+//! engines/llamacpp/<tag>/...                 (engines Anvil installed itself, side by side)
+//! logs/<engine key>.log                       (console of engines Anvil started; .prev.log before)
+//! downloads.json                              (the download queue, resumed after a restart)
+//! hashes.json                                 (SHA-256 cache for model files)
 //! ```
 
 use std::path::{Path, PathBuf};
@@ -103,7 +106,7 @@ impl Store {
 
     pub fn open(root: impl Into<PathBuf>) -> Result<Store> {
         let s = Store { root: root.into() };
-        for d in [s.profiles_dir(), s.results_dir(), s.models_dir(), s.engines_dir()] {
+        for d in [s.profiles_dir(), s.results_dir(), s.models_dir(), s.engines_dir(), s.logs_dir()] {
             std::fs::create_dir_all(d)?;
         }
         Ok(s)
@@ -120,6 +123,20 @@ impl Store {
     }
     pub fn engines_dir(&self) -> PathBuf {
         self.root.join("engines")
+    }
+    pub fn logs_dir(&self) -> PathBuf {
+        self.root.join("logs")
+    }
+    pub fn downloads_path(&self) -> PathBuf {
+        self.root.join("downloads.json")
+    }
+    pub fn hashes_path(&self) -> PathBuf {
+        self.root.join("hashes.json")
+    }
+    /// Console log of an engine Anvil started (`key` made safe for a file name).
+    pub fn log_path(&self, key: &str) -> PathBuf {
+        let safe: String = key.chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect();
+        self.logs_dir().join(format!("{safe}.log"))
     }
     fn settings_path(&self) -> PathBuf {
         self.root.join("settings.json")
@@ -207,7 +224,27 @@ fn check_name(name: &str) -> Result<()> {
     Ok(())
 }
 
-fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+/// The last `n` lines of a text file (empty when it does not exist). Reads at most the last
+/// 256 KiB, so a huge log stays cheap.
+pub fn tail_lines(path: &Path, n: usize) -> Vec<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(path) else { return vec![] };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let start = len.saturating_sub(256 << 10);
+    if f.seek(SeekFrom::Start(start)).is_err() {
+        return vec![];
+    }
+    let mut buf = Vec::new();
+    let _ = f.read_to_end(&mut buf);
+    let text = String::from_utf8_lossy(&buf);
+    let mut lines: Vec<&str> = text.lines().collect();
+    if start > 0 && !lines.is_empty() {
+        lines.remove(0); // probably cut in the middle
+    }
+    lines[lines.len().saturating_sub(n)..].iter().map(|s| s.to_string()).collect()
+}
+
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, bytes)?;
     std::fs::rename(&tmp, path)?;
@@ -238,6 +275,19 @@ mod tests {
         assert!(!s.share_results);
         assert_eq!(s.community_url, DEFAULT_COMMUNITY_URL);
         assert_eq!(s.install_id, None);
+    }
+
+    #[test]
+    fn log_paths_and_tails() {
+        let d = tempfile::tempdir().unwrap();
+        let s = Store::open(d.path()).unwrap();
+        let p = s.log_path("qwen/../x y");
+        assert_eq!(p.file_name().unwrap().to_str().unwrap(), "qwen_.._x_y.log");
+        assert!(p.starts_with(s.logs_dir()));
+        assert!(tail_lines(&p, 3).is_empty());
+        std::fs::write(&p, "a\nb\nc\nd\n").unwrap();
+        assert_eq!(tail_lines(&p, 2), vec!["c", "d"]);
+        assert_eq!(tail_lines(&p, 10).len(), 4);
     }
 
     #[test]

@@ -130,8 +130,8 @@ async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, cance
     let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
     let pick = install::choose_llamacpp_asset(&release.assets, Os::current(), hw.primary_gpu_vendor())
         .ok_or_else(|| Error::Other(format!("no llama.cpp build in {} matches this machine", release.tag)))?;
-    let target = engines_dir.join("llamacpp").join("current");
-    let staging = engines_dir.join("llamacpp").join(format!("{}.staging", release.tag));
+    // Side by side (#9): each build gets its own folder and the previous ones stay for rollback.
+    let staging = anvil_core::engines::builds::staging_dir(&engines_dir, &release.tag)?;
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging)?;
     let client = reqwest::Client::builder().user_agent("anvil-app").build()?;
@@ -147,10 +147,8 @@ async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, cance
         install::extract_zip(&zip_path, &staging)?;
         std::fs::remove_file(&zip_path)?;
     }
-    std::fs::write(staging.join("ANVIL_VERSION"), &release.tag)?;
-    let _ = std::fs::remove_dir_all(&target);
-    std::fs::rename(&staging, &target)?;
-    progress(format!("Installed llama.cpp {}", release.tag));
+    anvil_core::engines::builds::finish_install(&engines_dir, &staging, &release.tag)?;
+    progress(format!("Installed llama.cpp {} (earlier builds are kept; switch back on the Engines page)", release.tag));
     Ok(Some(release.tag))
 }
 
@@ -884,4 +882,159 @@ pub async fn library_link_all(state: State<'_, AppState>) -> Result<Vec<LinkOutc
 #[tauri::command]
 pub async fn hf_model_info(repo: String) -> Result<hf::HfModelInfo> {
     hf::model_info(&repo, None).await
+}
+
+// ─── llama.cpp builds side by side, engine updates and engine status (#8, #9) ───
+
+use anvil_core::engines::builds::{self, LlamaCppBuild};
+use anvil_core::engines::runstate::{self, EngineRun};
+use anvil_core::engines::versions::{self, UpdateCheck};
+
+/// Every llama.cpp build: Anvil's own (side by side under the engines folder) and external ones.
+#[tauri::command]
+pub fn llamacpp_builds(state: State<'_, AppState>) -> Vec<LlamaCppBuild> {
+    builds::list_builds(&state.store.engines_dir(), &builds::default_external_roots())
+}
+
+/// Switch the llama.cpp build Anvil launches (rollback or roll forward).
+#[tauri::command]
+pub fn llamacpp_set_active(state: State<'_, AppState>, id: String) -> Result<LlamaCppBuild> {
+    builds::set_active(&state.store.engines_dir(), &builds::default_external_roots(), &id)
+}
+
+/// Remove an Anvil-installed llama.cpp build (never the active one, never an external one).
+#[tauri::command]
+pub fn llamacpp_remove_build(state: State<'_, AppState>, id: String) -> Result<()> {
+    builds::remove_build(&state.store.engines_dir(), &id)
+}
+
+/// Run `exe args` and return stdout plus stderr, or `None` when it fails or takes too long.
+fn run_version(exe: &str, args: &[&str], timeout: std::time::Duration) -> Option<String> {
+    use std::io::Read;
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let mut child = cmd.spawn().ok()?;
+    let start = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if start.elapsed() < timeout => std::thread::sleep(std::time::Duration::from_millis(100)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    let mut text = String::new();
+    child.stdout.take()?.read_to_string(&mut text).ok()?;
+    let mut err = String::new();
+    if let Some(mut e) = child.stderr.take() {
+        let _ = e.read_to_string(&mut err);
+    }
+    Some(format!("{text}\n{err}"))
+}
+
+/// Installed versus latest version of each engine. Installed versions come from the engine's
+/// `--version` (or the active llama.cpp build); latest from its official GitHub releases.
+#[tauri::command]
+pub async fn engine_updates(state: State<'_, AppState>) -> Result<Vec<UpdateCheck>> {
+    let dir = state.store.engines_dir();
+    let kinds = [EngineKind::LlamaCpp, EngineKind::LmStudio, EngineKind::Ollama, EngineKind::Strata];
+    let checks = kinds.into_iter().map(|kind| {
+        let dir = dir.clone();
+        async move {
+            let inst = install::find_installation(kind, &dir);
+            let path = inst.path.clone();
+            let active_tag = (kind == EngineKind::LlamaCpp)
+                .then(|| builds::list_builds(&dir, &builds::default_external_roots()).into_iter().find(|b| b.active).map(|b| b.tag))
+                .flatten();
+            let installed = match (active_tag, path) {
+                (Some(tag), _) => Some(tag),
+                (None, Some(exe)) => tokio::task::spawn_blocking(move || {
+                    run_version(&exe, versions::version_args(kind), std::time::Duration::from_secs(15))
+                        .and_then(|out| versions::parse_version_output(kind, &out))
+                })
+                .await
+                .ok()
+                .flatten(),
+                (None, None) => None,
+            };
+            let plan = install::install_plan(kind, Os::current());
+            let (latest, source, release_url) = match versions::release_repo(kind) {
+                Some(repo) => match install::latest_github_release(repo).await {
+                    Ok(r) => (Some(r.tag), format!("github.com/{repo} releases"), if r.notes_url.is_empty() { plan.official_url.clone() } else { r.notes_url }),
+                    Err(e) => (None, format!("could not read github.com/{repo}: {e}"), plan.official_url.clone()),
+                },
+                None => (None, format!("{} updates itself in its app", kind.display_name()), plan.official_url.clone()),
+            };
+            UpdateCheck {
+                kind,
+                name: engine_name(kind),
+                state: versions::compare(installed.as_deref(), latest.as_deref(), inst.installed),
+                installed,
+                latest,
+                source,
+                release_url,
+            }
+        }
+    });
+    Ok(futures_join(checks).await)
+}
+
+/// Run the futures concurrently and collect their outputs in order.
+async fn futures_join<F>(futs: impl IntoIterator<Item = F>) -> Vec<F::Output>
+where
+    F: std::future::Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    let handles: Vec<_> = futs.into_iter().map(tauri::async_runtime::spawn).collect();
+    let mut out = Vec::new();
+    for h in handles {
+        if let Ok(v) = h.await {
+            out.push(v);
+        }
+    }
+    out
+}
+
+/// Engine status: what Anvil started (running, starting, stopped, crashed with the last log
+/// lines) and servers it did not start (external).
+#[tauri::command]
+pub async fn engine_runs(state: State<'_, AppState>) -> Result<Vec<EngineRun>> {
+    let settings = state.store.settings()?;
+    let mut found = detect::detect_local(&settings.ports, None).await;
+    let client = detect::client(std::time::Duration::from_secs(3));
+    for url in &settings.extra_endpoints {
+        if let Ok(Some(s)) = detect::probe_url(&client, url, None).await {
+            found.push(s);
+        }
+    }
+    let records = state.running.records();
+    // Engines Anvil started on a port the settings do not probe still count.
+    for r in &records {
+        if r.alive && !found.iter().any(|f| runstate::same_endpoint(&f.base_url, &r.base_url)) {
+            if let Ok(Some(s)) = detect::probe_url(&client, &r.base_url, None).await {
+                found.push(s);
+            }
+        }
+    }
+    let running = state.running.clone();
+    Ok(runstate::merge(&records, &found, |k| running.logs(k), 20))
+}
+
+/// Restart an engine Anvil started (alive, stopped or crashed) with the profile it used.
+#[tauri::command]
+pub async fn engine_restart(app: AppHandle, state: State<'_, AppState>, key: String) -> Result<StartedEngine> {
+    let profile = state
+        .running
+        .profile_of(&key)
+        .ok_or_else(|| Error::Invalid(format!("Anvil did not start '{key}' in this session; start it from its profile")))?;
+    state.running.stop(&key)?;
+    resolve_and_start(&app, &state, &profile)
 }

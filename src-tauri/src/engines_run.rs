@@ -1,12 +1,15 @@
 //! Engines Anvil starts itself: tracked so they can be stopped (and are stopped on exit), with
-//! their console output kept in memory and streamed to the UI as `engine://log` events.
-//! Engines that were already running are never touched.
+//! their console output kept in memory, written to `<Anvil home>/logs/<key>.log`, and streamed
+//! to the UI as `engine://log` events. Engines that were already running are never touched.
+//! Exited engines stay listed (stopped or crashed, with their last log lines) until restarted.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 
+use anvil_core::engines::runstate::{self, ManagedRecord};
 use anvil_core::engines::EngineKind;
 use anvil_core::profiles::Profile;
 use anvil_core::{Error, Result};
@@ -15,10 +18,23 @@ use tauri::{AppHandle, Emitter};
 
 const MAX_LINES: usize = 2000;
 
+type Logs = Arc<Mutex<BTreeMap<String, VecDeque<String>>>>;
+type LogFiles = Arc<Mutex<BTreeMap<String, std::fs::File>>>;
+
+struct Tracked {
+    child: Option<Child>,
+    started: StartedEngine,
+    record: ManagedRecord,
+}
+
 #[derive(Default)]
 pub struct RunningEngines {
-    children: Mutex<BTreeMap<String, (Child, StartedEngine)>>,
-    logs: Arc<Mutex<BTreeMap<String, VecDeque<String>>>>,
+    tracked: Mutex<BTreeMap<String, Tracked>>,
+    /// Exited engines, newest first per key (see `runstate::prune_finished`).
+    finished: Mutex<Vec<ManagedRecord>>,
+    logs: Logs,
+    files: LogFiles,
+    log_dir: Option<PathBuf>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -47,18 +63,70 @@ fn no_window(cmd: &mut Command) {
     let _ = cmd;
 }
 
+fn safe_name(key: &str) -> String {
+    key.chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect()
+}
+
 impl RunningEngines {
+    /// Keep console logs in `dir` as well as in memory.
+    pub fn with_log_dir(dir: PathBuf) -> Self {
+        RunningEngines { log_dir: Some(dir), ..Default::default() }
+    }
+
+    /// Move processes that exited since the last look to `finished`.
+    fn reap(&self) {
+        let mut map = self.tracked.lock().unwrap();
+        let mut done = Vec::new();
+        for (key, t) in map.iter_mut() {
+            if let Some(child) = t.child.as_mut() {
+                if let Ok(Some(status)) = child.try_wait() {
+                    t.record.alive = false;
+                    t.record.exit_code = status.code();
+                    done.push(key.clone());
+                }
+            }
+        }
+        let mut finished = self.finished.lock().unwrap();
+        for key in done {
+            if let Some(t) = map.remove(&key) {
+                finished.push(t.record);
+            }
+        }
+        runstate::prune_finished(&mut finished, 1);
+    }
+
+    /// Engines started by Anvil that are still alive (LM Studio servers count until stopped).
     pub fn list(&self) -> Vec<StartedEngine> {
-        let mut map = self.children.lock().unwrap();
-        map.retain(|_, (child, _)| matches!(child.try_wait(), Ok(None)));
-        map.values().map(|(_, s)| s.clone()).collect()
+        self.reap();
+        self.tracked.lock().unwrap().values().filter(|t| t.child.is_some()).map(|t| t.started.clone()).collect()
     }
 
+    /// Everything Anvil started in this session, alive or not.
+    pub fn records(&self) -> Vec<ManagedRecord> {
+        self.reap();
+        let mut v: Vec<ManagedRecord> = self.tracked.lock().unwrap().values().map(|t| t.record.clone()).collect();
+        v.extend(self.finished.lock().unwrap().iter().cloned());
+        v
+    }
+
+    /// The profile an engine was started with (alive or finished), for a restart.
+    pub fn profile_of(&self, key: &str) -> Option<Profile> {
+        self.records().into_iter().find(|r| r.key == key).and_then(|r| r.profile)
+    }
+
+    /// Console lines in memory; after a restart of Anvil, the end of the log file instead.
     pub fn logs(&self, key: &str) -> Vec<String> {
-        self.logs.lock().unwrap().get(key).map(|q| q.iter().cloned().collect()).unwrap_or_default()
+        let mem: Vec<String> = self.logs.lock().unwrap().get(key).map(|q| q.iter().cloned().collect()).unwrap_or_default();
+        if !mem.is_empty() {
+            return mem;
+        }
+        match &self.log_dir {
+            Some(d) => anvil_core::store::tail_lines(&d.join(format!("{}.log", safe_name(key))), MAX_LINES),
+            None => vec![],
+        }
     }
 
-    fn push_log(logs: &Arc<Mutex<BTreeMap<String, VecDeque<String>>>>, app: &AppHandle, key: &str, line: String) {
+    fn push_log(logs: &Logs, files: &LogFiles, app: &AppHandle, key: &str, line: String) {
         {
             let mut map = logs.lock().unwrap();
             let q = map.entry(key.to_string()).or_default();
@@ -67,57 +135,83 @@ impl RunningEngines {
                 q.pop_front();
             }
         }
+        if let Some(f) = files.lock().unwrap().get_mut(key) {
+            let _ = writeln!(f, "{line}");
+        }
         let _ = app.emit("engine://log", LogLine { profile: key.to_string(), line });
     }
 
+    /// Start a fresh log for `key`: the previous file becomes `<key>.prev.log`.
+    fn open_log(&self, key: &str) {
+        self.logs.lock().unwrap().insert(key.to_string(), VecDeque::new());
+        let Some(dir) = &self.log_dir else { return };
+        let _ = std::fs::create_dir_all(dir);
+        let path = dir.join(format!("{}.log", safe_name(key)));
+        let _ = std::fs::rename(&path, dir.join(format!("{}.prev.log", safe_name(key))));
+        if let Ok(f) = std::fs::File::create(&path) {
+            self.files.lock().unwrap().insert(key.to_string(), f);
+        }
+    }
+
+    fn record(key: &str, engine: EngineKind, base_url: &str, pid: Option<u32>, command: Vec<String>, profile: &Profile) -> ManagedRecord {
+        ManagedRecord {
+            key: key.to_string(),
+            engine,
+            base_url: base_url.to_string(),
+            pid,
+            command,
+            started_at: chrono::Utc::now().to_rfc3339(),
+            alive: pid.is_some(),
+            exit_code: None,
+            stopped_by_user: false,
+            profile: Some(profile.clone()),
+        }
+    }
+
     /// Spawn a long-running engine process and stream its output.
-    fn spawn(&self, app: &AppHandle, key: &str, engine: EngineKind, exe: &str, args: Vec<String>, base_url: String) -> Result<StartedEngine> {
-        if let Some((child, _)) = self.children.lock().unwrap().get_mut(key) {
-            if matches!(child.try_wait(), Ok(None)) {
-                return Err(Error::Invalid(format!("{key} is already running; stop it first")));
-            }
+    fn spawn(&self, app: &AppHandle, profile: &Profile, key: &str, exe: &str, args: Vec<String>, base_url: String) -> Result<StartedEngine> {
+        self.reap();
+        if self.tracked.lock().unwrap().get(key).is_some_and(|t| t.child.is_some()) {
+            return Err(Error::Invalid(format!("{key} is already running; stop it first")));
         }
         let mut cmd = Command::new(exe);
         cmd.args(&args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         no_window(&mut cmd);
         let mut child = cmd.spawn().map_err(|e| Error::Other(format!("could not start {exe}: {e}")))?;
-        self.logs.lock().unwrap().insert(key.to_string(), VecDeque::new());
+        self.open_log(key);
         let header = format!("$ {} {}", exe, args.join(" "));
-        Self::push_log(&self.logs, app, key, header);
+        Self::push_log(&self.logs, &self.files, app, key, header);
         for stream in [child.stdout.take().map(|s| Box::new(s) as Box<dyn std::io::Read + Send>), child.stderr.take().map(|s| Box::new(s) as Box<dyn std::io::Read + Send>)]
             .into_iter()
             .flatten()
         {
             let logs = self.logs.clone();
+            let files = self.files.clone();
             let app = app.clone();
             let key = key.to_string();
             std::thread::spawn(move || {
                 for line in BufReader::new(stream).lines().map_while(|l| l.ok()) {
-                    Self::push_log(&logs, &app, &key, line);
+                    Self::push_log(&logs, &files, &app, &key, line);
                 }
-                Self::push_log(&logs, &app, &key, "[process ended]".into());
+                Self::push_log(&logs, &files, &app, &key, "[process ended]".into());
             });
         }
-        let started = StartedEngine {
-            profile: key.to_string(),
-            engine,
-            base_url,
-            pid: Some(child.id()),
-            command: std::iter::once(exe.to_string()).chain(args).collect(),
-        };
-        self.children.lock().unwrap().insert(key.to_string(), (child, started.clone()));
+        let command: Vec<String> = std::iter::once(exe.to_string()).chain(args).collect();
+        let started = StartedEngine { profile: key.to_string(), engine: profile.engine, base_url: base_url.clone(), pid: Some(child.id()), command: command.clone() };
+        let record = Self::record(key, profile.engine, &base_url, Some(child.id()), command, profile);
+        self.tracked.lock().unwrap().insert(key.to_string(), Tracked { child: Some(child), started: started.clone(), record });
         Ok(started)
     }
 
     /// Run a short command (e.g. `lms load`) to completion, logging its output.
     fn run_once(&self, app: &AppHandle, key: &str, exe: &str, args: &[String]) -> Result<()> {
-        Self::push_log(&self.logs, app, key, format!("$ {} {}", exe, args.join(" ")));
+        Self::push_log(&self.logs, &self.files, app, key, format!("$ {} {}", exe, args.join(" ")));
         let mut cmd = Command::new(exe);
         cmd.args(args);
         no_window(&mut cmd);
         let out = cmd.output().map_err(|e| Error::Other(format!("could not run {exe}: {e}")))?;
         for line in String::from_utf8_lossy(&out.stdout).lines().chain(String::from_utf8_lossy(&out.stderr).lines()) {
-            Self::push_log(&self.logs, app, key, line.to_string());
+            Self::push_log(&self.logs, &self.files, app, key, line.to_string());
         }
         if out.status.success() {
             Ok(())
@@ -141,39 +235,50 @@ impl RunningEngines {
                 }
                 let port = profile.port.unwrap_or(8080);
                 let args = profile.llama_server_args(model_path.unwrap_or(&profile.model));
-                self.spawn(app, &key, profile.engine, exe, args, format!("http://127.0.0.1:{port}"))
+                self.spawn(app, profile, &key, exe, args, format!("http://127.0.0.1:{port}"))
             }
             EngineKind::Strata => {
                 let config = model_path.ok_or_else(|| Error::Invalid("pick a Strata model to serve".into()))?;
                 let port = profile.port.unwrap_or(8080);
                 let parallel = (profile.parallel > 1).then_some(profile.parallel);
                 let args = anvil_core::engines::strata::serve_args(config, port, parallel);
-                self.spawn(app, &key, profile.engine, exe, args, format!("http://127.0.0.1:{port}"))
+                self.spawn(app, profile, &key, exe, args, format!("http://127.0.0.1:{port}"))
             }
             EngineKind::LmStudio => {
                 let port = profile.port.unwrap_or(1234);
+                self.open_log(&key);
                 self.run_once(app, &key, exe, &["server".into(), "start".into(), "--port".into(), port.to_string()])?;
                 if !profile.model.trim().is_empty() {
                     self.run_once(app, &key, exe, &profile.lms_load_args())?;
                 }
-                Ok(StartedEngine {
-                    profile: key,
-                    engine: profile.engine,
-                    base_url: format!("http://127.0.0.1:{port}"),
-                    pid: None,
-                    command: vec![exe.to_string(), "server".into(), "start".into()],
-                })
+                let base_url = format!("http://127.0.0.1:{port}");
+                let command = vec![exe.to_string(), "server".into(), "start".into()];
+                let started = StartedEngine { profile: key.clone(), engine: profile.engine, base_url: base_url.clone(), pid: None, command: command.clone() };
+                let record = Self::record(&key, profile.engine, &base_url, None, command, profile);
+                self.tracked.lock().unwrap().insert(key, Tracked { child: None, started: started.clone(), record });
+                Ok(started)
             }
-            EngineKind::Ollama => self.spawn(app, &key, profile.engine, exe, vec!["serve".into()], "http://127.0.0.1:11434".into()),
+            EngineKind::Ollama => self.spawn(app, profile, &key, exe, vec!["serve".into()], "http://127.0.0.1:11434".into()),
             other => Err(Error::Invalid(format!("{} cannot be launched by Anvil", other.display_name()))),
         }
     }
 
+    /// Stop an engine Anvil started. Returns false when there was nothing to stop. LM Studio's
+    /// server belongs to LM Studio: it is only marked stopped here, never killed.
     pub fn stop(&self, key: &str) -> Result<bool> {
-        let entry = self.children.lock().unwrap().remove(key);
+        let entry = self.tracked.lock().unwrap().remove(key);
         match entry {
-            Some((mut child, _)) => {
-                kill_tree(&mut child);
+            Some(mut t) => {
+                if let Some(child) = t.child.as_mut() {
+                    kill_tree(child);
+                    t.record.exit_code = child.try_wait().ok().flatten().and_then(|s| s.code());
+                }
+                t.record.alive = false;
+                t.record.stopped_by_user = true;
+                self.files.lock().unwrap().remove(key);
+                let mut finished = self.finished.lock().unwrap();
+                finished.push(t.record);
+                runstate::prune_finished(&mut finished, 1);
                 Ok(true)
             }
             None => Ok(false),
@@ -181,9 +286,11 @@ impl RunningEngines {
     }
 
     pub fn stop_all(&self) {
-        let mut map = self.children.lock().unwrap();
-        for (_, (mut child, _)) in std::mem::take(&mut *map) {
-            kill_tree(&mut child);
+        let mut map = self.tracked.lock().unwrap();
+        for (_, mut t) in std::mem::take(&mut *map) {
+            if let Some(child) = t.child.as_mut() {
+                kill_tree(child);
+            }
         }
     }
 }

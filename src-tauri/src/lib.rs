@@ -16,12 +16,13 @@ pub struct AppState {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let store = Store::open(Store::default_root()).expect("cannot create the Anvil folder");
+    let log_dir = store.logs_dir();
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(AppState {
             store,
             jobs: Arc::new(commands::Jobs::default()),
-            running: Arc::new(engines_run::RunningEngines::default()),
+            running: Arc::new(engines_run::RunningEngines::with_log_dir(log_dir)),
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
@@ -68,6 +69,12 @@ pub fn run() {
             commands::engine_check_update,
             // Feature 3: Multi-engine dashboard health monitoring
             commands::engine_health,
+            commands::llamacpp_builds,
+            commands::llamacpp_set_active,
+            commands::llamacpp_remove_build,
+            commands::engine_updates,
+            commands::engine_runs,
+            commands::engine_restart,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")
