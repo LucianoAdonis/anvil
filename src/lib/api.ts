@@ -1712,3 +1712,69 @@ export const uxApi = {
     invoke<ImportOutcome>("bundle_import", { text, options }),
   footprint: () => invoke<Footprint>("footprint"),
 };
+
+// Built-in default profiles (anvil-core defaults.rs): read-only templates on the Profiles page,
+// hidden and restored, applied with a model, and what any profile changes.
+
+export interface Settings {
+  /** Built-in default profiles hidden from the Profiles page. */
+  hidden_defaults?: string[];
+}
+
+export interface DefaultFamily {
+  id: string;
+  title: string;
+  summary: string;
+  goal: OptimizeGoal;
+  agents: number | null;
+  not_for: { engine: EngineKind; reason: string }[];
+}
+
+export interface DefaultProfile {
+  id: string;
+  family: string;
+  title: string;
+  engine: EngineKind;
+  tradeoff: string;
+  why: string[];
+  evidence: Evidence;
+  /** `model` is the placeholder `<model>` until one is picked. */
+  profile: Profile;
+}
+
+export interface DefaultStatus {
+  id: string;
+  hidden: boolean;
+  copy: string | null;
+  changed: boolean;
+}
+
+export interface DefaultsView {
+  families: DefaultFamily[];
+  defaults: DefaultProfile[];
+  status: DefaultStatus[];
+}
+
+export interface RestoreOutcome {
+  unhidden: string[];
+  reset: string[];
+}
+
+export interface ProfileEffect {
+  command: CommandPreview;
+  request: Record<string, unknown>;
+  fit: FitEstimate | null;
+  model_file: string | null;
+  tradeoff: string;
+}
+
+export const MODEL_PLACEHOLDER = "<model>";
+
+export const defaultsApi = {
+  list: () => invoke<DefaultsView>("defaults_list"),
+  hide: (id: string, hidden: boolean) => invoke<void>("default_hide", { id, hidden }),
+  restore: () => invoke<RestoreOutcome>("defaults_restore"),
+  apply: (id: string, model: string, name: string | null) => invoke<Profile>("default_apply", { id, model, name }),
+  /** What a profile changes; `modelPath` is the GGUF file for the VRAM estimate. */
+  effect: (profile: Profile, modelPath: string | null) => invoke<ProfileEffect>("profile_effect", { profile, modelPath }),
+};

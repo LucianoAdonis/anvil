@@ -290,6 +290,37 @@ name = "${profiles[0]?.name ?? "x"}"
       return saved;
     }
     case "prompt_delete": promptLib = { ...promptLib, saved: promptLib.saved.filter((p) => p.id !== args?.id) }; return promptLib;
+    // Built-in default profiles (Profiles page)
+    case "defaults_list": return defaultsPreview();
+    case "default_hide": {
+      const id = String(args?.id ?? "");
+      hiddenDefaults = hiddenDefaults.filter((h) => h !== id);
+      if (args?.hidden) hiddenDefaults.push(id);
+      return null;
+    }
+    case "defaults_restore": {
+      const unhidden = hiddenDefaults;
+      hiddenDefaults = [];
+      const reset: string[] = [];
+      for (const d of f.defaultsView.defaults) {
+        const p = profiles.find((x) => x.name === d.id);
+        if (p && !sameSettings(d.profile, p)) {
+          profiles = [...profiles.filter((x) => x.name !== d.id), { ...d.profile, model: p.model }];
+          reset.push(d.id);
+        }
+      }
+      return { unhidden, reset };
+    }
+    case "default_apply": {
+      const d = f.defaultsView.defaults.find((x) => x.id === args?.id);
+      if (!d) throw new Error(`unknown default profile '${String(args?.id)}'`);
+      const model = String(args?.model ?? "").trim();
+      if (!model) throw new Error("invalid input: model is required");
+      const p: Profile = { ...d.profile, name: (args?.name as string | null) || d.id, model };
+      profiles = [...profiles.filter((x) => x.name !== p.name), p];
+      return p;
+    }
+    case "profile_effect": return effectPreview(args?.profile as Profile, (args?.modelPath as string | null) ?? null);
     default:
       throw new Error(`${cmd} is not available in the browser preview`);
   }
@@ -342,4 +373,48 @@ function optimizePreview(req: OptimizeRequest): Recommendation {
     verify_levels: levels,
     clients: req.goal === "subagents" || req.goal === "coding-agent" ? base.clients : [],
   };
+}
+
+// Built-in default profiles: the real table from anvil-core (defaults-fixture.json), with the
+// preview's own hidden list and profiles, and a rough effect for the "What it changes" panel.
+let hiddenDefaults: string[] = [];
+
+function sameSettings(t: Profile, p: Profile): boolean {
+  const norm = (x: Profile) => JSON.stringify([
+    x.engine, x.context, x.parallel, x.gpu_layers, x.kv_cache ?? null, x.flash_attention ?? null, x.thinking, x.port ?? null, x.temperature ?? null,
+    Object.entries(x.extra ?? {}).sort(), x.args ?? [], Object.entries(x.env ?? {}).sort(),
+  ]);
+  return norm(t) === norm(p);
+}
+
+function defaultsPreview() {
+  const v = f.defaultsView;
+  return {
+    families: v.families,
+    defaults: v.defaults,
+    status: v.defaults.map((d) => {
+      const copy = profiles.find((p) => p.name === d.id);
+      return { id: d.id, hidden: hiddenDefaults.includes(d.id), copy: copy?.name ?? null, changed: !!copy && !sameSettings(d.profile, copy) };
+    }),
+  };
+}
+
+function effectPreview(profile: Profile, modelPath: string | null) {
+  const command = previewCommand(profile, null).command;
+  const request: Record<string, unknown> = profile.thinking === "off"
+    ? { reasoning_effort: "none", chat_template_kwargs: { enable_thinking: false } }
+    : profile.thinking === "on" ? { chat_template_kwargs: { enable_thinking: true } } : {};
+  if (profile.temperature != null) request.temperature = profile.temperature;
+  const file = modelPath ?? (/\.gguf$/i.test(profile.model) ? profile.model : null);
+  const quant = profile.kv_cache && profile.kv_cache !== "f16" ? 0.53 : 1;
+  const kv = Math.round((profile.context * profile.parallel / 32768) * 805_306_368 * quant);
+  const total = 22_100_000_000 + kv + 1_073_741_824;
+  const vram = f.hardware.gpus[0].vram_total_mb * 1_048_576;
+  const fit = file ? { kv_cache_bytes: kv, total_bytes: total, verdict: total < vram * 0.95 ? "fits_vram" : total < vram * 2 ? "partial_offload" : "does_not_fit", gpu_fraction: Math.min(1, vram / total) } : null;
+  const d = f.defaultsView.defaults.find((x) => x.id === profile.name);
+  const tradeoff = d && sameSettings(d.profile, profile) ? d.tradeoff
+    : profile.parallel > 1 ? `${profile.parallel} slots: more output in total, but each turn is slower and the context is split ${profile.parallel} ways.`
+    : profile.thinking === "on" ? "Thinking on: better on hard questions, but much slower (thinking off ran 4.2 times faster on extraction)."
+    : "One request at a time with thinking off: quick answers, nothing traded for throughput.";
+  return { command, request, fit, model_file: file ? file.split(/[\\/]/).pop() : null, tradeoff };
 }

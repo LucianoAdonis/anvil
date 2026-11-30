@@ -167,3 +167,18 @@ export function mockOptimizeApi() {
     promptDelete: vi.fn().mockResolvedValue({ ...f.promptLibrary, saved: [] }),
   };
 }
+
+// Built-in default profiles and what a profile changes (`defaultsApi` in src/lib/api.ts). Usage:
+//   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), defaultsApi: mockDefaultsApi() }));
+export function mockDefaultsApi() {
+  return {
+    list: vi.fn().mockResolvedValue(f.defaultsView),
+    hide: vi.fn().mockResolvedValue(undefined),
+    restore: vi.fn().mockResolvedValue({ unhidden: ["ollama-low-memory"], reset: [] }),
+    apply: vi.fn().mockImplementation(async (id: string, model: string, name: string | null) => {
+      const d = f.defaultsView.defaults.find((x) => x.id === id)!;
+      return { ...d.profile, name: name ?? id, model };
+    }),
+    effect: vi.fn().mockResolvedValue(f.profileEffect),
+  };
+}
