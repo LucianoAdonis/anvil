@@ -1369,3 +1369,87 @@ export interface SpecializedRefreshInfo {
   updated: string;
   models: number;
 }
+
+// ---- Optimize page: setup optimizer and prompt builder (docs/OPTIMIZE.md) ----
+
+export type OptimizeGoal = "subagents" | "coding-agent" | "extraction" | "long-documents" | "chat";
+
+export const GOAL_LABELS: Record<OptimizeGoal, string> = {
+  subagents: "Several subagents on one model",
+  "coding-agent": "Coding agent (Claude Code, OpenCode)",
+  extraction: "Batch JSON extraction",
+  "long-documents": "Long documents",
+  chat: "Plain chat",
+};
+
+/** Where a recommendation comes from. */
+export type Evidence = "measured" | "estimate" | "rule_of_thumb" | "engine_default";
+
+export interface OptimizeRequest {
+  goal: OptimizeGoal;
+  engine: EngineKind;
+  /** The engine's model id; used in client configs. */
+  model: string;
+  /** GGUF file for the memory estimate and llama.cpp profiles. Never put into client configs. */
+  model_path: string | null;
+  agents: number | null;
+  context: number | null;
+  draft_model: string | null;
+  base_url: string | null;
+}
+
+export interface OptimizeAdvice {
+  id: string;
+  label: string;
+  value: string;
+  why: string;
+  evidence: Evidence;
+  apply: string | null;
+}
+
+export interface TradeOff {
+  title: string;
+  text: string;
+  evidence: Evidence;
+}
+
+export interface Recommendation {
+  goal: OptimizeGoal;
+  engine: EngineKind;
+  profile: Profile;
+  slots: number;
+  context_per_slot: number;
+  total_context: number;
+  kv_cache: string;
+  fit: (FitEstimate & { vram_bytes?: number; notes?: string[] }) | null;
+  kv_per_slot_bytes: number | null;
+  advice: OptimizeAdvice[];
+  tradeoffs: TradeOff[];
+  warnings: string[];
+  launch: string[];
+  verify_levels: number[];
+  clients: Integration[];
+}
+
+export interface SavedPrompt {
+  id: string;
+  name: string;
+  template: string;
+  created_at: string;
+  markdown: string;
+}
+
+export interface PromptLibrary {
+  /** Category id to the user's own dropdown options. */
+  options: Record<string, string[]>;
+  saved: SavedPrompt[];
+}
+
+export const optimizeApi = {
+  setup: (req: OptimizeRequest) => invoke<Recommendation>("optimize_setup", { req }),
+  promptsGet: () => invoke<PromptLibrary>("prompts_get"),
+  promptOptionAdd: (category: string, value: string) => invoke<PromptLibrary>("prompt_option_add", { category, value }),
+  promptOptionRemove: (category: string, value: string) => invoke<PromptLibrary>("prompt_option_remove", { category, value }),
+  promptSave: (name: string, template: string, markdown: string) => invoke<SavedPrompt>("prompt_save", { name, template, markdown }),
+  promptDelete: (id: string) => invoke<PromptLibrary>("prompt_delete", { id }),
+};

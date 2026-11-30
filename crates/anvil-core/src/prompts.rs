@@ -179,28 +179,37 @@ fn redact_keys(text: &str) -> String {
     out
 }
 
-/// Replace `<root>Users/<name>` and `/home/<name>` style folders that are not the current
-/// user's (`home` covers that one) with `~`, in both slash styles.
+/// Replace `<drive>:\Users\<name>`, `/Users/<name>` and `/home/<name>` folders that are not the
+/// current user's (`home` covers that one) with `~`: both slash styles, JSON-escaped
+/// backslashes, any case. `Public` and `Shared` stay.
 fn generic_homes(text: &str) -> String {
     let mut out = text.to_string();
-    for marker in [":\\Users\\", ":/Users/", "/Users/", "/home/"] {
+    for marker in [":\\\\users\\\\", ":\\users\\", ":/users/", "/users/", "/home/"] {
+        // ASCII lowercasing keeps byte offsets, so positions found in `lower` index `out`.
+        let lower = out.to_ascii_lowercase();
         let mut result = String::with_capacity(out.len());
-        let mut rest = out.as_str();
-        while let Some(pos) = rest.find(marker) {
-            // For drive paths include the drive letter before the colon.
-            let start = if marker.starts_with(':') && pos > 0 && rest.as_bytes()[pos - 1].is_ascii_alphabetic() { pos - 1 } else { pos };
-            let after = &rest[pos + marker.len()..];
-            let name_len = after.find(|c: char| c == '/' || c == '\\' || c.is_whitespace() || c == '"' || c == '\'' || c == '`').unwrap_or(after.len());
-            if name_len == 0 || after[..name_len].eq_ignore_ascii_case("Shared") || after[..name_len].eq_ignore_ascii_case("Public") {
-                result.push_str(&rest[..pos + marker.len()]);
-                rest = after;
+        let mut i = 0;
+        while let Some(found) = lower[i..].find(marker) {
+            let pos = i + found;
+            let drive = marker.starts_with(':');
+            let start = if drive && pos > 0 && out.as_bytes()[pos - 1].is_ascii_alphabetic() { pos - 1 } else { pos };
+            let after = pos + marker.len();
+            let name_len = out[after..]
+                .find(|c: char| c == '/' || c == '\\' || c.is_whitespace() || c == '"' || c == '\'' || c == '`')
+                .unwrap_or(out.len() - after);
+            let name = &out[after..after + name_len];
+            // A bare `/users/` right after a drive colon is a drive path kept on purpose.
+            let after_colon = !drive && pos > 0 && out.as_bytes()[pos - 1] == b':';
+            if name_len == 0 || name.eq_ignore_ascii_case("public") || name.eq_ignore_ascii_case("shared") || after_colon {
+                result.push_str(&out[i..after]);
+                i = after;
                 continue;
             }
-            result.push_str(&rest[..start]);
+            result.push_str(&out[i..start]);
             result.push('~');
-            rest = &after[name_len..];
+            i = after + name_len;
         }
-        result.push_str(rest);
+        result.push_str(&out[i..]);
         out = result;
     }
     out
@@ -291,12 +300,12 @@ mod tests {
 
     #[test]
     fn sanitize_catches_other_homes_keys_and_tokens() {
-        let t = "D:\\Users\\bob\\m.gguf /home/alice/models /Users/carol/x C:/Users/Public/y \
+        let t = "D:\\Users\\bob\\m.gguf /home/alice/models /Users/carol/x C:/Users/Public/y d:/users/eve/z E:\\\\Users\\\\fay\\\\w \
                  key sk-abcdefghijklmnopqrstuvwx hf_ABCDEFGHIJKLMNOPQRSTUV Authorization: Bearer abcdef1234567890xyz ok";
         let s = sanitize(t, None, &[]);
         assert_eq!(
             s,
-            "~\\m.gguf ~/models ~/x C:/Users/Public/y key [redacted key] [redacted key] Authorization: Bearer [redacted token] ok"
+            "~\\m.gguf ~/models ~/x C:/Users/Public/y ~/z ~\\\\w key [redacted key] [redacted key] Authorization: Bearer [redacted token] ok"
         );
         // Short words and ordinary prefixes stay.
         assert_eq!(sanitize("task-runner sk-1 hf_x", None, &[]), "task-runner sk-1 hf_x");

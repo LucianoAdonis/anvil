@@ -8,6 +8,7 @@ import * as f from "../test/fixtures";
 import specializedData from "../../data/specialized.json";
 import type { SpecializedFilter } from "./api";
 import type { CatalogEntry, DownloadItem, EngineHealthInfo, EngineVersionInfo, Profile, Settings, StartedEngine } from "./api";
+import type { OptimizeRequest, PromptLibrary, Recommendation, SavedPrompt } from "./api";
 
 declare global {
   interface Window {
@@ -251,6 +252,26 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "storage_hint": return null;
     case "specialized_models": return specializedPreview(args?.filter as SpecializedFilter | undefined);
     case "specialized_refresh": return { version: specializedData.version, updated: specializedData.updated, models: specializedData.models.length };
+    case "optimize_setup": return optimizePreview(args?.req as OptimizeRequest);
+    case "prompts_get": return promptLib;
+    case "prompt_option_add": {
+      const c = String(args?.category ?? "");
+      const v = String(args?.value ?? "").trim();
+      const list = promptLib.options[c] ?? [];
+      if (v && !list.some((o) => o.toLowerCase() === v.toLowerCase())) promptLib = { ...promptLib, options: { ...promptLib.options, [c]: [...list, v] } };
+      return promptLib;
+    }
+    case "prompt_option_remove": {
+      const c = String(args?.category ?? "");
+      promptLib = { ...promptLib, options: { ...promptLib.options, [c]: (promptLib.options[c] ?? []).filter((o) => o !== args?.value) } };
+      return promptLib;
+    }
+    case "prompt_save": {
+      const saved: SavedPrompt = { id: `p-${nextJob++}`, name: String(args?.name || args?.template), template: String(args?.template), created_at: new Date().toISOString(), markdown: String(args?.markdown ?? "") };
+      promptLib = { ...promptLib, saved: [saved, ...promptLib.saved] };
+      return saved;
+    }
+    case "prompt_delete": promptLib = { ...promptLib, saved: promptLib.saved.filter((p) => p.id !== args?.id) }; return promptLib;
     default:
       throw new Error(`${cmd} is not available in the browser preview`);
   }
@@ -271,4 +292,36 @@ function specializedPreview(filter: SpecializedFilter | undefined) {
 export function installBrowserPreview() {
   window.__ANVIL_PREVIEW__ = true;
   mockIPC((cmd, args) => handle(cmd, args as Record<string, unknown> | undefined), { shouldMockEvents: true });
+}
+
+// Optimize page: the fixture recommendation reshaped for the chosen goal, engine and agent count,
+// so the preview reacts to the form (the real numbers come from anvil-core).
+let promptLib: PromptLibrary = { ...f.promptLibrary };
+
+function optimizePreview(req: OptimizeRequest): Recommendation {
+  const base = f.recommendation;
+  const many = req.goal === "subagents" || req.goal === "extraction";
+  const wanted = many ? Math.min(16, Math.max(1, req.agents ?? 4)) : 1;
+  const slots = req.engine === "strata" ? 1 : wanted;
+  const ctx = req.context ?? ({ subagents: 32768, "coding-agent": 65536, extraction: 32768, "long-documents": 131072, chat: 32768 } as const)[req.goal];
+  const kvPerSlot = (ctx / 32768) * 805_306_368;
+  const total = 22_100_000_000 + kvPerSlot * slots + 1_073_741_824;
+  const levels = [...new Set([1, Math.max(1, Math.floor((req.engine === "strata" ? wanted : slots) / 2)), req.engine === "strata" ? wanted : slots])];
+  const slug = { subagents: "subagents", "coding-agent": "coding", extraction: "extraction", "long-documents": "longdocs", chat: "chat" }[req.goal];
+  return {
+    ...base,
+    goal: req.goal,
+    engine: req.engine,
+    slots,
+    context_per_slot: ctx,
+    total_context: ctx * slots,
+    kv_per_slot_bytes: kvPerSlot,
+    fit: base.fit ? { ...base.fit, kv_cache_bytes: kvPerSlot * slots, total_bytes: total, verdict: total < 32607 * 1_048_576 * 0.95 ? "fits_vram" : "partial_offload" } : null,
+    profile: { ...base.profile, name: `opt-${slug}-${req.engine}`, engine: req.engine, model: req.model || base.profile.model, context: ctx, parallel: slots },
+    advice: base.advice.map((a) => (a.id === "slots" ? { ...a, value: String(slots) } : a.id === "context" ? { ...a, value: `${ctx / 1024}K (${(ctx * slots) / 1024}K total)` } : a)),
+    warnings: req.engine === "strata" && wanted > 1 ? [`${wanted} agents on Strata will take turns: it serves one request at a time well. For concurrent agents use LM Studio or llama.cpp with ${wanted} slots.`] : [],
+    launch: req.engine === "lmstudio" ? [`lms load ${req.model || base.profile.model} -c ${ctx * slots} --parallel ${slots} --gpu max --identifier opt-${slug}-lmstudio -y`] : base.launch,
+    verify_levels: levels,
+    clients: req.goal === "subagents" || req.goal === "coding-agent" ? base.clients : [],
+  };
 }
