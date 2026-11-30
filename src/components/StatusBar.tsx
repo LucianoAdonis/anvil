@@ -102,7 +102,7 @@ export default function StatusBar({ engines, hardware, jobs, version, preview, o
           ) : (
             <span className="num">{gb(gpu.vram_total_mb)} GB</span>
           )}
-          {gpu.utilization_pct != null && <span className="subtle num">{Math.round(gpu.utilization_pct)}%</span>}
+          {gpu.utilization_pct != null && <span className="subtle num">{Math.round(gpu.utilization_pct)}% load</span>}
         </span>
       )}
       {hardware && (
