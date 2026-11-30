@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type ChatDelta, type EngineStatus, type JobDoneEvent, type Thinking } from "../lib/api";
+import { api, ENGINE_NAMES, type ChatDelta, type EngineStatus, type JobDoneEvent, type Thinking } from "../lib/api";
 import { errorText, seconds, tps } from "../lib/format";
+import { Button, Card, CardHeader, Icon, Notice, PageHeader } from "../components/ui";
 
 interface Msg {
   role: "user" | "assistant";
@@ -10,6 +11,12 @@ interface Msg {
   error?: string | null;
   job?: number | null;
 }
+
+const STARTERS = [
+  "Explain KV cache quantization in two sentences.",
+  "Write a Python function that parses a GGUF header.",
+  "What does flash attention change?",
+];
 
 export default function Chat() {
   const [engines, setEngines] = useState<EngineStatus[]>([]);
@@ -25,12 +32,21 @@ export default function Chat() {
   const jobRef = useRef<number | null>(null);
   const genRef = useRef(0);
   const threadRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Keep the latest message in view as it streams in.
   useEffect(() => {
     const el = threadRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages]);
+
+  // Grow the composer with its text, up to the CSS max height.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [input]);
 
   // Load running engines on mount.
   useEffect(() => {
@@ -54,10 +70,11 @@ export default function Chat() {
   useEffect(() => {
     let unsubDelta: (() => void) | null = null;
     let unsubDone: (() => void) | null = null;
+    let disposed = false;
     api.onChatDelta((e: ChatDelta) => {
       if (jobRef.current !== e.job) return;
       setMessages((prev) => prev.map((m) => m.role === "assistant" && m.job === e.job ? { ...m, content: m.content + e.content, reasoning: (m.reasoning ?? "") + e.reasoning } : m));
-    }).then((fn) => { unsubDelta = fn; });
+    }).then((fn) => { if (disposed) fn(); else unsubDelta = fn; });
     api.onJobDone((e: JobDoneEvent) => {
       if (e.kind !== "chat" || jobRef.current !== e.job) return;
       setMessages((prev) => prev.map((m) => {
@@ -74,8 +91,8 @@ export default function Chat() {
       }));
       jobRef.current = null;
       setJob(null);
-    }).then((fn) => { unsubDone = fn; });
-    return () => { unsubDelta?.(); unsubDone?.(); };
+    }).then((fn) => { if (disposed) fn(); else unsubDone = fn; });
+    return () => { disposed = true; unsubDelta?.(); unsubDone?.(); };
   }, []);
 
   const currentEngine = engines.find((e) => e.base_url === engineUrl) ?? null;
@@ -86,6 +103,8 @@ export default function Chat() {
     if (chatModels.length === 0) { setModel(""); return; }
     if (!chatModels.some((m) => m.id === model)) setModel(chatModels[0].id);
   }, [engineUrl, chatModels.map((m) => m.id).join("|"), model]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const canSend = !!input.trim() && !!engineUrl && !!model && job === null && engines.length > 0;
 
   const send = () => {
     const text = input.trim();
@@ -130,67 +149,136 @@ export default function Chat() {
   const noEngines = engines.length === 0 && !detectError;
 
   return (
-    <div>
-      <h1 className="big">Chat</h1>
-      {detectError && <div className="notice error">{detectError}</div>}
-      {noEngines && <div className="notice">No engine is running. Start one from the Engines page to chat.</div>}
-      {sendError && <div className="notice error">{sendError}</div>}
-
-      <div className="form" style={{ marginTop: 12 }}>
-        <label>Engine
-          <select value={engineUrl} onChange={(e) => setEngineUrl(e.target.value)} disabled={engines.length === 0}>
-            {engines.map((e) => (<option key={e.base_url} value={e.base_url}>{e.kind} · {e.base_url}</option>))}
-          </select>
-        </label>
-        <label>Model
-          <select value={model} onChange={(e) => setModel(e.target.value)} disabled={chatModels.length === 0}>
-            {chatModels.map((m) => (<option key={m.id} value={m.id}>{m.id}</option>))}
-          </select>
-        </label>
-        <label>Thinking
-          <select value={thinking} onChange={(e) => setThinking(e.target.value as Thinking)}>
-            <option value="off">off</option>
-            <option value="on">on</option>
-            <option value="default">default</option>
-          </select>
-        </label>
-      </div>
-
-      <label style={{ display: "block", marginTop: 12 }}>System prompt
-        <textarea value={systemPrompt} onChange={(e) => setSystemPrompt(e.target.value)} rows={2} />
-      </label>
-
-      <div className="chat-thread" ref={threadRef} style={{ marginTop: 12 }} aria-live="polite">
-        {messages.length === 0 && (
-          <p className="muted" style={{ textAlign: "center", padding: "18px 0" }}>Start the conversation; your messages will appear here.</p>
-        )}
-        {messages.map((m, i) => (
-          <div key={i} className={`bubble ${m.role === "user" ? "user" : "assistant"}`}>
-            <span className="role">{m.role === "user" ? "You" : "Assistant"}</span>
-            {m.reasoning && m.reasoning.trim() !== "" && (
-              <p className="reasoning">Reasoning: {m.reasoning}</p>
-            )}
-            <p>{m.content || (job === m.job ? <span className="typing">…</span> : "")}</p>
-            {m.stats && (
-              <p className="stats num">{tps(m.stats.tokens_per_s)} tok/s · TTFT {seconds(m.stats.ttft_s)}</p>
-            )}
-            {m.error && <p className="error">{m.error}</p>}
+    <div className="page page-fill">
+      <PageHeader
+        eyebrow="Run"
+        title="Chat"
+        actions={
+          <div className="chat-toolbar">
+            <label>Engine
+              <select value={engineUrl} onChange={(e) => setEngineUrl(e.target.value)} disabled={engines.length === 0}>
+                {engines.map((e) => (<option key={e.base_url} value={e.base_url}>{ENGINE_NAMES[e.kind]} · {e.base_url.replace(/^https?:\/\//, "")}</option>))}
+              </select>
+            </label>
+            <label style={{ minWidth: 200 }}>Model
+              <select value={model} onChange={(e) => setModel(e.target.value)} disabled={chatModels.length === 0}>
+                {chatModels.map((m) => (<option key={m.id} value={m.id}>{m.id}</option>))}
+              </select>
+            </label>
+            <label style={{ minWidth: 110 }}>Thinking
+              <select value={thinking} onChange={(e) => setThinking(e.target.value as Thinking)}>
+                <option value="off">off</option>
+                <option value="on">on</option>
+                <option value="default">default</option>
+              </select>
+            </label>
+            <Button icon="plus" onClick={newChat}>New chat</Button>
           </div>
-        ))}
-      </div>
+        }
+      />
 
-      <div className="toolbar" style={{ marginTop: 12 }}>
-        {job !== null && (
-          <button type="button" onClick={stop}>Stop</button>
-        )}
-        <button type="button" onClick={newChat}>New chat</button>
-      </div>
+      {detectError && <Notice tone="error">{detectError}</Notice>}
+      {noEngines && <Notice tone="warn">No engine is running. Start one from the Engines page to chat.</Notice>}
+      {sendError && <Notice tone="error">{sendError}</Notice>}
 
-      <div className="form" style={{ marginTop: 12, alignItems: "end" }}>
-        <label style={{ gridColumn: "span 3" }}>Message
-          <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={2} />
-        </label>
-        <button type="button" className="primary" onClick={send} disabled={!input.trim() || !engineUrl || !model || job !== null || engines.length === 0}>Send</button>
+      <div className="chat-layout">
+        <div className="chat-main">
+          <div className="chat-thread" ref={threadRef} aria-live="polite" aria-label="Conversation" role="log">
+            {messages.length === 0 && (
+              <div className="chat-empty">
+                <span className="empty-icon"><Icon name="chat" size={22} /></span>
+                <p className="empty-title">Start the conversation</p>
+                <p className="muted">Your messages and the model's replies appear here, with speed for every reply.</p>
+                <div className="suggestions">
+                  {STARTERS.map((s) => (
+                    <button key={s} type="button" className="suggestion" onClick={() => { setInput(s); inputRef.current?.focus(); }}>
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {messages.map((m, i) => (
+              <div key={i} className={`msg ${m.role}`}>
+                <span className={`avatar ${m.role}`} aria-hidden="true">
+                  {m.role === "user" ? <Icon name="user" size={15} /> : <Icon name="anvil" size={17} />}
+                </span>
+                <div className="bubble">
+                  <span className="role">{m.role === "user" ? "You" : model || "Assistant"}</span>
+                  {m.reasoning && m.reasoning.trim() !== "" && (
+                    <details className="reasoning" open>
+                      <summary><Icon name="chevronRight" size={12} />Reasoning</summary>
+                      <p>{m.reasoning}</p>
+                    </details>
+                  )}
+                  {m.content ? (
+                    <p>{m.content}</p>
+                  ) : job === m.job && !m.error ? (
+                    <span className="typing" role="status" aria-label="Generating"><i /><i /><i /></span>
+                  ) : null}
+                  {m.stats && (
+                    <div className="stats">
+                      <span><Icon name="zap" size={12} /> {tps(m.stats.tokens_per_s)} tok/s</span>
+                      <span>TTFT {seconds(m.stats.ttft_s)}</span>
+                    </div>
+                  )}
+                  {m.error && <p className="error">{m.error}</p>}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="composer">
+            <div className="composer-box">
+              <textarea
+                ref={inputRef}
+                aria-label="Message"
+                rows={1}
+                value={input}
+                placeholder={model ? `Message ${model}` : "Start an engine to chat"}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    if (canSend) send();
+                  }
+                }}
+              />
+              {job !== null && (
+                <Button type="button" variant="danger" icon="stop" onClick={stop}>Stop</Button>
+              )}
+              <Button type="button" variant="primary" icon="send" onClick={send} disabled={!canSend}>Send</Button>
+            </div>
+            <div className="composer-hint">
+              <span><kbd>Enter</kbd> to send</span>
+              <span><kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line</span>
+            </div>
+          </div>
+        </div>
+
+        <aside className="chat-side" aria-label="Chat settings">
+          <Card>
+            <CardHeader title="Instructions" />
+            <label>System prompt
+              <textarea value={systemPrompt} onChange={(e) => setSystemPrompt(e.target.value)} rows={5} placeholder="For example: answer briefly and cite file names." />
+              <span className="field-hint">Sent first with every message in this chat.</span>
+            </label>
+          </Card>
+          <Card>
+            <CardHeader title="Session" />
+            <dl className="dl">
+              <dt>Engine</dt>
+              <dd>{currentEngine ? ENGINE_NAMES[currentEngine.kind] : "none"}</dd>
+              <dt>Thinking</dt>
+              <dd>{thinking}</dd>
+              <dt>Messages</dt>
+              <dd className="num">{messages.length}</dd>
+            </dl>
+            <p className="small subtle" style={{ marginTop: 12 }}>
+              Thinking is off by default, so replies come straight away and speeds compare fairly with benchmarks.
+            </p>
+          </Card>
+        </aside>
       </div>
     </div>
   );

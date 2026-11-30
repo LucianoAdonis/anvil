@@ -153,7 +153,7 @@ button { font: inherit; color: inherit; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 18px 18px 14px; }
 .brand-tile {
   width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 82%, #ffffff), var(--accent-strong));
+  background: linear-gradient(180deg, #4b84ae, #234f70);
   color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 2px rgba(0, 0, 0, 0.18);
 }
 .brand-tile svg { width: 20px; height: 20px; }
@@ -407,6 +407,7 @@ label, .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px
 .segmented button:hover { color: var(--text); }
 .segmented button[aria-pressed="true"] { background: var(--surface); color: var(--text); border-color: var(--line); box-shadow: var(--shadow-sm); }
 .segmented button[aria-pressed="true"] svg { color: var(--accent); }
+.field > .segmented { align-self: flex-start; }
 .segmented .count { font-size: 11px; font-weight: 650; padding: 1px 6px; border-radius: 9px; background: color-mix(in srgb, var(--text) 8%, transparent); font-variant-numeric: tabular-nums; }
 
 /* ─── Tables ───────────────────────────────────────────── */
@@ -646,7 +647,7 @@ pre.markdown {
 .msg.user { align-self: flex-end; flex-direction: row-reverse; }
 @keyframes bubble-in { from { opacity: 0; transform: translateY(4px); } }
 .avatar { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-size: 11px; font-weight: 700; margin-top: 2px; }
-.avatar.assistant { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 82%, #ffffff), var(--accent-strong)); color: #fff; }
+.avatar.assistant { background: linear-gradient(180deg, #4b84ae, #234f70); color: #fff; }
 .avatar.assistant svg { width: 17px; height: 17px; }
 .avatar.user { background: var(--sunken); border: 1px solid var(--line); color: var(--text-2); }
 .bubble { min-width: 0; border-radius: 14px; padding: 10px 14px; line-height: 1.6; font-size: 13.5px; }

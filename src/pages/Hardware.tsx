@@ -2,6 +2,9 @@ import { useState, useEffect } from "react";
 import { api } from "../lib/api";
 import type { HardwareInfo } from "../lib/api";
 import { bytes, errorText } from "../lib/format";
+import { Badge, Button, Card, EmptyState, Icon, Notice, PageHeader, ProgressBar, Section, Skeleton, Stat } from "../components/ui";
+
+const VENDOR: Record<string, string> = { nvidia: "NVIDIA", amd: "AMD", intel: "Intel", apple: "Apple", none: "Unknown" };
 
 export default function Hardware() {
   const [info, setInfo] = useState<HardwareInfo | null>(null);
@@ -26,91 +29,101 @@ export default function Hardware() {
   }, []);
 
   return (
-    <div>
-      <h1>Hardware</h1>
-      <div className="toolbar">
-        <button onClick={load} disabled={loading}>Refresh</button>
-      </div>
+    <div className="page">
+      <PageHeader
+        eyebrow="System"
+        title="Hardware"
+        description="What Anvil sees on this machine. Model fit estimates and engine recommendations use these numbers."
+        actions={<Button icon="refresh" loading={loading} onClick={load}>Refresh</Button>}
+      />
 
       {loading && !info && (
-        <div className="notice" role="status">Reading this machine...</div>
+        <div className="stack">
+          <Notice>
+            <span role="status">Reading this machine...</span>
+          </Notice>
+          <div className="grid-tiles">
+            {[0, 1, 2].map((i) => <Skeleton key={i} height={110} style={{ borderRadius: 13 }} />)}
+          </div>
+        </div>
       )}
 
-      {error && (
-        <div className="notice error">{error}</div>
-      )}
+      {error && <Notice tone="error">{error}</Notice>}
 
       {info && !error && (
         <>
-          <div className="cards">
-            <div className="card">
-              <h3>CPU</h3>
-              <div className="big mono">{info.cpu_brand}</div>
-              <div className="muted">{info.cpu_cores} cores, {info.cpu_threads} threads</div>
-            </div>
-
-            <div className="card">
-              <h3>Memory</h3>
-              <div className="big mono">{bytes(info.ram_total_bytes)} total</div>
-              <div className="muted">{bytes(info.ram_available_bytes)} available</div>
-            </div>
-
-            <div className="card">
-              <h3>OS</h3>
-              <div className="big mono">{info.os}</div>
-              {info.os_version && (
-                <div className="muted">{info.os_version}</div>
-              )}
-            </div>
+          <div className="grid-tiles">
+            <Stat label="CPU" icon="hardware" value={<span style={{ fontSize: 17, letterSpacing: "-0.01em" }}>{info.cpu_brand}</span>} hint={`${info.cpu_cores} cores, ${info.cpu_threads} threads`} />
+            <Stat label="Memory" icon="memory" value={bytes(info.ram_total_bytes)} hint={`${bytes(info.ram_available_bytes)} available`}>
+              <ProgressBar label="Memory in use" value={info.ram_total_bytes - info.ram_available_bytes} max={info.ram_total_bytes} />
+            </Stat>
+            <Stat label="Operating system" icon="monitor" value={info.os} hint={info.os_version ?? undefined} />
           </div>
 
-          <h2>GPUs</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>VRAM</th>
-                <th>In use</th>
-                <th>Driver</th>
-                <th>Load</th>
-                <th>Temp</th>
-              </tr>
-            </thead>
-            <tbody>
-              {info.gpus.map((gpu, idx) => (
-                <tr key={idx}>
-                  <td>{gpu.name}</td>
-                  <td className="num mono">{gpu.vram_total_mb} MiB</td>
-                  <td className="num mono">{gpu.vram_used_mb != null ? `${gpu.vram_used_mb} MiB` : "n/a"}</td>
-                  <td>{gpu.driver ?? "n/a"}</td>
-                  <td className="num mono">{gpu.utilization_pct != null ? `${Math.round(gpu.utilization_pct)}%` : "n/a"}</td>
-                  <td className="num mono">{gpu.temperature_c != null ? `${gpu.temperature_c} C` : "n/a"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <Section title="GPUs" hint={info.gpus.length ? undefined : "None detected"}>
+            {info.gpus.length === 0 ? (
+              <EmptyState icon="hardware" title="No GPU detected">
+                Models run on the CPU. Smaller quants and shorter contexts help.
+              </EmptyState>
+            ) : (
+              <div className="grid-cards" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(420px, 1fr))" }}>
+                {info.gpus.map((gpu, idx) => {
+                  const usedPct = gpu.vram_used_mb != null ? gpu.vram_used_mb / gpu.vram_total_mb : null;
+                  return (
+                    <Card key={idx}>
+                      <div className="card-head">
+                        <span className="stat-icon" style={{ width: 36, height: 36, borderRadius: 10 }}><Icon name="hardware" size={19} /></span>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <h3>{gpu.name}</h3>
+                          <div className="small muted">{gpu.driver ? `Driver ${gpu.driver}` : "Driver unknown"}</div>
+                        </div>
+                        <Badge>{VENDOR[gpu.vendor] ?? gpu.vendor}</Badge>
+                      </div>
+                      <div className="stack" style={{ gap: 6 }}>
+                        <div className="row" style={{ justifyContent: "space-between" }}>
+                          <span className="small" style={{ fontWeight: 600 }}>VRAM</span>
+                          <span className="small muted num">
+                            {gpu.vram_used_mb != null ? `${gpu.vram_used_mb} MiB used of ${gpu.vram_total_mb} MiB` : `${gpu.vram_total_mb} MiB`}
+                          </span>
+                        </div>
+                        <ProgressBar label={`${gpu.name} memory in use`} value={usedPct} size="lg" tone={usedPct != null && usedPct > 0.9 ? "warn" : undefined} />
+                      </div>
+                      <div className="kv-grid" style={{ marginTop: 14 }}>
+                        <div className="kv"><div className="k">Total</div><div className="v">{(gpu.vram_total_mb / 1024).toFixed(1)} GB</div></div>
+                        <div className="kv"><div className="k">Load</div><div className="v">{gpu.utilization_pct != null ? `${Math.round(gpu.utilization_pct)}%` : "n/a"}</div></div>
+                        <div className="kv"><div className="k">Temperature</div><div className="v">{gpu.temperature_c != null ? `${gpu.temperature_c} °C` : "n/a"}</div></div>
+                      </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </Section>
 
-          <h2>Disks</h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Mount</th>
-                <th>Type</th>
-                <th>Size</th>
-                <th>Free</th>
-              </tr>
-            </thead>
-            <tbody>
-              {info.disks.map((disk, idx) => (
-                <tr key={idx}>
-                  <td className="mono">{disk.mount}</td>
-                  <td>{disk.kind}</td>
-                  <td className="num mono">{bytes(disk.total_bytes)}</td>
-                  <td className="num mono">{bytes(disk.available_bytes)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <Section title="Disks">
+            <div className="grid-cards">
+              {info.disks.map((disk, idx) => {
+                const used = disk.total_bytes - disk.available_bytes;
+                return (
+                  <Card key={idx}>
+                    <div className="card-head">
+                      <span className="stat-icon" style={{ width: 32, height: 32, borderRadius: 9 }}><Icon name="disk" size={17} /></span>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <h3 className="mono">{disk.mount}</h3>
+                        <div className="small muted truncate">{disk.name}</div>
+                      </div>
+                      <Badge>{disk.kind}</Badge>
+                    </div>
+                    <ProgressBar label={`${disk.mount} space used`} value={used} max={disk.total_bytes} tone={disk.available_bytes / disk.total_bytes < 0.1 ? "warn" : undefined} />
+                    <div className="row small" style={{ justifyContent: "space-between", marginTop: 8 }}>
+                      <span className="num">{bytes(disk.available_bytes)} free</span>
+                      <span className="muted num">{bytes(disk.total_bytes)} size</span>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          </Section>
         </>
       )}
     </div>

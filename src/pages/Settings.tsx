@@ -1,7 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Settings as SettingsType } from "../lib/api";
 import { api } from "../lib/api";
 import { errorText } from "../lib/format";
+import { applyTheme, THEME_EVENT, type ThemeChoice } from "../lib/theme";
+import { Badge, Button, Card, Notice, PageHeader, SegmentedControl, Toggle } from "../components/ui";
+
+function SettingsSection({ title, description, children }: { title: string; description: ReactNode; children: ReactNode }) {
+  return (
+    <section className="settings-section">
+      <div className="about">
+        <h2>{title}</h2>
+        <p>{description}</p>
+      </div>
+      <div className="fields">{children}</div>
+    </section>
+  );
+}
 
 export default function SettingsPage() {
   const [loaded, setLoaded] = useState<SettingsType | null>(null);
@@ -42,14 +56,17 @@ export default function SettingsPage() {
     return () => { cancelled = true; };
   }, []);
 
+  // Preview the theme as soon as it is picked.
   useEffect(() => {
-    const root = document.documentElement;
-    if (theme === "system") {
-      delete root.dataset.theme;
-    } else {
-      root.dataset.theme = theme;
-    }
+    applyTheme(theme);
   }, [theme]);
+
+  // The sidebar theme switch changes it too.
+  useEffect(() => {
+    const onTheme = (e: Event) => setTheme((e as CustomEvent<ThemeChoice>).detail);
+    window.addEventListener(THEME_EVENT, onTheme);
+    return () => window.removeEventListener(THEME_EVENT, onTheme);
+  }, []);
 
   const handleSave = async () => {
     setSaving(true);
@@ -83,7 +100,7 @@ export default function SettingsPage() {
         default_thinking: defaultThinking,
         share_results: shareResults,
         community_url: communityUrl,
-      });
+      } as SettingsType);
       setSaved(true);
     } catch (e) {
       setError(errorText(e));
@@ -93,104 +110,109 @@ export default function SettingsPage() {
   };
 
   return (
-    <div>
-      <h1>Settings</h1>
-      <form className="form" onSubmit={(e) => { e.preventDefault(); handleSave(); }}>
-        <label>
-          Ports to probe
-          <input
-            type="text"
-            value={portsStr}
-            onChange={(e) => setPortsStr(e.target.value)}
-          />
-        </label>
+    <div className="page">
+      <PageHeader
+        eyebrow="System"
+        title="Settings"
+        description="Where Anvil looks for engines and models, benchmark defaults, sharing and appearance."
+        actions={
+          <>
+            {saved && <Badge tone="ok" dot>Settings saved.</Badge>}
+            <Button type="submit" form="settings-form" variant="primary" icon="check" loading={saving}>
+              Save
+            </Button>
+          </>
+        }
+      />
 
-        <label>
-          Model folders
-          <textarea
-            rows={4}
-            value={modelDirsStr}
-            onChange={(e) => setModelDirsStr(e.target.value)}
-          />
-        </label>
+      {error && <Notice tone="error">{error}</Notice>}
 
-        <label>
-          Extra servers
-          <textarea
-            rows={4}
-            value={extraServersStr}
-            onChange={(e) => setExtraServersStr(e.target.value)}
-          />
-        </label>
+      <form id="settings-form" onSubmit={(e) => { e.preventDefault(); handleSave(); }}>
+        <Card style={{ padding: "4px 24px" }}>
+          <SettingsSection title="Appearance" description="System follows your Windows, macOS or Linux setting.">
+            <div className="field">
+              <span>Theme</span>
+              <SegmentedControl<string>
+                label="Theme"
+                value={theme}
+                onChange={setTheme}
+                options={[
+                  { id: "system", label: "System", icon: "monitor" },
+                  { id: "light", label: "Light", icon: "sun" },
+                  { id: "dark", label: "Dark", icon: "moon" },
+                ]}
+              />
+            </div>
+          </SettingsSection>
 
-        <label>
-          Theme
-          <select value={theme} onChange={(e) => setTheme(e.target.value)}>
-            <option value="system">System</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
-        </label>
+          <SettingsSection title="Engine discovery" description="Anvil probes these local ports for running engines, plus any servers you list.">
+            <label>
+              Ports to probe
+              <input type="text" value={portsStr} onChange={(e) => setPortsStr(e.target.value)} />
+              <span className="field-hint">Comma separated, for example 1234, 8080, 11434</span>
+            </label>
+            <label>
+              Extra servers
+              <textarea rows={3} value={extraServersStr} placeholder="http://192.168.1.20:11434" onChange={(e) => setExtraServersStr(e.target.value)} />
+              <span className="field-hint">One OpenAI-compatible base URL per line</span>
+            </label>
+          </SettingsSection>
 
-        <div className="row" style={{ alignSelf: "end" }}>
-          <button type="submit" disabled={saving} className="primary">
-            Save
-          </button>
-        </div>
+          <SettingsSection title="Models" description="Folders scanned for GGUF files, in addition to the Anvil library and each engine's own folder.">
+            <label>
+              Model folders
+              <textarea rows={3} value={modelDirsStr} onChange={(e) => setModelDirsStr(e.target.value)} />
+              <span className="field-hint">One folder per line</span>
+            </label>
+          </SettingsSection>
+
+          <SettingsSection title="Benchmarks" description="Preselected on the Benchmarks page. Thinking off keeps results comparable across engines.">
+            <div className="form-2">
+              <label>
+                Default suite
+                <select value={defaultSuite} onChange={(e) => setDefaultSuite(e.target.value)}>
+                  <option value="quick">Quick</option>
+                  <option value="standard">Standard</option>
+                  <option value="deep">Deep</option>
+                </select>
+              </label>
+              <label>
+                Default thinking
+                <select value={defaultThinking} onChange={(e) => setDefaultThinking(e.target.value as "off" | "on" | "default")}>
+                  <option value="off">Off</option>
+                  <option value="on">On</option>
+                  <option value="default">Default</option>
+                </select>
+              </label>
+            </div>
+          </SettingsSection>
+
+          <SettingsSection
+            title="Community results"
+            description="Sharing sends the model name, engine, suite, thinking state, the speed numbers and a hardware summary (CPU, GPU, RAM). Anvil never sends file paths, addresses, prompts or your install id in readable form."
+          >
+            <Toggle
+              label="Share results (opt-in)"
+              hint="Adds a Share button to valid results on the Benchmarks page."
+              checked={shareResults}
+              onChange={(e) => setShareResults(e.target.checked)}
+            />
+            <label>
+              Community server
+              <input type="text" value={communityUrl} onChange={(e) => setCommunityUrl(e.target.value)} />
+            </label>
+          </SettingsSection>
+
+          <SettingsSection title="About" description="Anvil is open source under the MIT license.">
+            <dl className="dl">
+              <dt>Version</dt>
+              <dd className="num">Anvil v{version}</dd>
+              <dt>Data folder</dt>
+              <dd className="mono">Files are kept in {home}</dd>
+            </dl>
+          </SettingsSection>
+        </Card>
       </form>
-
-      {saved && <p>Settings saved.</p>}
-      {error && (
-        <div className="notice error">{error}</div>
-      )}
-
-      <h2>Defaults</h2>
-      <label>
-        Default suite
-        <select value={defaultSuite} onChange={(e) => setDefaultSuite(e.target.value)}>
-          <option value="quick">Quick</option>
-          <option value="standard">Standard</option>
-          <option value="deep">Deep</option>
-        </select>
-      </label>
-
-      <label>
-        Default thinking
-        <select value={defaultThinking} onChange={(e) => setDefaultThinking(e.target.value as "off" | "on" | "default")}>
-          <option value="off">Off</option>
-          <option value="on">On</option>
-          <option value="default">Default</option>
-        </select>
-      </label>
-
-      <h2>Community results</h2>
-      <label>
-        Share results (opt-in)
-        <input
-          type="checkbox"
-          checked={shareResults}
-          onChange={(e) => setShareResults(e.target.checked)}
-        />
-      </label>
-
-      <label>
-        Community server
-        <input
-          type="text"
-          value={communityUrl}
-          onChange={(e) => setCommunityUrl(e.target.value)}
-        />
-      </label>
-
-      <p className="muted">
-        Sharing sends the model name, engine, suite, thinking state, the speed numbers and a hardware summary (CPU, GPU, RAM). Anvil never sends file paths, addresses, prompts or your install id in readable form.
-      </p>
-
-      <div className="card" style={{ marginTop: "20px" }}>
-        <h3>About</h3>
-        <p>Anvil v{version}</p>
-        <p>Files are kept in {home}</p>
-      </div>
     </div>
   );
 }
