@@ -55,6 +55,7 @@ pub fn run() {
             downloads: downloads_state,
         })
         .invoke_handler(tauri::generate_handler![
+            commands::bench_preflight,
             commands::app_info,
             commands::hardware,
             commands::engines_detect,
@@ -139,6 +140,13 @@ pub fn run() {
             commands::strata_presets,
             // Your build (Builds page)
             commands::build_view,
+            // Storage insights (Hardware page, Models hint)
+            commands::storage_overview,
+            commands::storage_speed_test,
+            commands::storage_hint,
+            // Specialized models (Discover page)
+            commands::specialized_models,
+            commands::specialized_refresh,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")

@@ -96,6 +96,8 @@ export function mockApi() {
     libraryAdoptPlan: vi.fn().mockResolvedValue(f.adoptPlan),
     libraryAdopt: vi.fn().mockImplementation(async (path: string, mode: string) => ({ source: path, target: "C:/Users/me/Anvil/models/unsloth/Q/Qwen3.6-Q4.gguf", mode, verified: true })),
     libraryHash: vi.fn().mockResolvedValue("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+    specializedModels: vi.fn().mockResolvedValue(f.specializedView),
+    specializedRefresh: vi.fn().mockResolvedValue({ version: "2026.12.01", updated: "2026-12-01", models: 41 }),
   };
 }
 
@@ -120,3 +122,14 @@ export function mockBuildsApi() {
     buildView: vi.fn().mockResolvedValue(f.buildView),
   };
 }
+
+// Storage insights (`storageApi` in src/lib/api.ts). Usage:
+//   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), storageApi: mockStorageApi() }));
+export function mockStorageApi() {
+  return {
+    overview: vi.fn().mockResolvedValue(f.storageView),
+    speedTest: vi.fn().mockResolvedValue(f.storageView),
+    hint: vi.fn().mockResolvedValue(null),
+  };
+}
+

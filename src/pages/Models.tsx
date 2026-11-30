@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, ENGINE_NAMES, type EngineKind } from "../lib/api";
+import { api, ENGINE_NAMES, storageApi, type EngineKind, type StorageAdviceItem } from "../lib/api";
 import SharedStorage from "../components/SharedStorage";
 import FitDetails from "../components/library/FitDetails";
 import DownloadsPanel from "../components/library/DownloadsPanel";
@@ -51,6 +51,11 @@ export default function Models() {
 
   const [activeTab, setActiveTab] = useState<Tab>("library");
   const [downloadFilterQuant, setDownloadFilterQuant] = useState("");
+  // Warns when downloads land on a hard drive or a clearly slower drive (Hardware, Storage).
+  const [storageHint, setStorageHint] = useState<StorageAdviceItem | null>(null);
+  useEffect(() => {
+    storageApi.hint().then(setStorageHint).catch(() => setStorageHint(null));
+  }, []);
 
   useEffect(() => {
     api.libraryScan().then(setFiles).catch((e) => console.error(e)).finally(() => setFilesLoaded(true));
@@ -441,6 +446,12 @@ export default function Models() {
       {activeTab === "downloads" && (
         <div className="stack-lg">
           {downloadError && <Notice tone="error">{downloadError}</Notice>}
+          {storageHint && (
+            <Notice tone={storageHint.level === "warn" ? "warn" : "info"}>
+              <strong>{storageHint.title}</strong>
+              <div className="small" style={{ marginTop: 2 }}>{storageHint.detail}</div>
+            </Notice>
+          )}
 
           <form
             onSubmit={(e) => {

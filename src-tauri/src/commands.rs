@@ -1429,3 +1429,152 @@ pub async fn build_view(state: State<'_, AppState>, tier: Option<String>) -> Res
     }
     Ok(view)
 }
+
+// ─── Storage insights: drives, PCIe links, CPU or chipset lanes, speed tests, advice ───
+
+use anvil_core::storage::{self as storage_core, service as storage_service, speed as storage_speed};
+
+/// Drive detection takes about 2 s (one PowerShell call); keep it for a minute.
+static STORAGE_CACHE: Mutex<Option<(std::time::Instant, Vec<storage_core::Drive>)>> = Mutex::new(None);
+/// One speed test at a time, so two tests never compete for the same drive.
+static SPEED_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+async fn storage_drives(fresh: bool) -> Result<Vec<storage_core::Drive>> {
+    if !fresh {
+        if let Some((at, d)) = STORAGE_CACHE.lock().unwrap().as_ref() {
+            if at.elapsed().as_secs() < 60 {
+                return Ok(d.clone());
+            }
+        }
+    }
+    let d = tokio::task::spawn_blocking(storage_core::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    *STORAGE_CACHE.lock().unwrap() = Some((std::time::Instant::now(), d.clone()));
+    Ok(d)
+}
+
+fn speed_history_path(state: &State<'_, AppState>) -> PathBuf {
+    state.store.root.join("storage-speed.json")
+}
+
+async fn storage_view(state: &State<'_, AppState>, fresh: bool) -> Result<storage_service::StorageView> {
+    let drives = storage_drives(fresh).await?;
+    let settings = state.store.settings()?;
+    let files = library_files(state, &settings);
+    let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    let budget = fit::memory_budget(&hw, settings.unified_gpu_share);
+    let (vram, ram) = (budget.vram_bytes, budget.ram_bytes);
+    let speeds = storage_speed::load_history(&speed_history_path(state));
+    Ok(storage_service::overview(drives, speeds, &state.store.models_dir(), &files, vram, ram))
+}
+
+/// Drives with their links and attachment, the latest speed tests, and where to keep models.
+#[tauri::command]
+pub async fn storage_overview(state: State<'_, AppState>, fresh: Option<bool>) -> Result<storage_service::StorageView> {
+    storage_view(&state, fresh.unwrap_or(false)).await
+}
+
+/// Time a drive. `read` reads the largest model file on it (read-only, OS cache bypassed);
+/// `write` writes a 1 GiB temporary file in the Anvil folder on that drive, reads it back and
+/// deletes it, and needs `confirmed` on a hard drive. Returns the updated view.
+#[tauri::command]
+pub async fn storage_speed_test(state: State<'_, AppState>, drive: String, kind: storage_speed::SpeedKind, confirmed: bool) -> Result<storage_service::StorageView> {
+    let _guard = SPEED_LOCK.lock().await;
+    let d = storage_drives(false).await?.into_iter().find(|d| d.id == drive).ok_or_else(|| Error::Invalid(format!("no drive {drive}")))?;
+    let settings = state.store.settings()?;
+    let files = library_files(&state, &settings);
+    let home = state.store.root.clone();
+    let results = tokio::task::spawn_blocking(move || storage_service::speed_test(&d, kind, &files, &home, confirmed))
+        .await
+        .map_err(|e| Error::Other(e.to_string()))??;
+    let path = speed_history_path(&state);
+    let mut hist = storage_speed::load_history(&path);
+    for r in results {
+        hist = storage_speed::merge(hist, r);
+    }
+    storage_speed::save_history(&path, &hist)?;
+    storage_view(&state, false).await
+}
+
+/// A one-line warning for the Models page when downloads land on a slow drive, or None.
+#[tauri::command]
+pub async fn storage_hint(state: State<'_, AppState>) -> Result<Option<storage_core::advice::Advice>> {
+    Ok(storage_service::library_hint(&storage_view(&state, false).await?))
+}
+
+// Specialized models: single-job models on the Discover page (see docs/SPECIALIZED.md).
+
+#[derive(Serialize)]
+pub struct SpecializedView {
+    entries: Vec<anvil_core::library::specialized::SpecializedEntry>,
+    categories: Vec<anvil_core::library::specialized::Category>,
+    /// Models per category id over the whole list (not just the filtered entries).
+    counts: Vec<(String, usize)>,
+    version: String,
+    updated: String,
+    vram_bytes: u64,
+    ram_bytes: u64,
+}
+
+#[tauri::command]
+pub async fn specialized_models(
+    state: State<'_, AppState>,
+    filter: Option<anvil_core::library::specialized::SpecializedFilter>,
+) -> Result<SpecializedView> {
+    use anvil_core::library::specialized;
+    let filter = filter.unwrap_or_default();
+    let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    let vram = hw.gpus.iter().map(|g| g.vram_total_mb).max().unwrap_or(0) * 1024 * 1024;
+    let data = specialized::load(&state.store.root);
+    let models_dir = state.store.models_dir();
+    let mut entries = specialized::entries(&data, vram, hw.ram_total_bytes, &filter);
+    for e in &mut entries {
+        for o in &mut e.options {
+            // Downloaded when every file already sits where the download queue would put it.
+            o.downloaded = specialized::find_option(&data, &e.model.id, &o.label).is_some_and(|(_, d)| {
+                d.files.iter().all(|f| {
+                    anvil_core::downloads::dest_for(&models_dir, &d.repo, &f.path).is_ok_and(|p| p.exists())
+                })
+            });
+        }
+    }
+    Ok(SpecializedView {
+        counts: specialized::counts(&data),
+        categories: data.categories.clone(),
+        entries,
+        version: data.version.clone(),
+        updated: data.updated.clone(),
+        vram_bytes: vram,
+        ram_bytes: hw.ram_total_bytes,
+    })
+}
+
+#[derive(Serialize)]
+pub struct SpecializedRefreshInfo {
+    version: String,
+    updated: String,
+    models: usize,
+}
+
+#[tauri::command]
+pub async fn specialized_refresh(state: State<'_, AppState>) -> Result<SpecializedRefreshInfo> {
+    use anvil_core::library::specialized;
+    specialized::refresh(&state.store.root, specialized::REMOTE_URL).await?;
+    let active = specialized::load(&state.store.root);
+    Ok(SpecializedRefreshInfo { version: active.version, updated: active.updated, models: active.models.len() })
+}
+
+/// Heavy programs that would skew a benchmark (games, other model servers, GPU-hungry apps).
+/// `engine` is the engine under test, so its own processes are not reported.
+#[tauri::command]
+pub async fn bench_preflight(engine: Option<EngineKind>) -> Result<anvil_core::preflight::Preflight> {
+    let exclude: Vec<&'static str> = match engine {
+        Some(EngineKind::LmStudio) => vec!["lm studio", "lms", "llmster", "llama-server"],
+        Some(EngineKind::LlamaCpp) => vec!["llama-server", "llama-swap"],
+        Some(EngineKind::Ollama) => vec!["ollama"],
+        Some(EngineKind::Strata) => vec!["strata", "python"],
+        _ => vec![],
+    };
+    tokio::task::spawn_blocking(move || anvil_core::preflight::check(&exclude))
+        .await
+        .map_err(|e| Error::Other(e.to_string()))
+}

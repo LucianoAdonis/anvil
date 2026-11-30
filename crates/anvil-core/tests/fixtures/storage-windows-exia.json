@@ -1,0 +1,799 @@
+{
+ "physical": [
+  {
+   "DeviceId": "2",
+   "FriendlyName": "CT4000T500SSD3",
+   "MediaType": "SSD",
+   "BusType": "NVMe",
+   "Size": 4000787030016,
+   "FirmwareVersion": "P8CR013"
+  },
+  {
+   "DeviceId": "1",
+   "FriendlyName": "KINGSTON SFYR2S2T0",
+   "MediaType": "SSD",
+   "BusType": "NVMe",
+   "Size": 2048408248320,
+   "FirmwareVersion": "SGW00113"
+  },
+  {
+   "DeviceId": "0",
+   "FriendlyName": "ST8000DM004-2U9188",
+   "MediaType": "HDD",
+   "BusType": "SATA",
+   "Size": 8001563222016,
+   "FirmwareVersion": "0001"
+  }
+ ],
+ "drives": [
+  {
+   "Index": 1,
+   "PNPDeviceID": "SCSI\\DISK&VEN_NVME&PROD_KINGSTON_SFYR2S2\\5&30078FF9&0&000000",
+   "Model": "KINGSTON SFYR2S2T0"
+  },
+  {
+   "Index": 0,
+   "PNPDeviceID": "SCSI\\DISK&VEN_&PROD_ST8000DM004-2U91\\7&23F550DA&0&020000",
+   "Model": "ST8000DM004-2U9188"
+  },
+  {
+   "Index": 2,
+   "PNPDeviceID": "SCSI\\DISK&VEN_NVME&PROD_CT4000T500SSD3\\7&1728118D&0&000000",
+   "Model": "CT4000T500SSD3"
+  }
+ ],
+ "partitions": [
+  {
+   "DiskNumber": 0,
+   "DriveLetter": "D"
+  },
+  {
+   "DiskNumber": 2,
+   "DriveLetter": "E"
+  },
+  {
+   "DiskNumber": 1,
+   "DriveLetter": "C"
+  }
+ ],
+ "volumes": [
+  {
+   "DriveLetter": "E",
+   "FileSystemLabel": "Crucial T500 4TB",
+   "FileSystem": "NTFS",
+   "Size": 4000768323584,
+   "SizeRemaining": 3733245685760
+  },
+  {
+   "DriveLetter": "D",
+   "FileSystemLabel": "Nuevo vol",
+   "FileSystem": "NTFS",
+   "Size": 8001545039872,
+   "SizeRemaining": 6329873747968
+  },
+  {
+   "DriveLetter": "C",
+   "FileSystemLabel": "",
+   "FileSystem": "NTFS",
+   "Size": 2047197835264,
+   "SizeRemaining": 385248645120
+  }
+ ],
+ "devices": [
+  {
+   "id": "PCI\\VEN_1022&DEV_14DE&SUBSYS_D0001458&REV_C9\\4&16012499&0&0041",
+   "name": "AMD PCI",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\\3&11583659&0&41",
+   "location": "PCI bus 121, device 0, function 0",
+   "cur_speed": 4,
+   "cur_width": 16,
+   "max_speed": 4,
+   "max_width": 16
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_14E4&SUBSYS_00000000&REV_00\\3&11583659&0&C4",
+   "name": "PCI standard host CPU bridge",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 24, function 4",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\7&239A30C&0&1000400011",
+   "name": "PCI Express Downstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\\6&1c1c48d1&0&00400011",
+   "location": "PCI bus 11, device 2, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_17CB&DEV_1107&SUBSYS_E0FB105B&REV_01\\8&2CA3F925&0&001000400011",
+   "name": "Qualcomm FastConnect 7800 Wi-Fi 7 High Band Simultaneous (HBS) Network Adapter",
+   "class": "Net",
+   "parent": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\7&239a30c&0&1000400011",
+   "location": "PCI bus 13, device 0, function 0",
+   "cur_speed": 3,
+   "cur_width": 1,
+   "max_speed": 3,
+   "max_width": 2
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\5&2B8B9E2F&0&680011",
+   "name": "PCI Express Downstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\\4&2c14e217&0&0011",
+   "location": "PCI bus 4, device 13, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\7&239A30C&0&6800400011",
+   "name": "PCI Express Downstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\\6&1c1c48d1&0&00400011",
+   "location": "PCI bus 11, device 13, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43F6&SUBSYS_10621B21&REV_01\\8&1BF325A0&0&006800400011",
+   "name": "Standard SATA AHCI Controller",
+   "class": "HDC",
+   "parent": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\7&239a30c&0&6800400011",
+   "location": "PCI bus 18, device 0, function 0",
+   "cur_speed": 1,
+   "cur_width": 1,
+   "max_speed": 1,
+   "max_width": 1
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\7&239A30C&0&4000400011",
+   "name": "PCI Express Downstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\\6&1c1c48d1&0&00400011",
+   "location": "PCI bus 11, device 8, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_14E1&SUBSYS_00000000&REV_00\\3&11583659&0&C1",
+   "name": "PCI standard host CPU bridge",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 24, function 1",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43F6&SUBSYS_10621B21&REV_01\\6&3AE87E62&0&00680011",
+   "name": "Standard SATA AHCI Controller",
+   "class": "HDC",
+   "parent": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\5&2b8b9e2f&0&680011",
+   "location": "PCI bus 20, device 0, function 0",
+   "cur_speed": 1,
+   "cur_width": 1,
+   "max_speed": 1,
+   "max_width": 1
+  },
+  {
+   "id": "SCSI\\DISK&VEN_NVME&PROD_CT4000T500SSD3\\7&1728118D&0&000000",
+   "name": "CT4000T500SSD3",
+   "class": "DiskDrive",
+   "parent": "PCI\\VEN_C0A9&DEV_5415&SUBSYS_4100C0A9&REV_01\\6&58735f5&0&00000011",
+   "location": "Bus Number 0, Target Id 0, LUN 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\\6&1C1C48D1&0&00400011",
+   "name": "PCI Express Upstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\5&2b8b9e2f&0&400011",
+   "location": "PCI bus 10, device 0, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_14E6&SUBSYS_00000000&REV_00\\3&11583659&0&C6",
+   "name": "PCI standard host CPU bridge",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 24, function 6",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_790B&SUBSYS_50011458&REV_71\\3&11583659&0&A0",
+   "name": "AMD SMBUS",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 20, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_14DB&SUBSYS_14531022&REV_00\\3&11583659&0&09",
+   "name": "PCI Express Root Port",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 1, function 1",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_14DB&SUBSYS_14531022&REV_00\\3&11583659&0&0A",
+   "name": "PCI Express Root Port",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 1, function 2",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_14DB&SUBSYS_14531022&REV_00\\3&11583659&0&11",
+   "name": "PCI Express Root Port",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 2, function 1",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_14DB&SUBSYS_14531022&REV_00\\3&11583659&0&12",
+   "name": "PCI Express Root Port",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 2, function 2",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_10EC&DEV_8125&SUBSYS_E0001458&REV_0C\\01000000684CE00000",
+   "name": "Realtek PCIe 2.5GbE Family Controller",
+   "class": "Net",
+   "parent": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\7&239a30c&0&1800400011",
+   "location": "PCI bus 14, device 0, function 0",
+   "cur_speed": 2,
+   "cur_width": 1,
+   "max_speed": 2,
+   "max_width": 1
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\7&239A30C&0&0000400011",
+   "name": "PCI Express Downstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\\6&1c1c48d1&0&00400011",
+   "location": "PCI bus 11, device 0, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1B21&DEV_2425&SUBSYS_24251B21&REV_01&USB4_MS_CM\\451ECAFFFF5177A000",
+   "name": "USB4(TM) Host Router (Microsoft)",
+   "class": "USB",
+   "parent": "PCI\\VEN_1B21&DEV_2423&SUBSYS_24231B21&REV_01\\451ECAFFFF5177A018",
+   "location": "PCI bus 26, device 0, function 0",
+   "cur_speed": 1,
+   "cur_width": 1,
+   "max_speed": 1,
+   "max_width": 1
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_14E3&SUBSYS_00000000&REV_00\\3&11583659&0&C3",
+   "name": "PCI standard host CPU bridge",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 24, function 3",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1B21&DEV_2426&SUBSYS_24261B21&REV_01\\451ECAFFFF5177A000",
+   "name": "ASMedia USB 3.20 eXtensible Host Controller - 1.20 (Microsoft)",
+   "class": "USB",
+   "parent": "PCI\\VEN_1B21&DEV_2423&SUBSYS_24231B21&REV_01\\451ECAFFFF5177A010",
+   "location": "PCI bus 25, device 0, function 0",
+   "cur_speed": 1,
+   "cur_width": 1,
+   "max_speed": 1,
+   "max_width": 1
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_14D8&SUBSYS_14D81022&REV_00\\3&11583659&0&00",
+   "name": "PCI standard host CPU bridge",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 0, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\5&2B8B9E2F&0&000011",
+   "name": "PCI Express Downstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\\4&2c14e217&0&0011",
+   "location": "PCI bus 4, device 0, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\\4&2C14E217&0&0011",
+   "name": "PCI Express Upstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_14DB&SUBSYS_14531022&REV_00\\3&11583659&0&11",
+   "location": "PCI bus 3, device 0, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "SCSI\\DISK&VEN_NVME&PROD_KINGSTON_SFYR2S2\\5&30078FF9&0&000000",
+   "name": "KINGSTON SFYR2S2T0",
+   "class": "DiskDrive",
+   "parent": "PCI\\VEN_2646&DEV_502A&SUBSYS_502A2646&REV_03\\4&218bd16b&0&000A",
+   "location": "Bus Number 0, Target Id 0, LUN 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\\3&11583659&0&41",
+   "name": "PCI Express Root Port",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 8, function 1",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\\3&11583659&0&43",
+   "name": "PCI Express Root Port",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 8, function 3",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\7&239A30C&0&6000400011",
+   "name": "PCI Express Downstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\\6&1c1c48d1&0&00400011",
+   "location": "PCI bus 11, device 12, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_14E0&SUBSYS_00000000&REV_00\\3&11583659&0&C0",
+   "name": "PCI standard host CPU bridge",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 24, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_790E&SUBSYS_B0A11458&REV_51\\3&11583659&0&A3",
+   "name": "PCI standard ISA bridge",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 20, function 3",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_15E3&SUBSYS_A0C31458&REV_00\\4&16012499&0&0641",
+   "name": "High Definition Audio Controller",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\\3&11583659&0&41",
+   "location": "PCI bus 121, device 0, function 6",
+   "cur_speed": 4,
+   "cur_width": 16,
+   "max_speed": 4,
+   "max_width": 16
+  },
+  {
+   "id": "PCI\\VEN_1B21&DEV_2423&SUBSYS_24231B21&REV_01\\451ECAFFFF5177A000",
+   "name": "PCI Express Downstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1B21&DEV_2421&SUBSYS_24211B21&REV_01\\U451ECAFFFF5177A000",
+   "location": "PCI bus 22, device 0, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1B21&DEV_2423&SUBSYS_24231B21&REV_01\\451ECAFFFF5177A008",
+   "name": "PCI Express Downstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1B21&DEV_2421&SUBSYS_24211B21&REV_01\\U451ECAFFFF5177A000",
+   "location": "PCI bus 22, device 1, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1B21&DEV_2423&SUBSYS_24231B21&REV_01\\451ECAFFFF5177A010",
+   "name": "PCI Express Downstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1B21&DEV_2421&SUBSYS_24211B21&REV_01\\U451ECAFFFF5177A000",
+   "location": "PCI bus 22, device 2, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1B21&DEV_2423&SUBSYS_24231B21&REV_01\\451ECAFFFF5177A018",
+   "name": "PCI Express Downstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1B21&DEV_2421&SUBSYS_24211B21&REV_01\\U451ECAFFFF5177A000",
+   "location": "PCI bus 22, device 3, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_2646&DEV_502A&SUBSYS_502A2646&REV_03\\4&218BD16B&0&000A",
+   "name": "Standard NVM Express Controller",
+   "class": "SCSIAdapter",
+   "parent": "PCI\\VEN_1022&DEV_14DB&SUBSYS_14531022&REV_00\\3&11583659&0&0A",
+   "location": "PCI bus 2, device 0, function 0",
+   "cur_speed": 5,
+   "cur_width": 4,
+   "max_speed": 5,
+   "max_width": 4
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\5&2B8B9E2F&0&200011",
+   "name": "PCI Express Downstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\\4&2c14e217&0&0011",
+   "location": "PCI bus 4, device 4, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\7&239A30C&0&1800400011",
+   "name": "PCI Express Downstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\\6&1c1c48d1&0&00400011",
+   "location": "PCI bus 11, device 3, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_15B7&SUBSYS_50071458&REV_00\\4&16012499&0&0441",
+   "name": "AMD USB 3.10 eXtensible Host Controller - 1.20 (Microsoft)",
+   "class": "USB",
+   "parent": "PCI\\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\\3&11583659&0&41",
+   "location": "PCI bus 121, device 0, function 4",
+   "cur_speed": 4,
+   "cur_width": 16,
+   "max_speed": 4,
+   "max_width": 16
+  },
+  {
+   "id": "SCSI\\DISK&VEN_&PROD_ST8000DM004-2U91\\7&23F550DA&0&020000",
+   "name": "ST8000DM004-2U9188",
+   "class": "DiskDrive",
+   "parent": "PCI\\VEN_1022&DEV_43F6&SUBSYS_10621B21&REV_01\\6&3ae87e62&0&00680011",
+   "location": "Bus Number 2, Target Id 0, LUN 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_14E5&SUBSYS_00000000&REV_00\\3&11583659&0&C5",
+   "name": "PCI standard host CPU bridge",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 24, function 5",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43FD&SUBSYS_11421B21&REV_01\\8&6E1E7A&0&006000400011",
+   "name": "AMD USB 3.20 eXtensible Host Controller - 1.10 (Microsoft)",
+   "class": "USB",
+   "parent": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\7&239a30c&0&6000400011",
+   "location": "PCI bus 17, device 0, function 0",
+   "cur_speed": 1,
+   "cur_width": 1,
+   "max_speed": 1,
+   "max_width": 1
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_15B8&SUBSYS_50071458&REV_00\\4&2C288D56&0&0043",
+   "name": "AMD USB 2.0 eXtensible Host Controller - 1.20 (Microsoft)",
+   "class": "USB",
+   "parent": "PCI\\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\\3&11583659&0&43",
+   "location": "PCI bus 122, device 0, function 0",
+   "cur_speed": 4,
+   "cur_width": 16,
+   "max_speed": 4,
+   "max_width": 16
+  },
+  {
+   "id": "PCI\\VEN_C0A9&DEV_5415&SUBSYS_4100C0A9&REV_01\\6&58735F5&0&00000011",
+   "name": "Standard NVM Express Controller",
+   "class": "SCSIAdapter",
+   "parent": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\5&2b8b9e2f&0&000011",
+   "location": "PCI bus 5, device 0, function 0",
+   "cur_speed": 4,
+   "cur_width": 4,
+   "max_speed": 4,
+   "max_width": 4
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\5&2B8B9E2F&0&300011",
+   "name": "PCI Express Downstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\\4&2c14e217&0&0011",
+   "location": "PCI bus 4, device 6, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\7&239A30C&0&2000400011",
+   "name": "PCI Express Downstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\\6&1c1c48d1&0&00400011",
+   "location": "PCI bus 11, device 4, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\5&2B8B9E2F&0&280011",
+   "name": "PCI Express Downstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\\4&2c14e217&0&0011",
+   "location": "PCI bus 4, device 5, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_14E2&SUBSYS_00000000&REV_00\\3&11583659&0&C2",
+   "name": "PCI standard host CPU bridge",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 24, function 2",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_1649&SUBSYS_16491022&REV_00\\4&16012499&0&0241",
+   "name": "AMD PSP 11.0 Device",
+   "class": "SecurityDevices",
+   "parent": "PCI\\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\\3&11583659&0&41",
+   "location": "PCI bus 121, device 0, function 2",
+   "cur_speed": 4,
+   "cur_width": 16,
+   "max_speed": 4,
+   "max_width": 16
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43FD&SUBSYS_11421B21&REV_01\\6&2766D23F&0&00600011",
+   "name": "AMD USB 3.10 eXtensible Host Controller - 1.10 (Microsoft)",
+   "class": "USB",
+   "parent": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\5&2b8b9e2f&0&600011",
+   "location": "PCI bus 19, device 0, function 0",
+   "cur_speed": 1,
+   "cur_width": 1,
+   "max_speed": 1,
+   "max_width": 1
+  },
+  {
+   "id": "PCI\\VEN_10DE&DEV_22E8&SUBSYS_000010DE&REV_A1\\4&D0BDF66&0&0109",
+   "name": "High Definition Audio Controller",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_14DB&SUBSYS_14531022&REV_00\\3&11583659&0&09",
+   "location": "PCI bus 1, device 0, function 1",
+   "cur_speed": 4,
+   "cur_width": 16,
+   "max_speed": 5,
+   "max_width": 16
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\5&2B8B9E2F&0&400011",
+   "name": "PCI Express Downstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\\4&2c14e217&0&0011",
+   "location": "PCI bus 4, device 8, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_14DA&SUBSYS_00000000&REV_00\\3&11583659&0&08",
+   "name": "PCI standard host CPU bridge",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 1, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_14DA&SUBSYS_00000000&REV_00\\3&11583659&0&10",
+   "name": "PCI standard host CPU bridge",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 2, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_14DA&SUBSYS_00000000&REV_00\\3&11583659&0&18",
+   "name": "PCI standard host CPU bridge",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 3, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_14DA&SUBSYS_00000000&REV_00\\3&11583659&0&20",
+   "name": "PCI standard host CPU bridge",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 4, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_14DA&SUBSYS_00000000&REV_00\\3&11583659&0&40",
+   "name": "PCI standard host CPU bridge",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 8, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\5&2B8B9E2F&0&380011",
+   "name": "PCI Express Downstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\\4&2c14e217&0&0011",
+   "location": "PCI bus 4, device 7, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1B21&DEV_2421&SUBSYS_24211B21&REV_01\\U451ECAFFFF5177A000",
+   "name": "ASMedia PCI Upstream Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_14DB&SUBSYS_14531022&REV_00\\3&11583659&0&12",
+   "location": "PCI bus 21, device 0, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_14E7&SUBSYS_00000000&REV_00\\3&11583659&0&C7",
+   "name": "PCI standard host CPU bridge",
+   "class": "System",
+   "parent": "ACPI\\PNP0A08\\0",
+   "location": "PCI bus 0, device 24, function 7",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_15B6&SUBSYS_50071458&REV_00\\4&16012499&0&0341",
+   "name": "AMD USB 3.10 eXtensible Host Controller - 1.20 (Microsoft)",
+   "class": "USB",
+   "parent": "PCI\\VEN_1022&DEV_14DD&SUBSYS_14DD1022&REV_00\\3&11583659&0&41",
+   "location": "PCI bus 121, device 0, function 3",
+   "cur_speed": 4,
+   "cur_width": 16,
+   "max_speed": 4,
+   "max_width": 16
+  },
+  {
+   "id": "PCI\\VEN_10DE&DEV_2B85&SUBSYS_53061462&REV_A1\\B7DC2DD48E2DB04800",
+   "name": "NVIDIA GeForce RTX 5090",
+   "class": "Display",
+   "parent": "PCI\\VEN_1022&DEV_14DB&SUBSYS_14531022&REV_00\\3&11583659&0&09",
+   "location": "PCI bus 1, device 0, function 0",
+   "cur_speed": 4,
+   "cur_width": 16,
+   "max_speed": 5,
+   "max_width": 16
+  },
+  {
+   "id": "PCI\\VEN_1022&DEV_43F5&SUBSYS_33281B21&REV_01\\5&2B8B9E2F&0&600011",
+   "name": "PCI Express Downstream Switch Port",
+   "class": "System",
+   "parent": "PCI\\VEN_1022&DEV_43F4&SUBSYS_33281B21&REV_01\\4&2c14e217&0&0011",
+   "location": "PCI bus 4, device 12, function 0",
+   "cur_speed": null,
+   "cur_width": null,
+   "max_speed": null,
+   "max_width": null
+  }
+ ]
+}

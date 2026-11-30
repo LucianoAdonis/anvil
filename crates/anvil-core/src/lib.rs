@@ -15,8 +15,10 @@ pub mod hf;
 pub mod integrations;
 pub mod library;
 pub mod presets;
+pub mod preflight;
 pub mod profiles;
 pub mod share;
+pub mod storage;
 pub mod store;
 
 pub use error::{Error, Result};

@@ -15,6 +15,10 @@ const HELP: &str = "anvil: manage local LLM engines and models, and benchmark th
 
 USAGE:
   anvil hw                         Show CPU, memory, GPUs and disks
+  anvil storage [--read DISK] [--write DISK [--yes]] [--json]
+                                   Drives, PCIe links, CPU or chipset lanes, and where to keep models;
+                                   --read times a model file on DISK (read-only), --write writes
+                                   and deletes a 1 GiB temporary file (--yes needed on a hard drive)
   anvil engines                    Find running engines on local ports
   anvil installed                  Show which engines are installed, and how to install the rest
   anvil models                     List GGUF files in the library and engine folders
@@ -25,6 +29,7 @@ USAGE:
               [--profile NAME]     Run a suite and save the result
   anvil results                    List saved results
   anvil report <id> [--vs <id>]    Print a result (or a comparison) as Markdown
+  anvil preflight                  Show running programs that would skew a benchmark
   anvil profiles                   List profiles
   anvil share <id> [--url URL] [--yes]
                                    Share a result with the community server (opt-in)
@@ -80,6 +85,7 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 println!("Disk   {} {} {} ({} free)", d.mount, d.kind, gb(d.total_bytes), gb(d.available_bytes));
             }
         }
+        Some("storage") => storage_cmd(&store, args).await?,
         Some("engines") => {
             let settings = store.settings()?;
             let found = detect::detect_local(&settings.ports, None).await;
@@ -300,6 +306,21 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 );
             }
         }
+        Some("preflight") => {
+            let r = tokio::task::spawn_blocking(|| anvil_core::preflight::check(&[])).await.unwrap();
+            println!("{}", r.summary);
+            for f in &r.findings {
+                println!(
+                    "  [{}] {:<28} cpu {:>5.0}%  ram {:>5.1} GB  vram {}  {}",
+                    f.impact,
+                    f.name,
+                    f.cpu_pct,
+                    f.ram_bytes as f64 / 1073741824.0,
+                    f.vram_bytes.map(|v| format!("{:>5.1} GB", v as f64 / 1073741824.0)).unwrap_or_else(|| "  n/a".into()),
+                    f.reason
+                );
+            }
+        }
         Some("profiles") => {
             for p in store.profiles()? {
                 println!("{:<24} {:<10} {} (ctx {} x {}, thinking {:?})", p.name, p.engine.display_name(), p.model, p.context, p.parallel, p.thinking);
@@ -355,6 +376,59 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
             println!("{}", serde_json::to_string_pretty(&view)?);
         }
         _ => println!("{HELP}"),
+    }
+    Ok(())
+}
+
+async fn storage_cmd(store: &Store, args: &[String]) -> anvil_core::Result<()> {
+    use anvil_core::storage::{self, service, speed};
+    let settings = store.settings()?;
+    let mut dirs = scan::default_model_dirs(&store.models_dir());
+    dirs.extend(settings.model_dirs.iter().map(std::path::PathBuf::from).filter(|p| p.is_dir()));
+    dirs.sort();
+    dirs.dedup();
+    let files: Vec<_> = dirs.iter().flat_map(|d| scan::scan_dir(d)).collect();
+    let drives = tokio::task::spawn_blocking(storage::detect).await.unwrap();
+    let hist_path = store.root.join("storage-speed.json");
+    let mut hist = speed::load_history(&hist_path);
+    for (flag_name, kind) in [("--read", speed::SpeedKind::Read), ("--write", speed::SpeedKind::Write)] {
+        if let Some(id) = flag(args, flag_name) {
+            let d = drives
+                .iter()
+                .find(|d| d.id == id || d.volumes.iter().any(|v| storage::same_mount(&v.mount, &id) || v.mount.trim_end_matches(['\\', ':']).eq_ignore_ascii_case(id.trim_end_matches(':'))))
+                .ok_or_else(|| anvil_core::Error::Invalid(format!("no drive {id}")))?
+                .clone();
+            let (f, home, yes) = (files.clone(), store.root.clone(), args.iter().any(|a| a == "--yes"));
+            let results = tokio::task::spawn_blocking(move || service::speed_test(&d, kind, &f, &home, yes)).await.unwrap()?;
+            for r in results {
+                println!("{:<6} {:?} {:.0} MB/s ({} in {:.2} s, {}, cache {})", r.mount, r.kind, r.mb_per_s, gb(r.bytes), r.seconds, r.source, if r.cache_bypassed { "bypassed" } else { "NOT bypassed" });
+                hist = speed::merge(hist, r);
+            }
+            speed::save_history(&hist_path, &hist)?;
+        }
+    }
+    let hw = tokio::task::spawn_blocking(hardware::detect).await.unwrap();
+    let (vram, ram) = hw.fit_budget();
+    let view = service::overview(drives, hist, &store.models_dir(), &files, vram, ram);
+    if args.iter().any(|a| a == "--json") {
+        println!("{}", serde_json::to_string_pretty(&view)?);
+        return Ok(());
+    }
+    for d in &view.drives {
+        let mounts: Vec<&str> = d.volumes.iter().map(|v| v.mount.as_str()).collect();
+        let link = d
+            .link
+            .map(|l| format!("PCIe {}.0 x{} (max {}.0 x{})", l.current_gen.unwrap_or(0), l.current_width.unwrap_or(0), l.max_gen.unwrap_or(0), l.max_width.unwrap_or(0)))
+            .unwrap_or_default();
+        println!("{:<6} {:<10} {:<22} {:?}/{:?} {} {} free {}", d.id, mounts.join(" "), d.model, d.bus, d.media, gb(d.size_bytes), gb(d.free_bytes()), link);
+        println!("       {}", d.attachment_basis);
+        if !d.shares_uplink_with.is_empty() {
+            println!("       shares the uplink with: {}", d.shares_uplink_with.join(", "));
+        }
+    }
+    println!();
+    for a in &view.advice.advice {
+        println!("[{:?}] {}\n       {}", a.level, a.title, a.detail);
     }
     Ok(())
 }

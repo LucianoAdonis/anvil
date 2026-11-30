@@ -10,3 +10,4 @@ pub mod hub;
 pub mod link;
 pub mod scan;
 pub mod shared;
+pub mod specialized;

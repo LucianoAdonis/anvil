@@ -3,6 +3,7 @@ import { api } from "../lib/api";
 import type { HardwareInfo } from "../lib/api";
 import { bytes, errorText } from "../lib/format";
 import { Badge, Button, Card, EmptyState, Icon, Notice, PageHeader, ProgressBar, Section, Skeleton, Stat } from "../components/ui";
+import StorageSection from "../components/storage/StorageSection";
 
 const VENDOR: Record<string, string> = { nvidia: "NVIDIA", amd: "AMD", intel: "Intel", apple: "Apple", none: "Unknown" };
 
@@ -100,30 +101,7 @@ export default function Hardware() {
             )}
           </Section>
 
-          <Section title="Disks">
-            <div className="grid-cards">
-              {info.disks.map((disk, idx) => {
-                const used = disk.total_bytes - disk.available_bytes;
-                return (
-                  <Card key={idx}>
-                    <div className="card-head">
-                      <span className="stat-icon" style={{ width: 32, height: 32, borderRadius: 9 }}><Icon name="disk" size={17} /></span>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <h3 className="mono">{disk.mount}</h3>
-                        <div className="small muted truncate">{disk.name}</div>
-                      </div>
-                      <Badge>{disk.kind}</Badge>
-                    </div>
-                    <ProgressBar label={`${disk.mount} space used`} value={used} max={disk.total_bytes} tone={disk.available_bytes / disk.total_bytes < 0.1 ? "warn" : undefined} />
-                    <div className="row small" style={{ justifyContent: "space-between", marginTop: 8 }}>
-                      <span className="num">{bytes(disk.available_bytes)} free</span>
-                      <span className="muted num">{bytes(disk.total_bytes)} size</span>
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
-          </Section>
+          <StorageSection />
         </>
       )}
     </div>

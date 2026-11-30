@@ -3,11 +3,11 @@ import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../lib/api", async (orig) => {
-  const { mockApi } = await import("../test/mockApi");
-  return { ...(await orig<typeof import("../lib/api")>()), api: mockApi() };
+  const { mockApi, mockStorageApi } = await import("../test/mockApi");
+  return { ...(await orig<typeof import("../lib/api")>()), api: mockApi(), storageApi: mockStorageApi() };
 });
 
-import { api } from "../lib/api";
+import { api, storageApi } from "../lib/api";
 import Models from "./Models";
 
 describe("Models", () => {
@@ -91,5 +91,14 @@ describe("Models", () => {
     await userEvent.click(screen.getByRole("button", { name: "Downloads" }));
     expect(await screen.findByRole("group", { name: "Qwen3.5-9B-Q4_K_M.gguf" })).toBeInTheDocument();
     expect(api.downloadsList).toHaveBeenCalled();
+  });
+});
+
+describe("Models storage hint", () => {
+  it("warns on the Downloads tab when downloads land on a hard drive", async () => {
+    vi.mocked(storageApi.hint).mockResolvedValueOnce({ level: "warn", drive_id: "disk0", title: "Downloads go to D: on a hard drive", detail: "Models load from the library, so the drive sets load time." });
+    render(<Models />);
+    await userEvent.click(await screen.findByRole("button", { name: "Downloads" }));
+    expect(await screen.findByText(/Downloads go to D: on a hard drive/)).toBeInTheDocument();
   });
 });

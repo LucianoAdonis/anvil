@@ -142,3 +142,9 @@ Split GGUFs list every shard in `files`, in order; `bytes` is their sum. Fit lab
    `as_of`, or set it to `null` when the model has no score on the current index version.
 4. `cargo test -p anvil-core library::hub` validates the file (ids, sums, citations, no em dashes).
 5. Merge to `main`: installed apps pick it up with **Refresh** on the Discover page.
+
+## Specialized models
+
+Single-job models (images, OCR, speech, embeddings, vision, code completion, translation and
+classification) live in a separate list, `data/specialized.json`, shown under **Specialized** on
+the Discover page. See [SPECIALIZED.md](SPECIALIZED.md).
