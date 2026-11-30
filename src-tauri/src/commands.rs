@@ -1038,3 +1038,47 @@ pub async fn engine_restart(app: AppHandle, state: State<'_, AppState>, key: Str
     state.running.stop(&key)?;
     resolve_and_start(&app, &state, &profile)
 }
+
+// ─── Download queue (#12) ───
+
+use crate::downloads_run::EnqueueRequest;
+use anvil_core::downloads::DownloadItem;
+
+#[tauri::command]
+pub fn downloads_list(state: State<'_, AppState>) -> Vec<DownloadItem> {
+    state.downloads.list()
+}
+
+/// Queue a Hugging Face file. Refused when the drive would be left with less than 2 GB free
+/// after every queued download on it finishes.
+#[tauri::command]
+pub fn download_enqueue(app: AppHandle, state: State<'_, AppState>, req: EnqueueRequest) -> Result<DownloadItem> {
+    state.downloads.enqueue(&app, req)
+}
+
+#[tauri::command]
+pub fn download_pause(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<()> {
+    state.downloads.pause(&app, &id)
+}
+
+#[tauri::command]
+pub fn download_resume(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<()> {
+    state.downloads.resume(&app, &id)
+}
+
+/// Cancel a download and delete its partial file.
+#[tauri::command]
+pub fn download_cancel(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<()> {
+    state.downloads.cancel(&app, &id)
+}
+
+/// Remove a finished entry from the list (the file stays in the library).
+#[tauri::command]
+pub fn download_remove(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<()> {
+    state.downloads.remove(&app, &id)
+}
+
+#[tauri::command]
+pub fn downloads_clear_finished(app: AppHandle, state: State<'_, AppState>) {
+    state.downloads.clear_finished(&app)
+}

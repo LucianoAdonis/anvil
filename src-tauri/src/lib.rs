@@ -1,6 +1,7 @@
 //! Tauri shell: exposes anvil-core to the React UI as commands, and long work as events.
 
 mod commands;
+mod downloads_run;
 mod engines_run;
 
 use std::sync::Arc;
@@ -11,18 +12,26 @@ pub struct AppState {
     pub store: Store,
     pub jobs: Arc<commands::Jobs>,
     pub running: Arc<engines_run::RunningEngines>,
+    pub downloads: Arc<downloads_run::Downloads>,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let store = Store::open(Store::default_root()).expect("cannot create the Anvil folder");
     let log_dir = store.logs_dir();
+    let downloads = Arc::new(downloads_run::Downloads::open(store.downloads_path(), store.models_dir()));
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .manage(AppState {
             store,
             jobs: Arc::new(commands::Jobs::default()),
             running: Arc::new(engines_run::RunningEngines::with_log_dir(log_dir)),
+            downloads: downloads.clone(),
+        })
+        .setup(move |app| {
+            // Resume the download queue left by the last session.
+            downloads.pump(app.handle());
+            Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
@@ -75,6 +84,13 @@ pub fn run() {
             commands::engine_updates,
             commands::engine_runs,
             commands::engine_restart,
+            commands::downloads_list,
+            commands::download_enqueue,
+            commands::download_pause,
+            commands::download_resume,
+            commands::download_cancel,
+            commands::download_remove,
+            commands::downloads_clear_finished,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")

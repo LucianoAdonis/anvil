@@ -161,15 +161,9 @@ fn nvidia_gpus() -> Vec<Gpu> {
     }
 }
 
-/// Read the machine. Takes about a second (CPU usage needs two samples; nvidia-smi starts up).
-pub fn detect() -> HardwareInfo {
-    use sysinfo::{Disks, System};
-    let mut sys = System::new();
-    sys.refresh_memory();
-    sys.refresh_cpu_all();
-    let cpus = sys.cpus();
-    let cpu_brand = cpus.first().map(|c| c.brand().trim().to_string()).unwrap_or_default();
-    let disks = Disks::new_with_refreshed_list()
+/// Mounted disks with their free space (fast: no GPU query).
+pub fn disks() -> Vec<Disk> {
+    sysinfo::Disks::new_with_refreshed_list()
         .iter()
         .map(|d| Disk {
             name: d.name().to_string_lossy().to_string(),
@@ -178,7 +172,18 @@ pub fn detect() -> HardwareInfo {
             total_bytes: d.total_space(),
             available_bytes: d.available_space(),
         })
-        .collect();
+        .collect()
+}
+
+/// Read the machine. Takes about a second (CPU usage needs two samples; nvidia-smi starts up).
+pub fn detect() -> HardwareInfo {
+    use sysinfo::System;
+    let mut sys = System::new();
+    sys.refresh_memory();
+    sys.refresh_cpu_all();
+    let cpus = sys.cpus();
+    let cpu_brand = cpus.first().map(|c| c.brand().trim().to_string()).unwrap_or_default();
+    let disks = disks();
     let mut gpus = nvidia_gpus();
     #[cfg(target_os = "macos")]
     if gpus.is_empty() {
