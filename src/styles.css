@@ -807,3 +807,6 @@ table.bars .bar { height: 8px; }
 .spec-run details summary a { margin-left: auto; font-weight: 500; }
 .spec-run ol { margin: 6px 0 2px; padding-left: 20px; display: grid; gap: 4px; }
 .spec-run ol .mono { overflow-wrap: anywhere; }
+
+/* Optimize page: the prompt preview wraps long lines instead of scrolling sideways. */
+.prompt-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 620px; margin: 0; }

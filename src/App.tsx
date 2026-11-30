@@ -17,8 +17,9 @@ import Chat from "./pages/Chat";
 import Dashboard from "./pages/Dashboard";
 import Discover from "./pages/Discover";
 import Integrations from "./pages/Integrations";
+import Optimize from "./pages/Optimize";
 
-export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "discover" | "integrations";
+export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "discover" | "integrations" | "optimize";
 
 interface NavItem {
   id: PageId;
@@ -58,6 +59,7 @@ export const NAV: { label: string | null; items: NavItem[] }[] = [
       { id: "integrations", label: "Integrations", icon: "link" },
       { id: "hardware", label: "Hardware", icon: "hardware" },
       { id: "settings", label: "Settings", icon: "settings" },
+      { id: "optimize", label: "Optimize", icon: "gauge" },
     ],
   },
 ];
@@ -80,6 +82,7 @@ function renderPage(page: PageId, navigate: (p: PageId) => void) {
     case "settings": return <SettingsPage />;
     case "discover": return <Discover />;
     case "integrations": return <Integrations />;
+    case "optimize": return <Optimize />;
   }
 }
 

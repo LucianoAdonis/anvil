@@ -1,0 +1,119 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+vi.mock("../lib/api", async (orig) => {
+  const { mockApi, mockBenchApi, mockStorageApi, mockOptimizeApi } = await import("../test/mockApi");
+  return { ...(await orig<typeof import("../lib/api")>()), api: mockApi(), benchApi: mockBenchApi(), storageApi: mockStorageApi(), optimizeApi: mockOptimizeApi() };
+});
+
+import { api, benchApi, optimizeApi } from "../lib/api";
+import * as f from "../test/fixtures";
+import Optimize, { matchFile } from "./Optimize";
+
+describe("Optimize: optimizer", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("asks for settings for the running engine and its loaded model", async () => {
+    render(<Optimize />);
+    await waitFor(() => expect(optimizeApi.setup).toHaveBeenCalled());
+    const req = vi.mocked(optimizeApi.setup).mock.calls.at(-1)![0];
+    expect(req).toMatchObject({ goal: "subagents", engine: "lmstudio", model: "qwen3.6-35b-a3b", agents: 4, base_url: "http://127.0.0.1:1235" });
+    const table = await screen.findByRole("table", { name: /recommended settings/i });
+    expect(within(table).getByText("Parallel slots")).toBeInTheDocument();
+    expect(within(table).getAllByText("Measured").length).toBeGreaterThan(0);
+    expect(within(table).getAllByText("Rule of thumb").length).toBeGreaterThan(0);
+    expect(screen.getByText(/lms load qwen3.6-35b-a3b -c 131072 --parallel 4/)).toBeInTheDocument();
+  });
+
+  it("sends the goal, agents and file the user picks", async () => {
+    render(<Optimize />);
+    await screen.findByRole("table", { name: /recommended settings/i });
+    await userEvent.selectOptions(screen.getByLabelText(/^goal/i), "extraction");
+    await userEvent.selectOptions(screen.getByLabelText(/^model file/i), f.library[0].path);
+    const n = screen.getByLabelText(/requests at once/i);
+    fireEvent.change(n, { target: { value: "6" } });
+    await waitFor(() => expect(vi.mocked(optimizeApi.setup).mock.calls.at(-1)![0]).toMatchObject({ goal: "extraction", agents: 6, model_path: f.library[0].path }));
+  });
+
+  it("creates the profile and starts the multi-agent run with matching levels", async () => {
+    render(<Optimize />);
+    await screen.findByRole("table", { name: /recommended settings/i });
+    await userEvent.click(screen.getByRole("button", { name: /create profile/i }));
+    await waitFor(() => expect(api.profileSave).toHaveBeenCalled());
+    expect(vi.mocked(api.profileSave).mock.calls[0][0]).toMatchObject({ name: "opt-subagents-lmstudio", parallel: 4, context: 32768, thinking: "off" });
+    await userEvent.click(screen.getByRole("button", { name: /verify with the multi-agent benchmark/i }));
+    await waitFor(() => expect(benchApi.runTyped).toHaveBeenCalled());
+    const run = vi.mocked(benchApi.runTyped).mock.calls[0][0];
+    expect(run).toMatchObject({ run_type: "multi-agent", levels: [1, 2, 4], base_url: "http://127.0.0.1:1235", engine: "lmstudio" });
+    expect(run.profile?.parallel).toBe(4);
+  });
+
+  it("shows client configs with one subagent file per agent", async () => {
+    render(<Optimize />);
+    expect(await screen.findByLabelText("File .claude/agents/explorer.md")).toBeInTheDocument();
+    expect(screen.getByLabelText("File .claude/agents/tester.md")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /opencode with 4 subagents/i }));
+    expect(await screen.findByLabelText("File ~/.config/opencode/opencode.json")).toBeInTheDocument();
+  });
+
+  it("matches library files to model ids", () => {
+    const files = [...f.library, { ...f.library[0], path: "C:/m/qwen3.6-35b-a3b-Q4.gguf", file_name: "qwen3.6-35b-a3b-Q4.gguf" }];
+    expect(matchFile("qwen3.6-35b-a3b", files)?.file_name).toBe("qwen3.6-35b-a3b-Q4.gguf");
+    expect(matchFile("Qwen3.6-UD-Q4_K_XL", files)?.file_name).toBe("Qwen3.6-UD-Q4_K_XL.gguf");
+    expect(matchFile("mmproj-F16", files)).toBeNull();
+  });
+});
+
+describe("Optimize: prompt builder", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  async function open() {
+    render(<Optimize />);
+    await userEvent.click(screen.getByRole("button", { name: /prompt builder/i }));
+    return screen.findByLabelText("Prompt text");
+  }
+
+  it("fills the first template from this machine", async () => {
+    const pre = await open();
+    await waitFor(() => expect(pre.textContent).toContain("I'm running **qwen3.6-35b-a3b** in **LM Studio**"));
+    expect(pre.textContent).toContain("# Troubleshoot slow speed");
+    expect(pre.textContent).toContain("NVIDIA GeForce RTX 5090");
+    expect(pre.textContent).toContain("## What I already measured on a reference PC");
+    expect(screen.getAllByRole("radio")).toHaveLength(7);
+    expect(screen.getByText("Why is Strata slower with 4 agents?")).toBeInTheDocument();
+  });
+
+  it("switches templates and keeps the request specific", async () => {
+    const pre = await open();
+    await userEvent.click(screen.getByRole("radio", { name: /write a system prompt/i }));
+    await waitFor(() => expect(pre.textContent).toContain("# Write a system prompt for this model"));
+    expect(pre.textContent).not.toContain("## What I already measured");
+    await userEvent.type(screen.getByLabelText(/^task/i), "Classify support emails");
+    expect(pre.textContent).toContain("## Task\n\nClassify support emails");
+  });
+
+  it("adds a custom option and uses it", async () => {
+    const pre = await open();
+    await userEvent.click(screen.getByRole("radio", { name: /choose a model/i }));
+    await userEvent.selectOptions(screen.getByLabelText(/^goal/i), "__add__");
+    await userEvent.type(screen.getByLabelText(/new goal/i), "translate menus");
+    await userEvent.click(screen.getByRole("button", { name: /^add$/i }));
+    await waitFor(() => expect(optimizeApi.promptOptionAdd).toHaveBeenCalledWith("goal", "translate menus"));
+    await waitFor(() => expect(pre.textContent).toContain("My goal is: translate menus."));
+  });
+
+  it("saves a sanitized prompt", async () => {
+    const pre = await open();
+    await userEvent.type(screen.getByLabelText(/anything else/i), "Logs in C:\\Users\\me\\Anvil\\logs");
+    await waitFor(() => expect(pre.textContent).toContain("~\\Anvil\\logs"));
+    await userEvent.click(screen.getByRole("button", { name: /save prompt/i }));
+    await waitFor(() => expect(optimizeApi.promptSave).toHaveBeenCalled());
+    const [name, template, markdown] = vi.mocked(optimizeApi.promptSave).mock.calls[0];
+    expect(name).toBe("Troubleshoot slow speed");
+    expect(template).toBe("troubleshoot-speed");
+    expect(markdown).not.toMatch(/Users[\\/]me/);
+    // The template tile plus the new saved entry.
+    await waitFor(() => expect(screen.getAllByText("Troubleshoot slow speed", { selector: "strong" })).toHaveLength(2));
+  });
+});
