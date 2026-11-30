@@ -338,6 +338,7 @@ button { font: inherit; color: inherit; }
 .pill.ok .dot { background: var(--ok); }
 .pill.warn .dot { background: var(--warn); }
 .pill.bad .dot { background: var(--bad); }
+.pill.accent .dot { background: var(--accent); }
 .chip {
   display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 5px;
   font: 600 11px/1 var(--mono); letter-spacing: 0.01em; white-space: nowrap;
@@ -550,6 +551,11 @@ tr.selected:hover td { background: color-mix(in srgb, var(--accent) 11%, var(--s
   background: var(--sunken); border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; overflow-x: auto; white-space: nowrap;
 }
 .cmd::before { content: "$"; color: var(--text-3); }
+.path-row {
+  display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 11.5px; color: var(--text-2);
+  background: var(--sunken); border: 1px solid var(--line); border-radius: 7px; padding: 5px 6px 5px 10px;
+}
+.path-row > .truncate { flex: 1; }
 pre.markdown {
   white-space: pre-wrap; font-family: var(--mono); font-size: 12px; line-height: 1.6; margin: 0;
   background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; color: var(--text);

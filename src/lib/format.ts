@@ -34,3 +34,9 @@ export function errorText(e: unknown): string {
 export function version(v: string): string {
   return /^\d/.test(v) ? `v${v}` : v;
 }
+
+/** The quantization tag in a GGUF file name, such as Q4_K_M or UD-Q4_K_XL. */
+export function quantOf(fileName: string): string | null {
+  const m = fileName.match(/(?:UD-)?(?:IQ\d_[A-Z0-9_]+|Q\d(?:_[A-Z0-9]+)*|BF16|F16|F32)/i);
+  return m ? m[0].toUpperCase() : null;
+}

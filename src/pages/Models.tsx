@@ -1,13 +1,27 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "../lib/api";
+import { api, ENGINE_NAMES, type EngineKind } from "../lib/api";
 import SharedStorage from "../components/SharedStorage";
-import type { HfModelInfo, FitEstimate, GgufInfo, JobDoneEvent, JobProgressEvent, LibraryFile, SuggestedEntry, HfModel, HfFile } from "../lib/api";
-import { bytes, errorText, pct } from "../lib/format";
+import type { HfModelInfo, FitEstimate, GgufInfo, JobDoneEvent, JobProgressEvent, LibraryFile, SuggestedEntry, HfModel, HfFile, FitLabel } from "../lib/api";
+import { bytes, errorText, pct, quantOf } from "../lib/format";
+import { Badge, Button, Card, CardHeader, Chip, EmptyState, Icon, Notice, PageHeader, ProgressBar, SegmentedControl, Skeleton, TableWrap, type Tone } from "../components/ui";
 
 type DownloadJob = { job: number; repo: string; file: string; downloaded: number; total: number | null };
+type Tab = "library" | "downloads" | "storage";
+
+const FIT: Record<FitLabel, { tone: Tone; text: string }> = {
+  fits: { tone: "ok", text: "Fits your GPU" },
+  tight: { tone: "warn", text: "Tight fit" },
+  offload: { tone: "warn", text: "Needs RAM offload" },
+  too_big: { tone: "bad", text: "Too big for this PC" },
+};
+
+const TIER: Record<SuggestedEntry["model"]["tier"], string> = { starter: "Starter", workstation: "Workstation", large: "Large" };
+const CONTEXT_PRESETS = [8192, 32768, 131072];
+const SEARCH_IDEAS = ["Qwen3.6", "Gemma 3", "Llama 3.1", "Mistral Small"];
 
 export default function Models() {
   const [files, setFiles] = useState<LibraryFile[]>([]);
+  const [filesLoaded, setFilesLoaded] = useState(false);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [ggufInfo, setGgufInfo] = useState<GgufInfo | null>(null);
   const [fitEstimate, setFitEstimate] = useState<FitEstimate | null>(null);
@@ -20,33 +34,30 @@ export default function Models() {
   const [hfModels, setHfModels] = useState<HfModel[]>([]);
   const [hfFiles, setHfFiles] = useState<HfFile[]>([]);
   const [selectedRepo, setSelectedRepo] = useState<string | null>(null);
+  const [searching, setSearching] = useState(false);
 
-  // Download progress state: track multiple jobs. Total is null until the backend reports it.
+  // Download progress: several jobs at once. Total is null until the backend reports it.
   const [downloadJobs, setDownloadJobs] = useState<DownloadJob[]>([]);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   // Ref mirror so the job-done listener (registered once) can read current jobs.
   const downloadJobsRef = useRef<DownloadJob[]>([]);
   useEffect(() => { downloadJobsRef.current = downloadJobs; }, [downloadJobs]);
 
-  // Suggested models state
   const [suggestedModels, setSuggestedModels] = useState<SuggestedEntry[]>([]);
   const [suggestedError, setSuggestedError] = useState<string | null>(null);
 
-  // Downloads page state (Feature 1: Model Download Manager)
-  type Tab = "library" | "downloads" | "storage";
   const [activeTab, setActiveTab] = useState<Tab>("library");
-
-  // Filter state for downloads tab
   const [downloadFilterQuant, setDownloadFilterQuant] = useState("");
 
   useEffect(() => {
-    api.libraryScan().then(setFiles).catch((e) => console.error(e));
+    api.libraryScan().then(setFiles).catch((e) => console.error(e)).finally(() => setFilesLoaded(true));
   }, []);
 
   // Subscribe to job progress/done once
   useEffect(() => {
     let unsubProgress: (() => void) | null = null;
     let unsubDone: (() => void) | null = null;
+    let disposed = false;
 
     api.onJobProgress((e: JobProgressEvent<{ downloaded?: number; total?: number }>) => {
       if (e.kind === "download" && e.data.downloaded !== undefined) {
@@ -59,7 +70,7 @@ export default function Models() {
           return [...prev, { job: e.job, repo: "", file: "", downloaded: e.data.downloaded!, total: e.data.total ?? null }];
         });
       }
-    }).then((fn) => { unsubProgress = fn; });
+    }).then((fn) => { if (disposed) fn(); else unsubProgress = fn; });
 
     api.onJobDone((e: JobDoneEvent) => {
       if (e.kind === "download" && e.ok) {
@@ -71,15 +82,15 @@ export default function Models() {
         const failed = downloadJobsRef.current.find((j) => j.job === e.job);
         setDownloadError(`Download failed${failed?.file ? ` (${failed.file})` : ""}: ${e.message || "unknown error"}`);
       }
-    }).then((fn) => { unsubDone = fn; });
+    }).then((fn) => { if (disposed) fn(); else unsubDone = fn; });
 
     return () => {
+      disposed = true;
       unsubProgress?.();
       unsubDone?.();
     };
   }, []);
 
-  // Load suggested models on mount
   useEffect(() => {
     api.suggestedModels()
       .then(setSuggestedModels)
@@ -130,23 +141,26 @@ export default function Models() {
     }
   };
 
-  // ─── Hugging Face search & download ──────────────────────────────
+  // ─── Hugging Face search & download ─────────────────────────────
 
   const handleHfSearch = async (query: string) => {
     if (!query.trim()) return;
+    setSearching(true);
     try {
       const models = await api.hfSearch(query);
       setHfModels(models);
     } catch (e) {
-      console.error(e);
+      setDownloadError(`Search failed: ${errorText(e)}`);
+    } finally {
+      setSearching(false);
     }
   };
 
   const handleHfModelClick = async (id: string, repo: string) => {
     setSelectedRepo(repo);
     try {
-      const files = await api.hfFiles(id);
-      setHfFiles(files);
+      const repoFiles = await api.hfFiles(id);
+      setHfFiles(repoFiles);
     } catch (e) {
       console.error(e);
     }
@@ -165,209 +179,246 @@ export default function Models() {
   };
 
   const filteredFiles = files.filter((f) => !f.mmproj && !f.extra_shard);
-
-  // ─── GGUF filter for HuggingFace files ──────────────────────────
-
-  const ggufFiles = hfFiles.filter((f) => f.path.endsWith(".gguf"));
+  const selectedFile = files.find((f) => f.path === selectedPath) ?? null;
+  const quantFilter = downloadFilterQuant.trim().toLowerCase();
+  const ggufFiles = hfFiles
+    .filter((f) => f.path.endsWith(".gguf"))
+    .filter((f) => !quantFilter || (f.quant ?? f.path).toLowerCase().includes(quantFilter));
+  const totalSize = filteredFiles.reduce((n, f) => n + f.size, 0);
 
   return (
-    <div>
-      <h1 className="big">Models</h1>
-      <p className="lead">Browse your local model library, download from Hugging Face, and check fit estimates.</p>
-
-      {/* Tab navigation */}
-      <section className="toolbar" style={{ borderBottom: "none", marginBottom: 0 }}>
-        <button
-          className={activeTab === "library" ? "primary" : ""}
-          onClick={() => setActiveTab("library")}
-        >
-          Library
-        </button>
-        <button
-          className={activeTab === "downloads" ? "primary" : ""}
-          onClick={() => setActiveTab("downloads")}
-        >
-          Downloads
-        </button>
-        <button
-          className={activeTab === "storage" ? "primary" : ""}
-          onClick={() => setActiveTab("storage")}
-        >
-          Storage
-        </button>
-      </section>
+    <div className="page">
+      <PageHeader
+        eyebrow="Run"
+        title="Models"
+        description="One library for every engine. Read GGUF headers, check the VRAM fit at your context, and download from Hugging Face."
+        actions={
+          <SegmentedControl<Tab>
+            label="Models view"
+            value={activeTab}
+            onChange={setActiveTab}
+            options={[
+              { id: "library", label: "Library", icon: "models", count: filteredFiles.length },
+              { id: "downloads", label: "Downloads", icon: "download", count: downloadJobs.length },
+              { id: "storage", label: "Storage", icon: "disk" },
+            ]}
+          />
+        }
+      />
 
       {activeTab === "storage" && <SharedStorage />}
 
-      {/* ═══════════ LIBRARY TAB ═══════════ */}
+      {/* ═══════════ LIBRARY ═══════════ */}
       {activeTab === "library" && (
         <>
-          <section>
-            <h2>Library</h2>
-            {filteredFiles.length === 0 ? (
-              <div className="empty-state">
-                <p className="big">No models in your library</p>
-                <p>Download a GGUF from Hugging Face on the Downloads tab to get started.</p>
+          <div className="split">
+            <section>
+              <div className="section-head">
+                <h2>Library</h2>
+                {filteredFiles.length > 0 && <span className="hint">{filteredFiles.length} {filteredFiles.length === 1 ? "file" : "files"}, {bytes(totalSize)} total</span>}
               </div>
-            ) : (
-              <table>
-                <thead>
-                  <tr>
-                    <th>File</th>
-                    <th>Repo</th>
-                    <th className="num">Size</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredFiles.map((f) => (
-                    <tr
-                      key={f.path}
-                      className={`selectable ${selectedPath === f.path ? "selected" : ""}`}
-                      onClick={() => handleSelectFile(f.path)}
-                    >
-                      <td>{f.file_name}</td>
-                      <td>{f.repo ?? "-"}</td>
-                      <td className="num mono">{bytes(f.size)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+              {!filesLoaded ? (
+                <div className="model-list" role="status" aria-label="Scanning the library">
+                  {[0, 1, 2].map((i) => <Skeleton key={i} height={62} style={{ borderRadius: 11 }} />)}
+                </div>
+              ) : filteredFiles.length === 0 ? (
+                <EmptyState
+                  icon="models"
+                  title="No models in your library"
+                  action={<Button icon="download" onClick={() => setActiveTab("downloads")}>Find a model</Button>}
+                >
+                  Download a GGUF from Hugging Face on the Downloads tab to get started.
+                </EmptyState>
+              ) : (
+                <div className="model-list">
+                  {filteredFiles.map((f) => {
+                    const quant = quantOf(f.file_name);
+                    return (
+                      <button
+                        key={f.path}
+                        type="button"
+                        className="model-row"
+                        aria-pressed={selectedPath === f.path}
+                        onClick={() => handleSelectFile(f.path)}
+                      >
+                        <span className="model-glyph"><Icon name="models" size={18} /></span>
+                        <span className="info">
+                          <span className="name">{f.file_name}</span>
+                          <span className="repo">{f.repo ?? f.root}</span>
+                        </span>
+                        {quant && <Chip accent>{quant}</Chip>}
+                        <span className="size">{bytes(f.size)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
 
-            {selectedPath && (
-              <div style={{ marginTop: "16px" }}>
-                {/* GGUF Info Card */}
-                {ggufInfo ? (
-                  <div className="card">
-                    <h3>Model Details</h3>
-                    <p><strong>Architecture:</strong> {ggufInfo.architecture ?? "-"}</p>
-                    <p><strong>Name:</strong> {ggufInfo.name ?? "-"}</p>
-                    <p><strong>Layers (block_count):</strong> {ggufInfo.block_count ?? "-"}</p>
-                    <p><strong>Trained Context:</strong> {ggufInfo.context_length != null ? `${ggufInfo.context_length.toLocaleString("en-US")} tokens` : "-"}</p>
-                    <p><strong>KV Heads:</strong> {ggufInfo.head_count_kv ?? "-"}</p>
-                    <p><strong>Experts:</strong> {ggufInfo.expert_count ?? "-"}</p>
-                    {hfInfo && (
-                      <div className="muted" style={{ marginTop: "8px" }}>
-                        <p>
-                          <strong>Hugging Face:</strong>{" "}
-                          <a href={`https://huggingface.co/${hfInfo.id}`} target="_blank" rel="noreferrer">{hfInfo.id}</a>
-                        </p>
-                        <p>
-                          License {hfInfo.license ?? "not stated"} · {hfInfo.downloads.toLocaleString("en-US")} downloads · {hfInfo.likes} likes
-                          {hfInfo.gated ? " · gated" : ""}
-                        </p>
-                        {hfInfo.base_model && <p>Base model: {hfInfo.base_model}</p>}
-                      </div>
-                    )}
-
-                    {/* Fit Estimate Controls */}
-                    <div className="form" style={{ marginTop: "12px" }}>
-                      <label>
-                        Context
-                        <input
-                          type="number"
-                          value={context}
-                          onChange={(e) => setContext(Number(e.target.value))}
-                        />
-                      </label>
-                      <label>
-                        KV cache
-                        <select value={kvCache} onChange={(e) => setKvCache(e.target.value)}>
-                          <option value="f16">f16</option>
-                          <option value="q8_0">q8_0</option>
-                          <option value="q4_0">q4_0</option>
-                        </select>
-                      </label>
+            <aside className="sticky-panel" aria-label="Model details">
+              {selectedPath ? (
+                <Card>
+                  <div className="card-head" style={{ alignItems: "flex-start" }}>
+                    <span className="model-glyph"><Icon name="file" size={18} /></span>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div className="cell-main" style={{ overflowWrap: "anywhere" }}>{selectedFile?.file_name ?? selectedPath}</div>
+                      <div className="small muted">{selectedFile ? `${bytes(selectedFile.size)} on disk` : ""}</div>
                     </div>
+                  </div>
 
-                    {/* Fit Verdict */}
-                    {fitEstimate && (
-                      <div style={{ marginTop: "12px" }}>
-                        {fitEstimate.verdict === "fits_vram" && <p className="pill ok">Fits in VRAM</p>}
-                        {fitEstimate.verdict === "partial_offload" && (
-                          <p><span className="pill warn">Needs partial offload ({pct(fitEstimate.gpu_fraction)} on GPU)</span></p>
-                        )}
-                        {fitEstimate.verdict === "does_not_fit" && <p className="pill bad">Does not fit</p>}
-                        <p className="mono">Total: {bytes(fitEstimate.total_bytes)}</p>
+                  {ggufInfo ? (
+                    <>
+                      <div className="card-section">
+                        <div className="fieldset-title">Header</div>
+                        <div className="kv-grid">
+                          <div className="kv"><div className="k">Architecture</div><div className="v">{ggufInfo.architecture ?? "unknown"}</div></div>
+                          <div className="kv"><div className="k">Layers</div><div className="v">{ggufInfo.block_count ?? "n/a"}</div></div>
+                          <div className="kv"><div className="k">Trained context</div><div className="v">{ggufInfo.context_length != null ? `${ggufInfo.context_length.toLocaleString("en-US")} tokens` : "n/a"}</div></div>
+                          <div className="kv"><div className="k">KV heads</div><div className="v">{ggufInfo.head_count_kv ?? "n/a"}</div></div>
+                          <div className="kv"><div className="k">Experts</div><div className="v">{ggufInfo.expert_count ?? "none"}</div></div>
+                          <div className="kv"><div className="k">Name</div><div className="v" title={ggufInfo.name ?? undefined}>{ggufInfo.name ?? "n/a"}</div></div>
+                        </div>
                       </div>
+
+                      {hfInfo && (
+                        <div className="card-section small">
+                          <div className="fieldset-title">Hugging Face</div>
+                          <p>
+                            <a href={`https://huggingface.co/${hfInfo.id}`} target="_blank" rel="noreferrer">{hfInfo.id}</a>
+                            {hfInfo.gated && <> <Badge tone="warn">Gated</Badge></>}
+                          </p>
+                          <p className="muted" style={{ marginTop: 4 }}>
+                            License {hfInfo.license ?? "not stated"} · {hfInfo.downloads.toLocaleString("en-US")} downloads · {hfInfo.likes} likes
+                          </p>
+                          {hfInfo.base_model && <p className="muted" style={{ marginTop: 2 }}>Base model: {hfInfo.base_model}</p>}
+                        </div>
+                      )}
+
+                      <div className="card-section">
+                        <div className="fieldset-title">VRAM fit</div>
+                        <div className="form-2">
+                          <label>
+                            Context
+                            <input type="number" value={context} onChange={(e) => setContext(Number(e.target.value))} />
+                          </label>
+                          <label>
+                            KV cache
+                            <select value={kvCache} onChange={(e) => setKvCache(e.target.value)}>
+                              <option value="f16">f16</option>
+                              <option value="q8_0">q8_0</option>
+                              <option value="q4_0">q4_0</option>
+                            </select>
+                          </label>
+                        </div>
+                        <div className="chips" style={{ marginTop: 8 }} role="group" aria-label="Context presets">
+                          {CONTEXT_PRESETS.map((c) => (
+                            <Button key={c} size="sm" variant={context === c ? "primary" : "secondary"} aria-pressed={context === c} onClick={() => setContext(c)}>
+                              {c / 1024}K
+                            </Button>
+                          ))}
+                        </div>
+
+                        {fitEstimate && (
+                          <div className="verdict" style={{ marginTop: 12 }}>
+                            <div className="row" style={{ justifyContent: "space-between" }}>
+                              {fitEstimate.verdict === "fits_vram" && <Badge tone="ok" dot>Fits in VRAM</Badge>}
+                              {fitEstimate.verdict === "partial_offload" && (
+                                <Badge tone="warn" dot>Needs partial offload ({pct(fitEstimate.gpu_fraction)} on GPU)</Badge>
+                              )}
+                              {fitEstimate.verdict === "does_not_fit" && <Badge tone="bad" dot>Does not fit</Badge>}
+                              <span className="small muted num">Total: {bytes(fitEstimate.total_bytes)}</span>
+                            </div>
+                            <ProgressBar
+                              label="Share of the model on the GPU"
+                              value={fitEstimate.gpu_fraction}
+                              tone={fitEstimate.verdict === "fits_vram" ? "ok" : fitEstimate.verdict === "partial_offload" ? "warn" : "bad"}
+                            />
+                            <span className="small subtle num">KV cache {bytes(fitEstimate.kv_cache_bytes)} at {context.toLocaleString("en-US")} tokens</span>
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="card-section stack" role="status" aria-label="Loading model info">
+                      <span className="sr-only">Loading model info...</span>
+                      <Skeleton height={48} />
+                      <Skeleton width="70%" />
+                      <Skeleton width="50%" />
+                    </div>
+                  )}
+
+                  <div className="card-foot" style={{ flexWrap: "wrap" }}>
+                    <Button icon="link" onClick={handleExpose}>Add to LM Studio</Button>
+                    {exposeResult && (
+                      <span className="small muted">
+                        {exposeResult === "hardlink" && "Added as a hard link (no extra disk space)."}
+                        {exposeResult === "symlink" && "Added as a symbolic link."}
+                        {exposeResult === "copy" && "Copied."}
+                        {exposeResult === "existing" && "Already there."}
+                        {!["hardlink", "symlink", "copy", "existing"].includes(exposeResult) && <span style={{ color: "var(--bad)" }}>{exposeResult}</span>}
+                      </span>
                     )}
                   </div>
-                ) : (
-                  <p className="muted">Loading model info...</p>
-                )}
+                </Card>
+              ) : (
+                <EmptyState icon="file" title="Select a model">
+                  Pick a file to read its header, see Hugging Face details and check the VRAM fit at your context.
+                </EmptyState>
+              )}
+            </aside>
+          </div>
 
-                {/* Expose Button */}
-                <button onClick={handleExpose} style={{ marginTop: "12px" }}>Add to LM Studio</button>
-                {exposeResult && (
-                  <div style={{ marginTop: "8px" }}>
-                    {exposeResult === "hardlink" && <p>Added as a hard link (no extra disk space).</p>}
-                    {exposeResult === "symlink" && <p>Added as a symbolic link.</p>}
-                    {exposeResult === "copy" && <p>Copied.</p>}
-                    {exposeResult === "existing" && <p>Already there.</p>}
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
-
-          {/* Suggested Models Section */}
-          <section style={{ marginTop: 24 }}>
-            <h2>Suggested models</h2>
-            {suggestedError && (
-              <div className="notice error">{suggestedError}</div>
-            )}
+          <section className="section">
+            <div className="section-head">
+              <h2>Suggested models</h2>
+              <span className="hint">Picked for this PC's GPU</span>
+            </div>
+            {suggestedError && <Notice tone="error">{suggestedError}</Notice>}
             {!suggestedError && suggestedModels.length === 0 && (
-              <div className="empty-state">
-                <p className="big">No suggestions for this PC</p>
-                <p>Suggestions appear once hardware info is available and the catalog has entries.</p>
-              </div>
+              <EmptyState icon="sparkles" title="No suggestions for this PC">
+                Suggestions appear once hardware info is available and the catalog has entries.
+              </EmptyState>
             )}
             {!suggestedError && suggestedModels.length > 0 && (
-              <div className="cards">
+              <div className="grid-cards">
                 {suggestedModels.map((entry) => {
-                  const fitLabel = entry.fit;
-                  let pillClass = "";
-                  let pillText = "";
-                  switch (fitLabel) {
-                    case "fits":
-                      pillClass = "ok";
-                      pillText = "Fits your GPU";
-                      break;
-                    case "tight":
-                      pillClass = "warn";
-                      pillText = "Tight fit";
-                      break;
-                    case "offload":
-                      pillClass = "warn";
-                      pillText = "Needs RAM offload";
-                      break;
-                    case "too_big":
-                      pillClass = "bad";
-                      pillText = "Too big for this PC";
-                      break;
-                  }
-
+                  const fit = FIT[entry.fit];
+                  const downloading = downloadJobs.some((j) => j.file === entry.model.file);
                   return (
-                    <div className="card" key={entry.model.id}>
-                      <h3>{entry.model.name}</h3>
-                      <p><strong>Params:</strong> {entry.model.params}</p>
-                      <p><strong>Quant:</strong> {entry.model.quant.toLowerCase()}</p>
-                      <p><strong>Size:</strong> {bytes(entry.model.bytes)}</p>
-                      <p className="muted">{entry.model.summary}</p>
-                      {pillText && (
-                        <span className={`pill ${pillClass}`}>{pillText}</span>
-                      )}
-                      {entry.downloaded ? (
-                        <span className="pill">Downloaded</span>
-                      ) : (
-                        <button
-                          aria-label={`Download ${entry.model.name}`}
-                          onClick={() => handleDownload(entry.model.repo, entry.model.file)}
-                        >
-                          Download
-                        </button>
-                      )}
-                    </div>
+                    <Card key={entry.model.id} className="model-card">
+                      <div className="top">
+                        <span className="model-glyph"><Icon name="sparkles" size={18} /></span>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <h3>{entry.model.name}</h3>
+                          <div className="small muted">{entry.model.params}</div>
+                        </div>
+                        <Badge>{TIER[entry.model.tier]}</Badge>
+                      </div>
+                      <p className="summary">{entry.model.summary}</p>
+                      <div className="row" style={{ gap: 8 }}>
+                        <Chip accent>{entry.model.quant}</Chip>
+                        <span className="small num" style={{ fontWeight: 600 }}>{bytes(entry.model.bytes)}</span>
+                        <span className="small subtle truncate">{entry.model.engines.map((k) => ENGINE_NAMES[k as EngineKind] ?? k).join(", ")}</span>
+                      </div>
+                      <div className="card-foot" style={{ marginTop: 4 }}>
+                        <Badge tone={fit.tone} dot>{fit.text}</Badge>
+                        <span className="spacer" />
+                        {entry.downloaded ? (
+                          <Badge tone="ok">Downloaded</Badge>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            icon="download"
+                            loading={downloading}
+                            aria-label={`Download ${entry.model.name}`}
+                            onClick={() => handleDownload(entry.model.repo, entry.model.file)}
+                          >
+                            Download
+                          </Button>
+                        )}
+                      </div>
+                    </Card>
                   );
                 })}
               </div>
@@ -376,128 +427,153 @@ export default function Models() {
         </>
       )}
 
-      {/* ═══════════ DOWNLOADS TAB (Feature 1) ═══════════ */}
+      {/* ═══════════ DOWNLOADS ═══════════ */}
       {activeTab === "downloads" && (
-        <section>
-          <h2>Download from Hugging Face</h2>
+        <div className="stack-lg">
+          {downloadError && <Notice tone="error">{downloadError}</Notice>}
 
-          {downloadError && (
-            <div className="notice error" role="alert">{downloadError}</div>
-          )}
-
-          {/* Search bar, Stability Matrix style */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               handleHfSearch(hfQuery);
             }}
-            className="toolbar"
-            style={{ borderBottom: "none", marginBottom: 0 }}
+            className="row"
+            style={{ flexWrap: "nowrap" }}
           >
-            <input
-              type="text"
-              placeholder="Search Hugging Face (GGUF models)..."
-              value={hfQuery}
-              onChange={(e) => setHfQuery(e.target.value)}
-              style={{ flex: 1 }}
-            />
-            <button type="submit">Search</button>
+            <div className="search">
+              <Icon name="search" size={16} />
+              <input
+                type="search"
+                aria-label="Search Hugging Face"
+                placeholder="Search Hugging Face for GGUF models"
+                value={hfQuery}
+                onChange={(e) => setHfQuery(e.target.value)}
+              />
+            </div>
+            <Button type="submit" variant="primary" loading={searching}>Search</Button>
           </form>
 
-          {/* Search results: model cards */}
-          {hfModels.length > 0 && (
-            <div className="cards" style={{ marginTop: 16 }}>
-              {hfModels.map((m) => (
-                <article key={m.id} className="card" style={{ cursor: "pointer" }} onClick={() => handleHfModelClick(m.id, m.id)}>
-                  <h3>{m.id}</h3>
-                  <p className="muted">
-                    {m.downloads.toLocaleString()} downloads · {m.likes} likes
-                  </p>
-                </article>
-              ))}
-            </div>
+          {downloadJobs.length > 0 && (
+            <Card>
+              <CardHeader title="Active downloads" />
+              <div className="stack">
+                {downloadJobs.map((job) => (
+                  <div key={job.job} className="stack" style={{ gap: 6 }}>
+                    <div className="row" style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
+                      <span className="cell-main truncate">{job.file || "Download in progress"}</span>
+                      <span className="row" style={{ flexWrap: "nowrap" }}>
+                        <span className="small muted num">
+                          {job.total ? `${bytes(job.downloaded)} / ${bytes(job.total)}` : `${bytes(job.downloaded)} downloaded`}
+                        </span>
+                        <Button size="sm" variant="ghost" icon="x" aria-label={`Cancel download of ${job.file || "file"}`} onClick={() => void api.jobCancel(job.job)} />
+                      </span>
+                    </div>
+                    <ProgressBar label={`Download of ${job.file || "file"}`} value={job.total ? job.downloaded : null} max={job.total ?? 1} size="lg" />
+                  </div>
+                ))}
+              </div>
+            </Card>
           )}
 
-          {/* Repo file tree, Stability Matrix style */}
-          {selectedRepo && hfFiles.length > 0 && (
-            <section style={{ marginTop: 24 }}>
-              <h3>Files in {selectedRepo}</h3>
+          {hfModels.length > 0 && (
+            <section>
+              <div className="section-head">
+                <h2>Repositories</h2>
+                <span className="hint">{hfModels.length} found</span>
+              </div>
+              <div className="grid-cards">
+                {hfModels.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`card interactive hf-card${selectedRepo === m.id ? " selected" : ""}`}
+                    aria-pressed={selectedRepo === m.id}
+                    onClick={() => handleHfModelClick(m.id, m.id)}
+                  >
+                    <span className="repo-id">{m.id}</span>
+                    <span className="hf-stats">
+                      <span><Icon name="download" size={13} />{m.downloads.toLocaleString("en-US")}</span>
+                      <span><Icon name="heart" size={13} />{m.likes.toLocaleString("en-US")}</span>
+                      {m.last_modified && <span><Icon name="clock" size={13} />{m.last_modified.slice(0, 10)}</span>}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
 
-              {/* Filter controls */}
-              <div className="form" style={{ marginBottom: 12 }}>
-                <label>
-                  Quant filter
+          {selectedRepo && hfFiles.length > 0 && (
+            <section>
+              <div className="section-head">
+                <h2>Files in {selectedRepo}</h2>
+                <div className="actions">
                   <input
                     type="text"
-                    placeholder="e.g. Q4, Q8, Q2..."
+                    aria-label="Quant filter"
+                    placeholder="Filter by quant, such as Q4"
                     value={downloadFilterQuant}
                     onChange={(e) => setDownloadFilterQuant(e.target.value)}
+                    style={{ width: 220 }}
                   />
-                </label>
+                </div>
               </div>
-
-              {/* GGUF files table */}
-              <table>
-                <thead>
-                  <tr>
-                    <th>File</th>
-                    <th>Quant</th>
-                    <th className="num">Size</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ggufFiles.map((f, idx) => (
-                    <tr key={idx}>
-                      <td title={f.path}>{f.path}</td>
-                      <td>{f.quant ?? "-"}</td>
-                      <td className="num mono">{bytes(f.size)}</td>
-                      <td>
-                        {downloadJobs.some((j) => j.file === f.path) ? (
-                          <span className="pill ok">Downloading</span>
-                        ) : (
-                          <button aria-label={`Download ${f.path}`} onClick={() => handleDownload(selectedRepo, f)}>
-                            Download
-                          </button>
-                        )}
-                      </td>
+              <TableWrap>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>File</th>
+                      <th>Quant</th>
+                      <th className="num">Size</th>
+                      <th><span className="sr-only">Action</span></th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              {ggufFiles.length === 0 && hfFiles.length > 0 && (
-                <p className="muted">No GGUF files found. Try a different search.</p>
+                  </thead>
+                  <tbody>
+                    {ggufFiles.map((f) => (
+                      <tr key={f.path}>
+                        <td title={f.path}>
+                          <div className="cell-flex">
+                            <Icon name="file" size={15} />
+                            <span className="truncate">{f.path}</span>
+                          </div>
+                        </td>
+                        <td>{f.quant ? <Chip accent>{f.quant}</Chip> : <span className="muted">unknown</span>}</td>
+                        <td className="num">{bytes(f.size)}</td>
+                        <td className="actions">
+                          {downloadJobs.some((j) => j.file === f.path) ? (
+                            <Badge tone="accent" dot>Downloading</Badge>
+                          ) : (
+                            <Button size="sm" icon="download" aria-label={`Download ${f.path}`} onClick={() => handleDownload(selectedRepo, f)}>
+                              Download
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableWrap>
+              {ggufFiles.length === 0 && (
+                <p className="muted" style={{ marginTop: 10 }}>No GGUF files match. Clear the filter or try another repository.</p>
               )}
             </section>
           )}
 
-          {/* Active download progress */}
-          {downloadJobs.length > 0 && (
-            <section style={{ marginTop: 24 }}>
-              <h3>Active downloads</h3>
-              {downloadJobs.map((job) => (
-                <div key={job.job} className="card" style={{ marginBottom: 8 }}>
-                  <p><strong>{job.file || "Download in progress"}</strong></p>
-                  <div className="bar">
-                    <span style={{ width: job.total ? `${Math.min(100, (job.downloaded / job.total) * 100)}%` : "0%" }} />
-                  </div>
-                  <p className="mono" style={{ fontSize: 12 }}>
-                    {job.total ? `${bytes(job.downloaded)} / ${bytes(job.total)}` : `${bytes(job.downloaded)} downloaded…`}
-                  </p>
-                </div>
-              ))}
-            </section>
-          )}
-
-          {/* Nothing to show yet */}
           {hfModels.length === 0 && selectedRepo === null && downloadJobs.length === 0 && (
-            <div className="empty-state" style={{ marginTop: 16 }}>
-              <p className="big">Search for a model</p>
-              <p>Popular repos include unsloth/Qwen3.6-GGUF, TheBloke variants, and more.</p>
-            </div>
+            <EmptyState
+              icon="search"
+              title="Search for a model"
+              action={
+                <div className="chips" style={{ justifyContent: "center" }}>
+                  {SEARCH_IDEAS.map((q) => (
+                    <Button key={q} size="sm" onClick={() => { setHfQuery(q); void handleHfSearch(q); }}>{q}</Button>
+                  ))}
+                </div>
+              }
+            >
+              Anvil lists GGUF repositories on Hugging Face and checks every file's SHA-256 after download.
+            </EmptyState>
           )}
-        </section>
+        </div>
       )}
     </div>
   );

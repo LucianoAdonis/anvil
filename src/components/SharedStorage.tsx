@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type DuplicateGroup, type LinkOutcome } from "../lib/api";
 import { bytes, errorText } from "../lib/format";
+import { Badge, Button, Card, EmptyState, Icon, Notice, Skeleton } from "./ui";
 
 // Shared storage: one copy of each model, linked wherever an engine needs it.
 export default function SharedStorage() {
@@ -64,61 +65,83 @@ export default function SharedStorage() {
   const failed = links?.filter((l) => l.error).length ?? 0;
 
   return (
-    <section>
-      <h2>Shared storage</h2>
-      <p className="lead">
-        Keep one copy of every model. Engines that read a folder (LM Studio) get hard links to the Anvil library, so a
-        20 GB file never takes 40 GB. llama.cpp reads the library directly.
-      </p>
-      {error && <div className="notice error">{error}</div>}
-
-      <div className="toolbar">
-        <button className="primary" onClick={linkAll} disabled={linking}>
-          {linking ? "Linking..." : "Link library into LM Studio"}
-        </button>
-        <button onClick={() => void load()}>Rescan</button>
+    <section className="stack-lg">
+      <div>
+        <div className="section-head">
+          <h2>Shared storage</h2>
+          <div className="actions">
+            <Button icon="refresh" onClick={() => void load()}>Rescan</Button>
+            <Button variant="primary" icon="link" loading={linking} onClick={linkAll}>
+              {linking ? "Linking..." : "Link library into LM Studio"}
+            </Button>
+          </div>
+        </div>
+        <p className="muted" style={{ maxWidth: "80ch" }}>
+          Keep one copy of every model. Engines that read a folder (LM Studio) get hard links to the Anvil library, so a
+          20 GB file never takes 40 GB. llama.cpp reads the library directly.
+        </p>
       </div>
+
+      {error && <Notice tone="error">{error}</Notice>}
       {links && (
-        <div className="notice">
+        <Notice tone={failed ? "warn" : "success"}>
           <p>{`${linked} linked, ${existing} already there, ${failed} failed`}</p>
           {links
             .filter((l) => l.error)
             .map((l) => (
-              <p key={l.target} className="muted mono">
+              <p key={l.target} className="small mono" style={{ marginTop: 4 }}>
                 {l.source}: {l.error}
               </p>
             ))}
-        </div>
+        </Notice>
       )}
 
       {groups === null ? (
-        <p className="muted">Looking for duplicates...</p>
+        <div className="stack" role="status" aria-label="Looking for duplicates">
+          <span className="sr-only">Looking for duplicates...</span>
+          <Skeleton height={80} style={{ borderRadius: 13 }} />
+          <Skeleton height={140} style={{ borderRadius: 13 }} />
+        </div>
       ) : groups.length === 0 ? (
-        <p className="muted">No duplicate models found. Every model is stored once.</p>
+        <EmptyState icon="check" title="Nothing to free">
+          No duplicate models found. Every model is stored once.
+        </EmptyState>
       ) : (
         <>
-          <p className="big">{`Save ${bytes(total)}`}</p>
-          <p className="muted">These models are stored more than once. Linking the copies frees the space and keeps every path working.</p>
-          <div className="cards">
+          <Card className="row" style={{ gap: 16, flexWrap: "nowrap", background: "var(--brushed), var(--hero-bg)" }}>
+            <span className="stat-icon warn" style={{ width: 40, height: 40, borderRadius: 11 }}><Icon name="disk" size={20} /></span>
+            <div style={{ flex: 1 }}>
+              <p className="big-num">{`Save ${bytes(total)}`}</p>
+              <p className="muted">These models are stored more than once. Linking the copies frees the space and keeps every path working.</p>
+            </div>
+          </Card>
+          <div className="grid-cards" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(420px, 1fr))" }}>
             {groups.map((g) => (
-              <article key={g.file_name + g.size} className="card" aria-label={g.file_name}>
-                <h3>{g.file_name}</h3>
-                <p className="muted">
-                  {bytes(g.size)} each, {g.paths.length} copies, {bytes(g.wasted_bytes)} to free
-                </p>
-                <ul>
+              <Card as="article" key={g.file_name + g.size} aria-label={g.file_name}>
+                <div className="card-head" style={{ alignItems: "flex-start" }}>
+                  <span className="model-glyph"><Icon name="copy" size={18} /></span>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <h3 style={{ overflowWrap: "anywhere" }}>{g.file_name}</h3>
+                    <p className="small muted num">
+                      {bytes(g.size)} each, {g.paths.length} copies, {bytes(g.wasted_bytes)} to free
+                    </p>
+                  </div>
+                </div>
+                <ul className="stack" style={{ listStyle: "none", padding: 0, margin: 0, gap: 6 }}>
                   {g.paths.map((p, i) => (
-                    <li key={p} className="mono">
-                      {p}
-                      {i === 0 && <span className="pill ok"> keep</span>}
+                    <li key={p} className="path-row">
+                      <span className="truncate">{p}</span>
+                      {i === 0 ? <Badge tone="ok">keep</Badge> : <Badge>link</Badge>}
                     </li>
                   ))}
                 </ul>
-                <button onClick={() => void dedupe(g)} disabled={busy !== null}>
-                  {busy === g.file_name ? "Checking and linking..." : "Link copies"}
-                </button>
-                {done[g.file_name] && <p className="muted">{done[g.file_name]}</p>}
-              </article>
+                <div className="card-foot">
+                  <Button icon="link" loading={busy === g.file_name} onClick={() => void dedupe(g)} disabled={busy !== null}>
+                    {busy === g.file_name ? "Checking and linking..." : "Link copies"}
+                  </Button>
+                  {done[g.file_name] && <span className="small muted truncate">{done[g.file_name]}</span>}
+                </div>
+              </Card>
             ))}
           </div>
         </>
