@@ -4,7 +4,7 @@
 
 A desktop app (and CLI) to manage local LLM engines and models, and benchmark them with standard, repeatable tests.
 
-![Anvil home page on a Ryzen 9 9950X3D + RTX 5090 PC](docs/screenshot-home.png)
+![Anvil home page, light theme](docs/screenshots/home-light.png)
 
 - **Engines**: finds LM Studio, llama.cpp (including llama-swap), Ollama, Strata and any OpenAI-compatible server on local ports; shows versions and loaded models; installs llama.cpp itself (the right official build for your GPU) and the others through their official installers; starts and stops engines from profiles.
 - **Models**: one library under `~/Anvil/models`, plus the folders engines already use; reads GGUF headers; estimates whether a model fits in VRAM at a given context and KV cache type; exposes a file to LM Studio with a hard link (no second copy); searches and downloads GGUF files from Hugging Face with resume and SHA-256 checks.
@@ -12,6 +12,16 @@ A desktop app (and CLI) to manage local LLM engines and models, and benchmark th
 - **Benchmarks**: three standard suites (quick, standard, deep) with deterministic prompts; streamed requests measure time to first token, prefill and decode speed, and parallel throughput; results carry the machine summary, the thinking state and a validity verdict; Markdown reports and comparisons that refuse to name a winner when the thinking state differs.
 
 The benchmark method and the engine findings behind its defaults (thinking off, explicit parallel slots) come from [local-llm-benchmarks](https://github.com/LucianoAdonis/local-llm-benchmarks), which stays the place for measurements and write-ups. The full product plan is `docs/PLAN.md` in that repository.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Engines, package cards](docs/screenshots/engines-light.png) | ![Discover, the model hub](docs/screenshots/discover-dark.png) |
+| ![Models library with the VRAM fit panel](docs/screenshots/models-detail-light.png) | ![Chat](docs/screenshots/chat-conversation-dark.png) |
+| ![Benchmarks](docs/screenshots/benchmarks-light.png) | ![Dashboard](docs/screenshots/dashboard-dark.png) |
+
+Every page in light and dark is in [docs/screenshots](docs/screenshots). They are taken in browser preview mode with the sample data from `src/test/fixtures.ts`.
 
 ## Stack
 
@@ -69,6 +79,10 @@ cargo run -p anvil-cli --release -- bench --suite quick
 ```
 
 `anvil` with no arguments prints every command (`hw`, `engines`, `installed`, `models`, `info`, `suites`, `bench`, `results`, `report`, `profiles`).
+
+### Preview the UI in a browser
+
+`pnpm dev` and open http://localhost:1420. Outside Tauri there is no Rust side, so the UI switches to browser preview mode (`src/lib/devMock.ts`): every command answers with the sample data in `src/test/fixtures.ts`, and chat, downloads and benchmarks are simulated. The status bar shows a Browser preview badge. The desktop app never loads this module.
 
 ## Test
 
