@@ -1,0 +1,725 @@
+{
+ "version": "2026.11.30",
+ "updated": "2026-11-30",
+ "categories": [
+  {
+   "id": "images",
+   "label": "Images",
+   "description": "Text to image, image editing and background removal, mostly run in ComfyUI."
+  },
+  {
+   "id": "documents",
+   "label": "Documents & OCR",
+   "description": "Page images and PDFs to Markdown, with tables, formulas and layout."
+  },
+  {
+   "id": "speech",
+   "label": "Speech",
+   "description": "Speech to text, text to speech and speaker diarization."
+  },
+  {
+   "id": "embeddings",
+   "label": "Embeddings & search",
+   "description": "Embedding models and rerankers for search and RAG."
+  },
+  {
+   "id": "vision",
+   "label": "Vision",
+   "description": "Screenshots, UI grounding, captions, detection and segmentation."
+  },
+  {
+   "id": "code",
+   "label": "Code completion",
+   "description": "Fill-in-the-middle and next-edit models for editor autocomplete."
+  },
+  {
+   "id": "other",
+   "label": "Other",
+   "description": "Translation, extraction, classification and safety filters."
+  }
+ ],
+ "models": [
+  {
+   "id": "z-image-turbo",
+   "name": "Z-Image Turbo",
+   "publisher": "Tongyi-MAI (Alibaba)",
+   "category": "images",
+   "tasks": [
+    "text-to-image",
+    "text-rendering"
+   ],
+   "summary": "A distilled 6B text-to-image model that renders photoreal images in 8 steps and fits 16 GB GPUs.",
+   "good_at": [
+    "photorealism",
+    "English and Chinese text in images",
+    "8-step generation",
+    "Apache-2.0 license"
+   ],
+   "limits": [
+    "text to image only (editing is a separate model)",
+    "no negative prompt at its default settings"
+   ],
+   "params_b": 6.2,
+   "released": "2025-11-25",
+   "license": {
+    "id": "Apache-2.0",
+    "commercial": "yes",
+    "url": "https://huggingface.co/Tongyi-MAI/Z-Image-Turbo"
+   },
+   "vram": {
+    "gb": 16,
+    "precision": "bf16",
+    "cpu_ok": false,
+    "source": "Model card and ComfyUI guide: fits within 16 GB VRAM consumer devices.",
+    "note": "The int8 set below is 12.2 GB of files for smaller cards."
+   },
+   "run": [
+    {
+     "runtime": "ComfyUI",
+     "url": "https://github.com/comfyanonymous/ComfyUI",
+     "steps": [
+      "Open the template \"Z-Image-Turbo: Text to Image\" (or \"Z-Image-Turbo Int8: Text to Image\").",
+      "Download the files below into ComfyUI/models and run 8 steps."
+     ]
+    },
+    {
+     "runtime": "Python (diffusers)",
+     "url": "https://github.com/huggingface/diffusers",
+     "steps": [
+      "ZImagePipeline.from_pretrained(\"Tongyi-MAI/Z-Image-Turbo\", torch_dtype=torch.bfloat16)",
+      "num_inference_steps=9, guidance_scale=0.0 (as on the model card)"
+     ]
+    }
+   ],
+   "downloads": [
+    {
+     "label": "ComfyUI bf16",
+     "repo": "Comfy-Org/z_image_turbo",
+     "gated": false,
+     "bytes": 20690152836,
+     "files": [
+      {
+       "path": "split_files/diffusion_models/z_image_turbo_bf16.safetensors",
+       "bytes": 12309866400,
+       "role": "model"
+      },
+      {
+       "path": "split_files/text_encoders/qwen_3_4b.safetensors",
+       "bytes": 8044982048,
+       "role": "text_encoder"
+      },
+      {
+       "path": "split_files/vae/ae.safetensors",
+       "bytes": 335304388,
+       "role": "vae"
+      }
+     ],
+     "note": "Put each file in ComfyUI/models/<role folder>: model goes in diffusion_models, text_encoder in text_encoders, vae in vae, lora in loras."
+    },
+    {
+     "label": "ComfyUI int8 + fp8 encoder (smaller)",
+     "repo": "Comfy-Org/z_image_turbo",
+     "gated": false,
+     "bytes": 12168299735,
+     "files": [
+      {
+       "path": "split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors",
+       "bytes": 6201001296,
+       "role": "model"
+      },
+      {
+       "path": "split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors",
+       "bytes": 5631994051,
+       "role": "text_encoder"
+      },
+      {
+       "path": "split_files/vae/ae.safetensors",
+       "bytes": 335304388,
+       "role": "vae"
+      }
+     ],
+     "note": "Put each file in ComfyUI/models/<role folder>: model goes in diffusion_models, text_encoder in text_encoders, vae in vae, lora in loras."
+    }
+   ],
+   "popularity": {
+    "hf_downloads_30d": 11069536,
+    "likes": 1076,
+    "source_url": "https://huggingface.co/Comfy-Org/z_image_turbo",
+    "as_of": "2026-11-30"
+   },
+   "links": [
+    {
+     "label": "Model card",
+     "url": "https://huggingface.co/Tongyi-MAI/Z-Image-Turbo"
+    },
+    {
+     "label": "ComfyUI guide",
+     "url": "https://docs.comfy.org/tutorials/image/z-image/z-image-turbo"
+    }
+   ],
+   "notes": "Popularity is from the Comfy-Org repackage (base repo: 867,564). params_b is the base repo safetensors total; the card says 6B."
+  },
+  {
+   "id": "qwen-image-2-1",
+   "name": "Qwen-Image 2.1",
+   "publisher": "Qwen (Alibaba)",
+   "category": "images",
+   "tasks": [
+    "text-to-image",
+    "image-editing",
+    "transparent-images",
+    "text-rendering"
+   ],
+   "summary": "A 7B diffusion model that generates and edits images in one checkpoint, with native 2K output and an alpha channel.",
+   "good_at": [
+    "dense text and layouts (posters, slides, UI mockups)",
+    "native 2048x2048 output",
+    "transparent RGBA images",
+    "edits with up to 10 reference images"
+   ],
+   "limits": [
+    "research license: no commercial use",
+    "needs a recent ComfyUI build",
+    "base model wants about 25 steps; use Turbo for 8 steps"
+   ],
+   "params_b": 7.1,
+   "released": "2026-09-14",
+   "license": {
+    "id": "LicenseRef-Qwen-Research",
+    "commercial": "no",
+    "note": "Qwen Research License: research and evaluation only; commercial use needs a separate license from Qwen.",
+    "url": "https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE"
+   },
+   "vram": {
+    "gb": 17.3,
+    "precision": "int8 (convrot)",
+    "cpu_ok": false,
+    "source": "Sum of the int8 diffusion model, int8 Qwen3-VL-8B text encoder and VAE files in Comfy-Org/Qwen-Image-2.1.",
+    "note": "The optional 9.5 GB prompt enhancer runs before sampling; ComfyUI offloads models it is not using."
+   },
+   "run": [
+    {
+     "runtime": "ComfyUI",
+     "url": "https://github.com/comfyanonymous/ComfyUI",
+     "steps": [
+      "Update ComfyUI to the latest release.",
+      "Open the template \"Qwen Image 2.1: Text to Image\" (or \"Qwen Image 2.1: Image Edit\", or the Turbo templates).",
+      "Download the int8 set below into ComfyUI/models and run: 25 steps, cfg 1, euler, simple (Turbo: 8 steps)."
+     ]
+    },
+    {
+     "runtime": "Python (diffusers)",
+     "url": "https://github.com/huggingface/diffusers",
+     "steps": [
+      "pip install -U diffusers transformers",
+      "QwenImage21Pipeline.from_pretrained(\"Qwen/Qwen-Image-2.1\", torch_dtype=torch.bfloat16); pipe.enable_model_cpu_offload()"
+     ]
+    }
+   ],
+   "downloads": [
+    {
+     "label": "ComfyUI int8 (with prompt enhancer)",
+     "repo": "Comfy-Org/Qwen-Image-2.1",
+     "gated": false,
+     "bytes": 26754163364,
+     "files": [
+      {
+       "path": "diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+       "bytes": 7256783064,
+       "role": "model"
+      },
+      {
+       "path": "text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+       "bytes": 9350798360,
+       "role": "text_encoder"
+      },
+      {
+       "path": "vae/qwen_image_2.1_vae_bf16.safetensors",
+       "bytes": 675509688,
+       "role": "vae"
+      },
+      {
+       "path": "text_encoders/qwen3.5_9b_qwen_image_2.1_pe_t2i.int8_convrot.safetensors",
+       "bytes": 9471072252,
+       "role": "text_encoder"
+      }
+     ],
+     "note": "Put each file in ComfyUI/models/<role folder>: model goes in diffusion_models, text_encoder in text_encoders, vae in vae, lora in loras. The pe_t2i file is the optional prompt enhancer used by the text-to-image template."
+    },
+    {
+     "label": "ComfyUI Turbo int8 + w4a8 encoder (smaller)",
+     "repo": "Comfy-Org/Qwen-Image-2.1",
+     "gated": false,
+     "bytes": 14244402881,
+     "files": [
+      {
+       "path": "diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors",
+       "bytes": 7256787829,
+       "role": "model"
+      },
+      {
+       "path": "text_encoders/qwen3vl_8b_w4a8.safetensors",
+       "bytes": 6312105364,
+       "role": "text_encoder"
+      },
+      {
+       "path": "vae/qwen_image_2.1_vae_bf16.safetensors",
+       "bytes": 675509688,
+       "role": "vae"
+      }
+     ],
+     "note": "Put each file in ComfyUI/models/<role folder>: model goes in diffusion_models, text_encoder in text_encoders, vae in vae, lora in loras. 8 steps, cfg 1."
+    },
+    {
+     "label": "GGUF Q4_K_M (diffusion model only)",
+     "repo": "unsloth/Qwen-Image-2.1-GGUF",
+     "gated": false,
+     "bytes": 4199565024,
+     "files": [
+      {
+       "path": "qwen-image-2.1-Q4_K_M.gguf",
+       "bytes": 4199565024,
+       "role": "model"
+      }
+     ],
+     "note": "Needs the ComfyUI-GGUF custom node (city96) plus the text encoder and VAE from Comfy-Org/Qwen-Image-2.1. Put the GGUF in ComfyUI/models/diffusion_models (or unet)."
+    }
+   ],
+   "popularity": {
+    "hf_downloads_30d": 8811717,
+    "likes": 1389,
+    "source_url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1",
+    "as_of": "2026-11-30"
+   },
+   "links": [
+    {
+     "label": "Model card",
+     "url": "https://huggingface.co/Qwen/Qwen-Image-2.1"
+    },
+    {
+     "label": "ComfyUI guide",
+     "url": "https://docs.comfy.org/tutorials/image/qwen/qwen-image-2-1"
+    },
+    {
+     "label": "License",
+     "url": "https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE"
+    }
+   ],
+   "notes": "Popularity is from the Comfy-Org repackage (the base Qwen/Qwen-Image-2.1 repo has 291,851 downloads in 30 days). params_b is the 7B diffusion component (safetensors total of the base repo); the Qwen3-VL-8B text encoder is extra. No official VRAM figure, so vram is a file sum."
+  },
+  {
+   "id": "flux-3-image-klein",
+   "name": "FLUX.3 Image klein",
+   "publisher": "Black Forest Labs",
+   "category": "images",
+   "tasks": [
+    "text-to-image",
+    "image-editing",
+    "multi-reference"
+   ],
+   "summary": "A 5.6B open-weights FLUX.3 image model for generation and editing, with int8 and NVFP4 builds for consumer GPUs.",
+   "good_at": [
+    "fast generation on 8 GB and up GPUs (int8)",
+    "text to image and image editing in one model",
+    "step-distilled and base checkpoints"
+   ],
+   "limits": [
+    "gated: accept the license on Hugging Face before downloading",
+    "commercial use only under 5M USD annual revenue",
+    "license requires content filters or output review"
+   ],
+   "params_b": 5.5,
+   "released": "2026-10-13",
+   "license": {
+    "id": "LicenseRef-FLUX-Kommunity",
+    "commercial": "restricted",
+    "note": "FLUX Kommunity License: non-commercial use is free; commercial use of outputs only if you and your affiliates earn under 5M USD a year, with content filtering or output review; larger companies need a BFL license.",
+    "url": "https://huggingface.co/black-forest-labs/flux-3-image-klein/blob/main/LICENSE.md"
+   },
+   "vram": {
+    "gb": 8,
+    "precision": "int8",
+    "cpu_ok": false,
+    "source": "Black Forest Labs launch post (bfl.ai/blog/flux-3-image-klein): the INT8 build runs on RTX GPUs with as little as 8 GB of VRAM; BF16 generator weights are 11.2 GB.",
+    "note": "The set below is about 17.7 GB of files; ComfyUI loads the encoders and the generator in turn."
+   },
+   "run": [
+    {
+     "runtime": "ComfyUI",
+     "url": "https://github.com/comfyanonymous/ComfyUI",
+     "steps": [
+      "Accept the license at huggingface.co/black-forest-labs/flux-3-image-klein-comfy and download with a logged-in account.",
+      "Needs ComfyUI 0.44.0 or newer; open \"FLUX 3 Image Klein: Text to Image\" or \"FLUX 3 Image Klein: Image Edit\" (Distilled variants also exist).",
+      "Ready-made workflows are also in the repo under workflows/ (for example flux3_klein_int8_t2i.json)."
+     ]
+    },
+    {
+     "runtime": "Python (diffusers)",
+     "url": "https://github.com/huggingface/diffusers",
+     "steps": [
+      "hf auth login (gated repo), then load black-forest-labs/flux-3-image-klein with diffusers."
+     ]
+    }
+   ],
+   "downloads": [
+    {
+     "label": "ComfyUI int8 (with prompt upsampler)",
+     "repo": "black-forest-labs/flux-3-image-klein-comfy",
+     "gated": true,
+     "bytes": 17746736091,
+     "files": [
+      {
+       "path": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+       "bytes": 5827874779,
+       "role": "model"
+      },
+      {
+       "path": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+       "bytes": 4858559240,
+       "role": "text_encoder"
+      },
+      {
+       "path": "vae/flux2-vae.safetensors",
+       "bytes": 336211292,
+       "role": "vae"
+      },
+      {
+       "path": "text_encoders/qwen3.5_9b_flux3_prompt_upsampler_w4a8.safetensors",
+       "bytes": 6724090780,
+       "role": "text_encoder"
+      }
+     ],
+     "note": "Put each file in ComfyUI/models/<role folder>: model goes in diffusion_models, text_encoder in text_encoders, vae in vae, lora in loras. The qwen3.5_9b prompt upsampler is optional. Gated: Anvil links to the repo instead of downloading."
+    }
+   ],
+   "popularity": {
+    "hf_downloads_30d": 811799,
+    "likes": 4952,
+    "source_url": "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy",
+    "as_of": "2026-11-30"
+   },
+   "links": [
+    {
+     "label": "Model card",
+     "url": "https://huggingface.co/black-forest-labs/flux-3-image-klein"
+    },
+    {
+     "label": "ComfyUI files",
+     "url": "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy"
+    },
+    {
+     "label": "Launch post",
+     "url": "https://bfl.ai/blog/flux-3-image-klein"
+    }
+   ],
+   "notes": "Both repos are gated (auto approval), so the model card text could not be read without a login; file sizes come from the public tree API and facts from the BFL launch post and the license file. Popularity is from the -comfy repo (base: 119,034). params_b is the base repo safetensors total (BFL says 5.6B). Which text encoder the templates load (int8 vs bf16 Qwen3-VL-4B) was not verified."
+  },
+  {
+   "id": "glm-ocr",
+   "name": "GLM-OCR",
+   "publisher": "Z.ai",
+   "category": "documents",
+   "tasks": [
+    "ocr",
+    "document-parsing",
+    "tables",
+    "formulas",
+    "information-extraction"
+   ],
+   "summary": "A 0.9B OCR model that turns document images into text, tables and formulas, small enough for llama.cpp.",
+   "good_at": [
+    "complex layouts",
+    "tables and formulas",
+    "JSON field extraction with a schema prompt",
+    "fast on small GPUs"
+   ],
+   "limits": [
+    "fixed task prompts (Text Recognition, Table Recognition, ...)",
+    "llama.cpp takes one image per request, no PDF handling built in"
+   ],
+   "params_b": 0.9,
+   "released": "2026-01-30",
+   "license": {
+    "id": "MIT",
+    "commercial": "yes",
+    "url": "https://huggingface.co/zai-org/GLM-OCR"
+   },
+   "vram": {
+    "gb": 2.5,
+    "precision": "Q8_0",
+    "cpu_ok": true,
+    "source": "Sum of the Q8_0 model and Q8_0 mmproj files (1.43 GB) plus about 1 GB for context and image encoding",
+    "note": "Works on CPU for single regions; a GPU is much faster on full pages."
+   },
+   "run": [
+    {
+     "runtime": "llama.cpp",
+     "url": "https://github.com/ggml-org/llama.cpp",
+     "steps": [
+      "llama-server -m GLM-OCR-Q8_0.gguf --mmproj mmproj-GLM-OCR-Q8_0.gguf --port 8080",
+      "Send the page image to /v1/chat/completions with the prompt \"Text Recognition:\" (or \"Table Recognition:\", \"Formula Recognition:\")"
+     ]
+    },
+    {
+     "runtime": "Ollama",
+     "url": "https://ollama.com/library/glm-ocr",
+     "steps": [
+      "ollama run glm-ocr",
+      "Other tags: glm-ocr:q8_0, glm-ocr:bf16"
+     ]
+    },
+    {
+     "runtime": "Python",
+     "url": "https://github.com/zai-org/GLM-OCR",
+     "steps": [
+      "Use the GLM-OCR SDK from the GitHub repo for full-page and PDF parsing (layout plus recognition)",
+      "For a server: vLLM or SGLang, see recipes.vllm.ai/zai-org/GLM-OCR"
+     ]
+    }
+   ],
+   "downloads": [
+    {
+     "label": "Q8_0",
+     "repo": "ggml-org/GLM-OCR-GGUF",
+     "gated": false,
+     "bytes": 1434837056,
+     "files": [
+      {
+       "path": "GLM-OCR-Q8_0.gguf",
+       "bytes": 950433408,
+       "role": "model"
+      },
+      {
+       "path": "mmproj-GLM-OCR-Q8_0.gguf",
+       "bytes": 484403648,
+       "role": "mmproj"
+      }
+     ]
+    },
+    {
+     "label": "F16",
+     "repo": "ggml-org/GLM-OCR-GGUF",
+     "gated": false,
+     "bytes": 2270175296,
+     "files": [
+      {
+       "path": "GLM-OCR-f16.gguf",
+       "bytes": 1785771648,
+       "role": "model"
+      },
+      {
+       "path": "mmproj-GLM-OCR-Q8_0.gguf",
+       "bytes": 484403648,
+       "role": "mmproj"
+      }
+     ],
+     "note": "Full-precision text model with the only published projector (Q8_0)."
+    }
+   ],
+   "popularity": {
+    "hf_downloads_30d": 2407434,
+    "likes": 2254,
+    "source_url": "https://huggingface.co/zai-org/GLM-OCR",
+    "as_of": "2026-11-30"
+   },
+   "links": [
+    {
+     "label": "Model card",
+     "url": "https://huggingface.co/zai-org/GLM-OCR"
+    },
+    {
+     "label": "GGUF",
+     "url": "https://huggingface.co/ggml-org/GLM-OCR-GGUF"
+    },
+    {
+     "label": "SDK",
+     "url": "https://github.com/zai-org/GLM-OCR"
+    }
+   ],
+   "notes": "params_b is the 0.9B the model card states; the safetensors total is 1.33B. vram is an estimate from file sizes, not a published figure."
+  },
+  {
+   "id": "florence-2-large",
+   "name": "Florence-2-large",
+   "publisher": "Microsoft",
+   "category": "vision",
+   "tasks": [
+    "captioning",
+    "object-detection",
+    "ocr",
+    "grounding",
+    "segmentation"
+   ],
+   "summary": "A 0.77B prompt-driven vision model for captions, detection, OCR with boxes and phrase grounding.",
+   "good_at": [
+    "many vision tasks from one small model (<OD>, <OCR>, <CAPTION> prompts)",
+    "OCR with region boxes",
+    "runs on CPU"
+   ],
+   "limits": [
+    "no chat or free-form questions",
+    "needs trust_remote_code in transformers",
+    "no official GGUF"
+   ],
+   "params_b": 0.78,
+   "released": "2024-06-15",
+   "license": {
+    "id": "MIT",
+    "commercial": "yes",
+    "url": "https://huggingface.co/microsoft/Florence-2-large/resolve/main/LICENSE"
+   },
+   "vram": {
+    "gb": 1.6,
+    "precision": "fp32",
+    "cpu_ok": true,
+    "source": "Size of model.safetensors (fp32) in microsoft/Florence-2-large.",
+    "note": "Half that in fp16."
+   },
+   "run": [
+    {
+     "runtime": "Python (transformers)",
+     "url": "https://github.com/huggingface/transformers",
+     "steps": [
+      "AutoModelForCausalLM.from_pretrained(\"microsoft/Florence-2-large\", trust_remote_code=True) plus AutoProcessor",
+      "Prompt with a task token such as <OD>, <OCR_WITH_REGION> or <MORE_DETAILED_CAPTION>, then processor.post_process_generation()"
+     ]
+    },
+    {
+     "runtime": "ComfyUI",
+     "url": "https://github.com/kijai/ComfyUI-Florence2",
+     "steps": [
+      "Install the ComfyUI-Florence2 custom node; it downloads the model on first use."
+     ]
+    }
+   ],
+   "downloads": [],
+   "popularity": {
+    "hf_downloads_30d": 281325,
+    "likes": 1899,
+    "source_url": "https://huggingface.co/microsoft/Florence-2-large",
+    "as_of": "2026-11-30"
+   },
+   "links": [
+    {
+     "label": "Model card",
+     "url": "https://huggingface.co/microsoft/Florence-2-large"
+    }
+   ],
+   "notes": "downloads is empty: transformers needs the whole repo (weights, configs and remote code), so get it with hf download microsoft/Florence-2-large or let the runtime fetch it. The ComfyUI-Florence2 node was not checked against this exact repo revision."
+  },
+  {
+   "id": "whisper-large-v3-turbo",
+   "name": "Whisper large-v3-turbo",
+   "publisher": "OpenAI",
+   "category": "speech",
+   "tasks": [
+    "speech-to-text",
+    "transcription",
+    "translation-to-english",
+    "subtitles"
+   ],
+   "summary": "OpenAI's pruned Whisper large-v3 (4 decoder layers instead of 32): near large-v3 accuracy at a fraction of the decode time, in about 99 languages.",
+   "good_at": [
+    "General transcription in many languages",
+    "Subtitles with segment timestamps (SRT, VTT)",
+    "Mature tooling: whisper.cpp CLI and HTTP server"
+   ],
+   "limits": [
+    "Translation only into English, and weaker than large-v3 at it",
+    "Can hallucinate text on silence or music; pair with VAD",
+    "Not a streaming model"
+   ],
+   "params_b": 0.809,
+   "released": "2024-10-01",
+   "license": {
+    "id": "MIT",
+    "commercial": "yes",
+    "url": "https://huggingface.co/openai/whisper-large-v3-turbo"
+   },
+   "vram": {
+    "gb": 1.2,
+    "precision": "Q5_0",
+    "cpu_ok": true,
+    "source": "Measured file size of ggml-large-v3-turbo-q5_0.bin (0.57 GB) plus about 0.6 GB working memory, estimated from the whisper.cpp README memory table (large: 2.9 GiB on disk, about 3.9 GB in memory).",
+    "note": "The F16 file (1.62 GB) needs roughly 2.2 GB by the same estimate. The whisper.cpp table has no turbo row."
+   },
+   "run": [
+    {
+     "runtime": "whisper.cpp",
+     "url": "https://github.com/ggml-org/whisper.cpp",
+     "steps": [
+      "whisper-cli -m ggml-large-v3-turbo-q5_0.bin -f audio.wav -l auto -osrt",
+      "whisper-server -m ggml-large-v3-turbo-q5_0.bin --host 127.0.0.1 --port 8178",
+      "Input must be 16 kHz WAV: ffmpeg -i in.mp3 -ar 16000 -ac 1 audio.wav"
+     ]
+    },
+    {
+     "runtime": "Python",
+     "url": "https://huggingface.co/openai/whisper-large-v3-turbo",
+     "steps": [
+      "pip install transformers torch",
+      "pipeline(\"automatic-speech-recognition\", model=\"openai/whisper-large-v3-turbo\")"
+     ]
+    }
+   ],
+   "downloads": [
+    {
+     "label": "Q5_0",
+     "repo": "ggerganov/whisper.cpp",
+     "gated": false,
+     "bytes": 574041195,
+     "files": [
+      {
+       "path": "ggml-large-v3-turbo-q5_0.bin",
+       "bytes": 574041195,
+       "role": "model"
+      }
+     ]
+    },
+    {
+     "label": "Q8_0",
+     "repo": "ggerganov/whisper.cpp",
+     "gated": false,
+     "bytes": 874188075,
+     "files": [
+      {
+       "path": "ggml-large-v3-turbo-q8_0.bin",
+       "bytes": 874188075,
+       "role": "model"
+      }
+     ]
+    },
+    {
+     "label": "F16",
+     "repo": "ggerganov/whisper.cpp",
+     "gated": false,
+     "bytes": 1624555275,
+     "files": [
+      {
+       "path": "ggml-large-v3-turbo.bin",
+       "bytes": 1624555275,
+       "role": "model"
+      }
+     ]
+    }
+   ],
+   "popularity": {
+    "hf_downloads_30d": 4236159,
+    "likes": 3587,
+    "source_url": "https://huggingface.co/openai/whisper-large-v3-turbo",
+    "as_of": "2026-11-30"
+   },
+   "links": [
+    {
+     "label": "Model card",
+     "url": "https://huggingface.co/openai/whisper-large-v3-turbo"
+    },
+    {
+     "label": "whisper.cpp",
+     "url": "https://github.com/ggml-org/whisper.cpp"
+    }
+   ],
+   "notes": "Popularity is from the base repo openai/whisper-large-v3-turbo: the Hugging Face API reports 0 downloads for ggerganov/whisper.cpp (1722 likes). vram.gb is an estimate, see vram.source."
+  }
+ ]
+}

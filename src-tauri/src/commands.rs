@@ -1482,3 +1482,65 @@ pub async fn storage_speed_test(state: State<'_, AppState>, drive: String, kind:
 pub async fn storage_hint(state: State<'_, AppState>) -> Result<Option<storage_core::advice::Advice>> {
     Ok(storage_service::library_hint(&storage_view(&state, false).await?))
 }
+
+// Specialized models: single-job models on the Discover page (see docs/SPECIALIZED.md).
+
+#[derive(Serialize)]
+pub struct SpecializedView {
+    entries: Vec<anvil_core::library::specialized::SpecializedEntry>,
+    categories: Vec<anvil_core::library::specialized::Category>,
+    /// Models per category id over the whole list (not just the filtered entries).
+    counts: Vec<(String, usize)>,
+    version: String,
+    updated: String,
+    vram_bytes: u64,
+    ram_bytes: u64,
+}
+
+#[tauri::command]
+pub async fn specialized_models(
+    state: State<'_, AppState>,
+    filter: Option<anvil_core::library::specialized::SpecializedFilter>,
+) -> Result<SpecializedView> {
+    use anvil_core::library::specialized;
+    let filter = filter.unwrap_or_default();
+    let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    let vram = hw.gpus.iter().map(|g| g.vram_total_mb).max().unwrap_or(0) * 1024 * 1024;
+    let data = specialized::load(&state.store.root);
+    let models_dir = state.store.models_dir();
+    let mut entries = specialized::entries(&data, vram, hw.ram_total_bytes, &filter);
+    for e in &mut entries {
+        for o in &mut e.options {
+            // Downloaded when every file already sits where the download queue would put it.
+            o.downloaded = specialized::find_option(&data, &e.model.id, &o.label).is_some_and(|(_, d)| {
+                d.files.iter().all(|f| {
+                    anvil_core::downloads::dest_for(&models_dir, &d.repo, &f.path).is_ok_and(|p| p.exists())
+                })
+            });
+        }
+    }
+    Ok(SpecializedView {
+        counts: specialized::counts(&data),
+        categories: data.categories.clone(),
+        entries,
+        version: data.version.clone(),
+        updated: data.updated.clone(),
+        vram_bytes: vram,
+        ram_bytes: hw.ram_total_bytes,
+    })
+}
+
+#[derive(Serialize)]
+pub struct SpecializedRefreshInfo {
+    version: String,
+    updated: String,
+    models: usize,
+}
+
+#[tauri::command]
+pub async fn specialized_refresh(state: State<'_, AppState>) -> Result<SpecializedRefreshInfo> {
+    use anvil_core::library::specialized;
+    specialized::refresh(&state.store.root, specialized::REMOTE_URL).await?;
+    let active = specialized::load(&state.store.root);
+    Ok(SpecializedRefreshInfo { version: active.version, updated: active.updated, models: active.models.len() })
+}

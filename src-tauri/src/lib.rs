@@ -141,6 +141,9 @@ pub fn run() {
             commands::storage_overview,
             commands::storage_speed_test,
             commands::storage_hint,
+            // Specialized models (Discover page)
+            commands::specialized_models,
+            commands::specialized_refresh,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")

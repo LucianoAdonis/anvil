@@ -5,6 +5,8 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import * as f from "../test/fixtures";
+import specializedData from "../../data/specialized.json";
+import type { SpecializedFilter } from "./api";
 import type { CatalogEntry, DownloadItem, EngineHealthInfo, EngineVersionInfo, Profile, Settings, StartedEngine } from "./api";
 
 declare global {
@@ -247,9 +249,23 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "storage_overview": return f.storageView;
     case "storage_speed_test": return new Promise((resolve) => later(900, () => resolve(f.storageView)));
     case "storage_hint": return null;
+    case "specialized_models": return specializedPreview(args?.filter as SpecializedFilter | undefined);
+    case "specialized_refresh": return { version: specializedData.version, updated: specializedData.updated, models: specializedData.models.length };
     default:
       throw new Error(`${cmd} is not available in the browser preview`);
   }
+}
+
+// Specialized models: the whole bundled dataset, fitted for the fixture machine and filtered
+// like anvil-core does, so the preview shows every category.
+function specializedPreview(filter: SpecializedFilter | undefined) {
+  const view = f.buildSpecializedView(specializedData as unknown as Parameters<typeof f.buildSpecializedView>[0], f.hardware.gpus[0].vram_total_mb * 1_048_576, f.hardware.ram_total_bytes, ["glm-ocr/Q8_0", "qwen3-embedding-0-6b/Q8_0"]);
+  const q = filter?.query?.trim().toLowerCase();
+  view.entries = view.entries.filter((e) => (!filter?.category || e.model.category === filter.category)
+    && (!filter?.fits_only || e.fit !== "too_big")
+    && (!filter?.commercial_only || e.model.license.commercial === "yes")
+    && (!q || [e.model.name, e.model.publisher, e.model.id, ...e.model.tasks].some((h) => h.toLowerCase().includes(q))));
+  return view;
 }
 
 export function installBrowserPreview() {

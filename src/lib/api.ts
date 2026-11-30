@@ -581,6 +581,9 @@ export const api = {
   libraryAdopt: (path: string, mode: AdoptMode, confirmed: boolean) =>
     invoke<AdoptOutcome>("library_adopt", { path, mode, confirmed }),
   libraryHash: (path: string) => invoke<string>("library_hash", { path }),
+  // Specialized models (Discover page), see docs/SPECIALIZED.md
+  specializedModels: (filter: SpecializedFilter) => invoke<SpecializedView>("specialized_models", { filter }),
+  specializedRefresh: () => invoke<SpecializedRefreshInfo>("specialized_refresh"),
 };
 
 export type Api = typeof api;
@@ -1261,3 +1264,108 @@ export const storageApi = {
     invoke<StorageView>("storage_speed_test", { drive, kind, confirmed }),
   hint: () => invoke<StorageAdviceItem | null>("storage_hint"),
 };
+
+// Specialized models (Discover page). Shapes mirror anvil-core library::specialized; schema in docs/SPECIALIZED.md.
+
+export type SpecializedCategoryId = "images" | "documents" | "speech" | "embeddings" | "vision" | "code" | "other";
+export type CommercialUse = "yes" | "restricted" | "no";
+
+export interface SpecializedFilter {
+  category?: string | null;
+  fits_only?: boolean;
+  commercial_only?: boolean;
+  query?: string | null;
+}
+
+export interface SpecializedCategory {
+  id: string;
+  label: string;
+  description: string;
+}
+
+export interface SpecializedLicense {
+  id: string;
+  commercial: CommercialUse;
+  note: string | null;
+  url: string | null;
+}
+
+export interface SpecializedVram {
+  gb: number | null;
+  precision: string | null;
+  cpu_ok: boolean;
+  source: string | null;
+  note: string | null;
+}
+
+export interface SpecializedRun {
+  runtime: string;
+  url: string | null;
+  steps: string[];
+}
+
+export interface SpecializedFile {
+  path: string;
+  bytes: number;
+  role: string | null;
+}
+
+export interface SpecializedDownload {
+  label: string;
+  repo: string;
+  gated: boolean;
+  bytes: number;
+  files: SpecializedFile[];
+  note: string | null;
+}
+
+export interface SpecializedModel {
+  id: string;
+  name: string;
+  publisher: string;
+  category: string;
+  tasks: string[];
+  summary: string;
+  good_at: string[];
+  limits: string[];
+  params_b: number | null;
+  released: string | null;
+  license: SpecializedLicense;
+  vram: SpecializedVram;
+  run: SpecializedRun[];
+  downloads: SpecializedDownload[];
+  popularity: { hf_downloads_30d: number | null; likes: number | null; source_url: string; as_of: string };
+  links: { label: string; url: string }[];
+  notes: string;
+}
+
+export interface SpecializedOptionFit {
+  label: string;
+  bytes: number;
+  fit: FitLabel;
+  downloadable: boolean;
+  downloaded: boolean;
+}
+
+export interface SpecializedEntry {
+  model: SpecializedModel;
+  fit: FitLabel;
+  options: SpecializedOptionFit[];
+}
+
+export interface SpecializedView {
+  entries: SpecializedEntry[];
+  categories: SpecializedCategory[];
+  /** [category id, models in it] over the whole list. */
+  counts: [string, number][];
+  version: string;
+  updated: string;
+  vram_bytes: number;
+  ram_bytes: number;
+}
+
+export interface SpecializedRefreshInfo {
+  version: string;
+  updated: string;
+  models: number;
+}

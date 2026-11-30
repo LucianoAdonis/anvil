@@ -791,3 +791,19 @@ table.bars .bar { height: 8px; }
 .file-button { position: relative; overflow: hidden; }
 .file-button input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .file-button:focus-within { box-shadow: var(--ring); }
+
+/* Discover: Specialized models (category switch, grouped cards, run steps) */
+.discover-switch { margin: 0 0 18px; }
+.spec-cats { margin-bottom: 12px; overflow-x: auto; }
+.spec-cats .segmented { flex-wrap: wrap; }
+.spec-group { margin-bottom: 28px; }
+.spec-group-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.spec-card .notice { margin: 0; }
+.spec-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.spec-lists ul { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
+.spec-card p svg { vertical-align: -2px; }
+.spec-run { display: grid; gap: 6px; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; }
+.spec-run details summary { cursor: pointer; font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.spec-run details summary a { margin-left: auto; font-weight: 500; }
+.spec-run ol { margin: 6px 0 2px; padding-left: 20px; display: grid; gap: 4px; }
+.spec-run ol .mono { overflow-wrap: anywhere; }
