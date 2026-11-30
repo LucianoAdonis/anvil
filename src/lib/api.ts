@@ -1149,3 +1149,115 @@ export interface AdoptOutcome {
   mode: AdoptMode;
   verified: boolean;
 }
+
+// "Your build: what to expect" (Builds page). Shapes mirror anvil-core library::builds; data and
+// sources in data/builds.json and docs/BUILDS.md. Every speed is a community report.
+export type BuildTierKind = "gpu" | "multi_gpu" | "cpu" | "apple" | "apu";
+export type BuildPlacement = "gpu" | "moe_offload" | "layer_offload" | "cpu" | "unified";
+export type BuildBasis = "same_model_this_tier" | "same_model_other_tier" | "tier_similar_placement";
+
+export interface BuildReport {
+  model: string;
+  moe: boolean | null;
+  active_b: number | null;
+  in_ranges: boolean;
+  hub_id: string | null;
+  quant: string | null;
+  context: number | null;
+  engine: string;
+  flags: string;
+  placement: BuildPlacement;
+  setup: string;
+  decode_tps: number;
+  prefill_tps: number | null;
+  test: string;
+  source_url: string;
+  date: string;
+  verified: boolean;
+  note: string;
+  /** "community", or "reference_pc" for the owner's own runs (docs/RESULTS-exia.md). */
+  origin: string;
+}
+
+export interface BuildCaveat {
+  text: string;
+  source_url: string;
+}
+
+export interface BuildTier {
+  id: string;
+  name: string;
+  kind: BuildTierKind;
+  memory_gb: number;
+  typical: { vram_gb: number; ram_gb: number };
+  examples: string[];
+  summary: string;
+  next: string | null;
+  reports: BuildReport[];
+  caveats: BuildCaveat[];
+}
+
+export interface BuildReportRef {
+  tier_id: string;
+  model: string;
+  setup: string;
+  decode_tps: number;
+  prefill_tps: number | null;
+  test: string;
+  source_url: string;
+  date: string;
+  origin: string;
+}
+
+export interface BuildSpeed {
+  decode_low: number;
+  decode_high: number;
+  prefill_low: number | null;
+  prefill_high: number | null;
+  basis: BuildBasis;
+  label: string;
+  reports: BuildReportRef[];
+}
+
+export interface BuildPick {
+  model_id: string;
+  name: string;
+  repo: string;
+  quant: string;
+  bytes: number;
+  files: string[];
+  fit: FitLabel;
+  gpu_share: number;
+  score: number | null;
+  params_b: number | null;
+  active_params_b: number | null;
+  expected: BuildSpeed | null;
+  notes: string[];
+  downloaded: boolean;
+}
+
+export interface BuildPlan {
+  full_gpu: BuildPick | null;
+  offload: BuildPick | null;
+  offload_is_step_up: boolean;
+}
+
+export interface BuildView {
+  version: string;
+  updated: string;
+  label: string;
+  note: string;
+  machine: { kind: BuildTierKind; memory_gb: number; gpu_count: number; largest_gpu_gb: number; ram_gb: number };
+  matched: { tier_id: string; exact: boolean; reason: string };
+  tier: BuildTier;
+  browsing: boolean;
+  budget: { vram_bytes: number; ram_bytes: number };
+  plan: BuildPlan;
+  upgrade: { tier: BuildTier; plan: BuildPlan; unlocks: string[] } | null;
+  tiers: { id: string; name: string; kind: BuildTierKind; memory_gb: number }[];
+}
+
+export const buildsApi = {
+  /** This PC's tier and plan, or another tier's (`tier`) with that tier's typical memory. */
+  buildView: (tier: string | null) => invoke<BuildView>("build_view", { tier }),
+};

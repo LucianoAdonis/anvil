@@ -1411,3 +1411,21 @@ pub async fn hub_refresh(state: State<'_, AppState>) -> Result<HubRefreshInfo> {
     let active = hub::load(&state.store.root);
     Ok(HubRefreshInfo { version: active.version, updated: active.updated, models: active.models.len() })
 }
+
+// "Your build: what to expect" (Builds page), see docs/BUILDS.md.
+#[tauri::command]
+pub async fn build_view(state: State<'_, AppState>, tier: Option<String>) -> Result<anvil_core::library::builds::BuildView> {
+    use anvil_core::library::{builds, hub};
+    let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    let data = builds::bundled();
+    let hub_data = hub::load(&state.store.root);
+    let mut view = builds::view(&hub_data, &data, &hw, tier.as_deref().filter(|t| !t.is_empty()))
+        .ok_or_else(|| Error::Invalid("no build tier matches this machine".into()))?;
+    let settings = state.store.settings()?;
+    let files = library_files(&state, &settings);
+    for pick in [view.plan.full_gpu.as_mut(), view.plan.offload.as_mut()].into_iter().flatten() {
+        let first = pick.files.first().and_then(|f| Path::new(f).file_name().map(|n| n.to_string_lossy().to_string()));
+        pick.downloaded = first.is_some_and(|n| files.iter().any(|f| f.file_name.eq_ignore_ascii_case(&n)));
+    }
+    Ok(view)
+}

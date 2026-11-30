@@ -244,6 +244,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       return p;
     }
     case "strata_presets": return f.strataPresetsList;
+    case "build_view": return f.buildView;
     default:
       throw new Error(`${cmd} is not available in the browser preview`);
   }

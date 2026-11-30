@@ -137,6 +137,8 @@ pub fn run() {
             commands::presets_list,
             commands::preset_apply,
             commands::strata_presets,
+            // Your build (Builds page)
+            commands::build_view,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")

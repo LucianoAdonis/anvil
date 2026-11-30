@@ -112,3 +112,11 @@ export function mockBenchApi() {
     resultExportLlmbench: vi.fn().mockResolvedValue('{"schema":"llmbench-result/2"}'),
   };
 }
+
+// The Builds page additions (`buildsApi` in src/lib/api.ts). Usage:
+//   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), buildsApi: mockBuildsApi() }));
+export function mockBuildsApi() {
+  return {
+    buildView: vi.fn().mockResolvedValue(f.buildView),
+  };
+}
