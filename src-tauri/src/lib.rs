@@ -137,6 +137,10 @@ pub fn run() {
             commands::presets_list,
             commands::preset_apply,
             commands::strata_presets,
+            // Storage insights (Hardware page, Models hint)
+            commands::storage_overview,
+            commands::storage_speed_test,
+            commands::storage_hint,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")
