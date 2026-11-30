@@ -1,0 +1,1 @@
+{"id":"Qwen3-8B-exl3","object":"model","created":1764500000,"owned_by":"tabbyAPI","parameters":{"max_seq_len":32768,"cache_size":32768,"cache_mode":"FP16","rope_scale":1.0,"rope_alpha":1.0,"max_batch_size":1,"chunk_size":2048,"prompt_template":"chatml","use_vision":false},"meta":{"n_ctx":32768},"max_model_len":32768}

@@ -146,7 +146,11 @@ impl Store {
 
     pub fn settings(&self) -> Result<Settings> {
         match std::fs::read_to_string(self.settings_path()) {
-            Ok(t) => Ok(serde_json::from_str(&t)?),
+            Ok(t) => {
+                let mut s: Settings = serde_json::from_str(&t)?;
+                s.ports = crate::engines::detect::upgrade_ports(&s.ports);
+                Ok(s)
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
             Err(e) => Err(e.into()),
         }

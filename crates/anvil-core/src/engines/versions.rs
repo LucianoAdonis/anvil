@@ -40,7 +40,19 @@ pub fn release_repo(kind: EngineKind) -> Option<&'static str> {
         EngineKind::LlamaCpp => Some("ggml-org/llama.cpp"),
         EngineKind::Ollama => Some("ollama/ollama"),
         EngineKind::Strata => Some("Niko1221/Strata"),
-        EngineKind::LmStudio | EngineKind::OpenAiCompatible => None,
+        EngineKind::KoboldCpp => Some("LostRuins/koboldcpp"),
+        EngineKind::Llamafile => Some("mozilla-ai/llamafile"),
+        EngineKind::LlamaSwap => Some("mostlygeek/llama-swap"),
+        EngineKind::MlxLm => Some("ml-explore/mlx-lm"),
+        EngineKind::Vllm => Some("vllm-project/vllm"),
+        EngineKind::Sglang => Some("sgl-project/sglang"),
+        EngineKind::Jan => Some("janhq/jan"),
+        EngineKind::LocalAi => Some("mudler/LocalAI"),
+        EngineKind::Lemonade => Some("lemonade-sdk/lemonade"),
+        EngineKind::TextGen => Some("oobabooga/textgen"),
+        EngineKind::Gpt4All => Some("nomic-ai/gpt4all"),
+        // TabbyAPI publishes no releases; Msty is not on GitHub.
+        EngineKind::LmStudio | EngineKind::OpenAiCompatible | EngineKind::TabbyApi | EngineKind::Msty => None,
     }
 }
 
@@ -78,7 +90,7 @@ pub fn parse_version_output(kind: EngineKind, text: &str) -> Option<String> {
             first_version_token(rest)
         }),
         EngineKind::LmStudio => text.lines().find_map(|l| l.trim().strip_prefix("CLI commit:").map(|c| format!("CLI {}", c.trim()))),
-        EngineKind::OpenAiCompatible => None,
+        _ => None,
     }
 }
 

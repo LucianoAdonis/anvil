@@ -25,6 +25,12 @@ pub struct EngineInfo {
     /// Things Anvil can do with it today.
     pub can_install: bool,
     pub can_launch: bool,
+    /// Other names people use for it (nicknames, its command, the word its project uses).
+    #[serde(default)]
+    pub also_called: Vec<String>,
+    /// For engines Anvil finds but does not start: how to get it answering.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connect_note: Option<String>,
 }
 
 pub fn catalog() -> Vec<EngineInfo> {
@@ -42,6 +48,8 @@ pub fn catalog() -> Vec<EngineInfo> {
             color: "#4f46e5".into(),
             can_install: true,
             can_launch: true,
+            also_called: terms(&["LM Studio server", "llmster", "lms"]),
+            connect_note: None,
         },
         EngineInfo {
             kind: EngineKind::LlamaCpp,
@@ -55,6 +63,8 @@ pub fn catalog() -> Vec<EngineInfo> {
             color: "#0f766e".into(),
             can_install: true,
             can_launch: true,
+            also_called: terms(&["llama-server", "ggml"]),
+            connect_note: None,
         },
         EngineInfo {
             kind: EngineKind::Ollama,
@@ -68,6 +78,8 @@ pub fn catalog() -> Vec<EngineInfo> {
             color: "#334155".into(),
             can_install: true,
             can_launch: true,
+            also_called: terms(&["model runner"]),
+            connect_note: None,
         },
         EngineInfo {
             kind: EngineKind::Strata,
@@ -81,7 +93,119 @@ pub fn catalog() -> Vec<EngineInfo> {
             color: "#b45309".into(),
             can_install: true,
             can_launch: true,
+            also_called: terms(&["strata serve"]),
+            connect_note: None,
         },
+    ]
+    .into_iter()
+    .chain(more_engines())
+    .collect()
+}
+
+fn terms(t: &[&str]) -> Vec<String> {
+    t.iter().map(|s| s.to_string()).collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn entry(
+    kind: EngineKind,
+    monogram: &str,
+    color: &str,
+    tagline: &str,
+    description: &str,
+    website: &str,
+    license: &str,
+    platforms: &[Os],
+    can_install: bool,
+    can_launch: bool,
+    also_called: &[&str],
+    connect_note: Option<&str>,
+) -> EngineInfo {
+    EngineInfo {
+        kind,
+        name: kind.display_name().into(),
+        tagline: tagline.into(),
+        description: description.into(),
+        website: website.into(),
+        license: license.into(),
+        platforms: platforms.to_vec(),
+        monogram: monogram.into(),
+        color: color.into(),
+        can_install,
+        can_launch,
+        also_called: terms(also_called),
+        connect_note: connect_note.map(str::to_string),
+    }
+}
+
+/// The engines added after the first four. Licenses and platforms come from each project's
+/// repository (LICENSE file and release assets) as of 2026-11-30.
+fn more_engines() -> Vec<EngineInfo> {
+    use EngineKind::*;
+    use Os::*;
+    let all = [Windows, Macos, Linux];
+    vec![
+        entry(KoboldCpp, "KC", "#9a3412", "One executable with llama.cpp inside, a chat UI and KoboldAI and OpenAI APIs.",
+            "A single file, no install. Serves GGUF models with the KoboldAI API, an OpenAI-compatible API, an Anthropic-style /v1/messages and its own web UI. Anvil downloads the CUDA build for NVIDIA GPUs and the Vulkan/CPU build otherwise.",
+            "https://github.com/LostRuins/koboldcpp", "AGPL-3.0", &all, true, true,
+            &["Kobold", "koboldcpp.exe", "KoboldAI API"], None),
+        entry(Llamafile, "LF", "#be185d", "llama.cpp's server in one portable executable from Mozilla.",
+            "The same llama-server, packed as one file that runs on Windows, macOS and Linux. Anvil runs it in server mode with a GGUF file from your library, so every llama.cpp profile setting applies. It keeps port 8080.",
+            "https://github.com/mozilla-ai/llamafile", "Apache-2.0", &all, true, true,
+            &["Mozilla llamafile", "llama-server in one file"], None),
+        entry(LlamaSwap, "LS", "#0e7490", "A proxy that starts the right llama-server for each request and swaps models.",
+            "One OpenAI-compatible address in front of many models: it reads a YAML config of llama-server commands, starts the one a request names and stops the others. Anvil starts it with your config; the model settings live in that config.",
+            "https://github.com/mostlygeek/llama-swap", "MIT", &all, true, true,
+            &["model swapper", "router", "proxy"], None),
+        entry(MlxLm, "MX", "#1f2937", "Apple's MLX models on Apple Silicon, served by mlx_lm.server.",
+            "Runs MLX-format models (the mlx-community repositories on Hugging Face) in the Mac's unified memory. Anvil starts mlx_lm.server with a model id or folder; context comes from the model, since the server has no context flag.",
+            "https://github.com/ml-explore/mlx-lm", "MIT", &[Macos], true, true,
+            &["mlx_lm.server", "MLX"], None),
+        entry(Vllm, "VL", "#1d4ed8", "High-throughput serving for many users on Linux GPUs.",
+            "Batches many requests at once with paged attention; the usual choice for serving a team. Needs Linux with an NVIDIA or AMD GPU; on Windows, WSL2. Takes Hugging Face models (safetensors, AWQ, GPTQ, FP8) rather than GGUF first.",
+            "https://github.com/vllm-project/vllm", "Apache-2.0", &[Linux], false, false,
+            &["inference server", "serving engine", "vllm serve"],
+            Some("Detect and connect: start `vllm serve <model>` yourself (Linux or WSL2); Anvil finds it on port 8000.")),
+        entry(Sglang, "SG", "#7c3aed", "Fast serving runtime for large models on Linux GPUs.",
+            "Serves many requests at once with prefix caching (RadixAttention). Documented for Linux with NVIDIA (CUDA 13) or AMD GPUs. Speaks the OpenAI API and an Anthropic-style /v1/messages.",
+            "https://github.com/sgl-project/sglang", "Apache-2.0", &[Linux], false, false,
+            &["SGLang Runtime", "SRT", "sglang serve"],
+            Some("Detect and connect: start `sglang serve <model>` yourself on Linux; Anvil finds it on port 30000.")),
+        entry(TabbyApi, "TA", "#a16207", "ExLlamaV3 server for EXL3 quantized models.",
+            "An OpenAI-compatible server for ExLlamaV3 (EXL3) models with a quantized cache and tensor parallelism. NVIDIA on Windows and Linux, AMD on Linux. It creates an API key on first start; Anvil needs that key to list models.",
+            "https://github.com/theroyallab/tabbyAPI", "AGPL-3.0", &[Windows, Linux], false, false,
+            &["tabbyAPI", "ExLlamaV3 server"],
+            Some("Detect and connect: run its start script; Anvil finds it on port 5000. Add the api_key from api_tokens.yml in Settings.")),
+        entry(TextGen, "TG", "#15803d", "The oobabooga web UI; its API answers when started with --api.",
+            "A web UI with several loaders (llama.cpp, ExLlamaV3, Transformers). Started with --api it serves an OpenAI-compatible API and /v1/messages on port 5000. The project is now called TextGen.",
+            "https://github.com/oobabooga/textgen", "AGPL-3.0", &all, false, false,
+            &["oobabooga", "ooba", "TextGen", "loader"],
+            Some("Detect and connect: start it with --api; Anvil finds it on port 5000.")),
+        entry(Jan, "JN", "#2563eb", "Open-source desktop chat app with a Local API Server.",
+            "A ChatGPT-style app that runs models with llama.cpp (and MLX on Macs). Its Local API Server is off until you start it in Settings; then it answers on port 1337.",
+            "https://jan.ai", "Apache-2.0 (per its README)", &all, true, false,
+            &["Jan Local API Server", "jan serve"],
+            Some("Detect and connect: in Jan, Settings, Local API Server, Start Server.")),
+        entry(LocalAi, "LA", "#0369a1", "Many backends (llama.cpp, whisper, diffusers) behind one OpenAI-compatible API.",
+            "A drop-in OpenAI API replacement that installs backends on demand: text, embeddings, speech and images. Native on Linux, Apple Silicon Macs and Windows (llama.cpp backend), or in Docker.",
+            "https://localai.io", "MIT", &all, true, false,
+            &["local-ai"],
+            Some("Detect and connect: start `local-ai run`; Anvil finds it on port 8080.")),
+        entry(Lemonade, "LE", "#ca8a04", "AMD's local server for Radeon GPUs and Ryzen AI.",
+            "Runs models through llama.cpp, ONNX Runtime GenAI and other recipes, tuned for AMD GPUs and NPUs. Installs as a service that starts with the system, on port 13305.",
+            "https://github.com/lemonade-sdk/lemonade", "Apache-2.0", &all, true, false,
+            &["Lemonade", "lemond", "Lemonade SDK"],
+            Some("Detect and connect: it runs as a service after install; Anvil finds it on port 13305.")),
+        entry(Gpt4All, "G4", "#059669", "Nomic's desktop chat app with an optional local API server.",
+            "A desktop app for chatting with local models and your documents. Its API server is off by default; switch it on in Settings and it answers on port 4891. The last release was 3.10.0 (February 2025).",
+            "https://github.com/nomic-ai/gpt4all", "MIT", &all, true, false,
+            &["GPT4All API server"],
+            Some("Detect and connect: Settings, Application, Advanced, Enable Local API Server.")),
+        entry(Msty, "MS", "#6d28d9", "Desktop app whose Local AI service speaks Ollama's API.",
+            "Msty Studio runs local models through its Local AI service, which serves Ollama's API (with OpenAI-compatible endpoints) on port 11964 by default. Anvil lists its models like Ollama's.",
+            "https://msty.ai", "Proprietary (free to use)", &[Windows, Macos], false, false,
+            &["Msty", "Msty Local AI"],
+            Some("Detect and connect: start Msty Studio; Anvil finds its Local AI service on port 11964.")),
     ]
 }
 
@@ -125,6 +249,7 @@ pub fn recommend(os: Os, gpu: GpuVendor) -> Vec<Recommendation> {
                     EngineKind::LlamaCpp => (80, "Metal build; precise control over context and offload.".into()),
                     EngineKind::Ollama => (70, "Simplest setup on a Mac.".into()),
                     EngineKind::Strata => (40, "Check that your model is supported on macOS.".into()),
+                    EngineKind::MlxLm => (85, "Apple's own MLX engine; serves MLX models on Apple Silicon.".into()),
                     _ => continue,
                 }
             }
@@ -141,6 +266,7 @@ pub fn recommend(os: Os, gpu: GpuVendor) -> Vec<Recommendation> {
                     EngineKind::LmStudio => (80, "Vulkan runtime with a model browser.".into()),
                     EngineKind::Ollama => (50, "Simplest setup; GPU support varies by card.".into()),
                     EngineKind::Strata => (20, "Built for NVIDIA GPUs.".into()),
+                    EngineKind::Lemonade => (85, "AMD's own local server, built for Radeon GPUs and Ryzen AI.".into()),
                     _ => continue,
                 },
                 GpuVendor::None => match info.kind {
@@ -182,8 +308,15 @@ mod tests {
         let mut kinds: Vec<_> = c.iter().map(|e| e.kind).collect();
         kinds.sort();
         kinds.dedup();
-        assert_eq!(kinds.len(), 4);
+        assert_eq!(kinds.len(), c.len(), "each engine once");
+        assert_eq!(c.len(), EngineKind::ALL.len() - 1, "every kind but the generic OpenAI server");
         for e in &c {
+            assert_eq!(e.name, e.kind.display_name());
+            assert!(!e.also_called.is_empty(), "{:?} has also-called terms", e.kind);
+            assert_eq!(e.connect_note.is_some(), !e.can_launch, "{:?}", e.kind);
+            for text in [&e.tagline, &e.description] {
+                assert!(!text.contains('\u{2014}'), "no em dashes");
+            }
             assert!(e.website.starts_with("https://"));
             assert_eq!(e.monogram.len(), 2);
             assert!(e.color.starts_with('#') && e.color.len() == 7);
@@ -217,6 +350,15 @@ mod tests {
         let r = recommend(Os::Windows, GpuVendor::None);
         assert_eq!(r[0].kind, EngineKind::Ollama);
         assert_eq!(r.last().unwrap().kind, EngineKind::Strata);
+    }
+
+    #[test]
+    fn mac_and_amd_extras() {
+        let r = recommend(Os::Macos, GpuVendor::Apple);
+        assert_eq!(r[1].kind, EngineKind::MlxLm);
+        let r = recommend(Os::Linux, GpuVendor::Amd);
+        assert_eq!(r[1].kind, EngineKind::Lemonade);
+        assert!(recommend(Os::Windows, GpuVendor::Nvidia).iter().all(|x| x.kind != EngineKind::Lemonade));
     }
 
     #[test]

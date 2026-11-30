@@ -1,0 +1,1 @@
+{"default_generation_settings":{"params":{},"n_ctx":8192},"total_slots":1,"model_path":"/home/u/models/qwen.gguf","modalities":{"vision":false,"audio":false},"chat_template":"","build_info":"b1765432100-0177dcc"}

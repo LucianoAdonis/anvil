@@ -1,0 +1,517 @@
+//! Tell engines apart from what their HTTP APIs return. Pure: `detect.rs` fetches every path in
+//! [`PROBE_PATHS`] at once (short timeouts), puts the answers in a [`Responses`], and
+//! [`identify`] decides which engine it is. Order matters because engines imitate each other:
+//!
+//! - KoboldCpp answers llama.cpp's `/props` and Ollama's `/api/version`, `/api/tags` and
+//!   `/api/ps` (its `/api/version` says `0.7.0`, "ollama compatible, NOT the kcpp version"), so it
+//!   is checked first, by `/api/extra/version` (`{"result":"KoboldCpp","version":"1.125.1",...}`).
+//!   Source: koboldcpp.py on the `concedo` branch (do_GET), read 2026-11-30.
+//! - TabbyAPI also has `/props`; its `/.well-known/serviceinfo` (no key needed) names it
+//!   (`{"software":{"name":"TabbyAPI",...}}`, endpoints/core/router.py). Everything under `/v1`
+//!   needs a key by default.
+//! - llama-swap answers `/running` (`{"running":[...]}`), lists models with
+//!   `owned_by: "llama-swap"`, answers `/health` with plain `OK`, and 404s a root `/props`
+//!   without `?model=` (internal/server/api.go, auth.go). Its `/api/version` has `commit` and
+//!   `build_date`, which Ollama's has not.
+//! - llama-server and llamafile serve the same `/props` and `/health` (llamafile 0.10 is
+//!   llama-server; mozilla-ai/llamafile docs/api.md). llamafile builds set the build number to
+//!   the Unix time (`LLAMA_BUILD_NUMBER := $(shell date +%s)` in BUILD.mk), so its `build_info`
+//!   reads `b17...-<commit>`; upstream numbers are about five digits (b12864 in November 2026).
+//!   That is the only difference in the responses, so a ten-digit build number means llamafile.
+//! - vLLM lists models with `owned_by: "vllm"` and answers `/version` (`{"version":"0.34.0"}`,
+//!   open even with `--api-key`).
+//! - SGLang lists models with `owned_by: "sglang"`; `/server_info` carries `version` and
+//!   `"frontend": "python"` (`/get_server_info` is a deprecated alias).
+//! - text-generation-webui: `/v1/internal/model/info` is `{"model_name","lora_names","loader"}`.
+//! - LocalAI: `/.well-known/localai.json` (with `endpoints`) and `/version`
+//!   (`{"version":"v5.1.1 (<commit>)"}`); its `/v1/models` entries have no `owned_by`.
+//! - Lemonade: `/v1/health` carries `version` and `all_models_loaded`; `owned_by: "lemonade"`.
+//! - Jan: `owned_by` is `llama.cpp`, `mlx` or `remote` with `created: 1` (src-tauri proxy.rs).
+//! - GPT4All: `owned_by: "humanity"`.
+//! - Msty Studio's Local AI service is Ollama's API on port 11964 (Msty Studio 2.x docs), so an
+//!   Ollama answer on that port is reported as Msty.
+//! - MLX-LM (`mlx_lm.server`): `/health` is `{"status":"ok"}`, there is no `/props`, and its
+//!   `/v1/models` entries have no `owned_by`. That is a shape, not a name, so it is checked last
+//!   and the note says so.
+
+use serde_json::Value;
+
+use super::probe::{self, ServerProps};
+use super::EngineKind;
+
+/// Paths fetched for every server that answers `/v1/models`, in the order of [`Responses`].
+pub const PROBE_PATHS: [&str; 13] = [
+    "/api/v0/models",
+    "/api/version",
+    "/props",
+    "/health",
+    "/running",
+    "/api/extra/version",
+    "/version",
+    "/server_info",
+    "/.well-known/serviceinfo",
+    "/v1/internal/model/info",
+    "/.well-known/localai.json",
+    "/v1/health",
+    "/api/v1/health",
+];
+
+/// One HTTP answer.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Reply {
+    pub status: u16,
+    pub body: String,
+}
+
+impl Reply {
+    pub fn new(status: u16, body: &str) -> Reply {
+        Reply { status, body: body.to_string() }
+    }
+}
+
+/// What one base URL answered. `None` means no answer (connection failed or timed out).
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Responses {
+    /// The port, used only as a hint (Msty on 11964).
+    pub port: Option<u16>,
+    pub models: Option<Reply>,
+    pub lmstudio_models: Option<Reply>,
+    pub api_version: Option<Reply>,
+    pub props: Option<Reply>,
+    pub health: Option<Reply>,
+    pub running: Option<Reply>,
+    pub kobold_version: Option<Reply>,
+    pub version: Option<Reply>,
+    pub server_info: Option<Reply>,
+    pub serviceinfo: Option<Reply>,
+    pub textgen_info: Option<Reply>,
+    pub localai: Option<Reply>,
+    pub v1_health: Option<Reply>,
+    pub api_v1_health: Option<Reply>,
+}
+
+impl Responses {
+    /// Fill the slots from replies to [`PROBE_PATHS`], in that order.
+    pub fn from_probes(port: Option<u16>, models: Option<Reply>, probes: Vec<Option<Reply>>) -> Responses {
+        let mut it = probes.into_iter();
+        let mut next = || it.next().flatten();
+        Responses {
+            port,
+            models,
+            lmstudio_models: next(),
+            api_version: next(),
+            props: next(),
+            health: next(),
+            running: next(),
+            kobold_version: next(),
+            version: next(),
+            server_info: next(),
+            serviceinfo: next(),
+            textgen_info: next(),
+            localai: next(),
+            v1_health: next(),
+            api_v1_health: next(),
+        }
+    }
+}
+
+/// Which engine answered, with what the identifying responses said.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Identity {
+    pub kind: EngineKind,
+    pub version: Option<String>,
+    pub note: Option<String>,
+    /// From llama.cpp-style `/props`, applied to models that report none.
+    pub context_length: Option<u64>,
+}
+
+fn ok(r: &Option<Reply>) -> Option<&str> {
+    r.as_ref().filter(|r| r.status == 200).map(|r| r.body.as_str())
+}
+
+fn json(r: &Option<Reply>) -> Option<Value> {
+    ok(r).and_then(|b| serde_json::from_str::<Value>(b).ok()).filter(Value::is_object)
+}
+
+fn str_at<'a>(v: &'a Value, path: &[&str]) -> Option<&'a str> {
+    let mut cur = v;
+    for p in path {
+        cur = cur.get(*p)?;
+    }
+    cur.as_str().filter(|s| !s.is_empty())
+}
+
+/// `owned_by` and `created` of the first model in an OpenAI `/v1/models` body.
+pub fn first_owner(models_body: &str) -> (Option<String>, Option<i64>, bool) {
+    let Ok(v) = serde_json::from_str::<Value>(models_body) else { return (None, None, false) };
+    let Some(data) = v.get("data").and_then(Value::as_array) else { return (None, None, false) };
+    let first = data.first();
+    let owner = first.and_then(|m| m.get("owned_by")).and_then(Value::as_str).map(str::to_string);
+    let created = first.and_then(|m| m.get("created")).and_then(Value::as_i64);
+    let none_owned = !data.is_empty() && data.iter().all(|m| m.get("owned_by").is_none());
+    (owner, created, none_owned)
+}
+
+/// A llama.cpp `build_info` like `b1764512345-abc1234` whose build number is a Unix time
+/// (ten digits or more) comes from a llamafile build.
+pub fn is_llamafile_build(build_info: &str) -> bool {
+    let Some(rest) = build_info.strip_prefix('b') else { return false };
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    digits.len() >= 10
+}
+
+fn id(kind: EngineKind, version: Option<String>, note: Option<&str>) -> Identity {
+    Identity { kind, version, note: note.map(str::to_string), context_length: None }
+}
+
+/// Decide which engine answered. `None` when `/v1/models` got no answer at all (nothing
+/// listens). Never panics on unexpected bodies.
+pub fn identify(r: &Responses) -> Option<Identity> {
+    let models = r.models.as_ref()?;
+    let auth = matches!(models.status, 401 | 403);
+    let auth_note = auth.then_some("the server needs an API key");
+    let (owner, created, none_owned) = if models.status == 200 { first_owner(&models.body) } else { (None, None, false) };
+    let owner = owner.as_deref();
+
+    // KoboldCpp first: it imitates llama.cpp's /props and Ollama's /api/*.
+    if let Some(v) = json(&r.kobold_version).filter(|v| str_at(v, &["result"]).is_some_and(|s| s.eq_ignore_ascii_case("koboldcpp"))) {
+        return Some(id(EngineKind::KoboldCpp, str_at(&v, &["version"]).map(str::to_string), auth_note));
+    }
+    let service = json(&r.serviceinfo);
+    let service_name = service.as_ref().and_then(|v| str_at(v, &["software", "name"]).map(str::to_ascii_lowercase));
+    if service_name.as_deref() == Some("koboldcpp") || owner == Some("koboldcpp") {
+        let v = service.as_ref().and_then(|v| str_at(v, &["software", "version"]).map(str::to_string));
+        return Some(id(EngineKind::KoboldCpp, v, auth_note));
+    }
+    if service_name.as_deref() == Some("tabbyapi") || owner == Some("tabbyAPI") {
+        let v = service.as_ref().and_then(|v| str_at(v, &["software", "version"]).map(str::to_string));
+        let note = if auth { "TabbyAPI needs a key: copy api_key from api_tokens.yml in its folder" } else { "TabbyAPI (ExLlamaV3)" };
+        return Some(id(EngineKind::TabbyApi, v, Some(note)));
+    }
+
+    // LM Studio's native REST lists every downloaded model with its state.
+    if let Some(body) = ok(&r.lmstudio_models) {
+        if (body.contains("\"state\"") || body.contains("compatibility_type")) && probe::parse_lmstudio_models(body).is_ok() {
+            return Some(id(EngineKind::LmStudio, None, None));
+        }
+    }
+
+    // llama-swap
+    let running_list = json(&r.running).is_some_and(|v| v.get("running").is_some_and(Value::is_array));
+    let health_ok_text = ok(&r.health).is_some_and(|b| b.trim() == "OK");
+    let swap_version = json(&r.api_version).filter(|v| v.get("commit").is_some() || v.get("build_date").is_some());
+    if owner == Some("llama-swap") || running_list || (health_ok_text && swap_version.is_some()) {
+        let v = swap_version.as_ref().and_then(|v| str_at(v, &["version"]).map(str::to_string));
+        return Some(id(EngineKind::LlamaSwap, v, auth_note.or(Some("llama-swap router: models start on first request"))));
+    }
+
+    // LocalAI
+    let localai = json(&r.localai).filter(|v| v.get("endpoints").is_some() || v.get("version").is_some());
+    let version_json = json(&r.version);
+    let version_str = version_json.as_ref().and_then(|v| str_at(v, &["version"]).map(str::to_string));
+    let localai_version_shape = version_str.as_deref().is_some_and(|s| s.starts_with('v') && s.contains(" ("));
+    if localai.is_some() || localai_version_shape {
+        let v = localai.as_ref().and_then(|v| str_at(v, &["version"]).map(str::to_string)).or(version_str.clone());
+        return Some(id(EngineKind::LocalAi, v, auth_note));
+    }
+
+    // Lemonade
+    let lemonade_health = json(&r.v1_health)
+        .or_else(|| json(&r.api_v1_health))
+        .filter(|v| v.get("all_models_loaded").is_some() || v.get("model_loaded").is_some());
+    if lemonade_health.is_some() || owner == Some("lemonade") {
+        let v = lemonade_health.as_ref().and_then(|v| str_at(v, &["version"]).map(str::to_string));
+        return Some(id(EngineKind::Lemonade, v, auth_note));
+    }
+
+    // SGLang
+    let server_info = json(&r.server_info).filter(|v| v.get("frontend").is_some() || v.get("model_path").is_some());
+    if server_info.is_some() || owner == Some("sglang") {
+        let v = server_info.as_ref().and_then(|v| str_at(v, &["version"]).map(str::to_string));
+        let mut i = id(EngineKind::Sglang, v, auth_note);
+        i.context_length = server_info.as_ref().and_then(|v| v.get("context_length")).and_then(Value::as_u64).filter(|c| *c > 0);
+        return Some(i);
+    }
+
+    // vLLM: by owner, or by /version when the model list needs a key.
+    if owner == Some("vllm") || (auth && version_str.is_some()) {
+        return Some(id(EngineKind::Vllm, version_str, auth_note));
+    }
+
+    // text-generation-webui
+    if let Some(v) = json(&r.textgen_info).filter(|v| v.get("model_name").is_some() && v.get("lora_names").is_some()) {
+        let note = str_at(&v, &["loader"]).map(|l| format!("loader: {l}"));
+        return Some(Identity { kind: EngineKind::TextGen, version: None, note: note.or(auth_note.map(str::to_string)), context_length: None });
+    }
+
+    if owner == Some("humanity") {
+        return Some(id(EngineKind::Gpt4All, None, None));
+    }
+    if matches!(owner, Some("llama.cpp" | "mlx" | "remote")) && created == Some(1) {
+        return Some(id(EngineKind::Jan, None, auth_note));
+    }
+
+    // Ollama's API (KoboldCpp was ruled out above). Msty Studio serves it on 11964.
+    if let Some(body) = ok(&r.api_version) {
+        if let Ok(version) = probe::parse_ollama_version(body) {
+            if r.port == Some(11964) {
+                return Some(id(EngineKind::Msty, Some(version), Some("Msty Studio's Local AI service (Ollama API)")));
+            }
+            return Some(id(EngineKind::Ollama, Some(version), None));
+        }
+    }
+
+    // Strata, llama.cpp and llamafile answer /props or /health.
+    if let Some(p) = probe::parse_server_props(ok(&r.props), ok(&r.health)) {
+        let ServerProps { is_strata, version, context_length, .. } = p;
+        let kind = if is_strata {
+            EngineKind::Strata
+        } else if version.as_deref().is_some_and(is_llamafile_build) {
+            EngineKind::Llamafile
+        } else {
+            EngineKind::LlamaCpp
+        };
+        return Some(Identity { kind, version, note: auth_note.map(str::to_string), context_length });
+    }
+
+    // MLX-LM: a shape, not a name.
+    let health_status_ok = json(&r.health).is_some_and(|v| str_at(&v, &["status"]) == Some("ok"));
+    if health_status_ok && none_owned && ok(&r.props).is_none() {
+        return Some(id(EngineKind::MlxLm, None, Some("probably MLX-LM (mlx_lm.server), judged by the shape of /health and /v1/models")));
+    }
+
+    let hint = match r.port {
+        Some(1337) | Some(6767) => Some("port 1337 is Jan's Local API Server; 6767 is `jan serve`"),
+        Some(4891) => Some("port 4891 is GPT4All's server; switch it on in GPT4All's settings"),
+        Some(5000) => Some("port 5000 is TabbyAPI's and text-generation-webui's default"),
+        _ => None,
+    };
+    Some(Identity { kind: EngineKind::OpenAiCompatible, version: None, note: auth_note.or(hint).map(str::to_string), context_length: None })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const KOBOLD_VERSION: &str = include_str!("../../tests/fixtures/engines/koboldcpp_api_extra_version.json");
+    const KOBOLD_MODELS: &str = include_str!("../../tests/fixtures/engines/koboldcpp_v1_models.json");
+    const KOBOLD_PROPS: &str = include_str!("../../tests/fixtures/engines/koboldcpp_props.json");
+    const SWAP_RUNNING: &str = include_str!("../../tests/fixtures/engines/llamaswap_running.json");
+    const SWAP_MODELS: &str = include_str!("../../tests/fixtures/engines/llamaswap_v1_models.json");
+    const SWAP_VERSION: &str = include_str!("../../tests/fixtures/engines/llamaswap_api_version.json");
+    const LLAMA_PROPS: &str = include_str!("../../tests/fixtures/engines/llamacpp_props.json");
+    const LLAMA_MODELS: &str = include_str!("../../tests/fixtures/engines/llamacpp_v1_models.json");
+    const LLAMAFILE_PROPS: &str = include_str!("../../tests/fixtures/engines/llamafile_props.json");
+    const VLLM_MODELS: &str = include_str!("../../tests/fixtures/engines/vllm_v1_models.json");
+    const SGLANG_INFO: &str = include_str!("../../tests/fixtures/engines/sglang_server_info.json");
+    const SGLANG_MODELS: &str = include_str!("../../tests/fixtures/engines/sglang_v1_models.json");
+    const TABBY_SERVICE: &str = include_str!("../../tests/fixtures/engines/tabbyapi_serviceinfo.json");
+    const TEXTGEN_INFO: &str = include_str!("../../tests/fixtures/engines/textgen_model_info.json");
+    const TEXTGEN_MODELS: &str = include_str!("../../tests/fixtures/engines/textgen_v1_models.json");
+    const LOCALAI_JSON: &str = include_str!("../../tests/fixtures/engines/localai_well_known.json");
+    const LOCALAI_MODELS: &str = include_str!("../../tests/fixtures/engines/localai_v1_models.json");
+    const LEMONADE_HEALTH: &str = include_str!("../../tests/fixtures/engines/lemonade_health.json");
+    const LEMONADE_MODELS: &str = include_str!("../../tests/fixtures/engines/lemonade_v1_models.json");
+    const JAN_MODELS: &str = include_str!("../../tests/fixtures/engines/jan_v1_models.json");
+    const GPT4ALL_MODELS: &str = include_str!("../../tests/fixtures/engines/gpt4all_v1_models.json");
+    const MLX_MODELS: &str = include_str!("../../tests/fixtures/engines/mlxlm_v1_models.json");
+
+    fn ok(body: &str) -> Option<Reply> {
+        Some(Reply::new(200, body))
+    }
+    fn not_found() -> Option<Reply> {
+        Some(Reply::new(404, "Not Found"))
+    }
+    fn base(port: u16, models: &str) -> Responses {
+        Responses { port: Some(port), models: ok(models), ..Default::default() }
+    }
+    fn kind(r: &Responses) -> EngineKind {
+        identify(r).unwrap().kind
+    }
+
+    #[test]
+    fn nothing_listening_is_none() {
+        assert_eq!(identify(&Responses::default()), None);
+    }
+
+    #[test]
+    fn koboldcpp_beats_its_llamacpp_and_ollama_imitations() {
+        let mut r = base(5001, KOBOLD_MODELS);
+        r.kobold_version = ok(KOBOLD_VERSION);
+        r.props = ok(KOBOLD_PROPS);
+        r.api_version = ok(r#"{"version":"0.7.0"}"#);
+        r.api_v1_health = not_found();
+        let i = identify(&r).unwrap();
+        assert_eq!(i.kind, EngineKind::KoboldCpp);
+        assert_eq!(i.version.as_deref(), Some("1.125.1"));
+        // Without /api/extra/version, owned_by still names it (never Ollama or llama.cpp).
+        r.kobold_version = not_found();
+        assert_eq!(kind(&r), EngineKind::KoboldCpp);
+    }
+
+    #[test]
+    fn llama_swap_by_running_owner_or_plain_ok_health() {
+        let mut r = base(8080, SWAP_MODELS);
+        r.props = Some(Reply::new(404, r#"{"error":"no model id could be identified"}"#));
+        r.health = ok("OK");
+        r.running = ok(SWAP_RUNNING);
+        r.api_version = ok(SWAP_VERSION);
+        let i = identify(&r).unwrap();
+        assert_eq!(i.kind, EngineKind::LlamaSwap);
+        assert_eq!(i.version.as_deref(), Some("278"));
+        let mut only_running = base(8080, LLAMA_MODELS);
+        only_running.running = ok(SWAP_RUNNING);
+        assert_eq!(kind(&only_running), EngineKind::LlamaSwap);
+        let mut only_health = base(8080, LLAMA_MODELS);
+        only_health.health = ok("OK");
+        only_health.api_version = ok(SWAP_VERSION);
+        assert_eq!(kind(&only_health), EngineKind::LlamaSwap);
+        // A swap /api/version is not Ollama's.
+        assert_ne!(kind(&only_health), EngineKind::Ollama);
+    }
+
+    #[test]
+    fn llamacpp_and_llamafile_differ_only_by_build_number() {
+        let mut r = base(9931, LLAMA_MODELS);
+        r.props = ok(LLAMA_PROPS);
+        r.health = ok(r#"{"status":"ok"}"#);
+        r.v1_health = ok(r#"{"status":"ok"}"#);
+        let i = identify(&r).unwrap();
+        assert_eq!(i.kind, EngineKind::LlamaCpp);
+        assert_eq!(i.version.as_deref(), Some("b12864-0a1b2c3d"));
+        assert_eq!(i.context_length, Some(65536));
+        r.props = ok(LLAMAFILE_PROPS);
+        let i = identify(&r).unwrap();
+        assert_eq!(i.kind, EngineKind::Llamafile);
+        assert!(is_llamafile_build("b1765432100-0177dcc"));
+        assert!(!is_llamafile_build("b12864-0a1b2c3d"));
+        assert!(!is_llamafile_build("Strata 0.2.21"));
+    }
+
+    #[test]
+    fn vllm_by_owner_or_by_version_behind_a_key() {
+        let mut r = base(8000, VLLM_MODELS);
+        r.version = ok(r#"{"version":"0.34.0"}"#);
+        r.health = ok("");
+        let i = identify(&r).unwrap();
+        assert_eq!((i.kind, i.version.as_deref()), (EngineKind::Vllm, Some("0.34.0")));
+        let mut locked = Responses { port: Some(8000), models: Some(Reply::new(401, r#"{"error":"Unauthorized"}"#)), ..Default::default() };
+        locked.version = ok(r#"{"version":"0.34.0"}"#);
+        let i = identify(&locked).unwrap();
+        assert_eq!(i.kind, EngineKind::Vllm);
+        assert_eq!(i.note.as_deref(), Some("the server needs an API key"));
+    }
+
+    #[test]
+    fn sglang_by_server_info() {
+        let mut r = base(30000, SGLANG_MODELS);
+        r.server_info = ok(SGLANG_INFO);
+        let i = identify(&r).unwrap();
+        assert_eq!((i.kind, i.version.as_deref()), (EngineKind::Sglang, Some("0.5.23")));
+        assert_eq!(i.context_length, Some(40960));
+        assert_eq!(kind(&base(30000, SGLANG_MODELS)), EngineKind::Sglang, "owned_by alone");
+    }
+
+    #[test]
+    fn tabbyapi_without_a_key() {
+        let mut r = Responses { port: Some(5000), models: Some(Reply::new(401, "{}")), ..Default::default() };
+        r.serviceinfo = ok(TABBY_SERVICE);
+        r.props = ok(r#"{"total_slots":1,"default_generation_settings":{"n_ctx":32768}}"#);
+        let i = identify(&r).unwrap();
+        assert_eq!(i.kind, EngineKind::TabbyApi);
+        assert!(i.note.unwrap().contains("api_tokens.yml"));
+    }
+
+    #[test]
+    fn textgen_names_its_loader() {
+        let mut r = base(5000, TEXTGEN_MODELS);
+        r.textgen_info = ok(TEXTGEN_INFO);
+        let i = identify(&r).unwrap();
+        assert_eq!(i.kind, EngineKind::TextGen);
+        assert_eq!(i.note.as_deref(), Some("loader: llama.cpp"));
+    }
+
+    #[test]
+    fn localai_by_discovery_document_or_version_shape() {
+        let mut r = base(8080, LOCALAI_MODELS);
+        r.localai = ok(LOCALAI_JSON);
+        r.health = Some(Reply::new(404, "not found"));
+        assert_eq!(identify(&r).unwrap().version.as_deref(), Some("v5.1.1 (9f8e7d6)"));
+        assert_eq!(kind(&r), EngineKind::LocalAi);
+        let mut v = base(8080, LOCALAI_MODELS);
+        v.version = ok(r#"{"version":"v5.1.1 (9f8e7d6)"}"#);
+        assert_eq!(kind(&v), EngineKind::LocalAi);
+    }
+
+    #[test]
+    fn lemonade_by_health() {
+        let mut r = base(13305, LEMONADE_MODELS);
+        r.v1_health = ok(LEMONADE_HEALTH);
+        let i = identify(&r).unwrap();
+        assert_eq!((i.kind, i.version.as_deref()), (EngineKind::Lemonade, Some("2026.48.3")));
+        let mut old = base(8000, LEMONADE_MODELS);
+        old.api_v1_health = ok(LEMONADE_HEALTH);
+        assert_eq!(kind(&old), EngineKind::Lemonade);
+    }
+
+    #[test]
+    fn desktop_apps_by_owner() {
+        assert_eq!(kind(&base(1337, JAN_MODELS)), EngineKind::Jan);
+        assert_eq!(kind(&base(4891, GPT4ALL_MODELS)), EngineKind::Gpt4All);
+        // A llama-server's owned_by is "llamacpp", and its created is a real time: not Jan.
+        assert_ne!(kind(&base(8080, LLAMA_MODELS)), EngineKind::Jan);
+    }
+
+    #[test]
+    fn ollama_and_msty() {
+        let mut r = base(11434, r#"{"object":"list","data":[{"id":"qwen3:8b","object":"model","created":1764500000,"owned_by":"library"}]}"#);
+        r.api_version = ok(r#"{"version":"0.12.3"}"#);
+        assert_eq!(kind(&r), EngineKind::Ollama);
+        r.port = Some(11964);
+        let i = identify(&r).unwrap();
+        assert_eq!(i.kind, EngineKind::Msty);
+        assert!(i.note.unwrap().contains("Ollama API"));
+    }
+
+    #[test]
+    fn strata_stays_strata() {
+        let mut r = base(8080, LLAMA_MODELS);
+        r.health = ok(r#"{"service":"Strata","max_context":65536}"#);
+        r.props = ok(r#"{"n_ctx":32768,"engine_version":"0.1.67"}"#);
+        assert_eq!(kind(&r), EngineKind::Strata);
+    }
+
+    #[test]
+    fn mlx_lm_by_shape_last() {
+        let mut r = base(8080, MLX_MODELS);
+        r.health = ok(r#"{"status":"ok"}"#);
+        r.props = Some(Reply::new(404, "Not Found"));
+        let i = identify(&r).unwrap();
+        assert_eq!(i.kind, EngineKind::MlxLm);
+        assert!(i.note.unwrap().starts_with("probably"));
+        // LocalAI also lists models without owned_by, but names itself first.
+        r.localai = ok(LOCALAI_JSON);
+        assert_eq!(kind(&r), EngineKind::LocalAi);
+    }
+
+    #[test]
+    fn unknown_servers_stay_generic_with_a_port_hint() {
+        let r = Responses { port: Some(1337), models: Some(Reply::new(401, "")), ..Default::default() };
+        let i = identify(&r).unwrap();
+        assert_eq!(i.kind, EngineKind::OpenAiCompatible);
+        assert_eq!(i.note.as_deref(), Some("the server needs an API key"));
+        let i = identify(&base(1337, r#"{"data":[{"id":"x","owned_by":"someone"}]}"#)).unwrap();
+        assert!(i.note.unwrap().contains("Jan"));
+        assert_eq!(kind(&base(9999, "garbage")), EngineKind::OpenAiCompatible);
+    }
+
+    #[test]
+    fn probe_slots_follow_the_path_order() {
+        let probes: Vec<Option<Reply>> = PROBE_PATHS.iter().map(|p| ok(p)).collect();
+        let r = Responses::from_probes(Some(1), None, probes);
+        assert_eq!(r.lmstudio_models.unwrap().body, "/api/v0/models");
+        assert_eq!(r.kobold_version.unwrap().body, "/api/extra/version");
+        assert_eq!(r.api_v1_health.unwrap().body, "/api/v1/health");
+        assert_eq!(r.serviceinfo.unwrap().body, "/.well-known/serviceinfo");
+    }
+}

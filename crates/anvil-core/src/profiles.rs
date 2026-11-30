@@ -232,29 +232,25 @@ impl Profile {
         }
 
         // extra entries in key order
-        for (key, value) in &self.extra {
-            let arg_name = if key.starts_with('-') {
-                key.clone()
-            } else {
-                format!("--{}", key)
-            };
+        args.extend(self.extra_args());
 
+        args
+    }
+
+    /// The `[extra]` table as command-line arguments, in key order: a key is used as given if it
+    /// starts with `-`, otherwise prefixed with `--`; boolean true adds only the flag, false adds
+    /// nothing; strings are passed as-is; other values use their TOML display (`20`, `0.5`).
+    pub fn extra_args(&self) -> Vec<String> {
+        let mut args = Vec::new();
+        for (key, value) in &self.extra {
+            let arg_name = if key.starts_with('-') { key.clone() } else { format!("--{key}") };
             match value {
-                toml::Value::Boolean(true) => {
-                    args.push(arg_name);
-                }
-                toml::Value::Boolean(false) => {
-                    // false adds nothing
-                }
-                toml::Value::String(s) => {
-                    args.extend_from_slice(&[arg_name, s.clone()]);
-                }
-                other => {
-                    args.extend_from_slice(&[arg_name, other.to_string()]);
-                }
+                toml::Value::Boolean(true) => args.push(arg_name),
+                toml::Value::Boolean(false) => {}
+                toml::Value::String(s) => args.extend([arg_name, s.clone()]),
+                other => args.extend([arg_name, other.to_string()]),
             }
         }
-
         args
     }
 

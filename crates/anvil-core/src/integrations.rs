@@ -101,7 +101,9 @@ pub fn placeholder_key(engine: EngineKind) -> &'static str {
         EngineKind::LmStudio => "lm-studio",
         EngineKind::Ollama => "ollama",
         EngineKind::Strata => "strata-local",
-        EngineKind::LlamaCpp | EngineKind::OpenAiCompatible => "local",
+        EngineKind::Lemonade => "lemonade",
+        EngineKind::KoboldCpp => "koboldcpp",
+        _ => "local",
     }
 }
 
@@ -359,9 +361,12 @@ pub fn render(tool: Tool, ep: &Endpoint) -> Integration {
 }
 
 /// Engines with an Anthropic-compatible `/v1/messages` endpoint (LM Studio, Ollama, Strata, and
-/// llama-server builds that list the Anthropic Messages API).
+/// llama-server builds that list the Anthropic Messages API). Checked in each project's source
+/// on 2026-11-30: KoboldCpp, llamafile, llama-swap (proxied to its upstream), vLLM (since
+/// 0.11.1), SGLang, text-generation-webui, Jan, LocalAI and Lemonade serve it. TabbyAPI, GPT4All
+/// and the released `mlx_lm.server` do not; Msty Studio is not documented, so it counts as no.
 pub fn speaks_anthropic(engine: EngineKind) -> bool {
-    !matches!(engine, EngineKind::OpenAiCompatible)
+    !matches!(engine, EngineKind::OpenAiCompatible | EngineKind::TabbyApi | EngineKind::Gpt4All | EngineKind::MlxLm | EngineKind::Msty)
 }
 
 fn claude_code(ep: &Endpoint) -> Integration {
@@ -412,6 +417,7 @@ fn claude_code(ep: &Endpoint) -> Integration {
         EngineKind::Ollama => notes.push(s("Ollama: `ollama launch claude` does the same setup. Raise the context (OLLAMA_CONTEXT_LENGTH or the model's num_ctx); Ollama's default is small.")),
         EngineKind::LlamaCpp => notes.push(s("llama-server: needs a build that lists the Anthropic Messages API and --jinja. Pass the tolerant template with --chat-template-file.")),
         EngineKind::OpenAiCompatible => notes.push(s("This server did not identify itself. Claude Code needs /v1/messages; if it only serves /v1/chat/completions, use a tool that speaks the OpenAI API instead.")),
+        other => notes.push(more_claude_note(other)),
     }
     Integration { tool: Tool::ClaudeCode, title: format!("Claude Code on {}", ep.engine_name()), files, env: vars, notes, run: Some(s("claude")) }
 }
@@ -463,7 +469,41 @@ fn engine_slug(e: EngineKind) -> &'static str {
         EngineKind::LlamaCpp => "llamacpp",
         EngineKind::Ollama => "ollama",
         EngineKind::OpenAiCompatible => "openai",
+        EngineKind::KoboldCpp => "koboldcpp",
+        EngineKind::Llamafile => "llamafile",
+        EngineKind::LlamaSwap => "llamaswap",
+        EngineKind::Vllm => "vllm",
+        EngineKind::Sglang => "sglang",
+        EngineKind::TabbyApi => "tabbyapi",
+        EngineKind::TextGen => "textgen",
+        EngineKind::Jan => "jan",
+        EngineKind::LocalAi => "localai",
+        EngineKind::Gpt4All => "gpt4all",
+        EngineKind::Msty => "msty",
+        EngineKind::Lemonade => "lemonade",
+        EngineKind::MlxLm => "mlxlm",
     }
+}
+
+/// The Claude Code note for the engines added after the first four.
+fn more_claude_note(engine: EngineKind) -> String {
+    let t = match engine {
+        EngineKind::KoboldCpp => "KoboldCpp serves /v1/messages next to its OpenAI and KoboldAI APIs. Raise --contextsize; its default is 16384.",
+        EngineKind::Llamafile => "llamafile is llama-server: it serves /v1/messages. Anvil starts it with --jinja.",
+        EngineKind::LlamaSwap => "llama-swap passes /v1/messages to the llama-server it starts for the model; that server needs --jinja in its cmd.",
+        EngineKind::Vllm => "vLLM serves /v1/messages since 0.11.1. Start it with --max-model-len large enough for Claude Code's prompt.",
+        EngineKind::Sglang => "SGLang serves /v1/messages. Start it with --context-length large enough for Claude Code's prompt.",
+        EngineKind::TextGen => "text-generation-webui serves /v1/messages when started with --api; it accepts the key as x-api-key.",
+        EngineKind::Jan => "Jan's Local API Server serves /v1/messages (it converts to chat completions when the model's engine has none).",
+        EngineKind::LocalAi => "LocalAI serves /v1/messages. Set the model's context_size in its YAML config.",
+        EngineKind::Lemonade => "Lemonade serves /v1/messages and reports fields it could not convert in the X-Lemonade-Warning header.",
+        EngineKind::TabbyApi => "TabbyAPI has no /v1/messages; Claude Code cannot use it directly. Pick a tool that speaks the OpenAI API.",
+        EngineKind::Gpt4All => "GPT4All's server has no /v1/messages; Claude Code cannot use it directly. Pick a tool that speaks the OpenAI API.",
+        EngineKind::MlxLm => "The released mlx_lm.server has no /v1/messages; Claude Code cannot use it directly. Pick a tool that speaks the OpenAI API.",
+        EngineKind::Msty => "Msty Studio does not document /v1/messages; if Claude Code fails, use a tool that speaks the OpenAI API.",
+        _ => "",
+    };
+    t.to_string()
 }
 
 /// YAML string: always double-quoted with JSON escaping, which YAML accepts.
@@ -1107,6 +1147,56 @@ mod tests {
         }
         let ids: Vec<String> = infos.iter().map(|i| serde_json::to_value(i.id).unwrap().as_str().unwrap().to_string()).collect();
         assert_eq!(ids, ["claude-code", "opencode", "continue", "aider", "cline", "roo-code", "zed", "open-webui", "curl", "python", "typescript"]);
+    }
+
+    #[test]
+    fn added_engines_get_openai_base_urls_in_every_tool() {
+        // Default port and the server root each engine is found at.
+        let roots = [
+            (EngineKind::KoboldCpp, "http://127.0.0.1:5001"),
+            (EngineKind::Llamafile, "http://127.0.0.1:8080"),
+            (EngineKind::LlamaSwap, "http://127.0.0.1:8080"),
+            (EngineKind::MlxLm, "http://127.0.0.1:8080"),
+            (EngineKind::Vllm, "http://127.0.0.1:8000"),
+            (EngineKind::Sglang, "http://127.0.0.1:30000"),
+            (EngineKind::TabbyApi, "http://127.0.0.1:5000"),
+            (EngineKind::TextGen, "http://127.0.0.1:5000"),
+            (EngineKind::Jan, "http://127.0.0.1:1337"),
+            (EngineKind::LocalAi, "http://127.0.0.1:8080"),
+            (EngineKind::Lemonade, "http://127.0.0.1:13305"),
+            (EngineKind::Gpt4All, "http://127.0.0.1:4891"),
+            (EngineKind::Msty, "http://127.0.0.1:11964"),
+        ];
+        for (engine, root) in roots {
+            let ep = Endpoint { engine, base_url: format!("{root}/v1/"), model: "m".into(), ..lms() };
+            assert_eq!(ep.root(), root);
+            let v1 = format!("{root}/v1");
+            assert_eq!(ep.openai_url(), v1);
+            for tool in ALL_TOOLS {
+                let r = render(tool, &ep);
+                assert!(r.title.contains(engine.display_name()), "{tool:?} on {engine:?}");
+                for n in &r.notes {
+                    assert!(!n.is_empty() && !n.contains('\u{2014}'), "{engine:?} {tool:?}: {n:?}");
+                }
+                if tool == Tool::ClaudeCode {
+                    assert_eq!(env_of(&r, "ANTHROPIC_BASE_URL"), Some(root), "Claude Code takes the root, without /v1");
+                    continue;
+                }
+                let text: String = r.files.iter().map(|f| f.content.as_str()).chain(r.notes.iter().map(String::as_str)).collect::<Vec<_>>().join("\n");
+                assert!(text.contains(&v1), "{tool:?} on {engine:?} points at {v1}");
+                for f in r.files.iter().filter(|f| f.language == "json") {
+                    serde_json::from_str::<Value>(&f.content).unwrap();
+                }
+            }
+        }
+        assert!(speaks_anthropic(EngineKind::Vllm));
+        assert!(speaks_anthropic(EngineKind::KoboldCpp));
+        assert!(!speaks_anthropic(EngineKind::TabbyApi));
+        assert!(!speaks_anthropic(EngineKind::MlxLm));
+        let cc = render(Tool::ClaudeCode, &Endpoint { engine: EngineKind::TabbyApi, ..lms() });
+        assert!(cc.notes.iter().any(|n| n.contains("TabbyAPI has no /v1/messages")));
+        assert_eq!(placeholder_key(EngineKind::Lemonade), "lemonade");
+        assert_eq!(placeholder_key(EngineKind::Vllm), "local");
     }
 
     #[test]

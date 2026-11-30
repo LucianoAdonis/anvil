@@ -144,13 +144,7 @@ pub fn presets() -> Vec<Preset> {
     table()
         .into_iter()
         .map(|p| {
-            let slug = match p.engine {
-                EngineKind::LmStudio => "lmstudio",
-                EngineKind::Strata => "strata",
-                EngineKind::LlamaCpp => "llamacpp",
-                EngineKind::Ollama => "ollama",
-                EngineKind::OpenAiCompatible => "openai",
-            };
+            let slug = serde_json::to_value(p.engine).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
             let uc = serde_json::to_value(p.use_case).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
             let mut why = vec![THINKING_OFF.to_string()];
             why.extend(p.why.iter().map(|w| w.to_string()));

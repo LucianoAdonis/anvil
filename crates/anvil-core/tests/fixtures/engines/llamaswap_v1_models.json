@@ -1,0 +1,1 @@
+{"object":"list","data":[{"id":"qwen","object":"model","created":1764500000,"owned_by":"llama-swap","status":{"value":"loaded"},"meta":{"llamaswap":{"type":"model"},"n_ctx":65536}},{"id":"gemma","object":"model","created":1764500000,"owned_by":"llama-swap","status":{"value":"unloaded"}}]}
