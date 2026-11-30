@@ -91,6 +91,9 @@ pub fn run() {
             commands::download_cancel,
             commands::download_remove,
             commands::downloads_clear_finished,
+            commands::library_adopt_plan,
+            commands::library_adopt,
+            commands::library_hash,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")

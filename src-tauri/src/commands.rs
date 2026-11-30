@@ -838,7 +838,9 @@ pub fn chat_send(app: AppHandle, state: State<'_, AppState>, req: ChatRequest) -
 #[tauri::command]
 pub async fn library_duplicates(state: State<'_, AppState>) -> Result<Vec<anvil_core::library::shared::DuplicateGroup>> {
     let settings = state.store.settings()?;
-    Ok(anvil_core::library::shared::find_duplicates(&library_files(&state, &settings)))
+    let groups = anvil_core::library::shared::find_duplicates(&library_files(&state, &settings));
+    // Copies adopted with a hard link are one file, not a duplicate (#13).
+    Ok(anvil_core::library::shared::collapse_linked(groups, |a, b| anvil_core::library::adopt::is_same_file(Path::new(a), Path::new(b))))
 }
 
 /// Replace `duplicate` with a hard link to `keep` after checking both are byte-identical
@@ -1081,4 +1083,64 @@ pub fn download_remove(app: AppHandle, state: State<'_, AppState>, id: String) -
 #[tauri::command]
 pub fn downloads_clear_finished(app: AppHandle, state: State<'_, AppState>) {
     state.downloads.clear_finished(&app)
+}
+
+// ─── Adopt engine model folders into the library (#13) ───
+
+use anvil_core::library::adopt::{self, AdoptCandidate, AdoptMode, AdoptOutcome};
+
+fn adopt_plan_for(state: &State<'_, AppState>) -> Result<Vec<AdoptCandidate>> {
+    let settings = state.store.settings()?;
+    let files = library_files(state, &settings);
+    Ok(adopt::plan(&files, &state.store.models_dir(), adopt::is_same_file, adopt::same_drive))
+}
+
+/// Model files in engine folders (LM Studio, C:\ai\models, extra folders) and what adopting each
+/// into the library would do. Reads nothing but file names, sizes and file ids.
+#[tauri::command]
+pub async fn library_adopt_plan(state: State<'_, AppState>) -> Result<Vec<AdoptCandidate>> {
+    adopt_plan_for(&state)
+}
+
+/// Adopt one file. `link` adds a verified hard link in the library and changes nothing in the
+/// engine folder; `move_and_link_back` moves the file into the library and links it back, and
+/// needs `confirmed`. The target always comes from a fresh plan, never from the caller.
+#[tauri::command]
+pub async fn library_adopt(state: State<'_, AppState>, path: String, mode: AdoptMode, confirmed: bool) -> Result<AdoptOutcome> {
+    let c = adopt_plan_for(&state)?
+        .into_iter()
+        .find(|c| c.path == path)
+        .ok_or_else(|| Error::Invalid(format!("{path} is not a model file outside the library")))?;
+    match c.status {
+        adopt::AdoptStatus::Ready | adopt::AdoptStatus::InLibrary => {}
+        adopt::AdoptStatus::Conflict => return Err(Error::Invalid(format!("{} already holds a different file; compare them first", c.target))),
+        adopt::AdoptStatus::Duplicate => return Err(Error::Invalid("another copy of this file is adopted first; then link this one from Duplicates".into())),
+        adopt::AdoptStatus::OtherDrive => return Err(Error::Invalid("this file is on another drive than the library; it stays where it is".into())),
+    }
+    tokio::task::spawn_blocking(move || adopt::adopt(Path::new(&c.path), Path::new(&c.target), mode, confirmed))
+        .await
+        .map_err(|e| Error::Other(e.to_string()))?
+}
+
+static HASH_LOCK: Mutex<()> = Mutex::new(());
+
+/// SHA-256 of a model file, cached in <home>/hashes.json by size and modification time.
+#[tauri::command]
+pub async fn library_hash(state: State<'_, AppState>, path: String) -> Result<String> {
+    let cache_path = state.store.hashes_path();
+    tokio::task::spawn_blocking(move || {
+        let p = Path::new(&path);
+        if let Some(h) = adopt::HashCache::load(&cache_path).lookup(p) {
+            return Ok(h);
+        }
+        let mut one = adopt::HashCache::default();
+        let h = one.hash(p)?;
+        let _guard = HASH_LOCK.lock().unwrap();
+        let mut cache = adopt::HashCache::load(&cache_path);
+        cache.entries.extend(one.entries);
+        cache.save(&cache_path)?;
+        Ok(h)
+    })
+    .await
+    .map_err(|e| Error::Other(e.to_string()))?
 }
