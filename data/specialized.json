@@ -1,0 +1,4589 @@
+{
+  "schema": 1,
+  "version": "2026.11.30",
+  "updated": "2026-11-30",
+  "categories": [
+    {
+      "id": "images",
+      "label": "Images",
+      "description": "Text to image, image editing and background removal, mostly run in ComfyUI."
+    },
+    {
+      "id": "documents",
+      "label": "Documents & OCR",
+      "description": "Page images and PDFs to Markdown, with tables, formulas and layout."
+    },
+    {
+      "id": "speech",
+      "label": "Speech",
+      "description": "Speech to text, text to speech and speaker diarization."
+    },
+    {
+      "id": "embeddings",
+      "label": "Embeddings & search",
+      "description": "Embedding models and rerankers for search and RAG."
+    },
+    {
+      "id": "vision",
+      "label": "Vision",
+      "description": "Screenshots, UI grounding, captions, detection and segmentation."
+    },
+    {
+      "id": "code",
+      "label": "Code completion",
+      "description": "Fill-in-the-middle and next-edit models for editor autocomplete."
+    },
+    {
+      "id": "other",
+      "label": "Other",
+      "description": "Translation, extraction, classification and safety filters."
+    }
+  ],
+  "models": [
+    {
+      "id": "qwen-image-2-1",
+      "name": "Qwen-Image 2.1",
+      "publisher": "Qwen (Alibaba)",
+      "category": "images",
+      "tasks": [
+        "text-to-image",
+        "image-editing",
+        "transparent-images",
+        "text-rendering"
+      ],
+      "summary": "A 7B diffusion model that generates and edits images in one checkpoint, with native 2K output and an alpha channel.",
+      "good_at": [
+        "dense text and layouts (posters, slides, UI mockups)",
+        "native 2048x2048 output",
+        "transparent RGBA images",
+        "edits with up to 10 reference images"
+      ],
+      "limits": [
+        "research license: no commercial use",
+        "needs a recent ComfyUI build",
+        "base model wants about 25 steps; use Turbo for 8 steps"
+      ],
+      "params_b": 7.1,
+      "released": "2026-09-14",
+      "license": {
+        "id": "LicenseRef-Qwen-Research",
+        "commercial": "no",
+        "note": "Qwen Research License: research and evaluation only; commercial use needs a separate license from Qwen.",
+        "url": "https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE"
+      },
+      "vram": {
+        "gb": 17.3,
+        "precision": "int8 (convrot)",
+        "cpu_ok": false,
+        "source": "Sum of the int8 diffusion model, int8 Qwen3-VL-8B text encoder and VAE files in Comfy-Org/Qwen-Image-2.1.",
+        "note": "The optional 9.5 GB prompt enhancer runs before sampling; ComfyUI offloads models it is not using."
+      },
+      "run": [
+        {
+          "runtime": "ComfyUI",
+          "url": "https://github.com/comfyanonymous/ComfyUI",
+          "steps": [
+            "Update ComfyUI to the latest release.",
+            "Open the template \"Qwen Image 2.1: Text to Image\" (or \"Qwen Image 2.1: Image Edit\", or the Turbo templates).",
+            "Download the int8 set below into ComfyUI/models and run: 25 steps, cfg 1, euler, simple (Turbo: 8 steps)."
+          ]
+        },
+        {
+          "runtime": "Python (diffusers)",
+          "url": "https://github.com/huggingface/diffusers",
+          "steps": [
+            "pip install -U diffusers transformers",
+            "QwenImage21Pipeline.from_pretrained(\"Qwen/Qwen-Image-2.1\", torch_dtype=torch.bfloat16); pipe.enable_model_cpu_offload()"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "ComfyUI int8 (with prompt enhancer)",
+          "repo": "Comfy-Org/Qwen-Image-2.1",
+          "gated": false,
+          "bytes": 26754163364,
+          "files": [
+            {
+              "path": "diffusion_models/qwen_image_2.1_int8_convrot.safetensors",
+              "bytes": 7256783064,
+              "role": "model"
+            },
+            {
+              "path": "text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+              "bytes": 9350798360,
+              "role": "text_encoder"
+            },
+            {
+              "path": "vae/qwen_image_2.1_vae_bf16.safetensors",
+              "bytes": 675509688,
+              "role": "vae"
+            },
+            {
+              "path": "text_encoders/qwen3.5_9b_qwen_image_2.1_pe_t2i.int8_convrot.safetensors",
+              "bytes": 9471072252,
+              "role": "text_encoder"
+            }
+          ],
+          "note": "Put each file in ComfyUI/models/<role folder>: model goes in diffusion_models, text_encoder in text_encoders, vae in vae, lora in loras. The pe_t2i file is the optional prompt enhancer used by the text-to-image template."
+        },
+        {
+          "label": "ComfyUI Turbo int8 + w4a8 encoder (smaller)",
+          "repo": "Comfy-Org/Qwen-Image-2.1",
+          "gated": false,
+          "bytes": 14244402881,
+          "files": [
+            {
+              "path": "diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors",
+              "bytes": 7256787829,
+              "role": "model"
+            },
+            {
+              "path": "text_encoders/qwen3vl_8b_w4a8.safetensors",
+              "bytes": 6312105364,
+              "role": "text_encoder"
+            },
+            {
+              "path": "vae/qwen_image_2.1_vae_bf16.safetensors",
+              "bytes": 675509688,
+              "role": "vae"
+            }
+          ],
+          "note": "Put each file in ComfyUI/models/<role folder>: model goes in diffusion_models, text_encoder in text_encoders, vae in vae, lora in loras. 8 steps, cfg 1."
+        },
+        {
+          "label": "GGUF Q4_K_M (diffusion model only)",
+          "repo": "unsloth/Qwen-Image-2.1-GGUF",
+          "gated": false,
+          "bytes": 4199565024,
+          "files": [
+            {
+              "path": "qwen-image-2.1-Q4_K_M.gguf",
+              "bytes": 4199565024,
+              "role": "model"
+            }
+          ],
+          "note": "Needs the ComfyUI-GGUF custom node (city96) plus the text encoder and VAE from Comfy-Org/Qwen-Image-2.1. Put the GGUF in ComfyUI/models/diffusion_models (or unet)."
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 8811717,
+        "likes": 1389,
+        "source_url": "https://huggingface.co/Comfy-Org/Qwen-Image-2.1",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/Qwen/Qwen-Image-2.1"
+        },
+        {
+          "label": "ComfyUI guide",
+          "url": "https://docs.comfy.org/tutorials/image/qwen/qwen-image-2-1"
+        },
+        {
+          "label": "License",
+          "url": "https://huggingface.co/Qwen/Qwen-Image-2.1/blob/main/LICENSE"
+        }
+      ],
+      "notes": "Popularity is from the Comfy-Org repackage (the base Qwen/Qwen-Image-2.1 repo has 291,851 downloads in 30 days). params_b is the 7B diffusion component (safetensors total of the base repo); the Qwen3-VL-8B text encoder is extra. No official VRAM figure, so vram is a file sum."
+    },
+    {
+      "id": "minimax-h3-image",
+      "name": "MiniMax-H3-Image",
+      "publisher": "MiniMax",
+      "category": "images",
+      "tasks": [
+        "text-to-image",
+        "image-editing",
+        "multi-reference"
+      ],
+      "summary": "A 33B diffusion transformer for text to image and image editing at about 16 MP, distilled to 6 sampling steps.",
+      "good_at": [
+        "native 16 MP output (4096x4096) in one pass",
+        "editing with up to 16 reference images",
+        "6-step sampling with no CFG pass"
+      ],
+      "limits": [
+        "very large: the int8 set alone is about 49 GB of files",
+        "Qwen3-VL-32B text encoder needs lots of RAM or offloading",
+        "license needs MiniMax approval above 1M USD revenue or for hosted services"
+      ],
+      "params_b": 33.1,
+      "released": "2026-11-03",
+      "license": {
+        "id": "LicenseRef-MiniMax-H3-Image-Community",
+        "commercial": "restricted",
+        "note": "Free to use, but written approval from MiniMax is required if annual revenue exceeds 1M USD or if you offer it as a hosted service; commercial products must display \"MiniMax-H3-Image\".",
+        "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/blob/main/LICENSE"
+      },
+      "vram": {
+        "gb": 49.3,
+        "precision": "int8 (convrot)",
+        "cpu_ok": false,
+        "source": "Sum of the int8 diffusion model, int8 Qwen3-VL-32B text encoder and fp16 VAE files in Comfy-Org/MiniMax-H3-Image.",
+        "note": "ComfyUI runs the text encoder first and offloads it, so a 32 GB GPU with plenty of system RAM can run it; lower the canvas to about 4 MP on smaller GPUs (ComfyUI guide)."
+      },
+      "run": [
+        {
+          "runtime": "ComfyUI",
+          "url": "https://github.com/comfyanonymous/ComfyUI",
+          "steps": [
+            "Needs ComfyUI 0.45.0 or newer.",
+            "Open the template \"MiniMax-H3-Image: Text to Image\" or \"MiniMax-H3-Image: Image Edit\".",
+            "Download the int8 set below; sampling is euler, simple, 6 steps, cfg 1."
+          ]
+        },
+        {
+          "runtime": "SGLang",
+          "url": "https://docs.sglang.io/cookbook/diffusion/MiniMax/MiniMax-H3-Image",
+          "steps": [
+            "hf download MiniMaxAI/MiniMax-H3-Image; hf download MiniMaxAI/MiniMax-H3 --include \"text_encoder/*\"",
+            "sglang serve --model-path MiniMaxAI/MiniMax-H3-Image --port 30000 (datacenter GPU class)"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "ComfyUI int8 (with prompt expander)",
+          "repo": "Comfy-Org/MiniMax-H3-Image",
+          "gated": false,
+          "bytes": 56632753354,
+          "files": [
+            {
+              "path": "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+              "bytes": 20979314802,
+              "role": "model"
+            },
+            {
+              "path": "text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",
+              "bytes": 27141342152,
+              "role": "text_encoder"
+            },
+            {
+              "path": "vae/minimax_h3_image_vae_fp16.safetensors",
+              "bytes": 1168505312,
+              "role": "vae"
+            },
+            {
+              "path": "text_encoders/qwen3.5_9b_w4a8_gptq.safetensors",
+              "bytes": 7343591088,
+              "role": "text_encoder"
+            }
+          ],
+          "note": "Put each file in ComfyUI/models/<role folder>: model goes in diffusion_models, text_encoder in text_encoders, vae in vae, lora in loras. qwen3.5_9b_w4a8_gptq is the optional prompt expander used by the templates."
+        },
+        {
+          "label": "ComfyUI w4a8 + nvfp4 encoder (smaller)",
+          "repo": "Comfy-Org/MiniMax-H3-Image",
+          "gated": false,
+          "bytes": 29405442393,
+          "files": [
+            {
+              "path": "diffusion_models/minimax_h3_image_pruned_w4a8.safetensors",
+              "bytes": 12549794530,
+              "role": "model"
+            },
+            {
+              "path": "text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+              "bytes": 15687142551,
+              "role": "text_encoder"
+            },
+            {
+              "path": "vae/minimax_h3_image_vae_fp16.safetensors",
+              "bytes": 1168505312,
+              "role": "vae"
+            }
+          ],
+          "note": "Put each file in ComfyUI/models/<role folder>: model goes in diffusion_models, text_encoder in text_encoders, vae in vae, lora in loras. Not the set the official templates load; nvfp4 is aimed at NVIDIA Blackwell GPUs."
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 5386335,
+        "likes": 823,
+        "source_url": "https://huggingface.co/Comfy-Org/MiniMax-H3-Image",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image"
+        },
+        {
+          "label": "ComfyUI guide",
+          "url": "https://docs.comfy.org/tutorials/image/minimax/minimax-h3-image"
+        },
+        {
+          "label": "License",
+          "url": "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/blob/main/LICENSE"
+        }
+      ],
+      "notes": "Popularity is from the Comfy-Org repackage (base repo: 1,143,718 downloads in 30 days). params_b is the diffusion transformer from the model card (the base repo has no safetensors total in the API). No official consumer VRAM figure; vram is a file sum and is above a 32 GB card, so expect offloading."
+    },
+    {
+      "id": "flux-3-image-klein",
+      "name": "FLUX.3 Image klein",
+      "publisher": "Black Forest Labs",
+      "category": "images",
+      "tasks": [
+        "text-to-image",
+        "image-editing",
+        "multi-reference"
+      ],
+      "summary": "A 5.6B open-weights FLUX.3 image model for generation and editing, with int8 and NVFP4 builds for consumer GPUs.",
+      "good_at": [
+        "fast generation on 8 GB and up GPUs (int8)",
+        "text to image and image editing in one model",
+        "step-distilled and base checkpoints"
+      ],
+      "limits": [
+        "gated: accept the license on Hugging Face before downloading",
+        "commercial use only under 5M USD annual revenue",
+        "license requires content filters or output review"
+      ],
+      "params_b": 5.5,
+      "released": "2026-10-13",
+      "license": {
+        "id": "LicenseRef-FLUX-Kommunity",
+        "commercial": "restricted",
+        "note": "FLUX Kommunity License: non-commercial use is free; commercial use of outputs only if you and your affiliates earn under 5M USD a year, with content filtering or output review; larger companies need a BFL license.",
+        "url": "https://huggingface.co/black-forest-labs/flux-3-image-klein/blob/main/LICENSE.md"
+      },
+      "vram": {
+        "gb": 8,
+        "precision": "int8",
+        "cpu_ok": false,
+        "source": "Black Forest Labs launch post (bfl.ai/blog/flux-3-image-klein): the INT8 build runs on RTX GPUs with as little as 8 GB of VRAM; BF16 generator weights are 11.2 GB.",
+        "note": "The set below is about 17.7 GB of files; ComfyUI loads the encoders and the generator in turn."
+      },
+      "run": [
+        {
+          "runtime": "ComfyUI",
+          "url": "https://github.com/comfyanonymous/ComfyUI",
+          "steps": [
+            "Accept the license at huggingface.co/black-forest-labs/flux-3-image-klein-comfy and download with a logged-in account.",
+            "Needs ComfyUI 0.44.0 or newer; open \"FLUX 3 Image Klein: Text to Image\" or \"FLUX 3 Image Klein: Image Edit\" (Distilled variants also exist).",
+            "Ready-made workflows are also in the repo under workflows/ (for example flux3_klein_int8_t2i.json)."
+          ]
+        },
+        {
+          "runtime": "Python (diffusers)",
+          "url": "https://github.com/huggingface/diffusers",
+          "steps": [
+            "hf auth login (gated repo), then load black-forest-labs/flux-3-image-klein with diffusers."
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "ComfyUI int8 (with prompt upsampler)",
+          "repo": "black-forest-labs/flux-3-image-klein-comfy",
+          "gated": true,
+          "bytes": 17746736091,
+          "files": [
+            {
+              "path": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+              "bytes": 5827874779,
+              "role": "model"
+            },
+            {
+              "path": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+              "bytes": 4858559240,
+              "role": "text_encoder"
+            },
+            {
+              "path": "vae/flux2-vae.safetensors",
+              "bytes": 336211292,
+              "role": "vae"
+            },
+            {
+              "path": "text_encoders/qwen3.5_9b_flux3_prompt_upsampler_w4a8.safetensors",
+              "bytes": 6724090780,
+              "role": "text_encoder"
+            }
+          ],
+          "note": "Put each file in ComfyUI/models/<role folder>: model goes in diffusion_models, text_encoder in text_encoders, vae in vae, lora in loras. The qwen3.5_9b prompt upsampler is optional. Gated: Anvil links to the repo instead of downloading."
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 811799,
+        "likes": 4952,
+        "source_url": "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/black-forest-labs/flux-3-image-klein"
+        },
+        {
+          "label": "ComfyUI files",
+          "url": "https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy"
+        },
+        {
+          "label": "Launch post",
+          "url": "https://bfl.ai/blog/flux-3-image-klein"
+        }
+      ],
+      "notes": "Both repos are gated (auto approval), so the model card text could not be read without a login; file sizes come from the public tree API and facts from the BFL launch post and the license file. Popularity is from the -comfy repo (base: 119,034). params_b is the base repo safetensors total (BFL says 5.6B). Which text encoder the templates load (int8 vs bf16 Qwen3-VL-4B) was not verified."
+    },
+    {
+      "id": "z-image-turbo",
+      "name": "Z-Image Turbo",
+      "publisher": "Tongyi-MAI (Alibaba)",
+      "category": "images",
+      "tasks": [
+        "text-to-image",
+        "text-rendering"
+      ],
+      "summary": "A distilled 6B text-to-image model that renders photoreal images in 8 steps and fits 16 GB GPUs.",
+      "good_at": [
+        "photorealism",
+        "English and Chinese text in images",
+        "8-step generation",
+        "Apache-2.0 license"
+      ],
+      "limits": [
+        "text to image only (editing is a separate model)",
+        "no negative prompt at its default settings"
+      ],
+      "params_b": 6.2,
+      "released": "2025-11-25",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/Tongyi-MAI/Z-Image-Turbo"
+      },
+      "vram": {
+        "gb": 16,
+        "precision": "bf16",
+        "cpu_ok": false,
+        "source": "Model card and ComfyUI guide: fits within 16 GB VRAM consumer devices.",
+        "note": "The int8 set below is 12.2 GB of files for smaller cards."
+      },
+      "run": [
+        {
+          "runtime": "ComfyUI",
+          "url": "https://github.com/comfyanonymous/ComfyUI",
+          "steps": [
+            "Open the template \"Z-Image-Turbo: Text to Image\" (or \"Z-Image-Turbo Int8: Text to Image\").",
+            "Download the files below into ComfyUI/models and run 8 steps."
+          ]
+        },
+        {
+          "runtime": "Python (diffusers)",
+          "url": "https://github.com/huggingface/diffusers",
+          "steps": [
+            "ZImagePipeline.from_pretrained(\"Tongyi-MAI/Z-Image-Turbo\", torch_dtype=torch.bfloat16)",
+            "num_inference_steps=9, guidance_scale=0.0 (as on the model card)"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "ComfyUI bf16",
+          "repo": "Comfy-Org/z_image_turbo",
+          "gated": false,
+          "bytes": 20690152836,
+          "files": [
+            {
+              "path": "split_files/diffusion_models/z_image_turbo_bf16.safetensors",
+              "bytes": 12309866400,
+              "role": "model"
+            },
+            {
+              "path": "split_files/text_encoders/qwen_3_4b.safetensors",
+              "bytes": 8044982048,
+              "role": "text_encoder"
+            },
+            {
+              "path": "split_files/vae/ae.safetensors",
+              "bytes": 335304388,
+              "role": "vae"
+            }
+          ],
+          "note": "Put each file in ComfyUI/models/<role folder>: model goes in diffusion_models, text_encoder in text_encoders, vae in vae, lora in loras."
+        },
+        {
+          "label": "ComfyUI int8 + fp8 encoder (smaller)",
+          "repo": "Comfy-Org/z_image_turbo",
+          "gated": false,
+          "bytes": 12168299735,
+          "files": [
+            {
+              "path": "split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors",
+              "bytes": 6201001296,
+              "role": "model"
+            },
+            {
+              "path": "split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors",
+              "bytes": 5631994051,
+              "role": "text_encoder"
+            },
+            {
+              "path": "split_files/vae/ae.safetensors",
+              "bytes": 335304388,
+              "role": "vae"
+            }
+          ],
+          "note": "Put each file in ComfyUI/models/<role folder>: model goes in diffusion_models, text_encoder in text_encoders, vae in vae, lora in loras."
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 11069536,
+        "likes": 1076,
+        "source_url": "https://huggingface.co/Comfy-Org/z_image_turbo",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/Tongyi-MAI/Z-Image-Turbo"
+        },
+        {
+          "label": "ComfyUI guide",
+          "url": "https://docs.comfy.org/tutorials/image/z-image/z-image-turbo"
+        }
+      ],
+      "notes": "Popularity is from the Comfy-Org repackage (base repo: 867,564). params_b is the base repo safetensors total; the card says 6B."
+    },
+    {
+      "id": "qwen-image-edit-2511",
+      "name": "Qwen-Image-Edit-2511",
+      "publisher": "Qwen (Alibaba)",
+      "category": "images",
+      "tasks": [
+        "image-editing",
+        "multi-reference",
+        "text-editing"
+      ],
+      "summary": "A 20B instruction-based image editor with strong character and multi-person consistency.",
+      "good_at": [
+        "keeping faces and identity across edits",
+        "merging several people into one photo",
+        "editing text inside images",
+        "4-step runs with the Lightning LoRA"
+      ],
+      "limits": [
+        "large: about 30 GB of files at int8/fp8",
+        "40 steps without the Lightning LoRA",
+        "superseded for new work by Qwen-Image 2.1 (non-commercial)"
+      ],
+      "params_b": 20.4,
+      "released": "2025-12-17",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/Qwen/Qwen-Image-Edit-2511"
+      },
+      "vram": {
+        "gb": 30.1,
+        "precision": "int8 (convrot) model, fp8 text encoder",
+        "cpu_ok": false,
+        "source": "Sum of the int8 diffusion model, fp8 Qwen2.5-VL-7B text encoder and VAE files.",
+        "note": "ComfyUI offloads the text encoder after use, so 24 GB cards work; GGUF Q4_K_M (12.8 GB) is the lighter route."
+      },
+      "run": [
+        {
+          "runtime": "ComfyUI",
+          "url": "https://github.com/comfyanonymous/ComfyUI",
+          "steps": [
+            "Open the template \"Qwen Image Edit 2511 Int8: Image Edit\".",
+            "Download the diffusion model, the text encoder + VAE set and the Lightning LoRA below.",
+            "Turbo mode (4 steps, cfg 1, Lightning LoRA) is on by default; switch it off for 40 steps, cfg 4."
+          ]
+        },
+        {
+          "runtime": "ComfyUI + ComfyUI-GGUF",
+          "url": "https://github.com/city96/ComfyUI-GGUF",
+          "steps": [
+            "Install the ComfyUI-GGUF custom node.",
+            "Load qwen-image-edit-2511-Q4_K_M.gguf with the Unet Loader (GGUF) node, with the same text encoder and VAE."
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "ComfyUI diffusion model int8",
+          "repo": "Comfy-Org/Qwen-Image-Edit_ComfyUI",
+          "gated": false,
+          "bytes": 20499083824,
+          "files": [
+            {
+              "path": "split_files/diffusion_models/qwen_image_edit_2511_int8_convrot.safetensors",
+              "bytes": 20499083824,
+              "role": "model"
+            }
+          ],
+          "note": "Put it in ComfyUI/models/diffusion_models. Also needs the text encoder + VAE option."
+        },
+        {
+          "label": "ComfyUI text encoder + VAE (shared with Qwen-Image)",
+          "repo": "Comfy-Org/Qwen-Image_ComfyUI",
+          "gated": false,
+          "bytes": 9638476926,
+          "files": [
+            {
+              "path": "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+              "bytes": 9384670680,
+              "role": "text_encoder"
+            },
+            {
+              "path": "split_files/vae/qwen_image_vae.safetensors",
+              "bytes": 253806246,
+              "role": "vae"
+            }
+          ],
+          "note": "Put each file in ComfyUI/models/<role folder>: model goes in diffusion_models, text_encoder in text_encoders, vae in vae, lora in loras."
+        },
+        {
+          "label": "Lightning 4-step LoRA",
+          "repo": "lightx2v/Qwen-Image-Edit-2511-Lightning",
+          "gated": false,
+          "bytes": 849608296,
+          "files": [
+            {
+              "path": "Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors",
+              "bytes": 849608296,
+              "role": "lora"
+            }
+          ],
+          "note": "Put it in ComfyUI/models/loras."
+        },
+        {
+          "label": "GGUF Q4_K_M (diffusion model only)",
+          "repo": "unsloth/Qwen-Image-Edit-2511-GGUF",
+          "gated": false,
+          "bytes": 12842830432,
+          "files": [
+            {
+              "path": "qwen-image-edit-2511-Q4_K_M.gguf",
+              "bytes": 12842830432,
+              "role": "model"
+            }
+          ],
+          "note": "Needs ComfyUI-GGUF and the text encoder + VAE option."
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 1101173,
+        "likes": 669,
+        "source_url": "https://huggingface.co/unsloth/Qwen-Image-Edit-2511-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/Qwen/Qwen-Image-Edit-2511"
+        },
+        {
+          "label": "ComfyUI guide",
+          "url": "https://docs.comfy.org/tutorials/image/qwen/qwen-image-edit-2511"
+        },
+        {
+          "label": "Lightning LoRA",
+          "url": "https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning"
+        }
+      ],
+      "notes": "The working set spans three repos, so it is split into separate download options. Popularity is from the unsloth GGUF repo, the most downloaded repo specific to 2511; Comfy-Org/Qwen-Image-Edit_ComfyUI (1,963,557) also serves 2509 and other models, and the base repo has 247,121. No official VRAM figure; vram is a file sum."
+    },
+    {
+      "id": "flux-2-klein-4b",
+      "name": "FLUX.2 klein 4B",
+      "publisher": "Black Forest Labs",
+      "category": "images",
+      "tasks": [
+        "text-to-image",
+        "image-editing",
+        "multi-reference"
+      ],
+      "summary": "A 4B distilled FLUX.2 model for sub-second text to image and multi-reference editing under Apache-2.0.",
+      "good_at": [
+        "very fast generation (4 steps)",
+        "editing with reference images",
+        "Apache-2.0 commercial use",
+        "runs on 12 to 16 GB GPUs"
+      ],
+      "limits": [
+        "lower detail than the 9B and FLUX.3 models",
+        "the 9B klein models are non-commercial"
+      ],
+      "params_b": 3.9,
+      "released": "2026-01-14",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B"
+      },
+      "vram": {
+        "gb": 13,
+        "precision": "bf16",
+        "cpu_ok": false,
+        "source": "Model card: fits in about 13 GB VRAM (RTX 3090/4070 and above).",
+        "note": "ComfyUI guide reports 8.4 GB VRAM for the distilled model (fp8 weights)."
+      },
+      "run": [
+        {
+          "runtime": "ComfyUI",
+          "url": "https://github.com/comfyanonymous/ComfyUI",
+          "steps": [
+            "Open the template \"FLUX.2 [Klein] 4B: Text to Image\" or \"FLUX.2 [Klein] 4B Distilled: Image Edit\".",
+            "Download the set below (or the fp8 model from black-forest-labs/FLUX.2-klein-4b-fp8) and run 4 steps."
+          ]
+        },
+        {
+          "runtime": "Python (diffusers)",
+          "url": "https://github.com/huggingface/diffusers",
+          "steps": [
+            "Flux2KleinPipeline.from_pretrained(\"black-forest-labs/FLUX.2-klein-4B\", torch_dtype=torch.bfloat16)",
+            "pipe.enable_model_cpu_offload(); num_inference_steps=4"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "ComfyUI bf16",
+          "repo": "Comfy-Org/Flux-2-Klein-4B",
+          "gated": false,
+          "bytes": 16132299052,
+          "files": [
+            {
+              "path": "split_files/diffusion_models/flux-2-klein-4b.safetensors",
+              "bytes": 7751105712,
+              "role": "model"
+            },
+            {
+              "path": "split_files/text_encoders/qwen_3_4b.safetensors",
+              "bytes": 8044982048,
+              "role": "text_encoder"
+            },
+            {
+              "path": "split_files/vae/flux2-vae.safetensors",
+              "bytes": 336211292,
+              "role": "vae"
+            }
+          ],
+          "note": "Put each file in ComfyUI/models/<role folder>: model goes in diffusion_models, text_encoder in text_encoders, vae in vae, lora in loras."
+        },
+        {
+          "label": "ComfyUI bf16 + fp4 encoder (smaller)",
+          "repo": "Comfy-Org/Flux-2-Klein-4B",
+          "gated": false,
+          "bytes": 11935531002,
+          "files": [
+            {
+              "path": "split_files/diffusion_models/flux-2-klein-4b.safetensors",
+              "bytes": 7751105712,
+              "role": "model"
+            },
+            {
+              "path": "split_files/text_encoders/qwen_3_4b_fp4_flux2.safetensors",
+              "bytes": 3848213998,
+              "role": "text_encoder"
+            },
+            {
+              "path": "split_files/vae/flux2-vae.safetensors",
+              "bytes": 336211292,
+              "role": "vae"
+            }
+          ],
+          "note": "Put each file in ComfyUI/models/<role folder>: model goes in diffusion_models, text_encoder in text_encoders, vae in vae, lora in loras."
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 1683072,
+        "likes": 138,
+        "source_url": "https://huggingface.co/Comfy-Org/Flux-2-Klein-4B",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B"
+        },
+        {
+          "label": "ComfyUI guide",
+          "url": "https://docs.comfy.org/tutorials/flux/flux-2-klein"
+        }
+      ],
+      "notes": "Popularity is from the Comfy-Org repackage (base repo: 476,422; fp8 repo: 676,796). params_b is the base repo safetensors total (card: 4B)."
+    },
+    {
+      "id": "sdxl-base-1-0",
+      "name": "Stable Diffusion XL base 1.0",
+      "publisher": "Stability AI",
+      "category": "images",
+      "tasks": [
+        "text-to-image",
+        "inpainting",
+        "lora-base"
+      ],
+      "summary": "The classic 1024px Stable Diffusion model with the largest ecosystem of LoRAs, ControlNets and fine-tunes.",
+      "good_at": [
+        "huge LoRA and fine-tune ecosystem",
+        "runs on 8 GB GPUs",
+        "one checkpoint file, simple setup"
+      ],
+      "limits": [
+        "weak text rendering and prompt following next to 2025-2026 models",
+        "hands and anatomy errors",
+        "use restrictions in the RAIL license"
+      ],
+      "params_b": 2.6,
+      "released": "2023-07-25",
+      "license": {
+        "id": "LicenseRef-CreativeML-OpenRAIL-PlusPlus-M",
+        "commercial": "yes",
+        "note": "CreativeML Open RAIL++-M: commercial use allowed, with use-based restrictions that must be passed on to users.",
+        "url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/main/LICENSE.md"
+      },
+      "vram": {
+        "gb": 6.9,
+        "precision": "fp16",
+        "cpu_ok": false,
+        "source": "Size of sd_xl_base_1.0.safetensors (UNet, both text encoders and VAE in one file)."
+      },
+      "run": [
+        {
+          "runtime": "ComfyUI",
+          "url": "https://github.com/comfyanonymous/ComfyUI",
+          "steps": [
+            "Put sd_xl_base_1.0.safetensors in ComfyUI/models/checkpoints.",
+            "Open the template \"SDXL1.0: Text to Image (Simple)\" and generate at 1024x1024."
+          ]
+        },
+        {
+          "runtime": "Python (diffusers)",
+          "url": "https://github.com/huggingface/diffusers",
+          "steps": [
+            "StableDiffusionXLPipeline.from_pretrained(\"stabilityai/stable-diffusion-xl-base-1.0\", torch_dtype=torch.float16, variant=\"fp16\")"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Checkpoint (fp16)",
+          "repo": "stabilityai/stable-diffusion-xl-base-1.0",
+          "gated": false,
+          "bytes": 6938078334,
+          "files": [
+            {
+              "path": "sd_xl_base_1.0.safetensors",
+              "bytes": 6938078334,
+              "role": "model"
+            }
+          ],
+          "note": "Put it in ComfyUI/models/checkpoints."
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 4715563,
+        "likes": 8528,
+        "source_url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0"
+        },
+        {
+          "label": "License",
+          "url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/blob/main/LICENSE.md"
+        }
+      ],
+      "notes": "params_b is the safetensors total the API reports for the base repo (2.57B, the UNet); with both text encoders the model is larger. No official VRAM figure, so vram is the checkpoint file size."
+    },
+    {
+      "id": "birefnet",
+      "name": "BiRefNet",
+      "publisher": "Peng Zheng et al.",
+      "category": "images",
+      "tasks": [
+        "background-removal",
+        "matting",
+        "segmentation"
+      ],
+      "summary": "A 220M-parameter segmentation model that cuts subjects out of photos with clean, high-resolution masks.",
+      "good_at": [
+        "background removal at 1024x1024",
+        "fine edges such as hair",
+        "small and fast (about 17 FPS on an RTX 4090 in FP16)"
+      ],
+      "limits": [
+        "masks only, no generation",
+        "one subject class (foreground); no text prompts"
+      ],
+      "params_b": 0.22,
+      "released": "2024-07-12",
+      "license": {
+        "id": "MIT",
+        "commercial": "yes",
+        "url": "https://huggingface.co/ZhengPeng7/BiRefNet"
+      },
+      "vram": {
+        "gb": 3.5,
+        "precision": "fp16",
+        "cpu_ok": true,
+        "source": "BiRefNet GitHub README: inference uses 3.5 GB GPU memory in FP16/BF16 (4.8 GB in FP32) at 1024x1024.",
+        "note": "CPU works for single images, a few seconds each."
+      },
+      "run": [
+        {
+          "runtime": "ComfyUI",
+          "url": "https://github.com/comfyanonymous/ComfyUI",
+          "steps": [
+            "Put birefnet.safetensors in ComfyUI/models/background_removal.",
+            "Open the template \"Remove Background: BiRefNet\" (ComfyUI 0.21.0 or newer)."
+          ]
+        },
+        {
+          "runtime": "Python (transformers)",
+          "url": "https://github.com/ZhengPeng7/BiRefNet",
+          "steps": [
+            "AutoModelForImageSegmentation.from_pretrained(\"ZhengPeng7/BiRefNet\", trust_remote_code=True)",
+            "Resize input to 1024x1024, normalize, take sigmoid of the last output as the alpha mask."
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "ComfyUI fp32",
+          "repo": "Comfy-Org/BiRefNet",
+          "gated": false,
+          "bytes": 444473596,
+          "files": [
+            {
+              "path": "background_removal/birefnet.safetensors",
+              "bytes": 444473596,
+              "role": "model"
+            }
+          ],
+          "note": "Put it in ComfyUI/models/background_removal."
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 953608,
+        "likes": 693,
+        "source_url": "https://huggingface.co/ZhengPeng7/BiRefNet",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/ZhengPeng7/BiRefNet"
+        },
+        {
+          "label": "GitHub",
+          "url": "https://github.com/ZhengPeng7/BiRefNet"
+        },
+        {
+          "label": "ComfyUI files",
+          "url": "https://huggingface.co/Comfy-Org/BiRefNet"
+        }
+      ],
+      "notes": "Popularity is from the base repo, which has more downloads than the Comfy-Org copy (347,607). The cpu_ok judgment is ours, not the publisher's."
+    },
+    {
+      "id": "glm-ocr",
+      "name": "GLM-OCR",
+      "publisher": "Z.ai",
+      "category": "documents",
+      "tasks": [
+        "ocr",
+        "document-parsing",
+        "tables",
+        "formulas",
+        "information-extraction"
+      ],
+      "summary": "A 0.9B OCR model that turns document images into text, tables and formulas, small enough for llama.cpp.",
+      "good_at": [
+        "complex layouts",
+        "tables and formulas",
+        "JSON field extraction with a schema prompt",
+        "fast on small GPUs"
+      ],
+      "limits": [
+        "fixed task prompts (Text Recognition, Table Recognition, ...)",
+        "llama.cpp takes one image per request, no PDF handling built in"
+      ],
+      "params_b": 0.9,
+      "released": "2026-01-30",
+      "license": {
+        "id": "MIT",
+        "commercial": "yes",
+        "url": "https://huggingface.co/zai-org/GLM-OCR"
+      },
+      "vram": {
+        "gb": 2.5,
+        "precision": "Q8_0",
+        "cpu_ok": true,
+        "source": "Sum of the Q8_0 model and Q8_0 mmproj files (1.43 GB) plus about 1 GB for context and image encoding",
+        "note": "Works on CPU for single regions; a GPU is much faster on full pages."
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server -m GLM-OCR-Q8_0.gguf --mmproj mmproj-GLM-OCR-Q8_0.gguf --port 8080",
+            "Send the page image to /v1/chat/completions with the prompt \"Text Recognition:\" (or \"Table Recognition:\", \"Formula Recognition:\")"
+          ]
+        },
+        {
+          "runtime": "Ollama",
+          "url": "https://ollama.com/library/glm-ocr",
+          "steps": [
+            "ollama run glm-ocr",
+            "Other tags: glm-ocr:q8_0, glm-ocr:bf16"
+          ]
+        },
+        {
+          "runtime": "Python",
+          "url": "https://github.com/zai-org/GLM-OCR",
+          "steps": [
+            "Use the GLM-OCR SDK from the GitHub repo for full-page and PDF parsing (layout plus recognition)",
+            "For a server: vLLM or SGLang, see recipes.vllm.ai/zai-org/GLM-OCR"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q8_0",
+          "repo": "ggml-org/GLM-OCR-GGUF",
+          "gated": false,
+          "bytes": 1434837056,
+          "files": [
+            {
+              "path": "GLM-OCR-Q8_0.gguf",
+              "bytes": 950433408,
+              "role": "model"
+            },
+            {
+              "path": "mmproj-GLM-OCR-Q8_0.gguf",
+              "bytes": 484403648,
+              "role": "mmproj"
+            }
+          ]
+        },
+        {
+          "label": "F16",
+          "repo": "ggml-org/GLM-OCR-GGUF",
+          "gated": false,
+          "bytes": 2270175296,
+          "files": [
+            {
+              "path": "GLM-OCR-f16.gguf",
+              "bytes": 1785771648,
+              "role": "model"
+            },
+            {
+              "path": "mmproj-GLM-OCR-Q8_0.gguf",
+              "bytes": 484403648,
+              "role": "mmproj"
+            }
+          ],
+          "note": "Full-precision text model with the only published projector (Q8_0)."
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 2407434,
+        "likes": 2254,
+        "source_url": "https://huggingface.co/zai-org/GLM-OCR",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/zai-org/GLM-OCR"
+        },
+        {
+          "label": "GGUF",
+          "url": "https://huggingface.co/ggml-org/GLM-OCR-GGUF"
+        },
+        {
+          "label": "SDK",
+          "url": "https://github.com/zai-org/GLM-OCR"
+        }
+      ],
+      "notes": "params_b is the 0.9B the model card states; the safetensors total is 1.33B. The owner already runs the Q8_0 pair as local-ocr. vram is an estimate from file sizes, not a published figure."
+    },
+    {
+      "id": "unlimited-ocr-2",
+      "name": "Unlimited-OCR 2",
+      "publisher": "Baidu",
+      "category": "documents",
+      "tasks": [
+        "ocr",
+        "document-parsing",
+        "long-documents",
+        "multi-page"
+      ],
+      "summary": "Baidu's OCR model that parses a whole multi-page document in one request, keeping context across pages.",
+      "good_at": [
+        "very long documents (dozens to hundreds of pages)",
+        "tables and paragraphs that cross pages",
+        "markdown output per page"
+      ],
+      "limits": [
+        "no mainline llama.cpp support yet",
+        "official serving needs a custom SGLang wheel",
+        "heavy on GPU memory for long jobs"
+      ],
+      "params_b": 3.34,
+      "released": "2026-10-26",
+      "license": {
+        "id": "MIT",
+        "commercial": "yes",
+        "url": "https://huggingface.co/baidu/Unlimited-OCR-2"
+      },
+      "vram": {
+        "gb": 8,
+        "precision": "BF16",
+        "cpu_ok": false,
+        "source": "BF16 safetensors in the repo (6.69 GB) plus about 1.3 GB for activations; the card gives no figure (tested on an A800 80GB)",
+        "note": "Long multi-page requests need much more; the card's SGLang setup reserves 70% of GPU memory."
+      },
+      "run": [
+        {
+          "runtime": "Python",
+          "url": "https://huggingface.co/baidu/Unlimited-OCR-2",
+          "steps": [
+            "pip install torch==2.13.0 torchvision pillow transformers==4.52.1 huggingface-hub==0.36.0 tokenizers==0.21.4 addict==2.4.0 einops==0.8.2 easydict==1.13",
+            "AutoModel.from_pretrained(\"baidu/Unlimited-OCR-2\", trust_remote_code=True, torch_dtype=torch.bfloat16).eval().cuda()",
+            "model.infer_multi(tokenizer, image_files=pages, output_path=\"output\") for a whole document, model.infer(...) for one page"
+          ]
+        },
+        {
+          "runtime": "SGLang",
+          "url": "https://github.com/sgl-project/sglang",
+          "steps": [
+            "uv pip install wheel/sglang-0.5.20.dev13+g75b9b06b02-py3-none-any.whl (the customized wheel shipped in the model repo)",
+            "python -m sglang.launch_server --model-path baidu/Unlimited-OCR-2 --chat-template unlimited-ocr --enable-custom-logit-processor --port 10000 (full flag list on the model card)"
+          ]
+        }
+      ],
+      "downloads": [],
+      "popularity": {
+        "hf_downloads_30d": 608806,
+        "likes": 749,
+        "source_url": "https://huggingface.co/baidu/Unlimited-OCR-2",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/baidu/Unlimited-OCR-2"
+        },
+        {
+          "label": "v1 model card",
+          "url": "https://huggingface.co/baidu/Unlimited-OCR"
+        },
+        {
+          "label": "Community GGUF (patched llama.cpp)",
+          "url": "https://huggingface.co/AtomicChat/Unlimited-OCR-2-GGUF"
+        }
+      ],
+      "notes": "Downloads left empty: the only GGUFs (AtomicChat/Unlimited-OCR-2-GGUF, Q8_0 3.13 GB plus mmproj 0.83 GB) need llama.cpp b11913 with a community patch, and mainline llama.cpp cannot load them. The predecessor baidu/Unlimited-OCR (v1, 5.1M downloads in 30 days) is the most downloaded OCR repo and has vLLM support; v2 documents only transformers and SGLang. vram is an estimate."
+    },
+    {
+      "id": "deepseek-ocr-2",
+      "name": "DeepSeek-OCR 2",
+      "publisher": "DeepSeek",
+      "category": "documents",
+      "tasks": [
+        "ocr",
+        "document-parsing",
+        "markdown",
+        "grounding"
+      ],
+      "summary": "DeepSeek's second OCR model, which converts document pages to markdown with optional layout boxes.",
+      "good_at": [
+        "document to markdown",
+        "layout grounding",
+        "few visual tokens per page"
+      ],
+      "limits": [
+        "Python and vLLM only, on pinned old versions",
+        "needs an NVIDIA GPU with flash-attn",
+        "no mainline llama.cpp support"
+      ],
+      "params_b": 3.39,
+      "released": "2026-01-27",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/deepseek-ai/DeepSeek-OCR-2"
+      },
+      "vram": {
+        "gb": 8,
+        "precision": "BF16",
+        "cpu_ok": false,
+        "source": "BF16 safetensors in the repo (6.78 GB) plus about 1.2 GB for activations; the card gives no figure"
+      },
+      "run": [
+        {
+          "runtime": "Python",
+          "url": "https://github.com/deepseek-ai/DeepSeek-OCR-2",
+          "steps": [
+            "pip install flash-attn==2.7.3 --no-build-isolation (card tested on Python 3.12.9, CUDA 11.8, torch 2.6.0)",
+            "AutoModel.from_pretrained(\"deepseek-ai/DeepSeek-OCR-2\", trust_remote_code=True, use_safetensors=True)",
+            "model.infer(tokenizer, prompt=\"<image>\\n<|grounding|>Convert the document to markdown. \", image_file=...)"
+          ]
+        },
+        {
+          "runtime": "vLLM",
+          "url": "https://github.com/deepseek-ai/DeepSeek-OCR-2",
+          "steps": [
+            "Install the vllm-0.8.5+cu118 wheel, then pip install -r requirements.txt from the GitHub repo",
+            "cd DeepSeek-OCR2-master/DeepSeek-OCR2-vllm, set paths in config.py, then python run_dpsk_ocr2_pdf.py (or run_dpsk_ocr2_image.py)"
+          ]
+        }
+      ],
+      "downloads": [],
+      "popularity": {
+        "hf_downloads_30d": 141750,
+        "likes": 1163,
+        "source_url": "https://huggingface.co/deepseek-ai/DeepSeek-OCR-2",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/deepseek-ai/DeepSeek-OCR-2"
+        },
+        {
+          "label": "GitHub",
+          "url": "https://github.com/deepseek-ai/DeepSeek-OCR-2"
+        }
+      ],
+      "notes": "Downloads left empty: transformers and vLLM load the repo directly. Community GGUFs (sabafallah/DeepSeek-OCR-2-GGUF) only run on the unmerged llama.cpp PR #20975 branch. Ollama has deepseek-ocr (v1) but no v2 tag. vram is an estimate from file size."
+    },
+    {
+      "id": "chandra-ocr-2",
+      "name": "Chandra OCR 2",
+      "publisher": "Datalab",
+      "category": "documents",
+      "tasks": [
+        "ocr",
+        "document-parsing",
+        "tables",
+        "forms",
+        "handwriting",
+        "multilingual"
+      ],
+      "summary": "Datalab's OCR model that outputs markdown, HTML or JSON with layout, across 90+ languages.",
+      "good_at": [
+        "layout-preserving markdown and HTML",
+        "90+ languages",
+        "tables, forms and images with captions"
+      ],
+      "limits": [
+        "weights license limits commercial use",
+        "official tooling targets vLLM; the GGUF is a community conversion"
+      ],
+      "params_b": 5.3,
+      "released": "2026-03-16",
+      "license": {
+        "id": "LicenseRef-Datalab-OpenRAIL-M",
+        "commercial": "restricted",
+        "note": "Free for research, personal use and organisations under $2M revenue and $2M funding, never for a service competing with Datalab; others need a paid license.",
+        "url": "https://huggingface.co/datalab-to/chandra-ocr-2/blob/main/LICENSE"
+      },
+      "vram": {
+        "gb": 5,
+        "precision": "Q4_K_M",
+        "cpu_ok": false,
+        "source": "Sum of the Q4_K_M model and F16 mmproj files (3.74 GB) plus about 1.3 GB for context and image encoding",
+        "note": "BF16 in vLLM needs about 10.6 GB for the weights alone (repo safetensors size)."
+      },
+      "run": [
+        {
+          "runtime": "vLLM",
+          "url": "https://github.com/datalab-to/chandra",
+          "steps": [
+            "pip install chandra-ocr",
+            "chandra_vllm (starts the vLLM server)",
+            "chandra input.pdf ./output"
+          ]
+        },
+        {
+          "runtime": "Python",
+          "url": "https://github.com/datalab-to/chandra",
+          "steps": [
+            "pip install chandra-ocr[hf]",
+            "chandra input.pdf ./output --method hf"
+          ]
+        },
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server -m chandra-ocr-2.Q4_K_M.gguf --mmproj chandra-ocr-2.mmproj-f16.gguf --port 8080"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q4_K_M",
+          "repo": "prithivMLmods/chandra-ocr-2-GGUF",
+          "gated": false,
+          "bytes": 3741953920,
+          "files": [
+            {
+              "path": "chandra-ocr-2.Q4_K_M.gguf",
+              "bytes": 3066384992,
+              "role": "model"
+            },
+            {
+              "path": "chandra-ocr-2.mmproj-f16.gguf",
+              "bytes": 675568928,
+              "role": "mmproj"
+            }
+          ]
+        },
+        {
+          "label": "Q6_K",
+          "repo": "prithivMLmods/chandra-ocr-2-GGUF",
+          "gated": false,
+          "bytes": 4661096320,
+          "files": [
+            {
+              "path": "chandra-ocr-2.Q6_K.gguf",
+              "bytes": 3985527392,
+              "role": "model"
+            },
+            {
+              "path": "chandra-ocr-2.mmproj-f16.gguf",
+              "bytes": 675568928,
+              "role": "mmproj"
+            }
+          ]
+        },
+        {
+          "label": "Q8_0",
+          "repo": "prithivMLmods/chandra-ocr-2-GGUF",
+          "gated": false,
+          "bytes": 5833402240,
+          "files": [
+            {
+              "path": "chandra-ocr-2.Q8_0.gguf",
+              "bytes": 5157833312,
+              "role": "model"
+            },
+            {
+              "path": "chandra-ocr-2.mmproj-f16.gguf",
+              "bytes": 675568928,
+              "role": "mmproj"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 1153136,
+        "likes": 625,
+        "source_url": "https://huggingface.co/datalab-to/chandra-ocr-2",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/datalab-to/chandra-ocr-2"
+        },
+        {
+          "label": "License",
+          "url": "https://huggingface.co/datalab-to/chandra-ocr-2/blob/main/LICENSE"
+        },
+        {
+          "label": "GitHub",
+          "url": "https://github.com/datalab-to/chandra"
+        }
+      ],
+      "notes": "License read from the LICENSE file (AI Pubs Open RAIL-M, modified): use restrictions 2(a) to 2(c) set the $2M revenue, $2M funding and no-competition limits; the code is Apache-2.0. The GGUFs are a community conversion by prithivMLmods, not from Datalab, and the chandra CLI does not use them. vram is an estimate. Alternative from the same publisher: datalab-to/surya-ocr-2.5 (0.69B, same license family, official GGUF repo datalab-to/surya-ocr-2.5-gguf)."
+    },
+    {
+      "id": "minicpm-ocr-1",
+      "name": "MiniCPM-OCR 1.0",
+      "publisher": "OpenBMB",
+      "category": "documents",
+      "tasks": [
+        "ocr",
+        "document-parsing",
+        "tables",
+        "formulas",
+        "charts",
+        "seals",
+        "information-extraction"
+      ],
+      "summary": "A 1.3B OCR model from OpenBMB that reads text, tables, formulas, charts and seals in Chinese and English documents.",
+      "good_at": [
+        "Chinese and English documents",
+        "tables, formulas, charts and seals",
+        "official GGUF in several quants",
+        "runs on CPU"
+      ],
+      "limits": [
+        "primary languages are Chinese and English",
+        "full-page parsing needs the minicpm-ocr SDK (layout model plus recognition server)"
+      ],
+      "params_b": 1.3,
+      "released": "2026-10-21",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0"
+      },
+      "vram": {
+        "gb": 2.5,
+        "precision": "Q8_0",
+        "cpu_ok": true,
+        "source": "Sum of the Q8_0 model and F16 mmproj files (1.71 GB) plus about 0.8 GB for the 8192-token context the SDK uses",
+        "note": "The GGUF card measured about 26 GB with F16 weights at --ctx-size 40960 on an RTX 5090, so context size dominates. CPU only: about 21 s per table image (48 threads)."
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server -m MiniCPM-OCR-1_0-Q8_0.gguf --mmproj mmproj-model-f16-4x.gguf --port 8080 --alias minicpm-ocr --ctx-size 8192 --parallel 1 --jinja --reasoning off",
+            "pip install \"minicpm-ocr[all]\"",
+            "minicpmvocr parse demo.png --backend llamacpp --server-url http://127.0.0.1:8080 --model minicpm-ocr"
+          ]
+        },
+        {
+          "runtime": "vLLM",
+          "url": "https://github.com/OpenBMB/MiniCPM-OCR",
+          "steps": [
+            "Start a vLLM recognition service for openbmb/MiniCPM-OCR-1.0 as in the GitHub tutorial, then run minicpmvocr parse with --backend vllm"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q8_0",
+          "repo": "openbmb/MiniCPM-OCR-1.0-gguf",
+          "gated": false,
+          "bytes": 1712615968,
+          "files": [
+            {
+              "path": "MiniCPM-OCR-1_0-Q8_0.gguf",
+              "bytes": 811598432,
+              "role": "model"
+            },
+            {
+              "path": "mmproj-model-f16-4x.gguf",
+              "bytes": 901017536,
+              "role": "mmproj"
+            }
+          ]
+        },
+        {
+          "label": "Q4_K_M",
+          "repo": "openbmb/MiniCPM-OCR-1.0-gguf",
+          "gated": false,
+          "bytes": 1430124352,
+          "files": [
+            {
+              "path": "MiniCPM-OCR-1_0-Q4_K_M.gguf",
+              "bytes": 529106816,
+              "role": "model"
+            },
+            {
+              "path": "mmproj-model-f16-4x.gguf",
+              "bytes": 901017536,
+              "role": "mmproj"
+            }
+          ]
+        },
+        {
+          "label": "F16",
+          "repo": "openbmb/MiniCPM-OCR-1.0-gguf",
+          "gated": false,
+          "bytes": 2417305888,
+          "files": [
+            {
+              "path": "MiniCPM-OCR-1_0-F16.gguf",
+              "bytes": 1516288352,
+              "role": "model"
+            },
+            {
+              "path": "mmproj-model-f16-4x.gguf",
+              "bytes": 901017536,
+              "role": "mmproj"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 434890,
+        "likes": 451,
+        "source_url": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0"
+        },
+        {
+          "label": "GGUF",
+          "url": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf"
+        },
+        {
+          "label": "GitHub",
+          "url": "https://github.com/OpenBMB/MiniCPM-OCR"
+        }
+      ],
+      "notes": "Built on MiniCPM-V 4.6. The card says Ollama is supported, but no minicpm-ocr tag exists in the Ollama library, so Ollama is not listed. vram is an estimate from file sizes."
+    },
+    {
+      "id": "paddleocr-vl-1-6",
+      "name": "PaddleOCR-VL 1.6",
+      "publisher": "PaddlePaddle (Baidu)",
+      "category": "documents",
+      "tasks": [
+        "ocr",
+        "document-parsing",
+        "tables",
+        "formulas",
+        "charts",
+        "seals",
+        "multilingual"
+      ],
+      "summary": "A compact 0.9B document parsing model from the PaddleOCR team, first on OmniDocBench v1.5 per its card.",
+      "good_at": [
+        "tables, formulas and charts",
+        "seals and rare Chinese characters",
+        "official GGUF for llama.cpp"
+      ],
+      "limits": [
+        "full-page parsing needs the paddleocr pipeline (layout model) in front of the server",
+        "PaddlePaddle install is CUDA-version specific"
+      ],
+      "params_b": 0.96,
+      "released": "2026-05-27",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6"
+      },
+      "vram": {
+        "gb": 2.5,
+        "precision": "F16",
+        "cpu_ok": true,
+        "source": "Sum of the official GGUF model and mmproj files (1.82 GB, 16-bit: the model file holds 2 bytes per parameter) plus about 0.7 GB for context"
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server -m PaddleOCR-VL-1.6-GGUF.gguf --mmproj PaddleOCR-VL-1.6-GGUF-mmproj.gguf --port 8080 --temp 0",
+            "python -m pip install -U \"paddleocr[doc-parser]>=3.6.0\" (plus paddlepaddle 3.2.1 or newer for your CUDA)",
+            "paddleocr doc_parser -i page.png --pipeline_version v1.6 --vl_rec_backend llama-cpp-server --vl_rec_server_url http://127.0.0.1:8080/v1"
+          ]
+        },
+        {
+          "runtime": "vLLM",
+          "url": "https://github.com/PaddlePaddle/PaddleOCR",
+          "steps": [
+            "paddleocr genai_server --model_name PaddleOCR-VL-1.6-0.9B --host 0.0.0.0 --port 8080 --backend vllm",
+            "paddleocr doc_parser -i page.png --pipeline_version v1.6 --vl_rec_backend vllm-server --vl_rec_server_url http://127.0.0.1:8080/v1"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "F16",
+          "repo": "PaddlePaddle/PaddleOCR-VL-1.6-GGUF",
+          "gated": false,
+          "bytes": 1817539616,
+          "files": [
+            {
+              "path": "PaddleOCR-VL-1.6-GGUF.gguf",
+              "bytes": 935769056,
+              "role": "model"
+            },
+            {
+              "path": "PaddleOCR-VL-1.6-GGUF-mmproj.gguf",
+              "bytes": 881770560,
+              "role": "mmproj"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 107581,
+        "likes": 604,
+        "source_url": "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6"
+        },
+        {
+          "label": "GGUF",
+          "url": "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF"
+        },
+        {
+          "label": "PaddleOCR",
+          "url": "https://github.com/PaddlePaddle/PaddleOCR"
+        }
+      ],
+      "notes": "params_b is the safetensors total (0.96B); the publisher calls it 0.9B. The GGUF repo has a single quant whose precision is not named; 16-bit is inferred from 466.7M parameters in 935.8 MB. The GGUF card also suggests raising clip.vision.image_max_pixels in the mmproj with gguf_set_metadata.py for large pages. vram is an estimate."
+    },
+    {
+      "id": "whisper-large-v3-turbo",
+      "name": "Whisper large-v3-turbo",
+      "publisher": "OpenAI",
+      "category": "speech",
+      "tasks": [
+        "speech-to-text",
+        "transcription",
+        "translation-to-english",
+        "subtitles"
+      ],
+      "summary": "OpenAI's pruned Whisper large-v3 (4 decoder layers instead of 32): near large-v3 accuracy at a fraction of the decode time, in about 99 languages.",
+      "good_at": [
+        "General transcription in many languages",
+        "Subtitles with segment timestamps (SRT, VTT)",
+        "Mature tooling: whisper.cpp CLI and HTTP server"
+      ],
+      "limits": [
+        "Translation only into English, and weaker than large-v3 at it",
+        "Can hallucinate text on silence or music; pair with VAD",
+        "Not a streaming model"
+      ],
+      "params_b": 0.809,
+      "released": "2024-10-01",
+      "license": {
+        "id": "MIT",
+        "commercial": "yes",
+        "url": "https://huggingface.co/openai/whisper-large-v3-turbo"
+      },
+      "vram": {
+        "gb": 1.2,
+        "precision": "Q5_0",
+        "cpu_ok": true,
+        "source": "Measured file size of ggml-large-v3-turbo-q5_0.bin (0.57 GB) plus about 0.6 GB working memory, estimated from the whisper.cpp README memory table (large: 2.9 GiB on disk, about 3.9 GB in memory).",
+        "note": "The F16 file (1.62 GB) needs roughly 2.2 GB by the same estimate. The whisper.cpp table has no turbo row."
+      },
+      "run": [
+        {
+          "runtime": "whisper.cpp",
+          "url": "https://github.com/ggml-org/whisper.cpp",
+          "steps": [
+            "whisper-cli -m ggml-large-v3-turbo-q5_0.bin -f audio.wav -l auto -osrt",
+            "whisper-server -m ggml-large-v3-turbo-q5_0.bin --host 127.0.0.1 --port 8178",
+            "Input must be 16 kHz WAV: ffmpeg -i in.mp3 -ar 16000 -ac 1 audio.wav"
+          ]
+        },
+        {
+          "runtime": "Python",
+          "url": "https://huggingface.co/openai/whisper-large-v3-turbo",
+          "steps": [
+            "pip install transformers torch",
+            "pipeline(\"automatic-speech-recognition\", model=\"openai/whisper-large-v3-turbo\")"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q5_0",
+          "repo": "ggerganov/whisper.cpp",
+          "gated": false,
+          "bytes": 574041195,
+          "files": [
+            {
+              "path": "ggml-large-v3-turbo-q5_0.bin",
+              "bytes": 574041195,
+              "role": "model"
+            }
+          ]
+        },
+        {
+          "label": "Q8_0",
+          "repo": "ggerganov/whisper.cpp",
+          "gated": false,
+          "bytes": 874188075,
+          "files": [
+            {
+              "path": "ggml-large-v3-turbo-q8_0.bin",
+              "bytes": 874188075,
+              "role": "model"
+            }
+          ]
+        },
+        {
+          "label": "F16",
+          "repo": "ggerganov/whisper.cpp",
+          "gated": false,
+          "bytes": 1624555275,
+          "files": [
+            {
+              "path": "ggml-large-v3-turbo.bin",
+              "bytes": 1624555275,
+              "role": "model"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 4236159,
+        "likes": 3587,
+        "source_url": "https://huggingface.co/openai/whisper-large-v3-turbo",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/openai/whisper-large-v3-turbo"
+        },
+        {
+          "label": "whisper.cpp",
+          "url": "https://github.com/ggml-org/whisper.cpp"
+        }
+      ],
+      "notes": "Popularity is from the base repo openai/whisper-large-v3-turbo: the Hugging Face API reports 0 downloads for ggerganov/whisper.cpp (1722 likes). vram.gb is an estimate, see vram.source."
+    },
+    {
+      "id": "parakeet-tdt-0.6b-v3",
+      "name": "Parakeet TDT 0.6B v3",
+      "publisher": "NVIDIA",
+      "category": "speech",
+      "tasks": [
+        "speech-to-text",
+        "transcription",
+        "timestamps",
+        "language-detection"
+      ],
+      "summary": "NVIDIA's 600M FastConformer-TDT model that transcribes 25 European languages with punctuation, casing and word timestamps, very fast even on a CPU.",
+      "good_at": [
+        "Very fast transcription, many times real time on a laptop CPU",
+        "Automatic language detection across 25 European languages",
+        "Punctuation, capitalization and token timestamps"
+      ],
+      "limits": [
+        "25 European languages only (no Chinese, Japanese, Arabic, etc.)",
+        "No translation",
+        "Not streaming in the transcribe.cpp port"
+      ],
+      "params_b": 0.627,
+      "released": "2025-08-04",
+      "license": {
+        "id": "CC-BY-4.0",
+        "commercial": "yes",
+        "note": "Attribution to NVIDIA is required when redistributing.",
+        "url": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"
+      },
+      "vram": {
+        "gb": 1.2,
+        "precision": "Q8_0",
+        "cpu_ok": true,
+        "source": "Measured file size of parakeet-tdt-0.6b-v3-Q8_0.gguf (0.74 GB) plus about 0.5 GB working memory (estimate).",
+        "note": "The GGUF card reports 13.7x real time on a Ryzen 7 4750U CPU and 25x with Vulkan."
+      },
+      "run": [
+        {
+          "runtime": "transcribe.cpp",
+          "url": "https://github.com/handy-computer/transcribe.cpp",
+          "steps": [
+            "git clone https://github.com/handy-computer/transcribe.cpp && cd transcribe.cpp && cmake -B build && cmake --build build",
+            "build/bin/transcribe-cli -m parakeet-tdt-0.6b-v3-Q8_0.gguf input.wav",
+            "Input must be 16 kHz mono WAV: ffmpeg -i in.mp3 -ar 16000 -ac 1 input.wav"
+          ]
+        },
+        {
+          "runtime": "Python (onnx-asr)",
+          "url": "https://github.com/istupakov/onnx-asr",
+          "steps": [
+            "pip install onnx-asr[cpu,hub]",
+            "onnx_asr.load_model(\"nemo-parakeet-tdt-0.6b-v3\").recognize(\"test.wav\")"
+          ]
+        },
+        {
+          "runtime": "NeMo",
+          "url": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3",
+          "steps": [
+            "pip install -U nemo_toolkit['asr']",
+            "nemo_asr.models.ASRModel.from_pretrained(model_name=\"nvidia/parakeet-tdt-0.6b-v3\").transcribe([\"audio.wav\"], timestamps=True)"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q8_0",
+          "repo": "handy-computer/parakeet-tdt-0.6b-v3-gguf",
+          "gated": false,
+          "bytes": 739508576,
+          "files": [
+            {
+              "path": "parakeet-tdt-0.6b-v3-Q8_0.gguf",
+              "bytes": 739508576,
+              "role": "model"
+            }
+          ],
+          "note": "For transcribe.cpp, not llama.cpp or whisper.cpp."
+        },
+        {
+          "label": "Q5_K_M",
+          "repo": "handy-computer/parakeet-tdt-0.6b-v3-gguf",
+          "gated": false,
+          "bytes": 548946272,
+          "files": [
+            {
+              "path": "parakeet-tdt-0.6b-v3-Q5_K_M.gguf",
+              "bytes": 548946272,
+              "role": "model"
+            }
+          ],
+          "note": "For transcribe.cpp, not llama.cpp or whisper.cpp."
+        },
+        {
+          "label": "F16",
+          "repo": "handy-computer/parakeet-tdt-0.6b-v3-gguf",
+          "gated": false,
+          "bytes": 1255869856,
+          "files": [
+            {
+              "path": "parakeet-tdt-0.6b-v3-F16.gguf",
+              "bytes": 1255869856,
+              "role": "model"
+            }
+          ],
+          "note": "For transcribe.cpp, not llama.cpp or whisper.cpp."
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 555631,
+        "likes": 1312,
+        "source_url": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3"
+        },
+        {
+          "label": "GGUF (transcribe.cpp)",
+          "url": "https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v3-gguf"
+        },
+        {
+          "label": "transcribe.cpp",
+          "url": "https://github.com/handy-computer/transcribe.cpp"
+        }
+      ],
+      "notes": "The handy-computer GGUF files load in transcribe.cpp (MIT, ggml based, CUDA/Vulkan/Metal/CPU), per the GGUF card's library_name and usage section. Reported LibriSpeech test-clean WER: 1.94% at Q8_0, 1.98% at Q4_K_M. params_b is safetensors.total; the card says 600M. vram.gb is an estimate."
+    },
+    {
+      "id": "qwen3-asr-1.7b",
+      "name": "Qwen3-ASR 1.7B",
+      "publisher": "Qwen (Alibaba)",
+      "category": "speech",
+      "tasks": [
+        "speech-to-text",
+        "transcription",
+        "language-detection",
+        "singing-transcription"
+      ],
+      "summary": "Qwen's audio-LLM speech recognizer for 30 languages and 22 Chinese dialects, robust to noise, accents and music.",
+      "good_at": [
+        "Chinese, English and other Asian languages, including dialects",
+        "Noisy audio, singing and songs with background music",
+        "Optional timestamps with Qwen3-ForcedAligner-0.6B (Python package)"
+      ],
+      "limits": [
+        "Slower than Parakeet or Whisper turbo on a CPU (about 2.5x real time on a Ryzen 4750U)",
+        "No timestamps in the transcribe.cpp port",
+        "Streaming needs the vLLM backend"
+      ],
+      "params_b": 2.35,
+      "released": "2026-01-28",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/Qwen/Qwen3-ASR-1.7B"
+      },
+      "vram": {
+        "gb": 2.7,
+        "precision": "Q8_0",
+        "cpu_ok": true,
+        "source": "Measured file size of Qwen3-ASR-1.7B-Q8_0.gguf (2.19 GB) plus about 0.5 GB working memory (estimate).",
+        "note": "The GGUF card reports 2.47x real time on a Ryzen 7 4750U CPU and 4.08x with Vulkan."
+      },
+      "run": [
+        {
+          "runtime": "transcribe.cpp",
+          "url": "https://github.com/handy-computer/transcribe.cpp",
+          "steps": [
+            "git clone https://github.com/handy-computer/transcribe.cpp && cd transcribe.cpp && cmake -B build && cmake --build build",
+            "build/bin/transcribe-cli -m Qwen3-ASR-1.7B-Q8_0.gguf input.wav"
+          ]
+        },
+        {
+          "runtime": "Python (qwen-asr)",
+          "url": "https://github.com/QwenLM/Qwen3-ASR",
+          "steps": [
+            "pip install -U qwen-asr",
+            "Qwen3ASRModel.from_pretrained(\"Qwen/Qwen3-ASR-1.7B\").transcribe(...)",
+            "pip install -U qwen-asr[vllm] for the faster vLLM backend and streaming"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q8_0",
+          "repo": "handy-computer/Qwen3-ASR-1.7B-gguf",
+          "gated": false,
+          "bytes": 2185030624,
+          "files": [
+            {
+              "path": "Qwen3-ASR-1.7B-Q8_0.gguf",
+              "bytes": 2185030624,
+              "role": "model"
+            }
+          ],
+          "note": "For transcribe.cpp."
+        },
+        {
+          "label": "Q5_K_M",
+          "repo": "handy-computer/Qwen3-ASR-1.7B-gguf",
+          "gated": false,
+          "bytes": 1517290464,
+          "files": [
+            {
+              "path": "Qwen3-ASR-1.7B-Q5_K_M.gguf",
+              "bytes": 1517290464,
+              "role": "model"
+            }
+          ],
+          "note": "For transcribe.cpp."
+        },
+        {
+          "label": "Q4_K_M",
+          "repo": "handy-computer/Qwen3-ASR-1.7B-gguf",
+          "gated": false,
+          "bytes": 1319830496,
+          "files": [
+            {
+              "path": "Qwen3-ASR-1.7B-Q4_K_M.gguf",
+              "bytes": 1319830496,
+              "role": "model"
+            }
+          ],
+          "note": "For transcribe.cpp."
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 1899355,
+        "likes": 1300,
+        "source_url": "https://huggingface.co/Qwen/Qwen3-ASR-1.7B",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/Qwen/Qwen3-ASR-1.7B"
+        },
+        {
+          "label": "GGUF (transcribe.cpp)",
+          "url": "https://huggingface.co/handy-computer/Qwen3-ASR-1.7B-gguf"
+        },
+        {
+          "label": "transcribe.cpp",
+          "url": "https://github.com/handy-computer/transcribe.cpp"
+        }
+      ],
+      "notes": "The handy-computer GGUF loads in transcribe.cpp, not llama.cpp. params_b is safetensors.total of the base repo (includes the audio encoder). vram.gb is an estimate."
+    },
+    {
+      "id": "voxtral-mini-4b-realtime",
+      "name": "Voxtral Mini 4B Realtime",
+      "publisher": "Mistral AI",
+      "category": "speech",
+      "tasks": [
+        "speech-to-text",
+        "streaming-transcription",
+        "live-captions"
+      ],
+      "summary": "Mistral's natively streaming transcription model for 13 languages, with a configurable delay (480 ms recommended) and accuracy close to offline models.",
+      "good_at": [
+        "Live dictation and captions with sub-second delay",
+        "Long audio: the streaming encoder runs in constant memory",
+        "Automatic language detection"
+      ],
+      "limits": [
+        "Needs a GPU for real time: about 0.6x real time on a Ryzen 4750U CPU",
+        "13 languages",
+        "Official runtime is vLLM (Linux, 16 GB GPU for BF16)"
+      ],
+      "params_b": 4.43,
+      "released": "2026-01-21",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-2602"
+      },
+      "vram": {
+        "gb": 5.3,
+        "precision": "Q8_0",
+        "cpu_ok": false,
+        "source": "Measured file size of Voxtral-Mini-4B-Realtime-2602-Q8_0.gguf (4.73 GB) plus about 0.6 GB working memory (estimate).",
+        "note": "The model card states a single GPU with at least 16 GB for the BF16 weights under vLLM."
+      },
+      "run": [
+        {
+          "runtime": "transcribe.cpp",
+          "url": "https://github.com/handy-computer/transcribe.cpp",
+          "steps": [
+            "git clone https://github.com/handy-computer/transcribe.cpp && cd transcribe.cpp && cmake -B build && cmake --build build",
+            "build/bin/transcribe-cli -m Voxtral-Mini-4B-Realtime-2602-Q8_0.gguf input.wav",
+            "Streaming: add --stream-chunk-ms 500"
+          ]
+        },
+        {
+          "runtime": "vLLM",
+          "url": "https://docs.vllm.ai",
+          "steps": [
+            "uv pip install -U vllm soxr librosa soundfile",
+            "VLLM_DISABLE_COMPILE_CACHE=1 vllm serve mistralai/Voxtral-Mini-4B-Realtime-2602 --compilation_config '{\"cudagraph_mode\": \"PIECEWISE\"}'",
+            "Connect to the /v1/realtime endpoint"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q8_0",
+          "repo": "handy-computer/Voxtral-Mini-4B-Realtime-2602-gguf",
+          "gated": false,
+          "bytes": 4731791648,
+          "files": [
+            {
+              "path": "Voxtral-Mini-4B-Realtime-2602-Q8_0.gguf",
+              "bytes": 4731791648,
+              "role": "model"
+            }
+          ],
+          "note": "For transcribe.cpp."
+        },
+        {
+          "label": "Q5_K_M",
+          "repo": "handy-computer/Voxtral-Mini-4B-Realtime-2602-gguf",
+          "gated": false,
+          "bytes": 3281439008,
+          "files": [
+            {
+              "path": "Voxtral-Mini-4B-Realtime-2602-Q5_K_M.gguf",
+              "bytes": 3281439008,
+              "role": "model"
+            }
+          ],
+          "note": "For transcribe.cpp."
+        },
+        {
+          "label": "Q4_K_M",
+          "repo": "handy-computer/Voxtral-Mini-4B-Realtime-2602-gguf",
+          "gated": false,
+          "bytes": 2830493984,
+          "files": [
+            {
+              "path": "Voxtral-Mini-4B-Realtime-2602-Q4_K_M.gguf",
+              "bytes": 2830493984,
+              "role": "model"
+            }
+          ],
+          "note": "For transcribe.cpp."
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 1420371,
+        "likes": 1068,
+        "source_url": "https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-2602",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-2602"
+        },
+        {
+          "label": "GGUF (transcribe.cpp)",
+          "url": "https://huggingface.co/handy-computer/Voxtral-Mini-4B-Realtime-2602-gguf"
+        },
+        {
+          "label": "transcribe.cpp",
+          "url": "https://github.com/handy-computer/transcribe.cpp"
+        }
+      ],
+      "notes": "The Mistral card says vLLM is the only supported runtime; the transcribe.cpp port (validated against Transformers on 2026-06-06) is a community port. The card text says delays from 80 ms to 2.4 s in one place and 240 ms to 2.4 s in another. vram.gb is an estimate for the GGUF."
+    },
+    {
+      "id": "kokoro-82m",
+      "name": "Kokoro 82M",
+      "publisher": "hexgrad",
+      "category": "speech",
+      "tasks": [
+        "text-to-speech"
+      ],
+      "summary": "A tiny 82M StyleTTS2-based text to speech model with dozens of preset voices, fast enough for real time on a CPU.",
+      "good_at": [
+        "Natural English voices at very low cost",
+        "Runs in real time on a CPU",
+        "Many preset voices (American and British English, plus Spanish, French, Hindi, Italian, Japanese, Portuguese, Chinese)"
+      ],
+      "limits": [
+        "No voice cloning",
+        "Non-English voices are weaker",
+        "Needs espeak-ng installed for some languages and fallback phonemes"
+      ],
+      "params_b": 0.082,
+      "released": "2024-12-26",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/hexgrad/Kokoro-82M"
+      },
+      "vram": {
+        "gb": 0.6,
+        "precision": "FP32",
+        "cpu_ok": true,
+        "source": "Measured file size of kokoro-v1_0.pth (0.33 GB) plus a voice file and about 0.3 GB working memory (estimate).",
+        "note": "The ONNX fp16 file is 0.16 GB."
+      },
+      "run": [
+        {
+          "runtime": "Python (kokoro)",
+          "url": "https://github.com/hexgrad/kokoro",
+          "steps": [
+            "pip install kokoro>=0.9.2 soundfile",
+            "Install espeak-ng",
+            "KPipeline(lang_code='a')(text, voice='af_heart')"
+          ]
+        },
+        {
+          "runtime": "Python (kokoro-onnx)",
+          "url": "https://github.com/thewh1teagle/kokoro-onnx",
+          "steps": [
+            "pip install -U kokoro-onnx",
+            "Uses kokoro-v1.0.onnx and voices-v1.0.bin from the kokoro-onnx GitHub releases, not the Hugging Face files below"
+          ]
+        },
+        {
+          "runtime": "Kokoro.js / Transformers.js",
+          "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX",
+          "steps": [
+            "npm i kokoro-js",
+            "KokoroTTS.from_pretrained(\"onnx-community/Kokoro-82M-v1.0-ONNX\", { dtype: \"fp16\" })"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "PyTorch FP32 (kokoro package)",
+          "repo": "hexgrad/Kokoro-82M",
+          "gated": false,
+          "bytes": 328261422,
+          "files": [
+            {
+              "path": "kokoro-v1_0.pth",
+              "bytes": 327212226,
+              "role": "model"
+            },
+            {
+              "path": "config.json",
+              "bytes": 2351,
+              "role": "config"
+            },
+            {
+              "path": "voices/af_heart.pt",
+              "bytes": 523425,
+              "role": "voices"
+            },
+            {
+              "path": "voices/bf_emma.pt",
+              "bytes": 523420,
+              "role": "voices"
+            }
+          ],
+          "note": "Two voices included; the other voices sit in voices/ in the same repo."
+        },
+        {
+          "label": "ONNX FP16",
+          "repo": "onnx-community/Kokoro-82M-v1.0-ONNX",
+          "gated": false,
+          "bytes": 163760634,
+          "files": [
+            {
+              "path": "onnx/model_fp16.onnx",
+              "bytes": 163234740,
+              "role": "model"
+            },
+            {
+              "path": "config.json",
+              "bytes": 44,
+              "role": "config"
+            },
+            {
+              "path": "tokenizer.json",
+              "bytes": 3497,
+              "role": "tokenizer"
+            },
+            {
+              "path": "tokenizer_config.json",
+              "bytes": 113,
+              "role": "tokenizer"
+            },
+            {
+              "path": "voices/af_heart.bin",
+              "bytes": 522240,
+              "role": "voices"
+            }
+          ]
+        },
+        {
+          "label": "ONNX Q8 (quantized)",
+          "repo": "onnx-community/Kokoro-82M-v1.0-ONNX",
+          "gated": false,
+          "bytes": 92887010,
+          "files": [
+            {
+              "path": "onnx/model_quantized.onnx",
+              "bytes": 92361116,
+              "role": "model"
+            },
+            {
+              "path": "config.json",
+              "bytes": 44,
+              "role": "config"
+            },
+            {
+              "path": "tokenizer.json",
+              "bytes": 3497,
+              "role": "tokenizer"
+            },
+            {
+              "path": "tokenizer_config.json",
+              "bytes": 113,
+              "role": "tokenizer"
+            },
+            {
+              "path": "voices/af_heart.bin",
+              "bytes": 522240,
+              "role": "voices"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 13923459,
+        "likes": 7583,
+        "source_url": "https://huggingface.co/hexgrad/Kokoro-82M",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/hexgrad/Kokoro-82M"
+        },
+        {
+          "label": "ONNX",
+          "url": "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX"
+        },
+        {
+          "label": "kokoro-onnx",
+          "url": "https://github.com/thewh1teagle/kokoro-onnx"
+        }
+      ],
+      "notes": "The kokoro pip package fetches weights from hexgrad/Kokoro-82M by itself. kokoro-onnx uses differently packaged files (one voices-v1.0.bin) from its GitHub releases. vram.gb is an estimate."
+    },
+    {
+      "id": "qwen3-tts-1.7b",
+      "name": "Qwen3-TTS 1.7B",
+      "publisher": "Qwen (Alibaba)",
+      "category": "speech",
+      "tasks": [
+        "text-to-speech",
+        "voice-cloning",
+        "voice-design",
+        "streaming-tts"
+      ],
+      "summary": "Qwen's 10-language text to speech family: CustomVoice (9 preset voices with style instructions), VoiceDesign (voice from a text description) and Base (3-second voice cloning).",
+      "good_at": [
+        "Expressive speech steered by natural-language instructions",
+        "Voice cloning from about 3 seconds of audio (Base)",
+        "Low-latency streaming output"
+      ],
+      "limits": [
+        "10 languages",
+        "Python and a GPU in practice; no GGUF or ONNX port verified",
+        "Each variant is a separate 4.5 GB download"
+      ],
+      "params_b": 1.92,
+      "released": "2026-01-21",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
+      },
+      "vram": {
+        "gb": 5.5,
+        "precision": "BF16",
+        "cpu_ok": false,
+        "source": "Measured file sizes of model.safetensors (3.83 GB) and speech_tokenizer/model.safetensors (0.68 GB) plus about 1 GB working memory (estimate).",
+        "note": "FlashAttention 2 is recommended by the card to reduce GPU memory."
+      },
+      "run": [
+        {
+          "runtime": "Python (qwen-tts)",
+          "url": "https://github.com/QwenLM/Qwen3-TTS",
+          "steps": [
+            "pip install -U qwen-tts",
+            "Qwen3TTSModel.from_pretrained(\"Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice\").generate_custom_voice(text, language=..., speaker=...)",
+            "Web demo: qwen-tts-demo Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice --ip 127.0.0.1 --port 8000"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "CustomVoice BF16",
+          "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+          "gated": false,
+          "bytes": 4520159586,
+          "files": [
+            {
+              "path": "config.json",
+              "bytes": 4908,
+              "role": "config"
+            },
+            {
+              "path": "generation_config.json",
+              "bytes": 245,
+              "role": "config"
+            },
+            {
+              "path": "merges.txt",
+              "bytes": 1671839,
+              "role": "tokenizer"
+            },
+            {
+              "path": "model.safetensors",
+              "bytes": 3833402552,
+              "role": "model"
+            },
+            {
+              "path": "preprocessor_config.json",
+              "bytes": 127,
+              "role": "config"
+            },
+            {
+              "path": "speech_tokenizer/config.json",
+              "bytes": 2336,
+              "role": "config"
+            },
+            {
+              "path": "speech_tokenizer/configuration.json",
+              "bytes": 76,
+              "role": "config"
+            },
+            {
+              "path": "speech_tokenizer/model.safetensors",
+              "bytes": 682293092,
+              "role": "other"
+            },
+            {
+              "path": "speech_tokenizer/preprocessor_config.json",
+              "bytes": 234,
+              "role": "config"
+            },
+            {
+              "path": "tokenizer_config.json",
+              "bytes": 7344,
+              "role": "tokenizer"
+            },
+            {
+              "path": "vocab.json",
+              "bytes": 2776833,
+              "role": "tokenizer"
+            }
+          ],
+          "note": "Keep the folder layout (speech_tokenizer/) and pass the folder path to from_pretrained."
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 941115,
+        "likes": 2277,
+        "source_url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice"
+        },
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign"
+        },
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base"
+        }
+      ],
+      "notes": "Downloads list only the CustomVoice variant; VoiceDesign (741499 downloads) and Base (4181209 downloads, the voice-cloning one) have the same layout. Popularity is the CustomVoice repo. params_b is safetensors.total of CustomVoice. The download has files with the same name in two folders (config.json, preprocessor_config.json), so the folder layout must be kept. vram.gb is an estimate."
+    },
+    {
+      "id": "chatterbox",
+      "name": "Chatterbox",
+      "publisher": "Resemble AI",
+      "category": "speech",
+      "tasks": [
+        "text-to-speech",
+        "voice-cloning",
+        "multilingual-tts"
+      ],
+      "summary": "Resemble AI's 0.5B zero-shot voice cloning TTS, in an English model and a 23-language multilingual model, with emotion exaggeration control.",
+      "good_at": [
+        "Voice cloning from a short reference clip",
+        "23 languages in the multilingual model (V3 is the latest)",
+        "Expressiveness control"
+      ],
+      "limits": [
+        "Every output carries an imperceptible PerTh watermark",
+        "Python and PyTorch only",
+        "Slow on a CPU"
+      ],
+      "params_b": 0.5,
+      "released": "2025-04-24",
+      "license": {
+        "id": "MIT",
+        "commercial": "yes",
+        "url": "https://huggingface.co/ResembleAI/chatterbox"
+      },
+      "vram": {
+        "gb": 4.0,
+        "precision": "FP32",
+        "cpu_ok": false,
+        "source": "Measured file sizes of the English set (t3_cfg 2.13 GB, s3gen 1.06 GB, ve 0.01 GB) plus about 0.8 GB working memory (estimate).",
+        "note": "The multilingual V3 set is about the same size."
+      },
+      "run": [
+        {
+          "runtime": "Python (chatterbox-tts)",
+          "url": "https://github.com/resemble-ai/chatterbox",
+          "steps": [
+            "pip install chatterbox-tts",
+            "ChatterboxTTS.from_pretrained(device=\"cuda\").generate(text, audio_prompt_path=\"voice.wav\")",
+            "Multilingual: ChatterboxMultilingualTTS.from_pretrained(device=\"cuda\", t3_model=\"v3\").generate(text, language_id=\"fr\")"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "English FP32",
+          "repo": "ResembleAI/chatterbox",
+          "gated": false,
+          "bytes": 3191966992,
+          "files": [
+            {
+              "path": "ve.safetensors",
+              "bytes": 5695784,
+              "role": "model"
+            },
+            {
+              "path": "t3_cfg.safetensors",
+              "bytes": 2129653744,
+              "role": "model"
+            },
+            {
+              "path": "s3gen.safetensors",
+              "bytes": 1056484620,
+              "role": "model"
+            },
+            {
+              "path": "tokenizer.json",
+              "bytes": 25470,
+              "role": "tokenizer"
+            },
+            {
+              "path": "conds.pt",
+              "bytes": 107374,
+              "role": "voices"
+            }
+          ]
+        },
+        {
+          "label": "Multilingual V3 FP32",
+          "repo": "ResembleAI/chatterbox",
+          "gated": false,
+          "bytes": 3208951924,
+          "files": [
+            {
+              "path": "ve.pt",
+              "bytes": 5698626,
+              "role": "model"
+            },
+            {
+              "path": "t3_mtl23ls_v3.safetensors",
+              "bytes": 2143989928,
+              "role": "model"
+            },
+            {
+              "path": "s3gen.pt",
+              "bytes": 1057165844,
+              "role": "model"
+            },
+            {
+              "path": "grapheme_mtl_merged_expanded_v1.json",
+              "bytes": 69989,
+              "role": "tokenizer"
+            },
+            {
+              "path": "conds.pt",
+              "bytes": 107374,
+              "role": "voices"
+            },
+            {
+              "path": "Cangjie5_TC.json",
+              "bytes": 1920163,
+              "role": "tokenizer"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 3065112,
+        "likes": 1944,
+        "source_url": "https://huggingface.co/ResembleAI/chatterbox",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/ResembleAI/chatterbox"
+        },
+        {
+          "label": "GitHub",
+          "url": "https://github.com/resemble-ai/chatterbox"
+        }
+      ],
+      "notes": "File lists come from the loaders in the chatterbox GitHub source (tts.py, mtl_tts.py on master). The t3_model=\"v3\" option is in the master source; the latest PyPI release checked was 0.1.7, which may predate it. vram.gb is an estimate."
+    },
+    {
+      "id": "pyannote-speaker-diarization-community-1",
+      "name": "pyannote speaker-diarization community-1",
+      "publisher": "pyannote",
+      "category": "speech",
+      "tasks": [
+        "speaker-diarization",
+        "voice-activity-detection",
+        "overlapped-speech"
+      ],
+      "summary": "pyannote's open speaker diarization pipeline (segmentation, speaker embeddings, PLDA clustering) that labels who spoke when.",
+      "good_at": [
+        "Who-spoke-when labels for meetings and interviews",
+        "Exclusive diarization output that lines up with transcript timestamps",
+        "Runs on a CPU; known or bounded speaker counts"
+      ],
+      "limits": [
+        "Gated on Hugging Face: accept the terms and use a token",
+        "Python only (pyannote.audio 4.x)",
+        "No transcription: pair with an ASR model"
+      ],
+      "params_b": null,
+      "released": "2025-04-15",
+      "license": {
+        "id": "CC-BY-4.0",
+        "commercial": "yes",
+        "note": "Attribution required; downloading needs a Hugging Face login and sharing contact details.",
+        "url": "https://huggingface.co/pyannote/speaker-diarization-community-1"
+      },
+      "vram": {
+        "gb": 0.5,
+        "precision": "FP32",
+        "cpu_ok": true,
+        "source": "Measured file sizes of the pipeline (segmentation 5.9 MB, embedding 26.6 MB, PLDA 0.3 MB) plus about 0.5 GB PyTorch working memory (estimate).",
+        "note": "Runs on the CPU by default; move to GPU with pipeline.to(torch.device(\"cuda\"))."
+      },
+      "run": [
+        {
+          "runtime": "Python (pyannote.audio)",
+          "url": "https://github.com/pyannote/pyannote-audio",
+          "steps": [
+            "pip install pyannote.audio",
+            "Pipeline.from_pretrained(\"pyannote/speaker-diarization-community-1\", token=\"<hf token>\")(\"audio.wav\")",
+            "Offline: git lfs clone the repo and pass the local folder to Pipeline.from_pretrained"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "FP32 pipeline",
+          "repo": "pyannote/speaker-diarization-community-1",
+          "gated": true,
+          "bytes": 32821421,
+          "files": [
+            {
+              "path": "config.yaml",
+              "bytes": 444,
+              "role": "config"
+            },
+            {
+              "path": "segmentation/pytorch_model.bin",
+              "bytes": 5906507,
+              "role": "model"
+            },
+            {
+              "path": "embedding/pytorch_model.bin",
+              "bytes": 26646242,
+              "role": "model"
+            },
+            {
+              "path": "plda/plda.npz",
+              "bytes": 133852,
+              "role": "other"
+            },
+            {
+              "path": "plda/xvec_transform.npz",
+              "bytes": 134376,
+              "role": "other"
+            }
+          ],
+          "note": "Gated repo: accept the conditions on Hugging Face and download with a token."
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 4688260,
+        "likes": 5371,
+        "source_url": "https://huggingface.co/pyannote/speaker-diarization-community-1",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/pyannote/speaker-diarization-community-1"
+        },
+        {
+          "label": "pyannote.audio",
+          "url": "https://github.com/pyannote/pyannote-audio"
+        }
+      ],
+      "notes": "params_b is null: the card does not state a parameter count and the repo has no safetensors metadata (the weight files total 33 MB at FP32, so under 0.01B). Gated with automatic approval (gated=auto). The card gives no speed or memory figures; vram.gb is an estimate. Alternative with no gate: transcribe.cpp ships Silero VAD and a Sortformer diarizer."
+    },
+    {
+      "id": "qwen3-embedding-0-6b",
+      "name": "Qwen3-Embedding 0.6B",
+      "publisher": "Qwen (Alibaba)",
+      "category": "embeddings",
+      "tasks": [
+        "embeddings",
+        "retrieval",
+        "rag",
+        "multilingual",
+        "code-search"
+      ],
+      "summary": "A small multilingual text embedding model for search and RAG, with an official GGUF.",
+      "good_at": [
+        "100+ languages and code",
+        "32k-token inputs",
+        "custom output size from 32 to 1024 dimensions",
+        "task instructions on the query side"
+      ],
+      "limits": [
+        "text only",
+        "larger 4B and 8B siblings score higher"
+      ],
+      "params_b": 0.6,
+      "released": "2025-06-03",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B"
+      },
+      "vram": {
+        "gb": 1.2,
+        "precision": "Q8_0",
+        "cpu_ok": true,
+        "source": "Q8_0 GGUF file (0.64 GB) plus about 0.5 GB for batches",
+        "note": "Fine on CPU for interactive search; a GPU helps when indexing large corpora."
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server -m Qwen3-Embedding-0.6B-Q8_0.gguf --embedding --pooling last -ub 8192",
+            "POST texts to /v1/embeddings; prefix queries with \"Instruct: <task>\\nQuery:\" as the model card recommends"
+          ]
+        },
+        {
+          "runtime": "Ollama",
+          "url": "https://ollama.com/library/qwen3-embedding",
+          "steps": [
+            "ollama pull qwen3-embedding:0.6b",
+            "POST to /api/embed with model qwen3-embedding:0.6b"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q8_0",
+          "repo": "Qwen/Qwen3-Embedding-0.6B-GGUF",
+          "gated": false,
+          "bytes": 639150592,
+          "files": [
+            {
+              "path": "Qwen3-Embedding-0.6B-Q8_0.gguf",
+              "bytes": 639150592,
+              "role": "model"
+            }
+          ]
+        },
+        {
+          "label": "F16",
+          "repo": "Qwen/Qwen3-Embedding-0.6B-GGUF",
+          "gated": false,
+          "bytes": 1197629632,
+          "files": [
+            {
+              "path": "Qwen3-Embedding-0.6B-f16.gguf",
+              "bytes": 1197629632,
+              "role": "model"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 5907241,
+        "likes": 1369,
+        "source_url": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B"
+        },
+        {
+          "label": "GGUF",
+          "url": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF"
+        }
+      ],
+      "notes": "The owner runs the Q8_0 file as local-embed. params_b from safetensors (595.8M). The llama-server command is the one on the official GGUF card. vram is an estimate from file size."
+    },
+    {
+      "id": "qwen3-reranker-0-6b",
+      "name": "Qwen3-Reranker 0.6B",
+      "publisher": "Qwen (Alibaba)",
+      "category": "embeddings",
+      "tasks": [
+        "reranking",
+        "retrieval",
+        "rag",
+        "multilingual"
+      ],
+      "summary": "A small multilingual reranker that scores query and document pairs, the second stage after an embedding search.",
+      "good_at": [
+        "re-ordering the top results of a vector search",
+        "100+ languages and code",
+        "pairs well with Qwen3-Embedding"
+      ],
+      "limits": [
+        "scores pairs one by one, so keep the candidate list short",
+        "text only"
+      ],
+      "params_b": 0.6,
+      "released": "2025-05-29",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/Qwen/Qwen3-Reranker-0.6B"
+      },
+      "vram": {
+        "gb": 1.2,
+        "precision": "Q8_0",
+        "cpu_ok": true,
+        "source": "Q8_0 GGUF file (0.64 GB) plus about 0.5 GB for batches"
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server -m qwen3-reranker-0.6b-q8_0.gguf --rerank",
+            "POST {\"query\": ..., \"documents\": [...]} to /v1/rerank"
+          ]
+        },
+        {
+          "runtime": "vLLM",
+          "url": "https://github.com/vllm-project/vllm",
+          "steps": [
+            "pip install \"vllm>=0.8.5\", then run the offline vLLM script on the model card"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q8_0",
+          "repo": "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF",
+          "gated": false,
+          "bytes": 639153184,
+          "files": [
+            {
+              "path": "qwen3-reranker-0.6b-q8_0.gguf",
+              "bytes": 639153184,
+              "role": "model"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 1298765,
+        "likes": 443,
+        "source_url": "https://huggingface.co/Qwen/Qwen3-Reranker-0.6B",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/Qwen/Qwen3-Reranker-0.6B"
+        },
+        {
+          "label": "GGUF",
+          "url": "https://huggingface.co/ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF"
+        }
+      ],
+      "notes": "The owner runs this file as local-rerank. The GGUF is ggml-org's GGUF-my-repo conversion (Q8_0 only). No Ollama library tag was checked for the reranker, so Ollama is not listed. vram is an estimate from file size."
+    },
+    {
+      "id": "bge-m3",
+      "name": "BGE-M3",
+      "publisher": "BAAI",
+      "category": "embeddings",
+      "tasks": [
+        "embeddings",
+        "retrieval",
+        "rag",
+        "multilingual",
+        "sparse-retrieval"
+      ],
+      "summary": "A widely used multilingual embedding model that does dense, sparse and multi-vector retrieval in one network.",
+      "good_at": [
+        "100+ languages",
+        "inputs up to 8192 tokens",
+        "hybrid dense plus sparse search (Python)",
+        "huge ecosystem support"
+      ],
+      "limits": [
+        "llama.cpp and Ollama expose only the dense vector",
+        "older (2024) than Qwen3-Embedding"
+      ],
+      "params_b": 0.57,
+      "released": "2024-01-27",
+      "license": {
+        "id": "MIT",
+        "commercial": "yes",
+        "url": "https://huggingface.co/BAAI/bge-m3"
+      },
+      "vram": {
+        "gb": 1.1,
+        "precision": "Q8_0",
+        "cpu_ok": true,
+        "source": "Q8_0 GGUF file (0.63 GB) plus about 0.5 GB for batches"
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server -m bge-m3-q8_0.gguf --embedding --pooling cls -c 8192",
+            "POST texts to /v1/embeddings (1024-dimension dense vectors)"
+          ]
+        },
+        {
+          "runtime": "Ollama",
+          "url": "https://ollama.com/library/bge-m3",
+          "steps": [
+            "ollama pull bge-m3",
+            "POST to /api/embed with model bge-m3"
+          ]
+        },
+        {
+          "runtime": "Python",
+          "url": "https://github.com/FlagOpen/FlagEmbedding",
+          "steps": [
+            "pip install -U FlagEmbedding",
+            "BGEM3FlagModel(\"BAAI/bge-m3\", use_fp16=True).encode(texts, return_dense=True, return_sparse=True, return_colbert_vecs=True)"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q8_0",
+          "repo": "ggml-org/bge-m3-Q8_0-GGUF",
+          "gated": false,
+          "bytes": 634553760,
+          "files": [
+            {
+              "path": "bge-m3-q8_0.gguf",
+              "bytes": 634553760,
+              "role": "model"
+            }
+          ]
+        },
+        {
+          "label": "Q4_K_M",
+          "repo": "gpustack/bge-m3-GGUF",
+          "gated": false,
+          "bytes": 437778496,
+          "files": [
+            {
+              "path": "bge-m3-Q4_K_M.gguf",
+              "bytes": 437778496,
+              "role": "model"
+            }
+          ]
+        },
+        {
+          "label": "F16",
+          "repo": "gpustack/bge-m3-GGUF",
+          "gated": false,
+          "bytes": 1157671200,
+          "files": [
+            {
+              "path": "bge-m3-FP16.gguf",
+              "bytes": 1157671200,
+              "role": "model"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 37143960,
+        "likes": 4049,
+        "source_url": "https://huggingface.co/BAAI/bge-m3",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/BAAI/bge-m3"
+        },
+        {
+          "label": "GGUF (ggml-org)",
+          "url": "https://huggingface.co/ggml-org/bge-m3-Q8_0-GGUF"
+        },
+        {
+          "label": "GGUF (gpustack)",
+          "url": "https://huggingface.co/gpustack/bge-m3-GGUF"
+        }
+      ],
+      "notes": "params_b from the parameter count of the GGUF (566.7M); the base repo has no safetensors total. GGUFs are third-party conversions (ggml-org and gpustack), none from BAAI. --pooling cls follows BGE's CLS dense pooling; the GGUF metadata normally sets it already. vram is an estimate from file size."
+    },
+    {
+      "id": "embeddinggemma-2",
+      "name": "EmbeddingGemma 2",
+      "publisher": "Google DeepMind",
+      "category": "embeddings",
+      "tasks": [
+        "embeddings",
+        "retrieval",
+        "rag",
+        "multilingual",
+        "code-search",
+        "multimodal-embeddings"
+      ],
+      "summary": "Google's small multimodal embedding model that puts text, images, video and audio in one 768-dimension space.",
+      "good_at": [
+        "100+ languages and code",
+        "text and images in the same vector space",
+        "Matryoshka sizes 768, 512, 256, 128",
+        "very small text-only footprint (270M)"
+      ],
+      "limits": [
+        "8192-token context",
+        "needs task prefixes for best quality",
+        "image input through llama.cpp not verified here"
+      ],
+      "params_b": 0.74,
+      "released": "2026-09-14",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://ai.google.dev/gemma/docs/gemma_4_license"
+      },
+      "vram": {
+        "gb": 0.6,
+        "precision": "Q8_0",
+        "cpu_ok": true,
+        "source": "Q8_0 text GGUF file (0.31 GB) plus about 0.3 GB for batches",
+        "note": "Add 0.55 GB for the Q8_0 vision projector when embedding images."
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server -m embeddinggemma-2-Q8_0.gguf --embedding",
+            "Prefix queries with \"task: search result | query: \" and documents with \"title: none | text: \" as the model card describes"
+          ]
+        },
+        {
+          "runtime": "Python",
+          "url": "https://www.sbert.net",
+          "steps": [
+            "pip install -U sentence-transformers",
+            "SentenceTransformer(\"google/embeddinggemma-2\").encode(query, prompt_name=\"SearchQuery\")"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q8_0 text",
+          "repo": "ggml-org/embeddinggemma-2-GGUF",
+          "gated": false,
+          "bytes": 309855456,
+          "files": [
+            {
+              "path": "embeddinggemma-2-Q8_0.gguf",
+              "bytes": 309855456,
+              "role": "model"
+            }
+          ]
+        },
+        {
+          "label": "Q8_0 + vision",
+          "repo": "ggml-org/embeddinggemma-2-GGUF",
+          "gated": false,
+          "bytes": 864676512,
+          "files": [
+            {
+              "path": "embeddinggemma-2-Q8_0.gguf",
+              "bytes": 309855456,
+              "role": "model"
+            },
+            {
+              "path": "mmproj-embeddinggemma-2-Q8_0.gguf",
+              "bytes": 554821056,
+              "role": "mmproj"
+            }
+          ],
+          "note": "The projector is only needed for image input."
+        },
+        {
+          "label": "BF16 text",
+          "repo": "ggml-org/embeddinggemma-2-GGUF",
+          "gated": false,
+          "bytes": 557950176,
+          "files": [
+            {
+              "path": "embeddinggemma-2-BF16.gguf",
+              "bytes": 557950176,
+              "role": "model"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 494965,
+        "likes": 3535,
+        "source_url": "https://huggingface.co/google/embeddinggemma-2",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/google/embeddinggemma-2"
+        },
+        {
+          "label": "GGUF",
+          "url": "https://huggingface.co/ggml-org/embeddinggemma-2-GGUF"
+        },
+        {
+          "label": "Prohibited use policy",
+          "url": "https://ai.google.dev/gemma/prohibited_use_policy"
+        }
+      ],
+      "notes": "Unlike EmbeddingGemma 300M (Gemma terms, gated), version 2 is Apache-2.0 in the repo metadata and the card; the card still asks deployments to follow the Gemma Prohibited Use Policy. params_b is the 740M total; text alone is 270M, vision adds 170M and audio 300M. The ggml-org GGUF has no audio file. The Ollama library only has embeddinggemma:300m (v1), so Ollama is not listed. vram is an estimate from file size."
+    },
+    {
+      "id": "florence-2-large",
+      "name": "Florence-2-large",
+      "publisher": "Microsoft",
+      "category": "vision",
+      "tasks": [
+        "captioning",
+        "object-detection",
+        "ocr",
+        "grounding",
+        "segmentation"
+      ],
+      "summary": "A 0.77B prompt-driven vision model for captions, detection, OCR with boxes and phrase grounding.",
+      "good_at": [
+        "many vision tasks from one small model (<OD>, <OCR>, <CAPTION> prompts)",
+        "OCR with region boxes",
+        "runs on CPU"
+      ],
+      "limits": [
+        "no chat or free-form questions",
+        "needs trust_remote_code in transformers",
+        "no official GGUF"
+      ],
+      "params_b": 0.78,
+      "released": "2024-06-15",
+      "license": {
+        "id": "MIT",
+        "commercial": "yes",
+        "url": "https://huggingface.co/microsoft/Florence-2-large/resolve/main/LICENSE"
+      },
+      "vram": {
+        "gb": 1.6,
+        "precision": "fp32",
+        "cpu_ok": true,
+        "source": "Size of model.safetensors (fp32) in microsoft/Florence-2-large.",
+        "note": "Half that in fp16."
+      },
+      "run": [
+        {
+          "runtime": "Python (transformers)",
+          "url": "https://github.com/huggingface/transformers",
+          "steps": [
+            "AutoModelForCausalLM.from_pretrained(\"microsoft/Florence-2-large\", trust_remote_code=True) plus AutoProcessor",
+            "Prompt with a task token such as <OD>, <OCR_WITH_REGION> or <MORE_DETAILED_CAPTION>, then processor.post_process_generation()"
+          ]
+        },
+        {
+          "runtime": "ComfyUI",
+          "url": "https://github.com/kijai/ComfyUI-Florence2",
+          "steps": [
+            "Install the ComfyUI-Florence2 custom node; it downloads the model on first use."
+          ]
+        }
+      ],
+      "downloads": [],
+      "popularity": {
+        "hf_downloads_30d": 281325,
+        "likes": 1899,
+        "source_url": "https://huggingface.co/microsoft/Florence-2-large",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/microsoft/Florence-2-large"
+        }
+      ],
+      "notes": "downloads is empty: transformers needs the whole repo (weights, configs and remote code), so get it with hf download microsoft/Florence-2-large or let the runtime fetch it. The ComfyUI-Florence2 node was not checked against this exact repo revision."
+    },
+    {
+      "id": "qwen3-vl-8b-instruct",
+      "name": "Qwen3-VL-8B-Instruct",
+      "publisher": "Qwen (Alibaba)",
+      "category": "vision",
+      "tasks": [
+        "screenshot-understanding",
+        "visual-qa",
+        "ocr",
+        "ui-grounding",
+        "captioning"
+      ],
+      "summary": "An 8B vision-language chat model that reads screenshots, documents and photos and answers questions about them.",
+      "good_at": [
+        "describing and reasoning about screenshots and UIs",
+        "OCR in many languages",
+        "official GGUF files from Qwen",
+        "runs in llama.cpp, LM Studio and Ollama"
+      ],
+      "limits": [
+        "not a dedicated GUI agent; use UI-TARS for click actions",
+        "large images use many tokens"
+      ],
+      "params_b": 8.8,
+      "released": "2025-10-11",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct"
+      },
+      "vram": {
+        "gb": 5.8,
+        "precision": "Q4_K_M + Q8_0 mmproj",
+        "cpu_ok": false,
+        "source": "Sum of the Q4_K_M model and Q8_0 mmproj files in Qwen/Qwen3-VL-8B-Instruct-GGUF.",
+        "note": "Add room for the context (KV cache) and image tokens."
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server -m Qwen3VL-8B-Instruct-Q4_K_M.gguf --mmproj mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf",
+            "or: llama-mtmd-cli -m Qwen3VL-8B-Instruct-Q4_K_M.gguf --mmproj mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf --image shot.png -p \"Describe this screen\""
+          ]
+        },
+        {
+          "runtime": "LM Studio",
+          "url": "https://lmstudio.ai",
+          "steps": [
+            "Search Qwen3-VL-8B-Instruct, download a GGUF with its mmproj and attach an image in chat."
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q4_K_M",
+          "repo": "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+          "gated": false,
+          "bytes": 5780074528,
+          "files": [
+            {
+              "path": "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+              "bytes": 5027784800,
+              "role": "model"
+            },
+            {
+              "path": "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf",
+              "bytes": 752289728,
+              "role": "mmproj"
+            }
+          ]
+        },
+        {
+          "label": "Q8_0",
+          "repo": "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+          "gated": false,
+          "bytes": 9868549280,
+          "files": [
+            {
+              "path": "Qwen3VL-8B-Instruct-Q8_0.gguf",
+              "bytes": 8709519456,
+              "role": "model"
+            },
+            {
+              "path": "mmproj-Qwen3VL-8B-Instruct-F16.gguf",
+              "bytes": 1159029824,
+              "role": "mmproj"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 2831734,
+        "likes": 233,
+        "source_url": "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct"
+        },
+        {
+          "label": "GGUF files",
+          "url": "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF"
+        }
+      ],
+      "notes": "Popularity is from the official GGUF repo (the base transformers repo has 4,042,215). params_b is the base repo safetensors total; released is the base repo createdAt."
+    },
+    {
+      "id": "ui-tars-1-5-7b",
+      "name": "UI-TARS-1.5-7B",
+      "publisher": "ByteDance Seed",
+      "category": "vision",
+      "tasks": [
+        "gui-agent",
+        "ui-grounding",
+        "computer-use",
+        "screenshot-understanding"
+      ],
+      "summary": "A 7B GUI agent model that looks at a screenshot and outputs the next click, type or scroll action with coordinates.",
+      "good_at": [
+        "finding UI elements on screen (ScreenSpot-Pro 49.6)",
+        "desktop and phone automation (OSWorld 27.5)",
+        "Apache-2.0 license"
+      ],
+      "limits": [
+        "needs an agent loop such as UI-TARS-desktop to act",
+        "GGUFs are community conversions",
+        "weaker than the closed UI-TARS-1.5 and newer 2026 agents"
+      ],
+      "params_b": 8.3,
+      "released": "2025-04-16",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/ByteDance-Seed/UI-TARS-1.5-7B"
+      },
+      "vram": {
+        "gb": 5.5,
+        "precision": "Q4_K_M + Q8_0 mmproj",
+        "cpu_ok": false,
+        "source": "Sum of the Q4_K_M model and Q8_0 mmproj files in mradermacher/UI-TARS-1.5-7B-GGUF.",
+        "note": "Add room for the context and screenshot tokens."
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server -m UI-TARS-1.5-7B.Q4_K_M.gguf --mmproj UI-TARS-1.5-7B.mmproj-Q8_0.gguf",
+            "Point an agent client (for example UI-TARS-desktop) at the OpenAI-compatible endpoint."
+          ]
+        },
+        {
+          "runtime": "vLLM",
+          "url": "https://github.com/vllm-project/vllm",
+          "steps": [
+            "vllm serve ByteDance-Seed/UI-TARS-1.5-7B (full weights, about 16 GB in bf16)"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q4_K_M",
+          "repo": "mradermacher/UI-TARS-1.5-7B-GGUF",
+          "gated": false,
+          "bytes": 5539204096,
+          "files": [
+            {
+              "path": "UI-TARS-1.5-7B.Q4_K_M.gguf",
+              "bytes": 4683073856,
+              "role": "model"
+            },
+            {
+              "path": "UI-TARS-1.5-7B.mmproj-Q8_0.gguf",
+              "bytes": 856130240,
+              "role": "mmproj"
+            }
+          ]
+        },
+        {
+          "label": "Q8_0",
+          "repo": "mradermacher/UI-TARS-1.5-7B-GGUF",
+          "gated": false,
+          "bytes": 9452688384,
+          "files": [
+            {
+              "path": "UI-TARS-1.5-7B.Q8_0.gguf",
+              "bytes": 8098525504,
+              "role": "model"
+            },
+            {
+              "path": "UI-TARS-1.5-7B.mmproj-f16.gguf",
+              "bytes": 1354162880,
+              "role": "mmproj"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 228385,
+        "likes": 627,
+        "source_url": "https://huggingface.co/ByteDance-Seed/UI-TARS-1.5-7B",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/ByteDance-Seed/UI-TARS-1.5-7B"
+        },
+        {
+          "label": "UI-TARS-desktop",
+          "url": "https://github.com/bytedance/UI-TARS-desktop"
+        },
+        {
+          "label": "GGUF files",
+          "url": "https://huggingface.co/mradermacher/UI-TARS-1.5-7B-GGUF"
+        }
+      ],
+      "notes": "Still the most downloaded open GUI agent on Hugging Face in late November 2026 (checked against GUI-Owl-1.5-8B at 193,355 and Holo 3.1/4). GGUFs are from mradermacher (18,759 downloads; Mungert/UI-TARS-1.5-7B-GGUF has 89,306), not from ByteDance; popularity is the base repo. Coordinate output quality after quantization was not tested. params_b is the base repo safetensors total. The 16 GB vLLM figure is an estimate from 8.3B params in bf16."
+    },
+    {
+      "id": "sam-3-1",
+      "name": "SAM 3.1",
+      "publisher": "Meta",
+      "category": "vision",
+      "tasks": [
+        "segmentation",
+        "text-prompted-segmentation",
+        "video-tracking"
+      ],
+      "summary": "Meta's Segment Anything 3.1: finds and masks every instance of an object named in a short text prompt, in images and video.",
+      "good_at": [
+        "segment by text (\"all buttons\", \"the red car\")",
+        "tracking objects through video",
+        "point and box prompts too"
+      ],
+      "limits": [
+        "masks only, no captions or answers",
+        "official repo is gated (Meta approval)",
+        "SAM License bans military, ITAR and sanctioned uses"
+      ],
+      "params_b": 0.87,
+      "released": "2026-03-26",
+      "license": {
+        "id": "LicenseRef-SAM-License",
+        "commercial": "yes",
+        "note": "SAM License: royalty-free use including commercial, but no military, ITAR, weapons or sanctioned uses, and redistribution must carry the license.",
+        "url": "https://huggingface.co/Comfy-Org/sam3.1/blob/main/LICENSE"
+      },
+      "vram": {
+        "gb": 1.7,
+        "precision": "fp16",
+        "cpu_ok": false,
+        "source": "Size of sam3.1_multiplex_fp16.safetensors in Comfy-Org/sam3.1.",
+        "note": "Video tracking needs more memory per frame."
+      },
+      "run": [
+        {
+          "runtime": "ComfyUI",
+          "url": "https://github.com/comfyanonymous/ComfyUI",
+          "steps": [
+            "Put sam3.1_multiplex_fp16.safetensors in ComfyUI/models/checkpoints.",
+            "Open the template \"Image Segmentation: SAM3\" or \"Video Segmentation: SAM3\" (ComfyUI 0.20.0 or newer)."
+          ]
+        },
+        {
+          "runtime": "Python (transformers)",
+          "url": "https://github.com/facebookresearch/sam3",
+          "steps": [
+            "Request access to facebook/sam3.1 on Hugging Face, then follow the facebookresearch/sam3 README."
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "ComfyUI fp16",
+          "repo": "Comfy-Org/sam3.1",
+          "gated": false,
+          "bytes": 1745546848,
+          "files": [
+            {
+              "path": "checkpoints/sam3.1_multiplex_fp16.safetensors",
+              "bytes": 1745546848,
+              "role": "model"
+            }
+          ],
+          "note": "Put it in ComfyUI/models/checkpoints."
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 488794,
+        "likes": 132,
+        "source_url": "https://huggingface.co/Comfy-Org/sam3.1",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Official repo (gated)",
+          "url": "https://huggingface.co/facebook/sam3.1"
+        },
+        {
+          "label": "ComfyUI files",
+          "url": "https://huggingface.co/Comfy-Org/sam3.1"
+        },
+        {
+          "label": "SAM 3 (gated)",
+          "url": "https://huggingface.co/facebook/sam3"
+        }
+      ],
+      "notes": "facebook/sam3.1 is gated (manual approval), so its card was not readable; the license was read from the copy in Comfy-Org/sam3.1. params_b is derived from the fp16 file size (no safetensors total for sam3.1; SAM 3 reports 0.86B). Popularity is from the ungated Comfy-Org copy that Anvil downloads; facebook/sam3 has 1,651,746 and facebook/sam3.1 84,077. The GitHub link is assumed to cover 3.1 as well. vram is a file size, not a measured figure."
+    },
+    {
+      "id": "qwen2-5-coder-1-5b-fim",
+      "name": "Qwen2.5-Coder 1.5B (FIM)",
+      "publisher": "Qwen (Alibaba)",
+      "category": "code",
+      "tasks": [
+        "code-completion",
+        "fill-in-the-middle"
+      ],
+      "summary": "The small base coder model that llama.vscode and llama.vim use by default for local tab completion.",
+      "good_at": [
+        "fast inline completion on any GPU",
+        "usable on CPU",
+        "built-in llama-server preset"
+      ],
+      "limits": [
+        "short, local suggestions only",
+        "not a chat model"
+      ],
+      "params_b": 1.54,
+      "released": "2024-09-18",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B/blob/main/LICENSE"
+      },
+      "vram": {
+        "gb": 3,
+        "precision": "Q8_0",
+        "cpu_ok": true,
+        "source": "Q8_0 GGUF file (1.65 GB) plus about 1.3 GB for the full 32k-token context the preset uses",
+        "note": "llama.vscode recommends this preset for GPUs with less than 8 GB VRAM."
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server --fim-qwen-1.5b-default (downloads ggml-org/Qwen2.5-Coder-1.5B-Q8_0-GGUF, serves on port 8012)",
+            "Same with a local file: llama-server -m qwen2.5-coder-1.5b-q8_0.gguf --port 8012 -ub 1024 -b 1024 --ctx-size 0 --cache-reuse 256",
+            "Install the llama.vscode extension (or llama.vim); it calls /infill on port 8012"
+          ]
+        },
+        {
+          "runtime": "Ollama",
+          "url": "https://ollama.com/library/qwen2.5-coder",
+          "steps": [
+            "ollama pull qwen2.5-coder:1.5b-base",
+            "In Zed set edit_predictions.provider to ollama with model qwen2.5-coder:1.5b-base"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q8_0",
+          "repo": "ggml-org/Qwen2.5-Coder-1.5B-Q8_0-GGUF",
+          "gated": false,
+          "bytes": 1646573056,
+          "files": [
+            {
+              "path": "qwen2.5-coder-1.5b-q8_0.gguf",
+              "bytes": 1646573056,
+              "role": "model"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 392778,
+        "likes": 138,
+        "source_url": "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B"
+        },
+        {
+          "label": "GGUF",
+          "url": "https://huggingface.co/ggml-org/Qwen2.5-Coder-1.5B-Q8_0-GGUF"
+        },
+        {
+          "label": "llama.vscode",
+          "url": "https://github.com/ggml-org/llama.vscode"
+        }
+      ],
+      "notes": "Base model, not Instruct: FIM needs the base checkpoint. Preset and repo verified in llama.cpp common/arg.cpp. The 3B preset (--fim-qwen-3b-default) uses a Qwen research license, so it is not listed. vram is an estimate."
+    },
+    {
+      "id": "qwen2-5-coder-7b-fim",
+      "name": "Qwen2.5-Coder 7B (FIM)",
+      "publisher": "Qwen (Alibaba)",
+      "category": "code",
+      "tasks": [
+        "code-completion",
+        "fill-in-the-middle"
+      ],
+      "summary": "The 7B base coder model behind llama.cpp's --fim-qwen-7b-default preset, for higher quality tab completion.",
+      "good_at": [
+        "longer, more accurate multi-line completions",
+        "32k-token context",
+        "speculative preset with a 0.5B draft model"
+      ],
+      "limits": [
+        "needs a mid-range GPU for low latency",
+        "not a chat model"
+      ],
+      "params_b": 7.62,
+      "released": "2024-09-16",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/Qwen/Qwen2.5-Coder-7B/blob/main/LICENSE"
+      },
+      "vram": {
+        "gb": 10.5,
+        "precision": "Q8_0",
+        "cpu_ok": false,
+        "source": "Q8_0 GGUF file (8.10 GB) plus about 2.4 GB for the full 32k-token context the preset uses",
+        "note": "llama.vscode recommends this preset for GPUs with more than 16 GB VRAM; a smaller --ctx-size lowers the need."
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server --fim-qwen-7b-default (downloads ggml-org/Qwen2.5-Coder-7B-Q8_0-GGUF, serves on port 8012)",
+            "Or llama-server --fim-qwen-7b-spec to add a 0.5B draft model for speculative decoding",
+            "Install the llama.vscode extension (or llama.vim); it calls /infill on port 8012"
+          ]
+        },
+        {
+          "runtime": "Ollama",
+          "url": "https://ollama.com/library/qwen2.5-coder",
+          "steps": [
+            "ollama pull qwen2.5-coder:7b-base",
+            "In Zed set edit_predictions.provider to ollama with model qwen2.5-coder:7b-base (the example in Zed's docs)"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q8_0",
+          "repo": "ggml-org/Qwen2.5-Coder-7B-Q8_0-GGUF",
+          "gated": false,
+          "bytes": 8098525600,
+          "files": [
+            {
+              "path": "qwen2.5-coder-7b-q8_0.gguf",
+              "bytes": 8098525600,
+              "role": "model"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 302532,
+        "likes": 206,
+        "source_url": "https://huggingface.co/Qwen/Qwen2.5-Coder-7B",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/Qwen/Qwen2.5-Coder-7B"
+        },
+        {
+          "label": "GGUF",
+          "url": "https://huggingface.co/ggml-org/Qwen2.5-Coder-7B-Q8_0-GGUF"
+        },
+        {
+          "label": "llama.vscode",
+          "url": "https://github.com/ggml-org/llama.vscode"
+        }
+      ],
+      "notes": "Base model, not Instruct: FIM needs the base checkpoint. Preset verified in llama.cpp common/arg.cpp. llama.cpp's largest FIM preset (--fim-qwen-30b-default) now uses Qwen3-Coder-30B-A3B-Instruct for 64 GB+ machines; no small Qwen3-Coder base with FIM was found on Hugging Face. vram is an estimate."
+    },
+    {
+      "id": "mellum-4b-base",
+      "name": "Mellum 4B Base",
+      "publisher": "JetBrains",
+      "category": "code",
+      "tasks": [
+        "code-completion",
+        "fill-in-the-middle"
+      ],
+      "summary": "JetBrains' open 4B base model built for code completion in IDEs.",
+      "good_at": [
+        "fill-in-the-middle with other files as context",
+        "trained for IDE completion",
+        "official GGUF"
+      ],
+      "limits": [
+        "8192-token context",
+        "base model, not tuned for chat",
+        "Mellum2 releases are chat and reasoning models, not FIM"
+      ],
+      "params_b": 4.02,
+      "released": "2025-04-28",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/JetBrains/Mellum-4b-base"
+      },
+      "vram": {
+        "gb": 5.5,
+        "precision": "Q8_0",
+        "cpu_ok": false,
+        "source": "Q8_0 GGUF file (4.27 GB) plus about 1.2 GB for the 8192-token context"
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server -m mellum-4b-base.Q8_0.gguf --port 8012 --ctx-size 8192",
+            "Point llama.vscode at port 8012, or Zed's open_ai_compatible_api provider at http://localhost:8012/v1/completions with prompt_format star_coder"
+          ]
+        },
+        {
+          "runtime": "Python",
+          "url": "https://huggingface.co/JetBrains/Mellum-4b-base",
+          "steps": [
+            "Prompt layout from the card: <filename>path, then <fim_suffix>suffix<fim_prefix>prefix<fim_middle>",
+            "vLLM serve JetBrains/Mellum-4b-base for a server"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q8_0",
+          "repo": "JetBrains/Mellum-4b-base-gguf",
+          "gated": false,
+          "bytes": 4274519360,
+          "files": [
+            {
+              "path": "mellum-4b-base.Q8_0.gguf",
+              "bytes": 4274519360,
+              "role": "model"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 1748,
+        "likes": 459,
+        "source_url": "https://huggingface.co/JetBrains/Mellum-4b-base",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/JetBrains/Mellum-4b-base"
+        },
+        {
+          "label": "GGUF",
+          "url": "https://huggingface.co/JetBrains/Mellum-4b-base-gguf"
+        }
+      ],
+      "notes": "FIM support verified on the card (SAFIM and HumanEval infilling scores, FIM example). The newer Mellum2 and Mellum2.1 (12B-A2.5B) are Base, Instruct and Thinking models with no FIM mentioned, so they are not FIM picks. The card's example puts the suffix first; whether llama-server /infill and Zed's star_coder format (prefix first) match that order was not tested. The official GGUF has Q8_0 only. vram is an estimate."
+    },
+    {
+      "id": "zeta-2-1",
+      "name": "Zeta 2.1",
+      "publisher": "Zed Industries",
+      "category": "code",
+      "tasks": [
+        "edit-prediction",
+        "next-edit-suggestion",
+        "code-completion"
+      ],
+      "summary": "Zed's open edit prediction model, which rewrites the region around the cursor based on your recent edits.",
+      "good_at": [
+        "predicting the next edit, not just the next token",
+        "uses edit history and related files",
+        "built into Zed's prompt formats"
+      ],
+      "limits": [
+        "needs Zed's zeta2_1 prompt format, so other editors cannot use it as plain FIM",
+        "8B, needs a GPU for low latency",
+        "GGUF is a community conversion"
+      ],
+      "params_b": 8.25,
+      "released": "2026-05-07",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/zed-industries/zeta-2.1"
+      },
+      "vram": {
+        "gb": 6.5,
+        "precision": "Q4_K_M",
+        "cpu_ok": false,
+        "source": "Q4_K_M GGUF file (5.07 GB) plus about 1.4 GB for an 8k-token context"
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server -m zeta-2.1.Q4_K_M.gguf --alias zeta2.1 --port 8080 --ctx-size 8192",
+            "In Zed settings: edit_predictions.provider = open_ai_compatible_api, api_url http://localhost:8080/v1/completions, model zeta2.1, prompt_format infer (or zeta2_1)"
+          ]
+        },
+        {
+          "runtime": "vLLM",
+          "url": "https://github.com/vllm-project/vllm",
+          "steps": [
+            "vllm serve zed-industries/zeta-2.1 --served-model-name zeta2.1",
+            "Use the same Zed open_ai_compatible_api settings with the vLLM /v1/completions URL"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q4_K_M",
+          "repo": "mradermacher/zeta-2.1-GGUF",
+          "gated": false,
+          "bytes": 5071410080,
+          "files": [
+            {
+              "path": "zeta-2.1.Q4_K_M.gguf",
+              "bytes": 5071410080,
+              "role": "model"
+            }
+          ]
+        },
+        {
+          "label": "Q6_K",
+          "repo": "mradermacher/zeta-2.1-GGUF",
+          "gated": false,
+          "bytes": 6775067552,
+          "files": [
+            {
+              "path": "zeta-2.1.Q6_K.gguf",
+              "bytes": 6775067552,
+              "role": "model"
+            }
+          ]
+        },
+        {
+          "label": "Q8_0",
+          "repo": "mradermacher/zeta-2.1-GGUF",
+          "gated": false,
+          "bytes": 8773161888,
+          "files": [
+            {
+              "path": "zeta-2.1.Q8_0.gguf",
+              "bytes": 8773161888,
+              "role": "model"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 1216,
+        "likes": 146,
+        "source_url": "https://huggingface.co/zed-industries/zeta-2.1",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/zed-industries/zeta-2.1"
+        },
+        {
+          "label": "GGUF",
+          "url": "https://huggingface.co/mradermacher/zeta-2.1-GGUF"
+        },
+        {
+          "label": "Zed edit prediction docs",
+          "url": "https://zed.dev/docs/ai/edit-prediction"
+        }
+      ],
+      "notes": "Fine-tuned from ByteDance-Seed/Seed-Coder-8B-Base (MIT), which is itself a FIM base model worth considering. Zed settings come from Zed's docs (docs/src/ai/edit-prediction.md). Original zed-industries/zeta (v1, Qwen2.5-Coder-7B based) still has 520k downloads in 30 days; zeta-2 is the March 2026 predecessor. GGUFs are mradermacher's community conversion. The vLLM command is the generic form, not taken from the card. vram is an estimate."
+    },
+    {
+      "id": "codestral-22b",
+      "name": "Codestral 22B v0.1",
+      "publisher": "Mistral AI",
+      "category": "code",
+      "tasks": [
+        "code-completion",
+        "fill-in-the-middle",
+        "code-generation"
+      ],
+      "summary": "Mistral's 22B code model with fill-in-the-middle, strong but licensed for non-production use only.",
+      "good_at": [
+        "high quality FIM completion",
+        "80+ programming languages",
+        "also answers code questions"
+      ],
+      "limits": [
+        "non-production license",
+        "22B needs a 16 GB GPU even at Q4",
+        "from 2024; newer Codestral versions are API only"
+      ],
+      "params_b": 22.2,
+      "released": "2024-05-29",
+      "license": {
+        "id": "LicenseRef-MNPL-0.1",
+        "commercial": "no",
+        "note": "Mistral AI Non-Production License: testing, research, personal or evaluation use only, never in a commercial activity.",
+        "url": "https://mistral.ai/licences/MNPL-0.1.md"
+      },
+      "vram": {
+        "gb": 15,
+        "precision": "Q4_K_M",
+        "cpu_ok": false,
+        "source": "Q4_K_M GGUF file (13.34 GB) plus about 1.7 GB for context"
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server -m Codestral-22B-v0.1-Q4_K_M.gguf --port 8012 --ctx-size 8192",
+            "In Zed: open_ai_compatible_api with api_url http://localhost:8012/v1/completions and prompt_format codestral"
+          ]
+        },
+        {
+          "runtime": "Ollama",
+          "url": "https://ollama.com/library/codestral",
+          "steps": [
+            "ollama pull codestral",
+            "Use it as the autocomplete model in Continue or Zed"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q4_K_M",
+          "repo": "bartowski/Codestral-22B-v0.1-GGUF",
+          "gated": false,
+          "bytes": 13341237600,
+          "files": [
+            {
+              "path": "Codestral-22B-v0.1-Q4_K_M.gguf",
+              "bytes": 13341237600,
+              "role": "model"
+            }
+          ]
+        },
+        {
+          "label": "Q5_K_M",
+          "repo": "bartowski/Codestral-22B-v0.1-GGUF",
+          "gated": false,
+          "bytes": 15722553696,
+          "files": [
+            {
+              "path": "Codestral-22B-v0.1-Q5_K_M.gguf",
+              "bytes": 15722553696,
+              "role": "model"
+            }
+          ]
+        },
+        {
+          "label": "Q6_K",
+          "repo": "bartowski/Codestral-22B-v0.1-GGUF",
+          "gated": false,
+          "bytes": 18252702048,
+          "files": [
+            {
+              "path": "Codestral-22B-v0.1-Q6_K.gguf",
+              "bytes": 18252702048,
+              "role": "model"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 3856,
+        "likes": 1364,
+        "source_url": "https://huggingface.co/mistralai/Codestral-22B-v0.1",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/mistralai/Codestral-22B-v0.1"
+        },
+        {
+          "label": "GGUF",
+          "url": "https://huggingface.co/bartowski/Codestral-22B-v0.1-GGUF"
+        },
+        {
+          "label": "License",
+          "url": "https://mistral.ai/licences/MNPL-0.1.md"
+        }
+      ],
+      "notes": "License read from MNPL-0.1: use only in non-production environments and never supplied in a commercial activity. The base repo is not gated as of 2026-11-30; the GGUF is bartowski's community conversion and has 44k downloads in 30 days against 3.9k for the base repo. vram is an estimate."
+    },
+    {
+      "id": "translategemma-4b",
+      "name": "TranslateGemma 4B",
+      "publisher": "Google",
+      "category": "other",
+      "tasks": [
+        "translation",
+        "image-translation"
+      ],
+      "summary": "Google's Gemma 3 based translation model for 55 languages; it also translates text found in images.",
+      "good_at": [
+        "High-quality translation across 55 languages on a laptop",
+        "Translating text inside images (with the mmproj file)",
+        "Small enough for CPU use at Q4"
+      ],
+      "limits": [
+        "2K token input context: translate in chunks",
+        "Needs its own chat format (source_lang_code, target_lang_code)",
+        "Gemma terms, not an open-source license"
+      ],
+      "params_b": 4.3,
+      "released": "2026-01-12",
+      "license": {
+        "id": "LicenseRef-Gemma",
+        "commercial": "restricted",
+        "note": "Commercial use is allowed, but the Gemma Prohibited Use Policy applies and must be passed on to anyone you redistribute to, and Google may restrict use that violates it.",
+        "url": "https://ai.google.dev/gemma/terms"
+      },
+      "vram": {
+        "gb": 3.0,
+        "precision": "Q4_K_M",
+        "cpu_ok": true,
+        "source": "Measured file size of translategemma-4b-it.Q4_K_M.gguf (2.49 GB) plus about 0.5 GB for KV cache at the 2K context (estimate).",
+        "note": "Add 0.59 GB for mmproj-Q8_0 when translating images."
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server -m translategemma-4b-it.Q4_K_M.gguf --mmproj translategemma-4b-it.mmproj-Q8_0.gguf -c 2048 --jinja",
+            "Send one user message whose content entry has type, source_lang_code and target_lang_code, as the model card describes"
+          ]
+        },
+        {
+          "runtime": "Python",
+          "url": "https://huggingface.co/google/translategemma-4b-it",
+          "steps": [
+            "pip install transformers torch",
+            "Accept the Gemma terms on Hugging Face, then use apply_chat_template with the TranslateGemma message format"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q4_K_M",
+          "repo": "mradermacher/translategemma-4b-it-GGUF",
+          "gated": false,
+          "bytes": 3081287360,
+          "files": [
+            {
+              "path": "translategemma-4b-it.Q4_K_M.gguf",
+              "bytes": 2489909760,
+              "role": "model"
+            },
+            {
+              "path": "translategemma-4b-it.mmproj-Q8_0.gguf",
+              "bytes": 591377600,
+              "role": "mmproj"
+            }
+          ]
+        },
+        {
+          "label": "Q8_0",
+          "repo": "mradermacher/translategemma-4b-it-GGUF",
+          "gated": false,
+          "bytes": 4721795520,
+          "files": [
+            {
+              "path": "translategemma-4b-it.Q8_0.gguf",
+              "bytes": 4130417920,
+              "role": "model"
+            },
+            {
+              "path": "translategemma-4b-it.mmproj-Q8_0.gguf",
+              "bytes": 591377600,
+              "role": "mmproj"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 10735,
+        "likes": 937,
+        "source_url": "https://huggingface.co/google/translategemma-4b-it",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/google/translategemma-4b-it"
+        },
+        {
+          "label": "GGUF (mradermacher)",
+          "url": "https://huggingface.co/mradermacher/translategemma-4b-it-GGUF"
+        },
+        {
+          "label": "Gemma terms",
+          "url": "https://ai.google.dev/gemma/terms"
+        }
+      ],
+      "notes": "The base repo is gated (manual Gemma acknowledgement); the mradermacher GGUF repo is not gated (62058 downloads in 30 days). Whether llama.cpp applies the TranslateGemma chat template with --jinja was not verified; the template file in the base repo is behind the gate. vram.gb is an estimate."
+    },
+    {
+      "id": "hy-mt1.5-1.8b",
+      "name": "HY-MT1.5 1.8B",
+      "publisher": "Tencent",
+      "category": "other",
+      "tasks": [
+        "translation",
+        "terminology-control",
+        "contextual-translation"
+      ],
+      "summary": "Tencent Hunyuan's small translation model for 33 languages and 5 Chinese dialects and minority languages, close to its 7B sibling in quality.",
+      "good_at": [
+        "Fast translation on edge devices",
+        "Terminology, context and formatted translation prompts",
+        "Chinese and Asian language pairs"
+      ],
+      "limits": [
+        "License does not apply in the EU, UK or South Korea",
+        "Needs its own prompt templates and no system prompt",
+        "33 languages"
+      ],
+      "params_b": 2.04,
+      "released": "2025-12-25",
+      "license": {
+        "id": "LicenseRef-Tencent-HY-Community",
+        "commercial": "restricted",
+        "note": "Not licensed in the EU, UK or South Korea; services over 100 million monthly users need a separate license; outputs may not be used to improve other AI models.",
+        "url": "https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF/blob/main/License.txt"
+      },
+      "vram": {
+        "gb": 2.4,
+        "precision": "Q8_0",
+        "cpu_ok": true,
+        "source": "Measured file size of HY-MT1.5-1.8B-Q8_0.gguf (1.91 GB) plus about 0.5 GB KV cache and buffers (estimate)."
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-cli -m HY-MT1.5-1.8B-Q8_0.gguf -p \"Translate the following segment into Chinese, without additional explanation.\\n\\nIt's on the house.\" -n 4096 --temp 0.7 --top-k 20 --top-p 0.6 --repeat-penalty 1.05",
+            "llama-server -m HY-MT1.5-1.8B-Q8_0.gguf --temp 0.7 --top-k 20 --top-p 0.6 --repeat-penalty 1.05"
+          ]
+        },
+        {
+          "runtime": "Ollama",
+          "url": "https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF",
+          "steps": [
+            "Create a Modelfile with FROM hf.co/tencent/HY-MT1.5-1.8B-GGUF:Q8_0 and the TEMPLATE from the model card",
+            "ollama create hy-mt1.5-1.8b -f Modelfile"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Q8_0",
+          "repo": "tencent/HY-MT1.5-1.8B-GGUF",
+          "gated": false,
+          "bytes": 1908528288,
+          "files": [
+            {
+              "path": "HY-MT1.5-1.8B-Q8_0.gguf",
+              "bytes": 1908528288,
+              "role": "model"
+            }
+          ]
+        },
+        {
+          "label": "Q6_K",
+          "repo": "tencent/HY-MT1.5-1.8B-GGUF",
+          "gated": false,
+          "bytes": 1474785216,
+          "files": [
+            {
+              "path": "HY-MT1.5-1.8B-Q6_K.gguf",
+              "bytes": 1474785216,
+              "role": "model"
+            }
+          ]
+        },
+        {
+          "label": "Q4_K_M",
+          "repo": "tencent/HY-MT1.5-1.8B-GGUF",
+          "gated": false,
+          "bytes": 1133080512,
+          "files": [
+            {
+              "path": "HY-MT1.5-1.8B-Q4_K_M.gguf",
+              "bytes": 1133080512,
+              "role": "model"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 4719,
+        "likes": 1198,
+        "source_url": "https://huggingface.co/tencent/HY-MT1.5-1.8B",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/tencent/HY-MT1.5-1.8B"
+        },
+        {
+          "label": "Official GGUF",
+          "url": "https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF"
+        },
+        {
+          "label": "GitHub",
+          "url": "https://github.com/Tencent-Hunyuan/HY-MT"
+        }
+      ],
+      "notes": "License read from License.txt in the GGUF repo (Tencent HY Community License, HY-MT1.5 release date 2025-12-30); the repo metadata has no license field. The official GGUF repo has 235591 downloads in 30 days versus 4719 for the base. params_b is safetensors.total (the name says 1.8B). vram.gb is an estimate."
+    },
+    {
+      "id": "gliner2.5-base",
+      "name": "GLiNER2.5 Base",
+      "publisher": "Fastino",
+      "category": "other",
+      "tasks": [
+        "entity-extraction",
+        "text-classification",
+        "structured-extraction",
+        "relation-extraction"
+      ],
+      "summary": "A 194M encoder model that extracts entities, classifies text, fills JSON-like records and finds relations from labels you choose at run time.",
+      "good_at": [
+        "Zero-shot named entities with your own labels",
+        "Structured extraction into fields",
+        "Fast on a CPU, no LLM needed"
+      ],
+      "limits": [
+        "English only (gliner2.5-multi-v1 covers other languages)",
+        "Spans and labels, not free-form generation",
+        "Python only"
+      ],
+      "params_b": 0.194,
+      "released": "2026-08-18",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/fastino/gliner2.5-base-v1"
+      },
+      "vram": {
+        "gb": 1.0,
+        "precision": "FP32",
+        "cpu_ok": true,
+        "source": "Measured file size of model.safetensors (0.77 GB) plus about 0.2 GB working memory (estimate).",
+        "note": "The card offers fp16 weights on GPU with quantize=True."
+      },
+      "run": [
+        {
+          "runtime": "Python (gliner2)",
+          "url": "https://github.com/fastino-ai/GLiNER2",
+          "steps": [
+            "pip install \"gliner2[local]\"",
+            "from gliner2 import AutoExtractor; m = AutoExtractor.from_pretrained(\"fastino/gliner2.5-base-v1\")",
+            "m.extract_entities(text, [\"company\", \"person\"]) or m.classify_text(...)"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "FP32",
+          "repo": "fastino/gliner2.5-base-v1",
+          "gated": false,
+          "bytes": 782713882,
+          "files": [
+            {
+              "path": "model.safetensors",
+              "bytes": 774366564,
+              "role": "model"
+            },
+            {
+              "path": "config.json",
+              "bytes": 4103,
+              "role": "config"
+            },
+            {
+              "path": "encoder_config/config.json",
+              "bytes": 857,
+              "role": "config"
+            },
+            {
+              "path": "tokenizer.json",
+              "bytes": 8341713,
+              "role": "tokenizer"
+            },
+            {
+              "path": "tokenizer_config.json",
+              "bytes": 645,
+              "role": "tokenizer"
+            }
+          ],
+          "note": "Keep the folder layout (encoder_config/) and pass the folder path to from_pretrained."
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 234962,
+        "likes": 45,
+        "source_url": "https://huggingface.co/fastino/gliner2.5-base-v1",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/fastino/gliner2.5-base-v1"
+        },
+        {
+          "label": "GitHub",
+          "url": "https://github.com/fastino-ai/GLiNER2"
+        }
+      ],
+      "notes": "Chosen over fastino/gliner2-base-v1 (173780 downloads): 2.5 is newer and more downloaded. Load it with AutoExtractor; GLiNER2.from_pretrained does not dispatch 2.5 checkpoints. vram.gb is an estimate."
+    },
+    {
+      "id": "deberta-v3-prompt-injection-v2",
+      "name": "DeBERTa v3 Prompt Injection v2",
+      "publisher": "Protect AI",
+      "category": "other",
+      "tasks": [
+        "prompt-injection-detection",
+        "text-classification",
+        "safety"
+      ],
+      "summary": "A DeBERTa-v3-base classifier that flags prompt injection in text going into an LLM (SAFE or INJECTION).",
+      "good_at": [
+        "Screening tool output, web pages and documents before an agent reads them",
+        "Millisecond-scale classification on a CPU",
+        "ONNX export included"
+      ],
+      "limits": [
+        "English only",
+        "Does not detect jailbreaks, per the card",
+        "512-token window: split long text"
+      ],
+      "params_b": 0.184,
+      "released": "2024-04-20",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2"
+      },
+      "vram": {
+        "gb": 1.0,
+        "precision": "FP32",
+        "cpu_ok": true,
+        "source": "Measured file size of model.safetensors (0.74 GB) plus about 0.25 GB working memory (estimate)."
+      },
+      "run": [
+        {
+          "runtime": "Python (transformers)",
+          "url": "https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2",
+          "steps": [
+            "pip install transformers torch",
+            "pipeline(\"text-classification\", model=\"protectai/deberta-v3-base-prompt-injection-v2\", truncation=True, max_length=512)"
+          ]
+        },
+        {
+          "runtime": "ONNX Runtime (Optimum)",
+          "url": "https://huggingface.co/docs/optimum/index",
+          "steps": [
+            "pip install optimum[onnxruntime]",
+            "ORTModelForSequenceClassification.from_pretrained(\"protectai/deberta-v3-base-prompt-injection-v2\", subfolder=\"onnx\")"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "ONNX FP32",
+          "repo": "protectai/deberta-v3-base-prompt-injection-v2",
+          "gated": false,
+          "bytes": 749680089,
+          "files": [
+            {
+              "path": "onnx/model.onnx",
+              "bytes": 738563188,
+              "role": "model"
+            },
+            {
+              "path": "onnx/config.json",
+              "bytes": 1014,
+              "role": "config"
+            },
+            {
+              "path": "onnx/tokenizer.json",
+              "bytes": 8648886,
+              "role": "tokenizer"
+            },
+            {
+              "path": "onnx/tokenizer_config.json",
+              "bytes": 1392,
+              "role": "tokenizer"
+            },
+            {
+              "path": "onnx/special_tokens_map.json",
+              "bytes": 970,
+              "role": "tokenizer"
+            },
+            {
+              "path": "onnx/spm.model",
+              "bytes": 2464616,
+              "role": "tokenizer"
+            },
+            {
+              "path": "onnx/added_tokens.json",
+              "bytes": 23,
+              "role": "tokenizer"
+            }
+          ],
+          "note": "Keep the onnx/ folder layout."
+        },
+        {
+          "label": "Safetensors FP32",
+          "repo": "protectai/deberta-v3-base-prompt-injection-v2",
+          "gated": false,
+          "bytes": 746378603,
+          "files": [
+            {
+              "path": "model.safetensors",
+              "bytes": 737719272,
+              "role": "model"
+            },
+            {
+              "path": "config.json",
+              "bytes": 994,
+              "role": "config"
+            },
+            {
+              "path": "tokenizer.json",
+              "bytes": 8656744,
+              "role": "tokenizer"
+            },
+            {
+              "path": "tokenizer_config.json",
+              "bytes": 1284,
+              "role": "tokenizer"
+            },
+            {
+              "path": "special_tokens_map.json",
+              "bytes": 286,
+              "role": "tokenizer"
+            },
+            {
+              "path": "added_tokens.json",
+              "bytes": 23,
+              "role": "tokenizer"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 325824,
+        "likes": 131,
+        "source_url": "https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/protectai/deberta-v3-base-prompt-injection-v2"
+        },
+        {
+          "label": "LLM Guard",
+          "url": "https://github.com/protectai/llm-guard"
+        }
+      ],
+      "notes": "The card reports 95.25% accuracy on its post-training evaluation set. The ONNX and safetensors options both contain config.json and tokenizer files with the same base names, so they must keep their folders. vram.gb is an estimate."
+    },
+    {
+      "id": "qwen3.5-2b-router",
+      "name": "Qwen3.5 2B (classifier and router)",
+      "publisher": "Qwen (Alibaba)",
+      "category": "other",
+      "tasks": [
+        "classification",
+        "routing",
+        "titles",
+        "extraction",
+        "tagging"
+      ],
+      "summary": "A small general model to keep loaded for quick jobs: chat titles, intent routing, labels and short JSON extraction, with a 0.8B option for weaker machines.",
+      "good_at": [
+        "Prompted classification and routing with no training",
+        "Short summaries and titles",
+        "201 languages and dialects; image input with the mmproj file"
+      ],
+      "limits": [
+        "Weak at multi-step reasoning or long answers",
+        "Less reliable than a 4B model on tricky labels",
+        "Non-thinking by default; thinking mode is slower"
+      ],
+      "params_b": 2.27,
+      "released": "2026-02-28",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/Qwen/Qwen3.5-2B"
+      },
+      "vram": {
+        "gb": 2.0,
+        "precision": "Q4_K_M",
+        "cpu_ok": true,
+        "source": "Measured file size of Qwen3.5-2B-Q4_K_M.gguf (1.28 GB) plus about 0.7 GB for KV cache at 8K context and buffers (estimate).",
+        "note": "Text only; add 0.67 GB for mmproj-F16 to accept images."
+      },
+      "run": [
+        {
+          "runtime": "llama.cpp",
+          "url": "https://github.com/ggml-org/llama.cpp",
+          "steps": [
+            "llama-server -m Qwen3.5-2B-Q4_K_M.gguf -c 8192 --jinja --temp 1.0 --top-p 1.0 --top-k 20 --presence-penalty 2.0",
+            "Ask for a single label or a small JSON object; use a JSON schema or grammar for strict output"
+          ]
+        },
+        {
+          "runtime": "LM Studio",
+          "url": "https://lmstudio.ai",
+          "steps": [
+            "Search unsloth/Qwen3.5-2B-GGUF and load Q4_K_M"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "2B Q4_K_M",
+          "repo": "unsloth/Qwen3.5-2B-GGUF",
+          "gated": false,
+          "bytes": 1280835840,
+          "files": [
+            {
+              "path": "Qwen3.5-2B-Q4_K_M.gguf",
+              "bytes": 1280835840,
+              "role": "model"
+            }
+          ]
+        },
+        {
+          "label": "2B Q8_0",
+          "repo": "unsloth/Qwen3.5-2B-GGUF",
+          "gated": false,
+          "bytes": 2012012800,
+          "files": [
+            {
+              "path": "Qwen3.5-2B-Q8_0.gguf",
+              "bytes": 2012012800,
+              "role": "model"
+            }
+          ]
+        },
+        {
+          "label": "0.8B Q8_0",
+          "repo": "unsloth/Qwen3.5-0.8B-GGUF",
+          "gated": false,
+          "bytes": 811843840,
+          "files": [
+            {
+              "path": "Qwen3.5-0.8B-Q8_0.gguf",
+              "bytes": 811843840,
+              "role": "model"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 4785525,
+        "likes": 508,
+        "source_url": "https://huggingface.co/Qwen/Qwen3.5-2B",
+        "as_of": "2026-11-30"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/Qwen/Qwen3.5-2B"
+        },
+        {
+          "label": "GGUF (unsloth)",
+          "url": "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF"
+        },
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/Qwen/Qwen3.5-0.8B"
+        }
+      ],
+      "notes": "Sampling values are the Qwen card's non-thinking text settings. llama.cpp runs Qwen3.5 GGUF (the owner runs unsloth/Qwen3.5-4B-GGUF Q4_K_M on CPU as local-fast); the LM Studio step was not separately verified. params_b is safetensors.total (includes the vision encoder; the card says 2B). The 0.8B option (Qwen/Qwen3.5-0.8B, 1661018 downloads) shares this entry. vram.gb is an estimate."
+    }
+  ]
+}
