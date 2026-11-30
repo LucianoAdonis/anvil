@@ -5,6 +5,7 @@
 //! settings.json
 //! profiles/<name>.toml
 //! results/<id>.json
+//! capabilities/<engine>-<model>.json         (latest capability probe per engine and model)
 //! models/<publisher>/<repo>/<file>.gguf      (the shared library)
 //! engines/llamacpp/<tag>/...                 (engines Anvil installed itself)
 //! ```
@@ -14,6 +15,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::bench::BenchResult;
+use crate::bench::probes::CapabilityReport;
 use crate::profiles::Profile;
 use crate::{Error, Result};
 
@@ -193,6 +195,44 @@ impl Store {
         }
         Ok(())
     }
+
+    pub fn capabilities_dir(&self) -> PathBuf {
+        self.root.join("capabilities")
+    }
+
+    /// Save a capability probe, replacing the previous one for the same engine and model.
+    pub fn save_capability(&self, r: &CapabilityReport) -> Result<PathBuf> {
+        std::fs::create_dir_all(self.capabilities_dir())?;
+        let engine = r.engine.map(|e| serde_json::to_value(e).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default()).unwrap_or_else(|| "unknown".into());
+        let name: String = format!("{engine}-{}", r.model)
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '-' })
+            .take(100)
+            .collect();
+        check_name(&name)?;
+        let p = self.capabilities_dir().join(format!("{name}.json"));
+        write_atomic(&p, serde_json::to_string_pretty(r)?.as_bytes())?;
+        Ok(p)
+    }
+
+    /// Every stored capability probe, newest first. Unreadable files are skipped.
+    pub fn capabilities(&self) -> Result<Vec<CapabilityReport>> {
+        let mut out: Vec<CapabilityReport> = Vec::new();
+        let dir = self.capabilities_dir();
+        if !dir.exists() {
+            return Ok(out);
+        }
+        for e in std::fs::read_dir(dir)?.flatten() {
+            let p = e.path();
+            if p.extension().and_then(|x| x.to_str()) == Some("json") {
+                if let Ok(r) = std::fs::read_to_string(&p).map_err(Error::from).and_then(|t| Ok(serde_json::from_str(&t)?)) {
+                    out.push(r);
+                }
+            }
+        }
+        out.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        Ok(out)
+    }
 }
 
 fn check_name(name: &str) -> Result<()> {
@@ -249,5 +289,24 @@ mod tests {
         assert!(s.profiles().unwrap().is_empty());
         assert!(s.delete_profile("../x").is_err());
         let _ = EngineKind::Ollama;
+    }
+
+    #[test]
+    fn capabilities_keep_the_latest_per_engine_and_model() {
+        let d = tempfile::tempdir().unwrap();
+        let s = Store::open(d.path()).unwrap();
+        assert!(s.capabilities().unwrap().is_empty());
+        let mut r = CapabilityReport { engine: Some(EngineKind::LmStudio), model: "unsloth/Qwen3.6".into(), created_at: "2026-11-28T10:00:00Z".into(), ..Default::default() };
+        s.save_capability(&r).unwrap();
+        r.created_at = "2026-11-29T10:00:00Z".into();
+        s.save_capability(&r).unwrap();
+        let mut other = r.clone();
+        other.engine = Some(EngineKind::Strata);
+        other.created_at = "2026-11-27T10:00:00Z".into();
+        s.save_capability(&other).unwrap();
+        let all = s.capabilities().unwrap();
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0].created_at, "2026-11-29T10:00:00Z");
+        assert!(s.capabilities_dir().join("lmstudio-unsloth-Qwen3.6.json").exists());
     }
 }

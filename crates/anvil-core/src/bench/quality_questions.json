@@ -1,0 +1,714 @@
+{
+ "version": "anvil-quality/1",
+ "about": "Anvil's own quick check: short questions with exactly checkable answers, written for Anvil. Not a substitute for published benchmarks or indices.",
+ "questions": [
+  {
+   "id": "arith-01",
+   "category": "arithmetic",
+   "prompt": "A workshop buys 14 boxes of screws with 36 screws in each box. During the week it uses 289 screws. How many screws are left? Reply with the number only.",
+   "check": {
+    "kind": "number",
+    "value": 215
+   },
+   "verify": {
+    "python": "14*36-289"
+   },
+   "reference": "215"
+  },
+  {
+   "id": "arith-02",
+   "category": "arithmetic",
+   "prompt": "A train leaves at 08:50 and arrives at 13:15 the same day. How many minutes does the trip take? Reply with the number only.",
+   "check": {
+    "kind": "number",
+    "value": 265
+   },
+   "verify": {
+    "python": "(13*60+15)-(8*60+50)"
+   },
+   "reference": "265"
+  },
+  {
+   "id": "arith-03",
+   "category": "arithmetic",
+   "prompt": "A shop sells pens at 3 for 2 dollars. How many dollars do 27 pens cost? Reply with the number only.",
+   "check": {
+    "kind": "number",
+    "value": 18
+   },
+   "verify": {
+    "python": "27//3*2"
+   },
+   "reference": "18"
+  },
+  {
+   "id": "arith-04",
+   "category": "arithmetic",
+   "prompt": "A water tank holds 1200 litres and is 35% full. How many litres must be added to fill it? Reply with the number only.",
+   "check": {
+    "kind": "number",
+    "value": 780
+   },
+   "verify": {
+    "python": "1200-1200*35//100"
+   },
+   "reference": "780"
+  },
+  {
+   "id": "arith-05",
+   "category": "arithmetic",
+   "prompt": "Mara reads 18 pages a day. Her book has 410 pages. After 22 days, how many pages does she still have to read? Reply with the number only.",
+   "check": {
+    "kind": "number",
+    "value": 14
+   },
+   "verify": {
+    "python": "410-18*22"
+   },
+   "reference": "14"
+  },
+  {
+   "id": "arith-06",
+   "category": "arithmetic",
+   "prompt": "A rectangle measures 17 cm by 23 cm. A square has the same perimeter as the rectangle. What is the area of the square in square centimetres? Reply with the number only.",
+   "check": {
+    "kind": "number",
+    "value": 400
+   },
+   "verify": {
+    "python": "((2*(17+23))//4)**2"
+   },
+   "reference": "400"
+  },
+  {
+   "id": "arith-07",
+   "category": "arithmetic",
+   "prompt": "Three friends share a bill of 147 dollars plus a tip of 21 dollars equally. How many dollars does each friend pay? Reply with the number only.",
+   "check": {
+    "kind": "number",
+    "value": 56
+   },
+   "verify": {
+    "python": "(147+21)//3"
+   },
+   "reference": "56"
+  },
+  {
+   "id": "arith-08",
+   "category": "arithmetic",
+   "prompt": "A recipe needs 250 g of flour for 6 muffins. How many grams of flour are needed for 33 muffins? Reply with the number only.",
+   "check": {
+    "kind": "number",
+    "value": 1375
+   },
+   "verify": {
+    "python": "250*33/6"
+   },
+   "reference": "1375"
+  },
+  {
+   "id": "arith-09",
+   "category": "arithmetic",
+   "prompt": "A car uses 6.5 litres of fuel per 100 km. How many litres does it use to drive 340 km? Give the answer as a decimal. Reply with the number only.",
+   "check": {
+    "kind": "number",
+    "value": 22.1
+   },
+   "verify": {
+    "python": "round(6.5*340/100, 6)"
+   },
+   "reference": "22.1"
+  },
+  {
+   "id": "arith-10",
+   "category": "arithmetic",
+   "prompt": "A number is doubled, then 15 is subtracted, and the result is 61. What was the number? Reply with the number only.",
+   "check": {
+    "kind": "number",
+    "value": 38
+   },
+   "verify": {
+    "python": "(61+15)//2"
+   },
+   "reference": "38"
+  },
+  {
+   "id": "arith-11",
+   "category": "arithmetic",
+   "prompt": "In a class of 32 students, 3/8 walk to school and the others take the bus. Half of the bus riders sit on the upper deck. How many students sit on the upper deck? Reply with the number only.",
+   "check": {
+    "kind": "number",
+    "value": 10
+   },
+   "verify": {
+    "python": "(32-32*3//8)//2"
+   },
+   "reference": "10"
+  },
+  {
+   "id": "arith-12",
+   "category": "arithmetic",
+   "prompt": "A clock gains 4 minutes every day. It is set to the correct time at noon on a Monday. How many minutes fast is it at noon on the Monday three weeks later? Reply with the number only.",
+   "check": {
+    "kind": "number",
+    "value": 84
+   },
+   "verify": {
+    "python": "4*21"
+   },
+   "reference": "84"
+  },
+  {
+   "id": "arith-13",
+   "category": "arithmetic",
+   "prompt": "What is the sum of all whole numbers from 1 to 60 that are divisible by 7? Reply with the number only.",
+   "check": {
+    "kind": "number",
+    "value": 252
+   },
+   "verify": {
+    "python": "sum(n for n in range(1,61) if n%7==0)"
+   },
+   "reference": "252"
+  },
+  {
+   "id": "code-01",
+   "category": "code",
+   "prompt": "What does this Python 3 program print? Reply with the exact output only, with no explanation and no code fence.\n\n```python\nx = [3, 1, 4, 1, 5, 9, 2, 6]\nprint(sorted(set(x))[-3:])\n```",
+   "check": {
+    "kind": "exact",
+    "value": "[5, 6, 9]"
+   },
+   "verify": {
+    "code": "x = [3, 1, 4, 1, 5, 9, 2, 6]\nprint(sorted(set(x))[-3:])"
+   },
+   "reference": "[5, 6, 9]"
+  },
+  {
+   "id": "code-02",
+   "category": "code",
+   "prompt": "What does this Python 3 program print? Reply with the exact output only, with no explanation and no code fence.\n\n```python\ns = \"benchmark\"\nprint(s[::2].upper())\n```",
+   "check": {
+    "kind": "exact",
+    "value": "BNHAK"
+   },
+   "verify": {
+    "code": "s = \"benchmark\"\nprint(s[::2].upper())"
+   },
+   "reference": "BNHAK"
+  },
+  {
+   "id": "code-03",
+   "category": "code",
+   "prompt": "What does this Python 3 program print? Reply with the exact output only, with no explanation and no code fence.\n\n```python\ntotal = 0\nfor i in range(1, 6):\n    if i % 2:\n        total += i * i\nprint(total)\n```",
+   "check": {
+    "kind": "exact",
+    "value": "35"
+   },
+   "verify": {
+    "code": "total = 0\nfor i in range(1, 6):\n    if i % 2:\n        total += i * i\nprint(total)"
+   },
+   "reference": "35"
+  },
+  {
+   "id": "code-04",
+   "category": "code",
+   "prompt": "What does this Python 3 program print? Reply with the exact output only, with no explanation and no code fence.\n\n```python\nd = {\"a\": 1, \"b\": 2}\nd[\"c\"] = d[\"a\"] + d[\"b\"]\nd[\"a\"] = 10\nprint(sorted(d.items()))\n```",
+   "check": {
+    "kind": "exact",
+    "value": "[('a', 10), ('b', 2), ('c', 3)]"
+   },
+   "verify": {
+    "code": "d = {\"a\": 1, \"b\": 2}\nd[\"c\"] = d[\"a\"] + d[\"b\"]\nd[\"a\"] = 10\nprint(sorted(d.items()))"
+   },
+   "reference": "[('a', 10), ('b', 2), ('c', 3)]"
+  },
+  {
+   "id": "code-05",
+   "category": "code",
+   "prompt": "What does this Python 3 program print? Reply with the exact output only, with no explanation and no code fence.\n\n```python\ndef f(n):\n    return 1 if n < 2 else n * f(n - 1)\n\nprint(f(6) // f(4))\n```",
+   "check": {
+    "kind": "exact",
+    "value": "30"
+   },
+   "verify": {
+    "code": "def f(n):\n    return 1 if n < 2 else n * f(n - 1)\n\nprint(f(6) // f(4))"
+   },
+   "reference": "30"
+  },
+  {
+   "id": "code-06",
+   "category": "code",
+   "prompt": "What does this Python 3 program print? Reply with the exact output only, with no explanation and no code fence.\n\n```python\nwords = \"the quick brown fox jumps\".split()\nprint(\"-\".join(w[0] for w in reversed(words)))\n```",
+   "check": {
+    "kind": "exact",
+    "value": "j-f-b-q-t"
+   },
+   "verify": {
+    "code": "words = \"the quick brown fox jumps\".split()\nprint(\"-\".join(w[0] for w in reversed(words)))"
+   },
+   "reference": "j-f-b-q-t"
+  },
+  {
+   "id": "code-07",
+   "category": "code",
+   "prompt": "What does this Python 3 program print? Reply with the exact output only, with no explanation and no code fence.\n\n```python\na = [1, 2, 3]\nb = a\nb.append(4)\nprint(len(a), a[-1])\n```",
+   "check": {
+    "kind": "exact",
+    "value": "4 4"
+   },
+   "verify": {
+    "code": "a = [1, 2, 3]\nb = a\nb.append(4)\nprint(len(a), a[-1])"
+   },
+   "reference": "4 4"
+  },
+  {
+   "id": "code-08",
+   "category": "code",
+   "prompt": "What does this Python 3 program print? Reply with the exact output only, with no explanation and no code fence.\n\n```python\nx = 7\ny = x // 2 + x % 3 * 2\nprint(y)\n```",
+   "check": {
+    "kind": "exact",
+    "value": "5"
+   },
+   "verify": {
+    "code": "x = 7\ny = x // 2 + x % 3 * 2\nprint(y)"
+   },
+   "reference": "5"
+  },
+  {
+   "id": "code-09",
+   "category": "code",
+   "prompt": "What does this Python 3 program print? Reply with the exact output only, with no explanation and no code fence.\n\n```python\nprint(list(zip(\"abc\", [1, 2])))\n```",
+   "check": {
+    "kind": "exact",
+    "value": "[('a', 1), ('b', 2)]"
+   },
+   "verify": {
+    "code": "print(list(zip(\"abc\", [1, 2])))"
+   },
+   "reference": "[('a', 1), ('b', 2)]"
+  },
+  {
+   "id": "code-10",
+   "category": "code",
+   "prompt": "What does this Python 3 program print? Reply with the exact output only, with no explanation and no code fence.\n\n```python\nn = 0\nwhile n * n < 50:\n    n += 3\nprint(n)\n```",
+   "check": {
+    "kind": "exact",
+    "value": "9"
+   },
+   "verify": {
+    "code": "n = 0\nwhile n * n < 50:\n    n += 3\nprint(n)"
+   },
+   "reference": "9"
+  },
+  {
+   "id": "json-01",
+   "category": "json",
+   "prompt": "Read the text and reply with a single JSON object only, no other text. Keys: name (string), quantity (integer), city (string).\n\nText: Hi, this is Dana Whitfield. Please send 12 of the folding stools to our Tampere office.",
+   "check": {
+    "kind": "json",
+    "schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "name",
+      "quantity",
+      "city"
+     ],
+     "properties": {
+      "name": {
+       "type": "string"
+      },
+      "quantity": {
+       "type": "integer"
+      },
+      "city": {
+       "type": "string"
+      }
+     }
+    },
+    "expect": {
+     "name": "Dana Whitfield",
+     "quantity": 12,
+     "city": "Tampere"
+    }
+   },
+   "reference": "{\"name\": \"Dana Whitfield\", \"quantity\": 12, \"city\": \"Tampere\"}"
+  },
+  {
+   "id": "json-02",
+   "category": "json",
+   "prompt": "Read the text and reply with a single JSON object only, no other text. Keys: date (YYYY-MM-DD), start (HH:MM, 24-hour clock), room (string).\n\nText: Let us meet on 3 March 2027 at half past two in the afternoon in room B12.",
+   "check": {
+    "kind": "json",
+    "schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "date",
+      "start",
+      "room"
+     ],
+     "properties": {
+      "date": {
+       "type": "string"
+      },
+      "start": {
+       "type": "string"
+      },
+      "room": {
+       "type": "string"
+      }
+     }
+    },
+    "expect": {
+     "date": "2027-03-03",
+     "start": "14:30",
+     "room": "B12"
+    }
+   },
+   "reference": "{\"date\": \"2027-03-03\", \"start\": \"14:30\", \"room\": \"B12\"}"
+  },
+  {
+   "id": "json-03",
+   "category": "json",
+   "prompt": "Read the text and reply with a single JSON object only, no other text. Keys: skus (array of the distinct SKU codes in alphabetical order), total (integer, the total quantity of all units).\n\nText: Ship 3 x C-07, 5 x A-11 and 2 x C-07.",
+   "check": {
+    "kind": "json",
+    "schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "skus",
+      "total"
+     ],
+     "properties": {
+      "skus": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "total": {
+       "type": "integer"
+      }
+     }
+    },
+    "expect": {
+     "skus": [
+      "A-11",
+      "C-07"
+     ],
+     "total": 10
+    }
+   },
+   "reference": "{\"skus\": [\"A-11\", \"C-07\"], \"total\": 10}"
+  },
+  {
+   "id": "json-04",
+   "category": "json",
+   "prompt": "Read the text and reply with a single JSON object only, no other text. Keys: max_day (string), min_day (string), mean (number, the mean temperature rounded to one decimal place).\n\nText: Readings: Monday 14.5 C, Tuesday 17.0 C, Wednesday 12.5 C.",
+   "check": {
+    "kind": "json",
+    "schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "max_day",
+      "min_day",
+      "mean"
+     ],
+     "properties": {
+      "max_day": {
+       "type": "string"
+      },
+      "min_day": {
+       "type": "string"
+      },
+      "mean": {
+       "type": "number"
+      }
+     }
+    },
+    "expect": {
+     "max_day": "Tuesday",
+     "min_day": "Wednesday",
+     "mean": 14.7
+    }
+   },
+   "reference": "{\"max_day\": \"Tuesday\", \"min_day\": \"Wednesday\", \"mean\": 14.7}"
+  },
+  {
+   "id": "json-05",
+   "category": "json",
+   "prompt": "Read the text and reply with a single JSON object only, no other text. Keys: email (string), phone_digits (string containing only the digits of the phone number, including the country code).\n\nText: You can reach Priya at priya.n@example.org or call +1 415-555-0142 after nine.",
+   "check": {
+    "kind": "json",
+    "schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "email",
+      "phone_digits"
+     ],
+     "properties": {
+      "email": {
+       "type": "string"
+      },
+      "phone_digits": {
+       "type": "string"
+      }
+     }
+    },
+    "expect": {
+     "email": "priya.n@example.org",
+     "phone_digits": "14155550142"
+    }
+   },
+   "reference": "{\"email\": \"priya.n@example.org\", \"phone_digits\": \"14155550142\"}"
+  },
+  {
+   "id": "json-06",
+   "category": "json",
+   "prompt": "Read the text and reply with a single JSON object only, no other text. Keys: bedrooms (integer), balcony (boolean), pets_allowed (boolean).\n\nText: The flat has two bedrooms and no balcony, and pets are allowed.",
+   "check": {
+    "kind": "json",
+    "schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "bedrooms",
+      "balcony",
+      "pets_allowed"
+     ],
+     "properties": {
+      "bedrooms": {
+       "type": "integer"
+      },
+      "balcony": {
+       "type": "boolean"
+      },
+      "pets_allowed": {
+       "type": "boolean"
+      }
+     }
+    },
+    "expect": {
+     "bedrooms": 2,
+     "balcony": false,
+     "pets_allowed": true
+    }
+   },
+   "reference": "{\"bedrooms\": 2, \"balcony\": false, \"pets_allowed\": true}"
+  },
+  {
+   "id": "json-07",
+   "category": "json",
+   "prompt": "Read the text and reply with a single JSON object only, no other text. Keys: major, minor, patch (integers from the version number), team (string, lowercase).\n\nText: Version 4.2.17 of the parser was released by the Tools team on Friday.",
+   "check": {
+    "kind": "json",
+    "schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "major",
+      "minor",
+      "patch",
+      "team"
+     ],
+     "properties": {
+      "major": {
+       "type": "integer"
+      },
+      "minor": {
+       "type": "integer"
+      },
+      "patch": {
+       "type": "integer"
+      },
+      "team": {
+       "type": "string"
+      }
+     }
+    },
+    "expect": {
+     "major": 4,
+     "minor": 2,
+     "patch": 17,
+     "team": "tools"
+    }
+   },
+   "reference": "{\"major\": 4, \"minor\": 2, \"patch\": 17, \"team\": \"tools\"}"
+  },
+  {
+   "id": "json-08",
+   "category": "json",
+   "prompt": "Read the text and reply with a single JSON object only, no other text. Keys: attendees (array of first names in the order given), left_early (string).\n\nText: Attendees: Omar, Lise, Bo and Ana. Bo left early to catch a ferry.",
+   "check": {
+    "kind": "json",
+    "schema": {
+     "type": "object",
+     "additionalProperties": false,
+     "required": [
+      "attendees",
+      "left_early"
+     ],
+     "properties": {
+      "attendees": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "left_early": {
+       "type": "string"
+      }
+     }
+    },
+    "expect": {
+     "attendees": [
+      "Omar",
+      "Lise",
+      "Bo",
+      "Ana"
+     ],
+     "left_early": "Bo"
+    }
+   },
+   "reference": "{\"attendees\": [\"Omar\", \"Lise\", \"Bo\", \"Ana\"], \"left_early\": \"Bo\"}"
+  },
+  {
+   "id": "format-01",
+   "category": "format",
+   "prompt": "List the three primary colours of light, one per line. Start every line with '- ' and write nothing else.",
+   "check": {
+    "kind": "format",
+    "rules": {
+     "lines": 3,
+     "line_prefix": "- ",
+     "contains_all_ci": [
+      "red",
+      "green",
+      "blue"
+     ]
+    }
+   },
+   "reference": "- red\n- green\n- blue"
+  },
+  {
+   "id": "format-02",
+   "category": "format",
+   "prompt": "Write the word ANVIL backwards in lowercase letters, and nothing else.",
+   "check": {
+    "kind": "exact",
+    "value": "livna"
+   },
+   "reference": "livna"
+  },
+  {
+   "id": "format-03",
+   "category": "format",
+   "prompt": "Reply with exactly five words, all in uppercase letters, describing a forge.",
+   "check": {
+    "kind": "format",
+    "rules": {
+     "word_count": 5,
+     "uppercase": true
+    }
+   },
+   "reference": "HOT LOUD BRIGHT SMOKY ANCIENT"
+  },
+  {
+   "id": "format-04",
+   "category": "format",
+   "prompt": "Write one sentence of at least six words about rain that does not contain the letter e anywhere.",
+   "check": {
+    "kind": "format",
+    "rules": {
+     "not_contains_ci": [
+      "e"
+     ],
+     "min_words": 6
+    }
+   },
+   "reference": "Rain falls on hills all day long."
+  },
+  {
+   "id": "format-05",
+   "category": "format",
+   "prompt": "Write the whole numbers from 1 to 7 separated by commas, with no spaces and nothing else.",
+   "check": {
+    "kind": "exact",
+    "value": "1,2,3,4,5,6,7"
+   },
+   "reference": "1,2,3,4,5,6,7"
+  },
+  {
+   "id": "format-06",
+   "category": "format",
+   "prompt": "In one line, name the metal that is liquid at room temperature. End your reply with the word DONE.",
+   "check": {
+    "kind": "format",
+    "rules": {
+     "lines": 1,
+     "ends_with": "DONE",
+     "contains_all_ci": [
+      "mercury"
+     ]
+    }
+   },
+   "reference": "Mercury DONE"
+  },
+  {
+   "id": "format-07",
+   "category": "format",
+   "prompt": "Write exactly three lines about steel. Use no punctuation marks at all.",
+   "check": {
+    "kind": "format",
+    "rules": {
+     "lines": 3,
+     "no_punctuation": true
+    }
+   },
+   "reference": "Steel bends in the fire\nHammers shape it slowly\nCold water sets its edge"
+  },
+  {
+   "id": "format-08",
+   "category": "format",
+   "prompt": "Reply with a JSON array of the first four square numbers, starting from 1, and nothing else.",
+   "check": {
+    "kind": "json_equals",
+    "value": [
+     1,
+     4,
+     9,
+     16
+    ]
+   },
+   "reference": "[1, 4, 9, 16]"
+  },
+  {
+   "id": "format-09",
+   "category": "format",
+   "prompt": "Write the word kiln exactly four times, separated by single spaces, all lowercase, and nothing else.",
+   "check": {
+    "kind": "exact",
+    "value": "kiln kiln kiln kiln"
+   },
+   "reference": "kiln kiln kiln kiln"
+  },
+  {
+   "id": "format-10",
+   "category": "format",
+   "prompt": "In fewer than twelve words, say what a whetstone is for. Begin your reply with 'A whetstone'.",
+   "check": {
+    "kind": "format",
+    "rules": {
+     "starts_with": "A whetstone",
+     "max_words": 11
+    }
+   },
+   "reference": "A whetstone sharpens knives and chisels."
+  }
+ ]
+}

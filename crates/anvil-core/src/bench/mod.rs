@@ -5,6 +5,8 @@
 //! client clock; engine-reported timings (llama.cpp `timings`) are kept next to them when present.
 
 pub mod metrics;
+pub mod probes;
+pub mod quality;
 pub mod report;
 pub mod runner;
 pub mod sse;
@@ -24,7 +26,7 @@ use metrics::{RequestMetrics, Stats};
 
 pub const RESULT_SCHEMA: &str = "anvil-result/1";
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct ScenarioResult {
     pub id: String,
     pub description: String,
@@ -91,6 +93,9 @@ pub struct BenchResult {
     /// GPU timeline sampled during the run (NVIDIA only).
     #[serde(default)]
     pub gpu: Option<gpu::GpuTimeline>,
+    /// Quality check answers and accuracy (run type "quality").
+    #[serde(default)]
+    pub quality: Option<quality::QualityReport>,
 }
 
 fn default_run_type() -> String {
@@ -123,6 +128,7 @@ impl Default for BenchResult {
             label: None,
             source: None,
             gpu: None,
+            quality: None,
         }
     }
 }
