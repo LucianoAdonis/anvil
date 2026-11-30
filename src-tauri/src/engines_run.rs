@@ -225,6 +225,8 @@ impl RunningEngines {
     /// - LM Studio: `lms server start --port`, then `lms load` when the profile names a model.
     /// - Ollama: `ollama serve`.
     /// - Strata: `strata serve --profile <run config>` (`model_path` is the run config).
+    /// - KoboldCpp and llamafile (a GGUF path), MLX-LM (a model id or folder), llama-swap (its
+    ///   YAML config): see `anvil_core::engines::launch`.
     pub fn start(&self, app: &AppHandle, profile: &Profile, exe: &str, model_path: Option<&str>) -> Result<StartedEngine> {
         let key = profile.name.clone();
         match profile.engine {
@@ -259,6 +261,17 @@ impl RunningEngines {
                 Ok(started)
             }
             EngineKind::Ollama => self.spawn(app, profile, &key, exe, vec!["serve".into()], "http://127.0.0.1:11434".into()),
+            // KoboldCpp, llamafile, MLX-LM and llama-swap: one executable, arguments from
+            // `engines::launch`. Fields the engine has no flag for are listed in the console.
+            kind if anvil_core::engines::launch::uses_launch_args(kind) => {
+                let la = anvil_core::engines::launch::launch_args(kind, profile, model_path.unwrap_or(&profile.model))?;
+                let port = profile.port.unwrap_or_else(|| anvil_core::engines::launch::default_port(kind));
+                let started = self.spawn(app, profile, &key, exe, la.command_line(), format!("http://127.0.0.1:{port}"))?;
+                for n in &la.not_applied {
+                    Self::push_log(&self.logs, &self.files, app, &key, format!("[anvil] not applied: {n}"));
+                }
+                Ok(started)
+            }
             other => Err(Error::Invalid(format!("{} cannot be launched by Anvil", other.display_name()))),
         }
     }

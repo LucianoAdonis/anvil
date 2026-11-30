@@ -144,6 +144,8 @@ pub fn run() {
             // Specialized models (Discover page)
             commands::specialized_models,
             commands::specialized_refresh,
+            // Engines installed from a release file
+            commands::engine_install_release,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")

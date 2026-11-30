@@ -1544,3 +1544,33 @@ pub async fn specialized_refresh(state: State<'_, AppState>) -> Result<Specializ
     let active = specialized::load(&state.store.root);
     Ok(SpecializedRefreshInfo { version: active.version, updated: active.updated, models: active.models.len() })
 }
+
+// Engines installed from one GitHub release file (KoboldCpp, llamafile, llama-swap).
+
+/// Install an engine whose plan names a `release` repo: download its release file for this
+/// machine into the Anvil engines folder (size and, where published, SHA-256 checked). Progress
+/// and completion arrive as `install` job events, like `engine_install`.
+#[tauri::command]
+pub fn engine_install_release(app: AppHandle, state: State<'_, AppState>, kind: EngineKind) -> Result<u64> {
+    let (job, _cancel) = state.jobs.start();
+    let jobs = state.jobs.clone();
+    let engines_dir = state.store.engines_dir();
+    tauri::async_runtime::spawn(async move {
+        let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()));
+        let r = match hw {
+            Ok(hw) => {
+                let app2 = app.clone();
+                let progress = move |msg: String| {
+                    let _ = app2.emit("job://progress", JobProgress { job, kind: "install", data: msg });
+                };
+                anvil_core::engines::release_install::install_release(&engines_dir, kind, Os::current(), hw.primary_gpu_vendor(), std::env::consts::ARCH, progress)
+                    .await
+                    .map(Some)
+            }
+            Err(e) => Err(e),
+        };
+        jobs.finish(job);
+        emit_done(&app, job, "install", r);
+    });
+    Ok(job)
+}
