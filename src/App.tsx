@@ -11,8 +11,9 @@ import SettingsPage from "./pages/Settings";
 import Community from "./pages/Community";
 import Chat from "./pages/Chat";
 import Dashboard from "./pages/Dashboard";
+import Discover from "./pages/Discover";
 
-export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard";
+export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "discover";
 
 const PAGES: { id: PageId; label: string }[] = [
   { id: "home", label: "Home" },
@@ -20,6 +21,7 @@ const PAGES: { id: PageId; label: string }[] = [
   { id: "chat", label: "Chat" },
   { id: "engines", label: "Engines" },
   { id: "models", label: "Models" },
+  { id: "discover", label: "Discover" },
   { id: "profiles", label: "Profiles" },
   { id: "benchmarks", label: "Benchmarks" },
   { id: "community", label: "Community" },
@@ -67,6 +69,7 @@ export default function App() {
         {page === "chat" && <Chat />}
         {page === "engines" && <Engines />}
         {page === "models" && <Models />}
+        {page === "discover" && <Discover />}
         {page === "profiles" && <Profiles />}
         {page === "benchmarks" && <Benchmarks />}
         {page === "community" && <Community />}

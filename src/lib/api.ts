@@ -531,6 +531,126 @@ export const api = {
     listen<EngineLogEvent>("engine://log", (e) => cb(e.payload)),
   onJobDone: (cb: (e: JobDoneEvent) => void): Promise<UnlistenFn> =>
     listen<JobDoneEvent>("job://done", (e) => cb(e.payload)),
+  // Model Hub (Discover page), see docs/MODEL-HUB.md
+  hubModels: (filter: HubFilter) => invoke<HubView>("hub_models", { filter }),
+  hubRefresh: () => invoke<HubRefreshInfo>("hub_refresh"),
 };
 
 export type Api = typeof api;
+
+// Model Hub (Discover page). Shapes mirror anvil-core library::hub; schema in docs/MODEL-HUB.md.
+
+export type HubSort = "intelligence" | "size" | "popularity" | "newest";
+
+export interface HubFilter {
+  /** Keep models with at least one quant that runs on this PC. */
+  fits_only?: boolean;
+  strength?: string | null;
+  /** "permissive" (Apache-2.0 or MIT) or an exact license id. */
+  license?: string | null;
+  query?: string | null;
+  sort?: HubSort;
+  /** Frontier model id to compare against; Claude Opus 5.5 when empty. */
+  reference?: string | null;
+}
+
+export interface HubScore {
+  value: number;
+  variant: string;
+  index_version: string;
+  source_url: string;
+  as_of: string;
+}
+
+export interface HubScores {
+  aa_intelligence: HubScore | null;
+  aa_coding: HubScore | null;
+  aa_math: HubScore | null;
+}
+
+export interface HubQuantFile {
+  path: string;
+  bytes: number;
+}
+
+export interface HubQuant {
+  label: string;
+  bytes: number;
+  files: HubQuantFile[];
+}
+
+export interface HubModel {
+  id: string;
+  family: string;
+  name: string;
+  publisher: string;
+  base_repo: string;
+  params_b: number | null;
+  active_params_b: number | null;
+  context: number;
+  license: string;
+  released: string | null;
+  modalities: string[];
+  strengths: string[];
+  gguf: { repo: string; quants: HubQuant[]; mmproj: HubQuantFile | null };
+  ollama: string | null;
+  lmstudio: string | null;
+  settings: {
+    context: number;
+    temperature: number | null;
+    top_p: number | null;
+    top_k: number | null;
+    thinking: "hybrid" | "always" | "effort" | "none";
+    thinking_default: "on" | "off";
+  };
+  popularity: { hf_downloads_30d: number | null; source_url: string; as_of: string };
+  scores: HubScores;
+  notes: string;
+}
+
+export interface HubQuantFit {
+  label: string;
+  bytes: number;
+  fit: FitLabel;
+  downloaded: boolean;
+}
+
+export interface HubEntry {
+  model: HubModel;
+  quants: HubQuantFit[];
+  best_fit: FitLabel;
+  pct_of_reference: number | null;
+}
+
+export interface FrontierModel {
+  id: string;
+  name: string;
+  organization: string;
+  released: string | null;
+  open_weights: boolean;
+  scores: HubScores;
+}
+
+export interface HubIndexInfo {
+  name: string;
+  version: string;
+  url: string;
+  note: string;
+}
+
+export interface HubView {
+  entries: HubEntry[];
+  frontier: FrontierModel[];
+  reference: string | null;
+  index: HubIndexInfo;
+  version: string;
+  updated: string;
+  vram_bytes: number;
+  ram_bytes: number;
+}
+
+export interface HubRefreshInfo {
+  version: string;
+  updated: string;
+  models: number;
+}

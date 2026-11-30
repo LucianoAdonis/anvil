@@ -63,5 +63,7 @@ export function mockApi() {
     ]),
     hfModelInfo: vi.fn().mockResolvedValue({ id: "unsloth/Qwen3.6-GGUF", license: "apache-2.0", downloads: 120345, likes: 321, pipeline_tag: "text-generation", base_model: "Qwen/Qwen3.6-35B-A3B", gated: false, last_modified: "2026-11-01T00:00:00Z", tags: ["gguf", "qwen"] }),
     onChatDelta: vi.fn().mockResolvedValue(() => {}),
+    hubModels: vi.fn().mockResolvedValue(f.hubView),
+    hubRefresh: vi.fn().mockResolvedValue({ version: "2026.12.01", updated: "2026-12-01", models: 36 }),
   };
 }
