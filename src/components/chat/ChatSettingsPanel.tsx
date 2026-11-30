@@ -1,5 +1,6 @@
 // Per-chat settings: engine and model, context budget with a token estimate, sampling,
 // thinking and the system prompt. Empty fields inherit from the chat's folder.
+import type { ReactNode } from "react";
 import { ENGINE_NAMES, type ChatFolder, type ChatSettings, type EngineModel, type EngineStatus, type ModelCaps, type Thinking } from "../../lib/api";
 import type { EffectiveSettings, RequestPlan } from "../../lib/chatPrompt";
 import { Button, Card, CardHeader, Icon, Toggle } from "../ui";
@@ -28,7 +29,7 @@ export function ModelOptions({ models, onDemand }: { models: EngineModel[]; onDe
   );
 }
 
-export function ChatSettingsPanel({ settings, folder, folders, folderId, effective, engine, model, loaded, caps, plan, memoriesActive, onChange, onFolder, onClose }: {
+export function ChatSettingsPanel({ settings, folder, folders, folderId, effective, engine, model, loaded, caps, plan, memoriesActive, onChange, onFolder, onClose, tools }: {
   settings: ChatSettings;
   folder: ChatFolder | null;
   folders: ChatFolder[];
@@ -43,6 +44,8 @@ export function ChatSettingsPanel({ settings, folder, folders, folderId, effecti
   onChange: (patch: Partial<ChatSettings>) => void;
   onFolder: (id: string | null) => void;
   onClose: () => void;
+  /** The Tools card (src/components/tools/ChatToolsCard.tsx). */
+  tools?: ReactNode;
 }) {
   const context = caps?.context_length ?? loaded.find((m) => m.id === model)?.context_length ?? null;
   const budget = context !== null ? context - effective.max_tokens : null;
@@ -70,6 +73,8 @@ export function ChatSettingsPanel({ settings, folder, folders, folderId, effecti
           <dd className="num">{context ? `${k(context)} tokens, as loaded` : "not reported"}</dd>
         </dl>
       </Card>
+
+      {tools}
 
       <Card>
         <CardHeader title="Context" />
