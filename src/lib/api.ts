@@ -1712,3 +1712,98 @@ export const uxApi = {
     invoke<ImportOutcome>("bundle_import", { text, options }),
   footprint: () => invoke<Footprint>("footprint"),
 };
+
+// ─── Engine presence, API keys per endpoint and model operations (engine_extras.rs) ───
+
+/** The engine's desktop app or background service. */
+export type AppPresence = "window_open" | "background" | "headless" | "running" | "not_running" | "unknown";
+/** The engine's HTTP server: off, asking for a key, on with no model, or serving a model. */
+export type ServerPresence = "off" | "locked" | "no_model" | "model_loaded";
+export type PresenceTone = "ok" | "idle" | "warn" | "off";
+
+export interface EnginePresence {
+  kind: EngineKind;
+  base_url: string | null;
+  app: AppPresence;
+  server: ServerPresence;
+  loaded: { id: string; context_length: number | null }[];
+  /** Models the server lists but has not loaded. */
+  available: number;
+  version: string | null;
+  /** Short badge text: "Model loaded", "Server on, no model", "App open, server off". */
+  label: string;
+  /** One sentence naming the model, or saying none is loaded. */
+  detail: string;
+  tone: PresenceTone;
+}
+
+export interface PresenceView {
+  engines: EnginePresence[];
+  /** One line for the status bar. */
+  summary: string;
+}
+
+/** An endpoint that has an API key stored (the key itself never reaches the UI). */
+export interface EndpointKeyEntry {
+  endpoint: string;
+  backend: "keychain" | "file";
+  /** Last four characters, e.g. "...a1b2". */
+  hint: string;
+}
+
+export interface EngineLocalModel {
+  id: string;
+  name: string;
+  size_bytes: number | null;
+  loaded: boolean;
+  loaded_as: string | null;
+  quantization: string | null;
+  context_length: number | null;
+  file_name: string | null;
+  embedding: boolean;
+}
+
+export interface ModelOpsSupport {
+  kind: EngineKind;
+  can_pull: boolean;
+  can_load: boolean;
+  pull_hint: string;
+}
+
+export interface RunTarget {
+  path: string | null;
+  file_name: string | null;
+  /** An Ollama tag or LM Studio key. */
+  name: string | null;
+}
+
+export interface RunPlan {
+  engine: EngineKind;
+  model: string;
+  /** Commands shown before anything runs (empty when the model is already loaded). */
+  steps: string[];
+  reason: string;
+}
+
+export interface ModelActionOutcome {
+  engine: EngineKind;
+  model: string;
+  base_url: string | null;
+  message: string;
+  command: string;
+}
+
+export const engineOpsApi = {
+  presence: () => invoke<PresenceView>("engines_presence"),
+  keys: () => invoke<EndpointKeyEntry[]>("endpoint_keys"),
+  keySet: (endpoint: string, key: string) => invoke<EndpointKeyEntry>("endpoint_key_set", { endpoint, key }),
+  keyClear: (endpoint: string) => invoke<void>("endpoint_key_clear", { endpoint }),
+  support: () => invoke<ModelOpsSupport[]>("model_ops_support"),
+  localModels: (kind: EngineKind) => invoke<EngineLocalModel[]>("engine_local_models", { kind }),
+  pullCommand: (kind: EngineKind, model: string) => invoke<string>("model_pull_command", { kind, model }),
+  pull: (kind: EngineKind, model: string) => invoke<number>("model_pull", { kind, model }),
+  load: (kind: EngineKind, model: string, context: number | null) => invoke<ModelActionOutcome>("model_load", { kind, model, context }),
+  unload: (kind: EngineKind, model: string) => invoke<ModelActionOutcome>("model_unload", { kind, model }),
+  runPlan: (target: RunTarget) => invoke<RunPlan | null>("model_run_plan", { target }),
+  run: (target: RunTarget) => invoke<ModelActionOutcome>("model_run", { target }),
+};

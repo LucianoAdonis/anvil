@@ -4,6 +4,7 @@ mod commands;
 mod downloads_run;
 mod diagnostics;
 mod engines_run;
+mod engine_extras;
 mod updates;
 
 use std::sync::Arc;
@@ -162,6 +163,18 @@ pub fn run() {
             commands::prompt_option_remove,
             commands::prompt_save,
             commands::prompt_delete,
+            engine_extras::engines_presence,
+            engine_extras::endpoint_keys,
+            engine_extras::endpoint_key_set,
+            engine_extras::endpoint_key_clear,
+            engine_extras::model_ops_support,
+            engine_extras::engine_local_models,
+            engine_extras::model_pull_command,
+            engine_extras::model_pull,
+            engine_extras::model_load,
+            engine_extras::model_unload,
+            engine_extras::model_run_plan,
+            engine_extras::model_run,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")

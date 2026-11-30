@@ -46,6 +46,22 @@ pub async fn stream_chat(
     overrides: &serde_json::Value,
     max_tokens: u32,
     cancel: &AtomicBool,
+    on_delta: impl FnMut(&str, &str),
+) -> Result<ChatStats> {
+    stream_chat_keyed(base_url, None, model, messages, overrides, max_tokens, cancel, on_delta).await
+}
+
+/// `stream_chat` with the endpoint's API key sent as a bearer token. The key never appears in
+/// an error message.
+#[allow(clippy::too_many_arguments)]
+pub async fn stream_chat_keyed(
+    base_url: &str,
+    api_key: Option<&str>,
+    model: &str,
+    messages: &[ChatMessage],
+    overrides: &serde_json::Value,
+    max_tokens: u32,
+    cancel: &AtomicBool,
     mut on_delta: impl FnMut(&str, &str),
 ) -> Result<ChatStats> {
     let mut body = serde_json::json!({
@@ -62,11 +78,17 @@ pub async fn stream_chat(
     }
     let client = reqwest::Client::builder().timeout(Duration::from_secs(1800)).no_proxy().build()?;
     let started = Instant::now();
-    let resp = client.post(format!("{}/v1/chat/completions", base_url.trim_end_matches('/'))).json(&body).send().await?;
+    let mut req = client.post(format!("{}/v1/chat/completions", base_url.trim_end_matches('/'))).json(&body);
+    if let Some(k) = api_key.filter(|k| !k.is_empty()) {
+        req = req.bearer_auth(k);
+    }
+    let resp = req.send().await?;
     if !resp.status().is_success() {
         let status = resp.status();
         let text = resp.text().await.unwrap_or_default();
-        return Err(Error::Http(format!("HTTP {status}: {}", text.chars().take(300).collect::<String>())));
+        let text: String = text.chars().take(300).collect();
+        let text = api_key.map(|k| crate::secrets::redact(&text, k)).unwrap_or(text);
+        return Err(Error::Http(format!("HTTP {status}: {text}")));
     }
     let mut stats = ChatStats::default();
     let mut chars = 0usize;

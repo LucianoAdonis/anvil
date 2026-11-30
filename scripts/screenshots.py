@@ -39,6 +39,16 @@ PAGES = [
 ]
 
 
+# Screens behind a click: (file id, page id, sidebar label, buttons to press in order). Captured
+# when their page id is selected (or with no --only). A step that cannot be found is skipped
+# with a note instead of failing the run.
+EXTRAS = [
+    ("engines-models", "engines", "Engines", [r"^Show LM Studio models$"]),
+    ("dashboard-customize", "dashboard", "Dashboard", [r"^Customize$"]),
+    ("models-run", "models", "Models", [r"^Run "]),
+]
+
+
 def wait_for(url: str, seconds: float = 30) -> None:
     end = time.time() + seconds
     while time.time() < end:
@@ -90,6 +100,24 @@ def main() -> int:
                     target = out / f"{pid}-{theme}.png"
                     page.screenshot(path=str(target))
                     print(f"wrote {target.relative_to(root)}")
+                for fid, pid, label, steps in EXTRAS:
+                    if args.only and pid not in args.only:
+                        continue
+                    page.get_by_role("navigation").get_by_role("button", name=re.compile(rf"^{re.escape(label)}(\s|$)")).first.click()
+                    page.wait_for_timeout(1000)
+                    try:
+                        for step in steps:
+                            page.get_by_role("button", name=re.compile(step)).first.click(timeout=4000)
+                            page.wait_for_timeout(900)
+                    except Exception as e:  # noqa: BLE001 - a missing button skips this extra
+                        print(f"skipped {fid}: {e.__class__.__name__}")
+                        page.keyboard.press("Escape")
+                        continue
+                    target = out / f"{fid}-{theme}.png"
+                    page.screenshot(path=str(target))
+                    print(f"wrote {target.relative_to(root)}")
+                    page.keyboard.press("Escape")
+                    page.wait_for_timeout(300)
                 ctx.close()
             browser.close()
     finally:

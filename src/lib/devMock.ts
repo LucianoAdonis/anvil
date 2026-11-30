@@ -309,7 +309,7 @@ function specializedPreview(filter: SpecializedFilter | undefined) {
 
 export function installBrowserPreview() {
   window.__ANVIL_PREVIEW__ = true;
-  mockIPC((cmd, args) => handle(cmd, args as Record<string, unknown> | undefined), { shouldMockEvents: true });
+  mockIPC((cmd, args) => handleAll(cmd, args as Record<string, unknown> | undefined), { shouldMockEvents: true });
 }
 
 // Optimize page: the fixture recommendation reshaped for the chosen goal, engine and agent count,
@@ -342,4 +342,63 @@ function optimizePreview(req: OptimizeRequest): Recommendation {
     verify_levels: levels,
     clients: req.goal === "subagents" || req.goal === "coding-agent" ? base.clients : [],
   };
+}
+
+// Engine presence, API keys and model operations (engine_extras.rs) in the browser preview.
+const NOT_HANDLED = Symbol("not handled");
+const previewKeys: { endpoint: string; backend: "keychain" | "file"; hint: string }[] = [];
+const previewLms = f.lmsLocalModels.map((m) => ({ ...m }));
+
+function handleEngineOps(cmd: string, args: Record<string, unknown> | undefined): unknown {
+  switch (cmd) {
+    case "engines_presence": return f.presence;
+    case "endpoint_keys": return previewKeys;
+    case "endpoint_key_set": {
+      const endpoint = String(args?.endpoint ?? "").replace(/\/+$/, "").replace(/\/v1$/, "").replace("://localhost", "://127.0.0.1").toLowerCase();
+      const key = String(args?.key ?? "");
+      const entry = { endpoint, backend: "keychain" as const, hint: key.length >= 8 ? `...${key.slice(-4)}` : "set" };
+      const i = previewKeys.findIndex((k) => k.endpoint === endpoint);
+      if (i >= 0) previewKeys[i] = entry; else previewKeys.push(entry);
+      return entry;
+    }
+    case "endpoint_key_clear": {
+      const i = previewKeys.findIndex((k) => k.endpoint === String(args?.endpoint ?? "").toLowerCase());
+      if (i >= 0) previewKeys.splice(i, 1);
+      return null;
+    }
+    case "model_ops_support": return [];
+    case "engine_local_models": return args?.kind === "ollama" ? f.ollamaLocalModels : args?.kind === "llamacpp" ? f.library.map((l) => ({ id: l.path, name: l.file_name, size_bytes: l.size, loaded: false, loaded_as: null, quantization: null, context_length: null, file_name: l.file_name, embedding: false })) : previewLms;
+    case "model_pull_command": return args?.kind === "ollama" ? `POST http://127.0.0.1:11434/api/pull {"model":"${String(args?.model)}"}` : `lms get ${String(args?.model)} -y`;
+    case "model_pull": {
+      const job = nextJob++;
+      const total = 2_500_000_000;
+      let done = 0;
+      const tick = () => {
+        done = Math.min(total, done + total / 12);
+        void emit("job://progress", { job, kind: "download", data: { type: "pull", engine: args?.kind, model: args?.model, status: "downloading", downloaded: done, total } });
+        if (done < total) later(250, tick);
+        else void emit("job://done", { job, kind: "download", ok: true, message: `${String(args?.model)} is ready`, value: String(args?.model) });
+      };
+      later(200, tick);
+      return job;
+    }
+    case "model_load": {
+      const m = previewLms.find((x) => x.id === args?.model);
+      if (m) { m.loaded = true; m.loaded_as = m.id; }
+      return { engine: args?.kind, model: args?.model, base_url: "http://127.0.0.1:1234", message: `${String(args?.model)} is loaded`, command: `lms load ${String(args?.model)} -y` };
+    }
+    case "model_unload": {
+      const m = previewLms.find((x) => x.id === args?.model || x.loaded_as === args?.model);
+      if (m) { m.loaded = false; m.loaded_as = null; }
+      return { engine: args?.kind, model: args?.model, base_url: null, message: `${String(args?.model)} is unloaded`, command: `lms unload ${String(args?.model)}` };
+    }
+    case "model_run_plan": return f.runPlan;
+    case "model_run": return { engine: "lmstudio", model: f.runPlan.model, base_url: "http://127.0.0.1:1234", message: `${f.runPlan.model} is loaded in LM Studio`, command: f.runPlan.steps[0] };
+    default: return NOT_HANDLED;
+  }
+}
+
+function handleAll(cmd: string, args: Record<string, unknown> | undefined) {
+  const r = handleEngineOps(cmd, args);
+  return r === NOT_HANDLED ? handle(cmd, args) : r;
 }

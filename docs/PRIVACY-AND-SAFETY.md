@@ -41,8 +41,23 @@ Inside it:
 | `downloads.json` | The download queue, so downloads resume after a restart | cache |
 | `hashes.json` | SHA-256 checksums of model files, so they are hashed once | cache |
 | `storage-speed.json` | Drive speed test results | cache |
+| `endpoint-keys.json` | Which server addresses have an API key, and where it is stored (no keys) | yes |
+| `endpoint-keys.secret.json` | Linux only, or when the OS credential store fails: API keys, owner-only (0600) | yes |
 
 "Cache" means Anvil rebuilds it when it is missing.
+
+**API keys for engine servers.** When a server needs a key (LM Studio with authentication on,
+vLLM `--api-key`, LocalAI, TabbyAPI, llama-server `--api-key`), set it on the engine card (More
+actions, API key for this server). On Windows it goes to Credential Manager and on macOS to the
+Keychain (service `anvil`, account = the server address). Anvil sends it only to that address, as
+a bearer token, for detection, chat, benchmarks and capability probes. It never goes into
+`settings.json`, logs, results, exported bundles or integration files: those get
+`PASTE-YOUR-<ENGINE>-API-KEY` and a note instead.
+
+**Engine status.** To tell an open window from an app left in the tray or a headless service
+(LM Studio's `llmster`), Anvil lists running processes and, on Windows, which of them own a visible
+window. It reads names only and keeps nothing. It never runs `lms` to check status, because
+`lms` can start LM Studio's service.
 
 ### Outside that folder, only when you ask
 

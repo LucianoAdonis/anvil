@@ -20,6 +20,7 @@ pub mod presets;
 pub mod preflight;
 pub mod profiles;
 pub mod prompts;
+pub mod secrets;
 pub mod share;
 pub mod storage;
 pub mod store;

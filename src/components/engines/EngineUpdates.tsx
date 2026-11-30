@@ -68,7 +68,7 @@ export default function EngineUpdates({ onUpdate }: { onUpdate?: (kind: UpdateCh
                     <tr key={c.kind}>
                       <td>
                         <div className="cell-flex">
-                          <EngineIcon monogram={meta.monogram} color={meta.color} size={24} />
+                          <EngineIcon {...meta} size={24} />
                           <span className="cell-main">{c.name}</span>
                         </div>
                       </td>

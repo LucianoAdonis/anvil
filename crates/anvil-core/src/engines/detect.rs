@@ -108,6 +108,19 @@ pub async fn detect_local(ports: &[u16], api_key: Option<&str>) -> Vec<EngineSta
     futures_util::future::join_all(futures).await.into_iter().flatten().collect()
 }
 
+/// `detect_local` with a key per endpoint: `key_for("http://127.0.0.1:1234")` returns the key
+/// for that server, if one is stored. Servers without a key are probed without one.
+pub async fn detect_local_keyed(ports: &[u16], key_for: impl Fn(&str) -> Option<String>) -> Vec<EngineStatus> {
+    let client = client(Duration::from_secs(3));
+    let futures = ports.iter().map(|p| {
+        let client = client.clone();
+        let url = format!("http://127.0.0.1:{p}");
+        let key = key_for(&url);
+        async move { probe_url(&client, &url, key.as_deref()).await.ok().flatten() }
+    });
+    futures_util::future::join_all(futures).await.into_iter().flatten().collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -203,7 +203,7 @@ export default function Profiles() {
     return (
       <Card>
         <div className="card-head">
-          <EngineIcon monogram={meta.monogram} color={meta.color} size={32} />
+          <EngineIcon {...meta} size={32} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2>{editingOriginal ? "Edit profile" : "New profile"}</h2>
             <div className="small muted">Saved as one TOML file and turned into engine arguments at launch.</div>
@@ -392,7 +392,7 @@ export default function Profiles() {
                   aria-pressed={editingOriginal === p.name}
                   onClick={() => handleEdit(p)}
                 >
-                  <EngineIcon monogram={meta.monogram} color={meta.color} size={34} />
+                  <EngineIcon {...meta} size={34} />
                   <span className="info">
                     <span className="name">{p.name}</span>
                     <span className="meta">

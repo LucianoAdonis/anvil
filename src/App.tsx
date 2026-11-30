@@ -293,6 +293,7 @@ function Shell() {
         </main>
         <StatusBar
           engines={status.engines}
+          presence={status.presence}
           hardware={status.hardware}
           jobs={status.jobs}
           version={info ? `v${info.version}` : null}
