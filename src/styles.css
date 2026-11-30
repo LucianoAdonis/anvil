@@ -937,3 +937,4 @@ kbd {
 }
 .nav-search:hover { color: var(--text); border-color: var(--line-strong); }
 .nav-search span:nth-child(2) { flex: 1; text-align: left; }
+.what-changes td.num { white-space: nowrap; }

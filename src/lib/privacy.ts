@@ -33,4 +33,4 @@ export const OUTSIDE_WRITES: OutsideWrite[] = [
   { what: "WebView2 cache (Windows) or WebKit data (macOS)", when: "Always, like any desktop app built on a web view. It holds the window's state, not your data." },
 ];
 
-export const NO_TELEMETRY = "Anvil has no telemetry, no analytics and no account. Nothing is sent unless one of the actions above happens.";
+export const NO_TELEMETRY = "Anvil has no telemetry, no analytics and no account. Nothing is sent unless one of the actions listed below happens.";

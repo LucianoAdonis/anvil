@@ -14,8 +14,11 @@ export interface PaletteItem {
   run: () => void;
 }
 
-/** Score `query` against `text`: whole-word and prefix matches first, then in-order letters. 0 = no match. */
-export function scoreMatch(query: string, text: string): number {
+/**
+ * Score `query` against `text`: prefix, then word start, then substring, then (for three or more
+ * letters, and only when `loose`) the letters in order. 0 = no match.
+ */
+export function scoreMatch(query: string, text: string, loose = true): number {
   const q = query.trim().toLowerCase();
   if (!q) return 1;
   const t = text.toLowerCase();
@@ -23,6 +26,7 @@ export function scoreMatch(query: string, text: string): number {
   const word = t.indexOf(` ${q}`);
   if (word >= 0) return 80 - Math.min(word, 30) / 10;
   if (t.includes(q)) return 60;
+  if (!loose || q.length < 3) return 0;
   let i = 0;
   for (const c of t) if (c === q[i]) i++;
   return i === q.length ? 20 : 0;
@@ -30,10 +34,18 @@ export function scoreMatch(query: string, text: string): number {
 
 export function filterPalette(items: PaletteItem[], query: string, limit = 40): PaletteItem[] {
   if (!query.trim()) return items.filter((i) => i.group !== "Glossary").slice(0, limit);
-  return items
-    .map((item) => ({ item, s: Math.max(scoreMatch(query, item.label) + (item.group === "Glossary" ? 0 : 5), scoreMatch(query, item.keywords ?? "") * 0.7) }))
-    .filter((x) => x.s > 0)
-    .sort((a, b) => b.s - a.s)
+  const scored = items
+    .map((item) => {
+      const label = scoreMatch(query, item.label);
+      const words = scoreMatch(query, item.keywords ?? "", false) * 0.7;
+      return { item, s: Math.max(label ? label + (item.group === "Glossary" ? 0 : 5) : 0, words) };
+    })
+    .filter((x) => x.s > 0);
+  // Keep each group together, groups ordered by their best match.
+  const best = new Map<string, number>();
+  for (const x of scored) best.set(x.item.group, Math.max(best.get(x.item.group) ?? 0, x.s));
+  return scored
+    .sort((a, b) => (best.get(b.item.group)! - best.get(a.item.group)!) || (a.item.group < b.item.group ? -1 : a.item.group > b.item.group ? 1 : 0) || b.s - a.s)
     .slice(0, limit)
     .map((x) => x.item);
 }

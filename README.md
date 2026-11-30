@@ -23,6 +23,8 @@ The benchmark method and the engine findings behind its defaults (thinking off, 
 | ![Engines, package cards](docs/screenshots/engines-light.png) | ![Discover, the model hub](docs/screenshots/discover-dark.png) |
 | ![Models library with the VRAM fit panel](docs/screenshots/models-detail-light.png) | ![Chat](docs/screenshots/chat-conversation-dark.png) |
 | ![Benchmarks](docs/screenshots/benchmarks-light.png) | ![Dashboard](docs/screenshots/dashboard-dark.png) |
+| ![First-run guide](docs/screenshots/onboarding-light.png) | ![Profile advanced options with the command preview](docs/screenshots/profiles-advanced-dark.png) |
+| ![Glossary](docs/screenshots/glossary-light.png) | ![Command palette, Ctrl+K](docs/screenshots/palette-dark.png) |
 
 Every page in light and dark is in [docs/screenshots](docs/screenshots). They are taken in browser preview mode with the sample data from `src/test/fixtures.ts`.
 

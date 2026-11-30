@@ -111,7 +111,7 @@ export function AdvancedEditor({ profile, argsText, onArgsText, extraRows, onExt
           placeholder='--mlock --n-cpu-moe 20 --alias "my model"'
           onChange={(e) => onArgsText(e.target.value)}
         />
-        <span className="field-hint">Added last, exactly as written. Quote values with spaces. llama.cpp and lms load only.</span>
+        <span className="field-hint">Added last, exactly as written. Quote values with spaces. Ollama and Strata ignore them; use environment variables there.</span>
       </label>
 
       <div className="field">
