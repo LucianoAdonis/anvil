@@ -752,16 +752,16 @@ pre.markdown {
 
 /* Compatibility: markup from feature components that does not use the kit yet.
    Plain buttons, .primary/.danger buttons, .toolbar rows and tables inside cards match the kit. */
-button:not([class]), button.primary, button.danger {
+:where(.page) button:where(:not([class]), .primary, .danger) {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 32px; padding: 0 13px; border-radius: 8px;
   cursor: pointer; white-space: nowrap; font-size: 13px; font-weight: 560; line-height: 1;
   border: 1px solid var(--line-strong); color: var(--text); background: linear-gradient(180deg, var(--surface), var(--surface-2));
   box-shadow: var(--shadow-sm); transition: border-color 120ms var(--ease), background 120ms var(--ease);
 }
-button:not([class]):hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong)); }
-button.primary { color: var(--accent-text); border-color: var(--accent-strong); background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 86%, #ffffff), var(--accent)); }
-button.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 38%, var(--line)); }
-button:not([class]):disabled, button.primary:disabled, button.danger:disabled { opacity: 0.5; cursor: default; }
+:where(.page) button:where(:not([class])):hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong)); }
+:where(.page) button:where(.primary) { color: var(--accent-text); border-color: var(--accent-strong); background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 86%, #ffffff), var(--accent)); }
+:where(.page) button:where(.danger) { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 38%, var(--line)); }
+:where(.page) button:where(:not([class]), .primary, .danger):disabled { opacity: 0.5; cursor: default; }
 .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
 .card > h3 { margin-bottom: 10px; }
 .card > table, .card > details > table { margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; border-collapse: separate; border-spacing: 0; overflow: hidden; }

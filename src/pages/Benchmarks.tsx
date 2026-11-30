@@ -589,7 +589,7 @@ export default function Benchmarks() {
                           />
                         </td>
                         <td>
-                          <div className="mono small">{r.id}</div>
+                          <div className="mono small" style={{ whiteSpace: "nowrap" }}>{r.id}</div>
                           <div className="cell-sub">{r.created_at.slice(0, 16).replace("T", " ")}</div>
                         </td>
                         <td className="small muted">{r.run_type ?? "suite"}{r.source === "llmbench" ? " (llmbench)" : ""}</td>
