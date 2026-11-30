@@ -1,0 +1,43 @@
+name: pages
+# Publishes the landing page in site/ to GitHub Pages (https://lucianoadonis.github.io/anvil/).
+# It only reads site/, the app icon and the screenshots; it never builds or touches the app.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "docs/screenshots/**"
+      - "assets/anvil-icon.svg"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble the site
+        run: |
+          mkdir -p _site/screenshots
+          cp -r site/. _site/
+          cp assets/anvil-icon.svg _site/anvil-icon.svg
+          for s in home engines discover benchmarks hardware; do
+            for t in light dark; do
+              cp "docs/screenshots/$s-$t.png" _site/screenshots/
+            done
+          done
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

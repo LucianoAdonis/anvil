@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Capture every page of Anvil in light and dark, using the browser preview (sample data).
+
+Usage:
+  pnpm build
+  python scripts/screenshots.py [--out docs/screenshots] [--port 4173] [--scale 2]
+
+Starts `vite preview`, opens each page from the sidebar with Playwright (Microsoft Edge
+channel on Windows, bundled Chromium elsewhere), and writes <page>-<theme>.png. The preview
+answers every command from src/test/fixtures.ts, so no engine or Tauri runtime is needed.
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+PAGES = [
+    ("home", "Home"),
+    ("dashboard", "Dashboard"),
+    ("chat", "Chat"),
+    ("engines", "Engines"),
+    ("models", "Models"),
+    ("discover", "Discover"),
+    ("builds", "Your build"),
+    ("profiles", "Profiles"),
+    ("benchmarks", "Benchmarks"),
+    ("community", "Community"),
+    ("integrations", "Integrations"),
+    ("hardware", "Hardware"),
+    ("glossary", "Glossary"),
+    ("settings", "Settings"),
+    ("optimize", "Optimize"),
+]
+
+
+def wait_for(url: str, seconds: float = 30) -> None:
+    end = time.time() + seconds
+    while time.time() < end:
+        try:
+            urllib.request.urlopen(url, timeout=2)
+            return
+        except Exception:
+            time.sleep(0.3)
+    raise SystemExit(f"preview server did not start at {url}")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default="docs/screenshots")
+    ap.add_argument("--port", type=int, default=4173)
+    ap.add_argument("--scale", type=float, default=2)
+    ap.add_argument("--only", nargs="*", help="page ids to capture")
+    args = ap.parse_args()
+
+    root = Path(__file__).resolve().parent.parent
+    out = root / args.out
+    out.mkdir(parents=True, exist_ok=True)
+    pnpm = shutil.which("pnpm") or "pnpm"
+    server = subprocess.Popen(
+        [pnpm, "exec", "vite", "preview", "--port", str(args.port), "--strictPort"],
+        cwd=root,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        shell=sys.platform == "win32",
+    )
+    url = f"http://localhost:{args.port}/"
+    try:
+        wait_for(url)
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as p:
+            launch = {"channel": "msedge"} if sys.platform == "win32" else {}
+            browser = p.chromium.launch(**launch)
+            for theme in ("light", "dark"):
+                ctx = browser.new_context(viewport={"width": 1280, "height": 800}, device_scale_factor=args.scale, color_scheme=theme)
+                page = ctx.new_page()
+                page.goto(url)
+                page.wait_for_timeout(1500)
+                for pid, label in PAGES:
+                    if args.only and pid not in args.only:
+                        continue
+                    page.get_by_role("navigation").get_by_role("button", name=re.compile(rf"^{re.escape(label)}(\s|$)")).first.click()
+                    page.wait_for_timeout(1200)
+                    target = out / f"{pid}-{theme}.png"
+                    page.screenshot(path=str(target))
+                    print(f"wrote {target.relative_to(root)}")
+                ctx.close()
+            browser.close()
+    finally:
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(server.pid)], capture_output=True)
+        else:
+            server.terminate()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

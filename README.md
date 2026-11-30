@@ -1,5 +1,7 @@
 # Anvil
 
+**Website and downloads: https://lucianoadonis.github.io/anvil/**
+
 [![ci](https://github.com/LucianoAdonis/anvil/actions/workflows/ci.yml/badge.svg)](https://github.com/LucianoAdonis/anvil/actions/workflows/ci.yml) ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
 A desktop app (and CLI) to manage local LLM engines and models, and benchmark them with standard, repeatable tests.
@@ -131,3 +133,7 @@ Most of `anvil-core`'s parsers and the UI pages were written by a local model (Q
 ## License
 
 MIT
+
+## Screenshots and website
+
+Screenshots in `docs/screenshots/` come from the browser preview with sample data: run `pnpm build`, then `python scripts/screenshots.py`. The landing page lives in `site/` and is published to GitHub Pages by `.github/workflows/pages.yml`; it never touches the app.
