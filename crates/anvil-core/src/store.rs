@@ -45,6 +45,10 @@ pub struct Settings {
     /// Random id for this installation, created the first time a result is shared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub install_id: Option<String>,
+    /// Share of RAM counted as GPU memory on unified-memory machines (Apple Silicon), 0.1 to
+    /// 1.0. `None` uses the macOS default of about 75%.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unified_gpu_share: Option<f64>,
 }
 
 /// Where shared results go unless the user changes it.
@@ -79,6 +83,7 @@ impl Default for Settings {
             share_results: false,
             community_url: default_community_url(),
             install_id: None,
+            unified_gpu_share: None,
         }
     }
 }

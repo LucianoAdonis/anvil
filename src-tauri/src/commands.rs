@@ -365,13 +365,13 @@ pub struct SuggestedEntry {
 #[tauri::command]
 pub async fn suggested_models(state: State<'_, AppState>) -> Result<Vec<SuggestedEntry>> {
     let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
-    let vram = hw.gpus.iter().map(|g| g.vram_total_mb).max().unwrap_or(0) * 1024 * 1024;
     let settings = state.store.settings()?;
+    let budget = fit::memory_budget(&hw, settings.unified_gpu_share);
     let files = library_files(&state, &settings);
     Ok(anvil_core::library::catalog::suggested()
         .into_iter()
         .map(|m| SuggestedEntry {
-            fit: anvil_core::library::catalog::fit_label(m.bytes, vram, hw.ram_total_bytes),
+            fit: anvil_core::library::catalog::fit_label(m.bytes, budget.vram_bytes, budget.ram_bytes),
             downloaded: files.iter().any(|f| f.file_name.eq_ignore_ascii_case(&m.file)),
             model: m,
         })
@@ -413,14 +413,15 @@ pub async fn gguf_info(path: String) -> Result<gguf::GgufInfo> {
 }
 
 #[tauri::command]
-pub async fn fit_estimate(path: String, context: u64, cache_type: String) -> Result<Option<fit::FitEstimate>> {
+pub async fn fit_estimate(state: State<'_, AppState>, path: String, context: u64, cache_type: String) -> Result<Option<fit::FitEstimate>> {
+    let share = state.store.settings()?.unified_gpu_share;
     tokio::task::spawn_blocking(move || {
         let p = Path::new(&path);
         let info = gguf::read_gguf_header(p)?;
         let size = std::fs::metadata(p)?.len();
-        let hw = hardware::detect();
-        let vram = hw.gpus.iter().map(|g| g.vram_total_mb).max().unwrap_or(0) * (1 << 20);
-        Ok(fit::input_from_gguf(&info, size, context, &cache_type, vram, hw.ram_total_bytes).map(|i| fit::estimate(&i)))
+        // Hybrid attention and unified memory are handled in anvil-core (issues #6, #11).
+        let budget = fit::memory_budget(&hardware::detect(), share);
+        Ok(fit::input_for_budget(&info, size, context, &cache_type, &budget, 1).map(|i| fit::estimate(&i)))
     })
     .await
     .map_err(|e| Error::Other(e.to_string()))?

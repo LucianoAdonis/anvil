@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import SharedStorage from "../components/SharedStorage";
+import FitDetails from "../components/library/FitDetails";
 import type { HfModelInfo, FitEstimate, GgufInfo, JobDoneEvent, JobProgressEvent, LibraryFile, SuggestedEntry, HfModel, HfFile } from "../lib/api";
 import { bytes, errorText, pct } from "../lib/format";
 
@@ -289,6 +290,7 @@ export default function Models() {
                         )}
                         {fitEstimate.verdict === "does_not_fit" && <p className="pill bad">Does not fit</p>}
                         <p className="mono">Total: {bytes(fitEstimate.total_bytes)}</p>
+                        <FitDetails estimate={fitEstimate} info={ggufInfo} />
                       </div>
                     )}
                   </div>

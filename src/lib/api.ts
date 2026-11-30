@@ -534,3 +534,35 @@ export const api = {
 };
 
 export type Api = typeof api;
+
+// ─── Model library and engine management (issues #6, #8, #9, #11, #12, #13) ───
+// Declaration merging keeps the additions to existing types in this block.
+
+export interface SsmShape {
+  conv_kernel: number;
+  state_size: number;
+  inner_size: number;
+  group_count: number;
+}
+
+export interface GgufInfo {
+  /** Per-layer KV heads when the header stores an array (0 = no KV cache in that layer). */
+  head_count_kv_per_layer?: number[] | null;
+  /** Hybrid attention: only every n-th layer keeps a KV cache (Qwen3-Next, Qwen3.5, Qwen3.6). */
+  full_attention_interval?: number | null;
+  ssm?: SsmShape | null;
+}
+
+export interface FitEstimate {
+  /** Recurrent state of hybrid and state-space models, included in the total. */
+  recurrent_state_bytes?: number;
+  /** GPU memory the verdict was measured against (75% of RAM on Apple Silicon by default). */
+  vram_bytes?: number;
+  /** How the estimate was made, in plain language. */
+  notes?: string[];
+}
+
+export interface Settings {
+  /** Share of RAM counted as GPU memory on unified-memory machines, 0.1 to 1.0. */
+  unified_gpu_share?: number | null;
+}

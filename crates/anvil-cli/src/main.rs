@@ -133,15 +133,24 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
             let context: u64 = flag(args, "--context").and_then(|s| s.parse().ok()).unwrap_or(32768);
             let kv = flag(args, "--kv").unwrap_or_else(|| "f16".into());
             let h = tokio::task::spawn_blocking(hardware::detect).await.unwrap();
-            let vram = h.gpus.iter().map(|g| g.vram_total_mb).max().unwrap_or(0) * (1 << 20);
+            let budget = fit::memory_budget(&h, store.settings()?.unified_gpu_share);
             let size = std::fs::metadata(path)?.len();
-            match fit::input_from_gguf(&info, size, context, &kv, vram, h.ram_total_bytes) {
+            if let Some(l) = fit::attention_layout(&info) {
+                println!(
+                    "Attention: {} of {} layers keep a KV cache ({}); recurrent state {} per slot",
+                    l.kv_layers, l.total_layers, l.source, gb(l.recurrent_state_bytes)
+                );
+            }
+            match fit::input_for_budget(&info, size, context, &kv, &budget, 1) {
                 Some(i) => {
                     let e = fit::estimate(&i);
                     println!(
-                        "At {context} tokens with a {kv} KV cache: weights {} + KV {} + overhead = {} -> {:?} ({:.0}% on GPU)",
-                        gb(size), gb(e.kv_cache_bytes), gb(e.total_bytes), e.verdict, e.gpu_fraction * 100.0
+                        "At {context} tokens with a {kv} KV cache: weights {} + KV {} + state {} + overhead = {} -> {:?} ({:.0}% on GPU)",
+                        gb(size), gb(e.kv_cache_bytes), gb(e.recurrent_state_bytes), gb(e.total_bytes), e.verdict, e.gpu_fraction * 100.0
                     );
+                    for n in &e.notes {
+                        println!("  {n}");
+                    }
                 }
                 None => println!("The header lacks what a fit estimate needs (or the KV type is unknown)."),
             }
