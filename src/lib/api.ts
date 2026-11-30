@@ -585,6 +585,226 @@ export const api = {
 
 export type Api = typeof api;
 
+// ---- Benchmarks: run types, observed thinking, GPU, quality, multi-agent, capabilities ----
+
+export interface ThinkingObserved {
+  /** "off", "on", "mixed" or "unknown". */
+  state: string;
+  requests: number;
+  thinking_requests: number;
+  reasoning_tokens: number;
+  reasoning_chars: number;
+  /** Requests each signal fired in: reasoning_field, think_tags, reasoning_tokens, hidden_tokens. */
+  signals: Record<string, number>;
+}
+
+export interface GpuSample {
+  t_s: number;
+  vram_used_mb: number;
+  vram_total_mb: number;
+  utilization_pct: number | null;
+  temperature_c: number | null;
+  power_w: number | null;
+}
+
+export interface GpuTimeline {
+  interval_s: number;
+  samples: GpuSample[];
+  vram_total_mb: number;
+  vram_peak_mb: number;
+  vram_peak_fraction: number;
+  utilization_mean_pct: number | null;
+  temperature_max_c: number | null;
+  power_max_w: number | null;
+  spill_risk: boolean;
+  notes: string[];
+}
+
+export interface QualityItem {
+  id: string;
+  category: string;
+  passed: boolean;
+  problem: string | null;
+  latency_s: number;
+  output_tokens: number | null;
+  thinking_signals: string[];
+  answer: string;
+}
+
+export interface QualityReport {
+  version: string;
+  disclaimer: string;
+  questions: number;
+  passed: number;
+  accuracy: number;
+  by_category: Record<string, { passed: number; total: number }>;
+  total_s: number;
+  mean_latency_s: number;
+  output_tokens: number;
+  output_tps: number;
+  errors: number;
+  items: QualityItem[];
+}
+
+export interface AgentTurnRecord {
+  agent: number;
+  turn: number;
+  kind: string;
+  ok: boolean;
+  error: string | null;
+  timed_out: boolean;
+  start_s: number;
+  ttft_s: number;
+  latency_s: number;
+  prompt_tokens: number;
+  output_tokens: number;
+  cached_tokens: number | null;
+}
+
+export interface AgentSummary {
+  agent: number;
+  turns_ok: number;
+  errors: number;
+  timeouts: number;
+  total_s: number;
+  latency_p50_s: number;
+  latency_p95_s: number;
+  output_tokens: number;
+}
+
+export interface AgentLevel {
+  agents: number;
+  wall_s: number;
+  output_tokens: number;
+  aggregate_tps: number;
+  latency_p50_s: number;
+  latency_p95_s: number;
+  ttft_p50_s: number;
+  fairness: number;
+  errors: number;
+  timeouts: number;
+  cache_reuse_pct: number | null;
+  per_agent: AgentSummary[];
+  turns: AgentTurnRecord[];
+}
+
+export interface MultiAgentReport {
+  config: { levels: number[]; turns: number; system_tokens: number; seed: number; turn_timeout_s: number } | null;
+  levels: AgentLevel[];
+  notes: string[];
+}
+
+/** Fields newer results carry next to BenchResult's; older files may lack them. */
+export interface BenchResultExtras {
+  thinking_requested?: string;
+  thinking_observed?: ThinkingObserved | null;
+  thinking_forced?: boolean;
+  run_type?: string;
+  group?: string | null;
+  label?: string | null;
+  source?: string | null;
+  gpu?: GpuTimeline | null;
+  quality?: QualityReport | null;
+  agents?: MultiAgentReport | null;
+}
+
+export type BenchRunType = "suite" | "thinking-pair" | "parallel-sweep" | "quality" | "multi-agent";
+
+export interface RunTypeInfo {
+  id: BenchRunType;
+  name: string;
+  description: string;
+}
+
+export interface TypedBenchRequest {
+  run_type: BenchRunType;
+  base_url: string;
+  model: string;
+  /** For hosted endpoints; sent as a bearer token, never stored. */
+  api_key: string | null;
+  engine: EngineKind;
+  engine_version: string | null;
+  profile: Profile | null;
+  thinking: Thinking | null;
+  suite: string | null;
+  levels: number[] | null;
+  agent_turns: number | null;
+  label: string | null;
+  gpu_sampling: boolean | null;
+}
+
+export interface ProbeRequest {
+  base_url: string;
+  model: string;
+  api_key: string | null;
+  engine: EngineKind;
+  engine_version: string | null;
+}
+
+export interface CapabilityReport {
+  schema_version: string;
+  created_at: string;
+  engine: EngineKind | null;
+  engine_version: string | null;
+  model: string;
+  endpoint: string;
+  schema: { attempts: number; fits: number; statuses: string[]; problems: string[]; enforced: boolean };
+  parallel: { single_tps: number; four_tps: number; gain: number; errors: number };
+  thinking: { requested: string; observed: ThinkingObserved; honoured: boolean };
+  notes: string[];
+}
+
+export interface CompareRow {
+  scenario: string;
+  concurrency: number;
+  a_decode: number;
+  b_decode: number;
+  change_pct: number | null;
+  a_ttft: number;
+  b_ttft: number;
+  a_aggregate: number;
+  b_aggregate: number;
+}
+
+export interface Comparison {
+  a: string;
+  b: string;
+  comparable: boolean;
+  refused: string[];
+  warnings: string[];
+  rows: CompareRow[];
+  quality: { a_accuracy: number; b_accuracy: number; a_total_s: number; b_total_s: number } | null;
+  agents: { agents: number; a_tps: number; b_tps: number; a_p95_s: number; b_p95_s: number; a_wall_s: number; b_wall_s: number }[];
+}
+
+/** Progress events beyond the plain suite's. */
+export type BenchProgressExtra =
+  | { type: "phase"; index: number; total: number; label: string }
+  | { type: "gpu"; sample: GpuSample }
+  | { type: "quality"; done: number; total: number; id: string; passed: boolean; error: string | null }
+  | { type: "agent_turn"; agents: number; agent: number; turn: number; turns: number; latency_s: number; error: string | null }
+  | { type: "probe"; step: string; detail: string };
+
+export const benchApi = {
+  runTypes: () => invoke<RunTypeInfo[]>("bench_run_types"),
+  runTyped: (req: TypedBenchRequest) => invoke<number>("bench_run_typed", { req }),
+  capabilityProbe: (req: ProbeRequest) => invoke<number>("capability_probe", { req }),
+  capabilitiesList: () => invoke<CapabilityReport[]>("capabilities_list"),
+  resultCompare: (a: string, b: string) => invoke<Comparison>("result_compare", { a, b }),
+  resultImportLlmbench: (text: string) => invoke<BenchResult>("result_import_llmbench", { text }),
+  resultExportLlmbench: (id: string) => invoke<string>("result_export_llmbench", { id }),
+};
+
+// Interface merging: newer result fields, optional so older result files still type-check.
+export interface BenchResult extends BenchResultExtras {}
+
+export interface RequestMetrics {
+  thinking_signals?: string[];
+  reasoning_tokens?: number | null;
+  reasoning_chars?: number;
+  cached_tokens?: number | null;
+}
+
 // Integrations and presets (crates/anvil-core/src/integrations.rs, presets.rs).
 
 export type ToolId =

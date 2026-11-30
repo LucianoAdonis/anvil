@@ -749,3 +749,45 @@ pre.markdown {
 /* Download queue rows */
 .download-row { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface-2); }
 .adopt .table-wrap { border: 0; border-radius: 0; box-shadow: none; }
+
+/* Compatibility: markup from feature components that does not use the kit yet.
+   Plain buttons, .primary/.danger buttons, .toolbar rows and tables inside cards match the kit. */
+button:not([class]), button.primary, button.danger {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 32px; padding: 0 13px; border-radius: 8px;
+  cursor: pointer; white-space: nowrap; font-size: 13px; font-weight: 560; line-height: 1;
+  border: 1px solid var(--line-strong); color: var(--text); background: linear-gradient(180deg, var(--surface), var(--surface-2));
+  box-shadow: var(--shadow-sm); transition: border-color 120ms var(--ease), background 120ms var(--ease);
+}
+button:not([class]):hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line-strong)); }
+button.primary { color: var(--accent-text); border-color: var(--accent-strong); background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 86%, #ffffff), var(--accent)); }
+button.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 38%, var(--line)); }
+button:not([class]):disabled, button.primary:disabled, button.danger:disabled { opacity: 0.5; cursor: default; }
+.toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+.card > h3 { margin-bottom: 10px; }
+.card > table, .card > details > table { margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; border-collapse: separate; border-spacing: 0; overflow: hidden; }
+.card table th:first-child, .card table td:first-child { padding-left: 12px; }
+details > summary { cursor: pointer; color: var(--text-2); font-weight: 600; font-size: 12.5px; }
+details[open] > summary { margin-bottom: 8px; }
+.bar > span.ok { background: var(--ok); }
+.bar > span.warn { background: var(--warn); }
+.bar > span.bad { background: var(--bad); }
+.pill.neutral { color: var(--text-2); }
+
+/* Benchmarks: result detail, charts and comparison */
+.result-detail { display: grid; gap: 14px; }
+.result-detail > .card { margin: 0; }
+figure.chart { margin: 12px 0 4px; }
+figure.chart figcaption { gap: 14px; font-size: 12px; margin-top: 6px; }
+figure.chart figcaption svg rect { rx: 2px; }
+table.bars { margin-top: 12px; }
+table.bars td { border-bottom: 0; padding: 4px 8px; font-size: 12px; }
+table.bars .bar { height: 8px; }
+.quality .big { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.quality .row { gap: 14px; }
+.gpu-now { gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-2); }
+.compare-view { display: grid; gap: 12px; }
+.compare-view .notice { margin: 0; }
+.thinking-cell { white-space: nowrap; }
+.file-button { position: relative; overflow: hidden; }
+.file-button input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.file-button:focus-within { box-shadow: var(--ring); }

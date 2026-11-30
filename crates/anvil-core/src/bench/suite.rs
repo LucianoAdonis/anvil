@@ -73,6 +73,26 @@ pub fn suite(id: &str) -> Option<Suite> {
     suites().into_iter().find(|s| s.id == id)
 }
 
+/// The parallel-slot sweep: short requests at each concurrency level, one scenario per level
+/// (`parallel-1`, `parallel-2`, ...). Levels are cleaned (1..=64, sorted, unique).
+pub fn parallel_sweep(levels: &[u32]) -> Suite {
+    let mut l: Vec<u32> = levels.iter().copied().filter(|n| (1..=64).contains(n)).collect();
+    l.sort_unstable();
+    l.dedup();
+    if l.is_empty() {
+        l = vec![1, 2, 4, 8];
+    }
+    Suite {
+        id: "parallel-sweep".into(),
+        name: "Parallel sweep".into(),
+        description: format!("Short requests {} at a time: total throughput against concurrency.", l.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ")),
+        scenarios: l
+            .iter()
+            .map(|&n| sc(&format!("parallel-{n}"), &format!("{n} short request{} at once", if n == 1 { "" } else { "s" }), 64, 256, n, if n == 1 { 3 } else { 2 }))
+            .collect(),
+    }
+}
+
 /// The largest per-request context a suite needs (prompt + output), with 10% headroom.
 pub fn context_needed(s: &Suite) -> u32 {
     s.scenarios.iter().map(|x| x.prompt_tokens + x.max_tokens).max().unwrap_or(0) * 11 / 10
@@ -133,6 +153,14 @@ mod tests {
         let p = prompt(4096, 7);
         let approx = p.len() / 4;
         assert!((4000..4200).contains(&approx), "{approx}");
+    }
+
+    #[test]
+    fn sweep_levels() {
+        let s = parallel_sweep(&[8, 1, 4, 2, 2, 0]);
+        assert_eq!(s.scenarios.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["parallel-1", "parallel-2", "parallel-4", "parallel-8"]);
+        assert_eq!(s.scenarios[3].concurrency, 8);
+        assert_eq!(parallel_sweep(&[]).scenarios.len(), 4);
     }
 
     #[test]

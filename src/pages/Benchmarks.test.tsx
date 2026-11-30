@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../lib/api", async (orig) => {
-  const { mockApi } = await import("../test/mockApi");
-  return { ...(await orig<typeof import("../lib/api")>()), api: mockApi() };
+  const { mockApi, mockBenchApi } = await import("../test/mockApi");
+  return { ...(await orig<typeof import("../lib/api")>()), api: mockApi(), benchApi: mockBenchApi() };
 });
 
-import { api } from "../lib/api";
+import { api, benchApi } from "../lib/api";
+import * as f from "../test/fixtures";
 import Benchmarks from "./Benchmarks";
 
 describe("Benchmarks", () => {
@@ -90,5 +91,137 @@ describe("Benchmarks", () => {
     await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
     const bars = document.querySelectorAll("[data-testid='decode-bar']");
     expect(bars.length).toBe(2);
+  });
+
+  it("runs a thinking pair as one click, with no thinking choice to make", async () => {
+    render(<Benchmarks />);
+    await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
+    await waitFor(() => expect((screen.getByLabelText(/^model/i) as HTMLSelectElement).value).toBe("qwen3.6-35b-a3b"));
+    await waitFor(() => expect(screen.getByRole("option", { name: "Thinking off and on" })).toBeInTheDocument());
+    await userEvent.selectOptions(screen.getByLabelText(/^run type/i), "thinking-pair");
+    expect(screen.queryByLabelText(/^thinking/i)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^run$/i }));
+    expect(benchApi.runTyped).toHaveBeenCalledWith(expect.objectContaining({ run_type: "thinking-pair", suite: "quick", model: "qwen3.6-35b-a3b", engine: "lmstudio" }));
+    expect(api.benchRun).not.toHaveBeenCalled();
+  });
+
+  it("runs the multi-agent test with the chosen levels", async () => {
+    render(<Benchmarks />);
+    await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
+    await waitFor(() => expect((screen.getByLabelText(/^model/i) as HTMLSelectElement).value).toBe("qwen3.6-35b-a3b"));
+    await waitFor(() => expect(screen.getByRole("option", { name: "Multi-agent" })).toBeInTheDocument());
+    await userEvent.selectOptions(screen.getByLabelText(/^run type/i), "multi-agent");
+    const levels = screen.getByLabelText(/^agents/i);
+    await userEvent.clear(levels);
+    await userEvent.type(levels, "1,4");
+    await userEvent.click(screen.getByRole("button", { name: /^run$/i }));
+    expect(benchApi.runTyped).toHaveBeenCalledWith(expect.objectContaining({ run_type: "multi-agent", levels: [1, 4], agent_turns: 8, thinking: "off", suite: null }));
+  });
+
+  it("shows live progress and GPU readings", async () => {
+    let emit: ((e: unknown) => void) | undefined;
+    vi.mocked(api.onJobProgress).mockImplementation(async (cb) => {
+      emit = cb as (e: unknown) => void;
+      return () => {};
+    });
+    render(<Benchmarks />);
+    await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
+    await waitFor(() => expect((screen.getByLabelText(/^model/i) as HTMLSelectElement).value).toBe("qwen3.6-35b-a3b"));
+    await userEvent.click(screen.getByRole("button", { name: /^run$/i }));
+    await waitFor(() => expect(emit).toBeDefined());
+    act(() => {
+      emit!({ job: 11, kind: "bench", data: { type: "gpu", sample: f.sweepResult.gpu!.samples[3] } });
+      emit!({ job: 11, kind: "bench", data: { type: "quality", done: 2, total: 4, id: "code-01", passed: true, error: null } });
+      emit!({ job: 99, kind: "bench", data: { type: "phase", index: 0, total: 1, label: "another job" } });
+    });
+    expect(await screen.findByText(/2\/4 code-01: pass/)).toBeInTheDocument();
+    expect(screen.getByText("VRAM near full")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
+    expect(screen.queryByText(/another job/)).not.toBeInTheDocument();
+  });
+
+  it("warns when the engine forced thinking", async () => {
+    vi.mocked(api.resultsList).mockResolvedValueOnce([f.forcedResult, ...f.results]);
+    render(<Benchmarks />);
+    expect(await screen.findByText("forced")).toBeInTheDocument();
+    await userEvent.click(screen.getByText(f.forcedResult.id));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Thinking forced by engine/);
+  });
+
+  it("refuses a cross-thinking comparison", async () => {
+    render(<Benchmarks />);
+    await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
+    const boxes = screen.getAllByRole("checkbox");
+    fireEvent.click(boxes[0]);
+    fireEvent.click(boxes[1]);
+    await userEvent.click(screen.getByRole("button", { name: /compare/i }));
+    expect(benchApi.resultCompare).toHaveBeenCalledWith("20261128-120000-qwen3.6-35b-a3b", "20261127-090000-local-coder");
+    expect(await screen.findByText(/Not compared/)).toBeInTheDocument();
+    expect(screen.getByText(/THINKING DIFFERS/)).toBeInTheDocument();
+  });
+
+  it("charts a comparable sweep pair", async () => {
+    vi.mocked(benchApi.resultCompare).mockResolvedValueOnce(f.comparisonOk);
+    vi.mocked(api.resultsList).mockResolvedValueOnce([f.results[0], f.sweepResult]);
+    render(<Benchmarks />);
+    await screen.findByText(f.sweepResult.id);
+    const boxes = screen.getAllByRole("checkbox");
+    fireEvent.click(boxes[0]);
+    fireEvent.click(boxes[1]);
+    await userEvent.click(screen.getByRole("button", { name: /compare/i }));
+    expect(await screen.findByText(/different suites/)).toBeInTheDocument();
+    expect(screen.getByText("+6%")).toBeInTheDocument();
+  });
+
+  it("shows the measured capability table and probes the selected engine", async () => {
+    render(<Benchmarks />);
+    expect(await screen.findByText("enforced")).toBeInTheDocument();
+    expect(screen.getByText("not enforced")).toBeInTheDocument();
+    expect(screen.getByText("ignored")).toBeInTheDocument();
+    expect(screen.getByText(/1\.69x/)).toBeInTheDocument();
+    await waitFor(() => expect((screen.getByLabelText(/^model/i) as HTMLSelectElement).value).toBe("qwen3.6-35b-a3b"));
+    await userEvent.click(screen.getByRole("button", { name: /probe the selected engine/i }));
+    expect(benchApi.capabilityProbe).toHaveBeenCalledWith({ base_url: "http://127.0.0.1:1235", model: "qwen3.6-35b-a3b", api_key: null, engine: "lmstudio", engine_version: null });
+  });
+
+  it("shows accuracy next to speed and the quality detail", async () => {
+    vi.mocked(api.resultsList).mockResolvedValueOnce([f.qualityResult, f.agentResult, f.sweepResult]);
+    render(<Benchmarks />);
+    expect(await screen.findByText("80%")).toBeInTheDocument();
+    await userEvent.click(screen.getByText(f.qualityResult.id));
+    expect(await screen.findByText(/33 of 41 correct/)).toBeInTheDocument();
+    expect(screen.getByText(/Not a substitute for published/)).toBeInTheDocument();
+    await userEvent.click(screen.getAllByText(f.agentResult.id)[0]);
+    expect(await screen.findByRole("img", { name: "Total tokens per second by agents" })).toBeInTheDocument();
+    expect(screen.getByText("93%")).toBeInTheDocument();
+    await userEvent.click(screen.getAllByText(f.sweepResult.id)[0]);
+    expect(await screen.findByRole("img", { name: /requests in flight/ })).toBeInTheDocument();
+    expect(screen.getByText("VRAM near full: spill risk")).toBeInTheDocument();
+  });
+
+  it("imports and exports llmbench files", async () => {
+    render(<Benchmarks />);
+    await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
+    const file = new File(['{"schema":"llmbench-result/2"}'], "run.json", { type: "application/json" });
+    await userEvent.upload(screen.getByLabelText(/import llmbench result/i), file);
+    expect(benchApi.resultImportLlmbench).toHaveBeenCalledWith('{"schema":"llmbench-result/2"}');
+    expect(await screen.findByText(/Imported llmbench-/)).toBeInTheDocument();
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    await userEvent.click(screen.getByText("20261128-120000-qwen3.6-35b-a3b"));
+    await userEvent.click(await screen.findByRole("button", { name: /export to llmbench/i }));
+    expect(benchApi.resultExportLlmbench).toHaveBeenCalledWith("20261128-120000-qwen3.6-35b-a3b");
+  });
+
+  it("runs the quality check against a hosted model with its key", async () => {
+    render(<Benchmarks />);
+    await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
+    await waitFor(() => expect(screen.getByRole("option", { name: "Quality check" })).toBeInTheDocument());
+    await userEvent.selectOptions(screen.getByLabelText(/^run type/i), "quality");
+    await userEvent.type(screen.getByLabelText(/^hosted endpoint/i), "https://api.example.com/v1/");
+    await userEvent.type(screen.getByLabelText(/^hosted model id/i), "frontier-1");
+    await userEvent.type(screen.getByLabelText(/^api key/i), "sk-test");
+    await userEvent.click(screen.getByRole("button", { name: /^run$/i }));
+    expect(benchApi.runTyped).toHaveBeenCalledWith(expect.objectContaining({ run_type: "quality", base_url: "https://api.example.com", model: "frontier-1", engine: "openai", api_key: "sk-test" }));
   });
 });

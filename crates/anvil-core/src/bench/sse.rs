@@ -8,6 +8,9 @@ pub struct Usage {
     pub completion_tokens: u64,
     /// `completion_tokens_details.reasoning_tokens` when the server reports it.
     pub reasoning_tokens: Option<u64>,
+    /// `prompt_tokens_details.cached_tokens` when the server reports it (prompt cache reuse).
+    #[serde(default)]
+    pub cached_tokens: Option<u64>,
 }
 
 /// llama.cpp's per-request `timings` object.
@@ -17,6 +20,9 @@ pub struct EngineTimings {
     pub prompt_ms: f64,
     pub predicted_n: u64,
     pub predicted_ms: f64,
+    /// Prompt tokens served from llama.cpp's cache (`timings.cache_n`), when reported.
+    #[serde(default)]
+    pub cache_n: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -25,6 +31,9 @@ pub struct Chunk {
     pub content_chars: usize,
     /// Characters of reasoning text (`choices[0].delta.reasoning_content` or `delta.reasoning`).
     pub reasoning_chars: usize,
+    /// The visible answer text itself, kept so `<think>` blocks inside content can be detected.
+    #[serde(default)]
+    pub content: String,
     pub finish_reason: Option<String>,
     pub usage: Option<Usage>,
     pub timings: Option<EngineTimings>,
@@ -82,6 +91,7 @@ pub fn parse_sse_line(line: &str) -> SseEvent {
     
     let mut content_chars: usize = 0;
     let mut reasoning_chars: usize = 0;
+    let mut content_text = String::new();
     let mut finish_reason: Option<String> = None;
 
     if !choices.is_empty() {
@@ -90,6 +100,7 @@ pub fn parse_sse_line(line: &str) -> SseEvent {
                 // Content
                 if let Some(content) = delta.get("content").and_then(|c| c.as_str()) {
                     content_chars = content.chars().count();
+                    content_text = content.to_string();
                 }
 
                 // Reasoning: check reasoning_content first, then reasoning
@@ -122,10 +133,15 @@ pub fn parse_sse_line(line: &str) -> SseEvent {
                         .and_then(|d_map| d_map.get("reasoning_tokens"))
                         .and_then(|r| r.as_u64());
 
+                    let cached = u_map.get("prompt_tokens_details")
+                        .and_then(|d| d.get("cached_tokens"))
+                        .and_then(|r| r.as_u64());
+
                     Some(Usage {
                         prompt_tokens: p_val,
                         completion_tokens: c_val,
                         reasoning_tokens: rt,
+                        cached_tokens: cached,
                     })
                 } else {
                     None
@@ -155,6 +171,7 @@ pub fn parse_sse_line(line: &str) -> SseEvent {
                         prompt_ms: pm_val.as_f64().unwrap_or(0.0),
                         predicted_n: pnn_final,
                         predicted_ms: pmm_val.as_f64().unwrap_or(0.0),
+                        cache_n: t_map.get("cache_n").and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f as u64))),
                     })
                 } else {
                     None
@@ -167,6 +184,7 @@ pub fn parse_sse_line(line: &str) -> SseEvent {
     SseEvent::Chunk(Chunk {
         content_chars,
         reasoning_chars,
+        content: content_text,
         finish_reason,
         usage,
         timings,
@@ -200,16 +218,26 @@ mod tests {
         let line = "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":120,\"completion_tokens\":256,\"completion_tokens_details\":{\"reasoning_tokens\":0}},\"timings\":{\"prompt_n\":120,\"prompt_ms\":35.5,\"predicted_n\":256.0,\"predicted_ms\":1180.25}}\r";
         let SseEvent::Chunk(c) = parse_sse_line(line) else { panic!() };
         assert_eq!(c.finish_reason.as_deref(), Some("stop"));
-        assert_eq!(c.usage, Some(Usage { prompt_tokens: 120, completion_tokens: 256, reasoning_tokens: Some(0) }));
-        assert_eq!(c.timings, Some(EngineTimings { prompt_n: 120, prompt_ms: 35.5, predicted_n: 256, predicted_ms: 1180.25 }));
+        assert_eq!(c.usage, Some(Usage { prompt_tokens: 120, completion_tokens: 256, reasoning_tokens: Some(0), cached_tokens: None }));
+        assert_eq!(c.timings, Some(EngineTimings { prompt_n: 120, prompt_ms: 35.5, predicted_n: 256, predicted_ms: 1180.25, cache_n: None }));
     }
 
     #[test]
     fn usage_only_chunk() {
         let SseEvent::Chunk(c) = parse_sse_line(r#"data: {"choices":[],"usage":{"prompt_tokens":5,"completion_tokens":7}}"#) else { panic!() };
-        assert_eq!(c.usage, Some(Usage { prompt_tokens: 5, completion_tokens: 7, reasoning_tokens: None }));
+        assert_eq!(c.usage, Some(Usage { prompt_tokens: 5, completion_tokens: 7, reasoning_tokens: None, cached_tokens: None }));
         let SseEvent::Chunk(c) = parse_sse_line(r#"data: {"usage":{"prompt_tokens":5}}"#) else { panic!() };
         assert_eq!(c.usage, None);
+    }
+
+    #[test]
+    fn content_text_and_cache_counts() {
+        let SseEvent::Chunk(c) = parse_sse_line(r#"data: {"choices":[{"delta":{"content":"<think>hm"}}]}"#) else { panic!() };
+        assert_eq!(c.content, "<think>hm");
+        let line = r#"data: {"choices":[],"usage":{"prompt_tokens":900,"completion_tokens":10,"prompt_tokens_details":{"cached_tokens":850}},"timings":{"prompt_n":50,"prompt_ms":10,"predicted_n":10,"predicted_ms":40,"cache_n":850}}"#;
+        let SseEvent::Chunk(c) = parse_sse_line(line) else { panic!() };
+        assert_eq!(c.usage.unwrap().cached_tokens, Some(850));
+        assert_eq!(c.timings.unwrap().cache_n, Some(850));
     }
 
     #[test]

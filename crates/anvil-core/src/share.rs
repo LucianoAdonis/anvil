@@ -266,6 +266,7 @@ mod tests {
             scenarios: vec![scenario("chat", 3, 1), scenario("parallel-2", 0, 4)],
             validity: Validity::Noisy,
             validity_notes: vec![],
+            ..Default::default()
         }
     }
 

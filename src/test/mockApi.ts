@@ -98,3 +98,17 @@ export function mockApi() {
     libraryHash: vi.fn().mockResolvedValue("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
   };
 }
+
+// The benchmark additions (`benchApi` in src/lib/api.ts). Usage:
+//   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), benchApi: mockBenchApi() }));
+export function mockBenchApi() {
+  return {
+    runTypes: vi.fn().mockResolvedValue(f.runTypes),
+    runTyped: vi.fn().mockResolvedValue(12),
+    capabilityProbe: vi.fn().mockResolvedValue(13),
+    capabilitiesList: vi.fn().mockResolvedValue(f.capabilities),
+    resultCompare: vi.fn().mockResolvedValue(f.comparisonRefused),
+    resultImportLlmbench: vi.fn().mockResolvedValue(f.importedResult),
+    resultExportLlmbench: vi.fn().mockResolvedValue('{"schema":"llmbench-result/2"}'),
+  };
+}

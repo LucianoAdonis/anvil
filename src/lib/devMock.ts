@@ -167,7 +167,29 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       simulateBench(job);
       return job;
     }
-    case "results_list": return f.results;
+    case "results_list": return [...f.results, f.qualityResult, f.agentResult, f.sweepResult];
+    case "bench_run_types": return f.runTypes;
+    case "bench_run_typed": {
+      const job = nextJob++;
+      simulateBench(job);
+      return job;
+    }
+    case "capability_probe": {
+      const job = nextJob++;
+      simulateBench(job);
+      return job;
+    }
+    case "capabilities_list": return f.capabilities;
+    case "result_compare": {
+      const a = String(args?.a ?? "");
+      const b = String(args?.b ?? "");
+      const all = [...f.results, f.qualityResult, f.agentResult, f.sweepResult];
+      const ra = all.find((r) => r.id === a);
+      const rb = all.find((r) => r.id === b);
+      return ra && rb && ra.thinking === rb.thinking ? f.comparisonOk : f.comparisonRefused;
+    }
+    case "result_import_llmbench": return f.importedResult;
+    case "result_export_llmbench": return '{"schema":"llmbench-result/2"}';
     case "result_delete": return null;
     case "result_markdown": return "# Anvil benchmark: qwen3.6-35b-a3b\n\nEngine: LM Studio, thinking off, suite quick\n\n| scenario | ttft | decode tok/s |\n|---|---|---|\n| chat | 0.08 s | 212.4 |\n";
     case "settings_get": return settings;
