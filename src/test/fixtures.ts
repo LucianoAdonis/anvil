@@ -223,3 +223,115 @@ export const suggested: SuggestedEntry[] = [
   { model: { id: "qwen3.6-35b-a3b-q4xl", name: "Qwen3.6 35B A3B", params: "35B total / 3B active MoE", repo: "unsloth/Qwen3.6-35B-A3B-MTP-GGUF", file: "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", bytes: 22_853_663_008, quant: "UD-Q4_K_XL", tier: "workstation", summary: "Very fast for its size.", engines: ["lmstudio", "llamacpp"] }, fit: "tight", downloaded: true },
   { model: { id: "big", name: "Huge Model", params: "400B", repo: "x/huge-GGUF", file: "huge.gguf", bytes: 200_000_000_000, quant: "Q2_K", tier: "large", summary: "Too big.", engines: ["llamacpp"] }, fit: "too_big", downloaded: false },
 ];
+
+// ---- Benchmark additions: run types, observed thinking, GPU, quality, multi-agent, capabilities ----
+import type { CapabilityReport, Comparison, RunTypeInfo, GpuTimeline, ScenarioResult } from "../lib/api";
+
+export const runTypes: RunTypeInfo[] = [
+  { id: "suite", name: "Speed suite", description: "The chosen suite once." },
+  { id: "thinking-pair", name: "Thinking off and on", description: "The same suite twice, never an engine race." },
+  { id: "parallel-sweep", name: "Parallel sweep", description: "1, 2, 4 and 8 at a time." },
+  { id: "quality", name: "Quality check", description: "41 exact-answer questions. Not a substitute for published indices." },
+  { id: "multi-agent", name: "Multi-agent", description: "Simulated coding agents at once." },
+];
+
+const sc = (id: string, concurrency: number, decode: number, aggregate: number): ScenarioResult => ({
+  id, description: id, concurrency, prompt_tokens_target: 64, max_tokens: 256, requests: [],
+  ttft_s: stats(0.1), prefill_tps: stats(900), decode_tps: stats(decode), aggregate_tps: aggregate, errors: [],
+});
+
+const gpu: GpuTimeline = {
+  interval_s: 1,
+  samples: [0, 1, 2, 3].map((t) => ({ t_s: t, vram_used_mb: 31000 + t * 200, vram_total_mb: 32607, utilization_pct: 60 + t * 10, temperature_c: 55 + t, power_w: 250 })),
+  vram_total_mb: 32607, vram_peak_mb: 31600, vram_peak_fraction: 0.969, utilization_mean_pct: 75, temperature_max_c: 58, power_max_w: 250,
+  spill_risk: true,
+  notes: ["VRAM peaked at 97% of 31.8 GB: near full, so Windows may spill model data into shared system memory"],
+};
+
+const base = results[0];
+const observedOff = { state: "off", requests: 9, thinking_requests: 0, reasoning_tokens: 0, reasoning_chars: 0, signals: {} };
+const observedOn = { state: "on", requests: 9, thinking_requests: 9, reasoning_tokens: 2000, reasoning_chars: 8000, signals: { reasoning_field: 9 } };
+
+export const sweepResult: BenchResult = {
+  ...base, id: "20261129-100000-qwen-parallel-sweep-ab12", suite: "parallel-sweep", run_type: "parallel-sweep",
+  scenarios: [sc("parallel-1", 1, 226, 226), sc("parallel-2", 2, 180, 330), sc("parallel-4", 4, 100, 383), sc("parallel-8", 8, 48, 370)],
+  thinking_requested: "off", thinking_observed: observedOff, thinking_forced: false, gpu,
+};
+
+export const forcedResult: BenchResult = {
+  ...base, id: "20261129-110000-bionic-forced", engine: "lmstudio", run_type: "suite",
+  thinking: "off", thinking_requested: "off", thinking_observed: observedOn, thinking_forced: true,
+  validity: "noisy", validity_notes: ["thinking forced by engine: requested off, but the model thought in 9 of 9 requests (reasoning_field)"],
+};
+
+export const pairOff: BenchResult = {
+  ...base, id: "20261129-120000-qwen-pair-off", run_type: "thinking-pair", group: "g1", thinking: "off", thinking_observed: observedOff,
+  scenarios: [{ ...sc("chat", 1, 226, 226), requests: [{ ttft_s: 0.1, e2e_s: 1.2, prompt_tokens: 64, output_tokens: 256, prefill_tps: 640, decode_tps: 226, engine_prefill_tps: null, engine_decode_tps: null, token_source: "usage" }] }],
+};
+export const pairOn: BenchResult = {
+  ...base, id: "20261129-120100-qwen-pair-on", run_type: "thinking-pair", group: "g1", thinking: "on", thinking_observed: observedOn,
+  scenarios: [{ ...sc("chat", 1, 240, 240), requests: [{ ttft_s: 0.1, e2e_s: 4.8, prompt_tokens: 64, output_tokens: 1100, prefill_tps: 640, decode_tps: 240, engine_prefill_tps: null, engine_decode_tps: null, token_source: "usage", reasoning_tokens: 900 }] }],
+};
+
+export const qualityResult: BenchResult = {
+  ...base, id: "20261129-130000-qwen-quality-cd34", suite: "anvil-quality/1", run_type: "quality", scenarios: [],
+  thinking_observed: observedOff,
+  quality: {
+    version: "anvil-quality/1", disclaimer: "Anvil's own quick check: short questions with exact answers, scored automatically. Not a substitute for published benchmarks or indices.",
+    questions: 41, passed: 33, accuracy: 33 / 41,
+    by_category: { arithmetic: { passed: 12, total: 13 }, code: { passed: 8, total: 10 }, json: { passed: 7, total: 8 }, format: { passed: 6, total: 10 } },
+    total_s: 52.3, mean_latency_s: 1.27, output_tokens: 3100, output_tps: 59.3, errors: 0,
+    items: [
+      { id: "arith-01", category: "arithmetic", passed: true, problem: null, latency_s: 0.8, output_tokens: 4, thinking_signals: [], answer: "215" },
+      { id: "format-04", category: "format", passed: false, problem: "contains \"e\"", latency_s: 1.1, output_tokens: 12, thinking_signals: [], answer: "The rain falls." },
+    ],
+  },
+};
+
+export const agentResult: BenchResult = {
+  ...base, id: "20261129-140000-qwen-multi-agent-ef56", suite: "multi-agent", run_type: "multi-agent",
+  thinking_observed: observedOff,
+  scenarios: [sc("agents-1", 1, 220, 180), sc("agents-4", 4, 90, 320)],
+  agents: {
+    config: { levels: [1, 4], turns: 8, system_tokens: 3000, seed: 7, turn_timeout_s: 300 },
+    levels: [
+      { agents: 1, wall_s: 30, output_tokens: 5400, aggregate_tps: 180, latency_p50_s: 0.9, latency_p95_s: 3.1, ttft_p50_s: 0.2, fairness: 1, errors: 0, timeouts: 0, cache_reuse_pct: 92.5, per_agent: [], turns: [] },
+      { agents: 4, wall_s: 67.5, output_tokens: 21600, aggregate_tps: 320, latency_p50_s: 2.1, latency_p95_s: 7.9, ttft_p50_s: 0.6, fairness: 1.3, errors: 1, timeouts: 0, cache_reuse_pct: 88, per_agent: [], turns: [] },
+    ],
+    notes: ["best total throughput at 4 agents: 320 tok/s, 1.78 times 1 agent"],
+  },
+};
+
+export const importedResult: BenchResult = {
+  ...base, id: "llmbench-20261128152843-lmstudio-thinking-off", run_type: "imported", source: "llmbench", label: "lmstudio thinking off",
+  thinking_observed: observedOff,
+};
+
+export const capabilities: CapabilityReport[] = [
+  {
+    schema_version: "anvil-capability/1", created_at: "2026-11-29T10:00:00Z", engine: "lmstudio", engine_version: null, model: "qwen3.6-35b-a3b", endpoint: "loopback:1235",
+    schema: { attempts: 3, fits: 3, statuses: ["fits", "fits", "fits"], problems: [], enforced: true },
+    parallel: { single_tps: 226, four_tps: 383, gain: 1.69, errors: 0 },
+    thinking: { requested: "off", observed: observedOff, honoured: true },
+    notes: [],
+  },
+  {
+    schema_version: "anvil-capability/1", created_at: "2026-11-29T09:00:00Z", engine: "strata", engine_version: "0.2.21", model: "qwen3.6-35b-a3b", endpoint: "loopback:8080",
+    schema: { attempts: 3, fits: 0, statuses: ["violates", "violates", "refused"], problems: ["$.items[0].summary: 52 characters, at most 40 allowed"], enforced: false },
+    parallel: { single_tps: 305, four_tps: 286, gain: 0.94, errors: 0 },
+    thinking: { requested: "off", observed: observedOn, honoured: false },
+    notes: ["thinking off was not honoured: the model thought in 9 of 9 requests"],
+  },
+];
+
+export const comparisonRefused: Comparison = {
+  a: results[0].id, b: results[1].id, comparable: false,
+  refused: ["THINKING DIFFERS (requested off vs default): this is not an engine comparison."],
+  warnings: [], rows: [], quality: null, agents: [],
+};
+
+export const comparisonOk: Comparison = {
+  a: results[0].id, b: sweepResult.id, comparable: true, refused: [], warnings: ["different suites (quick vs parallel-sweep)"],
+  rows: [{ scenario: "chat", concurrency: 1, a_decode: 212.4, b_decode: 226, change_pct: 6.4, a_ttft: 0.08, b_ttft: 0.1, a_aggregate: 205, b_aggregate: 226 }],
+  quality: null, agents: [],
+};

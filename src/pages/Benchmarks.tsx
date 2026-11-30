@@ -1,13 +1,23 @@
 import { useState, useEffect } from "react";
-import { api, ENGINE_NAMES } from "../lib/api";
-import type { EngineStatus, Suite, Profile, BenchResult, BenchProgress, JobDoneEvent } from "../lib/api";
+import { api, benchApi, ENGINE_NAMES } from "../lib/api";
+import type { EngineStatus, Suite, Profile, BenchResult, BenchProgress, BenchProgressExtra, JobDoneEvent, RunTypeInfo } from "../lib/api";
 import { tps, errorText } from "../lib/format";
+import CapabilityTable from "../components/bench/CapabilityTable";
+import CompareView from "../components/bench/CompareView";
+import LiveProgress, { EMPTY_LIVE, type LiveState } from "../components/bench/LiveProgress";
+import ResultDetail from "../components/bench/ResultDetail";
+import { DEFAULT_RUN_OPTIONS, parseLevels, RunTypeOptions, RunTypeSelect, type RunOptionsValue } from "../components/bench/RunOptions";
+import { ThinkingCell } from "../components/bench/Thinking";
+import { pct, progressFraction, progressLine } from "../components/bench/logic";
+
+const FALLBACK_RUN_TYPES: RunTypeInfo[] = [{ id: "suite", name: "Speed suite", description: "The chosen suite once." }];
 
 export default function Benchmarks() {
   const [engines, setEngines] = useState<EngineStatus[]>([]);
   const [suites, setSuites] = useState<Suite[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [results, setResults] = useState<BenchResult[]>([]);
+  const [runTypes, setRunTypes] = useState<RunTypeInfo[]>(FALLBACK_RUN_TYPES);
   const [error, setError] = useState<string | null>(null);
 
   // Form state
@@ -16,17 +26,22 @@ export default function Benchmarks() {
   const [selectedSuiteId, setSelectedSuiteId] = useState("quick");
   const [thinking, setThinking] = useState<"off" | "on" | "default">("off");
   const [selectedProfileName, setSelectedProfileName] = useState("");
+  const [runOpts, setRunOpts] = useState<RunOptionsValue>(DEFAULT_RUN_OPTIONS);
 
   // Run state
   const [running, setRunning] = useState(false);
   const [jobId, setJobId] = useState<number | null>(null);
   const [logLines, setLogLines] = useState<string[]>([]);
+  const [live, setLive] = useState<LiveState>(EMPTY_LIVE);
   const [doneMessage, setDoneMessage] = useState<string | null>(null);
+  const [capRefresh, setCapRefresh] = useState(0);
 
   // View state
   const [selectedResultId, setSelectedResultId] = useState<string | null>(null);
   const [markdownContent, setMarkdownContent] = useState<string | null>(null);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
+  const [comparing, setComparing] = useState<[string, string] | null>(null);
+  const [importMessage, setImportMessage] = useState<string | null>(null);
 
   // Share state
   const [shareInfo, setShareInfo] = useState<{ available: boolean; enabled: boolean }>({ available: false, enabled: false });
@@ -58,6 +73,7 @@ export default function Benchmarks() {
       }
     }
     load();
+    benchApi.runTypes().then((t) => !cancelled && t.length && setRunTypes(t)).catch(() => {});
     return () => { cancelled = true; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -93,6 +109,19 @@ export default function Benchmarks() {
   }, [nonEmbeddingModels, selectedModel]);
 
   const currentSuite = suites.find((s) => s.id === selectedSuiteId);
+  const currentRunType = runTypes.find((t) => t.id === runOpts.runType);
+  const usesSuite = runOpts.runType === "suite" || runOpts.runType === "thinking-pair";
+
+  const openResult = async (id: string) => {
+    setSelectedResultId(id);
+    setComparing(null);
+    try {
+      const md = await api.resultMarkdown(id, null);
+      setMarkdownContent(md);
+    } catch {
+      setMarkdownContent(null);
+    }
+  };
 
   // Subscribe/unsubscribe job listeners once on first run
   useEffect(() => {
@@ -104,31 +133,32 @@ export default function Benchmarks() {
     async function subscribe() {
       try {
         unsubProgress = await api.onJobProgress((e) => {
-          const data = e.data as BenchProgress;
-          if (data.type === "warmup") {
-            setLogLines((prev) => [...prev, "warm-up"]);
-          } else if (data.type === "scenario") {
-            setLogLines((prev) => [...prev, `[${data.index + 1}/${data.total}] ${data.id}`]);
-          } else if (data.type === "request") {
-            if (data.error) {
-              setLogLines((prev) => [...prev, `${data.done}/${data.total}: error: ${data.error}`]);
-            } else if (data.metrics) {
-              const ttft = data.metrics.ttft_s;
-              const decodeTps = data.metrics.decode_tps;
-              setLogLines((prev) => [
-                ...prev,
-                `${data.done}/${data.total}: ttft ${ttft.toFixed(2)} s, decode ${tps(decodeTps)} tok/s`,
-              ]);
-            }
+          if (e.job !== jobId) return;
+          const data = e.data as BenchProgress | BenchProgressExtra;
+          if (data.type === "gpu") {
+            setLive((prev) => ({ ...prev, gpu: [...prev.gpu.slice(-119), data.sample] }));
+            return;
           }
+          if (data.type === "phase") {
+            setLive((prev) => ({ ...prev, phase: data.label, fraction: 0 }));
+          }
+          const fraction = progressFraction(data);
+          if (fraction != null) setLive((prev) => ({ ...prev, fraction }));
+          const line = progressLine(data);
+          if (line) setLogLines((prev) => [...prev, line]);
         });
         unsubDone = await api.onJobDone((e: JobDoneEvent) => {
           if (e.job === jobId && e.kind === "bench") {
             setRunning(false);
             setLogLines((prev) => [...prev, e.message]);
             setDoneMessage(e.message);
-            // Reload results
-            api.resultsList().then(setResults).catch(() => {});
+            setCapRefresh((n) => n + 1);
+            // Reload results and open the first new one.
+            api.resultsList().then((res) => {
+              setResults(res);
+              const first = e.value?.split(",")[0];
+              if (e.ok && first && res.some((r) => r.id === first)) openResult(first);
+            }).catch(() => {});
           }
         });
       } catch (e: unknown) {
@@ -144,11 +174,21 @@ export default function Benchmarks() {
     };
   }, [running, jobId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const startJob = (id: number) => {
+    setError(null);
+    setDoneMessage(null);
+    setLogLines([]);
+    setLive(EMPTY_LIVE);
+    setRunning(true);
+    setJobId(id);
+  };
+
   const handleRun = async () => {
     if (!currentEngine) return;
     setError(null);
     setDoneMessage(null);
     setLogLines([]);
+    setLive(EMPTY_LIVE);
     setRunning(true);
 
     try {
@@ -156,15 +196,35 @@ export default function Benchmarks() {
       // If a profile is chosen, thinking is sent as null. Otherwise send the selected thinking value.
       const thinkingToSend = selectedProfileName ? null : (thinking as "off" | "on" | "default");
 
-      const id = await api.benchRun({
-        base_url: currentEngine.base_url,
-        model: selectedModel,
-        suite: selectedSuiteId,
-        engine: currentEngine.kind,
-        engine_version: currentEngine.version,
-        profile: profileObj,
-        thinking: thinkingToSend,
-      });
+      let id: number;
+      if (runOpts.runType === "suite") {
+        id = await api.benchRun({
+          base_url: currentEngine.base_url,
+          model: selectedModel,
+          suite: selectedSuiteId,
+          engine: currentEngine.kind,
+          engine_version: currentEngine.version,
+          profile: profileObj,
+          thinking: thinkingToSend,
+        });
+      } else {
+        const levels = parseLevels(runOpts.levels);
+        id = await benchApi.runTyped({
+          run_type: runOpts.runType,
+          base_url: currentEngine.base_url,
+          model: selectedModel,
+          api_key: runOpts.apiKey || null,
+          engine: currentEngine.kind,
+          engine_version: currentEngine.version,
+          profile: profileObj,
+          thinking: thinkingToSend,
+          suite: usesSuite ? selectedSuiteId : null,
+          levels: levels.length ? levels : null,
+          agent_turns: runOpts.runType === "multi-agent" ? runOpts.agentTurns : null,
+          label: runOpts.label || null,
+          gpu_sampling: true,
+        });
+      }
       setJobId(id);
     } catch (e: unknown) {
       setError(errorText(e));
@@ -184,27 +244,30 @@ export default function Benchmarks() {
     }
   };
 
-  const handleResultClick = async (id: string) => {
-    setSelectedResultId(id);
-    try {
-      const md = await api.resultMarkdown(id, null);
-      setMarkdownContent(md);
-    } catch {
-      // ignore
-    }
-  };
-
   const handleCompare = async () => {
     if (checkedIds.size !== 2) return;
     // Find first two checked IDs in table order (results array order)
     const sortedChecked = results.filter((r) => checkedIds.has(r.id));
     if (sortedChecked.length < 2) return;
+    setSelectedResultId(null);
+    setComparing([sortedChecked[0].id, sortedChecked[1].id]);
     try {
       const md = await api.resultMarkdown(sortedChecked[0].id, sortedChecked[1].id);
       setMarkdownContent(md);
-      setSelectedResultId(null); // Clear single result view to show compare
     } catch {
-      // ignore
+      setMarkdownContent(null);
+    }
+  };
+
+  const handleImport = async (file: File | undefined) => {
+    if (!file) return;
+    setImportMessage(null);
+    try {
+      const r = await benchApi.resultImportLlmbench(await file.text());
+      setResults((prev) => [r, ...prev.filter((x) => x.id !== r.id)]);
+      setImportMessage(`Imported ${r.id}`);
+    } catch (e: unknown) {
+      setImportMessage(`Import failed: ${errorText(e)}`);
     }
   };
 
@@ -258,9 +321,9 @@ export default function Benchmarks() {
     });
   };
 
-  // Derived state for markdown display
-  const isComparing = selectedResultId === null && checkedIds.size === 2;
-  const compareFirst = results.find((r) => checkedIds.has(r.id));
+  const selectedResult = results.find((r) => r.id === selectedResultId) ?? null;
+  const compareA = comparing ? results.find((r) => r.id === comparing[0]) : undefined;
+  const compareB = comparing ? results.find((r) => r.id === comparing[1]) : undefined;
 
   // Compute max decode tps for bar chart scaling
   let maxDecodeTps = 0;
@@ -285,6 +348,8 @@ export default function Benchmarks() {
         }}
         className="form"
       >
+        <RunTypeSelect types={runTypes} value={runOpts} onChange={setRunOpts} disabled={running} />
+
         <label>
           Engine
           <select
@@ -315,33 +380,37 @@ export default function Benchmarks() {
           </select>
         </label>
 
-        <label>
-          Suite
-          <select
-            value={selectedSuiteId}
-            onChange={(e) => setSelectedSuiteId(e.target.value)}
-            disabled={running}
-          >
-            {suites.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.id}
-              </option>
-            ))}
-          </select>
-        </label>
+        {usesSuite && (
+          <label>
+            Suite
+            <select
+              value={selectedSuiteId}
+              onChange={(e) => setSelectedSuiteId(e.target.value)}
+              disabled={running}
+            >
+              {suites.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.id}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
-        <label>
-          Thinking
-          <select
-            value={thinking}
-            onChange={(e) => setThinking(e.target.value as "off" | "on" | "default")}
-            disabled={running || !!selectedProfileName}
-          >
-            <option value="off">off</option>
-            <option value="on">on</option>
-            <option value="default">default</option>
-          </select>
-        </label>
+        {runOpts.runType !== "thinking-pair" && (
+          <label>
+            Thinking
+            <select
+              value={thinking}
+              onChange={(e) => setThinking(e.target.value as "off" | "on" | "default")}
+              disabled={running || !!selectedProfileName}
+            >
+              <option value="off">off</option>
+              <option value="on">on</option>
+              <option value="default">default</option>
+            </select>
+          </label>
+        )}
 
         <label>
           Profile
@@ -359,13 +428,16 @@ export default function Benchmarks() {
           </select>
         </label>
 
+        <RunTypeOptions value={runOpts} onChange={setRunOpts} disabled={running} />
+
         <button type="submit" className="primary" disabled={running || !selectedEngineUrl || !selectedModel}>
           Run
         </button>
       </form>
 
-      {/* Suite Description */}
-      {currentSuite && (
+      {/* Run type and suite description */}
+      {runOpts.runType !== "suite" && currentRunType && <div className="muted">{currentRunType.description}</div>}
+      {usesSuite && currentSuite && (
         <div className="muted">
           {currentSuite.description}
         </div>
@@ -384,26 +456,38 @@ export default function Benchmarks() {
             )}
             {doneMessage && <span>{doneMessage}</span>}
           </div>
-          {logLines.length > 0 && (
-            <pre className="log" style={{ marginTop: "8px" }}>
-              {logLines.join("\n")}
-            </pre>
-          )}
+          <LiveProgress live={live} lines={logLines} />
         </div>
       )}
 
-      {/* Markdown View */}
-      {(markdownContent || isComparing) && (
-        <div style={{ marginTop: "16px" }}>
-          <pre className="markdown">
-            {isComparing ? `${compareFirst?.id}\n\n${markdownContent}` : markdownContent}
-          </pre>
-        </div>
+      {/* Detail and comparison views */}
+      {selectedResult && <ResultDetail result={selectedResult} results={results} markdown={markdownContent} />}
+      {compareA && compareB && <CompareView a={compareA} b={compareB} />}
+      {comparing && markdownContent && (
+        <details>
+          <summary>Markdown comparison</summary>
+          <pre className="markdown">{markdownContent}</pre>
+        </details>
       )}
+
+      <CapabilityTable
+        probe={currentEngine && selectedModel ? { base_url: currentEngine.base_url, model: selectedModel, api_key: null, engine: currentEngine.kind, engine_version: currentEngine.version } : null}
+        running={running}
+        onStart={startJob}
+        refreshKey={capRefresh}
+      />
 
       {/* Results Table */}
       <h2>Results</h2>
-      
+
+      <div className="toolbar">
+        <label>
+          Import llmbench result
+          <input type="file" accept=".json,application/json" onChange={(e) => handleImport(e.target.files?.[0])} />
+        </label>
+        {importMessage && <span className="muted">{importMessage}</span>}
+      </div>
+
       {/* Decode Bar Chart */}
       {results.length > 0 && maxDecodeTps > 0 && (
         <div style={{ marginBottom: "16px" }}>
@@ -415,16 +499,16 @@ export default function Benchmarks() {
               </tr>
             </thead>
             <tbody>
-              {results.map((r) => {
+              {results.filter((r) => r.scenarios.some((s) => s.id === "chat")).map((r) => {
                 const chatScenario = r.scenarios.find((s) => s.id === "chat");
                 const median = chatScenario?.decode_tps.median ?? 0;
-                const pct = (median / maxDecodeTps) * 100;
+                const pctWidth = (median / maxDecodeTps) * 100;
                 return (
                   <tr key={`chart-${r.id}`}>
                     <td className="mono">{r.model}</td>
                     <td style={{ width: "60%" }}>
                       <div className="bar">
-                        <span data-testid="decode-bar" style={{ width: `${pct}%` }} />
+                        <span data-testid="decode-bar" style={{ width: `${pctWidth}%` }} />
                       </div>
                     </td>
                   </tr>
@@ -440,11 +524,13 @@ export default function Benchmarks() {
           <tr>
             <th style={{ width: "40px" }}></th>
             <th>Result</th>
+            <th>Type</th>
             <th>Engine</th>
             <th>Model</th>
             <th>Suite</th>
             <th>Thinking</th>
             <th className="num">Chat decode (tok/s)</th>
+            <th className="num">Accuracy</th>
             <th>Verdict</th>
             <th style={{ width: "80px" }}></th>
           </tr>
@@ -455,12 +541,12 @@ export default function Benchmarks() {
             const decodeTpsMedian = chatScenario?.decode_tps.median ?? null;
             const shareStatus = shareStatuses.get(r.id);
             const showShare = shareInfo.available && shareInfo.enabled && r.validity !== "invalid" && !shareStatus;
-            
+
             return (
               <tr
                 key={r.id}
                 className={`selectable ${checkedIds.has(r.id) ? "selected" : ""}`}
-                onClick={() => handleResultClick(r.id)}
+                onClick={() => openResult(r.id)}
               >
                 <td>
                   <input
@@ -474,11 +560,13 @@ export default function Benchmarks() {
                   />
                 </td>
                 <td className="mono">{r.id}</td>
+                <td className="muted">{r.run_type ?? "suite"}{r.source === "llmbench" ? " (llmbench)" : ""}</td>
                 <td>{ENGINE_NAMES[r.engine] ?? r.engine}{r.engine_version ? ` ${r.engine_version}` : ""}</td>
                 <td>{r.model}</td>
                 <td>{r.suite}</td>
-                <td>{r.thinking || "default"}</td>
+                <td><ThinkingCell r={r} /></td>
                 <td className="num mono">{tps(decodeTpsMedian)}</td>
+                <td className="num mono">{r.quality ? pct(r.quality.accuracy) : ""}</td>
                 <td>
                   <span className={`pill ${r.validity === "valid" ? "ok" : r.validity === "noisy" ? "warn" : "bad"}`}>
                     {r.validity}
