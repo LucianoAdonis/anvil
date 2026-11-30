@@ -1,4 +1,5 @@
 // Sample data for page tests, shaped like the real command results on the reference PC.
+import type { StorageView } from "../lib/api";
 import type {
   CatalogEntry,
   StrataModel,
@@ -488,3 +489,281 @@ export const adoptPlan: AdoptCandidate[] = [
   { path: "C:/ai/models/x/y/linked.gguf", root: "C:/ai/models", repo: "x/y", file_name: "linked.gguf", size: 1_000_000_000, target: "C:/Users/me/Anvil/models/x/y/linked.gguf", status: "in_library", mmproj: false, extra_shard: false },
   { path: "D:/models/a/b/far.gguf", root: "D:/models", repo: "a/b", file_name: "far.gguf", size: 3_000_000_000, target: "C:/Users/me/Anvil/models/a/b/far.gguf", status: "other_drive", mmproj: false, extra_shard: false },
 ];
+
+// Storage view captured with `anvil storage --json` on the reference PC (exia), user folder renamed.
+export const storageView: StorageView = {
+  "drives": [
+    {
+      "id": "disk1",
+      "model": "KINGSTON SFYR2S2T0",
+      "bus": "nvme",
+      "media": "ssd",
+      "size_bytes": 2048408248320,
+      "volumes": [
+        {
+          "mount": "C:\\",
+          "label": null,
+          "total_bytes": 2047197835264,
+          "free_bytes": 375565434880
+        }
+      ],
+      "link": {
+        "current_gen": 5,
+        "current_width": 4,
+        "max_gen": 5,
+        "max_width": 4
+      },
+      "attachment": "cpu",
+      "attachment_basis": "Likely CPU lanes: the controller sits directly on a root port of the CPU's root complex.",
+      "chipset": null,
+      "shares_uplink_with": [],
+      "smr_suspected": false
+    },
+    {
+      "id": "disk0",
+      "model": "ST8000DM004-2U9188",
+      "bus": "sata",
+      "media": "hdd",
+      "size_bytes": 8001563222016,
+      "volumes": [
+        {
+          "mount": "D:\\",
+          "label": "Nuevo vol",
+          "total_bytes": 8001545039872,
+          "free_bytes": 6329873747968
+        }
+      ],
+      "link": null,
+      "attachment": "chipset",
+      "attachment_basis": "Likely chipset lanes: the path to the CPU passes through AMD Promontory 21 (600/800-series chipset) bridges.",
+      "chipset": "AMD Promontory 21 (600/800-series chipset)",
+      "shares_uplink_with": [
+        "AMD USB 3.10 eXtensible Host Controller - 1.10 (Microsoft)",
+        "AMD USB 3.20 eXtensible Host Controller - 1.10 (Microsoft)",
+        "NVMe drive (CT4000T500SSD3)",
+        "Qualcomm FastConnect 7800 Wi-Fi 7 High Band Simultaneous (HBS) Network Adapter",
+        "Realtek PCIe 2.5GbE Family Controller",
+        "Standard SATA AHCI Controller"
+      ],
+      "smr_suspected": true
+    },
+    {
+      "id": "disk2",
+      "model": "CT4000T500SSD3",
+      "bus": "nvme",
+      "media": "ssd",
+      "size_bytes": 4000787030016,
+      "volumes": [
+        {
+          "mount": "E:\\",
+          "label": "Crucial T500 4TB",
+          "total_bytes": 4000768323584,
+          "free_bytes": 3733245685760
+        }
+      ],
+      "link": {
+        "current_gen": 4,
+        "current_width": 4,
+        "max_gen": 4,
+        "max_width": 4
+      },
+      "attachment": "chipset",
+      "attachment_basis": "Likely chipset lanes: the path to the CPU passes through AMD Promontory 21 (600/800-series chipset) bridges.",
+      "chipset": "AMD Promontory 21 (600/800-series chipset)",
+      "shares_uplink_with": [
+        "AMD USB 3.10 eXtensible Host Controller - 1.10 (Microsoft)",
+        "AMD USB 3.20 eXtensible Host Controller - 1.10 (Microsoft)",
+        "Qualcomm FastConnect 7800 Wi-Fi 7 High Band Simultaneous (HBS) Network Adapter",
+        "SATA controller (ST8000DM004-2U9188)",
+        "Realtek PCIe 2.5GbE Family Controller",
+        "Standard SATA AHCI Controller"
+      ],
+      "smr_suspected": false
+    }
+  ],
+  "speeds": [
+    {
+      "drive_id": "disk1",
+      "mount": "C:\\",
+      "kind": "read",
+      "bytes": 8589934592,
+      "seconds": 0.829,
+      "mb_per_s": 10359.6,
+      "source": "Qwen3.8-Flash-Next-UD-IQ4_XS-00002-of-00003.gguf",
+      "cache_bypassed": true,
+      "at": "2026-11-30T15:24:11Z"
+    },
+    {
+      "drive_id": "disk2",
+      "mount": "E:\\",
+      "kind": "read",
+      "bytes": 1073741824,
+      "seconds": 0.217,
+      "mb_per_s": 4946.1,
+      "source": "temporary file",
+      "cache_bypassed": true,
+      "at": "2026-11-30T15:22:14Z"
+    },
+    {
+      "drive_id": "disk2",
+      "mount": "E:\\",
+      "kind": "write",
+      "bytes": 1073741824,
+      "seconds": 0.198,
+      "mb_per_s": 5435.3,
+      "source": "temporary file",
+      "cache_bypassed": true,
+      "at": "2026-11-30T15:22:14Z"
+    },
+    {
+      "drive_id": "disk1",
+      "mount": "C:\\",
+      "kind": "write",
+      "bytes": 1073741824,
+      "seconds": 0.109,
+      "mb_per_s": 9819.4,
+      "source": "temporary file",
+      "cache_bypassed": true,
+      "at": "2026-11-30T15:22:10Z"
+    }
+  ],
+  "advice": {
+    "ranking": [
+      {
+        "drive_id": "disk1",
+        "mount": "C:\\",
+        "read_mbps": 10359.6,
+        "measured": true,
+        "load_s": 49.77462799647084,
+        "eligible": true,
+        "reason": "PCIe 5.0 x4, likely on CPU lanes, 375.6 GB free."
+      },
+      {
+        "drive_id": "disk2",
+        "mount": "E:\\",
+        "read_mbps": 4946.1,
+        "measured": true,
+        "load_s": 59.67225592280667,
+        "eligible": true,
+        "reason": "PCIe 4.0 x4, likely behind the chipset, 3733.2 GB free."
+      },
+      {
+        "drive_id": "disk0",
+        "mount": "D:\\",
+        "read_mbps": 180.0,
+        "measured": false,
+        "load_s": 561.1903596027053,
+        "eligible": false,
+        "reason": "Hard drive: loads take minutes."
+      }
+    ],
+    "best": "disk1",
+    "advice": [
+      {
+        "level": "good",
+        "drive_id": "disk1",
+        "title": "Keep models on C: (KINGSTON SFYR2S2T0)",
+        "detail": "Fastest drive with room for the library: PCIe 5.0 x4, likely on CPU lanes, 375.6 GB free. Expected load of Qwen3.8-Flash-Next-UD-IQ4_XS.gguf: about 50 s (10360 MB/s read, measured)."
+      },
+      {
+        "level": "warn",
+        "drive_id": "disk0",
+        "title": "Do not keep models on D: (ST8000DM004-2U9188)",
+        "detail": "A hard drive reads about 150 to 250 MB/s: loading Qwen3.8-Flash-Next-UD-IQ4_XS.gguf would take about 9.4 min. This model is on public lists of shingled (SMR) drives, so long writes such as a model download can slow to a crawl. Use it for backups and archives."
+      },
+      {
+        "level": "info",
+        "drive_id": "disk2",
+        "title": "E: (CT4000T500SSD3) likely shares the chipset uplink",
+        "detail": "It reaches the CPU through the chipset's single link (PCIe 4.0 x4), shared with AMD USB 3.10 eXtensible Host Controller - 1.10 (Microsoft), AMD USB 3.20 eXtensible Host Controller - 1.10 (Microsoft), Qualcomm FastConnect 7800 Wi-Fi 7 High Band Simultaneous (HBS) Network Adapter, SATA controller (ST8000DM004-2U9188), Realtek PCIe 2.5GbE Family Controller, Standard SATA AHCI Controller. A big copy to or from those devices while a model loads slows the load. Generation speed is unaffected once the model is in memory."
+      },
+      {
+        "level": "info",
+        "drive_id": null,
+        "title": "The drive changes load time, not generation speed",
+        "detail": "Once a model fits in VRAM and RAM, tokens per second are the same from any drive. A second load of the same file is often faster because the OS cache still holds it."
+      }
+    ],
+    "models": [
+      {
+        "name": "Qwen3.8-Flash-Next-UD-IQ4_XS.gguf",
+        "bytes": 93682584224,
+        "fits_memory": true,
+        "loads": [
+          {
+            "drive_id": "disk1",
+            "seconds": 49.77462799647084
+          },
+          {
+            "drive_id": "disk2",
+            "seconds": 59.67225592280667
+          },
+          {
+            "drive_id": "disk0",
+            "seconds": 561.1903596027053
+          }
+        ]
+      },
+      {
+        "name": "Qwen3.6-35B-A3B-Q4_K_M.gguf",
+        "bytes": 21166758016,
+        "fits_memory": true,
+        "loads": [
+          {
+            "drive_id": "disk1",
+            "seconds": 11.246140516561558
+          },
+          {
+            "drive_id": "disk2",
+            "seconds": 13.482422713348821
+          },
+          {
+            "drive_id": "disk0",
+            "seconds": 126.79603835671497
+          }
+        ]
+      },
+      {
+        "name": "Qwen3.8-27B-UD-Q5_K_XL.gguf",
+        "bytes": 20673612704,
+        "fits_memory": true,
+        "loads": [
+          {
+            "drive_id": "disk1",
+            "seconds": 10.984126774558963
+          },
+          {
+            "drive_id": "disk2",
+            "seconds": 13.168307838011536
+          },
+          {
+            "drive_id": "disk0",
+            "seconds": 123.8419311737198
+          }
+        ]
+      }
+    ],
+    "move_plan": null,
+    "move_plans": [
+      {
+        "from_mount": "C:\\",
+        "to_drive_id": "disk2",
+        "to_mount": "E:\\",
+        "target_dir": "E:\\Anvil\\models",
+        "bytes": 197332622464,
+        "saves_s": -9.89762792633583,
+        "steps": [
+          "Stop every running engine and pause downloads, so no model file is open.",
+          "Copy the library (197.3 GB) to the new folder, keeping the publisher/repo layout: robocopy \"C:\\Users\\me\\Anvil\\models\" \"E:\\Anvil\\models\" /E /COPY:DAT /R:1 /W:1",
+          "In Settings, Models, add E:\\Anvil\\models as a model folder, then check the Models page lists every file from it.",
+          "Open one model per engine and load it; use Hash on the Models page to compare a copy with its original if in doubt.",
+          "To make the new drive the library itself (where downloads go), set ANVIL_HOME to the folder that contains `models` on that drive and restart Anvil.",
+          "Re-run Adopt and Link on the Models page: hard links cannot cross drives, so engine folders on the old drive need their own links or copies.",
+          "Only after everything loads from the new drive, delete the old copies in C:\\Users\\me\\Anvil\\models yourself."
+        ]
+      }
+    ]
+  },
+  "library_dir": "C:\\Users\\me\\Anvil\\models",
+  "library_mount": "C:\\"
+};

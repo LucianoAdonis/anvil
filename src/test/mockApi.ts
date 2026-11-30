@@ -112,3 +112,13 @@ export function mockBenchApi() {
     resultExportLlmbench: vi.fn().mockResolvedValue('{"schema":"llmbench-result/2"}'),
   };
 }
+
+// Storage insights (`storageApi` in src/lib/api.ts). Usage:
+//   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), storageApi: mockStorageApi() }));
+export function mockStorageApi() {
+  return {
+    overview: vi.fn().mockResolvedValue(f.storageView),
+    speedTest: vi.fn().mockResolvedValue(f.storageView),
+    hint: vi.fn().mockResolvedValue(null),
+  };
+}

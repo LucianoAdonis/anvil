@@ -1149,3 +1149,115 @@ export interface AdoptOutcome {
   mode: AdoptMode;
   verified: boolean;
 }
+
+// ─── Storage insights (Hardware page, Models hint) ───
+
+export type StorageBus = "nvme" | "sata" | "usb" | "sas" | "raid" | "virtual" | "other";
+export type StorageMedia = "ssd" | "hdd" | "unknown";
+/** Always inferred from the PCI parent chain: show it as "likely". */
+export type StorageAttachment = "cpu" | "chipset" | "unknown";
+
+export interface PcieLink {
+  current_gen: number | null;
+  current_width: number | null;
+  max_gen: number | null;
+  max_width: number | null;
+}
+
+export interface StorageVolume {
+  mount: string;
+  label: string | null;
+  total_bytes: number;
+  free_bytes: number;
+}
+
+export interface StorageDrive {
+  id: string;
+  model: string;
+  bus: StorageBus;
+  media: StorageMedia;
+  size_bytes: number;
+  volumes: StorageVolume[];
+  link: PcieLink | null;
+  attachment: StorageAttachment;
+  attachment_basis: string;
+  chipset: string | null;
+  shares_uplink_with: string[];
+  smr_suspected: boolean;
+}
+
+export type SpeedKind = "read" | "write";
+
+export interface SpeedResult {
+  drive_id: string;
+  mount: string;
+  kind: SpeedKind;
+  bytes: number;
+  seconds: number;
+  /** Decimal MB/s. */
+  mb_per_s: number;
+  /** File name read, or "temporary file". */
+  source: string;
+  cache_bypassed: boolean;
+  at: string;
+}
+
+export type AdviceLevel = "good" | "info" | "warn";
+
+export interface StorageAdviceItem {
+  level: AdviceLevel;
+  drive_id: string | null;
+  title: string;
+  detail: string;
+}
+
+export interface DriveRank {
+  drive_id: string;
+  mount: string | null;
+  read_mbps: number;
+  measured: boolean;
+  load_s: number;
+  eligible: boolean;
+  reason: string;
+}
+
+export interface ModelLoad {
+  name: string;
+  bytes: number;
+  fits_memory: boolean;
+  loads: { drive_id: string; seconds: number }[];
+}
+
+export interface MovePlan {
+  from_mount: string;
+  to_drive_id: string;
+  to_mount: string;
+  target_dir: string;
+  bytes: number;
+  saves_s: number;
+  steps: string[];
+}
+
+export interface StorageView {
+  drives: StorageDrive[];
+  speeds: SpeedResult[];
+  advice: {
+    ranking: DriveRank[];
+    best: string | null;
+    advice: StorageAdviceItem[];
+    models: ModelLoad[];
+    move_plan: MovePlan | null;
+    /** Plans for every other suitable drive; `saves_s` below zero means slower. */
+    move_plans: MovePlan[];
+  };
+  library_dir: string;
+  library_mount: string | null;
+}
+
+export const storageApi = {
+  overview: (fresh = false) => invoke<StorageView>("storage_overview", { fresh }),
+  /** Read is read-only. Write needs `confirmed` on a hard drive. Returns the updated view. */
+  speedTest: (drive: string, kind: SpeedKind, confirmed: boolean) =>
+    invoke<StorageView>("storage_speed_test", { drive, kind, confirmed }),
+  hint: () => invoke<StorageAdviceItem | null>("storage_hint"),
+};

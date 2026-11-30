@@ -244,6 +244,9 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       return p;
     }
     case "strata_presets": return f.strataPresetsList;
+    case "storage_overview": return f.storageView;
+    case "storage_speed_test": return new Promise((resolve) => later(900, () => resolve(f.storageView)));
+    case "storage_hint": return null;
     default:
       throw new Error(`${cmd} is not available in the browser preview`);
   }
