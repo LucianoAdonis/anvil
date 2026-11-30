@@ -41,6 +41,8 @@ Inside it:
 | `exports/` | Files you exported in Settings, Backup and transfer, and chats or memories you exported from Chat | yes |
 | `downloads.json` | The download queue, so downloads resume after a restart | cache |
 | `hashes.json` | SHA-256 checksums of model files, so they are hashed once | cache |
+| `tools.json` | MCP servers you set up on the Tools page: enabled or not, environment variables (API keys you type are stored here in plain text, shown masked), allowed folders, tools that run without asking | yes |
+| `skills/*.md` | Skills: reusable prompts and the tools they need, plain Markdown | yes |
 | `storage-speed.json` | Drive speed test results | cache |
 | `endpoint-keys.json` | Which server addresses have an API key, and where it is stored (no keys) | yes |
 | `endpoint-keys.secret.json` | Linux only, or when the OS credential store fails: API keys, owner-only (0600) | yes |
@@ -66,6 +68,9 @@ window. It reads names only and keeps nothing. It never runs `lms` to check stat
 - **Hard links in LM Studio's model folder**, when you press Add to LM Studio or link duplicates. A hard link is a second name for the same file, not a copy. Deleting it never deletes Anvil's copy.
 - **Engine model folders you adopt**, when you choose "move and link back". Anvil shows the plan and asks first.
 - **Config files of coding tools** (Integrations page), when you press Write. The old file is kept next to it as `.anvil-backup`.
+- **MCP settings of other apps** (Tools page, and under a tool on the Integrations page), when you press Save: LM Studio's `mcp.json`, Claude Code's `.mcp.json`, OpenCode, Continue, Cline and Zed. Merged, with the old file kept as `.anvil-backup`. API keys are left out unless you tick Include API keys.
+- **npm's cache, uv's tools, Docker images**, when you press Install on a tool and confirm the command shown (user scope only).
+- **What an MCP server does.** A server you test or let a chat use runs as its own program with your user's rights. Filesystem servers get only the folders you allowed; calls that write, run code or leave the PC wait for your Allow in Chat, and every call is shown.
 - **A temporary test file on a drive**, when you run a write speed test on the Hardware page. It is deleted afterwards, whatever happens.
 - **Programs installed by winget or Homebrew**, when you install Ollama or LM Studio.
 - **The web view's own data.** Like any desktop app built on a web view, the window keeps a small cache: on Windows under `%LOCALAPPDATA%\io.github.lucianoadonis.anvil`, on macOS under `~/Library` with the same identifier. It holds window state, not your data.
@@ -82,6 +87,8 @@ window. It reads names only and keeps nothing. It never runs `lms` to check stat
 | `raw.githubusercontent.com` | Only when you press Refresh in Discover | A request for the public model lists |
 | The community endpoint (Convex) | Reading when you open the Community page; sending only when sharing is on and you press Share | See [COMMUNITY.md](COMMUNITY.md): model, engine, suite, thinking state, speeds and a hardware summary; never paths, prompts or addresses |
 | winget, Homebrew | Only when you install Ollama or LM Studio, after Anvil shows the command | Whatever that installer sends |
+| npm registry, PyPI, Docker registries | When you press Install or Test on a tool, or a chat starts one, the first time: npx, uvx or docker fetch the package | Requests for that package |
+| Whatever an MCP server reaches | Only for servers you enable and use: each catalog entry says `local`, `internet` (the sites the agent asks for) or `cloud` (a vendor's API, such as Brave, Tavily, Context7, GitHub) | What the tool call contains, for example a search query or a URL ([TOOLS.md](TOOLS.md)) |
 
 Updates are signed: the app checks the signature against the public key built into it before installing, and never installs without your click.
 

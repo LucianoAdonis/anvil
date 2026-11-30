@@ -1861,6 +1861,8 @@ export interface ChatSettings {
   history?: number | null;
   /** Add enabled memories to the system prompt (null is on). */
   use_memories?: boolean | null;
+  /** MCP tools this chat may call (src/components/tools). */
+  tools?: ChatTools | null;
 }
 
 export interface ChatAttachment {
@@ -1881,6 +1883,8 @@ export interface StoredMessage {
   stats: ChatStats | null;
   error: string | null;
   created_at: string;
+  /** Tool loop events of this reply (ToolCalls shows them). */
+  tool_calls?: LoopEvent[];
 }
 
 export interface SavedChat {
@@ -2057,4 +2061,269 @@ export const defaultsApi = {
   apply: (id: string, model: string, name: string | null) => invoke<Profile>("default_apply", { id, model, name }),
   /** What a profile changes; `modelPath` is the GGUF file for the VRAM estimate. */
   effect: (profile: Profile, modelPath: string | null) => invoke<ProfileEffect>("profile_effect", { profile, modelPath }),
+};
+
+// Tools: MCP servers (catalog, <Anvil home>/tools.json), client configs, skills and the
+// tool-calling loop (crates/anvil-core/src/tools, src-tauri/src/tools_run.rs, docs/TOOLS.md).
+
+export type ToolRuntime = "npx" | "uvx" | "docker" | "deno" | "binary";
+export type ToolNetwork = "local" | "internet" | "cloud";
+export type ToolRisk = "read" | "write" | "execute" | "browse";
+
+export interface ToolGroup {
+  id: string;
+  name: string;
+  description: string;
+}
+
+export interface ToolEnvSpec {
+  name: string;
+  description: string;
+  default: string | null;
+  secret: boolean;
+  required: boolean;
+}
+
+export interface ToolServerEntry {
+  id: string;
+  name: string;
+  group: string;
+  summary: string;
+  publisher: string;
+  license: string;
+  homepage: string;
+  sources: string[];
+  runtime: ToolRuntime;
+  command: string;
+  args: string[];
+  env: ToolEnvSpec[];
+  needs_api_key: boolean;
+  network: ToolNetwork;
+  privacy: string;
+  risk: ToolRisk;
+  self_hostable: boolean;
+  status: "maintained" | "archived";
+  notes: string[];
+  install?: string[] | null;
+}
+
+export interface ToolsCatalog {
+  schema: string;
+  checked: string;
+  groups: ToolGroup[];
+  servers: ToolServerEntry[];
+}
+
+export interface CustomToolServer {
+  name: string;
+  command: string;
+  args: string[];
+  risk: ToolRisk;
+  network: ToolNetwork;
+}
+
+export interface ToolServerSetting {
+  id: string;
+  enabled: boolean;
+  env: Record<string, string>;
+  dirs: string[];
+  file: string | null;
+  extra_args: string[];
+  auto_approve: string[];
+  custom: CustomToolServer | null;
+}
+
+export interface ToolsConfig {
+  schema: string;
+  servers: ToolServerSetting[];
+}
+
+export interface ToolsView {
+  catalog: ToolsCatalog;
+  config: ToolsConfig;
+  home: string;
+  problems: Record<string, string[]>;
+}
+
+export interface ToolPrereq {
+  program: string;
+  label: string;
+  found: boolean;
+  path: string | null;
+  version: string | null;
+  install_url: string;
+}
+
+export interface ToolInstallPlan {
+  id: string;
+  command: string[] | null;
+  line: string | null;
+  missing: string[];
+  note: string;
+}
+
+export interface ToolInstallOutcome {
+  ok: boolean;
+  line: string;
+  output: string[];
+}
+
+export interface ToolLaunchPreview {
+  id: string;
+  line: string;
+  env: string[];
+}
+
+export interface McpToolHints {
+  read_only: boolean | null;
+  destructive: boolean | null;
+  idempotent: boolean | null;
+  open_world: boolean | null;
+}
+
+export interface McpTool {
+  name: string;
+  title: string | null;
+  description: string | null;
+  input_schema: unknown;
+  hints: McpToolHints;
+}
+
+export interface McpServerSummary {
+  protocol: string;
+  name: string | null;
+  version: string | null;
+  instructions: string | null;
+}
+
+export interface McpTestReport {
+  id: string;
+  command: string;
+  ok: boolean;
+  server: McpServerSummary | null;
+  tools: McpTool[];
+  error: string | null;
+  stderr: string[];
+  seconds: number;
+}
+
+export type McpClientId = "lm-studio" | "claude-code" | "opencode" | "continue" | "cline" | "zed";
+
+export interface McpClientInfo {
+  id: McpClientId;
+  name: string;
+  docs: string[];
+}
+
+export interface McpClientConfig {
+  client: McpClientId;
+  title: string;
+  files: GeneratedFile[];
+  commands: string[];
+  notes: string[];
+  servers: string[];
+}
+
+export interface Skill {
+  id: string;
+  name: string;
+  description: string;
+  /** Server ids; "a|b" means either one. */
+  tools: string[];
+  prompt: string;
+}
+
+export interface SkillsView {
+  skills: Skill[];
+  broken: string[];
+  dir: string;
+}
+
+export interface ToolSupport {
+  supported: boolean | null;
+  note: string;
+}
+
+export interface ToolCallView {
+  id: string;
+  step: number;
+  server: string;
+  tool: string;
+  arguments: unknown;
+  risk: ToolRisk;
+  network: ToolNetwork;
+  needs_approval: boolean;
+}
+
+export type LoopEvent =
+  | { type: "assistant"; step: number; content: string; reasoning: string }
+  | { type: "call"; call: ToolCallView }
+  | { type: "decision"; id: string; approved: boolean; automatic: boolean }
+  | { type: "result"; id: string; ok: boolean; text: string; seconds: number }
+  | { type: "finished"; steps: number; reason: "answered" | "max_steps" | "cancelled" };
+
+export interface ToolsEvent {
+  job: number;
+  event: LoopEvent | null;
+  status: string | null;
+}
+
+export interface LoopOutcome {
+  messages: unknown[];
+  answer: string;
+  steps: number;
+  reason: "answered" | "max_steps" | "cancelled";
+}
+
+export interface ToolsDone {
+  job: number;
+  ok: boolean;
+  message: string;
+  outcome: LoopOutcome | null;
+}
+
+export interface AgentRequest {
+  base_url: string;
+  model: string;
+  /** OpenAI chat messages, ending with the user's turn. */
+  messages: unknown[];
+  /** Enabled server ids from tools.json. */
+  servers: string[];
+  thinking: Thinking;
+  max_tokens: number | null;
+  temperature: number | null;
+  max_steps: number | null;
+}
+
+/** A chat's tool choice (ChatSettings.tools). */
+export interface ChatTools {
+  enabled: boolean;
+  servers: string[];
+  skill: string | null;
+  max_steps?: number | null;
+}
+
+export const toolsApi = {
+  view: () => invoke<ToolsView>("tools_view"),
+  settingSave: (setting: ToolServerSetting) => invoke<ToolsView>("tools_setting_save", { setting }),
+  settingRemove: (id: string) => invoke<ToolsView>("tools_setting_remove", { id }),
+  prereqs: () => invoke<ToolPrereq[]>("tools_prereqs"),
+  installPlan: (id: string) => invoke<ToolInstallPlan>("tools_install_plan", { id }),
+  /** Runs the command from installPlan; only after the user saw it and confirmed. */
+  install: (id: string) => invoke<ToolInstallOutcome>("tools_install", { id, confirmed: true }),
+  launchPreview: (id: string) => invoke<ToolLaunchPreview>("tools_launch_preview", { id }),
+  test: (id: string) => invoke<McpTestReport>("tools_test", { id }),
+  clients: () => invoke<McpClientInfo[]>("tools_clients"),
+  clientRender: (client: McpClientId, includeSecrets: boolean) => invoke<McpClientConfig>("tools_client_render", { client, includeSecrets }),
+  clientWrite: (client: McpClientId, includeSecrets: boolean, path: string, file: number) =>
+    invoke<WriteOutcome>("tools_client_write", { client, includeSecrets, path, file }),
+  skills: () => invoke<SkillsView>("skills_list"),
+  skillSave: (skill: Skill) => invoke<Skill>("skill_save", { skill }),
+  skillDelete: (id: string) => invoke<void>("skill_delete", { id }),
+  modelSupport: (baseUrl: string, engine: EngineKind, model: string) => invoke<ToolSupport>("tools_model_support", { baseUrl, engine, model }),
+  agentRun: (req: AgentRequest) => invoke<number>("agent_run", { req }),
+  agentApprove: (job: number, callId: string, allow: boolean) => invoke<boolean>("agent_approve", { job, callId, allow }),
+  agentCancel: (job: number) => invoke<boolean>("agent_cancel", { job }),
+  onEvent: (cb: (e: ToolsEvent) => void): Promise<UnlistenFn> => listen<ToolsEvent>("tools://event", (e) => cb(e.payload)),
+  onDone: (cb: (e: ToolsDone) => void): Promise<UnlistenFn> => listen<ToolsDone>("tools://done", (e) => cb(e.payload)),
 };

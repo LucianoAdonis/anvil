@@ -15,6 +15,7 @@ import {
   type WriteOutcome,
 } from "../lib/api";
 import { errorText } from "../lib/format";
+import { isMcpClient, McpClientConfig } from "../components/tools/McpClientConfig";
 import { Badge, Button, Card, CardHeader, Chip, Icon, Modal, Notice, PageHeader, Section, Skeleton, TableWrap } from "../components/ui";
 import { engineProfilesIntent, useGoTo } from "../lib/nav";
 
@@ -51,7 +52,7 @@ function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) 
   );
 }
 
-function FileBlock({
+export function FileBlock({
   file,
   index,
   onSave,
@@ -573,6 +574,7 @@ export default function Integrations() {
               </div>
             )}
             {strata && <IntegrationView integration={strata} onSave={null} />}
+            {integration && tool && isMcpClient(tool) && <McpClientConfig client={tool} />}
 
             {tool === "claude-code" && <TolerantTemplate />}
           </div>

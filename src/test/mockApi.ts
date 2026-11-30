@@ -226,3 +226,40 @@ export function mockDefaultsApi() {
     effect: vi.fn().mockResolvedValue(f.profileEffect),
   };
 }
+
+// Tools page and tool calls (`toolsApi` in src/lib/api.ts). Usage:
+//   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), toolsApi: mockToolsApi() }));
+export function mockToolsApi() {
+  return {
+    view: vi.fn().mockResolvedValue(f.toolsView),
+    settingSave: vi.fn().mockImplementation(async (setting: import("../lib/api").ToolServerSetting) => ({
+      ...f.toolsView,
+      config: { ...f.toolsView.config, servers: [...f.toolsView.config.servers.filter((s) => s.id !== setting.id), setting] },
+    })),
+    settingRemove: vi.fn().mockResolvedValue(f.toolsView),
+    prereqs: vi.fn().mockResolvedValue(f.toolPrereqs),
+    installPlan: vi.fn().mockImplementation(async (id: string) => ({ id, command: ["uv", "tool", "install", "mcp-server-time"], line: "uv tool install mcp-server-time", missing: [], note: "Installs the package as a uv tool in your user folder (no administrator rights)." })),
+    install: vi.fn().mockResolvedValue({ ok: true, line: "uv tool install mcp-server-time", output: ["Installed 1 executable: mcp-server-time"] }),
+    launchPreview: vi.fn().mockImplementation(async (id: string) => ({ id, line: "uvx mcp-server-time", env: [] })),
+    test: vi.fn().mockResolvedValue(f.toolTestReport),
+    clients: vi.fn().mockResolvedValue([
+      { id: "lm-studio", name: "LM Studio", docs: [] },
+      { id: "claude-code", name: "Claude Code", docs: [] },
+      { id: "opencode", name: "OpenCode", docs: [] },
+      { id: "continue", name: "Continue", docs: [] },
+      { id: "cline", name: "Cline", docs: [] },
+      { id: "zed", name: "Zed", docs: [] },
+    ]),
+    clientRender: vi.fn().mockResolvedValue(f.lmStudioMcp),
+    clientWrite: vi.fn().mockResolvedValue({ path: "C:/Users/me/.lmstudio/mcp.json", backup: "C:/Users/me/.lmstudio/mcp.json.anvil-backup", unchanged: false, merged: true }),
+    skills: vi.fn().mockResolvedValue(f.skillsView),
+    skillSave: vi.fn().mockImplementation(async (s: import("../lib/api").Skill) => ({ ...s, id: s.id || "my-skill" })),
+    skillDelete: vi.fn().mockResolvedValue(undefined),
+    modelSupport: vi.fn().mockResolvedValue({ supported: true, note: "The engine reports that this model calls tools." }),
+    agentRun: vi.fn().mockResolvedValue(1_000_000),
+    agentApprove: vi.fn().mockResolvedValue(true),
+    agentCancel: vi.fn().mockResolvedValue(true),
+    onEvent: vi.fn().mockResolvedValue(() => {}),
+    onDone: vi.fn().mockResolvedValue(() => {}),
+  };
+}

@@ -41,6 +41,22 @@ pub struct ChatSettings {
     pub history: Option<u32>,
     /// Add enabled memories to the system prompt (`None` is on).
     pub use_memories: Option<bool>,
+    /// MCP tools this chat may call (`None`: tools off).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tools: Option<ChatTools>,
+}
+
+/// The tools a chat uses: enabled servers from `<Anvil home>/tools.json` and an optional skill.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct ChatTools {
+    pub enabled: bool,
+    /// Server ids.
+    pub servers: Vec<String>,
+    /// Skill id whose prompt is added to the system prompt.
+    pub skill: Option<String>,
+    /// Model turns per reply before Anvil stops the loop.
+    pub max_steps: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -73,6 +89,9 @@ pub struct StoredMessage {
     pub error: Option<String>,
     #[serde(default)]
     pub created_at: String,
+    /// Tool calls made while writing this reply (the tool loop's events), shown inline.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tool_calls: Vec<serde_json::Value>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -605,7 +624,7 @@ mod tests {
     const LATER: &str = "2026-11-30T11:00:00.000Z";
 
     fn msg(role: &str, text: &str) -> StoredMessage {
-        StoredMessage { id: new_id(), role: role.into(), content: text.into(), reasoning: String::new(), attachments: vec![], model: None, stats: None, error: None, created_at: NOW.into() }
+        StoredMessage { id: new_id(), role: role.into(), content: text.into(), reasoning: String::new(), attachments: vec![], model: None, stats: None, error: None, created_at: NOW.into(), tool_calls: vec![] }
     }
 
     fn chat(id: &str, title: &str, msgs: Vec<StoredMessage>) -> Chat {
@@ -786,5 +805,23 @@ mod tests {
         assert!(parse_import(r#"{"schema":"anvil-bundle/1"}"#).is_err());
         assert!(parse_import(r#"{"hello":1}"#).is_err());
         assert!(parse_import("not json").is_err());
+    }
+}
+
+#[cfg(test)]
+mod tool_fields_tests {
+    use super::*;
+
+    #[test]
+    fn tool_settings_and_calls_round_trip_and_stay_optional() {
+        let old: StoredMessage = serde_json::from_str(r#"{"id":"a","role":"assistant","content":"hi"}"#).unwrap();
+        assert!(old.tool_calls.is_empty());
+        assert!(!serde_json::to_string(&old).unwrap().contains("tool_calls"), "chats without tools are stored as before");
+        let s: ChatSettings = serde_json::from_str(r#"{"tools":{"enabled":true,"servers":["fetch"],"skill":"research-topic"}}"#).unwrap();
+        let t = s.tools.clone().unwrap();
+        assert!(t.enabled);
+        assert_eq!(t.servers, vec!["fetch"]);
+        assert_eq!(serde_json::from_str::<ChatSettings>(&serde_json::to_string(&s).unwrap()).unwrap(), s);
+        assert!(!serde_json::to_string(&ChatSettings::default()).unwrap().contains("tools"));
     }
 }

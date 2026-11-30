@@ -191,6 +191,7 @@ const PATHS = {
     </>
   ),
   anvil: <path d="M3 9h13l3-3h2v5h-3l-2 2v2h2v3H5v-3h2v-2L3 11z" fill="currentColor" stroke="none" />,
+  wrench: <path d="M14.7 6.3a4 4 0 0 0 5 5L21 10a5.5 5.5 0 0 1-7.6 5.1l-6.2 6.2a2 2 0 0 1-2.8-2.8l6.2-6.2A5.5 5.5 0 0 1 15.7 4.7z" />,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;

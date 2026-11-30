@@ -5,17 +5,20 @@ import type { StoredMessage } from "../../lib/api";
 import { seconds, tps } from "../../lib/format";
 import { Icon } from "../ui";
 import { CopyButton } from "./CopyButton";
+import { ToolCalls } from "../tools/ToolCalls";
 
 // The Markdown renderer (and its highlighter grammars) loads with the first reply, not at start-up.
 const Markdown = lazy(() => import("./Markdown"));
 
-export const MessageView = memo(function MessageView({ m, streaming, isLastReply, disabled, onEdit, onRegenerate }: {
+export const MessageView = memo(function MessageView({ m, streaming, isLastReply, disabled, onEdit, onRegenerate, onDecide }: {
   m: StoredMessage;
   streaming: boolean;
   isLastReply: boolean;
   disabled: boolean;
   onEdit: (m: StoredMessage) => void;
   onRegenerate: () => void;
+  /** Answer a tool call waiting for approval (only passed while this reply is running). */
+  onDecide?: (callId: string, allow: boolean) => void;
 }) {
   const user = m.role === "user";
   const st = m.stats;
@@ -42,6 +45,7 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
               <p>{m.reasoning}</p>
             </details>
           )}
+          {m.tool_calls && m.tool_calls.length > 0 && <ToolCalls events={m.tool_calls} onDecide={streaming ? onDecide : undefined} live={streaming} />}
           {m.content ? (
             user ? <p>{m.content}</p> : <Suspense fallback={<p>{m.content}</p>}><Markdown text={m.content} /></Suspense>
           ) : streaming && !m.error ? (

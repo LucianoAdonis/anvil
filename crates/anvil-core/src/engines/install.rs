@@ -259,7 +259,8 @@ pub fn augmented_path() -> Option<OsString> {
     path_with(std::env::var_os("PATH").as_deref(), &extra_bin_dirs(Os::current(), &home))
 }
 
-fn which(name: &str) -> Option<PathBuf> {
+/// A program on `PATH` or in the usual per-user bin folders (`.exe`, `.cmd` and friends on Windows).
+pub fn which(name: &str) -> Option<PathBuf> {
     let home = dirs::home_dir().unwrap_or_default();
     let path = std::env::var_os("PATH").unwrap_or_default();
     std::env::split_paths(&path)

@@ -471,6 +471,8 @@ function handleEngineOps(cmd: string, args: Record<string, unknown> | undefined)
 }
 
 function handleAll(cmd: string, args: Record<string, unknown> | undefined) {
+  const t = handleTools(cmd, args);
+  if (t !== NOT_HANDLED) return t;
   const r = handleEngineOps(cmd, args);
   return r === NOT_HANDLED ? handle(cmd, args) : r;
 }
@@ -537,4 +539,98 @@ function effectPreview(profile: Profile, modelPath: string | null) {
     : profile.thinking === "on" ? "Thinking on: better on hard questions, but much slower (thinking off ran 4.2 times faster on extraction)."
     : "One request at a time with thinking off: quick answers, nothing traded for throughput.";
   return { command, request, fit, model_file: file ? file.split(/[\\/]/).pop() : null, tradeoff };
+}
+
+// Tools page and tool calls: the bundled catalog, three servers enabled, and a tool run that
+// calls a local tool on its own and waits for Allow on a web fetch.
+let previewTools = structuredClone(f.toolsView);
+let previewSkills = structuredClone(f.skillsView);
+const pendingTool = new Map<string, number>();
+
+function simulateToolRun(job: number) {
+  const send = (event: unknown, status: string | null = null) => void emit("tools://event", { job, event, status });
+  later(150, () => send(null, "Starting Time: uvx mcp-server-time"));
+  later(450, () => send(null, "Starting Fetch: uvx mcp-server-fetch"));
+  f.toolLoopEvents.forEach((e, i) => later(800 + i * 250, () => send(e)));
+  later(800 + f.toolLoopEvents.length * 250, () => pendingTool.set(`${job}:c2`, job));
+}
+
+function finishToolRun(job: number, allow: boolean) {
+  const send = (event: unknown) => void emit("tools://event", { job, event, status: null });
+  send({ type: "decision", id: "c2", approved: allow, automatic: false });
+  const answer = allow ? "It is 04:12 on Tuesday 1 December in Tokyo (JST, UTC+9), from the time server; timeanddate.com agrees." : "It is 04:12 on Tuesday 1 December in Tokyo (JST, UTC+9), from the local time server.";
+  later(300, () => send({ type: "result", id: "c2", ok: allow, text: allow ? "Current local time in Tokyo, Japan: 04:12:10 JST" : "The user denied this tool call.", seconds: allow ? 0.6 : 0 }));
+  later(700, () => send({ type: "assistant", step: 2, content: answer, reasoning: "" }));
+  later(900, () => void emit("tools://done", { job, ok: true, message: "done", outcome: { messages: [], answer, steps: 2, reason: "answered" } }));
+}
+
+function handleTools(cmd: string, args: Record<string, unknown> | undefined): unknown {
+  switch (cmd) {
+    case "tools_view": return previewTools;
+    case "tools_setting_save": {
+      const setting = args?.setting as (typeof previewTools.config.servers)[number];
+      previewTools = { ...previewTools, config: { ...previewTools.config, servers: [...previewTools.config.servers.filter((s) => s.id !== setting.id), setting] } };
+      return previewTools;
+    }
+    case "tools_setting_remove":
+      previewTools = { ...previewTools, config: { ...previewTools.config, servers: previewTools.config.servers.filter((s) => s.id !== args?.id) } };
+      return previewTools;
+    case "tools_prereqs": return f.toolPrereqs;
+    case "tools_install_plan": {
+      const e = previewTools.catalog.servers.find((s) => s.id === args?.id);
+      const pkg = e?.args.find((a) => !a.startsWith("-") && !a.startsWith("{")) ?? String(args?.id);
+      const command = e?.install ?? (e?.runtime === "npx" ? ["npm", "cache", "add", pkg] : e?.runtime === "uvx" ? ["uv", "tool", "install", pkg] : e?.runtime === "docker" ? ["docker", "pull", e.args[e.args.length - 1] ?? ""] : null);
+      return { id: args?.id, command, line: command?.join(" ") ?? null, missing: [], note: "Installs for your user only, with no administrator rights." };
+    }
+    case "tools_install": return { ok: true, line: "uv tool install mcp-server-time", output: ["Resolved 9 packages in 412ms", "Installed 1 executable: mcp-server-time"] };
+    case "tools_launch_preview": {
+      const e = previewTools.catalog.servers.find((s) => s.id === args?.id);
+      return { id: args?.id, line: e ? [e.command, ...e.args.map((a) => (a === "{dirs}" || a === "{dir}" ? "C:/Users/you/Documents/notes" : a))].join(" ") : "", env: [] };
+    }
+    case "tools_test": {
+      // SearXNG's two tools, as its README lists them; anything else shows the measured time server.
+      const searx = args?.id === "searxng";
+      const report = searx
+        ? { ...f.toolTestReport, id: "searxng", command: "npx -y mcp-searxng", server: { protocol: "2025-11-25", name: "mcp-searxng", version: null, instructions: null }, seconds: 3.2, tools: [
+            { name: "searxng_web_search", title: null, description: "Performs a web search using the SearXNG API", input_schema: { type: "object" }, hints: { read_only: true, destructive: null, idempotent: null, open_world: true } },
+            { name: "web_url_read", title: null, description: "Read the content from an URL", input_schema: { type: "object" }, hints: { read_only: true, destructive: null, idempotent: null, open_world: true } },
+          ] }
+        : { ...f.toolTestReport, id: args?.id };
+      return new Promise((resolve) => later(900, () => resolve(report)));
+    }
+    case "tools_clients": return [
+      { id: "lm-studio", name: "LM Studio", docs: [] },
+      { id: "claude-code", name: "Claude Code", docs: [] },
+      { id: "opencode", name: "OpenCode", docs: [] },
+      { id: "continue", name: "Continue", docs: [] },
+      { id: "cline", name: "Cline", docs: [] },
+      { id: "zed", name: "Zed", docs: [] },
+    ];
+    case "tools_client_render": return { ...f.lmStudioMcp, client: args?.client };
+    case "tools_client_write": return { path: "C:/Users/you/.lmstudio/mcp.json", backup: null, unchanged: false, merged: true };
+    case "skills_list": return previewSkills;
+    case "skill_save": {
+      const skill = { ...(args?.skill as (typeof previewSkills.skills)[number]) };
+      if (!skill.id) skill.id = skill.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      previewSkills = { ...previewSkills, skills: [...previewSkills.skills.filter((s) => s.id !== skill.id), skill] };
+      return skill;
+    }
+    case "skill_delete": previewSkills = { ...previewSkills, skills: previewSkills.skills.filter((s) => s.id !== args?.id) }; return null;
+    case "tools_model_support": return { supported: true, note: "The engine reports that this model calls tools." };
+    case "agent_run": {
+      const job = 1_000_000 + nextJob++;
+      simulateToolRun(job);
+      return job;
+    }
+    case "agent_approve": {
+      const key = `${String(args?.job)}:${String(args?.callId)}`;
+      const job = pendingTool.get(key);
+      if (job === undefined) return false;
+      pendingTool.delete(key);
+      finishToolRun(job, !!args?.allow);
+      return true;
+    }
+    case "agent_cancel": return true;
+    default: return NOT_HANDLED;
+  }
 }

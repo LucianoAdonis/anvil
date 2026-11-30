@@ -19,6 +19,10 @@ The Chat page is a local chat app for whatever engine is running: LM Studio, lla
 
 ![Folders and memories](screenshots/chat-library-light.png)
 
+## Tools
+
+A chat can call MCP tools (web search, fetch, files, git, memory and more) enabled on the Tools page: turn them on in the chat's settings, tick the servers and optionally a skill. Tool calls show inline in the reply with Allow and Deny for anything that writes, runs code or leaves the PC. How it works and its safety rules: [TOOLS.md](TOOLS.md#chat).
+
 ## Keyboard
 
 | Keys | Does |

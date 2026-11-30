@@ -36,6 +36,7 @@ PAGES = [
     ("glossary", "Glossary"),
     ("settings", "Settings"),
     ("optimize", "Optimize"),
+    ("tools", "Tools"),
 ]
 
 
@@ -46,6 +47,7 @@ EXTRAS = [
     ("engines-models", "engines", "Engines", [r"^Show LM Studio models$"]),
     ("dashboard-customize", "dashboard", "Dashboard", [r"^Customize$"]),
     ("models-run", "models", "Models", [r"^Run "]),
+    ("tools-test", "tools", "Tools", [r"^Test$", r"^Start and list tools$"]),
 ]
 
 

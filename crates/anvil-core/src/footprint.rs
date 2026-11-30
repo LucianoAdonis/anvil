@@ -43,6 +43,8 @@ const LAYOUT: &[(&str, &str, bool)] = &[
     ("hashes.json", "SHA-256 checksums of model files, so they are not hashed twice.", false),
     ("storage-speed.json", "Results of drive speed tests you ran.", false),
     ("chats/", "Your Chat conversations, one JSON file each, plus folders and memories (_library.json).", true),
+    ("tools.json", "MCP servers you set up on the Tools page, with their settings and any API keys you typed.", true),
+    ("skills/", "Skills: reusable prompts and the tools they need, one Markdown file each.", true),
 ];
 
 /// Size of a file, or of everything under a folder (symlinks are not followed).

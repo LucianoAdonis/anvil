@@ -15,7 +15,8 @@ export const NETWORK_CALLS: NetworkCall[] = [
   { host: "github.com/LucianoAdonis/anvil", when: "Anvil update check at start-up and every 6 hours. Turn it off in Settings; the manual check still works.", sends: "A request for the public, signed latest.json." },
   { host: "raw.githubusercontent.com", when: "Only when you press Refresh in Discover.", sends: "A request for the public model lists (data/models.json, data/specialized.json)." },
   { host: "Community endpoint (Convex)", when: "Reading: when you open the Community page. Sending: only when sharing is on and you press Share on a result.", sends: "Model, engine, suite, thinking state, speed numbers and a hardware summary. Never paths, prompts or addresses." },
-  { host: "Official installers (winget, Homebrew)", when: "Only when you install Ollama or LM Studio, after Anvil shows the command.", sends: "Whatever that installer sends; Anvil runs it as shown." },
+  { host: "Official installers (winget, Homebrew)", when: "Only when you install Ollama or LM Studio, after Anvil shows the command.", sends: "Whatever that installer sends; Anvil runs it as shown." },  { host: "npm registry, PyPI, Docker registries", when: "When you press Install or Test on a tool, or a chat starts one, the first time.", sends: "Requests for that tool's package, by npx, uvx or docker." },
+  { host: "What an MCP server reaches", when: "Only for tools you enable and use. Each one is marked local, internet or cloud on the Tools page.", sends: "What the tool call holds, for example a search query or a URL. Calls that leave the PC wait for your Allow in Chat." },
 ];
 
 export interface OutsideWrite {
@@ -28,6 +29,8 @@ export const OUTSIDE_WRITES: OutsideWrite[] = [
   { what: "Hard links in LM Studio's model folder", when: "When you press Add to LM Studio, or link duplicates. Deleting the link never deletes Anvil's copy." },
   { what: "Engine model folders you adopt", when: "When you adopt a folder with 'move and link back'; Anvil shows the plan and asks first." },
   { what: "Config files of coding tools (Integrations)", when: "When you press Write. Anvil keeps a backup of the old file next to it (.anvil-backup)." },
+  { what: "MCP settings of other apps (Tools, Integrations)", when: "When you press Save: LM Studio, Claude Code, OpenCode, Continue, Cline or Zed. Merged, with the old file kept as .anvil-backup; API keys only if you include them." },
+  { what: "npm's cache, uv's tools, Docker images", when: "When you press Install on a tool and confirm the command shown. User scope only." },
   { what: "A test file on a drive", when: "When you run a write speed test on the Hardware page. It is deleted afterwards." },
   { what: "Programs installed by winget or Homebrew", when: "When you install Ollama or LM Studio. Uninstall them as usual for your system." },
   { what: "WebView2 cache (Windows) or WebKit data (macOS)", when: "Always, like any desktop app built on a web view. It holds the window's state, not your data." },

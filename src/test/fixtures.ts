@@ -1705,3 +1705,81 @@ export const profileEffect: ProfileEffect = {
   model_file: "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf",
   tradeoff: "4 slots: more output in total, but each turn is slower and the context is split 4 ways (32K each).",
 };
+
+// Tools page and tool calls (toolsApi): the bundled catalog with three servers enabled.
+import toolsCatalog from "../../data/tools.json";
+import type { LoopEvent, McpClientConfig, McpTestReport, SkillsView, ToolPrereq, ToolsView } from "../lib/api";
+
+export const toolsView: ToolsView = {
+  catalog: toolsCatalog as unknown as ToolsView["catalog"],
+  config: {
+    schema: "anvil-tools-config/1",
+    servers: [
+      { id: "fetch", enabled: true, env: {}, dirs: [], file: null, extra_args: [], auto_approve: [], custom: null },
+      { id: "filesystem", enabled: true, env: {}, dirs: ["C:/Users/you/Documents/notes"], file: null, extra_args: [], auto_approve: ["read_text_file"], custom: null },
+      { id: "time", enabled: true, env: {}, dirs: [], file: null, extra_args: [], auto_approve: [], custom: null },
+      { id: "brave-search", enabled: false, env: {}, dirs: [], file: null, extra_args: [], auto_approve: [], custom: null },
+    ],
+  },
+  home: "C:/Users/you/Anvil",
+  problems: { fetch: [], filesystem: [], time: [], "brave-search": ["Set BRAVE_API_KEY (Brave Search API key.)."] },
+};
+
+export const toolPrereqs: ToolPrereq[] = [
+  { program: "node", label: "Node.js (npx)", found: true, path: "C:/Program Files/nodejs/node.exe", version: "v26.7.0", install_url: "https://nodejs.org/en/download" },
+  { program: "uvx", label: "uv (uvx)", found: true, path: "C:/Users/you/.local/bin/uvx.exe", version: "uvx 0.13.1", install_url: "https://docs.astral.sh/uv/getting-started/installation/" },
+  { program: "docker", label: "Docker", found: true, path: "C:/Program Files/Docker/Docker/resources/bin/docker.exe", version: "Docker version 29.8.2", install_url: "https://docs.docker.com/get-started/get-docker/" },
+  { program: "python", label: "Python", found: true, path: "C:/Python314/python.exe", version: "Python 3.14.0", install_url: "https://www.python.org/downloads/" },
+  { program: "deno", label: "Deno", found: false, path: null, version: null, install_url: "https://docs.deno.com/runtime/getting_started/installation/" },
+];
+
+// Measured on the reference PC (cargo test -p anvil-core --test mcp_real -- --ignored).
+export const toolTestReport: McpTestReport = {
+  id: "time",
+  command: "uvx mcp-server-time",
+  ok: true,
+  server: { protocol: "2026-07-28", name: "mcp-time", version: "1.27.0", instructions: null },
+  tools: [
+    { name: "get_current_time", title: null, description: "Get current time in a specific timezones", input_schema: { type: "object" }, hints: { read_only: null, destructive: null, idempotent: null, open_world: null } },
+    { name: "convert_time", title: null, description: "Convert time between timezones", input_schema: { type: "object" }, hints: { read_only: null, destructive: null, idempotent: null, open_world: null } },
+    { name: "get_time_ago", title: null, description: "How long ago a time was", input_schema: { type: "object" }, hints: { read_only: null, destructive: null, idempotent: null, open_world: null } },
+  ],
+  error: null,
+  stderr: [],
+  seconds: 4.1,
+};
+
+export const lmStudioMcp: McpClientConfig = {
+  client: "lm-studio",
+  title: "MCP tools for LM Studio",
+  files: [{
+    path_hint: "~/.lmstudio/mcp.json",
+    language: "json",
+    content: JSON.stringify({ mcpServers: {
+      fetch: { command: "uvx", args: ["mcp-server-fetch"] },
+      filesystem: { command: "cmd", args: ["/c", "npx", "-y", "@modelcontextprotocol/server-filesystem", "C:/Users/you/Documents/notes"] },
+      time: { command: "uvx", args: ["mcp-server-time"] },
+    } }, null, 2),
+    merge: true,
+  }],
+  commands: [],
+  notes: ["On Windows, npx servers start through cmd /c, because npx is a .cmd file that some apps cannot start directly."],
+  servers: ["fetch", "filesystem", "time"],
+};
+
+export const skillsView: SkillsView = {
+  dir: "C:/Users/you/Anvil/skills",
+  broken: [],
+  skills: [
+    { id: "research-topic", name: "Research a topic with sources", description: "Search the web, read the best pages and answer with links to them.", tools: ["searxng|duckduckgo|brave-search|tavily", "fetch|markitdown"], prompt: "Research this topic: {topic}" },
+    { id: "summarize-folder", name: "Summarize a folder", description: "Read the files in an allowed folder and describe what is there.", tools: ["filesystem"], prompt: "Summarize the folder {folder}." },
+  ],
+};
+
+export const toolLoopEvents: LoopEvent[] = [
+  { type: "assistant", step: 1, content: "", reasoning: "" },
+  { type: "call", call: { id: "c1", step: 1, server: "time", tool: "get_current_time", arguments: { timezone: "Asia/Tokyo" }, risk: "read", network: "local", needs_approval: false } },
+  { type: "decision", id: "c1", approved: true, automatic: true },
+  { type: "result", id: "c1", ok: true, text: "{\"timezone\": \"Asia/Tokyo\", \"datetime\": \"2026-12-01T04:12:09+09:00\"}", seconds: 0.02 },
+  { type: "call", call: { id: "c2", step: 1, server: "fetch", tool: "fetch", arguments: { url: "https://www.timeanddate.com/worldclock/japan/tokyo" }, risk: "browse", network: "internet", needs_approval: true } },
+];

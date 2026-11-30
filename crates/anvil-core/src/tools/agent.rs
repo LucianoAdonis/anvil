@@ -1,0 +1,614 @@
+//! The tool-calling loop: send the conversation and the tools to an OpenAI-compatible engine,
+//! run the tool calls it asks for through MCP, feed the results back, and repeat until the model
+//! answers in plain text or `max_steps` is reached.
+//!
+//! Safety: every call is reported as an event before it runs. A call that can write, run code,
+//! browse or reach the internet waits for the approver (the UI asks the user); only read-only
+//! local tools and tools the user allowed run without asking. Nothing runs silently.
+
+use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+use super::catalog::{Network, Risk};
+use super::mcp::{McpTool, Sessions, ToolOutput};
+use crate::{Error, Result};
+
+/// One MCP tool offered to the model.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ToolBinding {
+    /// Name the model sees: `<server>__<tool>`, only `[A-Za-z0-9_-]`, at most 64 characters.
+    pub function: String,
+    pub server: String,
+    pub tool: McpTool,
+    pub risk: Risk,
+    pub network: Network,
+    /// The user allowed this tool to run without asking.
+    pub allowed: bool,
+}
+
+fn clean(s: &str) -> String {
+    s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect()
+}
+
+/// Bind every server's tools, giving each a unique function name.
+pub fn bind(servers: &[(String, Risk, Network, Vec<String>, Vec<McpTool>)]) -> Vec<ToolBinding> {
+    let mut out: Vec<ToolBinding> = vec![];
+    for (server, risk, network, allowed, tools) in servers {
+        for t in tools {
+            let mut name: String = format!("{}__{}", clean(server), clean(&t.name)).chars().take(64).collect();
+            let mut n = 2;
+            while out.iter().any(|b| b.function == name) {
+                let suffix = format!("_{n}");
+                name = name.chars().take(64 - suffix.len()).collect::<String>() + &suffix;
+                n += 1;
+            }
+            out.push(ToolBinding { function: name, server: server.clone(), tool: t.clone(), risk: *risk, network: *network, allowed: allowed.contains(&t.name) });
+        }
+    }
+    out
+}
+
+/// Whether a call must wait for the user. Runs without asking only when the user allowed the
+/// tool, or when it stays on the PC and only reads: a local server whose tool says it is read-only,
+/// or a local read-only server whose tool does not say it writes.
+pub fn needs_approval(b: &ToolBinding) -> bool {
+    if b.allowed {
+        return false;
+    }
+    if b.network != Network::Local {
+        return true;
+    }
+    let h = &b.tool.hints;
+    if h.read_only == Some(true) {
+        return false;
+    }
+    !(b.risk == Risk::Read && h.read_only != Some(false))
+}
+
+/// The `tools` array for an OpenAI chat request.
+pub fn openai_tools(bindings: &[ToolBinding]) -> Vec<Value> {
+    bindings
+        .iter()
+        .map(|b| {
+            let mut params = b.tool.input_schema.clone();
+            if !params.is_object() || params.get("type").is_none() {
+                params = json!({"type": "object", "properties": {}});
+            }
+            let desc = b.tool.description.clone().unwrap_or_else(|| b.tool.title.clone().unwrap_or_default());
+            json!({"type": "function", "function": {"name": b.function, "description": desc.chars().take(1024).collect::<String>(), "parameters": params}})
+        })
+        .collect()
+}
+
+/// A model that answers one chat turn. The reply is the assistant message (`content`,
+/// `tool_calls`, optionally `reasoning_content`).
+pub trait ChatBackend {
+    fn complete(&self, messages: &[Value], tools: &[Value]) -> impl Future<Output = Result<Value>> + Send;
+}
+
+/// Runs one tool on one server.
+pub trait ToolRunner {
+    fn run(&self, server: &str, tool: &str, arguments: Value) -> impl Future<Output = Result<ToolOutput>> + Send;
+}
+
+/// Asks the user. `false` (or never answering) denies the call.
+pub trait Approver {
+    fn approve(&self, call: &CallView) -> impl Future<Output = bool> + Send;
+}
+
+/// A tool call as the UI shows it.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct CallView {
+    /// The model's tool call id.
+    pub id: String,
+    pub step: u32,
+    pub server: String,
+    pub tool: String,
+    pub arguments: Value,
+    pub risk: Risk,
+    pub network: Network,
+    pub needs_approval: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum LoopEvent {
+    /// Text from the model in this step (may come with tool calls).
+    Assistant { step: u32, content: String, reasoning: String },
+    /// A call the model asked for, before it runs or waits for approval.
+    Call { call: CallView },
+    /// The user's (or the policy's) decision.
+    Decision { id: String, approved: bool, automatic: bool },
+    Result { id: String, ok: bool, text: String, seconds: f64 },
+    Finished { steps: u32, reason: StopReason },
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum StopReason {
+    /// The model answered without asking for a tool.
+    Answered,
+    MaxSteps,
+    Cancelled,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct LoopOptions {
+    pub max_steps: u32,
+    /// Longest tool result fed back to the model (characters); the rest is cut with a note.
+    pub max_result_chars: usize,
+}
+
+impl Default for LoopOptions {
+    fn default() -> Self {
+        LoopOptions { max_steps: 8, max_result_chars: 16_000 }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct LoopOutcome {
+    /// The whole conversation, including tool calls and results (OpenAI message format).
+    pub messages: Vec<Value>,
+    pub answer: String,
+    pub steps: u32,
+    pub reason: StopReason,
+}
+
+fn cut(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let kept: String = text.chars().take(max).collect();
+    format!("{kept}\n[cut: the result was longer than {max} characters]")
+}
+
+/// Run the loop. `messages` is the conversation so far (OpenAI format, ending with the user turn).
+pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
+    backend: &B,
+    runner: &T,
+    approver: &A,
+    bindings: &[ToolBinding],
+    mut messages: Vec<Value>,
+    opts: &LoopOptions,
+    cancel: &AtomicBool,
+    mut on_event: impl FnMut(LoopEvent),
+) -> Result<LoopOutcome> {
+    let tools = openai_tools(bindings);
+    let mut step = 0u32;
+    let finish = |messages: Vec<Value>, answer: String, steps: u32, reason: StopReason, on_event: &mut dyn FnMut(LoopEvent)| {
+        on_event(LoopEvent::Finished { steps, reason });
+        Ok(LoopOutcome { messages, answer, steps, reason })
+    };
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return finish(messages, String::new(), step, StopReason::Cancelled, &mut on_event);
+        }
+        if step >= opts.max_steps {
+            return finish(messages, String::new(), step, StopReason::MaxSteps, &mut on_event);
+        }
+        step += 1;
+        let reply = backend.complete(&messages, &tools).await?;
+        let content = reply["content"].as_str().unwrap_or("").to_string();
+        let reasoning = reply["reasoning_content"].as_str().or_else(|| reply["reasoning"].as_str()).unwrap_or("").to_string();
+        let calls: Vec<Value> = reply["tool_calls"].as_array().cloned().unwrap_or_default();
+        on_event(LoopEvent::Assistant { step, content: content.clone(), reasoning });
+        let mut assistant = json!({"role": "assistant", "content": content});
+        if !calls.is_empty() {
+            assistant["tool_calls"] = Value::Array(calls.clone());
+        }
+        messages.push(assistant);
+        if calls.is_empty() {
+            return finish(messages, content, step, StopReason::Answered, &mut on_event);
+        }
+        for (i, call) in calls.iter().enumerate() {
+            let id = call["id"].as_str().map(str::to_string).unwrap_or_else(|| format!("call_{step}_{i}"));
+            let function = call["function"]["name"].as_str().unwrap_or("");
+            let raw_args = &call["function"]["arguments"];
+            let reply_text = if cancel.load(Ordering::Relaxed) {
+                "Cancelled by the user before this call ran.".to_string()
+            } else if let Some(b) = bindings.iter().find(|b| b.function == function) {
+                let parsed: std::result::Result<Value, String> = match raw_args {
+                    Value::String(s) if s.trim().is_empty() => Ok(json!({})),
+                    Value::String(s) => serde_json::from_str(s).map_err(|e| e.to_string()),
+                    Value::Null => Ok(json!({})),
+                    other => Ok(other.clone()),
+                };
+                let view = CallView {
+                    id: id.clone(),
+                    step,
+                    server: b.server.clone(),
+                    tool: b.tool.name.clone(),
+                    arguments: parsed.clone().unwrap_or_else(|_| raw_args.clone()),
+                    risk: b.risk,
+                    network: b.network,
+                    needs_approval: needs_approval(b),
+                };
+                on_event(LoopEvent::Call { call: view.clone() });
+                match parsed {
+                    Err(e) => {
+                        let text = format!("The arguments were not valid JSON ({e}). Call the tool again with a JSON object.");
+                        on_event(LoopEvent::Result { id: id.clone(), ok: false, text: text.clone(), seconds: 0.0 });
+                        text
+                    }
+                    Ok(args) => {
+                        let approved = if view.needs_approval { approver.approve(&view).await } else { true };
+                        on_event(LoopEvent::Decision { id: id.clone(), approved, automatic: !view.needs_approval });
+                        if !approved {
+                            let text = "The user denied this tool call. Do not retry it; continue without it or ask the user.".to_string();
+                            on_event(LoopEvent::Result { id: id.clone(), ok: false, text: text.clone(), seconds: 0.0 });
+                            text
+                        } else {
+                            let started = std::time::Instant::now();
+                            let (ok, text) = match runner.run(&b.server, &b.tool.name, args).await {
+                                Ok(out) => (!out.is_error, cut(&out.text, opts.max_result_chars)),
+                                Err(e) => (false, format!("The tool failed: {e}")),
+                            };
+                            on_event(LoopEvent::Result { id: id.clone(), ok, text: text.clone(), seconds: started.elapsed().as_secs_f64() });
+                            if ok { text } else if text.starts_with("The tool failed") { text } else { format!("Tool error: {text}") }
+                        }
+                    }
+                }
+            } else {
+                let text = format!("There is no tool named {function}. Use one of the tools listed.");
+                on_event(LoopEvent::Result { id: id.clone(), ok: false, text: text.clone(), seconds: 0.0 });
+                text
+            };
+            messages.push(json!({"role": "tool", "tool_call_id": id, "content": reply_text}));
+        }
+    }
+}
+
+/// `ChatBackend` for an OpenAI-compatible server (`/v1/chat/completions`, not streamed).
+pub struct OpenAiBackend {
+    pub base_url: String,
+    pub model: String,
+    pub api_key: Option<String>,
+    /// Merged into every request (thinking switch, temperature).
+    pub overrides: Value,
+    pub max_tokens: u32,
+    pub client: reqwest::Client,
+}
+
+impl OpenAiBackend {
+    pub fn new(base_url: &str, model: &str, api_key: Option<String>, overrides: Value, max_tokens: u32) -> Result<Self> {
+        let client = reqwest::Client::builder().timeout(Duration::from_secs(1800)).no_proxy().build()?;
+        Ok(OpenAiBackend { base_url: base_url.trim_end_matches('/').trim_end_matches("/v1").to_string(), model: model.into(), api_key, overrides, max_tokens, client })
+    }
+}
+
+/// The request body for one turn.
+pub fn request_body(model: &str, messages: &[Value], tools: &[Value], overrides: &Value, max_tokens: u32) -> Value {
+    let mut body = json!({"model": model, "messages": messages, "max_tokens": max_tokens, "stream": false});
+    if !tools.is_empty() {
+        body["tools"] = Value::Array(tools.to_vec());
+        body["tool_choice"] = json!("auto");
+    }
+    if let (Some(b), Some(o)) = (body.as_object_mut(), overrides.as_object()) {
+        for (k, v) in o {
+            b.insert(k.clone(), v.clone());
+        }
+    }
+    body
+}
+
+impl ChatBackend for OpenAiBackend {
+    fn complete(&self, messages: &[Value], tools: &[Value]) -> impl Future<Output = Result<Value>> + Send {
+        let body = request_body(&self.model, messages, tools, &self.overrides, self.max_tokens);
+        let url = format!("{}/v1/chat/completions", self.base_url);
+        let mut req = self.client.post(url).json(&body);
+        if let Some(k) = self.api_key.as_deref().filter(|k| !k.is_empty()) {
+            req = req.bearer_auth(k);
+        }
+        async move {
+            let resp = req.send().await?;
+            let status = resp.status();
+            let text = resp.text().await?;
+            if !status.is_success() {
+                return Err(Error::Http(format!("HTTP {status}: {}", text.chars().take(300).collect::<String>())));
+            }
+            let v: Value = serde_json::from_str(&text)?;
+            if let Some(m) = v["error"]["message"].as_str() {
+                return Err(Error::Http(m.to_string()));
+            }
+            v["choices"][0]["message"].as_object().map(|m| Value::Object(m.clone())).ok_or_else(|| Error::Parse("the reply has no message".into()))
+        }
+    }
+}
+
+/// `ToolRunner` over started MCP sessions.
+pub struct SessionRunner<'a> {
+    pub sessions: &'a Sessions,
+    pub timeout: Duration,
+}
+
+impl ToolRunner for SessionRunner<'_> {
+    fn run(&self, server: &str, tool: &str, arguments: Value) -> impl Future<Output = Result<ToolOutput>> + Send {
+        let session = self.sessions.by_id.get(server);
+        let timeout = self.timeout;
+        let (server, tool) = (server.to_string(), tool.to_string());
+        async move {
+            let s = session.ok_or_else(|| Error::Invalid(format!("{server} is not running")))?;
+            match tokio::time::timeout(timeout, s.call_tool(&tool, arguments)).await {
+                Ok(r) => r,
+                Err(_) => Err(Error::Other(format!("{tool} did not finish within {} s", timeout.as_secs()))),
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Does the model call tools? Asked of the engine before a chat turns tools on.
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ToolSupport {
+    /// `Some(true)`: the engine says the model calls tools. `Some(false)`: it says it does not.
+    /// `None`: nothing says either way.
+    pub supported: Option<bool>,
+    /// One sentence for the UI.
+    pub note: String,
+}
+
+/// LM Studio `GET /api/v0/models/{id}`: `capabilities` lists "tool_use".
+pub fn parse_lmstudio_tools(body: &str) -> Option<bool> {
+    let v: Value = serde_json::from_str(body).ok()?;
+    v["capabilities"].as_array().map(|c| c.iter().any(|x| x.as_str() == Some("tool_use")))
+}
+
+/// Ollama `POST /api/show`: `capabilities` lists "tools".
+pub fn parse_ollama_tools(body: &str) -> Option<bool> {
+    let v: Value = serde_json::from_str(body).ok()?;
+    v["capabilities"].as_array().map(|c| c.iter().any(|x| x.as_str() == Some("tools")))
+}
+
+/// llama-server `GET /props`: `chat_template_caps.supports_tool_calls` (needs `--jinja`).
+pub fn parse_llamacpp_tools(body: &str) -> Option<bool> {
+    let v: Value = serde_json::from_str(body).ok()?;
+    let caps = &v["chat_template_caps"];
+    caps["supports_tool_calls"].as_bool().or_else(|| caps["supports_tools"].as_bool())
+}
+
+/// Engines whose OpenAI API is not documented to take `tools`.
+fn no_tools_api(engine: &str) -> bool {
+    matches!(engine, "gpt4all")
+}
+
+pub fn support_note(engine: &str, supported: Option<bool>) -> String {
+    match supported {
+        Some(true) => "The engine reports that this model calls tools.".into(),
+        Some(false) if engine == "llamacpp" || engine == "llamaswap" || engine == "llamafile" => {
+            "llama-server reports that this model's chat template has no tool calls. Start it with --jinja and a template that supports tools, or pick another model.".into()
+        }
+        Some(false) => "The engine reports that this model does not call tools. Tool calls will not happen; pick a model trained for tool use (Qwen3, Llama 3.1+, Mistral Small, gpt-oss).".into(),
+        None if no_tools_api(engine) => "This engine's API does not document tool calls; they will probably be ignored.".into(),
+        None => "Anvil cannot tell whether this model calls tools. If it answers without using them, pick a model trained for tool use.".into(),
+    }
+}
+
+/// Ask the engine whether `model` calls tools. Only talks to `base_url` (3 seconds at most).
+pub async fn tool_support(base_url: &str, engine: &str, model: &str) -> ToolSupport {
+    let base = base_url.trim_end_matches('/').trim_end_matches("/v1");
+    let supported = match reqwest::Client::builder().timeout(Duration::from_secs(3)).no_proxy().build() {
+        Ok(client) => {
+            let get = |req: reqwest::RequestBuilder| async move {
+                let r = req.send().await.ok()?;
+                if !r.status().is_success() {
+                    return None;
+                }
+                r.text().await.ok()
+            };
+            match engine {
+                "lmstudio" => get(client.get(format!("{base}/api/v0/models/{model}"))).await.and_then(|b| parse_lmstudio_tools(&b)),
+                "ollama" => get(client.post(format!("{base}/api/show")).json(&json!({ "model": model }))).await.and_then(|b| parse_ollama_tools(&b)),
+                "llamacpp" | "llamafile" => get(client.get(format!("{base}/props"))).await.and_then(|b| parse_llamacpp_tools(&b)),
+                "llamaswap" => get(client.get(format!("{base}/upstream/{model}/props"))).await.and_then(|b| parse_llamacpp_tools(&b)),
+                _ => None,
+            }
+        }
+        Err(_) => None,
+    };
+    let supported = if supported.is_none() && no_tools_api(engine) { Some(false) } else { supported };
+    ToolSupport { supported, note: support_note(engine, supported) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tools::mcp::{McpSession, ToolHints};
+    use std::sync::Mutex;
+
+    fn tool(name: &str, hints: ToolHints) -> McpTool {
+        McpTool { name: name.into(), title: None, description: Some(format!("{name} tool")), input_schema: json!({"type": "object", "properties": {"a": {"type": "number"}}}), hints }
+    }
+
+    fn binding(server: &str, t: McpTool, risk: Risk, network: Network) -> ToolBinding {
+        bind(&[(server.into(), risk, network, vec![], vec![t])]).remove(0)
+    }
+
+    #[test]
+    fn approval_policy() {
+        let ro = ToolHints { read_only: Some(true), ..Default::default() };
+        let writes = ToolHints { read_only: Some(false), ..Default::default() };
+        // Local read-only tool on a server that can write: runs.
+        assert!(!needs_approval(&binding("filesystem", tool("read_file", ro.clone()), Risk::Write, Network::Local)));
+        // A write on the same server: asks.
+        assert!(needs_approval(&binding("filesystem", tool("write_file", writes.clone()), Risk::Write, Network::Local)));
+        // No hints on a write server: asks.
+        assert!(needs_approval(&binding("git", tool("git_commit", ToolHints::default()), Risk::Write, Network::Local)));
+        // Read-only local server without hints (time): runs.
+        assert!(!needs_approval(&binding("time", tool("get_current_time", ToolHints::default()), Risk::Read, Network::Local)));
+        // ...unless the tool itself says it writes.
+        assert!(needs_approval(&binding("time", tool("set", writes), Risk::Read, Network::Local)));
+        // Anything reaching the internet asks, even when read-only.
+        assert!(needs_approval(&binding("fetch", tool("fetch", ro.clone()), Risk::Browse, Network::Internet)));
+        assert!(needs_approval(&binding("context7", tool("docs", ro), Risk::Read, Network::Cloud)));
+        // Code execution asks.
+        assert!(needs_approval(&binding("sandbox", tool("run_js", ToolHints::default()), Risk::Execute, Network::Local)));
+        // The user's allow list wins.
+        let mut b = binding("fetch", tool("fetch", ToolHints::default()), Risk::Browse, Network::Internet);
+        b.allowed = true;
+        assert!(!needs_approval(&b));
+    }
+
+    #[test]
+    fn function_names_are_unique_and_safe() {
+        let long = "x".repeat(80);
+        let b = bind(&[
+            ("my server".into(), Risk::Read, Network::Local, vec!["a.b".into()], vec![tool("a.b", ToolHints::default()), tool(&long, ToolHints::default())]),
+            ("my_server".into(), Risk::Read, Network::Local, vec![], vec![tool("a_b", ToolHints::default())]),
+        ]);
+        assert_eq!(b[0].function, "my_server__a_b");
+        assert!(b[0].allowed);
+        assert_eq!(b[1].function.len(), 64);
+        assert_eq!(b[2].function, "my_server__a_b_2");
+        let tools = openai_tools(&b);
+        assert_eq!(tools[0]["type"], "function");
+        assert_eq!(tools[0]["function"]["parameters"]["type"], "object");
+    }
+
+    #[test]
+    fn request_body_carries_tools_and_overrides() {
+        let body = request_body("m", &[json!({"role": "user", "content": "hi"})], &[json!({"type": "function"})], &json!({"chat_template_kwargs": {"enable_thinking": false}}), 512);
+        assert_eq!(body["tool_choice"], "auto");
+        assert_eq!(body["stream"], false);
+        assert_eq!(body["chat_template_kwargs"]["enable_thinking"], false);
+        let plain = request_body("m", &[], &[], &json!({}), 1);
+        assert!(plain.get("tools").is_none());
+    }
+
+    /// Replies from a script, recording what it was sent.
+    struct Scripted {
+        replies: Mutex<Vec<Value>>,
+        seen: Mutex<Vec<Vec<Value>>>,
+    }
+
+    impl Scripted {
+        fn new(replies: Vec<Value>) -> Self {
+            Scripted { replies: Mutex::new(replies.into_iter().rev().collect()), seen: Mutex::new(vec![]) }
+        }
+    }
+
+    impl ChatBackend for Scripted {
+        fn complete(&self, messages: &[Value], _tools: &[Value]) -> impl Future<Output = Result<Value>> + Send {
+            self.seen.lock().unwrap().push(messages.to_vec());
+            let r = self.replies.lock().unwrap().pop().unwrap_or_else(|| json!({"content": "done"}));
+            async move { Ok(r) }
+        }
+    }
+
+    struct Always(bool, Mutex<Vec<String>>);
+    impl Approver for Always {
+        fn approve(&self, call: &CallView) -> impl Future<Output = bool> + Send {
+            self.1.lock().unwrap().push(call.tool.clone());
+            let a = self.0;
+            async move { a }
+        }
+    }
+
+    fn call(id: &str, name: &str, args: &str) -> Value {
+        json!({"id": id, "type": "function", "function": {"name": name, "arguments": args}})
+    }
+
+    async fn mock_sessions() -> (Sessions, Vec<ToolBinding>) {
+        let (stream, _h) = crate::tools::mcp::tests::mock_server(false);
+        let (r, w) = tokio::io::split(stream);
+        let s = McpSession::connect(r, w).await.unwrap();
+        let tools = s.list_tools().await.unwrap();
+        let bindings = bind(&[("calc".into(), Risk::Write, Network::Local, vec![], tools)]);
+        let mut sessions = Sessions::default();
+        sessions.by_id.insert("calc".into(), s);
+        (sessions, bindings)
+    }
+
+    #[tokio::test]
+    async fn loop_runs_tools_through_mcp_and_feeds_results_back() {
+        let (sessions, bindings) = mock_sessions().await;
+        let backend = Scripted::new(vec![
+            json!({"content": "", "tool_calls": [call("c1", "calc__add", "{\"a\": 2, \"b\": 40}"), call("c2", "calc__write_note", "{\"text\": \"x\"}")]}),
+            json!({"content": "The sum is 42."}),
+        ]);
+        let approver = Always(true, Mutex::new(vec![]));
+        let runner = SessionRunner { sessions: &sessions, timeout: Duration::from_secs(5) };
+        let mut events = vec![];
+        let out = run_loop(&backend, &runner, &approver, &bindings, vec![json!({"role": "user", "content": "add"})], &LoopOptions::default(), &AtomicBool::new(false), |e| events.push(e)).await.unwrap();
+        assert_eq!(out.answer, "The sum is 42.");
+        assert_eq!(out.reason, StopReason::Answered);
+        assert_eq!(out.steps, 2);
+        // add is read-only and local: no question. write_note writes: asked.
+        assert_eq!(*approver.1.lock().unwrap(), vec!["write_note"]);
+        let tool_msgs: Vec<&Value> = out.messages.iter().filter(|m| m["role"] == "tool").collect();
+        assert_eq!(tool_msgs[0]["tool_call_id"], "c1");
+        assert_eq!(tool_msgs[0]["content"], "42");
+        assert_eq!(tool_msgs[1]["content"], "saved");
+        // The second request carried the results.
+        let second = &backend.seen.lock().unwrap()[1];
+        assert_eq!(second.last().unwrap()["content"], "saved");
+        assert!(events.iter().any(|e| matches!(e, LoopEvent::Decision { id, approved: true, automatic: true } if id == "c1")));
+        assert!(matches!(events.last(), Some(LoopEvent::Finished { reason: StopReason::Answered, .. })));
+        sessions.close_all().await;
+    }
+
+    #[tokio::test]
+    async fn denied_calls_do_not_run() {
+        let (sessions, bindings) = mock_sessions().await;
+        let backend = Scripted::new(vec![json!({"content": "", "tool_calls": [call("c1", "calc__write_note", "{}")]}), json!({"content": "ok"})]);
+        let approver = Always(false, Mutex::new(vec![]));
+        let runner = SessionRunner { sessions: &sessions, timeout: Duration::from_secs(5) };
+        let out = run_loop(&backend, &runner, &approver, &bindings, vec![], &LoopOptions::default(), &AtomicBool::new(false), |_| {}).await.unwrap();
+        let t = out.messages.iter().find(|m| m["role"] == "tool").unwrap();
+        assert!(t["content"].as_str().unwrap().contains("denied"));
+        sessions.close_all().await;
+    }
+
+    #[tokio::test]
+    async fn bad_arguments_unknown_tools_and_max_steps() {
+        let (sessions, bindings) = mock_sessions().await;
+        let backend = Scripted::new(vec![
+            json!({"content": "", "tool_calls": [call("c1", "calc__add", "{not json"), call("c2", "nope", "{}")]}),
+            json!({"content": "", "tool_calls": [call("c3", "calc__add", "{\"a\":1,\"b\":1}")]}),
+        ]);
+        let approver = Always(true, Mutex::new(vec![]));
+        let runner = SessionRunner { sessions: &sessions, timeout: Duration::from_secs(5) };
+        let opts = LoopOptions { max_steps: 2, max_result_chars: 100 };
+        let out = run_loop(&backend, &runner, &approver, &bindings, vec![], &opts, &AtomicBool::new(false), |_| {}).await.unwrap();
+        let tools: Vec<&str> = out.messages.iter().filter(|m| m["role"] == "tool").map(|m| m["content"].as_str().unwrap()).collect();
+        assert!(tools[0].contains("not valid JSON"));
+        assert!(tools[1].contains("no tool named nope"));
+        assert_eq!(tools[2], "2");
+        assert_eq!(out.reason, StopReason::MaxSteps);
+        sessions.close_all().await;
+    }
+
+    #[tokio::test]
+    async fn cancel_stops_before_the_next_step() {
+        let backend = Scripted::new(vec![]);
+        let approver = Always(true, Mutex::new(vec![]));
+        let sessions = Sessions::default();
+        let runner = SessionRunner { sessions: &sessions, timeout: Duration::from_secs(1) };
+        let out = run_loop(&backend, &runner, &approver, &[], vec![], &LoopOptions::default(), &AtomicBool::new(true), |_| {}).await.unwrap();
+        assert_eq!(out.reason, StopReason::Cancelled);
+        assert_eq!(out.steps, 0);
+    }
+
+    #[test]
+    fn tool_support_parsers() {
+        assert_eq!(parse_lmstudio_tools(r#"{"type":"llm","capabilities":["tool_use"]}"#), Some(true));
+        assert_eq!(parse_lmstudio_tools(r#"{"type":"llm","capabilities":[]}"#), Some(false));
+        assert_eq!(parse_lmstudio_tools(r#"{"type":"llm"}"#), None);
+        assert_eq!(parse_ollama_tools(r#"{"capabilities":["completion","tools"]}"#), Some(true));
+        assert_eq!(parse_ollama_tools(r#"{"capabilities":["completion"]}"#), Some(false));
+        assert_eq!(parse_llamacpp_tools(r#"{"chat_template_caps":{"supports_tool_calls":true}}"#), Some(true));
+        assert_eq!(parse_llamacpp_tools(r#"{"n_ctx":4096}"#), None);
+        assert!(support_note("llamacpp", Some(false)).contains("--jinja"));
+        assert!(support_note("strata", None).contains("cannot tell"));
+    }
+
+    #[test]
+    fn long_results_are_cut() {
+        assert_eq!(cut("abc", 5), "abc");
+        assert!(cut("abcdef", 3).starts_with("abc\n[cut:"));
+    }
+}

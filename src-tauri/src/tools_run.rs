@@ -1,0 +1,409 @@
+//! Tools page and tool calls: MCP servers (catalog, `<Anvil home>/tools.json`, prerequisites,
+//! install, test), client configs, skills, and the tool-calling loop the Chat page runs.
+//!
+//! Loop runs have their own ids (from 1,000,000 up) and events: `tools://event` for each step,
+//! tool call, decision and result, and `tools://done` at the end. A call that needs approval waits
+//! for `agent_approve`; after 10 minutes without an answer it is denied.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+
+use anvil_core::integrations::{self, WriteOutcome};
+use anvil_core::tools::agent::{self, Approver, CallView, LoopEvent, LoopOptions, LoopOutcome, OpenAiBackend, SessionRunner, ToolSupport};
+use anvil_core::tools::catalog::{self, Catalog, Prereq};
+use anvil_core::tools::clients::{self, ClientConfig, ClientInfo, McpClient, RenderOptions, TargetOs};
+use anvil_core::tools::config::{self, LaunchSpec, ServerSetting, ToolsConfig};
+use anvil_core::tools::mcp::{self, McpSession, Sessions, TestReport};
+use anvil_core::tools::skills::{self, Skill};
+use anvil_core::{Error, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tauri::{AppHandle, Emitter, State};
+use tokio::sync::oneshot;
+
+use crate::AppState;
+
+/// One writer at a time for tools.json and the skills folder.
+static CONFIG_LOCK: Mutex<()> = Mutex::new(());
+
+fn load_config(state: &State<'_, AppState>) -> Result<ToolsConfig> {
+    config::load(&config::path(&state.store.root))
+}
+
+#[derive(Serialize)]
+pub struct ToolsView {
+    pub catalog: Catalog,
+    pub config: ToolsConfig,
+    pub home: String,
+    /// Problems per configured server id (empty when it can start).
+    pub problems: HashMap<String, Vec<String>>,
+}
+
+fn view(state: &State<'_, AppState>, cfg: ToolsConfig) -> ToolsView {
+    let catalog = catalog::bundled();
+    let problems = cfg.servers.iter().map(|s| (s.id.clone(), config::problems(s, catalog.servers.iter().find(|e| e.id == s.id)))).collect();
+    ToolsView { catalog, config: cfg, home: state.store.root.display().to_string(), problems }
+}
+
+/// The catalog, the user's setup and what keeps each server from starting.
+#[tauri::command]
+pub fn tools_view(state: State<'_, AppState>) -> Result<ToolsView> {
+    Ok(view(&state, load_config(&state)?))
+}
+
+/// Insert or replace one server's setting in tools.json.
+#[tauri::command]
+pub fn tools_setting_save(state: State<'_, AppState>, setting: ServerSetting) -> Result<ToolsView> {
+    let _g = CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let path = config::path(&state.store.root);
+    let mut cfg = config::load(&path)?;
+    let catalog = catalog::bundled();
+    if catalog.servers.iter().all(|e| e.id != setting.id) && setting.custom.is_none() {
+        return Err(Error::Invalid(format!("{} is not in the catalog", setting.id)));
+    }
+    cfg.upsert(setting);
+    config::save(&path, &cfg)?;
+    Ok(view(&state, cfg))
+}
+
+#[tauri::command]
+pub fn tools_setting_remove(state: State<'_, AppState>, id: String) -> Result<ToolsView> {
+    let _g = CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let path = config::path(&state.store.root);
+    let mut cfg = config::load(&path)?;
+    cfg.servers.retain(|s| s.id != id);
+    config::save(&path, &cfg)?;
+    Ok(view(&state, cfg))
+}
+
+/// Node.js, uv, Docker, Python and Deno: found or not, and their versions.
+#[tauri::command]
+pub async fn tools_prereqs() -> Vec<Prereq> {
+    tauri::async_runtime::spawn_blocking(|| catalog::RUNTIMES.iter().map(|(p, label, url)| catalog::check_program(p, label, url)).collect())
+        .await
+        .unwrap_or_default()
+}
+
+#[derive(Serialize)]
+pub struct InstallPlan {
+    pub id: String,
+    /// None when there is nothing to install ahead (the first start fetches it).
+    pub command: Option<Vec<String>>,
+    pub line: Option<String>,
+    /// Programs it needs that are not on PATH.
+    pub missing: Vec<String>,
+    pub note: String,
+}
+
+fn plan_for(id: &str) -> Result<InstallPlan> {
+    let catalog = catalog::bundled();
+    let entry = catalog.servers.iter().find(|e| e.id == id).ok_or_else(|| Error::Invalid(format!("{id} is not in the catalog")))?;
+    let command = catalog::install_command(entry);
+    let mut needed: Vec<String> = catalog::required_programs(entry);
+    if let Some(c) = &command {
+        needed.push(c[0].clone());
+    }
+    needed.dedup();
+    let missing: Vec<String> = needed.into_iter().filter(|p| anvil_core::engines::install::which(p).is_none()).collect();
+    let note = match entry.runtime {
+        catalog::Runtime::Npx => "Downloads the package into npm's cache in your user folder; npx starts it from there.",
+        catalog::Runtime::Uvx => "Installs the package as a uv tool in your user folder (no administrator rights).",
+        catalog::Runtime::Docker => "Pulls the container image; Docker must be running.",
+        _ => "Installs the program for your user only.",
+    };
+    Ok(InstallPlan { id: id.into(), line: command.as_ref().map(|c| catalog::command_line(&c[0], &c[1..])), command, missing, note: note.into() })
+}
+
+/// The exact command that installs a server, shown before anything runs.
+#[tauri::command]
+pub fn tools_install_plan(id: String) -> Result<InstallPlan> {
+    plan_for(&id)
+}
+
+#[derive(Serialize)]
+pub struct InstallOutcome {
+    pub ok: bool,
+    pub line: String,
+    pub output: Vec<String>,
+}
+
+/// Run the install command from `tools_install_plan`. `confirmed` must be true: the UI shows the
+/// command and the user pressed Install. The command is rebuilt here; the UI never sends one.
+#[tauri::command]
+pub async fn tools_install(id: String, confirmed: bool) -> Result<InstallOutcome> {
+    if !confirmed {
+        return Err(Error::Invalid("show the command and confirm first".into()));
+    }
+    let plan = plan_for(&id)?;
+    let cmd = plan.command.ok_or_else(|| Error::Invalid("this server has nothing to install ahead; it is fetched on first start".into()))?;
+    if !plan.missing.is_empty() {
+        return Err(Error::Invalid(format!("install {} first", plan.missing.join(", "))));
+    }
+    let line = plan.line.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || {
+        let program = anvil_core::engines::install::which(&cmd[0]).unwrap_or_else(|| cmd[0].clone().into());
+        let mut c = std::process::Command::new(program);
+        c.args(&cmd[1..]).stdin(std::process::Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            c.creation_flags(0x0800_0000);
+        }
+        let out = c.output().map_err(|e| Error::Other(format!("could not run {}: {e}", cmd[0])))?;
+        let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
+        let lines: Vec<String> = text.lines().map(str::to_string).collect();
+        Ok(InstallOutcome { ok: out.status.success(), line, output: lines[lines.len().saturating_sub(60)..].to_vec() })
+    })
+    .await
+    .map_err(|e| Error::Other(e.to_string()))?
+}
+
+#[derive(Serialize)]
+pub struct LaunchPreview {
+    pub id: String,
+    pub line: String,
+    /// Variable names only; values stay on the Rust side.
+    pub env: Vec<String>,
+}
+
+/// The command a server starts with, for showing before Test.
+#[tauri::command]
+pub fn tools_launch_preview(state: State<'_, AppState>, id: String) -> Result<LaunchPreview> {
+    let spec = spec_for(&state, &id)?;
+    Ok(LaunchPreview { id, line: spec.display_line(), env: spec.env.keys().cloned().collect() })
+}
+
+fn spec_for(state: &State<'_, AppState>, id: &str) -> Result<LaunchSpec> {
+    let cfg = load_config(state)?;
+    let catalog = catalog::bundled();
+    let setting = cfg.get(id).cloned().unwrap_or(ServerSetting { id: id.into(), ..Default::default() });
+    config::launch_spec(&setting, &catalog)
+}
+
+/// Start a server, list its tools over MCP and stop it. The user pressed Test after seeing the
+/// command. First starts can download the package, so this allows two minutes.
+#[tauri::command]
+pub async fn tools_test(state: State<'_, AppState>, id: String) -> Result<TestReport> {
+    let spec = spec_for(&state, &id)?;
+    Ok(mcp::test_server(&spec, Duration::from_secs(120)).await)
+}
+
+#[tauri::command]
+pub fn tools_clients() -> Vec<ClientInfo> {
+    clients::clients()
+}
+
+fn render_client(state: &State<'_, AppState>, client: McpClient, include_secrets: bool) -> Result<ClientConfig> {
+    let cfg = load_config(state)?;
+    let (specs, _bad) = config::enabled_specs(&cfg, &catalog::bundled());
+    Ok(clients::render(client, &specs, RenderOptions { os: TargetOs::current(), include_secrets }))
+}
+
+/// MCP settings for one client, from the enabled servers.
+#[tauri::command]
+pub fn tools_client_render(state: State<'_, AppState>, client: McpClient, include_secrets: bool) -> Result<ClientConfig> {
+    render_client(&state, client, include_secrets)
+}
+
+/// Save one generated file to the path the user chose, like `integration_write`: generated again
+/// here, JSON merged into the existing file, the old file backed up first.
+#[tauri::command]
+pub fn tools_client_write(state: State<'_, AppState>, client: McpClient, include_secrets: bool, path: String, file: Option<usize>) -> Result<WriteOutcome> {
+    let rendered = render_client(&state, client, include_secrets)?;
+    let f = rendered.files.get(file.unwrap_or(0)).ok_or_else(|| Error::Invalid("nothing to save".into()))?;
+    let home = anvil_core::tools::home_dir().ok_or_else(|| Error::Other("no home folder".into()))?;
+    integrations::write_config(&integrations::expand_home(path.trim(), &home), f)
+}
+
+#[derive(Serialize)]
+pub struct SkillsView {
+    pub skills: Vec<Skill>,
+    /// Files that did not parse, as messages.
+    pub broken: Vec<String>,
+    pub dir: String,
+}
+
+#[tauri::command]
+pub fn skills_list(state: State<'_, AppState>) -> Result<SkillsView> {
+    let _g = CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let (skills, broken) = skills::list(&state.store.root)?;
+    Ok(SkillsView { skills, broken, dir: skills::dir(&state.store.root).display().to_string() })
+}
+
+#[tauri::command]
+pub fn skill_save(state: State<'_, AppState>, skill: Skill) -> Result<Skill> {
+    let _g = CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    skills::save(&state.store.root, skill)
+}
+
+#[tauri::command]
+pub fn skill_delete(state: State<'_, AppState>, id: String) -> Result<()> {
+    let _g = CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    skills::delete(&state.store.root, &id)
+}
+
+/// Whether the model calls tools, as far as the engine says.
+#[tauri::command]
+pub async fn tools_model_support(base_url: String, engine: String, model: String) -> ToolSupport {
+    agent::tool_support(&base_url, &engine, &model).await
+}
+
+// ---------------------------------------------------------------------------------------------
+// The tool loop.
+
+#[derive(Default)]
+struct Runs {
+    next: AtomicU64,
+    cancels: Mutex<HashMap<u64, Arc<AtomicBool>>>,
+    approvals: Mutex<HashMap<(u64, String), oneshot::Sender<bool>>>,
+}
+
+fn runs() -> &'static Runs {
+    static RUNS: OnceLock<Runs> = OnceLock::new();
+    RUNS.get_or_init(|| Runs { next: AtomicU64::new(1_000_000), ..Default::default() })
+}
+
+#[derive(Deserialize)]
+pub struct AgentRequest {
+    pub base_url: String,
+    pub model: String,
+    /// OpenAI chat messages (text or content parts), ending with the user's turn.
+    pub messages: Vec<Value>,
+    /// Server ids from tools.json; each must be enabled.
+    pub servers: Vec<String>,
+    /// "off", "on" or "default".
+    pub thinking: String,
+    pub max_tokens: Option<u32>,
+    pub temperature: Option<f64>,
+    pub max_steps: Option<u32>,
+}
+
+#[derive(Serialize, Clone)]
+struct ToolsEvent {
+    job: u64,
+    /// A step of the loop, or None for a status line.
+    event: Option<LoopEvent>,
+    status: Option<String>,
+}
+
+#[derive(Serialize, Clone)]
+struct ToolsDone {
+    job: u64,
+    ok: bool,
+    message: String,
+    outcome: Option<LoopOutcome>,
+}
+
+struct UiApprover {
+    job: u64,
+    app: AppHandle,
+}
+
+impl Approver for UiApprover {
+    fn approve(&self, call: &CallView) -> impl std::future::Future<Output = bool> + Send {
+        let (tx, rx) = oneshot::channel();
+        runs().approvals.lock().unwrap_or_else(|e| e.into_inner()).insert((self.job, call.id.clone()), tx);
+        let _ = self.app.emit("tools://event", ToolsEvent { job: self.job, event: None, status: Some(format!("Waiting for your approval: {}", call.tool)) });
+        async move { matches!(tokio::time::timeout(Duration::from_secs(600), rx).await, Ok(Ok(true))) }
+    }
+}
+
+/// Answer a call that is waiting for approval.
+#[tauri::command]
+pub fn agent_approve(job: u64, call_id: String, allow: bool) -> bool {
+    match runs().approvals.lock().unwrap_or_else(|e| e.into_inner()).remove(&(job, call_id)) {
+        Some(tx) => tx.send(allow).is_ok(),
+        None => false,
+    }
+}
+
+/// Stop a loop: pending approvals are denied and no further step starts.
+#[tauri::command]
+pub fn agent_cancel(job: u64) -> bool {
+    let r = runs();
+    let found = r.cancels.lock().unwrap_or_else(|e| e.into_inner()).get(&job).map(|f| f.store(true, Ordering::Relaxed)).is_some();
+    r.approvals.lock().unwrap_or_else(|e| e.into_inner()).retain(|(j, _), _| *j != job);
+    found
+}
+
+/// Run the tool loop. Returns the run id at once; progress arrives as `tools://event`, the end
+/// as `tools://done` with the whole conversation.
+#[tauri::command]
+pub fn agent_run(app: AppHandle, state: State<'_, AppState>, req: AgentRequest) -> Result<u64> {
+    if let Some(t) = req.temperature {
+        if !(0.0..=2.0).contains(&t) {
+            return Err(Error::Invalid("temperature must be between 0 and 2".into()));
+        }
+    }
+    let cfg = load_config(&state)?;
+    let catalog = catalog::bundled();
+    let mut specs = vec![];
+    for id in &req.servers {
+        let setting = cfg.get(id).filter(|s| s.enabled).ok_or_else(|| Error::Invalid(format!("{id} is not enabled on the Tools page")))?;
+        specs.push(config::launch_spec(setting, &catalog)?);
+    }
+    // The endpoint's stored API key (Engines page), never sent from the UI.
+    let api_key = crate::engine_extras::key_for(&state, &req.base_url);
+    let r = runs();
+    let job = r.next.fetch_add(1, Ordering::Relaxed);
+    let cancel = Arc::new(AtomicBool::new(false));
+    r.cancels.lock().unwrap_or_else(|e| e.into_inner()).insert(job, cancel.clone());
+    let mut overrides = match req.thinking.as_str() {
+        "off" => serde_json::json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false}}),
+        "on" => serde_json::json!({"chat_template_kwargs":{"enable_thinking":true}}),
+        _ => serde_json::json!({}),
+    };
+    if let (Some(t), Some(o)) = (req.temperature, overrides.as_object_mut()) {
+        o.insert("temperature".into(), serde_json::json!(t));
+    }
+    tauri::async_runtime::spawn(async move {
+        let status = |text: String| {
+            let _ = app.emit("tools://event", ToolsEvent { job, event: None, status: Some(text) });
+        };
+        let result: Result<LoopOutcome> = async {
+            let mut sessions = Sessions::default();
+            let mut bound = vec![];
+            for spec in &specs {
+                status(format!("Starting {}: {}", spec.name, spec.display_line()));
+                let session = match McpSession::spawn(spec, Duration::from_secs(120)).await {
+                    Ok(s) => s,
+                    Err(e) => {
+                        sessions.close_all().await;
+                        return Err(e);
+                    }
+                };
+                let tools = session.list_tools().await?;
+                bound.push((spec.id.clone(), spec.risk, spec.network, spec.auto_approve.clone(), tools));
+                sessions.by_id.insert(spec.id.clone(), session);
+            }
+            let bindings = agent::bind(&bound);
+            status(format!("{} tools ready", bindings.len()));
+            let backend = OpenAiBackend::new(&req.base_url, &req.model, api_key.clone(), overrides, req.max_tokens.unwrap_or(4096))?;
+            let runner = SessionRunner { sessions: &sessions, timeout: Duration::from_secs(300) };
+            let approver = UiApprover { job, app: app.clone() };
+            let opts = LoopOptions { max_steps: req.max_steps.unwrap_or(8).clamp(1, 30), ..Default::default() };
+            let app2 = app.clone();
+            let out = agent::run_loop(&backend, &runner, &approver, &bindings, req.messages, &opts, &cancel, move |e| {
+                let _ = app2.emit("tools://event", ToolsEvent { job, event: Some(e), status: None });
+            })
+            .await;
+            sessions.close_all().await;
+            out
+        }
+        .await;
+        r.cancels.lock().unwrap_or_else(|e| e.into_inner()).remove(&job);
+        r.approvals.lock().unwrap_or_else(|e| e.into_inner()).retain(|(j, _), _| *j != job);
+        let done = match result {
+            Ok(outcome) => ToolsDone { job, ok: true, message: "done".into(), outcome: Some(outcome) },
+            Err(e) => {
+                let msg = e.to_string();
+                let msg = api_key.as_deref().map(|k| anvil_core::secrets::redact(&msg, k)).unwrap_or(msg);
+                ToolsDone { job, ok: false, message: msg, outcome: None }
+            }
+        };
+        let _ = app.emit("tools://done", done);
+    });
+    Ok(job)
+}
