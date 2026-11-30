@@ -5,6 +5,7 @@ pub mod adopt;
 pub mod catalog;
 pub mod fit;
 pub mod gguf;
+pub mod hub;
 pub mod link;
 pub mod scan;
 pub mod shared;

@@ -4,6 +4,7 @@
 //! zip into the Anvil engines folder; the others go through their own official installers,
 //! which the app shows (command and URL) before running anything.
 
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -126,9 +127,55 @@ fn candidates(dir: &Path, name: &str) -> Vec<PathBuf> {
     }
 }
 
+/// Folders where engines and package managers install, which a desktop app often does not have on
+/// `PATH`. On macOS an app opened from Finder or the Dock gets only `/usr/bin:/bin:/usr/sbin:/sbin`,
+/// so Homebrew (`brew`, `ollama`, `llama-server`), LM Studio's `lms` and Strata's `strata` would be
+/// invisible to it.
+pub fn extra_bin_dirs(os: Os, home: &Path) -> Vec<PathBuf> {
+    match os {
+        Os::Macos => vec![
+            PathBuf::from("/opt/homebrew/bin"),
+            PathBuf::from("/opt/homebrew/sbin"),
+            PathBuf::from("/usr/local/bin"),
+            home.join(".lmstudio").join("bin"),
+            home.join(".strata").join("bin"),
+        ],
+        Os::Linux => vec![PathBuf::from("/usr/local/bin"), home.join(".local").join("bin"), home.join(".lmstudio").join("bin")],
+        Os::Windows => vec![],
+    }
+}
+
+/// `current` with every folder of `extra` that is missing appended, or `None` when nothing is
+/// missing (or the result cannot be joined).
+pub fn path_with(current: Option<&OsStr>, extra: &[PathBuf]) -> Option<OsString> {
+    let mut dirs: Vec<PathBuf> = current.map(|p| std::env::split_paths(p).collect()).unwrap_or_default();
+    let before = dirs.len();
+    for d in extra {
+        if !dirs.contains(d) {
+            dirs.push(d.clone());
+        }
+    }
+    if dirs.len() == before {
+        return None;
+    }
+    std::env::join_paths(dirs).ok()
+}
+
+/// The `PATH` a desktop app should run with on this OS (see [`extra_bin_dirs`]), or `None` when the
+/// current one already has everything. The app sets it once at startup, so installers it runs
+/// (`brew`, `bash install.sh`) and engines it starts find their tools too.
+pub fn augmented_path() -> Option<OsString> {
+    let home = dirs::home_dir()?;
+    path_with(std::env::var_os("PATH").as_deref(), &extra_bin_dirs(Os::current(), &home))
+}
+
 fn which(name: &str) -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path).flat_map(|d| candidates(&d, name)).find(|p| p.is_file())
+    let home = dirs::home_dir().unwrap_or_default();
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path)
+        .chain(extra_bin_dirs(Os::current(), &home))
+        .flat_map(|d| candidates(&d, name))
+        .find(|p| p.is_file())
 }
 
 /// Known install locations per engine, checked after `PATH`.
@@ -242,11 +289,19 @@ pub fn choose_llamacpp_asset(assets: &[ReleaseAsset], os: Os, gpu: GpuVendor) ->
         None
     };
 
-    // Filter main candidates: start with "llama-" and end with ".zip"
+    // Main candidates: "llama-...-bin-..." archives. Windows builds are .zip; macOS and Linux
+    // moved from .zip to .tar.gz in 2026. A ".zip" suffix below also accepts the .tar.gz twin.
     let main_candidates: Vec<&ReleaseAsset> = assets
         .iter()
-        .filter(|a| a.name.starts_with("llama-") && a.name.ends_with(".zip"))
+        .filter(|a| a.name.starts_with("llama-") && a.name.contains("-bin-") && is_archive(&a.name))
         .collect();
+    let find = |suffix: &str| {
+        let stem = suffix.trim_end_matches(".zip");
+        main_candidates
+            .iter()
+            .find(|a| a.name.ends_with(suffix) || a.name.ends_with(&format!("{stem}.tar.gz")))
+            .map(|a| LlamaCppAssets { main: (*a).clone(), extra: vec![] })
+    };
 
     // Filter extra candidates (cudart zips)
     let cudart_candidates: Vec<&ReleaseAsset> = assets
@@ -294,33 +349,27 @@ pub fn choose_llamacpp_asset(assets: &[ReleaseAsset], os: Os, gpu: GpuVendor) ->
                 }
             }
             GpuVendor::Amd | GpuVendor::Intel => {
-                let asset = main_candidates.iter().find(|a| a.name.contains("-win-vulkan-x64.zip"));
-                asset.map(|a| LlamaCppAssets { main: (*a).clone(), extra: vec![] })
+                find("-win-vulkan-x64.zip")
             }
             GpuVendor::None => {
-                let asset = main_candidates.iter().find(|a| a.name.contains("-win-cpu-x64.zip"));
-                asset.map(|a| LlamaCppAssets { main: (*a).clone(), extra: vec![] })
+                find("-win-cpu-x64.zip")
             }
             _ => None, // Apple GPU on Windows not specified in rules
         },
         Os::Macos => match gpu {
             GpuVendor::Apple => {
-                let asset = main_candidates.iter().find(|a| a.name.contains("-macos-arm64.zip"));
-                asset.map(|a| LlamaCppAssets { main: (*a).clone(), extra: vec![] })
+                find("-macos-arm64.zip")
             }
             _ => {
-                let asset = main_candidates.iter().find(|a| a.name.contains("-macos-x64.zip"));
-                asset.map(|a| LlamaCppAssets { main: (*a).clone(), extra: vec![] })
+                find("-macos-x64.zip")
             }
         },
         Os::Linux => match gpu {
             GpuVendor::Nvidia | GpuVendor::Amd | GpuVendor::Intel => {
-                let asset = main_candidates.iter().find(|a| a.name.contains("-ubuntu-vulkan-x64.zip"));
-                asset.map(|a| LlamaCppAssets { main: (*a).clone(), extra: vec![] })
+                find("-ubuntu-vulkan-x64.zip")
             }
             GpuVendor::None => {
-                let asset = main_candidates.iter().find(|a| a.name.contains("-ubuntu-x64.zip"));
-                asset.map(|a| LlamaCppAssets { main: (*a).clone(), extra: vec![] })
+                find("-ubuntu-x64.zip")
             }
             _ => None,
         },
@@ -329,13 +378,32 @@ pub fn choose_llamacpp_asset(assets: &[ReleaseAsset], os: Os, gpu: GpuVendor) ->
 
 /// Fetch the latest release of a GitHub repo (`owner/name`).
 pub async fn latest_github_release(repo: &str) -> Result<Release> {
-    let url = format!("https://api.github.com/repos/{repo}/releases/latest");
+    let v = github_get(&format!("https://api.github.com/repos/{repo}/releases/latest")).await?;
+    Ok(release_from_json(&v))
+}
+
+/// The newest release to install for an engine. llama.cpp publishes every build (`b12859`) as a
+/// prerelease and its "latest" release is not a build at all (2026-11: `v1.1.0`, holding only
+/// `nightly-tag.txt`), so for it the newest `b<number>` release with assets wins.
+pub async fn latest_engine_release(repo: &str) -> Result<Release> {
+    if repo != "ggml-org/llama.cpp" {
+        return latest_github_release(repo).await;
+    }
+    let list = github_get(&format!("https://api.github.com/repos/{repo}/releases?per_page=20")).await?;
+    pick_build_release(&list).ok_or_else(|| Error::Other(format!("no b<number> release with files in {repo}")))
+}
+
+async fn github_get(url: &str) -> Result<serde_json::Value> {
     let client = reqwest::Client::builder().user_agent("anvil-app").build()?;
-    let resp = client.get(&url).send().await?;
+    let resp = client.get(url).send().await?;
     if !resp.status().is_success() {
         return Err(Error::Http(format!("{} returned {}", url, resp.status())));
     }
-    let v: serde_json::Value = resp.json().await?;
+    Ok(resp.json().await?)
+}
+
+/// One release object from the GitHub API.
+pub fn release_from_json(v: &serde_json::Value) -> Release {
     let assets = v["assets"]
         .as_array()
         .map(|a| {
@@ -350,12 +418,23 @@ pub async fn latest_github_release(repo: &str) -> Result<Release> {
                 .collect()
         })
         .unwrap_or_default();
-    Ok(Release {
+    Release {
         tag: v["tag_name"].as_str().unwrap_or_default().to_string(),
         published_at: v["published_at"].as_str().map(str::to_string),
         notes_url: v["html_url"].as_str().unwrap_or_default().to_string(),
         assets,
-    })
+    }
+}
+
+/// From a GitHub release list (newest first), the first non-draft `b<number>` release with assets.
+pub fn pick_build_release(list: &serde_json::Value) -> Option<Release> {
+    list.as_array()?
+        .iter()
+        .filter(|v| !v["draft"].as_bool().unwrap_or(false))
+        .map(release_from_json)
+        .find(|r| {
+            r.tag.len() > 1 && r.tag.starts_with('b') && r.tag[1..].chars().all(|c| c.is_ascii_digit()) && !r.assets.is_empty()
+        })
 }
 
 /// The SHA-256 for `file` in a `SHA256SUMS.txt` body (`<hex>  <name>` or `<hex> *<name>` lines).
@@ -389,6 +468,56 @@ pub async fn fetch_strata_installer(dir: &Path, os: Os) -> Result<(PathBuf, Stri
     let path = dir.join(name);
     std::fs::write(&path, &body)?;
     Ok((path, release.tag))
+}
+
+fn is_archive(name: &str) -> bool {
+    name.ends_with(".zip") || name.ends_with(".tar.gz")
+}
+
+/// Extract a `.zip` or `.tar.gz` into `dest` (created if missing), refusing entries that would
+/// escape it. Returns the number of files written.
+pub fn extract_archive(path: &Path, dest: &Path) -> Result<usize> {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    if name.ends_with(".tar.gz") || name.ends_with(".tgz") {
+        extract_tar_gz(path, dest)
+    } else {
+        extract_zip(path, dest)
+    }
+}
+
+/// `tar::Entry::unpack_in` skips entries that would land outside `dest` and keeps permissions
+/// and symlinks (the macOS builds link `libllama.dylib` to its versioned file).
+fn extract_tar_gz(path: &Path, dest: &Path) -> Result<usize> {
+    let file = std::fs::File::open(path)?;
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(file));
+    std::fs::create_dir_all(dest)?;
+    let mut count = 0;
+    for entry in archive.entries()? {
+        let mut entry = entry?;
+        let is_file = entry.header().entry_type().is_file();
+        if entry.unpack_in(dest)? && is_file {
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+/// The folder holding `exe` (e.g. `llama-server`) under `root`, searched a few levels deep:
+/// archives put it at the top, in `build/bin/`, or in a `llama-b1234/` folder.
+pub fn find_binary_dir(root: &Path, exe: &str) -> Option<PathBuf> {
+    fn walk(dir: &Path, names: &[String], depth: usize) -> Option<PathBuf> {
+        if names.iter().any(|n| dir.join(n).is_file()) {
+            return Some(dir.to_path_buf());
+        }
+        if depth == 0 {
+            return None;
+        }
+        let mut subs: Vec<PathBuf> = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+        subs.sort();
+        subs.iter().find_map(|d| walk(d, names, depth - 1))
+    }
+    let names = vec![exe.to_string(), format!("{exe}.exe")];
+    walk(root, &names, 3)
 }
 
 /// Extract a zip into `dest` (created if missing). Rejects entries that would escape `dest`.
@@ -426,6 +555,87 @@ pub fn extract_zip(zip_path: &Path, dest: &Path) -> Result<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn picks_the_newest_llamacpp_build_not_the_latest_tag() {
+        let list = serde_json::json!([
+            {"tag_name": "v1.1.0", "draft": false, "assets": [{"name": "nightly-tag.txt", "browser_download_url": "u", "size": 1}]},
+            {"tag_name": "b12860", "draft": true, "assets": [{"name": "x.zip", "browser_download_url": "u", "size": 1}]},
+            {"tag_name": "b12859", "draft": false, "prerelease": true, "assets": [{"name": "llama-b12859-bin-macos-arm64.tar.gz", "browser_download_url": "u", "size": 9}]},
+            {"tag_name": "b12858", "draft": false, "assets": [{"name": "y.zip", "browser_download_url": "u", "size": 1}]}
+        ]);
+        let r = pick_build_release(&list).unwrap();
+        assert_eq!(r.tag, "b12859");
+        assert_eq!(r.assets[0].name, "llama-b12859-bin-macos-arm64.tar.gz");
+        assert!(pick_build_release(&serde_json::json!([{"tag_name": "v2", "assets": []}])).is_none());
+    }
+
+    #[test]
+    fn llamacpp_tar_gz_builds_for_mac_and_linux() {
+        let r: Vec<ReleaseAsset> = [
+            "llama-b12859-bin-macos-arm64.tar.gz",
+            "llama-b12859-bin-macos-x64.tar.gz",
+            "llama-b12859-bin-ubuntu-x64.tar.gz",
+            "llama-b12859-bin-ubuntu-vulkan-x64.tar.gz",
+            "llama-b12859-bin-win-cpu-x64.zip",
+            "llama-b12859-ui.tar.gz",
+            "llama-b12859-xcframework.zip",
+        ]
+        .iter()
+        .map(|n| a(n))
+        .collect();
+        let name = |os, gpu| choose_llamacpp_asset(&r, os, gpu).map(|p| p.main.name);
+        assert_eq!(name(Os::Macos, GpuVendor::Apple).as_deref(), Some("llama-b12859-bin-macos-arm64.tar.gz"));
+        assert_eq!(name(Os::Macos, GpuVendor::None).as_deref(), Some("llama-b12859-bin-macos-x64.tar.gz"));
+        assert_eq!(name(Os::Linux, GpuVendor::None).as_deref(), Some("llama-b12859-bin-ubuntu-x64.tar.gz"));
+        assert_eq!(name(Os::Linux, GpuVendor::Nvidia).as_deref(), Some("llama-b12859-bin-ubuntu-vulkan-x64.tar.gz"));
+        assert_eq!(name(Os::Windows, GpuVendor::None).as_deref(), Some("llama-b12859-bin-win-cpu-x64.zip"));
+    }
+
+    #[test]
+    fn extracts_tar_gz_and_finds_the_server_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let archive = tmp.path().join("llama-b1-bin-macos-arm64.tar.gz");
+        {
+            let gz = flate2::write::GzEncoder::new(std::fs::File::create(&archive).unwrap(), flate2::Compression::fast());
+            let mut b = tar::Builder::new(gz);
+            for (name, body) in [("llama-b1/llama-server", &b"bin"[..]), ("llama-b1/libllama.dylib", &b"lib"[..])] {
+                let mut h = tar::Header::new_gnu();
+                h.set_size(body.len() as u64);
+                h.set_mode(0o755);
+                h.set_cksum();
+                b.append_data(&mut h, name, body).unwrap();
+            }
+            b.into_inner().unwrap().finish().unwrap();
+        }
+        let dest = tmp.path().join("out");
+        assert_eq!(extract_archive(&archive, &dest).unwrap(), 2);
+        assert_eq!(find_binary_dir(&dest, "llama-server"), Some(dest.join("llama-b1")));
+        assert_eq!(std::fs::read(dest.join("llama-b1").join("llama-server")).unwrap(), b"bin");
+        assert_eq!(find_binary_dir(&dest, "nothing-here"), None);
+    }
+
+    #[test]
+    fn mac_gui_apps_get_homebrew_and_engine_folders() {
+        let home = Path::new("/Users/me");
+        let dirs = extra_bin_dirs(Os::Macos, home);
+        assert!(dirs.contains(&PathBuf::from("/opt/homebrew/bin")));
+        assert!(dirs.contains(&PathBuf::from("/usr/local/bin")));
+        assert!(dirs.contains(&home.join(".lmstudio").join("bin")));
+        assert!(extra_bin_dirs(Os::Windows, home).is_empty());
+    }
+
+    #[test]
+    fn path_with_appends_only_missing_folders() {
+        let a = PathBuf::from("/usr/bin");
+        let b = PathBuf::from("/opt/homebrew/bin");
+        let current = std::env::join_paths([&a]).unwrap();
+        let out = path_with(Some(&current), &[a.clone(), b.clone()]).unwrap();
+        assert_eq!(std::env::split_paths(&out).collect::<Vec<_>>(), vec![a.clone(), b.clone()]);
+        let full = std::env::join_paths([&a, &b]).unwrap();
+        assert_eq!(path_with(Some(&full), &[b.clone()]), None, "nothing missing, nothing to set");
+        assert_eq!(std::env::split_paths(&path_with(None, &[b.clone()]).unwrap()).collect::<Vec<_>>(), vec![b]);
+    }
 
     fn a(name: &str) -> ReleaseAsset {
         ReleaseAsset { name: name.into(), url: format!("https://example.invalid/{name}"), size: 1 }

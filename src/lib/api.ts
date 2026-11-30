@@ -3,6 +3,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { relaunch } from "@tauri-apps/plugin-process";
 
 export type EngineKind = "strata" | "lmstudio" | "llamacpp" | "ollama" | "openai";
 
@@ -438,6 +439,14 @@ export interface EngineHealthInfo {
   context_length: number | null;
 }
 
+/** A downloaded update, ready to install (src-tauri/src/updates.rs). */
+export interface UpdateInfo {
+  version: string;
+  current_version: string;
+  notes: string | null;
+  date: string | null;
+}
+
 export interface AppInfo {
   version: string;
   home: string;
@@ -525,12 +534,31 @@ export const api = {
   engineCheckUpdate: () => invoke<EngineVersionInfo[]>("engine_check_update"),
   // Feature 3: Multi-engine dashboard health monitoring
   engineHealth: () => invoke<EngineHealthInfo[]>("engine_health"),
+  checkForUpdates: () => invoke<UpdateInfo | null>("check_for_updates"),
+  installUpdate: () => invoke<void>("install_update"),
+  jobsActive: () => invoke<number>("jobs_active"),
+  relaunch: () => relaunch(),
   onJobProgress: <T,>(cb: (e: JobProgressEvent<T>) => void): Promise<UnlistenFn> =>
     listen<JobProgressEvent<T>>("job://progress", (e) => cb(e.payload)),
   onEngineLog: (cb: (e: EngineLogEvent) => void): Promise<UnlistenFn> =>
     listen<EngineLogEvent>("engine://log", (e) => cb(e.payload)),
   onJobDone: (cb: (e: JobDoneEvent) => void): Promise<UnlistenFn> =>
     listen<JobDoneEvent>("job://done", (e) => cb(e.payload)),
+  // Integrations and presets
+  integrationsList: () => invoke<ToolInfo[]>("integrations_list"),
+  integrationRender: (tool: ToolId, endpoint: IntegrationEndpoint) =>
+    invoke<Integration>("integration_render", { tool, endpoint }),
+  integrationWrite: (tool: ToolId, endpoint: IntegrationEndpoint, path: string, file: number) =>
+    invoke<WriteOutcome>("integration_write", { tool, endpoint, path, file }),
+  integrationStrata: (tool: ToolId, endpoint: IntegrationEndpoint | null) =>
+    invoke<Integration | null>("integration_strata", { tool, endpoint }),
+  integrationTolerantTemplate: (path: string) => invoke<string>("integration_tolerant_template", { path }),
+  presetsList: () => invoke<PresetsView>("presets_list"),
+  presetApply: (id: string, model: string, name: string | null) => invoke<Profile>("preset_apply", { id, model, name }),
+  strataPresets: () => invoke<StrataPreset[]>("strata_presets"),
+  // Model Hub (Discover page), see docs/MODEL-HUB.md
+  hubModels: (filter: HubFilter) => invoke<HubView>("hub_models", { filter }),
+  hubRefresh: () => invoke<HubRefreshInfo>("hub_refresh"),
   // llama.cpp builds side by side, engine updates and status (#8, #9)
   llamacppBuilds: () => invoke<LlamaCppBuild[]>("llamacpp_builds"),
   llamacppSetActive: (id: string) => invoke<LlamaCppBuild>("llamacpp_set_active", { id }),
@@ -556,6 +584,230 @@ export const api = {
 };
 
 export type Api = typeof api;
+
+// Integrations and presets (crates/anvil-core/src/integrations.rs, presets.rs).
+
+export type ToolId =
+  | "claude-code"
+  | "opencode"
+  | "continue"
+  | "aider"
+  | "cline"
+  | "roo-code"
+  | "zed"
+  | "open-webui"
+  | "curl"
+  | "python"
+  | "typescript";
+
+export interface ToolInfo {
+  id: ToolId;
+  name: string;
+  tagline: string;
+  monogram: string;
+  color: string;
+  protocol: "anthropic" | "openai";
+  docs: string[];
+  strata_harness: string | null;
+}
+
+export interface IntegrationEndpoint {
+  engine: EngineKind;
+  /** Server root, e.g. http://127.0.0.1:1234 (a trailing /v1 is ignored). */
+  base_url: string;
+  model: string;
+  api_key: string | null;
+  context: number | null;
+  max_output: number | null;
+  thinking: Thinking;
+}
+
+export interface GeneratedFile {
+  path_hint: string;
+  language: string;
+  content: string;
+  merge: boolean;
+}
+
+export interface EnvVar {
+  name: string;
+  value: string;
+}
+
+export interface Integration {
+  tool: ToolId;
+  title: string;
+  files: GeneratedFile[];
+  env: EnvVar[];
+  notes: string[];
+  run: string | null;
+}
+
+export interface WriteOutcome {
+  path: string;
+  backup: string | null;
+  unchanged: boolean;
+  merged: boolean;
+}
+
+export type UseCase = "agent" | "chat" | "extraction" | "long-documents";
+
+export interface Preset {
+  id: string;
+  engine: EngineKind;
+  use_case: UseCase;
+  title: string;
+  summary: string;
+  context: number;
+  parallel: number;
+  thinking: Thinking;
+  kv_cache: string | null;
+  flash_attention: boolean | null;
+  temperature: number | null;
+  port: number | null;
+  why: string[];
+  tools: string[];
+}
+
+export interface Guide {
+  id: string;
+  title: string;
+  engine: EngineKind | null;
+  steps: string[];
+}
+
+export interface PresetsView {
+  presets: Preset[];
+  guides: Guide[];
+}
+
+export interface StrataPreset {
+  name: string;
+  model: string | null;
+  context: number | null;
+  use_case: string | null;
+  active: boolean;
+  decode_tok_s: number | null;
+  gain_pct: number | null;
+}
+
+// Model Hub (Discover page). Shapes mirror anvil-core library::hub; schema in docs/MODEL-HUB.md.
+
+export type HubSort = "intelligence" | "size" | "popularity" | "newest";
+
+export interface HubFilter {
+  /** Keep models with at least one quant that runs on this PC. */
+  fits_only?: boolean;
+  strength?: string | null;
+  /** "permissive" (Apache-2.0 or MIT) or an exact license id. */
+  license?: string | null;
+  query?: string | null;
+  sort?: HubSort;
+  /** Frontier model id to compare against; Claude Opus 5.5 when empty. */
+  reference?: string | null;
+}
+
+export interface HubScore {
+  value: number;
+  variant: string;
+  index_version: string;
+  source_url: string;
+  as_of: string;
+}
+
+export interface HubScores {
+  aa_intelligence: HubScore | null;
+  aa_coding: HubScore | null;
+  aa_math: HubScore | null;
+}
+
+export interface HubQuantFile {
+  path: string;
+  bytes: number;
+}
+
+export interface HubQuant {
+  label: string;
+  bytes: number;
+  files: HubQuantFile[];
+}
+
+export interface HubModel {
+  id: string;
+  family: string;
+  name: string;
+  publisher: string;
+  base_repo: string;
+  params_b: number | null;
+  active_params_b: number | null;
+  context: number;
+  license: string;
+  released: string | null;
+  modalities: string[];
+  strengths: string[];
+  gguf: { repo: string; quants: HubQuant[]; mmproj: HubQuantFile | null };
+  ollama: string | null;
+  lmstudio: string | null;
+  settings: {
+    context: number;
+    temperature: number | null;
+    top_p: number | null;
+    top_k: number | null;
+    thinking: "hybrid" | "always" | "effort" | "none";
+    thinking_default: "on" | "off";
+  };
+  popularity: { hf_downloads_30d: number | null; source_url: string; as_of: string };
+  scores: HubScores;
+  notes: string;
+}
+
+export interface HubQuantFit {
+  label: string;
+  bytes: number;
+  fit: FitLabel;
+  downloaded: boolean;
+}
+
+export interface HubEntry {
+  model: HubModel;
+  quants: HubQuantFit[];
+  best_fit: FitLabel;
+  pct_of_reference: number | null;
+}
+
+export interface FrontierModel {
+  id: string;
+  name: string;
+  organization: string;
+  released: string | null;
+  open_weights: boolean;
+  scores: HubScores;
+}
+
+export interface HubIndexInfo {
+  name: string;
+  version: string;
+  url: string;
+  note: string;
+}
+
+export interface HubView {
+  entries: HubEntry[];
+  frontier: FrontierModel[];
+  reference: string | null;
+  index: HubIndexInfo;
+  version: string;
+  updated: string;
+  vram_bytes: number;
+  ram_bytes: number;
+}
+
+export interface HubRefreshInfo {
+  version: string;
+  updated: string;
+  models: number;
+}
+
 
 // ─── Model library and engine management (issues #6, #8, #9, #11, #12, #13) ───
 // Declaration merging keeps the additions to existing types in this block.

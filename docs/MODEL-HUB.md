@@ -1,0 +1,144 @@
+# Model Hub
+
+The Model Hub is Anvil's list of popular open-weight models that people run locally, with ready
+GGUF downloads, recommended settings and a score that compares each model with frontier models
+such as Claude. It powers the **Discover** page and the short **Suggested models** list on the
+Models page.
+
+- Data: `data/models.json` (bundled into the app with `include_str!`)
+- Code: `crates/anvil-core/src/library/hub.rs`
+- Commands: `hub_models(filter)`, `hub_refresh()`; downloads go through `hf_download`
+- Size check: `python scripts/hub-check.py`
+
+## Where the numbers come from
+
+| Field | Source | Checked |
+|---|---|---|
+| GGUF file names and byte sizes | Hugging Face tree API, `https://huggingface.co/api/models/<repo>/tree/main?recursive=true` (LFS size) | 2026-11-30, all 35 repos, 0 mismatches |
+| `params_b` | Hugging Face `safetensors.total` of the base repo | 2026-11-30 |
+| `active_params_b` | The model name (`A3B`, `A10B`) or the model card | 2026-11-30 |
+| `context` | GGUF metadata (`context_length`) reported by the Hugging Face API for the GGUF repo | 2026-11-30 |
+| `license` | `license` / `license_name` in the base repo's model card metadata | 2026-11-30 |
+| `released` | Release date on Artificial Analysis | 2026-11-30 |
+| `settings.temperature/top_p/top_k` | The base repo's `generation_config.json`; `null` when the file is missing or silent | 2026-11-30 |
+| `ollama` | Tag listed on `https://ollama.com/library/<name>/tags` | 2026-11-30 |
+| `lmstudio` | Key shown on `https://lmstudio.ai/models/<name>` | 2026-11-30 |
+| `popularity.hf_downloads_30d` | `downloads` (last 30 days) of the GGUF repo on Hugging Face | 2026-11-30 |
+| `scores.aa_intelligence` | Artificial Analysis Intelligence Index v5.0.2, `https://artificialanalysis.ai/models/<slug>` | 2026-11-30 |
+
+Curated by hand (judgment, not measurements): `strengths`, `modalities`, `settings.thinking`,
+`settings.context` (Anvil's starting context: the native window capped at 32768) and `notes`.
+
+### About the scores
+
+The owner remembered "a frontier model about 50, the best local model about 20". That is the
+Artificial Analysis Intelligence Index. On version **v5.0.2** (nine evaluations: AA-Briefcase,
+AutomationBench-AA, Terminal-Bench 4.1, FrontierCode-AA 2.0, AA-Omniscience, GDP.pdf, HLE-Diamond,
+CritPt v2 Hard and Terminal-Bench-Science) as of 2026-11-30:
+
+- Claude Opus 5.5 (Max) scores 59.1; Claude Fable 5.2 (Max) leads at 64.8.
+- The best models that fit one 24 to 32 GB GPU score about 20: Nanbeige4.3 33B 20.4, Inkling 2 Mini 20.1, Qwen3.8 27B (Xhigh) 20.1.
+- So a top local model reaches about a third of Claude Opus 5.5 on this index.
+
+Each model's score is the highest reasoning setting Artificial Analysis lists for it (the
+`variant` field names it, for example `Qwen3.8 27B (Xhigh)`). Index scores are not comparable
+across index versions; `index_version` is stored with every score.
+
+`aa_coding` and `aa_math` are `null` everywhere: index v5 no longer publishes separate Coding and
+Math indices per model (Artificial Analysis now has a Coding Agent Index that scores agent and
+model pairs, which is a different thing). The fields stay in the schema for a future source.
+
+**Scored: 14 of 35 local models, and all 10 frontier references.** The other 21 local models
+have `aa_intelligence: null` because Artificial Analysis shows no v5.0.2 score for them (many
+appear on its leaderboard with an empty index value; LFM2.5 24B A2B is not listed at all). They
+are: Qwen3.6 35B A3B, Qwen3.5 27B, 9B, 4B and 122B A10B, Qwen3 Coder Next, Qwen3
+Coder 30B A3B, Gemma 4 12B, Gemma 4 E2B, DeepSeek R1 0528 Qwen3 8B, GLM-4.7 Flash, gpt-oss 20B,
+LFM2.5 24B A2B, Devstral Small 2, Magistral Small 1.2, Ministral 3 14B, Phi-4, Phi-4 Mini, Llama
+3.1 8B, Llama 3.3 70B and Kimi Linear 48B A3B. The UI shows "Not scored on this index version"
+for them rather than guessing.
+
+Some v5 scores look low for well-liked models (Gemma 4 31B 4.4, gpt-oss 120B 3.8). They are what
+Artificial Analysis publishes; v5 is built from hard agentic and knowledge-work tasks where small
+models score near zero.
+
+### Other gaps, kept as null on purpose
+
+- `active_params_b` for DeepSeek V4.1 Flash: not stated on its model card.
+- `released` for LFM2.5 24B A2B: not on Artificial Analysis.
+- `ollama` is null where only cloud or MLX tags exist (Qwen3.8 Flash Next, DeepSeek V4.1 Flash,
+  GLM-5.3 Flash), where no library entry exists (Mistral Small 4, Kimi Linear, Nanbeige), and for
+  Magistral Small 1.2 because the `magistral:24b` tag does not say which release it is.
+- `lmstudio` is null where the LM Studio catalog has no matching page.
+- `params_b` for DeepSeek V4.1 Flash is the safetensors total (763B), which is larger than the
+  figure Artificial Analysis lists; the safetensors count includes tensors that are not weights
+  in the usual sense.
+
+## Schema (version 1)
+
+```jsonc
+{
+  "schema": 1,                       // bump on breaking changes; the app rejects newer schemas
+  "version": "2026.11.30",           // dataset version
+  "updated": "2026-11-30",           // the cache wins over the bundled copy only when newer
+  "index": { "name", "version", "url", "note" },
+  "models": [{
+    "id": "qwen3.8-27b",             // stable, unique
+    "family": "Qwen", "name": "Qwen3.8 27B", "publisher": "Alibaba Qwen",
+    "base_repo": "Qwen/Qwen3.8-27B",
+    "params_b": 27.8, "active_params_b": null,   // null = dense (or unknown, see notes)
+    "context": 262144,
+    "license": "Apache-2.0",         // SPDX id, or LicenseRef-<name> for custom licenses
+    "released": "2026-08-14",
+    "modalities": ["text", "image"], // inputs
+    "strengths": ["coding", "reasoning", "chat", "vision", "tools"],
+    "gguf": {
+      "repo": "unsloth/Qwen3.8-27B-GGUF",
+      "quants": [{ "label": "UD-Q4_K_XL", "bytes": 17659407264,
+                   "files": [{ "path": "Qwen3.8-27B-UD-Q4_K_XL.gguf", "bytes": 17659407264 }] }],
+      "mmproj": { "path": "mmproj-F16.gguf", "bytes": 927607488 }  // image input needs it; may be null
+    },
+    "ollama": "qwen3.8:27b", "lmstudio": "qwen/qwen3.8-27b",
+    "settings": { "context": 32768, "temperature": 1.0, "top_p": 0.95, "top_k": 20,
+                  "thinking": "hybrid",          // hybrid | always | effort | none
+                  "thinking_default": "off" },   // Anvil starts with thinking off unless the model always thinks
+    "popularity": { "hf_downloads_30d": 8547607, "source_url": "...", "as_of": "2026-11-30" },
+    "scores": {
+      "aa_intelligence": { "value": 20.1, "variant": "Qwen3.8 27B (Xhigh)", "index_version": "v5.0.2",
+                           "source_url": "https://artificialanalysis.ai/models/qwen3-8-27b", "as_of": "2026-11-30" },
+      "aa_coding": null, "aa_math": null
+    },
+    "notes": "..."
+  }],
+  "frontier": [{ "id": "claude-opus-5-5", "name": "Claude Opus 5.5", "organization": "Anthropic",
+                 "released": "2026-09-22", "open_weights": false, "scores": { ... } }]
+}
+```
+
+Split GGUFs list every shard in `files`, in order; `bytes` is their sum. Fit labels use that sum.
+
+## Behaviour
+
+- **Load**: the app reads `<Anvil home>/hub/models.json` when it parses and its `updated` is newer
+  than the bundled copy, else the bundled data.
+- **Refresh**: `hub_refresh` downloads `https://raw.githubusercontent.com/LucianoAdonis/anvil/main/data/models.json`,
+  validates it (schema, unique ids, non-empty quants) and only then replaces the cache.
+- **Fit**: each quant gets the same label as Suggested models (`catalog::fit_label`: file plus 20%
+  in VRAM is Fits, file within VRAM is Tight, file within VRAM plus 70% of RAM is Offload).
+  "Fits my PC" keeps models with at least one quant that is not Too big.
+- **License filter**: `permissive` means Apache-2.0 or MIT; anything else matches the exact id.
+- **Sort**: intelligence (unscored last, ties by downloads), size (smallest quant), popularity
+  (30-day downloads), newest.
+- **Comparison**: `pct_of_reference = model score / reference score * 100`, with Claude Opus 5.5 as
+  the default reference.
+- **Suggested models** on the Models page now take their file names and sizes from the hub (the
+  old Qwen3.8 27B entry pointed at a file Unsloth has since renamed). The Qwen3.6 35B A3B MTP build
+  stays hard-coded because it lives in a separate repo.
+
+## Updating the dataset
+
+1. Edit `data/models.json` (keep `schema` 1 unless the shape changes; bump `version` and `updated`).
+2. Run `python scripts/hub-check.py`: it must report 0 problems.
+3. Re-read each score from its `source_url`, update `value`, `variant`, `index_version` and
+   `as_of`, or set it to `null` when the model has no score on the current index version.
+4. `cargo test -p anvil-core library::hub` validates the file (ids, sums, citations, no em dashes).
+5. Merge to `main`: installed apps pick it up with **Refresh** on the Discover page.

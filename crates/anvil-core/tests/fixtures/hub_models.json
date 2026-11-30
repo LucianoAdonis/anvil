@@ -1,0 +1,298 @@
+{
+  "schema": 1,
+  "version": "test",
+  "updated": "2026-01-01",
+  "index": {
+    "name": "Artificial Analysis Intelligence Index",
+    "version": "v5.0.2",
+    "url": "https://artificialanalysis.ai/",
+    "note": ""
+  },
+  "models": [
+    {
+      "id": "small",
+      "family": "Small",
+      "name": "Small Model",
+      "publisher": "Acme Labs",
+      "base_repo": "org/small",
+      "params_b": 10.0,
+      "active_params_b": null,
+      "context": 131072,
+      "license": "Apache-2.0",
+      "released": "2026-01-01",
+      "modalities": [
+        "text"
+      ],
+      "strengths": [
+        "chat"
+      ],
+      "gguf": {
+        "repo": "org/small-GGUF",
+        "quants": [
+          {
+            "label": "Q4_K_M",
+            "bytes": 3000000000,
+            "files": [
+              {
+                "path": "small-Q4_K_M.gguf",
+                "bytes": 3000000000
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 6000000000,
+            "files": [
+              {
+                "path": "small-Q8_0.gguf",
+                "bytes": 6000000000
+              }
+            ]
+          }
+        ],
+        "mmproj": null
+      },
+      "ollama": null,
+      "lmstudio": null,
+      "settings": {
+        "context": 32768,
+        "temperature": 0.7,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 500,
+        "source_url": "https://huggingface.co/org/small",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "mid",
+      "family": "Mid",
+      "name": "Mid Model",
+      "publisher": "Acme Labs",
+      "base_repo": "org/mid",
+      "params_b": 10.0,
+      "active_params_b": null,
+      "context": 131072,
+      "license": "MIT",
+      "released": "2026-06-01",
+      "modalities": [
+        "text"
+      ],
+      "strengths": [
+        "coding",
+        "chat"
+      ],
+      "gguf": {
+        "repo": "org/mid-GGUF",
+        "quants": [
+          {
+            "label": "Q4_K_M",
+            "bytes": 15000000000,
+            "files": [
+              {
+                "path": "mid-Q4_K_M.gguf",
+                "bytes": 15000000000
+              }
+            ]
+          }
+        ],
+        "mmproj": null
+      },
+      "ollama": null,
+      "lmstudio": null,
+      "settings": {
+        "context": 32768,
+        "temperature": 0.7,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 100,
+        "source_url": "https://huggingface.co/org/mid",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": {
+          "value": 20.0,
+          "variant": "mid",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/mid",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "huge",
+      "family": "Huge",
+      "name": "Huge Model",
+      "publisher": "Bigco",
+      "base_repo": "org/huge",
+      "params_b": 10.0,
+      "active_params_b": null,
+      "context": 131072,
+      "license": "MIT",
+      "released": "2026-09-01",
+      "modalities": [
+        "text"
+      ],
+      "strengths": [
+        "coding"
+      ],
+      "gguf": {
+        "repo": "org/huge-GGUF",
+        "quants": [
+          {
+            "label": "Q2_K",
+            "bytes": 200000000000,
+            "files": [
+              {
+                "path": "Q2_K/huge-Q2_K-00001-of-00002.gguf",
+                "bytes": 100000000000
+              },
+              {
+                "path": "Q2_K/huge-Q2_K-00002-of-00002.gguf",
+                "bytes": 100000000000
+              }
+            ]
+          }
+        ],
+        "mmproj": null
+      },
+      "ollama": null,
+      "lmstudio": null,
+      "settings": {
+        "context": 32768,
+        "temperature": 0.7,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 50,
+        "source_url": "https://huggingface.co/org/huge",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": {
+          "value": 30.0,
+          "variant": "huge",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/huge",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": ""
+    },
+    {
+      "id": "llama",
+      "family": "Llama",
+      "name": "Llama Model",
+      "publisher": "Meta",
+      "base_repo": "org/llama",
+      "params_b": 10.0,
+      "active_params_b": null,
+      "context": 131072,
+      "license": "LicenseRef-Llama-3.1-Community",
+      "released": "2024-07-23",
+      "modalities": [
+        "text"
+      ],
+      "strengths": [
+        "chat"
+      ],
+      "gguf": {
+        "repo": "org/llama-GGUF",
+        "quants": [
+          {
+            "label": "Q4_K_M",
+            "bytes": 5000000000,
+            "files": [
+              {
+                "path": "llama-Q4_K_M.gguf",
+                "bytes": 5000000000
+              }
+            ]
+          }
+        ],
+        "mmproj": null
+      },
+      "ollama": null,
+      "lmstudio": null,
+      "settings": {
+        "context": 32768,
+        "temperature": 0.7,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 900,
+        "source_url": "https://huggingface.co/org/llama",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": ""
+    }
+  ],
+  "frontier": [
+    {
+      "id": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "organization": "Anthropic",
+      "released": "2026-09-22",
+      "open_weights": false,
+      "scores": {
+        "aa_intelligence": {
+          "value": 50.0,
+          "variant": "claude-opus-5-5",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/claude-opus-5-5",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      }
+    },
+    {
+      "id": "gpt-x",
+      "name": "GPT X",
+      "organization": "OpenAI",
+      "released": "2026-11-17",
+      "open_weights": false,
+      "scores": {
+        "aa_intelligence": {
+          "value": 80.0,
+          "variant": "gpt-x",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/gpt-x",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      }
+    }
+  ]
+}

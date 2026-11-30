@@ -11,8 +11,11 @@ import SettingsPage from "./pages/Settings";
 import Community from "./pages/Community";
 import Chat from "./pages/Chat";
 import Dashboard from "./pages/Dashboard";
+import { UpdateButton, UpdatesProvider } from "./lib/updates";
+import Discover from "./pages/Discover";
+import Integrations from "./pages/Integrations";
 
-export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard";
+export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "discover" | "integrations";
 
 const PAGES: { id: PageId; label: string }[] = [
   { id: "home", label: "Home" },
@@ -25,6 +28,8 @@ const PAGES: { id: PageId; label: string }[] = [
   { id: "community", label: "Community" },
   { id: "hardware", label: "Hardware" },
   { id: "settings", label: "Settings" },
+  { id: "discover", label: "Discover" },
+  { id: "integrations", label: "Integrations" },
 ];
 
 function Mark() {
@@ -44,35 +49,42 @@ export default function App() {
   }, []);
 
   return (
-    <div className="app">
-      <nav className="sidebar" aria-label="Sections">
-        <div className="brand">
-          <Mark /> Anvil
-        </div>
-        {PAGES.map((p) => (
-          <button
-            key={p.id}
-            className="nav-item"
-            aria-current={page === p.id ? "page" : undefined}
-            onClick={() => setPage(p.id)}
-          >
-            {p.label}
-          </button>
-        ))}
-        <div className="sidebar-foot">{info ? `v${info.version}` : ""}</div>
-      </nav>
-      <main>
-        {page === "home" && <Home onNavigate={setPage} />}
-        {page === "dashboard" && <Dashboard onNavigate={setPage} />}
-        {page === "chat" && <Chat />}
-        {page === "engines" && <Engines />}
-        {page === "models" && <Models />}
-        {page === "profiles" && <Profiles />}
-        {page === "benchmarks" && <Benchmarks />}
-        {page === "community" && <Community />}
-        {page === "hardware" && <Hardware />}
-        {page === "settings" && <SettingsPage />}
-      </main>
-    </div>
+    <UpdatesProvider>
+      <div className="app">
+        <nav className="sidebar" aria-label="Sections">
+          <div className="brand">
+            <Mark /> Anvil
+          </div>
+          {PAGES.map((p) => (
+            <button
+              key={p.id}
+              className="nav-item"
+              aria-current={page === p.id ? "page" : undefined}
+              onClick={() => setPage(p.id)}
+            >
+              {p.label}
+            </button>
+          ))}
+          <div className="sidebar-foot">
+            <UpdateButton />
+            {info ? `v${info.version}` : ""}
+          </div>
+        </nav>
+        <main>
+          {page === "home" && <Home onNavigate={setPage} />}
+          {page === "dashboard" && <Dashboard onNavigate={setPage} />}
+          {page === "chat" && <Chat />}
+          {page === "engines" && <Engines />}
+          {page === "models" && <Models />}
+          {page === "profiles" && <Profiles />}
+          {page === "benchmarks" && <Benchmarks />}
+          {page === "community" && <Community />}
+          {page === "hardware" && <Hardware />}
+          {page === "settings" && <SettingsPage />}
+          {page === "discover" && <Discover />}
+          {page === "integrations" && <Integrations />}
+        </main>
+      </div>
+    </UpdatesProvider>
   );
 }

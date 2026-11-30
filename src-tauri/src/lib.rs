@@ -2,7 +2,9 @@
 
 mod commands;
 mod downloads_run;
+mod diagnostics;
 mod engines_run;
+mod updates;
 
 use std::sync::Arc;
 
@@ -17,21 +19,40 @@ pub struct AppState {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let store = Store::open(Store::default_root()).expect("cannot create the Anvil folder");
+    // A GUI app on macOS starts with a bare PATH; add Homebrew's and the engines' folders so
+    // `brew`, `bash install.sh`, `lms`, `ollama` and `strata` resolve (no-op on Windows).
+    if let Some(path) = anvil_core::engines::install::augmented_path() {
+        // SAFETY: first thing in run(), before Tauri, tokio or any other thread starts.
+        unsafe { std::env::set_var("PATH", path) };
+    }
+    let home = Store::default_root();
+    diagnostics::install_panic_hook(&home);
+    let store = Store::open(home.clone()).expect("cannot create the Anvil folder");
     let log_dir = store.logs_dir();
     let downloads = Arc::new(downloads_run::Downloads::open(store.downloads_path(), store.models_dir()));
+    let downloads_state = downloads.clone();
     tauri::Builder::default()
+        .plugin(diagnostics::log_plugin(&home))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .setup(move |app| {
+            // Resume the download queue left by the last session (#12).
+            downloads.pump(app.handle());
+            log::info!(
+                "Anvil {} starting on {} {}",
+                app.package_info().version,
+                std::env::consts::OS,
+                std::env::consts::ARCH
+            );
+            Ok(())
+        })
+        .manage(updates::PendingUpdate::default())
         .manage(AppState {
             store,
             jobs: Arc::new(commands::Jobs::default()),
             running: Arc::new(engines_run::RunningEngines::with_log_dir(log_dir)),
-            downloads: downloads.clone(),
-        })
-        .setup(move |app| {
-            // Resume the download queue left by the last session.
-            downloads.pump(app.handle());
-            Ok(())
+            downloads: downloads_state,
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
@@ -94,6 +115,21 @@ pub fn run() {
             commands::library_adopt_plan,
             commands::library_adopt,
             commands::library_hash,
+            updates::check_for_updates,
+            updates::install_update,
+            updates::jobs_active,
+            // Model Hub (Discover page)
+            commands::hub_models,
+            commands::hub_refresh,
+            // Integrations and presets
+            commands::integrations_list,
+            commands::integration_render,
+            commands::integration_write,
+            commands::integration_strata,
+            commands::integration_tolerant_template,
+            commands::presets_list,
+            commands::preset_apply,
+            commands::strata_presets,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")

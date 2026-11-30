@@ -1,0 +1,141 @@
+# Anvil on macOS: build, sign, notarize, verify
+
+Status: written 2026-11-30 against Tauri 2 and Apple's docs of that date. The release workflow (`.github/workflows/release.yml`) signs and notarizes the macOS app on its own once the `APPLE_*` secrets below exist; without them it ships an ad-hoc signed, unnotarized build and says so in the run log. Nothing here has run on a real Mac yet: section 5 is the checklist for that first session (issue #7).
+
+## 1. Build and run it on your Mac
+
+Prerequisites (once):
+
+```bash
+xcode-select --install                                     # Command Line Tools: clang, codesign, notarytool
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # Rust (stable)
+brew install node@22 && corepack enable                    # Node 22 and the pnpm pinned in package.json
+git clone https://github.com/LucianoAdonis/anvil && cd anvil
+pnpm install
+```
+
+Develop and test:
+
+```bash
+pnpm tauri dev                          # the app with hot reload (Vite on :1420)
+cargo test -p anvil-core -p anvil-cli   # core tests (also run by CI on macOS)
+pnpm test                               # UI tests
+```
+
+Build what a release ships:
+
+```bash
+pnpm tauri build                        # host arch: target/release/bundle/macos/Anvil.app and bundle/dmg/*.dmg
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+pnpm tauri build --target universal-apple-darwin   # what CI builds: target/universal-apple-darwin/release/bundle/
+```
+
+A build made on your own Mac is not quarantined, so it opens without Gatekeeper prompts even unsigned. To see what users see, test the DMG downloaded from a GitHub release with a browser.
+
+Anvil keeps everything in `~/Anvil` (`ANVIL_HOME` moves it). Logs: `~/Anvil/logs/anvil.log`; crash notes: `~/Anvil/logs/crash-*.txt`.
+
+## 2. Get a Developer ID certificate (once)
+
+Needs a paid Apple Developer Program membership, and only the **Account Holder** can create this certificate type.
+
+1. Keychain Access > Certificate Assistant > Request a Certificate From a Certificate Authority: your email, "Saved to disk". This makes a CSR and keeps the private key in your login keychain.
+2. [developer.apple.com/account/resources/certificates](https://developer.apple.com/account/resources/certificates/list) > + > **Developer ID Application** > upload the CSR > download the `.cer` and double-click it.
+3. Check it: `security find-identity -v -p codesigning` lists `Developer ID Application: <Your Name> (<TEAMID>)`. That whole string is the signing identity.
+4. Export for CI: Keychain Access > login > My Certificates > expand the certificate > right-click the key > Export > `.p12` with a strong password. Then `openssl base64 -A -in Anvil.p12 -out Anvil.p12.base64`.
+
+Notarization credentials, pick one:
+
+- **App Store Connect API key (recommended):** [App Store Connect > Users and Access > Integrations > Team Keys](https://appstoreconnect.apple.com/access/integrations/api) > + with the Developer role. Note the **Issuer ID** (above the table) and the **Key ID**, and download `AuthKey_<KeyID>.p8` (only once).
+- **Apple ID:** an app-specific password from [account.apple.com](https://account.apple.com) > Sign-In and Security > App-Specific Passwords, plus your **Team ID** (Membership details).
+
+## 3. Turn it on in CI
+
+```bash
+repo=LucianoAdonis/anvil
+gh secret set APPLE_CERTIFICATE --repo $repo < Anvil.p12.base64
+gh secret set APPLE_CERTIFICATE_PASSWORD --repo $repo --body '<p12 export password>'
+gh secret set APPLE_SIGNING_IDENTITY --repo $repo --body 'Developer ID Application: <Your Name> (<TEAMID>)'   # optional, Tauri can infer it
+# notarization with the API key:
+gh secret set APPLE_API_ISSUER --repo $repo --body '<issuer id>'
+gh secret set APPLE_API_KEY --repo $repo --body '<key id>'
+gh secret set APPLE_API_PRIVATE_KEY --repo $repo < AuthKey_<KeyID>.p8
+# or with an Apple ID instead:
+gh secret set APPLE_ID --repo $repo --body 'you@example.com'
+gh secret set APPLE_PASSWORD --repo $repo --body '<app-specific password>'
+gh secret set APPLE_TEAM_ID --repo $repo --body '<TEAMID>'
+```
+
+Then delete the local `.p12` and `.base64` copies (keep the `.p8` somewhere safe; Apple will not give it again). The workflow writes the `.p8` to a temp file and sets `APPLE_API_KEY_PATH`; Tauri imports the certificate into a temporary keychain, signs with the hardened runtime, notarizes with `notarytool` and staples the ticket.
+
+To sign and notarize a local build instead:
+
+```bash
+export APPLE_SIGNING_IDENTITY='Developer ID Application: <Your Name> (<TEAMID>)'
+export APPLE_API_ISSUER='<issuer id>' APPLE_API_KEY='<key id>' APPLE_API_KEY_PATH=~/private_keys/AuthKey_<KeyID>.p8
+pnpm tauri build --target universal-apple-darwin
+```
+
+## 4. Verify a signed build
+
+```bash
+app=target/universal-apple-darwin/release/bundle/macos/Anvil.app    # or /Applications/Anvil.app
+codesign --verify --deep --strict --verbose=2 "$app"                 # "valid on disk", "satisfies its Designated Requirement"
+codesign -dv --verbose=4 "$app" 2>&1 | grep -E 'Authority|TeamIdentifier|flags'   # Developer ID Application, flags=0x10000(runtime)
+spctl --assess --type execute --verbose=4 "$app"                     # "accepted  source=Notarized Developer ID"
+xcrun stapler validate "$app"                                        # "The validate action worked!"
+dmg=$(ls target/universal-apple-darwin/release/bundle/dmg/*.dmg)
+spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg"
+lipo -archs "$app"/Contents/MacOS/*                                   # x86_64 arm64
+```
+
+Then the real test: download the DMG from the GitHub release in Safari, open it, drag Anvil to Applications and launch it. There must be no "cannot be opened" or "unidentified developer" dialog. An unsigned build instead needs right-click > Open, or `xattr -dr com.apple.quarantine /Applications/Anvil.app`.
+
+Updates: installed copies fetch `latest.json` from the newest non-prerelease GitHub release and replace the app from `Anvil_<version>_universal.app.tar.gz`. To test, install version N, publish N+1, start N, and wait for "Update ready" in the sidebar (or Settings > About > Check for updates).
+
+## 5. First-run checklist on a real Mac (issue #7)
+
+Run the app built in section 1 (or the release DMG) and tick each line. Paths are the ones Anvil looks in; if a check fails, note the real path and open an issue with `~/Anvil/logs/anvil.log` attached.
+
+**Hardware and the unified-memory caveat**
+
+- [ ] Hardware page shows "Apple GPU (unified memory)". Its VRAM is a budget, not a separate pool: about 2/3 of RAM up to 36 GB, 3/4 above (macOS' default GPU wired limit). Compare with `sysctl hw.memsize` and `sysctl iogpu.wired_limit_mb` (0 means the default; if you raised it, Anvil still assumes the default).
+- [ ] Models > fit estimate for a model larger than the budget says partial offload, and its offload room is the rest of RAM, not all of it (a 64 GB Mac: 48 GB GPU + 16 GB offload). On unified memory "offload" only means fewer layers on the GPU; it is the same RAM.
+
+**PATH**
+
+- [ ] Launched from Finder or the Dock (not from a terminal), Engines still finds tools installed with Homebrew. Anvil adds `/opt/homebrew/bin`, `/usr/local/bin`, `~/.lmstudio/bin` and `~/.strata/bin` to its PATH at startup, because GUI apps get only `/usr/bin:/bin:/usr/sbin:/sbin`.
+
+**LM Studio**
+
+- [ ] Install from Engines runs `brew install --cask lm-studio` (needs Homebrew; otherwise use the download page).
+- [ ] Open LM Studio once so it creates `~/.lmstudio/bin/lms`; Engines then shows LM Studio installed at that path.
+- [ ] Start its server (Developer tab, or `~/.lmstudio/bin/lms server start`); Dashboard detects it on port 1234 and lists its models.
+- [ ] Models > "Link library into LM Studio" creates links (hard links on the same volume) under `~/.lmstudio/models/<publisher>/<repo>/` and LM Studio lists them. If you moved LM Studio's models folder in its settings, Anvil still writes to `~/.lmstudio/models` (note it in the issue).
+
+**Ollama**
+
+- [ ] Install runs `brew install --cask ollama`. Detected path is `/Applications/Ollama.app/Contents/Resources/ollama`, or `/opt/homebrew/bin/ollama` (Apple Silicon) / `/usr/local/bin/ollama` (Intel) for the `brew install ollama` formula.
+- [ ] With Ollama running, Dashboard detects it on port 11434 with its version and models.
+
+**llama.cpp (Metal build)**
+
+- [ ] Install picks `llama-b<N>-bin-macos-arm64.tar.gz` on Apple Silicon (`macos-x64` on Intel). Since 2026 llama.cpp ships macOS builds as `.tar.gz` inside a `llama-b<N>/` folder, and its GitHub "latest" release is not a build, so Anvil picks the newest `b<N>` release and installs the folder holding `llama-server` as `~/Anvil/engines/llamacpp/current/`.
+- [ ] `ls -l ~/Anvil/engines/llamacpp/current/` shows `llama-server` executable and the `libllama*.dylib` / `libggml*.dylib` files, symlinks intact.
+- [ ] `~/Anvil/engines/llamacpp/current/llama-server --version` runs without a Gatekeeper prompt. If macOS blocks it, run `xattr -dr com.apple.quarantine ~/Anvil/engines/llamacpp/current` and note it in the issue.
+- [ ] Launching a llama.cpp profile from Engines starts the server; its console shows Metal in use (`ggml_metal_init` lines) and Chat answers.
+
+**Strata**
+
+- [ ] Install downloads `install.sh` from Strata's latest release, checks it against `SHA256SUMS.txt` and runs it with `bash`.
+- [ ] Engines then finds `strata` on PATH, in `~/.strata/bin/`, or in `~/Library/Application Support/Strata/terminal/current/bin/`. Note which one the script actually used.
+- [ ] Engines > Strata lists its installed models, and launching one works.
+
+**Lifecycle**
+
+- [ ] Quitting Anvil stops every engine it started (`ps aux | grep -E 'llama-server|strata'` is empty afterwards).
+- [ ] `~/Anvil/logs/anvil.log` has a "starting on macos aarch64" line.
+
+## References
+
+- [Tauri: macOS code signing](https://v2.tauri.app/distribute/sign/macos/) · [Tauri: updater](https://v2.tauri.app/plugin/updater/) · [tauri-action](https://github.com/tauri-apps/tauri-action)
+- [Apple: Developer ID](https://developer.apple.com/developer-id/) · [Notarizing macOS software](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) · [App Store Connect API keys](https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api)

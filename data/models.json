@@ -1,0 +1,3335 @@
+{
+  "schema": 1,
+  "version": "2026.11.30",
+  "updated": "2026-11-30",
+  "index": {
+    "name": "Artificial Analysis Intelligence Index",
+    "version": "v5.0.2",
+    "url": "https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index",
+    "note": "Each score is the best reasoning setting Artificial Analysis lists for that model. Null means the model has no score on this index version."
+  },
+  "models": [
+    {
+      "id": "qwen3.8-27b",
+      "family": "Qwen",
+      "name": "Qwen3.8 27B",
+      "publisher": "Alibaba Qwen",
+      "base_repo": "Qwen/Qwen3.8-27B",
+      "params_b": 27.8,
+      "active_params_b": null,
+      "context": 262144,
+      "license": "Apache-2.0",
+      "released": "2026-08-14",
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "strengths": [
+        "coding",
+        "reasoning",
+        "chat",
+        "vision",
+        "tools"
+      ],
+      "gguf": {
+        "repo": "unsloth/Qwen3.8-27B-GGUF",
+        "quants": [
+          {
+            "label": "UD-Q3_K_XL",
+            "bytes": 13146393504,
+            "files": [
+              {
+                "path": "Qwen3.8-27B-UD-Q3_K_XL.gguf",
+                "bytes": 13146393504
+              }
+            ]
+          },
+          {
+            "label": "UD-Q4_K_XL",
+            "bytes": 17659407264,
+            "files": [
+              {
+                "path": "Qwen3.8-27B-UD-Q4_K_XL.gguf",
+                "bytes": 17659407264
+              }
+            ]
+          },
+          {
+            "label": "UD-Q6_K",
+            "bytes": 21980441504,
+            "files": [
+              {
+                "path": "Qwen3.8-27B-UD-Q6_K.gguf",
+                "bytes": 21980441504
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 29047086048,
+            "files": [
+              {
+                "path": "Qwen3.8-27B-Q8_0.gguf",
+                "bytes": 29047086048
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "mmproj-F16.gguf",
+          "bytes": 927607488
+        }
+      },
+      "ollama": "qwen3.8:27b",
+      "lmstudio": "qwen/qwen3.8-27b",
+      "settings": {
+        "context": 32768,
+        "temperature": 1.0,
+        "top_p": 0.95,
+        "top_k": 20,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 8547607,
+        "source_url": "https://huggingface.co/unsloth/Qwen3.8-27B-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": {
+          "value": 20.1,
+          "variant": "Qwen3.8 27B (Xhigh)",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/qwen3-8-27b",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "The strongest dense model that fits a 24 GB GPU, and the most downloaded GGUF repo on Hugging Face this month."
+    },
+    {
+      "id": "qwen3.8-flash-next",
+      "family": "Qwen",
+      "name": "Qwen3.8 Flash Next",
+      "publisher": "Alibaba Qwen",
+      "base_repo": "Qwen/Qwen3.8-Flash-Next",
+      "params_b": 180.0,
+      "active_params_b": 6,
+      "context": 262144,
+      "license": "LicenseRef-qwen-community-1.0",
+      "released": "2026-08-26",
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "strengths": [
+        "coding",
+        "reasoning",
+        "chat",
+        "vision",
+        "tools"
+      ],
+      "gguf": {
+        "repo": "unsloth/Qwen3.8-Flash-Next-GGUF",
+        "quants": [
+          {
+            "label": "UD-Q2_K_XL",
+            "bytes": 79580752666,
+            "files": [
+              {
+                "path": "UD-Q2_K_XL/Qwen3.8-Flash-Next-UD-Q2_K_XL-00001-of-00004.gguf",
+                "bytes": 10946618
+              },
+              {
+                "path": "UD-Q2_K_XL/Qwen3.8-Flash-Next-UD-Q2_K_XL-00002-of-00004.gguf",
+                "bytes": 49732486272
+              },
+              {
+                "path": "UD-Q2_K_XL/Qwen3.8-Flash-Next-UD-Q2_K_XL-00003-of-00004.gguf",
+                "bytes": 1037181344
+              },
+              {
+                "path": "UD-Q2_K_XL/Qwen3.8-Flash-Next-UD-Q2_K_XL-00004-of-00004.gguf",
+                "bytes": 28800138432
+              }
+            ]
+          },
+          {
+            "label": "UD-Q3_K_XL",
+            "bytes": 89464948506,
+            "files": [
+              {
+                "path": "UD-Q3_K_XL/Qwen3.8-Flash-Next-UD-Q3_K_XL-00001-of-00004.gguf",
+                "bytes": 10946618
+              },
+              {
+                "path": "UD-Q3_K_XL/Qwen3.8-Flash-Next-UD-Q3_K_XL-00002-of-00004.gguf",
+                "bytes": 49742117248
+              },
+              {
+                "path": "UD-Q3_K_XL/Qwen3.8-Flash-Next-UD-Q3_K_XL-00003-of-00004.gguf",
+                "bytes": 10911746208
+              },
+              {
+                "path": "UD-Q3_K_XL/Qwen3.8-Flash-Next-UD-Q3_K_XL-00004-of-00004.gguf",
+                "bytes": 28800138432
+              }
+            ]
+          },
+          {
+            "label": "UD-Q4_K_XL",
+            "bytes": 111334654778,
+            "files": [
+              {
+                "path": "UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf",
+                "bytes": 10946618
+              },
+              {
+                "path": "UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00002-of-00004.gguf",
+                "bytes": 49720539552
+              },
+              {
+                "path": "UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00003-of-00004.gguf",
+                "bytes": 32803030176
+              },
+              {
+                "path": "UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00004-of-00004.gguf",
+                "bytes": 28800138432
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "mmproj-F16.gguf",
+          "bytes": 904004000
+        }
+      },
+      "ollama": null,
+      "lmstudio": null,
+      "settings": {
+        "context": 32768,
+        "temperature": 1.0,
+        "top_p": 0.95,
+        "top_k": 20,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 5312860,
+        "source_url": "https://huggingface.co/unsloth/Qwen3.8-Flash-Next-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": {
+          "value": 28.5,
+          "variant": "Qwen3.8-Flash-Next",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/qwen3-8-flash-next",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "125B MoE plus a 51B n-gram embedding (180B at BF16), 6B active. Needs a large-RAM workstation. Qwen community license, not Apache."
+    },
+    {
+      "id": "qwen3.6-35b-a3b",
+      "family": "Qwen",
+      "name": "Qwen3.6 35B A3B",
+      "publisher": "Alibaba Qwen",
+      "base_repo": "Qwen/Qwen3.6-35B-A3B",
+      "params_b": 36.0,
+      "active_params_b": 3,
+      "context": 262144,
+      "license": "Apache-2.0",
+      "released": "2026-04-16",
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "strengths": [
+        "coding",
+        "reasoning",
+        "chat",
+        "vision",
+        "tools"
+      ],
+      "gguf": {
+        "repo": "unsloth/Qwen3.6-35B-A3B-GGUF",
+        "quants": [
+          {
+            "label": "UD-Q3_K_XL",
+            "bytes": 16845511648,
+            "files": [
+              {
+                "path": "Qwen3.6-35B-A3B-UD-Q3_K_XL.gguf",
+                "bytes": 16845511648
+              }
+            ]
+          },
+          {
+            "label": "UD-Q4_K_XL",
+            "bytes": 22360456160,
+            "files": [
+              {
+                "path": "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf",
+                "bytes": 22360456160
+              }
+            ]
+          },
+          {
+            "label": "MXFP4_MOE",
+            "bytes": 21706144736,
+            "files": [
+              {
+                "path": "Qwen3.6-35B-A3B-MXFP4_MOE.gguf",
+                "bytes": 21706144736
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 36903140320,
+            "files": [
+              {
+                "path": "Qwen3.6-35B-A3B-Q8_0.gguf",
+                "bytes": 36903140320
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "mmproj-F16.gguf",
+          "bytes": 899283680
+        }
+      },
+      "ollama": "qwen3.6:35b-a3b",
+      "lmstudio": "qwen/qwen3.6-35b-a3b",
+      "settings": {
+        "context": 32768,
+        "temperature": 1.0,
+        "top_p": 0.95,
+        "top_k": 20,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 2025680,
+        "source_url": "https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Very fast for its size (3B active). Anvil's reference benchmark model."
+    },
+    {
+      "id": "qwen3.5-27b",
+      "family": "Qwen",
+      "name": "Qwen3.5 27B",
+      "publisher": "Alibaba Qwen",
+      "base_repo": "Qwen/Qwen3.5-27B",
+      "params_b": 27.8,
+      "active_params_b": null,
+      "context": 262144,
+      "license": "Apache-2.0",
+      "released": "2026-02-24",
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "strengths": [
+        "coding",
+        "reasoning",
+        "chat",
+        "vision"
+      ],
+      "gguf": {
+        "repo": "unsloth/Qwen3.5-27B-GGUF",
+        "quants": [
+          {
+            "label": "Q3_K_M",
+            "bytes": 13505116064,
+            "files": [
+              {
+                "path": "Qwen3.5-27B-Q3_K_M.gguf",
+                "bytes": 13505116064
+              }
+            ]
+          },
+          {
+            "label": "Q4_K_M",
+            "bytes": 16740812704,
+            "files": [
+              {
+                "path": "Qwen3.5-27B-Q4_K_M.gguf",
+                "bytes": 16740812704
+              }
+            ]
+          },
+          {
+            "label": "Q6_K",
+            "bytes": 22453933984,
+            "files": [
+              {
+                "path": "Qwen3.5-27B-Q6_K.gguf",
+                "bytes": 22453933984
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 28595763104,
+            "files": [
+              {
+                "path": "Qwen3.5-27B-Q8_0.gguf",
+                "bytes": 28595763104
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "mmproj-F16.gguf",
+          "bytes": 927607040
+        }
+      },
+      "ollama": "qwen3.5:27b",
+      "lmstudio": "qwen/qwen3.5-27b",
+      "settings": {
+        "context": 32768,
+        "temperature": 0.6,
+        "top_p": 0.95,
+        "top_k": 20,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 446461,
+        "source_url": "https://huggingface.co/unsloth/Qwen3.5-27B-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Earlier dense 27B; superseded by Qwen3.8 27B but widely installed."
+    },
+    {
+      "id": "qwen3.5-9b",
+      "family": "Qwen",
+      "name": "Qwen3.5 9B",
+      "publisher": "Alibaba Qwen",
+      "base_repo": "Qwen/Qwen3.5-9B",
+      "params_b": 9.7,
+      "active_params_b": null,
+      "context": 262144,
+      "license": "Apache-2.0",
+      "released": "2026-03-02",
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "strengths": [
+        "chat",
+        "reasoning",
+        "vision"
+      ],
+      "gguf": {
+        "repo": "unsloth/Qwen3.5-9B-GGUF",
+        "quants": [
+          {
+            "label": "Q4_K_M",
+            "bytes": 5680522464,
+            "files": [
+              {
+                "path": "Qwen3.5-9B-Q4_K_M.gguf",
+                "bytes": 5680522464
+              }
+            ]
+          },
+          {
+            "label": "Q6_K",
+            "bytes": 7458301152,
+            "files": [
+              {
+                "path": "Qwen3.5-9B-Q6_K.gguf",
+                "bytes": 7458301152
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 9527502048,
+            "files": [
+              {
+                "path": "Qwen3.5-9B-Q8_0.gguf",
+                "bytes": 9527502048
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "mmproj-F16.gguf",
+          "bytes": 918166080
+        }
+      },
+      "ollama": "qwen3.5:9b",
+      "lmstudio": "qwen/qwen3.5-9b",
+      "settings": {
+        "context": 32768,
+        "temperature": null,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 2664626,
+        "source_url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "A good first download for 8 to 12 GB GPUs."
+    },
+    {
+      "id": "qwen3.5-4b",
+      "family": "Qwen",
+      "name": "Qwen3.5 4B",
+      "publisher": "Alibaba Qwen",
+      "base_repo": "Qwen/Qwen3.5-4B",
+      "params_b": 4.7,
+      "active_params_b": null,
+      "context": 262144,
+      "license": "Apache-2.0",
+      "released": "2026-03-02",
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "strengths": [
+        "chat",
+        "vision"
+      ],
+      "gguf": {
+        "repo": "unsloth/Qwen3.5-4B-GGUF",
+        "quants": [
+          {
+            "label": "Q4_K_M",
+            "bytes": 2740937888,
+            "files": [
+              {
+                "path": "Qwen3.5-4B-Q4_K_M.gguf",
+                "bytes": 2740937888
+              }
+            ]
+          },
+          {
+            "label": "Q6_K",
+            "bytes": 3525956768,
+            "files": [
+              {
+                "path": "Qwen3.5-4B-Q6_K.gguf",
+                "bytes": 3525956768
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 4482403488,
+            "files": [
+              {
+                "path": "Qwen3.5-4B-Q8_0.gguf",
+                "bytes": 4482403488
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "mmproj-F16.gguf",
+          "bytes": 672423616
+        }
+      },
+      "ollama": "qwen3.5:4b",
+      "lmstudio": "qwen/qwen3.5-4b",
+      "settings": {
+        "context": 32768,
+        "temperature": null,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 1735754,
+        "source_url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Small and quick; runs on 6 GB GPUs or the CPU."
+    },
+    {
+      "id": "qwen3.5-122b-a10b",
+      "family": "Qwen",
+      "name": "Qwen3.5 122B A10B",
+      "publisher": "Alibaba Qwen",
+      "base_repo": "Qwen/Qwen3.5-122B-A10B",
+      "params_b": 125.1,
+      "active_params_b": 10,
+      "context": 262144,
+      "license": "Apache-2.0",
+      "released": "2026-02-24",
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "strengths": [
+        "coding",
+        "reasoning",
+        "chat",
+        "vision",
+        "tools"
+      ],
+      "gguf": {
+        "repo": "unsloth/Qwen3.5-122B-A10B-GGUF",
+        "quants": [
+          {
+            "label": "UD-Q2_K_XL",
+            "bytes": 41845347520,
+            "files": [
+              {
+                "path": "Qwen3.5-122B-A10B-UD-Q2_K_XL.gguf",
+                "bytes": 41845347520
+              }
+            ]
+          },
+          {
+            "label": "UD-Q3_K_XL",
+            "bytes": 56970536480,
+            "files": [
+              {
+                "path": "UD-Q3_K_XL/Qwen3.5-122B-A10B-UD-Q3_K_XL-00001-of-00003.gguf",
+                "bytes": 10943552
+              },
+              {
+                "path": "UD-Q3_K_XL/Qwen3.5-122B-A10B-UD-Q3_K_XL-00002-of-00003.gguf",
+                "bytes": 49772068672
+              },
+              {
+                "path": "UD-Q3_K_XL/Qwen3.5-122B-A10B-UD-Q3_K_XL-00003-of-00003.gguf",
+                "bytes": 7187524256
+              }
+            ]
+          },
+          {
+            "label": "UD-Q4_K_XL",
+            "bytes": 77029996032,
+            "files": [
+              {
+                "path": "UD-Q4_K_XL/Qwen3.5-122B-A10B-UD-Q4_K_XL-00001-of-00003.gguf",
+                "bytes": 10943552
+              },
+              {
+                "path": "UD-Q4_K_XL/Qwen3.5-122B-A10B-UD-Q4_K_XL-00002-of-00003.gguf",
+                "bytes": 49640779424
+              },
+              {
+                "path": "UD-Q4_K_XL/Qwen3.5-122B-A10B-UD-Q4_K_XL-00003-of-00003.gguf",
+                "bytes": 27378273056
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "mmproj-F16.gguf",
+          "bytes": 908724960
+        }
+      },
+      "ollama": "qwen3.5:122b-a10b",
+      "lmstudio": null,
+      "settings": {
+        "context": 32768,
+        "temperature": 0.6,
+        "top_p": 0.95,
+        "top_k": 20,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 115248,
+        "source_url": "https://huggingface.co/unsloth/Qwen3.5-122B-A10B-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Large MoE for 64 GB+ RAM machines with partial GPU offload."
+    },
+    {
+      "id": "qwen3-coder-next",
+      "family": "Qwen",
+      "name": "Qwen3 Coder Next",
+      "publisher": "Alibaba Qwen",
+      "base_repo": "Qwen/Qwen3-Coder-Next",
+      "params_b": 79.7,
+      "active_params_b": 3,
+      "context": 262144,
+      "license": "Apache-2.0",
+      "released": "2026-02-03",
+      "modalities": [
+        "text"
+      ],
+      "strengths": [
+        "coding",
+        "tools"
+      ],
+      "gguf": {
+        "repo": "unsloth/Qwen3-Coder-Next-GGUF",
+        "quants": [
+          {
+            "label": "UD-Q3_K_XL",
+            "bytes": 36282685440,
+            "files": [
+              {
+                "path": "Qwen3-Coder-Next-UD-Q3_K_XL.gguf",
+                "bytes": 36282685440
+              }
+            ]
+          },
+          {
+            "label": "UD-Q4_K_XL",
+            "bytes": 49608478720,
+            "files": [
+              {
+                "path": "Qwen3-Coder-Next-UD-Q4_K_XL.gguf",
+                "bytes": 49608478720
+              }
+            ]
+          },
+          {
+            "label": "Q6_K",
+            "bytes": 65613992288,
+            "files": [
+              {
+                "path": "Q6_K/Qwen3-Coder-Next-Q6_K-00001-of-00003.gguf",
+                "bytes": 5936320
+              },
+              {
+                "path": "Q6_K/Qwen3-Coder-Next-Q6_K-00002-of-00003.gguf",
+                "bytes": 49795838592
+              },
+              {
+                "path": "Q6_K/Qwen3-Coder-Next-Q6_K-00003-of-00003.gguf",
+                "bytes": 15812217376
+              }
+            ]
+          }
+        ],
+        "mmproj": null
+      },
+      "ollama": "qwen3-coder-next",
+      "lmstudio": "qwen/qwen3-coder-next",
+      "settings": {
+        "context": 32768,
+        "temperature": 1.0,
+        "top_p": 0.95,
+        "top_k": 40,
+        "thinking": "none",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 208252,
+        "source_url": "https://huggingface.co/unsloth/Qwen3-Coder-Next-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "80B MoE with 3B active, tuned for coding agents."
+    },
+    {
+      "id": "qwen3-coder-30b-a3b",
+      "family": "Qwen",
+      "name": "Qwen3 Coder 30B A3B",
+      "publisher": "Alibaba Qwen",
+      "base_repo": "Qwen/Qwen3-Coder-30B-A3B-Instruct",
+      "params_b": 30.5,
+      "active_params_b": 3,
+      "context": 262144,
+      "license": "Apache-2.0",
+      "released": "2025-07-31",
+      "modalities": [
+        "text"
+      ],
+      "strengths": [
+        "coding",
+        "tools"
+      ],
+      "gguf": {
+        "repo": "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+        "quants": [
+          {
+            "label": "Q3_K_M",
+            "bytes": 14711850144,
+            "files": [
+              {
+                "path": "Qwen3-Coder-30B-A3B-Instruct-Q3_K_M.gguf",
+                "bytes": 14711850144
+              }
+            ]
+          },
+          {
+            "label": "UD-Q4_K_XL",
+            "bytes": 17665334432,
+            "files": [
+              {
+                "path": "Qwen3-Coder-30B-A3B-Instruct-UD-Q4_K_XL.gguf",
+                "bytes": 17665334432
+              }
+            ]
+          },
+          {
+            "label": "Q6_K",
+            "bytes": 25092535456,
+            "files": [
+              {
+                "path": "Qwen3-Coder-30B-A3B-Instruct-Q6_K.gguf",
+                "bytes": 25092535456
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 32483935392,
+            "files": [
+              {
+                "path": "Qwen3-Coder-30B-A3B-Instruct-Q8_0.gguf",
+                "bytes": 32483935392
+              }
+            ]
+          }
+        ],
+        "mmproj": null
+      },
+      "ollama": "qwen3-coder:30b",
+      "lmstudio": "qwen/qwen3-coder-30b",
+      "settings": {
+        "context": 32768,
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "thinking": "none",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 472343,
+        "source_url": "https://huggingface.co/unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Older but still popular fast coding model."
+    },
+    {
+      "id": "gemma-4-26b-a4b",
+      "family": "Gemma",
+      "name": "Gemma 4 26B A4B",
+      "publisher": "Google",
+      "base_repo": "google/gemma-4-26B-A4B-it",
+      "params_b": 25.8,
+      "active_params_b": 4,
+      "context": 262144,
+      "license": "Apache-2.0",
+      "released": "2026-04-02",
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "strengths": [
+        "chat",
+        "vision",
+        "reasoning"
+      ],
+      "gguf": {
+        "repo": "unsloth/gemma-4-26B-A4B-it-GGUF",
+        "quants": [
+          {
+            "label": "UD-Q3_K_XL",
+            "bytes": 12907280096,
+            "files": [
+              {
+                "path": "gemma-4-26B-A4B-it-UD-Q3_K_XL.gguf",
+                "bytes": 12907280096
+              }
+            ]
+          },
+          {
+            "label": "UD-Q4_K_XL",
+            "bytes": 17010980576,
+            "files": [
+              {
+                "path": "gemma-4-26B-A4B-it-UD-Q4_K_XL.gguf",
+                "bytes": 17010980576
+              }
+            ]
+          },
+          {
+            "label": "UD-Q6_K",
+            "bytes": 23172478688,
+            "files": [
+              {
+                "path": "gemma-4-26B-A4B-it-UD-Q6_K.gguf",
+                "bytes": 23172478688
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 26859861728,
+            "files": [
+              {
+                "path": "gemma-4-26B-A4B-it-Q8_0.gguf",
+                "bytes": 26859861728
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "mmproj-F16.gguf",
+          "bytes": 1193058784
+        }
+      },
+      "ollama": "gemma4:26b-a4b",
+      "lmstudio": "google/gemma-4-26b-a4b",
+      "settings": {
+        "context": 32768,
+        "temperature": 1.0,
+        "top_p": 0.95,
+        "top_k": 64,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 5231298,
+        "source_url": "https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": {
+          "value": 4.0,
+          "variant": "Gemma 4 26B A4B (Reasoning)",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/gemma-4-26b-a4b",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Fast MoE with strong multilingual chat."
+    },
+    {
+      "id": "gemma-4-31b",
+      "family": "Gemma",
+      "name": "Gemma 4 31B",
+      "publisher": "Google",
+      "base_repo": "google/gemma-4-31B-it",
+      "params_b": 31.3,
+      "active_params_b": null,
+      "context": 262144,
+      "license": "Apache-2.0",
+      "released": "2026-04-02",
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "strengths": [
+        "chat",
+        "vision",
+        "reasoning"
+      ],
+      "gguf": {
+        "repo": "unsloth/gemma-4-31B-it-GGUF",
+        "quants": [
+          {
+            "label": "Q3_K_M",
+            "bytes": 14736608192,
+            "files": [
+              {
+                "path": "gemma-4-31B-it-Q3_K_M.gguf",
+                "bytes": 14736608192
+              }
+            ]
+          },
+          {
+            "label": "Q4_K_M",
+            "bytes": 18323733440,
+            "files": [
+              {
+                "path": "gemma-4-31B-it-Q4_K_M.gguf",
+                "bytes": 18323733440
+              }
+            ]
+          },
+          {
+            "label": "Q6_K",
+            "bytes": 25201486784,
+            "files": [
+              {
+                "path": "gemma-4-31B-it-Q6_K.gguf",
+                "bytes": 25201486784
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 32635677632,
+            "files": [
+              {
+                "path": "gemma-4-31B-it-Q8_0.gguf",
+                "bytes": 32635677632
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "mmproj-F16.gguf",
+          "bytes": 1198957024
+        }
+      },
+      "ollama": "gemma4:31b",
+      "lmstudio": "google/gemma-4-31b",
+      "settings": {
+        "context": 32768,
+        "temperature": 1.0,
+        "top_p": 0.95,
+        "top_k": 64,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 558439,
+        "source_url": "https://huggingface.co/unsloth/gemma-4-31B-it-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": {
+          "value": 4.4,
+          "variant": "Gemma 4 31B (Reasoning)",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/gemma-4-31b",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Largest dense Gemma 4."
+    },
+    {
+      "id": "gemma-4-12b",
+      "family": "Gemma",
+      "name": "Gemma 4 12B",
+      "publisher": "Google",
+      "base_repo": "google/gemma-4-12B-it",
+      "params_b": 12.0,
+      "active_params_b": null,
+      "context": 262144,
+      "license": "Apache-2.0",
+      "released": "2026-06-03",
+      "modalities": [
+        "text",
+        "image",
+        "audio"
+      ],
+      "strengths": [
+        "chat",
+        "vision"
+      ],
+      "gguf": {
+        "repo": "unsloth/gemma-4-12b-it-GGUF",
+        "quants": [
+          {
+            "label": "Q4_K_M",
+            "bytes": 7121861440,
+            "files": [
+              {
+                "path": "gemma-4-12b-it-Q4_K_M.gguf",
+                "bytes": 7121861440
+              }
+            ]
+          },
+          {
+            "label": "Q6_K",
+            "bytes": 9786022720,
+            "files": [
+              {
+                "path": "gemma-4-12b-it-Q6_K.gguf",
+                "bytes": 9786022720
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 12669647680,
+            "files": [
+              {
+                "path": "gemma-4-12b-it-Q8_0.gguf",
+                "bytes": 12669647680
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "mmproj-F16.gguf",
+          "bytes": 175115840
+        }
+      },
+      "ollama": "gemma4:12b",
+      "lmstudio": "google/gemma-4-12b",
+      "settings": {
+        "context": 32768,
+        "temperature": 1.0,
+        "top_p": 0.95,
+        "top_k": 64,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 2227476,
+        "source_url": "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Mid-size Gemma with native audio input."
+    },
+    {
+      "id": "gemma-4-e4b",
+      "family": "Gemma",
+      "name": "Gemma 4 E4B",
+      "publisher": "Google",
+      "base_repo": "google/gemma-4-E4B-it",
+      "params_b": 8.0,
+      "active_params_b": null,
+      "context": 131072,
+      "license": "Apache-2.0",
+      "released": "2026-04-03",
+      "modalities": [
+        "text",
+        "image",
+        "audio"
+      ],
+      "strengths": [
+        "chat",
+        "vision"
+      ],
+      "gguf": {
+        "repo": "unsloth/gemma-4-E4B-it-GGUF",
+        "quants": [
+          {
+            "label": "Q4_K_M",
+            "bytes": 4977171584,
+            "files": [
+              {
+                "path": "gemma-4-E4B-it-Q4_K_M.gguf",
+                "bytes": 4977171584
+              }
+            ]
+          },
+          {
+            "label": "Q6_K",
+            "bytes": 7074929792,
+            "files": [
+              {
+                "path": "gemma-4-E4B-it-Q6_K.gguf",
+                "bytes": 7074929792
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 8192953472,
+            "files": [
+              {
+                "path": "gemma-4-E4B-it-Q8_0.gguf",
+                "bytes": 8192953472
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "mmproj-F16.gguf",
+          "bytes": 990372672
+        }
+      },
+      "ollama": "gemma4:e4b",
+      "lmstudio": "google/gemma-4-e4b",
+      "settings": {
+        "context": 32768,
+        "temperature": 1.0,
+        "top_p": 0.95,
+        "top_k": 64,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 809372,
+        "source_url": "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": {
+          "value": 4.8,
+          "variant": "Gemma 4 E4B (Reasoning)",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/gemma-4-e4b",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Laptop-class model with audio and image input."
+    },
+    {
+      "id": "gemma-4-e2b",
+      "family": "Gemma",
+      "name": "Gemma 4 E2B",
+      "publisher": "Google",
+      "base_repo": "google/gemma-4-E2B-it",
+      "params_b": 5.1,
+      "active_params_b": null,
+      "context": 131072,
+      "license": "Apache-2.0",
+      "released": "2026-04-02",
+      "modalities": [
+        "text",
+        "image",
+        "audio"
+      ],
+      "strengths": [
+        "chat"
+      ],
+      "gguf": {
+        "repo": "unsloth/gemma-4-E2B-it-GGUF",
+        "quants": [
+          {
+            "label": "Q4_K_M",
+            "bytes": 3106738272,
+            "files": [
+              {
+                "path": "gemma-4-E2B-it-Q4_K_M.gguf",
+                "bytes": 3106738272
+              }
+            ]
+          },
+          {
+            "label": "Q6_K",
+            "bytes": 4501721184,
+            "files": [
+              {
+                "path": "gemma-4-E2B-it-Q6_K.gguf",
+                "bytes": 4501721184
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 5048352864,
+            "files": [
+              {
+                "path": "gemma-4-E2B-it-Q8_0.gguf",
+                "bytes": 5048352864
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "mmproj-F16.gguf",
+          "bytes": 985654080
+        }
+      },
+      "ollama": "gemma4:e2b",
+      "lmstudio": "google/gemma-4-e2b",
+      "settings": {
+        "context": 32768,
+        "temperature": 1.0,
+        "top_p": 0.95,
+        "top_k": 64,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 939825,
+        "source_url": "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Smallest Gemma 4; runs on almost anything."
+    },
+    {
+      "id": "inkling-2-mini",
+      "family": "Inkling",
+      "name": "Inkling 2 Mini",
+      "publisher": "Thinking Machines",
+      "base_repo": "thinkingmachines/Inkling-2-Mini",
+      "params_b": 26.4,
+      "active_params_b": 3.4,
+      "context": 1048576,
+      "license": "Apache-2.0",
+      "released": "2026-11-20",
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "strengths": [
+        "coding",
+        "reasoning",
+        "chat",
+        "vision",
+        "tools"
+      ],
+      "gguf": {
+        "repo": "unsloth/Inkling-2-Mini-GGUF",
+        "quants": [
+          {
+            "label": "UD-Q3_K_XL",
+            "bytes": 13631779296,
+            "files": [
+              {
+                "path": "Inkling-2-Mini-UD-Q3_K_XL.gguf",
+                "bytes": 13631779296
+              }
+            ]
+          },
+          {
+            "label": "UD-Q4_K_XL",
+            "bytes": 17629760736,
+            "files": [
+              {
+                "path": "Inkling-2-Mini-UD-Q4_K_XL.gguf",
+                "bytes": 17629760736
+              }
+            ]
+          },
+          {
+            "label": "UD-Q8_K_XL",
+            "bytes": 22867452896,
+            "files": [
+              {
+                "path": "Inkling-2-Mini-UD-Q8_K_XL.gguf",
+                "bytes": 22867452896
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "mmproj-F16.gguf",
+          "bytes": 639348160
+        }
+      },
+      "ollama": "inkling-2-mini:26b-a5b",
+      "lmstudio": "thinkingmachines/inkling-2-mini",
+      "settings": {
+        "context": 32768,
+        "temperature": 1.0,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 4246128,
+        "source_url": "https://huggingface.co/unsloth/Inkling-2-Mini-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": {
+          "value": 20.1,
+          "variant": "Inkling 2 Mini",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/inkling-2-mini",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "26.4B MoE, 3.4B active (about 5.4B effective with its looped layers). New in November 2026."
+    },
+    {
+      "id": "deepseek-v4.1-flash",
+      "family": "DeepSeek",
+      "name": "DeepSeek V4.1 Flash",
+      "publisher": "DeepSeek",
+      "base_repo": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "params_b": 763.2,
+      "active_params_b": null,
+      "context": 1048576,
+      "license": "MIT",
+      "released": "2026-10-17",
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "strengths": [
+        "coding",
+        "reasoning",
+        "chat",
+        "vision",
+        "tools"
+      ],
+      "gguf": {
+        "repo": "unsloth/DeepSeek-V4.1-Flash-1017-GGUF",
+        "quants": [
+          {
+            "label": "UD-IQ1_M",
+            "bytes": 250404346724,
+            "files": [
+              {
+                "path": "UD-IQ1_M/DeepSeek-V4.1-Flash-1017-UD-IQ1_M-00001-of-00005.gguf",
+                "bytes": 5780868
+              },
+              {
+                "path": "UD-IQ1_M/DeepSeek-V4.1-Flash-1017-UD-IQ1_M-00002-of-00005.gguf",
+                "bytes": 49707332128
+              },
+              {
+                "path": "UD-IQ1_M/DeepSeek-V4.1-Flash-1017-UD-IQ1_M-00003-of-00005.gguf",
+                "bytes": 49292777280
+              },
+              {
+                "path": "UD-IQ1_M/DeepSeek-V4.1-Flash-1017-UD-IQ1_M-00004-of-00005.gguf",
+                "bytes": 40803165856
+              },
+              {
+                "path": "UD-IQ1_M/DeepSeek-V4.1-Flash-1017-UD-IQ1_M-00005-of-00005.gguf",
+                "bytes": 110595290592
+              }
+            ]
+          },
+          {
+            "label": "UD-Q2_K_XL",
+            "bytes": 334793544836,
+            "files": [
+              {
+                "path": "UD-Q2_K_XL/DeepSeek-V4.1-Flash-1017-UD-Q2_K_XL-00001-of-00007.gguf",
+                "bytes": 5780868
+              },
+              {
+                "path": "UD-Q2_K_XL/DeepSeek-V4.1-Flash-1017-UD-Q2_K_XL-00002-of-00007.gguf",
+                "bytes": 49290279808
+              },
+              {
+                "path": "UD-Q2_K_XL/DeepSeek-V4.1-Flash-1017-UD-Q2_K_XL-00003-of-00007.gguf",
+                "bytes": 49745070208
+              },
+              {
+                "path": "UD-Q2_K_XL/DeepSeek-V4.1-Flash-1017-UD-Q2_K_XL-00004-of-00007.gguf",
+                "bytes": 48680128800
+              },
+              {
+                "path": "UD-Q2_K_XL/DeepSeek-V4.1-Flash-1017-UD-Q2_K_XL-00005-of-00007.gguf",
+                "bytes": 49970937696
+              },
+              {
+                "path": "UD-Q2_K_XL/DeepSeek-V4.1-Flash-1017-UD-Q2_K_XL-00006-of-00007.gguf",
+                "bytes": 1929325664
+              },
+              {
+                "path": "UD-Q2_K_XL/DeepSeek-V4.1-Flash-1017-UD-Q2_K_XL-00007-of-00007.gguf",
+                "bytes": 135172021792
+              }
+            ]
+          },
+          {
+            "label": "UD-Q4_K_XL",
+            "bytes": 500707576573,
+            "files": [
+              {
+                "path": "UD-Q4_K_XL/DeepSeek-V4.1-Flash-1017-UD-Q4_K_XL-00001-of-00009.gguf",
+                "bytes": 5780589
+              },
+              {
+                "path": "UD-Q4_K_XL/DeepSeek-V4.1-Flash-1017-UD-Q4_K_XL-00002-of-00009.gguf",
+                "bytes": 48129640000
+              },
+              {
+                "path": "UD-Q4_K_XL/DeepSeek-V4.1-Flash-1017-UD-Q4_K_XL-00003-of-00009.gguf",
+                "bytes": 48129640000
+              },
+              {
+                "path": "UD-Q4_K_XL/DeepSeek-V4.1-Flash-1017-UD-Q4_K_XL-00004-of-00009.gguf",
+                "bytes": 48129640000
+              },
+              {
+                "path": "UD-Q4_K_XL/DeepSeek-V4.1-Flash-1017-UD-Q4_K_XL-00005-of-00009.gguf",
+                "bytes": 48129640000
+              },
+              {
+                "path": "UD-Q4_K_XL/DeepSeek-V4.1-Flash-1017-UD-Q4_K_XL-00006-of-00009.gguf",
+                "bytes": 48129640000
+              },
+              {
+                "path": "UD-Q4_K_XL/DeepSeek-V4.1-Flash-1017-UD-Q4_K_XL-00007-of-00009.gguf",
+                "bytes": 48129640000
+              },
+              {
+                "path": "UD-Q4_K_XL/DeepSeek-V4.1-Flash-1017-UD-Q4_K_XL-00008-of-00009.gguf",
+                "bytes": 202758032592
+              },
+              {
+                "path": "UD-Q4_K_XL/DeepSeek-V4.1-Flash-1017-UD-Q4_K_XL-00009-of-00009.gguf",
+                "bytes": 9165923392
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "mmproj-F16.gguf",
+          "bytes": 971004064
+        }
+      },
+      "ollama": null,
+      "lmstudio": null,
+      "settings": {
+        "context": 32768,
+        "temperature": null,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 1398776,
+        "source_url": "https://huggingface.co/unsloth/DeepSeek-V4.1-Flash-1017-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": {
+          "value": 32.4,
+          "variant": "DeepSeek V4.1 Flash 1017 (Max)",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/deepseek-v4-1-flash-1017",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "The highest-scoring open-weights model in this list, but even the 1-bit quant is about 250 GB: servers or 256 GB+ RAM only. The model card does not state active parameters."
+    },
+    {
+      "id": "deepseek-r1-0528-qwen3-8b",
+      "family": "DeepSeek",
+      "name": "DeepSeek R1 0528 Qwen3 8B",
+      "publisher": "DeepSeek",
+      "base_repo": "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B",
+      "params_b": 8.2,
+      "active_params_b": null,
+      "context": 131072,
+      "license": "MIT",
+      "released": "2025-05-29",
+      "modalities": [
+        "text"
+      ],
+      "strengths": [
+        "reasoning",
+        "chat"
+      ],
+      "gguf": {
+        "repo": "unsloth/DeepSeek-R1-0528-Qwen3-8B-GGUF",
+        "quants": [
+          {
+            "label": "Q4_K_M",
+            "bytes": 5027785216,
+            "files": [
+              {
+                "path": "DeepSeek-R1-0528-Qwen3-8B-Q4_K_M.gguf",
+                "bytes": 5027785216
+              }
+            ]
+          },
+          {
+            "label": "Q6_K",
+            "bytes": 6725900800,
+            "files": [
+              {
+                "path": "DeepSeek-R1-0528-Qwen3-8B-Q6_K.gguf",
+                "bytes": 6725900800
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 8709519872,
+            "files": [
+              {
+                "path": "DeepSeek-R1-0528-Qwen3-8B-Q8_0.gguf",
+                "bytes": 8709519872
+              }
+            ]
+          }
+        ],
+        "mmproj": null
+      },
+      "ollama": "deepseek-r1:8b",
+      "lmstudio": "deepseek/deepseek-r1-0528-qwen3-8b",
+      "settings": {
+        "context": 32768,
+        "temperature": null,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "always",
+        "thinking_default": "on"
+      },
+      "popularity": {
+        "hf_downloads_30d": 118413,
+        "source_url": "https://huggingface.co/unsloth/DeepSeek-R1-0528-Qwen3-8B-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "R1 reasoning distilled into Qwen3 8B. Always thinks."
+    },
+    {
+      "id": "glm-5.3-flash",
+      "family": "GLM",
+      "name": "GLM-5.3 Flash",
+      "publisher": "Z.ai",
+      "base_repo": "zai-org/GLM-5.3-Flash",
+      "params_b": 321.3,
+      "active_params_b": 18,
+      "context": 1048576,
+      "license": "MIT",
+      "released": "2026-08-26",
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "strengths": [
+        "coding",
+        "reasoning",
+        "chat",
+        "vision",
+        "tools"
+      ],
+      "gguf": {
+        "repo": "unsloth/GLM-5.3-Flash-GGUF",
+        "quants": [
+          {
+            "label": "UD-IQ2_XXS",
+            "bytes": 101844951904,
+            "files": [
+              {
+                "path": "UD-IQ2_XXS/GLM-5.3-Flash-UD-IQ2_XXS-00001-of-00004.gguf",
+                "bytes": 9429984
+              },
+              {
+                "path": "UD-IQ2_XXS/GLM-5.3-Flash-UD-IQ2_XXS-00002-of-00004.gguf",
+                "bytes": 49896298080
+              },
+              {
+                "path": "UD-IQ2_XXS/GLM-5.3-Flash-UD-IQ2_XXS-00003-of-00004.gguf",
+                "bytes": 49248507840
+              },
+              {
+                "path": "UD-IQ2_XXS/GLM-5.3-Flash-UD-IQ2_XXS-00004-of-00004.gguf",
+                "bytes": 2690716000
+              }
+            ]
+          },
+          {
+            "label": "UD-Q2_K_XL",
+            "bytes": 108720071552,
+            "files": [
+              {
+                "path": "UD-Q2_K_XL/GLM-5.3-Flash-UD-Q2_K_XL-00001-of-00004.gguf",
+                "bytes": 9429984
+              },
+              {
+                "path": "UD-Q2_K_XL/GLM-5.3-Flash-UD-Q2_K_XL-00002-of-00004.gguf",
+                "bytes": 49294975936
+              },
+              {
+                "path": "UD-Q2_K_XL/GLM-5.3-Flash-UD-Q2_K_XL-00003-of-00004.gguf",
+                "bytes": 49949266048
+              },
+              {
+                "path": "UD-Q2_K_XL/GLM-5.3-Flash-UD-Q2_K_XL-00004-of-00004.gguf",
+                "bytes": 9466399584
+              }
+            ]
+          },
+          {
+            "label": "UD-Q4_K_XL",
+            "bytes": 199707321472,
+            "files": [
+              {
+                "path": "UD-Q4_K_XL/GLM-5.3-Flash-UD-Q4_K_XL-00001-of-00006.gguf",
+                "bytes": 9429984
+              },
+              {
+                "path": "UD-Q4_K_XL/GLM-5.3-Flash-UD-Q4_K_XL-00002-of-00006.gguf",
+                "bytes": 49198039200
+              },
+              {
+                "path": "UD-Q4_K_XL/GLM-5.3-Flash-UD-Q4_K_XL-00003-of-00006.gguf",
+                "bytes": 49988626304
+              },
+              {
+                "path": "UD-Q4_K_XL/GLM-5.3-Flash-UD-Q4_K_XL-00004-of-00006.gguf",
+                "bytes": 48700701344
+              },
+              {
+                "path": "UD-Q4_K_XL/GLM-5.3-Flash-UD-Q4_K_XL-00005-of-00006.gguf",
+                "bytes": 49026026752
+              },
+              {
+                "path": "UD-Q4_K_XL/GLM-5.3-Flash-UD-Q4_K_XL-00006-of-00006.gguf",
+                "bytes": 2784497888
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "mmproj-F16.gguf",
+          "bytes": 1128047296
+        }
+      },
+      "ollama": null,
+      "lmstudio": null,
+      "settings": {
+        "context": 32768,
+        "temperature": 1.0,
+        "top_p": 0.95,
+        "top_k": null,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 764552,
+        "source_url": "https://huggingface.co/unsloth/GLM-5.3-Flash-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": {
+          "value": 27.7,
+          "variant": "GLM-5.3-Flash (Max)",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/glm-5-3-flash",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "320B MoE, 18B active. Needs 128 GB+ of RAM even at 2-bit."
+    },
+    {
+      "id": "glm-4.7-flash",
+      "family": "GLM",
+      "name": "GLM-4.7 Flash",
+      "publisher": "Z.ai",
+      "base_repo": "zai-org/GLM-4.7-Flash",
+      "params_b": 31.2,
+      "active_params_b": 3,
+      "context": 202752,
+      "license": "MIT",
+      "released": "2026-01-19",
+      "modalities": [
+        "text"
+      ],
+      "strengths": [
+        "coding",
+        "reasoning",
+        "tools"
+      ],
+      "gguf": {
+        "repo": "unsloth/GLM-4.7-Flash-GGUF",
+        "quants": [
+          {
+            "label": "UD-Q3_K_XL",
+            "bytes": 13782004064,
+            "files": [
+              {
+                "path": "GLM-4.7-Flash-UD-Q3_K_XL.gguf",
+                "bytes": 13782004064
+              }
+            ]
+          },
+          {
+            "label": "UD-Q4_K_XL",
+            "bytes": 17520169312,
+            "files": [
+              {
+                "path": "GLM-4.7-Flash-UD-Q4_K_XL.gguf",
+                "bytes": 17520169312
+              }
+            ]
+          },
+          {
+            "label": "Q6_K",
+            "bytes": 24693098848,
+            "files": [
+              {
+                "path": "GLM-4.7-Flash-Q6_K.gguf",
+                "bytes": 24693098848
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 31842799968,
+            "files": [
+              {
+                "path": "GLM-4.7-Flash-Q8_0.gguf",
+                "bytes": 31842799968
+              }
+            ]
+          }
+        ],
+        "mmproj": null
+      },
+      "ollama": "glm-4.7-flash",
+      "lmstudio": "zai-org/glm-4.7-flash",
+      "settings": {
+        "context": 32768,
+        "temperature": 1.0,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 269860,
+        "source_url": "https://huggingface.co/unsloth/GLM-4.7-Flash-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "30B A3B MoE; a good agentic coder for 24 GB GPUs."
+    },
+    {
+      "id": "gpt-oss-20b",
+      "family": "GPT-OSS",
+      "name": "gpt-oss 20B",
+      "publisher": "OpenAI",
+      "base_repo": "openai/gpt-oss-20b",
+      "params_b": 20.9,
+      "active_params_b": 3.6,
+      "context": 131072,
+      "license": "Apache-2.0",
+      "released": "2025-08-05",
+      "modalities": [
+        "text"
+      ],
+      "strengths": [
+        "reasoning",
+        "tools",
+        "chat"
+      ],
+      "gguf": {
+        "repo": "unsloth/gpt-oss-20b-GGUF",
+        "quants": [
+          {
+            "label": "UD-Q4_K_XL",
+            "bytes": 11872347328,
+            "files": [
+              {
+                "path": "gpt-oss-20b-UD-Q4_K_XL.gguf",
+                "bytes": 11872347328
+              }
+            ]
+          },
+          {
+            "label": "F16",
+            "bytes": 13792639168,
+            "files": [
+              {
+                "path": "gpt-oss-20b-F16.gguf",
+                "bytes": 13792639168
+              }
+            ]
+          }
+        ],
+        "mmproj": null
+      },
+      "ollama": "gpt-oss:20b",
+      "lmstudio": "openai/gpt-oss-20b",
+      "settings": {
+        "context": 32768,
+        "temperature": null,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "effort",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 596147,
+        "source_url": "https://huggingface.co/unsloth/gpt-oss-20b-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Ships in MXFP4, so every quant is about the same size; the F16 file keeps the original weights."
+    },
+    {
+      "id": "gpt-oss-120b",
+      "family": "GPT-OSS",
+      "name": "gpt-oss 120B",
+      "publisher": "OpenAI",
+      "base_repo": "openai/gpt-oss-120b",
+      "params_b": 116.8,
+      "active_params_b": 5.1,
+      "context": 131072,
+      "license": "Apache-2.0",
+      "released": "2025-08-05",
+      "modalities": [
+        "text"
+      ],
+      "strengths": [
+        "reasoning",
+        "tools",
+        "coding"
+      ],
+      "gguf": {
+        "repo": "unsloth/gpt-oss-120b-GGUF",
+        "quants": [
+          {
+            "label": "UD-Q4_K_XL",
+            "bytes": 63016311392,
+            "files": [
+              {
+                "path": "UD-Q4_K_XL/gpt-oss-120b-UD-Q4_K_XL-00001-of-00002.gguf",
+                "bytes": 49866326912
+              },
+              {
+                "path": "UD-Q4_K_XL/gpt-oss-120b-UD-Q4_K_XL-00002-of-00002.gguf",
+                "bytes": 13149984480
+              }
+            ]
+          },
+          {
+            "label": "F16",
+            "bytes": 65369017728,
+            "files": [
+              {
+                "path": "gpt-oss-120b-F16.gguf",
+                "bytes": 65369017728
+              }
+            ]
+          }
+        ],
+        "mmproj": null
+      },
+      "ollama": "gpt-oss:120b",
+      "lmstudio": "openai/gpt-oss-120b",
+      "settings": {
+        "context": 32768,
+        "temperature": null,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "effort",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 135454,
+        "source_url": "https://huggingface.co/unsloth/gpt-oss-120b-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": {
+          "value": 3.8,
+          "variant": "gpt-oss-120b (High)",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/gpt-oss-120b",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "117B MoE, 5.1B active; runs well with experts offloaded to system RAM."
+    },
+    {
+      "id": "lfm2.5-24b-a2b",
+      "family": "LFM",
+      "name": "LFM2.5 24B A2B",
+      "publisher": "Liquid AI",
+      "base_repo": "LiquidAI/LFM2.5-24B-A2B",
+      "params_b": 24.0,
+      "active_params_b": 2,
+      "context": 131072,
+      "license": "LicenseRef-lfm1.0",
+      "released": null,
+      "modalities": [
+        "text"
+      ],
+      "strengths": [
+        "tools",
+        "reasoning"
+      ],
+      "gguf": {
+        "repo": "unsloth/LFM2.5-24B-A2B-GGUF",
+        "quants": [
+          {
+            "label": "UD-Q4_K_XL",
+            "bytes": 14876901632,
+            "files": [
+              {
+                "path": "LFM2.5-24B-A2B-UD-Q4_K_XL.gguf",
+                "bytes": 14876901632
+              }
+            ]
+          },
+          {
+            "label": "UD-Q6_K_XL",
+            "bytes": 21861204224,
+            "files": [
+              {
+                "path": "LFM2.5-24B-A2B-UD-Q6_K_XL.gguf",
+                "bytes": 21861204224
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 25493733344,
+            "files": [
+              {
+                "path": "LFM2.5-24B-A2B-Q8_0.gguf",
+                "bytes": 25493733344
+              }
+            ]
+          }
+        ],
+        "mmproj": null
+      },
+      "ollama": "lfm2.5:24b",
+      "lmstudio": null,
+      "settings": {
+        "context": 32768,
+        "temperature": 0.1,
+        "top_p": null,
+        "top_k": 50,
+        "thinking": "always",
+        "thinking_default": "on"
+      },
+      "popularity": {
+        "hf_downloads_30d": 686373,
+        "source_url": "https://huggingface.co/unsloth/LFM2.5-24B-A2B-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Always reasons before answering; built for on-device agents. LFM 1.0 license: check the commercial terms."
+    },
+    {
+      "id": "nemotron-3.5-lightning",
+      "family": "Nemotron",
+      "name": "Nemotron 3.5 Lightning 30B A3B",
+      "publisher": "NVIDIA",
+      "base_repo": "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16",
+      "params_b": 31.6,
+      "active_params_b": 3,
+      "context": 1048576,
+      "license": "LicenseRef-openmdw-1.1",
+      "released": "2026-08-11",
+      "modalities": [
+        "text"
+      ],
+      "strengths": [
+        "reasoning",
+        "tools",
+        "chat"
+      ],
+      "gguf": {
+        "repo": "unsloth/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-GGUF",
+        "quants": [
+          {
+            "label": "UD-Q4_K_XL",
+            "bytes": 25505724480,
+            "files": [
+              {
+                "path": "NVIDIA-Nemotron-3.5-Lightning-30B-A3B-UD-Q4_K_XL.gguf",
+                "bytes": 25505724480
+              }
+            ]
+          },
+          {
+            "label": "MXFP4_MOE",
+            "bytes": 23210817600,
+            "files": [
+              {
+                "path": "NVIDIA-Nemotron-3.5-Lightning-30B-A3B-MXFP4_MOE.gguf",
+                "bytes": 23210817600
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 35004643392,
+            "files": [
+              {
+                "path": "NVIDIA-Nemotron-3.5-Lightning-30B-A3B-Q8_0.gguf",
+                "bytes": 35004643392
+              }
+            ]
+          }
+        ],
+        "mmproj": null
+      },
+      "ollama": "nemotron-3.5-lightning:30b-a3b",
+      "lmstudio": null,
+      "settings": {
+        "context": 32768,
+        "temperature": 1.0,
+        "top_p": 0.95,
+        "top_k": null,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 66413,
+        "source_url": "https://huggingface.co/unsloth/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": {
+          "value": 5.5,
+          "variant": "Nemotron 3.5 Lightning",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/nemotron-3-5-lightning",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Hybrid Mamba MoE with a 1M token context."
+    },
+    {
+      "id": "nemotron-3.5-super-vl",
+      "family": "Nemotron",
+      "name": "Nemotron 3.5 Super VL 120B A12B",
+      "publisher": "NVIDIA",
+      "base_repo": "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16",
+      "params_b": 124.5,
+      "active_params_b": 12,
+      "context": 1048576,
+      "license": "LicenseRef-openmdw-1.1",
+      "released": "2026-10-15",
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "strengths": [
+        "coding",
+        "reasoning",
+        "vision",
+        "tools"
+      ],
+      "gguf": {
+        "repo": "unsloth/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-GGUF",
+        "quants": [
+          {
+            "label": "UD-Q2_K_XL",
+            "bytes": 57788537768,
+            "files": [
+              {
+                "path": "UD-Q2_K_XL/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-UD-Q2_K_XL-00001-of-00003.gguf",
+                "bytes": 7874568
+              },
+              {
+                "path": "UD-Q2_K_XL/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-UD-Q2_K_XL-00002-of-00003.gguf",
+                "bytes": 49700937760
+              },
+              {
+                "path": "UD-Q2_K_XL/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-UD-Q2_K_XL-00003-of-00003.gguf",
+                "bytes": 8079725440
+              }
+            ]
+          },
+          {
+            "label": "UD-Q3_K_XL",
+            "bytes": 65761541032,
+            "files": [
+              {
+                "path": "UD-Q3_K_XL/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-UD-Q3_K_XL-00001-of-00003.gguf",
+                "bytes": 7874568
+              },
+              {
+                "path": "UD-Q3_K_XL/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-UD-Q3_K_XL-00002-of-00003.gguf",
+                "bytes": 49225290592
+              },
+              {
+                "path": "UD-Q3_K_XL/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-UD-Q3_K_XL-00003-of-00003.gguf",
+                "bytes": 16528375872
+              }
+            ]
+          },
+          {
+            "label": "UD-Q4_K_XL",
+            "bytes": 86907243432,
+            "files": [
+              {
+                "path": "UD-Q4_K_XL/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-UD-Q4_K_XL-00001-of-00003.gguf",
+                "bytes": 7874568
+              },
+              {
+                "path": "UD-Q4_K_XL/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-UD-Q4_K_XL-00002-of-00003.gguf",
+                "bytes": 49851272832
+              },
+              {
+                "path": "UD-Q4_K_XL/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-UD-Q4_K_XL-00003-of-00003.gguf",
+                "bytes": 37048096032
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "mmproj-BF16.gguf",
+          "bytes": 1733695840
+        }
+      },
+      "ollama": "nemotron-3.5-super:120b-a12b",
+      "lmstudio": "nvidia/nemotron-3.5-super-vl",
+      "settings": {
+        "context": 32768,
+        "temperature": null,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 51329,
+        "source_url": "https://huggingface.co/unsloth/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": {
+          "value": 13.6,
+          "variant": "Nemotron 3.5 Super VL",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/nemotron-3-5-super-vl",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Vision-language MoE for workstations with 64 GB+ RAM."
+    },
+    {
+      "id": "devstral-small-2",
+      "family": "Mistral",
+      "name": "Devstral Small 2 24B",
+      "publisher": "Mistral AI",
+      "base_repo": "mistralai/Devstral-Small-2-24B-Instruct-2512",
+      "params_b": 24.0,
+      "active_params_b": null,
+      "context": 393216,
+      "license": "Apache-2.0",
+      "released": "2025-12-09",
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "strengths": [
+        "coding",
+        "tools",
+        "vision"
+      ],
+      "gguf": {
+        "repo": "unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF",
+        "quants": [
+          {
+            "label": "Q4_K_M",
+            "bytes": 14334446752,
+            "files": [
+              {
+                "path": "Devstral-Small-2-24B-Instruct-2512-Q4_K_M.gguf",
+                "bytes": 14334446752
+              }
+            ]
+          },
+          {
+            "label": "Q6_K",
+            "bytes": 19346476192,
+            "files": [
+              {
+                "path": "Devstral-Small-2-24B-Instruct-2512-Q6_K.gguf",
+                "bytes": 19346476192
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 25055317152,
+            "files": [
+              {
+                "path": "Devstral-Small-2-24B-Instruct-2512-Q8_0.gguf",
+                "bytes": 25055317152
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "mmproj-F16.gguf",
+          "bytes": 878054048
+        }
+      },
+      "ollama": "devstral-small-2:24b",
+      "lmstudio": "mistralai/devstral-small-2-2512",
+      "settings": {
+        "context": 32768,
+        "temperature": 0.15,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "none",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 159290,
+        "source_url": "https://huggingface.co/unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Agentic coding model for 24 GB GPUs."
+    },
+    {
+      "id": "magistral-small-1.2",
+      "family": "Mistral",
+      "name": "Magistral Small 1.2",
+      "publisher": "Mistral AI",
+      "base_repo": "mistralai/Magistral-Small-2509",
+      "params_b": 24.0,
+      "active_params_b": null,
+      "context": 131072,
+      "license": "Apache-2.0",
+      "released": "2025-09-17",
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "strengths": [
+        "reasoning",
+        "chat",
+        "vision"
+      ],
+      "gguf": {
+        "repo": "unsloth/Magistral-Small-2509-GGUF",
+        "quants": [
+          {
+            "label": "Q4_K_M",
+            "bytes": 14333913280,
+            "files": [
+              {
+                "path": "Magistral-Small-2509-Q4_K_M.gguf",
+                "bytes": 14333913280
+              }
+            ]
+          },
+          {
+            "label": "Q6_K",
+            "bytes": 19345942720,
+            "files": [
+              {
+                "path": "Magistral-Small-2509-Q6_K.gguf",
+                "bytes": 19345942720
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 25054783680,
+            "files": [
+              {
+                "path": "Magistral-Small-2509-Q8_0.gguf",
+                "bytes": 25054783680
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "mmproj-F16.gguf",
+          "bytes": 878054208
+        }
+      },
+      "ollama": null,
+      "lmstudio": "mistralai/magistral-small-2509",
+      "settings": {
+        "context": 32768,
+        "temperature": 0.7,
+        "top_p": 0.95,
+        "top_k": null,
+        "thinking": "always",
+        "thinking_default": "on"
+      },
+      "popularity": {
+        "hf_downloads_30d": 9777,
+        "source_url": "https://huggingface.co/unsloth/Magistral-Small-2509-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Mistral's reasoning model (2509 release)."
+    },
+    {
+      "id": "mistral-small-4",
+      "family": "Mistral",
+      "name": "Mistral Small 4 119B",
+      "publisher": "Mistral AI",
+      "base_repo": "mistralai/Mistral-Small-4-119B-2603",
+      "params_b": 119.4,
+      "active_params_b": 6.5,
+      "context": 1048576,
+      "license": "Apache-2.0",
+      "released": "2026-03-16",
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "strengths": [
+        "coding",
+        "reasoning",
+        "chat",
+        "vision",
+        "tools"
+      ],
+      "gguf": {
+        "repo": "unsloth/Mistral-Small-4-119B-2603-GGUF",
+        "quants": [
+          {
+            "label": "UD-Q2_K_XL",
+            "bytes": 40199278272,
+            "files": [
+              {
+                "path": "Mistral-Small-4-119B-2603-UD-Q2_K_XL.gguf",
+                "bytes": 40199278272
+              }
+            ]
+          },
+          {
+            "label": "UD-Q3_K_XL",
+            "bytes": 54821703680,
+            "files": [
+              {
+                "path": "UD-Q3_K_XL/Mistral-Small-4-119B-2603-UD-Q3_K_XL-00001-of-00003.gguf",
+                "bytes": 7875616
+              },
+              {
+                "path": "UD-Q3_K_XL/Mistral-Small-4-119B-2603-UD-Q3_K_XL-00002-of-00003.gguf",
+                "bytes": 49318877792
+              },
+              {
+                "path": "UD-Q3_K_XL/Mistral-Small-4-119B-2603-UD-Q3_K_XL-00003-of-00003.gguf",
+                "bytes": 5494950272
+              }
+            ]
+          },
+          {
+            "label": "UD-Q4_K_XL",
+            "bytes": 74161639424,
+            "files": [
+              {
+                "path": "UD-Q4_K_XL/Mistral-Small-4-119B-2603-UD-Q4_K_XL-00001-of-00003.gguf",
+                "bytes": 7875616
+              },
+              {
+                "path": "UD-Q4_K_XL/Mistral-Small-4-119B-2603-UD-Q4_K_XL-00002-of-00003.gguf",
+                "bytes": 49697757344
+              },
+              {
+                "path": "UD-Q4_K_XL/Mistral-Small-4-119B-2603-UD-Q4_K_XL-00003-of-00003.gguf",
+                "bytes": 24456006464
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "mmproj-F16.gguf",
+          "bytes": 857078496
+        }
+      },
+      "ollama": null,
+      "lmstudio": null,
+      "settings": {
+        "context": 32768,
+        "temperature": null,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 23193,
+        "source_url": "https://huggingface.co/unsloth/Mistral-Small-4-119B-2603-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": {
+          "value": 4.3,
+          "variant": "Mistral Small 4 (Reasoning)",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/mistral-small-4",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Despite the name, a 119B MoE (6.5B active); needs 64 GB+ RAM."
+    },
+    {
+      "id": "ministral-3-14b",
+      "family": "Mistral",
+      "name": "Ministral 3 14B",
+      "publisher": "Mistral AI",
+      "base_repo": "mistralai/Ministral-3-14B-Instruct-2512",
+      "params_b": 13.9,
+      "active_params_b": null,
+      "context": 262144,
+      "license": "Apache-2.0",
+      "released": "2025-12-02",
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "strengths": [
+        "chat",
+        "vision"
+      ],
+      "gguf": {
+        "repo": "mistralai/Ministral-3-14B-Instruct-2512-GGUF",
+        "quants": [
+          {
+            "label": "Q4_K_M",
+            "bytes": 8239593024,
+            "files": [
+              {
+                "path": "Ministral-3-14B-Instruct-2512-Q4_K_M.gguf",
+                "bytes": 8239593024
+              }
+            ]
+          },
+          {
+            "label": "Q5_K_M",
+            "bytes": 9621091904,
+            "files": [
+              {
+                "path": "Ministral-3-14B-Instruct-2512-Q5_K_M.gguf",
+                "bytes": 9621091904
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 14359836224,
+            "files": [
+              {
+                "path": "Ministral-3-14B-Instruct-2512-Q8_0.gguf",
+                "bytes": 14359836224
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "Ministral-3-14B-Instruct-2512-BF16-mmproj.gguf",
+          "bytes": 879258784
+        }
+      },
+      "ollama": "ministral-3:14b",
+      "lmstudio": "mistralai/ministral-3-14b",
+      "settings": {
+        "context": 32768,
+        "temperature": null,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "none",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 46392,
+        "source_url": "https://huggingface.co/mistralai/Ministral-3-14B-Instruct-2512-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Official Mistral GGUF; a solid all-rounder for 12 to 16 GB GPUs."
+    },
+    {
+      "id": "phi-4",
+      "family": "Phi",
+      "name": "Phi-4 14B",
+      "publisher": "Microsoft",
+      "base_repo": "microsoft/phi-4",
+      "params_b": 14.7,
+      "active_params_b": null,
+      "context": 16384,
+      "license": "MIT",
+      "released": "2024-12-12",
+      "modalities": [
+        "text"
+      ],
+      "strengths": [
+        "reasoning",
+        "chat"
+      ],
+      "gguf": {
+        "repo": "unsloth/phi-4-GGUF",
+        "quants": [
+          {
+            "label": "Q4_K_M",
+            "bytes": 8890306112,
+            "files": [
+              {
+                "path": "phi-4-Q4_K_M.gguf",
+                "bytes": 8890306112
+              }
+            ]
+          },
+          {
+            "label": "Q6_K",
+            "bytes": 12030258752,
+            "files": [
+              {
+                "path": "phi-4-Q6_K.gguf",
+                "bytes": 12030258752
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 15580507712,
+            "files": [
+              {
+                "path": "phi-4-Q8_0.gguf",
+                "bytes": 15580507712
+              }
+            ]
+          }
+        ],
+        "mmproj": null
+      },
+      "ollama": "phi4:14b",
+      "lmstudio": "microsoft/phi-4",
+      "settings": {
+        "context": 16384,
+        "temperature": null,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "none",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 9148,
+        "source_url": "https://huggingface.co/unsloth/phi-4-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Older dense model with a short 16K context."
+    },
+    {
+      "id": "phi-4-mini",
+      "family": "Phi",
+      "name": "Phi-4 Mini 3.8B",
+      "publisher": "Microsoft",
+      "base_repo": "microsoft/Phi-4-mini-instruct",
+      "params_b": 3.8,
+      "active_params_b": null,
+      "context": 131072,
+      "license": "MIT",
+      "released": "2025-02-26",
+      "modalities": [
+        "text"
+      ],
+      "strengths": [
+        "chat"
+      ],
+      "gguf": {
+        "repo": "unsloth/Phi-4-mini-instruct-GGUF",
+        "quants": [
+          {
+            "label": "Q4_K_M",
+            "bytes": 2491874272,
+            "files": [
+              {
+                "path": "Phi-4-mini-instruct-Q4_K_M.gguf",
+                "bytes": 2491874272
+              }
+            ]
+          },
+          {
+            "label": "Q6_K",
+            "bytes": 3155622880,
+            "files": [
+              {
+                "path": "Phi-4-mini-instruct-Q6_K.gguf",
+                "bytes": 3155622880
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 4084611040,
+            "files": [
+              {
+                "path": "Phi-4-mini-instruct.Q8_0.gguf",
+                "bytes": 4084611040
+              }
+            ]
+          }
+        ],
+        "mmproj": null
+      },
+      "ollama": "phi4-mini:3.8b",
+      "lmstudio": "microsoft/phi-4-mini",
+      "settings": {
+        "context": 32768,
+        "temperature": null,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "none",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 114405,
+        "source_url": "https://huggingface.co/unsloth/Phi-4-mini-instruct-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Tiny MIT-licensed model for low-end machines."
+    },
+    {
+      "id": "llama-3.1-8b",
+      "family": "Llama",
+      "name": "Llama 3.1 8B Instruct",
+      "publisher": "Meta",
+      "base_repo": "meta-llama/Llama-3.1-8B-Instruct",
+      "params_b": 8.0,
+      "active_params_b": null,
+      "context": 131072,
+      "license": "LicenseRef-Llama-3.1-Community",
+      "released": "2024-07-23",
+      "modalities": [
+        "text"
+      ],
+      "strengths": [
+        "chat"
+      ],
+      "gguf": {
+        "repo": "bartowski/Meta-Llama-3.1-8B-Instruct-GGUF",
+        "quants": [
+          {
+            "label": "Q4_K_M",
+            "bytes": 4920739232,
+            "files": [
+              {
+                "path": "Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf",
+                "bytes": 4920739232
+              }
+            ]
+          },
+          {
+            "label": "Q6_K",
+            "bytes": 6596011424,
+            "files": [
+              {
+                "path": "Meta-Llama-3.1-8B-Instruct-Q6_K.gguf",
+                "bytes": 6596011424
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 8540775840,
+            "files": [
+              {
+                "path": "Meta-Llama-3.1-8B-Instruct-Q8_0.gguf",
+                "bytes": 8540775840
+              }
+            ]
+          }
+        ],
+        "mmproj": null
+      },
+      "ollama": "llama3.1:8b",
+      "lmstudio": null,
+      "settings": {
+        "context": 32768,
+        "temperature": null,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "none",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 395365,
+        "source_url": "https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Still the default fine-tuning base for many community models."
+    },
+    {
+      "id": "llama-3.3-70b",
+      "family": "Llama",
+      "name": "Llama 3.3 70B Instruct",
+      "publisher": "Meta",
+      "base_repo": "meta-llama/Llama-3.3-70B-Instruct",
+      "params_b": 70.6,
+      "active_params_b": null,
+      "context": 131072,
+      "license": "LicenseRef-Llama-3.3-Community",
+      "released": "2024-12-06",
+      "modalities": [
+        "text"
+      ],
+      "strengths": [
+        "chat",
+        "tools"
+      ],
+      "gguf": {
+        "repo": "bartowski/Llama-3.3-70B-Instruct-GGUF",
+        "quants": [
+          {
+            "label": "Q3_K_M",
+            "bytes": 34267499488,
+            "files": [
+              {
+                "path": "Llama-3.3-70B-Instruct-Q3_K_M.gguf",
+                "bytes": 34267499488
+              }
+            ]
+          },
+          {
+            "label": "Q4_K_M",
+            "bytes": 42520398816,
+            "files": [
+              {
+                "path": "Llama-3.3-70B-Instruct-Q4_K_M.gguf",
+                "bytes": 42520398816
+              }
+            ]
+          },
+          {
+            "label": "Q6_K",
+            "bytes": 57888148672,
+            "files": [
+              {
+                "path": "Llama-3.3-70B-Instruct-Q6_K/Llama-3.3-70B-Instruct-Q6_K-00001-of-00002.gguf",
+                "bytes": 39953848064
+              },
+              {
+                "path": "Llama-3.3-70B-Instruct-Q6_K/Llama-3.3-70B-Instruct-Q6_K-00002-of-00002.gguf",
+                "bytes": 17934300608
+              }
+            ]
+          }
+        ],
+        "mmproj": null
+      },
+      "ollama": "llama3.3:70b",
+      "lmstudio": null,
+      "settings": {
+        "context": 32768,
+        "temperature": null,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "none",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 251394,
+        "source_url": "https://huggingface.co/bartowski/Llama-3.3-70B-Instruct-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Large dense model; slow unless it fits fully in VRAM."
+    },
+    {
+      "id": "muse-glimmer-30b",
+      "family": "Muse",
+      "name": "Muse Glimmer 30B",
+      "publisher": "Meta",
+      "base_repo": "meta-models/Muse-Glimmer-30B",
+      "params_b": 29.8,
+      "active_params_b": null,
+      "context": 131072,
+      "license": "Apache-2.0",
+      "released": "2026-08-10",
+      "modalities": [
+        "text",
+        "image"
+      ],
+      "strengths": [
+        "tools",
+        "vision",
+        "reasoning"
+      ],
+      "gguf": {
+        "repo": "unsloth/Muse-Glimmer-30B-GGUF",
+        "quants": [
+          {
+            "label": "UD-Q4_K_XL",
+            "bytes": 15878222368,
+            "files": [
+              {
+                "path": "Muse-Glimmer-30B-UD-Q4_K_XL.gguf",
+                "bytes": 15878222368
+              }
+            ]
+          },
+          {
+            "label": "UD-Q5_K_M",
+            "bytes": 19194274848,
+            "files": [
+              {
+                "path": "Muse-Glimmer-30B-UD-Q5_K_M.gguf",
+                "bytes": 19194274848
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 29612957984,
+            "files": [
+              {
+                "path": "Muse-Glimmer-30B-Q8_0.gguf",
+                "bytes": 29612957984
+              }
+            ]
+          }
+        ],
+        "mmproj": {
+          "path": "mmproj-Muse-Glimmer-30B-BF16.gguf",
+          "bytes": 3849173728
+        }
+      },
+      "ollama": "muse-glimmer:30b",
+      "lmstudio": "meta/muse-glimmer",
+      "settings": {
+        "context": 32768,
+        "temperature": 1.0,
+        "top_p": 0.95,
+        "top_k": 64,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 354284,
+        "source_url": "https://huggingface.co/unsloth/Muse-Glimmer-30B-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": {
+          "value": 6.3,
+          "variant": "Muse Glimmer (High)",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/muse-glimmer",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "Meta's dense open agent model, distilled from Muse Spark."
+    },
+    {
+      "id": "kimi-linear-48b-a3b",
+      "family": "Kimi",
+      "name": "Kimi Linear 48B A3B",
+      "publisher": "Moonshot AI",
+      "base_repo": "moonshotai/Kimi-Linear-48B-A3B-Instruct",
+      "params_b": 49.1,
+      "active_params_b": 3,
+      "context": 1048576,
+      "license": "MIT",
+      "released": "2025-10-30",
+      "modalities": [
+        "text"
+      ],
+      "strengths": [
+        "chat"
+      ],
+      "gguf": {
+        "repo": "bartowski/moonshotai_Kimi-Linear-48B-A3B-Instruct-GGUF",
+        "quants": [
+          {
+            "label": "Q3_K_M",
+            "bytes": 22680802720,
+            "files": [
+              {
+                "path": "moonshotai_Kimi-Linear-48B-A3B-Instruct-Q3_K_M.gguf",
+                "bytes": 22680802720
+              }
+            ]
+          },
+          {
+            "label": "Q4_K_M",
+            "bytes": 30061058720,
+            "files": [
+              {
+                "path": "moonshotai_Kimi-Linear-48B-A3B-Instruct-Q4_K_M.gguf",
+                "bytes": 30061058720
+              }
+            ]
+          },
+          {
+            "label": "Q6_K",
+            "bytes": 40460212128,
+            "files": [
+              {
+                "path": "moonshotai_Kimi-Linear-48B-A3B-Instruct-Q6_K.gguf",
+                "bytes": 40460212128
+              }
+            ]
+          }
+        ],
+        "mmproj": null
+      },
+      "ollama": null,
+      "lmstudio": null,
+      "settings": {
+        "context": 32768,
+        "temperature": null,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "none",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 44776,
+        "source_url": "https://huggingface.co/bartowski/moonshotai_Kimi-Linear-48B-A3B-Instruct-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": null,
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "The local-sized Kimi; linear attention keeps long contexts cheap. The flagship Kimi K3 (about 2.8T parameters) is not listed."
+    },
+    {
+      "id": "nanbeige4.3-33b",
+      "family": "Nanbeige",
+      "name": "Nanbeige4.3 33B",
+      "publisher": "Nanbeige",
+      "base_repo": "Nanbeige/Nanbeige4.3-33B",
+      "params_b": 33.1,
+      "active_params_b": null,
+      "context": 524288,
+      "license": "Apache-2.0",
+      "released": "2026-10-25",
+      "modalities": [
+        "text"
+      ],
+      "strengths": [
+        "coding",
+        "reasoning",
+        "tools"
+      ],
+      "gguf": {
+        "repo": "bartowski/Nanbeige_Nanbeige4.3-33B-GGUF",
+        "quants": [
+          {
+            "label": "Q4_K_M",
+            "bytes": 20788825216,
+            "files": [
+              {
+                "path": "Nanbeige_Nanbeige4.3-33B-Q4_K_M.gguf",
+                "bytes": 20788825216
+              }
+            ]
+          },
+          {
+            "label": "Q6_K",
+            "bytes": 29016857728,
+            "files": [
+              {
+                "path": "Nanbeige_Nanbeige4.3-33B-Q6_K.gguf",
+                "bytes": 29016857728
+              }
+            ]
+          },
+          {
+            "label": "Q8_0",
+            "bytes": 35195128960,
+            "files": [
+              {
+                "path": "Nanbeige_Nanbeige4.3-33B-Q8_0.gguf",
+                "bytes": 35195128960
+              }
+            ]
+          }
+        ],
+        "mmproj": null
+      },
+      "ollama": null,
+      "lmstudio": null,
+      "settings": {
+        "context": 32768,
+        "temperature": null,
+        "top_p": null,
+        "top_k": null,
+        "thinking": "hybrid",
+        "thinking_default": "off"
+      },
+      "popularity": {
+        "hf_downloads_30d": 84631,
+        "source_url": "https://huggingface.co/bartowski/Nanbeige_Nanbeige4.3-33B-GGUF",
+        "as_of": "2026-11-30"
+      },
+      "scores": {
+        "aa_intelligence": {
+          "value": 20.4,
+          "variant": "Nanbeige4.3-33B",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/nanbeige4-3-33b",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      },
+      "notes": "The top score on the index among models that fit one 24 to 32 GB GPU, just above Qwen3.8 27B."
+    }
+  ],
+  "frontier": [
+    {
+      "id": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "organization": "Anthropic",
+      "released": "2026-11-09",
+      "open_weights": false,
+      "scores": {
+        "aa_intelligence": {
+          "value": 64.8,
+          "variant": "Claude Fable 5.2 (Max, Default Fallback)",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/claude-fable-5-2",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      }
+    },
+    {
+      "id": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "organization": "Anthropic",
+      "released": "2026-09-22",
+      "open_weights": false,
+      "scores": {
+        "aa_intelligence": {
+          "value": 59.1,
+          "variant": "Claude Opus 5.5 (Max, Default Fallback)",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/claude-opus-5-5",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      }
+    },
+    {
+      "id": "claude-sonnet-5-5",
+      "name": "Claude Sonnet 5.5",
+      "organization": "Anthropic",
+      "released": "2026-09-28",
+      "open_weights": false,
+      "scores": {
+        "aa_intelligence": {
+          "value": 54.7,
+          "variant": "Claude Sonnet 5.5 (Max, Default Fallback)",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/claude-sonnet-5-5",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      }
+    },
+    {
+      "id": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "organization": "Anthropic",
+      "released": "2026-10-07",
+      "open_weights": false,
+      "scores": {
+        "aa_intelligence": {
+          "value": 36.5,
+          "variant": "Claude Haiku 5.5 (Max)",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/claude-haiku-5-5",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      }
+    },
+    {
+      "id": "gpt-6-2-astra",
+      "name": "GPT-6.2 Astra",
+      "organization": "OpenAI",
+      "released": "2026-11-17",
+      "open_weights": false,
+      "scores": {
+        "aa_intelligence": {
+          "value": 62.2,
+          "variant": "GPT-6.2 Astra (Max)",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/gpt-6-2-astra",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      }
+    },
+    {
+      "id": "gpt-6-2-sol",
+      "name": "GPT-6.2 Sol",
+      "organization": "OpenAI",
+      "released": "2026-11-17",
+      "open_weights": false,
+      "scores": {
+        "aa_intelligence": {
+          "value": 57.3,
+          "variant": "GPT-6.2 Sol (Max)",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/gpt-6-2-sol",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      }
+    },
+    {
+      "id": "gemini-4-neon",
+      "name": "Gemini 4 Neon",
+      "organization": "Google",
+      "released": "2026-11-18",
+      "open_weights": false,
+      "scores": {
+        "aa_intelligence": {
+          "value": 61.5,
+          "variant": "Gemini 4 Neon (Xhigh)",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/gemini-4-neon",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      }
+    },
+    {
+      "id": "gemini-4-carbon",
+      "name": "Gemini 4 Carbon",
+      "organization": "Google",
+      "released": "2026-10-28",
+      "open_weights": false,
+      "scores": {
+        "aa_intelligence": {
+          "value": 60.1,
+          "variant": "Gemini 4 Carbon (High)",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/gemini-4-carbon",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      }
+    },
+    {
+      "id": "grok-4-7",
+      "name": "Grok 4.7",
+      "organization": "SpaceXAI",
+      "released": "2026-09-21",
+      "open_weights": false,
+      "scores": {
+        "aa_intelligence": {
+          "value": 35.4,
+          "variant": "Grok 4.7 (Xhigh)",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/grok-4-7",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      }
+    },
+    {
+      "id": "kimi-k3-1-pro",
+      "name": "Kimi K3.1 Pro",
+      "organization": "Kimi",
+      "released": "2026-10-23",
+      "open_weights": true,
+      "scores": {
+        "aa_intelligence": {
+          "value": 46.6,
+          "variant": "Kimi K3.1 Pro",
+          "index_version": "v5.0.2",
+          "source_url": "https://artificialanalysis.ai/models/kimi-k3-1-pro",
+          "as_of": "2026-11-30"
+        },
+        "aa_coding": null,
+        "aa_math": null
+      }
+    }
+  ]
+}

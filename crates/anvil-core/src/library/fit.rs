@@ -157,25 +157,25 @@ pub struct MemoryBudget {
     pub gpu_share: f64,
 }
 
-/// Default share of unified memory the GPU may use: macOS caps GPU-wired memory at about 75%
-/// of RAM unless `iogpu.wired_limit_mb` is raised.
+/// Rough share of unified memory macOS lets the GPU wire by default (see
+/// `hardware::apple_gpu_budget_mb`: two thirds up to 36 GB, three quarters above).
 pub const UNIFIED_GPU_SHARE: f64 = 0.75;
 
-/// The memory budget for fit estimates. With an Apple GPU (unified memory) the GPU gets
-/// `share` (default `UNIFIED_GPU_SHARE`, clamped to 0.1..=1.0) of RAM and offloaded layers the
-/// rest; otherwise the largest GPU's VRAM and all of RAM.
+/// The memory budget for fit estimates. With an Apple GPU (unified memory) the GPU gets the
+/// macOS default limit that hardware detection already put in its `vram_total_mb`, or `share`
+/// of RAM (clamped to 0.1..=1.0) when the user set one, and offloaded layers get the rest of
+/// RAM; otherwise the largest GPU's VRAM and all of RAM (`HardwareInfo::fit_budget`).
 pub fn memory_budget(hw: &HardwareInfo, share: Option<f64>) -> MemoryBudget {
+    let (vram, ram) = hw.fit_budget();
     if hw.gpus.iter().any(|g| g.vendor == GpuVendor::Apple) {
-        let share = share.unwrap_or(UNIFIED_GPU_SHARE).clamp(0.1, 1.0);
-        let vram = (hw.ram_total_bytes as f64 * share) as u64;
-        return MemoryBudget { vram_bytes: vram, ram_bytes: hw.ram_total_bytes - vram, unified: true, gpu_share: share };
+        let vram = match share {
+            Some(s) => (hw.ram_total_bytes as f64 * s.clamp(0.1, 1.0)) as u64,
+            None => vram.min(hw.ram_total_bytes),
+        };
+        let gpu_share = if hw.ram_total_bytes > 0 { vram as f64 / hw.ram_total_bytes as f64 } else { 1.0 };
+        return MemoryBudget { vram_bytes: vram, ram_bytes: hw.ram_total_bytes - vram, unified: true, gpu_share };
     }
-    MemoryBudget {
-        vram_bytes: hw.gpus.iter().map(|g| g.vram_total_mb).max().unwrap_or(0) * (1 << 20),
-        ram_bytes: hw.ram_total_bytes,
-        unified: false,
-        gpu_share: 1.0,
-    }
+    MemoryBudget { vram_bytes: vram, ram_bytes: ram, unified: false, gpu_share: 1.0 }
 }
 
 /// Bytes per element for a llama.cpp KV cache type (case-insensitive):
@@ -224,7 +224,7 @@ pub fn estimate(input: &FitInput) -> FitEstimate {
     }
     if input.unified_memory {
         notes.push(format!(
-            "Unified memory: {} of RAM counted as GPU memory (macOS lets the GPU use about 75% by default; raising iogpu.wired_limit_mb allows more).",
+            "Unified memory: {} of RAM counted as GPU memory, the default macOS limit (about two thirds up to 36 GB of RAM, three quarters above; raising iogpu.wired_limit_mb allows more).",
             size_text(input.vram_bytes)
         ));
     }
@@ -537,7 +537,7 @@ mod tests {
             gpus: vec![crate::hardware::Gpu {
                 name: "Apple GPU (unified memory)".into(),
                 vendor: GpuVendor::Apple,
-                vram_total_mb: ram_gib * 1024,
+                vram_total_mb: crate::hardware::apple_gpu_budget_mb(ram_gib * 1024),
                 vram_used_mb: None,
                 driver: None,
                 utilization_pct: None,
@@ -555,6 +555,7 @@ mod tests {
         assert_eq!(b.ram_bytes, 16 * GIB);
         assert_eq!(memory_budget(&mac(64), Some(0.9)).vram_bytes, (64.0 * 0.9 * GIB as f64) as u64);
         assert_eq!(memory_budget(&mac(64), Some(5.0)).vram_bytes, 64 * GIB, "clamped to all of RAM");
+        assert_eq!(memory_budget(&mac(24), None).vram_bytes, 16 * GIB, "two thirds up to 36 GB");
         // A 50 GiB model on a 64 GiB Mac no longer "fits in VRAM".
         let info = GgufInfo {
             block_count: Some(1),
