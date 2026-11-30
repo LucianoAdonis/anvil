@@ -1,9 +1,25 @@
 name: release
+# Tag v* builds Windows (NSIS + MSI) and macOS (universal DMG) into a draft release, uploads the
+# CLI, writes latest.json for the in-app updater, then publishes the release.
+#
+# Every signature turns on by itself when its secrets exist and is skipped (with a warning)
+# when they do not, so an unconfigured fork still produces unsigned builds:
+#   updater:  secrets TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+#   Windows:  secrets AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID and variables
+#             ARTIFACT_SIGNING_ENDPOINT, ARTIFACT_SIGNING_ACCOUNT, ARTIFACT_SIGNING_PROFILE
+#             (docs/WINDOWS-SIGNING.md)
+#   macOS:    secrets APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, plus either
+#             APPLE_API_ISSUER + APPLE_API_KEY + APPLE_API_PRIVATE_KEY or
+#             APPLE_ID + APPLE_PASSWORD + APPLE_TEAM_ID for notarization (docs/MACOS.md)
+# A tag with a hyphen (v0.4.0-beta.1) becomes a prerelease, which the updater never offers.
 on:
   push:
     tags: ["v*"]
 permissions:
   contents: write
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   create-release:
@@ -16,29 +32,47 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease \
+          pre=""
+          case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft $pre \
             --title "Anvil $GITHUB_REF_NAME" --notes-file .github/release-notes.md
           echo "id=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json databaseId --jq .databaseId)" >> "$GITHUB_OUTPUT"
 
   build:
     needs: create-release
+    # The Azure federated credential trusts this environment (subject
+    # repo:LucianoAdonis/anvil:environment:release), so the job must run in it.
+    environment: release
+    permissions:
+      contents: write
+      id-token: write # OIDC login to Azure
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
+            args: ""
+            rust-targets: ""
             cli: anvil.exe
             asset: anvil-cli-windows-x64.exe
           - os: macos-latest
+            args: --target universal-apple-darwin
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
             cli: anvil
             asset: anvil-cli-macos-arm64
     runs-on: ${{ matrix.os }}
     env:
       # Compiled into the app and CLI so they can share results (see docs/COMMUNITY.md).
       ANVIL_SUBMIT_KEY: ${{ secrets.ANVIL_SUBMIT_KEY }}
+      # Mirrored here only so steps can test whether they are set.
+      HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+      HAS_AZURE: ${{ secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_TENANT_ID != '' && secrets.AZURE_SUBSCRIPTION_ID != '' && vars.ARTIFACT_SIGNING_ENDPOINT != '' && vars.ARTIFACT_SIGNING_ACCOUNT != '' && vars.ARTIFACT_SIGNING_PROFILE != '' }}
+      HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
       - uses: Swatinem/rust-cache@v2
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -46,12 +80,107 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - uses: tauri-apps/tauri-action@v0
+
+      # Updater artifacts (.sig files) need the private key at build time.
+      - name: Updater signing key
+        id: updater
+        shell: bash
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ "$HAS_UPDATER_KEY" != "true" ]; then
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not set: no updater artifacts, so installed apps will not see this release."
+            exit 0
+          fi
+          {
+            echo "TAURI_SIGNING_PRIVATE_KEY<<ANVIL_EOF"; echo "$KEY"; echo "ANVIL_EOF"
+            echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD<<ANVIL_EOF"; echo "$KEY_PASSWORD"; echo "ANVIL_EOF"
+          } >> "$GITHUB_ENV"
+          echo "args=--config src-tauri/tauri.updater.conf.json" >> "$GITHUB_OUTPUT"
+
+      # Windows: Azure Artifact Signing through bundle.windows.signCommand, so the exe and both
+      # installers are Authenticode-signed before Tauri computes the updater signatures.
+      - name: Windows signing disabled
+        if: runner.os == 'Windows' && env.HAS_AZURE != 'true'
+        shell: bash
+        run: echo "::warning::Azure Artifact Signing is not configured (docs/WINDOWS-SIGNING.md): Windows builds are unsigned."
+      - name: Azure login (OIDC)
+        if: runner.os == 'Windows' && env.HAS_AZURE == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: .NET 8 runtime for the signing dlib
+        if: runner.os == 'Windows' && env.HAS_AZURE == 'true'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: SignTool and the Artifact Signing dlib
+        id: winsign
+        if: runner.os == 'Windows' && env.HAS_AZURE == 'true'
+        shell: pwsh
+        run: |
+          ./scripts/setup-artifact-signing.ps1 `
+            -Endpoint '${{ vars.ARTIFACT_SIGNING_ENDPOINT }}' `
+            -Account '${{ vars.ARTIFACT_SIGNING_ACCOUNT }}' `
+            -CertificateProfile '${{ vars.ARTIFACT_SIGNING_PROFILE }}'
+          "args=--config src-tauri/tauri.windows-release.conf.json" >> $env:GITHUB_OUTPUT
+
+      # macOS: Tauri imports the certificate into a temporary keychain, signs with the hardened
+      # runtime, notarizes and staples, all from these variables.
+      - name: macOS signing and notarization
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          CERT: ${{ secrets.APPLE_CERTIFICATE }}
+          CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          API_KEY: ${{ secrets.APPLE_API_KEY }}
+          API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+          ID: ${{ secrets.APPLE_ID }}
+          PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ "$HAS_APPLE_CERT" != "true" ]; then
+            echo "::warning::APPLE_CERTIFICATE is not set (docs/MACOS.md): the macOS app is ad-hoc signed and not notarized."
+            exit 0
+          fi
+          {
+            echo "APPLE_CERTIFICATE<<ANVIL_EOF"; echo "$CERT"; echo "ANVIL_EOF"
+            echo "APPLE_CERTIFICATE_PASSWORD<<ANVIL_EOF"; echo "$CERT_PASSWORD"; echo "ANVIL_EOF"
+          } >> "$GITHUB_ENV"
+          if [ -n "$IDENTITY" ]; then echo "APPLE_SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"; fi
+          if [ -n "$API_ISSUER" ] && [ -n "$API_KEY" ] && [ -n "$API_PRIVATE_KEY" ]; then
+            key_path="$RUNNER_TEMP/AuthKey_$API_KEY.p8"
+            printf '%s\n' "$API_PRIVATE_KEY" > "$key_path"
+            chmod 600 "$key_path"
+            { echo "APPLE_API_ISSUER=$API_ISSUER"; echo "APPLE_API_KEY=$API_KEY"; echo "APPLE_API_KEY_PATH=$key_path"; } >> "$GITHUB_ENV"
+            echo "Notarizing with an App Store Connect API key."
+          elif [ -n "$ID" ] && [ -n "$PASSWORD" ] && [ -n "$TEAM_ID" ]; then
+            { echo "APPLE_ID=$ID"; echo "APPLE_PASSWORD<<ANVIL_EOF"; echo "$PASSWORD"; echo "ANVIL_EOF"; echo "APPLE_TEAM_ID=$TEAM_ID"; } >> "$GITHUB_ENV"
+            echo "Notarizing with an Apple ID and app-specific password."
+          else
+            echo "::warning::No notarization credentials: the app is signed but not notarized, so Gatekeeper will still warn."
+          fi
+
+      - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           releaseId: ${{ needs.create-release.outputs.id }}
+          args: ${{ matrix.args }} ${{ steps.updater.outputs.args }} ${{ steps.winsign.outputs.args }}
+          # The publish job writes one latest.json from every platform's .sig, so parallel
+          # jobs never race on it.
+          uploadUpdaterJson: false
+
       - run: cargo build -p anvil-cli --release
+      - name: Sign the CLI (Windows)
+        if: runner.os == 'Windows' && env.HAS_AZURE == 'true'
+        shell: pwsh
+        run: ./scripts/sign-windows.ps1 target/release/anvil.exe
       - name: Upload the CLI
         shell: bash
         env:
@@ -59,3 +188,32 @@ jobs:
         run: |
           cp "target/release/${{ matrix.cli }}" "${{ matrix.asset }}"
           gh release upload "$GITHUB_REF_NAME" "${{ matrix.asset }}" --clobber
+
+  publish:
+    needs: [create-release, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Write latest.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p sigs
+          if gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern '*.sig' --dir sigs; then
+            node scripts/updater-manifest.mjs --dir sigs --repo "$GITHUB_REPOSITORY" --tag "$GITHUB_REF_NAME" \
+              --notes-file .github/release-notes.md --out latest.json
+            gh release upload "$GITHUB_REF_NAME" latest.json --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            echo "::warning::No updater signatures in this release, so no latest.json."
+          fi
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          case "$GITHUB_REF_NAME" in
+            *-*) gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false ;;
+            *) gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest ;;
+          esac
