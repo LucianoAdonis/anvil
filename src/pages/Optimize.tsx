@@ -229,7 +229,7 @@ function Optimizer() {
         {!rec && busy && <Skeleton height={220} />}
         {rec && (
           <>
-            <div className="grid-tiles">
+            <div className="grid-tiles" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
               <Stat label="Parallel slots" value={rec.slots} icon="layers" hint={rec.slots === 1 ? "one request at a time" : `${rec.slots} requests at once`} />
               <Stat label="Context per slot" value={ctxLabel(rec.context_per_slot)} icon="memory" hint={`${ctxLabel(rec.total_context)} in total`} />
               <Stat label="KV cache" value={rec.kv_cache} icon="disk" hint={rec.kv_per_slot_bytes != null ? `${bytes(rec.kv_per_slot_bytes)} per slot` : "no header to size it"} />

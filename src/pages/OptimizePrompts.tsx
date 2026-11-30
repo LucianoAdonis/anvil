@@ -227,12 +227,17 @@ export default function PromptBuilder() {
       <Section title="Ask a bigger model" hint="Pick what you need help with; the prompt fills itself from this machine">
         <div className="grid-tiles" role="radiogroup" aria-label="Prompt templates">
           {TEMPLATES.map((t) => (
-            <Card key={t.id} interactive selected={t.id === templateId}>
-              <button type="button" className="tile-button" role="radio" aria-checked={t.id === templateId} onClick={() => chooseTemplate(t.id)}>
-                <strong>{t.title}</strong>
-                <span className="small muted">{t.summary}</span>
-              </button>
-            </Card>
+            <button
+              key={t.id}
+              type="button"
+              className={`card interactive tile-button${t.id === templateId ? " selected" : ""}`}
+              role="radio"
+              aria-checked={t.id === templateId}
+              onClick={() => chooseTemplate(t.id)}
+            >
+              <strong>{t.title}</strong>
+              <span className="small muted">{t.summary}</span>
+            </button>
           ))}
         </div>
       </Section>

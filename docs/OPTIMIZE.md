@@ -1,0 +1,40 @@
+# The Optimize page
+
+Two tools on one page: the **Optimizer** recommends engine settings for a goal on this machine, and the **Prompt builder** writes a ready-made prompt for asking a stronger model (such as Claude) about your setup.
+
+![Optimizer, light theme](screenshots/optimize-light.png)
+
+## Optimizer
+
+Pick a goal (several subagents on one model, a coding agent, batch JSON extraction, long documents or plain chat), the engine, the model and, for a memory estimate, its GGUF file. Anvil reads the file's header, your GPU and RAM, and recommends:
+
+- **Parallel slots** and **context per slot**. The engine divides its total context among the slots, so the total KV budget is split N ways. Anvil starts from the goal's context (32K per agent, 64K for a coding agent, 128K for long documents), caps it at the model's trained context, and shrinks it only to the goal's floor.
+- **KV cache type**: f16 when it fits, q8_0 before giving up context. q4_0 is never suggested.
+- **Flash attention**, **GPU layers** or, for a mixture-of-experts model on llama.cpp, **expert offload** (`--n-cpu-moe N`, with the equivalent `-ot` pattern).
+- **Batch sizes** on llama.cpp, **speculative decoding** (a draft model, MTP layers found in the header, or Strata's MTP drafting), **thinking**, **structured output** and **temperature**.
+- The **expected VRAM** from the fit estimator.
+
+Every setting carries its evidence:
+
+| Label | Meaning |
+|---|---|
+| Measured | From the reference PC: `local-llm-benchmarks` results of 2026-11-28 and [RESULTS-exia.md](RESULTS-exia.md) (2026-11-30). |
+| Estimate | Computed from the GGUF header and your hardware. |
+| Rule of thumb | Common practice, not measured here. |
+| Default | The engine's own default, kept on purpose. |
+
+The measured facts used: thinking off made an extraction job 4.2 times faster; LM Studio wrote 1.7 times more in total with 4 slots and enforced JSON schemas; Strata 0.2.21 gained nothing from parallel slots and did not enforce schemas; llama-server with 4 slots served four agents at 74.8 tok/s against 50.4 for one; with a MoE model's experts in RAM, `-b 4096 -ub 4096` read prompts 5.5 times faster and four agents shared about the throughput of one; the drive changed load time only.
+
+**Create profile** saves the recommendation as an ordinary profile. **Verify with the multi-agent benchmark** starts the multi-agent run against the running engine with levels 1, N/2 and N ([MULTI-AGENT.md](MULTI-AGENT.md)); load the model with the profile first so the slots match.
+
+For the subagent and coding goals the page also generates client configs for the same endpoint, built on the Integrations generator: Claude Code (the env block plus one `.claude/agents/<role>.md` file per agent, `model: inherit`) and OpenCode (the provider plus one `"mode": "subagent"` entry per agent).
+
+## Prompt builder
+
+![Prompt builder, dark theme](screenshots/prompt-builder-dark.png)
+
+Seven templates: troubleshoot slow speed, choose a model for a task, tune settings for multiple agents, explain a benchmark result, plan an upgrade, write a system prompt for this model, review a config. Their dropdowns are filled from this machine (engines, their models, library files, profiles, saved results, hardware with its build tier, drives with measured speeds). Goals, tools, constraints, symptoms and budgets also accept your own options ("Add your own..."), kept in `~/Anvil/prompts.json`.
+
+The output is Markdown: an opening sentence ("I'm running X in Y with Z on W"), the setup, the numbers, the request, and optionally Anvil's measured findings. It is sanitized before it is shown, copied or saved: folders under a user directory become `~`, the install id and anything that looks like an API key or bearer token are removed, results carry no endpoint, and model paths are shortened to file names. Saved prompts go to `prompts.json` (the newest 100), sanitized again on the Rust side with the real home folder.
+
+Code: `crates/anvil-core/src/optimize.rs`, `crates/anvil-core/src/prompts.rs`, `src/lib/prompts.ts`, `src/pages/Optimize.tsx`, `src/pages/OptimizePrompts.tsx`.
