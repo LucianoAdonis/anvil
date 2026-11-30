@@ -20,6 +20,16 @@ pub struct RequestTrace {
     /// Prompt token estimate made before sending (chars / 4), used when usage is missing.
     pub prompt_tokens_estimate: u64,
     pub timings: Option<EngineTimings>,
+    /// Characters in reasoning fields, inside `<think>` blocks, and of the visible answer.
+    #[serde(default)]
+    pub reasoning_chars: usize,
+    #[serde(default)]
+    pub think_tag_chars: usize,
+    #[serde(default)]
+    pub answer_chars: usize,
+    /// Prompt tokens the server says came from its cache (usage or llama.cpp `cache_n`).
+    #[serde(default)]
+    pub cached_tokens: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -37,6 +47,16 @@ pub struct RequestMetrics {
     pub engine_decode_tps: Option<f64>,
     /// "usage" when token counts came from the server, "estimate" when from chars / 4.
     pub token_source: String,
+    /// Thinking signals that fired for this request (see `bench::thinking`); empty: no thinking.
+    #[serde(default)]
+    pub thinking_signals: Vec<String>,
+    #[serde(default)]
+    pub reasoning_tokens: Option<u64>,
+    /// Reasoning-field plus think-block characters.
+    #[serde(default)]
+    pub reasoning_chars: u64,
+    #[serde(default)]
+    pub cached_tokens: Option<u64>,
 }
 
 /// Compute metrics for one request.
@@ -108,7 +128,31 @@ pub fn request_metrics(t: &RequestTrace) -> RequestMetrics {
         engine_prefill_tps,
         engine_decode_tps,
         token_source,
+        thinking_signals: super::thinking::detect(&super::thinking::ThinkingSignals {
+            reasoning_chars: t.reasoning_chars,
+            think_tag_chars: t.think_tag_chars,
+            answer_chars: t.answer_chars,
+            reasoning_tokens: t.reasoning_tokens,
+            completion_tokens: t.completion_tokens,
+        }),
+        reasoning_tokens: t.reasoning_tokens,
+        reasoning_chars: (t.reasoning_chars + t.think_tag_chars) as u64,
+        cached_tokens: t.cached_tokens.or(t.timings.as_ref().and_then(|x| x.cache_n)),
     }
+}
+
+/// Percentile by linear interpolation between closest ranks (`p` in 0..=100). Non-finite values
+/// are dropped; empty input gives 0.0.
+pub fn percentile(values: &[f64], p: f64) -> f64 {
+    let mut v: Vec<f64> = values.iter().copied().filter(|x| x.is_finite()).collect();
+    if v.is_empty() {
+        return 0.0;
+    }
+    v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let rank = (p.clamp(0.0, 100.0) / 100.0) * (v.len() - 1) as f64;
+    let lo = rank.floor() as usize;
+    let hi = rank.ceil() as usize;
+    v[lo] + (v[hi] - v[lo]) * (rank - lo as f64)
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -188,7 +232,9 @@ mod tests {
             reasoning_tokens: None,
             streamed_chars: 900,
             prompt_tokens_estimate: 950,
-            timings: Some(EngineTimings { prompt_n: 1000, prompt_ms: 250.0, predicted_n: 200, predicted_ms: 1000.0 }),
+            timings: Some(EngineTimings { prompt_n: 1000, prompt_ms: 250.0, predicted_n: 200, predicted_ms: 1000.0, cache_n: Some(600) }),
+            answer_chars: 900,
+            ..Default::default()
         };
         let m = request_metrics(&t);
         assert!(close(m.ttft_s, 0.5));
@@ -200,6 +246,25 @@ mod tests {
         assert!(close(m.engine_prefill_tps.unwrap(), 4000.0));
         assert!(close(m.engine_decode_tps.unwrap(), 200.0));
         assert_eq!(m.token_source, "usage");
+        assert!(m.thinking_signals.is_empty());
+        assert_eq!(m.cached_tokens, Some(600));
+    }
+
+    #[test]
+    fn thinking_signals_reach_metrics() {
+        let t = RequestTrace { first_token_s: Some(0.1), end_s: 1.0, completion_tokens: Some(256), reasoning_chars: 700, answer_chars: 0, streamed_chars: 700, ..Default::default() };
+        let m = request_metrics(&t);
+        assert_eq!(m.thinking_signals, vec!["reasoning_field".to_string()]);
+        assert_eq!(m.reasoning_chars, 700);
+    }
+
+    #[test]
+    fn percentiles() {
+        let v = [1.0, 2.0, 3.0, 4.0, 5.0];
+        assert!(close(percentile(&v, 50.0), 3.0));
+        assert!(close(percentile(&v, 95.0), 4.8));
+        assert!(close(percentile(&[7.0], 95.0), 7.0));
+        assert_eq!(percentile(&[], 50.0), 0.0);
     }
 
     #[test]
