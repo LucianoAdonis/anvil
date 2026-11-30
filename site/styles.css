@@ -112,3 +112,7 @@ section { padding: 72px 0 0; }
   .engine-list { grid-template-columns: repeat(2, 1fr); }
   .nav nav a:not(.gh) { display: none; }
 }
+
+/* Signing notes: <html data-windows-signing> picks which [data-signing-when] variant shows. */
+html:not([data-windows-signing="signpath"]) [data-signing-when="signpath"],
+html[data-windows-signing="signpath"] [data-signing-when="off"] { display: none; }

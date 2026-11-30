@@ -176,6 +176,12 @@ pub fn run() {
             commands::chats_import,
             commands::chat_model_caps,
             commands::chat_stream,
+            // Built-in default profiles and what a profile changes (Profiles page)
+            commands::defaults_list,
+            commands::default_hide,
+            commands::defaults_restore,
+            commands::default_apply,
+            commands::profile_effect,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")

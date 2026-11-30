@@ -1961,3 +1961,85 @@ pub fn chat_stream(app: AppHandle, state: State<'_, AppState>, req: ChatStreamRe
     });
     Ok(job)
 }
+
+// Built-in default profiles (Profiles page): read-only templates, hide and restore, apply, and
+// what a profile changes (command, request settings, VRAM estimate, trade-off).
+
+#[derive(Serialize)]
+pub struct DefaultsView {
+    families: Vec<anvil_core::defaults::DefaultFamily>,
+    defaults: Vec<anvil_core::defaults::DefaultProfile>,
+    status: Vec<anvil_core::defaults::DefaultStatus>,
+}
+
+#[tauri::command]
+pub fn defaults_list(state: State<'_, AppState>) -> Result<DefaultsView> {
+    use anvil_core::defaults as d;
+    let all = d::defaults();
+    let status = d::status(&all, &state.store.profiles()?, &state.store.settings()?.hidden_defaults);
+    Ok(DefaultsView { families: d::families(), defaults: all, status })
+}
+
+#[tauri::command]
+pub fn default_hide(state: State<'_, AppState>, id: String, hidden: bool) -> Result<()> {
+    anvil_core::defaults::set_hidden(&state.store, &id, hidden)
+}
+
+#[tauri::command]
+pub fn defaults_restore(state: State<'_, AppState>) -> Result<anvil_core::defaults::RestoreOutcome> {
+    anvil_core::defaults::restore(&state.store)
+}
+
+#[tauri::command]
+pub fn default_apply(state: State<'_, AppState>, id: String, model: String, name: Option<String>) -> Result<Profile> {
+    anvil_core::defaults::apply(&state.store, &id, &model, name.as_deref())
+}
+
+#[derive(Serialize)]
+pub struct ProfileEffect {
+    /// The exact command Anvil runs at Start.
+    command: anvil_core::profiles::CommandPreview,
+    /// Fields merged into every chat request made with the profile.
+    request: serde_json::Value,
+    /// Memory estimate for the whole setup (all slots); `None` without a GGUF file.
+    fit: Option<fit::FitEstimate>,
+    /// The file the estimate read (file name only).
+    model_file: Option<String>,
+    tradeoff: String,
+}
+
+/// What a profile changes. `model_path` is the GGUF file for the estimate; for llama.cpp the
+/// profile's own model path is used when it is a file.
+#[tauri::command]
+pub async fn profile_effect(state: State<'_, AppState>, profile: Profile, model_path: Option<String>) -> Result<ProfileEffect> {
+    let share = state.store.settings()?.unified_gpu_share;
+    let inst = install::find_installation(profile.engine, &state.store.engines_dir());
+    let program = inst.path.unwrap_or_else(|| anvil_core::profiles::default_program(profile.engine).to_string());
+    tokio::task::spawn_blocking(move || {
+        let command = profile.command_preview(&program, None);
+        let file = model_path
+            .map(|p| p.trim().to_string())
+            .filter(|p| !p.is_empty())
+            .or_else(|| (profile.model.to_ascii_lowercase().ends_with(".gguf") && Path::new(&profile.model).is_file()).then(|| profile.model.clone()));
+        let mut estimate = None;
+        let mut model_file = None;
+        if let Some(f) = file {
+            let p = Path::new(&f);
+            if let (Ok(info), Ok(meta)) = (gguf::read_gguf_header(p), std::fs::metadata(p)) {
+                let budget = fit::memory_budget(&hardware::detect(), share);
+                let kv = profile.kv_cache.clone().unwrap_or_else(|| "f16".into());
+                estimate = fit::input_for_budget(&info, meta.len(), profile.total_context(), &kv, &budget, profile.parallel as u64).map(|i| fit::estimate(&i));
+                model_file = p.file_name().map(|n| n.to_string_lossy().into_owned());
+            }
+        }
+        Ok(ProfileEffect {
+            command,
+            request: profile.request_overrides(),
+            fit: estimate,
+            model_file,
+            tradeoff: anvil_core::defaults::tradeoff_line(&profile),
+        })
+    })
+    .await
+    .map_err(|e| Error::Other(e.to_string()))?
+}

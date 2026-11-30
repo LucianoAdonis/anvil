@@ -1582,3 +1582,33 @@ export function chatSummary(c: SavedChat): ChatSummary {
 }
 
 export const chatSummaries: ChatSummary[] = savedChats.map(chatSummary);
+
+// Built-in default profiles: the real anvil-core table (defaults-fixture.json is written by
+// `ANVIL_WRITE_FIXTURES=1 cargo test -p anvil-core defaults`, and that test fails when it is stale).
+import type { DefaultsView, ProfileEffect } from "../lib/api";
+import defaultsSlice from "./defaults-fixture.json";
+
+export const defaultsView: DefaultsView = {
+  ...(defaultsSlice as unknown as Omit<DefaultsView, "status">),
+  status: (defaultsSlice as unknown as Omit<DefaultsView, "status">).defaults.map((d) => ({
+    id: d.id,
+    hidden: d.id === "ollama-low-memory",
+    copy: d.id === "lmstudio-agents-x4" ? "lmstudio-agents-x4" : null,
+    changed: false,
+  })),
+};
+
+export const profileEffect: ProfileEffect = {
+  command: {
+    program: "lms",
+    args: ["load", "qwen3.6-35b-a3b", "-c", "131072", "--parallel", "4", "--gpu", "max", "--identifier", "lmstudio-agents-x4", "-y"],
+    env: [],
+    line: "lms load qwen3.6-35b-a3b -c 131072 --parallel 4 --gpu max --identifier lmstudio-agents-x4 -y",
+    warnings: [],
+    errors: [],
+  },
+  request: { reasoning_effort: "none", chat_template_kwargs: { enable_thinking: false } },
+  fit: { kv_cache_bytes: 3_221_225_472, total_bytes: 26_394_967_296, verdict: "fits_vram", gpu_fraction: 1 },
+  model_file: "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf",
+  tradeoff: "4 slots: more output in total, but each turn is slower and the context is split 4 ways (32K each).",
+};

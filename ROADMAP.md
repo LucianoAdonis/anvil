@@ -18,7 +18,7 @@ The design behind most of this is the full plan in [local-llm-benchmarks/docs/PL
 - Build, sign and notarize the macOS app (Developer ID); the CI already compiles it.
 - Unified-memory fit estimate on Apple Silicon (GPU can wire about 75% of RAM by default, not all of it).
 - Engine paths on macOS checked on a real Mac: LM Studio, Ollama, llama.cpp (Metal build), Strata.
-- `release.yml` with tauri-action: Windows NSIS/MSI signed with Azure Artifact Signing ([docs/WINDOWS-SIGNING.md](docs/WINDOWS-SIGNING.md)), macOS DMG, draft GitHub Release, updater feed.
+- `release.yml` with tauri-action: Windows NSIS/MSI signing through SignPath Foundation, wired and waiting for the application ([docs/SIGNING.md](docs/SIGNING.md); Azure Artifact Signing kept as an alternative, [docs/WINDOWS-SIGNING.md](docs/WINDOWS-SIGNING.md)), macOS DMG, draft GitHub Release, updater feed.
 - Auto-update (Tauri updater plugin, signed `latest.json`).
 
 ## v0.4: Engines, managed end to end

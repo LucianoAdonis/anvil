@@ -15,7 +15,8 @@ import {
   type WriteOutcome,
 } from "../lib/api";
 import { errorText } from "../lib/format";
-import { Badge, Button, Card, CardHeader, Chip, Icon, Notice, PageHeader, Section, TableWrap } from "../components/ui";
+import { Badge, Button, Card, CardHeader, Chip, Icon, Modal, Notice, PageHeader, Section, Skeleton, TableWrap } from "../components/ui";
+import { engineProfilesIntent, useGoTo } from "../lib/nav";
 
 const DEFAULT_CONTEXT = 32768;
 
@@ -116,16 +117,20 @@ function FileBlock({
 function IntegrationView({
   integration,
   onSave,
+  showTitle = true,
 }: {
   integration: Integration;
   onSave: ((index: number, path: string) => Promise<WriteOutcome>) | null;
+  showTitle?: boolean;
 }) {
   const envText = integration.env.map((e) => `${e.name}=${e.value}`).join("\n");
   return (
-    <section aria-label={integration.title} className="section stack">
-      <div className="section-head" style={{ marginBottom: 0 }}>
-        <h2>{integration.title}</h2>
-      </div>
+    <section aria-label={integration.title} className={showTitle ? "section stack" : "stack"}>
+      {showTitle && (
+        <div className="section-head" style={{ marginBottom: 0 }}>
+          <h2>{integration.title}</h2>
+        </div>
+      )}
       {integration.env.length > 0 && (
         <Card flush>
           <div className="code-head" style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", borderBottom: "1px solid var(--line)" }}>
@@ -210,11 +215,9 @@ function TolerantTemplate() {
   );
 }
 
-function Presets({ engine, model }: { engine: EngineKind | null; model: string }) {
+/** Advice for apps Anvil does not configure itself (Bionic, Strata, LM Studio), folded by default. */
+function Guides() {
   const [view, setView] = useState<PresetsView | null>(null);
-  const [filter, setFilter] = useState<EngineKind | "all">("all");
-  const [modelFor, setModelFor] = useState<Record<string, string>>({});
-  const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [strata, setStrata] = useState<StrataPreset[] | null>(null);
 
@@ -222,142 +225,69 @@ function Presets({ engine, model }: { engine: EngineKind | null; model: string }
     api.presetsList().then(setView).catch((e) => setError(errorText(e)));
   }, []);
 
-  useEffect(() => {
-    if (engine) setFilter(engine);
-  }, [engine]);
-
-  const shown = (view?.presets ?? []).filter((p) => filter === "all" || p.engine === filter);
-  const engines = Array.from(new Set((view?.presets ?? []).map((p) => p.engine)));
-
-  async function apply(id: string, presetEngine: EngineKind) {
-    setMessage(null);
-    setError(null);
-    const m = (modelFor[id] ?? (presetEngine === engine ? model : "")).trim();
-    try {
-      const p = await api.presetApply(id, m, null);
-      setMessage(`Created profile ${p.name} for ${p.model}. Start it from Profiles.`);
-    } catch (e) {
-      setError(errorText(e));
-    }
-  }
-
+  if (!view?.guides.length && !error) return null;
   return (
-    <section aria-label="Presets" className="section">
-      <div className="section-head">
-        <h2>Presets</h2>
-        <span className="hint">Recommended profiles from measurements on the reference PC. Every preset starts with thinking off.</span>
-        <div className="actions">
-          <label className="row" style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            Engine
-            <select aria-label="Preset engine" value={filter} onChange={(e) => setFilter(e.target.value as EngineKind | "all")}>
-              <option value="all">All</option>
-              {engines.map((k) => (
-                <option key={k} value={k}>
-                  {ENGINE_NAMES[k]}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </div>
-      {message && <Notice tone="success">{message}</Notice>}
+    <Section title="Guides" hint="For apps Anvil does not configure itself">
       {error && <Notice tone="error">{error}</Notice>}
-      <div className="grid-cards">
-        {shown.map((p) => (
-          <article key={p.id} className="card stack" aria-label={p.title} style={{ gap: 10 }}>
-            <h3>{p.title}</h3>
-            <p className="small muted">{p.summary}</p>
-            <div className="chips">
-              <Badge>{p.context.toLocaleString("en-US")} ctx</Badge>
-              <Badge>{p.parallel} {p.parallel === 1 ? "slot" : "slots"}</Badge>
-              <Badge tone="ok">thinking {p.thinking}</Badge>
-              {p.kv_cache && <Badge>KV {p.kv_cache}</Badge>}
-            </div>
-            <details className="small">
-              <summary style={{ cursor: "pointer", color: "var(--text-2)", fontWeight: 600 }}>Why</summary>
-              <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
-                {p.why.map((w, i) => (
-                  <li key={i}>{w}</li>
-                ))}
-              </ul>
-            </details>
-            <div className="card-foot" style={{ marginTop: "auto", flexWrap: "nowrap" }}>
-              <input
-                aria-label={`Model for ${p.id}`}
-                placeholder="model id"
-                value={modelFor[p.id] ?? (p.engine === engine ? model : "")}
-                onChange={(e) => setModelFor({ ...modelFor, [p.id]: e.target.value })}
-                style={{ flex: 1 }}
-              />
-              <Button variant="primary" size="sm" icon="plus" onClick={() => apply(p.id, p.engine)}>
-                Create profile
-              </Button>
-            </div>
-          </article>
+      <div className="guide-list">
+        {(view?.guides ?? []).map((g) => (
+          <details key={g.id} aria-label={g.title}>
+            <summary>{g.title}</summary>
+            <ol className="small" style={{ margin: "8px 0 0", paddingLeft: 18, display: "grid", gap: 4 }}>
+              {g.steps.map((st, i) => (
+                <li key={i}>{st}</li>
+              ))}
+            </ol>
+            {g.id === "strata" && (
+              <div className="stack" style={{ marginTop: 12 }}>
+                <div>
+                  <Button
+                    size="sm"
+                    icon="layers"
+                    onClick={() =>
+                      api
+                        .strataPresets()
+                        .then(setStrata)
+                        .catch((e) => setError(errorText(e)))
+                    }
+                  >
+                    List Strata presets
+                  </Button>
+                </div>
+                {strata && (
+                  <TableWrap>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Preset</th>
+                          <th>Model</th>
+                          <th>Context</th>
+                          <th>Use</th>
+                          <th className="num">Writing tok/s</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {strata.map((x) => (
+                          <tr key={x.name}>
+                            <td className="mono">
+                              {x.name} {x.active && <Badge tone="ok">active</Badge>}
+                            </td>
+                            <td>{x.model ?? "none"}</td>
+                            <td className="num">{x.context ?? "none"}</td>
+                            <td>{x.use_case ?? "none"}</td>
+                            <td className="num">{x.decode_tok_s ?? "none"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </TableWrap>
+                )}
+              </div>
+            )}
+          </details>
         ))}
       </div>
-
-      {(view?.guides ?? []).length > 0 && (
-        <div className="grid-cards" style={{ marginTop: 16 }}>
-          {view!.guides.map((g) => (
-            <article key={g.id} className="card" aria-label={g.title}>
-              <h3>{g.title}</h3>
-              <ol className="small" style={{ margin: "8px 0 0", paddingLeft: 18, display: "grid", gap: 4 }}>
-                {g.steps.map((s, i) => (
-                  <li key={i}>{s}</li>
-                ))}
-              </ol>
-              {g.id === "strata" && (
-                <div className="stack" style={{ marginTop: 12 }}>
-                  <div>
-                    <Button
-                      size="sm"
-                      icon="layers"
-                      onClick={() =>
-                        api
-                          .strataPresets()
-                          .then(setStrata)
-                          .catch((e) => setError(errorText(e)))
-                      }
-                    >
-                      List Strata presets
-                    </Button>
-                  </div>
-                  {strata && (
-                    <TableWrap>
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Preset</th>
-                            <th>Model</th>
-                            <th>Context</th>
-                            <th>Use</th>
-                            <th className="num">Writing tok/s</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {strata.map((s) => (
-                            <tr key={s.name}>
-                              <td className="mono">
-                                {s.name} {s.active && <Badge tone="ok">active</Badge>}
-                              </td>
-                              <td>{s.model ?? "none"}</td>
-                              <td className="num">{s.context ?? "none"}</td>
-                              <td>{s.use_case ?? "none"}</td>
-                              <td className="num">{s.decode_tok_s ?? "none"}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </TableWrap>
-                  )}
-                </div>
-              )}
-            </article>
-          ))}
-        </div>
-      )}
-    </section>
+    </Section>
   );
 }
 
@@ -375,6 +305,8 @@ export default function Integrations() {
   const [integration, setIntegration] = useState<Integration | null>(null);
   const [strata, setStrata] = useState<Integration | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const goTo = useGoTo();
 
   useEffect(() => {
     api.integrationsList().then(setTools).catch((e) => setError(errorText(e)));
@@ -525,8 +457,8 @@ export default function Integrations() {
         <p className="small subtle" style={{ marginTop: 10 }}>Context should match what the model is loaded with; tools use it to decide when to compact.</p>
       </section>
 
-      <Section title="Tools" hint="Pick one to generate its settings">
-        <div className="grid-cards" role="group" aria-label="Tools">
+      <Section title="Tools" hint="Pick one; its settings open in a window to copy or save">
+        <div className="tool-tiles" role="group" aria-label="Tools">
           {tools.map((t) => (
             <button
               key={t.id}
@@ -534,7 +466,10 @@ export default function Integrations() {
               className="card interactive tile-button"
               aria-pressed={tool === t.id}
               aria-label={t.name}
-              onClick={() => setTool(t.id)}
+              onClick={() => {
+                setTool(t.id);
+                setOpen(ready);
+              }}
             >
               <div className="row" style={{ flexWrap: "nowrap", width: "100%" }}>
                 <span aria-hidden="true" className="monogram" style={{ background: t.color }}>
@@ -550,49 +485,99 @@ export default function Integrations() {
       </Section>
 
       {tool && !ready && <div className="section"><Notice>Pick an engine address and a model to see the settings.</Notice></div>}
-
-      {integration && (
-        <IntegrationView
-          integration={integration}
-          onSave={(i, path) => api.integrationWrite(integration.tool, endpoint, path, i)}
-        />
-      )}
-
-      {integration && info && info.docs.length > 0 && (
-        <p className="small muted" style={{ marginTop: 12 }}>
-          Format checked against:{" "}
-          {info.docs.map((d, i) => (
-            <span key={d}>
-              {i > 0 && ", "}
-              <a href={d} target="_blank" rel="noreferrer">
-                {d}
-              </a>
+      {tool && ready && !open && info && (
+        <div className="section">
+          <Notice>
+            <span className="row" style={{ gap: 8 }}>
+              {info.name} is ready for {model}.
+              <Button size="sm" icon="file" onClick={() => setOpen(true)}>Show {info.name} settings</Button>
             </span>
-          ))}
-        </p>
-      )}
-
-      {integration && info?.strata_harness && (
-        <div className="row" style={{ marginTop: 12 }}>
-          <Button
-            icon="layers"
-            onClick={() =>
-              api
-                .integrationStrata(info.id, endpoint)
-                .then(setStrata)
-                .catch((e) => setError(errorText(e)))
-            }
-          >
-            Show Strata's tested setup
-          </Button>
-          <span className="small muted">Runs strata connect {info.strata_harness} (read-only).</span>
+          </Notice>
         </div>
       )}
-      {strata && <IntegrationView integration={strata} onSave={null} />}
 
-      {tool === "claude-code" && <TolerantTemplate />}
+      <Section title="Ready-made profiles" hint="Built-in defaults now live on the Profiles page">
+        <Card>
+          <div className="row" style={{ gap: 12 }}>
+            <span className="small muted" style={{ flex: "1 1 260px" }}>
+              Max quality, agents in parallel, coding agent, fast chat, long documents, batch JSON and low memory, per engine, with
+              the exact command and the VRAM each needs. Apply one, then come back here to point a tool at it.
+            </span>
+            <Button icon="profiles" onClick={() => goTo("profiles", engines.length > 0 ? engineProfilesIntent(engineKind) : undefined)}>
+              Open built-in defaults
+            </Button>
+          </div>
+        </Card>
+      </Section>
 
-      <Presets engine={engines.length > 0 ? engineKind : null} model={model} />
+      <Guides />
+
+      {open && tool && ready && (
+        <Modal
+          className="modal-wide"
+          title={integration?.title ?? info?.name ?? "Settings"}
+          onClose={() => {
+            setOpen(false);
+            setStrata(null);
+          }}
+        >
+          <div className="stack">
+            {error && <Notice tone="error">{error}</Notice>}
+            <div className="endpoint-summary small" aria-label="Endpoint in use">
+              <Chip>{ENGINE_NAMES[engineKind]}</Chip>
+              <Chip>{baseUrl}</Chip>
+              <Chip>{model}</Chip>
+              <Chip>{context > 0 ? `${context.toLocaleString("en-US")} ctx` : "no context"}</Chip>
+              <Chip>thinking {thinking}</Chip>
+              <span className="spacer" />
+              <button type="button" className="link-button small" onClick={() => setOpen(false)}>Change</button>
+            </div>
+            {!integration ? (
+              <Skeleton height={180} />
+            ) : (
+              <IntegrationView
+                integration={integration}
+                showTitle={false}
+                onSave={(i, path) => api.integrationWrite(integration.tool, endpoint, path, i)}
+              />
+            )}
+
+            {integration && info && info.docs.length > 0 && (
+              <p className="small muted" style={{ margin: 0 }}>
+                Format checked against:{" "}
+                {info.docs.map((d, i) => (
+                  <span key={d}>
+                    {i > 0 && ", "}
+                    <a href={d} target="_blank" rel="noreferrer">
+                      {d}
+                    </a>
+                  </span>
+                ))}
+              </p>
+            )}
+
+            {integration && info?.strata_harness && (
+              <div className="row">
+                <Button
+                  icon="layers"
+                  onClick={() =>
+                    api
+                      .integrationStrata(info.id, endpoint)
+                      .then(setStrata)
+                      .catch((e) => setError(errorText(e)))
+                  }
+                >
+                  Show Strata's tested setup
+                </Button>
+                <span className="small muted">Runs strata connect {info.strata_harness} (read-only).</span>
+              </div>
+            )}
+            {strata && <IntegrationView integration={strata} onSave={null} />}
+
+            {tool === "claude-code" && <TolerantTemplate />}
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
