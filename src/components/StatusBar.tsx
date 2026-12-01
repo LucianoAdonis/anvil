@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, engineOpsApi, ENGINE_NAMES, type EngineStatus, type HardwareInfo, type JobDoneEvent, type JobProgressEvent, type PresenceView } from "../lib/api";
 import { ProgressBar, useToast } from "./ui";
+import TipsButton from "./TipsButton";
 
 export interface ActiveJob {
   job: number;
@@ -136,6 +137,7 @@ export default function StatusBar({ engines, hardware, jobs, version, preview, o
         )}
       </span>
       <span className="status-item right">
+        <TipsButton />
         {preview && <span className="pill accent" title="Running in a browser with sample data">Browser preview</span>}
         {version && <span className="num status-version">Anvil {version}</span>}
       </span>

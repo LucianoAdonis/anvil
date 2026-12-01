@@ -5,6 +5,7 @@ import { applyTheme, announceTheme, THEME_EVENT, type ThemeChoice } from "./lib/
 import { Button, Icon, ToastProvider, type IconName } from "./components/ui";
 import { BrandMark } from "./components/ui";
 import StatusBar, { useShellStatus } from "./components/StatusBar";
+import { TipsProvider } from "./lib/tips";
 import { UpdateButton, UpdatesProvider } from "./lib/updates";
 import Home from "./pages/Home";
 import Engines from "./pages/Engines";
@@ -339,7 +340,9 @@ export default function App() {
   return (
     <UpdatesProvider>
       <ToastProvider>
-        <Shell />
+        <TipsProvider>
+          <Shell />
+        </TipsProvider>
       </ToastProvider>
     </UpdatesProvider>
   );

@@ -6,6 +6,8 @@ import DownloadsPanel from "../components/library/DownloadsPanel";
 import AdoptFolders from "../components/library/AdoptFolders";
 import type { HfModelInfo, FitEstimate, GgufInfo, JobDoneEvent, JobProgressEvent, LibraryFile, SuggestedEntry, HfModel, HfFile, FitLabel } from "../lib/api";
 import { bytes, errorText, pct, quantOf } from "../lib/format";
+import { Tip } from "../components/Tip";
+import { tipSlug } from "../lib/tips";
 import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, ProgressBar, SegmentedControl, Skeleton, TableWrap, type Tone } from "../components/ui";
 import { HelpTip } from "../components/help/HelpTip";
 import RunModelButton from "../components/engines/RunModelButton";
@@ -454,10 +456,10 @@ export default function Models() {
         <div className="stack-lg">
           {downloadError && <Notice tone="error">{downloadError}</Notice>}
           {storageHint && (
-            <Notice tone={storageHint.level === "warn" ? "warn" : "info"}>
+            <Tip id={`storage:${tipSlug(storageHint.title)}`} title={storageHint.title} tone={storageHint.level === "warn" ? "warn" : "info"}>
               <strong>{storageHint.title}</strong>
               <div className="small" style={{ marginTop: 2 }}>{storageHint.detail}</div>
-            </Notice>
+            </Tip>
           )}
 
           <form

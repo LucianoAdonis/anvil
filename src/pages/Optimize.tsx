@@ -17,6 +17,8 @@ import { bytes, errorText } from "../lib/format";
 import { Badge, Button, Card, CardHeader, EmptyState, Icon, Notice, PageHeader, SegmentedControl, Section, Select, Skeleton, Stat, TableWrap, TextInput, useToast, type Tone } from "../components/ui";
 import PromptBuilder, { CopyButton } from "./OptimizePrompts";
 import { HelpTip } from "../components/help/HelpTip";
+import { Tip } from "../components/Tip";
+import { tipSlug } from "../lib/tips";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { parseOptimizeIntent, selectProfileIntent, useGoTo, type OptimizePrefill } from "../lib/nav";
 
@@ -357,7 +359,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
                   options={rec.clients.map((c, i) => ({ id: String(i), label: c.title }))}
                 />
                 <div className="stack" style={{ marginTop: 12 }}>
-                  {client.notes.slice(0, 2).map((n) => <Notice key={n}>{n}</Notice>)}
+                  {client.notes.slice(0, 2).map((n) => <Tip key={n} id={`optimize:client:${tipSlug(n)}`} title={n.length > 90 ? `${n.slice(0, 88)}...` : n}>{n}</Tip>)}
                   {client.files.filter((f) => !["bash", "powershell"].includes(f.language)).map((f) => (
                     <div className="card code-file" key={f.path_hint} aria-label={`File ${f.path_hint}`}>
                       <div className="code-head">

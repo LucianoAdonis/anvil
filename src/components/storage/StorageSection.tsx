@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { storageApi } from "../../lib/api";
 import type { MovePlan, SpeedKind, SpeedResult, StorageAdviceItem, StorageDrive, StorageView } from "../../lib/api";
 import { bytes, errorText } from "../../lib/format";
+import { Tip } from "../Tip";
+import { tipSlug } from "../../lib/tips";
 import { Badge, Button, Card, Icon, Modal, Notice, ProgressBar, Section, Skeleton, TableWrap, type Tone } from "../ui";
 
 const BUS: Record<string, string> = { nvme: "NVMe", sata: "SATA", usb: "USB", sas: "SAS", raid: "RAID", virtual: "Virtual", other: "Other" };
@@ -34,7 +36,6 @@ function attachmentBadge(d: StorageDrive): { text: string; tone: Tone } {
   return { text: "Lanes unknown", tone: "neutral" };
 }
 
-const LEVEL_TONE: Record<string, "success" | "info" | "warn"> = { good: "success", info: "info", warn: "warn" };
 
 function SpeedRow({ label, result, expected, scale }: { label: string; result: SpeedResult | undefined; expected?: number; scale: number }) {
   // 0, not null: a null value would draw an indeterminate (busy) bar.
@@ -176,10 +177,10 @@ function AdviceList({ items }: { items: StorageAdviceItem[] }) {
   return (
     <div className="stack" style={{ gap: 8 }}>
       {items.map((a, i) => (
-        <Notice key={i} tone={LEVEL_TONE[a.level]}>
+        <Tip key={i} id={`storage:${tipSlug(a.title)}`} title={a.title} tone={a.level === "warn" ? "warn" : "info"}>
           <strong>{a.title}</strong>
           <div className="small" style={{ marginTop: 2 }}>{a.detail}</div>
-        </Notice>
+        </Tip>
       ))}
     </div>
   );

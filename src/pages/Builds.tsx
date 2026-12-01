@@ -8,6 +8,7 @@ import type { PageId } from "../App";
 import { bytes, errorText } from "../lib/format";
 import { Badge, Button, Card, Chip, Icon, Notice, PageHeader, Section, SkeletonCards, Stat, TableWrap, useToast, type Tone } from "../components/ui";
 import { HelpTip } from "../components/help/HelpTip";
+import { Tip } from "../components/Tip";
 
 const FIT: Record<FitLabel, { tone: Tone; text: string }> = {
   fits: { tone: "ok", text: "Fits the GPU" },
@@ -210,7 +211,7 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
             </div>
           </Card>
 
-          <Notice tone="info">{view.note}</Notice>
+          <Tip id="builds:note" title="How Your build reads these numbers">{view.note}</Tip>
 
           <Section title="Push your limits" hint="Ranked by the Artificial Analysis index; unscored models by size">
             <div className="grid-cards" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
