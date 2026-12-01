@@ -101,7 +101,8 @@ function renderPage(page: PageId, navigate: (p: PageId) => void) {
   switch (page) {
     case "home": return <Home onNavigate={navigate} />;
     case "dashboard": return <Dashboard onNavigate={navigate} />;
-    case "chat": return <Chat onNavigate={navigate} />;
+    // Chat stays mounted once opened (see Shell), so a reply keeps streaming on other pages.
+    case "chat": return null;
     case "engines": return <Engines />;
     case "models": return <Models />;
     case "profiles": return <Profiles />;
@@ -128,6 +129,12 @@ function Shell() {
   const [shortcuts, setShortcuts] = useState(false);
   const [onboarding, setOnboarding] = useState(false);
   const [glossaryId, setGlossaryId] = useState<string | null>(null);
+  // Chat is mounted the first time it is opened and then kept (hidden on other pages), so the
+  // open chat, the draft and a reply being written survive moving around the app.
+  const [chatMounted, setChatMounted] = useState(false);
+  useEffect(() => {
+    if (page === "chat") setChatMounted(true);
+  }, [page]);
 
   useEffect(() => {
     api.appInfo().then(setInfo).catch(() => setInfo(null));
@@ -245,14 +252,14 @@ function Shell() {
           <span className="brand-tile">
             <Icon name="anvil" size={20} />
           </span>
-          <span>
+          <span className="brand-text">
             <div className="brand-name">Anvil</div>
             <div className="brand-sub">Local LLM workbench</div>
           </span>
         </div>
-        <button type="button" className="nav-search" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K">
+        <button type="button" className="nav-search" onClick={() => setPalette(true)} aria-keyshortcuts="Control+K" aria-label="Search and jump" title="Search and jump (Ctrl+K)">
           <Icon name="search" size={15} />
-          <span>Search and jump</span>
+          <span className="nav-label">Search and jump</span>
           <span className="kbd-row" aria-hidden="true"><kbd>{MOD}</kbd><kbd>K</kbd></span>
         </button>
         <nav className="nav" aria-label="Sections">
@@ -264,11 +271,12 @@ function Shell() {
                   key={item.id}
                   type="button"
                   className="nav-item"
+                  title={item.label}
                   aria-current={page === item.id ? "page" : undefined}
                   onClick={() => setPage(item.id)}
                 >
                   <Icon name={item.icon} size={17} />
-                  {item.label}
+                  <span className="nav-label">{item.label}</span>
                   {item.id === "engines" && runningCount > 0 && (
                     <span className="nav-count" aria-label={`${runningCount} running`}>{runningCount}</span>
                   )}
@@ -296,6 +304,7 @@ function Shell() {
       <div className="workspace">
         <main className="content" ref={mainRef} id="main">
           {renderPage(page, setPage)}
+          {(chatMounted || page === "chat") && <Chat onNavigate={setPage} active={page === "chat"} />}
         </main>
         <StatusBar
           engines={status.engines}

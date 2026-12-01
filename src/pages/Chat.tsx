@@ -6,9 +6,10 @@ import {
   type ChatTools, type LoopEvent, type RichMessage, type Skill, type ToolSupport, type ToolsDone, type ToolsEvent,
 } from "../lib/api";
 import { activeMemories, effectiveSettings, newId, planRequest, titleFrom } from "../lib/chatPrompt";
+import { displayTitle, focusMode, headerControls, lastChat, looksLikePath, modelLabel, resolveAvatars, type HeaderControls } from "../lib/chatView";
 import { readAttachment } from "../lib/attachments";
 import { errorText } from "../lib/format";
-import { Button, Icon, Modal, Notice, PageHeader, useToast } from "../components/ui";
+import { Button, Icon, Menu, Modal, Notice, PageHeader, useToast, type MenuEntry } from "../components/ui";
 import { ChatList, type ChatListActions } from "../components/chat/ChatList";
 import { ChatSettingsPanel, ModelOptions } from "../components/chat/ChatSettingsPanel";
 import { Composer } from "../components/chat/Composer";
@@ -72,7 +73,14 @@ export function withSkill(messages: RichMessage[], skill: Skill | null): RichMes
   return [{ role: "system", content: text }, ...messages];
 }
 
-export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") => void }) {
+/** Save a streaming reply at most this often, so a closed window keeps most of it. */
+const STREAM_SAVE_MS = 2500;
+
+export default function Chat({ onNavigate, active = true }: {
+  onNavigate?: (page: "engines") => void;
+  /** False while another page is shown: the shell keeps Chat mounted so a reply keeps streaming. */
+  active?: boolean;
+}) {
   const notify = useToast();
   const [engines, setEngines] = useState<EngineStatus[]>([]);
   const [detected, setDetected] = useState(false);
@@ -99,6 +107,11 @@ export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") =>
   const [skills, setSkills] = useState<Skill[]>([]);
   const [toolSupport, setToolSupport] = useState<ToolSupport | null>(null);
   const [toolStatus, setToolStatus] = useState<string | null>(null);
+  const [focus, setFocus] = useState(focusMode.get);
+  const [header, setHeader] = useState<HeaderControls>(headerControls.get);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [naming, setNaming] = useState(false);
+  const [folderDelete, setFolderDelete] = useState<ChatFolder | null>(null);
   const toolEventsRef = useRef<LoopEvent[]>([]);
   const earlyToolsRef = useRef<(ToolsEvent | ToolsDone)[]>([]);
 
@@ -112,6 +125,9 @@ export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") =>
   const searchRef = useRef<HTMLInputElement | null>(null);
   const importRef = useRef<HTMLInputElement | null>(null);
   const stickRef = useRef(true);
+  const lastSaveRef = useRef(0);
+  const activeRef = useRef(active);
+  activeRef.current = active;
 
   const setCurrent = useCallback((next: SavedChat) => {
     chatRef.current = next;
@@ -123,14 +139,16 @@ export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") =>
   }, []);
 
   /** Store a chat; the stored dates and title flow back into the open chat without touching its messages. */
-  const persist = useCallback((c: SavedChat) => {
+  const persist = useCallback((c: SavedChat, quiet = false) => {
+    lastSaveRef.current = Date.now();
     chatApi.save(c)
       .then((saved) => {
         if (chatRef.current.id === saved.id) {
           const cur = chatRef.current;
           setCurrent({ ...cur, created_at: saved.created_at, updated_at: saved.updated_at });
+          lastChat.set(saved.id);
         }
-        refreshList();
+        if (!quiet) refreshList();
       })
       .catch((e) => setSendError(`Could not save this chat: ${errorText(e)}`));
   }, [refreshList, setCurrent]);
@@ -150,10 +168,20 @@ export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") =>
     }
   }, []);
 
-  // Engines, chats and the library on mount.
+  // Engines, chats and the library on mount, and the chat that was open last time.
   useEffect(() => {
     void detect();
     refreshList("");
+    const last = lastChat.get();
+    if (last) {
+      chatApi.get(last)
+        .then((c) => {
+          // Only if nothing else was opened or typed meanwhile.
+          if (!c || chatRef.current.created_at || chatRef.current.messages.length) return;
+          setCurrent(c);
+        })
+        .catch(() => lastChat.set(null));
+    }
     chatApi.library().then(setLibrary).catch(() => {});
     // Tools enabled on the Tools page, and the skills (both optional: chat works without them).
     toolsApi.view()
@@ -163,7 +191,17 @@ export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") =>
       })))
       .catch(() => {});
     toolsApi.skills().then((v) => setSkills(v.skills)).catch(() => {});
-  }, [detect, refreshList]);
+  }, [detect, refreshList, setCurrent]);
+
+  // Back on the page: engines may have started or stopped, chats changed elsewhere.
+  const wasActive = useRef(active);
+  useEffect(() => {
+    if (active && !wasActive.current) {
+      void detect();
+      refreshList();
+    }
+    wasActive.current = active;
+  }, [active, detect, refreshList]);
 
   // Search as the user types.
   useEffect(() => {
@@ -245,6 +283,8 @@ export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") =>
       bufRef.current = { content: bufRef.current.content + e.content, reasoning: bufRef.current.reasoning + e.reasoning };
       const { content, reasoning } = bufRef.current;
       updateMessage(j.chatId, j.msgId, (m) => ({ ...m, content, reasoning }));
+      // Keep what has streamed so far on disk, so closing Anvil mid-reply loses little.
+      if (chatRef.current.id === j.chatId && Date.now() - lastSaveRef.current > STREAM_SAVE_MS) persist(chatRef.current, true);
     }).then((fn) => { if (disposed) fn(); else unsubDelta = fn; });
     api.onJobDone((e: JobDoneEvent) => {
       const j = jobRef.current;
@@ -266,7 +306,7 @@ export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") =>
       if (j.id === d.job) onToolDoneRef.current(d);
     }).then((fn) => { if (disposed) fn(); else unsubToolsDone = fn; }).catch(() => { /* no tool events outside the app */ });
     return () => { disposed = true; unsubDelta?.(); unsubDone?.(); unsubTools?.(); unsubToolsDone?.(); };
-  }, [finish, updateMessage]);
+  }, [finish, updateMessage, persist]);
 
   // A step of a tool run: the model's text of that step, or a tool call, decision or result.
   const onToolEventRef = useRef<(e: ToolsEvent) => void>(() => {});
@@ -390,7 +430,8 @@ export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") =>
       const idx = base.messages.findIndex((m) => m.id === editingId);
       if (idx >= 0) base = { ...base, messages: base.messages.slice(0, idx) };
     }
-    const title = base.messages.length === 0 && base.title === "New chat" ? titleFrom(text || attachments[0]?.name || "") : base.title;
+    const unnamed = base.title === "New chat" || looksLikePath(base.title);
+    const title = base.messages.length === 0 && unnamed ? titleFrom(text || attachments[0]?.name || "") : base.title;
     setInput("");
     setAttachments([]);
     setAttachError(null);
@@ -439,6 +480,8 @@ export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") =>
 
   const newChat = useCallback((folderId: string | null) => {
     setCurrent(blankChat(folderId));
+    lastChat.set(null);
+    setRenaming(null);
     setInput("");
     setAttachments([]);
     setEditingId(null);
@@ -452,6 +495,8 @@ export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") =>
     chatApi.get(id)
       .then((c) => {
         setCurrent(c);
+        lastChat.set(c.id);
+        setRenaming(null);
         setEditingId(null);
         setInput("");
         setAttachments([]);
@@ -513,6 +558,7 @@ export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") =>
     move: (s) => setMoveTarget(s),
     exportOne: (id, format) => exportChats([id], format),
     remove: (s) => setDeleteTarget(s),
+    removeFolderChats: (f) => setFolderDelete(f),
     newFolder: () => setLibraryOpen({ tab: "folders", folder: { id: "", name: "", settings: {}, created_at: "" } }),
     editFolder: (f) => setLibraryOpen({ tab: "folders", folder: f }),
     exportAll: (format) => exportChats(null, format),
@@ -527,9 +573,106 @@ export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") =>
     });
   }, []);
 
+  const toggleFocus = useCallback(() => {
+    setFocus((v) => {
+      focusMode.set(!v);
+      return !v;
+    });
+  }, []);
+
+  const toggleHeader = (key: keyof HeaderControls) => {
+    setHeader((h) => {
+      const next = { ...h, [key]: !h[key] };
+      headerControls.set(next);
+      return next;
+    });
+  };
+
+  /** Delete stored chats, with an Undo that stores the same chats again (same ids and dates). */
+  const deleteChats = async (ids: string[], label: string) => {
+    const copies: SavedChat[] = [];
+    let failed: unknown = null;
+    for (const id of ids) {
+      try {
+        copies.push(chatRef.current.id === id ? chatRef.current : await chatApi.get(id));
+        await chatApi.remove(id);
+      } catch (e) {
+        failed = e;
+      }
+    }
+    const wasOpen = ids.includes(chatRef.current.id);
+    if (wasOpen) newChat(null);
+    refreshList();
+    if (failed) notify({ tone: "bad", title: "Could not delete every chat", text: errorText(failed) });
+    if (copies.length === 0) return;
+    notify({
+      tone: "info",
+      title: label,
+      duration: 10000,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          Promise.all(copies.map((c) => chatApi.save(c)))
+            .then(() => {
+              refreshList();
+              if (wasOpen && copies.length === 1 && !chatRef.current.created_at && chatRef.current.messages.length === 0) {
+                setCurrent(copies[0]);
+                lastChat.set(copies[0].id);
+              }
+            })
+            .catch((e) => notify({ tone: "bad", title: "Could not restore", text: errorText(e) }));
+        },
+      },
+    });
+  };
+
+  /** Delete one message from the open chat, with Undo. */
+  const deleteMessage = useCallback((m: StoredMessage) => {
+    if (jobRef.current) return;
+    const before = chatRef.current;
+    const next = { ...before, messages: before.messages.filter((x) => x.id !== m.id) };
+    setCurrent(next);
+    if (next.created_at) persist(next);
+    if (editingId === m.id) { setEditingId(null); setInput(""); setAttachments([]); }
+    notify({
+      tone: "info",
+      title: m.role === "user" ? "Message deleted" : "Reply deleted",
+      duration: 8000,
+      action: {
+        label: "Undo",
+        onClick: () => {
+          if (chatRef.current.id !== before.id) return;
+          setCurrent({ ...chatRef.current, messages: before.messages });
+          if (before.created_at) persist({ ...chatRef.current, messages: before.messages });
+        },
+      },
+    });
+  }, [editingId, notify, persist, setCurrent]);
+
+  const renameCurrent = (title: string) => {
+    const t = title.trim();
+    setRenaming(null);
+    if (!t || t === chatRef.current.title) return;
+    changeChat(chatRef.current.id, (c) => ({ ...c, title: t }));
+  };
+
+  /** Ask the loaded model for a short title. */
+  const nameWithModel = () => {
+    const c = chatRef.current;
+    const firstUser = c.messages.find((m) => m.role === "user")?.content ?? "";
+    const firstReply = c.messages.find((m) => m.role === "assistant")?.content ?? "";
+    if (!engineUrl || !model || !firstUser.trim()) return;
+    setNaming(true);
+    chatApi.suggestTitle(engineUrl, model, firstUser, firstReply)
+      .then((t) => { if (chatRef.current.id === c.id) changeChat(c.id, (x) => ({ ...x, title: t })); })
+      .catch((e) => notify({ tone: "bad", title: "The model did not name the chat", text: errorText(e) }))
+      .finally(() => setNaming(false));
+  };
+
   // Chat shortcuts. Dialogs stop Escape themselves, so it only reaches here when none is open.
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyRef.current = (e: KeyboardEvent) => {
+    if (!activeRef.current) return;
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (document.querySelector(".overlay, .drawer-layer")) return;
@@ -537,6 +680,7 @@ export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") =>
     else if (mod && e.shiftKey && key === "f") { e.preventDefault(); setShowList(true); window.setTimeout(() => searchRef.current?.focus(), 0); }
     else if (mod && e.shiftKey && key === "g") { e.preventDefault(); regenerate(); }
     else if (mod && e.shiftKey && key === "s") { e.preventDefault(); toggleSide(); }
+    else if (mod && e.shiftKey && key === "m") { e.preventDefault(); toggleFocus(); }
     else if (key === "Escape" && jobRef.current) { e.preventDefault(); stop(); }
   };
   useEffect(() => {
@@ -561,24 +705,47 @@ export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") =>
     ) : null
   ) : null;
 
+  const avatars = resolveAvatars(library.avatars, chat.settings.avatars);
+  const shownTitle = displayTitle(chat.title);
+  const hasUserMessage = chat.messages.some((m) => m.role === "user");
+  const sideOpen = showSide && !focus;
+  const chatMenu: MenuEntry[] = [
+    { label: "Rename", icon: "pencil", onSelect: () => setRenaming(shownTitle) },
+    { label: naming ? "Naming..." : "Name with the model", icon: "sparkles", disabled: naming || !model || !hasUserMessage, onSelect: nameWithModel },
+    { label: chat.pinned ? "Unpin" : "Pin to top", icon: "pin", disabled: !chat.created_at, onSelect: () => changeChat(chat.id, (c) => ({ ...c, pinned: !c.pinned })) },
+    { label: "Export as Markdown", icon: "download", disabled: !chat.created_at, onSelect: () => exportChats([chat.id], "markdown") },
+    { label: "Delete chat", icon: "trash", danger: true, disabled: !chat.created_at || streamingHere, onSelect: () => setDeleteTarget({ id: chat.id, title: chat.title, folder_id: chat.folder_id, pinned: chat.pinned, created_at: chat.created_at, updated_at: chat.updated_at, messages: chat.messages.length, model: null, snippet: null }) },
+  ];
+  const headerMenu: MenuEntry[] = [
+    { label: `${header.engine ? "Hide" : "Show"} the engine picker`, icon: "engine", onSelect: () => toggleHeader("engine") },
+    { label: `${header.model ? "Hide" : "Show"} the model picker`, icon: "models", onSelect: () => toggleHeader("model") },
+    { label: `${header.library ? "Hide" : "Show"} Folders and memories`, icon: "layers", onSelect: () => toggleHeader("library") },
+    { label: `${header.settings ? "Hide" : "Show"} the Chat settings button`, icon: "settings", onSelect: () => toggleHeader("settings") },
+  ];
+
   return (
-    <div className="page page-fill chat-page">
-      <PageHeader
-        eyebrow="Run"
-        title="Chat"
-        actions={
-          <>
-            <Button icon="sidebar" className="show-narrow" aria-expanded={showList} onClick={() => setShowList((v) => !v)}>Chats</Button>
-            <Button icon="layers" onClick={() => setLibraryOpen({ tab: "folders", folder: null })}>Folders and memories</Button>
-            <Button icon="settings" aria-pressed={showSide} onClick={toggleSide} title="Show or hide chat settings (Ctrl+Shift+S)">Chat settings</Button>
-          </>
-        }
-      />
+    <div className={`page page-fill chat-page${focus ? " focus" : ""}`} hidden={!active}>
+      {!focus && (
+        <PageHeader
+          eyebrow="Run"
+          title="Chat"
+          actions={
+            <>
+              <Button icon="sidebar" className="show-narrow" aria-expanded={showList} onClick={() => setShowList((v) => !v)}>Chats</Button>
+              {header.library && <Button icon="layers" onClick={() => setLibraryOpen({ tab: "folders", folder: null })}>Folders and memories</Button>}
+              {header.settings && <Button icon="settings" aria-pressed={showSide} onClick={toggleSide} title="Show or hide chat settings (Ctrl+Shift+S)">Chat settings</Button>}
+              <Button icon="monitor" aria-pressed={false} onClick={toggleFocus} title="Focus mode: only the conversation (Ctrl+Shift+M)">Focus</Button>
+              <Menu label="Customize the chat header" icon="more" items={headerMenu} />
+            </>
+          }
+        />
+      )}
+      {focus && <h1 className="sr-only">Chat</h1>}
 
       {detectError && <Notice tone="error">{detectError}</Notice>}
 
-      <div className={`chat-layout${showSide ? " with-side" : ""}${showList ? " list-open" : ""}`}>
-        <ChatList chats={summaries} folders={library.folders} query={query} onQuery={setQuery} currentId={chat.created_at ? chat.id : null} streamingId={job?.chatId ?? null} actions={listActions} searchRef={searchRef} />
+      <div className={`chat-layout${sideOpen ? " with-side" : ""}${showList ? " list-open" : ""}${focus ? " focus" : ""}`}>
+        {!focus && <ChatList chats={summaries} folders={library.folders} query={query} onQuery={setQuery} currentId={chat.created_at ? chat.id : null} streamingId={job?.chatId ?? null} actions={listActions} searchRef={searchRef} />}
 
         <section
           className={`chat-main${dragOver ? " drag-over" : ""}`}
@@ -594,21 +761,50 @@ export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") =>
         >
           <div className="chat-titlebar">
             <div className="chat-title">
-              <strong className="truncate">{chat.title}</strong>
+              {renaming !== null ? (
+                <input
+                  className="chat-title-input"
+                  aria-label="Chat title"
+                  value={renaming}
+                  autoFocus
+                  onChange={(e) => setRenaming(e.target.value)}
+                  onBlur={() => renameCurrent(renaming)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") renameCurrent(renaming);
+                    if (e.key === "Escape") { e.stopPropagation(); setRenaming(null); }
+                  }}
+                />
+              ) : (
+                <button type="button" className="chat-title-button" onClick={() => setRenaming(shownTitle)} title="Rename this chat">
+                  <strong className="truncate">{shownTitle}</strong>
+                  <Icon name="pencil" size={12} className="chat-title-pencil" />
+                </button>
+              )}
               {folder && <span className="chip"><Icon name="folder" size={12} /> {folder.name}</span>}
+              <span className="chat-title-actions">
+                {focus && model && <span className="chip subtle" title={model}>{modelLabel(model)}</span>}
+                <Button variant="ghost" size="sm" icon="plus" aria-label="New chat" title="New chat (Ctrl+Shift+O)" onClick={() => newChat(chatRef.current.folder_id)} />
+                {chat.created_at && <Button variant="ghost" size="sm" icon="trash" aria-label="Delete this chat" title="Delete this chat" disabled={streamingHere} onClick={() => chatMenu[4].onSelect?.()} />}
+                <Button variant="ghost" size="sm" icon="monitor" aria-label={focus ? "Leave focus mode" : "Focus mode"} aria-pressed={focus} title={`${focus ? "Leave focus mode" : "Focus mode: only the conversation"} (Ctrl+Shift+M)`} onClick={toggleFocus} />
+                <Menu label="Chat actions" items={chatMenu} />
+              </span>
             </div>
-            <label className="compact-select">
-              <span>Engine</span>
-              <select aria-label="Engine" value={engineUrl} onChange={(e) => changeSettings({ engine_url: e.target.value, model: null })} disabled={engines.length === 0}>
-                {engines.map((e) => <option key={e.base_url} value={e.base_url}>{ENGINE_NAMES[e.kind]} · {e.base_url.replace(/^https?:\/\//, "")}</option>)}
-              </select>
-            </label>
-            <label className="compact-select model-select">
-              <span>Model</span>
-              <select aria-label="Model" value={model} onChange={(e) => changeSettings({ model: e.target.value })} disabled={loaded.length + onDemand.length === 0}>
-                <ModelOptions models={loaded} onDemand={onDemand} />
-              </select>
-            </label>
+            {!focus && header.engine && (
+              <label className="compact-select">
+                <span>Engine</span>
+                <select aria-label="Engine" value={engineUrl} onChange={(e) => changeSettings({ engine_url: e.target.value, model: null })} disabled={engines.length === 0}>
+                  {engines.map((e) => <option key={e.base_url} value={e.base_url}>{ENGINE_NAMES[e.kind]} · {e.base_url.replace(/^https?:\/\//, "")}</option>)}
+                </select>
+              </label>
+            )}
+            {!focus && header.model && (
+              <label className="compact-select model-select">
+                <span>Model</span>
+                <select aria-label="Model" value={model} onChange={(e) => changeSettings({ model: e.target.value })} disabled={loaded.length + onDemand.length === 0} title={model}>
+                  <ModelOptions models={loaded} onDemand={onDemand} />
+                </select>
+              </label>
+            )}
           </div>
 
           <div
@@ -643,8 +839,10 @@ export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") =>
                 streaming={streamingHere && job?.msgId === m.id}
                 isLastReply={i === lastReplyIdx}
                 disabled={busy}
+                avatar={avatars[m.role]}
                 onEdit={edit}
                 onRegenerate={regenerate}
+                onDelete={deleteMessage}
                 onDecide={decideTool}
               />
             ))}
@@ -673,7 +871,7 @@ export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") =>
             onStop={stop}
             canSend={canSend}
             busy={streamingHere}
-            placeholder={model ? `Message ${model}` : engines.length === 0 ? "Start an engine to chat" : "Load a model to chat"}
+            placeholder={model ? `Message ${modelLabel(model)}` : engines.length === 0 ? "Start an engine to chat" : "Load a model to chat"}
             notice={imageNotice}
             editing={editingId !== null}
             onCancelEdit={() => { setEditingId(null); setInput(""); setAttachments([]); }}
@@ -685,7 +883,7 @@ export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") =>
           />
         </section>
 
-        {showSide && (
+        {sideOpen && (
           <ChatSettingsPanel
             settings={chat.settings}
             folder={folder}
@@ -740,12 +938,7 @@ export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") =>
                 onClick={() => {
                   const target = deleteTarget;
                   setDeleteTarget(null);
-                  chatApi.remove(target.id)
-                    .then(() => {
-                      if (chatRef.current.id === target.id) newChat(null);
-                      refreshList();
-                    })
-                    .catch((e) => notify({ tone: "bad", title: "Could not delete the chat", text: errorText(e) }));
+                  void deleteChats([target.id], `Deleted "${displayTitle(target.title)}"`);
                 }}
               >
                 Delete chat
@@ -753,12 +946,41 @@ export default function Chat({ onNavigate }: { onNavigate?: (page: "engines") =>
             </>
           }
         >
-          <p><strong>{deleteTarget.title}</strong> and its {deleteTarget.messages} message{deleteTarget.messages === 1 ? "" : "s"} are removed from this PC. This cannot be undone; export it first to keep a copy.</p>
+          <p><strong>{displayTitle(deleteTarget.title)}</strong> and its {deleteTarget.messages} message{deleteTarget.messages === 1 ? "" : "s"} are removed from this PC. You can undo it for a few seconds afterwards; export it first to keep a copy for good.</p>
         </Modal>
       )}
 
+      {folderDelete && (() => {
+        const ids = summaries.filter((c) => c.folder_id === folderDelete.id).map((c) => c.id);
+        return (
+          <Modal
+            title={`Delete every chat in ${folderDelete.name}?`}
+            onClose={() => setFolderDelete(null)}
+            footer={
+              <>
+                <Button onClick={() => setFolderDelete(null)}>Keep them</Button>
+                <Button
+                  variant="danger"
+                  icon="trash"
+                  disabled={ids.length === 0}
+                  onClick={() => {
+                    const f = folderDelete;
+                    setFolderDelete(null);
+                    void deleteChats(ids, `Deleted ${ids.length} chat${ids.length === 1 ? "" : "s"} in ${f.name}`);
+                  }}
+                >
+                  Delete {ids.length} chat{ids.length === 1 ? "" : "s"}
+                </Button>
+              </>
+            }
+          >
+            <p>The {ids.length} chat{ids.length === 1 ? "" : "s"} in <strong>{folderDelete.name}</strong> are removed from this PC. The folder, its settings and its memories stay. You can undo it for a few seconds afterwards.</p>
+          </Modal>
+        );
+      })()}
+
       {moveTarget && (
-        <Modal title={`Move "${moveTarget.title}"`} onClose={() => setMoveTarget(null)}>
+        <Modal title={`Move "${displayTitle(moveTarget.title)}"`} onClose={() => setMoveTarget(null)}>
           <div className="stack">
             {[{ id: null as string | null, name: "No folder" }, ...library.folders].map((f) => (
               <Button

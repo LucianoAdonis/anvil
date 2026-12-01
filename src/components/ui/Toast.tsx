@@ -10,6 +10,8 @@ export interface ToastInput {
   tone?: ToastTone;
   /** Milliseconds before it hides itself; 0 keeps it until closed. */
   duration?: number;
+  /** One button in the toast, such as Undo. Pressing it closes the toast. */
+  action?: { label: string; onClick: () => void };
 }
 
 interface ToastItem extends ToastInput {
@@ -63,6 +65,9 @@ function ToastView({ toast, onClose }: { toast: ToastItem; onClose: () => void }
         <div className="toast-title">{toast.title}</div>
         {toast.text && <div className="toast-text">{toast.text}</div>}
       </div>
+      {toast.action && (
+        <Button size="sm" onClick={() => { toast.action!.onClick(); onClose(); }}>{toast.action.label}</Button>
+      )}
       <Button variant="ghost" size="sm" icon="x" aria-label="Dismiss notification" onClick={onClose} />
     </div>
   );

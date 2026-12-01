@@ -90,11 +90,11 @@ export default function StatusBar({ engines, hardware, jobs, version, preview, o
 
   return (
     <footer className="statusbar" aria-label="Status">
-      <span className="status-item">
+      <span className="status-item status-engines">
         {presence ? (
           <button type="button" onClick={onOpenEngines} title={presence.engines.map((p) => p.detail).join("\n") || undefined}>
             <span className={`dot${presence.engines.some((p) => p.server === "model_loaded") ? " ok" : presence.engines.some((p) => p.server !== "off") ? " warn" : ""}`} aria-hidden="true" />
-            <span className="truncate" style={{ maxWidth: 420 }}>{presence.summary}</span>
+            <span className="truncate status-summary">{presence.summary}</span>
           </button>
         ) : (
           <button type="button" onClick={onOpenEngines} title={running.map((e) => `${ENGINE_NAMES[e.kind]} at ${e.base_url}`).join("\n") || undefined}>
@@ -104,7 +104,7 @@ export default function StatusBar({ engines, hardware, jobs, version, preview, o
         )}
       </span>
       {gpu && (
-        <span className="status-item" title={gpu.name}>
+        <span className="status-item status-gpu" title={gpu.name}>
           <span className="subtle">VRAM</span>
           {gpu.vram_used_mb != null ? (
             <>
@@ -114,16 +114,16 @@ export default function StatusBar({ engines, hardware, jobs, version, preview, o
           ) : (
             <span className="num">{gb(gpu.vram_total_mb)} GB</span>
           )}
-          {gpu.utilization_pct != null && <span className="subtle num">{Math.round(gpu.utilization_pct)}% load</span>}
+          {gpu.utilization_pct != null && <span className="subtle num status-load">{Math.round(gpu.utilization_pct)}% load</span>}
         </span>
       )}
       {hardware && (
-        <span className="status-item">
+        <span className="status-item status-ram">
           <span className="subtle">RAM</span>
           <span className="num">{(ramUsed / 1e9).toFixed(0)} / {(hardware.ram_total_bytes / 1e9).toFixed(0)} GB</span>
         </span>
       )}
-      <span className="status-item" aria-live="polite">
+      <span className="status-item status-jobs" aria-live="polite" title={firstJob ? undefined : "No active jobs"}>
         <span className={`dot${jobs.length ? " busy" : ""}`} aria-hidden="true" />
         {firstJob ? (
           <>
@@ -132,12 +132,12 @@ export default function StatusBar({ engines, hardware, jobs, version, preview, o
             {jobs.length > 1 && <span className="subtle">+{jobs.length - 1} more</span>}
           </>
         ) : (
-          "No active jobs"
+          <span className="status-jobs-idle">No active jobs</span>
         )}
       </span>
       <span className="status-item right">
         {preview && <span className="pill accent" title="Running in a browser with sample data">Browser preview</span>}
-        {version && <span className="num">Anvil {version}</span>}
+        {version && <span className="num status-version">Anvil {version}</span>}
       </span>
     </footer>
   );

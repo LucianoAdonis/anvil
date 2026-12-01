@@ -203,6 +203,8 @@ export function mockChatApi() {
     folderDelete: vi.fn().mockResolvedValue({ ...f.chatLibrary, folders: f.chatLibrary.folders.slice(1) }),
     memorySave: vi.fn().mockImplementation(async (m: import("../lib/api").ChatMemory) => ({ ...f.chatLibrary, memories: [...f.chatLibrary.memories, { ...m, id: m.id || "m-new" }] })),
     memoryDelete: vi.fn().mockResolvedValue({ ...f.chatLibrary, memories: f.chatLibrary.memories.slice(1) }),
+    avatarsSave: vi.fn().mockImplementation(async (avatars: import("../lib/api").ChatAvatars) => ({ ...f.chatLibrary, avatars })),
+    suggestTitle: vi.fn().mockResolvedValue("KV cache quantization"),
     exportChats: vi.fn().mockResolvedValue({ path: "C:/Users/me/Anvil/exports/anvil-chats-20261130-120000.md", text: "# KV cache", chats: 3 }),
     importChats: vi.fn().mockResolvedValue({ chats: 2, folders: 1, memories: 0, renamed: 1 }),
     modelCaps: vi.fn().mockResolvedValue({ vision: false, context_length: 131072, source: "engine" }),

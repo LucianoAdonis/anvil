@@ -29,6 +29,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "chat-search", keys: [MOD, "Shift", "F"], label: "Search chats", group: "Chat" },
   { id: "chat-regenerate", keys: [MOD, "Shift", "G"], label: "Regenerate the last reply", group: "Chat" },
   { id: "chat-settings", keys: [MOD, "Shift", "S"], label: "Show or hide chat settings", group: "Chat" },
+  { id: "chat-focus", keys: [MOD, "Shift", "M"], label: "Focus mode: only the conversation", group: "Chat" },
   { id: "chat-edit", keys: ["Up"], label: "Edit your last message (in an empty message box)", group: "Chat" },
   { id: "chat-stop", keys: ["Esc"], label: "Stop the reply being written", group: "Chat" },
 ];

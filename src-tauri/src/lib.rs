@@ -186,6 +186,8 @@ pub fn run() {
             commands::chat_folder_delete,
             commands::chat_memory_save,
             commands::chat_memory_delete,
+            commands::chat_avatars_save,
+            commands::chat_title,
             commands::chats_export,
             commands::chats_import,
             commands::chat_model_caps,

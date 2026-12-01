@@ -1,11 +1,39 @@
 // Folders (default model, settings and system prompt for the chats inside) and memories
 // (notes added to the system prompt), in one drawer. Everything is stored in the Anvil home.
 import { useState } from "react";
-import { chatApi, type ChatFolder, type ChatLibrary, type ChatMemory, type ChatSettings, type Thinking } from "../../lib/api";
+import { chatApi, type ChatAvatars, type ChatFolder, type ChatLibrary, type ChatMemory, type ChatSettings, type Thinking } from "../../lib/api";
+import { DEFAULT_AVATARS } from "../../lib/chatView";
+import { AvatarEditor } from "./Avatar";
 import { errorText } from "../../lib/format";
 import { Button, Drawer, Icon, Modal, Notice, SegmentedControl, Toggle, useToast } from "../ui";
 
-export type LibraryTab = "folders" | "memories";
+export type LibraryTab = "folders" | "memories" | "avatars";
+
+/** The app-wide avatars, saved with an explicit button so a half-made choice is not stored. */
+function AvatarsTab({ library, onChange }: { library: ChatLibrary; onChange: (lib: ChatLibrary) => void }) {
+  const notify = useToast();
+  const stored = library.avatars ?? DEFAULT_AVATARS;
+  const [draft, setDraft] = useState<ChatAvatars>(stored);
+  const [error, setError] = useState<string | null>(null);
+  const changed = JSON.stringify(draft) !== JSON.stringify(stored);
+  const save = () => {
+    chatApi.avatarsSave(draft)
+      .then((lib) => { setError(null); onChange(lib); notify({ tone: "ok", title: "Avatars saved" }); })
+      .catch((e) => setError(errorText(e)));
+  };
+  return (
+    <div className="library-section">
+      <p className="small muted">How you and the assistant appear next to messages, in every chat. A chat can use its own in its settings (Appearance).</p>
+      {error && <Notice tone="error">{error}</Notice>}
+      <AvatarEditor label="Your avatar" role="user" value={draft.user} onChange={(user) => setDraft((d) => ({ ...d, user }))} />
+      <AvatarEditor label="Assistant avatar" role="assistant" value={draft.assistant} onChange={(assistant) => setDraft((d) => ({ ...d, assistant }))} />
+      <div className="row" style={{ justifyContent: "flex-end" }}>
+        <Button onClick={() => setDraft(DEFAULT_AVATARS)} disabled={JSON.stringify(draft) === JSON.stringify(DEFAULT_AVATARS)}>Reset to default</Button>
+        <Button variant="primary" icon="check" onClick={save} disabled={!changed}>Save avatars</Button>
+      </div>
+    </div>
+  );
+}
 
 function numberOrNull(v: string): number | null {
   const n = Number(v);
@@ -142,7 +170,7 @@ export function LibraryPanel({ library, models, initialTab = "folders", initialF
   };
 
   return (
-    <Drawer title="Folders and memories" subtitle="Kept on this PC, in the Anvil folder." onClose={onClose} width={520}>
+    <Drawer title="Folders and memories" subtitle="Folders, memories and avatars. Kept on this PC, in the Anvil folder." onClose={onClose} width={520}>
       <SegmentedControl
         label="Library view"
         value={tab}
@@ -150,8 +178,10 @@ export function LibraryPanel({ library, models, initialTab = "folders", initialF
         options={[
           { id: "folders", label: "Folders", icon: "folder", count: library.folders.length },
           { id: "memories", label: "Memories", icon: "memory", count: library.memories.length },
+          { id: "avatars", label: "Avatars", icon: "user" },
         ]}
       />
+      {tab === "avatars" && <AvatarsTab library={library} onChange={onChange} />}
       {tab === "folders" && (
         <div className="library-section">
           <p className="small muted">A folder groups chats and gives them a default system prompt, model and settings. A chat can still override each one.</p>

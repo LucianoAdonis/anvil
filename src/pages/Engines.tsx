@@ -587,28 +587,28 @@ function PackageCard({ entry, presence, onKey, onModels, running, startedFor, ha
 
       <div className="package-foot">
         {!installation.installed && info.can_install && (plan.command || plan.release || plan.managed) && (
-          <Button variant="primary" size="sm" icon="download" onClick={onInstall}>
+          <Button variant="primary" size="sm" icon="download" onClick={onInstall} title={`Install ${ENGINE_NAMES[kind]}`}>
             Install {ENGINE_NAMES[kind]}
           </Button>
         )}
         {installation.installed && info.can_launch && (
-          <Button variant={startedFor ? "secondary" : "primary"} size="sm" icon="play" onClick={onLaunch}>
+          <Button variant={startedFor ? "secondary" : "primary"} size="sm" icon="play" onClick={onLaunch} title={`Launch ${ENGINE_NAMES[kind]}`}>
             Launch {ENGINE_NAMES[kind]}
           </Button>
         )}
         {onModels && (
-          <Button size="sm" icon="models" onClick={onModels} aria-label={`Show ${name} models`}>
+          <Button size="sm" icon="models" onClick={onModels} aria-label={`Show ${name} models`} title={`Show ${name} models`}>
             Models
           </Button>
         )}
         {startedFor && (
-          <Button variant="danger" size="sm" icon="stop" onClick={() => onStop(startedFor.profile)}>
+          <Button variant="danger" size="sm" icon="stop" onClick={() => onStop(startedFor.profile)} title={`Stop ${name}`}>
             Stop
           </Button>
         )}
-        <a className="web" href={info.website} target="_blank" rel="noreferrer">
+        <a className="web" href={info.website} target="_blank" rel="noreferrer" title={`${name} website`}>
           <Icon name="globe" size={14} />
-          Website
+          <span className="web-label">Website</span>
         </a>
         <Menu label={`More actions for ${name}`} items={menu} />
       </div>

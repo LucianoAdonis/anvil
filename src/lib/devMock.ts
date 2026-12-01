@@ -322,6 +322,8 @@ name = "${profiles[0]?.name ?? "x"}"
       previewLibrary = { ...previewLibrary, memories: i >= 0 ? previewLibrary.memories.map((x) => (x.id === m.id ? m : x)) : [...previewLibrary.memories, m] };
       return previewLibrary;
     }
+    case "chat_avatars_save": previewLibrary = { ...previewLibrary, avatars: args?.avatars as ChatLibrary["avatars"] }; return previewLibrary;
+    case "chat_title": return "KV cache quantization";
     case "chat_memory_delete": previewLibrary = { ...previewLibrary, memories: previewLibrary.memories.filter((x) => x.id !== args?.id) }; return previewLibrary;
     case "chats_export": return { path: `C:/Users/you/Anvil/exports/anvil-chats-20261130-120000.${args?.format === "json" ? "json" : "md"}`, text: "", chats: previewChats.length };
     case "chats_import": return { chats: 0, folders: 0, memories: 0, renamed: 0 };

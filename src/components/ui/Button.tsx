@@ -36,7 +36,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   return (
     <button ref={ref} type={type} className={cls} disabled={disabled || loading} aria-busy={loading || undefined} {...rest}>
       {loading ? <Icon name="refresh" size={iconSize} className="spin" /> : icon ? <Icon name={icon} size={iconSize} /> : null}
-      {children}
+      {iconOnly ? null : <span className="btn-label">{children}</span>}
       {iconEnd && <Icon name={iconEnd} size={iconSize} />}
     </button>
   );

@@ -3,6 +3,8 @@
 import type { ReactNode } from "react";
 import { ENGINE_NAMES, type ChatFolder, type ChatSettings, type EngineModel, type EngineStatus, type ModelCaps, type Thinking } from "../../lib/api";
 import type { EffectiveSettings, RequestPlan } from "../../lib/chatPrompt";
+import { DEFAULT_AVATAR, modelLabel } from "../../lib/chatView";
+import { AvatarEditor } from "./Avatar";
 import { Button, Card, CardHeader, Icon, Toggle } from "../ui";
 
 const HISTORY_CHOICES = [null, 2, 4, 8, 16, 32] as const;
@@ -19,10 +21,10 @@ function numberOrNull(v: string): number | null {
 export function ModelOptions({ models, onDemand }: { models: EngineModel[]; onDemand: EngineModel[] }) {
   return (
     <>
-      {models.map((m) => <option key={m.id} value={m.id}>{m.id}</option>)}
+      {models.map((m) => <option key={m.id} value={m.id} title={m.id}>{modelLabel(m.id)}</option>)}
       {onDemand.length > 0 && (
         <optgroup label="Loads on first message">
-          {onDemand.map((m) => <option key={m.id} value={m.id}>{m.id}</option>)}
+          {onDemand.map((m) => <option key={m.id} value={m.id} title={m.id}>{modelLabel(m.id)}</option>)}
         </optgroup>
       )}
     </>
@@ -66,7 +68,7 @@ export function ChatSettingsPanel({ settings, folder, folders, folderId, effecti
           <dt>Engine</dt>
           <dd>{engine ? ENGINE_NAMES[engine.kind] : "none running"}</dd>
           <dt>Model</dt>
-          <dd className="truncate" title={model}>{model || "none loaded"}</dd>
+          <dd className="truncate" title={model}>{modelLabel(model) || "none loaded"}</dd>
           <dt>Images</dt>
           <dd>{!model ? "n/a" : caps?.vision === true ? <><Icon name="check" size={12} /> reads images</> : caps?.vision === false ? "text only" : "unknown"}{caps?.source === "name" ? " (from its name)" : ""}</dd>
           <dt>Context</dt>
@@ -138,6 +140,27 @@ export function ChatSettingsPanel({ settings, folder, folders, folderId, effecti
           </label>
           <Toggle label="Include memories" hint={`${memoriesActive} memor${memoriesActive === 1 ? "y applies" : "ies apply"} to this chat`} checked={effective.use_memories} onChange={(e) => onChange({ use_memories: e.target.checked })} />
         </div>
+      </Card>
+
+      <Card>
+        <details className="side-details">
+          <summary><Icon name="chevronRight" size={12} /> Appearance</summary>
+          <p className="small muted">Avatars for this chat only. "App's" uses the ones set under Folders and memories, Avatars.</p>
+          <AvatarEditor
+            label="Assistant in this chat"
+            role="assistant"
+            inherit
+            value={settings.avatars?.assistant ?? DEFAULT_AVATAR}
+            onChange={(assistant) => onChange({ avatars: { user: settings.avatars?.user ?? DEFAULT_AVATAR, assistant } })}
+          />
+          <AvatarEditor
+            label="You in this chat"
+            role="user"
+            inherit
+            value={settings.avatars?.user ?? DEFAULT_AVATAR}
+            onChange={(user) => onChange({ avatars: { assistant: settings.avatars?.assistant ?? DEFAULT_AVATAR, user } })}
+          />
+        </details>
       </Card>
     </aside>
   );

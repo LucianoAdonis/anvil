@@ -1,8 +1,10 @@
 // The chat list: search, new chat, pinned chats, folders and loose chats, each with a menu
-// (rename, pin, move, export, delete).
+// (rename, pin, move, export, delete) and a delete button on hover. Titles that are really a
+// model path (older builds) show as the model's short name.
 import { useState, type RefObject } from "react";
 import type { ChatFolder, ChatSummary } from "../../lib/api";
 import { shortWhen } from "../../lib/chatPrompt";
+import { displayTitle, modelLabel } from "../../lib/chatView";
 import { Button, Icon, Menu, type MenuEntry } from "../ui";
 
 export interface ChatListActions {
@@ -13,6 +15,8 @@ export interface ChatListActions {
   move: (s: ChatSummary) => void;
   exportOne: (id: string, format: "markdown" | "json") => void;
   remove: (s: ChatSummary) => void;
+  /** Delete every chat in a folder (the folder itself stays). */
+  removeFolderChats: (f: ChatFolder) => void;
   newFolder: () => void;
   editFolder: (f: ChatFolder) => void;
   exportAll: (format: "markdown" | "json") => void;
@@ -21,10 +25,11 @@ export interface ChatListActions {
 }
 
 function Item({ s, active, busy, actions }: { s: ChatSummary; active: boolean; busy: boolean; actions: ChatListActions }) {
+  const shown = displayTitle(s.title);
   const [editing, setEditing] = useState(false);
-  const [title, setTitle] = useState(s.title);
+  const [title, setTitle] = useState(shown);
   const items: MenuEntry[] = [
-    { label: "Rename", icon: "pencil", onSelect: () => { setTitle(s.title); setEditing(true); } },
+    { label: "Rename", icon: "pencil", onSelect: () => { setTitle(shown); setEditing(true); } },
     { label: s.pinned ? "Unpin" : "Pin to top", icon: "pin", onSelect: () => actions.togglePin(s) },
     { label: "Move to folder", icon: "folder", onSelect: () => actions.move(s) },
     { label: "Export as Markdown", icon: "download", onSelect: () => actions.exportOne(s.id, "markdown") },
@@ -54,15 +59,18 @@ function Item({ s, active, busy, actions }: { s: ChatSummary; active: boolean; b
   }
   return (
     <li className={`chat-item${active ? " active" : ""}`}>
-      <button type="button" className="chat-item-main" aria-current={active ? "true" : undefined} onClick={() => actions.open(s.id)}>
+      <button type="button" className="chat-item-main" aria-current={active ? "true" : undefined} onClick={() => actions.open(s.id)} onDoubleClick={() => { setTitle(shown); setEditing(true); }} title={shown}>
         <span className="chat-item-title">
           {s.pinned && <Icon name="pin" size={12} className="pin-mark" />}
-          <span className="truncate">{s.title}</span>
+          <span className="truncate">{shown}</span>
           {busy && <span className="typing small" aria-label="Replying"><i /><i /><i /></span>}
         </span>
-        {s.snippet ? <span className="chat-item-meta snippet">{s.snippet}</span> : <span className="chat-item-meta">{shortWhen(s.updated_at)}{s.model ? ` · ${s.model}` : ""}</span>}
+        {s.snippet ? <span className="chat-item-meta snippet">{s.snippet}</span> : <span className="chat-item-meta">{shortWhen(s.updated_at)}{s.model ? ` · ${modelLabel(s.model)}` : ""}</span>}
       </button>
-      <Menu label={`Actions for ${s.title}`} items={items} />
+      <button type="button" className="chat-item-delete" aria-label={`Delete ${shown}`} title="Delete chat" onClick={() => actions.remove(s)} disabled={busy}>
+        <Icon name="trash" size={13} />
+      </button>
+      <Menu label={`Actions for ${shown}`} items={items} />
     </li>
   );
 }
@@ -116,6 +124,7 @@ export function ChatList({ chats, folders, query, onQuery, currentId, streamingI
             )}
             {folders.map((f) => {
               const inside = chats.filter((c) => !c.pinned && c.folder_id === f.id);
+              const all = chats.filter((c) => c.folder_id === f.id).length;
               const open = !collapsed[f.id];
               return (
                 <div key={f.id} className="chat-folder">
@@ -127,7 +136,15 @@ export function ChatList({ chats, folders, query, onQuery, currentId, streamingI
                       <span className="count">{inside.length}</span>
                     </button>
                     <Button variant="ghost" size="sm" icon="plus" aria-label={`New chat in ${f.name}`} onClick={() => actions.newChat(f.id)} />
-                    <Button variant="ghost" size="sm" icon="settings" aria-label={`Folder settings for ${f.name}`} onClick={() => actions.editFolder(f)} />
+                    <Menu
+                      label={`Folder actions for ${f.name}`}
+                      icon="more"
+                      items={[
+                        { label: "Folder settings", icon: "settings", onSelect: () => actions.editFolder(f) },
+                        { label: "New chat here", icon: "plus", onSelect: () => actions.newChat(f.id) },
+                        { label: `Delete all ${all} chat${all === 1 ? "" : "s"} in folder`, icon: "trash", danger: true, disabled: all === 0, onSelect: () => actions.removeFolderChats(f) },
+                      ]}
+                    />
                   </div>
                   {open && (inside.length > 0 ? <ul>{inside.map(item)}</ul> : <p className="small subtle chat-list-empty">No chats yet.</p>)}
                 </div>

@@ -1901,6 +1901,30 @@ pub fn chat_memory_delete(state: State<'_, AppState>, id: String) -> Result<Chat
     Ok(lib)
 }
 
+/// Store the app-wide avatars (the user's and the assistant's) in `chats/_library.json`.
+#[tauri::command]
+pub fn chat_avatars_save(state: State<'_, AppState>, avatars: chats_core::Avatars) -> Result<ChatLibrary> {
+    chats_core::validate_avatars(&avatars)?;
+    let root = &state.store.root;
+    let mut lib = chats_core::load_library(root)?;
+    lib.avatars = avatars;
+    chats_core::save_library(root, &lib)?;
+    Ok(lib)
+}
+
+/// Ask the chat's model for a short title (thinking off, a few tokens). The answer is cleaned
+/// (`chats::clean_model_title`); an answer with nothing usable is an error, so the UI keeps the
+/// title it has.
+#[tauri::command]
+pub async fn chat_title(base_url: String, model: String, first_user: String, first_reply: String) -> Result<String> {
+    let messages = chats_core::title_request(&first_user, &first_reply);
+    let overrides = serde_json::json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false},"temperature":0.2});
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    let mut text = String::new();
+    anvil_core::chat::stream_chat(&base_url, &model, &messages, &overrides, 48, &cancel, |c, _| text.push_str(c)).await?;
+    chats_core::clean_model_title(&text).ok_or_else(|| Error::Invalid("the model did not suggest a usable title".into()))
+}
+
 #[derive(Serialize)]
 pub struct ChatExport {
     pub path: String,

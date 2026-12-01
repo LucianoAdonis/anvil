@@ -1,35 +1,42 @@
-// One message in the thread: Markdown for replies, attachments, reasoning, speed readout and
-// actions (copy, edit and resend, regenerate).
+// One message in the thread: Markdown for replies and for your own messages (with your line
+// breaks kept), attachments, reasoning, speed readout and actions (copy, edit and resend,
+// regenerate, delete).
 import { lazy, memo, Suspense } from "react";
-import type { StoredMessage } from "../../lib/api";
+import type { ChatAvatar, StoredMessage } from "../../lib/api";
 import { seconds, tps } from "../../lib/format";
+import { hardBreaks, modelLabel } from "../../lib/chatView";
 import { Icon } from "../ui";
+import { AvatarView } from "./Avatar";
 import { CopyButton } from "./CopyButton";
 import { ToolCalls } from "../tools/ToolCalls";
 
-// The Markdown renderer (and its highlighter grammars) loads with the first reply, not at start-up.
+// The Markdown renderer (and its highlighter grammars) loads with the first message, not at start-up.
 const Markdown = lazy(() => import("./Markdown"));
 
-export const MessageView = memo(function MessageView({ m, streaming, isLastReply, disabled, onEdit, onRegenerate, onDecide }: {
+export const MessageView = memo(function MessageView({ m, streaming, isLastReply, disabled, avatar, onEdit, onRegenerate, onDelete, onDecide }: {
   m: StoredMessage;
   streaming: boolean;
   isLastReply: boolean;
   disabled: boolean;
+  /** How this side is drawn (the app's or the chat's avatar). */
+  avatar?: ChatAvatar | null;
   onEdit: (m: StoredMessage) => void;
   onRegenerate: () => void;
+  onDelete?: (m: StoredMessage) => void;
   /** Answer a tool call waiting for approval (only passed while this reply is running). */
   onDecide?: (callId: string, allow: boolean) => void;
 }) {
   const user = m.role === "user";
   const st = m.stats;
+  // A reply saved with nothing in it and no outcome: Anvil closed (or crashed) while it was written.
+  const interrupted = !user && !streaming && !m.content && !m.error && !st && !(m.tool_calls && m.tool_calls.length);
+  const text = user ? hardBreaks(m.content) : m.content;
   return (
     <div className={`msg ${m.role}`}>
-      <span className={`avatar ${m.role}`} aria-hidden="true">
-        {user ? <Icon name="user" size={15} /> : <Icon name="anvil" size={17} />}
-      </span>
+      <AvatarView avatar={avatar} role={m.role} />
       <div className="msg-body">
         <div className="bubble">
-          <span className="role">{user ? "You" : m.model || "Assistant"}</span>
+          <span className="role" title={user ? undefined : m.model ?? undefined}>{user ? "You" : modelLabel(m.model) || "Assistant"}</span>
           {m.attachments.length > 0 && (
             <ul className="msg-attachments">
               {m.attachments.map((a, i) => (
@@ -47,9 +54,11 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
           )}
           {m.tool_calls && m.tool_calls.length > 0 && <ToolCalls events={m.tool_calls} onDecide={streaming ? onDecide : undefined} live={streaming} />}
           {m.content ? (
-            user ? <p>{m.content}</p> : <Suspense fallback={<p>{m.content}</p>}><Markdown text={m.content} /></Suspense>
+            <Suspense fallback={<p className="plain-text">{m.content}</p>}><Markdown text={text} /></Suspense>
           ) : streaming && !m.error ? (
             <span className="typing" role="status" aria-label="Generating"><i /><i /><i /></span>
+          ) : interrupted ? (
+            <p className="small muted">This reply was interrupted before it finished. Regenerate to ask again.</p>
           ) : null}
           {st && (
             <div className="stats" aria-label="Reply speed">
@@ -63,11 +72,16 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
           )}
           {m.error && <p className="error">{m.error}</p>}
         </div>
-        {!streaming && (m.content || m.error) && (
+        {!streaming && (m.content || m.error || interrupted) && (
           <div className="msg-actions">
             {m.content && <CopyButton text={m.content} label="Copy" className="msg-action" />}
             {user && <button type="button" className="msg-action" disabled={disabled} onClick={() => onEdit(m)}><Icon name="pencil" size={13} /><span>Edit</span></button>}
             {!user && isLastReply && <button type="button" className="msg-action" disabled={disabled} onClick={onRegenerate} title="Regenerate (Ctrl+Shift+G)"><Icon name="refresh" size={13} /><span>Regenerate</span></button>}
+            {onDelete && (
+              <button type="button" className="msg-action danger" disabled={disabled} onClick={() => onDelete(m)} aria-label={user ? "Delete this message" : "Delete this reply"} title="Delete (you can undo)">
+                <Icon name="trash" size={13} /><span>Delete</span>
+              </button>
+            )}
           </div>
         )}
       </div>

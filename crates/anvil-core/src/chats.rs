@@ -44,6 +44,79 @@ pub struct ChatSettings {
     /// MCP tools this chat may call (`None`: tools off).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tools: Option<ChatTools>,
+    /// Avatars for this chat only (`None`, or a side left at "default": the app's avatars).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatars: Option<Avatars>,
+}
+
+/// How one side of the conversation is drawn next to its messages.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct Avatar {
+    /// "default" (the built-in icon), "initials", "emoji" or "image".
+    pub kind: String,
+    /// Up to two initials, or one emoji.
+    pub text: String,
+    /// Background colour as `#rrggbb` (empty: the theme's colour).
+    pub color: String,
+    /// For "image": a small `data:image/...` URL the app made from the picked file. Stored in
+    /// `chats/_library.json` (or in the chat), never a path or a link.
+    pub image: String,
+}
+
+impl Avatar {
+    pub fn is_default(&self) -> bool {
+        self.kind.is_empty() || self.kind == "default"
+    }
+}
+
+/// The user's avatar and the assistant's.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct Avatars {
+    pub user: Avatar,
+    pub assistant: Avatar,
+}
+
+impl Avatars {
+    pub fn is_default(&self) -> bool {
+        self.user.is_default() && self.assistant.is_default()
+    }
+}
+
+/// An avatar image after the app shrinks it; anything larger is refused.
+pub const MAX_AVATAR_BYTES: usize = 512 * 1024;
+
+/// Check an avatar before it is stored: a known kind, short text, a `#rrggbb` colour and, for
+/// images, an embedded `data:image/` URL within the size limit.
+pub fn validate_avatar(a: &Avatar) -> Result<()> {
+    match a.kind.as_str() {
+        "" | "default" => {}
+        "initials" | "emoji" => {
+            if a.text.trim().is_empty() || a.text.chars().count() > 8 {
+                return Err(Error::Invalid("an avatar needs one emoji or up to two initials".into()));
+            }
+        }
+        "image" => {
+            if !a.image.starts_with("data:image/") {
+                return Err(Error::Invalid("an avatar image must be embedded, not a path or a link".into()));
+            }
+            if a.image.len() > MAX_AVATAR_BYTES {
+                return Err(Error::Invalid(format!("the avatar image is larger than {} KB", MAX_AVATAR_BYTES / 1024)));
+            }
+        }
+        k => return Err(Error::Invalid(format!("unknown avatar kind '{k}'"))),
+    }
+    let c = a.color.as_str();
+    if !c.is_empty() && !(c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|x| x.is_ascii_hexdigit())) {
+        return Err(Error::Invalid(format!("'{c}' is not a #rrggbb colour")));
+    }
+    Ok(())
+}
+
+pub fn validate_avatars(a: &Avatars) -> Result<()> {
+    validate_avatar(&a.user)?;
+    validate_avatar(&a.assistant)
 }
 
 /// The tools a chat uses: enabled servers from `<Anvil home>/tools.json` and an optional skill.
@@ -162,6 +235,9 @@ pub struct Library {
     pub folders: Vec<Folder>,
     #[serde(default)]
     pub memories: Vec<Memory>,
+    /// The app-wide avatars (a chat can override them in its settings).
+    #[serde(default, skip_serializing_if = "Avatars::is_default")]
+    pub avatars: Avatars,
 }
 
 /// The JSON export and import format.
@@ -245,6 +321,98 @@ fn clean_title(t: &str) -> String {
     }
 }
 
+/// Whether a title is really a file path or a model file name (older builds named chats after
+/// the model, and llama.cpp reports the model as its full path).
+pub fn looks_like_path(t: &str) -> bool {
+    let t = t.trim();
+    let lower = t.to_lowercase();
+    t.contains('\\')
+        || (t.contains('/') && !t.contains(' '))
+        || MODEL_EXTENSIONS.iter().any(|e| lower.ends_with(e))
+}
+
+const MODEL_EXTENSIONS: [&str; 4] = [".gguf", ".safetensors", ".bin", ".ggml"];
+
+/// The last part of a model path or id, without its extension and shard suffix:
+/// `C:\models\Qwen3-8B-Q4_K_M.gguf` and `unsloth/Qwen3-8B-GGUF/Qwen3-8B-Q4_K_M.gguf` both give
+/// `Qwen3-8B-Q4_K_M`.
+pub fn model_label(id: &str) -> String {
+    let trimmed = id.trim().trim_end_matches(['/', '\\']);
+    let mut base = trimmed.rsplit(['/', '\\']).next().unwrap_or("");
+    for ext in MODEL_EXTENSIONS {
+        if base.len() > ext.len() && base.to_lowercase().ends_with(ext) {
+            base = &base[..base.len() - ext.len()];
+        }
+    }
+    // "-00001-of-00003"
+    let bytes = base.as_bytes();
+    if bytes.len() > 15 {
+        let tail = &base[base.len() - 15..];
+        let t = tail.as_bytes();
+        if t[0] == b'-' && &tail[6..10] == "-of-" && t[1..6].iter().chain(&t[10..15]).all(u8::is_ascii_digit) {
+            base = &base[..base.len() - 15];
+        }
+    }
+    if base.is_empty() { id.trim().to_string() } else { base.to_string() }
+}
+
+/// The title to show for a stored chat: a path-like title becomes the model's short name.
+pub fn display_title(t: &str) -> String {
+    if looks_like_path(t) {
+        let label = model_label(t);
+        if label.is_empty() { "New chat".into() } else { clean_title(&label) }
+    } else {
+        clean_title(t)
+    }
+}
+
+/// The request that asks a model to name a chat: its first message (and the start of the first
+/// reply, when there is one). Thinking is switched off by the caller.
+pub fn title_request(first_user: &str, first_reply: &str) -> Vec<crate::chat::ChatMessage> {
+    let user: String = first_user.chars().take(1500).collect();
+    let reply: String = first_reply.chars().take(600).collect();
+    let mut convo = format!("User: {user}");
+    if !reply.trim().is_empty() {
+        convo.push_str(&format!("\n\nAssistant: {reply}"));
+    }
+    vec![
+        crate::chat::ChatMessage {
+            role: "system".into(),
+            content: "You name conversations. Reply with a short title of 2 to 6 words for the conversation below. No quotes, no punctuation at the end, no explanation.".into(),
+        },
+        crate::chat::ChatMessage { role: "user".into(), content: convo.as_str().into() },
+    ]
+}
+
+/// A model's answer to `title_request`, cleaned: thinking blocks, a "Title:" prefix, quotes,
+/// Markdown marks and trailing punctuation removed, first non-empty line only, at most 60
+/// characters. `None` when nothing usable is left.
+pub fn clean_model_title(raw: &str) -> Option<String> {
+    let mut text = raw.to_string();
+    while let (Some(a), Some(b)) = (text.find("<think>"), text.find("</think>")) {
+        if b < a {
+            break;
+        }
+        text.replace_range(a..b + "</think>".len(), "");
+    }
+    let line = text.lines().map(str::trim).find(|l| !l.is_empty())?;
+    let mut t = line.to_string();
+    for prefix in ["conversation title:", "chat title:", "title:"] {
+        if t.to_lowercase().starts_with(prefix) {
+            t = t[prefix.len()..].trim().to_string();
+        }
+    }
+    let quotes = |c: char| matches!(c, '"' | '\'' | '*' | '#' | '`' | '\u{201c}' | '\u{201d}') || c.is_whitespace();
+    let t = t.trim_matches(quotes);
+    let t = t.trim_end_matches(['.', ':', ';', ',', '!']);
+    let t = t.trim_matches(quotes);
+    let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.is_empty() || looks_like_path(&t) {
+        return None;
+    }
+    Some(title_from(&t))
+}
+
 fn write_atomic(path: &Path, text: &str) -> Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -260,6 +428,9 @@ pub fn validate(chat: &Chat) -> Result<()> {
     check_id(&chat.id)?;
     if let Some(f) = &chat.folder_id {
         check_id(f)?;
+    }
+    if let Some(a) = &chat.settings.avatars {
+        validate_avatars(a)?;
     }
     for m in &chat.messages {
         if m.role != "user" && m.role != "assistant" {
@@ -355,7 +526,7 @@ pub fn summary(c: &Chat, snippet: Option<String>) -> ChatSummary {
     let model = c.messages.iter().rev().find_map(|m| m.model.clone()).or_else(|| c.settings.model.clone());
     ChatSummary {
         id: c.id.clone(),
-        title: c.title.clone(),
+        title: display_title(&c.title),
         folder_id: c.folder_id.clone(),
         pinned: c.pinned,
         created_at: c.created_at.clone(),
@@ -649,6 +820,81 @@ mod tests {
         let long = "word ".repeat(30);
         let t = title_from(&long);
         assert!(t.ends_with("...") && t.chars().count() <= 63, "{t}");
+    }
+
+    #[test]
+    fn path_titles_show_as_the_model_name() {
+        assert!(looks_like_path(r"C:\models\unsloth\Qwen3-8B-Q4_K_M.gguf"));
+        assert!(looks_like_path("lmstudio-community/Qwen3-8B-GGUF"));
+        assert!(looks_like_path("qwen3-8b.gguf"));
+        assert!(!looks_like_path("Explain KV cache"));
+        assert!(!looks_like_path("Compare llama.cpp and vLLM / SGLang"));
+        assert_eq!(model_label(r"C:\models\unsloth\Qwen3-8B-Q4_K_M.gguf"), "Qwen3-8B-Q4_K_M");
+        assert_eq!(model_label("/home/me/m/GLM-4.6-UD-Q2_K_XL-00001-of-00003.gguf"), "GLM-4.6-UD-Q2_K_XL");
+        assert_eq!(model_label("qwen3.6-35b-a3b"), "qwen3.6-35b-a3b");
+        assert_eq!(display_title(r"D:\ai\models\gemma-3-27b-it-Q4_K_M.gguf"), "gemma-3-27b-it-Q4_K_M");
+        assert_eq!(display_title("  Explain   KV cache "), "Explain KV cache");
+        let c = chat("p1", r"C:\models\Qwen3-8B-Q4_K_M.gguf", vec![]);
+        assert_eq!(summary(&c, None).title, "Qwen3-8B-Q4_K_M", "the list never shows a path");
+    }
+
+    #[test]
+    fn model_titles_are_cleaned() {
+        assert_eq!(clean_model_title("\"KV Cache Quantization Tips.\"").as_deref(), Some("KV Cache Quantization Tips"));
+        assert_eq!(clean_model_title("<think>the user asks about fans</think>\n\nTitle: **GPU fan curve**").as_deref(), Some("GPU fan curve"));
+        assert_eq!(clean_model_title("\n\n  Parsing GGUF headers\nBecause the user...").as_deref(), Some("Parsing GGUF headers"));
+        assert_eq!(clean_model_title("   "), None);
+        assert_eq!(clean_model_title(r"C:\models\x.gguf"), None, "never a path");
+        let long = clean_model_title(&"word ".repeat(40)).unwrap();
+        assert!(long.chars().count() <= 63);
+        let req = title_request("How do I parse GGUF?", "");
+        assert_eq!(req.len(), 2);
+        assert_eq!(req[0].role, "system");
+    }
+
+    #[test]
+    fn avatars_validate_and_stay_optional() {
+        let lib = Library::default();
+        let json = serde_json::to_string(&lib).unwrap();
+        assert!(!json.contains("avatars"), "default avatars are not written: {json}");
+        let old: Library = serde_json::from_str(r#"{"folders":[],"memories":[]}"#).unwrap();
+        assert!(old.avatars.is_default());
+
+        let ok = Avatar { kind: "initials".into(), text: "LA".into(), color: "#2f6690".into(), image: String::new() };
+        assert!(validate_avatar(&ok).is_ok());
+        assert!(validate_avatar(&Avatar { kind: "emoji".into(), text: "\u{1f916}".into(), ..Default::default() }).is_ok());
+        assert!(validate_avatar(&Avatar { kind: "initials".into(), text: " ".into(), ..Default::default() }).is_err());
+        assert!(validate_avatar(&Avatar { color: "red".into(), ..ok.clone() }).is_err());
+        assert!(validate_avatar(&Avatar { kind: "image".into(), image: r"C:\me.png".into(), ..Default::default() }).is_err(), "never a path");
+        assert!(validate_avatar(&Avatar { kind: "image".into(), image: "https://example.com/me.png".into(), ..Default::default() }).is_err(), "never a link");
+        assert!(validate_avatar(&Avatar { kind: "image".into(), image: "data:image/png;base64,iVBORw0KGgo=".into(), ..Default::default() }).is_ok());
+        assert!(validate_avatar(&Avatar { kind: "image".into(), image: format!("data:image/png;base64,{}", "A".repeat(MAX_AVATAR_BYTES)), ..Default::default() }).is_err());
+        assert!(validate_avatar(&Avatar { kind: "hologram".into(), ..Default::default() }).is_err());
+
+        // A chat with its own avatar is checked when stored.
+        let mut c = chat("av", "x", vec![]);
+        c.settings.avatars = Some(Avatars { user: Avatar::default(), assistant: Avatar { kind: "image".into(), image: "file:///x.png".into(), ..Default::default() } });
+        assert!(validate(&c).is_err());
+    }
+
+    #[test]
+    fn chats_survive_a_restart() {
+        // What the app does: save on every message, then a new process lists and loads from disk.
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join(DIR);
+        let mut c = chat("restart-1", "Explain KV cache", vec![msg("user", "Explain KV cache")]);
+        c = save(&dir, c, NOW).unwrap();
+        c.messages.push(msg("assistant", "It stores keys and values."));
+        let stored = save(&dir, c, LATER).unwrap();
+        // Nothing is cached in memory: a fresh read sees both messages and both dates.
+        let listed = list(&load_all(&dir), None);
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].messages, 2);
+        let back = load(&dir, "restart-1").unwrap();
+        assert_eq!(back, stored);
+        assert_eq!(back.created_at, NOW);
+        assert_eq!(back.updated_at, LATER);
+        assert!(!dir.join("restart-1.json.tmp").exists(), "the atomic write leaves no temp file");
     }
 
     #[test]

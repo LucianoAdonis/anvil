@@ -1278,3 +1278,106 @@ kbd {
 .chat-tools-pick label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
 .chat-side .chat-tools-pick label, .chat-tools-pick label { flex-direction: row; align-items: center; justify-content: flex-start; text-align: left; gap: 6px; }
 .chat-tools-pick input[type="checkbox"] { width: auto; margin: 0; flex: none; }
+
+/* ─── Chat: titles, delete, avatars, focus mode (src/pages/Chat.tsx) ─── */
+.page[hidden] { display: none !important; }
+.chat-title { align-items: center; }
+.chat-title-button { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; background: none; border: 0; padding: 2px 4px; margin-left: -4px; border-radius: var(--radius-sm); font: inherit; color: var(--text); cursor: text; text-align: left; }
+.chat-title-button:hover { background: var(--surface-2); }
+.chat-title-pencil { flex: none; color: var(--text-3); opacity: 0; transition: opacity 120ms var(--ease); }
+.chat-title-button:hover .chat-title-pencil, .chat-title-button:focus-visible .chat-title-pencil { opacity: 1; }
+.chat-title-input { flex: 1; min-width: 120px; font-size: 14px; font-weight: 650; padding: 4px 8px; }
+.chat-title-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.chat-title-actions .chip { margin-right: 4px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-item-delete { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-3); cursor: pointer; opacity: 0; }
+.chat-item:hover .chat-item-delete, .chat-item:focus-within .chat-item-delete { opacity: 1; }
+.chat-item-delete:hover { color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); }
+.chat-item-delete:disabled { opacity: 0 !important; cursor: default; }
+.chat-folder-head .menu-anchor { opacity: 0.6; }
+.chat-folder-head:hover .menu-anchor, .chat-folder-head:focus-within .menu-anchor { opacity: 1; }
+.msg-action.danger:hover { color: var(--bad); }
+.toast > .btn { flex: none; align-self: center; }
+
+.avatar.custom { overflow: hidden; border: 1px solid var(--line); background: var(--sunken); color: var(--text); }
+.avatar.custom img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.avatar.custom.initials { font-size: 11px; font-weight: 700; letter-spacing: 0.02em; }
+.avatar.custom.emoji { font-size: 16px; line-height: 1; }
+.avatar-editor { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px 12px; margin: 0 0 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.avatar-editor legend { font-size: 12.5px; font-weight: 650; padding: 0 4px; }
+.avatar-editor-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.avatar-editor-row .avatar { margin-top: 0; font-size: 15px; }
+.avatar-editor-row .avatar.custom.emoji { font-size: 22px; }
+.emoji-pick { display: flex; flex-wrap: wrap; gap: 4px; }
+.emoji-choice { width: 32px; height: 32px; font-size: 17px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; }
+.emoji-choice[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line-strong); cursor: pointer; padding: 0; }
+.swatch.theme { background: linear-gradient(135deg, #4b84ae 50%, var(--sunken) 50%); }
+.swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
+.side-details > summary { cursor: pointer; font-weight: 650; font-size: 13px; display: flex; align-items: center; gap: 6px; list-style: none; }
+.side-details > summary::-webkit-details-marker { display: none; }
+.side-details[open] > summary svg { transform: rotate(90deg); }
+.side-details > summary + * { margin-top: 10px; }
+.side-details .avatar-editor .segmented button { padding-inline: 8px; }
+
+/* Your own messages are Markdown too, readable on the accent bubble. */
+.msg.user .md a { color: inherit; }
+.msg.user .md :not(pre) > code { background: color-mix(in srgb, var(--accent-text) 16%, transparent); border-color: color-mix(in srgb, var(--accent-text) 28%, transparent); color: inherit; }
+.msg.user .md blockquote { color: inherit; border-left-color: color-mix(in srgb, var(--accent-text) 45%, transparent); }
+.msg.user .md-code { color: var(--text); text-align: left; }
+.msg.user .md-table { color: var(--text); background: var(--surface); }
+.plain-text { white-space: pre-wrap; margin: 0; }
+
+/* Focus mode: just the conversation, centred, as wide as reads well. */
+.chat-page.focus { padding-top: 16px; }
+.chat-page .chat-layout.focus, .chat-page .chat-layout.focus.with-side { grid-template-columns: minmax(0, 1fr); }
+.chat-page .chat-layout.focus .chat-main { width: min(1000px, 100%); margin: 0 auto; }
+
+/* ─── Narrow windows: the sidebar becomes an icon rail (labels stay as names and tooltips) ─── */
+@media (max-width: 1000px) {
+  .shell { grid-template-columns: 64px minmax(0, 1fr); }
+  .brand { justify-content: center; padding: 16px 0 12px; }
+  .brand-text { display: none; }
+  .nav-search { justify-content: center; padding: 8px 0; width: 40px; margin: 0 auto 10px; }
+  .nav-search .nav-label, .nav-search .kbd-row { display: none; }
+  .nav { padding: 4px 8px 12px; }
+  .nav-group { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .nav-group:first-child { border-top: 0; padding-top: 0; }
+  .nav-group-label { display: none; }
+  .nav-item { justify-content: center; padding: 9px 0; }
+  .nav-item .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  .nav-item[aria-current="page"]::before { left: -8px; }
+  .nav-count { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 15px; padding: 0 4px; font-size: 10px; }
+  .sidebar-foot { flex-direction: column; padding: 8px 6px 10px; gap: 6px; }
+  .sidebar-foot .spacer, .sidebar-foot .version { display: none; }
+  .sidebar-foot .btn .btn-label, .sidebar-foot .update-ready .btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  .sidebar-foot .btn { width: 36px; padding: 0; }
+  .page { padding: 0 20px 32px; }
+}
+
+/* Status bar: the least important readouts go first as the window narrows. */
+.status-summary { max-width: 420px; }
+@media (max-width: 1200px) {
+  .status-load, .status-version { display: none; }
+  .status-summary { max-width: 300px; }
+}
+@media (max-width: 1000px) {
+  .status-item .meter { display: none; }
+  .status-jobs-idle { display: none; }
+  .status-summary { max-width: 220px; }
+}
+@media (max-width: 760px) {
+  .status-ram { display: none; }
+}
+
+/* Engines: a package card's footer wraps, then its buttons go icon-only (names stay for screen
+   readers and as tooltips) when the card itself is narrow, whatever the window width. */
+.package { container-type: inline-size; container-name: package; }
+.package-foot { flex-wrap: wrap; row-gap: 8px; }
+.package-foot .menu-anchor { flex: none; }
+@container package (max-width: 400px) {
+  .package-foot { gap: 6px; padding-inline: 14px; }
+  .package-foot .btn .btn-label, .package-foot .web-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+  .package-foot .btn { padding: 0; width: var(--btn-h); }
+  .package-foot .web { width: 28px; height: 28px; justify-content: center; border-radius: var(--radius-sm); }
+}

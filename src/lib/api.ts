@@ -1863,6 +1863,24 @@ export interface ChatSettings {
   use_memories?: boolean | null;
   /** MCP tools this chat may call (src/components/tools). */
   tools?: ChatTools | null;
+  /** Avatars for this chat only; a side left at "default" uses the app's avatars. */
+  avatars?: ChatAvatars | null;
+}
+
+/** How one side of a conversation is drawn (anvil-core `chats::Avatar`). */
+export interface ChatAvatar {
+  kind: "default" | "initials" | "emoji" | "image";
+  /** Up to two initials, or one emoji. */
+  text: string;
+  /** "#rrggbb", or "" for the theme's colour. */
+  color: string;
+  /** For "image": a small data:image URL made from the picked file (never a path or link). */
+  image: string;
+}
+
+export interface ChatAvatars {
+  user: ChatAvatar;
+  assistant: ChatAvatar;
 }
 
 export interface ChatAttachment {
@@ -1929,6 +1947,8 @@ export interface ChatMemory {
 export interface ChatLibrary {
   folders: ChatFolder[];
   memories: ChatMemory[];
+  /** App-wide avatars; absent until the user sets one. */
+  avatars?: ChatAvatars;
 }
 
 export interface ChatExportOutcome {
@@ -1979,6 +1999,10 @@ export const chatApi = {
   folderDelete: (id: string) => invoke<ChatLibrary>("chat_folder_delete", { id }),
   memorySave: (memory: ChatMemory) => invoke<ChatLibrary>("chat_memory_save", { memory }),
   memoryDelete: (id: string) => invoke<ChatLibrary>("chat_memory_delete", { id }),
+  /** Store the app-wide avatars in chats/_library.json. */
+  avatarsSave: (avatars: ChatAvatars) => invoke<ChatLibrary>("chat_avatars_save", { avatars }),
+  /** Ask the model for a short chat title (thinking off); rejects when it gives nothing usable. */
+  suggestTitle: (baseUrl: string, model: string, firstUser: string, firstReply: string) => invoke<string>("chat_title", { baseUrl, model, firstUser, firstReply }),
   /** Writes to `<home>/exports/`; ids null exports every chat. */
   exportChats: (ids: string[] | null, format: ChatExportFormat) => invoke<ChatExportOutcome>("chats_export", { ids, format }),
   importChats: (text: string) => invoke<ChatImportOutcome>("chats_import", { text }),
