@@ -1410,3 +1410,11 @@ label.btn.file-button { display: inline-flex; flex-direction: row; align-items: 
 .cmd-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .cmd-row > .cmd { flex: 1; min-width: 0; }
 .gpu-limit-input { display: flex; flex-direction: column; gap: 4px; max-width: 260px; }
+
+/* Card footers and segmented controls wrap instead of spilling past their card (narrow cards,
+   long labels such as "Stop qwen36-llama" or "Claude Code with 4 subagents"). */
+.card-foot { flex-wrap: wrap; row-gap: 8px; min-width: 0; }
+.card-foot > .badge { white-space: nowrap; }
+.card-foot-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.segmented { flex-wrap: wrap; max-width: 100%; }
+.segmented button { min-width: 0; }

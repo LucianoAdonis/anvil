@@ -420,13 +420,13 @@ export default function Models() {
                       </div>
                       <div className="card-foot" style={{ marginTop: 4 }}>
                         <Badge tone={fit.tone} dot>{fit.text}</Badge>
-                        <span className="spacer" />
                         {entry.downloaded ? (
-                          <>
+                          <span className="card-foot-actions">
                             <Badge tone="ok">Downloaded</Badge>
                             <RunModelButton target={{ path: null, file_name: entry.model.file, name: null }} label={entry.model.name} />
-                          </>
+                          </span>
                         ) : (
+                          <span className="card-foot-actions">
                           <Button
                             size="sm"
                             variant="primary"
@@ -437,6 +437,7 @@ export default function Models() {
                           >
                             Download
                           </Button>
+                          </span>
                         )}
                       </div>
                     </Card>
