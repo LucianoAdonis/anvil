@@ -157,6 +157,7 @@ button { font: inherit; color: inherit; }
   color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 2px rgba(0, 0, 0, 0.18);
 }
 .brand-tile svg { width: 20px; height: 20px; }
+.brand-mark { flex: none; display: block; border-radius: 8px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18); }
 .brand-name { font-weight: 720; font-size: 16px; letter-spacing: 0.01em; line-height: 1.1; }
 .brand-sub { font-size: 11px; color: var(--text-3); }
 
