@@ -18,6 +18,7 @@ import { errorText } from "../lib/format";
 import { isMcpClient, McpClientConfig } from "../components/tools/McpClientConfig";
 import { Badge, Button, Card, CardHeader, Chip, Icon, Modal, Notice, PageHeader, Section, Skeleton, TableWrap } from "../components/ui";
 import { engineProfilesIntent, useGoTo } from "../lib/nav";
+import IntegrationIcon from "../components/IntegrationIcon";
 
 const DEFAULT_CONTEXT = 32768;
 
@@ -473,9 +474,7 @@ export default function Integrations() {
               }}
             >
               <div className="row" style={{ flexWrap: "nowrap", width: "100%" }}>
-                <span aria-hidden="true" className="monogram" style={{ background: t.color }}>
-                  {t.monogram}
-                </span>
+                <span aria-hidden="true" style={{ display: "inline-flex" }}><IntegrationIcon id={t.id} name={t.name} monogram={t.monogram} color={t.color} size={34} /></span>
                 <strong style={{ flex: 1 }}>{t.name}</strong>
                 <Badge tone={t.protocol === "anthropic" ? "accent" : "neutral"}>{t.protocol === "anthropic" ? "Anthropic API" : "OpenAI API"}</Badge>
               </div>
@@ -516,7 +515,14 @@ export default function Integrations() {
       {open && tool && ready && (
         <Modal
           className="modal-wide"
-          title={integration?.title ?? info?.name ?? "Settings"}
+          title={
+            info ? (
+              <span className="row" style={{ gap: 10, flexWrap: "nowrap" }}>
+                <span aria-hidden="true" style={{ display: "inline-flex" }}><IntegrationIcon id={info.id} name={info.name} monogram={info.monogram} color={info.color} size={28} /></span>
+                {integration?.title ?? info.name}
+              </span>
+            ) : (integration?.title ?? "Settings")
+          }
           onClose={() => {
             setOpen(false);
             setStrata(null);
