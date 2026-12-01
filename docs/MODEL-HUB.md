@@ -98,6 +98,8 @@ models score near zero.
       "mmproj": { "path": "mmproj-F16.gguf", "bytes": 927607488 }  // image input needs it; may be null
     },
     "ollama": "qwen3.8:27b", "lmstudio": "qwen/qwen3.8-27b",
+    "mlx": [{ "label": "4bit", "repo": "mlx-community/Qwen3.8-27B-4bit", "bytes": 16074309358,  // optional
+              "bits": 4, "group_size": 64, "mode": "affine" }],  // config.json "quantization"; docs/MLX.md
     "settings": { "context": 32768, "temperature": 1.0, "top_p": 0.95, "top_k": 20,
                   "thinking": "hybrid",          // hybrid | always | effort | none
                   "thinking_default": "off" },   // Anvil starts with thinking off unless the model always thinks
@@ -115,6 +117,8 @@ models score near zero.
 ```
 
 Split GGUFs list every shard in `files`, in order; `bytes` is their sum. Fit labels use that sum.
+
+`mlx` (optional, added 2026-12-01 without a schema bump: older builds ignore it) lists MLX builds for MLX-LM on Apple Silicon. Each is a whole repo; `bytes` is every file except dotfiles, which is what Anvil downloads. `bits`, `group_size` and `mode` copy the repo's `config.json` `quantization` block (`mode` is `affine` when absent). Repos were checked with the Hugging Face API on 2026-12-01.
 
 ## Behaviour
 
