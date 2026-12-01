@@ -7,228 +7,476 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Anvil: run local AI models without the guesswork</title>
-  <meta name="description" content="Anvil is a free, open-source desktop app that installs local AI engines, finds models that fit your PC, and benchmarks them. No account, no telemetry." />
+  <meta name="description" content="Anvil is a free, open-source desktop app that installs local AI engines, finds models that fit your PC, benchmarks them, and chats with tools. No account, no telemetry." />
+  <link rel="canonical" href="https://anvil.neorgon.com/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://anvil.neorgon.com/" />
   <meta property="og:title" content="Anvil: run local AI models without the guesswork" />
-  <meta property="og:description" content="Install engines, pick models that fit your PC, and measure them. Free and open source." />
-  <meta property="og:image" content="screenshots/home-light.png" />
-  <link rel="icon" href="anvil-icon.svg" type="image/svg+xml" />
+  <meta property="og:description" content="Install engines, pick models that fit your PC, chat with tools, and measure everything. Free and open source." />
+  <meta property="og:image" content="https://anvil.neorgon.com/screenshots/home-light.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0e1115" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" href="favicon.ico" sizes="48x48" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="manifest" href="site.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" />
   <link rel="stylesheet" href="styles.css" />
+  <script>
+    // Before first paint: the saved theme (if any) and a flag that turns on the scripted layout.
+    (function () {
+      var d = document.documentElement;
+      d.classList.add("js");
+      try { var t = localStorage.getItem("anvil-theme"); if (t === "light" || t === "dark") d.dataset.theme = t; } catch (e) {}
+    })();
+  </script>
 </head>
 <body>
-  <header class="nav">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav" id="nav">
     <div class="wrap nav-inner">
-      <a class="brand" href="#top"><img src="anvil-icon.svg" alt="" width="30" height="30" /> Anvil</a>
-      <nav aria-label="Main">
+      <a class="brand" href="#top" aria-label="Anvil, back to top">
+        <img src="favicon.svg" alt="" width="32" height="32" />
+        <span class="brand-word">Anvil</span>
+      </a>
+      <nav class="nav-links" id="nav-links" aria-label="Main">
+        <a href="#tour">Tour</a>
         <a href="#features">Features</a>
         <a href="#engines">Engines</a>
-        <a href="#download">Download</a>
+        <a href="#privacy">Privacy</a>
         <a href="#docs">Docs</a>
         <a href="#faq">FAQ</a>
-        <a class="gh" href="https://github.com/LucianoAdonis/anvil">GitHub</a>
       </nav>
+      <div class="nav-actions">
+        <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch theme" title="Switch theme">
+          <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+        </button>
+        <a class="icon-btn gh" href="https://github.com/LucianoAdonis/anvil" aria-label="Anvil on GitHub">
+          <svg viewBox="0 0 16 16" aria-hidden="true" class="fill"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+          <span class="label">GitHub</span>
+        </a>
+        <a class="btn primary small nav-dl" href="#download">Download</a>
+        <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="nav-links">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="l1" d="M4 7h16"/><path class="l2" d="M4 12h16"/><path class="l3" d="M4 17h16"/></svg>
+        </button>
+      </div>
     </div>
   </header>
 
-  <main id="top">
-    <section class="hero">
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="hero-glow" aria-hidden="true"></div>
       <div class="wrap hero-inner">
-        <div class="hero-copy">
-          <p class="eyebrow">Free and open source desktop app</p>
-          <h1>Run local AI models without the guesswork.</h1>
-          <p class="lead">Anvil installs the engines, shows which models fit your PC, starts them with sensible settings, and measures how fast they really are. One app, one model folder, no account.</p>
-          <div class="cta">
-            <a id="primary-download" class="btn primary" href="https://github.com/LucianoAdonis/anvil/releases/latest">Download for your PC</a>
-            <a class="btn" href="#download">Other platforms</a>
-          </div>
-          <p class="fine" id="primary-note">Windows 10 and 11, and macOS on Apple Silicon. Linux builds are planned.</p>
-          <ul class="trust">
-            <li>MIT license</li>
-            <li>No telemetry</li>
-            <li>No account</li>
-            <li>Works offline</li>
-          </ul>
+        <p class="pill reveal"><span class="dot"></span>Free and open source, MIT license</p>
+        <h1 class="reveal" style="--d:1">Run local AI models<br class="br-wide" /> <span class="grad">without the guesswork.</span></h1>
+        <p class="lead reveal" style="--d:2">Anvil installs the engines, shows which models fit your PC, starts them with sensible settings, chats with tools, and measures how fast they really are. One desktop app, one model folder, no account.</p>
+        <div class="cta reveal" style="--d:3">
+          <a id="primary-download" class="btn primary" href="https://github.com/LucianoAdonis/anvil/releases/latest">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+            <span>Download for your PC</span>
+          </a>
+          <a class="btn ghost" href="#tour">Take the tour</a>
         </div>
-        <div class="hero-shot">
+        <p class="fine reveal" style="--d:3" id="primary-note">Windows 10 and 11, and macOS on Apple Silicon. Linux builds are planned.</p>
+
+        <figure class="window hero-shot reveal" style="--d:4">
+          <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span><em>Anvil</em></div>
           <picture>
             <source srcset="screenshots/home-dark.png" media="(prefers-color-scheme: dark)" />
-            <img src="screenshots/home-light.png" alt="Anvil home screen showing running engines, free GPU memory and the last benchmark" width="1280" height="800" />
+            <img class="shot" data-shot="home" src="screenshots/home-light.png" alt="Anvil home screen with three running engines, free GPU memory, this machine and the last benchmark" width="2560" height="1600" fetchpriority="high" />
           </picture>
+        </figure>
+
+        <ul class="stats" aria-label="Anvil in numbers">
+          <li class="reveal"><strong>16</strong><span>engines supported</span></li>
+          <li class="reveal" style="--d:1"><strong>35</strong><span>curated models in the hub</span></li>
+          <li class="reveal" style="--d:2"><strong>22</strong><span>MCP tool servers, sourced</span></li>
+          <li class="reveal" style="--d:3"><strong>0</strong><span>accounts or telemetry</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section" id="how" aria-labelledby="how-title">
+      <div class="wrap">
+        <header class="section-head reveal">
+          <p class="eyebrow">How it works</p>
+          <h2 id="how-title">From zero to a running model in three steps</h2>
+        </header>
+        <ol class="steps">
+          <li class="card reveal">
+            <span class="num">1</span>
+            <h3>Install an engine</h3>
+            <p>Pick llama.cpp, LM Studio, Ollama, KoboldCpp or another engine. Anvil recommends one for your GPU and installs it from the official source, showing the command first.</p>
+          </li>
+          <li class="card reveal" style="--d:1">
+            <span class="num">2</span>
+            <h3>Choose a model that fits</h3>
+            <p>Browse popular open models with exact sizes, licenses and a clear "fits your PC" label, then download with resume and checksum checks.</p>
+          </li>
+          <li class="card reveal" style="--d:2">
+            <span class="num">3</span>
+            <h3>Chat, connect and measure</h3>
+            <p>Chat with tools inside Anvil, hand configs to Claude Code or Continue, and run a benchmark to see your real speed.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section alt" id="tour" aria-labelledby="tour-title">
+      <div class="wrap">
+        <header class="section-head reveal">
+          <p class="eyebrow">Product tour</p>
+          <h2 id="tour-title">Everything for local models, in one window</h2>
+          <p class="section-lead">Built for people starting out, with every setting still within reach for people who like to tune.</p>
+        </header>
+
+        <div class="tabs reveal" role="tablist" aria-label="Product tour">
+          <button role="tab" id="t-engines" aria-controls="p-engines" aria-selected="true">Engines</button>
+          <button role="tab" id="t-discover" aria-controls="p-discover" aria-selected="false" tabindex="-1">Discover</button>
+          <button role="tab" id="t-chat" aria-controls="p-chat" aria-selected="false" tabindex="-1">Chat</button>
+          <button role="tab" id="t-tools" aria-controls="p-tools" aria-selected="false" tabindex="-1">Tools</button>
+          <button role="tab" id="t-bench" aria-controls="p-bench" aria-selected="false" tabindex="-1">Benchmarks</button>
+          <button role="tab" id="t-community" aria-controls="p-community" aria-selected="false" tabindex="-1">Community</button>
+          <button role="tab" id="t-dash" aria-controls="p-dash" aria-selected="false" tabindex="-1">Dashboard</button>
+        </div>
+
+        <div class="panels">
+          <article class="panel" role="tabpanel" id="p-engines" aria-labelledby="t-engines">
+            <div class="panel-copy">
+              <h3>Engines and their models, managed for you</h3>
+              <p>Install, update, launch and stop engines from package cards with a live console. Each engine lists the models it can load, and Anvil shows the exact command before it runs anything.</p>
+              <ul class="ticks">
+                <li>Official builds for your GPU, checksums verified</li>
+                <li>Profiles for context, parallel slots, GPU layers and KV cache</li>
+                <li>Never changes an engine's own settings without asking</li>
+              </ul>
+            </div>
+            <figure class="window"><picture><source srcset="screenshots/engines-models-dark.png" media="(prefers-color-scheme: dark)" /><img class="shot" data-shot="engines-models" src="screenshots/engines-models-light.png" alt="Engines page listing installed engines and the models each one can load" width="2560" height="1600" /></picture></figure>
+          </article>
+
+          <article class="panel" role="tabpanel" id="p-discover" aria-labelledby="t-discover" hidden>
+            <div class="panel-copy">
+              <h3>Find models that fit your PC</h3>
+              <p>A curated hub of popular open models with exact download sizes, licenses, recommended settings and how each compares with frontier models on a public intelligence index.</p>
+              <ul class="ticks">
+                <li>"Fits your PC" from your real VRAM and context</li>
+                <li>Sizes checked against Hugging Face, file by file</li>
+                <li>Image, speech, OCR and other specialist models too</li>
+              </ul>
+            </div>
+            <figure class="window"><picture><source srcset="screenshots/discover-dark.png" media="(prefers-color-scheme: dark)" /><img class="shot" data-shot="discover" src="screenshots/discover-light.png" alt="Discover page comparing local models with frontier models" width="2560" height="1600" loading="lazy" /></picture></figure>
+          </article>
+
+          <article class="panel" role="tabpanel" id="p-chat" aria-labelledby="t-chat" hidden>
+            <div class="panel-copy">
+              <h3>Chat that can use tools, with you in charge</h3>
+              <p>A local chat for the running engine: Markdown with highlighted code, folders, pins, memories and attachments for vision models. Turn on tools and every call shows inline with its arguments and result.</p>
+              <ul class="ticks">
+                <li>Read-only local tools run on their own; the rest wait for Allow</li>
+                <li>Per-chat context budget with a token estimate</li>
+                <li>Export and import as Markdown or JSON</li>
+              </ul>
+            </div>
+            <figure class="window"><picture><source srcset="screenshots/chat-tools-dark.png" media="(prefers-color-scheme: dark)" /><img class="shot" data-shot="chat-tools" src="screenshots/chat-tools-light.png" alt="A chat where one tool call ran on its own and a web fetch waits for Allow" width="3200" height="1800" loading="lazy" /></picture></figure>
+          </article>
+
+          <article class="panel" role="tabpanel" id="p-tools" aria-labelledby="t-tools" hidden>
+            <div class="panel-copy">
+              <h3>MCP tools, installed and tested</h3>
+              <p>A sourced catalog of 22 MCP servers for web search, browsers, files, git, memory, databases and docs, each with its privacy class and license. Install and test one with the command shown first.</p>
+              <ul class="ticks">
+                <li>One tools.json, written into LM Studio, Claude Code, OpenCode, Continue, Cline and Zed</li>
+                <li>Reusable skills as plain Markdown files</li>
+                <li>User scope only: never global, never elevated</li>
+              </ul>
+            </div>
+            <figure class="window"><picture><source srcset="screenshots/tools-dark.png" media="(prefers-color-scheme: dark)" /><img class="shot" data-shot="tools" src="screenshots/tools-light.png" alt="Tools page with the MCP server catalog and prerequisites" width="2560" height="1600" loading="lazy" /></picture></figure>
+          </article>
+
+          <article class="panel" role="tabpanel" id="p-bench" aria-labelledby="t-bench" hidden>
+            <div class="panel-copy">
+              <h3>Benchmarks you can trust</h3>
+              <p>Repeatable speed suites, thinking on and off pairs, parallel sweeps, a multi-agent test and a 41-question quality check, with the GPU sampled every second.</p>
+              <ul class="ticks">
+                <li>Thinking detected from the replies, not trusted from the request</li>
+                <li>Refuses comparisons that would mislead</li>
+                <li>Imports and exports llmbench files</li>
+              </ul>
+            </div>
+            <figure class="window"><picture><source srcset="screenshots/benchmarks-dark.png" media="(prefers-color-scheme: dark)" /><img class="shot" data-shot="benchmarks" src="screenshots/benchmarks-light.png" alt="Benchmarks page with run options and results" width="2560" height="1600" loading="lazy" /></picture></figure>
+          </article>
+
+          <article class="panel" role="tabpanel" id="p-community" aria-labelledby="t-community" hidden>
+            <div class="panel-copy">
+              <h3>Compare with machines like yours</h3>
+              <p>Community results, published reports and a reference PC, kept apart so you compare like with like: the same model, run type and thinking state.</p>
+              <ul class="ticks">
+                <li>Sharing is off until you turn it on</li>
+                <li>Filter by engine, hardware, run and verdict</li>
+                <li>Quality and multi-agent runs can be shared too</li>
+              </ul>
+            </div>
+            <figure class="window"><picture><source srcset="screenshots/community-dark.png" media="(prefers-color-scheme: dark)" /><img class="shot" data-shot="community" src="screenshots/community-light.png" alt="Community page with shared results, filters and a speed chart" width="2560" height="1600" loading="lazy" /></picture></figure>
+          </article>
+
+          <article class="panel" role="tabpanel" id="p-dash" aria-labelledby="t-dash" hidden>
+            <div class="panel-copy">
+              <h3>A dashboard you arrange yourself</h3>
+              <p>Running engines, GPU memory, system load and your latest results at a glance. Add, remove and reorder panels to keep what matters to you.</p>
+              <ul class="ticks">
+                <li>Live VRAM, RAM and engine status</li>
+                <li>Command palette on Ctrl+K, page jumps on Ctrl+1 to 9</li>
+                <li>Light and dark themes that follow your system</li>
+              </ul>
+            </div>
+            <figure class="window"><picture><source srcset="screenshots/dashboard-customize-dark.png" media="(prefers-color-scheme: dark)" /><img class="shot" data-shot="dashboard-customize" src="screenshots/dashboard-customize-light.png" alt="Dashboard in edit mode with panels being added and reordered" width="2560" height="1600" loading="lazy" /></picture></figure>
+          </article>
         </div>
       </div>
     </section>
 
-    <section class="steps wrap" aria-labelledby="steps-title">
-      <h2 id="steps-title">From zero to a running model in three steps</h2>
-      <ol>
-        <li>
-          <span class="num">1</span>
-          <h3>Install an engine</h3>
-          <p>Pick LM Studio, llama.cpp, Ollama, Strata or another engine. Anvil recommends one for your GPU and installs it from the official source.</p>
-        </li>
-        <li>
-          <span class="num">2</span>
-          <h3>Choose a model that fits</h3>
-          <p>Browse popular models with their size, license and a clear "fits your PC" label, then download with one click.</p>
-        </li>
-        <li>
-          <span class="num">3</span>
-          <h3>Chat, connect and measure</h3>
-          <p>Chat inside Anvil, connect tools like Claude Code or Continue, and run a quick benchmark to see your real speed.</p>
-        </li>
-      </ol>
-    </section>
-
-    <section id="features" class="features wrap" aria-labelledby="features-title">
-      <h2 id="features-title">Everything in one place</h2>
-      <p class="section-lead">Built for people starting out, with every setting still within reach for people who like to tune.</p>
-
-      <article class="feature">
-        <div>
-          <h3>Engines, managed for you</h3>
-          <p>Install, update, launch and stop engines from package cards, with a live console. Anvil shows the exact command before it runs anything, and never changes an engine's own settings without asking.</p>
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <header class="section-head reveal">
+          <p class="eyebrow">Features</p>
+          <h2 id="features-title">The details that save you an evening</h2>
+        </header>
+        <div class="bento">
+          <div class="card feat wide reveal">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4M3 17l9 4 9-4"/></svg></span>
+            <h3>One model folder</h3>
+            <p>Shared storage with hard links, so a 20 GB model never takes 40 GB. Reads GGUF headers, finds duplicates and shows how much space you can save.</p>
+          </div>
+          <div class="card feat reveal" style="--d:1">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9zM9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg></span>
+            <h3>Know your PC</h3>
+            <p>What your hardware can run, how fast each drive is, and where your models should live.</p>
+          </div>
+          <div class="card feat reveal" style="--d:2">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span>
+            <h3>Use it from your tools</h3>
+            <p>Ready configs for Claude Code, OpenCode, Continue, Aider, Cline, Zed and Open WebUI.</p>
+          </div>
+          <div class="card feat reveal">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span>
+            <h3>Optimizer</h3>
+            <p>Settings for several agents on one model, coding assistants or batch jobs, each labelled measured, estimate or rule of thumb.</p>
+          </div>
+          <div class="card feat reveal" style="--d:1">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg></span>
+            <h3>Ask a bigger model</h3>
+            <p>A prompt builder that describes your setup and results, sanitized and ready to paste.</p>
+          </div>
+          <div class="card feat wide reveal" style="--d:2">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg></span>
+            <h3>Plain-language help</h3>
+            <p>A skippable first-run guide that reads your hardware and suggests a first model, a glossary of every term, and a "?" next to settings. Quantization, context, KV cache and offload, explained without jargon.</p>
+          </div>
+          <div class="card feat reveal">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l6-6-6-6M12 19h8"/></svg></span>
+            <h3>For tinkerers</h3>
+            <p>Raw engine arguments with a live command preview, environment variables, portable mode and a CLI.</p>
+          </div>
+          <div class="card feat reveal" style="--d:1">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></span>
+            <h3>Updates you control</h3>
+            <p>Signed update manifests checked at startup and every six hours. Turn it off in Settings.</p>
+          </div>
+          <div class="card feat wide reveal" style="--d:2">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></span>
+            <h3>Keyboard first</h3>
+            <p>Ctrl+K opens the command palette for pages, actions and glossary terms. Press ? for every shortcut, and Ctrl+1 to 9 to jump between pages.</p>
+          </div>
         </div>
-        <img src="screenshots/engines-light.png" alt="Engines page with package cards for llama.cpp, LM Studio and Strata" loading="lazy" />
-      </article>
-
-      <article class="feature flip">
-        <div>
-          <h3>Find models that fit</h3>
-          <p>A curated hub of popular open models with exact download sizes, licenses and how each compares with frontier models like Claude on a public intelligence index. A separate section covers image, speech, OCR and other specialist models.</p>
-        </div>
-        <img src="screenshots/discover-light.png" alt="Discover page comparing local models with frontier models" loading="lazy" />
-      </article>
-
-      <article class="feature">
-        <div>
-          <h3>Honest benchmarks</h3>
-          <p>Repeatable speed suites, parallel and multi-agent tests, a quick quality check and live GPU sampling. Anvil detects when an engine thinks even though you turned thinking off, and refuses comparisons that would mislead.</p>
-        </div>
-        <img src="screenshots/benchmarks-light.png" alt="Benchmarks page with run options and results" loading="lazy" />
-      </article>
-
-      <article class="feature flip">
-        <div>
-          <h3>Know your PC</h3>
-          <p>See what your hardware can run, what people with similar builds report, how fast each drive is and whether it sits on CPU or chipset lanes, and where your models should live.</p>
-        </div>
-        <img src="screenshots/hardware-light.png" alt="Hardware page with drive speeds and placement advice" loading="lazy" />
-      </article>
-
-      <div class="grid">
-        <div class="card"><h3>One model folder</h3><p>Shared storage with hard links, so a 20 GB model never takes 40 GB. Finds duplicates and shows how much space you can save.</p></div>
-        <div class="card"><h3>Use it from your tools</h3><p>Ready configs for Claude Code, OpenCode, Continue, Aider, Cline, Zed and Open WebUI, plus presets for common jobs.</p></div>
-        <div class="card"><h3>Optimizer</h3><p>Settings for running several agents on one model, coding assistants or batch jobs, each labelled as measured or a rule of thumb.</p></div>
-        <div class="card"><h3>Ask a bigger model</h3><p>A prompt builder that describes your setup, settings and results, ready to paste into a stronger model for advice.</p></div>
-        <div class="card"><h3>Plain-language help</h3><p>A first-run guide, a glossary of every term and a "?" next to settings. Quantization, context and offload, explained.</p></div>
-        <div class="card"><h3>For tinkerers</h3><p>Raw engine arguments with a live command preview, per-profile environment variables, import and export, portable mode and a command palette.</p></div>
       </div>
     </section>
 
-    <section id="engines" class="engines wrap" aria-labelledby="engines-title">
-      <h2 id="engines-title">Works with the engines you already use</h2>
-      <p class="section-lead">An engine (also called a runtime, backend or inference server) is the program that runs the model. Anvil installs and starts some itself and connects to the rest.</p>
-      <ul class="engine-list">
-        <li><span class="tile" style="--c:#4f46e5">LM</span>LM Studio</li>
-        <li><span class="tile" style="--c:#0f766e">LC</span>llama.cpp</li>
-        <li><span class="tile" style="--c:#334155">OL</span>Ollama</li>
-        <li><span class="tile" style="--c:#b45309">ST</span>Strata</li>
-        <li><span class="tile" style="--c:#a0522d">KC</span>KoboldCpp</li>
-        <li><span class="tile" style="--c:#be185d">LF</span>llamafile</li>
-        <li><span class="tile" style="--c:#475569">LS</span>llama-swap</li>
-        <li><span class="tile" style="--c:#525252">MX</span>MLX-LM</li>
-        <li><span class="tile" style="--c:#1d4ed8">VL</span>vLLM</li>
-        <li><span class="tile" style="--c:#7c3aed">SG</span>SGLang</li>
-        <li><span class="tile" style="--c:#0e7490">TA</span>TabbyAPI</li>
-        <li><span class="tile" style="--c:#15803d">LA</span>LocalAI</li>
-        <li><span class="tile" style="--c:#b91c1c">LE</span>Lemonade</li>
-        <li><span class="tile" style="--c:#0369a1">JA</span>Jan</li>
-        <li><span class="tile" style="--c:#4d7c0f">G4</span>GPT4All</li>
-        <li><span class="tile" style="--c:#9333ea">TG</span>text-generation-webui</li>
-      </ul>
+    <section class="section alt" id="engines" aria-labelledby="engines-title">
+      <div class="wrap">
+        <header class="section-head reveal">
+          <p class="eyebrow">Engines</p>
+          <h2 id="engines-title">Works with the engines you already use</h2>
+          <p class="section-lead">An engine (also called a runtime, backend or inference server) is the program that runs the model. Anvil installs and starts some itself and connects to the rest, and each install path is <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/E2E-ENGINES.md">tested end to end on Windows</a>.</p>
+        </header>
+        <ul class="engine-list">
+          <li class="reveal"><span class="tile" style="--c:#0f766e">LC</span>llama.cpp</li>
+          <li class="reveal"><span class="tile" style="--c:#4f46e5">LM</span>LM Studio</li>
+          <li class="reveal"><span class="tile" style="--c:#334155">OL</span>Ollama</li>
+          <li class="reveal"><span class="tile" style="--c:#b45309">ST</span>Strata</li>
+          <li class="reveal"><span class="tile" style="--c:#a0522d">KC</span>KoboldCpp</li>
+          <li class="reveal"><span class="tile" style="--c:#be185d">LF</span>llamafile</li>
+          <li class="reveal"><span class="tile" style="--c:#475569">LS</span>llama-swap</li>
+          <li class="reveal"><span class="tile" style="--c:#525252">MX</span>MLX-LM</li>
+          <li class="reveal"><span class="tile" style="--c:#1d4ed8">VL</span>vLLM</li>
+          <li class="reveal"><span class="tile" style="--c:#7c3aed">SG</span>SGLang</li>
+          <li class="reveal"><span class="tile" style="--c:#0e7490">TA</span>TabbyAPI</li>
+          <li class="reveal"><span class="tile" style="--c:#15803d">LA</span>LocalAI</li>
+          <li class="reveal"><span class="tile" style="--c:#b91c1c">LE</span>Lemonade</li>
+          <li class="reveal"><span class="tile" style="--c:#0369a1">JA</span>Jan</li>
+          <li class="reveal"><span class="tile" style="--c:#4d7c0f">G4</span>GPT4All</li>
+          <li class="reveal"><span class="tile" style="--c:#9333ea">TG</span>text-generation-webui</li>
+        </ul>
+      </div>
     </section>
 
-    <section id="download" class="download wrap" aria-labelledby="download-title">
-      <h2 id="download-title">Download Anvil</h2>
-      <p class="section-lead" id="release-line">The latest release is on GitHub.</p>
-      <div class="dl-grid">
-        <div class="dl-card" data-os="windows">
-          <h3>Windows</h3>
-          <p class="muted">Windows 10 and 11, 64-bit. Installs for your user, no admin needed.</p>
-          <a class="btn primary" data-asset="windows-setup" href="https://github.com/LucianoAdonis/anvil/releases/latest">Installer (.exe)</a>
-          <a class="link" data-asset="windows-msi" href="https://github.com/LucianoAdonis/anvil/releases/latest">MSI package</a>
-          <a class="link" data-asset="windows-cli" href="https://github.com/LucianoAdonis/anvil/releases/latest">Command-line tool</a>
+    <section class="section" id="privacy" aria-labelledby="privacy-title">
+      <div class="wrap">
+        <header class="section-head reveal">
+          <p class="eyebrow">Privacy</p>
+          <h2 id="privacy-title">Your prompts never leave your PC</h2>
+          <p class="section-lead">No account, no telemetry, and no network call you did not cause. Sharing a benchmark is off by default and sends a summary, never your words.</p>
+        </header>
+        <div class="split">
+          <div class="card list-card reveal">
+            <h3><span class="badge ok">Stays on your PC</span></h3>
+            <ul class="ticks">
+              <li>Prompts, replies, chats and memories</li>
+              <li>Files, attachments and folder paths</li>
+              <li>Profiles, settings and per-request data</li>
+              <li>Engine API keys, which only the Rust side reads</li>
+            </ul>
+          </div>
+          <div class="card list-card reveal" style="--d:1">
+            <h3><span class="badge">Shared only when you press Share</span></h3>
+            <ul class="ticks dim">
+              <li>Model, engine, suite, context and thinking state</li>
+              <li>Median speeds and, for a quality check, the score</li>
+              <li>A hardware summary: OS, CPU, GPU, RAM and VRAM</li>
+              <li>A random install id, hashed by the server</li>
+            </ul>
+          </div>
         </div>
-        <div class="dl-card" data-os="macos">
-          <h3>macOS</h3>
-          <p class="muted">Apple Silicon. Early builds: tested in CI, not yet on many Macs.</p>
-          <a class="btn primary" data-asset="mac-dmg" href="https://github.com/LucianoAdonis/anvil/releases/latest">Disk image (.dmg)</a>
-          <a class="link" data-asset="mac-cli" href="https://github.com/LucianoAdonis/anvil/releases/latest">Command-line tool</a>
-        </div>
-        <div class="dl-card" data-os="source">
-          <h3>Build from source</h3>
-          <p class="muted">Rust, Node and pnpm. Works on Windows, macOS and Linux.</p>
-          <pre><code>git clone https://github.com/LucianoAdonis/anvil
+        <p class="fine reveal">Every folder Anvil writes, every network call and how to uninstall: <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/PRIVACY-AND-SAFETY.md">privacy and safety</a> and <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/COMMUNITY.md">community results</a>.</p>
+      </div>
+    </section>
+
+    <section class="section alt" id="download" aria-labelledby="download-title">
+      <div class="wrap">
+        <header class="section-head reveal">
+          <p class="eyebrow">Download</p>
+          <h2 id="download-title">Get Anvil</h2>
+          <p class="section-lead" id="release-line">The latest release is on GitHub.</p>
+        </header>
+        <div class="dl-grid">
+          <div class="card dl-card reveal" data-os="windows">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5l7.5-1v7H3zM12.5 4.2L21 3v8.5h-8.5zM3 12.5h7.5v7L3 18.5zM12.5 12.5H21V21l-8.5-1.2z"/></svg></span>
+            <h3>Windows</h3>
+            <p class="muted">Windows 10 and 11, 64-bit. Installs for your user, no admin needed.</p>
+            <a class="btn primary" data-asset="windows-setup" href="https://github.com/LucianoAdonis/anvil/releases/latest">Installer (.exe)</a>
+            <a class="link" data-asset="windows-msi" href="https://github.com/LucianoAdonis/anvil/releases/latest">MSI package</a>
+            <a class="link" data-asset="windows-cli" href="https://github.com/LucianoAdonis/anvil/releases/latest">Command-line tool</a>
+          </div>
+          <div class="card dl-card reveal" style="--d:1" data-os="macos">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.8-3-.8-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 6.9 1.2 9.2.8 1.1 1.7 2.3 2.8 2.3 1.1 0 1.6-.7 3-.7s1.8.7 3 .7c1.2 0 2-1.1 2.8-2.2.9-1.3 1.2-2.5 1.3-2.6-.1 0-2.4-.9-2.4-3.8zM14.3 5.8c.6-.8 1.1-1.8.9-2.8-.9 0-2 .6-2.6 1.4-.6.7-1.1 1.7-.9 2.7 1 .1 2-.5 2.6-1.3z"/></svg></span>
+            <h3>macOS</h3>
+            <p class="muted">Apple Silicon. Early builds: tested in CI, not yet on many Macs.</p>
+            <a class="btn primary" data-asset="mac-dmg" href="https://github.com/LucianoAdonis/anvil/releases/latest">Disk image (.dmg)</a>
+            <a class="link" data-asset="mac-cli" href="https://github.com/LucianoAdonis/anvil/releases/latest">Command-line tool</a>
+          </div>
+          <div class="card dl-card reveal" style="--d:2" data-os="source">
+            <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg></span>
+            <h3>Build from source</h3>
+            <p class="muted">Rust, Node and pnpm. Works on Windows, macOS and Linux.</p>
+            <pre><code>git clone https://github.com/LucianoAdonis/anvil
 cd anvil
 pnpm install
 pnpm tauri dev</code></pre>
-          <a class="link" href="https://github.com/LucianoAdonis/anvil#readme">Build instructions</a>
+            <a class="link" href="https://github.com/LucianoAdonis/anvil#readme">Build instructions</a>
+          </div>
+        </div>
+        <p class="fine note" id="sign-note" data-signing-when="off">Builds are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper will warn the first time. On Windows choose "More info", then "Run anyway". On macOS right-click the app and choose Open. Signed Windows builds are coming through the SignPath Foundation program: see the <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">code signing policy</a>.</p>
+        <p class="fine note" data-signing-when="signpath">Windows builds are code-signed. Free code signing provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org">SignPath Foundation</a>, so the installer shows "SignPath Foundation" as the publisher. Read the <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">code signing policy</a>. If the macOS app is not notarized yet, right-click it and choose Open the first time.</p>
+      </div>
+    </section>
+
+    <section class="section" id="docs" aria-labelledby="docs-title">
+      <div class="wrap">
+        <header class="section-head reveal">
+          <p class="eyebrow">Documentation</p>
+          <h2 id="docs-title">Read how it works</h2>
+        </header>
+        <div class="grid">
+          <a class="card link-card reveal" href="https://github.com/LucianoAdonis/anvil#readme"><h3>Getting started</h3><p>Install, first run and the main screens.</p></a>
+          <a class="card link-card reveal" style="--d:1" href="https://github.com/LucianoAdonis/anvil/blob/main/docs/CHAT.md"><h3>Chat</h3><p>Folders, memories, attachments, shortcuts and where chats are stored.</p></a>
+          <a class="card link-card reveal" style="--d:2" href="https://github.com/LucianoAdonis/anvil/blob/main/docs/TOOLS.md"><h3>Tools and MCP</h3><p>The catalog, the tool loop and its safety rules, client configs.</p></a>
+          <a class="card link-card reveal" href="https://github.com/LucianoAdonis/anvil/blob/main/docs/BENCHMARKS.md"><h3>Benchmarks</h3><p>Run types, observed thinking, GPU sampling and the quality check.</p></a>
+          <a class="card link-card reveal" style="--d:1" href="https://github.com/LucianoAdonis/anvil/blob/main/docs/MODEL-HUB.md"><h3>Model hub</h3><p>Where every size, license and score comes from.</p></a>
+          <a class="card link-card reveal" style="--d:2" href="https://github.com/LucianoAdonis/anvil/blob/main/docs/E2E-ENGINES.md"><h3>Engines, end to end</h3><p>Each engine installed, launched, benchmarked and stopped on Windows.</p></a>
         </div>
       </div>
-      <p class="fine" id="sign-note" data-signing-when="off">Builds are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper will warn the first time. On Windows choose "More info", then "Run anyway". On macOS right-click the app and choose Open. Signed Windows builds are coming through the SignPath Foundation program: see the <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">code signing policy</a>.</p>
-      <p class="fine" data-signing-when="signpath">Windows builds are code-signed. Free code signing provided by <a href="https://about.signpath.io">SignPath.io</a>, certificate by <a href="https://signpath.org">SignPath Foundation</a>, so the installer shows "SignPath Foundation" as the publisher. Read the <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">code signing policy</a>. If the macOS app is not notarized yet, right-click it and choose Open the first time.</p>
     </section>
 
-    <section id="docs" class="docs wrap" aria-labelledby="docs-title">
-      <h2 id="docs-title">Documentation</h2>
-      <div class="grid">
-        <a class="card link-card" href="https://github.com/LucianoAdonis/anvil#readme"><h3>Getting started</h3><p>Install, first run and the main screens.</p></a>
-        <a class="card link-card" href="https://github.com/LucianoAdonis/anvil/blob/main/docs/PRIVACY-AND-SAFETY.md"><h3>Privacy and safety</h3><p>Every folder Anvil writes, every network call, and how to uninstall.</p></a>
-        <a class="card link-card" href="https://github.com/LucianoAdonis/anvil/blob/main/docs/BENCHMARKS.md"><h3>Benchmarks</h3><p>What each test measures and how to read the results.</p></a>
-        <a class="card link-card" href="https://github.com/LucianoAdonis/anvil/blob/main/docs/MODEL-HUB.md"><h3>Model hub</h3><p>Where the model data and scores come from.</p></a>
-        <a class="card link-card" href="https://github.com/LucianoAdonis/anvil/blob/main/docs/OPTIMIZE.md"><h3>Optimizer</h3><p>How settings are chosen for agents, coding and batch jobs.</p></a>
-        <a class="card link-card" href="https://github.com/LucianoAdonis/anvil/blob/main/docs/MACOS.md"><h3>macOS</h3><p>Building and running on a Mac.</p></a>
+    <section class="section alt" id="faq" aria-labelledby="faq-title">
+      <div class="wrap faq-wrap">
+        <header class="section-head reveal">
+          <p class="eyebrow">FAQ</p>
+          <h2 id="faq-title">Questions</h2>
+          <p class="section-lead">Something missing? <a href="https://github.com/LucianoAdonis/anvil/issues">Ask on GitHub</a>.</p>
+        </header>
+        <div class="faq">
+          <details class="reveal">
+            <summary>Do I need a powerful PC?</summary>
+            <p>No. Small models run on most recent laptops, even without a dedicated GPU. Anvil reads your hardware and only labels a model "fits your PC" when it will run comfortably. A GPU with 8 GB or more of memory makes things much faster.</p>
+          </details>
+          <details class="reveal">
+            <summary>Is it free? Is there an account?</summary>
+            <p>Anvil is free and open source under the MIT license. There is no account and no telemetry. The engines and models it downloads have their own licenses, which Anvil shows before you download.</p>
+          </details>
+          <details class="reveal">
+            <summary>Does it send my data anywhere?</summary>
+            <p>Your prompts and files stay on your PC. Anvil only goes online to download engines, models and tools you choose, to check for updates (you can turn this off), and to share a benchmark summary if you turn sharing on and press Share. The full list is in the privacy page.</p>
+          </details>
+          <details class="reveal">
+            <summary>How is this different from LM Studio or Ollama?</summary>
+            <p>Those are engines. Anvil sits on top of them: it installs and starts them, keeps one model folder for all of them, and measures them side by side with the same tests. You can keep using the engines you already have.</p>
+          </details>
+          <details class="reveal">
+            <summary>Can a model run tools on my PC by itself?</summary>
+            <p>Only read-only tools from local servers, or tools you listed yourself, run without asking. Anything that writes, runs code, browses or goes online waits for you to press Allow, and every call is shown with its result.</p>
+          </details>
+          <details class="reveal">
+            <summary>What is a "quant" or "context length"?</summary>
+            <p>A quant is a compressed version of a model: smaller and faster, slightly less precise. Context length is how much text the model can keep in mind at once. Anvil's built-in glossary explains these and other terms in plain words.</p>
+          </details>
+          <details class="reveal">
+            <summary>Why does my antivirus or SmartScreen warn about it?</summary>
+            <p data-signing-when="off">The current builds are not code-signed yet, so Windows does not recognise the publisher. The source code and the build process are public on GitHub. Signed Windows builds are planned through the SignPath Foundation program (<a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">code signing policy</a>).</p>
+            <p data-signing-when="signpath">Windows installers are signed by SignPath Foundation, which checks that they were built from Anvil's public source code on GitHub (<a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">code signing policy</a>). A new signature can still meet SmartScreen's "not commonly downloaded" warning for a few days after a release, until enough people have downloaded it. An antivirus warning on a signed file is worth reporting to us and to the antivirus vendor.</p>
+          </details>
+        </div>
       </div>
     </section>
 
-    <section id="faq" class="faq wrap" aria-labelledby="faq-title">
-      <h2 id="faq-title">Questions</h2>
-      <details>
-        <summary>Do I need a powerful PC?</summary>
-        <p>No. Small models run on most recent laptops, even without a dedicated GPU. Anvil reads your hardware and only labels a model "fits your PC" when it will run comfortably. A GPU with 8 GB or more of memory makes things much faster.</p>
-      </details>
-      <details>
-        <summary>Is it free? Is there an account?</summary>
-        <p>Anvil is free and open source under the MIT license. There is no account and no telemetry. The engines and models it downloads have their own licenses, which Anvil shows before you download.</p>
-      </details>
-      <details>
-        <summary>Does it send my data anywhere?</summary>
-        <p>Your prompts and files stay on your PC. Anvil only goes online to download engines and models you choose, to check for updates (you can turn this off), and to share a benchmark result if you press Share. The full list is in the privacy page.</p>
-      </details>
-      <details>
-        <summary>How is this different from LM Studio or Ollama?</summary>
-        <p>Those are engines. Anvil sits on top of them: it installs and starts them, keeps one model folder for all of them, and measures them side by side with the same tests. You can keep using the engines you already have.</p>
-      </details>
-      <details>
-        <summary>What is a "quant" or "context length"?</summary>
-        <p>A quant is a compressed version of a model: smaller and faster, slightly less precise. Context length is how much text the model can keep in mind at once. Anvil's built-in glossary explains these and other terms in plain words.</p>
-      </details>
-      <details>
-        <summary>Why does my antivirus or SmartScreen warn about it?</summary>
-        <p data-signing-when="off">The current builds are not code-signed yet, so Windows does not recognise the publisher. The source code and the build process are public on GitHub. Signed Windows builds are planned through the SignPath Foundation program (<a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">code signing policy</a>).</p>
-        <p data-signing-when="signpath">Windows installers are signed by SignPath Foundation, which checks that they were built from Anvil's public source code on GitHub (<a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">code signing policy</a>). A new signature can still meet SmartScreen's "not commonly downloaded" warning for a few days after a release, until enough people have downloaded it. An antivirus warning on a signed file is worth reporting to us and to the antivirus vendor.</p>
-      </details>
+    <section class="section cta-band" aria-labelledby="cta-title">
+      <div class="wrap">
+        <div class="cta-card reveal">
+          <img src="favicon.svg" alt="" width="56" height="56" />
+          <h2 id="cta-title">Forge your local AI setup</h2>
+          <p>Free, open source, and yours to keep. No account needed.</p>
+          <div class="cta">
+            <a class="btn primary" href="#download">Download Anvil</a>
+            <a class="btn ghost" href="https://github.com/LucianoAdonis/anvil">Star on GitHub</a>
+          </div>
+        </div>
+      </div>
     </section>
   </main>
 
   <footer class="foot">
     <div class="wrap foot-inner">
-      <span>Anvil is open source under the MIT license.</span>
-      <span>
-        <a href="https://github.com/LucianoAdonis/anvil">GitHub</a> ·
-        <a href="https://github.com/LucianoAdonis/anvil/releases">Releases</a> ·
-        <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">Code signing policy</a> ·
+      <a class="brand" href="#top"><img src="favicon.svg" alt="" width="24" height="24" /><span>Anvil</span></a>
+      <p class="muted">Open source under the MIT license.</p>
+      <nav class="foot-links" aria-label="Footer">
+        <a href="https://github.com/LucianoAdonis/anvil">GitHub</a>
+        <a href="https://github.com/LucianoAdonis/anvil/releases">Releases</a>
+        <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">Code signing policy</a>
         <a href="https://github.com/LucianoAdonis/anvil/issues">Report a problem</a>
-      </span>
+      </nav>
     </div>
   </footer>
 

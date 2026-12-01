@@ -93,7 +93,6 @@ def main() -> None:
 
     shutil.copyfile(fav, SITE / "favicon.svg")
     shutil.copyfile(fav, PUBLIC / "favicon.svg")
-    shutil.copyfile(ASSETS / "anvil-mark.svg", SITE / "anvil-mark.svg")
 
     manifest = {
         "name": "Anvil",
