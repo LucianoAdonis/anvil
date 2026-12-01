@@ -23,6 +23,7 @@ import Builds from "./pages/Builds";
 import Optimize from "./pages/Optimize";
 import Glossary from "./pages/Glossary";
 import Tools from "./pages/Tools";
+import Simulator from "./pages/Simulator";
 import { HelpContext, type HelpActions } from "./components/help/HelpContext";
 import { CommandPalette, type PaletteItem } from "./components/help/CommandPalette";
 import { ShortcutsSheet } from "./components/help/ShortcutsSheet";
@@ -33,7 +34,7 @@ import { setIntent } from "./lib/intents";
 import { NavContext } from "./lib/nav";
 import { matchShortcut, MOD, NUMBERED_PAGES } from "./lib/shortcuts";
 
-export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "discover" | "integrations" | "builds" | "optimize" | "glossary" | "tools";
+export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "discover" | "integrations" | "builds" | "optimize" | "glossary" | "tools" | "simulator";
 
 interface NavItem {
   id: PageId;
@@ -66,6 +67,7 @@ export const NAV: { label: string | null; items: NavItem[] }[] = [
     items: [
       { id: "benchmarks", label: "Benchmarks", icon: "benchmarks" },
       { id: "community", label: "Community", icon: "community" },
+      { id: "simulator", label: "Speed simulator", icon: "compare" },
     ],
   },
   {
@@ -93,6 +95,7 @@ const PAGE_WORDS: Partial<Record<PageId, string>> = {
   tools: "mcp servers web search fetch browser playwright filesystem git memory skills agent tool calls",
   glossary: "help terms explain learn",
   settings: "preferences options privacy updates export import",
+  simulator: "compare mac pc gpu expected speed estimate quant quality tok/s feel reading",
 };
 
 const THEME_NEXT: Record<ThemeChoice, ThemeChoice> = { system: "light", light: "dark", dark: "system" };
@@ -118,6 +121,7 @@ function renderPage(page: PageId, navigate: (p: PageId) => void) {
     case "optimize": return <Optimize />;
     case "glossary": return <Glossary />;
     case "tools": return <Tools />;
+    case "simulator": return <Simulator />;
   }
 }
 

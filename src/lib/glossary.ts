@@ -198,7 +198,7 @@ export const GLOSSARY: GlossaryEntry[] = [
     body: [
       "Anvil reports decode speed (writing) and prefill speed (reading) separately, because they depend on different things. Aggregate speed adds up all parallel requests.",
     ],
-    related: ["prefill-decode", "ttft", "parallel"],
+    related: ["prefill-decode", "ttft", "parallel", "speed-feel"],
   },
   {
     id: "prefill-decode",
@@ -387,6 +387,21 @@ export const GLOSSARY: GlossaryEntry[] = [
       "The engines' own folders (LM Studio, Ollama) stay where those apps keep them.",
     ],
     related: ["profile"],
+  },
+  {
+    id: "speed-feel",
+    term: "What tok/s feels like",
+    aka: ["speed guide", "how fast is fast enough", "reading speed", "wait time"],
+    category: "speed",
+    short: "Under 10 tok/s is slower than you read; above about 20, normal chat feels instant. Prefill speed sets the wait before the first word on long prompts.",
+    body: [
+      "A person reads about 200 to 350 words a minute, roughly 4 to 8 tokens a second. Below that, you wait for the model; from 10 to 20 it keeps pace; above 20 chat feels instant; above 40 code and long answers arrive in seconds, which coding agents need.",
+      "Length matters as much as speed. At 20 tok/s a 300-token reply takes 15 seconds, a 1,000-token answer 50 seconds and a 4,000-token code file over 3 minutes. At 80 tok/s the same file takes under a minute.",
+      "Prefill (reading the prompt) decides how long you wait before anything appears. At 500 tok/s a 4K prompt takes 8 seconds and a 64K prompt over 2 minutes; at 5,000 tok/s both are quick. Long prompts read slower than short ones, and decode slows as the context fills.",
+      "The Speed simulator page has an interactive version with sliders, and every benchmark result links to it with its own numbers.",
+    ],
+    example: "Comfortable chat: 20 tok/s or more. A coding agent that reads whole files: 40 tok/s or more writing, and 1,000 tok/s or more reading.",
+    related: ["tokens-per-second", "prefill-decode", "ttft"],
   },
 ];
 

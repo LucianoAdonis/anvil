@@ -47,6 +47,72 @@ pub struct ChatSettings {
     /// Avatars for this chat only (`None`, or a side left at "default": the app's avatars).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub avatars: Option<Avatars>,
+    /// Nucleus sampling, 0 to 1 (`None`: the engine's).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub top_p: Option<f64>,
+    /// The context a setup is meant for, in tokens. Only a hint: the engine decides what is loaded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_hint: Option<u32>,
+    /// Reading pace: reveal replies at this many tokens per second (0 is off). Display only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pace: Option<f64>,
+    /// Ask for 3 to 5 suggested replies after each reply.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggestions: Option<bool>,
+    /// Clicking a suggestion sends it (true) or puts it in the message box (false).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggest_send: Option<bool>,
+    /// The chat preset this chat was set up from (`chat_presets`), for display only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
+}
+
+/// Highest reading pace the app offers, in tokens per second.
+pub const MAX_PACE: f64 = 200.0;
+pub const MAX_SYSTEM_PROMPT: usize = 20_000;
+
+/// Check the ranges of chat or folder settings before they are stored.
+pub fn validate_settings(s: &ChatSettings) -> Result<()> {
+    if let Some(t) = s.temperature {
+        if !(0.0..=2.0).contains(&t) {
+            return Err(Error::Invalid("temperature must be between 0 and 2".into()));
+        }
+    }
+    if let Some(p) = s.top_p {
+        if !(0.0..=1.0).contains(&p) {
+            return Err(Error::Invalid("top_p must be between 0 and 1".into()));
+        }
+    }
+    if let Some(p) = s.pace {
+        if !p.is_finite() || !(0.0..=MAX_PACE).contains(&p) {
+            return Err(Error::Invalid(format!("the reading pace must be between 0 (off) and {MAX_PACE} tokens per second")));
+        }
+    }
+    if let Some(t) = &s.thinking {
+        if !matches!(t.as_str(), "off" | "on" | "default") {
+            return Err(Error::Invalid(format!("unknown thinking setting '{t}'")));
+        }
+    }
+    if let Some(n) = s.max_tokens {
+        if n > 1_048_576 {
+            return Err(Error::Invalid("max tokens must be at most 1048576".into()));
+        }
+    }
+    if let Some(n) = s.context_hint {
+        if n > 4_194_304 {
+            return Err(Error::Invalid("the context hint must be at most 4194304 tokens".into()));
+        }
+    }
+    if s.system_prompt.as_ref().is_some_and(|p| p.chars().count() > MAX_SYSTEM_PROMPT) {
+        return Err(Error::Invalid(format!("keep the system prompt under {MAX_SYSTEM_PROMPT} characters")));
+    }
+    if let Some(p) = &s.preset {
+        check_id(p)?;
+    }
+    if let Some(a) = &s.avatars {
+        validate_avatars(a)?;
+    }
+    Ok(())
 }
 
 /// How one side of the conversation is drawn next to its messages.
@@ -165,6 +231,12 @@ pub struct StoredMessage {
     /// Tool calls made while writing this reply (the tool loop's events), shown inline.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tool_calls: Vec<serde_json::Value>,
+    /// Replies the model suggested the user could send next (`chat_suggest`), shown as chips.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub suggestions: Vec<String>,
+    /// The reading pace this reply was shown at, in tokens per second (absent: as it streamed).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pace: Option<f64>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -429,10 +501,11 @@ pub fn validate(chat: &Chat) -> Result<()> {
     if let Some(f) = &chat.folder_id {
         check_id(f)?;
     }
-    if let Some(a) = &chat.settings.avatars {
-        validate_avatars(a)?;
-    }
+    validate_settings(&chat.settings)?;
     for m in &chat.messages {
+        if m.suggestions.len() > crate::chat_suggest::MAX_SUGGESTIONS || m.suggestions.iter().any(|x| x.chars().count() > crate::chat_suggest::MAX_SUGGESTION_CHARS) {
+            return Err(Error::Invalid("too many or too long suggested replies".into()));
+        }
         if m.role != "user" && m.role != "assistant" {
             return Err(Error::Invalid(format!("unknown message role '{}'", m.role)));
         }
@@ -578,6 +651,7 @@ pub fn upsert_folder(lib: &mut Library, mut folder: Folder, now: &str) -> Result
         folder.id = new_id();
     }
     check_id(&folder.id)?;
+    validate_settings(&folder.settings)?;
     folder.name = folder.name.split_whitespace().collect::<Vec<_>>().join(" ");
     if folder.name.is_empty() {
         return Err(Error::Invalid("a folder needs a name".into()));
@@ -795,7 +869,7 @@ mod tests {
     const LATER: &str = "2026-11-30T11:00:00.000Z";
 
     fn msg(role: &str, text: &str) -> StoredMessage {
-        StoredMessage { id: new_id(), role: role.into(), content: text.into(), reasoning: String::new(), attachments: vec![], model: None, stats: None, error: None, created_at: NOW.into(), tool_calls: vec![] }
+        StoredMessage { id: new_id(), role: role.into(), content: text.into(), reasoning: String::new(), attachments: vec![], model: None, stats: None, error: None, created_at: NOW.into(), tool_calls: vec![], suggestions: vec![], pace: None }
     }
 
     fn chat(id: &str, title: &str, msgs: Vec<StoredMessage>) -> Chat {
@@ -1069,5 +1143,48 @@ mod tool_fields_tests {
         assert_eq!(t.servers, vec!["fetch"]);
         assert_eq!(serde_json::from_str::<ChatSettings>(&serde_json::to_string(&s).unwrap()).unwrap(), s);
         assert!(!serde_json::to_string(&ChatSettings::default()).unwrap().contains("tools"));
+    }
+}
+
+#[cfg(test)]
+mod pace_and_suggestion_fields_tests {
+    use super::*;
+
+    #[test]
+    fn new_fields_round_trip_and_stay_optional() {
+        let old: StoredMessage = serde_json::from_str(r#"{"id":"a","role":"assistant","content":"hi"}"#).unwrap();
+        assert!(old.suggestions.is_empty() && old.pace.is_none());
+        let json = serde_json::to_string(&old).unwrap();
+        assert!(!json.contains("suggestions") && !json.contains("pace"), "old chats are stored as before: {json}");
+        let s: ChatSettings = serde_json::from_str(r#"{"pace":8,"suggestions":true,"suggest_send":false,"top_p":0.9,"context_hint":16384,"preset":"story"}"#).unwrap();
+        assert_eq!((s.pace, s.suggestions, s.top_p, s.context_hint, s.preset.as_deref()), (Some(8.0), Some(true), Some(0.9), Some(16384), Some("story")));
+        assert_eq!(serde_json::from_str::<ChatSettings>(&serde_json::to_string(&s).unwrap()).unwrap(), s);
+        assert!(!serde_json::to_string(&ChatSettings::default()).unwrap().contains("pace"));
+    }
+
+    #[test]
+    fn settings_and_suggestions_are_checked_when_stored() {
+        let base = || Chat { id: "s1".into(), title: "x".into(), folder_id: None, pinned: false, created_at: String::new(), updated_at: String::new(), settings: ChatSettings::default(), messages: vec![] };
+        let mut c = base();
+        c.settings.pace = Some(8.0);
+        assert!(validate(&c).is_ok());
+        c.settings.pace = Some(-2.0);
+        assert!(validate(&c).is_err());
+        c = base();
+        c.settings.top_p = Some(2.0);
+        assert!(validate(&c).is_err());
+        c = base();
+        c.settings.preset = Some("../x".into());
+        assert!(validate(&c).is_err());
+        c = base();
+        let mut m: StoredMessage = serde_json::from_str(r#"{"id":"a","role":"assistant","content":"hi"}"#).unwrap();
+        m.suggestions = vec!["one".into(); 5];
+        c.messages.push(m.clone());
+        assert!(validate(&c).is_ok());
+        m.suggestions = vec!["one".into(); 6];
+        c.messages = vec![m];
+        assert!(validate(&c).is_err());
+        let mut lib = Library::default();
+        assert!(upsert_folder(&mut lib, Folder { id: String::new(), name: "Hot".into(), settings: ChatSettings { temperature: Some(9.0), ..Default::default() }, created_at: String::new() }, "now").is_err());
     }
 }

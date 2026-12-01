@@ -1,0 +1,125 @@
+{
+  "presets": [
+    {
+      "id": "quick",
+      "name": "Quick chat",
+      "description": "Short, direct answers as fast as the model writes them.",
+      "settings": {
+        "system_prompt": "Answer briefly and directly. Use a short list or a small table when it helps.",
+        "temperature": 0.7,
+        "top_p": null,
+        "thinking": "off",
+        "max_tokens": 1024,
+        "context_hint": null,
+        "pace": 0.0,
+        "suggestions": false,
+        "tools": false
+      },
+      "builtin": true,
+      "created_at": "",
+      "updated_at": ""
+    },
+    {
+      "id": "thoughtful",
+      "name": "Thoughtful",
+      "description": "Thinking on and room for a long answer, for questions that need reasoning.",
+      "settings": {
+        "system_prompt": "Think the problem through before answering. State assumptions, then give a clear answer.",
+        "temperature": 0.6,
+        "top_p": 0.95,
+        "thinking": "on",
+        "max_tokens": 8192,
+        "context_hint": 32768,
+        "pace": 0.0,
+        "suggestions": false,
+        "tools": null
+      },
+      "builtin": true,
+      "created_at": "",
+      "updated_at": ""
+    },
+    {
+      "id": "story",
+      "name": "Roleplay and story",
+      "description": "Creative replies revealed at reading pace, with suggested replies to pick from.",
+      "settings": {
+        "system_prompt": "You are a creative storyteller and roleplay partner. Stay in character, write vivid but compact scenes of one to three paragraphs, and end each turn where the user can act.",
+        "temperature": 1.0,
+        "top_p": 0.95,
+        "thinking": "off",
+        "max_tokens": 1024,
+        "context_hint": 16384,
+        "pace": 8.0,
+        "suggestions": true,
+        "tools": false
+      },
+      "builtin": true,
+      "created_at": "",
+      "updated_at": ""
+    },
+    {
+      "id": "coding",
+      "name": "Coding helper",
+      "description": "Precise, low temperature, code first, with room for longer files.",
+      "settings": {
+        "system_prompt": "You are a senior software engineer. Answer with working code first, then a short explanation. Name files and functions, and point out edge cases.",
+        "temperature": 0.2,
+        "top_p": 0.9,
+        "thinking": "off",
+        "max_tokens": 8192,
+        "context_hint": 32768,
+        "pace": 0.0,
+        "suggestions": false,
+        "tools": null
+      },
+      "builtin": true,
+      "created_at": "",
+      "updated_at": ""
+    },
+    {
+      "id": "study",
+      "name": "Study buddy",
+      "description": "Explains step by step and checks understanding, with follow-up questions to pick.",
+      "settings": {
+        "system_prompt": "You are a patient tutor. Explain step by step with a simple example, then ask one short question to check understanding.",
+        "temperature": 0.5,
+        "top_p": null,
+        "thinking": "off",
+        "max_tokens": 2048,
+        "context_hint": null,
+        "pace": 15.0,
+        "suggestions": true,
+        "tools": false
+      },
+      "builtin": true,
+      "created_at": "",
+      "updated_at": ""
+    },
+    {
+      "id": "brainstorm",
+      "name": "Brainstorm",
+      "description": "High variety, many ideas, and suggested directions to explore next.",
+      "settings": {
+        "system_prompt": "Brainstorm freely. Give many varied ideas as a list, from safe to bold, one line each, then name the two most promising.",
+        "temperature": 1.1,
+        "top_p": 0.95,
+        "thinking": "off",
+        "max_tokens": 2048,
+        "context_hint": null,
+        "pace": 0.0,
+        "suggestions": true,
+        "tools": false
+      },
+      "builtin": true,
+      "created_at": "",
+      "updated_at": ""
+    }
+  ],
+  "hidden": [],
+  "defaults": {
+    "pace": null,
+    "suggestions": false,
+    "suggest_send": false,
+    "new_chat_preset": null
+  }
+}

@@ -32,6 +32,7 @@ PAGES = [
     ("profiles", "Profiles"),
     ("benchmarks", "Benchmarks"),
     ("community", "Community"),
+    ("simulator", "Speed simulator"),
     ("integrations", "Integrations"),
     ("hardware", "Hardware"),
     ("glossary", "Glossary"),
@@ -51,10 +52,19 @@ EXTRAS = [
     ("tools-test", "tools", "Tools", [r"^Test$", r"^Start and list tools$"]),
     ("chat-conversation", "chat", "Chat", [r"^KV cache: f16 or q8_0\?"]),
     ("chat-avatars", "chat", "Chat", [r"^Folders and memories$", r"^Avatars"]),
+    # A new chat from the story preset with its settings open (Setup, Reading and replies), then
+    # the preset manager. The settings panel stays open, so chat-presets does not press it again.
+    ("chat-setup", "chat", "Chat", [r"^New chat$", r"^Roleplay and story$", r"^Chat settings$"]),
+    ("chat-presets", "chat", "Chat", [r"^Manage presets$"]),
     # Last for Chat: focus mode is remembered and hides the buttons the steps above press.
-    ("chat-focus", "chat", "Chat", [r"^KV cache: f16 or q8_0\?", r"^Focus$"]),
+    # chat-setup left the settings open, which moves the chat list behind the Chats button at
+    # this width: close them first.
+    ("chat-focus", "chat", "Chat", [r"^Chat settings$", r"^KV cache: f16 or q8_0\?", r"^Focus$"]),
     ("benchmarks-export", "benchmarks", "Benchmarks", [r"^Export all"]),
     ("benchmarks-start", "benchmarks", "Benchmarks", [r"^Load a model$"]),
+    ("simulator-quality", "simulator", "Speed simulator", [r"^Quality by quant$"]),
+    # Playwright cannot take a "/" inside a name regex, so "tok.s" stands for "tok/s".
+    ("simulator-feel", "simulator", "Speed simulator", [r"^What does tok.s feel like", r"^Play at "]),
 ]
 
 

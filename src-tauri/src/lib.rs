@@ -193,6 +193,13 @@ pub fn run() {
             commands::chats_import,
             commands::chat_model_caps,
             commands::chat_stream,
+            // Chat presets, app defaults and suggested replies
+            commands::chat_presets,
+            commands::chat_preset_save,
+            commands::chat_preset_delete,
+            commands::chat_presets_restore,
+            commands::chat_defaults_save,
+            commands::chat_suggest,
             // Built-in default profiles and what a profile changes (Profiles page)
             commands::defaults_list,
             commands::default_hide,

@@ -4,7 +4,11 @@ import {
   type ChatAttachment, type ChatDelta, type ChatFolder, type ChatLibrary, type ChatSettings, type ChatStats, type ChatSummary,
   type EngineStatus, type JobDoneEvent, type ModelCaps, type SavedChat, type StoredMessage,
   type ChatTools, type LoopEvent, type RichMessage, type Skill, type ToolSupport, type ToolsDone, type ToolsEvent,
+  type ChatPreset, type ChatPresetView,
 } from "../lib/api";
+import { applyPreset, effectiveExtras, parseSuggestionValue, presetFromSettings, textOnly } from "../lib/chatPresets";
+import { ReplySuggestions } from "../components/chat/ReplySuggestions";
+import { currentPreset, PresetPicker, PresetsModal, ReadingCard, SetupCard } from "../components/chat/ChatPresets";
 import { activeMemories, effectiveSettings, newId, planRequest, titleFrom } from "../lib/chatPrompt";
 import { displayTitle, focusMode, headerControls, lastChat, looksLikePath, modelLabel, resolveAvatars, type HeaderControls } from "../lib/chatView";
 import { readAttachment } from "../lib/attachments";
@@ -52,6 +56,14 @@ function parseStats(value: string | null): ChatStats | null {
     }
   } catch { /* not JSON stats */ }
   return null;
+}
+
+/** A running suggested-replies request (`chat_suggest`), cancelable. */
+interface SuggestRun {
+  id: number | null;
+  chatId: string;
+  msgId: string;
+  cancelled: boolean;
 }
 
 interface RunningJob {
@@ -112,6 +124,17 @@ export default function Chat({ onNavigate, active = true }: {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [naming, setNaming] = useState(false);
   const [folderDelete, setFolderDelete] = useState<ChatFolder | null>(null);
+  const [presetView, setPresetView] = useState<ChatPresetView | null>(null);
+  const [presetsOpen, setPresetsOpen] = useState<{ draft: ChatPreset | null } | null>(null);
+  /** The reply being revealed at a reading pace, and that pace. */
+  const [paced, setPaced] = useState<{ msgId: string; tps: number } | null>(null);
+  const [suggesting, setSuggesting] = useState<{ chatId: string; msgId: string } | null>(null);
+  const suggestRef = useRef<SuggestRun | null>(null);
+  const earlySuggestRef = useRef<JobDoneEvent[]>([]);
+  const presetViewRef = useRef(presetView);
+  presetViewRef.current = presetView;
+  const pacedRef = useRef(paced);
+  pacedRef.current = paced;
   const toolEventsRef = useRef<LoopEvent[]>([]);
   const earlyToolsRef = useRef<(ToolsEvent | ToolsDone)[]>([]);
 
@@ -183,6 +206,15 @@ export default function Chat({ onNavigate, active = true }: {
         .catch(() => lastChat.set(null));
     }
     chatApi.library().then(setLibrary).catch(() => {});
+    // Presets and the app defaults; a blank chat starts from the default preset, if one is set.
+    chatApi.presets()
+      .then((v) => {
+        setPresetView(v);
+        const p = v.presets.find((x) => x.id === v.defaults.new_chat_preset);
+        const cur = chatRef.current;
+        if (p && !cur.created_at && cur.messages.length === 0 && Object.keys(cur.settings).length === 0) setCurrent({ ...cur, settings: applyPreset(cur.settings, p) });
+      })
+      .catch(() => {});
     // Tools enabled on the Tools page, and the skills (both optional: chat works without them).
     toolsApi.view()
       .then((v) => setToolServers(v.config.servers.filter((s) => s.enabled).map((s) => {
@@ -211,6 +243,7 @@ export default function Chat({ onNavigate, active = true }: {
 
   const folder = library.folders.find((f) => f.id === chat.folder_id) ?? null;
   const eff = effectiveSettings(chat.settings, folder?.settings);
+  const extras = effectiveExtras(chat.settings, folder?.settings, presetView?.defaults);
   const engineUrl = eff.engine_url && engines.some((e) => e.base_url === eff.engine_url) ? eff.engine_url : engines[0]?.base_url ?? "";
   const currentEngine = engines.find((e) => e.base_url === engineUrl) ?? null;
   const loaded = useMemo(() => (currentEngine?.models ?? []).filter((m) => m.loaded && !m.embedding), [currentEngine]);
@@ -255,6 +288,45 @@ export default function Chat({ onNavigate, active = true }: {
     setCurrent({ ...cur, messages: cur.messages.map((m) => (m.id === msgId ? fn(m) : m)) });
   }, [setCurrent]);
 
+  /** Ask the model for suggested replies to a finished reply (when the chat has them on). */
+  const requestSuggestionsRef = useRef<(c: SavedChat, msgId: string, force?: boolean) => void>(() => {});
+  const afterReplyRef = useRef<(c: SavedChat, msgId: string) => void>(() => {});
+  afterReplyRef.current = (c, msgId) => requestSuggestionsRef.current(c, msgId);
+
+  const cancelSuggestions = useCallback(() => {
+    const run = suggestRef.current;
+    if (!run) return;
+    run.cancelled = true;
+    if (run.id !== null) void api.jobCancel(run.id).catch(() => {});
+    suggestRef.current = null;
+    setSuggesting(null);
+  }, []);
+
+  /** Store suggestions on a reply (the open chat, or another one by id). */
+  const storeSuggestions = useCallback((chatId: string, msgId: string, list: string[]) => {
+    const apply = (c: SavedChat): SavedChat => ({ ...c, messages: c.messages.map((m) => (m.id === msgId ? { ...m, suggestions: list } : m)) });
+    if (chatRef.current.id === chatId) {
+      const next = apply(chatRef.current);
+      setCurrent(next);
+      if (next.created_at) persist(next, true);
+    } else {
+      chatApi.get(chatId).then((c) => chatApi.save(apply(c))).catch(() => {});
+    }
+  }, [persist, setCurrent]);
+
+  const onSuggestDoneRef = useRef<(e: JobDoneEvent) => void>(() => {});
+  onSuggestDoneRef.current = (e: JobDoneEvent) => {
+    const run = suggestRef.current;
+    if (!run) return;
+    if (run.id === null) { earlySuggestRef.current.push(e); return; }
+    if (run.id !== e.job) return;
+    suggestRef.current = null;
+    setSuggesting(null);
+    // A failed or unparsable answer shows no suggestions; the reply itself is untouched.
+    const list = e.ok ? parseSuggestionValue(e.value) : [];
+    if (list.length > 0) storeSuggestions(run.chatId, run.msgId, list);
+  };
+
   /** End the running reply: fold in the streamed text and the stats or error, then store it. */
   const finish = useCallback((patch: Partial<StoredMessage>) => {
     const j = jobRef.current;
@@ -267,6 +339,8 @@ export default function Chat({ onNavigate, active = true }: {
       const next = apply(chatRef.current);
       setCurrent(next);
       persist(next);
+      // Suggested replies are asked after the reply, never instead of it.
+      if (!patch.error && patch.stats?.finish_reason !== "cancelled" && buf.content.trim()) afterReplyRef.current(next, j.msgId);
     } else {
       chatApi.get(j.chatId).then((c) => persist(apply(c))).catch(() => {});
     }
@@ -287,6 +361,7 @@ export default function Chat({ onNavigate, active = true }: {
       if (chatRef.current.id === j.chatId && Date.now() - lastSaveRef.current > STREAM_SAVE_MS) persist(chatRef.current, true);
     }).then((fn) => { if (disposed) fn(); else unsubDelta = fn; });
     api.onJobDone((e: JobDoneEvent) => {
+      if (e.kind === "suggest") { onSuggestDoneRef.current(e); return; }
       const j = jobRef.current;
       if (e.kind !== "chat" || !j || j.id !== e.job) return;
       finish(e.ok ? { stats: parseStats(e.value) } : { error: e.message });
@@ -360,7 +435,10 @@ export default function Chat({ onNavigate, active = true }: {
       return;
     }
     setSendError(null);
-    const reply: StoredMessage = { id: newId(), role: "assistant", content: "", reasoning: "", attachments: [], model, stats: null, error: null, created_at: nowIso() };
+    cancelSuggestions();
+    const x = effectiveExtras(base.settings, baseFolder?.settings, presetViewRef.current?.defaults);
+    const reply: StoredMessage = { id: newId(), role: "assistant", content: "", reasoning: "", attachments: [], model, stats: null, error: null, created_at: nowIso(), pace: x.pace > 0 ? x.pace : null };
+    setPaced(x.pace > 0 ? { msgId: reply.id, tps: x.pace } : null);
     const next: SavedChat = { ...base, messages: [...base.messages, reply] };
     stickRef.current = true;
     setCurrent(next);
@@ -406,7 +484,7 @@ export default function Chat({ onNavigate, active = true }: {
     const running: RunningJob = { id: null, chatId: next.id, msgId: reply.id };
     jobRef.current = running;
     setJob(running);
-    chatApi.stream({ base_url: engineUrl, model, messages: p.messages, thinking: s.thinking, max_tokens: s.max_tokens, temperature: s.temperature })
+    chatApi.stream({ base_url: engineUrl, model, messages: p.messages, thinking: s.thinking, max_tokens: s.max_tokens, temperature: s.temperature, ...(x.top_p != null ? { top_p: x.top_p } : {}) })
       .then((id) => {
         if (jobRef.current !== running) return;
         running.id = id;
@@ -418,12 +496,45 @@ export default function Chat({ onNavigate, active = true }: {
       });
   };
 
+  requestSuggestionsRef.current = (c: SavedChat, msgId: string, force = false) => {
+    const cFolder = library.folders.find((f) => f.id === c.folder_id) ?? null;
+    const x = effectiveExtras(c.settings, cFolder?.settings, presetViewRef.current?.defaults);
+    if ((!x.suggestions && !force) || !engineUrl || !model) return;
+    const idx = c.messages.findIndex((m) => m.id === msgId);
+    if (idx < 0 || c.messages[idx].role !== "assistant" || !c.messages[idx].content.trim()) return;
+    cancelSuggestions();
+    const s = effectiveSettings(c.settings, cFolder?.settings);
+    const p = planRequest(c.messages.slice(0, idx + 1), s, activeMemories(library.memories, c.folder_id), context);
+    const run: SuggestRun = { id: null, chatId: c.id, msgId, cancelled: false };
+    suggestRef.current = run;
+    earlySuggestRef.current = [];
+    setSuggesting({ chatId: c.id, msgId });
+    chatApi.suggest({ base_url: engineUrl, model, messages: textOnly(p.messages) })
+      .then((id) => {
+        if (run.cancelled) { void api.jobCancel(id).catch(() => {}); return; }
+        run.id = id;
+        const early = earlySuggestRef.current.find((e) => e.job === id);
+        earlySuggestRef.current = [];
+        if (early) onSuggestDoneRef.current(early);
+      })
+      .catch(() => {
+        if (suggestRef.current !== run) return;
+        suggestRef.current = null;
+        setSuggesting(null);
+      });
+  };
+
   const visionBlocked = attachments.some((a) => a.kind === "image") && caps?.vision === false;
   const canSend = (!!input.trim() || attachments.length > 0) && !!engineUrl && !!model && !busy && !visionBlocked;
 
   const send = () => {
     if (!canSend) return;
-    const text = input.trim();
+    sendText(input.trim());
+  };
+
+  /** Send a message: what is typed, or a suggested reply that was clicked. */
+  const sendText = (text: string) => {
+    if (!engineUrl || !model || busy || visionBlocked || (!text && attachments.length === 0)) return;
     const userMsg: StoredMessage = { id: newId(), role: "user", content: text, reasoning: "", attachments, model: null, stats: null, error: null, created_at: nowIso() };
     let base = chatRef.current;
     if (editingId) {
@@ -460,6 +571,7 @@ export default function Chat({ onNavigate, active = true }: {
   }, []);
 
   const stop = useCallback(() => {
+    setPaced(null);
     const j = jobRef.current;
     if (j?.id != null) void (j.kind === "tools" ? toolsApi.agentCancel(j.id) : api.jobCancel(j.id));
   }, []);
@@ -479,7 +591,12 @@ export default function Chat({ onNavigate, active = true }: {
   };
 
   const newChat = useCallback((folderId: string | null) => {
-    setCurrent(blankChat(folderId));
+    cancelSuggestions();
+    setPaced(null);
+    const blank = blankChat(folderId);
+    const view = presetViewRef.current;
+    const start = view?.presets.find((p) => p.id === view.defaults.new_chat_preset);
+    setCurrent(start ? { ...blank, settings: applyPreset(blank.settings, start) } : blank);
     lastChat.set(null);
     setRenaming(null);
     setInput("");
@@ -489,11 +606,15 @@ export default function Chat({ onNavigate, active = true }: {
     setAttachError(null);
     setShowList(false);
     window.setTimeout(() => inputRef.current?.focus(), 0);
-  }, [setCurrent]);
+  }, [setCurrent, cancelSuggestions]);
 
   const openChat = (id: string) => {
     chatApi.get(id)
       .then((c) => {
+        if (chatRef.current.id !== c.id) {
+          cancelSuggestions();
+          setPaced(null);
+        }
         setCurrent(c);
         lastChat.set(c.id);
         setRenaming(null);
@@ -669,6 +790,12 @@ export default function Chat({ onNavigate, active = true }: {
       .finally(() => setNaming(false));
   };
 
+  const endPace = useCallback((id: string) => setPaced((p) => (p?.msgId === id ? null : p)), []);
+  const followReveal = useCallback(() => {
+    const el = threadRef.current;
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
+  }, []);
+
   // Chat shortcuts. Dialogs stop Escape themselves, so it only reaches here when none is open.
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyRef.current = (e: KeyboardEvent) => {
@@ -682,6 +809,7 @@ export default function Chat({ onNavigate, active = true }: {
     else if (mod && e.shiftKey && key === "s") { e.preventDefault(); toggleSide(); }
     else if (mod && e.shiftKey && key === "m") { e.preventDefault(); toggleFocus(); }
     else if (key === "Escape" && jobRef.current) { e.preventDefault(); stop(); }
+    else if (key === "Escape" && pacedRef.current) { e.preventDefault(); setPaced(null); }
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => keyRef.current(e);
@@ -704,6 +832,15 @@ export default function Chat({ onNavigate, active = true }: {
       <Notice tone="info">Anvil cannot tell whether {model} reads images. If it does not, the engine answers with an error.</Notice>
     ) : null
   ) : null;
+
+  const applyPresetToChat = (p: ChatPreset) => changeSettings(applyPreset(chatRef.current.settings, p));
+  const lastMsg = chat.messages[chat.messages.length - 1];
+  const suggestionsFor = lastMsg?.role === "assistant" && extras.suggestions && !busy && paced?.msgId !== lastMsg.id ? lastMsg : null;
+  const pickSuggestion = (text: string) => {
+    if (extras.suggest_send && !editingId) { sendText(text); return; }
+    setInput(text);
+    inputRef.current?.focus();
+  };
 
   const avatars = resolveAvatars(library.avatars, chat.settings.avatars);
   const shownTitle = displayTitle(chat.title);
@@ -825,6 +962,7 @@ export default function Chat({ onNavigate, active = true }: {
                 <span className="empty-icon"><Icon name="chat" size={22} /></span>
                 <p className="empty-title">Start the conversation</p>
                 <p className="muted">Replies render as Markdown, with speed for every reply. Chats are saved on this PC only.</p>
+                <PresetPicker presets={presetView?.presets ?? []} current={currentPreset(presetView, chat.settings)?.id ?? null} onPick={applyPresetToChat} />
                 <div className="suggestions">
                   {STARTERS.map((s) => (
                     <button key={s} type="button" className="suggestion" onClick={() => { setInput(s); inputRef.current?.focus(); }}>{s}</button>
@@ -844,6 +982,10 @@ export default function Chat({ onNavigate, active = true }: {
                 onRegenerate={regenerate}
                 onDelete={deleteMessage}
                 onDecide={decideTool}
+                pace={paced?.msgId === m.id ? paced.tps : 0}
+                onPaceDone={endPace}
+                onShowAll={endPace}
+                onReveal={followReveal}
               />
             ))}
           </div>
@@ -859,6 +1001,17 @@ export default function Chat({ onNavigate, active = true }: {
           {toolStatus && streamingHere && <p className="tools-status" role="status"><Icon name="wrench" size={12} /> {toolStatus}</p>}
           {toolsOn && toolSupport?.supported === false && <Notice tone="warn">Tools are on for this chat. {toolSupport.note}</Notice>}
           {sendError && <Notice tone="error">{sendError}</Notice>}
+          {suggestionsFor && (
+            <ReplySuggestions
+              suggestions={suggestionsFor.suggestions ?? []}
+              loading={suggesting?.msgId === suggestionsFor.id}
+              sends={extras.suggest_send && !editingId}
+              onPick={pickSuggestion}
+              onCancel={cancelSuggestions}
+              onRefresh={() => requestSuggestionsRef.current(chatRef.current, suggestionsFor.id, true)}
+              onHide={() => storeSuggestions(chat.id, suggestionsFor.id, [])}
+            />
+          )}
           {attachError && <Notice tone="error">{attachError}</Notice>}
 
           <Composer
@@ -899,6 +1052,8 @@ export default function Chat({ onNavigate, active = true }: {
             onChange={changeSettings}
             onFolder={setFolder}
             onClose={toggleSide}
+            setup={<SetupCard view={presetView} settings={chat.settings} onApply={applyPresetToChat} onSaveAs={() => setPresetsOpen({ draft: presetFromSettings(chat.settings, "") })} onManage={() => setPresetsOpen({ draft: null })} />}
+            reading={<ReadingCard settings={chat.settings} extras={extras} defaults={presetView?.defaults ?? null} onChange={changeSettings} />}
             tools={
               <ChatToolsCard
                 tools={chat.settings.tools}
@@ -923,6 +1078,10 @@ export default function Chat({ onNavigate, active = true }: {
           onChange={(lib) => { setLibrary(lib); refreshList(); }}
           onClose={() => setLibraryOpen(null)}
         />
+      )}
+
+      {presetsOpen && presetView && (
+        <PresetsModal view={presetView} onView={setPresetView} onApply={applyPresetToChat} initialDraft={presetsOpen.draft} onClose={() => setPresetsOpen(null)} />
       )}
 
       {deleteTarget && (

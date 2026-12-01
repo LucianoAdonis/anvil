@@ -9,6 +9,7 @@ import { findPair, gains, pairRows, pct, sweepPoints } from "./logic";
 import { ForcedWarning, ThinkingCell } from "./Thinking";
 import { Badge, Chip, Menu } from "../ui";
 import { EXPORT_LABEL, exportResults, type ResultExportFormat } from "./exportResults";
+import { ResultFeelLink } from "../simulator/FeelLink";
 
 export { download } from "./exportResults";
 
@@ -206,6 +207,7 @@ export default function ResultDetail({ result: r, results, markdown }: { result:
         {ENGINE_NAMES[r.engine] ?? r.engine}{r.engine_version ? ` ${r.engine_version}` : ""} | {r.model} | thinking <ThinkingCell r={r} />
         {r.label ? ` | ${r.label}` : ""}
       </p>
+      <ResultFeelLink result={r} />
       {exportError && <div className="notice error">{exportError}</div>}
       <ForcedWarning r={r} />
       {runType === "parallel-sweep" && <Sweep r={r} />}

@@ -1,0 +1,2525 @@
+{
+ "schema": 1,
+ "updated": "2026-12-01",
+ "label": "Approximate. Real speed depends on engine build, context length, drivers and settings. Your own benchmark beats this table.",
+ "method": {
+  "anchor_file_gb": 3.82,
+  "anchor_active_b": 6.7,
+  "alpha": 0.9,
+  "apple_drift": 1.1,
+  "cpu_offload_gbs": 50.0,
+  "apple_reserve_gb": 8,
+  "gpu_reserve_gb": 0.8,
+  "estimate_range": [
+   0.8,
+   1.2
+  ],
+  "prefill_range": [
+   0.65,
+   1.35
+  ],
+  "moe_prefill_k": {
+   "apple": 1.0,
+   "other": 0.45
+  },
+  "offload_decode_raised": 0.95,
+  "summary": "Decode scales with memory bandwidth: anchor x (3.82 / GB read per token)^0.9. Prefill scales with compute: pp512 anchor x 6.7 / active billions. Fit: model + context cache within the GPU's memory."
+ },
+ "machines": [
+  {
+   "id": "m1-8c-8gb",
+   "name": "M1 (8-core GPU), 8 GB",
+   "chip": "M1",
+   "gpu_cores": 8,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "entry",
+   "mem_gb": 8,
+   "ram_gb": 8,
+   "bw_gbs": 68,
+   "anchor_tg": 15.6,
+   "anchor_pp": 117.96,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m1-8c-16gb",
+   "name": "M1 (8-core GPU), 16 GB",
+   "chip": "M1",
+   "gpu_cores": 8,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "entry",
+   "mem_gb": 16,
+   "ram_gb": 16,
+   "bw_gbs": 68,
+   "anchor_tg": 15.6,
+   "anchor_pp": 117.96,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m1-pro-16c-16gb",
+   "name": "M1 Pro (16-core GPU), 16 GB",
+   "chip": "M1 Pro",
+   "gpu_cores": 16,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "mid",
+   "mem_gb": 16,
+   "ram_gb": 16,
+   "bw_gbs": 200,
+   "anchor_tg": 40.1,
+   "anchor_pp": 266.25,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m1-pro-16c-32gb",
+   "name": "M1 Pro (16-core GPU), 32 GB",
+   "chip": "M1 Pro",
+   "gpu_cores": 16,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "mid",
+   "mem_gb": 32,
+   "ram_gb": 32,
+   "bw_gbs": 200,
+   "anchor_tg": 40.1,
+   "anchor_pp": 266.25,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m1-max-32c-32gb",
+   "name": "M1 Max (32-core GPU), 32 GB",
+   "chip": "M1 Max",
+   "gpu_cores": 32,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "high",
+   "mem_gb": 32,
+   "ram_gb": 32,
+   "bw_gbs": 400,
+   "anchor_tg": 67.3,
+   "anchor_pp": 530.06,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": "M1 Max measures 30 to 45% below this estimate on dense models: its GPU does not reach the rated bandwidth."
+  },
+  {
+   "id": "m1-max-32c-64gb",
+   "name": "M1 Max (32-core GPU), 64 GB",
+   "chip": "M1 Max",
+   "gpu_cores": 32,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "high",
+   "mem_gb": 64,
+   "ram_gb": 64,
+   "bw_gbs": 400,
+   "anchor_tg": 67.3,
+   "anchor_pp": 530.06,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": "M1 Max measures 30 to 45% below this estimate on dense models: its GPU does not reach the rated bandwidth."
+  },
+  {
+   "id": "m1-ultra-64c-64gb",
+   "name": "M1 Ultra (64-core GPU), 64 GB",
+   "chip": "M1 Ultra",
+   "gpu_cores": 64,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "workstation",
+   "mem_gb": 64,
+   "ram_gb": 64,
+   "bw_gbs": 800,
+   "anchor_tg": 92.1,
+   "anchor_pp": 1030.04,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m1-ultra-64c-128gb",
+   "name": "M1 Ultra (64-core GPU), 128 GB",
+   "chip": "M1 Ultra",
+   "gpu_cores": 64,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "workstation",
+   "mem_gb": 128,
+   "ram_gb": 128,
+   "bw_gbs": 800,
+   "anchor_tg": 92.1,
+   "anchor_pp": 1030.04,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m2-10c-8gb",
+   "name": "M2 (10-core GPU), 8 GB",
+   "chip": "M2",
+   "gpu_cores": 10,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "entry",
+   "mem_gb": 8,
+   "ram_gb": 8,
+   "bw_gbs": 100,
+   "anchor_tg": 24.1,
+   "anchor_pp": 179.57,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m2-10c-16gb",
+   "name": "M2 (10-core GPU), 16 GB",
+   "chip": "M2",
+   "gpu_cores": 10,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "entry",
+   "mem_gb": 16,
+   "ram_gb": 16,
+   "bw_gbs": 100,
+   "anchor_tg": 24.1,
+   "anchor_pp": 179.57,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m2-10c-24gb",
+   "name": "M2 (10-core GPU), 24 GB",
+   "chip": "M2",
+   "gpu_cores": 10,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "entry",
+   "mem_gb": 24,
+   "ram_gb": 24,
+   "bw_gbs": 100,
+   "anchor_tg": 24.1,
+   "anchor_pp": 179.57,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m2-pro-19c-16gb",
+   "name": "M2 Pro (19-core GPU), 16 GB",
+   "chip": "M2 Pro",
+   "gpu_cores": 19,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "mid",
+   "mem_gb": 16,
+   "ram_gb": 16,
+   "bw_gbs": 200,
+   "anchor_tg": 42.7,
+   "anchor_pp": 341.19,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m2-pro-19c-32gb",
+   "name": "M2 Pro (19-core GPU), 32 GB",
+   "chip": "M2 Pro",
+   "gpu_cores": 19,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "mid",
+   "mem_gb": 32,
+   "ram_gb": 32,
+   "bw_gbs": 200,
+   "anchor_tg": 42.7,
+   "anchor_pp": 341.19,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m2-max-38c-32gb",
+   "name": "M2 Max (38-core GPU), 32 GB",
+   "chip": "M2 Max",
+   "gpu_cores": 38,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "high",
+   "mem_gb": 32,
+   "ram_gb": 32,
+   "bw_gbs": 400,
+   "anchor_tg": 72.5,
+   "anchor_pp": 671.31,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m2-max-38c-64gb",
+   "name": "M2 Max (38-core GPU), 64 GB",
+   "chip": "M2 Max",
+   "gpu_cores": 38,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "high",
+   "mem_gb": 64,
+   "ram_gb": 64,
+   "bw_gbs": 400,
+   "anchor_tg": 72.5,
+   "anchor_pp": 671.31,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m2-max-38c-96gb",
+   "name": "M2 Max (38-core GPU), 96 GB",
+   "chip": "M2 Max",
+   "gpu_cores": 38,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "high",
+   "mem_gb": 96,
+   "ram_gb": 96,
+   "bw_gbs": 400,
+   "anchor_tg": 72.5,
+   "anchor_pp": 671.31,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m2-ultra-76c-64gb",
+   "name": "M2 Ultra (76-core GPU), 64 GB",
+   "chip": "M2 Ultra",
+   "gpu_cores": 76,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "workstation",
+   "mem_gb": 64,
+   "ram_gb": 64,
+   "bw_gbs": 800,
+   "anchor_tg": 103.7,
+   "anchor_pp": 1238.48,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m2-ultra-76c-128gb",
+   "name": "M2 Ultra (76-core GPU), 128 GB",
+   "chip": "M2 Ultra",
+   "gpu_cores": 76,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "workstation",
+   "mem_gb": 128,
+   "ram_gb": 128,
+   "bw_gbs": 800,
+   "anchor_tg": 103.7,
+   "anchor_pp": 1238.48,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m2-ultra-76c-192gb",
+   "name": "M2 Ultra (76-core GPU), 192 GB",
+   "chip": "M2 Ultra",
+   "gpu_cores": 76,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "workstation",
+   "mem_gb": 192,
+   "ram_gb": 192,
+   "bw_gbs": 800,
+   "anchor_tg": 103.7,
+   "anchor_pp": 1238.48,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m3-10c-8gb",
+   "name": "M3 (10-core GPU), 8 GB",
+   "chip": "M3",
+   "gpu_cores": 10,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "entry",
+   "mem_gb": 8,
+   "ram_gb": 8,
+   "bw_gbs": 100,
+   "anchor_tg": 23.5,
+   "anchor_pp": 186.75,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m3-10c-16gb",
+   "name": "M3 (10-core GPU), 16 GB",
+   "chip": "M3",
+   "gpu_cores": 10,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "entry",
+   "mem_gb": 16,
+   "ram_gb": 16,
+   "bw_gbs": 100,
+   "anchor_tg": 23.5,
+   "anchor_pp": 186.75,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m3-10c-24gb",
+   "name": "M3 (10-core GPU), 24 GB",
+   "chip": "M3",
+   "gpu_cores": 10,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "entry",
+   "mem_gb": 24,
+   "ram_gb": 24,
+   "bw_gbs": 100,
+   "anchor_tg": 23.5,
+   "anchor_pp": 186.75,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m3-pro-18c-18gb",
+   "name": "M3 Pro (18-core GPU), 18 GB",
+   "chip": "M3 Pro",
+   "gpu_cores": 18,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "mid",
+   "mem_gb": 18,
+   "ram_gb": 18,
+   "bw_gbs": 150,
+   "anchor_tg": 33.8,
+   "anchor_pp": 341.67,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m3-pro-18c-36gb",
+   "name": "M3 Pro (18-core GPU), 36 GB",
+   "chip": "M3 Pro",
+   "gpu_cores": 18,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "mid",
+   "mem_gb": 36,
+   "ram_gb": 36,
+   "bw_gbs": 150,
+   "anchor_tg": 33.8,
+   "anchor_pp": 341.67,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m3-max-30c-36gb",
+   "name": "M3 Max (30-core GPU), 36 GB",
+   "chip": "M3 Max",
+   "gpu_cores": 30,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "high",
+   "mem_gb": 36,
+   "ram_gb": 36,
+   "bw_gbs": 300,
+   "anchor_tg": 62.2,
+   "anchor_pp": 567.59,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m3-max-30c-96gb",
+   "name": "M3 Max (30-core GPU), 96 GB",
+   "chip": "M3 Max",
+   "gpu_cores": 30,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "high",
+   "mem_gb": 96,
+   "ram_gb": 96,
+   "bw_gbs": 300,
+   "anchor_tg": 62.2,
+   "anchor_pp": 567.59,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m3-max-40c-48gb",
+   "name": "M3 Max (40-core GPU), 48 GB",
+   "chip": "M3 Max",
+   "gpu_cores": 40,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "high",
+   "mem_gb": 48,
+   "ram_gb": 48,
+   "bw_gbs": 400,
+   "anchor_tg": 72.9,
+   "anchor_pp": 759.7,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m3-max-40c-64gb",
+   "name": "M3 Max (40-core GPU), 64 GB",
+   "chip": "M3 Max",
+   "gpu_cores": 40,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "high",
+   "mem_gb": 64,
+   "ram_gb": 64,
+   "bw_gbs": 400,
+   "anchor_tg": 72.9,
+   "anchor_pp": 759.7,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m3-max-40c-128gb",
+   "name": "M3 Max (40-core GPU), 128 GB",
+   "chip": "M3 Max",
+   "gpu_cores": 40,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "high",
+   "mem_gb": 128,
+   "ram_gb": 128,
+   "bw_gbs": 400,
+   "anchor_tg": 72.9,
+   "anchor_pp": 759.7,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m3-ultra-80c-96gb",
+   "name": "M3 Ultra (80-core GPU), 96 GB",
+   "chip": "M3 Ultra",
+   "gpu_cores": 80,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "workstation",
+   "mem_gb": 96,
+   "ram_gb": 96,
+   "bw_gbs": 800,
+   "anchor_tg": 101.4,
+   "anchor_pp": 1471.24,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m3-ultra-80c-256gb",
+   "name": "M3 Ultra (80-core GPU), 256 GB",
+   "chip": "M3 Ultra",
+   "gpu_cores": 80,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "workstation",
+   "mem_gb": 256,
+   "ram_gb": 256,
+   "bw_gbs": 800,
+   "anchor_tg": 101.4,
+   "anchor_pp": 1471.24,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m3-ultra-80c-512gb",
+   "name": "M3 Ultra (80-core GPU), 512 GB",
+   "chip": "M3 Ultra",
+   "gpu_cores": 80,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "workstation",
+   "mem_gb": 512,
+   "ram_gb": 512,
+   "bw_gbs": 800,
+   "anchor_tg": 101.4,
+   "anchor_pp": 1471.24,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m4-10c-16gb",
+   "name": "M4 (10-core GPU), 16 GB",
+   "chip": "M4",
+   "gpu_cores": 10,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "entry",
+   "mem_gb": 16,
+   "ram_gb": 16,
+   "bw_gbs": 120,
+   "anchor_tg": 26.5,
+   "anchor_pp": 221.29,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m4-10c-24gb",
+   "name": "M4 (10-core GPU), 24 GB",
+   "chip": "M4",
+   "gpu_cores": 10,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "entry",
+   "mem_gb": 24,
+   "ram_gb": 24,
+   "bw_gbs": 120,
+   "anchor_tg": 26.5,
+   "anchor_pp": 221.29,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m4-10c-32gb",
+   "name": "M4 (10-core GPU), 32 GB",
+   "chip": "M4",
+   "gpu_cores": 10,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "entry",
+   "mem_gb": 32,
+   "ram_gb": 32,
+   "bw_gbs": 120,
+   "anchor_tg": 26.5,
+   "anchor_pp": 221.29,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m4-pro-20c-24gb",
+   "name": "M4 Pro (20-core GPU), 24 GB",
+   "chip": "M4 Pro",
+   "gpu_cores": 20,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "mid",
+   "mem_gb": 24,
+   "ram_gb": 24,
+   "bw_gbs": 273,
+   "anchor_tg": 55.8,
+   "anchor_pp": 439.78,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m4-pro-20c-48gb",
+   "name": "M4 Pro (20-core GPU), 48 GB",
+   "chip": "M4 Pro",
+   "gpu_cores": 20,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "mid",
+   "mem_gb": 48,
+   "ram_gb": 48,
+   "bw_gbs": 273,
+   "anchor_tg": 55.8,
+   "anchor_pp": 439.78,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m4-pro-20c-64gb",
+   "name": "M4 Pro (20-core GPU), 64 GB",
+   "chip": "M4 Pro",
+   "gpu_cores": 20,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "mid",
+   "mem_gb": 64,
+   "ram_gb": 64,
+   "bw_gbs": 273,
+   "anchor_tg": 55.8,
+   "anchor_pp": 439.78,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m4-max-32c-36gb",
+   "name": "M4 Max (32-core GPU), 36 GB",
+   "chip": "M4 Max",
+   "gpu_cores": 32,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "high",
+   "mem_gb": 36,
+   "ram_gb": 36,
+   "bw_gbs": 410,
+   "anchor_tg": 76.9,
+   "anchor_pp": 713.93,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m4-max-40c-48gb",
+   "name": "M4 Max (40-core GPU), 48 GB",
+   "chip": "M4 Max",
+   "gpu_cores": 40,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "high",
+   "mem_gb": 48,
+   "ram_gb": 48,
+   "bw_gbs": 546,
+   "anchor_tg": 91.4,
+   "anchor_pp": 885.68,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m4-max-40c-64gb",
+   "name": "M4 Max (40-core GPU), 64 GB",
+   "chip": "M4 Max",
+   "gpu_cores": 40,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "high",
+   "mem_gb": 64,
+   "ram_gb": 64,
+   "bw_gbs": 546,
+   "anchor_tg": 91.4,
+   "anchor_pp": 885.68,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m4-max-40c-128gb",
+   "name": "M4 Max (40-core GPU), 128 GB",
+   "chip": "M4 Max",
+   "gpu_cores": 40,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "high",
+   "mem_gb": 128,
+   "ram_gb": 128,
+   "bw_gbs": 546,
+   "anchor_tg": 91.4,
+   "anchor_pp": 885.68,
+   "anchor_basis": "measured on the 2023 build, x1.10 for newer builds",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m5-10c-16gb",
+   "name": "M5 (10-core GPU), 16 GB",
+   "chip": "M5",
+   "gpu_cores": 10,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "entry",
+   "mem_gb": 16,
+   "ram_gb": 16,
+   "bw_gbs": 154,
+   "anchor_tg": 31.9,
+   "anchor_pp": 722.79,
+   "anchor_basis": "measured on a 2026 build",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m5-10c-24gb",
+   "name": "M5 (10-core GPU), 24 GB",
+   "chip": "M5",
+   "gpu_cores": 10,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "entry",
+   "mem_gb": 24,
+   "ram_gb": 24,
+   "bw_gbs": 154,
+   "anchor_tg": 31.9,
+   "anchor_pp": 722.79,
+   "anchor_basis": "measured on a 2026 build",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m5-10c-32gb",
+   "name": "M5 (10-core GPU), 32 GB",
+   "chip": "M5",
+   "gpu_cores": 10,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "entry",
+   "mem_gb": 32,
+   "ram_gb": 32,
+   "bw_gbs": 154,
+   "anchor_tg": 31.9,
+   "anchor_pp": 722.79,
+   "anchor_basis": "measured on a 2026 build",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": ""
+  },
+  {
+   "id": "m5-pro-20c-24gb",
+   "name": "M5 Pro (20-core GPU), 24 GB",
+   "chip": "M5 Pro",
+   "gpu_cores": 20,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "mid",
+   "mem_gb": 24,
+   "ram_gb": 24,
+   "bw_gbs": 307,
+   "anchor_tg": 66.3,
+   "anchor_pp": 1620.64,
+   "anchor_basis": "measured on a 2026 build",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": "Memory options not checked against Apple's spec page."
+  },
+  {
+   "id": "m5-pro-20c-48gb",
+   "name": "M5 Pro (20-core GPU), 48 GB",
+   "chip": "M5 Pro",
+   "gpu_cores": 20,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "mid",
+   "mem_gb": 48,
+   "ram_gb": 48,
+   "bw_gbs": 307,
+   "anchor_tg": 66.3,
+   "anchor_pp": 1620.64,
+   "anchor_basis": "measured on a 2026 build",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": "Memory options not checked against Apple's spec page."
+  },
+  {
+   "id": "m5-pro-20c-64gb",
+   "name": "M5 Pro (20-core GPU), 64 GB",
+   "chip": "M5 Pro",
+   "gpu_cores": 20,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "mid",
+   "mem_gb": 64,
+   "ram_gb": 64,
+   "bw_gbs": 307,
+   "anchor_tg": 66.3,
+   "anchor_pp": 1620.64,
+   "anchor_basis": "measured on a 2026 build",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": "Memory options not checked against Apple's spec page."
+  },
+  {
+   "id": "m5-max-40c-48gb",
+   "name": "M5 Max (40-core GPU), 48 GB",
+   "chip": "M5 Max",
+   "gpu_cores": 40,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "high",
+   "mem_gb": 48,
+   "ram_gb": 48,
+   "bw_gbs": 614,
+   "anchor_tg": 119.9,
+   "anchor_pp": 3219.99,
+   "anchor_basis": "measured on a 2026 build",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": "Memory options not checked against Apple's spec page."
+  },
+  {
+   "id": "m5-max-40c-64gb",
+   "name": "M5 Max (40-core GPU), 64 GB",
+   "chip": "M5 Max",
+   "gpu_cores": 40,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "high",
+   "mem_gb": 64,
+   "ram_gb": 64,
+   "bw_gbs": 614,
+   "anchor_tg": 119.9,
+   "anchor_pp": 3219.99,
+   "anchor_basis": "measured on a 2026 build",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": "Memory options not checked against Apple's spec page."
+  },
+  {
+   "id": "m5-max-40c-128gb",
+   "name": "M5 Max (40-core GPU), 128 GB",
+   "chip": "M5 Max",
+   "gpu_cores": 40,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "high",
+   "mem_gb": 128,
+   "ram_gb": 128,
+   "bw_gbs": 614,
+   "anchor_tg": 119.9,
+   "anchor_pp": 3219.99,
+   "anchor_basis": "measured on a 2026 build",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": "Memory options not checked against Apple's spec page."
+  },
+  {
+   "id": "m5-ultra-80c-256gb",
+   "name": "M5 Ultra (80-core GPU), 256 GB",
+   "chip": "M5 Ultra",
+   "gpu_cores": 80,
+   "kind": "apple",
+   "platform": "mac",
+   "vendor": "apple",
+   "budget": "workstation",
+   "mem_gb": 256,
+   "ram_gb": 256,
+   "bw_gbs": 1228,
+   "anchor_tg": 179.1,
+   "anchor_pp": 4944.66,
+   "anchor_basis": "measured on a 2026 build",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/4167",
+   "note": "Memory options not checked against Apple's spec page."
+  },
+  {
+   "id": "cpu-ddr4",
+   "name": "CPU only, dual-channel DDR4-3200, 64 GB",
+   "kind": "cpu",
+   "platform": "cpu",
+   "vendor": "cpu",
+   "budget": "entry",
+   "mem_gb": 0,
+   "ram_gb": 64,
+   "bw_gbs": 51,
+   "anchor_tg": 7.3,
+   "anchor_pp": 60,
+   "anchor_basis": "decode estimate: 51 GB/s x 0.55 / 3.82 GB; prefill rough estimate for 8 cores, no scoreboard row",
+   "anchor_src": "https://github.com/geerlingguy/ai-benchmarks",
+   "note": ""
+  },
+  {
+   "id": "cpu-ddr5",
+   "name": "CPU only, dual-channel DDR5-6000, 64 GB (e.g. Ryzen 9 9950X)",
+   "kind": "cpu",
+   "platform": "cpu",
+   "vendor": "cpu",
+   "budget": "entry",
+   "mem_gb": 0,
+   "ram_gb": 64,
+   "bw_gbs": 96,
+   "anchor_tg": 13.0,
+   "anchor_pp": 200,
+   "anchor_basis": "decode estimate from 11 tok/s on Llama 3.1 8B Q4_0 (9950X); prefill rough estimate for 16 cores, no scoreboard row",
+   "anchor_src": "https://github.com/geerlingguy/ai-benchmarks",
+   "note": ""
+  },
+  {
+   "id": "rtx-3060-12",
+   "name": "RTX 3060 12 GB",
+   "kind": "gpu",
+   "platform": "pc",
+   "vendor": "nvidia",
+   "budget": "entry",
+   "mem_gb": 12,
+   "ram_gb": 32,
+   "bw_gbs": 360,
+   "anchor_tg": 76.9,
+   "anchor_pp": 2407.67,
+   "anchor_basis": "decode measured (scoreboard); prefill measured (scoreboard)",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/15013",
+   "note": ""
+  },
+  {
+   "id": "rtx-4060-8",
+   "name": "RTX 4060 8 GB",
+   "kind": "gpu",
+   "platform": "pc",
+   "vendor": "nvidia",
+   "budget": "entry",
+   "mem_gb": 8,
+   "ram_gb": 32,
+   "bw_gbs": 272,
+   "anchor_tg": 57,
+   "anchor_pp": 2358,
+   "anchor_basis": "decode estimate: 272 GB/s x 0.80 / 3.82; prefill estimate from the RTX 4060 Mobile Vulkan row (#10879)",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/10879",
+   "note": ""
+  },
+  {
+   "id": "rtx-4060ti-8",
+   "name": "RTX 4060 Ti 8 GB",
+   "kind": "gpu",
+   "platform": "pc",
+   "vendor": "nvidia",
+   "budget": "entry",
+   "mem_gb": 8,
+   "ram_gb": 32,
+   "bw_gbs": 288,
+   "anchor_tg": 64.0,
+   "anchor_pp": 3803.45,
+   "anchor_basis": "decode measured (scoreboard); prefill measured (scoreboard)",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/15013",
+   "note": ""
+  },
+  {
+   "id": "rtx-5060ti-16",
+   "name": "RTX 5060 Ti 16 GB",
+   "kind": "gpu",
+   "platform": "pc",
+   "vendor": "nvidia",
+   "budget": "mid",
+   "mem_gb": 16,
+   "ram_gb": 32,
+   "bw_gbs": 448,
+   "anchor_tg": 93.5,
+   "anchor_pp": 4195.53,
+   "anchor_basis": "decode measured (scoreboard); prefill measured (scoreboard)",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/15013",
+   "note": ""
+  },
+  {
+   "id": "rtx-3070-8",
+   "name": "RTX 3070 8 GB",
+   "kind": "gpu",
+   "platform": "pc",
+   "vendor": "nvidia",
+   "budget": "entry",
+   "mem_gb": 8,
+   "ram_gb": 32,
+   "bw_gbs": 448,
+   "anchor_tg": 94,
+   "anchor_pp": 2113,
+   "anchor_basis": "decode estimate: 448 GB/s x 0.80 / 3.82; prefill measured on Vulkan without flash attention (#10879)",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/10879",
+   "note": ""
+  },
+  {
+   "id": "rtx-3080-10",
+   "name": "RTX 3080 10 GB",
+   "kind": "gpu",
+   "platform": "pc",
+   "vendor": "nvidia",
+   "budget": "mid",
+   "mem_gb": 10,
+   "ram_gb": 32,
+   "bw_gbs": 760,
+   "anchor_tg": 140.0,
+   "anchor_pp": 5569.56,
+   "anchor_basis": "decode measured (scoreboard); prefill measured (scoreboard)",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/15013",
+   "note": ""
+  },
+  {
+   "id": "rtx-4070-12",
+   "name": "RTX 4070 12 GB",
+   "kind": "gpu",
+   "platform": "pc",
+   "vendor": "nvidia",
+   "budget": "mid",
+   "mem_gb": 12,
+   "ram_gb": 32,
+   "bw_gbs": 504,
+   "anchor_tg": 105,
+   "anchor_pp": 4293.57,
+   "anchor_basis": "decode estimate: 504 GB/s x 0.80 / 3.82; prefill measured on Vulkan (#10879)",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/10879",
+   "note": ""
+  },
+  {
+   "id": "rtx-5070-12",
+   "name": "RTX 5070 12 GB",
+   "kind": "gpu",
+   "platform": "pc",
+   "vendor": "nvidia",
+   "budget": "mid",
+   "mem_gb": 12,
+   "ram_gb": 32,
+   "bw_gbs": 672,
+   "anchor_tg": 128.2,
+   "anchor_pp": 5783.44,
+   "anchor_basis": "decode measured (scoreboard); prefill measured (scoreboard)",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/15013",
+   "note": ""
+  },
+  {
+   "id": "rtx-4070tis-16",
+   "name": "RTX 4070 Ti Super 16 GB",
+   "kind": "gpu",
+   "platform": "pc",
+   "vendor": "nvidia",
+   "budget": "high",
+   "mem_gb": 16,
+   "ram_gb": 64,
+   "bw_gbs": 672,
+   "anchor_tg": 132.9,
+   "anchor_pp": 7612.32,
+   "anchor_basis": "decode measured (scoreboard); prefill measured (scoreboard)",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/15013",
+   "note": ""
+  },
+  {
+   "id": "rtx-5070ti-16",
+   "name": "RTX 5070 Ti 16 GB",
+   "kind": "gpu",
+   "platform": "pc",
+   "vendor": "nvidia",
+   "budget": "high",
+   "mem_gb": 16,
+   "ram_gb": 64,
+   "bw_gbs": 896,
+   "anchor_tg": 182.4,
+   "anchor_pp": 8419.56,
+   "anchor_basis": "decode measured (scoreboard); prefill measured (scoreboard)",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/15013",
+   "note": ""
+  },
+  {
+   "id": "rtx-4080-16",
+   "name": "RTX 4080 / 4080 Super 16 GB",
+   "kind": "gpu",
+   "platform": "pc",
+   "vendor": "nvidia",
+   "budget": "high",
+   "mem_gb": 16,
+   "ram_gb": 64,
+   "bw_gbs": 717,
+   "anchor_tg": 143.5,
+   "anchor_pp": 9205.93,
+   "anchor_basis": "decode measured (scoreboard); prefill measured (scoreboard)",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/15013",
+   "note": ""
+  },
+  {
+   "id": "rtx-5080-16",
+   "name": "RTX 5080 16 GB",
+   "kind": "gpu",
+   "platform": "pc",
+   "vendor": "nvidia",
+   "budget": "high",
+   "mem_gb": 16,
+   "ram_gb": 64,
+   "bw_gbs": 960,
+   "anchor_tg": 184.7,
+   "anchor_pp": 9487.7,
+   "anchor_basis": "decode measured (scoreboard); prefill measured (scoreboard)",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/15013",
+   "note": ""
+  },
+  {
+   "id": "rtx-3090-24",
+   "name": "RTX 3090 24 GB",
+   "kind": "gpu",
+   "platform": "pc",
+   "vendor": "nvidia",
+   "budget": "high",
+   "mem_gb": 24,
+   "ram_gb": 64,
+   "bw_gbs": 936,
+   "anchor_tg": 161.9,
+   "anchor_pp": 5560.06,
+   "anchor_basis": "decode measured (scoreboard); prefill measured (scoreboard)",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/15013",
+   "note": ""
+  },
+  {
+   "id": "rtx-4090-24",
+   "name": "RTX 4090 24 GB",
+   "kind": "gpu",
+   "platform": "pc",
+   "vendor": "nvidia",
+   "budget": "high",
+   "mem_gb": 24,
+   "ram_gb": 64,
+   "bw_gbs": 1008,
+   "anchor_tg": 189.0,
+   "anchor_pp": 14770.63,
+   "anchor_basis": "decode measured (scoreboard); prefill measured (scoreboard)",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/15013",
+   "note": ""
+  },
+  {
+   "id": "rtx-5090-32",
+   "name": "RTX 5090 32 GB",
+   "kind": "gpu",
+   "platform": "pc",
+   "vendor": "nvidia",
+   "budget": "workstation",
+   "mem_gb": 32,
+   "ram_gb": 128,
+   "bw_gbs": 1792,
+   "anchor_tg": 300.4,
+   "anchor_pp": 14970.15,
+   "anchor_basis": "decode measured (scoreboard); prefill measured (scoreboard)",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/15013",
+   "note": ""
+  },
+  {
+   "id": "2x-rtx-3090",
+   "name": "2x RTX 3090 (48 GB)",
+   "kind": "multi_gpu",
+   "platform": "pc",
+   "vendor": "nvidia",
+   "budget": "workstation",
+   "mem_gb": 48,
+   "ram_gb": 128,
+   "bw_gbs": 936,
+   "anchor_tg": 152,
+   "anchor_pp": 5560,
+   "anchor_basis": "decode estimate: anchor x0.94 (XD: 108 vs 112 on 8B); prefill estimate: same as one card (XD: 4004 vs 3865 on 8B)",
+   "anchor_src": "https://github.com/XiongjieDai/GPU-Benchmarks-on-LLM-Inference",
+   "note": ""
+  },
+  {
+   "id": "rx-9070xt-16",
+   "name": "Radeon RX 9070 XT 16 GB",
+   "kind": "gpu",
+   "platform": "pc",
+   "vendor": "amd",
+   "budget": "mid",
+   "mem_gb": 16,
+   "ram_gb": 64,
+   "bw_gbs": 640,
+   "anchor_tg": 142,
+   "anchor_pp": 5603.63,
+   "anchor_basis": "decode measured (Vulkan); prefill measured (Vulkan)",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/10879",
+   "note": ""
+  },
+  {
+   "id": "rx-7900xtx-24",
+   "name": "Radeon RX 7900 XTX 24 GB",
+   "kind": "gpu",
+   "platform": "pc",
+   "vendor": "amd",
+   "budget": "high",
+   "mem_gb": 24,
+   "ram_gb": 64,
+   "bw_gbs": 960,
+   "anchor_tg": 191,
+   "anchor_pp": 3889.54,
+   "anchor_basis": "decode measured (Vulkan); prefill measured (Vulkan)",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/10879",
+   "note": ""
+  },
+  {
+   "id": "strix-halo-128",
+   "name": "Ryzen AI Max+ 395 (Strix Halo), 128 GB",
+   "kind": "apu",
+   "platform": "shared",
+   "vendor": "amd",
+   "budget": "workstation",
+   "mem_gb": 96,
+   "ram_gb": 128,
+   "bw_gbs": 256,
+   "anchor_tg": 54,
+   "anchor_pp": 1704.3,
+   "anchor_basis": "decode measured (51 to 56, Vulkan and ROCm); prefill measured (Vulkan, #10879)",
+   "anchor_src": "https://github.com/kyuz0/amd-strix-halo-toolboxes",
+   "note": "GPU share is set in the BIOS; 96 GB assumed. Runs mixture-of-experts models 20 to 50% faster than this estimate."
+  },
+  {
+   "id": "dgx-spark",
+   "name": "NVIDIA DGX Spark / GB10, 128 GB",
+   "kind": "apu",
+   "platform": "shared",
+   "vendor": "nvidia",
+   "budget": "workstation",
+   "mem_gb": 112,
+   "ram_gb": 128,
+   "bw_gbs": 273,
+   "anchor_tg": 56.7,
+   "anchor_pp": 3661.37,
+   "anchor_basis": "decode measured (scoreboard); prefill measured (scoreboard)",
+   "anchor_src": "https://github.com/ggml-org/llama.cpp/discussions/15013",
+   "note": "Unified memory; about 112 GB usable assumed. Runs mixture-of-experts models faster than this estimate."
+  }
+ ],
+ "models": [
+  {
+   "id": "8b",
+   "name": "8B dense",
+   "examples": "Llama 3.1 8B, Qwen3 8B",
+   "quant": "Q4_K_M",
+   "quants": [
+    "Q8_0",
+    "Q6_K",
+    "Q5_K_M",
+    "Q4_K_M",
+    "IQ4_XS",
+    "Q3_K_M",
+    "IQ3_XXS",
+    "Q2_K",
+    "IQ2_XXS",
+    "IQ1_S"
+   ],
+   "gb": 4.9,
+   "act": 4.9,
+   "active_b": 8.0,
+   "total_b": 8.0,
+   "moe": false,
+   "moe_k": 1.0,
+   "kv_gb": 1.0
+  },
+  {
+   "id": "14b",
+   "name": "12 to 14B dense",
+   "examples": "Gemma 3 12B, Qwen3 14B",
+   "quant": "Q4_K_M",
+   "quants": [
+    "Q8_0",
+    "Q6_K",
+    "Q5_K_M",
+    "Q4_K_M",
+    "IQ4_XS",
+    "Q3_K_M",
+    "IQ3_XXS",
+    "Q2_K",
+    "IQ2_XXS",
+    "IQ1_S"
+   ],
+   "gb": 9.0,
+   "act": 9.0,
+   "active_b": 14.0,
+   "total_b": 14.0,
+   "moe": false,
+   "moe_k": 1.0,
+   "kv_gb": 1.5
+  },
+  {
+   "id": "27b",
+   "name": "27 to 32B dense",
+   "examples": "Qwen3.6 27B, Gemma 31B",
+   "quant": "Q4_K_M",
+   "quants": [
+    "Q8_0",
+    "Q6_K",
+    "Q5_K_M",
+    "Q4_K_M",
+    "IQ4_XS",
+    "Q3_K_M",
+    "IQ3_XXS",
+    "Q2_K",
+    "IQ2_XXS",
+    "IQ1_S"
+   ],
+   "gb": 17.0,
+   "act": 17.0,
+   "active_b": 27.0,
+   "total_b": 27.0,
+   "moe": false,
+   "moe_k": 1.0,
+   "kv_gb": 2.0
+  },
+  {
+   "id": "gptoss20",
+   "name": "gpt-oss-20b",
+   "examples": "MoE, 3.6B active",
+   "quant": "MXFP4",
+   "quants": [
+    "MXFP4"
+   ],
+   "gb": 12.8,
+   "act": 2.1,
+   "active_b": 3.6,
+   "total_b": 21.0,
+   "moe": true,
+   "moe_k": 0.7,
+   "kv_gb": 1.0
+  },
+  {
+   "id": "a3b",
+   "name": "Qwen3.6-35B-A3B",
+   "examples": "MoE, 3B active",
+   "quant": "Q4_K_M",
+   "quants": [
+    "Q8_0",
+    "Q6_K",
+    "Q5_K_M",
+    "Q4_K_M",
+    "IQ4_XS",
+    "Q3_K_M",
+    "IQ3_XXS",
+    "Q2_K",
+    "IQ2_XXS",
+    "IQ1_S"
+   ],
+   "gb": 21.0,
+   "act": 1.9,
+   "active_b": 3.0,
+   "total_b": 35.0,
+   "moe": true,
+   "moe_k": 0.4,
+   "kv_gb": 1.5
+  },
+  {
+   "id": "70b",
+   "name": "70B dense",
+   "examples": "Llama 3.3 70B",
+   "quant": "Q4_K_M",
+   "quants": [
+    "Q8_0",
+    "Q6_K",
+    "Q5_K_M",
+    "Q4_K_M",
+    "IQ4_XS",
+    "Q3_K_M",
+    "IQ3_XXS",
+    "Q2_K",
+    "IQ2_XXS",
+    "IQ1_S"
+   ],
+   "gb": 42.5,
+   "act": 42.5,
+   "active_b": 70.0,
+   "total_b": 70.0,
+   "moe": false,
+   "moe_k": 1.0,
+   "kv_gb": 3.0
+  },
+  {
+   "id": "gptoss120",
+   "name": "gpt-oss-120b",
+   "examples": "MoE, 5.1B active",
+   "quant": "MXFP4",
+   "quants": [
+    "MXFP4"
+   ],
+   "gb": 63.0,
+   "act": 3.1,
+   "active_b": 5.1,
+   "total_b": 117.0,
+   "moe": true,
+   "moe_k": 0.7,
+   "kv_gb": 2.0
+  }
+ ],
+ "engines": [
+  {
+   "id": "llamacpp",
+   "label": "llama.cpp",
+   "platforms": "all",
+   "dense": 1.0,
+   "dense_range": [
+    1.0,
+    1.0
+   ],
+   "moe": 1.0,
+   "moe_range": [
+    1.0,
+    1.0
+   ],
+   "prefill_range": [
+    1.0,
+    1.0
+   ],
+   "basis": "Baseline: every estimate is computed for llama.cpp.",
+   "sources": []
+  },
+  {
+   "id": "lmstudio",
+   "label": "LM Studio",
+   "platforms": "all",
+   "dense": 0.95,
+   "dense_range": [
+    0.7,
+    1.0
+   ],
+   "moe": 0.95,
+   "moe_range": [
+    0.75,
+    1.0
+   ],
+   "prefill_range": [
+    0.8,
+    1.1
+   ],
+   "basis": "Same llama.cpp engine; its bundled build can lag upstream. 0.71 on an M3 Max, 0.97 on an M4, 1.0 on a 5060 Ti.",
+   "sources": [
+    "https://inventivehq.com/blog/ollama-vs-llama-cpp-vs-lm-studio-benchmark",
+    "https://computingforgeeks.com/ollama-lm-studio-mlx-mac/"
+   ]
+  },
+  {
+   "id": "ollama",
+   "label": "Ollama",
+   "platforms": "all",
+   "dense": 0.9,
+   "dense_range": [
+    0.8,
+    1.0
+   ],
+   "moe": 0.6,
+   "moe_range": [
+    0.3,
+    0.7
+   ],
+   "prefill_range": [
+    0.7,
+    1.0
+   ],
+   "basis": "Dense: 0.81 on a 4090, 0.99 on a 5090, 0.98 on an M4, 0.86 on an M3 Max. MoE: 0.61 on an M4 Max, 0.28 on Strix Halo. GGUF runner; Ollama's MLX runner with drafting is faster and not modelled.",
+   "sources": [
+    "https://computingforgeeks.com/ollama-vs-vllm-vs-llama-cpp/",
+    "https://computingforgeeks.com/ollama-lm-studio-mlx-mac/",
+    "https://antekapetanovic.com/blog/qwen3.5-apple-silicon-benchmark/",
+    "https://dev.to/deepu105/how-fast-is-llamastash-overhead-throughput-and-a-fair-comparison-with-ollama-and-lm-studio-2e7c"
+   ]
+  },
+  {
+   "id": "mlx",
+   "label": "MLX",
+   "platforms": "apple",
+   "dense": 1.2,
+   "dense_range": [
+    1.05,
+    1.25
+   ],
+   "moe": 1.3,
+   "moe_range": [
+    0.8,
+    1.8
+   ],
+   "prefill_range": [
+    0.8,
+    1.3
+   ],
+   "basis": "mlx-lm, or LM Studio's MLX engine (about 5% slower). Dense: 1.22 on an M4. MoE sources disagree: 1.83 on an M4 Max at 4-bit, 0.77 on an M1 Max at 8-bit.",
+   "sources": [
+    "https://computingforgeeks.com/ollama-lm-studio-mlx-mac/",
+    "https://antekapetanovic.com/blog/qwen3.5-apple-silicon-benchmark/",
+    "https://dev.to/sleepyquant/mlx-vs-llamacpp-on-m1-max-with-35b-q8-the-honest-benchmark-3496"
+   ]
+  },
+  {
+   "id": "vllm",
+   "label": "vLLM",
+   "platforms": "nvidia",
+   "dense": 1.1,
+   "dense_range": [
+    1.1,
+    1.12
+   ],
+   "moe": null,
+   "moe_range": null,
+   "prefill_range": [
+    1.0,
+    1.5
+   ],
+   "basis": "Linux only. 1.10 to 1.12 for one request on three GPUs; far ahead with many parallel requests (2.5x llama.cpp at 32 on a 5090).",
+   "sources": [
+    "https://computingforgeeks.com/ollama-vs-vllm-vs-llama-cpp/"
+   ]
+  }
+ ],
+ "quants": [
+  {
+   "id": "Q8_0",
+   "bpw": 8.5,
+   "label": "Near lossless",
+   "tone": "ok",
+   "kld": null,
+   "top_diff": null,
+   "mmlu": 71.6,
+   "text": "Indistinguishable from full precision in every source. Twice the size of Q4."
+  },
+  {
+   "id": "Q6_K",
+   "bpw": 6.57,
+   "label": "Near lossless",
+   "tone": "ok",
+   "kld": 0.0032,
+   "top_diff": 3.94,
+   "mmlu": 71.87,
+   "text": "Indistinguishable from full precision in practice."
+  },
+  {
+   "id": "Q5_K_M",
+   "bpw": 5.67,
+   "label": "Very close",
+   "tone": "ok",
+   "kld": 0.0043,
+   "top_diff": 4.44,
+   "mmlu": 71.77,
+   "text": "A safe choice when it fits. Hard to tell apart from Q6_K."
+  },
+  {
+   "id": "Q4_K_M",
+   "bpw": 4.83,
+   "label": "Small loss, the usual sweet spot",
+   "tone": "ok",
+   "kld": 0.0075,
+   "top_diff": 5.76,
+   "mmlu": 71.23,
+   "text": "About 1 to 2% lower on benchmarks; a little more on math and on models under 10B."
+  },
+  {
+   "id": "IQ4_XS",
+   "bpw": 4.32,
+   "label": "Small loss",
+   "tone": "ok",
+   "kld": 0.0088,
+   "top_diff": 6.06,
+   "mmlu": null,
+   "text": "Close to Q4_K_M and about 10% smaller."
+  },
+  {
+   "id": "Q3_K_M",
+   "bpw": 3.89,
+   "label": "Noticeable on hard tasks",
+   "tone": "warn",
+   "kld": 0.0171,
+   "top_diff": 8.39,
+   "mmlu": 70.7,
+   "text": "A few points lower; math and code suffer first. Fine when it is the only way to fit a bigger model."
+  },
+  {
+   "id": "IQ3_XXS",
+   "bpw": 3.21,
+   "label": "Noticeable on hard tasks",
+   "tone": "warn",
+   "kld": 0.033,
+   "top_diff": 11.37,
+   "mmlu": 68.27,
+   "text": "Clearly below Q4 on reasoning. Mostly worth it for large models."
+  },
+  {
+   "id": "Q2_K",
+   "bpw": 3.0,
+   "label": "Large drop",
+   "tone": "bad",
+   "kld": 0.0588,
+   "top_diff": 14.92,
+   "mmlu": 68.5,
+   "text": "Only for very big models that would not fit otherwise."
+  },
+  {
+   "id": "IQ2_XXS",
+   "bpw": 2.2,
+   "label": "Large drop",
+   "tone": "bad",
+   "kld": 0.1751,
+   "top_diff": 23.13,
+   "mmlu": 59.2,
+   "text": "Often loses the thread on long answers. Big models only."
+  },
+  {
+   "id": "IQ1_S",
+   "bpw": 1.78,
+   "label": "Unreliable",
+   "tone": "bad",
+   "kld": 0.5495,
+   "top_diff": 38.4,
+   "mmlu": 41.87,
+   "text": "Avoid for tool calling and agents."
+  },
+  {
+   "id": "MXFP4",
+   "bpw": 4.25,
+   "label": "Native format",
+   "tone": "ok",
+   "kld": null,
+   "top_diff": null,
+   "mmlu": null,
+   "text": "gpt-oss is trained for this 4-bit format, so it is the model as released, not a reduced copy."
+  }
+ ],
+ "quality": {
+  "baseline_mmlu": 71.5,
+  "note": "Typical values from public tests of other models, not a measurement of the model you pick. Smaller models lose more at the same quant.",
+  "sources": [
+   {
+    "id": "kld",
+    "text": "Median KL divergence and top-token changes: Mistral 7B, llama.cpp quants, Artefact2 (February 2024).",
+    "url": "https://gist.github.com/Artefact2/b5f810600771265fc1e39442288e8ec9"
+   },
+   {
+    "id": "mmlu",
+    "text": "MMLU (5-shot) on Gemma 3 27B, full precision 71.5: Unsloth's own quants, a vendor source.",
+    "url": "https://unsloth.ai/docs/basics/unsloth-dynamic-v3.0-gguf"
+   },
+   {
+    "id": "kurtic",
+    "text": "8-bit keeps 99 to 100% of full-precision scores; 4-bit keeps 98.7% on Llama 3.1 8B and 99.5 to 100% on 70B: Kurtic et al., ACL 2025.",
+    "url": "https://arxiv.org/html/2411.02355v3"
+   }
+  ],
+  "rules": [
+   "A bigger model at Q4 usually beats a smaller model at Q8 in the same memory.",
+   "Quantizing the context cache (KV cache) is a separate choice; on some models it hurts long documents more than weight quantization does.",
+   "Perplexity is left out on purpose: it does not predict task scores well."
+  ]
+ },
+ "measured": [
+  {
+   "machine": "rtx-5090-32",
+   "model": "27b",
+   "engine": "llamacpp",
+   "decode": [
+    77,
+    77
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "https://huggingface.co/datasets/witcheer/rtx-5090-benchmarks",
+   "test": "",
+   "note": "Qwen3.6-27B Q4_K_M"
+  },
+  {
+   "machine": "rtx-5090-32",
+   "model": "27b",
+   "engine": "vllm",
+   "decode": [
+    85.7,
+    85.7
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "https://computingforgeeks.com/ollama-vs-vllm-vs-llama-cpp/",
+   "test": "",
+   "note": "Qwen3.8-27B W4A16; llama.cpp 77.8 and Ollama 76.8 in the same test"
+  },
+  {
+   "machine": "rtx-5090-32",
+   "model": "gptoss20",
+   "engine": "llamacpp",
+   "decode": [
+    282,
+    368
+   ],
+   "prefill": 9848,
+   "grade": "A",
+   "source": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+   "test": "pp2048 / tg128, llama-bench",
+   "note": "282 in the llama.cpp guide, 368 in the witcheer dataset (different builds)"
+  },
+  {
+   "machine": "rtx-5090-32",
+   "model": "a3b",
+   "engine": "llamacpp",
+   "decode": [
+    183,
+    271
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "local-llm-benchmarks: docs/community-baselines.md",
+   "test": "",
+   "note": "two sources, different builds"
+  },
+  {
+   "machine": "rtx-4090-24",
+   "model": "8b",
+   "engine": "llamacpp",
+   "decode": [
+    127.7,
+    127.7
+   ],
+   "prefill": 6899,
+   "grade": "A",
+   "source": "https://github.com/XiongjieDai/GPU-Benchmarks-on-LLM-Inference",
+   "test": "pp1024 / tg1024, llama.cpp 2024 build",
+   "note": "Llama 3 8B Q4_K_M"
+  },
+  {
+   "machine": "rtx-4090-24",
+   "model": "27b",
+   "engine": "llamacpp",
+   "decode": [
+    49.5,
+    49.5
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "https://computingforgeeks.com/ollama-vs-vllm-vs-llama-cpp/",
+   "test": "",
+   "note": "Qwen3.8-27B Q4_K_M; vLLM 54.3, Ollama 39.9 in the same test"
+  },
+  {
+   "machine": "rtx-4090-24",
+   "model": "27b",
+   "engine": "vllm",
+   "decode": [
+    54.3,
+    54.3
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "https://computingforgeeks.com/ollama-vs-vllm-vs-llama-cpp/",
+   "test": "",
+   "note": "Qwen3.8-27B W4A16"
+  },
+  {
+   "machine": "rtx-4090-24",
+   "model": "27b",
+   "engine": "ollama",
+   "decode": [
+    39.9,
+    39.9
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "https://computingforgeeks.com/ollama-vs-vllm-vs-llama-cpp/",
+   "test": "",
+   "note": "Qwen3.8-27B Q4_K_M"
+  },
+  {
+   "machine": "rtx-4090-24",
+   "model": "gptoss20",
+   "engine": "llamacpp",
+   "decode": [
+    222,
+    222
+   ],
+   "prefill": 8022,
+   "grade": "A",
+   "source": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+   "test": "pp2048 / tg128, llama-bench",
+   "note": ""
+  },
+  {
+   "machine": "rtx-4090-24",
+   "model": "14b",
+   "engine": "ollama",
+   "decode": [
+    92.5,
+    92.5
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "https://github.com/geerlingguy/ai-benchmarks",
+   "test": "",
+   "note": "deepseek-r1:14b (Qwen 14B distill, Q4_K_M)"
+  },
+  {
+   "machine": "rtx-3090-24",
+   "model": "8b",
+   "engine": "llamacpp",
+   "decode": [
+    111.7,
+    111.7
+   ],
+   "prefill": 3865,
+   "grade": "A",
+   "source": "https://github.com/XiongjieDai/GPU-Benchmarks-on-LLM-Inference",
+   "test": "pp1024 / tg1024, llama.cpp 2024 build",
+   "note": "Llama 3 8B Q4_K_M"
+  },
+  {
+   "machine": "rtx-3090-24",
+   "model": "27b",
+   "engine": "llamacpp",
+   "decode": [
+    34,
+    42
+   ],
+   "prefill": null,
+   "grade": "B",
+   "source": "local-llm-benchmarks: docs/community-baselines.md",
+   "test": "",
+   "note": ""
+  },
+  {
+   "machine": "rtx-3090-24",
+   "model": "a3b",
+   "engine": "llamacpp",
+   "decode": [
+    81,
+    149
+   ],
+   "prefill": null,
+   "grade": "B",
+   "source": "local-llm-benchmarks: docs/community-baselines.md",
+   "test": "",
+   "note": "Q3 to Q4 files"
+  },
+  {
+   "machine": "rtx-3090-24",
+   "model": "gptoss20",
+   "engine": "llamacpp",
+   "decode": [
+    161.8,
+    161.8
+   ],
+   "prefill": 5171,
+   "grade": "A",
+   "source": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+   "test": "pp2048 / tg128, llama-bench",
+   "note": ""
+  },
+  {
+   "machine": "rtx-4080-16",
+   "model": "8b",
+   "engine": "llamacpp",
+   "decode": [
+    106.2,
+    106.2
+   ],
+   "prefill": 5065,
+   "grade": "A",
+   "source": "https://github.com/XiongjieDai/GPU-Benchmarks-on-LLM-Inference",
+   "test": "pp1024 / tg1024, llama.cpp 2024 build",
+   "note": "RTX 4080"
+  },
+  {
+   "machine": "rtx-4080-16",
+   "model": "gptoss20",
+   "engine": "llamacpp",
+   "decode": [
+    186.5,
+    186.5
+   ],
+   "prefill": 8171,
+   "grade": "A",
+   "source": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+   "test": "pp2048 / tg128, llama-bench",
+   "note": "RTX 4080 Super"
+  },
+  {
+   "machine": "rtx-5080-16",
+   "model": "gptoss20",
+   "engine": "llamacpp",
+   "decode": [
+    204.9,
+    204.9
+   ],
+   "prefill": 7477,
+   "grade": "A",
+   "source": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+   "test": "pp2048 / tg128, llama-bench",
+   "note": ""
+  },
+  {
+   "machine": "rtx-5070ti-16",
+   "model": "gptoss20",
+   "engine": "llamacpp",
+   "decode": [
+    189.5,
+    189.5
+   ],
+   "prefill": 6340,
+   "grade": "A",
+   "source": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+   "test": "pp2048 / tg128, llama-bench",
+   "note": ""
+  },
+  {
+   "machine": "rtx-5060ti-16",
+   "model": "gptoss20",
+   "engine": "llamacpp",
+   "decode": [
+    111.5,
+    111.5
+   ],
+   "prefill": 3839,
+   "grade": "A",
+   "source": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+   "test": "pp2048 / tg128, llama-bench",
+   "note": ""
+  },
+  {
+   "machine": "rtx-3080-10",
+   "model": "8b",
+   "engine": "llamacpp",
+   "decode": [
+    106.4,
+    106.4
+   ],
+   "prefill": 3557,
+   "grade": "A",
+   "source": "https://github.com/XiongjieDai/GPU-Benchmarks-on-LLM-Inference",
+   "test": "pp1024 / tg1024, llama.cpp 2024 build",
+   "note": "Llama 3 8B Q4_K_M"
+  },
+  {
+   "machine": "rtx-3070-8",
+   "model": "8b",
+   "engine": "llamacpp",
+   "decode": [
+    70.9,
+    70.9
+   ],
+   "prefill": 2284,
+   "grade": "A",
+   "source": "https://github.com/XiongjieDai/GPU-Benchmarks-on-LLM-Inference",
+   "test": "pp1024 / tg1024, llama.cpp 2024 build",
+   "note": "Llama 3 8B Q4_K_M"
+  },
+  {
+   "machine": "rtx-3060-12",
+   "model": "14b",
+   "engine": "ollama",
+   "decode": [
+    29.8,
+    29.8
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "https://github.com/geerlingguy/ai-benchmarks",
+   "test": "",
+   "note": "deepseek-r1:14b"
+  },
+  {
+   "machine": "rtx-3060-12",
+   "model": "gptoss20",
+   "engine": "llamacpp",
+   "decode": [
+    30.6,
+    30.6
+   ],
+   "prefill": 2230,
+   "grade": "B",
+   "source": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+   "test": "pp2048 / tg128, llama-bench",
+   "note": "A comment on the guide; experts kept in system RAM with -ot"
+  },
+  {
+   "machine": "2x-rtx-3090",
+   "model": "8b",
+   "engine": "llamacpp",
+   "decode": [
+    108.1,
+    108.1
+   ],
+   "prefill": 4004,
+   "grade": "A",
+   "source": "https://github.com/XiongjieDai/GPU-Benchmarks-on-LLM-Inference",
+   "test": "pp1024 / tg1024, llama.cpp 2024 build",
+   "note": "Llama 3 8B Q4_K_M"
+  },
+  {
+   "machine": "2x-rtx-3090",
+   "model": "70b",
+   "engine": "llamacpp",
+   "decode": [
+    16.3,
+    16.3
+   ],
+   "prefill": 394,
+   "grade": "A",
+   "source": "https://github.com/XiongjieDai/GPU-Benchmarks-on-LLM-Inference",
+   "test": "pp1024 / tg1024, llama.cpp 2024 build",
+   "note": "Llama 3 70B Q4_K_M"
+  },
+  {
+   "machine": "m4-10c-24gb",
+   "model": "8b",
+   "engine": "lmstudio",
+   "decode": [
+    17.5,
+    17.5
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "https://computingforgeeks.com/ollama-lm-studio-mlx-mac/",
+   "test": "",
+   "note": "Qwen3.5 9B Q4_K_M with LM Studio's llama.cpp engine"
+  },
+  {
+   "machine": "m4-10c-24gb",
+   "model": "8b",
+   "engine": "mlx",
+   "decode": [
+    21.3,
+    21.3
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "https://computingforgeeks.com/ollama-lm-studio-mlx-mac/",
+   "test": "",
+   "note": "mlx-lm 4-bit; LM Studio's MLX engine 20.1"
+  },
+  {
+   "machine": "m4-10c-24gb",
+   "model": "8b",
+   "engine": "ollama",
+   "decode": [
+    17.1,
+    17.1
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "https://computingforgeeks.com/ollama-lm-studio-mlx-mac/",
+   "test": "",
+   "note": "GGUF runner; 27.3 with its default MLX runner and drafting"
+  },
+  {
+   "machine": "m4-max-40c-128gb",
+   "model": "a3b",
+   "engine": "llamacpp",
+   "decode": [
+    71.0,
+    71.0
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "https://antekapetanovic.com/blog/qwen3.5-apple-silicon-benchmark/",
+   "test": "",
+   "note": "Qwen3.5-35B-A3B"
+  },
+  {
+   "machine": "m4-max-40c-128gb",
+   "model": "a3b",
+   "engine": "mlx",
+   "decode": [
+    130.2,
+    130.2
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "https://antekapetanovic.com/blog/qwen3.5-apple-silicon-benchmark/",
+   "test": "",
+   "note": "4-bit MLX; quants differ between engines"
+  },
+  {
+   "machine": "m4-max-40c-128gb",
+   "model": "a3b",
+   "engine": "ollama",
+   "decode": [
+    43.5,
+    43.5
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "https://antekapetanovic.com/blog/qwen3.5-apple-silicon-benchmark/",
+   "test": "",
+   "note": "Qwen3.5-35B-A3B"
+  },
+  {
+   "machine": "m4-max-32c-36gb",
+   "model": "gptoss20",
+   "engine": "llamacpp",
+   "decode": [
+    92.4,
+    92.4
+   ],
+   "prefill": 1277,
+   "grade": "A",
+   "source": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+   "test": "pp2048 / tg128, llama-bench",
+   "note": "M4 Max with 36 GB (32-core GPU)"
+  },
+  {
+   "machine": "m3-max-40c-64gb",
+   "model": "8b",
+   "engine": "llamacpp",
+   "decode": [
+    50.7,
+    50.7
+   ],
+   "prefill": 678,
+   "grade": "A",
+   "source": "https://github.com/XiongjieDai/GPU-Benchmarks-on-LLM-Inference",
+   "test": "pp1024 / tg1024, llama.cpp 2024 build",
+   "note": "Llama 3 8B Q4_K_M"
+  },
+  {
+   "machine": "m3-max-40c-64gb",
+   "model": "70b",
+   "engine": "llamacpp",
+   "decode": [
+    7.5,
+    7.5
+   ],
+   "prefill": 62.9,
+   "grade": "A",
+   "source": "https://github.com/XiongjieDai/GPU-Benchmarks-on-LLM-Inference",
+   "test": "pp1024 / tg1024, llama.cpp 2024 build",
+   "note": "Llama 3 70B Q4_K_M"
+  },
+  {
+   "machine": "m2-ultra-76c-192gb",
+   "model": "8b",
+   "engine": "llamacpp",
+   "decode": [
+    76.3,
+    76.3
+   ],
+   "prefill": 1024,
+   "grade": "A",
+   "source": "https://github.com/XiongjieDai/GPU-Benchmarks-on-LLM-Inference",
+   "test": "pp1024 / tg1024, llama.cpp 2024 build",
+   "note": "Llama 3 8B Q4_K_M"
+  },
+  {
+   "machine": "m2-ultra-76c-192gb",
+   "model": "70b",
+   "engine": "llamacpp",
+   "decode": [
+    12.1,
+    12.1
+   ],
+   "prefill": 117.8,
+   "grade": "A",
+   "source": "https://github.com/XiongjieDai/GPU-Benchmarks-on-LLM-Inference",
+   "test": "pp1024 / tg1024, llama.cpp 2024 build",
+   "note": "Llama 3 70B Q4_K_M"
+  },
+  {
+   "machine": "m2-ultra-76c-192gb",
+   "model": "gptoss20",
+   "engine": "llamacpp",
+   "decode": [
+    116.1,
+    116.1
+   ],
+   "prefill": 2191,
+   "grade": "A",
+   "source": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+   "test": "pp2048 / tg128, llama-bench",
+   "note": ""
+  },
+  {
+   "machine": "m2-ultra-76c-192gb",
+   "model": "gptoss120",
+   "engine": "llamacpp",
+   "decode": [
+    79.7,
+    79.7
+   ],
+   "prefill": 1245,
+   "grade": "A",
+   "source": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+   "test": "pp2048 / tg128, llama-bench",
+   "note": ""
+  },
+  {
+   "machine": "m1-max-32c-64gb",
+   "model": "8b",
+   "engine": "llamacpp",
+   "decode": [
+    34.5,
+    34.5
+   ],
+   "prefill": 355,
+   "grade": "A",
+   "source": "https://github.com/XiongjieDai/GPU-Benchmarks-on-LLM-Inference",
+   "test": "pp1024 / tg1024, llama.cpp 2024 build",
+   "note": "Llama 3 8B Q4_K_M"
+  },
+  {
+   "machine": "m1-max-32c-64gb",
+   "model": "70b",
+   "engine": "llamacpp",
+   "decode": [
+    4.1,
+    4.1
+   ],
+   "prefill": 33.0,
+   "grade": "A",
+   "source": "https://github.com/XiongjieDai/GPU-Benchmarks-on-LLM-Inference",
+   "test": "pp1024 / tg1024, llama.cpp 2024 build",
+   "note": "Llama 3 70B Q4_K_M"
+  },
+  {
+   "machine": "m1-max-32c-64gb",
+   "model": "gptoss20",
+   "engine": "llamacpp",
+   "decode": [
+    75.2,
+    75.2
+   ],
+   "prefill": 995,
+   "grade": "A",
+   "source": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+   "test": "pp2048 / tg128, llama-bench",
+   "note": ""
+  },
+  {
+   "machine": "m1-pro-16c-32gb",
+   "model": "gptoss20",
+   "engine": "llamacpp",
+   "decode": [
+    45.7,
+    45.7
+   ],
+   "prefill": 516,
+   "grade": "A",
+   "source": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+   "test": "pp2048 / tg128, llama-bench",
+   "note": ""
+  },
+  {
+   "machine": "m3-ultra-80c-512gb",
+   "model": "14b",
+   "engine": "ollama",
+   "decode": [
+    51.9,
+    51.9
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "https://github.com/geerlingguy/ai-benchmarks",
+   "test": "",
+   "note": "deepseek-r1:14b"
+  },
+  {
+   "machine": "m3-ultra-80c-512gb",
+   "model": "70b",
+   "engine": "ollama",
+   "decode": [
+    14.1,
+    14.1
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "https://github.com/geerlingguy/ai-benchmarks",
+   "test": "",
+   "note": "llama3.1:70b"
+  },
+  {
+   "machine": "m3-ultra-80c-512gb",
+   "model": "gptoss20",
+   "engine": "llamacpp",
+   "decode": [
+    115.5,
+    115.5
+   ],
+   "prefill": 2816,
+   "grade": "A",
+   "source": "https://github.com/ggml-org/llama.cpp/discussions/15396",
+   "test": "pp2048 / tg128, llama-bench",
+   "note": ""
+  },
+  {
+   "machine": "m1-ultra-64c-128gb",
+   "model": "14b",
+   "engine": "ollama",
+   "decode": [
+    41.5,
+    41.5
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "https://github.com/geerlingguy/ai-benchmarks",
+   "test": "",
+   "note": "deepseek-r1:14b"
+  },
+  {
+   "machine": "m1-ultra-64c-128gb",
+   "model": "70b",
+   "engine": "ollama",
+   "decode": [
+    9.8,
+    9.8
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "https://github.com/geerlingguy/ai-benchmarks",
+   "test": "",
+   "note": "llama3.1:70b"
+  },
+  {
+   "machine": "m5-ultra-80c-256gb",
+   "model": "a3b",
+   "engine": "llamacpp",
+   "decode": [
+    136,
+    146
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "https://huggingface.co/datasets/tristanbes/m5-ultra-llm-bench",
+   "test": "",
+   "note": "Qwen3.6-35B-A3B 4-bit"
+  },
+  {
+   "machine": "strix-halo-128",
+   "model": "gptoss20",
+   "engine": "llamacpp",
+   "decode": [
+    80,
+    80
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "local-llm-benchmarks: docs/community-baselines.md",
+   "test": "",
+   "note": ""
+  },
+  {
+   "machine": "strix-halo-128",
+   "model": "a3b",
+   "engine": "llamacpp",
+   "decode": [
+    60,
+    86
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "local-llm-benchmarks: docs/community-baselines.md",
+   "test": "",
+   "note": "30B to 35B A3B models, Q4"
+  },
+  {
+   "machine": "dgx-spark",
+   "model": "gptoss20",
+   "engine": "llamacpp",
+   "decode": [
+    83,
+    83
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "local-llm-benchmarks: docs/community-baselines.md",
+   "test": "",
+   "note": ""
+  },
+  {
+   "machine": "cpu-ddr5",
+   "model": "8b",
+   "engine": "llamacpp",
+   "decode": [
+    11,
+    11
+   ],
+   "prefill": null,
+   "grade": "B",
+   "source": "local-llm-benchmarks: docs/community-baselines.md",
+   "test": "",
+   "note": "Llama 3.1 8B Q4_0, Ryzen 9 9950X"
+  }
+ ],
+ "feel": {
+  "bands": [
+   {
+    "min": 0,
+    "label": "Slow",
+    "text": "Slower than you read. Fine for a batch job you check later."
+   },
+   {
+    "min": 10,
+    "label": "Usable",
+    "text": "About reading speed. Chat works; long answers make you wait."
+   },
+   {
+    "min": 20,
+    "label": "Comfortable",
+    "text": "Faster than you read. Normal chat feels instant."
+   },
+   {
+    "min": 40,
+    "label": "Quick",
+    "text": "Code and long answers arrive in seconds. Good for coding agents."
+   },
+   {
+    "min": 80,
+    "label": "Very quick",
+    "text": "A whole file in under a minute. Agents with many steps stay snappy."
+   }
+  ],
+  "reading_tps": [
+   4,
+   8
+  ],
+  "reading_note": "A person reads about 200 to 350 words a minute, which is roughly 4 to 8 tokens a second (English averages about 0.75 words per token).",
+  "replies": [
+   {
+    "tokens": 300,
+    "label": "A short chat reply"
+   },
+   {
+    "tokens": 1000,
+    "label": "A long answer"
+   },
+   {
+    "tokens": 4000,
+    "label": "A 300-line code file"
+   }
+  ],
+  "prompts": [
+   {
+    "tokens": 4096,
+    "label": "4K prompt: a long message or a short file"
+   },
+   {
+    "tokens": 16384,
+    "label": "16K prompt: several files, or an agent's tool output"
+   },
+   {
+    "tokens": 65536,
+    "label": "64K prompt: a large document or a whole small repo"
+   }
+  ]
+ }
+}
