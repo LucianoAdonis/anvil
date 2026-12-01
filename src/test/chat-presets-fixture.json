@@ -41,7 +41,7 @@
     {
       "id": "story",
       "name": "Roleplay and story",
-      "description": "Creative replies revealed at reading pace, with suggested replies to pick from.",
+      "description": "Creative replies that arrive whole after a typing delay, paragraph by paragraph, with in-character replies to pick from.",
       "settings": {
         "system_prompt": "You are a creative storyteller and roleplay partner. Stay in character, write vivid but compact scenes of one to three paragraphs, and end each turn where the user can act.",
         "temperature": 1.0,
@@ -51,6 +51,21 @@
         "context_hint": 16384,
         "pace": 8.0,
         "suggestions": true,
+        "suggest_options": {
+          "count": 4,
+          "length": "mixed",
+          "style": "in_character",
+          "instruction": ""
+        },
+        "delivery": {
+          "mode": "whole",
+          "delay": "typing",
+          "seconds": 3.0,
+          "chars_per_second": 40.0,
+          "min_seconds": 1.5,
+          "max_seconds": 10.0,
+          "split": true
+        },
         "tools": false
       },
       "builtin": true,

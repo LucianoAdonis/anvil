@@ -213,12 +213,24 @@ fn app_phrase(kind: EngineKind, app: AppState) -> Option<String> {
     })
 }
 
+/// A loaded model's id as people read it: an id that is a quick launch's internal run name
+/// (LM Studio lists a model loaded with `--identifier lmstudio-quick` under that name) is
+/// described instead of shown as if it were a model.
+pub fn display_model_id(id: &str) -> String {
+    if crate::profiles::is_quick_launch(id) {
+        "a model from a quick launch (default settings)".into()
+    } else {
+        id.to_string()
+    }
+}
+
 fn model_list(loaded: &[LoadedModel]) -> String {
+    let n = |i: usize| display_model_id(&loaded[i].id);
     match loaded.len() {
         0 => String::new(),
-        1 => loaded[0].id.clone(),
-        2 => format!("{} and {}", loaded[0].id, loaded[1].id),
-        n => format!("{}, {} and {} more", loaded[0].id, loaded[1].id, n - 2),
+        1 => n(0),
+        2 => format!("{} and {}", n(0), n(1)),
+        k => format!("{}, {} and {} more", n(0), n(1), k - 2),
     }
 }
 
@@ -498,5 +510,13 @@ mod tests {
         for p in presence_all(&detected, &snapshot_processes()) {
             println!("{:?} app={:?} server={:?} label={} | {}", p.kind, p.app, p.server, p.label, p.detail);
         }
+    }
+
+    #[test]
+    fn quick_launch_run_names_are_not_shown_as_models() {
+        assert_eq!(display_model_id("qwen3-4b"), "qwen3-4b");
+        assert_eq!(display_model_id("lmstudio-quick"), "a model from a quick launch (default settings)");
+        let loaded = vec![LoadedModel { id: "lmstudio-quick".into(), context_length: None }];
+        assert!(!model_list(&loaded).contains("lmstudio-quick"));
     }
 }

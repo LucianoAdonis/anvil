@@ -1,5 +1,7 @@
 //! Suggested replies for the Chat page: after a reply, a second short request asks the model
-//! for 3 to 5 things the user might say next, as JSON (`{"suggestions": [...]}`).
+//! for things the user might say next, as JSON (`{"suggestions": [...]}`). How many (2 to 8),
+//! how long and in what style come from `SuggestOptions`; "More" asks again with the ones
+//! already shown, so the new ones differ.
 //!
 //! The request asks for the engine's JSON schema mode (`response_format` with `json_schema`,
 //! which LM Studio, llama.cpp, llama-swap, Ollama, vLLM and most OpenAI-compatible servers
@@ -10,21 +12,67 @@
 use std::sync::atomic::AtomicBool;
 
 use crate::chat::{stream_chat_keyed, ChatMessage, MessageContent};
+use crate::chats::{SuggestOptions, MAX_SUGGEST_COUNT};
 use crate::{Error, Result};
 
-pub const MAX_SUGGESTIONS: usize = 5;
+/// Suggestions kept on one reply: a full set plus one "More".
+pub const MAX_SUGGESTIONS: usize = 2 * MAX_SUGGEST_COUNT as usize;
 pub const MAX_SUGGESTION_CHARS: usize = 200;
-/// Tokens the suggestion request may use: a few short lines.
-pub const SUGGEST_MAX_TOKENS: u32 = 240;
+/// Earlier suggestions passed back with "More", at most.
+const MAX_EXCLUDE: usize = MAX_SUGGESTIONS;
 /// Characters of each earlier message sent with the request.
 const MESSAGE_CHARS: usize = 1500;
 /// Messages of the conversation sent (the newest ones).
 const MESSAGES: usize = 6;
 
-const INSTRUCTION: &str = "Suggest 3 to 5 short replies the user could send next in this conversation, written as the user, each under 15 words and different from each other (a follow-up question, a request to go deeper, a change of direction). Answer only with JSON: {\"suggestions\": [\"...\", \"...\"]}";
+/// How many suggestions a request asks for: the options' count, kept to 2..=8.
+pub fn wanted(o: &SuggestOptions) -> usize {
+    o.count.clamp(crate::chats::MIN_SUGGEST_COUNT, MAX_SUGGEST_COUNT) as usize
+}
+
+/// Tokens the suggestion request may use: enough for `count` replies of the chosen length.
+pub fn max_tokens(o: &SuggestOptions) -> u32 {
+    let each = match o.length.as_str() {
+        "sentence" => 45,
+        "mixed" => 35,
+        _ => 22,
+    };
+    80 + each * wanted(o) as u32
+}
+
+/// The instruction that ends a suggestion request, from the options and the suggestions already
+/// shown (which the new ones must not repeat).
+pub fn instruction(o: &SuggestOptions, exclude: &[String]) -> String {
+    let n = wanted(o);
+    let mut t = format!("Suggest exactly {n} replies the user could send next in this conversation, written as the user.");
+    t.push(' ');
+    t.push_str(match o.length.as_str() {
+        "sentence" => "Write each one as a full sentence, under 30 words.",
+        "mixed" => "Mix short phrases with full sentences, each under 30 words.",
+        _ => "Keep each one short, under 10 words.",
+    });
+    t.push(' ');
+    t.push_str(match o.style.as_str() {
+        "questions" => "Make every one a question the user could ask.",
+        "actions" => "Make every one something the user asks for or decides, not a question.",
+        "in_character" => "Write them in character, as the user's side of the story or roleplay: what they say or do next, never a comment about the story itself. Give real choices that lead different ways.",
+        _ => "Make them clearly different from each other: a follow-up question, a request to go deeper, a change of direction.",
+    });
+    let shown: Vec<String> = exclude.iter().map(|x| x.trim()).filter(|x| !x.is_empty()).take(MAX_EXCLUDE).map(|x| clip(x, MAX_SUGGESTION_CHARS)).collect();
+    if !shown.is_empty() {
+        let list = serde_json::to_string(&shown).unwrap_or_default();
+        t.push_str(&format!(" These were already offered; suggest different ones: {list}."));
+    }
+    let own = o.instruction.trim();
+    if !own.is_empty() {
+        t.push_str(&format!(" Also follow this: {}", clip(own, crate::chats::MAX_SUGGEST_INSTRUCTION)));
+    }
+    t.push_str(" Answer only with JSON: {\"suggestions\": [\"...\", \"...\"]}");
+    t
+}
 
 /// The JSON schema of the answer, for engines with structured output.
-pub fn schema() -> serde_json::Value {
+pub fn schema(count: usize) -> serde_json::Value {
     serde_json::json!({
         "type": "object",
         "properties": {
@@ -32,7 +80,7 @@ pub fn schema() -> serde_json::Value {
                 "type": "array",
                 "items": { "type": "string", "maxLength": MAX_SUGGESTION_CHARS },
                 "minItems": 1,
-                "maxItems": MAX_SUGGESTIONS
+                "maxItems": count
             }
         },
         "required": ["suggestions"],
@@ -41,7 +89,7 @@ pub fn schema() -> serde_json::Value {
 }
 
 /// Request fields: thinking off, a little variety, and (when `structured`) the JSON schema.
-pub fn overrides(structured: bool) -> serde_json::Value {
+pub fn overrides(structured: bool, count: usize) -> serde_json::Value {
     let mut o = serde_json::json!({
         "reasoning_effort": "none",
         "chat_template_kwargs": {"enable_thinking": false},
@@ -50,7 +98,7 @@ pub fn overrides(structured: bool) -> serde_json::Value {
     if structured {
         o["response_format"] = serde_json::json!({
             "type": "json_schema",
-            "json_schema": {"name": "reply_suggestions", "strict": true, "schema": schema()}
+            "json_schema": {"name": "reply_suggestions", "strict": true, "schema": schema(count)}
         });
     }
     o
@@ -81,7 +129,7 @@ fn text_of(m: &ChatMessage) -> String {
 
 /// The messages of a suggestion request: the chat's system prompt (if any), its newest messages
 /// as plain text (images dropped, long ones shortened), then the instruction.
-pub fn request(conversation: &[ChatMessage]) -> Vec<ChatMessage> {
+pub fn request(conversation: &[ChatMessage], o: &SuggestOptions, exclude: &[String]) -> Vec<ChatMessage> {
     let mut out = vec![];
     if let Some(sys) = conversation.first().filter(|m| m.role == "system") {
         out.push(ChatMessage { role: "system".into(), content: clip(&text_of(sys), MESSAGE_CHARS * 2).as_str().into() });
@@ -91,7 +139,7 @@ pub fn request(conversation: &[ChatMessage]) -> Vec<ChatMessage> {
     for m in &talk[start..] {
         out.push(ChatMessage { role: m.role.clone(), content: clip(&text_of(m), MESSAGE_CHARS).as_str().into() });
     }
-    out.push(ChatMessage { role: "user".into(), content: INSTRUCTION.into() });
+    out.push(ChatMessage { role: "user".into(), content: instruction(o, exclude).as_str().into() });
     out
 }
 
@@ -199,23 +247,28 @@ fn clean(items: Vec<String>) -> Vec<String> {
             continue;
         }
         out.push(clip(&t, MAX_SUGGESTION_CHARS - 3));
-        if out.len() == MAX_SUGGESTIONS {
-            break;
-        }
     }
     out
 }
 
-/// Suggested replies from a model's answer, at most five, trimmed and without duplicates.
-/// `None` when nothing usable is in it (the app then shows no suggestions).
-pub fn parse(raw: &str) -> Option<Vec<String>> {
+/// Suggested replies from a model's answer, at most `max`, trimmed, without duplicates and
+/// without any in `exclude` (already shown). `None` when nothing usable is in it (the app then
+/// shows no suggestions).
+pub fn parse_for(raw: &str, max: usize, exclude: &[String]) -> Option<Vec<String>> {
     let text = strip_thinking(raw);
     let found = match first_json(&text) {
         Some(v) => items(&v)?,
         None => list_items(&text.replace("```", ""))?,
     };
-    let out = clean(found);
+    let mut out = clean(found);
+    out.retain(|x| !exclude.iter().any(|e| e.trim().eq_ignore_ascii_case(x)));
+    out.truncate(max.clamp(1, MAX_SUGGESTIONS));
     (!out.is_empty()).then_some(out)
+}
+
+/// `parse_for` with the default count and nothing excluded.
+pub fn parse(raw: &str) -> Option<Vec<String>> {
+    parse_for(raw, wanted(&SuggestOptions::default()).max(5), &[])
 }
 
 /// Whether an error from the engine means it refused the request's shape (so a plain retry may
@@ -229,20 +282,23 @@ pub fn refused_shape(e: &Error) -> bool {
 
 /// Ask the model for suggested replies. `structured` tries the JSON schema mode first; an engine
 /// that refuses it is asked again without. An answer with nothing usable is an error.
-pub async fn suggest(base_url: &str, api_key: Option<&str>, model: &str, conversation: &[ChatMessage], structured: bool, cancel: &AtomicBool) -> Result<Vec<String>> {
-    let messages = request(conversation);
+#[allow(clippy::too_many_arguments)]
+pub async fn suggest(base_url: &str, api_key: Option<&str>, model: &str, conversation: &[ChatMessage], options: &SuggestOptions, exclude: &[String], structured: bool, cancel: &AtomicBool) -> Result<Vec<String>> {
+    let messages = request(conversation, options, exclude);
+    let n = wanted(options);
+    let tokens = max_tokens(options);
     let mut text = String::new();
-    let first = stream_chat_keyed(base_url, api_key, model, &messages, &overrides(structured), SUGGEST_MAX_TOKENS, cancel, |c, _| text.push_str(c)).await;
+    let first = stream_chat_keyed(base_url, api_key, model, &messages, &overrides(structured, n), tokens, cancel, |c, _| text.push_str(c)).await;
     match first {
         Err(e) if structured && refused_shape(&e) => {
             text.clear();
-            stream_chat_keyed(base_url, api_key, model, &messages, &overrides(false), SUGGEST_MAX_TOKENS, cancel, |c, _| text.push_str(c)).await?;
+            stream_chat_keyed(base_url, api_key, model, &messages, &overrides(false, n), tokens, cancel, |c, _| text.push_str(c)).await?;
         }
         Err(e) => return Err(e),
         Ok(stats) if stats.finish_reason.as_deref() == Some("cancelled") => return Err(Error::Invalid("cancelled".into())),
         Ok(_) => {}
     }
-    parse(&text).ok_or_else(|| Error::Invalid("the model did not suggest usable replies".into()))
+    parse_for(&text, n, exclude).ok_or_else(|| Error::Invalid("the model did not suggest usable replies".into()))
 }
 
 #[cfg(test)]
@@ -282,6 +338,9 @@ mod tests {
     fn cleans_items() {
         let raw = r#"{"suggestions":["  \"Quoted\"  ", "quoted", "", "Two   spaces", "c", "d", "e", "f"]}"#;
         assert_eq!(parse(raw).unwrap(), ["Quoted", "Two spaces", "c", "d", "e"]);
+        assert_eq!(parse_for(raw, 2, &[]).unwrap(), ["Quoted", "Two spaces"], "capped at the count asked for");
+        assert_eq!(parse_for(raw, 8, &["two spaces".into(), "C".into()]).unwrap(), ["Quoted", "d", "e", "f"], "already shown ones are dropped");
+        assert!(parse_for(r#"["Same"]"#, 4, &["same".into()]).is_none(), "nothing new is no suggestions");
         let long = format!(r#"{{"suggestions":["{}"]}}"#, "x".repeat(500));
         let got = parse(&long).unwrap();
         assert!(got[0].chars().count() <= MAX_SUGGESTION_CHARS && got[0].ends_with("..."));
@@ -293,7 +352,7 @@ mod tests {
         for i in 0..10 {
             convo.push(ChatMessage { role: if i % 2 == 0 { "user" } else { "assistant" }.into(), content: format!("m{i} {}", "y".repeat(3000)).as_str().into() });
         }
-        let r = request(&convo);
+        let r = request(&convo, &SuggestOptions::default(), &[]);
         assert_eq!(r.len(), 1 + MESSAGES + 1);
         assert_eq!(r[0].role, "system");
         assert_eq!(r.last().unwrap().role, "user");
@@ -304,13 +363,33 @@ mod tests {
 
     #[test]
     fn overrides_turn_thinking_off_and_ask_for_the_schema() {
-        let o = overrides(true);
+        let o = overrides(true, 6);
         assert_eq!(o["chat_template_kwargs"]["enable_thinking"], false);
         assert_eq!(o["response_format"]["type"], "json_schema");
         assert_eq!(o["response_format"]["json_schema"]["schema"]["required"][0], "suggestions");
-        assert!(overrides(false).get("response_format").is_none());
+        assert_eq!(o["response_format"]["json_schema"]["schema"]["properties"]["suggestions"]["maxItems"], 6);
+        assert!(overrides(false, 3).get("response_format").is_none());
         assert!(refused_shape(&Error::Http("HTTP 400 Bad Request: response_format".into())));
         assert!(!refused_shape(&Error::Http("HTTP 500: boom".into())));
         assert!(!refused_shape(&Error::Http("HTTP 401: key".into())));
+    }
+
+    #[test]
+    fn instruction_follows_the_options() {
+        let o = |count: u8, length: &str, style: &str, own: &str| SuggestOptions { count, length: length.into(), style: style.into(), instruction: own.into() };
+        let t = instruction(&SuggestOptions::default(), &[]);
+        assert!(t.contains("exactly 3 replies") && t.contains("under 10 words") && t.contains("different from each other") && t.ends_with("]}"));
+        let t = instruction(&o(6, "sentence", "questions", ""), &[]);
+        assert!(t.contains("exactly 6") && t.contains("full sentence") && t.contains("question"));
+        let t = instruction(&o(4, "mixed", "in_character", "Use second person."), &["Draw my sword".into(), " ".into()]);
+        assert!(t.contains("in character") && t.contains("Mix short phrases"));
+        assert!(t.contains(r#"["Draw my sword"]"#), "already shown ones are listed, blanks dropped: {t}");
+        assert!(t.contains("Also follow this: Use second person."));
+        assert!(instruction(&o(4, "short", "actions", ""), &[]).contains("not a question"));
+        // Counts outside 2..=8 are kept in range; token budgets grow with count and length.
+        assert!(instruction(&o(40, "short", "varied", ""), &[]).contains("exactly 8"));
+        assert!(max_tokens(&o(8, "sentence", "varied", "")) > max_tokens(&o(3, "short", "varied", "")));
+        let r = request(&[ChatMessage { role: "user".into(), content: "hi".into() }], &o(5, "short", "varied", ""), &[]);
+        assert!(text_of(r.last().unwrap()).contains("exactly 5"));
     }
 }

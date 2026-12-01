@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::chats::{self, valid_id, MAX_PACE, MAX_SYSTEM_PROMPT};
+use crate::chats::{self, valid_id, Delivery, SuggestOptions, MAX_PACE, MAX_SYSTEM_PROMPT};
 use crate::{Error, Result};
 
 pub const FILE: &str = "_presets.json";
@@ -32,6 +32,12 @@ pub struct PresetSettings {
     /// Reading pace in tokens per second; 0 is off.
     pub pace: Option<f64>,
     pub suggestions: Option<bool>,
+    /// How many suggested replies, how long and in what style.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggest_options: Option<SuggestOptions>,
+    /// Streamed, or the whole reply after a delay.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delivery: Option<Delivery>,
     /// Tools on or off (which servers stay as the chat has them).
     pub tools: Option<bool>,
 }
@@ -61,6 +67,12 @@ pub struct ChatDefaults {
     pub suggest_send: bool,
     /// Preset a new chat starts from (`None`: none).
     pub new_chat_preset: Option<String>,
+    /// Suggested replies for chats that do not say (`None`: 3 varied short ones).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggest_options: Option<SuggestOptions>,
+    /// Delivery for chats that do not say (`None`: streamed).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delivery: Option<Delivery>,
 }
 
 /// What is stored in `chats/_presets.json`.
@@ -110,7 +122,7 @@ pub fn builtins() -> Vec<Preset> {
             suggestions: Some(false),
             ..Default::default()
         })),
-        builtin("story", "Roleplay and story", "Creative replies revealed at reading pace, with suggested replies to pick from.", s(PresetSettings {
+        builtin("story", "Roleplay and story", "Creative replies that arrive whole after a typing delay, paragraph by paragraph, with in-character replies to pick from.", s(PresetSettings {
             system_prompt: Some("You are a creative storyteller and roleplay partner. Stay in character, write vivid but compact scenes of one to three paragraphs, and end each turn where the user can act.".into()),
             temperature: Some(1.0),
             top_p: Some(0.95),
@@ -119,6 +131,8 @@ pub fn builtins() -> Vec<Preset> {
             context_hint: Some(16384),
             pace: Some(8.0),
             suggestions: Some(true),
+            suggest_options: Some(SuggestOptions { count: 4, length: "mixed".into(), style: "in_character".into(), instruction: String::new() }),
+            delivery: Some(Delivery { mode: "whole".into(), delay: "typing".into(), seconds: 3.0, chars_per_second: 40.0, min_seconds: 1.5, max_seconds: 10.0, split: true }),
             tools: Some(false),
         })),
         builtin("coding", "Coding helper", "Precise, low temperature, code first, with room for longer files.", s(PresetSettings {
@@ -213,6 +227,8 @@ pub fn validate_settings(s: &PresetSettings) -> Result<()> {
         max_tokens: s.max_tokens,
         context_hint: s.context_hint,
         pace: s.pace,
+        delivery: s.delivery.clone(),
+        suggest_options: s.suggest_options.clone(),
         ..Default::default()
     };
     chats::validate_settings(&as_chat)?;
@@ -224,6 +240,12 @@ pub fn validate_settings(s: &PresetSettings) -> Result<()> {
 
 pub fn validate_defaults(d: &ChatDefaults) -> Result<()> {
     check_pace(d.pace)?;
+    if let Some(x) = &d.delivery {
+        chats::validate_delivery(x)?;
+    }
+    if let Some(o) = &d.suggest_options {
+        chats::validate_suggest_options(o)?;
+    }
     if let Some(id) = &d.new_chat_preset {
         if !valid_id(id) {
             return Err(Error::Invalid(format!("'{id}' is not a valid preset id")));
@@ -334,6 +356,9 @@ mod tests {
         }
         let story = all.iter().find(|p| p.id == "story").unwrap();
         assert_eq!((story.settings.suggestions, story.settings.pace), (Some(true), Some(8.0)));
+        let d = story.settings.delivery.as_ref().expect("the story preset delivers whole messages");
+        assert_eq!((d.mode.as_str(), d.split), ("whole", true));
+        assert_eq!(story.settings.suggest_options.as_ref().map(|o| o.style.as_str()), Some("in_character"));
         assert_eq!(all.iter().find(|p| p.id == "thoughtful").unwrap().settings.thinking.as_deref(), Some("on"));
     }
 
@@ -361,6 +386,8 @@ mod tests {
         assert!(bad(PresetSettings { pace: Some(MAX_PACE + 1.0), ..Default::default() }));
         assert!(bad(PresetSettings { thinking: Some("maybe".into()), ..Default::default() }));
         assert!(bad(PresetSettings { max_tokens: Some(0), ..Default::default() }));
+        assert!(bad(PresetSettings { delivery: Some(Delivery { min_seconds: 9.0, max_seconds: 2.0, ..Default::default() }), ..Default::default() }));
+        assert!(bad(PresetSettings { suggest_options: Some(SuggestOptions { count: 0, ..Default::default() }), ..Default::default() }));
         assert!(bad(PresetSettings { system_prompt: Some("x".repeat(MAX_SYSTEM_PROMPT + 1)), ..Default::default() }));
 
         assert!(delete(&mut f, &p.id).unwrap());
@@ -387,7 +414,9 @@ mod tests {
     #[test]
     fn defaults_validate() {
         let mut f = PresetFile::default();
-        set_defaults(&mut f, ChatDefaults { pace: Some(8.0), suggestions: true, suggest_send: false, new_chat_preset: Some("quick".into()) }).unwrap();
+        set_defaults(&mut f, ChatDefaults { pace: Some(8.0), suggestions: true, suggest_send: false, new_chat_preset: Some("quick".into()), ..Default::default() }).unwrap();
+        assert!(set_defaults(&mut f, ChatDefaults { suggest_options: Some(SuggestOptions { count: 12, ..Default::default() }), ..Default::default() }).is_err());
+        assert!(set_defaults(&mut f, ChatDefaults { delivery: Some(Delivery { mode: "soon".into(), ..Default::default() }), ..Default::default() }).is_err());
         assert!(set_defaults(&mut f, ChatDefaults { pace: Some(500.0), ..Default::default() }).is_err());
         assert!(set_defaults(&mut f, ChatDefaults { new_chat_preset: Some("a/b".into()), ..Default::default() }).is_err());
         assert_eq!(f.defaults.pace, Some(8.0));

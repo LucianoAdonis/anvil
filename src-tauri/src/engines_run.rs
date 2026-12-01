@@ -3,7 +3,7 @@
 //! to the UI as `engine://log` events. Engines that were already running are never touched.
 //! Exited engines stay listed (stopped or crashed, with their last log lines) until restarted.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -35,6 +35,23 @@ pub struct RunningEngines {
     logs: Logs,
     files: LogFiles,
     log_dir: Option<PathBuf>,
+    /// Keys with a start in progress: a second press while the first is still starting is
+    /// refused instead of starting a second server or loading a second copy of the model.
+    starting: Mutex<BTreeSet<String>>,
+}
+
+/// Marks a key as starting until dropped (also when the start fails or panics).
+struct StartingGuard<'a> {
+    set: &'a Mutex<BTreeSet<String>>,
+    key: String,
+}
+
+impl Drop for StartingGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut set) = self.set.lock() {
+            set.remove(&self.key);
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -95,10 +112,20 @@ impl RunningEngines {
         runstate::prune_finished(&mut finished, 1);
     }
 
-    /// Engines started by Anvil that are still alive (LM Studio servers count until stopped).
+    /// Engines started by Anvil that are still alive. LM Studio's server has no process of
+    /// Anvil's to watch, so it counts until stopped (presence says whether it still answers).
     pub fn list(&self) -> Vec<StartedEngine> {
         self.reap();
-        self.tracked.lock().unwrap().values().filter(|t| t.child.is_some()).map(|t| t.started.clone()).collect()
+        self.tracked.lock().unwrap().values().map(|t| t.started.clone()).collect()
+    }
+
+    /// Claim `key` for a start; an error when a start of the same key is still running.
+    fn begin_start(&self, key: &str) -> Result<StartingGuard<'_>> {
+        let mut set = self.starting.lock().unwrap();
+        if !set.insert(key.to_string()) {
+            return Err(Error::Invalid(format!("{key} is already starting; wait for it to answer")));
+        }
+        Ok(StartingGuard { set: &self.starting, key: key.to_string() })
     }
 
     /// Everything Anvil started in this session, alive or not.
@@ -227,8 +254,12 @@ impl RunningEngines {
     /// - Strata: `strata serve --profile <run config>` (`model_path` is the run config).
     /// - KoboldCpp and llamafile (a GGUF path), MLX-LM (a model id or folder), llama-swap (its
     ///   YAML config): see `anvil_core::engines::launch`.
-    pub fn start(&self, app: &AppHandle, profile: &Profile, exe: &str, model_path: Option<&str>) -> Result<StartedEngine> {
+    ///
+    /// `already_loaded` (LM Studio only): the server already reports the model as loaded, so
+    /// only `lms server start` runs; a second `lms load` would load another copy.
+    pub fn start(&self, app: &AppHandle, profile: &Profile, exe: &str, model_path: Option<&str>, already_loaded: bool) -> Result<StartedEngine> {
         let key = profile.name.clone();
+        let _guard = self.begin_start(&key)?;
         match profile.engine {
             EngineKind::LlamaCpp => {
                 let problems = profile.validate();
@@ -250,7 +281,9 @@ impl RunningEngines {
                 let port = profile.port.unwrap_or(1234);
                 self.open_log(&key);
                 self.run_once(app, &key, exe, &["server".into(), "start".into(), "--port".into(), port.to_string()], &profile.env)?;
-                if !profile.model.trim().is_empty() {
+                if already_loaded {
+                    Self::push_log(&self.logs, &self.files, app, &key, format!("[anvil] {} is already loaded; not loading a second copy", profile.model.trim()));
+                } else if !profile.model.trim().is_empty() {
                     self.run_once(app, &key, exe, &profile.lms_load_args(), &profile.env)?;
                 }
                 let base_url = format!("http://127.0.0.1:{port}");

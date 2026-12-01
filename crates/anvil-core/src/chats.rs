@@ -56,9 +56,15 @@ pub struct ChatSettings {
     /// Reading pace: reveal replies at this many tokens per second (0 is off). Display only.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pace: Option<f64>,
-    /// Ask for 3 to 5 suggested replies after each reply.
+    /// Ask for suggested replies after each reply.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub suggestions: Option<bool>,
+    /// How many suggestions, how long, in what style (`None`: inherit, finally 3 varied short ones).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggest_options: Option<SuggestOptions>,
+    /// How replies reach the screen: streamed, or whole after a delay (`None`: inherit, finally streamed).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delivery: Option<Delivery>,
     /// Clicking a suggestion sends it (true) or puts it in the message box (false).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub suggest_send: Option<bool>,
@@ -69,6 +75,94 @@ pub struct ChatSettings {
 
 /// Highest reading pace the app offers, in tokens per second.
 pub const MAX_PACE: f64 = 200.0;
+
+/// How a reply reaches the screen (docs/CHAT.md, "Delivery"). Display only: the reply is always
+/// requested at full speed and saved as it streams.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Delivery {
+    /// "stream": shown as it is written (at the reading pace when one is set). "whole": hidden
+    /// behind a typing indicator while it is written, then shown complete after a delay.
+    pub mode: String,
+    /// "fixed": wait `seconds`. "typing": wait as long as typing the reply at
+    /// `chars_per_second` takes, kept between `min_seconds` and `max_seconds`.
+    pub delay: String,
+    pub seconds: f64,
+    pub chars_per_second: f64,
+    pub min_seconds: f64,
+    pub max_seconds: f64,
+    /// Split a long reply into one bubble per paragraph, each delivered after its own delay.
+    pub split: bool,
+}
+
+impl Default for Delivery {
+    fn default() -> Self {
+        Delivery { mode: "stream".into(), delay: "typing".into(), seconds: 3.0, chars_per_second: 30.0, min_seconds: 1.0, max_seconds: 12.0, split: false }
+    }
+}
+
+pub const MAX_DELAY_SECONDS: f64 = 300.0;
+pub const MAX_TYPING_CPS: f64 = 1000.0;
+
+pub fn validate_delivery(d: &Delivery) -> Result<()> {
+    if !matches!(d.mode.as_str(), "stream" | "whole") {
+        return Err(Error::Invalid(format!("unknown delivery mode '{}'", d.mode)));
+    }
+    if !matches!(d.delay.as_str(), "fixed" | "typing") {
+        return Err(Error::Invalid(format!("unknown delivery delay '{}'", d.delay)));
+    }
+    let secs = |v: f64| v.is_finite() && (0.0..=MAX_DELAY_SECONDS).contains(&v);
+    if !secs(d.seconds) || !secs(d.min_seconds) || !secs(d.max_seconds) {
+        return Err(Error::Invalid(format!("delivery delays must be between 0 and {MAX_DELAY_SECONDS} seconds")));
+    }
+    if d.min_seconds > d.max_seconds {
+        return Err(Error::Invalid("the shortest delivery delay must not be longer than the longest".into()));
+    }
+    if !d.chars_per_second.is_finite() || !(1.0..=MAX_TYPING_CPS).contains(&d.chars_per_second) {
+        return Err(Error::Invalid(format!("the typing speed must be between 1 and {MAX_TYPING_CPS} characters a second")));
+    }
+    Ok(())
+}
+
+/// What suggested replies to ask for (`chat_suggest`).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct SuggestOptions {
+    /// How many to ask for, 2 to 8.
+    pub count: u8,
+    /// "short" (phrases), "sentence" (full sentences) or "mixed".
+    pub length: String,
+    /// "varied", "questions", "actions" or "in_character" (for roleplay and stories).
+    pub style: String,
+    /// The user's own words on how to write them; empty for none.
+    pub instruction: String,
+}
+
+impl Default for SuggestOptions {
+    fn default() -> Self {
+        SuggestOptions { count: 3, length: "short".into(), style: "varied".into(), instruction: String::new() }
+    }
+}
+
+pub const MIN_SUGGEST_COUNT: u8 = 2;
+pub const MAX_SUGGEST_COUNT: u8 = 8;
+pub const MAX_SUGGEST_INSTRUCTION: usize = 500;
+
+pub fn validate_suggest_options(o: &SuggestOptions) -> Result<()> {
+    if !(MIN_SUGGEST_COUNT..=MAX_SUGGEST_COUNT).contains(&o.count) {
+        return Err(Error::Invalid(format!("ask for {MIN_SUGGEST_COUNT} to {MAX_SUGGEST_COUNT} suggested replies")));
+    }
+    if !matches!(o.length.as_str(), "short" | "sentence" | "mixed") {
+        return Err(Error::Invalid(format!("unknown suggestion length '{}'", o.length)));
+    }
+    if !matches!(o.style.as_str(), "varied" | "questions" | "actions" | "in_character") {
+        return Err(Error::Invalid(format!("unknown suggestion style '{}'", o.style)));
+    }
+    if o.instruction.chars().count() > MAX_SUGGEST_INSTRUCTION {
+        return Err(Error::Invalid(format!("keep the suggestion instruction under {MAX_SUGGEST_INSTRUCTION} characters")));
+    }
+    Ok(())
+}
 pub const MAX_SYSTEM_PROMPT: usize = 20_000;
 
 /// Check the ranges of chat or folder settings before they are stored.
@@ -108,6 +202,12 @@ pub fn validate_settings(s: &ChatSettings) -> Result<()> {
     }
     if let Some(p) = &s.preset {
         check_id(p)?;
+    }
+    if let Some(d) = &s.delivery {
+        validate_delivery(d)?;
+    }
+    if let Some(o) = &s.suggest_options {
+        validate_suggest_options(o)?;
     }
     if let Some(a) = &s.avatars {
         validate_avatars(a)?;
@@ -1178,13 +1278,55 @@ mod pace_and_suggestion_fields_tests {
         assert!(validate(&c).is_err());
         c = base();
         let mut m: StoredMessage = serde_json::from_str(r#"{"id":"a","role":"assistant","content":"hi"}"#).unwrap();
-        m.suggestions = vec!["one".into(); 5];
+        m.suggestions = vec!["one".into(); crate::chat_suggest::MAX_SUGGESTIONS];
         c.messages.push(m.clone());
         assert!(validate(&c).is_ok());
-        m.suggestions = vec!["one".into(); 6];
+        m.suggestions = vec!["one".into(); crate::chat_suggest::MAX_SUGGESTIONS + 1];
         c.messages = vec![m];
         assert!(validate(&c).is_err());
         let mut lib = Library::default();
         assert!(upsert_folder(&mut lib, Folder { id: String::new(), name: "Hot".into(), settings: ChatSettings { temperature: Some(9.0), ..Default::default() }, created_at: String::new() }, "now").is_err());
+    }
+}
+
+#[cfg(test)]
+mod delivery_and_suggest_options_tests {
+    use super::*;
+
+    #[test]
+    fn delivery_and_suggest_options_round_trip_and_validate() {
+        let s: ChatSettings = serde_json::from_str(r#"{"delivery":{"mode":"whole","delay":"fixed","seconds":4},"suggest_options":{"count":6,"style":"in_character"}}"#).unwrap();
+        let d = s.delivery.clone().unwrap();
+        assert_eq!((d.mode.as_str(), d.delay.as_str(), d.seconds, d.chars_per_second, d.split), ("whole", "fixed", 4.0, 30.0, false), "missing fields take the defaults");
+        let o = s.suggest_options.clone().unwrap();
+        assert_eq!((o.count, o.length.as_str(), o.style.as_str()), (6, "short", "in_character"));
+        assert!(validate_settings(&s).is_ok());
+        assert_eq!(serde_json::from_str::<ChatSettings>(&serde_json::to_string(&s).unwrap()).unwrap(), s);
+        assert!(!serde_json::to_string(&ChatSettings::default()).unwrap().contains("delivery"), "old chats are stored as before");
+
+        let bad_d = |f: fn(&mut Delivery)| {
+            let mut d = Delivery { mode: "whole".into(), ..Default::default() };
+            f(&mut d);
+            validate_settings(&ChatSettings { delivery: Some(d), ..Default::default() }).is_err()
+        };
+        assert!(bad_d(|d| d.mode = "later".into()));
+        assert!(bad_d(|d| d.delay = "random".into()));
+        assert!(bad_d(|d| d.seconds = -1.0));
+        assert!(bad_d(|d| d.max_seconds = f64::NAN));
+        assert!(bad_d(|d| d.min_seconds = 20.0));
+        assert!(bad_d(|d| d.chars_per_second = 0.0));
+        assert!(!bad_d(|d| d.split = true));
+
+        let bad_o = |f: fn(&mut SuggestOptions)| {
+            let mut o = SuggestOptions::default();
+            f(&mut o);
+            validate_settings(&ChatSettings { suggest_options: Some(o), ..Default::default() }).is_err()
+        };
+        assert!(bad_o(|o| o.count = 1));
+        assert!(bad_o(|o| o.count = 9));
+        assert!(!bad_o(|o| o.count = 8));
+        assert!(bad_o(|o| o.length = "epic".into()));
+        assert!(bad_o(|o| o.style = "rude".into()));
+        assert!(bad_o(|o| o.instruction = "x".repeat(MAX_SUGGEST_INSTRUCTION + 1)));
     }
 }

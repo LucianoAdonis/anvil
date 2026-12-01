@@ -254,7 +254,29 @@ fn strata_models_blocking(exe: &str) -> Result<Vec<anvil_core::engines::strata::
     anvil_core::engines::strata::parse_models_list(&String::from_utf8_lossy(&out.stdout))
 }
 
-fn resolve_and_start(app: &AppHandle, state: &State<'_, AppState>, profile: &Profile) -> Result<StartedEngine> {
+/// Resolve a profile's executable and model, then start it off the async runtime (`lms server
+/// start` and `lms load` can take minutes). For LM Studio, a model the server already reports
+/// as loaded is not loaded again (a double press used to load a second copy).
+async fn resolve_and_start(app: &AppHandle, state: &State<'_, AppState>, profile: &Profile) -> Result<StartedEngine> {
+    let already_loaded = if profile.engine == EngineKind::LmStudio && !profile.model.trim().is_empty() {
+        let url = format!("http://127.0.0.1:{}", profile.port.unwrap_or(1234));
+        let client = detect::client(std::time::Duration::from_secs(2));
+        let status = detect::probe_url(&client, &url, crate::engine_extras::key_for(state, &url).as_deref()).await.ok().flatten();
+        anvil_core::engines::model_ops::lms_already_loaded(status.as_ref(), &profile.model)
+            || (!anvil_core::profiles::is_quick_launch(&profile.name) && anvil_core::engines::model_ops::lms_already_loaded(status.as_ref(), &profile.name))
+    } else {
+        false
+    };
+    let (exe, model_path) = resolve_start(state, profile)?;
+    let running = state.running.clone();
+    let (app, profile) = (app.clone(), profile.clone());
+    tokio::task::spawn_blocking(move || running.start(&app, &profile, &exe, model_path.as_deref(), already_loaded))
+        .await
+        .map_err(|e| Error::Other(e.to_string()))?
+}
+
+/// The executable and the model file or run config a profile starts with.
+fn resolve_start(state: &State<'_, AppState>, profile: &Profile) -> Result<(String, Option<String>)> {
     let dir = state.store.engines_dir();
     let inst = install::find_installation(profile.engine, &dir);
     let exe = inst
@@ -279,12 +301,12 @@ fn resolve_and_start(app: &AppHandle, state: &State<'_, AppState>, profile: &Pro
         }
         _ => None,
     };
-    state.running.start(app, profile, &exe, model_path.as_deref())
+    Ok((exe, model_path))
 }
 
 #[tauri::command]
 pub async fn engine_start(app: AppHandle, state: State<'_, AppState>, profile: Profile) -> Result<StartedEngine> {
-    resolve_and_start(&app, &state, &profile)
+    resolve_and_start(&app, &state, &profile).await
 }
 
 #[derive(Deserialize)]
@@ -302,13 +324,13 @@ pub struct LaunchRequest {
 #[tauri::command]
 pub async fn engine_launch(app: AppHandle, state: State<'_, AppState>, req: LaunchRequest) -> Result<StartedEngine> {
     let profile = quick_profile(req.engine, req.model, req.port, req.context, req.parallel);
-    resolve_and_start(&app, &state, &profile)
+    resolve_and_start(&app, &state, &profile).await
 }
 
 /// The unsaved profile a quick launch runs (also used to preview its command).
 pub fn quick_profile(engine: EngineKind, model: Option<String>, port: Option<u16>, context: Option<u64>, parallel: Option<u32>) -> Profile {
     Profile {
-        name: format!("{}-quick", serde_json::to_value(engine).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_else(|| "engine".into())),
+        name: anvil_core::profiles::quick_launch_name(&serde_json::to_value(engine).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_else(|| "engine".into())),
         engine,
         model: model.unwrap_or_default(),
         context: context.unwrap_or(8192),
@@ -1169,7 +1191,7 @@ pub async fn engine_restart(app: AppHandle, state: State<'_, AppState>, key: Str
         .profile_of(&key)
         .ok_or_else(|| Error::Invalid(format!("Anvil did not start '{key}' in this session; start it from its profile")))?;
     state.running.stop(&key)?;
-    resolve_and_start(&app, &state, &profile)
+    resolve_and_start(&app, &state, &profile).await
 }
 
 // ─── Download queue (#12) ───
@@ -2183,18 +2205,26 @@ pub struct ChatSuggestRequest {
     pub model: String,
     /// The conversation so far (system prompt first, ending with the reply), as sent to the engine.
     pub messages: Vec<anvil_core::chat::ChatMessage>,
+    /// How many, how long, what style (`None`: 3 varied short ones).
+    #[serde(default)]
+    pub options: Option<anvil_core::chats::SuggestOptions>,
+    /// Suggestions already shown ("More"): the new ones must differ.
+    #[serde(default)]
+    pub exclude: Vec<String>,
 }
 
-/// Ask the model for 3 to 5 suggested replies, as a cancelable job (`job_cancel`). `job://done`
+/// Ask the model for suggested replies (2 to 8, per `options`), as a cancelable job (`job_cancel`). `job://done`
 /// has kind "suggest" and, when it worked, the suggestions as a JSON array in `value`.
 #[tauri::command]
 pub fn chat_suggest(app: AppHandle, state: State<'_, AppState>, req: ChatSuggestRequest) -> Result<u64> {
     anvil_core::chat::check_local_images(&req.messages)?;
+    let options = req.options.clone().unwrap_or_default();
+    anvil_core::chats::validate_suggest_options(&options)?;
     let (job, cancel) = state.jobs.start();
     let jobs = state.jobs.clone();
     let endpoint_key = crate::engine_extras::key_for(&state, &req.base_url);
     tauri::async_runtime::spawn(async move {
-        let r = anvil_core::chat_suggest::suggest(&req.base_url, endpoint_key.as_deref(), &req.model, &req.messages, true, &cancel)
+        let r = anvil_core::chat_suggest::suggest(&req.base_url, endpoint_key.as_deref(), &req.model, &req.messages, &options, &req.exclude, true, &cancel)
             .await
             .and_then(|list| Ok(Some(serde_json::to_string(&list)?)));
         jobs.finish(job);

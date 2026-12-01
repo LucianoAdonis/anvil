@@ -298,7 +298,11 @@ impl Profile {
             }
         }
 
-        args.extend_from_slice(&["--identifier".into(), self.name.clone()]);
+        // A quick launch has no profile name worth showing: without `--identifier`, LM Studio
+        // lists the model under its own key instead of "lmstudio-quick".
+        if !is_quick_launch(&self.name) {
+            args.extend_from_slice(&["--identifier".into(), self.name.clone()]);
+        }
         args.push("-y".into());
         args.extend(self.args.iter().cloned());
 
@@ -510,6 +514,20 @@ impl Profile {
     }
 }
 
+/// Suffix of the run name Anvil gives a launch without a saved profile (`lmstudio-quick`).
+pub const QUICK_SUFFIX: &str = "-quick";
+
+/// The internal run name of a quick launch of `engine_id` (the engine's serde id, `lmstudio`).
+/// It keys logs and Stop; it is never a model name and the UI never shows it as one.
+pub fn quick_launch_name(engine_id: &str) -> String {
+    format!("{engine_id}{QUICK_SUFFIX}")
+}
+
+/// Whether a run or profile name is a quick launch's internal name (`<engine id>-quick`).
+pub fn is_quick_launch(name: &str) -> bool {
+    name.strip_suffix(QUICK_SUFFIX).is_some_and(|id| serde_json::from_value::<EngineKind>(serde_json::Value::String(id.to_string())).is_ok())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -641,6 +659,18 @@ temperature = 0.0
         assert_eq!(c.lms_load_args(), vec!["load", "C:/models/q.gguf", "-c", "32768", "--parallel", "2", "--identifier", "llama-test", "-y"]);
         c.gpu_layers = GpuLayers::Off;
         assert!(c.lms_load_args().windows(2).any(|w| w == ["--gpu", "off"]));
+    }
+
+    #[test]
+    fn quick_launch_names_never_become_a_model_identifier() {
+        assert_eq!(quick_launch_name("lmstudio"), "lmstudio-quick");
+        assert!(is_quick_launch("lmstudio-quick") && is_quick_launch("llamacpp-quick"));
+        assert!(!is_quick_launch("my-quick") && !is_quick_launch("lmstudio") && !is_quick_launch("qwen36-lmstudio"));
+        let mut q = Profile::from_toml(FULL).unwrap();
+        q.name = quick_launch_name("lmstudio");
+        let a = q.lms_load_args();
+        assert!(!a.iter().any(|x| x == "--identifier" || x == "lmstudio-quick"), "{a:?}");
+        assert_eq!(a.last().unwrap(), "-y");
     }
 
     #[test]

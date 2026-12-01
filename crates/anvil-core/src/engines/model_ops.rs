@@ -321,6 +321,25 @@ pub fn plan_run(target: &RunTarget, installed: &[EngineKind], lms_models: &[Engi
     None
 }
 
+/// Whether LM Studio already has `key` (a model key, or a profile's identifier) loaded as a chat
+/// model, judged from what its server reports. A second `lms load` of the same key would load
+/// another copy (`key:2`), so a start that finds it loaded only makes sure the server is on.
+/// Ids match ignoring case, with or without the publisher (`qwen/qwen3-4b` and `qwen3-4b`) and
+/// with LM Studio's copy suffix (`qwen3-4b:2`).
+pub fn lms_already_loaded(status: Option<&super::EngineStatus>, key: &str) -> bool {
+    let Some(s) = status.filter(|s| s.running) else { return false };
+    let norm = |x: &str| {
+        let x = x.trim().to_ascii_lowercase();
+        let x = match x.rsplit_once(':') {
+            Some((head, n)) if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => head.to_string(),
+            _ => x,
+        };
+        x.rsplit('/').next().unwrap_or("").to_string()
+    };
+    let want = norm(key);
+    !want.is_empty() && s.models.iter().any(|m| m.loaded && !m.embedding && norm(&m.id) == want)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -427,5 +446,27 @@ mod tests {
         let p = plan_run(&tag, &[EngineKind::Ollama], &[], &[], 8080).unwrap();
         assert_eq!((p.engine, p.steps.len()), (EngineKind::Ollama, 2));
         assert!(plan_run(&other, &[EngineKind::Ollama], &[], &[], 8080).is_none());
+    }
+
+    #[test]
+    fn lms_already_loaded_matches_keys_copies_and_publishers() {
+        use super::super::{EngineModel, EngineStatus};
+        let m = |id: &str, loaded: bool, embedding: bool| EngineModel { id: id.into(), loaded, context_length: None, quantization: None, embedding };
+        let st = EngineStatus {
+            kind: EngineKind::LmStudio,
+            base_url: "http://127.0.0.1:1234".into(),
+            running: true,
+            version: None,
+            models: vec![m("qwen/qwen3-4b:2", true, false), m("gemma-3-12b", false, false), m("nomic-embed", true, true)],
+            note: None,
+        };
+        assert!(lms_already_loaded(Some(&st), "qwen3-4b"));
+        assert!(lms_already_loaded(Some(&st), "Qwen/Qwen3-4B"));
+        assert!(!lms_already_loaded(Some(&st), "gemma-3-12b"), "listed but not loaded");
+        assert!(!lms_already_loaded(Some(&st), "nomic-embed"), "embedding models do not count");
+        assert!(!lms_already_loaded(Some(&st), ""));
+        assert!(!lms_already_loaded(None, "qwen3-4b"));
+        let off = EngineStatus { running: false, ..st };
+        assert!(!lms_already_loaded(Some(&off), "qwen3-4b"));
     }
 }
