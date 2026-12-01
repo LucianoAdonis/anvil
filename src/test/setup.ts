@@ -2,4 +2,9 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach } from "vitest";
 import { cleanup } from "@testing-library/react";
 
-afterEach(() => cleanup());
+// Each test starts with empty browser storage, so a remembered chat, panel or tip from one test
+// cannot change what the next one renders.
+afterEach(() => {
+  cleanup();
+  try { window.localStorage.clear(); window.sessionStorage.clear(); } catch { /* no storage */ }
+});

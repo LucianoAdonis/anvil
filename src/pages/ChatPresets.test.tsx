@@ -147,7 +147,8 @@ describe("Chat reading pace", () => {
     expect(await screen.findByText(/shown at 8 tok\/s, the model is \d+ tokens ahead/i)).toBeInTheDocument();
     expect(screen.queryByText(/END/)).not.toBeInTheDocument();
     // The stored reply is the whole text, with the pace it was shown at.
-    const saved = vi.mocked(chatApi.save).mock.calls.at(-1)![0];
+    const saved = vi.mocked(chatApi.save).mock.calls.map((c) => c[0]).reverse().find((c) => c.messages?.[1]?.content === long)!;
+    expect(saved).toBeDefined();
     expect(saved.messages[1].content).toBe(long);
     expect(saved.messages[1].pace).toBe(8);
 

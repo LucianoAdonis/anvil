@@ -161,7 +161,7 @@ pub fn current_budget_mb(ram_mb: u64) -> u64 {
 mod metal {
     use std::ffi::{c_char, c_int, c_void, CStr};
 
-    extern "C" {
+    unsafe extern "C" {
         fn dlopen(path: *const c_char, mode: c_int) -> *mut c_void;
         fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
     }

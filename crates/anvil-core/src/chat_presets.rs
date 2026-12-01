@@ -399,14 +399,11 @@ mod tests {
     #[test]
     fn preview_fixture_is_current() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/test/chat-presets-fixture.json");
-        let want = serde_json::to_string_pretty(&view(&PresetFile::default())).unwrap() + "
-";
+        let want = serde_json::to_string_pretty(&view(&PresetFile::default())).unwrap() + &String::from('\u{a}');
         if std::env::var_os("ANVIL_WRITE_FIXTURES").is_some() {
             std::fs::write(&path, &want).unwrap();
         }
-        let have = std::fs::read_to_string(&path).unwrap_or_default().replace("
-", "
-");
+        let have = std::fs::read_to_string(&path).unwrap_or_default().replace('\u{d}', "");
         assert!(have == want, "src/test/chat-presets-fixture.json is stale: run ANVIL_WRITE_FIXTURES=1 cargo test -p anvil-core chat_presets");
     }
 
