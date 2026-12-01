@@ -1783,3 +1783,17 @@ export const toolLoopEvents: LoopEvent[] = [
   { type: "result", id: "c1", ok: true, text: "{\"timezone\": \"Asia/Tokyo\", \"datetime\": \"2026-12-01T04:12:09+09:00\"}", seconds: 0.02 },
   { type: "call", call: { id: "c2", step: 1, server: "fetch", tool: "fetch", arguments: { url: "https://www.timeanddate.com/worldclock/japan/tokyo" }, risk: "browse", network: "internet", needs_approval: true } },
 ];
+
+// macOS GPU memory limit on a 64 GB Mac at the default (appuxApi.gpuLimit).
+export const gpuLimitMac: import("../lib/api").GpuLimit = {
+  ram_mb: 65536,
+  current_mb: 49152,
+  source: "metal",
+  sysctl_mb: 0,
+  estimated_default_mb: 49152,
+  suggested_mb: 52224,
+  reserve_mb: 13312,
+  raise_command: "sudo sysctl iogpu.wired_limit_mb=52224",
+  reset_command: "sudo sysctl iogpu.wired_limit_mb=0",
+  check_command: "sysctl iogpu.wired_limit_mb",
+};

@@ -4,6 +4,7 @@ import type { HardwareInfo } from "../lib/api";
 import { bytes, errorText } from "../lib/format";
 import { Badge, Button, Card, EmptyState, Icon, Notice, PageHeader, ProgressBar, Section, Skeleton, Stat } from "../components/ui";
 import StorageSection from "../components/storage/StorageSection";
+import GpuLimitCard from "../components/hardware/GpuLimitCard";
 
 const VENDOR: Record<string, string> = { nvidia: "NVIDIA", amd: "AMD", intel: "Intel", apple: "Apple", none: "Unknown" };
 
@@ -100,6 +101,8 @@ export default function Hardware() {
               </div>
             )}
           </Section>
+
+          <GpuLimitCard />
 
           <StorageSection />
         </>

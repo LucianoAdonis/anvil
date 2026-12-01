@@ -472,7 +472,33 @@ function handleEngineOps(cmd: string, args: Record<string, unknown> | undefined)
   }
 }
 
+// macOS GPU limit, dismissed tips and load previews (appuxApi). The GPU limit card is a Mac
+// feature: the preview shows it with `?mac` in the address (used by the screenshot script).
+let previewTips: { id: string; title: string }[] = [];
+const previewMac = typeof window !== "undefined" && /[?&]mac/.test(window.location.search);
+function handleAppux(cmd: string, args: Record<string, unknown> | undefined): unknown {
+  switch (cmd) {
+    case "gpu_memory_limit": return previewMac ? f.gpuLimitMac : null;
+    case "tips_dismissed": return previewTips;
+    case "tip_dismiss": {
+      const id = String(args?.id ?? "");
+      previewTips = [...previewTips.filter((t) => t.id !== id), { id, title: String(args?.title ?? "") }];
+      return previewTips;
+    }
+    case "tips_restore": previewTips = args?.id == null ? [] : previewTips.filter((t) => t.id !== args.id); return previewTips;
+    case "model_load_preview": {
+      const ctx = args?.context as number | null | undefined;
+      if (args?.kind === "lmstudio") return ["lms server start", `lms load ${String(args?.model)} -y${ctx ? ` -c ${ctx}` : ""}`];
+      if (args?.kind === "ollama") return [`POST /api/generate {"keep_alive":"30m","model":"${String(args?.model)}"${ctx ? `,"options":{"num_ctx":${ctx}}` : ""}}`];
+      return [`C:/Users/you/Anvil/engines/llamacpp/b11541/llama-server.exe -m "${String(args?.model)}" --port 8080 -c ${ctx ?? 8192} -ngl 999`];
+    }
+    default: return NOT_HANDLED;
+  }
+}
+
 function handleAll(cmd: string, args: Record<string, unknown> | undefined) {
+  const a = handleAppux(cmd, args);
+  if (a !== NOT_HANDLED) return a;
   const t = handleTools(cmd, args);
   if (t !== NOT_HANDLED) return t;
   const r = handleEngineOps(cmd, args);

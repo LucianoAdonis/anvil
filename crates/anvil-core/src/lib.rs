@@ -13,6 +13,7 @@ pub mod downloads;
 pub mod engines;
 pub mod error;
 pub mod footprint;
+pub mod gpu_limit;
 pub mod hardware;
 pub mod hf;
 pub mod integrations;

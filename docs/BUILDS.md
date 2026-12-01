@@ -45,7 +45,7 @@ or impossible numbers (for example a 70B Q4 model "in 23 GB on one 3090") were l
 | `gpu-8gb`, `gpu-12gb`, `gpu-16gb`, `gpu-24gb`, `gpu-32gb` | One discrete GPU (the largest counts) | its VRAM, 32 to 64 GB RAM |
 | `dual-48gb` | Two or more GPUs of 4 GB+ adding up to 40 GB or more | 48 GB VRAM, 64 GB RAM |
 | `cpu-64gb`, `cpu-128gb` | No GPU with 4 GB or more | RAM only |
-| `apple-16gb`, `apple-36gb`, `apple-64gb`, `apple-128gb` | An Apple GPU | about two thirds of RAM (up to 36 GB) or three quarters as GPU memory |
+| `apple-16gb`, `apple-36gb`, `apple-64gb`, `apple-128gb` | An Apple GPU | about two thirds of RAM (up to 16 GB) or three quarters as GPU memory (the real limit is read on a Mac) |
 | `strix-halo-128gb` | A Ryzen AI Max CPU or a Radeon 8050S/8060S | 96 GB GPU share of 128 GB |
 
 Matching picks the tier of the same kind with the largest memory not above the machine's (5%

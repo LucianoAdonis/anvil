@@ -1403,3 +1403,10 @@ html, body { overflow: hidden; overscroll-behavior: none; }
 /* Form labels stack their text over the field; a file picker styled as a button must not. */
 label.btn.file-button { display: inline-flex; flex-direction: row; align-items: center; gap: 7px; font-size: 13px; font-weight: 560; color: var(--text); margin: 0; }
 .menu-item svg { flex: none; }
+
+/* macOS GPU memory limit card (components/hardware/GpuLimitCard.tsx) */
+.gpu-limit { margin-top: 22px; display: flex; flex-direction: column; gap: 10px; }
+.gpu-limit p { margin: 0; }
+.cmd-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cmd-row > .cmd { flex: 1; min-width: 0; }
+.gpu-limit-input { display: flex; flex-direction: column; gap: 4px; max-width: 260px; }

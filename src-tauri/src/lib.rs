@@ -1,5 +1,6 @@
 //! Tauri shell: exposes anvil-core to the React UI as commands, and long work as events.
 
+mod appux;
 mod commands;
 mod downloads_run;
 mod diagnostics;
@@ -217,6 +218,11 @@ pub fn run() {
             tools_run::agent_run,
             tools_run::agent_approve,
             tools_run::agent_cancel,
+            appux::gpu_memory_limit,
+            appux::tips_dismissed,
+            appux::tip_dismiss,
+            appux::tips_restore,
+            appux::model_load_preview,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Anvil app")

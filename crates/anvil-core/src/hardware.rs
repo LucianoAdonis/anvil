@@ -73,11 +73,11 @@ impl HardwareInfo {
     }
 }
 
-/// How much of `total_mb` of unified memory the GPU may use on Apple Silicon by default: about two
-/// thirds up to 36 GB and three quarters above (macOS' default GPU wired limit; it can be raised with
-/// `sudo sysctl iogpu.wired_limit_mb=<MB>`, which Anvil does not read).
+/// Estimated share of `total_mb` of unified memory the GPU may use on Apple Silicon by default
+/// (macOS' GPU wired limit): two thirds up to 16 GB, three quarters above. `detect` reads the real
+/// value instead when it can (`gpu_limit::current_budget_mb`).
 pub fn apple_gpu_budget_mb(total_mb: u64) -> u64 {
-    if total_mb <= 36 * 1024 { total_mb * 2 / 3 } else { total_mb * 3 / 4 }
+    crate::gpu_limit::estimated_default_mb(total_mb)
 }
 
 /// Vendor from a GPU name, case-insensitive: "nvidia", "geforce", "rtx", "quadro", "tesla" ->
@@ -207,7 +207,7 @@ pub fn detect() -> HardwareInfo {
         gpus.push(Gpu {
             name: "Apple GPU (unified memory)".into(),
             vendor: GpuVendor::Apple,
-            vram_total_mb: apple_gpu_budget_mb(sys.total_memory() / (1 << 20)),
+            vram_total_mb: crate::gpu_limit::current_budget_mb(sys.total_memory() / (1 << 20)),
             vram_used_mb: None,
             driver: None,
             utilization_pct: None,
@@ -235,7 +235,8 @@ mod tests {
     #[test]
     fn apple_unified_memory_budget() {
         assert_eq!(apple_gpu_budget_mb(16 * 1024), 16 * 1024 * 2 / 3);
-        assert_eq!(apple_gpu_budget_mb(36 * 1024), 24 * 1024);
+        assert_eq!(apple_gpu_budget_mb(24 * 1024), 18 * 1024);
+        assert_eq!(apple_gpu_budget_mb(36 * 1024), 27 * 1024);
         assert_eq!(apple_gpu_budget_mb(64 * 1024), 48 * 1024);
         assert_eq!(apple_gpu_budget_mb(128 * 1024), 96 * 1024);
     }

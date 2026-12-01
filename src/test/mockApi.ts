@@ -265,3 +265,16 @@ export function mockToolsApi() {
     onDone: vi.fn().mockResolvedValue(() => {}),
   };
 }
+
+// macOS GPU limit, dismissed tips and load previews (`appuxApi` in src/lib/api.ts).
+export function mockAppuxApi() {
+  let dismissed: import("../lib/api").DismissedTip[] = [];
+  return {
+    gpuLimit: vi.fn().mockResolvedValue(null),
+    tipsDismissed: vi.fn().mockImplementation(async () => dismissed),
+    tipDismiss: vi.fn().mockImplementation(async (id: string, title: string) => (dismissed = [...dismissed.filter((t) => t.id !== id), { id, title }])),
+    tipsRestore: vi.fn().mockImplementation(async (id: string | null) => (dismissed = id == null ? [] : dismissed.filter((t) => t.id !== id))),
+    loadPreview: vi.fn().mockImplementation(async (kind: string, model: string, context: number | null) =>
+      kind === "lmstudio" ? ["lms server start", `lms load ${model} -y${context ? ` -c ${context}` : ""}`] : [`llama-server -m "${model}" --port 8080 -c ${context ?? 8192} -ngl 999`]),
+  };
+}

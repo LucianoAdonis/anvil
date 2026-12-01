@@ -158,7 +158,7 @@ pub struct MemoryBudget {
 }
 
 /// Rough share of unified memory macOS lets the GPU wire by default (see
-/// `hardware::apple_gpu_budget_mb`: two thirds up to 36 GB, three quarters above).
+/// `gpu_limit::estimated_default_mb`: two thirds up to 16 GB, three quarters above).
 pub const UNIFIED_GPU_SHARE: f64 = 0.75;
 
 /// The memory budget for fit estimates. With an Apple GPU (unified memory) the GPU gets the
@@ -224,7 +224,7 @@ pub fn estimate(input: &FitInput) -> FitEstimate {
     }
     if input.unified_memory {
         notes.push(format!(
-            "Unified memory: {} of RAM counted as GPU memory, the default macOS limit (about two thirds up to 36 GB of RAM, three quarters above; raising iogpu.wired_limit_mb allows more).",
+            "Unified memory: {} of RAM counted as GPU memory, the macOS GPU memory limit read from this Mac (about three quarters of RAM by default; raising iogpu.wired_limit_mb allows more, see the Hardware page).",
             size_text(input.vram_bytes)
         ));
     }
@@ -555,7 +555,8 @@ mod tests {
         assert_eq!(b.ram_bytes, 16 * GIB);
         assert_eq!(memory_budget(&mac(64), Some(0.9)).vram_bytes, (64.0 * 0.9 * GIB as f64) as u64);
         assert_eq!(memory_budget(&mac(64), Some(5.0)).vram_bytes, 64 * GIB, "clamped to all of RAM");
-        assert_eq!(memory_budget(&mac(24), None).vram_bytes, 16 * GIB, "two thirds up to 36 GB");
+        assert_eq!(memory_budget(&mac(24), None).vram_bytes, 18 * GIB, "three quarters above 16 GB");
+        assert_eq!(memory_budget(&mac(16), None).vram_bytes, 10922 * (1 << 20), "two thirds up to 16 GB");
         // A 50 GiB model on a 64 GiB Mac no longer "fits in VRAM".
         let info = GgufInfo {
             block_count: Some(1),

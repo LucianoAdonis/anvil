@@ -68,6 +68,54 @@ pub struct Settings {
     /// them back; see `defaults.rs`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hidden_defaults: Vec<String>,
+    /// Tips and advice banners the user dismissed (their ids and titles); the lightbulb in the
+    /// status bar lists them and brings them back.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dismissed_tips: Vec<DismissedTip>,
+}
+
+/// A dismissed tip. The title is kept so the tips list can name it on any page.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct DismissedTip {
+    pub id: String,
+    pub title: String,
+}
+
+/// Longest tip id and title kept; anything longer is cut (ids come from the UI).
+const TIP_ID_MAX: usize = 200;
+const TIP_TITLE_MAX: usize = 200;
+/// Most dismissed tips kept; the oldest go first.
+const TIPS_MAX: usize = 200;
+
+impl Settings {
+    /// Remember that the tip `id` was dismissed. Dismissing it again only updates its title.
+    /// Empty ids are ignored.
+    pub fn dismiss_tip(&mut self, id: &str, title: &str) {
+        let id: String = id.trim().chars().take(TIP_ID_MAX).collect();
+        if id.is_empty() {
+            return;
+        }
+        let title: String = title.trim().chars().take(TIP_TITLE_MAX).collect();
+        if let Some(t) = self.dismissed_tips.iter_mut().find(|t| t.id == id) {
+            t.title = title;
+            return;
+        }
+        self.dismissed_tips.push(DismissedTip { id, title });
+        if self.dismissed_tips.len() > TIPS_MAX {
+            let extra = self.dismissed_tips.len() - TIPS_MAX;
+            self.dismissed_tips.drain(..extra);
+        }
+    }
+
+    /// Bring back one tip, or all of them with `None`. Returns how many came back.
+    pub fn restore_tips(&mut self, id: Option<&str>) -> usize {
+        let before = self.dismissed_tips.len();
+        match id {
+            Some(id) => self.dismissed_tips.retain(|t| t.id != id.trim()),
+            None => self.dismissed_tips.clear(),
+        }
+        before - self.dismissed_tips.len()
+    }
 }
 
 fn default_true() -> bool {
@@ -111,6 +159,7 @@ impl Default for Settings {
             update_checks: true,
             show_advanced: false,
             hidden_defaults: vec![],
+            dismissed_tips: vec![],
         }
     }
 }
@@ -357,6 +406,37 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tips_are_dismissed_once_and_restored() {
+        let mut s = Settings::default();
+        s.dismiss_tip("storage:fastest", "Keep models on C:");
+        s.dismiss_tip("storage:fastest", "Keep models on D:");
+        s.dismiss_tip("  ", "ignored");
+        s.dismiss_tip("builds:note", "About this data");
+        assert_eq!(s.dismissed_tips.len(), 2);
+        assert_eq!(s.dismissed_tips[0].title, "Keep models on D:", "a second dismissal updates the title");
+        assert_eq!(s.restore_tips(Some("builds:note")), 1);
+        assert_eq!(s.restore_tips(Some("nope")), 0);
+        s.dismiss_tip("a", "A");
+        assert_eq!(s.restore_tips(None), 2);
+        assert!(s.dismissed_tips.is_empty());
+    }
+
+    #[test]
+    fn dismissed_tips_are_capped_and_round_trip() {
+        let mut s = Settings::default();
+        for i in 0..(TIPS_MAX + 5) {
+            s.dismiss_tip(&format!("tip-{i}"), "t");
+        }
+        assert_eq!(s.dismissed_tips.len(), TIPS_MAX);
+        assert_eq!(s.dismissed_tips[0].id, "tip-5", "the oldest go first");
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back.dismissed_tips, s.dismissed_tips);
+        // Settings files from before this field still load.
+        let old: Settings = serde_json::from_str("{}").unwrap();
+        assert!(old.dismissed_tips.is_empty());
+    }
+
     use super::*;
     use crate::engines::EngineKind;
 

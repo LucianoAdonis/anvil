@@ -210,6 +210,33 @@ pub fn lms_load_args(key: &str, context: Option<u64>) -> Vec<String> {
     v
 }
 
+/// The JSON body Anvil posts to Ollama's `/api/generate` to load a tag and keep it for 30
+/// minutes; with `context`, it is loaded with that context (`options.num_ctx`).
+pub fn ollama_load_body(tag: &str, context: Option<u64>) -> serde_json::Value {
+    let mut body = serde_json::json!({ "model": tag.trim(), "keep_alive": "30m", "prompt": "" });
+    if let Some(c) = context.filter(|c| *c > 0) {
+        body["options"] = serde_json::json!({ "num_ctx": c });
+    }
+    body
+}
+
+/// The commands `model_load` runs for LM Studio or Ollama, as shown to the user before it runs.
+/// `None` for other engines or a model name that is not safe to pass on.
+pub fn load_steps(kind: EngineKind, model: &str, context: Option<u64>) -> Option<Vec<String>> {
+    if !valid_model_ref(model) {
+        return None;
+    }
+    match kind {
+        EngineKind::LmStudio => Some(vec!["lms server start".into(), format!("lms {}", lms_load_args(model, context).join(" "))]),
+        EngineKind::Ollama => {
+            let mut body = ollama_load_body(model, context);
+            body.as_object_mut()?.remove("prompt");
+            Some(vec![format!("POST /api/generate {body}")])
+        }
+        _ => None,
+    }
+}
+
 /// `lms unload <identifier>`.
 pub fn lms_unload_args(identifier: &str) -> Vec<String> {
     vec!["unload".into(), identifier.trim().into()]
@@ -302,6 +329,24 @@ mod tests {
         {"type":"embedding","modelKey":"text-embedding-nomic","displayName":"Nomic Embed","path":"nomic/x.gguf","sizeBytes":84000000,"maxContextLength":2048},
         {"type":"llm","modelKey":"gemma-3-4b","displayName":"Gemma 3 4B","path":"lmstudio-community/gemma/gemma-3-4b-Q4_K_M.gguf","sizeBytes":3000000000,"maxContextLength":131072}]"#;
     const PS: &str = r#"[{"type":"llm","modelKey":"qwen3.6-35b-a3b","identifier":"qwen3.6-35b-a3b:2","contextLength":65536,"status":"idle"}]"#;
+
+    #[test]
+    fn load_steps_show_the_context() {
+        assert_eq!(
+            load_steps(EngineKind::LmStudio, "qwen3-8b", Some(8192)).unwrap(),
+            ["lms server start", "lms load qwen3-8b -y -c 8192"]
+        );
+        assert_eq!(load_steps(EngineKind::LmStudio, "qwen3-8b", None).unwrap()[1], "lms load qwen3-8b -y");
+        assert_eq!(
+            load_steps(EngineKind::Ollama, "qwen3:8b", Some(20480)).unwrap(),
+            [r#"POST /api/generate {"keep_alive":"30m","model":"qwen3:8b","options":{"num_ctx":20480}}"#]
+        );
+        assert!(load_steps(EngineKind::Ollama, "rm -rf /", None).is_none());
+        assert!(load_steps(EngineKind::LlamaCpp, "a.gguf", None).is_none());
+        let body = ollama_load_body("qwen3:8b", None);
+        assert!(body.get("options").is_none());
+        assert_eq!(body["keep_alive"], "30m");
+    }
 
     #[test]
     fn lms_ls_and_ps_merge() {

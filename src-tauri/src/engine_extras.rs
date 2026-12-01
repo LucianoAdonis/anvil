@@ -415,18 +415,19 @@ pub async fn model_load(app: AppHandle, state: State<'_, AppState>, kind: Engine
             let _ = run_cli(exe.clone(), vec!["server".into(), "start".into()], Duration::from_secs(60)).await;
             let args = model_ops::lms_load_args(&model, context);
             run_cli(exe, args.clone(), Duration::from_secs(900)).await?;
+            // Ollama and LM Studio answer once the model is in memory; llama.cpp below returns at once.
             Ok(ModelActionOutcome { engine: kind, model: model.clone(), base_url: Some("http://127.0.0.1:1234".into()), message: format!("{model} is loaded in LM Studio"), command: format!("lms {}", args.join(" ")) })
         }
         EngineKind::Ollama => {
             if !model_ops::valid_model_ref(&model) {
                 return Err(Error::Invalid(format!("'{model}' is not an Ollama tag")));
             }
-            let body = serde_json::json!({ "model": model, "keep_alive": "30m", "prompt": "" });
+            let body = model_ops::ollama_load_body(&model, context);
             let r = http().post(format!("{}/api/generate", ollama_url())).json(&body).timeout(Duration::from_secs(900)).send().await.map_err(|_| Error::Other("Ollama is not answering on port 11434: start it first".into()))?;
             if !r.status().is_success() {
                 return Err(Error::Http(format!("Ollama answered {}: {}", r.status(), r.text().await.unwrap_or_default().chars().take(200).collect::<String>())));
             }
-            Ok(ModelActionOutcome { engine: kind, model: model.clone(), base_url: Some(ollama_url()), message: format!("{model} is loaded in Ollama (kept for 30 minutes)"), command: format!("POST /api/generate {{\"model\":\"{model}\",\"keep_alive\":\"30m\"}}") })
+            Ok(ModelActionOutcome { engine: kind, model: model.clone(), base_url: Some(ollama_url()), message: format!("{model} is loaded in Ollama (kept for 30 minutes)"), command: model_ops::load_steps(kind, &model, context).unwrap_or_default().join("; ") })
         }
         EngineKind::LlamaCpp => {
             let started = crate::commands::engine_launch(

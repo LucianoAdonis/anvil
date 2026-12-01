@@ -1,0 +1,62 @@
+//! Smaller app commands: the macOS GPU memory limit, dismissed tips, and the command preview
+//! shown before the Benchmarks page loads a model.
+
+use std::path::Path;
+
+use anvil_core::engines::{install, model_ops, EngineKind};
+use anvil_core::gpu_limit::{self, GpuLimit};
+use anvil_core::store::DismissedTip;
+use anvil_core::{Error, Result};
+use tauri::State;
+
+use crate::AppState;
+
+/// This Mac's GPU memory limit and the suggested raise, or `None` on other systems. Anvil only
+/// shows the `sudo sysctl` command; it never runs it.
+#[tauri::command]
+pub async fn gpu_memory_limit() -> Result<Option<GpuLimit>> {
+    tokio::task::spawn_blocking(gpu_limit::detect_here)
+    .await
+    .map_err(|e| Error::Other(e.to_string()))
+}
+
+#[tauri::command]
+pub fn tips_dismissed(state: State<'_, AppState>) -> Result<Vec<DismissedTip>> {
+    Ok(state.store.settings()?.dismissed_tips)
+}
+
+#[tauri::command]
+pub fn tip_dismiss(state: State<'_, AppState>, id: String, title: String) -> Result<Vec<DismissedTip>> {
+    let mut s = state.store.settings()?;
+    s.dismiss_tip(&id, &title);
+    state.store.save_settings(&s)?;
+    Ok(s.dismissed_tips)
+}
+
+/// Bring one dismissed tip back, or all of them when `id` is `None`.
+#[tauri::command]
+pub fn tips_restore(state: State<'_, AppState>, id: Option<String>) -> Result<Vec<DismissedTip>> {
+    let mut s = state.store.settings()?;
+    s.restore_tips(id.as_deref());
+    state.store.save_settings(&s)?;
+    Ok(s.dismissed_tips)
+}
+
+/// What `model_load` will run for this engine, model and context, without running it.
+#[tauri::command]
+pub fn model_load_preview(state: State<'_, AppState>, kind: EngineKind, model: String, context: Option<u64>) -> Result<Vec<String>> {
+    match kind {
+        EngineKind::LmStudio | EngineKind::Ollama => model_ops::load_steps(kind, &model, context)
+            .ok_or_else(|| Error::Invalid(format!("'{model}' is not a model name {} accepts", kind.display_name()))),
+        EngineKind::LlamaCpp => {
+            if !Path::new(&model).is_file() {
+                return Err(Error::Invalid(format!("{model} is not a file in the library")));
+            }
+            let inst = install::find_installation(kind, &state.store.engines_dir());
+            let exe = inst.path.ok_or_else(|| Error::Other("llama.cpp is not installed".into()))?;
+            let profile = crate::commands::quick_profile(kind, Some(model), None, context, None);
+            Ok(vec![profile.command_preview(&exe, None).line])
+        }
+        _ => Err(Error::Invalid(format!("Anvil cannot load models into {} yet", kind.display_name()))),
+    }
+}

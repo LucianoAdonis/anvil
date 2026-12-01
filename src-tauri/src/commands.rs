@@ -301,23 +301,28 @@ pub struct LaunchRequest {
 /// Launch an engine without saving a profile ("quick launch" from an engine card).
 #[tauri::command]
 pub async fn engine_launch(app: AppHandle, state: State<'_, AppState>, req: LaunchRequest) -> Result<StartedEngine> {
-    let profile = Profile {
-        name: format!("{}-quick", serde_json::to_value(req.engine)?.as_str().unwrap_or("engine")),
-        engine: req.engine,
-        model: req.model.unwrap_or_default(),
-        context: req.context.unwrap_or(8192),
-        parallel: req.parallel.unwrap_or(1),
+    let profile = quick_profile(req.engine, req.model, req.port, req.context, req.parallel);
+    resolve_and_start(&app, &state, &profile)
+}
+
+/// The unsaved profile a quick launch runs (also used to preview its command).
+pub fn quick_profile(engine: EngineKind, model: Option<String>, port: Option<u16>, context: Option<u64>, parallel: Option<u32>) -> Profile {
+    Profile {
+        name: format!("{}-quick", serde_json::to_value(engine).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_else(|| "engine".into())),
+        engine,
+        model: model.unwrap_or_default(),
+        context: context.unwrap_or(8192),
+        parallel: parallel.unwrap_or(1),
         gpu_layers: anvil_core::profiles::GpuLayers::Max,
         kv_cache: None,
         flash_attention: None,
         thinking: anvil_core::profiles::Thinking::Off,
-        port: req.port,
+        port,
         temperature: None,
         extra: Default::default(),
         args: Default::default(),
         env: Default::default(),
-    };
-    resolve_and_start(&app, &state, &profile)
+    }
 }
 
 #[tauri::command]

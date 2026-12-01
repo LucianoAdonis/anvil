@@ -223,6 +223,7 @@ pub fn apply(store: &Store, bundle: &Bundle, opts: ImportOptions) -> Result<Impo
                 community_url: local.community_url.clone(),
                 install_id: local.install_id.clone(),
                 onboarded: local.onboarded,
+                dismissed_tips: local.dismissed_tips.clone(),
                 ..incoming.clone()
             };
             store.save_settings(&merged)?;

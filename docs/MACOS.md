@@ -98,7 +98,8 @@ Run the app built in section 1 (or the release DMG) and tick each line. Paths ar
 
 **Hardware and the unified-memory caveat**
 
-- [ ] Hardware page shows "Apple GPU (unified memory)". Its VRAM is a budget, not a separate pool: about 2/3 of RAM up to 36 GB, 3/4 above (macOS' default GPU wired limit). Compare with `sysctl hw.memsize` and `sysctl iogpu.wired_limit_mb` (0 means the default; if you raised it, Anvil still assumes the default).
+- [ ] Hardware page shows "Apple GPU (unified memory)". Its VRAM is a budget, not a separate pool: the GPU memory limit read from Metal (`recommendedMaxWorkingSetSize`), or from `iogpu.wired_limit_mb` when you raised it. Compare with `sysctl hw.memsize` and `sysctl iogpu.wired_limit_mb` (0 means the default). The GPU memory limit card on the same page should say "read from Metal"; "estimated from RAM" means the Metal call failed, which is worth an issue.
+- [ ] The card's "Raise for large models" sheet shows a `sudo sysctl iogpu.wired_limit_mb=<MB>` command. Paste it into Terminal, then press Refresh: the limit and the badge ("Raised until restart") follow. Run the reset command and check it goes back.
 - [ ] Models > fit estimate for a model larger than the budget says partial offload, and its offload room is the rest of RAM, not all of it (a 64 GB Mac: 48 GB GPU + 16 GB offload). On unified memory "offload" only means fewer layers on the GPU; it is the same RAM.
 
 **PATH**
@@ -134,6 +135,24 @@ Run the app built in section 1 (or the release DMG) and tick each line. Paths ar
 
 - [ ] Quitting Anvil stops every engine it started (`ps aux | grep -E 'llama-server|strata'` is empty afterwards).
 - [ ] `~/Anvil/logs/anvil.log` has a "starting on macos aarch64" line.
+
+## 6. The GPU memory limit
+
+macOS lets the GPU of an Apple Silicon Mac wire only part of the unified memory. That limit decides which models run fully on the GPU, so Anvil reads it instead of assuming one (`crates/anvil-core/src/gpu_limit.rs`):
+
+1. `MTLDevice.recommendedMaxWorkingSetSize`, called through `dlopen` at run time (no extra crate, nothing linked). It already reflects a raised limit.
+2. `sysctl -n iogpu.wired_limit_mb`, when it is not 0.
+3. An estimate: two thirds of RAM up to 16 GB, three quarters above. Anvil 0.4 and earlier used two thirds up to 36 GB, which undercounted 24 to 36 GB Macs (a 24 GB M4 reports about 74%).
+
+The Hardware page shows the limit and, on macOS 14 and later, a sheet with the command to raise it until the next restart:
+
+```bash
+sysctl iogpu.wired_limit_mb                 # 0 means the macOS default
+sudo sysctl iogpu.wired_limit_mb=52224      # example: 51 GB on a 64 GB Mac
+sudo sysctl iogpu.wired_limit_mb=0          # back to the default
+```
+
+Anvil never runs `sudo`; it only shows and copies the command. The suggested value leaves a quarter of RAM for macOS below 32 GB, otherwise the larger of 8 GB and a fifth of RAM, rounded down to a whole GB. It is not offered on 8 GB Macs, or when it would not add at least 1 GB. The sheet warns that a limit too close to total RAM can freeze the Mac or force a restart, that the setting resets at restart, that engines must reload the model to see it, and that the key is undocumented (it needs macOS 14 or later; macOS 13 used `debug.iogpu.wired_limit` in bytes, which Anvil does not offer). Sources: the research notes behind this feature (llama.cpp issue 19825, osxdaily, llmconfigurator and others), summarised in the warnings.
 
 ## References
 

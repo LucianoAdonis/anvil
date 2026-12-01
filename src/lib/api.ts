@@ -2351,3 +2351,45 @@ export const toolsApi = {
   onEvent: (cb: (e: ToolsEvent) => void): Promise<UnlistenFn> => listen<ToolsEvent>("tools://event", (e) => cb(e.payload)),
   onDone: (cb: (e: ToolsDone) => void): Promise<UnlistenFn> => listen<ToolsDone>("tools://done", (e) => cb(e.payload)),
 };
+
+// ---- macOS GPU memory limit, dismissed tips, and model load previews (src-tauri/src/appux.rs) ----
+
+/** Where `GpuLimit.current_mb` came from. */
+export type GpuLimitSource = "metal" | "sysctl" | "estimate";
+
+/** The GPU memory limit of this Mac (anvil-core gpu_limit.rs). Anvil only shows the command. */
+export interface GpuLimit {
+  ram_mb: number;
+  current_mb: number;
+  source: GpuLimitSource;
+  /** iogpu.wired_limit_mb as read: 0 is the macOS default, null when the key does not exist. */
+  sysctl_mb: number | null;
+  estimated_default_mb: number;
+  /** The highest limit Anvil suggests, or null when raising it is not advised. */
+  suggested_mb: number | null;
+  reserve_mb: number | null;
+  raise_command: string | null;
+  reset_command: string;
+  check_command: string;
+}
+
+/** A tip or advice banner the user dismissed. */
+export interface DismissedTip {
+  id: string;
+  title: string;
+}
+
+export interface Settings {
+  dismissed_tips?: DismissedTip[];
+}
+
+export const appuxApi = {
+  /** null on Windows and Linux. */
+  gpuLimit: () => invoke<GpuLimit | null>("gpu_memory_limit"),
+  tipsDismissed: () => invoke<DismissedTip[]>("tips_dismissed"),
+  tipDismiss: (id: string, title: string) => invoke<DismissedTip[]>("tip_dismiss", { id, title }),
+  /** Restore one tip, or every dismissed tip with null. */
+  tipsRestore: (id: string | null) => invoke<DismissedTip[]>("tips_restore", { id }),
+  /** The commands model_load would run (LM Studio, Ollama, llama.cpp), shown before it runs. */
+  loadPreview: (kind: EngineKind, model: string, context: number | null) => invoke<string[]>("model_load_preview", { kind, model, context }),
+};
