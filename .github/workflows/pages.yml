@@ -1,13 +1,13 @@
 name: pages
 # Publishes the landing page in site/ to GitHub Pages (https://anvil.neorgon.com/).
-# It only reads site/, the app icon and the screenshots; it never builds or touches the app.
+# It only reads site/ (which holds the favicons from scripts/brand.py) and the screenshots;
+# it never builds or touches the app.
 on:
   push:
     branches: [main]
     paths:
       - "site/**"
       - "docs/screenshots/**"
-      - "assets/anvil-icon.svg"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 permissions:
@@ -29,8 +29,8 @@ jobs:
         run: |
           mkdir -p _site/screenshots
           cp -r site/. _site/
-          cp assets/anvil-icon.svg _site/anvil-icon.svg
-          for s in home engines discover benchmarks hardware; do
+          # Keep this list in step with the data-shot names in site/index.html.
+          for s in home engines-models discover chat-tools tools benchmarks community dashboard-customize; do
             for t in light dark; do
               cp "docs/screenshots/$s-$t.png" _site/screenshots/
             done

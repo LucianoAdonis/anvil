@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 132 32" width="132" height="32">
+  <!-- Header lockup: tile mark plus "Anvil". The text uses the site font (Inter, then system UI);
+       the site itself draws the lockup in HTML, this file is for docs and slides. -->
+  <defs>
+    <linearGradient id="t" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5d98c4"/>
+      <stop offset="1" stop-color="#1f4866"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="7" fill="url(#t)"/>
+  <path fill="#ffffff" d="M4 10H28V14H24C22 14 20 15 20 17V20H24V24H8V20H12V17.5C12 15.5 10.5 14.4 8.5 13.8C6.4 13.2 4.8 12 4 10Z"/>
+  <path fill="#ffc75f" d="M25 1.5L26.1 3.9L28.5 5L26.1 6.1L25 8.5L23.9 6.1L21.5 5L23.9 3.9Z"/>
+  <text x="42" y="23.5" font-family="Inter, 'Segoe UI', system-ui, sans-serif" font-size="22" font-weight="700" letter-spacing="-0.4" fill="#3d6a8a">Anvil</text>
+</svg>

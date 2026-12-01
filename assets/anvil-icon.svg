@@ -1,67 +1,32 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- Anvil app icon: an anvil on a brushed-metal tile with a steel-blue accent.
-       Source for every generated icon: render to 1024x1024 PNG, then `pnpm tauri icon`. -->
+  <!-- Anvil app icon: the mark from assets/anvil-mark.svg (32 grid, scaled 28x) on a steel tile with
+       the platform margin. Rendered to anvil-icon-1024.png by scripts/brand.py; then
+       `pnpm tauri icon assets/anvil-icon-1024.png` regenerates src-tauri/icons. -->
   <defs>
-    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#eef1f4"/>
-      <stop offset="0.55" stop-color="#c3c9cf"/>
-      <stop offset="1" stop-color="#9aa2aa"/>
+    <linearGradient id="t" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5d98c4"/>
+      <stop offset="1" stop-color="#1f4866"/>
     </linearGradient>
-    <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.55"/>
-      <stop offset="0.45" stop-color="#ffffff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#ffffff" stop-opacity="0.18"/>
+    <linearGradient id="a" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d0dfeb"/>
     </linearGradient>
-    <filter id="brush" x="0" y="0" width="100%" height="100%">
-      <feTurbulence type="fractalNoise" baseFrequency="0.0015 0.55" numOctaves="2" seed="7" result="n"/>
-      <feColorMatrix in="n" type="matrix"
-        values="0 0 0 0 0.5  0 0 0 0 0.52  0 0 0 0 0.55  0 0 0 0.22 0"/>
-      <feComposite in2="SourceGraphic" operator="in"/>
-    </filter>
-    <linearGradient id="iron" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#3a424b"/>
-      <stop offset="1" stop-color="#14181d"/>
-    </linearGradient>
-    <linearGradient id="face" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#2f6aa3"/>
-      <stop offset="0.5" stop-color="#6fa8dc"/>
-      <stop offset="1" stop-color="#3b77b0"/>
-    </linearGradient>
-    <radialGradient id="spark" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#e8f3ff"/>
-      <stop offset="0.35" stop-color="#7fb6ea"/>
-      <stop offset="1" stop-color="#4682b4" stop-opacity="0"/>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffd98a" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#ffd98a" stop-opacity="0"/>
     </radialGradient>
-    <clipPath id="tileClip">
-      <rect x="64" y="64" width="896" height="896" rx="200"/>
-    </clipPath>
+    <radialGradient id="sheen" cx="0.3" cy="0" r="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-
-  <!-- Tile -->
-  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#tile)"/>
-  <g clip-path="url(#tileClip)">
-    <rect x="64" y="64" width="896" height="896" fill="#888" filter="url(#brush)"/>
-    <rect x="64" y="64" width="896" height="896" fill="url(#sheen)"/>
-    <!-- steel-blue base band -->
-    <rect x="64" y="842" width="896" height="118" fill="#4682b4"/>
-    <rect x="64" y="842" width="896" height="10" fill="#9cc3e6" opacity="0.7"/>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#t)"/>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#sheen)"/>
+  <rect x="72" y="72" width="880" height="880" rx="192" fill="none" stroke="#ffffff" stroke-opacity="0.25" stroke-width="8"/>
+  <g transform="translate(64 64) scale(28)">
+    <ellipse cx="16" cy="24.6" rx="9.5" ry="0.6" fill="#0b1c29" opacity="0.35"/>
+    <path fill="url(#a)" d="M4 10H28V14H24C22 14 20 15 20 17V20H24V24H8V20H12V17.5C12 15.5 10.5 14.4 8.5 13.8C6.4 13.2 4.8 12 4 10Z"/>
+    <circle cx="25" cy="5" r="4" fill="url(#glow)"/>
+    <path fill="#ffc75f" d="M25 1.5L26.1 3.9L28.5 5L26.1 6.1L25 8.5L23.9 6.1L21.5 5L23.9 3.9Z"/>
   </g>
-  <rect x="72" y="72" width="880" height="880" rx="193" fill="none" stroke="#ffffff" stroke-opacity="0.6" stroke-width="6"/>
-  <rect x="64" y="64" width="896" height="896" rx="200" fill="none" stroke="#2d4f70" stroke-opacity="0.55" stroke-width="8"/>
-
-  <!-- Shadow -->
-  <ellipse cx="573" cy="716" rx="300" ry="16" fill="#0d1116" opacity="0.3"/>
-
-  <!-- Anvil -->
-  <g transform="translate(22 0)">
-    <path fill="url(#iron)" d="M150 334 Q 236 318 322 318 L 832 318 L 832 412 L 768 412 Q 702 420 684 474 L 684 560 Q 694 604 764 622 L 806 622 L 806 712 L 296 712 L 296 622 L 338 622 Q 408 604 418 560 L 418 474 Q 398 432 318 422 Q 226 408 150 334 Z"/>
-    <!-- hardened face in steel blue -->
-    <path fill="url(#face)" d="M236 322 Q 280 318 322 318 L 832 318 L 832 342 L 322 342 Q 284 342 236 322 Z"/>
-    <!-- edge highlights -->
-    <path d="M296 622 L 806 622" stroke="#56616b" stroke-width="5" fill="none" opacity="0.8"/>
-  </g>
-
-  <!-- Spark -->
-  <circle cx="770" cy="240" r="70" fill="url(#spark)"/>
-  <path fill="#f2f8ff" d="M770 196 L 780 230 L 814 240 L 780 250 L 770 284 L 760 250 L 726 240 L 760 230 Z"/>
 </svg>

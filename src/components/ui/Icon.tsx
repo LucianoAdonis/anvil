@@ -190,7 +190,8 @@ const PATHS = {
       <path d="m21 16-5-5-9 9" />
     </>
   ),
-  anvil: <path d="M3 9h13l3-3h2v5h-3l-2 2v2h2v3H5v-3h2v-2L3 11z" fill="currentColor" stroke="none" />,
+  // The brand glyph from assets/anvil-mark.svg (32 grid), scaled to this 24 grid.
+  anvil: <path transform="scale(0.75)" d="M4 10H28V14H24C22 14 20 15 20 17V20H24V24H8V20H12V17.5C12 15.5 10.5 14.4 8.5 13.8C6.4 13.2 4.8 12 4 10Z" fill="currentColor" stroke="none" />,
   wrench: <path d="M14.7 6.3a4 4 0 0 0 5 5L21 10a5.5 5.5 0 0 1-7.6 5.1l-6.2 6.2a2 2 0 0 1-2.8-2.8l6.2-6.2A5.5 5.5 0 0 1 15.7 4.7z" />,
 } satisfies Record<string, ReactNode>;
 

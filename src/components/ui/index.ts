@@ -1,5 +1,6 @@
 // Anvil's shared UI kit. Pages import from here.
 export { Icon, ICON_NAMES, type IconName } from "./Icon";
+export { BrandMark } from "./BrandMark";
 export { Button, type ButtonProps, type ButtonVariant, type ButtonSize } from "./Button";
 export { Badge, Chip, type Tone } from "./Badge";
 export { Card, CardHeader } from "./Card";

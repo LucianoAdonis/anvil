@@ -3,6 +3,7 @@ import "./styles.css";
 import { api, type AppInfo } from "./lib/api";
 import { applyTheme, announceTheme, THEME_EVENT, type ThemeChoice } from "./lib/theme";
 import { Button, Icon, ToastProvider, type IconName } from "./components/ui";
+import { BrandMark } from "./components/ui";
 import StatusBar, { useShellStatus } from "./components/StatusBar";
 import { UpdateButton, UpdatesProvider } from "./lib/updates";
 import Home from "./pages/Home";
@@ -249,9 +250,7 @@ function Shell() {
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-tile">
-            <Icon name="anvil" size={20} />
-          </span>
+          <BrandMark size={32} />
           <span className="brand-text">
             <div className="brand-name">Anvil</div>
             <div className="brand-sub">Local LLM workbench</div>
