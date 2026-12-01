@@ -64,6 +64,8 @@ export interface InstallPlan {
   release?: string | null;
   /** A command the user runs themselves; Anvil never runs it. */
   manual?: string | null;
+  /** What Anvil checked before choosing the command (MLX-LM: Python, uv, pipx, Homebrew). */
+  notes?: string[];
 }
 
 export interface EngineInstall {
@@ -1034,6 +1036,8 @@ export interface HubModel {
   gguf: { repo: string; quants: HubQuant[]; mmproj: HubQuantFile | null };
   ollama: string | null;
   lmstudio: string | null;
+  /** MLX builds (whole Hugging Face repos for mlx_lm.server), smallest first. */
+  mlx?: MlxBuild[];
   settings: {
     context: number;
     temperature: number | null;
@@ -1845,6 +1849,58 @@ export const engineOpsApi = {
   unload: (kind: EngineKind, model: string) => invoke<ModelActionOutcome>("model_unload", { kind, model }),
   runPlan: (target: RunTarget) => invoke<RunPlan | null>("model_run_plan", { target }),
   run: (target: RunTarget) => invoke<ModelActionOutcome>("model_run", { target }),
+};
+
+// ---- MLX-LM models (Apple Silicon; anvil-core library::mlx, docs/MLX.md) ----
+
+/** One MLX build of a hub model: a whole repo, downloaded as a folder. */
+export interface MlxBuild {
+  label: string;
+  repo: string;
+  bytes: number;
+  bits: number;
+  group_size: number;
+  mode: string;
+}
+
+export interface MlxSuggestion {
+  id: string;
+  hub_id: string | null;
+  name: string;
+  repo: string;
+  /** "4bit", "8bit", "MXFP4". */
+  label: string;
+  bits: number;
+  bits_per_weight: number;
+  bytes: number;
+  thinking: string;
+  summary: string;
+}
+
+export interface MlxSuggestionEntry {
+  suggestion: MlxSuggestion;
+  fit: FitLabel;
+  downloaded: boolean;
+  partial: boolean;
+  path: string | null;
+}
+
+/** What downloading one MLX repo fetches (preview), or what was queued. */
+export interface MlxDownloadPlan {
+  repo: string;
+  dest: string;
+  files: number;
+  bytes: number;
+  skipped: number;
+  quantization: string | null;
+  fit: FitLabel | null;
+  queued: string[];
+}
+
+export const mlxApi = {
+  suggestions: () => invoke<MlxSuggestionEntry[]>("mlx_suggestions"),
+  downloadPlan: (repo: string) => invoke<MlxDownloadPlan>("mlx_download_plan", { repo }),
+  download: (repo: string) => invoke<MlxDownloadPlan>("mlx_download", { repo }),
 };
 
 // ---- Chat page: saved chats, folders, memories, images (anvil-core chats, docs/CHAT.md) ----

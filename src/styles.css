@@ -824,6 +824,9 @@ table.bars .bar { height: 8px; }
 .package-aka .subtle { margin-right: 4px; }
 .package-connect { margin: 0; display: flex; gap: 8px; color: var(--text-2); font-size: 12.5px; }
 .package-connect svg { flex: none; margin-top: 2px; color: var(--text-3); }
+.package-checks { margin: 0; color: var(--text-2); font-size: 12.5px; }
+.package-checks p { margin: 0 0 4px; }
+.package-checks ul { margin: 0; padding-left: 18px; }
 @media (max-width: 640px) {
   .engine-explainer { flex-direction: column; }
 }

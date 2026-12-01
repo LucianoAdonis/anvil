@@ -398,14 +398,16 @@ export function matchThisPc(hw: HardwareInfo, data: SimData = SIM): ThisPc {
 
 // ─── Your own benchmark results ───
 
+// `b(?!it)`: MLX repos end in "-4bit" / "-8bit", which is not a parameter count
+// (mlx-community/Llama-3.2-3B-Instruct-8bit is a 3B model).
 const MODEL_PATTERNS: [RegExp, string][] = [
   [/gpt-?oss-?120b/, "gptoss120"],
   [/gpt-?oss-?20b/, "gptoss20"],
   [/(^|[^\d.])(30|35)b-a3b/, "a3b"],
-  [/(^|[^\d.])(65|70|72)b/, "70b"],
-  [/(^|[^\d.])(27|30|31|32)b/, "27b"],
-  [/(^|[^\d.])(12|13|14)b/, "14b"],
-  [/(^|[^\d.])(7|8|9)b/, "8b"],
+  [/(^|[^\d.])(65|70|72)b(?!it)/, "70b"],
+  [/(^|[^\d.])(27|30|31|32)b(?!it)/, "27b"],
+  [/(^|[^\d.])(12|13|14)b(?!it)/, "14b"],
+  [/(^|[^\d.])(7|8|9)b(?!it)/, "8b"],
 ];
 
 /** The simulator preset a model name belongs to, or null. */

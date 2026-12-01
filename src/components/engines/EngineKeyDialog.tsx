@@ -4,7 +4,7 @@ import { errorText } from "../../lib/format";
 import { Button, Modal, Notice } from "../ui";
 
 const DEFAULT_PORT: Partial<Record<EngineKind, number>> = {
-  lmstudio: 1234, llamacpp: 9931, ollama: 11434, strata: 8080, koboldcpp: 5001, llamafile: 8080, llamaswap: 8080, mlxlm: 8080,
+  lmstudio: 1234, llamacpp: 9931, ollama: 11434, strata: 8080, koboldcpp: 5001, llamafile: 8080, llamaswap: 8080, mlxlm: 8090,
   vllm: 8000, sglang: 30000, tabbyapi: 5000, textgen: 5000, jan: 1337, localai: 8080, lemonade: 13305, gpt4all: 4891, msty: 11964,
 };
 

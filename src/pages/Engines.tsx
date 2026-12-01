@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, engineMoreApi, type EngineStatus, type CatalogEntry, type StartedEngine, type EngineKind, type EnginePresence, type Thinking, ENGINE_NAMES } from "../lib/api";
+import { api, engineMoreApi, engineOpsApi, type EngineStatus, type CatalogEntry, type StartedEngine, type EngineKind, type EnginePresence, type Thinking, ENGINE_NAMES } from "../lib/api";
 import { errorText, modelName } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
@@ -21,7 +21,8 @@ const PLATFORM_LABEL = { windows: "Windows", macos: "macOS", linux: "Linux" } as
 
 /** Port each launchable engine listens on unless the launch form says otherwise. */
 const LAUNCH_PORT: Partial<Record<EngineKind, number>> = {
-  strata: 8080, llamacpp: 8080, lmstudio: 1234, ollama: 11434, koboldcpp: 5001, llamafile: 8080, llamaswap: 8080, mlxlm: 8080,
+  // MLX-LM: 8090, not its own default 8080, which llamafile, llama-swap and Strata use (docs/MLX.md).
+  strata: 8080, llamacpp: 8080, lmstudio: 1234, ollama: 11434, koboldcpp: 5001, llamafile: 8080, llamaswap: 8080, mlxlm: 8090,
 };
 
 /** Engines that serve a GGUF file picked from the library. */
@@ -30,7 +31,7 @@ const LIBRARY_MODEL: EngineKind[] = ["llamacpp", "koboldcpp", "llamafile"];
 /** Engines that take the model as typed text; `required` ones cannot start without it. */
 const TEXT_MODEL: Partial<Record<EngineKind, { label: string; placeholder: string; required: boolean }>> = {
   lmstudio: { label: "Model", placeholder: "Model key, for example qwen3.6-35b-a3b", required: false },
-  mlxlm: { label: "Model", placeholder: "Hugging Face id or folder, for example mlx-community/Qwen3-4B-4bit", required: true },
+  mlxlm: { label: "Model", placeholder: "An MLX folder from the list, or a Hugging Face id such as mlx-community/Qwen3-1.7B-4bit", required: true },
   llamaswap: { label: "Config file", placeholder: "Path to llama-swap's YAML config", required: true },
 };
 
@@ -428,6 +429,7 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, launching 
   launching: boolean;
 }) {
   const [modelOptions, setModelOptions] = useState<{ id: string; name: string; disabled?: boolean }[]>([]);
+  const [textSuggestions, setTextSuggestions] = useState<{ id: string; name: string }[]>([]);
   const [modelsLoaded, setModelsLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -453,8 +455,18 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, launching 
     } else if (LIBRARY_MODEL.includes(kind)) {
       api.libraryScan().then((files) => applyOptions(files.filter((f) => !f.file_name.includes("mmproj") && !f.file_name.includes("_shard")).map((f) => ({ id: f.path, name: `${f.file_name} (${f.size})` }))))
         .catch((e) => { if (!cancelled) { setModelOptions([]); setLoadError(errorText(e)); setModelsLoaded(true); } });
+    } else if (kind === "mlxlm") {
+      // MLX folders downloaded into the models folder are offered as suggestions for the text
+      // input; a Hugging Face id typed by hand also works (mlx_lm.server downloads it).
+      engineOpsApi.localModels("mlxlm").then((models) => {
+        if (cancelled) return;
+        setTextSuggestions(models.map((m) => ({ id: m.id, name: `${m.name}${m.quantization ? ` (${m.quantization})` : ""}` })));
+        if (form.model === "" && models[0]) setForm((f) => ({ ...f, model: models[0].id }));
+        setModelsLoaded(true);
+      }).catch(() => { if (!cancelled) setModelsLoaded(true); });
+      setModelOptions([]);
     } else {
-      // LM Studio, MLX-LM and llama-swap use a text input; Ollama needs no model. Always ready.
+      // LM Studio and llama-swap use a text input; Ollama needs no model. Always ready.
       setModelOptions([]);
       setModelsLoaded(true);
     }
@@ -488,7 +500,12 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, launching 
         )}
         {text && (
           <label>{text.label}
-            <input type="text" value={form.model} placeholder={text.placeholder} onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))} />
+            <input type="text" value={form.model} placeholder={text.placeholder} list={textSuggestions.length ? `launch-models-${kind}` : undefined} onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))} />
+            {textSuggestions.length > 0 && (
+              <datalist id={`launch-models-${kind}`}>
+                {textSuggestions.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+              </datalist>
+            )}
           </label>
         )}
         {!text && (kind === "ollama" || (pickModel && !hasModels)) && <div />}
@@ -617,6 +634,14 @@ function PackageCard({ entry, presence, starting, now, onKey, onModels, running,
             <Icon name="link" size={14} />
             <span>{withCode(info.connect_note)}</span>
           </p>
+        )}
+        {/* MLX-LM's plan depends on the machine (Apple Silicon, uv, pipx, Homebrew, Python):
+            say what was found, or why it cannot be installed here. */}
+        {!installation.installed && ((plan.notes?.length ?? 0) > 0 || kind === "mlxlm") && (
+          <div className="package-checks small" aria-label={`What Anvil checked for ${name}`}>
+            <p>{plan.summary}</p>
+            {plan.notes && plan.notes.length > 0 && <ul>{plan.notes.map((n) => <li key={n} className="subtle">{n}</li>)}</ul>}
+          </div>
         )}
         {!installation.installed && plan.command && (
           <div className="cmd" title="Installer command Anvil runs">{plan.command.join(" ")}</div>

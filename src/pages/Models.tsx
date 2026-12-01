@@ -4,6 +4,7 @@ import SharedStorage from "../components/SharedStorage";
 import FitDetails from "../components/library/FitDetails";
 import DownloadsPanel from "../components/library/DownloadsPanel";
 import AdoptFolders from "../components/library/AdoptFolders";
+import MlxLibrary from "../components/library/MlxLibrary";
 import type { HfModelInfo, FitEstimate, GgufInfo, JobDoneEvent, JobProgressEvent, LibraryFile, SuggestedEntry, HfModel, HfFile, FitLabel } from "../lib/api";
 import { bytes, errorText, pct, quantOf } from "../lib/format";
 import { Tip } from "../components/Tip";
@@ -272,6 +273,7 @@ export default function Models() {
                   })}
                 </div>
               )}
+              <MlxLibrary />
             </section>
 
             <aside className="sticky-panel" aria-label="Model details">

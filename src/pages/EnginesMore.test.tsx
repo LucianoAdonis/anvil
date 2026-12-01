@@ -89,7 +89,7 @@ describe("Engines: more engines", () => {
     await userEvent.click(within(await card("MLX-LM")).getByRole("button", { name: /launch mlx-lm/i }));
     await userEvent.type(await screen.findByLabelText(/^model/i), "mlx-community/Qwen3-4B-4bit");
     await userEvent.click(screen.getByRole("button", { name: /^start/i }));
-    expect(api.engineLaunch).toHaveBeenLastCalledWith(expect.objectContaining({ engine: "mlxlm", model: "mlx-community/Qwen3-4B-4bit", port: 8080 }));
+    expect(api.engineLaunch).toHaveBeenLastCalledWith(expect.objectContaining({ engine: "mlxlm", model: "mlx-community/Qwen3-4B-4bit", port: 8090 }));
   });
 
   it("names detected servers of the new kinds in the running table", async () => {

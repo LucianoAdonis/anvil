@@ -31,7 +31,7 @@ export default function RunModelButton({ target, label, size = "sm" }: { target:
             {error && <Notice tone="error">{error}</Notice>}
             {plan === undefined && !error && <p className="muted small">Choosing an engine...</p>}
             {plan === null && !error && (
-              <Notice tone="warn">No installed engine can run this model yet. Install llama.cpp (any GGUF file), LM Studio or Ollama on the Engines page.</Notice>
+              <Notice tone="warn">No installed engine can run this model yet. Install llama.cpp (any GGUF file), LM Studio or Ollama on the Engines page; an MLX folder needs MLX-LM on an Apple Silicon Mac.</Notice>
             )}
             {plan && !outcome && (
               <>

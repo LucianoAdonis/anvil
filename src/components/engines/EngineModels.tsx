@@ -4,12 +4,16 @@ import { errorText } from "../../lib/format";
 import { Badge, Button, Chip, Drawer, EmptyState, Notice, ProgressBar, SkeletonCards } from "../ui";
 
 /** Engines whose models Anvil can list, load and unload. */
-export const MODEL_OPS_KINDS: EngineKind[] = ["lmstudio", "ollama", "llamacpp"];
+export const MODEL_OPS_KINDS: EngineKind[] = ["lmstudio", "ollama", "llamacpp", "mlxlm"];
 
 const PULL_HINT: Partial<Record<EngineKind, string>> = {
   lmstudio: "A model key or Hugging Face repo, for example qwen/qwen3-4b",
   ollama: "A tag from ollama.com/library, for example qwen3:4b",
+  mlxlm: "A Hugging Face MLX repo, for example mlx-community/Qwen3-1.7B-4bit",
 };
+
+/** Engines whose Load starts a server Anvil owns (Start and Stop instead of Load and Unload). */
+const STARTS_SERVER: EngineKind[] = ["llamacpp", "mlxlm"];
 
 function gb(bytes: number | null) {
   return bytes == null ? "" : `${(bytes / 1e9).toFixed(1)} GB`;
@@ -28,7 +32,7 @@ export default function EngineModels({ kind, onClose, onChanged }: { kind: Engin
   const [pull, setPull] = useState<PullState | null>(null);
   const pullJob = useRef<number | null>(null);
   const name = ENGINE_NAMES[kind];
-  const canPull = kind === "lmstudio" || kind === "ollama";
+  const canPull = kind === "lmstudio" || kind === "ollama" || kind === "mlxlm";
 
   async function load() {
     setError(null);
@@ -83,13 +87,15 @@ export default function EngineModels({ kind, onClose, onChanged }: { kind: Engin
 
   const chat = (models ?? []).filter((m) => !m.embedding);
   const embed = (models ?? []).filter((m) => m.embedding);
-  const loadLabel = kind === "llamacpp" ? "Start" : "Load";
-  const unloadLabel = kind === "llamacpp" ? "Stop" : "Unload";
+  const loadLabel = STARTS_SERVER.includes(kind) ? "Start" : "Load";
+  const unloadLabel = STARTS_SERVER.includes(kind) ? "Stop" : "Unload";
 
   return (
     <Drawer
       title={`Models in ${name}`}
-      subtitle={kind === "llamacpp" ? "GGUF files in your library; Start runs llama-server with one" : "Downloaded models; load one to chat or benchmark"}
+      subtitle={kind === "llamacpp" ? "GGUF files in your library; Start runs llama-server with one"
+        : kind === "mlxlm" ? "MLX folders in your models folder (mlx/); Start runs mlx_lm.server with one"
+        : "Downloaded models; load one to chat or benchmark"}
       onClose={onClose}
       width={640}
       actions={<Button size="sm" icon="refresh" onClick={() => void load()}>Refresh</Button>}
@@ -100,7 +106,7 @@ export default function EngineModels({ kind, onClose, onChanged }: { kind: Engin
 
         {canPull && (
           <form className="stack" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); if (pullName.trim()) void previewPull(); }} aria-label={`Download into ${name}`}>
-            <label>Pull a model
+            <label>{kind === "mlxlm" ? "Download an MLX model" : "Pull a model"}
               <input type="text" value={pullName} onChange={(e) => { setPullName(e.target.value); setPullCommand(null); }} placeholder={PULL_HINT[kind]} spellCheck={false} />
             </label>
             {pullCommand && <div className="cmd" title="What Anvil will run">{pullCommand}</div>}
@@ -114,6 +120,7 @@ export default function EngineModels({ kind, onClose, onChanged }: { kind: Engin
           </form>
         )}
         {kind === "llamacpp" && <p className="small muted">Download GGUF files on the Discover page or from Models; they show up here.</p>}
+        {kind === "mlxlm" && <p className="small muted">The whole repo is downloaded on the Downloads page (resumable); Discover lists MLX builds of the hub models. A model shows here once every file is in.</p>}
 
         {pull && (
           <div className="stack" style={{ gap: 6 }} aria-live="polite">
@@ -142,7 +149,7 @@ export default function EngineModels({ kind, onClose, onChanged }: { kind: Engin
                     {m.quantization && <Chip>{m.quantization}</Chip>}
                     {m.size_bytes != null && <span className="num">{gb(m.size_bytes)}</span>}
                     {m.loaded && m.context_length && <span className="num">{m.context_length.toLocaleString("en-US")} ctx</span>}
-                    {kind !== "llamacpp" && m.id !== m.name && <span className="mono truncate">{m.id}</span>}
+                    {!STARTS_SERVER.includes(kind) && m.id !== m.name && <span className="mono truncate">{m.id}</span>}
                   </div>
                 </div>
                 {m.loaded ? <Badge tone="ok" dot>Loaded</Badge> : <Badge>On disk</Badge>}

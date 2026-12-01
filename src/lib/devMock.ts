@@ -537,7 +537,54 @@ function handleAppux(cmd: string, args: Record<string, unknown> | undefined): un
   }
 }
 
+// An Apple Silicon Mac with MLX-LM installed with uv, a folder downloaded and its server on 8090
+// (`?mac`, docs/MLX.md). Everything else answers as on the PC.
+function handleMac(cmd: string, args: Record<string, unknown> | undefined): unknown {
+  switch (cmd) {
+    case "app_info": return { version: "0.4.1", home: "/Users/you/Anvil", os: "macos" };
+    case "hardware": return f.hardwareMac;
+    case "engine_catalog": {
+      const base = handle(cmd, args) as CatalogEntry[];
+      return base.map((c) => (c.info.kind === "mlxlm" ? f.mlxCatalogMac : c));
+    }
+    case "engines_detect": return [f.mlxEngine, ...(handle(cmd, args) as unknown[])];
+    case "engines_presence": return {
+      engines: [
+        { kind: "mlxlm", base_url: f.mlxEngine.base_url, app: "headless", server: "model_loaded", loaded: [{ id: f.MLX_FOLDER, context_length: null }], available: 0, version: null, label: "Model loaded", tone: "ok",
+          detail: `MLX-LM runs as a background service with no window. MLX-LM is serving Qwen3-1.7B-4bit at ${f.mlxEngine.base_url}.` },
+        ...f.presence.engines,
+      ],
+      summary: "MLX-LM: Qwen3-1.7B-4bit · llama.cpp: local-coder · 1 idle server",
+    };
+    case "engine_updates": return [...f.updates, { kind: "mlxlm", name: "MLX-LM", installed: "0.32.2", latest: "0.32.2", state: "up_to_date", source: "pypi.org/project/mlx-lm", release_url: "https://github.com/ml-explore/mlx-lm/releases" }];
+    case "model_ops_support": return [{ kind: "mlxlm", can_pull: true, can_load: true, pull_hint: "A Hugging Face MLX repo, for example mlx-community/Qwen3-1.7B-4bit" }];
+    default: return NOT_HANDLED;
+  }
+}
+
+// MLX commands, on any preview (the Discover tab and the MLX Models drawer).
+function handleMlx(cmd: string, args: Record<string, unknown> | undefined): unknown {
+  const repo = String(args?.repo ?? args?.model ?? "");
+  switch (cmd) {
+    case "mlx_suggestions": return f.mlxSuggestions;
+    case "mlx_download_plan": return { ...f.mlxDownloadPlan, repo, dest: `/Users/you/Anvil/models/mlx/${repo}` };
+    case "mlx_download": return { ...f.mlxDownloadPlan, repo, dest: `/Users/you/Anvil/models/mlx/${repo}`, queued: ["m1", "m2", "m3"] };
+    case "engine_local_models": return args?.kind === "mlxlm" ? f.mlxLocalModels : NOT_HANDLED;
+    case "model_pull_command": return args?.kind === "mlxlm" ? `Download every file of huggingface.co/${repo} into models/mlx/${repo} (resumable, on the Downloads page)` : NOT_HANDLED;
+    case "model_load": return args?.kind === "mlxlm"
+      ? { engine: "mlxlm", model: args?.model, base_url: "http://127.0.0.1:8090", message: "MLX-LM is starting with Qwen3-1.7B-4bit; the first start reads the whole model into memory", command: `/Users/you/.local/bin/mlx_lm.server --model ${String(args?.model)} --host 127.0.0.1 --port 8090 --max-tokens 8192 --chat-template-args {"enable_thinking":false}` }
+      : NOT_HANDLED;
+    default: return NOT_HANDLED;
+  }
+}
+
 function handleAll(cmd: string, args: Record<string, unknown> | undefined) {
+  if (previewMac) {
+    const m = handleMac(cmd, args);
+    if (m !== NOT_HANDLED) return m;
+  }
+  const x = handleMlx(cmd, args);
+  if (x !== NOT_HANDLED) return x;
   const a = handleAppux(cmd, args);
   if (a !== NOT_HANDLED) return a;
   const t = handleTools(cmd, args);

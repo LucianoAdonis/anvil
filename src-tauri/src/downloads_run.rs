@@ -40,6 +40,10 @@ pub struct EnqueueRequest {
     pub sha256: Option<String>,
     /// Expected size in bytes (from the repo listing), 0 or absent when unknown.
     pub size: Option<u64>,
+    /// One file of an MLX model folder: kept at its path inside the repo under
+    /// `<models>/mlx/<owner>/<name>/` (`library::mlx::dest_for`) instead of the GGUF layout.
+    #[serde(default)]
+    pub mlx: bool,
 }
 
 impl Downloads {
@@ -96,7 +100,11 @@ impl Downloads {
 
     /// Add a file to the queue (after a disk-space check) and start it when a slot is free.
     pub fn enqueue(self: &Arc<Self>, app: &AppHandle, req: EnqueueRequest) -> Result<DownloadItem> {
-        let dest = downloads::dest_for(&self.models_dir, &req.repo, &req.path)?;
+        let dest = if req.mlx {
+            anvil_core::library::mlx::dest_for(&self.models_dir, &req.repo, &req.path)?
+        } else {
+            downloads::dest_for(&self.models_dir, &req.repo, &req.path)?
+        };
         if dest.exists() {
             return Err(Error::Invalid(format!("{} is already in the library", dest.display())));
         }

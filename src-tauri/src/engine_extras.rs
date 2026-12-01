@@ -13,7 +13,7 @@ use anvil_core::engines::{detect, EngineKind, EngineStatus};
 use anvil_core::secrets::{KeyEntry, KeyStore};
 use anvil_core::{Error, Result};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::AppState;
 
@@ -213,7 +213,7 @@ async fn llamacpp_models(state: &State<'_, AppState>) -> Result<Vec<EngineLocalM
 /// Which engines support pull/load/unload from Anvil.
 #[tauri::command]
 pub fn model_ops_support() -> Vec<ModelOpsSupport> {
-    [EngineKind::LmStudio, EngineKind::Ollama, EngineKind::LlamaCpp].into_iter().filter_map(model_ops::support).collect()
+    [EngineKind::LmStudio, EngineKind::Ollama, EngineKind::LlamaCpp, EngineKind::MlxLm].into_iter().filter_map(model_ops::support).collect()
 }
 
 /// Models an engine has on disk, with what is loaded.
@@ -223,6 +223,7 @@ pub async fn engine_local_models(state: State<'_, AppState>, kind: EngineKind) -
         EngineKind::LmStudio => lms_models(&state).await,
         EngineKind::Ollama => ollama_models().await,
         EngineKind::LlamaCpp => llamacpp_models(&state).await,
+        EngineKind::MlxLm => crate::mlx_run::local_models(&state).await,
         _ => Err(Error::Invalid(format!("Anvil cannot list {}'s models yet", kind.display_name()))),
     }
 }
@@ -270,6 +271,13 @@ pub fn model_pull_command(kind: EngineKind, model: String) -> Result<String> {
     Ok(match kind {
         EngineKind::LmStudio => format!("lms {}", model_ops::lms_get_args(&model).join(" ")),
         EngineKind::Ollama => format!("POST {}/api/pull {{\"model\":\"{}\"}} (or: ollama pull {})", ollama_url(), model.trim(), model.trim()),
+        EngineKind::MlxLm => {
+            let repo = model.trim();
+            if !anvil_core::library::mlx::valid_repo_id(repo) {
+                return Err(Error::Invalid(format!("'{repo}' is not a Hugging Face repo id (owner/name)")));
+            }
+            format!("Download every file of huggingface.co/{repo} into models/mlx/{repo} (resumable, on the Downloads page)")
+        }
         _ => return Err(Error::Invalid(format!("{} downloads models on the Discover page", kind.display_name()))),
     })
 }
@@ -284,6 +292,23 @@ pub fn model_pull(app: AppHandle, state: State<'_, AppState>, kind: EngineKind, 
     let ollama_exe = if kind == EngineKind::Ollama { install::find_installation(kind, &state.store.engines_dir()).path } else { None };
     let (job, cancel) = state.jobs.begin();
     let jobs = state.jobs.clone();
+    if kind == EngineKind::MlxLm {
+        // The files go through the download queue (resume, pause, progress on Downloads); the
+        // job ends once they are queued.
+        tauri::async_runtime::spawn(async move {
+            let state = app.state::<AppState>();
+            let r = crate::mlx_run::queue_download(&app, &state, &model).await;
+            jobs.end(job);
+            let (ok, message) = match &r {
+                Ok(p) if p.queued.is_empty() => (true, format!("{} is already in the models folder", p.repo)),
+                Ok(p) => (true, format!("Queued {} files of {} ({:.1} GB) on the Downloads page; the model shows here when they finish", p.queued.len(), p.repo, p.bytes as f64 / 1e9)),
+                Err(e) => (false, e.to_string()),
+            };
+            let _ = app.emit("job://done", PullDone { job, kind: "download", ok, message, value: Some(model.clone()) });
+        });
+        let _ = cancel;
+        return Ok(job);
+    }
     tauri::async_runtime::spawn(async move {
         let r: Result<Option<String>> = match kind {
             EngineKind::LmStudio => pull_with_cli(&app, job, kind, &model, lms.unwrap(), model_ops::lms_get_args(&model), cancel).await,
@@ -439,6 +464,21 @@ pub async fn model_load(app: AppHandle, state: State<'_, AppState>, kind: Engine
             let name = Path::new(&model).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or(model.clone());
             Ok(ModelActionOutcome { engine: kind, model: model.clone(), base_url: Some(started.base_url.clone()), message: format!("llama.cpp is starting with {name}"), command: started.command.join(" ") })
         }
+        // Load = start mlx_lm.server with the folder. One MLX server at a time: one Anvil
+        // started with another model is stopped first (the unified memory holds one well).
+        EngineKind::MlxLm => {
+            for r in state.running.records().into_iter().filter(|r| r.alive && r.engine == EngineKind::MlxLm) {
+                state.running.stop(&r.key)?;
+            }
+            let started = crate::commands::engine_launch(
+                app,
+                state,
+                crate::commands::LaunchRequest { engine: kind, model: Some(model.clone()), port: None, context, parallel: None },
+            )
+            .await?;
+            let name = Path::new(&model).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or(model.clone());
+            Ok(ModelActionOutcome { engine: kind, model: model.clone(), base_url: Some(started.base_url.clone()), message: format!("MLX-LM is starting with {name}; the first start reads the whole model into memory"), command: started.command.join(" ") })
+        }
         _ => Err(Error::Invalid(format!("Anvil cannot load models into {} yet", kind.display_name()))),
     }
 }
@@ -473,6 +513,16 @@ pub async fn model_unload(state: State<'_, AppState>, kind: EngineKind, model: S
             state.running.stop(&rec.key)?;
             Ok(ModelActionOutcome { engine: kind, model, base_url: None, message: format!("Stopped {}", rec.key), command: "stop llama-server".into() })
         }
+        EngineKind::MlxLm => {
+            let rec = state
+                .running
+                .records()
+                .into_iter()
+                .find(|r| r.alive && r.engine == EngineKind::MlxLm && r.profile.as_ref().is_some_and(|p| p.model == model))
+                .ok_or_else(|| Error::Invalid("This mlx_lm.server was not started by Anvil; stop it where it was started".into()))?;
+            state.running.stop(&rec.key)?;
+            Ok(ModelActionOutcome { engine: kind, model, base_url: None, message: format!("Stopped {}", rec.key), command: "stop mlx_lm.server".into() })
+        }
         _ => Err(Error::Invalid(format!("Anvil cannot unload models from {} yet", kind.display_name()))),
     }
 }
@@ -491,7 +541,7 @@ async fn resolve_target(state: &State<'_, AppState>, mut target: RunTarget) -> R
 
 fn installed_kinds(state: &AppState) -> Vec<EngineKind> {
     let dir = state.store.engines_dir();
-    [EngineKind::LmStudio, EngineKind::LlamaCpp, EngineKind::Ollama].into_iter().filter(|k| install::find_installation(*k, &dir).installed).collect()
+    [EngineKind::LmStudio, EngineKind::LlamaCpp, EngineKind::Ollama, EngineKind::MlxLm].into_iter().filter(|k| install::find_installation(*k, &dir).installed).collect()
 }
 
 /// What "Run this model" would do, without doing it.
