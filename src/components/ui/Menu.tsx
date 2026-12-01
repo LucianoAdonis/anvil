@@ -12,7 +12,15 @@ export interface MenuEntry {
 }
 
 /** An overflow ("more") menu. Arrow keys move, Escape closes, a click outside closes. */
-export function Menu({ label, items, icon = "more", trigger }: { label: string; items: MenuEntry[]; icon?: IconName; trigger?: ReactNode }) {
+export function Menu({ label, items, icon = "more", trigger, buttonLabel, size = "sm" }: {
+  label: string;
+  items: MenuEntry[];
+  icon?: IconName;
+  trigger?: ReactNode;
+  /** Visible text on the trigger (a labelled button with a chevron instead of a bare icon). */
+  buttonLabel?: string;
+  size?: "sm" | "md";
+}) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -53,15 +61,19 @@ export function Menu({ label, items, icon = "more", trigger }: { label: string; 
       {trigger ?? (
         <Button
           ref={button}
-          variant="ghost"
-          size="sm"
+          variant={buttonLabel ? "secondary" : "ghost"}
+          size={buttonLabel ? size : "sm"}
           icon={icon}
-          aria-label={label}
+          iconEnd={buttonLabel ? "chevronDown" : undefined}
+          aria-label={buttonLabel ? undefined : label}
+          title={buttonLabel ? label : undefined}
           aria-haspopup="menu"
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
           onClick={() => setOpen((o) => !o)}
-        />
+        >
+          {buttonLabel}
+        </Button>
       )}
       {open && (
         <div className="menu" role="menu" id={menuId} aria-label={label}>

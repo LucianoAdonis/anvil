@@ -1375,9 +1375,30 @@ kbd {
 .package { container-type: inline-size; container-name: package; }
 .package-foot { flex-wrap: wrap; row-gap: 8px; }
 .package-foot .menu-anchor { flex: none; }
-@container package (max-width: 400px) {
+@container package (max-width: 360px) {
   .package-foot { gap: 6px; padding-inline: 14px; }
   .package-foot .btn .btn-label, .package-foot .web-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
   .package-foot .btn { padding: 0; width: var(--btn-h); }
   .package-foot .web { width: 28px; height: 28px; justify-content: center; border-radius: var(--radius-sm); }
 }
+
+/* Section heads (Benchmarks results: import, export, compare) wrap instead of squeezing. */
+.section-head { flex-wrap: wrap; row-gap: 8px; }
+.section-head .actions { flex-wrap: wrap; justify-content: flex-end; }
+.file-button { white-space: nowrap; flex: none; }
+.import-message { flex-basis: 100%; text-align: right; }
+@media (max-width: 1000px) {
+  .section-head .actions { margin-left: 0; width: 100%; justify-content: flex-start; }
+  .import-message { text-align: left; }
+}
+
+/* Only the main pane scrolls: the document itself never does (no overscroll past the app). */
+html, body { overflow: hidden; overscroll-behavior: none; }
+.shell { height: 100dvh; }
+.content { overscroll-behavior: contain; }
+/* Absolutely positioned bits inside a page (screen-reader text, hidden file inputs) are placed
+   against the scrolling pane, not the document, so they cannot stretch the window's scroll. */
+.content, .sidebar, .nav { position: relative; }
+/* Form labels stack their text over the field; a file picker styled as a button must not. */
+label.btn.file-button { display: inline-flex; flex-direction: row; align-items: center; gap: 7px; font-size: 13px; font-weight: 560; color: var(--text); margin: 0; }
+.menu-item svg { flex: none; }

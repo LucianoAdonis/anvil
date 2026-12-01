@@ -4,6 +4,7 @@
 Usage:
   pnpm build
   python scripts/screenshots.py [--out docs/screenshots] [--port 4173] [--scale 2]
+  python scripts/screenshots.py --only engines chat --width 900 --suffix narrow --themes light
 
 Starts `vite preview`, opens each page from the sidebar with Playwright (Microsoft Edge
 channel on Windows, bundled Chromium elsewhere), and writes <page>-<theme>.png. The preview
@@ -48,6 +49,11 @@ EXTRAS = [
     ("dashboard-customize", "dashboard", "Dashboard", [r"^Customize$"]),
     ("models-run", "models", "Models", [r"^Run "]),
     ("tools-test", "tools", "Tools", [r"^Test$", r"^Start and list tools$"]),
+    ("chat-conversation", "chat", "Chat", [r"^KV cache: f16 or q8_0\?"]),
+    ("chat-avatars", "chat", "Chat", [r"^Folders and memories$", r"^Avatars"]),
+    # Last for Chat: focus mode is remembered and hides the buttons the steps above press.
+    ("chat-focus", "chat", "Chat", [r"^KV cache: f16 or q8_0\?", r"^Focus$"]),
+    ("benchmarks-export", "benchmarks", "Benchmarks", [r"^Export all"]),
 ]
 
 
@@ -68,6 +74,9 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=4173)
     ap.add_argument("--scale", type=float, default=2)
     ap.add_argument("--only", nargs="*", help="page ids to capture")
+    ap.add_argument("--width", type=int, default=1280, help="window width in CSS pixels")
+    ap.add_argument("--suffix", default="", help="added to file names, e.g. narrow gives engines-narrow-light.png")
+    ap.add_argument("--themes", nargs="*", default=["light", "dark"])
     args = ap.parse_args()
 
     root = Path(__file__).resolve().parent.parent
@@ -89,8 +98,9 @@ def main() -> int:
         with sync_playwright() as p:
             launch = {"channel": "msedge"} if sys.platform == "win32" else {}
             browser = p.chromium.launch(**launch)
-            for theme in ("light", "dark"):
-                ctx = browser.new_context(viewport={"width": 1280, "height": 800}, device_scale_factor=args.scale, color_scheme=theme)
+            tag = f"-{args.suffix}" if args.suffix else ""
+            for theme in args.themes:
+                ctx = browser.new_context(viewport={"width": args.width, "height": 800}, device_scale_factor=args.scale, color_scheme=theme)
                 page = ctx.new_page()
                 page.goto(url)
                 page.wait_for_timeout(1500)
@@ -99,7 +109,7 @@ def main() -> int:
                         continue
                     page.get_by_role("navigation").get_by_role("button", name=re.compile(rf"^{re.escape(label)}(\s|$)")).first.click()
                     page.wait_for_timeout(1200)
-                    target = out / f"{pid}-{theme}.png"
+                    target = out / f"{pid}{tag}-{theme}.png"
                     page.screenshot(path=str(target))
                     print(f"wrote {target.relative_to(root)}")
                 for fid, pid, label, steps in EXTRAS:
@@ -115,7 +125,7 @@ def main() -> int:
                         print(f"skipped {fid}: {e.__class__.__name__}")
                         page.keyboard.press("Escape")
                         continue
-                    target = out / f"{fid}-{theme}.png"
+                    target = out / f"{fid}{tag}-{theme}.png"
                     page.screenshot(path=str(target))
                     print(f"wrote {target.relative_to(root)}")
                     page.keyboard.press("Escape")

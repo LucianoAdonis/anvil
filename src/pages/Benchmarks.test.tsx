@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, act, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../lib/api", async (orig) => {
@@ -209,8 +209,27 @@ describe("Benchmarks", () => {
     URL.createObjectURL = vi.fn(() => "blob:x");
     URL.revokeObjectURL = vi.fn();
     await userEvent.click(screen.getByText("20261128-120000-qwen3.6-35b-a3b"));
-    await userEvent.click(await screen.findByRole("button", { name: /export to llmbench/i }));
-    expect(benchApi.resultExportLlmbench).toHaveBeenCalledWith("20261128-120000-qwen3.6-35b-a3b");
+    const detail = await screen.findByRole("article", { name: /result 20261128-120000-qwen3.6-35b-a3b/i });
+    await userEvent.click(within(detail).getByRole("button", { name: /^export/i }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /export as llmbench format/i }));
+    await waitFor(() => expect(benchApi.resultExportLlmbench).toHaveBeenCalledWith("20261128-120000-qwen3.6-35b-a3b"));
+    await userEvent.click(within(detail).getByRole("button", { name: /^export/i }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /export as markdown/i }));
+    await waitFor(() => expect(api.resultMarkdown).toHaveBeenCalledWith("20261128-120000-qwen3.6-35b-a3b", null));
+  });
+
+  it("exports all results, or the selected ones, from the list", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    const saved: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download); });
+    render(<Benchmarks />);
+    await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
+    await userEvent.click(screen.getByRole("button", { name: /^export all/i }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /^as json/i }));
+    await waitFor(() => expect(saved.at(-1)).toMatch(/^anvil-results-\d{8}-\d{4}\.json$/));
+    expect(await screen.findByText(/Exported \d+ results as JSON/)).toBeInTheDocument();
+    click.mockRestore();
   });
 
   it("runs the quality check against a hosted model with its key", async () => {

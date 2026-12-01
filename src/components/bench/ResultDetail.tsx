@@ -1,23 +1,16 @@
 // One result in detail: thinking, run-type charts (sweep, pair, quality, agents), GPU timeline.
 import { useState } from "react";
-import { benchApi, ENGINE_NAMES } from "../../lib/api";
+import { ENGINE_NAMES } from "../../lib/api";
 import type { BenchResult } from "../../lib/api";
 import { errorText, seconds, tps } from "../../lib/format";
 import { BarChart, LineChart } from "./charts";
 import GpuTimeline from "./GpuTimeline";
 import { findPair, gains, pairRows, pct, sweepPoints } from "./logic";
 import { ForcedWarning, ThinkingCell } from "./Thinking";
-import { Badge, Button, Chip } from "../ui";
+import { Badge, Chip, Menu } from "../ui";
+import { EXPORT_LABEL, exportResults, type ResultExportFormat } from "./exportResults";
 
-/** Save text as a file through the browser (works in the Tauri webview too). */
-export function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
+export { download } from "./exportResults";
 
 function Sweep({ r }: { r: BenchResult }) {
   const pts = sweepPoints(r);
@@ -185,10 +178,10 @@ export default function ResultDetail({ result: r, results, markdown }: { result:
   const pair = findPair(results, r);
   const runType = r.run_type ?? "suite";
 
-  const handleExport = async () => {
+  const handleExport = async (format: ResultExportFormat) => {
     setExportError(null);
     try {
-      download(`${r.id}.llmbench.json`, await benchApi.resultExportLlmbench(r.id));
+      await exportResults([r], format);
     } catch (e) {
       setExportError(errorText(e));
     }
@@ -202,7 +195,12 @@ export default function ResultDetail({ result: r, results, markdown }: { result:
         {r.source === "llmbench" && <Badge>imported from llmbench</Badge>}
         <Badge tone={r.validity === "valid" ? "ok" : r.validity === "noisy" ? "warn" : "bad"} dot>{r.validity}</Badge>
         <span className="spacer" />
-        <Button size="sm" icon="share" onClick={handleExport}>Export to llmbench</Button>
+        <Menu
+          label="Export this result"
+          buttonLabel="Export"
+          icon="share"
+          items={(["json", "markdown", "llmbench"] as const).map((f) => ({ label: `Export as ${EXPORT_LABEL[f]}`, icon: "download", onSelect: () => void handleExport(f) }))}
+        />
       </header>
       <p className="muted">
         {ENGINE_NAMES[r.engine] ?? r.engine}{r.engine_version ? ` ${r.engine_version}` : ""} | {r.model} | thinking <ThinkingCell r={r} />

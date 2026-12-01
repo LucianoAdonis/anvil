@@ -12,7 +12,8 @@ import { ThinkingCell } from "../components/bench/Thinking";
 import { pct, progressFraction, progressLine } from "../components/bench/logic";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
-import { Badge, Button, Card, CardHeader, Chip, Drawer, EmptyState, Icon, Notice, PageHeader, Section, TableWrap, type Tone } from "../components/ui";
+import { Badge, Button, Card, CardHeader, Chip, Drawer, EmptyState, Icon, Menu, Notice, PageHeader, Section, TableWrap, type Tone } from "../components/ui";
+import { EXPORT_LABEL, exportResults, type ResultExportFormat } from "../components/bench/exportResults";
 import { HelpTip } from "../components/help/HelpTip";
 
 const VERDICT_TONE: Record<string, Tone> = { valid: "ok", noisy: "warn", invalid: "bad" };
@@ -280,6 +281,16 @@ export default function Benchmarks() {
     }
   };
 
+  const handleExport = async (format: ResultExportFormat) => {
+    const chosen = checkedIds.size > 0 ? results.filter((r) => checkedIds.has(r.id)) : results;
+    try {
+      const files = await exportResults(chosen, format);
+      setImportMessage(`Exported ${chosen.length} result${chosen.length === 1 ? "" : "s"} as ${EXPORT_LABEL[format]}${files > 1 ? ` (${files} files)` : ""}`);
+    } catch (e: unknown) {
+      setImportMessage(`Export failed: ${errorText(e)}`);
+    }
+  };
+
   const handleDelete = async (id: string) => {
     if (!window.confirm("Delete this result?")) return;
     try {
@@ -495,12 +506,24 @@ export default function Benchmarks() {
         hint={results.length ? `${results.length} saved` : undefined}
         actions={
           <>
-            {importMessage && <span className="small muted">{importMessage}</span>}
-            <label className="btn file-button">
+            {importMessage && <span className="small muted import-message">{importMessage}</span>}
+            <label className="btn file-button" title="Import a result file written by llmbench">
               <Icon name="download" size={16} />
-              Import llmbench result
+              <span className="btn-label">Import llmbench result</span>
               <input type="file" accept=".json,application/json" onChange={(e) => handleImport(e.target.files?.[0])} />
             </label>
+            <Menu
+              label={checkedIds.size > 0 ? `Export the ${checkedIds.size} selected result${checkedIds.size === 1 ? "" : "s"}` : "Export all results"}
+              buttonLabel={checkedIds.size > 0 ? `Export ${checkedIds.size} selected` : "Export all"}
+              size="md"
+              icon="share"
+              items={(["json", "markdown", "llmbench"] as const).map((fmt) => ({
+                label: fmt === "llmbench" ? "As llmbench files" : `As ${EXPORT_LABEL[fmt]}`,
+                icon: "download",
+                disabled: results.length === 0,
+                onSelect: () => void handleExport(fmt),
+              }))}
+            />
             <Button icon="compare" onClick={handleCompare} disabled={checkedIds.size !== 2} title="Select two results to compare">
               Compare
             </Button>
