@@ -32,3 +32,6 @@ target-*/
 
 # Local Convex deployment (CONVEX_AGENT_MODE=anonymous npx convex dev)
 .convex/
+
+# Landing page: the simulator bundle is built from src/lib/simulator.ts (pnpm site:sim)
+site/simulator/sim.js

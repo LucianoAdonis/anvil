@@ -20,6 +20,14 @@ Everything in the table is approximate. Real speed depends on engine build, cont
 
 The estimate runs in TypeScript rather than in `anvil-core` because it needs no system access, recomputes on every filter change, and works in the browser preview used for screenshots. Hardware detection and benchmark results still come from Rust through `api.hardware()` and `api.resultsList()`.
 
+## On the website
+
+[anvil.neorgon.com/simulator/](https://anvil.neorgon.com/simulator/) is a web copy of this page for people who have not installed Anvil, and the landing page has a live teaser (`#simulator`). It runs this same code: `pnpm site:sim` (`vite.site.config.ts`) builds `src/lib/simulator.ts`, `src/lib/macGpu.ts` and `data/simulator.json` into one ES module, `site/simulator/sim.js` (git-ignored), and `.github/workflows/pages.yml` runs it on every deploy, which also triggers when any of those files change. `src/lib/simulator.site.test.ts` builds the bundle, checks every cell against the app at every quant, and checks that the site's scripts only import what it exports. The web page has no This PC row (a browser cannot read the hardware): visitors pick their machine instead, which pins and highlights its row, and every view links to the download. Choices live in the address bar, so a view can be shared.
+
+![The web speed simulator](screenshots/site-simulator-light.png)
+
+To work on it locally: `pnpm site:sim`, then serve `site/` with any static server (for example `python -m http.server -d site`) and open `/simulator/`.
+
 ## What each cell shows
 
 - Top line: decode (writing) tok/s, a range for estimates. The dot is the feel band: red under 10, amber 10 to 20, green above.

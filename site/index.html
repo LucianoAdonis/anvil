@@ -46,6 +46,7 @@
       <nav class="nav-links" id="nav-links" aria-label="Main">
         <a href="#tour">Tour</a>
         <a href="#features">Features</a>
+        <a href="simulator/">Simulator</a>
         <a href="#engines">Engines</a>
         <a href="#privacy">Privacy</a>
         <a href="#faq">FAQ</a>
@@ -84,6 +85,7 @@
           <a class="btn ghost" href="#tour">Take the tour</a>
         </div>
         <p class="fine reveal" style="--d:3" id="primary-note">Windows 10 and 11, and macOS on Apple Silicon. Linux builds are planned.</p>
+        <a class="hero-sim reveal" style="--d:3" href="simulator/"><span class="hero-sim-tag">New</span><span>How fast will a model run on your Mac or PC? <strong>Try the speed simulator</strong></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
 
         <figure class="window hero-shot reveal" style="--d:4">
           <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span><em>Anvil</em></div>
@@ -302,6 +304,38 @@
       </div>
     </section>
 
+    <section class="section" id="simulator" aria-labelledby="simulator-title">
+      <div class="wrap">
+        <div class="sim-teaser reveal">
+          <div class="sim-teaser-copy">
+            <p class="eyebrow">Speed simulator</p>
+            <h2 id="simulator-title">How fast will it run? Check before you download.</h2>
+            <p>Expected tokens per second for popular model sizes on Macs from M1 to M5, PC builds from an RTX 3060 to two RTX 3090s, shared-memory PCs and CPU-only machines, with llama.cpp, LM Studio, Ollama, MLX and vLLM side by side. Measured where someone ran it, with the source linked; labelled estimates everywhere else.</p>
+            <ul class="sim-teaser-facts" aria-label="What is in the simulator">
+              <li><strong data-sim-count="machines">74</strong>machines</li>
+              <li><strong data-sim-count="models">7</strong>model sizes</li>
+              <li><strong data-sim-count="engines">5</strong>engines</li>
+              <li><strong data-sim-count="measured">52</strong>measured cells</li>
+            </ul>
+            <div class="cta">
+              <a class="btn primary" href="simulator/">Open the speed simulator</a>
+              <a class="btn ghost" href="simulator/#feel">What does tok/s feel like?</a>
+            </div>
+          </div>
+          <div class="sim-mini" id="sim-mini">
+            <div class="sim-mini-head">
+              <p class="sim-mini-title">Writing speed with llama.cpp<span id="sim-mini-sub">Q4_K_M, one request, short prompt</span></p>
+              <div class="tabs" role="group" aria-label="Model size" id="sim-mini-tabs"></div>
+            </div>
+            <ul class="sim-mini-rows" id="sim-mini-rows" aria-live="polite">
+              <li><span class="sim-mini-name">Open the simulator for the full table of machines and engines.</span></li>
+            </ul>
+            <p class="sim-mini-foot" id="sim-mini-foot">Approximate: estimates land within about ±30% for decode. Your own benchmark beats any table.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="section alt" id="engines" aria-labelledby="engines-title">
       <div class="wrap">
         <header class="section-head reveal">
@@ -460,6 +494,7 @@ pnpm tauri dev</code></pre>
       <nav class="foot-links" aria-label="Footer">
         <a href="https://github.com/LucianoAdonis/anvil">GitHub</a>
         <a href="https://github.com/LucianoAdonis/anvil/tree/main/docs" data-open-docs>Documentation</a>
+        <a href="simulator/">Speed simulator</a>
         <a href="https://github.com/LucianoAdonis/anvil/releases">Releases</a>
         <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">Code signing policy</a>
         <a href="https://github.com/LucianoAdonis/anvil/issues">Report a problem</a>
@@ -502,6 +537,7 @@ pnpm tauri dev</code></pre>
         <section class="docs-group">
           <h3>Measuring</h3>
           <ul>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/SIMULATOR.md"><strong>Speed simulator</strong><span>Expected speed by machine and engine: the method, error bars and sources.</span></a></li>
             <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/BENCHMARKS.md"><strong>Benchmarks</strong><span>Run types, observed thinking, GPU sampling and the quality check.</span></a></li>
             <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/MULTI-AGENT.md"><strong>Multi-agent test</strong><span>How Anvil simulates several coding agents sharing one engine.</span></a></li>
             <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/COMMUNITY.md"><strong>Community results</strong><span>What sharing sends, and how results are compared.</span></a></li>
@@ -517,5 +553,6 @@ pnpm tauri dev</code></pre>
   </dialog>
 
   <script src="script.js"></script>
+  <script type="module" src="simulator/teaser.js"></script>
 </body>
 </html>

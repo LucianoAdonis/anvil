@@ -1,7 +1,9 @@
 name: pages
 # Publishes the landing page in site/ to GitHub Pages (https://anvil.neorgon.com/).
-# It only reads site/ (which holds the favicons from scripts/brand.py) and the screenshots;
-# it never builds or touches the app.
+# It reads site/ (which holds the favicons from scripts/brand.py) and the screenshots, and builds
+# one thing: the speed simulator's estimator (src/lib/simulator.ts with data/simulator.json) into
+# site/simulator/sim.js with `pnpm site:sim` (vite.site.config.ts), so the web simulator always
+# runs the app's own code and data. It never builds or touches the app itself.
 on:
   push:
     branches: [main]
@@ -9,6 +11,13 @@ on:
       - "site/**"
       - "docs/screenshots/**"
       - ".github/workflows/pages.yml"
+      # The speed simulator (site/simulator/) is built from these on every deploy.
+      - "src/lib/simulator.ts"
+      - "src/lib/macGpu.ts"
+      - "data/simulator.json"
+      - "vite.site.config.ts"
+      - "package.json"
+      - "pnpm-lock.yaml"
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,10 +34,27 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the speed simulator for the site
+        # Fresh from src/lib/simulator.ts and data/simulator.json; the vitest test
+        # src/lib/simulator.site.test.ts checks this bundle against the app first.
+        run: |
+          pnpm exec vitest run src/lib/simulator
+          pnpm site:sim
+          test -s site/simulator/sim.js
       - name: Assemble the site
         run: |
           mkdir -p _site/screenshots
           cp -r site/. _site/
+          # The dataset, offered for download on the simulator page.
+          cp data/simulator.json _site/simulator/simulator.json
+          # The simulator page's share image (og:image).
+          cp docs/screenshots/site-simulator-og.png _site/screenshots/
           # Keep this list in step with the data-shot names in site/index.html.
           for s in home engines-models discover chat-tools tools benchmarks community dashboard-customize; do
             for t in light dark; do
