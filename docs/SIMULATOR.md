@@ -49,7 +49,7 @@ effective_GB = GB read per token / moe_k ^ (1 / 0.9)
 ### Fit
 
 - Discrete GPU: model file + context cache (about 8K tokens) must fit in VRAM minus 0.8 GB. Otherwise the share that does not fit is read from system RAM at about 50 GB/s (dual-channel DDR5); when even RAM minus 8 GB is not enough, it won't fit.
-- Mac: fits under the default GPU limit (two thirds of RAM up to 36 GB, three quarters above); with `†` when it only fits after raising the limit to RAM minus 8 GB (decode x0.95).
+- Mac: fits under the default GPU limit (two thirds of RAM up to 16 GB, three quarters above); with `†` when it only fits after raising the limit to what the Hardware page suggests: RAM minus a quarter below 32 GB, otherwise minus the larger of 8 GB and a fifth, in whole GB (never on 8 GB Macs; decode x0.95). The rule is shared with the Hardware page and `gpu_limit.rs` (`src/lib/macGpu.ts`). The research table assumed two thirds up to 36 GB, so 24 to 36 GB Macs fit a little more here than in that table.
 - Shared-memory PCs (Strix Halo, DGX Spark): the GPU share only (96 GB and about 112 GB assumed); no separate offload pool.
 - CPU only: RAM minus 8 GB.
 

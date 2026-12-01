@@ -8,7 +8,6 @@
   "alpha": 0.9,
   "apple_drift": 1.1,
   "cpu_offload_gbs": 50.0,
-  "apple_reserve_gb": 8,
   "gpu_reserve_gb": 0.8,
   "estimate_range": [
    0.8,

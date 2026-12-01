@@ -4,6 +4,7 @@
 //
 // The decode estimate is a port of the research script (scripts/simulator-data.py documents the
 // inputs); src/lib/simulator.test.ts reproduces a sample of its published table.
+import { defaultGpuLimitGb, raisedGpuLimitGb } from "./macGpu";
 import raw from "../../data/simulator.json";
 import type { BenchResult, EngineKind, HardwareInfo } from "./api";
 
@@ -103,7 +104,6 @@ export interface SimData {
     alpha: number;
     apple_drift: number;
     cpu_offload_gbs: number;
-    apple_reserve_gb: number;
     gpu_reserve_gb: number;
     estimate_range: [number, number];
     prefill_range: [number, number];
@@ -150,8 +150,8 @@ export function sizeAt(model: SimModel, quant: string, data: SimData = SIM): Siz
 /** GPU memory (GB) the model may use: (default, after raising the macOS limit). */
 export function gpuBudget(m: SimMachine, data: SimData = SIM): [number, number] {
   if (m.kind === "apple") {
-    const f = m.mem_gb <= 36 ? 0.67 : 0.75;
-    return [m.mem_gb * f, m.mem_gb - data.method.apple_reserve_gb];
+    // Same rule as the Hardware page and anvil-core gpu_limit.rs (src/lib/macGpu.ts).
+    return [defaultGpuLimitGb(m.mem_gb), raisedGpuLimitGb(m.mem_gb)];
   }
   if (m.kind === "cpu") return [0, 0];
   const b = m.mem_gb - data.method.gpu_reserve_gb;

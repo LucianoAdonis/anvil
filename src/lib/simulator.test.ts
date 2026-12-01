@@ -45,7 +45,7 @@ describe("dataset", () => {
   });
 
   it("contains no em dashes", () => {
-    expect(JSON.stringify(SIM)).not.toContain("—");
+    expect(JSON.stringify(SIM)).not.toContain("\u2014");
   });
 });
 
@@ -56,7 +56,9 @@ describe("decode estimate reproduces the research script", () => {
     ["m4-max-40c-128gb", "70b", 10, "fits"],
     ["m4-max-40c-128gb", "gptoss120", 77, "fits"],
     ["m4-max-40c-128gb", "a3b", 69, "fits"],
-    ["m1-pro-16c-32gb", "a3b", 29, "raised"],
+    // The research script assumed two thirds of RAM up to 36 GB, so it needed the raised limit
+    // here (29, raised); with three quarters above 16 GB (gpu_limit.rs) it fits by default.
+    ["m1-pro-16c-32gb", "a3b", 30, "fits"],
     ["m1-pro-16c-32gb", "27b", 10, "fits"],
     ["m1-pro-16c-32gb", "70b", null, "no_fit"],
     ["m3-max-30c-36gb", "a3b", 47, "fits"],

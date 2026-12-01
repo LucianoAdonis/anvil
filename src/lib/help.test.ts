@@ -6,7 +6,7 @@ import { NETWORK_CALLS, OUTSIDE_WRITES } from "./privacy";
 import * as f from "../test/fixtures";
 import type { EngineInstall, HardwareInfo, SuggestedEntry } from "./api";
 
-const DASHES = /[–—]/;
+const DASHES = /[\u2013\u2014]/;
 
 describe("glossary", () => {
   it("has unique ids, known categories and related links that resolve", () => {

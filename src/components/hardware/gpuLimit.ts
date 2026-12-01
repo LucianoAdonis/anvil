@@ -1,4 +1,5 @@
 // Pure helpers for the macOS GPU memory limit card (the numbers come from anvil-core gpu_limit.rs).
+import { gpuReserveGb } from "../../lib/macGpu";
 
 /** Whole GB from MB, one decimal when it is not whole. */
 export function gbText(mb: number): string {
@@ -9,8 +10,7 @@ export function gbText(mb: number): string {
 /** The smallest reserve Anvil lets the user pick without a strong warning: a quarter of RAM below
  * 32 GB, otherwise the larger of 8 GB and a fifth of RAM (same rule as gpu_limit::suggested_reserve_mb). */
 export function safeReserveMb(ramMb: number): number {
-  if (ramMb < 32 * 1024) return Math.floor(ramMb / 4);
-  return Math.max(8 * 1024, Math.floor(ramMb / 5));
+  return Math.floor((gpuReserveGb(ramMb / 1024) ?? ramMb / 1024 / 4) * 1024);
 }
 
 export type LimitCheck = { level: "ok" | "warn" | "bad" | "invalid"; message: string };

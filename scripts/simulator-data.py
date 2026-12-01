@@ -317,7 +317,6 @@ def build() -> dict:
             alpha=0.9,
             apple_drift=APPLE_DRIFT,
             cpu_offload_gbs=50.0,
-            apple_reserve_gb=8,
             gpu_reserve_gb=0.8,
             estimate_range=[0.8, 1.2],
             prefill_range=[0.65, 1.35],
@@ -338,7 +337,7 @@ def build() -> dict:
 def main() -> int:
     data = build()
     text = json.dumps(data, indent=1, ensure_ascii=False) + "\n"
-    assert "—" not in text, "no em dashes in data/simulator.json"
+    assert "\u2014" not in text, "no em dashes in data/simulator.json"
     if "--check" in sys.argv:
         if not OUT.exists() or OUT.read_text(encoding="utf-8") != text:
             print("data/simulator.json is stale: run python scripts/simulator-data.py")
