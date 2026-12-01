@@ -46,6 +46,22 @@ pub fn parse_openai_models(body: &str) -> Result<Vec<EngineModel>> {
     Ok(models)
 }
 
+/// `mlx_lm.server`'s `/v1/models`: the MLX repos in the Hugging Face cache (loaded on demand when
+/// a request names them) plus, as an absolute path, the folder the server was started with
+/// (`--model`, already in memory). Path entries are marked loaded; cache entries are not, unless
+/// the list has only one entry (the server was started with that repo id). An empty or broken
+/// body (0.32.2 with no cache folder) gives an empty list.
+pub fn parse_mlx_models(body: &str) -> Vec<EngineModel> {
+    let mut models = parse_openai_models(body).unwrap_or_default();
+    let is_path = |id: &str| id.starts_with('/') || id.contains(":\\");
+    let any_path = models.iter().any(|m| is_path(&m.id));
+    let single = models.len() == 1;
+    for m in models.iter_mut() {
+        m.loaded = if any_path { is_path(&m.id) } else { single };
+    }
+    models
+}
+
 /// LM Studio `GET /api/v0/models`: `{"data":[{"id","type","state","quantization",
 /// "max_context_length","loaded_context_length", ...}]}`.
 /// - `loaded` is `state == "loaded"`.
@@ -295,6 +311,25 @@ mod tests {
     use super::*;
 
     const LMSTUDIO: &str = include_str!("../../tests/fixtures/lmstudio_api_v0_models.json");
+
+    #[test]
+    fn mlx_lm_lists_the_started_folder_as_loaded() {
+        let body = r#"{"object":"list","data":[
+            {"id":"mlx-community/Qwen3-4B-4bit","object":"model","created":1796140800},
+            {"id":"/Users/me/Anvil/models/mlx/mlx-community/Qwen3-1.7B-4bit","object":"model","created":1796140800}]}"#;
+        let m = parse_mlx_models(body);
+        assert_eq!(m.len(), 2);
+        assert!(!m[0].loaded, "cached repos load on demand");
+        assert!(m[1].loaded);
+        // Started with a cached repo id: one entry, and it is the model.
+        let one = parse_mlx_models(r#"{"object":"list","data":[{"id":"mlx-community/Qwen3-4B-4bit","object":"model","created":1}]}"#);
+        assert!(one[0].loaded);
+        let two = parse_mlx_models(r#"{"data":[{"id":"a/b"},{"id":"c/d"}]}"#);
+        assert!(two.iter().all(|m| !m.loaded));
+        // 0.32.2 without a Hugging Face cache folder answers 200 with no body.
+        assert!(parse_mlx_models("").is_empty());
+        assert!(parse_mlx_models(include_str!("../../tests/fixtures/engines/mlxlm_v1_models.json"))[0].loaded);
+    }
 
     #[test]
     fn embedding_ids() {

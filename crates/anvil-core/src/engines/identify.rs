@@ -30,9 +30,14 @@
 //! - GPT4All: `owned_by: "humanity"`.
 //! - Msty Studio's Local AI service is Ollama's API on port 11964 (Msty Studio 2.x docs), so an
 //!   Ollama answer on that port is reported as Msty.
-//! - MLX-LM (`mlx_lm.server`): `/health` is `{"status":"ok"}`, there is no `/props`, and its
-//!   `/v1/models` entries have no `owned_by`. That is a shape, not a name, so it is checked last
-//!   and the note says so.
+//! - MLX-LM (`mlx_lm.server`, 0.32.2 and main, read 2026-12-01): `/health` is
+//!   `{"status":"ok"}`, there is no `/props`, and its `/v1/models` entries (the Hugging Face cache
+//!   plus the folder it was started with) have no `owned_by`. It is Python's `http.server`: the
+//!   `Server` header is `BaseHTTP/0.6 Python/3.x.y`, and an unknown path gets a 404 whose body is
+//!   the plain text `Not Found` (llama-server answers JSON). With no Hugging Face cache folder,
+//!   0.32.2 answers `/v1/models` with 200 and an empty body, and an empty cache gives
+//!   `"data": []`. Checked last, after llama.cpp; with the Python header or the plain 404 the
+//!   note names it, otherwise it says "probably".
 
 use serde_json::Value;
 
@@ -61,11 +66,18 @@ pub const PROBE_PATHS: [&str; 13] = [
 pub struct Reply {
     pub status: u16,
     pub body: String,
+    /// The `Server` response header, when sent.
+    pub server: Option<String>,
 }
 
 impl Reply {
     pub fn new(status: u16, body: &str) -> Reply {
-        Reply { status, body: body.to_string() }
+        Reply { status, body: body.to_string(), server: None }
+    }
+
+    pub fn with_server(mut self, server: &str) -> Reply {
+        self.server = Some(server.to_string());
+        self
     }
 }
 
@@ -280,10 +292,22 @@ pub fn identify(r: &Responses) -> Option<Identity> {
         return Some(Identity { kind, version, note: auth_note.map(str::to_string), context_length });
     }
 
-    // MLX-LM: a shape, not a name.
+    // MLX-LM: a shape, plus Python's http.server fingerprints when present.
     let health_status_ok = json(&r.health).is_some_and(|v| str_at(&v, &["status"]) == Some("ok"));
-    if health_status_ok && none_owned && ok(&r.props).is_none() {
-        return Some(id(EngineKind::MlxLm, None, Some("probably MLX-LM (mlx_lm.server), judged by the shape of /health and /v1/models")));
+    if health_status_ok && ok(&r.props).is_none() {
+        let python_server = [&r.models, &r.health].iter().any(|x| x.as_ref().and_then(|x| x.server.as_deref()).is_some_and(|s| s.starts_with("BaseHTTP/") && s.contains("Python/")));
+        let plain_404 = r.props.as_ref().is_some_and(|p| p.status == 404 && p.body.trim() == "Not Found");
+        let empty_list = models.status == 200 && {
+            let b = models.body.trim();
+            b.is_empty() || serde_json::from_str::<Value>(b).ok().and_then(|v| v.get("data").and_then(Value::as_array).map(Vec::is_empty)).unwrap_or(false)
+        };
+        if python_server || plain_404 {
+            if none_owned || empty_list {
+                return Some(id(EngineKind::MlxLm, None, Some("MLX-LM (mlx_lm.server)")));
+            }
+        } else if none_owned {
+            return Some(id(EngineKind::MlxLm, None, Some("probably MLX-LM (mlx_lm.server), judged by the shape of /health and /v1/models")));
+        }
     }
 
     let hint = match r.port {
@@ -491,13 +515,44 @@ mod tests {
     fn mlx_lm_by_shape_last() {
         let mut r = base(8080, MLX_MODELS);
         r.health = ok(r#"{"status":"ok"}"#);
-        r.props = Some(Reply::new(404, "Not Found"));
+        // /props timed out: only the shape is left, so the note hedges.
         let i = identify(&r).unwrap();
         assert_eq!(i.kind, EngineKind::MlxLm);
         assert!(i.note.unwrap().starts_with("probably"));
+        // Python's plain-text 404 names it.
+        r.props = Some(Reply::new(404, "Not Found"));
+        assert_eq!(identify(&r).unwrap().note.as_deref(), Some("MLX-LM (mlx_lm.server)"));
         // LocalAI also lists models without owned_by, but names itself first.
         r.localai = ok(LOCALAI_JSON);
         assert_eq!(kind(&r), EngineKind::LocalAi);
+    }
+
+    #[test]
+    fn mlx_lm_by_its_python_server_fingerprints() {
+        // Built from mlx_lm/server.py 0.32.2 (see the fixture's _source); not a capture.
+        let r = real(include_str!("../../tests/fixtures/engines/mlxlm_probe_from_source.json"), 8090);
+        let i = identify(&r).unwrap();
+        assert_eq!((i.kind, i.note.as_deref()), (EngineKind::MlxLm, Some("MLX-LM (mlx_lm.server)")));
+        let models = probe::parse_openai_models(&r.models.clone().unwrap().body).unwrap();
+        assert_eq!(models[0].id, "/Users/me/Anvil/models/mlx/mlx-community/Qwen3-1.7B-4bit");
+
+        // 0.32.2 with no Hugging Face cache folder: 200 and an empty body. Still MLX-LM.
+        let mut empty = r.clone();
+        empty.models = Some(Reply::new(200, "").with_server("BaseHTTP/0.6 Python/3.12.7"));
+        assert_eq!(kind(&empty), EngineKind::MlxLm);
+        // An empty cache: "data": []. The plain-text 404 alone is enough.
+        let mut none = base(8090, r#"{"object":"list","data":[]}"#);
+        none.health = ok(r#"{"status":"ok"}"#);
+        none.props = Some(Reply::new(404, "Not Found"));
+        assert_eq!(kind(&none), EngineKind::MlxLm);
+        // The same empty list from a server with JSON errors and no Python header is not claimed.
+        none.props = Some(Reply::new(404, r#"{"error":{"code":404,"message":"File Not Found","type":"not_found_error"}}"#));
+        assert_eq!(kind(&none), EngineKind::OpenAiCompatible);
+        // llama-server (props answers) stays llama.cpp even on MLX-LM's port.
+        let mut llama = base(8090, LLAMA_MODELS);
+        llama.health = ok(r#"{"status":"ok"}"#);
+        llama.props = ok(LLAMA_PROPS);
+        assert_eq!(kind(&llama), EngineKind::LlamaCpp);
     }
 
     #[test]
@@ -512,10 +567,18 @@ mod tests {
     }
 
     /// A whole probe captured from a real server (`examples/engine_e2e.rs dump`, sanitized):
-    /// every path in `PROBE_PATHS` plus `/v1/models`, each `{status, body}` or null.
+    /// every path in `PROBE_PATHS` plus `/v1/models`, each `{status, body, server?}` or null.
     fn real(capture: &str, port: u16) -> Responses {
         let v: Value = serde_json::from_str(capture).unwrap();
-        let reply = |p: &str| v.get(p).filter(|x| !x.is_null()).map(|x| Reply::new(x["status"].as_u64().unwrap() as u16, x["body"].as_str().unwrap()));
+        let reply = |p: &str| {
+            v.get(p).filter(|x| !x.is_null()).map(|x| {
+                let r = Reply::new(x["status"].as_u64().unwrap() as u16, x["body"].as_str().unwrap());
+                match x["server"].as_str() {
+                    Some(s) => r.with_server(s),
+                    None => r,
+                }
+            })
+        };
         Responses::from_probes(Some(port), reply("/v1/models"), PROBE_PATHS.iter().map(|p| reply(p)).collect())
     }
 

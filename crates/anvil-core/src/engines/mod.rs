@@ -11,6 +11,7 @@ pub mod probe;
 pub mod presence;
 pub mod model_ops;
 pub mod runstate;
+pub mod mlx;
 pub mod strata;
 pub mod versions;
 
@@ -124,7 +125,10 @@ impl EngineKind {
             EngineKind::Gpt4All => &[4891],
             EngineKind::Msty => &[11964],
             EngineKind::Lemonade => &[13305],
-            EngineKind::MlxLm => &[8080],
+            // mlx_lm.server defaults to 8080; Anvil starts it on 8090 (`mlx::DEFAULT_PORT`) so it
+            // does not collide with llamafile, llama-swap, Strata or LocalAI. 8080 stays for
+            // servers started by hand.
+            EngineKind::MlxLm => &[mlx::DEFAULT_PORT, 8080],
         }
     }
 }

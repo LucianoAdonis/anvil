@@ -1,0 +1,40 @@
+{
+ "info": {
+  "name": "mlx-lm",
+  "version": "0.32.2",
+  "requires_python": ">=3.11",
+  "summary": "LLMs with MLX and the Hugging Face Hub",
+  "home_page": null,
+  "project_urls": {
+   "Homepage": "https://github.com/ml-explore/mlx-lm",
+   "Issues": "https://github.com/ml-explore/mlx-lm/issues",
+   "Repository": "https://github.com/ml-explore/mlx-lm"
+  }
+ },
+ "releases": {
+  "0.31.3": [
+   {
+    "upload_time": "2026-04-22T07:37:25",
+    "filename": "mlx_lm-0.31.3-py3-none-any.whl"
+   }
+  ],
+  "0.32.0": [
+   {
+    "upload_time": "2026-10-01T04:44:40",
+    "filename": "mlx_lm-0.32.0-py3-none-any.whl"
+   }
+  ],
+  "0.32.1": [
+   {
+    "upload_time": "2026-10-15T21:22:28",
+    "filename": "mlx_lm-0.32.1-py3-none-any.whl"
+   }
+  ],
+  "0.32.2": [
+   {
+    "upload_time": "2026-10-16T02:49:33",
+    "filename": "mlx_lm-0.32.2-py3-none-any.whl"
+   }
+  ]
+ }
+}

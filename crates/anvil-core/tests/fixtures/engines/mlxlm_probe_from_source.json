@@ -1,0 +1,73 @@
+{
+ "_source": "Built from mlx_lm/server.py 0.32.2 (handle_models_request, handle_health_check, do_GET) on 2026-12-01, not captured: no Mac was available. The Server header is Python http.server's default. Started with --model /Users/me/Anvil/models/mlx/mlx-community/Qwen3-1.7B-4bit and an empty Hugging Face cache.",
+ "/v1/models": {
+  "status": 200,
+  "body": "{\"object\": \"list\", \"data\": [{\"id\": \"/Users/me/Anvil/models/mlx/mlx-community/Qwen3-1.7B-4bit\", \"object\": \"model\", \"created\": 1796140800}]}",
+  "server": "BaseHTTP/0.6 Python/3.12.7"
+ },
+ "/api/v0/models": {
+  "status": 404,
+  "body": "Not Found",
+  "server": "BaseHTTP/0.6 Python/3.12.7"
+ },
+ "/api/version": {
+  "status": 404,
+  "body": "Not Found",
+  "server": "BaseHTTP/0.6 Python/3.12.7"
+ },
+ "/props": {
+  "status": 404,
+  "body": "Not Found",
+  "server": "BaseHTTP/0.6 Python/3.12.7"
+ },
+ "/health": {
+  "status": 200,
+  "body": "{\"status\": \"ok\"}",
+  "server": "BaseHTTP/0.6 Python/3.12.7"
+ },
+ "/running": {
+  "status": 404,
+  "body": "Not Found",
+  "server": "BaseHTTP/0.6 Python/3.12.7"
+ },
+ "/api/extra/version": {
+  "status": 404,
+  "body": "Not Found",
+  "server": "BaseHTTP/0.6 Python/3.12.7"
+ },
+ "/version": {
+  "status": 404,
+  "body": "Not Found",
+  "server": "BaseHTTP/0.6 Python/3.12.7"
+ },
+ "/server_info": {
+  "status": 404,
+  "body": "Not Found",
+  "server": "BaseHTTP/0.6 Python/3.12.7"
+ },
+ "/.well-known/serviceinfo": {
+  "status": 404,
+  "body": "Not Found",
+  "server": "BaseHTTP/0.6 Python/3.12.7"
+ },
+ "/v1/internal/model/info": {
+  "status": 404,
+  "body": "Not Found",
+  "server": "BaseHTTP/0.6 Python/3.12.7"
+ },
+ "/.well-known/localai.json": {
+  "status": 404,
+  "body": "Not Found",
+  "server": "BaseHTTP/0.6 Python/3.12.7"
+ },
+ "/v1/health": {
+  "status": 404,
+  "body": "Not Found",
+  "server": "BaseHTTP/0.6 Python/3.12.7"
+ },
+ "/api/v1/health": {
+  "status": 404,
+  "body": "Not Found",
+  "server": "BaseHTTP/0.6 Python/3.12.7"
+ }
+}

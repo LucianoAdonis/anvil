@@ -8,13 +8,17 @@ use super::{EngineKind, EngineStatus};
 use crate::Result;
 
 /// Ports probed by default, in order. Each base URL is probed once even when engines share a
-/// default port (Strata, llama-swap, llamafile, LocalAI and MLX-LM all use 8080; TabbyAPI and
-/// text-generation-webui both use 5000). Sources for each port are in `identify.rs` and the
+/// default port (Strata, llama-swap, llamafile, LocalAI and a hand-started MLX-LM all use 8080;
+/// Anvil starts MLX-LM on 8090; TabbyAPI and text-generation-webui both use 5000). Sources for each port are in `identify.rs` and the
 /// engine catalog.
-pub const DEFAULT_PORTS: &[u16] = &[1234, 1235, 8080, 8081, 11434, 9931, 5001, 8000, 30000, 5000, 1337, 13305, 4891, 11964, 6767];
+pub const DEFAULT_PORTS: &[u16] = &[1234, 1235, 8080, 8081, 8090, 11434, 9931, 5001, 8000, 30000, 5000, 1337, 13305, 4891, 11964, 6767];
 
 /// Earlier defaults, upgraded by `upgrade_ports`.
-pub const LEGACY_DEFAULT_PORTS: &[&[u16]] = &[&[1234, 1235, 8080, 8081, 11434, 9931]];
+pub const LEGACY_DEFAULT_PORTS: &[&[u16]] = &[
+    &[1234, 1235, 8080, 8081, 11434, 9931],
+    // Before MLX-LM moved to 8090 (2026-12-01).
+    &[1234, 1235, 8080, 8081, 11434, 9931, 5001, 8000, 30000, 5000, 1337, 13305, 4891, 11964, 6767],
+];
 
 pub fn client(timeout: Duration) -> reqwest::Client {
     reqwest::Client::builder()
@@ -39,8 +43,9 @@ async fn get(client: &reqwest::Client, url: &str, api_key: Option<&str>, timeout
     }
     let resp = req.send().await.ok()?;
     let status = resp.status().as_u16();
+    let server = resp.headers().get(reqwest::header::SERVER).and_then(|v| v.to_str().ok()).map(str::to_string);
     let body = resp.text().await.unwrap_or_default();
-    Some(Reply { status, body })
+    Some(Reply { status, body, server })
 }
 
 fn ok_body(f: &Option<Reply>) -> Option<&str> {
@@ -75,6 +80,7 @@ pub async fn probe_url(client: &reqwest::Client, base_url: &str, api_key: Option
             .await;
             ok_body(&tags).map(|t| probe::parse_ollama_models(t, ok_body(&ps)).unwrap_or_default()).unwrap_or_default()
         }
+        EngineKind::MlxLm => ok_body(&r.models).map(probe::parse_mlx_models).unwrap_or_default(),
         _ => ok_body(&r.models).and_then(|b| probe::parse_openai_models(b).ok()).unwrap_or_default(),
     };
     if let Some(ctx) = who.context_length {
@@ -129,6 +135,7 @@ mod tests {
     fn saved_default_ports_are_upgraded_and_edited_ones_kept() {
         assert_eq!(upgrade_ports(&[1234, 1235, 8080, 8081, 11434, 9931]), DEFAULT_PORTS.to_vec());
         assert_eq!(upgrade_ports(&[1234, 8080]), vec![1234, 8080]);
+        assert_eq!(upgrade_ports(LEGACY_DEFAULT_PORTS[1]), DEFAULT_PORTS.to_vec(), "8090 (MLX-LM) is added");
         assert_eq!(upgrade_ports(DEFAULT_PORTS), DEFAULT_PORTS.to_vec());
         let mut sorted = DEFAULT_PORTS.to_vec();
         sorted.sort();

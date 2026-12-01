@@ -1,0 +1,16 @@
+{
+ "model_type": "qwen3_5_moe",
+ "quantization": {
+  "group_size": 64,
+  "bits": 4,
+  "mode": "affine",
+  "language_model.model.layers.0.mlp.gate": {
+   "group_size": 64,
+   "bits": 8
+  },
+  "language_model.model.layers.0.mlp.shared_expert_gate": {
+   "group_size": 64,
+   "bits": 8
+  }
+ }
+}

@@ -1,0 +1,98 @@
+[
+ {
+  "type": "file",
+  "oid": "52373fe24473b1aa44333d318f578ae6bf04b49b",
+  "size": 1570,
+  "path": ".gitattributes"
+ },
+ {
+  "type": "file",
+  "oid": "3c2aeb25cdf23c52dfa032b50bf8a4a07e4e2591",
+  "size": 666,
+  "path": "README.md"
+ },
+ {
+  "type": "file",
+  "oid": "a585dec894e63da457d9440ec6aa7caa16d20860",
+  "size": 7756,
+  "path": "chat_template.jinja"
+ },
+ {
+  "type": "file",
+  "oid": "0435ae3f4b3c8b907f7359a2f8f7150d316f3435",
+  "size": 3331,
+  "path": "config.json"
+ },
+ {
+  "type": "file",
+  "oid": "ddb369e12da7a96c2b31421b6e7e400911eb7415",
+  "size": 5349771222,
+  "lfs": {
+   "oid": "a68b87558c6ef43f74c2bd63ce7e9092ceddc3101f3def0030774bae5f42aadd",
+   "size": 5349771222,
+   "pointerSize": 135
+  },
+  "xetHash": "3acb9f38a41e3f05344c3255f717897c11421fbb6e5f97124ee1da869f15ad95",
+  "path": "model-00001-of-00002.safetensors"
+ },
+ {
+  "type": "file",
+  "oid": "806973de6e6e2e413093b5717ac7ea1bde400466",
+  "size": 600449850,
+  "lfs": {
+   "oid": "b0a770bf8469c7f3f18756a0e0283f1c1174344a83e059a4e483f6af4907352d",
+   "size": 600449850,
+   "pointerSize": 134
+  },
+  "xetHash": "e6f7e2e79e5580f4610b07cccd10b7da2284d09f0d25afd20d5c795d9366d69f",
+  "path": "model-00002-of-00002.safetensors"
+ },
+ {
+  "type": "file",
+  "oid": "d366fa524ccd8f4ed93a67c7857597dc56172b92",
+  "size": 123592,
+  "path": "model.safetensors.index.json"
+ },
+ {
+  "type": "file",
+  "oid": "2ea84a437d448ff71b08df68fdd949d5cc4ebb64",
+  "size": 390,
+  "path": "preprocessor_config.json"
+ },
+ {
+  "type": "file",
+  "oid": "7ad6acdf4203f22b7b990e36ccc3a1fe38563d5e",
+  "size": 1300,
+  "path": "processor_config.json"
+ },
+ {
+  "type": "file",
+  "oid": "67741b04f23bfdb46501f748ce27865ec82eccfb",
+  "size": 19989343,
+  "lfs": {
+   "oid": "87a7830d63fcf43bf241c3c5242e96e62dd3fdc29224ca26fed8ea333db72de4",
+   "size": 19989343,
+   "pointerSize": 133
+  },
+  "xetHash": "458bcbf483ed805b4297af928f717e64bd00c633a07be5fae5717cacbd48e2ef",
+  "path": "tokenizer.json"
+ },
+ {
+  "type": "file",
+  "oid": "a068e2468cff426a9b105006e74e044030a6faf4",
+  "size": 1139,
+  "path": "tokenizer_config.json"
+ },
+ {
+  "type": "file",
+  "oid": "3ba673a5ad7d4d13f54155ecd38b2a94a6dac8fe",
+  "size": 385,
+  "path": "video_preprocessor_config.json"
+ },
+ {
+  "type": "file",
+  "oid": "0aa0ce0658d60ac4a5d609f4eadb0e8e43514176",
+  "size": 6722759,
+  "path": "vocab.json"
+ }
+]
