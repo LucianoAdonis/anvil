@@ -125,7 +125,7 @@ const PREVIEW_SUITES = [
 
 function handle(cmd: string, args: Record<string, unknown> | undefined): unknown {
   switch (cmd) {
-    case "app_info": return { version: "0.4.0", home: "C:/Users/you/Anvil", os: "windows" };
+    case "app_info": return { version: "0.4.1", home: "C:/Users/you/Anvil", os: "windows" };
     case "hardware": return f.hardware;
     case "engines_detect": return [...f.engines, ...f.moreEngines];
     case "engines_installed": return f.installed;
@@ -366,7 +366,12 @@ name = "${profiles[0]?.name ?? "x"}"
     case "chat_defaults_save": previewPresets = { ...previewPresets, defaults: args?.defaults as ChatDefaults }; return previewPresetView();
     case "chat_suggest": {
       const job = nextJob++;
-      later(700, () => void emit("job://done", { job, kind: "suggest", ok: true, message: "done", value: JSON.stringify(f.chatSuggestions) }));
+      // Honors the chat's count and leaves out the ones already shown ("More").
+      const req = (args?.req ?? {}) as { options?: { count?: number } | null; exclude?: string[] };
+      const shown = new Set((req.exclude ?? []).map((x) => x.toLowerCase()));
+      const pool = [...f.chatSuggestions, "Compare it with f16 at 32K", "Which one is faster on my GPU?", "Write the profile for me", "Is flash attention on?", "Skip to the summary"];
+      const list = pool.filter((x) => !shown.has(x.toLowerCase())).slice(0, req.options?.count ?? 3);
+      later(700, () => void emit("job://done", { job, kind: "suggest", ok: true, message: "done", value: JSON.stringify(list) }));
       return job;
     }
     // Built-in default profiles (Profiles page)
