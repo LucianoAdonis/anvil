@@ -31,7 +31,7 @@ export function ModelOptions({ models, onDemand }: { models: EngineModel[]; onDe
   );
 }
 
-export function ChatSettingsPanel({ settings, folder, folders, folderId, effective, engine, model, loaded, caps, plan, memoriesActive, onChange, onFolder, onClose, tools }: {
+export function ChatSettingsPanel({ settings, folder, folders, folderId, effective, engine, model, loaded, caps, plan, memoriesActive, onChange, onFolder, onClose, tools, setup, reading }: {
   settings: ChatSettings;
   folder: ChatFolder | null;
   folders: ChatFolder[];
@@ -48,6 +48,10 @@ export function ChatSettingsPanel({ settings, folder, folders, folderId, effecti
   onClose: () => void;
   /** The Tools card (src/components/tools/ChatToolsCard.tsx). */
   tools?: ReactNode;
+  /** The Setup card (presets, src/components/chat/ChatPresets.tsx). */
+  setup?: ReactNode;
+  /** The Reading and replies card (pace and suggested replies). */
+  reading?: ReactNode;
 }) {
   const context = caps?.context_length ?? loaded.find((m) => m.id === model)?.context_length ?? null;
   const budget = context !== null ? context - effective.max_tokens : null;
@@ -62,6 +66,7 @@ export function ChatSettingsPanel({ settings, folder, folders, folderId, effecti
         <strong>Chat settings</strong>
         <Button variant="ghost" size="sm" icon="x" aria-label="Hide chat settings" onClick={onClose} />
       </div>
+      {setup}
       <Card>
         <CardHeader title="Model" />
         <dl className="dl compact">
@@ -75,6 +80,8 @@ export function ChatSettingsPanel({ settings, folder, folders, folderId, effecti
           <dd className="num">{context ? `${k(context)} tokens, as loaded` : "not reported"}</dd>
         </dl>
       </Card>
+
+      {reading}
 
       {tools}
 
@@ -90,6 +97,11 @@ export function ChatSettingsPanel({ settings, folder, folders, folderId, effecti
           {over && (
             <p className="small warn-text" role="status">
               <Icon name="alert" size={12} /> This conversation (about {plan.conversationTokens.toLocaleString()} tokens) is longer than the context{budget !== null && budget > 0 ? ` leaves for it (${budget.toLocaleString()})` : ""}. The oldest messages are not sent.
+            </p>
+          )}
+          {settings.context_hint != null && (
+            <p className="small muted num">
+              This setup is meant for about {settings.context_hint.toLocaleString()} tokens of context{context !== null && context < settings.context_hint ? `; the model is loaded with ${context.toLocaleString()}, so long chats lose their oldest messages sooner` : ""}.
             </p>
           )}
           {plan.overflow && <p className="small error-text" role="alert">The newest message alone does not fit. Lower the max tokens, shorten the message or load the model with a longer context.</p>}
@@ -122,6 +134,10 @@ export function ChatSettingsPanel({ settings, folder, folders, folderId, effecti
             <input type="range" min={0} max={2} step={0.05} value={effective.temperature ?? 0.7} onChange={(e) => onChange({ temperature: Number(e.target.value) })} aria-label="Temperature" />
           </label>
           {settings.temperature != null && <button type="button" className="link-button small" onClick={() => onChange({ temperature: null })}>Use the {folder?.settings.temperature != null ? "folder's" : "engine's"} temperature</button>}
+          <label>Top P <span className="num muted">{settings.top_p ?? folder?.settings.top_p ?? "engine default"}</span>
+            <input type="range" min={0} max={1} step={0.05} value={settings.top_p ?? folder?.settings.top_p ?? 1} onChange={(e) => onChange({ top_p: Number(e.target.value) })} aria-label="Top P" />
+          </label>
+          {settings.top_p != null && <button type="button" className="link-button small" onClick={() => onChange({ top_p: null })}>Use the {folder?.settings.top_p != null ? "folder's" : "engine's"} top P</button>}
         </div>
       </Card>
 

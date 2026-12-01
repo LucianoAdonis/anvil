@@ -538,7 +538,7 @@ export interface JobProgressEvent<T = unknown> {
 
 export interface JobDoneEvent {
   job: number;
-  kind: "install" | "download" | "bench" | "chat";
+  kind: "install" | "download" | "bench" | "chat" | "suggest";
   ok: boolean;
   message: string;
   value: string | null;
@@ -1865,6 +1865,18 @@ export interface ChatSettings {
   tools?: ChatTools | null;
   /** Avatars for this chat only; a side left at "default" uses the app's avatars. */
   avatars?: ChatAvatars | null;
+  /** Nucleus sampling, 0 to 1 (null: the engine's). */
+  top_p?: number | null;
+  /** The context a setup is meant for (a hint; the engine decides what is loaded). */
+  context_hint?: number | null;
+  /** Reading pace in tokens per second; 0 is off (display only, src/lib/chatPace.ts). */
+  pace?: number | null;
+  /** Ask for suggested replies after each reply. */
+  suggestions?: boolean | null;
+  /** Clicking a suggestion sends it instead of putting it in the message box. */
+  suggest_send?: boolean | null;
+  /** The preset this chat was set up from (display only). */
+  preset?: string | null;
 }
 
 /** How one side of a conversation is drawn (anvil-core `chats::Avatar`). */
@@ -1903,6 +1915,10 @@ export interface StoredMessage {
   created_at: string;
   /** Tool loop events of this reply (ToolCalls shows them). */
   tool_calls?: LoopEvent[];
+  /** Replies the model suggested the user could send next. */
+  suggestions?: string[];
+  /** The reading pace this reply was shown at (tokens per second). */
+  pace?: number | null;
 }
 
 export interface SavedChat {
@@ -1985,6 +2001,51 @@ export interface ChatStreamRequest {
   thinking: Thinking;
   max_tokens: number | null;
   temperature: number | null;
+  top_p?: number | null;
+}
+
+/** What a chat preset sets (anvil-core chat_presets::PresetSettings); null leaves the chat's value. */
+export interface ChatPresetSettings {
+  system_prompt?: string | null;
+  temperature?: number | null;
+  top_p?: number | null;
+  thinking?: Thinking | null;
+  max_tokens?: number | null;
+  context_hint?: number | null;
+  pace?: number | null;
+  suggestions?: boolean | null;
+  /** Tools on or off (which servers stay as the chat has them). */
+  tools?: boolean | null;
+}
+
+export interface ChatPreset {
+  id: string;
+  name: string;
+  description: string;
+  settings: ChatPresetSettings;
+  builtin: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/** App-wide Chat defaults, used where a chat and its folder set nothing. */
+export interface ChatDefaults {
+  pace: number | null;
+  suggestions: boolean;
+  suggest_send: boolean;
+  new_chat_preset: string | null;
+}
+
+export interface ChatPresetView {
+  presets: ChatPreset[];
+  hidden: ChatPreset[];
+  defaults: ChatDefaults;
+}
+
+export interface ChatSuggestRequest {
+  base_url: string;
+  model: string;
+  messages: RichMessage[];
 }
 
 export type ChatExportFormat = "markdown" | "json" | "memories";
@@ -2008,6 +2069,15 @@ export const chatApi = {
   importChats: (text: string) => invoke<ChatImportOutcome>("chats_import", { text }),
   modelCaps: (baseUrl: string, engine: EngineKind, model: string) => invoke<ModelCaps>("chat_model_caps", { baseUrl, engine, model }),
   stream: (req: ChatStreamRequest) => invoke<number>("chat_stream", { req }),
+  /** Presets offered (built-ins not hidden, then the user's), hidden built-ins and app defaults. */
+  presets: () => invoke<ChatPresetView>("chat_presets"),
+  presetSave: (preset: ChatPreset) => invoke<ChatPresetView>("chat_preset_save", { preset }),
+  /** Deletes one of the user's presets, or hides a built-in. */
+  presetDelete: (id: string) => invoke<ChatPresetView>("chat_preset_delete", { id }),
+  presetsRestore: () => invoke<ChatPresetView>("chat_presets_restore"),
+  defaultsSave: (defaults: ChatDefaults) => invoke<ChatPresetView>("chat_defaults_save", { defaults }),
+  /** Ask for suggested replies as a cancelable job (`api.jobCancel`); `job://done` kind "suggest". */
+  suggest: (req: ChatSuggestRequest) => invoke<number>("chat_suggest", { req }),
   /** Open a link from a reply in the system browser (http, https and mailto only). */
   openLink: async (url: string) => {
     if (!/^(https?:|mailto:)/i.test(url)) return;

@@ -11,6 +11,7 @@ import type { SpecializedFilter } from "./api";
 import type { CatalogEntry, DownloadItem, EngineHealthInfo, EngineVersionInfo, Profile, Settings, StartedEngine } from "./api";
 import type { OptimizeRequest, PromptLibrary, Recommendation, SavedPrompt } from "./api";
 import type { ChatFolder, ChatLibrary, ChatMemory, SavedChat } from "./api";
+import type { ChatDefaults, ChatPreset, ChatPresetView } from "./api";
 
 declare global {
   interface Window {
@@ -333,6 +334,27 @@ name = "${profiles[0]?.name ?? "x"}"
       simulateChatText(job, f.chatReplyMarkdown);
       return job;
     }
+    // Chat presets and suggested replies (kept in memory for the preview)
+    case "chat_presets": return previewPresetView();
+    case "chat_preset_save": {
+      const p = { ...(args?.preset as ChatPreset), builtin: false };
+      p.id = p.id || `p-${nextJob++}`;
+      previewPresets = { ...previewPresets, custom: [...previewPresets.custom.filter((x) => x.id !== p.id), p] };
+      return previewPresetView();
+    }
+    case "chat_preset_delete": {
+      const id = String(args?.id ?? "");
+      if (f.chatPresetView.presets.some((p) => p.id === id)) previewPresets = { ...previewPresets, hidden: [...previewPresets.hidden.filter((h) => h !== id), id] };
+      else previewPresets = { ...previewPresets, custom: previewPresets.custom.filter((p) => p.id !== id) };
+      return previewPresetView();
+    }
+    case "chat_presets_restore": previewPresets = { ...previewPresets, hidden: [] }; return previewPresetView();
+    case "chat_defaults_save": previewPresets = { ...previewPresets, defaults: args?.defaults as ChatDefaults }; return previewPresetView();
+    case "chat_suggest": {
+      const job = nextJob++;
+      later(700, () => void emit("job://done", { job, kind: "suggest", ok: true, message: "done", value: JSON.stringify(f.chatSuggestions) }));
+      return job;
+    }
     // Built-in default profiles (Profiles page)
     case "defaults_list": return defaultsPreview();
     case "default_hide": {
@@ -483,6 +505,17 @@ function handleAll(cmd: string, args: Record<string, unknown> | undefined) {
 // word by word like a real engine.
 let previewChats: SavedChat[] = structuredClone(f.savedChats);
 let previewLibrary: ChatLibrary = structuredClone(f.chatLibrary);
+
+let previewPresets: { custom: ChatPreset[]; hidden: string[]; defaults: ChatDefaults } = { custom: [], hidden: [], defaults: structuredClone(f.chatPresetView.defaults) };
+
+function previewPresetView(): ChatPresetView {
+  const all = f.chatPresetView.presets;
+  return {
+    presets: [...all.filter((p) => !previewPresets.hidden.includes(p.id)), ...previewPresets.custom],
+    hidden: all.filter((p) => previewPresets.hidden.includes(p.id)),
+    defaults: previewPresets.defaults,
+  };
+}
 
 function simulateChatText(job: number, text: string) {
   const words = text.split(/(?<=[ \n])/);

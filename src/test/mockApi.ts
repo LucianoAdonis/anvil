@@ -209,6 +209,12 @@ export function mockChatApi() {
     importChats: vi.fn().mockResolvedValue({ chats: 2, folders: 1, memories: 0, renamed: 1 }),
     modelCaps: vi.fn().mockResolvedValue({ vision: false, context_length: 131072, source: "engine" }),
     stream: vi.fn().mockResolvedValue(31),
+    presets: vi.fn().mockResolvedValue(structuredClone(f.chatPresetView)),
+    presetSave: vi.fn().mockImplementation(async (p: import("../lib/api").ChatPreset) => ({ ...f.chatPresetView, presets: [...f.chatPresetView.presets, { ...p, id: p.id || "p-new", builtin: false }] })),
+    presetDelete: vi.fn().mockImplementation(async (id: string) => ({ ...f.chatPresetView, presets: f.chatPresetView.presets.filter((p) => p.id !== id), hidden: f.chatPresetView.presets.filter((p) => p.id === id && p.builtin) })),
+    presetsRestore: vi.fn().mockResolvedValue(structuredClone(f.chatPresetView)),
+    defaultsSave: vi.fn().mockImplementation(async (defaults: import("../lib/api").ChatDefaults) => ({ ...f.chatPresetView, defaults })),
+    suggest: vi.fn().mockResolvedValue(41),
     openLink: vi.fn().mockResolvedValue(undefined),
     revealFile: vi.fn().mockResolvedValue(undefined),
   };

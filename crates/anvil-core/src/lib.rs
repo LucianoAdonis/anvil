@@ -8,6 +8,8 @@
 pub mod bench;
 pub mod chat;
 pub mod chats;
+pub mod chat_presets;
+pub mod chat_suggest;
 pub mod defaults;
 pub mod downloads;
 pub mod engines;

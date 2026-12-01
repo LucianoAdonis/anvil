@@ -1649,10 +1649,10 @@ export const chatLibrary: ChatLibrary = {
 
 export const savedChats: SavedChat[] = [
   {
-    id: "c-kv", title: "KV cache: f16 or q8_0?", folder_id: "f-work", pinned: true, created_at: "2026-11-30T08:00:00.000Z", updated_at: "2026-11-30T08:05:00.000Z", settings: {},
+    id: "c-kv", title: "KV cache: f16 or q8_0?", folder_id: "f-work", pinned: true, created_at: "2026-11-30T08:00:00.000Z", updated_at: "2026-11-30T08:05:00.000Z", settings: { suggestions: true },
     messages: [
       { id: "u1", role: "user", content: "Should I quantize the KV cache to q8_0 for a 64K context?", reasoning: "", attachments: [], model: null, stats: null, error: null, created_at: "2026-11-30T08:00:00.000Z" },
-      { id: "a1", role: "assistant", content: chatReplyMarkdown, reasoning: "", attachments: [], model: "qwen3.6-35b-a3b", stats: { ttft_s: 0.09, seconds: 2.1, completion_tokens: 182, tokens_per_s: 211.7, finish_reason: "stop" }, error: null, created_at: "2026-11-30T08:00:02.000Z" },
+      { id: "a1", role: "assistant", content: chatReplyMarkdown, reasoning: "", attachments: [], model: "qwen3.6-35b-a3b", stats: { ttft_s: 0.09, seconds: 2.1, completion_tokens: 182, tokens_per_s: 211.7, finish_reason: "stop" }, error: null, created_at: "2026-11-30T08:00:02.000Z", suggestions: ["Show me the numbers for a 128K context", "Does q4_0 hurt quality?", "How do I set this in LM Studio?"] },
     ],
   },
   {
@@ -1783,3 +1783,12 @@ export const toolLoopEvents: LoopEvent[] = [
   { type: "result", id: "c1", ok: true, text: "{\"timezone\": \"Asia/Tokyo\", \"datetime\": \"2026-12-01T04:12:09+09:00\"}", seconds: 0.02 },
   { type: "call", call: { id: "c2", step: 1, server: "fetch", tool: "fetch", arguments: { url: "https://www.timeanddate.com/worldclock/japan/tokyo" }, risk: "browse", network: "internet", needs_approval: true } },
 ];
+
+// ---- Chat presets and suggested replies (anvil-core chat_presets.rs) ----
+// chat-presets-fixture.json is written by `ANVIL_WRITE_FIXTURES=1 cargo test -p anvil-core chat_presets`.
+import type { ChatPresetView } from "../lib/api";
+import chatPresetsSlice from "./chat-presets-fixture.json";
+
+export const chatPresetView: ChatPresetView = chatPresetsSlice as unknown as ChatPresetView;
+
+export const chatSuggestions = ["Show me the numbers for a 128K context", "Does q4_0 hurt quality?", "How do I set this in LM Studio?"];

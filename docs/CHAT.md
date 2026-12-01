@@ -29,6 +29,25 @@ The Chat page is a local chat app for whatever engine is running: LM Studio, lla
 
 ![Avatars](screenshots/chat-avatars-light.png)
 
+## Reading pace, suggested replies and presets
+
+![Suggested replies above the message box](screenshots/chat-conversation-light.png)
+
+- **Reading pace**: a chat can show replies at a chosen speed instead of as fast as the model writes them: Off, Reading pace (about 8 tokens per second), Fast reader (about 15), Skim (about 30), or any value up to 60 on the slider (chat settings, Reading and replies). It only paces the display. The model still generates at full speed, the full reply is saved as it arrives, and **Show all** (under the reply), **Stop** or `Esc` shows the rest at once. While a reply is being revealed the footer says how far ahead the model is; afterwards it shows both speeds, for example "model 212.4 tok/s" and "shown at 8 tok/s". Tokens are counted at about four characters each until the engine reports the reply's token count, then at the reply's own ratio. The pace can be set per chat, per folder or as an app default.
+- **Suggested replies**: with **Suggest replies** on, Anvil asks the model for 3 to 5 short replies after each answer and shows them as buttons above the message box. Clicking one puts it in the message box to edit, or sends it straight away with **Send on click**. The refresh button asks again and the cross hides them. The suggestions are stored on the reply, so they are still there when the chat is opened again.
+  - How it asks: a second, short request (thinking off, at most 240 tokens, the system prompt and the last six messages as plain text) that asks for JSON `{"suggestions": [...]}`, with the engine's JSON schema mode (`response_format` of type `json_schema`, which LM Studio, llama.cpp, llama-swap, Ollama and vLLM accept). An engine that refuses the field with an HTTP 4xx is asked again without it.
+  - The answer is read tolerantly: thinking blocks, code fences and text around the JSON are ignored, a bare array or a numbered or bulleted list is accepted, items are trimmed, de-duplicated and capped at five and 200 characters. When nothing usable comes back, no suggestions are shown and the reply is untouched.
+  - It never blocks the reply: it starts only after the reply finished (not after an error or Stop), runs as its own cancelable job, and is cancelled when you send, regenerate, switch chats or press Cancel.
+  - Asking the model for the reply and the suggestions in one structured answer was considered and left out: a streamed JSON reply cannot be shown or paced cleanly as Markdown.
+- **Presets** ("setups"): one click sets a chat's system prompt, temperature and top P, thinking, max tokens, a context hint, the reading pace, suggested replies and tools on or off. Pick one on a new chat (Start from a setup) or in chat settings, Setup. Applying a preset replaces what it sets and resets what it leaves out, so presets do not pile up; the engine, model, history, memories, avatars and chosen tool servers are kept. Changing any of those settings afterwards marks the chat "Changed from a preset".
+  - Built-in: Quick chat, Thoughtful (thinking on), Roleplay and story (reading pace and suggested replies), Coding helper, Study buddy (fast reader pace and suggested replies) and Brainstorm.
+  - **Save as preset** stores the current chat's setup under a name. **Manage presets** lists them: use, edit or delete your own, copy a built-in to change it, hide built-ins and restore them (like the built-in default profiles). The same dialog holds the app defaults: reading pace, suggested replies for chats that do not say, Send on click, and a preset new chats start from.
+  - The context hint is only a hint: the engine decides what is loaded. When the loaded context is smaller, the Context card says so.
+
+![A chat set up from the story preset](screenshots/chat-setup-light.png)
+
+![Managing presets and the app defaults](screenshots/chat-presets-light.png)
+
 ## Tools
 
 A chat can call MCP tools (web search, fetch, files, git, memory and more) enabled on the Tools page: turn them on in the chat's settings, tick the servers and optionally a skill. Tool calls show inline in the reply with Allow and Deny for anything that writes, runs code or leaves the PC. How it works and its safety rules: [TOOLS.md](TOOLS.md#chat).
@@ -39,7 +58,7 @@ A chat can call MCP tools (web search, fetch, files, git, memory and more) enabl
 |---|---|
 | `Enter` / `Shift+Enter` | Send / new line |
 | `Up` (empty message box) | Edit your last message |
-| `Esc` | Stop the reply being written |
+| `Esc` | Stop the reply being written, or show the rest of a reply shown at a reading pace |
 | `Ctrl+Shift+O` | New chat |
 | `Ctrl+Shift+F` | Search chats |
 | `Ctrl+Shift+G` | Regenerate the last reply |
@@ -52,6 +71,7 @@ Everything is under the Anvil home (see [PRIVACY-AND-SAFETY.md](PRIVACY-AND-SAFE
 
 - `chats/<id>.json`: one conversation, with its messages, attachments (images embedded) and its own settings.
 - `chats/_library.json`: folders, memories and the app's avatars.
+- `chats/_presets.json`: your presets, the hidden built-in presets and the app defaults for Chat (reading pace, suggested replies, Send on click, the new-chat preset). Checked when stored (names, ranges of temperature, top P and pace, thinking values); a broken file is an error and is never emptied.
 
 The open chat, focus mode, which header controls show and whether the settings panel is open are remembered in the app's local storage (`anvil.chat.*`), per PC.
 
@@ -69,6 +89,8 @@ A file that does not parse is skipped in the list and left untouched on disk. De
 - Commands: `chats_*`, `chat_*` and `chat_stream` in `src-tauri/src/commands.rs`; `chatApi` in `src/lib/api.ts`.
 - What is sent (settings resolution, memories, history trimming, token estimate): `src/lib/chatPrompt.ts` (with tests).
 - Titles, model labels, hard line breaks, avatars and remembered layout: `src/lib/chatView.ts` (with tests); titles and avatars on the Rust side in `chats.rs` (`display_title`, `clean_model_title`, `validate_avatar`).
-- UI: `src/pages/Chat.tsx` and `src/components/chat/`.
+- Presets, their validation and the app defaults: `crates/anvil-core/src/chat_presets.rs` (with tests; `ANVIL_WRITE_FIXTURES=1 cargo test -p anvil-core chat_presets` refreshes `src/test/chat-presets-fixture.json`). Suggested replies (request, JSON schema, tolerant parsing, retry without the schema): `crates/anvil-core/src/chat_suggest.rs` (with tests). Commands: `chat_presets`, `chat_preset_save`, `chat_preset_delete`, `chat_presets_restore`, `chat_defaults_save`, `chat_suggest`.
+- Reading pace: `src/lib/chatPace.ts` and `src/components/chat/usePacedText.ts`; presets and the settings they resolve: `src/lib/chatPresets.ts` (all with tests). UI tests: `src/pages/ChatPresets.test.tsx`.
+- UI: `src/pages/Chat.tsx` and `src/components/chat/` (`ReplySuggestions.tsx`, `ChatPresets.tsx`).
 
 Markdown uses `react-markdown` with `remark-gfm`, `rehype-sanitize` (GitHub's allow-list) and `rehype-highlight` (highlight.js grammars, highlighting runs after sanitizing).

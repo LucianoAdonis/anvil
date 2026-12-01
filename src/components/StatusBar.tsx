@@ -16,6 +16,7 @@ const DONE_TITLES: Record<JobDoneEvent["kind"], [string, string]> = {
   download: ["Download finished", "Download failed"],
   bench: ["Benchmark finished", "Benchmark failed"],
   chat: ["", ""],
+  suggest: ["", ""],
 };
 
 /** Live machine state for the shell: running engines, GPU memory and background jobs. */
@@ -56,7 +57,7 @@ export function useShellStatus() {
     }).then((fn) => { if (disposed) fn(); else offProgress = fn; }).catch(() => {});
     api.onJobDone((e) => {
       setJobs((list) => list.filter((j) => j.job !== e.job));
-      if (e.kind === "chat") return;
+      if (e.kind === "chat" || e.kind === "suggest") return;
       const [okTitle, badTitle] = DONE_TITLES[e.kind];
       notify({ title: e.ok ? okTitle : badTitle, text: e.message || undefined, tone: e.ok ? "ok" : "bad" });
       if (e.kind === "install") api.enginesDetect().then(setEngines).catch(() => {});

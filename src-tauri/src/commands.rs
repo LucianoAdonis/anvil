@@ -1993,6 +1993,9 @@ pub struct ChatStreamRequest {
     pub thinking: String,
     pub max_tokens: Option<u32>,
     pub temperature: Option<f64>,
+    /// Nucleus sampling, 0 to 1 (a chat preset can set it).
+    #[serde(default)]
+    pub top_p: Option<f64>,
 }
 
 /// `chat_send` with images, text attachments and temperature. Same events: `chat://delta`, then
@@ -2014,6 +2017,14 @@ pub fn chat_stream(app: AppHandle, state: State<'_, AppState>, req: ChatStreamRe
     };
     if let (Some(t), Some(o)) = (req.temperature, overrides.as_object_mut()) {
         o.insert("temperature".into(), serde_json::json!(t));
+    }
+    if let Some(p) = req.top_p {
+        if !(0.0..=1.0).contains(&p) {
+            return Err(Error::Invalid("top_p must be between 0 and 1".into()));
+        }
+        if let Some(o) = overrides.as_object_mut() {
+            o.insert("top_p".into(), serde_json::json!(p));
+        }
     }
     tauri::async_runtime::spawn(async move {
         let app2 = app.clone();
@@ -2108,4 +2119,81 @@ pub async fn profile_effect(state: State<'_, AppState>, profile: Profile, model_
     })
     .await
     .map_err(|e| Error::Other(e.to_string()))?
+}
+
+// ─── Chat page: presets ("setups"), app defaults and suggested replies (docs/CHAT.md) ───
+
+use anvil_core::chat_presets as presets_core;
+
+/// Built-in presets not hidden, the user's presets, the hidden built-ins and the app defaults.
+#[tauri::command]
+pub fn chat_presets(state: State<'_, AppState>) -> Result<presets_core::PresetView> {
+    Ok(presets_core::view(&presets_core::load(&state.store.root)?))
+}
+
+/// Add or replace one of the user's presets (built-ins are read-only).
+#[tauri::command]
+pub fn chat_preset_save(state: State<'_, AppState>, preset: presets_core::Preset) -> Result<presets_core::PresetView> {
+    let root = &state.store.root;
+    let mut f = presets_core::load(root)?;
+    presets_core::upsert(&mut f, preset, &chat_now())?;
+    presets_core::save(root, &f)?;
+    Ok(presets_core::view(&f))
+}
+
+/// Delete one of the user's presets, or hide a built-in.
+#[tauri::command]
+pub fn chat_preset_delete(state: State<'_, AppState>, id: String) -> Result<presets_core::PresetView> {
+    let root = &state.store.root;
+    let mut f = presets_core::load(root)?;
+    if presets_core::delete(&mut f, &id)? {
+        presets_core::save(root, &f)?;
+    }
+    Ok(presets_core::view(&f))
+}
+
+/// Show the hidden built-in presets again.
+#[tauri::command]
+pub fn chat_presets_restore(state: State<'_, AppState>) -> Result<presets_core::PresetView> {
+    let root = &state.store.root;
+    let mut f = presets_core::load(root)?;
+    presets_core::restore(&mut f);
+    presets_core::save(root, &f)?;
+    Ok(presets_core::view(&f))
+}
+
+/// Store the app defaults for Chat (reading pace, suggested replies, the new-chat preset).
+#[tauri::command]
+pub fn chat_defaults_save(state: State<'_, AppState>, defaults: presets_core::ChatDefaults) -> Result<presets_core::PresetView> {
+    let root = &state.store.root;
+    let mut f = presets_core::load(root)?;
+    presets_core::set_defaults(&mut f, defaults)?;
+    presets_core::save(root, &f)?;
+    Ok(presets_core::view(&f))
+}
+
+#[derive(Deserialize)]
+pub struct ChatSuggestRequest {
+    pub base_url: String,
+    pub model: String,
+    /// The conversation so far (system prompt first, ending with the reply), as sent to the engine.
+    pub messages: Vec<anvil_core::chat::ChatMessage>,
+}
+
+/// Ask the model for 3 to 5 suggested replies, as a cancelable job (`job_cancel`). `job://done`
+/// has kind "suggest" and, when it worked, the suggestions as a JSON array in `value`.
+#[tauri::command]
+pub fn chat_suggest(app: AppHandle, state: State<'_, AppState>, req: ChatSuggestRequest) -> Result<u64> {
+    anvil_core::chat::check_local_images(&req.messages)?;
+    let (job, cancel) = state.jobs.start();
+    let jobs = state.jobs.clone();
+    let endpoint_key = crate::engine_extras::key_for(&state, &req.base_url);
+    tauri::async_runtime::spawn(async move {
+        let r = anvil_core::chat_suggest::suggest(&req.base_url, endpoint_key.as_deref(), &req.model, &req.messages, true, &cancel)
+            .await
+            .and_then(|list| Ok(Some(serde_json::to_string(&list)?)));
+        jobs.finish(job);
+        emit_done(&app, job, "suggest", r);
+    });
+    Ok(job)
 }
