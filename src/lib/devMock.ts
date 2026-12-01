@@ -110,7 +110,7 @@ function simulateQueue(id: string) {
 
 function handle(cmd: string, args: Record<string, unknown> | undefined): unknown {
   switch (cmd) {
-    case "app_info": return { version: "0.3.0", home: "C:/Users/you/Anvil", os: "windows" };
+    case "app_info": return { version: "0.4.0", home: "C:/Users/you/Anvil", os: "windows" };
     case "hardware": return f.hardware;
     case "engines_detect": return [...f.engines, ...f.moreEngines];
     case "engines_installed": return f.installed;
