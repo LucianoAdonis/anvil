@@ -45,10 +45,10 @@ impl Jobs {
 }
 
 #[derive(Serialize, Clone)]
-struct JobProgress<T: Serialize + Clone> {
-    job: u64,
-    kind: &'static str,
-    data: T,
+pub(crate) struct JobProgress<T: Serialize + Clone> {
+    pub(crate) job: u64,
+    pub(crate) kind: &'static str,
+    pub(crate) data: T,
 }
 
 #[derive(Serialize, Clone)]
@@ -61,7 +61,7 @@ struct JobDone {
     value: Option<String>,
 }
 
-fn emit_done(app: &AppHandle, job: u64, kind: &'static str, r: std::result::Result<Option<String>, Error>) {
+pub(crate) fn emit_done(app: &AppHandle, job: u64, kind: &'static str, r: std::result::Result<Option<String>, Error>) {
     let (ok, message, value) = match r {
         Ok(v) => (true, "done".to_string(), v),
         Err(e) => (false, e.to_string(), None),
@@ -209,6 +209,9 @@ pub fn engine_install(app: AppHandle, state: State<'_, AppState>, kind: EngineKi
     tauri::async_runtime::spawn(async move {
         let r = if kind == EngineKind::LlamaCpp {
             install_llamacpp(&app, job, engines_dir, cancel).await
+        } else if kind == EngineKind::MlxLm {
+            // Per user with uv, pipx, Homebrew or pip --user; Update runs the matching upgrade.
+            crate::mlx_run::install(&app, job, engines_dir).await
         } else if kind == EngineKind::Strata {
             install_strata(&app, job, engines_dir).await
         } else {
@@ -375,13 +378,16 @@ pub async fn engine_catalog(state: State<'_, AppState>) -> Result<Vec<CatalogEnt
     let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
     let recs = anvil_core::engines::catalog::recommend(Os::current(), hw.primary_gpu_vendor());
     let dir = state.store.engines_dir();
+    // MLX-LM's plan depends on what this Mac has (uv, pipx, Homebrew, Python); the check runs
+    // `python --version`, so it stays off the async runtime.
+    let mlx_plan = tokio::task::spawn_blocking(|| install::install_plan_here(EngineKind::MlxLm)).await.map_err(|e| Error::Other(e.to_string()))?;
     Ok(anvil_core::engines::catalog::catalog()
         .into_iter()
         .map(|info| {
             let pos = recs.iter().position(|r| r.kind == info.kind);
             CatalogEntry {
                 installation: install::find_installation(info.kind, &dir),
-                plan: install::install_plan(info.kind, Os::current()),
+                plan: if info.kind == EngineKind::MlxLm { mlx_plan.clone() } else { install::install_plan(info.kind, Os::current()) },
                 rank: pos.map(|p| p + 1),
                 reason: pos.map(|p| recs[p].reason.clone()),
                 info,
@@ -1064,7 +1070,7 @@ pub fn llamacpp_remove_build(state: State<'_, AppState>, id: String) -> Result<(
 }
 
 /// Run `exe args` and return stdout plus stderr, or `None` when it fails or takes too long.
-fn run_version(exe: &str, args: &[&str], timeout: std::time::Duration) -> Option<String> {
+pub(crate) fn run_version(exe: &str, args: &[&str], timeout: std::time::Duration) -> Option<String> {
     use std::io::Read;
     let mut cmd = std::process::Command::new(exe);
     cmd.args(args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
@@ -1111,6 +1117,8 @@ pub async fn engine_updates(state: State<'_, AppState>) -> Result<Vec<UpdateChec
                 .flatten();
             let installed = match (active_tag, path) {
                 (Some(tag), _) => Some(tag),
+                // mlx_lm.server has no --version: ask the Python of its own environment.
+                (None, Some(exe)) if kind == EngineKind::MlxLm => tokio::task::spawn_blocking(move || crate::mlx_run::installed_version(&exe)).await.ok().flatten(),
                 (None, Some(exe)) => tokio::task::spawn_blocking(move || {
                     run_version(&exe, versions::version_args(kind), std::time::Duration::from_secs(15))
                         .and_then(|out| versions::parse_version_output(kind, &out))
@@ -1122,6 +1130,11 @@ pub async fn engine_updates(state: State<'_, AppState>) -> Result<Vec<UpdateChec
             };
             let plan = install::install_plan(kind, Os::current());
             let (latest, source, release_url) = match versions::release_repo(kind) {
+                // pip, uv and pipx install what PyPI has, so PyPI is the latest version.
+                Some(_) if kind == EngineKind::MlxLm => match crate::mlx_run::latest_version().await {
+                    Ok(v) => (Some(v), "pypi.org/project/mlx-lm".to_string(), "https://github.com/ml-explore/mlx-lm/releases".to_string()),
+                    Err(e) => (None, format!("could not read PyPI: {e}"), plan.official_url.clone()),
+                },
                 Some(repo) => match install::latest_github_release(repo).await {
                     Ok(r) => (Some(r.tag), format!("github.com/{repo} releases"), if r.notes_url.is_empty() { plan.official_url.clone() } else { r.notes_url }),
                     Err(e) => (None, format!("could not read github.com/{repo}: {e}"), plan.official_url.clone()),

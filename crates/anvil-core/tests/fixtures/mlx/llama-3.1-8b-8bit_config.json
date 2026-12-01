@@ -1,0 +1,7 @@
+{
+ "model_type": "llama",
+ "quantization": {
+  "group_size": 64,
+  "bits": 8
+ }
+}

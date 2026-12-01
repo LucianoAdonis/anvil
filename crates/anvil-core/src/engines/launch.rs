@@ -16,8 +16,13 @@
 //!   and `--jinjathink {default,true,false}` (checked against `koboldcpp.exe --help`).
 //! - llamafile 0.10.6, docs/cli_arguments.md: llama-server's flags plus `--server`; GPU offload
 //!   is opt-in with `-ngl 999` (docs/support.md).
-//! - MLX-LM 0.32.2, mlx_lm/server.py: `--model`, `--host`, `--port`, `--decode-concurrency`,
-//!   `--kv-bits`. It has no context or GPU layer flag.
+//! - MLX-LM 0.32.2, mlx_lm/server.py: `--model`, `--host`, `--port` (default 8080; Anvil uses
+//!   8090), `--decode-concurrency`, `--kv-bits`, `--max-tokens` (default 512, the cap for a
+//!   request that sends no `max_tokens`), `--temp` (default 0.0), `--chat-template-args` (JSON
+//!   for the tokenizer's `apply_chat_template`, e.g. `{"enable_thinking":false}`; added in
+//!   0.24.1, May 2025; a request's `chat_template_kwargs` is merged over it) and
+//!   `--trust-remote-code` (off unless the profile's `[extra]` sets it). It has no context or GPU
+//!   layer flag.
 //! - llama-swap v278, llama-swap.go: `-config`, `-listen`. Model settings live in its YAML.
 
 use serde::{Deserialize, Serialize};
@@ -125,10 +130,23 @@ pub fn launch_args(kind: EngineKind, p: &Profile, model: &str) -> Result<LaunchA
         }
         EngineKind::MlxLm => {
             out.args = vec![s("--model"), s(model), s("--host"), s("127.0.0.1"), s("--port"), port];
+            // The server caps a request without `max_tokens` at 512 tokens, which cut chat
+            // answers short. The profile's context is the budget every other engine gets.
+            out.args.extend([s("--max-tokens"), p.context.max(1).to_string()]);
+            if let Some(t) = p.temperature {
+                out.args.extend([s("--temp"), t.to_string()]);
+            }
+            // Thinking is also sent per request (`chat_template_kwargs`); the server default
+            // covers clients that send nothing, like KoboldCpp's --jinjathink.
+            match p.thinking {
+                Thinking::Off => out.args.extend([s("--chat-template-args"), s(r#"{"enable_thinking":false}"#)]),
+                Thinking::On => out.args.extend([s("--chat-template-args"), s(r#"{"enable_thinking":true}"#)]),
+                Thinking::Default => {}
+            }
             if p.parallel > 1 {
                 out.args.extend([s("--decode-concurrency"), p.parallel.to_string()]);
             }
-            out.not_applied.push(format!("context {} (MLX-LM has no context flag; it uses the model's own)", p.context));
+            out.not_applied.push(format!("context {} (MLX-LM has no context flag; it uses the model's own, and caps each answer at {} tokens)", p.context, p.context.max(1)));
             if p.gpu_layers != GpuLayers::Max {
                 out.not_applied.push(s("gpu_layers (MLX-LM always runs on the unified GPU)"));
             }
@@ -318,7 +336,17 @@ mod tests {
     fn mlx_lm_maps_what_it_has() {
         let mut p = profile(EngineKind::MlxLm);
         let a = launch_args(EngineKind::MlxLm, &p, "mlx-community/Qwen3-4B-4bit").unwrap();
-        assert_eq!(a.args, vec!["--model", "mlx-community/Qwen3-4B-4bit", "--host", "127.0.0.1", "--port", "8080"]);
+        assert_eq!(
+            a.args,
+            vec![
+                "--model", "mlx-community/Qwen3-4B-4bit", "--host", "127.0.0.1", "--port", "8090", "--max-tokens", "16384", "--temp", "0.2",
+                "--chat-template-args", r#"{"enable_thinking":false}"#,
+            ]
+        );
+        // The JSON reaches the server as one argument (no shell in between).
+        let json: serde_json::Value = serde_json::from_str(&a.args[11]).unwrap();
+        assert_eq!(json["enable_thinking"], false);
+        assert!(!a.args.iter().any(|x| x == "--trust-remote-code"), "off unless [extra] asks");
         assert_eq!(a.not_applied.len(), 1);
         assert!(a.not_applied[0].starts_with("context 16384"));
         p.parallel = 4;
@@ -329,6 +357,16 @@ mod tests {
         assert!(a.args.windows(2).any(|w| w == ["--decode-concurrency", "4"]));
         assert!(a.args.windows(2).any(|w| w == ["--kv-bits", "4"]));
         assert_eq!(a.not_applied.len(), 4, "{:?}", a.not_applied);
+        p.thinking = Thinking::On;
+        p.temperature = None;
+        p.extra.insert("trust-remote-code".into(), toml::Value::Boolean(true));
+        let a = launch_args(EngineKind::MlxLm, &p, "/Users/me/Anvil/models/mlx/o/n").unwrap();
+        assert!(a.args.windows(2).any(|w| w == ["--chat-template-args", r#"{"enable_thinking":true}"#]));
+        assert!(!a.args.iter().any(|x| x == "--temp"));
+        assert_eq!(a.extra_args, vec!["--trust-remote-code"]);
+        p.thinking = Thinking::Default;
+        let a = launch_args(EngineKind::MlxLm, &p, "m").unwrap();
+        assert!(!a.args.iter().any(|x| x == "--chat-template-args"), "the model's own default");
     }
 
     #[test]
@@ -375,6 +413,6 @@ mod tests {
         assert!(uses_launch_args(EngineKind::MlxLm));
         assert!(!uses_launch_args(EngineKind::LlamaCpp));
         assert_eq!(default_port(EngineKind::KoboldCpp), 5001);
-        assert_eq!(default_port(EngineKind::MlxLm), 8080);
+        assert_eq!(default_port(EngineKind::MlxLm), 8090, "not llamafile's and llama-swap's 8080");
     }
 }

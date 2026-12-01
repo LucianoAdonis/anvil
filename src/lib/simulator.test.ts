@@ -229,6 +229,22 @@ describe("your runs", () => {
     expect(presetForModel("llama-3.1-8b")).toBe("8b");
     expect(presetForModel("qwen3.5-9b")).toBe("8b");
     expect(presetForModel("local-coder")).toBeNull();
+    // MLX repo names: the "-8bit" suffix is a quantization, not 8B parameters.
+    expect(presetForModel("Llama-3.2-3B-Instruct-8bit")).toBeNull();
+    expect(presetForModel("Qwen3.5-9B-8bit")).toBe("8b");
+    expect(presetForModel("Qwen3.6-35B-A3B-4bit")).toBe("a3b");
+    expect(presetForModel("gpt-oss-20b-MXFP4-Q8")).toBe("gptoss20");
+  });
+
+  it("puts an MLX-LM run in the MLX column", () => {
+    // A benchmark of mlx_lm.server records engine "mlxlm" and the folder name as the model.
+    const mlx: BenchResult = { ...results[0], id: "mlx-run", engine: "mlxlm", model: "Qwen3.5-9B-4bit", created_at: "2026-12-01T21:00:00Z" };
+    const runs = yourRuns([...results, mlx], hardware);
+    expect(runs.find((r) => r.engine === "mlx")).toMatchObject({ model: "8b", engine: "mlx", decode: 212.4, modelName: "Qwen3.5-9B-4bit" });
+    const mac = machine("m4-10c-24gb");
+    const cell = simCell(mac, model("8b"), "Q4_K_M", engine("mlx"));
+    expect(cell.state).not.toBe("not_applicable");
+    expect(withYourRun(cell, runs.find((r) => r.engine === "mlx")).decode).toMatchObject({ low: 212.4, kind: "yours" });
   });
 
   it("takes the newest valid single-request run per preset and engine", () => {

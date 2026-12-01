@@ -104,7 +104,7 @@ Run the app built in section 1 (or the release DMG) and tick each line. Paths ar
 
 **PATH**
 
-- [ ] Launched from Finder or the Dock (not from a terminal), Engines still finds tools installed with Homebrew. Anvil adds `/opt/homebrew/bin`, `/usr/local/bin`, `~/.lmstudio/bin` and `~/.strata/bin` to its PATH at startup, because GUI apps get only `/usr/bin:/bin:/usr/sbin:/sbin`.
+- [ ] Launched from Finder or the Dock (not from a terminal), Engines still finds tools installed with Homebrew. Anvil adds `/opt/homebrew/bin`, `/usr/local/bin`, `~/.lmstudio/bin`, `~/.strata/bin`, `~/.local/bin` (uv and pipx tools) and `~/Library/Python/3.11` to `3.14/bin` (pip `--user` scripts) to its PATH at startup, because GUI apps get only `/usr/bin:/bin:/usr/sbin:/sbin`.
 
 **LM Studio**
 
@@ -131,9 +131,15 @@ Run the app built in section 1 (or the release DMG) and tick each line. Paths ar
 - [ ] Engines then finds `strata` on PATH, in `~/.strata/bin/`, or in `~/Library/Application Support/Strata/terminal/current/bin/`. Note which one the script actually used.
 - [ ] Engines > Strata lists its installed models, and launching one works.
 
+**MLX-LM** (full steps and what to report: [MLX.md](MLX.md#mac-test-plan-for-tonight))
+
+- [ ] The MLX-LM card lists the Python, uv, pipx and Homebrew it found, and Install runs the per-user command it shows (`uv tool install --python 3.12 mlx-lm` when uv is there).
+- [ ] Engine versions shows the installed mlx-lm version and the latest on PyPI.
+- [ ] Discover > MLX (Mac) downloads `mlx-community/Qwen3-1.7B-4bit` into `~/Anvil/models/mlx/`, Start serves it on port 8090, Chat answers and a Quick benchmark with thinking off finishes without "thinking forced by engine".
+
 **Lifecycle**
 
-- [ ] Quitting Anvil stops every engine it started (`ps aux | grep -E 'llama-server|strata'` is empty afterwards).
+- [ ] Quitting Anvil stops every engine it started (`ps aux | grep -E 'llama-server|strata|mlx_lm'` is empty afterwards).
 - [ ] `~/Anvil/logs/anvil.log` has a "starting on macos aarch64" line.
 
 ## 6. The GPU memory limit

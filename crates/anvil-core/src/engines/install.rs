@@ -37,6 +37,10 @@ pub struct InstallPlan {
     /// A command the user runs themselves; Anvil never runs it (Linux-only servers, git checkouts).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub manual: Option<String>,
+    /// What Anvil checked before choosing the command (MLX-LM: which Python, uv, pipx or
+    /// Homebrew it found), shown on the card so a failed install is easy to explain.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 fn v(items: &[&str]) -> Option<Vec<String>> {
@@ -57,12 +61,12 @@ fn winget(id: &str, extra: &[&str]) -> Option<Vec<String>> {
 }
 
 fn plan(kind: EngineKind, summary: &str, url: &str, command: Option<Vec<String>>, manual: Option<&str>) -> InstallPlan {
-    InstallPlan { kind, summary: summary.into(), official_url: url.into(), command, managed: false, release: None, manual: manual.map(str::to_string) }
+    InstallPlan { kind, summary: summary.into(), official_url: url.into(), command, managed: false, release: None, manual: manual.map(str::to_string), notes: vec![] }
 }
 
 fn release_plan(kind: EngineKind, summary: &str, url: &str) -> InstallPlan {
     let repo = super::release_install::release_source(kind).map(|s| s.repo.to_string());
-    InstallPlan { kind, summary: summary.into(), official_url: url.into(), command: None, managed: true, release: repo, manual: None }
+    InstallPlan { kind, summary: summary.into(), official_url: url.into(), command: None, managed: true, release: repo, manual: None, notes: vec![] }
 }
 
 /// Install plans for the engines added after the first four. Sources (2026-11-30): winget
@@ -75,10 +79,9 @@ fn more_plans(kind: EngineKind, os: Os) -> InstallPlan {
         KoboldCpp => release_plan(kind, "Download KoboldCpp's single executable from its latest GitHub release into the Anvil engines folder (the CUDA build for NVIDIA, otherwise the Vulkan/CPU build).", "https://github.com/LostRuins/koboldcpp/releases/latest"),
         Llamafile => release_plan(kind, "Download the llamafile executable from its latest GitHub release into the Anvil engines folder. Models stay separate GGUF files, so the 4 GB limit on Windows executables does not apply.", "https://github.com/mozilla-ai/llamafile/releases/latest"),
         LlamaSwap => release_plan(kind, "Download llama-swap from its latest GitHub release into the Anvil engines folder, checked against the release's SHA-256 sums. It needs a YAML config naming the llama-server commands to run.", "https://github.com/mostlygeek/llama-swap/releases/latest"),
-        MlxLm => match os {
-            Os::Macos => plan(kind, "Install MLX-LM with Homebrew (Apple Silicon, macOS 13 or later). `pip install mlx-lm` also works.", "https://github.com/ml-explore/mlx-lm", v(&["brew", "install", "mlx-lm"]), None),
-            _ => plan(kind, "MLX-LM runs on Apple Silicon Macs only.", "https://github.com/ml-explore/mlx-lm", None, None),
-        },
+        // Without looking at this Mac (pure): the plan for an Apple Silicon Mac with Homebrew.
+        // The app shows `install_plan_here`, which checks for uv, pipx, Homebrew and Python first.
+        MlxLm => super::mlx::install_plan(&super::mlx::MlxEnv::assumed(os)),
         Vllm => plan(kind, "vLLM needs Linux with an NVIDIA (CUDA) or AMD (ROCm) GPU. On Windows it runs inside WSL2, as vLLM's docs say; on macOS it is CPU only and built from source. Anvil does not install it: run the command in a Linux or WSL2 Python environment, start it with `vllm serve <model>`, and Anvil finds it on port 8000.", "https://docs.vllm.ai/en/latest/getting_started/installation/gpu.html", None, Some("uv pip install vllm --torch-backend=auto")),
         Sglang => plan(kind, "SGLang documents Linux with NVIDIA GPUs (CUDA 13) and AMD on Linux. It says nothing about Windows; WSL2 is the likely route there, but SGLang does not document it. Anvil does not install it: run the command in a Linux Python environment, start it with `sglang serve <model>`, and Anvil finds it on port 30000.", "https://docs.sglang.ai/get_started/install.html", None, Some("uv pip install --prerelease=allow sglang")),
         TabbyApi => plan(kind, "TabbyAPI is a git checkout whose start script sets up its own Python environment (NVIDIA on Windows and Linux, AMD ROCm on Linux). Clone it, run the start script, and give Anvil the api_key from its api_tokens.yml.", "https://github.com/theroyallab/tabbyAPI", None, Some(if os == Os::Windows { "git clone https://github.com/theroyallab/tabbyAPI && cd tabbyAPI && start.bat" } else { "git clone https://github.com/theroyallab/tabbyAPI && cd tabbyAPI && ./start.sh" })),
@@ -141,6 +144,16 @@ pub enum GpuVendor {
     None,
 }
 
+/// The plan for this machine: like [`install_plan`] with the current OS, except that MLX-LM on a
+/// Mac first looks for uv, pipx, Homebrew and a recent Python (`mlx::probe`) and picks the
+/// command from what it finds.
+pub fn install_plan_here(kind: EngineKind) -> InstallPlan {
+    if kind == EngineKind::MlxLm && Os::current() == Os::Macos {
+        return super::mlx::install_plan(&super::mlx::probe());
+    }
+    install_plan(kind, Os::current())
+}
+
 pub fn install_plan(kind: EngineKind, os: Os) -> InstallPlan {
     match kind {
         EngineKind::LlamaCpp => InstallPlan {
@@ -151,6 +164,7 @@ pub fn install_plan(kind: EngineKind, os: Os) -> InstallPlan {
             managed: true,
             release: None,
             manual: None,
+            notes: vec![],
         },
         EngineKind::Ollama => InstallPlan {
             kind,
@@ -164,6 +178,7 @@ pub fn install_plan(kind: EngineKind, os: Os) -> InstallPlan {
             managed: false,
             release: None,
             manual: None,
+            notes: vec![],
         },
         EngineKind::LmStudio => InstallPlan {
             kind,
@@ -177,6 +192,7 @@ pub fn install_plan(kind: EngineKind, os: Os) -> InstallPlan {
             managed: false,
             release: None,
             manual: None,
+            notes: vec![],
         },
         EngineKind::Strata => InstallPlan {
             kind,
@@ -189,6 +205,7 @@ pub fn install_plan(kind: EngineKind, os: Os) -> InstallPlan {
             managed: true,
             release: None,
             manual: None,
+            notes: vec![],
         },
         EngineKind::OpenAiCompatible => InstallPlan {
             kind,
@@ -198,6 +215,7 @@ pub fn install_plan(kind: EngineKind, os: Os) -> InstallPlan {
             managed: false,
             release: None,
             manual: None,
+            notes: vec![],
         },
         other => more_plans(other, os),
     }
@@ -229,6 +247,14 @@ pub fn extra_bin_dirs(os: Os, home: &Path) -> Vec<PathBuf> {
             PathBuf::from("/usr/local/bin"),
             home.join(".lmstudio").join("bin"),
             home.join(".strata").join("bin"),
+            // uv (its installer and `uv tool install`) and pipx put programs here; MLX-LM's
+            // `mlx_lm.server` too when Anvil installs it with uv or pipx.
+            home.join(".local").join("bin"),
+            // `pip install --user` with the python.org Python (3.11 and later).
+            home.join("Library").join("Python").join("3.11").join("bin"),
+            home.join("Library").join("Python").join("3.12").join("bin"),
+            home.join("Library").join("Python").join("3.13").join("bin"),
+            home.join("Library").join("Python").join("3.14").join("bin"),
         ],
         Os::Linux => vec![PathBuf::from("/usr/local/bin"), home.join(".local").join("bin"), home.join(".lmstudio").join("bin")],
         Os::Windows => vec![],
@@ -827,6 +853,8 @@ mod tests {
         assert!(dirs.contains(&PathBuf::from("/opt/homebrew/bin")));
         assert!(dirs.contains(&PathBuf::from("/usr/local/bin")));
         assert!(dirs.contains(&home.join(".lmstudio").join("bin")));
+        assert!(dirs.contains(&home.join(".local").join("bin")), "uv and pipx tools (mlx_lm.server)");
+        assert!(dirs.contains(&home.join("Library").join("Python").join("3.12").join("bin")), "pip --user scripts");
         assert!(extra_bin_dirs(Os::Windows, home).is_empty());
     }
 
@@ -994,6 +1022,7 @@ ffff *install.sh
         assert_eq!(install_plan(EngineKind::Jan, Os::Windows).command.unwrap()[3], "Jan.Jan");
         assert_eq!(install_plan(EngineKind::Lemonade, Os::Windows).command.unwrap()[3], "AMD.LemonadeServer");
         assert_eq!(install_plan(EngineKind::MlxLm, Os::Macos).command.unwrap(), vec!["brew", "install", "mlx-lm"]);
+        assert!(install_plan(EngineKind::MlxLm, Os::Macos).summary.contains("Apple Silicon"));
         assert!(install_plan(EngineKind::MlxLm, Os::Windows).command.is_none());
         assert!(install_plan(EngineKind::Msty, Os::Windows).command.is_none(), "the winget package is the old 1.x app");
     }

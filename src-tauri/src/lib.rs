@@ -6,6 +6,7 @@ mod downloads_run;
 mod diagnostics;
 mod engines_run;
 mod engine_extras;
+mod mlx_run;
 mod updates;
 mod tools_run;
 
@@ -170,6 +171,9 @@ pub fn run() {
             engine_extras::endpoint_key_set,
             engine_extras::endpoint_key_clear,
             engine_extras::model_ops_support,
+            mlx_run::mlx_suggestions,
+            mlx_run::mlx_download_plan,
+            mlx_run::mlx_download,
             engine_extras::engine_local_models,
             engine_extras::model_pull_command,
             engine_extras::model_pull,

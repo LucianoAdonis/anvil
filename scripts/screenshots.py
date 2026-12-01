@@ -48,6 +48,9 @@ PAGES = [
 # with a note instead of failing the run.
 EXTRAS = [
     ("engines-models", "engines", "Engines", [r"^Show LM Studio models$"]),
+    # MLX-LM screens exist only with --query "?mac" (docs/MLX.md); elsewhere the step is skipped.
+    ("engines-mlx", "engines", "Engines", [r"^Show MLX-LM models$"]),
+    ("discover-mlx", "discover", "Discover", [r"^MLX \(Mac\)$"]),
     ("dashboard-customize", "dashboard", "Dashboard", [r"^Customize$"]),
     ("models-run", "models", "Models", [r"^Run "]),
     ("tools-test", "tools", "Tools", [r"^Test$", r"^Start and list tools$"]),

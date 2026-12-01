@@ -1610,6 +1610,78 @@ export const ollamaLocalModels: EngineLocalModel[] = [
   { id: "qwen3:4b", name: "qwen3:4b", size_bytes: 2_500_000_000, loaded: true, loaded_as: "qwen3:4b", quantization: "Q4_K_M", context_length: 8192, file_name: null, embedding: false },
 ];
 
+// ---- MLX-LM on an Apple Silicon Mac (docs/MLX.md); the preview shows these with `?mac` ----
+import type { CatalogEntry as MlxCatalogEntry, EngineStatus as MlxEngineStatus, HardwareInfo as MlxHardware, MlxDownloadPlan, MlxSuggestionEntry } from "../lib/api";
+
+export const hardwareMac: MlxHardware = {
+  os: "macOS",
+  os_version: "26.1",
+  cpu_brand: "Apple M4 Pro",
+  cpu_cores: 14,
+  cpu_threads: 14,
+  ram_total_bytes: 48 * 1024 ** 3,
+  ram_available_bytes: 30 * 1024 ** 3,
+  gpus: [{ name: "Apple M4 Pro", vendor: "apple", vram_total_mb: 36_864, vram_used_mb: null, driver: null, utilization_pct: null, temperature_c: null }],
+  disks: [{ name: "Macintosh HD", mount: "/", kind: "SSD", total_bytes: 1_000_000_000_000, available_bytes: 420_000_000_000 }],
+};
+
+export const MLX_FOLDER = "/Users/me/Anvil/models/mlx/mlx-community/Qwen3-1.7B-4bit";
+
+export const mlxLocalModels: EngineLocalModel[] = [
+  { id: MLX_FOLDER, name: "mlx-community/Qwen3-1.7B-4bit", size_bytes: 984_014_117, loaded: true, loaded_as: null, quantization: "4-bit (4.5 bpw)", context_length: null, file_name: null, embedding: false },
+  { id: "/Users/me/Anvil/models/mlx/mlx-community/Qwen3.5-9B-4bit", name: "mlx-community/Qwen3.5-9B-4bit", size_bytes: 5_977_071_733, loaded: false, loaded_as: null, quantization: "4-bit (4.5 bpw)", context_length: null, file_name: null, embedding: false },
+];
+
+/** MLX-LM installed with uv, as the catalog reports it on a Mac. */
+export const mlxCatalogMac: MlxCatalogEntry = {
+  info: {
+    kind: "mlxlm", name: "MLX-LM", tagline: "Apple's MLX models on Apple Silicon, served by mlx_lm.server.", description: "MLX-LM description",
+    website: "https://github.com/ml-explore/mlx-lm", license: "MIT", platforms: ["macos"], monogram: "MX", color: "#1f2937",
+    can_install: true, can_launch: true, also_called: ["mlx_lm.server", "MLX"], connect_note: null,
+  },
+  installation: { kind: "mlxlm", installed: true, path: "/Users/me/.local/bin/mlx_lm.server" },
+  plan: {
+    kind: "mlxlm", official_url: "https://github.com/ml-explore/mlx-lm", managed: false,
+    summary: "Install MLX-LM with uv in its own environment, for this user only (uv downloads Python 3.12 if it is missing). mlx_lm.server lands in ~/.local/bin.",
+    command: ["/Users/me/.local/bin/uv", "tool", "install", "--python", "3.12", "mlx-lm"],
+    notes: ["Python 3.13.1 at /opt/homebrew/bin/python3.13", "uv: /Users/me/.local/bin/uv", "pipx: not found", "Homebrew: /opt/homebrew/bin/brew"],
+  },
+  rank: 2, reason: "Apple's own MLX engine; serves MLX models on Apple Silicon.",
+};
+
+/** The same card before the install. */
+export const mlxCatalogMacMissing: MlxCatalogEntry = { ...mlxCatalogMac, installation: { kind: "mlxlm", installed: false, path: null } };
+
+export const mlxEngine: MlxEngineStatus = {
+  kind: "mlxlm", base_url: "http://127.0.0.1:8090", running: true, version: null,
+  models: [{ id: MLX_FOLDER, loaded: true, context_length: null, quantization: null, embedding: false }],
+  note: "MLX-LM (mlx_lm.server)",
+};
+
+export const mlxSuggestions: MlxSuggestionEntry[] = [
+  {
+    suggestion: { id: "qwen3-1.7b-4bit", hub_id: null, name: "Qwen3 1.7B", repo: "mlx-community/Qwen3-1.7B-4bit", label: "4bit", bits: 4, bits_per_weight: 4.5, bytes: 984_014_117, thinking: "hybrid", summary: "About 1 GB: the quickest way to check that MLX works on this Mac." },
+    fit: "fits", downloaded: true, partial: false, path: MLX_FOLDER,
+  },
+  {
+    suggestion: { id: "qwen3.5-9b-mlx-4bit", hub_id: "qwen3.5-9b", name: "Qwen3.5 9B", repo: "mlx-community/Qwen3.5-9B-4bit", label: "4bit", bits: 4, bits_per_weight: 4.5, bytes: 5_977_071_733, thinking: "hybrid", summary: "" },
+    fit: "fits", downloaded: false, partial: false, path: null,
+  },
+  {
+    suggestion: { id: "gpt-oss-20b-mlx-mxfp4", hub_id: "gpt-oss-20b", name: "gpt-oss 20B", repo: "mlx-community/gpt-oss-20b-MXFP4-Q8", label: "MXFP4", bits: 4, bits_per_weight: 4.25, bytes: 12_104_216_673, thinking: "effort", summary: "" },
+    fit: "fits", downloaded: false, partial: false, path: null,
+  },
+  {
+    suggestion: { id: "qwen3.6-35b-a3b-mlx-8bit", hub_id: "qwen3.6-35b-a3b", name: "Qwen3.6 35B A3B", repo: "mlx-community/Qwen3.6-35B-A3B-8bit", label: "8bit", bits: 8, bits_per_weight: 8.5, bytes: 37_748_366_424, thinking: "hybrid", summary: "" },
+    fit: "too_big", downloaded: false, partial: false, path: null,
+  },
+];
+
+export const mlxDownloadPlan: MlxDownloadPlan = {
+  repo: "mlx-community/Qwen3.5-9B-4bit", dest: "/Users/me/Anvil/models/mlx/mlx-community/Qwen3.5-9B-4bit", files: 12, bytes: 5_977_071_733, skipped: 0,
+  quantization: "4-bit (4.5 bpw)", fit: "fits", queued: [],
+};
+
 export const runPlan: RunPlan = {
   engine: "lmstudio", model: "qwen3.6-35b-a3b", steps: ["lms load qwen3.6-35b-a3b -y"], reason: "LM Studio already has this model in its library",
 };

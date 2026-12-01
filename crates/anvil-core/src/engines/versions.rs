@@ -58,8 +58,9 @@ pub fn release_repo(kind: EngineKind) -> Option<&'static str> {
 
 /// Engines whose installed version Anvil reads (`--version`) and compares with their latest
 /// GitHub release: the four first-class engines and the three Anvil installs from release
-/// files. Engines that are apps (Jan, GPT4All) or Linux servers are left out.
-pub const UPDATE_KINDS: [EngineKind; 8] = [
+/// files. Engines that are apps (Jan, GPT4All) or Linux servers are left out. MLX-LM is read
+/// with its own Python (`mlx::version_args`) and compared with PyPI, where pip, uv and pipx get it.
+pub const UPDATE_KINDS: [EngineKind; 9] = [
     EngineKind::LlamaCpp,
     EngineKind::LmStudio,
     EngineKind::Ollama,
@@ -68,6 +69,7 @@ pub const UPDATE_KINDS: [EngineKind; 8] = [
     EngineKind::Llamafile,
     EngineKind::LlamaSwap,
     EngineKind::LocalAi,
+    EngineKind::MlxLm,
 ];
 
 /// Arguments that print an engine's version without starting a server.
@@ -120,6 +122,8 @@ pub fn parse_version_output(kind: EngineKind, text: &str) -> Option<String> {
             let digits = tok.trim_start_matches('v');
             (!digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit() || c == '.')).then(|| format!("v{digits}"))
         }),
+        // `python -c "import mlx_lm; print(mlx_lm.__version__)"` -> `0.32.2`.
+        EngineKind::MlxLm => super::mlx::parse_version(text),
         _ => None,
     }
 }
@@ -190,6 +194,8 @@ mod tests {
         assert_eq!(p(EngineKind::Llamafile, "llamafile v0.10.6").as_deref(), Some("0.10.6"));
         assert_eq!(p(EngineKind::LlamaSwap, "version: v278 (c86d913), built at 2026-11-30T01:31:56Z").as_deref(), Some("v278"));
         assert_eq!(p(EngineKind::LocalAi, "v5.1.1").as_deref(), Some("v5.1.1"));
+        assert_eq!(p(EngineKind::MlxLm, "0.32.2").as_deref(), Some("0.32.2"));
+        assert_eq!(compare(p(EngineKind::MlxLm, "0.32.2").as_deref(), Some("v0.32.2"), true), UpdateState::UpToDate);
         // Each compares with its latest release tag.
         assert_eq!(compare(p(EngineKind::KoboldCpp, "1.125.1").as_deref(), Some("v1.125.1"), true), UpdateState::UpToDate);
         assert_eq!(compare(p(EngineKind::Llamafile, "llamafile v0.10.6").as_deref(), Some("0.10.6"), true), UpdateState::UpToDate);

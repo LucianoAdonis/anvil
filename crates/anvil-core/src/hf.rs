@@ -63,6 +63,12 @@ pub fn parse_search(body: &str) -> Result<Vec<HfModel>> {
 /// entries whose path ends with `.gguf` (case-insensitive). `size` is `lfs.size` when present,
 /// else `size`. `sha256` is `lfs.oid` (strip a leading `sha256:` if present). Sorted by path.
 pub fn parse_tree(body: &str) -> Result<Vec<HfFile>> {
+    Ok(parse_tree_all(body)?.into_iter().filter(|f| f.path.to_lowercase().ends_with(".gguf")).collect())
+}
+
+/// Every file of a `tree/main?recursive=true` listing (not only GGUF), parsed like
+/// [`parse_tree`]: what an MLX model needs is the whole repo (config, tokenizer, shards).
+pub fn parse_tree_all(body: &str) -> Result<Vec<HfFile>> {
     let arr: serde_json::Value = serde_json::from_str(body).map_err(|e| Error::Parse(e.to_string()))?;
     if !arr.is_array() {
         return Err(Error::Parse("expected JSON array".into()));
@@ -74,9 +80,6 @@ pub fn parse_tree(body: &str) -> Result<Vec<HfFile>> {
             continue;
         }
         let path = item["path"].as_str().ok_or_else(|| Error::Parse("missing path".into()))?.to_string();
-        if !path.to_lowercase().ends_with(".gguf") {
-            continue;
-        }
         let size = match &item["lfs"]["size"] {
             serde_json::Value::Number(n) => n.as_u64().unwrap_or(0),
             _ => item["size"].as_u64().unwrap_or(0),
@@ -330,6 +333,26 @@ pub async fn list_files(repo: &str, token: Option<&str>) -> Result<Vec<HfFile>> 
         f.quant = gguf_quant(&f.path);
     }
     Ok(files)
+}
+
+/// Every file in a repo's main branch (MLX models are whole repos).
+pub async fn list_all_files(repo: &str, token: Option<&str>) -> Result<Vec<HfFile>> {
+    let url = format!("{HF}/api/models/{repo}/tree/main?recursive=true");
+    let resp = client(token)?.get(&url).send().await?;
+    if !resp.status().is_success() {
+        return Err(Error::Http(format!("{repo}: Hugging Face returned {}", resp.status())));
+    }
+    parse_tree_all(&resp.text().await?)
+}
+
+/// A small text file from a repo's main branch (an MLX repo's `config.json`).
+pub async fn fetch_text(repo: &str, path: &str, token: Option<&str>) -> Result<String> {
+    let url = resolve_url(repo, path);
+    let resp = client(token)?.get(&url).send().await?;
+    if !resp.status().is_success() {
+        return Err(Error::Http(format!("{url} returned {}", resp.status())));
+    }
+    Ok(resp.text().await?)
 }
 
 /// Download URL of a file in a repo's main branch.

@@ -104,6 +104,26 @@ pub struct Popularity {
     pub as_of: String,
 }
 
+/// One MLX build of a hub model: a whole Hugging Face repo (config, tokenizer, safetensors
+/// shards), downloaded as a folder. `bits`, `group_size` and `mode` are the repo's
+/// `config.json` `quantization` block (`mode` is `affine` when the config has none).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct MlxBuild {
+    /// "4bit", "8bit" or "MXFP4".
+    pub label: String,
+    pub repo: String,
+    /// Every file in the repo except dotfiles (what Anvil downloads).
+    pub bytes: u64,
+    pub bits: u32,
+    pub group_size: u32,
+    #[serde(default = "affine")]
+    pub mode: String,
+}
+
+fn affine() -> String {
+    "affine".into()
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct HubModel {
     pub id: String,
@@ -122,6 +142,10 @@ pub struct HubModel {
     pub gguf: Gguf,
     pub ollama: Option<String>,
     pub lmstudio: Option<String>,
+    /// MLX builds of the same weights (safetensors repos for `mlx_lm.server`), smallest first.
+    /// Absent in older datasets.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mlx: Vec<MlxBuild>,
     pub settings: Settings,
     pub popularity: Popularity,
     pub scores: Scores,
@@ -155,6 +179,9 @@ pub fn parse(body: &str) -> Result<HubData> {
     }
     if data.models.iter().any(|m| m.gguf.quants.iter().any(|q| q.files.is_empty())) {
         return Err(Error::Parse("a quant has no files".into()));
+    }
+    if let Some(b) = data.models.iter().flat_map(|m| m.mlx.iter()).find(|b| !super::mlx::valid_repo_id(&b.repo) || b.bits == 0 || b.bytes == 0) {
+        return Err(Error::Parse(format!("MLX build {} is not a repo id with bits and bytes", b.repo)));
     }
     Ok(data)
 }

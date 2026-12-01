@@ -180,13 +180,22 @@ export function mockEngineOpsApi() {
       { kind: "ollama", can_pull: true, can_load: true, pull_hint: "A tag from ollama.com/library, for example qwen3:4b" },
       { kind: "llamacpp", can_pull: false, can_load: true, pull_hint: "Download GGUF files on the Discover page; they appear here" },
     ]),
-    localModels: vi.fn().mockImplementation(async (kind: string) => (kind === "ollama" ? f.ollamaLocalModels : f.lmsLocalModels)),
+    localModels: vi.fn().mockImplementation(async (kind: string) => (kind === "ollama" ? f.ollamaLocalModels : kind === "mlxlm" ? f.mlxLocalModels : f.lmsLocalModels)),
     pullCommand: vi.fn().mockImplementation(async (kind: string, model: string) => (kind === "ollama" ? `POST http://127.0.0.1:11434/api/pull {"model":"${model}"}` : `lms get ${model} -y`)),
     pull: vi.fn().mockResolvedValue(31),
     load: vi.fn().mockImplementation(async (kind: string, model: string) => ({ engine: kind, model, base_url: "http://127.0.0.1:1234", message: `${model} is loaded`, command: `lms load ${model} -y` })),
     unload: vi.fn().mockImplementation(async (kind: string, model: string) => ({ engine: kind, model, base_url: null, message: `${model} is unloaded`, command: `lms unload ${model}` })),
     runPlan: vi.fn().mockResolvedValue(f.runPlan),
     run: vi.fn().mockResolvedValue({ engine: "lmstudio", model: "qwen3.6-35b-a3b", base_url: "http://127.0.0.1:1234", message: "qwen3.6-35b-a3b is loaded in LM Studio", command: "lms load qwen3.6-35b-a3b -y" }),
+  };
+}
+
+// MLX downloads and suggestions (`mlxApi` in src/lib/api.ts).
+export function mockMlxApi() {
+  return {
+    suggestions: vi.fn().mockResolvedValue(f.mlxSuggestions),
+    downloadPlan: vi.fn().mockImplementation(async (repo: string) => ({ ...f.mlxDownloadPlan, repo, dest: `/Users/me/Anvil/models/mlx/${repo}` })),
+    download: vi.fn().mockImplementation(async (repo: string) => ({ ...f.mlxDownloadPlan, repo, dest: `/Users/me/Anvil/models/mlx/${repo}`, queued: ["a1", "a2", "a3"] })),
   };
 }
 

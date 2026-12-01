@@ -259,6 +259,43 @@ pub fn overrides(thinking: &str) -> serde_json::Value {
 mod tests {
     use super::*;
 
+    /// Read a whole SSE body the way the runner does and return its signals.
+    fn signals_of_stream(body: &str) -> Vec<String> {
+        use crate::bench::sse::{parse_sse_line, SseEvent};
+        let mut s = ThinkingSignals::default();
+        let mut content = String::new();
+        for line in body.lines() {
+            if let SseEvent::Chunk(c) = parse_sse_line(line) {
+                s.reasoning_chars += c.reasoning_chars;
+                content.push_str(&c.content);
+                if let Some(u) = c.usage {
+                    s.completion_tokens = Some(u.completion_tokens);
+                    s.reasoning_tokens = u.reasoning_tokens;
+                }
+            }
+        }
+        let (answer, think) = strip_think(&content);
+        s.answer_chars = answer.chars().count();
+        s.think_tag_chars = think;
+        detect(&s)
+    }
+
+    #[test]
+    fn mlx_lm_streams_reasoning_in_its_own_field() {
+        // Shapes from mlx_lm/server.py 0.32.2 (generate_response, completion_usage_response):
+        // `delta.reasoning`, a `: keepalive` comment while the prompt is processed, and a
+        // usage chunk with `"choices": []` when `stream_options.include_usage` is set.
+        let forced = signals_of_stream(include_str!("../../tests/fixtures/mlx/chat_stream_thinking.sse"));
+        assert_eq!(forced, vec![SIGNAL_REASONING_FIELD.to_string()]);
+        let o = observe([(forced.as_slice(), 0, 34)]);
+        assert!(forced_by_engine("off", Some(&o)), "asked off, thought anyway");
+        assert!(mismatch_note("off", Some(&o)).unwrap().starts_with("thinking forced by engine"));
+        let quiet = signals_of_stream(include_str!("../../tests/fixtures/mlx/chat_stream_no_thinking.sse"));
+        assert!(quiet.is_empty(), "{quiet:?}");
+        // What Anvil sends for "off" is what mlx_lm.server merges into apply_chat_template.
+        assert_eq!(overrides("off")["chat_template_kwargs"]["enable_thinking"], false);
+    }
+
     fn sig(reasoning_chars: usize, think_tag_chars: usize, answer_chars: usize, rt: Option<u64>, ct: Option<u64>) -> ThinkingSignals {
         ThinkingSignals { reasoning_chars, think_tag_chars, answer_chars, reasoning_tokens: rt, completion_tokens: ct }
     }

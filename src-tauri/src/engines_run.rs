@@ -304,6 +304,11 @@ impl RunningEngines {
             // `engines::launch`. Fields the engine has no flag for are listed in the console.
             kind if anvil_core::engines::launch::uses_launch_args(kind) => {
                 let la = anvil_core::engines::launch::launch_args(kind, profile, model_path.unwrap_or(&profile.model))?;
+                if kind == EngineKind::MlxLm {
+                    // mlx_lm 0.32.2 answers /v1/models with an empty body when the Hugging Face
+                    // cache folder does not exist yet (see engines::mlx).
+                    anvil_core::engines::mlx::ensure_hf_cache(&profile.env);
+                }
                 let port = profile.port.unwrap_or_else(|| anvil_core::engines::launch::default_port(kind));
                 let started = self.spawn(app, profile, &key, exe, la.command_line(), format!("http://127.0.0.1:{port}"))?;
                 for n in &la.not_applied {

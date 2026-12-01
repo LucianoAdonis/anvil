@@ -1,0 +1,10 @@
+: keepalive 25/25
+
+data: {"id": "chatcmpl-1", "system_fingerprint": "0.32.2-0.32.5-macOS-26.1-arm64", "object": "chat.completion.chunk", "model": "/Users/me/Anvil/models/mlx/mlx-community/Qwen3-1.7B-4bit", "created": 1796140800, "choices": [{"index": 0, "finish_reason": null, "delta": {"role": "assistant", "content": "4"}}]}
+
+data: {"id": "chatcmpl-1", "system_fingerprint": "0.32.2-0.32.5-macOS-26.1-arm64", "object": "chat.completion.chunk", "model": "/Users/me/Anvil/models/mlx/mlx-community/Qwen3-1.7B-4bit", "created": 1796140800, "choices": [{"index": 0, "finish_reason": "stop", "delta": {"role": "assistant"}}]}
+
+data: {"id": "chatcmpl-1", "system_fingerprint": "0.32.2-0.32.5-macOS-26.1-arm64", "object": "chat.completion", "model": "/Users/me/Anvil/models/mlx/mlx-community/Qwen3-1.7B-4bit", "created": 1796140800, "choices": [], "usage": {"prompt_tokens": 25, "completion_tokens": 2, "total_tokens": 27}}
+
+data: [DONE]
+

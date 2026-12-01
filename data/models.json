@@ -82,6 +82,16 @@
       },
       "ollama": "qwen3.8:27b",
       "lmstudio": "qwen/qwen3.8-27b",
+      "mlx": [
+        {
+          "label": "4bit",
+          "repo": "mlx-community/Qwen3.8-27B-4bit",
+          "bytes": 16074309358,
+          "bits": 4,
+          "group_size": 64,
+          "mode": "affine"
+        }
+      ],
       "settings": {
         "context": 32768,
         "temperature": 1.0,
@@ -306,6 +316,24 @@
       },
       "ollama": "qwen3.6:35b-a3b",
       "lmstudio": "qwen/qwen3.6-35b-a3b",
+      "mlx": [
+        {
+          "label": "4bit",
+          "repo": "mlx-community/Qwen3.6-35B-A3B-4bit",
+          "bytes": 20429167693,
+          "bits": 4,
+          "group_size": 64,
+          "mode": "affine"
+        },
+        {
+          "label": "8bit",
+          "repo": "mlx-community/Qwen3.6-35B-A3B-8bit",
+          "bytes": 37748366424,
+          "bits": 8,
+          "group_size": 64,
+          "mode": "affine"
+        }
+      ],
       "settings": {
         "context": 32768,
         "temperature": 1.0,
@@ -398,6 +426,16 @@
       },
       "ollama": "qwen3.5:27b",
       "lmstudio": "qwen/qwen3.5-27b",
+      "mlx": [
+        {
+          "label": "4bit",
+          "repo": "mlx-community/Qwen3.5-27B-4bit",
+          "bytes": 16081492791,
+          "bits": 4,
+          "group_size": 64,
+          "mode": "affine"
+        }
+      ],
       "settings": {
         "context": 32768,
         "temperature": 0.6,
@@ -479,6 +517,24 @@
       },
       "ollama": "qwen3.5:9b",
       "lmstudio": "qwen/qwen3.5-9b",
+      "mlx": [
+        {
+          "label": "4bit",
+          "repo": "mlx-community/Qwen3.5-9B-4bit",
+          "bytes": 5977071733,
+          "bits": 4,
+          "group_size": 64,
+          "mode": "affine"
+        },
+        {
+          "label": "8bit",
+          "repo": "mlx-community/Qwen3.5-9B-8bit",
+          "bytes": 10453443085,
+          "bits": 8,
+          "group_size": 64,
+          "mode": "affine"
+        }
+      ],
       "settings": {
         "context": 32768,
         "temperature": null,
@@ -559,6 +615,24 @@
       },
       "ollama": "qwen3.5:4b",
       "lmstudio": "qwen/qwen3.5-4b",
+      "mlx": [
+        {
+          "label": "4bit",
+          "repo": "mlx-community/Qwen3.5-4B-4bit",
+          "bytes": 3061129077,
+          "bits": 4,
+          "group_size": 64,
+          "mode": "affine"
+        },
+        {
+          "label": "8bit",
+          "repo": "mlx-community/Qwen3.5-4B-8bit",
+          "bytes": 5163524489,
+          "bits": 8,
+          "group_size": 64,
+          "mode": "affine"
+        }
+      ],
       "settings": {
         "context": 32768,
         "temperature": null,
@@ -828,6 +902,24 @@
       },
       "ollama": "qwen3-coder:30b",
       "lmstudio": "qwen/qwen3-coder-30b",
+      "mlx": [
+        {
+          "label": "4bit",
+          "repo": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit",
+          "bytes": 17197117354,
+          "bits": 4,
+          "group_size": 64,
+          "mode": "affine"
+        },
+        {
+          "label": "8bit",
+          "repo": "mlx-community/Qwen3-Coder-30B-A3B-Instruct-8bit",
+          "bytes": 32456772187,
+          "bits": 8,
+          "group_size": 64,
+          "mode": "affine"
+        }
+      ],
       "settings": {
         "context": 32768,
         "temperature": 0.7,
@@ -919,6 +1011,16 @@
       },
       "ollama": "gemma4:26b-a4b",
       "lmstudio": "google/gemma-4-26b-a4b",
+      "mlx": [
+        {
+          "label": "4bit",
+          "repo": "mlx-community/gemma-4-26b-a4b-it-4bit",
+          "bytes": 15373587005,
+          "bits": 4,
+          "group_size": 64,
+          "mode": "affine"
+        }
+      ],
       "settings": {
         "context": 32768,
         "temperature": 1.0,
@@ -1016,6 +1118,16 @@
       },
       "ollama": "gemma4:31b",
       "lmstudio": "google/gemma-4-31b",
+      "mlx": [
+        {
+          "label": "4bit",
+          "repo": "mlx-community/gemma-4-31b-it-4bit",
+          "bytes": 18444420181,
+          "bits": 4,
+          "group_size": 64,
+          "mode": "affine"
+        }
+      ],
       "settings": {
         "context": 32768,
         "temperature": 1.0,
@@ -1184,6 +1296,16 @@
       },
       "ollama": "gemma4:e4b",
       "lmstudio": "google/gemma-4-e4b",
+      "mlx": [
+        {
+          "label": "4bit",
+          "repo": "mlx-community/gemma-4-e4b-it-4bit",
+          "bytes": 5179239942,
+          "bits": 4,
+          "group_size": 64,
+          "mode": "affine"
+        }
+      ],
       "settings": {
         "context": 32768,
         "temperature": 1.0,
@@ -1270,6 +1392,16 @@
       },
       "ollama": "gemma4:e2b",
       "lmstudio": "google/gemma-4-e2b",
+      "mlx": [
+        {
+          "label": "4bit",
+          "repo": "mlx-community/gemma-4-e2b-it-4bit",
+          "bytes": 3583087091,
+          "bits": 4,
+          "group_size": 64,
+          "mode": "affine"
+        }
+      ],
       "settings": {
         "context": 32768,
         "temperature": 1.0,
@@ -1596,6 +1728,16 @@
       },
       "ollama": "deepseek-r1:8b",
       "lmstudio": "deepseek/deepseek-r1-0528-qwen3-8b",
+      "mlx": [
+        {
+          "label": "4bit",
+          "repo": "mlx-community/DeepSeek-R1-0528-Qwen3-8B-4bit",
+          "bytes": 4619336960,
+          "bits": 4,
+          "group_size": 64,
+          "mode": "affine"
+        }
+      ],
       "settings": {
         "context": 32768,
         "temperature": null,
@@ -1816,6 +1958,16 @@
       },
       "ollama": "glm-4.7-flash",
       "lmstudio": "zai-org/glm-4.7-flash",
+      "mlx": [
+        {
+          "label": "4bit",
+          "repo": "mlx-community/GLM-4.7-Flash-4bit",
+          "bytes": 16872848837,
+          "bits": 4,
+          "group_size": 64,
+          "mode": "affine"
+        }
+      ],
       "settings": {
         "context": 32768,
         "temperature": 1.0,
@@ -1883,6 +2035,16 @@
       },
       "ollama": "gpt-oss:20b",
       "lmstudio": "openai/gpt-oss-20b",
+      "mlx": [
+        {
+          "label": "MXFP4",
+          "repo": "mlx-community/gpt-oss-20b-MXFP4-Q8",
+          "bytes": 12104216673,
+          "bits": 4,
+          "group_size": 32,
+          "mode": "mxfp4"
+        }
+      ],
       "settings": {
         "context": 32768,
         "temperature": null,
@@ -2312,6 +2474,16 @@
       },
       "ollama": "devstral-small-2:24b",
       "lmstudio": "mistralai/devstral-small-2-2512",
+      "mlx": [
+        {
+          "label": "4bit",
+          "repo": "mlx-community/Devstral-Small-2-24B-Instruct-2512-4bit",
+          "bytes": 15136818166,
+          "bits": 4,
+          "group_size": 64,
+          "mode": "affine"
+        }
+      ],
       "settings": {
         "context": 32768,
         "temperature": 0.15,
@@ -2654,6 +2826,16 @@
       },
       "ollama": "phi4:14b",
       "lmstudio": "microsoft/phi-4",
+      "mlx": [
+        {
+          "label": "4bit",
+          "repo": "mlx-community/phi-4-4bit",
+          "bytes": 8256385797,
+          "bits": 4,
+          "group_size": 64,
+          "mode": "affine"
+        }
+      ],
       "settings": {
         "context": 16384,
         "temperature": null,
@@ -2729,6 +2911,24 @@
       },
       "ollama": "phi4-mini:3.8b",
       "lmstudio": "microsoft/phi-4-mini",
+      "mlx": [
+        {
+          "label": "4bit",
+          "repo": "mlx-community/Phi-4-mini-instruct-4bit",
+          "bytes": 2180065689,
+          "bits": 4,
+          "group_size": 64,
+          "mode": "affine"
+        },
+        {
+          "label": "8bit",
+          "repo": "mlx-community/Phi-4-mini-instruct-8bit",
+          "bytes": 4097976985,
+          "bits": 8,
+          "group_size": 64,
+          "mode": "affine"
+        }
+      ],
       "settings": {
         "context": 32768,
         "temperature": null,
@@ -2804,6 +3004,24 @@
       },
       "ollama": "llama3.1:8b",
       "lmstudio": null,
+      "mlx": [
+        {
+          "label": "4bit",
+          "repo": "mlx-community/Meta-Llama-3.1-8B-Instruct-4bit",
+          "bytes": 4526696925,
+          "bits": 4,
+          "group_size": 64,
+          "mode": "affine"
+        },
+        {
+          "label": "8bit",
+          "repo": "mlx-community/Meta-Llama-3.1-8B-Instruct-8bit",
+          "bytes": 8541705784,
+          "bits": 8,
+          "group_size": 64,
+          "mode": "affine"
+        }
+      ],
       "settings": {
         "context": 32768,
         "temperature": null,
@@ -2884,6 +3102,16 @@
       },
       "ollama": "llama3.3:70b",
       "lmstudio": null,
+      "mlx": [
+        {
+          "label": "4bit",
+          "repo": "mlx-community/Llama-3.3-70B-Instruct-4bit",
+          "bytes": 39706009339,
+          "bits": 4,
+          "group_size": 64,
+          "mode": "affine"
+        }
+      ],
       "settings": {
         "context": 32768,
         "temperature": null,

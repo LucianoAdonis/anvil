@@ -1,6 +1,7 @@
 //! Pull, load, unload and run models from one place: LM Studio (`lms get/load/unload/ls/ps`),
-//! Ollama (`/api/pull`, `/api/tags`, `/api/ps`, `keep_alive`) and llama.cpp (start
-//! `llama-server` with a library file). Pure parsing and planning; the Tauri side runs the
+//! Ollama (`/api/pull`, `/api/tags`, `/api/ps`, `keep_alive`), llama.cpp (start
+//! `llama-server` with a library file) and MLX-LM (download a whole Hugging Face repo into
+//! `<models>/mlx/`, then start `mlx_lm.server` with that folder). Pure parsing and planning; the Tauri side runs the
 //! commands and requests.
 
 use serde::{Deserialize, Serialize};
@@ -40,6 +41,7 @@ pub fn support(kind: EngineKind) -> Option<ModelOpsSupport> {
         EngineKind::LmStudio => ModelOpsSupport { kind, can_pull: true, can_load: true, pull_hint: "A model key or Hugging Face repo, for example qwen/qwen3-4b".into() },
         EngineKind::Ollama => ModelOpsSupport { kind, can_pull: true, can_load: true, pull_hint: "A tag from ollama.com/library, for example qwen3:4b".into() },
         EngineKind::LlamaCpp => ModelOpsSupport { kind, can_pull: false, can_load: true, pull_hint: "Download GGUF files on the Discover page; they appear here".into() },
+        EngineKind::MlxLm => ModelOpsSupport { kind, can_pull: true, can_load: true, pull_hint: "A Hugging Face MLX repo, for example mlx-community/Qwen3-1.7B-4bit".into() },
         _ => return None,
     })
 }
@@ -268,12 +270,36 @@ pub struct RunTarget {
     pub name: Option<String>,
 }
 
+/// The command line `mlx_lm.server` runs with for a model folder, as shown before a run.
+pub fn mlx_serve_step(folder: &str, port: u16) -> String {
+    format!("mlx_lm.server --model \"{folder}\" --host 127.0.0.1 --port {port}")
+}
+
+/// A path that is an MLX model folder rather than a GGUF file: no `.gguf` extension, and the
+/// MLX folder (`/mlx/`) or a folder name with a quantization suffix (`-4bit`, `-8bit`).
+pub fn looks_like_mlx_folder(path: &str) -> bool {
+    let p = path.replace('\\', "/").to_ascii_lowercase();
+    !p.ends_with(".gguf") && (p.contains("/mlx/") || p.trim_end_matches('/').rsplit('/').next().is_some_and(|n| n.ends_with("bit") || n.contains("mxfp")))
+}
+
 /// Pick an engine for a model. Preference:
 /// 1. an engine that already has this exact model (LM Studio key matching the file, an Ollama tag);
-/// 2. llama.cpp for a GGUF file when it is installed (it loads any file directly);
-/// 3. LM Studio for a GGUF when installed (Anvil can link the file into its folder first).
+/// 2. MLX-LM for an MLX model folder when it is installed;
+/// 3. llama.cpp for a GGUF file when it is installed (it loads any file directly);
+/// 4. LM Studio for a GGUF when installed (Anvil can link the file into its folder first).
 pub fn plan_run(target: &RunTarget, installed: &[EngineKind], lms_models: &[EngineLocalModel], ollama_models: &[EngineLocalModel], llama_port: u16) -> Option<RunPlan> {
     let has = |k: EngineKind| installed.contains(&k);
+    if let Some(path) = target.path.as_deref().filter(|p| looks_like_mlx_folder(p)) {
+        if !has(EngineKind::MlxLm) {
+            return None;
+        }
+        return Some(RunPlan {
+            engine: EngineKind::MlxLm,
+            model: path.to_string(),
+            steps: vec![mlx_serve_step(path, super::mlx::DEFAULT_PORT)],
+            reason: "MLX-LM serves MLX model folders on Apple Silicon".into(),
+        });
+    }
     let file = target.file_name.clone().or_else(|| target.path.as_deref().and_then(|p| p.rsplit(['/', '\\']).next().map(str::to_string)));
     if has(EngineKind::LmStudio) {
         let hit = lms_models.iter().find(|m| {
@@ -446,6 +472,24 @@ mod tests {
         let p = plan_run(&tag, &[EngineKind::Ollama], &[], &[], 8080).unwrap();
         assert_eq!((p.engine, p.steps.len()), (EngineKind::Ollama, 2));
         assert!(plan_run(&other, &[EngineKind::Ollama], &[], &[], 8080).is_none());
+    }
+
+    #[test]
+    fn mlx_folders_run_with_mlx_lm() {
+        let folder = "/Users/me/Anvil/models/mlx/mlx-community/Qwen3-1.7B-4bit";
+        assert!(looks_like_mlx_folder(folder));
+        assert!(looks_like_mlx_folder("/Volumes/ext/Qwen3-4B-8bit/"));
+        assert!(looks_like_mlx_folder("C:\\models\\mlx\\o\\n"));
+        assert!(!looks_like_mlx_folder("/Users/me/Anvil/models/unsloth/x/Qwen3-4B-Q4_K_M.gguf"));
+        assert!(!looks_like_mlx_folder("/Users/me/models/mlx/odd.gguf"));
+        let t = RunTarget { path: Some(folder.into()), ..Default::default() };
+        let all = [EngineKind::MlxLm, EngineKind::LlamaCpp, EngineKind::LmStudio];
+        let p = plan_run(&t, &all, &[], &[], 8080).unwrap();
+        assert_eq!(p.engine, EngineKind::MlxLm);
+        assert_eq!(p.steps, vec![format!("mlx_lm.server --model \"{folder}\" --host 127.0.0.1 --port 8090")]);
+        assert!(plan_run(&t, &[EngineKind::LlamaCpp], &[], &[], 8080).is_none(), "llama.cpp cannot load an MLX folder");
+        let s = support(EngineKind::MlxLm).unwrap();
+        assert!(s.can_pull && s.can_load && s.pull_hint.contains("mlx-community/"));
     }
 
     #[test]

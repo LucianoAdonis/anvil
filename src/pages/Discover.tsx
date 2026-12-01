@@ -6,6 +6,7 @@ import type { FitLabel, FrontierModel, HubEntry, HubFilter, HubSort, HubView, Jo
 import { bytes, errorText } from "../lib/format";
 import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, SegmentedControl, SkeletonCards, type Tone } from "../components/ui";
 import SpecializedModels from "../components/discover/SpecializedModels";
+import MlxModels from "../components/discover/MlxModels";
 import { HelpTip } from "../components/help/HelpTip";
 import RunModelButton from "../components/engines/RunModelButton";
 
@@ -53,11 +54,20 @@ function ScoreBar({ label, value, scale, reference }: { label: string; value: nu
   );
 }
 
-type DiscoverSection = "general" | "specialized";
+type DiscoverSection = "general" | "specialized" | "mlx";
 
 export default function Discover() {
   // General chat and coding models (the Model Hub) or single-job models (docs/SPECIALIZED.md).
   const [section, setSection] = useState<DiscoverSection>("general");
+  // MLX builds only make sense on an Apple Silicon Mac: the tab shows there (docs/MLX.md).
+  const [mac, setMac] = useState(false);
+  const [mlxInstalled, setMlxInstalled] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api.hardware().then((hw) => { if (live) setMac(hw.gpus.some((g) => g.vendor === "apple")); }).catch(() => {});
+    api.engineCatalog().then((c) => { if (live) setMlxInstalled(c.some((e) => e.info.kind === "mlxlm" && e.installation.installed)); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
   const [view, setView] = useState<HubView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -159,7 +169,9 @@ export default function Discover() {
         title="Discover"
         description={section === "general"
           ? "Popular open models you can run on this PC, with ready downloads and how they compare with frontier models such as Claude."
-          : "Open models that do one job well: images, documents and OCR, speech, embeddings, vision and code completion."}
+          : section === "mlx"
+            ? "MLX builds of the same models for Apple Silicon, served by MLX-LM from your models folder."
+            : "Open models that do one job well: images, documents and OCR, speech, embeddings, vision and code completion."}
         actions={section === "general" ? <Button icon="refresh" loading={refreshing} onClick={refresh}>{refreshing ? "Refreshing..." : "Refresh list"}</Button> : undefined}
       />
 
@@ -171,11 +183,12 @@ export default function Discover() {
           options={[
             { id: "general", label: "General", icon: "models" },
             { id: "specialized", label: "Specialized", icon: "sparkles" },
+            ...(mac ? [{ id: "mlx" as const, label: "MLX (Mac)", icon: "engine" as const }] : []),
           ]}
         />
       </div>
 
-      {section === "specialized" ? <SpecializedModels /> : (<>
+      {section === "specialized" ? <SpecializedModels /> : section === "mlx" ? <MlxModels mlxInstalled={mlxInstalled} /> : (<>
 
       <section className="filter-bar" aria-label="Filters">
         <div className="search">
@@ -331,6 +344,7 @@ export default function Discover() {
                   <p className="mono small muted">
                     {m.ollama && <>ollama: {m.ollama} </>}
                     {m.lmstudio && <>lm studio: {m.lmstudio} </>}
+                    {m.mlx && m.mlx.length > 0 && <>mlx: {m.mlx.map((b) => b.label).join(", ")} </>}
                     {m.gguf.mmproj && <>vision needs {m.gguf.mmproj.path} ({bytes(m.gguf.mmproj.bytes)})</>}
                   </p>
                   <p className="small subtle">

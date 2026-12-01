@@ -126,6 +126,9 @@ fn proc_match(kind: EngineKind) -> Option<ProcMatch> {
         LlamaSwap => ProcMatch { app: &[], service: &["llama-swap"], path_needles: &[] },
         Strata => ProcMatch { app: &[], service: &["strata"], path_needles: &[] },
         Llamafile => ProcMatch { app: &[], service: &["llamafile"], path_needles: &[] },
+        // `mlx_lm.server` is a Python script: the process is the Python of its environment
+        // (uv tool, pipx venv or Homebrew's libexec), so it is matched by that path.
+        MlxLm => ProcMatch { app: &[], service: &["mlx_lm.server"], path_needles: &["/uv/tools/mlx-lm/", "/pipx/venvs/mlx-lm/", "/cellar/mlx-lm/"] },
         _ => return None,
     })
 }
@@ -156,9 +159,10 @@ pub fn app_state(kind: EngineKind, procs: &[ProcessInfo]) -> AppState {
         }
         let s = stem(&p.name);
         let path = p.exe.as_deref().unwrap_or("").to_ascii_lowercase();
-        if m.app.contains(&s.as_str()) || m.path_needles.iter().any(|n| path.contains(n)) {
+        let by_path = m.path_needles.iter().any(|n| path.replace('\\', "/").contains(n));
+        if m.app.contains(&s.as_str()) || (by_path && !m.app.is_empty()) {
             app_procs.push(p);
-        } else if m.service.contains(&s.as_str()) {
+        } else if m.service.contains(&s.as_str()) || by_path {
             service = true;
         }
     }
@@ -427,6 +431,11 @@ mod tests {
         let mac = vec![proc(1, "LM Studio", "/Applications/LM Studio.app/Contents/MacOS/LM Studio", None)];
         assert_eq!(app_state(EngineKind::LmStudio, &mac), AppState::Running);
         assert_eq!(app_state(EngineKind::Vllm, &[]), AppState::Unknown);
+        // MLX-LM has no app: the Python of its uv environment counts as its service.
+        let mlx = [ProcessInfo { pid: 9, name: "python3.12".into(), exe: Some("/Users/me/.local/share/uv/tools/mlx-lm/bin/python3.12".into()), has_window: None }];
+        assert_eq!(app_state(EngineKind::MlxLm, &mlx), AppState::Headless);
+        let other_python = [ProcessInfo { pid: 9, name: "python3.12".into(), exe: Some("/opt/homebrew/bin/python3.12".into()), has_window: None }];
+        assert_eq!(app_state(EngineKind::MlxLm, &other_python), AppState::NotRunning);
     }
 
     #[test]
