@@ -180,7 +180,7 @@ describe("Chat presets", () => {
     vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: false, context_length: 131072, source: "engine" });
   });
 
-  it("a new chat starts from a preset: prompt, sampling and pace go into the request", async () => {
+  it("a new chat starts from a preset: prompt, sampling and whole-message delivery", async () => {
     const l = captureListeners();
     render(<Chat />);
     await ready();
@@ -195,9 +195,12 @@ describe("Chat presets", () => {
     expect(chatApi.stream).toHaveBeenCalledWith(expect.objectContaining({ temperature: 1, top_p: 0.95, max_tokens: 1024, thinking: "off" }));
     await act(async () => {});
     act(() => l.delta({ job: 31, content: "The door creaked.", reasoning: "" }));
-    expect(screen.getByText(/shown at 8 tok\/s/i)).toBeInTheDocument();
+    // The story preset delivers whole messages: the reply is written behind a typing indicator.
+    expect(screen.getByRole("status", { name: /typing/i })).toBeInTheDocument();
+    expect(screen.queryByText("The door creaked.")).not.toBeInTheDocument();
+    expect((screen.getByLabelText(/^delivery$/i) as HTMLSelectElement).value).toBe("whole");
     // Changing a setting makes the chat custom again.
-    await userEvent.click(screen.getByRole("button", { name: /^off$/i }));
+    await userEvent.selectOptions(screen.getByLabelText(/^delivery$/i), "stream");
     expect((screen.getByLabelText(/^chat preset/i) as HTMLSelectElement).selectedOptions[0].textContent).toMatch(/changed from a preset/i);
   });
 
@@ -266,5 +269,107 @@ describe("Chat presets", () => {
     await userEvent.type(message(), "Still works");
     await userEvent.click(screen.getByRole("button", { name: /^send/i }));
     expect(chatApi.stream).toHaveBeenCalled();
+  });
+});
+
+/** A chat set to deliver whole messages, with the given delivery. */
+async function wholeChat(l: ReturnType<typeof captureListeners>, delivery: Record<string, unknown>) {
+  vi.mocked(chatApi.presets).mockResolvedValue({ ...structuredClone(f.chatPresetView), defaults: { ...f.chatPresetView.defaults, delivery: { mode: "whole", delay: "fixed", seconds: 0.3, chars_per_second: 30, min_seconds: 0, max_seconds: 10, split: false, ...delivery } as never } });
+  render(<Chat />);
+  await ready();
+  await userEvent.type(message(), "Go");
+  await userEvent.click(screen.getByRole("button", { name: /^send/i }));
+  await act(async () => {});
+  return l;
+}
+
+describe("Chat whole-message delivery", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(api.enginesDetect).mockResolvedValue(f.engines);
+    vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: false, context_length: 131072, source: "engine" });
+  });
+
+  it("writes the reply hidden, saves it as it streams, then shows it whole after the delay", async () => {
+    const l = await wholeChat(captureListeners(), {});
+    act(() => l.delta({ job: 31, content: "All of it at once.", reasoning: "" }));
+    expect(screen.getByRole("status", { name: /typing/i })).toBeInTheDocument();
+    expect(screen.queryByText("All of it at once.")).not.toBeInTheDocument();
+    act(() => l.done({ job: 31, kind: "chat", ok: true, message: "done", value: STATS }));
+    // Saved in full before it is shown.
+    expect(vi.mocked(chatApi.save).mock.calls.at(-1)![0].messages[1].content).toBe("All of it at once.");
+    expect(screen.queryByText("All of it at once.")).not.toBeInTheDocument();
+    expect(await screen.findByText("All of it at once.", {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: /typing/i })).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/reply speed/i)).toBeInTheDocument();
+  });
+
+  it("splits a long reply into a bubble per paragraph, each after its own delay", async () => {
+    const l = await wholeChat(captureListeners(), { seconds: 0.4, split: true });
+    act(() => l.delta({ job: 31, content: "First part.\n\nSecond part.", reasoning: "" }));
+    act(() => l.done({ job: 31, kind: "chat", ok: true, message: "done", value: STATS }));
+    expect(await screen.findByText("First part.", {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(screen.queryByText("Second part.")).not.toBeInTheDocument();
+    expect(screen.getByRole("status", { name: /typing/i })).toBeInTheDocument();
+    const second = await screen.findByText("Second part.", {}, { timeout: 2000 });
+    expect(second.closest(".bubble")).not.toBe(screen.getByText("First part.").closest(".bubble"));
+  });
+
+  it("Show all and Stop show the reply at once", async () => {
+    const l = await wholeChat(captureListeners(), { seconds: 60 });
+    act(() => l.delta({ job: 31, content: "Partial answer", reasoning: "" }));
+    await userEvent.click(screen.getByRole("button", { name: /^stop/i }));
+    expect(screen.getByText("Partial answer")).toBeInTheDocument();
+    act(() => l.done({ job: 31, kind: "chat", ok: true, message: "done", value: STATS }));
+
+    await userEvent.type(message(), "Again");
+    await userEvent.click(screen.getByRole("button", { name: /^send/i }));
+    await act(async () => {});
+    act(() => l.delta({ job: 31, content: "Second reply", reasoning: "" }));
+    act(() => l.done({ job: 31, kind: "chat", ok: true, message: "done", value: STATS }));
+    expect(screen.queryByText("Second reply")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /show all/i }));
+    expect(screen.getByText("Second reply")).toBeInTheDocument();
+  });
+});
+
+describe("Chat suggestion options", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(chatApi.presets).mockResolvedValue(structuredClone(f.chatPresetView));
+    vi.mocked(api.enginesDetect).mockResolvedValue(f.engines);
+    vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: false, context_length: 131072, source: "engine" });
+  });
+
+  it("asks with the chat's options, adds more on More, and the pencil edits before sending", async () => {
+    const l = captureListeners();
+    render(<Chat />);
+    await ready();
+    await userEvent.click(screen.getByRole("switch", { name: /suggest replies/i }));
+    await userEvent.selectOptions(screen.getByLabelText(/how many suggested replies/i), "6");
+    await userEvent.selectOptions(screen.getByLabelText(/suggestion style/i), "questions");
+    await userEvent.click(screen.getByRole("switch", { name: /send on click/i }));
+    await sendAndFinish(l, "Explain caches");
+    await waitFor(() => expect(chatApi.suggest).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(chatApi.suggest).mock.calls[0][0]).toMatchObject({ options: { count: 6, length: "short", style: "questions", instruction: "" }, exclude: [] });
+    await act(async () => {});
+    act(() => l.done({ job: 41, kind: "suggest", ok: true, message: "done", value: JSON.stringify(["Why?", "How big?"]) }));
+    const group = await screen.findByRole("group", { name: /suggested replies/i });
+
+    await userEvent.click(within(group).getByRole("button", { name: /suggest more replies/i }));
+    await waitFor(() => expect(chatApi.suggest).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(chatApi.suggest).mock.calls[1][0].exclude).toEqual(["Why?", "How big?"]);
+    // The chips stay while more are asked for.
+    expect(within(group).getByRole("button", { name: "Why?" })).toBeInTheDocument();
+    expect(screen.getByText(/suggesting more/i)).toBeInTheDocument();
+    await act(async () => {});
+    act(() => l.done({ job: 41, kind: "suggest", ok: true, message: "done", value: JSON.stringify(["how big?", "What evicts first?"]) }));
+    await waitFor(() => expect(within(group).getByRole("button", { name: "What evicts first?" })).toBeInTheDocument());
+    expect(within(group).getAllByRole("button", { name: /^(why\?|how big\?)$/i })).toHaveLength(2);
+
+    // Send on click is on: the pencil puts the reply in the box instead of sending it.
+    await userEvent.click(within(group).getByRole("button", { name: /edit before sending: what evicts first/i }));
+    expect(message().value).toBe("What evicts first?");
+    expect(chatApi.stream).toHaveBeenCalledTimes(1);
   });
 });

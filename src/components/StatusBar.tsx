@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { api, engineOpsApi, ENGINE_NAMES, type EngineStatus, type HardwareInfo, type JobDoneEvent, type JobProgressEvent, type PresenceView } from "../lib/api";
+import { api, ENGINE_NAMES, type EngineStatus, type HardwareInfo, type JobDoneEvent, type JobProgressEvent, type PresenceView } from "../lib/api";
+import { refreshEngines, useEngineStatus, type StartingEngine } from "../lib/engineStatus";
 import { ProgressBar, useToast } from "./ui";
 import TipsButton from "./TipsButton";
 
@@ -20,21 +21,20 @@ const DONE_TITLES: Record<JobDoneEvent["kind"], [string, string]> = {
   suggest: ["", ""],
 };
 
-/** Live machine state for the shell: running engines, GPU memory and background jobs. */
+/** Live machine state for the shell: running engines (the shared engine state, the same answer
+ * the Dashboard and Engines show), GPU memory and background jobs. */
 export function useShellStatus() {
-  const [engines, setEngines] = useState<EngineStatus[] | null>(null);
+  const shared = useEngineStatus();
+  const engines = shared.detected;
+  const presence = shared.presence;
   const [hardware, setHardware] = useState<HardwareInfo | null>(null);
   const [jobs, setJobs] = useState<ActiveJob[]>([]);
-  const [presence, setPresence] = useState<PresenceView | null>(null);
   const notify = useToast();
 
   useEffect(() => {
     let cancelled = false;
     const poll = () => {
-      api.enginesDetect().then((e) => { if (!cancelled) setEngines(e); }).catch(() => { if (!cancelled) setEngines([]); });
       api.hardware().then((h) => { if (!cancelled) setHardware(h); }).catch(() => {});
-      // Window open, background, idle server or a loaded model; unavailable in older backends.
-      Promise.resolve().then(() => engineOpsApi.presence()).then((p) => { if (!cancelled) setPresence(p); }).catch(() => {});
     };
     poll();
     const id = setInterval(poll, POLL_MS);
@@ -61,12 +61,12 @@ export function useShellStatus() {
       if (e.kind === "chat" || e.kind === "suggest") return;
       const [okTitle, badTitle] = DONE_TITLES[e.kind];
       notify({ title: e.ok ? okTitle : badTitle, text: e.message || undefined, tone: e.ok ? "ok" : "bad" });
-      if (e.kind === "install") api.enginesDetect().then(setEngines).catch(() => {});
+      if (e.kind === "install") void refreshEngines({ force: true });
     }).then((fn) => { if (disposed) fn(); else offDone = fn; }).catch(() => {});
     return () => { disposed = true; offProgress?.(); offDone?.(); };
   }, [notify]);
 
-  return { engines, hardware, jobs, presence };
+  return { engines, hardware, jobs, presence, starting: shared.starting };
 }
 
 const JOB_LABEL: Record<ActiveJob["kind"], string> = { install: "Installing", download: "Downloading", bench: "Benchmarking" };
@@ -75,8 +75,10 @@ function gb(mb: number) {
   return (mb / 1024).toFixed(1);
 }
 
-export default function StatusBar({ engines, hardware, jobs, version, preview, onOpenEngines, presence }: {
+export default function StatusBar({ engines, hardware, jobs, version, preview, onOpenEngines, presence, starting = [] }: {
   engines: EngineStatus[] | null;
+  /** Engines started from Anvil that do not answer yet. */
+  starting?: StartingEngine[];
   /** When present, says exactly what is up: a loaded model by name, an idle server, an app. */
   presence?: PresenceView | null;
   hardware: HardwareInfo | null;
@@ -93,7 +95,12 @@ export default function StatusBar({ engines, hardware, jobs, version, preview, o
   return (
     <footer className="statusbar" aria-label="Status">
       <span className="status-item status-engines">
-        {presence ? (
+        {starting.length > 0 ? (
+          <button type="button" onClick={onOpenEngines} title="Waiting for the server to answer">
+            <span className="dot busy" aria-hidden="true" />
+            <span className="truncate status-summary">Starting {starting.map((s) => ENGINE_NAMES[s.kind]).join(" and ")}</span>
+          </button>
+        ) : presence ? (
           <button type="button" onClick={onOpenEngines} title={presence.engines.map((p) => p.detail).join("\n") || undefined}>
             <span className={`dot${presence.engines.some((p) => p.server === "model_loaded") ? " ok" : presence.engines.some((p) => p.server !== "off") ? " warn" : ""}`} aria-hidden="true" />
             <span className="truncate status-summary">{presence.summary}</span>

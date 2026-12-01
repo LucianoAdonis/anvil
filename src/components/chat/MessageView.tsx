@@ -2,7 +2,7 @@
 // breaks kept), attachments, reasoning, speed readout and actions (copy, edit and resend,
 // regenerate, delete).
 import { lazy, memo, Suspense } from "react";
-import type { ChatAvatar, StoredMessage } from "../../lib/api";
+import type { ChatAvatar, Delivery, StoredMessage } from "../../lib/api";
 import { seconds, tps } from "../../lib/format";
 import { hardBreaks, modelLabel } from "../../lib/chatView";
 import { Icon } from "../ui";
@@ -11,11 +11,13 @@ import { CopyButton } from "./CopyButton";
 import { ToolCalls } from "../tools/ToolCalls";
 import { charsPerToken } from "../../lib/chatPace";
 import { usePacedText } from "./usePacedText";
+import { useDelivery } from "./useDelivery";
+import { splitParagraphs } from "../../lib/chatDelivery";
 
 // The Markdown renderer (and its highlighter grammars) loads with the first message, not at start-up.
 const Markdown = lazy(() => import("./Markdown"));
 
-export const MessageView = memo(function MessageView({ m, streaming, isLastReply, disabled, avatar, onEdit, onRegenerate, onDelete, onDecide, pace = 0, onPaceDone, onShowAll, onReveal }: {
+export const MessageView = memo(function MessageView({ m, streaming, isLastReply, disabled, avatar, onEdit, onRegenerate, onDelete, onDecide, pace = 0, delivery = null, split = false, onPaceDone, onShowAll, onReveal }: {
   m: StoredMessage;
   streaming: boolean;
   isLastReply: boolean;
@@ -29,6 +31,10 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
   onDecide?: (callId: string, allow: boolean) => void;
   /** Reading pace this reply is being revealed at (tokens per second); 0 shows it all. */
   pace?: number;
+  /** Whole-message delivery this reply is being delivered with (src/lib/chatDelivery.ts). */
+  delivery?: Delivery | null;
+  /** Show the reply as one bubble per paragraph (the chat delivers by paragraph). */
+  split?: boolean;
   /** The paced reveal caught up with a finished reply. */
   onPaceDone?: (id: string) => void;
   /** Show the rest of a paced reply now. */
@@ -38,10 +44,54 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
 }) {
   const user = m.role === "user";
   const st = m.stats;
-  const paced = usePacedText(m.content, user ? 0 : pace, charsPerToken(m.content, st?.completion_tokens), !streaming, () => onPaceDone?.(m.id), onReveal);
+  const whole = !user && delivery ? delivery : null;
+  const paced = usePacedText(m.content, user || whole ? 0 : pace, charsPerToken(m.content, st?.completion_tokens), !streaming, () => onPaceDone?.(m.id), onReveal);
+  const startedAt = Number.isFinite(Date.parse(m.created_at)) ? Math.min(Date.parse(m.created_at), Date.now()) : Date.now();
+  const delivered = useDelivery(m.content, !streaming, whole, startedAt, () => onPaceDone?.(m.id), onReveal);
+  // While a whole-message delivery runs, stats, errors and actions wait for the last part.
+  const holding = !!whole && delivered.pending;
   // A reply saved with nothing in it and no outcome: Anvil closed (or crashed) while it was written.
   const interrupted = !user && !streaming && !m.content && !m.error && !st && !(m.tool_calls && m.tool_calls.length);
-  const text = user ? hardBreaks(m.content) : paced.text;
+  const text = user ? hardBreaks(m.content) : whole ? delivered.parts.join("\n\n") : paced.text;
+  // Paragraph bubbles: the delivered parts while delivering, else the reply's own paragraphs.
+  const bubbles = !user && (whole?.split || (split && !whole)) ? (whole ? delivered.parts : splitParagraphs(m.content)) : null;
+  const first = bubbles ? bubbles[0] ?? "" : text;
+  const rest = bubbles ? bubbles.slice(1) : [];
+  const typing = (
+    <span className="typing typing-labelled" role="status" aria-label={whole ? "Typing" : "Generating"}>
+      {whole && <span className="typing-text">typing</span>}<i /><i /><i />
+    </span>
+  );
+  const footer = (
+    <>
+      {paced.revealing && (
+        <div className="pace-row" role="status">
+          <Icon name="clock" size={12} />
+          <span>Shown at {pace} tok/s{paced.behind > 0 ? `, the model is ${paced.behind} tokens ahead` : ""}</span>
+          <button type="button" className="link-button" onClick={() => onShowAll?.(m.id)}>Show all</button>
+        </div>
+      )}
+      {holding && (
+        <div className="pace-row" role="status">
+          <Icon name="clock" size={12} />
+          <span>{streaming ? "Writing the whole reply before showing it" : "The rest arrives in a moment"}</span>
+          <button type="button" className="link-button" onClick={() => onShowAll?.(m.id)}>Show all</button>
+        </div>
+      )}
+      {st && !holding && (
+        <div className="stats" aria-label="Reply speed">
+          <span title="How fast the model wrote this reply"><Icon name="zap" size={12} /> {m.pace ? "model " : ""}{tps(st.tokens_per_s)} tok/s</span>
+          {m.pace ? <span title="The reading pace this reply was shown at">shown at {m.pace} tok/s</span> : null}
+          <span>TTFT {seconds(st.ttft_s)}</span>
+          {st.completion_tokens != null && <span>{st.completion_tokens} tokens</span>}
+          <span>{seconds(st.seconds)}</span>
+          {st.finish_reason === "length" && <span className="warn-text">cut at max tokens</span>}
+          {st.finish_reason === "cancelled" && <span>stopped</span>}
+        </div>
+      )}
+      {m.error && !holding && <p className="error">{m.error}</p>}
+    </>
+  );
   return (
     <div className={`msg ${m.role}`}>
       <AvatarView avatar={avatar} role={m.role} />
@@ -64,34 +114,28 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
             </details>
           )}
           {m.tool_calls && m.tool_calls.length > 0 && <ToolCalls events={m.tool_calls} onDecide={streaming ? onDecide : undefined} live={streaming} />}
-          {text ? (
-            <Suspense fallback={<p className="plain-text">{text}</p>}><Markdown text={text} /></Suspense>
-          ) : (streaming || paced.revealing) && !m.error ? (
-            <span className="typing" role="status" aria-label="Generating"><i /><i /><i /></span>
+          {first ? (
+            <Suspense fallback={<p className="plain-text">{first}</p>}><Markdown text={first} /></Suspense>
+          ) : (streaming || paced.revealing || holding) && !m.error ? (
+            typing
           ) : interrupted ? (
             <p className="small muted">This reply was interrupted before it finished. Regenerate to ask again.</p>
           ) : null}
-          {paced.revealing && (
-            <div className="pace-row" role="status">
-              <Icon name="clock" size={12} />
-              <span>Shown at {pace} tok/s{paced.behind > 0 ? `, the model is ${paced.behind} tokens ahead` : ""}</span>
-              <button type="button" className="link-button" onClick={() => onShowAll?.(m.id)}>Show all</button>
-            </div>
-          )}
-          {st && (
-            <div className="stats" aria-label="Reply speed">
-              <span title="How fast the model wrote this reply"><Icon name="zap" size={12} /> {m.pace ? "model " : ""}{tps(st.tokens_per_s)} tok/s</span>
-              {m.pace ? <span title="The reading pace this reply was shown at">shown at {m.pace} tok/s</span> : null}
-              <span>TTFT {seconds(st.ttft_s)}</span>
-              {st.completion_tokens != null && <span>{st.completion_tokens} tokens</span>}
-              <span>{seconds(st.seconds)}</span>
-              {st.finish_reason === "length" && <span className="warn-text">cut at max tokens</span>}
-              {st.finish_reason === "cancelled" && <span>stopped</span>}
-            </div>
-          )}
-          {m.error && <p className="error">{m.error}</p>}
+          {rest.length === 0 && !(first && holding) && footer}
         </div>
-        {!streaming && !paced.revealing && (m.content || m.error || interrupted) && (
+        {rest.map((part, i) => (
+          <div key={i} className="bubble bubble-more">
+            <Suspense fallback={<p className="plain-text">{part}</p>}><Markdown text={part} /></Suspense>
+            {i === rest.length - 1 && !holding && footer}
+          </div>
+        ))}
+        {first && holding && (
+          <div className="bubble bubble-more bubble-typing">
+            {typing}
+            {footer}
+          </div>
+        )}
+        {!streaming && !paced.revealing && !holding && (m.content || m.error || interrupted) && (
           <div className="msg-actions">
             {m.content && <CopyButton text={m.content} label="Copy" className="msg-action" />}
             {user && <button type="button" className="msg-action" disabled={disabled} onClick={() => onEdit(m)}><Icon name="pencil" size={13} /><span>Edit</span></button>}

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { api, benchApi, ENGINE_NAMES } from "../lib/api";
 import type { EngineStatus, Suite, Profile, BenchResult, BenchProgress, BenchProgressExtra, JobDoneEvent, RunTypeInfo } from "../lib/api";
-import { tps, errorText } from "../lib/format";
+import { tps, errorText, modelName } from "../lib/format";
 import CapabilityTable from "../components/bench/CapabilityTable";
 import Preflight from "../components/bench/Preflight";
 import CompareView from "../components/bench/CompareView";
@@ -16,6 +16,7 @@ import { Badge, Button, Card, CardHeader, Chip, Drawer, EmptyState, Icon, Menu, 
 import { EXPORT_LABEL, exportResults, type ResultExportFormat } from "../components/bench/exportResults";
 import { HelpTip } from "../components/help/HelpTip";
 import StartModel from "../components/bench/StartModel";
+import { publishDetected, useEngineStatus } from "../lib/engineStatus";
 import { nothingReady } from "../components/bench/startLogic";
 import { checkContext, loadContextFor, scenarioContext, suiteContext, tokensText } from "../components/bench/context";
 import { useGoTo } from "../lib/nav";
@@ -75,6 +76,7 @@ export default function Benchmarks() {
           api.resultsList(),
         ]);
         if (cancelled) return;
+        publishDetected(engs);
         setEngines(engs);
         setEnginesLoaded(true);
         setSuites(svs);
@@ -138,10 +140,18 @@ export default function Benchmarks() {
   useEffect(() => {
     if (!noModelReady || running) return;
     const id = setInterval(() => {
-      api.enginesDetect().then(applyEngines).catch(() => {});
+      api.enginesDetect().then((engs) => { publishDetected(engs); applyEngines(engs); }).catch(() => {});
     }, 10_000);
     return () => clearInterval(id);
   }, [noModelReady, running]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // An engine started or stopped elsewhere (Engines, the Dashboard, the status bar's poll) shows
+  // up here too: the shared engine state is the same answer every view reads.
+  const shared = useEngineStatus({ watch: false });
+  useEffect(() => {
+    if (!enginesLoaded || running || !shared.detected || shared.detected === engines) return;
+    applyEngines(shared.detected);
+  }, [shared.detected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const currentSuite = suites.find((s) => s.id === selectedSuiteId);
   const currentModel = currentEngine?.models.find((m) => m.id === selectedModel);
@@ -470,8 +480,8 @@ export default function Benchmarks() {
                 Model
                 <select value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)} disabled={running || nonEmbeddingModels.length === 0}>
                   {nonEmbeddingModels.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.id}
+                    <option key={m.id} value={m.id} title={m.id}>
+                      {modelName(m.id)}
                     </option>
                   ))}
                 </select>

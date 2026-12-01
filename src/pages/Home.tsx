@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
 import type { PageId } from "../App";
-import { api, type EngineStatus, type HardwareInfo, type BenchResult, ENGINE_NAMES } from "../lib/api";
-import { bytes, errorText, tps } from "../lib/format";
+import { api, type HardwareInfo, type BenchResult, ENGINE_NAMES } from "../lib/api";
+import { useEngineStatus } from "../lib/engineStatus";
+import { bytes, errorText, modelName, tps } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
 import { Badge, Button, Card, CardHeader, Chip, EmptyState, Notice, ProgressBar, Skeleton, Stat } from "../components/ui";
 
 export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }) {
-  const [engines, setEngines] = useState<EngineStatus[]>([]);
-  const [enginesLoaded, setEnginesLoaded] = useState(false);
+  // The shared engine state: the same answer as the Dashboard, Engines and the status bar.
+  const shared = useEngineStatus();
+  const engines = shared.detected ?? [];
+  const enginesLoaded = shared.detected !== null;
   const [hardware, setHardware] = useState<HardwareInfo | null>(null);
   const [results, setResults] = useState<BenchResult[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -19,11 +22,6 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
     async function load() {
       try {
         await Promise.allSettled([
-          api.enginesDetect().then((data) => {
-            if (!cancelled) setEngines(data);
-          }).finally(() => {
-            if (!cancelled) setEnginesLoaded(true);
-          }),
           api.hardware().then((data) => {
             if (!cancelled) setHardware(data);
           }),
@@ -120,7 +118,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
                           {eng.version && <Chip>{eng.version}</Chip>}
                         </div>
                         <div className="small muted truncate">
-                          {loaded.length > 0 ? loaded.map((m) => m.id).join(", ") : "no model loaded"}
+                          {loaded.length > 0 ? loaded.map((m) => modelName(m.id)).join(", ") : "no model loaded"}
                         </div>
                       </div>
                       {loaded.length > 0 ? <Badge tone="ok" dot>Model loaded</Badge> : <Badge tone="warn" dot title="The server answers but has no model in memory">Server on, no model</Badge>}

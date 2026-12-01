@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, appuxApi, engineOpsApi, ENGINE_NAMES, type EngineKind, type EngineLocalModel, type EngineStatus } from "../../lib/api";
 import { errorText } from "../../lib/format";
+import { publishDetected } from "../../lib/engineStatus";
 import { Button, Card, CardHeader, Icon, Notice, ProgressBar } from "../ui";
 import { tokensText } from "./context";
 import { crashedRun, elapsedText, findReady, LOAD_TIMEOUT_MS, POLL_MS, START_KINDS, type ReadyModel } from "./startLogic";
@@ -101,6 +102,7 @@ export default function StartModel({
       try {
         const engines = await api.enginesDetect();
         if (stopped || !alive.current) return;
+        publishDetected(engines);
         onEngines(engines);
         const ready = findReady(engines, kind, model, loading.launchedUrl);
         if (ready && (loading.loadDone || kind === "llamacpp")) {

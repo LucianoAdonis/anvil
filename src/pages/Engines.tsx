@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { api, engineMoreApi, type EngineStatus, type CatalogEntry, type StartedEngine, type EngineKind, type EnginePresence, type Thinking, ENGINE_NAMES } from "../lib/api";
-import { errorText } from "../lib/format";
+import { errorText, modelName } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
 import EngineStatusPanel from "../components/engines/EngineStatusPanel";
 import EngineUpdates from "../components/engines/EngineUpdates";
 import LlamaCppBuilds from "../components/engines/LlamaCppBuilds";
-import { Badge, Button, Card, Chip, Drawer, EmptyState, Icon, Menu, Modal, Notice, PageHeader, Section, SkeletonCards, TableWrap, type MenuEntry } from "../components/ui";
+import { Badge, Button, Card, Chip, Drawer, EmptyState, Icon, Menu, Modal, Notice, PageHeader, ProgressBar, Section, SkeletonCards, TableWrap, type MenuEntry } from "../components/ui";
 import { engineProfilesIntent, optimizeIntent, useGoTo } from "../lib/nav";
 import { HelpTip } from "../components/help/HelpTip";
 import EngineKeyDialog from "../components/engines/EngineKeyDialog";
 import EngineModels, { MODEL_OPS_KINDS } from "../components/engines/EngineModels";
-import { presenceTone, usePresence } from "../components/engines/presence";
+import { presenceTone } from "../components/engines/presence";
+import { dismissTimeout, isStarting, refreshEngines, startingLabel, trackStart, useEngineStatus, type StartingEngine } from "../lib/engineStatus";
 import { scrollToAnchor, takeJump } from "../lib/jump";
 
 type LaunchFormState = { kind: EngineKind; model: string; port: number };
@@ -37,18 +38,41 @@ function needsModel(kind: EngineKind) {
   return kind === "strata" || LIBRARY_MODEL.includes(kind);
 }
 
+/** Whether a quick launch of `kind` with `model` is ready only once a model is loaded. */
+export function launchWantsModel(kind: EngineKind, model: string): boolean {
+  if (kind === "lmstudio") return model.trim() !== "";
+  return kind !== "ollama" && kind !== "llamaswap";
+}
+
+/** The current time, ticking every second while `on` (for "Starting (12 s)"). */
+function useNow(on: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [on]);
+  return now;
+}
+
 /** Engines that profiles and the optimizer cover. */
 const PROFILE_ENGINES: EngineKind[] = ["lmstudio", "llamacpp", "ollama", "strata"];
 
 export default function Engines() {
   const goTo = useGoTo();
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
-  const [running, setRunning] = useState<EngineStatus[]>([]);
-  const [started, setStarted] = useState<StartedEngine[]>([]);
+  // Running servers, presence and Anvil's own starts: the shared engine state, polled while this
+  // page is open and refreshed after every launch, load and stop (src/lib/engineStatus.ts).
+  const engines = useEngineStatus();
+  const running: EngineStatus[] = engines.detected ?? [];
+  const started: StartedEngine[] = engines.started;
+  const presence = engines.presence;
   const [loaded, setLoaded] = useState(false);
-  const [detectError, setDetectError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const detectError = actionError ?? engines.error;
+  const setDetectError = setActionError;
   const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [startedError, setStartedError] = useState<string | null>(null);
   const [log, setLog] = useState("");
   const [doneMsg, setDoneMsg] = useState<string | null>(null);
   const [consoleLog, setConsoleLog] = useState<string | null>(null);
@@ -58,7 +82,7 @@ export default function Engines() {
 
   // Bumped after installs and launches so the status, builds and versions panels reload.
   const [panelsKey, setPanelsKey] = useState(0);
-  const presence = usePresence(10_000, panelsKey);
+  const now = useNow(engines.starting.length > 0);
   const [keyFor, setKeyFor] = useState<{ kind: EngineKind; baseUrl: string | null } | null>(null);
   const [modelsFor, setModelsFor] = useState<EngineKind | null>(null);
 
@@ -88,6 +112,9 @@ export default function Engines() {
       setLaunchError(`Select a ${ENGINE_NAMES[kind]} model before starting.`);
       return;
     }
+    // A second press while the first start is still running would start a second server (or
+    // load a second copy of the model in LM Studio).
+    if (launching || isStarting(kind)) return;
     setLaunching(true);
     setLaunchError(null);
     consoleProfile.current = `${kind}-quick`;
@@ -98,7 +125,9 @@ export default function Engines() {
         setConsoleTitle(`${ENGINE_NAMES[kind]} console`);
         setOpenFor(null);
         setConsoleOpen(true);
-        setStarted((list) => [...list.filter((s) => s.profile !== startedEngine.profile), startedEngine]);
+        // Poll until the server answers (with the model, when one was asked for): the card
+        // shows "Starting" meanwhile, and every view updates when it is up.
+        void trackStart(kind, { baseUrl: startedEngine.base_url, wantModel: launchWantsModel(kind, form.model) }).then(() => setPanelsKey((k) => k + 1));
         // Fetch logs using the profile returned by launch.
         api.engineLogs(startedEngine.profile).then((lines) => {
           setConsoleLog(lines.join("\n"));
@@ -109,21 +138,17 @@ export default function Engines() {
   }
 
   // Initial load on mount.
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => { void refresh(false); }, []);
 
-  async function refresh() {
-    setDetectError(null);
-    const [catalogRes, detectRes, startedRes] = await Promise.allSettled([
+  /** The catalog, and the shared engine state (`force`: a new answer, not one already on its way). */
+  async function refresh(force = true) {
+    setActionError(null);
+    const [catalogRes] = await Promise.allSettled([
       api.engineCatalog(),
-      api.enginesDetect(),
-      api.enginesStarted(),
+      refreshEngines({ force }),
     ]);
     if (catalogRes.status === "fulfilled") setCatalog(catalogRes.value);
     else setCatalogError(errorText(catalogRes.reason));
-    if (detectRes.status === "fulfilled") setRunning(detectRes.value);
-    else setDetectError(errorText(detectRes.reason));
-    if (startedRes.status === "fulfilled") setStarted(startedRes.value);
-    else setStartedError(errorText(startedRes.reason));
     setLoaded(true);
   }
 
@@ -157,9 +182,7 @@ export default function Engines() {
           if (e.ok) {
             setDoneMsg("Installation complete.");
             setPanelsKey((k) => k + 1);
-            const [detected, startedList, cat] = await Promise.all([api.enginesDetect(), api.enginesStarted(), api.engineCatalog()]);
-            setRunning(detected);
-            setStarted(startedList);
+            const [cat] = await Promise.all([api.engineCatalog(), refreshEngines({ force: true })]);
             setCatalog(cat);
           } else {
             setDoneMsg(e.message);
@@ -213,6 +236,8 @@ export default function Engines() {
         key={kind}
         entry={entry}
         presence={p}
+        starting={engines.starting.find((s) => s.kind === kind)}
+        now={now}
         onKey={() => setKeyFor({ kind, baseUrl: p?.base_url ?? running.find((r) => r.kind === kind)?.base_url ?? null })}
         onModels={MODEL_OPS_KINDS.includes(kind) && entry.installation.installed ? () => setModelsFor(kind) : undefined}
         running={runningKinds.has(kind) || !!startedFor}
@@ -220,7 +245,7 @@ export default function Engines() {
         hasConsole={hasConsole}
         onInstall={() => void handleInstall(kind)}
         onLaunch={() => openLaunch(kind)}
-        onStop={(profile) => { api.engineStop(profile).then(() => void refresh()).catch((err) => setDetectError(errorText(err))); }}
+        onStop={(profile) => { api.engineStop(profile).then(() => { void refreshEngines({ force: true }); setPanelsKey((k) => k + 1); }).catch((err) => setDetectError(errorText(err))); }}
         onConsole={() => setConsoleOpen(true)}
         onProfiles={PROFILE_ENGINES.includes(kind) ? () => goTo("profiles", engineProfilesIntent(kind)) : undefined}
         onOptimize={PROFILE_ENGINES.includes(kind) ? () => {
@@ -249,7 +274,13 @@ export default function Engines() {
 
       {detectError && <Notice tone="error">{detectError}</Notice>}
       {catalogError && <Notice tone="error">{catalogError}</Notice>}
-      {startedError && <Notice tone="error">{startedError}</Notice>}
+      {engines.timedOut.map((t) => (
+        <Notice key={t.kind} tone="warn">
+          {t.message}{" "}
+          <button type="button" className="link-button" onClick={() => setConsoleOpen(true)}>Open console</button>{" "}
+          <button type="button" className="link-button" onClick={() => dismissTimeout(t.kind)}>Dismiss</button>
+        </Notice>
+      ))}
       {doneMsg && <Notice tone="success">{doneMsg}</Notice>}
 
       <EngineExplainer />
@@ -314,7 +345,7 @@ export default function Engines() {
                           {chatModels.length === 0 && <span className="muted">none</span>}
                           {chatModels.map((m) => (
                             <div key={m.id} className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
-                              <Chip accent>{m.id}</Chip>
+                              <Chip accent title={m.id}>{modelName(m.id)}</Chip>
                               {m.context_length && <span className="small subtle num">{m.context_length.toLocaleString("en-US")} ctx</span>}
                               <Button
                                 size="sm"
@@ -353,7 +384,7 @@ export default function Engines() {
       <div id="engine-builds"><LlamaCppBuilds refreshKey={panelsKey} /></div>
 
       {keyFor && <EngineKeyDialog kind={keyFor.kind} baseUrl={keyFor.baseUrl} onClose={() => setKeyFor(null)} onChanged={() => void refresh()} />}
-      {modelsFor && <EngineModels kind={modelsFor} onClose={() => setModelsFor(null)} onChanged={() => { setPanelsKey((k) => k + 1); void refresh(); }} />}
+      {modelsFor && <EngineModels kind={modelsFor} onClose={() => setModelsFor(null)} onChanged={() => { setPanelsKey((k) => k + 1); void refreshEngines({ force: true }); }} />}
 
       {openEntry && (
         <Modal title={`Launch ${openEntry.info.name}`} onClose={closeLaunch}>
@@ -363,7 +394,7 @@ export default function Engines() {
             form={form}
             setForm={setForm}
             error={launchError}
-            launching={launching}
+            launching={launching || isStarting(openEntry.info.kind)}
             onLaunch={() => handleLaunch(openEntry.info.kind)}
             onCancel={closeLaunch}
           />
@@ -513,9 +544,12 @@ function withCode(text: string) {
   return text.split("`").map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part));
 }
 
-function PackageCard({ entry, presence, onKey, onModels, running, startedFor, hasConsole, onInstall, onLaunch, onStop, onConsole, onProfiles, onOptimize }: {
+function PackageCard({ entry, presence, starting, now, onKey, onModels, running, startedFor, hasConsole, onInstall, onLaunch, onStop, onConsole, onProfiles, onOptimize }: {
   entry: CatalogEntry;
   presence?: EnginePresence;
+  /** Started from Anvil and not answering yet. */
+  starting?: StartingEngine;
+  now: number;
   onKey: () => void;
   onModels?: () => void;
   running: boolean;
@@ -551,14 +585,21 @@ function PackageCard({ entry, presence, onKey, onModels, running, startedFor, ha
         <div className="package-meta">
           {entry.rank === 1 && <Badge tone="accent">Recommended</Badge>}
           {installation.installed ? <Badge tone="ok" dot>Installed</Badge> : <Badge>Not installed</Badge>}
-          {presence ? (
+          {starting ? (
+            <Badge tone="warn" dot>Starting</Badge>
+          ) : presence ? (
             <Badge tone={presenceTone(presence)} dot title={presence.detail}>{presence.label}</Badge>
           ) : running && <Badge tone="ok" dot>Running</Badge>}
           {!info.can_launch && <Badge>Detect and connect</Badge>}
           <Chip title="License">{info.license}</Chip>
           <span className="small subtle">{info.platforms.map((p) => PLATFORM_LABEL[p]).join(", ")}</span>
         </div>
-        {presence && <p className="presence-detail small">{presence.detail}</p>}
+        {starting ? (
+          <div className="stack engine-starting" style={{ gap: 4 }} role="status" aria-label={`${name} is starting`}>
+            <ProgressBar label={`Starting ${name}`} value={null} />
+            <span className="small subtle">{startingLabel(starting, now)}. The card updates when it answers.</span>
+          </div>
+        ) : presence && <p className="presence-detail small">{presence.detail}</p>}
         {presence?.server === "locked" && (
           <Button size="sm" variant="secondary" icon="settings" onClick={onKey}>Add API key</Button>
         )}
@@ -592,7 +633,7 @@ function PackageCard({ entry, presence, onKey, onModels, running, startedFor, ha
           </Button>
         )}
         {installation.installed && info.can_launch && (
-          <Button variant={startedFor ? "secondary" : "primary"} size="sm" icon="play" onClick={onLaunch} title={`Launch ${ENGINE_NAMES[kind]}`}>
+          <Button variant={startedFor ? "secondary" : "primary"} size="sm" icon="play" onClick={onLaunch} disabled={!!starting} loading={!!starting} title={starting ? `${name} is starting` : `Launch ${ENGINE_NAMES[kind]}`}>
             Launch {ENGINE_NAMES[kind]}
           </Button>
         )}

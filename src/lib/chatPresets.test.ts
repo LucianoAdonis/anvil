@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatPreset } from "./api";
-import { applyPreset, effectiveExtras, matchesPreset, parseSuggestionValue, presetFromSettings, presetSummary, textOnly } from "./chatPresets";
+import { applyPreset, effectiveExtras, matchesPreset, mergeSuggestions, normalSuggestOptions, parseSuggestionValue, presetFromSettings, presetSummary, SUGGEST_DEFAULTS, textOnly } from "./chatPresets";
+import { WHOLE_DEFAULTS } from "./chatDelivery";
 
 const story: ChatPreset = {
   id: "story", name: "Roleplay and story", description: "", builtin: true, created_at: "", updated_at: "",
@@ -34,7 +35,7 @@ describe("chat presets", () => {
 
   it("resolves chat over folder over app defaults", () => {
     const d = { pace: 15, suggestions: true, suggest_send: false, new_chat_preset: null };
-    expect(effectiveExtras({}, null, d)).toEqual({ pace: 15, suggestions: true, suggest_send: false, top_p: null, context_hint: null });
+    expect(effectiveExtras({}, null, d)).toEqual({ pace: 15, delivery: null, suggestions: true, suggest_send: false, suggest_options: SUGGEST_DEFAULTS, top_p: null, context_hint: null });
     expect(effectiveExtras({ pace: 0 }, { pace: 8 }, d).pace).toBe(0);
     expect(effectiveExtras({}, { pace: 8, suggestions: false }, d)).toMatchObject({ pace: 8, suggestions: false });
     expect(effectiveExtras({}, null, null)).toMatchObject({ pace: 0, suggestions: false });
@@ -44,7 +45,35 @@ describe("chat presets", () => {
     expect(parseSuggestionValue('["a","b"," ",3]')).toEqual(["a", "b"]);
     expect(parseSuggestionValue("nope")).toEqual([]);
     expect(parseSuggestionValue(null)).toEqual([]);
-    expect(parseSuggestionValue(JSON.stringify(["1", "2", "3", "4", "5", "6"]))).toHaveLength(5);
+    expect(parseSuggestionValue(JSON.stringify(["1", "2", "3", "4", "5", "6"]))).toHaveLength(6);
+    expect(parseSuggestionValue(JSON.stringify(Array.from({ length: 20 }, (_, i) => `s${i}`)))).toHaveLength(16);
     expect(textOnly([{ role: "user", content: [{ type: "text", text: "What is this?" }, { type: "image_url", image_url: { url: "data:image/png;base64,AA" } }] }])).toEqual([{ role: "user", content: "What is this?" }]);
+  });
+
+  it("resolves delivery and suggestion options chat over folder over defaults, in range", () => {
+    const whole = { ...WHOLE_DEFAULTS, seconds: 5 };
+    const d = { pace: null, suggestions: true, suggest_send: false, new_chat_preset: null, delivery: whole, suggest_options: { count: 6, length: "sentence" as const, style: "questions" as const, instruction: "" } };
+    expect(effectiveExtras({}, null, d)).toMatchObject({ delivery: whole, suggest_options: { count: 6, length: "sentence" } });
+    expect(effectiveExtras({ delivery: { ...WHOLE_DEFAULTS, mode: "stream" } }, null, d).delivery).toBeNull();
+    expect(effectiveExtras({}, { suggest_options: { ...SUGGEST_DEFAULTS, count: 2 } }, d).suggest_options.count).toBe(2);
+    expect(normalSuggestOptions({ count: 40, length: "epic" as never, style: "in_character" })).toEqual({ count: 8, length: "short", style: "in_character", instruction: "" });
+    expect(normalSuggestOptions(null)).toEqual(SUGGEST_DEFAULTS);
+  });
+
+  it("applies, matches and summarizes a preset with whole-message delivery", () => {
+    const rp: ChatPreset = { ...story, settings: { ...story.settings, delivery: { ...WHOLE_DEFAULTS, split: true }, suggest_options: { count: 4, length: "mixed", style: "in_character", instruction: "" } } };
+    const s = applyPreset({ delivery: { ...WHOLE_DEFAULTS, seconds: 9 } }, rp);
+    expect(s.delivery).toEqual({ ...WHOLE_DEFAULTS, split: true });
+    expect(s.suggest_options?.count).toBe(4);
+    expect(matchesPreset(s, rp)).toBe(true);
+    expect(matchesPreset({ ...s, delivery: { ...WHOLE_DEFAULTS, split: false } }, rp)).toBe(false);
+    expect(presetSummary(rp.settings)).toBe("temp 1, whole messages by paragraph, 4 suggested replies, 16K context");
+    expect(applyPreset(s, story).delivery).toBeNull();
+    expect(presetFromSettings(s, "Mine").settings.delivery).toEqual({ ...WHOLE_DEFAULTS, split: true });
+  });
+
+  it("merges more suggestions without duplicates", () => {
+    expect(mergeSuggestions(["Go on", "Why?"], ["why?", "Show me", "Go On "])).toEqual(["Go on", "Why?", "Show me"]);
+    expect(mergeSuggestions(Array.from({ length: 15 }, (_, i) => `a${i}`), ["b", "c"])).toHaveLength(16);
   });
 });

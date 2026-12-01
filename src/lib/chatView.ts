@@ -1,6 +1,7 @@
 // How the Chat page shows things: titles (never a file path), model names, avatars, hard line
 // breaks for your own messages, and the layout choices it remembers. Pure functions, tested in
 // chatView.test.ts. The Rust side has the same title rules (anvil-core chats::display_title).
+import { isQuickLaunch, QUICK_LAUNCH_LABEL } from "./format";
 import type { ChatAvatar, ChatAvatars } from "./api";
 
 const MODEL_EXT = /\.(gguf|safetensors|bin|ggml)$/i;
@@ -14,6 +15,7 @@ export function looksLikePath(t: string): boolean {
 /** The last part of a model path or id, without extension or shard suffix. */
 export function modelLabel(id: string | null | undefined): string {
   if (!id) return "";
+  if (isQuickLaunch(id)) return QUICK_LAUNCH_LABEL;
   const trimmed = id.trim().replace(/[\\/]+$/, "");
   let base = trimmed.split(/[\\/]/).pop() ?? "";
   base = base.replace(MODEL_EXT, "").replace(/-\d{5}-of-\d{5}$/, "");

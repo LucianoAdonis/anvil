@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { PageId } from "../App";
-import { api, engineOpsApi, ENGINE_NAMES, type EngineHealthInfo, type EnginePresence, type EngineVersionInfo, type LibraryFile, type PresenceView, type StartedEngine, type UpdateCheck } from "../lib/api";
-import { errorText, version as fmtVersion } from "../lib/format";
+import { api, ENGINE_NAMES, type EnginePresence, type EngineStatus, type EngineVersionInfo, type LibraryFile, type StartedEngine, type UpdateCheck } from "../lib/api";
+import { errorText, modelName, version as fmtVersion } from "../lib/format";
+import { refreshEngines, startingLabel, useEngineStatus } from "../lib/engineStatus";
 import { setJump } from "../lib/jump";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta, kindId } from "../components/engineMeta";
@@ -62,8 +63,9 @@ const VERSION_BADGE: Record<VersionRow["state"], [Tone, string]> = {
   unknown: ["neutral", "Installed, latest unknown"],
 };
 
-/** An engine card: from presence when the backend has it, else from the health check. */
-interface EngineCardData {
+/** An engine card: from presence when the backend has it, else from detection. Both come from
+ * the shared engine state (src/lib/engineStatus.ts), the same answer the Engines page shows. */
+export interface EngineCardData {
   key: string;
   kind: string;
   name: string;
@@ -72,62 +74,50 @@ interface EngineCardData {
   tone: Tone;
   detail: string | null;
   models: { id: string; context_length: number | null }[];
-  responseMs: number | null;
   up: boolean;
 }
 
-function fromPresence(p: EnginePresence, health: EngineHealthInfo[]): EngineCardData {
-  const h = health.find((x) => x.base_url === p.base_url);
+function fromPresence(p: EnginePresence): EngineCardData {
   return {
     key: p.base_url ?? `app:${p.kind}`, kind: p.kind, name: ENGINE_NAMES[p.kind], baseUrl: p.base_url, label: p.label, tone: presenceTone(p),
-    detail: p.detail, models: p.loaded, responseMs: h?.response_time_ms ?? null, up: p.server !== "off",
+    detail: p.detail, models: p.loaded, up: p.server !== "off",
   };
 }
 
-function fromHealth(h: EngineHealthInfo): EngineCardData {
+function fromDetected(d: EngineStatus): EngineCardData {
+  const loaded = d.models.filter((m) => m.loaded && !m.embedding);
   return {
-    key: h.base_url, kind: kindId(h.kind), name: h.name, baseUrl: h.base_url,
-    label: !h.running ? "Stopped" : h.model_loaded ? "Running, model loaded" : "Server on, no model",
-    tone: !h.running ? "neutral" : h.model_loaded ? "ok" : "warn",
-    detail: null, models: h.model_loaded ? [{ id: h.model_loaded, context_length: h.context_length }] : [], responseMs: h.response_time_ms, up: h.running,
+    key: d.base_url, kind: d.kind, name: ENGINE_NAMES[d.kind], baseUrl: d.base_url,
+    label: !d.running ? "Stopped" : loaded.length ? "Model loaded" : "Server on, no model",
+    tone: !d.running ? "neutral" : loaded.length ? "ok" : "warn",
+    detail: null, models: loaded.map((m) => ({ id: m.id, context_length: m.context_length })), up: d.running,
   };
+}
+
+/** The engine cards for a snapshot of the shared state. */
+export function engineCards(presence: { engines: EnginePresence[] } | null, detected: EngineStatus[] | null): EngineCardData[] {
+  return presence ? presence.engines.map(fromPresence) : (detected ?? []).filter((d) => d.running).map(fromDetected);
 }
 
 export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => void }) {
-  const [health, setHealth] = useState<EngineHealthInfo[]>([]);
-  const [presence, setPresence] = useState<PresenceView | null>(null);
+  const engines = useEngineStatus();
+  const presence = engines.presence;
+  const started: StartedEngine[] = engines.started;
   const [versions, setVersions] = useState<EngineVersionInfo[]>([]);
   const [updates, setUpdates] = useState<UpdateCheck[]>([]);
   const [library, setLibrary] = useState<LibraryFile[] | null>(null);
-  const [started, setStarted] = useState<StartedEngine[]>([]);
-  const [detectError, setDetectError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const detectError = actionError ?? engines.error;
   const [versionError, setVersionError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const refreshing = engines.refreshing;
+  const loaded = engines.detected !== null;
   const [versionsLoaded, setVersionsLoaded] = useState(false);
   const [hidden, setHidden] = useState<CardId[]>(readHidden);
   const [customizing, setCustomizing] = useState(false);
 
-  async function refresh() {
-    setRefreshing(true);
-    setDetectError(null);
-    try {
-      const [healthRes, startedRes, presenceRes] = await Promise.allSettled([
-        api.engineHealth(),
-        api.enginesStarted(),
-        Promise.resolve().then(() => engineOpsApi.presence()),
-      ]);
-      if (healthRes.status === "fulfilled") setHealth(healthRes.value);
-      else setDetectError(errorText(healthRes.reason));
-      // Started engines and presence are best-effort: a failure here must not hide the health cards.
-      if (startedRes.status === "fulfilled") setStarted(startedRes.value);
-      if (presenceRes.status === "fulfilled") setPresence(presenceRes.value);
-    } catch (e) {
-      setDetectError(errorText(e));
-    } finally {
-      setRefreshing(false);
-      setLoaded(true);
-    }
+  function refresh() {
+    setActionError(null);
+    void refreshEngines({ force: true });
   }
 
   // Versions and the library change rarely: read them on open and on a manual refresh only.
@@ -145,16 +135,11 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
     setVersionsLoaded(true);
   }
 
-  useEffect(() => { void refresh(); void refreshSlow(); }, []);
-
-  // Auto-refresh every 10 seconds while on the page.
-  useEffect(() => {
-    const id = setInterval(() => { void refresh(); }, 10_000);
-    return () => clearInterval(id);
-  }, []);
+  // Engines refresh on the shared clock (every 10 seconds while a view watches, and on focus).
+  useEffect(() => { void refreshSlow(); }, []);
 
   function stopProfile(profile: string) {
-    api.engineStop(profile).then(() => { void refresh(); }).catch((e) => setDetectError(errorText(e)));
+    api.engineStop(profile).then(() => { void refreshEngines({ force: true }); }).catch((e) => setActionError(errorText(e)));
   }
 
   function go(page: PageId, anchor?: string) {
@@ -174,7 +159,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
   const startedByKind = new Map<string, StartedEngine>();
   for (const s of started) startedByKind.set(s.engine, s);
 
-  const cards: EngineCardData[] = presence ? presence.engines.map((p) => fromPresence(p, health)) : health.map(fromHealth);
+  const cards: EngineCardData[] = engineCards(presence, engines.detected);
   const upCount = cards.filter((c) => c.up).length;
   const rows = versionRows(updates, versions);
   const versionByKind = new Map(rows.map((r) => [r.kind, r]));
@@ -194,7 +179,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
             <Button icon="settings" variant="ghost" aria-expanded={customizing} onClick={() => setCustomizing((c) => !c)}>
               Customize
             </Button>
-            <Button icon="refresh" loading={refreshing} onClick={() => { void refresh(); void refreshSlow(); }}>
+            <Button icon="refresh" loading={refreshing} onClick={() => { refresh(); void refreshSlow(); }}>
               {refreshing ? "Refreshing" : "Refresh"}
             </Button>
           </>
@@ -243,6 +228,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
                 const vInfo = versionByKind.get(c.kind);
                 const startedFor = startedByKind.get(c.kind);
                 const meta = engineMeta(c.kind);
+                const starting = engines.starting.find((st) => st.kind === c.kind);
                 return (
                   <Card
                     as="article"
@@ -256,7 +242,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
                       <div className="titles">
                         <h3>{c.name}</h3>
                         <div className="row" style={{ marginTop: 6, gap: 6 }}>
-                          <Badge tone={c.tone} dot title={c.detail ?? undefined}>{c.label}</Badge>
+                          {starting ? <Badge tone="warn" dot>Starting</Badge> : <Badge tone={c.tone} dot title={c.detail ?? undefined}>{c.label}</Badge>}
                           {vInfo?.installed && <Chip>{fmtVersion(vInfo.installed)}</Chip>}
                           {vInfo?.state === "update_available" && vInfo.latest && (
                             <Badge tone="warn" title={`Latest is ${fmtVersion(vInfo.latest)}`}>Update to {fmtVersion(vInfo.latest)}</Badge>
@@ -266,7 +252,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
                     </div>
 
                     <div className="package-body">
-                      {c.detail && <p className="presence-detail small">{c.detail}</p>}
+                      {starting ? <p className="presence-detail small" role="status">{startingLabel(starting)}.</p> : c.detail && <p className="presence-detail small">{c.detail}</p>}
                       {c.up ? (
                         <dl className="dl">
                           <dt>Endpoint</dt>
@@ -274,7 +260,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
                           {c.models.map((m) => (
                             <div key={m.id} style={{ display: "contents" }}>
                               <dt>Model</dt>
-                              <dd className="truncate" title={m.id}>{m.id}{m.context_length ? <span className="small subtle num"> · {m.context_length.toLocaleString("en-US")} ctx</span> : null}</dd>
+                              <dd className="truncate" title={m.id}>{modelName(m.id)}{m.context_length ? <span className="small subtle num"> · {m.context_length.toLocaleString("en-US")} ctx</span> : null}</dd>
                             </div>
                           ))}
                           {c.models.length === 0 && (
@@ -284,18 +270,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
                             </>
                           )}
                           <dt>Health</dt>
-                          <dd>
-                            {c.responseMs !== null ? (
-                              <span className="row" style={{ gap: 6 }}>
-                                <Badge tone="ok">Healthy</Badge>
-                                <span className="small muted num">{c.responseMs} ms</span>
-                              </span>
-                            ) : presence ? (
-                              <span className="small muted">Answering</span>
-                            ) : (
-                              <Badge tone="warn">Slow response</Badge>
-                            )}
-                          </dd>
+                          <dd><span className="small muted">Answering</span></dd>
                         </dl>
                       ) : !c.detail ? (
                         <p className="muted small">Not answering on its usual port.</p>
@@ -340,7 +315,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
               {loadedModels.map((m) => (
                 <div key={`${m.baseUrl}-${m.id}`} className="row" style={{ gap: 8 }}>
                   <EngineIcon {...engineMeta(m.kind)} size={22} name={m.engine} />
-                  <Chip accent>{m.id}</Chip>
+                  <Chip accent title={m.id}>{modelName(m.id)}</Chip>
                   <span className="small subtle">{m.engine}{m.baseUrl ? ` · ${m.baseUrl}` : ""}{m.context_length ? ` · ${m.context_length.toLocaleString("en-US")} ctx` : ""}</span>
                 </div>
               ))}

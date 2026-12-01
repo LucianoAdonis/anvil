@@ -40,3 +40,27 @@ export function quantOf(fileName: string): string | null {
   const m = fileName.match(/(?:UD-)?(?:IQ\d_[A-Z0-9_]+|Q\d(?:_[A-Z0-9]+)*|BF16|F16|F32)/i);
   return m ? m[0].toUpperCase() : null;
 }
+
+/** Engine ids, as used in a quick launch's internal run name (`lmstudio-quick`). */
+const QUICK_ENGINE_IDS = ["strata", "lmstudio", "llamacpp", "ollama", "openai", "koboldcpp", "llamafile", "llamaswap", "mlxlm", "vllm", "sglang", "tabbyapi", "textgen", "jan", "localai", "lemonade", "gpt4all", "msty"];
+
+export const QUICK_LAUNCH_LABEL = "Quick launch (default settings)";
+
+/** Whether a run name, or a model id, is the internal name of a launch without a profile. */
+export function isQuickLaunch(name: string | null | undefined): boolean {
+  const m = /^([a-z]+)-quick$/.exec(name ?? "");
+  return !!m && QUICK_ENGINE_IDS.includes(m[1]);
+}
+
+/**
+ * A model id as people read it. LM Studio lists a model loaded by an older quick launch under
+ * its run name ("lmstudio-quick"); that is never shown as if it were a model.
+ */
+export function modelName(id: string): string {
+  return isQuickLaunch(id) ? QUICK_LAUNCH_LABEL : id;
+}
+
+/** A run's name as people read it: a profile name, or "Quick launch (default settings)". */
+export function runName(key: string): string {
+  return isQuickLaunch(key) ? QUICK_LAUNCH_LABEL : key;
+}

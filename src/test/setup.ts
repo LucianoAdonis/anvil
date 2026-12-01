@@ -7,4 +7,6 @@ import { cleanup } from "@testing-library/react";
 afterEach(() => {
   cleanup();
   try { window.localStorage.clear(); window.sessionStorage.clear(); } catch { /* no storage */ }
+  // The shared engine state (src/lib/engineStatus.ts) starts empty in every test.
+  (globalThis as { __anvilResetEngineStatus?: () => void }).__anvilResetEngineStatus?.();
 });

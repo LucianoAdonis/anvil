@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, ENGINE_NAMES, type EngineRun, type RunState } from "../../lib/api";
-import { errorText } from "../../lib/format";
+import { errorText, modelName, runName } from "../../lib/format";
 import EngineIcon from "../EngineIcon";
 import { engineMeta } from "../engineMeta";
 import { Badge, Button, Card, EmptyState, Notice, Section, SkeletonCards, type Tone } from "../ui";
@@ -97,7 +97,7 @@ export default function EngineStatusPanel({ refreshKey = 0 }: { refreshKey?: num
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <h3>{ENGINE_NAMES[r.engine]}</h3>
                       <p className="small subtle mono truncate">
-                        {managed ? r.key : "started outside Anvil"} · {r.base_url}
+                        {managed ? runName(r.key) : "started outside Anvil"} · {r.base_url}
                         {r.version ? ` · ${r.version}` : ""}
                         {r.pid != null && live ? ` · pid ${r.pid}` : ""}
                         {r.exit_code != null && !live ? ` · exit code ${r.exit_code}` : ""}
@@ -106,7 +106,7 @@ export default function EngineStatusPanel({ refreshKey = 0 }: { refreshKey?: num
                     <Badge tone={STATE_TONE[r.state]} dot>{STATE_LABEL[r.state]}</Badge>
                   </div>
                   {r.loaded_models.length > 0 && (
-<p className="small mono">Loaded: {r.loaded_models.join(", ")}</p>
+<p className="small mono">Loaded: {r.loaded_models.map(modelName).join(", ")}</p>
                   )}
                   {r.note && (r.state === "crashed" ? <Notice tone="error">{r.note}</Notice> : <p className="small muted">{r.note}</p>)}
                   {r.last_lines.length > 0 && (
@@ -118,12 +118,12 @@ export default function EngineStatusPanel({ refreshKey = 0 }: { refreshKey?: num
                     <div className="card-foot" style={{ marginTop: 2 }}>
                       {r.can_restart && (
                         <Button size="sm" icon={r.state === "crashed" || r.state === "stopped" ? "play" : "refresh"} onClick={() => void act(r.key, "restart")} disabled={busy !== null} loading={busy === r.key}>
-                          {busy === r.key ? "Working..." : r.state === "crashed" || r.state === "stopped" ? `Run ${r.key} again` : `Restart ${r.key}`}
+                          {busy === r.key ? "Working..." : r.state === "crashed" || r.state === "stopped" ? `Run ${runName(r.key)} again` : `Restart ${runName(r.key)}`}
                         </Button>
                       )}
                       {live && r.pid != null && (
                         <Button size="sm" variant="danger" icon="stop" onClick={() => void act(r.key, "stop")} disabled={busy !== null}>
-                          Stop {r.key}
+                          Stop {runName(r.key)}
                         </Button>
                       )}
                       <span className="spacer" />

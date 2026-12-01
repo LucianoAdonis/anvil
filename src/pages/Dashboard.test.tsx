@@ -7,6 +7,7 @@ vi.mock("../lib/api", async (orig) => {
 });
 
 import { api } from "../lib/api";
+import { IDLE_POLL_MS } from "../lib/engineStatus";
 import Dashboard from "./Dashboard";
 
 describe("Dashboard", () => {
@@ -18,34 +19,26 @@ describe("Dashboard", () => {
     expect(screen.getByRole("button", { name: /refresh/i })).toBeInTheDocument();
   });
 
-  it("fetches engine health on mount", async () => {
+  it("reads the shared engine state on mount", async () => {
     render(<Dashboard />);
-    await waitFor(() => expect(api.engineHealth).toHaveBeenCalled());
+    await waitFor(() => expect(api.enginesDetect).toHaveBeenCalled());
+    expect(api.enginesStarted).toHaveBeenCalled();
   });
 
-  it("shows engine cards when engines are detected", async () => {
-    vi.mocked(api.engineHealth).mockResolvedValueOnce([
-      {
-        kind: "lmstudio",
-        name: "LM Studio",
-        base_url: "http://127.0.0.1:1235",
-        running: true,
-        version: null,
-        response_time_ms: 42,
-        model_loaded: "qwen3.6-35b-a3b",
-        context_length: 131072,
-      },
+  it("shows engine cards from detection when presence is unavailable", async () => {
+    vi.mocked(api.enginesDetect).mockResolvedValueOnce([
+      { kind: "lmstudio", base_url: "http://127.0.0.1:1235", running: true, version: null, note: null, models: [{ id: "qwen3.6-35b-a3b", loaded: true, context_length: 131072, quantization: null, embedding: false }] },
     ]);
     vi.mocked(api.engineCheckUpdate).mockResolvedValueOnce([]);
 
     render(<Dashboard />);
     expect(await screen.findByRole("article", { name: /lm studio dashboard/i })).toBeInTheDocument();
-    expect(screen.getByText(/running/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/model loaded/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/endpoint/i)).toBeInTheDocument();
   });
 
   it("shows update available badge when version differs", async () => {
-    vi.mocked(api.engineHealth).mockResolvedValueOnce([]);
+    vi.mocked(api.enginesDetect).mockResolvedValueOnce([]);
     vi.mocked(api.engineCheckUpdate).mockResolvedValueOnce([
       {
         kind: "llamacpp",
@@ -62,7 +55,7 @@ describe("Dashboard", () => {
   });
 
   it("shows a version summary table when versions are fetched", async () => {
-    vi.mocked(api.engineHealth).mockResolvedValueOnce([]);
+    vi.mocked(api.enginesDetect).mockResolvedValueOnce([]);
     vi.mocked(api.engineCheckUpdate).mockResolvedValueOnce([
       {
         kind: "llamacpp",
@@ -78,18 +71,18 @@ describe("Dashboard", () => {
     expect(await screen.findByRole("table")).toBeInTheDocument();
   });
 
-  it("shows error when health check fails", async () => {
-    vi.mocked(api.engineHealth).mockRejectedValueOnce("connection refused");
+  it("shows error when detection fails", async () => {
+    vi.mocked(api.enginesDetect).mockRejectedValueOnce("connection refused");
     vi.mocked(api.engineCheckUpdate).mockResolvedValueOnce([]);
 
     render(<Dashboard />);
     expect(await screen.findByText(/connection refused/i)).toBeInTheDocument();
   });
 
-  it("auto-refreshes every 10 seconds", async () => {
-    const spy = vi.spyOn(global, "setInterval");
+  it("refreshes on the shared clock while it is open", async () => {
+    const spy = vi.spyOn(global, "setTimeout");
     render(<Dashboard />);
-    expect(spy).toHaveBeenCalled();
+    await waitFor(() => expect(spy.mock.calls.some((c) => c[1] === IDLE_POLL_MS)).toBe(true));
     spy.mockRestore();
   });
 });

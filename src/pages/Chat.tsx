@@ -4,10 +4,11 @@ import {
   type ChatAttachment, type ChatDelta, type ChatFolder, type ChatLibrary, type ChatSettings, type ChatStats, type ChatSummary,
   type EngineStatus, type JobDoneEvent, type ModelCaps, type SavedChat, type StoredMessage,
   type ChatTools, type LoopEvent, type RichMessage, type Skill, type ToolSupport, type ToolsDone, type ToolsEvent,
-  type ChatPreset, type ChatPresetView,
+  type ChatPreset, type ChatPresetView, type Delivery,
 } from "../lib/api";
-import { applyPreset, effectiveExtras, parseSuggestionValue, presetFromSettings, textOnly } from "../lib/chatPresets";
+import { applyPreset, effectiveExtras, mergeSuggestions, parseSuggestionValue, presetFromSettings, textOnly } from "../lib/chatPresets";
 import { ReplySuggestions } from "../components/chat/ReplySuggestions";
+import { publishDetected, useEngineStatus } from "../lib/engineStatus";
 import { currentPreset, PresetPicker, PresetsModal, ReadingCard, SetupCard } from "../components/chat/ChatPresets";
 import { activeMemories, effectiveSettings, newId, planRequest, titleFrom } from "../lib/chatPrompt";
 import { displayTitle, focusMode, headerControls, lastChat, looksLikePath, modelLabel, resolveAvatars, type HeaderControls } from "../lib/chatView";
@@ -64,6 +65,8 @@ interface SuggestRun {
   chatId: string;
   msgId: string;
   cancelled: boolean;
+  /** Asked by "More": add to the suggestions already shown instead of replacing them. */
+  more?: boolean;
 }
 
 interface RunningJob {
@@ -126,9 +129,9 @@ export default function Chat({ onNavigate, active = true }: {
   const [folderDelete, setFolderDelete] = useState<ChatFolder | null>(null);
   const [presetView, setPresetView] = useState<ChatPresetView | null>(null);
   const [presetsOpen, setPresetsOpen] = useState<{ draft: ChatPreset | null } | null>(null);
-  /** The reply being revealed at a reading pace, and that pace. */
-  const [paced, setPaced] = useState<{ msgId: string; tps: number } | null>(null);
-  const [suggesting, setSuggesting] = useState<{ chatId: string; msgId: string } | null>(null);
+  /** The reply being revealed at a reading pace, or delivered whole after a delay. */
+  const [paced, setPaced] = useState<{ msgId: string; tps: number; delivery?: Delivery | null } | null>(null);
+  const [suggesting, setSuggesting] = useState<{ chatId: string; msgId: string; more?: boolean } | null>(null);
   const suggestRef = useRef<SuggestRun | null>(null);
   const earlySuggestRef = useRef<JobDoneEvent[]>([]);
   const presetViewRef = useRef(presetView);
@@ -179,6 +182,7 @@ export default function Chat({ onNavigate, active = true }: {
   const detect = useCallback(async (): Promise<EngineStatus[]> => {
     try {
       const list = await api.enginesDetect();
+      publishDetected(list);
       const running = list.filter((e) => e.running);
       setEngines(running);
       setDetectError(null);
@@ -190,6 +194,14 @@ export default function Chat({ onNavigate, active = true }: {
       setDetected(true);
     }
   }, []);
+
+  // An engine started or stopped elsewhere shows up in the picker without a reload: every view
+  // reads the shared engine state (src/lib/engineStatus.ts).
+  const shared = useEngineStatus({ watch: false });
+  useEffect(() => {
+    if (!shared.detected) return;
+    setEngines(shared.detected.filter((e) => e.running));
+  }, [shared.detected]);
 
   // Engines, chats and the library on mount, and the chat that was open last time.
   useEffect(() => {
@@ -289,7 +301,7 @@ export default function Chat({ onNavigate, active = true }: {
   }, [setCurrent]);
 
   /** Ask the model for suggested replies to a finished reply (when the chat has them on). */
-  const requestSuggestionsRef = useRef<(c: SavedChat, msgId: string, force?: boolean) => void>(() => {});
+  const requestSuggestionsRef = useRef<(c: SavedChat, msgId: string, force?: boolean, more?: boolean) => void>(() => {});
   const afterReplyRef = useRef<(c: SavedChat, msgId: string) => void>(() => {});
   afterReplyRef.current = (c, msgId) => requestSuggestionsRef.current(c, msgId);
 
@@ -324,7 +336,13 @@ export default function Chat({ onNavigate, active = true }: {
     setSuggesting(null);
     // A failed or unparsable answer shows no suggestions; the reply itself is untouched.
     const list = e.ok ? parseSuggestionValue(e.value) : [];
-    if (list.length > 0) storeSuggestions(run.chatId, run.msgId, list);
+    if (list.length === 0) return;
+    if (run.more) {
+      const have = chatRef.current.id === run.chatId ? chatRef.current.messages.find((m) => m.id === run.msgId)?.suggestions ?? [] : [];
+      storeSuggestions(run.chatId, run.msgId, mergeSuggestions(have, list));
+    } else {
+      storeSuggestions(run.chatId, run.msgId, list);
+    }
   };
 
   /** End the running reply: fold in the streamed text and the stats or error, then store it. */
@@ -437,8 +455,10 @@ export default function Chat({ onNavigate, active = true }: {
     setSendError(null);
     cancelSuggestions();
     const x = effectiveExtras(base.settings, baseFolder?.settings, presetViewRef.current?.defaults);
-    const reply: StoredMessage = { id: newId(), role: "assistant", content: "", reasoning: "", attachments: [], model, stats: null, error: null, created_at: nowIso(), pace: x.pace > 0 ? x.pace : null };
-    setPaced(x.pace > 0 ? { msgId: reply.id, tps: x.pace } : null);
+    const reply: StoredMessage = { id: newId(), role: "assistant", content: "", reasoning: "", attachments: [], model, stats: null, error: null, created_at: nowIso(), pace: !x.delivery && x.pace > 0 ? x.pace : null };
+    // Whole-message delivery hides the reply until it is written and its delay has passed; the
+    // text is still saved as it streams. Otherwise a reading pace reveals it as it arrives.
+    setPaced(x.delivery ? { msgId: reply.id, tps: 0, delivery: x.delivery } : x.pace > 0 ? { msgId: reply.id, tps: x.pace } : null);
     const next: SavedChat = { ...base, messages: [...base.messages, reply] };
     stickRef.current = true;
     setCurrent(next);
@@ -496,7 +516,7 @@ export default function Chat({ onNavigate, active = true }: {
       });
   };
 
-  requestSuggestionsRef.current = (c: SavedChat, msgId: string, force = false) => {
+  requestSuggestionsRef.current = (c: SavedChat, msgId: string, force = false, more = false) => {
     const cFolder = library.folders.find((f) => f.id === c.folder_id) ?? null;
     const x = effectiveExtras(c.settings, cFolder?.settings, presetViewRef.current?.defaults);
     if ((!x.suggestions && !force) || !engineUrl || !model) return;
@@ -505,11 +525,13 @@ export default function Chat({ onNavigate, active = true }: {
     cancelSuggestions();
     const s = effectiveSettings(c.settings, cFolder?.settings);
     const p = planRequest(c.messages.slice(0, idx + 1), s, activeMemories(library.memories, c.folder_id), context);
-    const run: SuggestRun = { id: null, chatId: c.id, msgId, cancelled: false };
+    const run: SuggestRun = { id: null, chatId: c.id, msgId, cancelled: false, more };
     suggestRef.current = run;
     earlySuggestRef.current = [];
-    setSuggesting({ chatId: c.id, msgId });
-    chatApi.suggest({ base_url: engineUrl, model, messages: textOnly(p.messages) })
+    setSuggesting({ chatId: c.id, msgId, more });
+    // "More" passes the ones already shown so the model suggests different ones.
+    const exclude = more ? c.messages[idx].suggestions ?? [] : [];
+    chatApi.suggest({ base_url: engineUrl, model, messages: textOnly(p.messages), options: x.suggest_options, exclude })
       .then((id) => {
         if (run.cancelled) { void api.jobCancel(id).catch(() => {}); return; }
         run.id = id;
@@ -983,6 +1005,8 @@ export default function Chat({ onNavigate, active = true }: {
                 onDelete={deleteMessage}
                 onDecide={decideTool}
                 pace={paced?.msgId === m.id ? paced.tps : 0}
+                delivery={paced?.msgId === m.id ? paced.delivery ?? null : null}
+                split={m.role === "assistant" && !!extras.delivery?.split}
                 onPaceDone={endPace}
                 onShowAll={endPace}
                 onReveal={followReveal}
@@ -1009,6 +1033,9 @@ export default function Chat({ onNavigate, active = true }: {
               onPick={pickSuggestion}
               onCancel={cancelSuggestions}
               onRefresh={() => requestSuggestionsRef.current(chatRef.current, suggestionsFor.id, true)}
+              onMore={() => requestSuggestionsRef.current(chatRef.current, suggestionsFor.id, true, true)}
+              onEdit={(text) => { setInput(text); inputRef.current?.focus(); }}
+              more={suggesting?.msgId === suggestionsFor.id && !!suggesting?.more}
               onHide={() => storeSuggestions(chat.id, suggestionsFor.id, [])}
             />
           )}

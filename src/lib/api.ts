@@ -1875,8 +1875,36 @@ export interface ChatSettings {
   suggestions?: boolean | null;
   /** Clicking a suggestion sends it instead of putting it in the message box. */
   suggest_send?: boolean | null;
+  /** How many suggested replies, how long, what style (null: inherit). */
+  suggest_options?: SuggestOptions | null;
+  /** Streamed, or the whole reply after a delay (null: inherit, finally streamed). */
+  delivery?: Delivery | null;
   /** The preset this chat was set up from (display only). */
   preset?: string | null;
+}
+
+/** How a reply reaches the screen (anvil-core chats::Delivery, src/lib/chatDelivery.ts). */
+export interface Delivery {
+  /** "stream": as it is written (at the reading pace, if set); "whole": after a delay. */
+  mode: "stream" | "whole";
+  /** "fixed": wait `seconds`; "typing": as long as typing it at `chars_per_second` takes. */
+  delay: "fixed" | "typing";
+  seconds: number;
+  chars_per_second: number;
+  min_seconds: number;
+  max_seconds: number;
+  /** One bubble per paragraph, each after its own delay. */
+  split: boolean;
+}
+
+/** What suggested replies to ask for (anvil-core chats::SuggestOptions). */
+export interface SuggestOptions {
+  /** 2 to 8. */
+  count: number;
+  length: "short" | "sentence" | "mixed";
+  style: "varied" | "questions" | "actions" | "in_character";
+  /** The user's own words on how to write them; "" for none. */
+  instruction: string;
 }
 
 /** How one side of a conversation is drawn (anvil-core `chats::Avatar`). */
@@ -2014,6 +2042,8 @@ export interface ChatPresetSettings {
   context_hint?: number | null;
   pace?: number | null;
   suggestions?: boolean | null;
+  suggest_options?: SuggestOptions | null;
+  delivery?: Delivery | null;
   /** Tools on or off (which servers stay as the chat has them). */
   tools?: boolean | null;
 }
@@ -2034,6 +2064,8 @@ export interface ChatDefaults {
   suggestions: boolean;
   suggest_send: boolean;
   new_chat_preset: string | null;
+  suggest_options?: SuggestOptions | null;
+  delivery?: Delivery | null;
 }
 
 export interface ChatPresetView {
@@ -2046,6 +2078,9 @@ export interface ChatSuggestRequest {
   base_url: string;
   model: string;
   messages: RichMessage[];
+  options?: SuggestOptions | null;
+  /** Suggestions already shown ("More"): the new ones differ. */
+  exclude?: string[];
 }
 
 export type ChatExportFormat = "markdown" | "json" | "memories";

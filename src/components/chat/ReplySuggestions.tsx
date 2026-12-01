@@ -1,35 +1,58 @@
-// Suggested replies above the message box: chips that fill the box (or send, per chat), a
-// "Suggesting replies" row while the model is asked, and buttons to cancel or ask again.
+// Suggested replies above the message box: chips that fill the box (or send, per chat; a pencil
+// on each chip then puts it in the box to edit first), a "Suggesting replies" row while the
+// model is asked, and buttons for more, other replies, cancel and hide.
+import { MAX_KEPT_SUGGESTIONS } from "../../lib/chatPresets";
 import { Icon } from "../ui";
 
-export function ReplySuggestions({ suggestions, loading, sends, onPick, onCancel, onRefresh, onHide }: {
+export function ReplySuggestions({ suggestions, loading, more = false, sends, onPick, onEdit, onCancel, onRefresh, onMore, onHide }: {
   suggestions: string[];
   loading: boolean;
+  /** The running request adds to the chips shown ("More"), so they stay. */
+  more?: boolean;
   /** Clicking sends the reply instead of putting it in the message box. */
   sends: boolean;
   onPick: (text: string) => void;
+  /** Put a suggestion in the message box to edit before sending. */
+  onEdit?: (text: string) => void;
   onCancel: () => void;
   onRefresh: () => void;
+  /** Ask for more suggestions, different from the ones shown. */
+  onMore?: () => void;
   onHide: () => void;
 }) {
   if (!loading && suggestions.length === 0) return null;
+  const status = loading && (
+    <span className="reply-suggestions-status" role="status">
+      <Icon name="sparkles" size={12} /> {more ? "Suggesting more" : "Suggesting replies"}
+      <span className="typing" aria-hidden="true"><i /><i /><i /></span>
+      <button type="button" className="link-button" onClick={onCancel}>Cancel</button>
+    </span>
+  );
+  if (loading && !more) return <div className="reply-suggestions" role="group" aria-label="Suggested replies">{status}</div>;
   return (
     <div className="reply-suggestions" role="group" aria-label="Suggested replies">
-      {loading ? (
-        <span className="reply-suggestions-status" role="status">
-          <Icon name="sparkles" size={12} /> Suggesting replies
-          <span className="typing" aria-hidden="true"><i /><i /><i /></span>
-          <button type="button" className="link-button" onClick={onCancel}>Cancel</button>
-        </span>
-      ) : (
-        <>
-          <Icon name="sparkles" size={12} className="reply-suggestions-icon" />
-          {suggestions.map((s) => (
-            <button key={s} type="button" className="reply-chip" title={sends ? "Send this reply" : "Put this reply in the message box"} onClick={() => onPick(s)}>
-              {s}
+      <Icon name="sparkles" size={12} className="reply-suggestions-icon" />
+      {suggestions.map((s) => (
+        <span key={s} className={`reply-chip-wrap${sends && onEdit ? " editable" : ""}`}>
+          <button type="button" className="reply-chip" title={sends ? "Send this reply" : "Put this reply in the message box"} onClick={() => onPick(s)}>
+            {s}
+          </button>
+          {sends && onEdit && (
+            <button type="button" className="reply-chip-edit" aria-label={`Edit before sending: ${s}`} title="Edit before sending" onClick={() => onEdit(s)}>
+              <Icon name="pencil" size={11} />
             </button>
-          ))}
-          <button type="button" className="reply-chip-tool" aria-label="Suggest other replies" title="Suggest other replies" onClick={onRefresh}><Icon name="refresh" size={12} /></button>
+          )}
+        </span>
+      ))}
+      {status}
+      {!loading && (
+        <>
+          {onMore && suggestions.length < MAX_KEPT_SUGGESTIONS && (
+            <button type="button" className="reply-chip-tool reply-chip-more" aria-label="Suggest more replies" title="Suggest more, different from these" onClick={onMore}>
+              <Icon name="plus" size={12} /><span>More</span>
+            </button>
+          )}
+          <button type="button" className="reply-chip-tool" aria-label="Suggest other replies" title="Replace with other replies" onClick={onRefresh}><Icon name="refresh" size={12} /></button>
           <button type="button" className="reply-chip-tool" aria-label="Hide suggested replies" title="Hide" onClick={onHide}><Icon name="x" size={12} /></button>
         </>
       )}
