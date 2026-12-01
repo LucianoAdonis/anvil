@@ -1,0 +1,254 @@
+import { useEffect, useRef, useState } from "react";
+import { api, appuxApi, engineOpsApi, ENGINE_NAMES, type EngineKind, type EngineLocalModel, type EngineStatus } from "../../lib/api";
+import { errorText } from "../../lib/format";
+import { Button, Card, CardHeader, Icon, Notice, ProgressBar } from "../ui";
+import { tokensText } from "./context";
+import { crashedRun, elapsedText, findReady, LOAD_TIMEOUT_MS, POLL_MS, START_KINDS, type ReadyModel } from "./startLogic";
+
+type Phase = { kind: "pick" } | { kind: "loading"; started: number; launchedUrl: string | null; loadDone: boolean } | { kind: "failed"; message: string };
+
+/** Load a model into an installed engine from the Benchmarks page: pick an engine and a model,
+ * see the exact command, then wait (with progress) until the engine reports the model loaded. */
+export default function StartModel({
+  context,
+  reason,
+  onEngines,
+  onReady,
+  onGoEngines,
+  onClose,
+}: {
+  /** Context to load with (the suite's need, rounded up). */
+  context: number;
+  /** Why the card shows: nothing ready, or the user asked for it. */
+  reason: "none-ready" | "asked";
+  /** Called with every refreshed engine list while waiting, so the page stays current. */
+  onEngines: (engines: EngineStatus[]) => void;
+  onReady: (ready: ReadyModel, engines: EngineStatus[]) => void;
+  onGoEngines: () => void;
+  onClose?: () => void;
+}) {
+  const [kinds, setKinds] = useState<EngineKind[] | null>(null);
+  const [kind, setKind] = useState<EngineKind | "">("");
+  const [models, setModels] = useState<EngineLocalModel[] | null>(null);
+  const [model, setModel] = useState("");
+  const [ctx, setCtx] = useState(String(context));
+  const [steps, setSteps] = useState<string[] | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [phase, setPhase] = useState<Phase>({ kind: "pick" });
+  const [now, setNow] = useState(Date.now());
+  const alive = useRef(true);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
+
+  useEffect(() => setCtx(String(context)), [context]);
+
+  // Installed engines Anvil can load models into.
+  useEffect(() => {
+    api.enginesInstalled()
+      .then((list) => {
+        if (!alive.current) return;
+        const k = START_KINDS.filter((x) => list.some((i) => i.installation.kind === x && i.installation.installed));
+        setKinds(k);
+        setKind((cur) => cur || k[0] || "");
+      })
+      .catch(() => alive.current && setKinds([]));
+  }, []);
+
+  // That engine's models on disk.
+  useEffect(() => {
+    if (!kind) return;
+    setModels(null);
+    setModel("");
+    engineOpsApi.localModels(kind)
+      .then((list) => {
+        if (!alive.current) return;
+        const chat = list.filter((m) => !m.embedding);
+        setModels(chat);
+        setModel(chat[0]?.id ?? "");
+      })
+      .catch((e) => {
+        if (!alive.current) return;
+        setModels([]);
+        setPreviewError(errorText(e));
+      });
+  }, [kind]);
+
+  const ctxNum = Number(ctx) > 0 ? Math.round(Number(ctx)) : null;
+
+  // The exact commands, refreshed when the choice changes.
+  useEffect(() => {
+    if (!kind || !model) { setSteps(null); return; }
+    let cancelled = false;
+    setPreviewError(null);
+    Promise.resolve()
+      .then(() => appuxApi.loadPreview(kind, model, ctxNum))
+      .then((s) => { if (!cancelled) setSteps(s); })
+      .catch((e) => { if (!cancelled) { setSteps(null); setPreviewError(errorText(e)); } });
+    return () => { cancelled = true; };
+  }, [kind, model, ctxNum]);
+
+  // While loading: tick the clock and poll the engines until the model answers.
+  const loading = phase.kind === "loading" ? phase : null;
+  useEffect(() => {
+    if (!loading || !kind) return;
+    let stopped = false;
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    const poll = async () => {
+      if (stopped) return;
+      try {
+        const engines = await api.enginesDetect();
+        if (stopped || !alive.current) return;
+        onEngines(engines);
+        const ready = findReady(engines, kind, model, loading.launchedUrl);
+        if (ready && (loading.loadDone || kind === "llamacpp")) {
+          stopped = true;
+          setPhase({ kind: "pick" });
+          onReady(ready, engines);
+          return;
+        }
+        if (kind === "llamacpp" && loading.launchedUrl) {
+          const crashed = crashedRun(await api.engineRuns().catch(() => []), loading.launchedUrl);
+          if (crashed && !stopped) {
+            stopped = true;
+            setPhase({ kind: "failed", message: `${crashed} Its console is on the Engines page.` });
+            return;
+          }
+        }
+      } catch {
+        // detection failed once; try again on the next poll
+      }
+      if (Date.now() - loading.started > LOAD_TIMEOUT_MS && !stopped) {
+        stopped = true;
+        setPhase({ kind: "failed", message: `${ENGINE_NAMES[kind]} did not report ${model} as loaded within ${elapsedText(LOAD_TIMEOUT_MS)}. Check the engine on the Engines page.` });
+      }
+    };
+    void poll();
+    const id = setInterval(() => void poll(), POLL_MS);
+    return () => { stopped = true; clearInterval(id); clearInterval(tick); };
+    // Restart the loop when the load call returns (loadDone, launchedUrl change).
+  }, [loading?.started, loading?.loadDone, loading?.launchedUrl]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function start() {
+    if (!kind || !model) return;
+    const started = Date.now();
+    setNow(started);
+    if (models?.find((m) => m.id === model)?.loaded) {
+      // Already in memory: nothing to run, only find it among the running engines.
+      setPhase({ kind: "loading", started, launchedUrl: null, loadDone: true });
+      return;
+    }
+    setPhase({ kind: "loading", started, launchedUrl: null, loadDone: false });
+    try {
+      const out = await engineOpsApi.load(kind, model, ctxNum);
+      if (!alive.current) return;
+      setPhase((p) => (p.kind === "loading" && p.started === started ? { ...p, loadDone: true, launchedUrl: out.base_url } : p));
+    } catch (e) {
+      if (!alive.current) return;
+      setPhase((p) => (p.kind === "loading" && p.started === started ? { kind: "failed", message: errorText(e) } : p));
+    }
+  }
+
+  const chosen = models?.find((m) => m.id === model);
+  const name = kind ? ENGINE_NAMES[kind] : "";
+
+  return (
+    <Card className="start-model" aria-label="Start a model">
+      <CardHeader
+        title="Start a model"
+        icon={<span className="stat-icon" style={{ width: 30, height: 30, borderRadius: 9 }}><Icon name="play" size={15} /></span>}
+        actions={
+          <>
+            <Button size="sm" variant="ghost" icon="engine" onClick={onGoEngines}>Go to Engines</Button>
+            {onClose && !loading && <Button size="sm" variant="ghost" icon="x" aria-label="Close Start a model" onClick={onClose} />}
+          </>
+        }
+      />
+      <p className="small muted" style={{ margin: "0 0 12px" }}>
+        {reason === "none-ready" ? "No running engine has a chat model yet. " : ""}
+        Load one here and it is selected for the next run. Anvil shows the command before it runs anything.
+      </p>
+
+      {kinds && kinds.length === 0 && (
+        <Notice tone="warn">No engine that Anvil can load models into is installed. Install LM Studio, Ollama or llama.cpp on the Engines page.</Notice>
+      )}
+
+      {kinds && kinds.length > 0 && !loading && (
+        <form className="stack" onSubmit={(e) => e.preventDefault()}>
+          <div className="form-3">
+            <label>
+              Engine
+              <select value={kind} onChange={(e) => setKind(e.target.value as EngineKind)}>
+                {kinds.map((k) => <option key={k} value={k}>{ENGINE_NAMES[k]}</option>)}
+              </select>
+            </label>
+            <label>
+              Model
+              <select value={model} onChange={(e) => setModel(e.target.value)} disabled={!models || models.length === 0}>
+                {models === null && <option value="">Reading models...</option>}
+                {models?.length === 0 && <option value="">No models on disk</option>}
+                {models?.map((m) => <option key={m.id} value={m.id}>{m.name}{m.loaded ? " (loaded)" : ""}</option>)}
+              </select>
+            </label>
+            <label>
+              Context (tokens)
+              <input type="number" min={512} step={1024} value={ctx} onChange={(e) => setCtx(e.target.value)} aria-describedby="start-ctx-hint" />
+            </label>
+          </div>
+          <span id="start-ctx-hint" className="small subtle">
+            {tokensText(context)} covers the selected suite with 10% headroom.{kind === "ollama" ? " Ollama loads with this as num_ctx." : ""}
+          </span>
+          {models?.length === 0 && (
+            <p className="small muted">
+              {kind === "llamacpp" ? "Download a GGUF file on Discover or Models first." : `Pull a model in Engines > ${name} > Models first.`}
+            </p>
+          )}
+          {chosen?.loaded && <p className="small muted">{chosen.name} is already loaded; Anvil only selects it.</p>}
+          {!chosen?.loaded && steps && steps.length > 0 && (
+            <div className="stack" style={{ gap: 6 }}>
+              <span className="small subtle">Anvil will run:</span>
+              {steps.map((s) => <div key={s} className="cmd" title="What Anvil will run">{s}</div>)}
+            </div>
+          )}
+          {previewError && <Notice tone="error">{previewError}</Notice>}
+          <div className="row" style={{ justifyContent: "flex-end" }}>
+            <Button variant="primary" icon="play" onClick={() => void start()} disabled={!model || (!chosen?.loaded && (!steps || steps.length === 0))}>
+              {chosen?.loaded ? "Use it" : `Load in ${name}`}
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {loading && (
+        <div className="stack" style={{ gap: 8 }} aria-live="polite">
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <span className="small">
+              {loading.loadDone || kind === "llamacpp" ? "Waiting for" : "Loading"} <strong>{chosen?.name ?? model}</strong> {loading.loadDone || kind === "llamacpp" ? `to answer in ${name}` : `into ${name}`}
+            </span>
+            <span className="small subtle num">{elapsedText(now - loading.started)}</span>
+          </div>
+          <ProgressBar label={`Loading ${chosen?.name ?? model}`} value={null} />
+          <span className="small subtle">
+            {kind === "llamacpp"
+              ? "llama-server is starting and reading the file. The engine list refreshes every 2 seconds."
+              : "Large models take a minute or more to read from disk. The engine list refreshes every 2 seconds."}
+          </span>
+          <div className="row" style={{ justifyContent: "flex-end" }}>
+            <Button size="sm" variant="ghost" onClick={() => setPhase({ kind: "pick" })}>Stop waiting</Button>
+          </div>
+        </div>
+      )}
+
+      {phase.kind === "failed" && (
+        <div className="stack" style={{ gap: 8, marginTop: 10 }}>
+          <Notice tone="error">{phase.message}</Notice>
+          <div className="row" style={{ justifyContent: "flex-end" }}>
+            <Button size="sm" onClick={() => setPhase({ kind: "pick" })}>Try again</Button>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}

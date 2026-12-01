@@ -12,6 +12,28 @@ Pick a run type on the Benchmarks page, then an engine, a model and the thinking
 | Quality check | Anvil's own 41 questions with exact answers, scored automatically. | Accuracy next to time. See below. |
 | Multi-agent | 1, 2, 4 and 8 simulated coding agents at once. | Throughput, latency p50/p95, fairness and cache reuse. See [MULTI-AGENT.md](MULTI-AGENT.md). |
 
+## Suites and the context they need
+
+Every test sends a prompt of a set size (about 4 characters per token) and asks for at most a set number of tokens back. A request needs that much context loaded, plus 10% headroom for tokenizers that count differently. The page shows the need per suite (in the suite list and above the test table) and per test:
+
+| Suite | Tests: prompt / max output | Context needed per request |
+|---|---|---|
+| Quick | chat 64 / 256, prefill-4k 4096 / 128, parallel-2 64 / 256 (2 at once) | 4.5K |
+| Standard | chat 64 / 256, long-output 64 / 1024, prefill-4k 4096 / 128, prefill-16k 16384 / 128, parallel-4 64 / 256 (4 at once) | 17.7K |
+| Deep | adds long-output 64 / 2048, prefill-32k 32768 / 128, parallel-8 64 / 256 (8 at once) | 35.3K |
+
+When the selected model reports a loaded context smaller than that (LM Studio, Ollama, llama.cpp and llama-swap report it), the tests that do not fit are marked, a warning explains how to fix it, and Run asks before it starts. A model that is listed but not loaded loads with the engine's own default, which may be smaller (Ollama's default is often 4K). llama.cpp and the servers built on it split the loaded context between parallel slots, so the parallel tests need the context times the slot count there. The rule is `bench::suite::context_needed` in anvil-core and `src/components/bench/context.ts` in the app.
+
+## Start a model from Benchmarks
+
+When no running engine lists a chat model, the page shows **Start a model** (and **Load a model** opens it at any time). Pick an installed engine (LM Studio, Ollama or llama.cpp), a model it has on disk and a context (the selected suite's need rounded up to 4K, at least 8K). Anvil shows the exact commands before it runs them:
+
+- LM Studio: `lms server start`, then `lms load <key> -y -c <context>`.
+- Ollama: `POST /api/generate` with `keep_alive: 30m` and `options.num_ctx` set to the context.
+- llama.cpp: `llama-server -m <file> --port 8080 -c <context> -ngl 999` (a quick launch Anvil can stop on the Engines page).
+
+While it loads, a progress bar shows the elapsed time and the engine list refreshes every 2 seconds until the engine reports the model as loaded; then it is selected as the benchmark target. A llama-server that exits during the load is reported with its last log line; after 15 minutes Anvil stops waiting and says so. **Go to Engines** opens the Engines page for anything else. With nothing ready, the page also looks for engines every 10 seconds on its own.
+
 ## Observed thinking
 
 Anvil never trusts the requested thinking state alone. It reads four signals from every response: reasoning text (`reasoning_content` or `reasoning`), a `<think>` block in the visible content (or a lone `</think>` when the template opened the block in the prompt), `completion_tokens_details.reasoning_tokens`, and completion tokens far above the visible text (more than twice the estimate plus 64). The result stores `thinking_requested` and `thinking_observed` (off, on or mixed, with counts per signal). A run that asked for off and saw thinking is marked **thinking forced by engine**, flagged noisy, and shown with a warning.

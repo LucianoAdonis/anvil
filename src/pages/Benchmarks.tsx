@@ -15,6 +15,10 @@ import { engineMeta } from "../components/engineMeta";
 import { Badge, Button, Card, CardHeader, Chip, Drawer, EmptyState, Icon, Menu, Notice, PageHeader, Section, TableWrap, type Tone } from "../components/ui";
 import { EXPORT_LABEL, exportResults, type ResultExportFormat } from "../components/bench/exportResults";
 import { HelpTip } from "../components/help/HelpTip";
+import StartModel from "../components/bench/StartModel";
+import { nothingReady } from "../components/bench/startLogic";
+import { checkContext, loadContextFor, scenarioContext, suiteContext, tokensText } from "../components/bench/context";
+import { useGoTo } from "../lib/nav";
 
 const VERDICT_TONE: Record<string, Tone> = { valid: "ok", noisy: "warn", invalid: "bad" };
 
@@ -27,6 +31,10 @@ export default function Benchmarks() {
   const [results, setResults] = useState<BenchResult[]>([]);
   const [runTypes, setRunTypes] = useState<RunTypeInfo[]>(FALLBACK_RUN_TYPES);
   const [error, setError] = useState<string | null>(null);
+  const [enginesLoaded, setEnginesLoaded] = useState(false);
+  const [startOpen, setStartOpen] = useState(false);
+  const [readyMessage, setReadyMessage] = useState<string | null>(null);
+  const goTo = useGoTo();
 
   // Form state
   const [selectedEngineUrl, setSelectedEngineUrl] = useState("");
@@ -68,13 +76,14 @@ export default function Benchmarks() {
         ]);
         if (cancelled) return;
         setEngines(engs);
+        setEnginesLoaded(true);
         setSuites(svs);
         setProfiles(prfs);
         setResults(res);
 
-        // Default selections
+        // Default selections: the first engine with a chat model.
         if (engs.length > 0 && !selectedEngineUrl) {
-          setSelectedEngineUrl(engs[0].base_url);
+          setSelectedEngineUrl((engs.find((e) => e.models.some((m) => !m.embedding)) ?? engs[0]).base_url);
         }
       } catch (e: unknown) {
         if (!cancelled) setError(errorText(e));
@@ -105,18 +114,38 @@ export default function Benchmarks() {
     return () => { cancelled = true; };
   }, []);
 
+  /** A refreshed engine list; keeps the selection when it is still there. */
+  const applyEngines = (engs: EngineStatus[]) => {
+    setEngines(engs);
+    setSelectedEngineUrl((cur) =>
+      engs.some((e) => e.base_url === cur) ? cur : (engs.find((e) => e.models.some((m) => !m.embedding)) ?? engs[0])?.base_url ?? "",
+    );
+  };
+
   const currentEngine = engines.find((e) => e.base_url === selectedEngineUrl);
   const nonEmbeddingModels = currentEngine?.models.filter((m) => !m.embedding) ?? [];
+  const noModelReady = enginesLoaded && nothingReady(engines);
 
   useEffect(() => {
-    if (nonEmbeddingModels.length > 0 && !selectedModel) {
-      setSelectedModel(nonEmbeddingModels[0].id);
-    } else if (nonEmbeddingModels.length === 0) {
+    if (nonEmbeddingModels.length > 0 && !nonEmbeddingModels.some((m) => m.id === selectedModel)) {
+      setSelectedModel((nonEmbeddingModels.find((m) => m.loaded) ?? nonEmbeddingModels[0]).id);
+    } else if (nonEmbeddingModels.length === 0 && selectedModel) {
       setSelectedModel("");
     }
   }, [nonEmbeddingModels, selectedModel]);
 
+  // With nothing to benchmark, look for engines again every 10 seconds (one may be starting).
+  useEffect(() => {
+    if (!noModelReady || running) return;
+    const id = setInterval(() => {
+      api.enginesDetect().then(applyEngines).catch(() => {});
+    }, 10_000);
+    return () => clearInterval(id);
+  }, [noModelReady, running]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const currentSuite = suites.find((s) => s.id === selectedSuiteId);
+  const currentModel = currentEngine?.models.find((m) => m.id === selectedModel);
+  const ctxCheck = currentSuite && !hostedTarget(runOpts) ? checkContext(currentSuite, currentModel, currentEngine?.kind) : null;
   const currentRunType = runTypes.find((t) => t.id === runOpts.runType);
   const usesSuite = runOpts.runType === "suite" || runOpts.runType === "thinking-pair";
 
@@ -195,6 +224,13 @@ export default function Benchmarks() {
 
   const handleRun = async () => {
     if (!currentEngine && !hosted) return;
+    if (usesSuite && ctxCheck && ctxCheck.short.length > 0 && ctxCheck.loaded != null) {
+      const ok = window.confirm(
+        `${selectedModel} is loaded with ${tokensText(ctxCheck.loaded)} of context, but ${ctxCheck.short.map((x) => x.id).join(", ")} need${ctxCheck.short.length === 1 ? "s" : ""} ${tokensText(ctxCheck.needed)}. Those requests will fail or be cut. Run anyway?`,
+      );
+      if (!ok) return;
+    }
+    setReadyMessage(null);
     setError(null);
     setDoneMessage(null);
     setLogLines([]);
@@ -369,11 +405,36 @@ export default function Benchmarks() {
 
       <Preflight engine={currentEngine ? currentEngine.kind : null} />
 
+      {readyMessage && <Notice tone="success">{readyMessage}</Notice>}
+
+      {(noModelReady || startOpen) && !running && (
+        <StartModel
+          context={loadContextFor(currentSuite)}
+          reason={noModelReady ? "none-ready" : "asked"}
+          onEngines={applyEngines}
+          onReady={(ready, engs) => {
+            applyEngines(engs);
+            setSelectedEngineUrl(ready.base_url);
+            setSelectedModel(ready.model);
+            setStartOpen(false);
+            const kind = engs.find((e) => e.base_url === ready.base_url)?.kind;
+            setReadyMessage(`${ready.model} is ready${kind ? ` in ${ENGINE_NAMES[kind]}` : ""} and selected below. Press Run when you are ready.`);
+          }}
+          onGoEngines={() => goTo("engines")}
+          onClose={noModelReady ? undefined : () => setStartOpen(false)}
+        />
+      )}
+
       <div className="split">
         <Card>
           <CardHeader
             title="New run"
             icon={selectedEngineMeta ? <EngineIcon {...selectedEngineMeta} size={26} /> : undefined}
+            actions={
+              !noModelReady && !startOpen && !running ? (
+                <Button size="sm" variant="ghost" icon="play" onClick={() => setStartOpen(true)}>Load a model</Button>
+              ) : undefined
+            }
           />
           <form
             onSubmit={(e) => {
@@ -421,7 +482,7 @@ export default function Benchmarks() {
                   <select value={selectedSuiteId} onChange={(e) => setSelectedSuiteId(e.target.value)} disabled={running}>
                     {suites.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.id}
+                        {`${s.id} (needs ${tokensText(suiteContext(s))} context)`}
                       </option>
                     ))}
                   </select>
@@ -444,6 +505,15 @@ export default function Benchmarks() {
               <RunTypeOptions value={runOpts} onChange={setRunOpts} disabled={running} />
             </div>
             {selectedProfileName && runOpts.runType !== "thinking-pair" && <p className="small muted">Thinking comes from the profile.</p>}
+            {usesSuite && ctxCheck && ctxCheck.short.length > 0 && ctxCheck.loaded != null && (
+              <Notice tone="warn">
+                {selectedModel} is loaded with {tokensText(ctxCheck.loaded)} of context; this suite needs {tokensText(ctxCheck.needed)} per request.{" "}
+                {ctxCheck.short.map((x) => x.id).join(", ")} will fail or be cut. Reload the model with at least {tokensText(loadContextFor(currentSuite))}, or pick a smaller suite.
+              </Notice>
+            )}
+            {usesSuite && ctxCheck && ctxCheck.loaded == null && currentModel && !currentModel.loaded && (
+              <p className="small muted">{selectedModel} is not loaded yet; the engine loads it with its own default context, which may be smaller than the {tokensText(ctxCheck.needed)} this suite needs.</p>
+            )}
             <div className="row">
               <Button type="submit" variant="primary" icon="play" disabled={running || (!hosted && (!selectedEngineUrl || !selectedModel))}>
                 Run
@@ -472,18 +542,49 @@ export default function Benchmarks() {
                 {usesSuite && currentSuite && (
                   <>
                     <p className="muted">{currentSuite.name} suite: {currentSuite.description}</p>
+                    <p className="small suite-need" aria-label="Context this suite needs">
+                      <Icon name="layers" size={14} />
+                      <span>
+                        Needs at least <strong className="num">{tokensText(suiteContext(currentSuite))}</strong> of context loaded per request
+                        {ctxCheck?.loaded != null ? (
+                          <>; {selectedModel} has <span className={`num${ctxCheck.short.length ? " bad-text" : ""}`}>{tokensText(ctxCheck.loaded)}</span>.</>
+                        ) : "."}
+                      </span>
+                    </p>
                     {currentSuite.scenarios.length > 0 && (
-                      <ul className="stack" style={{ listStyle: "none", margin: 0, padding: 0, gap: 8 }}>
-                        {currentSuite.scenarios.map((sc) => (
-                          <li key={sc.id} className="row" style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
-                            <span className="truncate">
-                              <Chip>{sc.id}</Chip> <span className="small muted">{sc.description}</span>
-                            </span>
-                            <span className="small subtle num" style={{ whiteSpace: "nowrap" }}>{sc.concurrency}x, {sc.repeats} reps</span>
-                          </li>
-                        ))}
-                      </ul>
+                      <TableWrap>
+                        <table className="suite-table" aria-label={`${currentSuite.name} suite scenarios`}>
+                          <thead>
+                            <tr>
+                              <th>Test</th>
+                              <th className="num">Prompt</th>
+                              <th className="num">Output</th>
+                              <th className="num">Context</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {currentSuite.scenarios.map((sc) => {
+                              const short = ctxCheck?.short.some((x) => x.id === sc.id);
+                              return (
+                                <tr key={sc.id} className={short ? "short" : undefined}>
+                                  <td title={sc.description}>
+                                    <Chip>{sc.id}</Chip>
+                                    <div className="cell-sub">{sc.concurrency > 1 ? `${sc.concurrency} at once, ` : ""}{sc.repeats} reps</div>
+                                  </td>
+                                  <td className="num">{tokensText(sc.prompt_tokens)}</td>
+                                  <td className="num" title="Most tokens the answer may use">{tokensText(sc.max_tokens)}</td>
+                                  <td className="num" title={short ? "More than the loaded context" : "Prompt plus output, with 10% headroom"}>{tokensText(scenarioContext(sc))}{short ? " !" : ""}</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </TableWrap>
                     )}
+                    <p className="small subtle">
+                      Token counts are approximate (about 4 characters per token); the context column adds 10% for tokenizer differences.
+                      {ctxCheck?.splitNote ? " This engine splits its context between parallel slots: for the parallel tests, load it with the context times the slot count." : ""}
+                    </p>
                   </>
                 )}
               </div>

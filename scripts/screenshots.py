@@ -54,6 +54,7 @@ EXTRAS = [
     # Last for Chat: focus mode is remembered and hides the buttons the steps above press.
     ("chat-focus", "chat", "Chat", [r"^KV cache: f16 or q8_0\?", r"^Focus$"]),
     ("benchmarks-export", "benchmarks", "Benchmarks", [r"^Export all"]),
+    ("benchmarks-start", "benchmarks", "Benchmarks", [r"^Load a model$"]),
 ]
 
 

@@ -55,7 +55,7 @@ pub fn suites() -> Vec<Suite> {
         Suite {
             id: "deep".into(),
             name: "Deep".into(),
-            description: "Ten minutes or more: adds 32K prefill and 8 parallel requests. Needs 40K+ context.".into(),
+            description: "Ten minutes or more: adds 32K prefill and 8 parallel requests. Needs about 36K of context per request.".into(),
             scenarios: vec![
                 sc("chat", "Short prompt, 256 tokens out", 64, 256, 1, 8),
                 sc("long-output", "Short prompt, 2048 tokens out", 64, 2048, 1, 3),

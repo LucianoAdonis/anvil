@@ -1418,3 +1418,11 @@ label.btn.file-button { display: inline-flex; flex-direction: row; align-items: 
 .card-foot-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
 .segmented { flex-wrap: wrap; max-width: 100%; }
 .segmented button { min-width: 0; }
+
+/* Benchmarks: start a model, and the context each suite needs */
+.start-model { margin: 16px 0; }
+.suite-need { display: flex; align-items: flex-start; gap: 6px; margin: 0; }
+.suite-need svg { color: var(--accent); flex: none; margin-top: 2px; }
+.suite-table td, .suite-table th { padding-top: 6px; padding-bottom: 6px; }
+.suite-table tr.short td { color: var(--bad); }
+.bad-text { color: var(--bad); font-weight: 650; }

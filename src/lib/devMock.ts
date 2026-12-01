@@ -108,6 +108,20 @@ function simulateQueue(id: string) {
   later(300, tick);
 }
 
+// The real suites (anvil-core bench/suite.rs), so the preview shows their token sizes.
+const sc = (id: string, description: string, prompt_tokens: number, max_tokens: number, concurrency: number, repeats: number) => ({ id, description, prompt_tokens, max_tokens, concurrency, repeats });
+const PREVIEW_SUITES = [
+  { id: "quick", name: "Quick", description: "About a minute: short chat, a 4K prompt, and two parallel requests.", scenarios: [
+    sc("chat", "Short prompt, 256 tokens out", 64, 256, 1, 3), sc("prefill-4k", "4K-token prompt, 128 tokens out", 4096, 128, 1, 2), sc("parallel-2", "Two short requests at once", 64, 256, 2, 2)] },
+  { id: "standard", name: "Standard", description: "A few minutes: decode, 4K and 16K prefill, long output, 4 parallel requests.", scenarios: [
+    sc("chat", "Short prompt, 256 tokens out", 64, 256, 1, 5), sc("long-output", "Short prompt, 1024 tokens out", 64, 1024, 1, 3), sc("prefill-4k", "4K-token prompt, 128 tokens out", 4096, 128, 1, 3),
+    sc("prefill-16k", "16K-token prompt, 128 tokens out", 16384, 128, 1, 2), sc("parallel-4", "Four short requests at once", 64, 256, 4, 3)] },
+  { id: "deep", name: "Deep", description: "Ten minutes or more: adds 32K prefill and 8 parallel requests. Needs about 36K of context per request.", scenarios: [
+    sc("chat", "Short prompt, 256 tokens out", 64, 256, 1, 8), sc("long-output", "Short prompt, 2048 tokens out", 64, 2048, 1, 3), sc("prefill-4k", "4K-token prompt, 128 tokens out", 4096, 128, 1, 3),
+    sc("prefill-16k", "16K-token prompt, 128 tokens out", 16384, 128, 1, 3), sc("prefill-32k", "32K-token prompt, 128 tokens out", 32768, 128, 1, 2),
+    sc("parallel-4", "Four short requests at once", 64, 256, 4, 3), sc("parallel-8", "Eight short requests at once", 64, 256, 8, 2)] },
+];
+
 function handle(cmd: string, args: Record<string, unknown> | undefined): unknown {
   switch (cmd) {
     case "app_info": return { version: "0.4.0", home: "C:/Users/you/Anvil", os: "windows" };
@@ -167,7 +181,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     }
     case "profile_delete": profiles = profiles.filter((x) => x.name !== args?.name); return null;
     case "profile_validate": return [];
-    case "suites": return f.suites;
+    case "suites": return PREVIEW_SUITES;
     case "bench_run": {
       const job = nextJob++;
       simulateBench(job);

@@ -1,0 +1,110 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+vi.mock("../lib/api", async (orig) => {
+  const { mockApi, mockBenchApi, mockEngineOpsApi, mockAppuxApi } = await import("../test/mockApi");
+  return { ...(await orig<typeof import("../lib/api")>()), api: mockApi(), benchApi: mockBenchApi(), engineOpsApi: mockEngineOpsApi(), appuxApi: mockAppuxApi() };
+});
+
+import { api, appuxApi, engineOpsApi, type EngineStatus, type Suite } from "../lib/api";
+import * as f from "../test/fixtures";
+import Benchmarks from "./Benchmarks";
+
+const quick: Suite = {
+  id: "quick",
+  name: "Quick",
+  description: "About a minute",
+  scenarios: [
+    { id: "chat", description: "Short prompt, 256 tokens out", prompt_tokens: 64, max_tokens: 256, concurrency: 1, repeats: 3 },
+    { id: "prefill-4k", description: "4K-token prompt, 128 tokens out", prompt_tokens: 4096, max_tokens: 128, concurrency: 1, repeats: 2 },
+  ],
+};
+
+const idleLms: EngineStatus = { kind: "lmstudio", base_url: "http://127.0.0.1:1234", running: true, version: null, note: null, models: [] };
+const loadedLms: EngineStatus = {
+  ...idleLms,
+  models: [{ id: "gemma-3-4b", loaded: true, context_length: 8192, quantization: "Q4_K_M", embedding: false }],
+};
+
+describe("Benchmarks: suite context", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(api.suites).mockResolvedValue([quick]);
+  });
+
+  it("shows prompt, output and context per test, and what the suite needs", async () => {
+    render(<Benchmarks />);
+    const table = await screen.findByRole("table", { name: /quick suite scenarios/i });
+    const row = within(table).getByText("prefill-4k").closest("tr")!;
+    expect(row).toHaveTextContent("4K");
+    expect(row).toHaveTextContent("128");
+    expect(row).toHaveTextContent("4.5K");
+    expect(screen.getByLabelText("Context this suite needs")).toHaveTextContent("Needs at least 4.5K of context");
+    expect(screen.getByRole("option", { name: "quick (needs 4.5K context)" })).toBeInTheDocument();
+  });
+
+  it("warns before a run when the loaded context is too small", async () => {
+    vi.mocked(api.enginesDetect).mockResolvedValue([{ ...loadedLms, models: [{ ...loadedLms.models[0], context_length: 4096 }] }]);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<Benchmarks />);
+    expect(await screen.findByText(/loaded with 4K of context; this suite needs 4.5K/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^run$/i }));
+    expect(confirm).toHaveBeenCalled();
+    expect(api.benchRun).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+});
+
+describe("Benchmarks: start a model", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(api.suites).mockResolvedValue([quick]);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("offers to load a model when nothing is ready, shows the command, waits and selects it", async () => {
+    vi.mocked(api.enginesDetect).mockResolvedValue([idleLms]);
+    vi.mocked(engineOpsApi.localModels).mockResolvedValue(f.lmsLocalModels);
+    let resolveLoad: (v: Awaited<ReturnType<typeof engineOpsApi.load>>) => void = () => {};
+    vi.mocked(engineOpsApi.load).mockImplementation(() => new Promise((r) => { resolveLoad = r; }));
+
+    render(<Benchmarks />);
+    const card = await screen.findByRole("generic", { name: "Start a model" });
+    expect(within(card).getByText(/No running engine has a chat model yet/)).toBeInTheDocument();
+    await waitFor(() => expect(within(card).getByText("lms load qwen3.6-35b-a3b -y -c 8192")).toBeInTheDocument());
+    expect(appuxApi.loadPreview).toHaveBeenCalledWith("lmstudio", "qwen3.6-35b-a3b", 8192);
+
+    await userEvent.click(within(card).getByRole("button", { name: /load in lm studio/i }));
+    expect(engineOpsApi.load).toHaveBeenCalledWith("lmstudio", "qwen3.6-35b-a3b", 8192);
+    expect(await within(card).findByRole("progressbar", { name: /loading qwen3.6 35b a3b/i })).toBeInTheDocument();
+
+    // The load returns, the next poll sees the model loaded, and the page selects it.
+    vi.mocked(api.enginesDetect).mockResolvedValue([{ ...idleLms, models: [{ id: "qwen3.6-35b-a3b", loaded: true, context_length: 8192, quantization: null, embedding: false }] }]);
+    resolveLoad({ engine: "lmstudio", model: "qwen3.6-35b-a3b", base_url: "http://127.0.0.1:1234", message: "loaded", command: "lms load" });
+    expect(await screen.findByText(/qwen3.6-35b-a3b is ready in LM Studio and selected below/, {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(screen.queryByRole("generic", { name: "Start a model" })).not.toBeInTheDocument();
+    expect((screen.getByLabelText(/^model/i) as HTMLSelectElement).value).toBe("qwen3.6-35b-a3b");
+  });
+
+  it("shows the error when the load fails, and offers the way to Engines", async () => {
+    vi.mocked(api.enginesDetect).mockResolvedValue([]);
+    vi.mocked(engineOpsApi.localModels).mockResolvedValue(f.lmsLocalModels);
+    vi.mocked(engineOpsApi.load).mockRejectedValue("lms load failed: not enough memory");
+    render(<Benchmarks />);
+    const card = await screen.findByRole("generic", { name: "Start a model" });
+    expect(within(card).getByRole("button", { name: /go to engines/i })).toBeInTheDocument();
+    await waitFor(() => expect(within(card).getByRole("button", { name: /load in lm studio/i })).toBeEnabled());
+    await userEvent.click(within(card).getByRole("button", { name: /load in lm studio/i }));
+    expect(await within(card).findByText(/not enough memory/)).toBeInTheDocument();
+  });
+
+  it("can be opened on demand when a model is already ready", async () => {
+    vi.mocked(api.enginesDetect).mockResolvedValue(f.engines);
+    render(<Benchmarks />);
+    await userEvent.click(await screen.findByRole("button", { name: /load a model/i }));
+    expect(screen.getByRole("generic", { name: "Start a model" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /close start a model/i }));
+    expect(screen.queryByRole("generic", { name: "Start a model" })).not.toBeInTheDocument();
+  });
+});
