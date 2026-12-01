@@ -1,0 +1,536 @@
+// Speed simulator: expected decode and prefill speed for a model on a machine and an engine,
+// from data/simulator.json. Measured cells (with sources) win over estimates; estimates are
+// always marked and shown as ranges. Method, error bars and sources: docs/SIMULATOR.md.
+//
+// The decode estimate is a port of the research script (scripts/simulator-data.py documents the
+// inputs); src/lib/simulator.test.ts reproduces a sample of its published table.
+import raw from "../../data/simulator.json";
+import type { BenchResult, EngineKind, HardwareInfo } from "./api";
+
+export type MachineKind = "apple" | "gpu" | "multi_gpu" | "cpu" | "apu";
+export type Platform = "mac" | "pc" | "cpu" | "shared";
+export type Budget = "entry" | "mid" | "high" | "workstation";
+export type Tone = "ok" | "warn" | "bad";
+
+export interface SimMachine {
+  id: string;
+  name: string;
+  chip?: string;
+  gpu_cores?: number;
+  kind: MachineKind;
+  platform: Platform;
+  vendor: "apple" | "nvidia" | "amd" | "cpu";
+  budget: Budget;
+  /** VRAM (discrete GPUs), the GPU's share (apu) or total unified memory (apple), in GB. */
+  mem_gb: number;
+  ram_gb: number;
+  bw_gbs: number;
+  /** llama-bench tg128 on Llama 2 7B Q4_0 (Apple M1 to M4 include the build factor). */
+  anchor_tg: number;
+  /** llama-bench pp512 on Llama 2 7B Q4_0. */
+  anchor_pp: number;
+  anchor_basis: string;
+  anchor_src: string;
+  note: string;
+}
+
+export interface SimModel {
+  id: string;
+  name: string;
+  examples: string;
+  quant: string;
+  quants: string[];
+  /** File size at the default quant, GB. */
+  gb: number;
+  /** GB read per token at the default quant. */
+  act: number;
+  active_b: number;
+  total_b: number;
+  moe: boolean;
+  moe_k: number;
+  kv_gb: number;
+}
+
+export interface SimEngine {
+  id: string;
+  label: string;
+  platforms: "all" | "apple" | "nvidia";
+  dense: number;
+  dense_range: [number, number];
+  moe: number | null;
+  moe_range: [number, number] | null;
+  prefill_range: [number, number];
+  basis: string;
+  sources: string[];
+}
+
+export interface SimQuant {
+  id: string;
+  bpw: number;
+  label: string;
+  tone: Tone;
+  kld: number | null;
+  top_diff: number | null;
+  mmlu: number | null;
+  text: string;
+}
+
+export interface SimMeasured {
+  machine: string;
+  model: string;
+  engine: string;
+  decode: [number, number];
+  prefill: number | null;
+  grade: "A" | "B";
+  source: string;
+  test: string;
+  note: string;
+}
+
+export interface FeelBand {
+  min: number;
+  label: string;
+  text: string;
+}
+
+export interface SimData {
+  schema: number;
+  updated: string;
+  label: string;
+  method: {
+    anchor_file_gb: number;
+    anchor_active_b: number;
+    alpha: number;
+    apple_drift: number;
+    cpu_offload_gbs: number;
+    apple_reserve_gb: number;
+    gpu_reserve_gb: number;
+    estimate_range: [number, number];
+    prefill_range: [number, number];
+    moe_prefill_k: { apple: number; other: number };
+    offload_decode_raised: number;
+    summary: string;
+  };
+  machines: SimMachine[];
+  models: SimModel[];
+  engines: SimEngine[];
+  quants: SimQuant[];
+  quality: { baseline_mmlu: number; note: string; sources: { id: string; text: string; url: string }[]; rules: string[] };
+  measured: SimMeasured[];
+  feel: {
+    bands: FeelBand[];
+    reading_tps: [number, number];
+    reading_note: string;
+    replies: { tokens: number; label: string }[];
+    prompts: { tokens: number; label: string }[];
+  };
+}
+
+export const SIM = raw as unknown as SimData;
+
+// ─── Fit and decode estimate (port of the research script) ───
+
+/** fits: on the GPU. raised: only after raising the macOS GPU limit. offload: part in system RAM. */
+export type FitStatus = "fits" | "raised" | "offload" | "cpu" | "no_fit";
+
+export interface Sized {
+  gb: number;
+  act: number;
+}
+
+/** File size and GB read per token at `quant`, scaled by bits per weight from the default quant. */
+export function sizeAt(model: SimModel, quant: string, data: SimData = SIM): Sized {
+  const bpw = (id: string) => data.quants.find((q) => q.id === id)?.bpw;
+  const from = bpw(model.quant);
+  const to = bpw(quant);
+  const s = from && to && model.quants.includes(quant) ? to / from : 1;
+  return { gb: model.gb * s, act: model.act * s };
+}
+
+/** GPU memory (GB) the model may use: (default, after raising the macOS limit). */
+export function gpuBudget(m: SimMachine, data: SimData = SIM): [number, number] {
+  if (m.kind === "apple") {
+    const f = m.mem_gb <= 36 ? 0.67 : 0.75;
+    return [m.mem_gb * f, m.mem_gb - data.method.apple_reserve_gb];
+  }
+  if (m.kind === "cpu") return [0, 0];
+  const b = m.mem_gb - data.method.gpu_reserve_gb;
+  return [b, b];
+}
+
+export interface DecodeEstimate {
+  /** tok/s, or null when it does not fit. */
+  tps: number | null;
+  status: FitStatus;
+  /** Share of the weights read from system RAM (offload), 0 to 1. */
+  cpuShare: number;
+  /** Model file plus context cache, GB. */
+  needGb: number;
+}
+
+/** llama.cpp decode speed for one request with a short prompt. */
+export function estimateDecode(m: SimMachine, model: SimModel, quant: string = model.quant, data: SimData = SIM): DecodeEstimate {
+  const { alpha, anchor_file_gb: A, cpu_offload_gbs, offload_decode_raised } = data.method;
+  const { gb, act } = sizeAt(model, quant, data);
+  const need = gb + model.kv_gb;
+  const eff = act / model.moe_k ** (1 / alpha);
+  const full = m.anchor_tg * (A / eff) ** alpha;
+  const none = { tps: null, status: "no_fit" as const, cpuShare: 0, needGb: need };
+  if (m.kind === "cpu") {
+    if (need > m.ram_gb - 8) return none;
+    return { tps: full, status: "cpu", cpuShare: 1, needGb: need };
+  }
+  const [budget, raised] = gpuBudget(m, data);
+  if (need <= budget) return { tps: full, status: "fits", cpuShare: 0, needGb: need };
+  if (m.kind === "apple") {
+    if (need <= raised) return { tps: full * offload_decode_raised, status: "raised", cpuShare: 0, needGb: need };
+    return none;
+  }
+  // Unified-memory PCs share RAM with the GPU, so there is no separate pool to offload to.
+  const room = m.kind === "apu" ? 0 : m.ram_gb - 8;
+  if (need > budget + room) return none;
+  const fCpu = Math.min(1, (need - budget) / gb);
+  const bwGpu = m.anchor_tg * A;
+  const t = ((1 - fCpu) * eff) / bwGpu + (fCpu * act) / cpu_offload_gbs;
+  return { tps: 1 / t, status: "offload", cpuShare: fCpu, needGb: need };
+}
+
+/**
+ * llama.cpp prefill speed (reading the prompt): compute-bound, so the pp512 anchor scaled by
+ * active parameters. Mixture-of-experts models read slower than their active size suggests on
+ * discrete GPUs (fitted on gpt-oss-20b). Offloaded dense layers slow it down. Rough: about ±35%.
+ */
+export function estimatePrefill(m: SimMachine, model: SimModel, est: DecodeEstimate, data: SimData = SIM): number | null {
+  if (est.status === "no_fit") return null;
+  const k = model.moe ? (m.kind === "apple" ? data.method.moe_prefill_k.apple : data.method.moe_prefill_k.other) : 1;
+  const base = (m.anchor_pp * data.method.anchor_active_b) / model.active_b * k;
+  if (est.status === "offload" && !model.moe) return base * (1 - 0.5 * est.cpuShare);
+  return base;
+}
+
+// ─── Engines and cells ───
+
+export type ValueKind = "measured" | "reported" | "estimate" | "yours";
+
+export interface SpeedValue {
+  low: number;
+  high: number;
+  kind: ValueKind;
+  source?: string;
+  test?: string;
+  note?: string;
+}
+
+export type CellState = "ok" | "no_fit" | "not_applicable" | "no_data";
+
+export interface SimCell {
+  engine: string;
+  state: CellState;
+  status: FitStatus;
+  decode: SpeedValue | null;
+  prefill: SpeedValue | null;
+  cpuShare: number;
+  /** Why the cell is empty or how the estimate was built. */
+  note: string;
+}
+
+/** Whether an engine runs on this machine at all. */
+export function engineApplies(e: SimEngine, m: SimMachine): boolean {
+  if (e.platforms === "apple") return m.vendor === "apple";
+  if (e.platforms === "nvidia") return m.vendor === "nvidia";
+  return true;
+}
+
+export function measuredFor(machine: string, model: string, engine: string, data: SimData = SIM): SimMeasured | undefined {
+  return data.measured.find((c) => c.machine === machine && c.model === model && c.engine === engine);
+}
+
+function fromMeasured(c: SimMeasured): SpeedValue {
+  return { low: c.decode[0], high: c.decode[1], kind: c.grade === "A" ? "measured" : "reported", source: c.source, test: c.test, note: c.note };
+}
+
+/**
+ * One table cell. Measured cells apply only at the model's default quant (where they were run).
+ * Other engines without their own measurement scale llama.cpp's measured value when there is one,
+ * the estimate otherwise.
+ */
+export function simCell(m: SimMachine, model: SimModel, quant: string, e: SimEngine, data: SimData = SIM, measuredId: string = m.id): SimCell {
+  const est = estimateDecode(m, model, quant, data);
+  const base = { engine: e.id, status: est.status, cpuShare: est.cpuShare };
+  if (!engineApplies(e, m)) {
+    const why = e.platforms === "apple" ? "Apple Silicon only" : "NVIDIA GPUs on Linux only";
+    return { ...base, state: "not_applicable", decode: null, prefill: null, note: why };
+  }
+  const factor = model.moe ? e.moe : e.dense;
+  const range = model.moe ? e.moe_range : e.dense_range;
+  if (factor == null || range == null) {
+    return { ...base, state: "no_data", decode: null, prefill: null, note: `No ${e.label} data for mixture-of-experts models` };
+  }
+  const atDefault = quant === model.quant;
+  const own = atDefault ? measuredFor(measuredId, model.id, e.id, data) : undefined;
+  const ref = atDefault && e.id !== "llamacpp" ? measuredFor(measuredId, model.id, "llamacpp", data) : undefined;
+  if (est.tps == null && !own && !ref) {
+    return { ...base, state: "no_fit", decode: null, prefill: null, note: `Needs about ${Math.round(est.needGb)} GB with an 8K context` };
+  }
+  const status: FitStatus = est.status === "no_fit" ? "fits" : est.status;
+  const [elo, ehi] = data.method.estimate_range;
+  let decode: SpeedValue;
+  let note = "";
+  if (own) {
+    decode = fromMeasured(own);
+  } else if (ref) {
+    const mid = (ref.decode[0] + ref.decode[1]) / 2;
+    decode = { low: mid * range[0], high: mid * range[1], kind: "estimate" };
+    note = `${e.label} factor applied to the measured llama.cpp speed`;
+  } else {
+    const v = est.tps as number;
+    decode = { low: v * elo * range[0], high: v * ehi * range[1], kind: "estimate" };
+    note = e.id === "llamacpp" ? "Estimated from this machine's scoreboard anchor" : `llama.cpp estimate times the ${e.label} factor`;
+  }
+  const refPrefill = ref?.prefill ?? null;
+  let prefill: SpeedValue | null = null;
+  if (own?.prefill != null) {
+    prefill = { low: own.prefill, high: own.prefill, kind: own.grade === "A" ? "measured" : "reported", source: own.source, test: own.test };
+  } else {
+    const pp = refPrefill ?? estimatePrefill(m, model, est.tps == null ? { ...est, status: "fits" } : est, data);
+    if (pp != null) {
+      const [plo, phi] = refPrefill != null ? [1, 1] : data.method.prefill_range;
+      prefill = { low: pp * plo * e.prefill_range[0], high: pp * phi * e.prefill_range[1], kind: "estimate" };
+    }
+  }
+  return { ...base, status, state: "ok", decode, prefill, note };
+}
+
+// ─── This PC ───
+
+export interface ThisPc {
+  /** A copy of the closest dataset machine with this PC's memory, or null when unknown. */
+  machine: SimMachine | null;
+  /** The dataset row it is based on. */
+  baseId: string | null;
+  label: string;
+  reason: string;
+}
+
+const GIB = 1024 ** 3;
+
+// Longest names first, so "4070 Ti Super" is not read as "4070".
+const GPU_PATTERNS: [RegExp, string][] = [
+  [/rtx\s*5090/, "rtx-5090-32"],
+  [/rtx\s*5080/, "rtx-5080-16"],
+  [/rtx\s*5070\s*ti/, "rtx-5070ti-16"],
+  [/rtx\s*5070/, "rtx-5070-12"],
+  [/rtx\s*5060\s*ti/, "rtx-5060ti-16"],
+  [/rtx\s*4090/, "rtx-4090-24"],
+  [/rtx\s*4080/, "rtx-4080-16"],
+  [/rtx\s*4070\s*ti\s*super/, "rtx-4070tis-16"],
+  [/rtx\s*4070/, "rtx-4070-12"],
+  [/rtx\s*4060\s*ti/, "rtx-4060ti-8"],
+  [/rtx\s*4060/, "rtx-4060-8"],
+  [/rtx\s*3090/, "rtx-3090-24"],
+  [/rtx\s*3080/, "rtx-3080-10"],
+  [/rtx\s*3070/, "rtx-3070-8"],
+  [/rtx\s*3060/, "rtx-3060-12"],
+  [/rx\s*9070/, "rx-9070xt-16"],
+  [/rx\s*7900\s*xtx/, "rx-7900xtx-24"],
+  [/gb10|dgx\s*spark/, "dgx-spark"],
+];
+
+function byId(id: string, data: SimData): SimMachine | undefined {
+  return data.machines.find((m) => m.id === id);
+}
+
+/** Match this PC to the closest dataset row and give it this PC's real memory. */
+export function matchThisPc(hw: HardwareInfo, data: SimData = SIM): ThisPc {
+  const ram = hw.ram_total_bytes / GIB;
+  const ramGb = Math.round(ram);
+  const make = (base: SimMachine, label: string, reason: string, patch: Partial<SimMachine>): ThisPc => ({
+    machine: { ...base, ...patch, id: "this-pc", name: `This PC: ${label}` },
+    baseId: base.id,
+    label,
+    reason,
+  });
+  const apple = hw.gpus.some((g) => g.vendor === "apple") || /^apple m\d/i.test(hw.cpu_brand);
+  if (apple) {
+    const m = /m(\d+)(\s+(pro|max|ultra))?/i.exec(hw.cpu_brand);
+    if (!m) return { machine: null, baseId: null, label: hw.cpu_brand, reason: "This Mac's chip is not recognised." };
+    const chip = `M${m[1]}${m[3] ? ` ${m[3][0].toUpperCase()}${m[3].slice(1).toLowerCase()}` : ""}`;
+    const same = data.machines.filter((x) => x.chip === chip);
+    if (same.length === 0) return { machine: null, baseId: null, label: chip, reason: `The ${chip} is not in the dataset yet.` };
+    const exact = same.filter((x) => x.mem_gb === ramGb);
+    const pick = (exact.length ? exact : same).reduce((a, b) => {
+      const da = Math.abs(a.mem_gb - ramGb);
+      const db = Math.abs(b.mem_gb - ramGb);
+      return db < da || (db === da && (b.gpu_cores ?? 0) > (a.gpu_cores ?? 0)) ? b : a;
+    });
+    const cores = exact.length ? "" : " GPU core count is a guess.";
+    return make(pick, `${chip}, ${ramGb} GB`, `Matched to ${pick.name}.${cores}`, { mem_gb: ramGb, ram_gb: ramGb });
+  }
+  const cpu = hw.cpu_brand.toLowerCase();
+  const names = hw.gpus.map((g) => g.name.toLowerCase());
+  if (cpu.includes("ai max") || names.some((n) => n.includes("8060s") || n.includes("8050s"))) {
+    const base = byId("strix-halo-128", data)!;
+    return make(base, `Strix Halo, ${ramGb} GB`, "Matched to Strix Halo; the GPU share is assumed to be three quarters of RAM.", { mem_gb: Math.round(ram * 0.75), ram_gb: ramGb });
+  }
+  const discrete = hw.gpus.filter((g) => g.vendor !== "apple" && g.vram_total_mb >= 4096).sort((a, b) => b.vram_total_mb - a.vram_total_mb);
+  if (discrete.length === 0) {
+    const base = byId("cpu-ddr5", data)!;
+    return make(base, `CPU only, ${ramGb} GB`, "No GPU with 4 GB or more: matched to a CPU-only machine with dual-channel DDR5.", { ram_gb: ramGb });
+  }
+  const top = discrete[0];
+  const name = top.name.toLowerCase();
+  if (name.includes("gb10") || name.includes("dgx")) {
+    const base = byId("dgx-spark", data)!;
+    return make(base, top.name, `Matched to ${base.name}.`, { ram_gb: ramGb });
+  }
+  const hit = GPU_PATTERNS.find(([re]) => re.test(name));
+  if (!hit) return { machine: null, baseId: null, label: top.name, reason: `${top.name} is not in the dataset yet. A benchmark on this PC tells you more than any table.` };
+  const vram = top.vram_total_mb / 1024;
+  const twin = discrete.filter((g) => GPU_PATTERNS.find(([re]) => re.test(g.name.toLowerCase()))?.[1] === hit[1]);
+  if (hit[1] === "rtx-3090-24" && twin.length >= 2) {
+    const base = byId("2x-rtx-3090", data)!;
+    return make(base, `2x ${top.name}`, `Matched to ${base.name}.`, { mem_gb: twin[0].vram_total_mb / 1024 + twin[1].vram_total_mb / 1024, ram_gb: ramGb });
+  }
+  const base = byId(hit[1], data)!;
+  const more = discrete.length > 1 ? " Only the largest GPU is counted." : "";
+  return make(base, `${top.name}, ${ramGb} GB RAM`, `Matched to ${base.name}.${more}`, { mem_gb: Math.round(vram * 10) / 10, ram_gb: ramGb });
+}
+
+// ─── Your own benchmark results ───
+
+const MODEL_PATTERNS: [RegExp, string][] = [
+  [/gpt-?oss-?120b/, "gptoss120"],
+  [/gpt-?oss-?20b/, "gptoss20"],
+  [/(^|[^\d.])(30|35)b-a3b/, "a3b"],
+  [/(^|[^\d.])(65|70|72)b/, "70b"],
+  [/(^|[^\d.])(27|30|31|32)b/, "27b"],
+  [/(^|[^\d.])(12|13|14)b/, "14b"],
+  [/(^|[^\d.])(7|8|9)b/, "8b"],
+];
+
+/** The simulator preset a model name belongs to, or null. */
+export function presetForModel(name: string): string | null {
+  const n = name.toLowerCase();
+  return MODEL_PATTERNS.find(([re]) => re.test(n))?.[1] ?? null;
+}
+
+const ENGINE_MAP: Partial<Record<EngineKind, string>> = {
+  llamacpp: "llamacpp",
+  llamaswap: "llamacpp",
+  lmstudio: "lmstudio",
+  ollama: "ollama",
+  mlxlm: "mlx",
+  vllm: "vllm",
+};
+
+export interface YourRun {
+  model: string;
+  engine: string;
+  decode: number;
+  prefill: number | null;
+  resultId: string;
+  modelName: string;
+  date: string;
+}
+
+/**
+ * The newest single-request speed per (preset, engine) from this PC's benchmark results. Invalid
+ * runs and runs recorded on other hardware are skipped.
+ */
+export function yourRuns(results: BenchResult[], hw: HardwareInfo | null): YourRun[] {
+  const gpus = new Set((hw?.gpus ?? []).map((g) => g.name));
+  const out = new Map<string, YourRun>();
+  const sorted = [...results].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  for (const r of sorted) {
+    if (r.validity === "invalid") continue;
+    if (r.hardware && hw && !r.hardware.gpus.some((g) => gpus.has(g)) && r.hardware.cpu.split(" ").slice(0, 4).join(" ") !== hw.cpu_brand.split(" ").slice(0, 4).join(" ")) continue;
+    const model = presetForModel(r.model);
+    const engine = ENGINE_MAP[r.engine];
+    if (!model || !engine) continue;
+    const s = r.scenarios.find((x) => x.concurrency === 1 && x.decode_tps.n > 0 && x.decode_tps.median > 0);
+    if (!s) continue;
+    out.set(`${model}/${engine}`, {
+      model,
+      engine,
+      decode: s.decode_tps.median,
+      prefill: s.prefill_tps.n > 0 && s.prefill_tps.median > 0 ? s.prefill_tps.median : null,
+      resultId: r.id,
+      modelName: r.model,
+      date: r.created_at.slice(0, 10),
+    });
+  }
+  return [...out.values()];
+}
+
+/** Replace a cell's numbers with your own run, keeping the fit status. */
+export function withYourRun(cell: SimCell, run: YourRun | undefined): SimCell {
+  if (!run || cell.state === "not_applicable") return cell;
+  const note = `Your benchmark of ${run.modelName}, ${run.date}`;
+  return {
+    ...cell,
+    state: "ok",
+    status: cell.status === "no_fit" ? "fits" : cell.status,
+    decode: { low: run.decode, high: run.decode, kind: "yours", note },
+    prefill: run.prefill != null ? { low: run.prefill, high: run.prefill, kind: "yours", note } : cell.prefill,
+    note,
+  };
+}
+
+// ─── Feel and formatting ───
+
+export function feelBand(tps: number, data: SimData = SIM): FeelBand {
+  const bands = [...data.feel.bands].sort((a, b) => a.min - b.min);
+  return bands.reduce((acc, b) => (tps >= b.min ? b : acc), bands[0]);
+}
+
+/** Tone for a decode speed: under 10 bad, under 20 warn, otherwise ok. */
+export function feelTone(tps: number): Tone {
+  return tps < 10 ? "bad" : tps < 20 ? "warn" : "ok";
+}
+
+export function fmtTps(n: number): string {
+  if (n >= 10000) return `${Math.round(n / 1000)}k`;
+  if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  if (n >= 10) return String(Math.round(n));
+  return n.toFixed(1).replace(/\.0$/, "");
+}
+
+export function fmtRange(v: SpeedValue): string {
+  const a = fmtTps(v.low);
+  const b = fmtTps(v.high);
+  return a === b ? a : `${a} to ${b}`;
+}
+
+/** Plain duration: "under 1 s", "8 s", "1 min 20 s", "12 min", "2 h 5 min". */
+export function fmtDuration(seconds: number): string {
+  if (!Number.isFinite(seconds)) return "forever";
+  if (seconds < 1) return "under 1 s";
+  if (seconds < 60) return `${Math.round(seconds)} s`;
+  const min = Math.floor(seconds / 60);
+  const s = Math.round(seconds - min * 60);
+  if (min < 10) return s ? `${min} min ${s} s` : `${min} min`;
+  if (min < 60) return `${Math.round(seconds / 60)} min`;
+  const h = Math.floor(min / 60);
+  const rest = min - h * 60;
+  return rest ? `${h} h ${rest} min` : `${h} h`;
+}
+
+export function secondsFor(tokens: number, tps: number): number {
+  return tps > 0 ? tokens / tps : Infinity;
+}
+
+// ─── Feel intent (links from benchmark results) ───
+
+export const feelIntent = (decode: number, prefill?: number | null) =>
+  `feel:${JSON.stringify({ decode: Math.round(decode * 10) / 10, prefill: prefill != null ? Math.round(prefill) : null })}`;
+
+export function parseFeelIntent(intent: string | null): { decode: number; prefill: number | null } | null {
+  if (!intent?.startsWith("feel:")) return null;
+  try {
+    const v = JSON.parse(intent.slice(5)) as { decode?: unknown; prefill?: unknown };
+    if (typeof v.decode !== "number" || !(v.decode > 0)) return null;
+    return { decode: v.decode, prefill: typeof v.prefill === "number" && v.prefill > 0 ? v.prefill : null };
+  } catch {
+    return null;
+  }
+}
