@@ -20,20 +20,21 @@ Rules, the same as for engine logos:
 
 ## Table
 
-Status on 2026-12-01: no official files are shipped yet. Every tool shows its monogram. Fetching
-the files was left for an explicit go-ahead, because each one is a download from an outside
-site; the places to look are listed so the next pass only has to verify terms and copy files.
+Status on 2026-12-01: no official files are shipped yet; every tool shows its monogram. Fetching
+them is waiting for the owner's explicit go-ahead, because each one is a download from an outside
+site. Candidate files were located by listing each repository (nothing was downloaded); their
+brand terms still have to be read before a file is added.
 
-| Tool id | File | Where to look | Terms to check |
-|---|---|---|---|
-| `claude-code` | none, monogram | Anthropic's brand or press page | Anthropic trademark terms |
-| `opencode` | none, monogram | the opencode repository's assets | repository licence and any brand note |
-| `continue` | none, monogram | the continuedev/continue repository | repository licence and any brand note |
-| `aider` | none, monogram | the Aider-AI/aider repository or aider.chat | repository licence and any brand note |
-| `cline` | none, monogram | the cline/cline repository | repository licence and any brand note |
-| `roo-code` | none, monogram | the RooCodeInc/Roo-Code repository | repository licence and any brand note |
-| `zed` | none, monogram | zed.dev brand page or the zed-industries/zed repository | Zed's brand guidelines |
-| `open-webui` | none, monogram | the open-webui/open-webui repository | its licence has a branding clause; read it first |
-| `curl` | none, monogram | curl.se logo page | curl's logo terms |
-| `python` | none, monogram | python.org | PSF trademark usage policy |
-| `typescript` | none, monogram | the microsoft/TypeScript-Website repository | Microsoft trademark guidelines |
+| Tool id | File | Candidate (repository, path, size) | Repo licence | Terms to check before adding |
+|---|---|---|---|---|
+| `claude-code` | none, monogram | none in anthropics/claude-code | none declared | Anthropic's trademark and brand terms; keep the monogram unless they allow it |
+| `opencode` | none, monogram | anomalyco/opencode (was sst/opencode), `.github/assets/logo-ornate-light.svg`, 1 KB | MIT | any brand note in the repo |
+| `continue` | none, monogram | continuedev/continue, `extensions/intellij/src/main/resources/META-INF/pluginIcon.svg`, 2 KB | Apache-2.0 (no trademark grant) | any brand note |
+| `aider` | none, monogram | Aider-AI/aider, `aider/website/assets/logo.svg`, 6 KB | Apache-2.0 (no trademark grant) | any brand note |
+| `cline` | none, monogram | cline/cline, `apps/cline-hub/src/webview/public/icon.svg`, 4 KB | Apache-2.0 (no trademark grant) | any brand note |
+| `roo-code` | none, monogram | RooCodeInc/Roo-Code, `src/assets/images/roo-logo.svg`, 1 KB | Apache-2.0 (no trademark grant) | any brand note |
+| `zed` | none, monogram | zed-industries/zed, `assets/images/zed_logo.svg`, 1 KB | mixed (GPL, AGPL, Apache) | Zed's brand guidelines on zed.dev |
+| `open-webui` | none, monogram | open-webui/open-webui, `backend/open_webui/static/favicon.svg`, 29 KB | custom, with a branding clause | the licence's branding clause, read in full first |
+| `curl` | none, monogram | curl.se logo page | curl licence | curl's logo terms |
+| `python` | none, monogram | python.org | PSF | PSF trademark usage policy |
+| `typescript` | none, monogram | microsoft/TypeScript-Website | MIT | Microsoft trademark guidelines (usually restrictive; likely keep the monogram) |
