@@ -32,6 +32,7 @@ PAGES = [
     ("profiles", "Profiles"),
     ("benchmarks", "Benchmarks"),
     ("community", "Community"),
+    ("simulator", "Speed simulator"),
     ("integrations", "Integrations"),
     ("hardware", "Hardware"),
     ("glossary", "Glossary"),
@@ -58,6 +59,9 @@ EXTRAS = [
     # Last for Chat: focus mode is remembered and hides the buttons the steps above press.
     ("chat-focus", "chat", "Chat", [r"^KV cache: f16 or q8_0\?", r"^Focus$"]),
     ("benchmarks-export", "benchmarks", "Benchmarks", [r"^Export all"]),
+    ("simulator-quality", "simulator", "Speed simulator", [r"^Quality by quant$"]),
+    # Playwright cannot take a "/" inside a name regex, so "tok.s" stands for "tok/s".
+    ("simulator-feel", "simulator", "Speed simulator", [r"^What does tok.s feel like", r"^Play at "]),
 ]
 
 

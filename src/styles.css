@@ -1430,3 +1430,50 @@ label.btn.file-button { display: inline-flex; flex-direction: row; align-items: 
 .preset-form .form-row { flex-wrap: wrap; }
 .preset-row-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .reply-suggestions .reply-chip-tool { flex: none; }
+
+/* Speed simulator (src/pages/Simulator.tsx): engines across, machines down, measured vs estimate */
+.sim-filters .sim-engine-toggles { gap: 4px 12px; flex-basis: 100%; }
+.sim-filters .sim-engine-toggles label.check { font-weight: 500; color: var(--text-2); }
+.sim-summary { margin-bottom: 12px; }
+.sim-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--text-2); margin: 0 0 12px; align-items: center; }
+.sim-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.sim-table-wrap { max-height: 70vh; margin-bottom: 16px; }
+.sim-table { font-size: 12.5px; }
+.sim-table thead th { position: sticky; top: 0; z-index: 2; background: var(--surface-2); }
+.sim-table th.sim-engine { white-space: nowrap; min-width: 118px; }
+.sim-table th.sim-machine { position: sticky; top: auto; left: 0; z-index: 1; white-space: normal; background: var(--surface); min-width: 210px; max-width: 280px; font-weight: 560; text-transform: none; letter-spacing: 0; font-size: 12.5px; color: var(--text); }
+.sim-machine-name { display: flex; align-items: center; gap: 4px; }
+.sim-table tr.sim-group th { background: var(--sunken); color: var(--text-2); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; padding: 6px 14px; position: static; }
+.sim-table tr.sim-this-pc > *, .sim-table tr.sim-match > * { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.sim-table tr.sim-this-pc th.sim-machine, .sim-table tr.sim-match th.sim-machine { box-shadow: inset 3px 0 0 var(--accent); }
+.sim-cell { padding: 8px 12px; vertical-align: top; }
+.sim-cell.na { background: color-mix(in srgb, var(--text) 3%, transparent); }
+.sim-cell.nofit { color: var(--bad); }
+.sim-decode { display: flex; align-items: center; gap: 6px; font-weight: 650; font-size: 13px; white-space: nowrap; }
+.sim-decode .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.sim-decode sup { color: var(--warn); font-weight: 700; cursor: help; }
+.sim-prefill { white-space: nowrap; margin: 2px 0 4px; }
+.sim-tag { display: inline-block; font-size: 10.5px; font-weight: 650; padding: 1px 6px; border-radius: 9px; border: 1px solid var(--line); color: var(--text-2); background: var(--surface-2); text-decoration: none; line-height: 1.5; }
+.sim-tag.estimate { border-style: dashed; }
+.sim-tag.measured { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, transparent); background: color-mix(in srgb, var(--ok) 9%, transparent); }
+.sim-tag.reported { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, transparent); background: color-mix(in srgb, var(--warn) 9%, transparent); }
+.sim-tag.yours { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); background: var(--accent-soft); }
+a.sim-tag:hover { text-decoration: underline; }
+.sim-anchor { scroll-margin-top: 180px; }
+.quant-ladder tr.selected > td { background: var(--accent-soft); }
+.quant-ladder td { vertical-align: top; }
+
+/* Speed guide ("What does tok/s feel like?") */
+.speed-feel { display: flex; flex-direction: column; gap: 14px; }
+.feel-controls { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.feel-slider { display: flex; flex-direction: column; gap: 6px; }
+.feel-slider-head { display: flex; justify-content: space-between; font-weight: 560; }
+.feel-value { font-weight: 700; color: var(--accent); }
+.feel-slider input[type="range"] { width: 100%; padding: 0; accent-color: var(--accent); }
+.feel-verdict { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.feel-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.feel-grid table { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.feel-demo { display: flex; flex-direction: column; gap: 8px; }
+.feel-demo-text { min-height: 72px; padding: 10px 12px; border-radius: var(--radius); background: var(--sunken); line-height: 1.55; font-size: 13px; }
+.feel-caret { display: inline-block; width: 7px; height: 14px; margin-left: 2px; vertical-align: text-bottom; background: var(--accent); animation: feel-blink 900ms steps(2) infinite; }
+@keyframes feel-blink { 50% { opacity: 0; } }
