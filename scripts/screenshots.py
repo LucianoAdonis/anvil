@@ -5,6 +5,7 @@ Usage:
   pnpm build
   python scripts/screenshots.py [--out docs/screenshots] [--port 4173] [--scale 2]
   python scripts/screenshots.py --only engines chat --width 900 --suffix narrow --themes light
+  python scripts/screenshots.py --only hardware --query "?mac" --suffix mac
 
 Starts `vite preview`, opens each page from the sidebar with Playwright (Microsoft Edge
 channel on Windows, bundled Chromium elsewhere), and writes <page>-<theme>.png. The preview
@@ -88,6 +89,7 @@ def main() -> int:
     ap.add_argument("--width", type=int, default=1280, help="window width in CSS pixels")
     ap.add_argument("--suffix", default="", help="added to file names, e.g. narrow gives engines-narrow-light.png")
     ap.add_argument("--themes", nargs="*", default=["light", "dark"])
+    ap.add_argument("--query", default="", help="added to the preview address, e.g. ?mac shows the macOS GPU limit card")
     args = ap.parse_args()
 
     root = Path(__file__).resolve().parent.parent
@@ -113,7 +115,7 @@ def main() -> int:
             for theme in args.themes:
                 ctx = browser.new_context(viewport={"width": args.width, "height": 800}, device_scale_factor=args.scale, color_scheme=theme)
                 page = ctx.new_page()
-                page.goto(url)
+                page.goto(url + args.query)
                 page.wait_for_timeout(1500)
                 for pid, label in PAGES:
                     if args.only and pid not in args.only:

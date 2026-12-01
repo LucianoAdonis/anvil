@@ -511,7 +511,7 @@ function handleEngineOps(cmd: string, args: Record<string, unknown> | undefined)
 // macOS GPU limit, dismissed tips and load previews (appuxApi). The GPU limit card is a Mac
 // feature: the preview shows it with `?mac` in the address (used by the screenshot script).
 let previewTips: { id: string; title: string }[] = [];
-const previewMac = typeof window !== "undefined" && /[?&]mac/.test(window.location.search);
+const previewMac = typeof window !== "undefined" && /[?&]mac(?:[=&]|$)/.test(window.location.search);
 function handleAppux(cmd: string, args: Record<string, unknown> | undefined): unknown {
   switch (cmd) {
     case "gpu_memory_limit": return previewMac ? f.gpuLimitMac : null;
