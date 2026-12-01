@@ -1,0 +1,72 @@
+name: site-docs
+# Keeps the landing page's documentation popup (the <dialog id="docs"> in site/index.html) honest.
+# - Every repo file it links to must exist (checked on every change to site/ or docs/).
+# - Its "List reviewed" date (#docs-reviewed) must be under 90 days old. On the 1st of each month the
+#   scheduled run fails once it is older, and GitHub emails the repo owner: that is the reminder to
+#   look at the list again (add new guides, drop old ones) and set the date to the day you did.
+# It only reads files; it never builds or deploys anything.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/index.html"
+      - "docs/**"
+      - ".github/workflows/site-docs.yml"
+  pull_request:
+    paths:
+      - "site/index.html"
+      - "docs/**"
+  schedule:
+    - cron: "0 9 1 * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the docs popup
+        env:
+          STRICT_AGE: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        run: |
+          python3 - <<'EOF'
+          import datetime, os, re, sys
+
+          html = open("site/index.html", encoding="utf-8").read()
+          m = re.search(r'<dialog[^>]*id="docs".*?</dialog>', html, re.S)
+          if not m:
+              sys.exit("site/index.html has no <dialog id=\"docs\">")
+          dialog = m.group(0)
+
+          bad = []
+          prefix = "https://github.com/LucianoAdonis/anvil/"
+          for href in re.findall(r'href="([^"]+)"', dialog):
+              if not href.startswith(prefix):
+                  continue
+              rest = href[len(prefix):].split("#")[0]
+              if rest in ("",):
+                  continue
+              kind, _, path = rest.partition("/main/")
+              if kind not in ("blob", "tree") or not path:
+                  continue
+              if not os.path.exists(path):
+                  bad.append(path)
+          for path in bad:
+              print(f"::error file=site/index.html::The docs popup links to {path}, which no longer exists")
+
+          d = re.search(r'id="docs-reviewed"[^>]*datetime="(\d{4}-\d{2}-\d{2})"', dialog)
+          if not d:
+              sys.exit("The docs popup has no <time id=\"docs-reviewed\" datetime=\"YYYY-MM-DD\">")
+          age = (datetime.date.today() - datetime.date.fromisoformat(d.group(1))).days
+          print(f"Docs list last reviewed {d.group(1)} ({age} days ago)")
+          stale = age > 90
+          if stale:
+              msg = (f"The docs popup was last reviewed {age} days ago. Check its links against docs/, "
+                     "then set datetime on #docs-reviewed in site/index.html to today.")
+              level = "error" if os.environ.get("STRICT_AGE") == "true" else "warning"
+              print(f"::{level} file=site/index.html::{msg}")
+
+          if bad or (stale and os.environ.get("STRICT_AGE") == "true"):
+              sys.exit(1)
+          EOF

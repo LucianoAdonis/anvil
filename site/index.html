@@ -48,8 +48,8 @@
         <a href="#features">Features</a>
         <a href="#engines">Engines</a>
         <a href="#privacy">Privacy</a>
-        <a href="#docs">Docs</a>
         <a href="#faq">FAQ</a>
+        <a href="https://github.com/LucianoAdonis/anvil/tree/main/docs" data-open-docs>Docs</a>
       </nav>
       <div class="nav-actions">
         <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch theme" title="Switch theme">
@@ -71,9 +71,10 @@
   <main id="main">
     <section class="hero" id="top">
       <div class="hero-glow" aria-hidden="true"></div>
+      <canvas class="forge" id="forge" aria-hidden="true"></canvas>
       <div class="wrap hero-inner">
         <p class="pill reveal"><span class="dot"></span>Free and open source, MIT license</p>
-        <h1 class="reveal" style="--d:1">Run local AI models<br class="br-wide" /> <span class="grad">without the guesswork.</span></h1>
+        <h1 class="reveal" style="--d:1">Run local AI models<br class="br-wide" /> <span class="hot">without the guesswork.</span></h1>
         <p class="lead reveal" style="--d:2">Anvil installs the engines, shows which models fit your PC, starts them with sensible settings, chats with tools, and measures how fast they really are. One desktop app, one model folder, no account.</p>
         <div class="cta reveal" style="--d:3">
           <a id="primary-download" class="btn primary" href="https://github.com/LucianoAdonis/anvil/releases/latest">
@@ -104,7 +105,6 @@
     <section class="section" id="how" aria-labelledby="how-title">
       <div class="wrap">
         <header class="section-head reveal">
-          <p class="eyebrow">How it works</p>
           <h2 id="how-title">From zero to a running model in three steps</h2>
         </header>
         <ol class="steps">
@@ -130,23 +130,29 @@
     <section class="section alt" id="tour" aria-labelledby="tour-title">
       <div class="wrap">
         <header class="section-head reveal">
-          <p class="eyebrow">Product tour</p>
           <h2 id="tour-title">Everything for local models, in one window</h2>
           <p class="section-lead">Built for people starting out, with every setting still within reach for people who like to tune.</p>
         </header>
 
-        <div class="tabs reveal" role="tablist" aria-label="Product tour">
-          <button role="tab" id="t-engines" aria-controls="p-engines" aria-selected="true">Engines</button>
-          <button role="tab" id="t-discover" aria-controls="p-discover" aria-selected="false" tabindex="-1">Discover</button>
-          <button role="tab" id="t-chat" aria-controls="p-chat" aria-selected="false" tabindex="-1">Chat</button>
-          <button role="tab" id="t-tools" aria-controls="p-tools" aria-selected="false" tabindex="-1">Tools</button>
-          <button role="tab" id="t-bench" aria-controls="p-bench" aria-selected="false" tabindex="-1">Benchmarks</button>
-          <button role="tab" id="t-community" aria-controls="p-community" aria-selected="false" tabindex="-1">Community</button>
-          <button role="tab" id="t-dash" aria-controls="p-dash" aria-selected="false" tabindex="-1">Dashboard</button>
-        </div>
-
-        <div class="panels">
-          <article class="panel" role="tabpanel" id="p-engines" aria-labelledby="t-engines">
+        <div class="tour reveal" id="tour-carousel" aria-roledescription="carousel" aria-label="Product tour">
+          <div class="tour-controls">
+            <div class="tabs" role="tablist" aria-label="Tour screens">
+              <button role="tab" id="t-engines" aria-controls="p-engines" aria-selected="true"><span class="tab-label">Engines</span><span class="tab-bar" aria-hidden="true"></span></button>
+              <button role="tab" id="t-discover" aria-controls="p-discover" aria-selected="false" tabindex="-1"><span class="tab-label">Discover</span><span class="tab-bar" aria-hidden="true"></span></button>
+              <button role="tab" id="t-chat" aria-controls="p-chat" aria-selected="false" tabindex="-1"><span class="tab-label">Chat</span><span class="tab-bar" aria-hidden="true"></span></button>
+              <button role="tab" id="t-tools" aria-controls="p-tools" aria-selected="false" tabindex="-1"><span class="tab-label">Tools</span><span class="tab-bar" aria-hidden="true"></span></button>
+              <button role="tab" id="t-bench" aria-controls="p-bench" aria-selected="false" tabindex="-1"><span class="tab-label">Benchmarks</span><span class="tab-bar" aria-hidden="true"></span></button>
+              <button role="tab" id="t-community" aria-controls="p-community" aria-selected="false" tabindex="-1"><span class="tab-label">Community</span><span class="tab-bar" aria-hidden="true"></span></button>
+              <button role="tab" id="t-dash" aria-controls="p-dash" aria-selected="false" tabindex="-1"><span class="tab-label">Dashboard</span><span class="tab-bar" aria-hidden="true"></span></button>
+            </div>
+            <div class="tour-buttons">
+              <button class="round-btn" type="button" data-step="-1" aria-label="Previous screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+              <button class="round-btn" type="button" id="tour-play" aria-label="Pause the tour" aria-pressed="false"><svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12"/></svg><svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg></button>
+              <button class="round-btn" type="button" data-step="1" aria-label="Next screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+            </div>
+          </div>
+          <div class="panels" id="tour-stage">
+          <article class="panel" role="tabpanel" aria-roledescription="slide" id="p-engines" aria-labelledby="t-engines">
             <div class="panel-copy">
               <h3>Engines and their models, managed for you</h3>
               <p>Install, update, launch and stop engines from package cards with a live console. Each engine lists the models it can load, and Anvil shows the exact command before it runs anything.</p>
@@ -159,7 +165,7 @@
             <figure class="window"><picture><source srcset="screenshots/engines-models-dark.png" media="(prefers-color-scheme: dark)" /><img class="shot" data-shot="engines-models" src="screenshots/engines-models-light.png" alt="Engines page listing installed engines and the models each one can load" width="2560" height="1600" /></picture></figure>
           </article>
 
-          <article class="panel" role="tabpanel" id="p-discover" aria-labelledby="t-discover" hidden>
+          <article class="panel" role="tabpanel" aria-roledescription="slide" id="p-discover" aria-labelledby="t-discover" hidden>
             <div class="panel-copy">
               <h3>Find models that fit your PC</h3>
               <p>A curated hub of popular open models with exact download sizes, licenses, recommended settings and how each compares with frontier models on a public intelligence index.</p>
@@ -172,7 +178,7 @@
             <figure class="window"><picture><source srcset="screenshots/discover-dark.png" media="(prefers-color-scheme: dark)" /><img class="shot" data-shot="discover" src="screenshots/discover-light.png" alt="Discover page comparing local models with frontier models" width="2560" height="1600" loading="lazy" /></picture></figure>
           </article>
 
-          <article class="panel" role="tabpanel" id="p-chat" aria-labelledby="t-chat" hidden>
+          <article class="panel" role="tabpanel" aria-roledescription="slide" id="p-chat" aria-labelledby="t-chat" hidden>
             <div class="panel-copy">
               <h3>Chat that can use tools, with you in charge</h3>
               <p>A local chat for the running engine: Markdown with highlighted code, folders, pins, memories and attachments for vision models. Turn on tools and every call shows inline with its arguments and result.</p>
@@ -185,7 +191,7 @@
             <figure class="window"><picture><source srcset="screenshots/chat-tools-dark.png" media="(prefers-color-scheme: dark)" /><img class="shot" data-shot="chat-tools" src="screenshots/chat-tools-light.png" alt="A chat where one tool call ran on its own and a web fetch waits for Allow" width="3200" height="1800" loading="lazy" /></picture></figure>
           </article>
 
-          <article class="panel" role="tabpanel" id="p-tools" aria-labelledby="t-tools" hidden>
+          <article class="panel" role="tabpanel" aria-roledescription="slide" id="p-tools" aria-labelledby="t-tools" hidden>
             <div class="panel-copy">
               <h3>MCP tools, installed and tested</h3>
               <p>A sourced catalog of 22 MCP servers for web search, browsers, files, git, memory, databases and docs, each with its privacy class and license. Install and test one with the command shown first.</p>
@@ -198,7 +204,7 @@
             <figure class="window"><picture><source srcset="screenshots/tools-dark.png" media="(prefers-color-scheme: dark)" /><img class="shot" data-shot="tools" src="screenshots/tools-light.png" alt="Tools page with the MCP server catalog and prerequisites" width="2560" height="1600" loading="lazy" /></picture></figure>
           </article>
 
-          <article class="panel" role="tabpanel" id="p-bench" aria-labelledby="t-bench" hidden>
+          <article class="panel" role="tabpanel" aria-roledescription="slide" id="p-bench" aria-labelledby="t-bench" hidden>
             <div class="panel-copy">
               <h3>Benchmarks you can trust</h3>
               <p>Repeatable speed suites, thinking on and off pairs, parallel sweeps, a multi-agent test and a 41-question quality check, with the GPU sampled every second.</p>
@@ -211,7 +217,7 @@
             <figure class="window"><picture><source srcset="screenshots/benchmarks-dark.png" media="(prefers-color-scheme: dark)" /><img class="shot" data-shot="benchmarks" src="screenshots/benchmarks-light.png" alt="Benchmarks page with run options and results" width="2560" height="1600" loading="lazy" /></picture></figure>
           </article>
 
-          <article class="panel" role="tabpanel" id="p-community" aria-labelledby="t-community" hidden>
+          <article class="panel" role="tabpanel" aria-roledescription="slide" id="p-community" aria-labelledby="t-community" hidden>
             <div class="panel-copy">
               <h3>Compare with machines like yours</h3>
               <p>Community results, published reports and a reference PC, kept apart so you compare like with like: the same model, run type and thinking state.</p>
@@ -224,7 +230,7 @@
             <figure class="window"><picture><source srcset="screenshots/community-dark.png" media="(prefers-color-scheme: dark)" /><img class="shot" data-shot="community" src="screenshots/community-light.png" alt="Community page with shared results, filters and a speed chart" width="2560" height="1600" loading="lazy" /></picture></figure>
           </article>
 
-          <article class="panel" role="tabpanel" id="p-dash" aria-labelledby="t-dash" hidden>
+          <article class="panel" role="tabpanel" aria-roledescription="slide" id="p-dash" aria-labelledby="t-dash" hidden>
             <div class="panel-copy">
               <h3>A dashboard you arrange yourself</h3>
               <p>Running engines, GPU memory, system load and your latest results at a glance. Add, remove and reorder panels to keep what matters to you.</p>
@@ -236,6 +242,7 @@
             </div>
             <figure class="window"><picture><source srcset="screenshots/dashboard-customize-dark.png" media="(prefers-color-scheme: dark)" /><img class="shot" data-shot="dashboard-customize" src="screenshots/dashboard-customize-light.png" alt="Dashboard in edit mode with panels being added and reordered" width="2560" height="1600" loading="lazy" /></picture></figure>
           </article>
+          </div>
         </div>
       </div>
     </section>
@@ -243,7 +250,6 @@
     <section class="section" id="features" aria-labelledby="features-title">
       <div class="wrap">
         <header class="section-head reveal">
-          <p class="eyebrow">Features</p>
           <h2 id="features-title">The details that save you an evening</h2>
         </header>
         <div class="bento">
@@ -299,35 +305,34 @@
     <section class="section alt" id="engines" aria-labelledby="engines-title">
       <div class="wrap">
         <header class="section-head reveal">
-          <p class="eyebrow">Engines</p>
           <h2 id="engines-title">Works with the engines you already use</h2>
           <p class="section-lead">An engine (also called a runtime, backend or inference server) is the program that runs the model. Anvil installs and starts some itself and connects to the rest, and each install path is <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/E2E-ENGINES.md">tested end to end on Windows</a>.</p>
         </header>
         <ul class="engine-list">
-          <li class="reveal"><span class="tile" style="--c:#0f766e">LC</span>llama.cpp</li>
-          <li class="reveal"><span class="tile" style="--c:#4f46e5">LM</span>LM Studio</li>
-          <li class="reveal"><span class="tile" style="--c:#334155">OL</span>Ollama</li>
-          <li class="reveal"><span class="tile" style="--c:#b45309">ST</span>Strata</li>
-          <li class="reveal"><span class="tile" style="--c:#a0522d">KC</span>KoboldCpp</li>
-          <li class="reveal"><span class="tile" style="--c:#be185d">LF</span>llamafile</li>
-          <li class="reveal"><span class="tile" style="--c:#475569">LS</span>llama-swap</li>
-          <li class="reveal"><span class="tile" style="--c:#525252">MX</span>MLX-LM</li>
-          <li class="reveal"><span class="tile" style="--c:#1d4ed8">VL</span>vLLM</li>
-          <li class="reveal"><span class="tile" style="--c:#7c3aed">SG</span>SGLang</li>
-          <li class="reveal"><span class="tile" style="--c:#0e7490">TA</span>TabbyAPI</li>
-          <li class="reveal"><span class="tile" style="--c:#15803d">LA</span>LocalAI</li>
-          <li class="reveal"><span class="tile" style="--c:#b91c1c">LE</span>Lemonade</li>
-          <li class="reveal"><span class="tile" style="--c:#0369a1">JA</span>Jan</li>
-          <li class="reveal"><span class="tile" style="--c:#4d7c0f">G4</span>GPT4All</li>
-          <li class="reveal"><span class="tile" style="--c:#9333ea">TG</span>text-generation-webui</li>
+          <li class="reveal"><span class="logo"><img src="engines/llamacpp.svg" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">llama.cpp</span></li>
+          <li class="reveal" style="--d:1"><span class="logo"><img src="engines/lmstudio.svg" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">LM Studio</span></li>
+          <li class="reveal" style="--d:2"><span class="logo"><img src="engines/ollama.svg" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">Ollama</span></li>
+          <li class="reveal" style="--d:3"><span class="logo"><img src="engines/strata.svg" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">Strata</span></li>
+          <li class="reveal"><span class="logo"><img src="engines/koboldcpp.png" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">KoboldCpp</span></li>
+          <li class="reveal" style="--d:1"><span class="logo"><img src="engines/llamafile.png" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">llamafile</span></li>
+          <li class="reveal" style="--d:2"><span class="logo"><img src="engines/llamaswap.png" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">llama-swap</span></li>
+          <li class="reveal" style="--d:3"><span class="logo wide"><img src="engines/mlxlm.svg" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">MLX-LM</span></li>
+          <li class="reveal"><span class="logo"><img src="engines/vllm.svg" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">vLLM</span></li>
+          <li class="reveal" style="--d:1"><span class="logo"><img src="engines/sglang.svg" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">SGLang</span></li>
+          <li class="reveal" style="--d:2"><span class="logo mono" style="--c:#0e7490">TA</span><span class="engine-name">TabbyAPI</span></li>
+          <li class="reveal" style="--d:3"><span class="logo mono" style="--c:#15803d">LA</span><span class="engine-name">LocalAI</span></li>
+          <li class="reveal"><span class="logo"><img src="engines/lemonade.svg" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">Lemonade</span></li>
+          <li class="reveal" style="--d:1"><span class="logo"><img src="engines/jan.png" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">Jan</span></li>
+          <li class="reveal" style="--d:2"><span class="logo"><img src="engines/gpt4all.svg" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">GPT4All</span></li>
+          <li class="reveal" style="--d:3"><span class="logo"><img src="engines/textgen.png" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">text-generation-webui</span></li>
         </ul>
+        <p class="fine logo-note reveal">Logos are trademarks of their owners and appear only to identify the software. Anvil is not affiliated with or endorsed by these projects. Sources: <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/ENGINE-LOGOS.md">engine logo provenance</a>.</p>
       </div>
     </section>
 
     <section class="section" id="privacy" aria-labelledby="privacy-title">
       <div class="wrap">
         <header class="section-head reveal">
-          <p class="eyebrow">Privacy</p>
           <h2 id="privacy-title">Your prompts never leave your PC</h2>
           <p class="section-lead">No account, no telemetry, and no network call you did not cause. Sharing a benchmark is off by default and sends a summary, never your words.</p>
         </header>
@@ -358,7 +363,6 @@
     <section class="section alt" id="download" aria-labelledby="download-title">
       <div class="wrap">
         <header class="section-head reveal">
-          <p class="eyebrow">Download</p>
           <h2 id="download-title">Get Anvil</h2>
           <p class="section-lead" id="release-line">The latest release is on GitHub.</p>
         </header>
@@ -394,29 +398,11 @@ pnpm tauri dev</code></pre>
       </div>
     </section>
 
-    <section class="section" id="docs" aria-labelledby="docs-title">
-      <div class="wrap">
-        <header class="section-head reveal">
-          <p class="eyebrow">Documentation</p>
-          <h2 id="docs-title">Read how it works</h2>
-        </header>
-        <div class="grid">
-          <a class="card link-card reveal" href="https://github.com/LucianoAdonis/anvil#readme"><h3>Getting started</h3><p>Install, first run and the main screens.</p></a>
-          <a class="card link-card reveal" style="--d:1" href="https://github.com/LucianoAdonis/anvil/blob/main/docs/CHAT.md"><h3>Chat</h3><p>Folders, memories, attachments, shortcuts and where chats are stored.</p></a>
-          <a class="card link-card reveal" style="--d:2" href="https://github.com/LucianoAdonis/anvil/blob/main/docs/TOOLS.md"><h3>Tools and MCP</h3><p>The catalog, the tool loop and its safety rules, client configs.</p></a>
-          <a class="card link-card reveal" href="https://github.com/LucianoAdonis/anvil/blob/main/docs/BENCHMARKS.md"><h3>Benchmarks</h3><p>Run types, observed thinking, GPU sampling and the quality check.</p></a>
-          <a class="card link-card reveal" style="--d:1" href="https://github.com/LucianoAdonis/anvil/blob/main/docs/MODEL-HUB.md"><h3>Model hub</h3><p>Where every size, license and score comes from.</p></a>
-          <a class="card link-card reveal" style="--d:2" href="https://github.com/LucianoAdonis/anvil/blob/main/docs/E2E-ENGINES.md"><h3>Engines, end to end</h3><p>Each engine installed, launched, benchmarked and stopped on Windows.</p></a>
-        </div>
-      </div>
-    </section>
-
     <section class="section alt" id="faq" aria-labelledby="faq-title">
       <div class="wrap faq-wrap">
         <header class="section-head reveal">
-          <p class="eyebrow">FAQ</p>
           <h2 id="faq-title">Questions</h2>
-          <p class="section-lead">Something missing? <a href="https://github.com/LucianoAdonis/anvil/issues">Ask on GitHub</a>.</p>
+          <p class="section-lead">Something missing? Read the <a href="https://github.com/LucianoAdonis/anvil/tree/main/docs" data-open-docs>documentation</a> or <a href="https://github.com/LucianoAdonis/anvil/issues">ask on GitHub</a>.</p>
         </header>
         <div class="faq">
           <details class="reveal">
@@ -473,12 +459,62 @@ pnpm tauri dev</code></pre>
       <p class="muted">Open source under the MIT license.</p>
       <nav class="foot-links" aria-label="Footer">
         <a href="https://github.com/LucianoAdonis/anvil">GitHub</a>
+        <a href="https://github.com/LucianoAdonis/anvil/tree/main/docs" data-open-docs>Documentation</a>
         <a href="https://github.com/LucianoAdonis/anvil/releases">Releases</a>
         <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">Code signing policy</a>
         <a href="https://github.com/LucianoAdonis/anvil/issues">Report a problem</a>
       </nav>
     </div>
   </footer>
+
+  <!-- Documentation popup. Every link points at a file in this repo. .github/workflows/site-docs.yml
+       checks that each linked file still exists and, on the 1st of every month, fails (GitHub emails
+       the repo owner) once the review date below is more than 90 days old. To review: check the
+       list against docs/, add or drop entries, then set datetime on #docs-reviewed to today. -->
+  <dialog class="docs" id="docs" aria-labelledby="docs-title">
+    <div class="docs-inner">
+      <header class="docs-head">
+        <div>
+          <h2 id="docs-title">Documentation</h2>
+          <p class="muted">Plain-language guides, kept in the repository next to the code.</p>
+        </div>
+        <button class="icon-btn" type="button" data-close-docs aria-label="Close documentation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </header>
+      <div class="docs-body">
+        <section class="docs-group">
+          <h3>Start here</h3>
+          <ul>
+            <li><a href="https://github.com/LucianoAdonis/anvil#readme"><strong>Getting started</strong><span>Install, first run and the main screens.</span></a></li>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/PRIVACY-AND-SAFETY.md"><strong>What Anvil changes on your PC</strong><span>Every folder it writes, every network call, how to uninstall.</span></a></li>
+          </ul>
+        </section>
+        <section class="docs-group">
+          <h3>Using Anvil</h3>
+          <ul>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/CHAT.md"><strong>Chat</strong><span>Folders, memories, attachments, shortcuts and where chats are stored.</span></a></li>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/TOOLS.md"><strong>Tools and MCP</strong><span>The catalog, the tool loop and its safety rules, client configs.</span></a></li>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/MODEL-HUB.md"><strong>Model hub</strong><span>Where every size, license and score comes from.</span></a></li>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/SPECIALIZED.md"><strong>Specialized models</strong><span>Image, OCR, speech, embeddings and other single-job models.</span></a></li>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/BUILDS.md"><strong>Your build</strong><span>Your hardware tier and what people with similar PCs run.</span></a></li>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/OPTIMIZE.md"><strong>Optimize</strong><span>The settings optimizer and the prompt builder.</span></a></li>
+          </ul>
+        </section>
+        <section class="docs-group">
+          <h3>Measuring</h3>
+          <ul>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/BENCHMARKS.md"><strong>Benchmarks</strong><span>Run types, observed thinking, GPU sampling and the quality check.</span></a></li>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/MULTI-AGENT.md"><strong>Multi-agent test</strong><span>How Anvil simulates several coding agents sharing one engine.</span></a></li>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/COMMUNITY.md"><strong>Community results</strong><span>What sharing sends, and how results are compared.</span></a></li>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/E2E-ENGINES.md"><strong>Engines, end to end</strong><span>Each engine installed, launched, benchmarked and stopped on Windows.</span></a></li>
+          </ul>
+        </section>
+      </div>
+      <footer class="docs-foot">
+        <span class="muted">List reviewed <time id="docs-reviewed" datetime="2026-11-30">30 November 2026</time>.</span>
+        <a href="https://github.com/LucianoAdonis/anvil/tree/main/docs">All documents on GitHub</a>
+      </footer>
+    </div>
+  </dialog>
 
   <script src="script.js"></script>
 </body>
