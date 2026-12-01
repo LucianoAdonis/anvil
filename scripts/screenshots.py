@@ -57,7 +57,9 @@ EXTRAS = [
     ("chat-setup", "chat", "Chat", [r"^New chat$", r"^Roleplay and story$", r"^Chat settings$"]),
     ("chat-presets", "chat", "Chat", [r"^Manage presets$"]),
     # Last for Chat: focus mode is remembered and hides the buttons the steps above press.
-    ("chat-focus", "chat", "Chat", [r"^KV cache: f16 or q8_0\?", r"^Focus$"]),
+    # chat-setup left the settings open, which moves the chat list behind the Chats button at
+    # this width: close them first.
+    ("chat-focus", "chat", "Chat", [r"^Chat settings$", r"^KV cache: f16 or q8_0\?", r"^Focus$"]),
     ("benchmarks-export", "benchmarks", "Benchmarks", [r"^Export all"]),
     ("simulator-quality", "simulator", "Speed simulator", [r"^Quality by quant$"]),
     # Playwright cannot take a "/" inside a name regex, so "tok.s" stands for "tok/s".

@@ -1,6 +1,6 @@
 // Chat: reading pace, suggested replies and presets (docs/CHAT.md).
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, act, within } from "@testing-library/react";
+import { render, screen, waitFor, act, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../lib/api", async (orig) => {
@@ -233,6 +233,27 @@ describe("Chat presets", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: /copy thoughtful/i }));
     const editor = screen.getByRole("dialog", { name: /new preset/i });
     expect(within(editor).getByLabelText(/^name/i)).toHaveValue("Thoughtful (copy)");
+  });
+
+  it("the app-default pace slider saves once when it settles, and at once on release", async () => {
+    render(<Chat />);
+    await ready();
+    await userEvent.click(screen.getByRole("button", { name: /manage presets/i }));
+    const dialog = screen.getByRole("dialog", { name: /chat presets/i });
+    const slider = within(dialog).getByRole("slider", { name: /default reading pace in tokens/i });
+    fireEvent.change(slider, { target: { value: "5" } });
+    fireEvent.change(slider, { target: { value: "9" } });
+    fireEvent.change(slider, { target: { value: "12" } });
+    expect(within(dialog).getByText("12 tok/s")).toBeInTheDocument();
+    expect(chatApi.defaultsSave).not.toHaveBeenCalled();
+    await waitFor(() => expect(chatApi.defaultsSave).toHaveBeenCalledTimes(1), { timeout: 2000 });
+    expect(chatApi.defaultsSave).toHaveBeenLastCalledWith(expect.objectContaining({ pace: 12 }));
+    fireEvent.change(slider, { target: { value: "20" } });
+    fireEvent.pointerUp(slider);
+    expect(chatApi.defaultsSave).toHaveBeenCalledTimes(2);
+    expect(chatApi.defaultsSave).toHaveBeenLastCalledWith(expect.objectContaining({ pace: 20 }));
+    await new Promise((r) => setTimeout(r, 500));
+    expect(chatApi.defaultsSave).toHaveBeenCalledTimes(2);
   });
 
   it("refuses to open the editor without presets loaded, and keeps working when presets fail to load", async () => {

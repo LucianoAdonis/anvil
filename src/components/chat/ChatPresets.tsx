@@ -1,7 +1,7 @@
 // Chat presets ("setups"): the picker on a new chat, the Setup and Reading cards in the chat
 // settings, and the dialog to save, edit, hide, delete and restore presets and to set the app
 // defaults. Stored by anvil-core chat_presets.rs in chats/_presets.json.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { chatApi, type ChatDefaults, type ChatPreset, type ChatPresetSettings, type ChatPresetView, type ChatSettings, type Thinking } from "../../lib/api";
 import { MAX_PACE, PACE_CHOICES, paceLabel } from "../../lib/chatPace";
 import { matchesPreset, presetSummary, type ChatExtras } from "../../lib/chatPresets";
@@ -69,20 +69,76 @@ export function SetupCard({ view, settings, onApply, onSaveAs, onManage }: {
   );
 }
 
-function PaceControl({ value, inherited, onChange, label = "Reading pace" }: { value: number | null; inherited?: string; onChange: (v: number | null) => void; label?: string }) {
-  const v = value ?? 0;
+/** How long the app-default slider waits after the last move before it saves. */
+export const PACE_SAVE_MS = 400;
+
+/**
+ * A pace that shows every move at once but reports it only on release or after `ms` without
+ * moves, so dragging a slider stores one value instead of one per step.
+ */
+function useSettledPace(value: number | null, onChange: (v: number | null) => void, ms: number) {
+  const [local, setLocalState] = useState<number | null>(value);
+  const latest = useRef<number | null>(value);
+  const setLocal = (v: number | null) => { latest.current = v; setLocalState(v); };
+  const timer = useRef<number | null>(null);
+  const pending = useRef(false);
+  const cb = useRef(onChange);
+  cb.current = onChange;
+  // A new value from outside (saved, or another chat) replaces the local one unless a move waits.
+  useEffect(() => { if (!pending.current) setLocal(value); }, [value]);
+  const flush = (v: number | null) => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+    if (!pending.current) return;
+    pending.current = false;
+    cb.current(v);
+  };
+  useEffect(() => () => { if (timer.current !== null) window.clearTimeout(timer.current); }, []);
+  return {
+    local,
+    move: (v: number) => {
+      setLocal(v);
+      pending.current = true;
+      if (timer.current !== null) window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => flush(v), ms);
+    },
+    release: () => flush(latest.current),
+    set: (v: number | null) => {
+      pending.current = true;
+      setLocal(v);
+      flush(v);
+    },
+  };
+}
+
+function PaceControl({ value, inherited, onChange, label = "Reading pace", settleMs = 0 }: { value: number | null; inherited?: string; onChange: (v: number | null) => void; label?: string; settleMs?: number }) {
+  const settled = useSettledPace(value, onChange, settleMs);
+  const shown = settleMs > 0 ? settled.local : value;
+  const set = settleMs > 0 ? settled.set : onChange;
+  const v = shown ?? 0;
   return (
     <div className="pace-control">
-      <span className="pace-label">{label} <span className="num muted">{value == null && inherited ? `default, ${inherited}` : v > 0 ? `${v} tok/s` : "off"}</span></span>
+      <span className="pace-label">{label} <span className="num muted">{shown == null && inherited ? `default, ${inherited}` : v > 0 ? `${v} tok/s` : "off"}</span></span>
       <div className="pace-choices" role="group" aria-label={`${label} presets`}>
         {PACE_CHOICES.map((c) => (
-          <button key={c.tps} type="button" className="preset-chip" aria-pressed={value != null && v === c.tps} title={c.hint} onClick={() => onChange(c.tps)}>
+          <button key={c.tps} type="button" className="preset-chip" aria-pressed={shown != null && v === c.tps} title={c.hint} onClick={() => set(c.tps)}>
             {c.label}{c.tps ? ` ~${c.tps}` : ""}
           </button>
         ))}
       </div>
-      <input type="range" min={0} max={MAX_PACE} step={1} value={v} aria-label={`${label} in tokens per second`} onChange={(e) => onChange(Number(e.target.value))} />
-      {value != null && inherited !== undefined && <button type="button" className="link-button small" onClick={() => onChange(null)}>Use the default ({inherited})</button>}
+      <input
+        type="range"
+        min={0}
+        max={MAX_PACE}
+        step={1}
+        value={v}
+        aria-label={`${label} in tokens per second`}
+        onChange={(e) => (settleMs > 0 ? settled.move(Number(e.target.value)) : onChange(Number(e.target.value)))}
+        onPointerUp={settleMs > 0 ? settled.release : undefined}
+        onKeyUp={settleMs > 0 ? settled.release : undefined}
+        onBlur={settleMs > 0 ? settled.release : undefined}
+      />
+      {shown != null && inherited !== undefined && <button type="button" className="link-button small" onClick={() => set(null)}>Use the default ({inherited})</button>}
     </div>
   );
 }
@@ -266,7 +322,7 @@ export function PresetsModal({ view, onView, onApply, initialDraft, onClose }: {
 
         <h3 className="card-title-sm">App defaults</h3>
         <p className="small muted">Used by every chat and folder that does not set its own.</p>
-        <PaceControl label="Default reading pace" value={view.defaults.pace ?? 0} onChange={(pace) => saveDefaults({ pace })} />
+        <PaceControl label="Default reading pace" value={view.defaults.pace ?? 0} settleMs={PACE_SAVE_MS} onChange={(pace) => saveDefaults({ pace })} />
         <Toggle label="Suggest replies in new chats" checked={view.defaults.suggestions} disabled={busy} onChange={(e) => saveDefaults({ suggestions: e.target.checked })} />
         <Toggle label="Clicking a suggestion sends it" hint="Off: it goes in the message box first." checked={view.defaults.suggest_send} disabled={busy} onChange={(e) => saveDefaults({ suggest_send: e.target.checked })} />
         <label>New chats start from

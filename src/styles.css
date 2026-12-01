@@ -1173,6 +1173,15 @@ kbd {
   .chat-page .chat-layout.with-side { grid-template-columns: 250px minmax(0, 1fr); }
   .chat-page .chat-layout.with-side .chat-side { display: flex; position: absolute; right: 0; top: 0; bottom: 20px; width: min(320px, 92%); z-index: 5; background: var(--bg); padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
 }
+/* Medium windows with the settings open: the settings take the list's column instead of covering
+   the conversation, and the chat list moves behind the Chats button as a drawer. */
+@media (min-width: 1001px) and (max-width: 1440px) {
+  .chat-page .chat-layout.with-side { grid-template-columns: minmax(0, 1fr) 300px; }
+  .chat-page .chat-layout.with-side .chat-side { position: static; width: auto; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; }
+  .chat-page .chat-layout.with-side > .chat-list { display: none; }
+  .chat-page .chat-layout.with-side.list-open > .chat-list { display: flex; position: absolute; left: 0; top: 0; bottom: 20px; width: min(300px, 88%); z-index: 6; background: var(--bg); padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+  .chat-page:has(.chat-layout.with-side) .show-narrow { display: inline-flex; }
+}
 @media (max-width: 1000px) {
   .chat-page .chat-layout { grid-template-columns: 230px minmax(0, 1fr); }
 }
