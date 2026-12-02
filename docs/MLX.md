@@ -105,7 +105,7 @@ On the Mac, from a fresh clone or the existing one:
    ```bash
    cd ~/Dev/anvil && git fetch && git checkout ws/mlx   # or main once merged
    pnpm install && pnpm tauri build
-   open src-tauri/target/release/bundle/macos/Anvil.app
+   open target/release/bundle/macos/Anvil.app
    ```
    Or install the release DMG once a version with MLX is tagged. Open the app from Finder, not from a terminal, so the PATH handling is tested too.
 2. **Engines > MLX-LM card.** Check that the checklist names your Python, uv, pipx and Homebrew correctly and that the command is the one you expect. Press Install and watch the console until "MLX-LM 0.32.x is ready". Press Refresh: the card says Installed, and Engine versions shows MLX-LM with the PyPI version.

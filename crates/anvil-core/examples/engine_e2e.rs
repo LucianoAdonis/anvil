@@ -101,6 +101,16 @@ async fn main() -> anvil_core::Result<()> {
             let k = kind(&arg(1));
             let inst = install::find_installation(k, &dir);
             let exe = inst.path.ok_or_else(|| anvil_core::Error::Invalid("not installed".into()))?;
+            if k == EngineKind::MlxLm {
+                // mlx_lm.server has no --version: ask the install's own Python, as the app does.
+                let python = anvil_core::engines::mlx::read_shebang(std::path::Path::new(&exe))
+                    .ok_or_else(|| anvil_core::Error::Invalid("cannot read the mlx_lm.server script's Python".into()))?;
+                let out = Command::new(&python).args(anvil_core::engines::mlx::version_args()).stdin(Stdio::null()).output()?;
+                let text = String::from_utf8_lossy(&out.stdout).to_string();
+                println!("raw: {}", text.trim());
+                println!("parsed: {:?}", anvil_core::engines::mlx::parse_version(&text));
+                return Ok(());
+            }
             let out = Command::new(&exe).args(versions::version_args(k)).stdin(Stdio::null()).output()?;
             let text = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
             println!("raw: {}", text.trim());
@@ -140,7 +150,11 @@ async fn main() -> anvil_core::Result<()> {
             // unpacked copy its one-file build leaves in the temp folder.
             let k = kind(&arg(1));
             let pid: u32 = arg(2).parse().expect("pid");
-            let st = Command::new("taskkill").args(["/T", "/F", "/PID", &pid.to_string()]).output()?;
+            let st = if cfg!(windows) {
+                Command::new("taskkill").args(["/T", "/F", "/PID", &pid.to_string()]).output()?
+            } else {
+                Command::new("kill").args(["-TERM", &pid.to_string()]).output()?
+            };
             println!("{}", String::from_utf8_lossy(&st.stdout).trim());
             if k == EngineKind::KoboldCpp {
                 std::thread::sleep(std::time::Duration::from_millis(500));
