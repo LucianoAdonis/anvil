@@ -1,0 +1,77 @@
+name: smoke
+run-name: smoke ${{ inputs.tag }}
+# Installs a release's macOS and Windows builds on clean runners and checks that they launch and stay
+# up. Started by the Smithy harness for each release candidate (candidate.yml), or by hand.
+# Repository variables (optional): REQUIRE_MAC_NOTARIZED and REQUIRE_WINDOWS_SIGNED set to "true"
+# make a missing signature fail the run instead of warning.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to test, for example v0.4.2-rc.1
+        required: true
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Download and install
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*_universal.dmg' --dir dl
+          hdiutil attach dl/*.dmg -nobrowse -mountpoint /Volumes/smoke
+          app_src=$(ls -d /Volumes/smoke/*.app | head -1)
+          cp -R "$app_src" "$RUNNER_TEMP/"
+          hdiutil detach /Volumes/smoke
+          echo "APP=$RUNNER_TEMP/$(basename "$app_src")" >> "$GITHUB_ENV"
+      - name: Signature and notarization
+        run: |
+          if codesign --verify --deep --strict "$APP" && spctl -a -vv "$APP"; then
+            echo "Signed and notarized."
+          elif [ "${{ vars.REQUIRE_MAC_NOTARIZED }}" = "true" ]; then
+            echo "::error::The macOS app is not signed and notarized."; exit 1
+          else
+            echo "::warning::The macOS app is not signed and notarized; Gatekeeper will ask on first open."
+          fi
+      - name: Launch and stay up for 30 seconds
+        run: |
+          exe="$APP/Contents/MacOS/$(defaults read "$APP/Contents/Info" CFBundleExecutable)"
+          "$exe" > launch.log 2>&1 &
+          pid=$!
+          sleep 30
+          if ! kill -0 "$pid" 2>/dev/null; then echo "::error::The app exited during startup."; cat launch.log; exit 1; fi
+          kill "$pid"
+          echo "Launched and stayed up."
+  windows:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Download and install (silent, per user)
+        shell: pwsh
+        run: |
+          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern '*_x64-setup.exe' --dir dl
+          $setup = Get-ChildItem dl -Filter *_x64-setup.exe | Select-Object -First 1
+          $sig = Get-AuthenticodeSignature $setup.FullName
+          if ($sig.Status -eq 'Valid') { "Installer signed by $($sig.SignerCertificate.Subject)" }
+          elseif ('${{ vars.REQUIRE_WINDOWS_SIGNED }}' -eq 'true') { Write-Error "The installer is not signed ($($sig.Status))."; exit 1 }
+          else { "::warning::The Windows installer is not signed; SmartScreen will warn." }
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+      - name: Launch and stay up for 30 seconds
+        shell: pwsh
+        run: |
+          $before = Get-Date
+          $exe = Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter *.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.LastWriteTime -gt $before.AddMinutes(-10) -and $_.Name -notmatch 'uninstall' } |
+            Sort-Object Length -Descending | Select-Object -First 1
+          if (-not $exe) { Write-Error "Could not find the installed app."; exit 1 }
+          "Starting $($exe.FullName)"
+          $p = Start-Process $exe.FullName -PassThru
+          Start-Sleep 30
+          if ($p.HasExited) { Write-Error "The app exited during startup (code $($p.ExitCode))."; exit 1 }
+          Stop-Process -Id $p.Id -Force
+          "Launched and stayed up."
