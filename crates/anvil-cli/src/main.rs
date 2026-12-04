@@ -21,6 +21,10 @@ USAGE:
                                    and deletes a 1 GiB temporary file (--yes needed on a hard drive)
   anvil engines                    Find running engines on local ports
   anvil installed                  Show which engines are installed, and how to install the rest
+  anvil versions [ENGINE] [--use ID]
+                                   Engine versions kept side by side (llamacpp, koboldcpp,
+                                   llamafile, llama-swap), the active one and the profiles pinned
+                                   to each; --use makes ID the version Anvil launches (rollback)
   anvil models                     List GGUF files in the library and engine folders
   anvil info <file.gguf> [--context N] [--kv q8_0]
                                    Read a GGUF header and estimate whether it fits
@@ -117,6 +121,50 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 match i.path {
                     Some(path) => println!("{:<22} installed  {}", k.display_name(), path),
                     None => println!("{:<22} missing    {}", k.display_name(), p.official_url),
+                }
+            }
+        }
+        Some("versions") => {
+            use anvil_core::engines::builds;
+            let dir = store.engines_dir();
+            let kinds: Vec<EngineKind> = match args.get(1).filter(|a| !a.starts_with("--")) {
+                Some(name) => {
+                    let k: EngineKind = serde_json::from_value(serde_json::Value::String(name.clone()))
+                        .map_err(|_| anvil_core::Error::Invalid(format!("unknown engine '{name}'")))?;
+                    builds::layout(k).ok_or_else(|| anvil_core::Error::Invalid(format!("Anvil does not keep versions of {}", k.display_name())))?;
+                    vec![k]
+                }
+                None => builds::KEPT_KINDS.to_vec(),
+            };
+            if let Some(id) = flag(args, "--use") {
+                let [k] = kinds[..] else {
+                    return Err(anvil_core::Error::Invalid("name the engine: anvil versions <engine> --use <id>".into()));
+                };
+                let b = builds::set_active(&dir, k, &builds::default_external_roots(k), &id)?;
+                println!("{} {} is now the version Anvil launches ({}). Restart running engines to use it.", k.display_name(), b.tag, b.server);
+                return Ok(());
+            }
+            let profiles = store.profiles().unwrap_or_default();
+            for k in kinds {
+                let list = builds::list_builds(&dir, k, &builds::default_external_roots(k));
+                if list.is_empty() {
+                    continue;
+                }
+                println!("{}", k.display_name());
+                for b in list {
+                    let pinned: Vec<&str> = profiles
+                        .iter()
+                        .filter(|p| p.engine == k && p.engine_build.as_deref().map(str::trim).is_some_and(|id| id == b.id || id == b.tag))
+                        .map(|p| p.name.as_str())
+                        .collect();
+                    println!(
+                        "  {} {:<14} {:<9} {}{}",
+                        if b.active { "*" } else { " " },
+                        b.tag,
+                        if b.managed { "anvil" } else { "external" },
+                        b.dir,
+                        if pinned.is_empty() { String::new() } else { format!("  pinned by {}", pinned.join(", ")) }
+                    );
                 }
             }
         }

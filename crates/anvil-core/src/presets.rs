@@ -198,6 +198,7 @@ pub fn to_profile(preset: &Preset, model: &str, name: Option<&str>) -> Result<Pr
         extra: BTreeMap::new(),
         args: vec![],
         env: BTreeMap::new(),
+        engine_build: None,
     };
     let problems = p.validate();
     if problems.is_empty() {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, defaultsApi, uxApi, type DefaultProfile, type DefaultsView, type EngineStatus, type LibraryFile, type OptimizeGoal, type Profile, type EngineKind } from "../lib/api";
+import { api, defaultsApi, uxApi, KEPT_ENGINES, type EngineBuild, type DefaultProfile, type DefaultsView, type EngineStatus, type LibraryFile, type OptimizeGoal, type Profile, type EngineKind } from "../lib/api";
 import { ENGINE_NAMES } from "../lib/api";
 import { errorText } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
@@ -57,6 +57,8 @@ function buildProfile(profile: Profile): Profile {
     ...(profile.extra && Object.keys(profile.extra).length ? { extra: profile.extra } : {}),
     ...(profile.args && profile.args.length ? { args: profile.args } : {}),
     ...(profile.env && Object.keys(profile.env).length ? { env: profile.env } : {}),
+    // A version pin only means something for engines whose versions Anvil keeps.
+    ...(profile.engine_build && KEPT_ENGINES.includes(profile.engine) ? { engine_build: profile.engine_build } : {}),
   };
 }
 
@@ -102,6 +104,19 @@ export default function Profiles() {
   const [applyResult, setApplyResult] = useState<ApplyResult | null>(null);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [restoreMsg, setRestoreMsg] = useState<string | null>(null);
+  const [engineBuilds, setEngineBuilds] = useState<EngineBuild[]>([]);
+  const editingEngine = editing?.engine;
+
+  // Installed versions of the edited engine, to pin the profile to one of them.
+  useEffect(() => {
+    if (!editingEngine || !KEPT_ENGINES.includes(editingEngine)) {
+      setEngineBuilds([]);
+      return;
+    }
+    let live = true;
+    api.engineBuilds(editingEngine).then((l) => { if (live) setEngineBuilds(l ?? []); }).catch(() => { if (live) setEngineBuilds([]); });
+    return () => { live = false; };
+  }, [editingEngine]);
 
   useEffect(() => {
     const profilesP = api
@@ -424,6 +439,24 @@ export default function Profiles() {
                 <span>Model <HelpTip term="model" /></span>
                 <input type="text" value={e.model} placeholder="Model id or file" onChange={(ev) => handleChange("model", ev.target.value)} />
               </label>
+              {KEPT_ENGINES.includes(e.engine) && (engineBuilds.length > 0 || e.engine_build) && (
+                <label>
+                  <span>Engine version</span>
+                  <select value={engineBuilds.find((b) => b.id === e.engine_build || b.tag === e.engine_build)?.id ?? e.engine_build ?? ""} onChange={(ev) => handleChange("engine_build", ev.target.value === "" ? null : ev.target.value)}>
+                    <option value="">Active version{engineBuilds.find((b) => b.active) ? ` (${engineBuilds.find((b) => b.active)!.tag})` : ""}</option>
+                    {engineBuilds.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.tag}
+                        {b.managed ? "" : " (external)"}
+                      </option>
+                    ))}
+                    {e.engine_build && !engineBuilds.some((b) => b.id === e.engine_build || b.tag === e.engine_build) && (
+                      <option value={e.engine_build}>{e.engine_build} (not installed)</option>
+                    )}
+                  </select>
+                  <span className="field-hint">Pin this profile to a version that runs its model; updates then leave it alone.</span>
+                </label>
+              )}
             </div>
           </fieldset>
 

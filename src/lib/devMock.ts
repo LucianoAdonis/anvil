@@ -229,9 +229,10 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "check_for_updates": return null;
     case "install_update": return null;
     case "jobs_active": return 0;
-    case "llamacpp_builds": return f.llamacppBuilds;
-    case "llamacpp_set_active": return { ...f.llamacppBuilds.find((b) => b.id === args?.id), active: true };
-    case "llamacpp_remove_build": return null;
+    case "engine_builds": return f.engineBuildsByKind[String(args?.kind)] ?? [];
+    case "engine_build_use": return { ...(f.engineBuildsByKind[String(args?.kind)] ?? []).find((b) => b.id === args?.id), active: true };
+    case "engine_build_remove": return null;
+    case "engine_releases": return f.llamacppReleases;
     case "engine_updates": return f.updates;
     case "engine_runs": return f.engineRuns;
     case "engine_restart": return { profile: String(args?.key ?? ""), engine: "llamacpp", base_url: "http://127.0.0.1:8082", pid: 5000, command: ["llama-server"] };

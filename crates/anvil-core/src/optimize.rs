@@ -761,6 +761,7 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
         extra: if engine == EngineKind::LlamaCpp { extra } else { BTreeMap::new() },
         args: vec![],
         env: BTreeMap::new(),
+        engine_build: None,
     };
 
     let launch = match engine {

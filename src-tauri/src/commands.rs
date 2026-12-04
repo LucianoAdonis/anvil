@@ -125,17 +125,20 @@ pub fn engines_installed(state: State<'_, AppState>) -> Vec<EngineInstall> {
         .collect()
 }
 
-async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, cancel: Arc<AtomicBool>) -> Result<Option<String>> {
+async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, tag: Option<String>, cancel: Arc<AtomicBool>) -> Result<Option<String>> {
     let progress = |msg: String| {
         let _ = app.emit("job://progress", JobProgress { job, kind: "install", data: msg });
     };
-    progress("Reading the latest llama.cpp release".into());
-    let release = install::latest_engine_release("ggml-org/llama.cpp").await?;
+    progress(match &tag {
+        Some(t) => format!("Reading the llama.cpp release {t}"),
+        None => "Reading the latest llama.cpp release".into(),
+    });
+    let release = install::engine_release("ggml-org/llama.cpp", tag.as_deref()).await?;
     let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
     let pick = install::choose_llamacpp_asset(&release.assets, Os::current(), hw.primary_gpu_vendor())
         .ok_or_else(|| Error::Other(format!("no llama.cpp build in {} matches this machine", release.tag)))?;
     // Side by side (#9): each build gets its own folder and the previous ones stay for rollback.
-    let staging = anvil_core::engines::builds::staging_dir(&engines_dir, &release.tag)?;
+    let staging = anvil_core::engines::builds::staging_dir(&engines_dir, EngineKind::LlamaCpp, &release.tag)?;
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging)?;
     let client = reqwest::Client::builder().user_agent("anvil-app").build()?;
@@ -155,8 +158,9 @@ async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, cance
     // tarballs; that folder becomes engines/llamacpp/<tag>, next to the earlier builds (#9).
     let bin_dir = install::find_binary_dir(&staging, "llama-server")
         .ok_or_else(|| Error::Other(format!("llama-server not found in the {} archive", release.tag)))?;
-    anvil_core::engines::builds::finish_install(&engines_dir, &bin_dir, &release.tag)?;
+    let finished = anvil_core::engines::builds::finish_install(&engines_dir, EngineKind::LlamaCpp, &bin_dir, &release.tag);
     let _ = std::fs::remove_dir_all(&staging);
+    finished?;
     progress(format!("Installed llama.cpp {} (earlier builds are kept; switch back on the Engines page)", release.tag));
     Ok(Some(release.tag))
 }
@@ -202,13 +206,20 @@ async fn install_strata(app: &AppHandle, job: u64, engines_dir: PathBuf) -> Resu
 /// Install an engine. llama.cpp is downloaded and extracted by Anvil; the others run the
 /// official installer command shown in the plan (winget/brew), or fail with the page to open.
 #[tauri::command]
-pub fn engine_install(app: AppHandle, state: State<'_, AppState>, kind: EngineKind) -> Result<u64> {
+pub fn engine_install(app: AppHandle, state: State<'_, AppState>, kind: EngineKind, tag: Option<String>) -> Result<u64> {
+    let tag = tag.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+    if let Some(t) = &tag {
+        if kind != EngineKind::LlamaCpp {
+            return Err(Error::Invalid(format!("Anvil installs a chosen version only for engines it keeps versions of, not {}", kind.display_name())));
+        }
+        builds::check_tag(t)?;
+    }
     let (job, cancel) = state.jobs.start();
     let jobs = state.jobs.clone();
     let engines_dir = state.store.engines_dir();
     tauri::async_runtime::spawn(async move {
         let r = if kind == EngineKind::LlamaCpp {
-            install_llamacpp(&app, job, engines_dir, cancel).await
+            install_llamacpp(&app, job, engines_dir, tag, cancel).await
         } else if kind == EngineKind::MlxLm {
             // Per user with uv, pipx, Homebrew or pip --user; Update runs the matching upgrade.
             crate::mlx_run::install(&app, job, engines_dir).await
@@ -281,10 +292,7 @@ async fn resolve_and_start(app: &AppHandle, state: &State<'_, AppState>, profile
 /// The executable and the model file or run config a profile starts with.
 fn resolve_start(state: &State<'_, AppState>, profile: &Profile) -> Result<(String, Option<String>)> {
     let dir = state.store.engines_dir();
-    let inst = install::find_installation(profile.engine, &dir);
-    let exe = inst
-        .path
-        .ok_or_else(|| Error::Other(format!("{} is not installed", profile.engine.display_name())))?;
+    let exe = profile_exe(&dir, profile)?.ok_or_else(|| Error::Other(format!("{} is not installed", profile.engine.display_name())))?;
     let model_path = match profile.engine {
         EngineKind::LlamaCpp if !Path::new(&profile.model).is_file() => {
             // Resolve a file name against the scanned library.
@@ -347,6 +355,7 @@ pub fn quick_profile(engine: EngineKind, model: Option<String>, port: Option<u16
         extra: Default::default(),
         args: Default::default(),
         env: Default::default(),
+        engine_build: None,
     }
 }
 
@@ -739,9 +748,7 @@ pub async fn engine_check_update(state: State<'_, AppState>) -> Result<Vec<Engin
         let installation = install::find_installation(kind, &dir);
         // llama.cpp builds sit side by side now (engines/llamacpp/<tag>); the active one is the
         // installed version. ANVIL_VERSION is the older single-folder layout.
-        let active = (kind == EngineKind::LlamaCpp)
-            .then(|| builds::list_builds(&dir, &builds::default_external_roots()).into_iter().find(|b| b.active).map(|b| b.tag))
-            .flatten();
+        let active = builds::list_builds(&dir, kind, &builds::default_external_roots(kind)).into_iter().find(|b| b.active).map(|b| b.tag);
         let installed_version = active.or_else(|| if installation.path.is_some() {
             std::fs::read_to_string(dir.join(kind_str).join("ANVIL_VERSION")).ok().map(|v| v.trim().to_string())
         } else { None });
@@ -1045,28 +1052,83 @@ pub fn result_export_llmbench(state: State<'_, AppState>, id: String) -> Result<
     Ok(serde_json::to_string_pretty(&llmbench::export(r))?)
 }
 
-// ─── llama.cpp builds side by side, engine updates and engine status (#8, #9) ───
+// ─── Engine versions side by side, engine updates and engine status (#8, #9) ───
 
-use anvil_core::engines::builds::{self, LlamaCppBuild};
+use anvil_core::engines::builds::{self, EngineBuild};
 use anvil_core::engines::runstate::{self, EngineRun};
 use anvil_core::engines::versions::{self, UpdateCheck};
 
-/// Every llama.cpp build: Anvil's own (side by side under the engines folder) and external ones.
+/// Every installed version of an engine Anvil keeps versions of (llama.cpp, KoboldCpp,
+/// llamafile, llama-swap), newest first, with the profiles pinned to each. Other engines give
+/// an empty list.
 #[tauri::command]
-pub fn llamacpp_builds(state: State<'_, AppState>) -> Vec<LlamaCppBuild> {
-    builds::list_builds(&state.store.engines_dir(), &builds::default_external_roots())
+pub fn engine_builds(state: State<'_, AppState>, kind: EngineKind) -> Result<Vec<EngineBuildView>> {
+    let list = builds::list_builds(&state.store.engines_dir(), kind, &builds::default_external_roots(kind));
+    let profiles = state.store.profiles().unwrap_or_default();
+    Ok(list
+        .into_iter()
+        .map(|b| {
+            let pinned_by = pinned_profiles(&profiles, &b);
+            EngineBuildView { build: b, pinned_by }
+        })
+        .collect())
 }
 
-/// Switch the llama.cpp build Anvil launches (rollback or roll forward).
-#[tauri::command]
-pub fn llamacpp_set_active(state: State<'_, AppState>, id: String) -> Result<LlamaCppBuild> {
-    builds::set_active(&state.store.engines_dir(), &builds::default_external_roots(), &id)
+#[derive(Serialize)]
+pub struct EngineBuildView {
+    #[serde(flatten)]
+    build: EngineBuild,
+    /// Names of the profiles pinned to this version (`engine_build`).
+    pinned_by: Vec<String>,
 }
 
-/// Remove an Anvil-installed llama.cpp build (never the active one, never an external one).
+fn pinned_profiles(profiles: &[Profile], b: &EngineBuild) -> Vec<String> {
+    profiles
+        .iter()
+        .filter(|p| p.engine == b.kind && p.engine_build.as_deref().map(str::trim).is_some_and(|id| id == b.id || id == b.tag))
+        .map(|p| p.name.clone())
+        .collect()
+}
+
+/// Make a version the one Anvil launches (rollback or roll forward). Pinned profiles keep theirs.
 #[tauri::command]
-pub fn llamacpp_remove_build(state: State<'_, AppState>, id: String) -> Result<()> {
-    builds::remove_build(&state.store.engines_dir(), &id)
+pub fn engine_build_use(state: State<'_, AppState>, kind: EngineKind, id: String) -> Result<EngineBuild> {
+    builds::set_active(&state.store.engines_dir(), kind, &builds::default_external_roots(kind), &id)
+}
+
+/// Remove an Anvil-installed version (never the active one, never an external one, never one a
+/// profile is pinned to).
+#[tauri::command]
+pub fn engine_build_remove(state: State<'_, AppState>, kind: EngineKind, id: String) -> Result<()> {
+    let dir = state.store.engines_dir();
+    if let Some(b) = builds::list_builds(&dir, kind, &[]).into_iter().find(|b| b.id == id) {
+        let pinned = pinned_profiles(&state.store.profiles().unwrap_or_default(), &b);
+        if !pinned.is_empty() {
+            return Err(Error::Invalid(format!("{} {} is pinned by {}; clear the pin before removing it", kind.display_name(), b.tag, pinned.join(", "))));
+        }
+    }
+    builds::remove_build(&dir, kind, &id)
+}
+
+/// Recent releases of an engine Anvil keeps versions of, newest first, to install one of them
+/// next to the current version.
+#[tauri::command]
+pub async fn engine_releases(kind: EngineKind) -> Result<Vec<install::ReleaseSummary>> {
+    if builds::layout(kind).is_none() {
+        return Err(Error::Invalid(format!("Anvil does not keep versions of {}", kind.display_name())));
+    }
+    let repo = versions::release_repo(kind).ok_or_else(|| Error::Invalid(format!("{} has no release feed", kind.display_name())))?;
+    install::engine_releases(repo).await
+}
+
+/// The executable a profile starts with: the version it is pinned to, else the active version,
+/// else the engine found on PATH or in its usual folder. `None` when it is not installed.
+pub(crate) fn profile_exe(engines_dir: &Path, profile: &Profile) -> Result<Option<String>> {
+    let kind = profile.engine;
+    if let Some(b) = builds::build_for(engines_dir, kind, &builds::default_external_roots(kind), profile.engine_build.as_deref())? {
+        return Ok(Some(b.server));
+    }
+    Ok(install::find_installation(kind, engines_dir).path)
 }
 
 /// Run `exe args` and return stdout plus stderr, or `None` when it fails or takes too long.
@@ -1112,9 +1174,7 @@ pub async fn engine_updates(state: State<'_, AppState>) -> Result<Vec<UpdateChec
         async move {
             let inst = install::find_installation(kind, &dir);
             let path = inst.path.clone();
-            let active_tag = (kind == EngineKind::LlamaCpp)
-                .then(|| builds::list_builds(&dir, &builds::default_external_roots()).into_iter().find(|b| b.active).map(|b| b.tag))
-                .flatten();
+            let active_tag = builds::list_builds(&dir, kind, &builds::default_external_roots(kind)).into_iter().find(|b| b.active).map(|b| b.tag);
             let installed = match (active_tag, path) {
                 (Some(tag), _) => Some(tag),
                 // mlx_lm.server has no --version: ask the Python of its own environment.
@@ -1640,7 +1700,11 @@ pub async fn specialized_refresh(state: State<'_, AppState>) -> Result<Specializ
 /// machine into the Anvil engines folder (size and, where published, SHA-256 checked). Progress
 /// and completion arrive as `install` job events, like `engine_install`.
 #[tauri::command]
-pub fn engine_install_release(app: AppHandle, state: State<'_, AppState>, kind: EngineKind) -> Result<u64> {
+pub fn engine_install_release(app: AppHandle, state: State<'_, AppState>, kind: EngineKind, tag: Option<String>) -> Result<u64> {
+    let tag = tag.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+    if let Some(t) = &tag {
+        builds::check_tag(t)?;
+    }
     let (job, _cancel) = state.jobs.start();
     let jobs = state.jobs.clone();
     let engines_dir = state.store.engines_dir();
@@ -1652,7 +1716,7 @@ pub fn engine_install_release(app: AppHandle, state: State<'_, AppState>, kind: 
                 let progress = move |msg: String| {
                     let _ = app2.emit("job://progress", JobProgress { job, kind: "install", data: msg });
                 };
-                anvil_core::engines::release_install::install_release(&engines_dir, kind, Os::current(), hw.primary_gpu_vendor(), std::env::consts::ARCH, progress)
+                anvil_core::engines::release_install::install_release(&engines_dir, kind, tag.as_deref(), Os::current(), hw.primary_gpu_vendor(), std::env::consts::ARCH, progress)
                     .await
                     .map(Some)
             }
@@ -1805,8 +1869,11 @@ pub fn profile_command_preview(state: State<'_, AppState>, mut profile: Profile,
             }
         }
     }
-    let inst = install::find_installation(profile.engine, &state.store.engines_dir());
-    let program = inst.path.unwrap_or_else(|| anvil_core::profiles::default_program(profile.engine).to_string());
+    // A pin to a removed version shows the default program here; starting the profile says why.
+    let program = profile_exe(&state.store.engines_dir(), &profile)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| anvil_core::profiles::default_program(profile.engine).to_string());
     let command = profile.command_preview(&program, None);
     ArgsPreview { parsed: profile.args.clone(), parse_error, command }
 }
@@ -2130,8 +2197,10 @@ pub struct ProfileEffect {
 #[tauri::command]
 pub async fn profile_effect(state: State<'_, AppState>, profile: Profile, model_path: Option<String>) -> Result<ProfileEffect> {
     let share = state.store.settings()?.unified_gpu_share;
-    let inst = install::find_installation(profile.engine, &state.store.engines_dir());
-    let program = inst.path.unwrap_or_else(|| anvil_core::profiles::default_program(profile.engine).to_string());
+    let program = profile_exe(&state.store.engines_dir(), &profile)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| anvil_core::profiles::default_program(profile.engine).to_string());
     tokio::task::spawn_blocking(move || {
         let command = profile.command_preview(&program, None);
         let file = model_path

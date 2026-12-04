@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../lib/api", async (orig) => {
@@ -36,6 +36,27 @@ describe("Profiles", () => {
     expect(saved.thinking).toBe("off");
     expect(typeof saved.context).toBe("number");
     expect(typeof saved.parallel).toBe("number");
+  });
+
+  it("pins a llama.cpp profile to an installed engine version", async () => {
+    render(<Profiles />);
+    await screen.findByText("qwen36-lmstudio");
+    await userEvent.click(screen.getByRole("button", { name: /new profile/i }));
+    expect(screen.queryByLabelText(/^engine version/i)).not.toBeInTheDocument();
+    const form = within(document.getElementById("profile-form") as HTMLElement);
+    await userEvent.selectOptions(form.getAllByRole("combobox")[0], "llamacpp");
+    const pick = await screen.findByLabelText(/^engine version/i);
+    expect(api.engineBuilds).toHaveBeenCalledWith("llamacpp");
+    expect((pick as HTMLSelectElement).value).toBe("");
+    expect(screen.getByRole("option", { name: "Active version (b11600)" })).toBeInTheDocument();
+    await userEvent.selectOptions(pick, "b11541");
+    const name = screen.getByLabelText(/^name/i);
+    await userEvent.clear(name);
+    await userEvent.type(name, "pinned");
+    await userEvent.type(screen.getByLabelText(/^model/i), "C:/m/q.gguf");
+    await userEvent.click(screen.getByRole("button", { name: /^save/i }));
+    await waitFor(() => expect(api.profileSave).toHaveBeenCalled());
+    expect(vi.mocked(api.profileSave).mock.calls[0][0].engine_build).toBe("b11541");
   });
 
   it("shows validation problems and does not save", async () => {

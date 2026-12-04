@@ -24,7 +24,7 @@ The design behind most of this is the full plan in [local-llm-benchmarks/docs/PL
 ## v0.4: Engines, managed end to end
 
 - Start, stop and restart from profiles for every engine, with logs in the app.
-- LM Studio headless (`lms daemon`), llama.cpp side-by-side versions and rollback, Ollama Modelfile import.
+- LM Studio headless (`lms daemon`), side-by-side versions and rollback for llama.cpp, KoboldCpp, llamafile and llama-swap (install an older release, pin a profile to a version), Ollama Modelfile import.
 - Strata: version pinning and side-by-side installs (some models only run on older releases).
 - Engine capability table filled by measurement: schema enforcement, parallel gain, thinking switch honoured.
 - Detect engines on other machines by URL, with API keys kept in the OS keychain.

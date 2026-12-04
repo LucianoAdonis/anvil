@@ -1,7 +1,8 @@
 //! Engines Anvil installs by downloading one file from the project's own GitHub release:
 //! KoboldCpp (a single executable), llamafile (a single executable) and llama-swap (an archive
-//! with one executable). Each lands in `<engines>/<folder>/<exe>` under the user's Anvil folder,
-//! so no admin rights are needed and nothing outside Anvil's folder changes.
+//! with one executable). Each version lands in `<engines>/<folder>/<tag>/<exe>` under the user's
+//! Anvil folder, next to the versions installed before it (see `builds`), so no admin rights are
+//! needed, nothing outside Anvil's folder changes, and an update can be rolled back.
 //!
 //! Asset names, checked against each project's latest release on 2026-11-30:
 //! - LostRuins/koboldcpp v1.125.1: `koboldcpp.exe` (CUDA), `koboldcpp-nocuda.exe`,
@@ -20,6 +21,7 @@
 use std::path::{Path, PathBuf};
 
 use super::install::{self, GpuVendor, Os, ReleaseAsset};
+use super::builds;
 use super::EngineKind;
 use crate::{Error, Result};
 
@@ -46,7 +48,7 @@ fn exe_name(name: &str, os: Os) -> String {
     if os == Os::Windows { format!("{name}.exe") } else { name.to_string() }
 }
 
-/// Where the executable lives once installed.
+/// Where the executable lived before Anvil kept versions side by side (still found and listed).
 pub fn installed_path(engines_dir: &Path, kind: EngineKind, os: Os) -> Option<PathBuf> {
     let src = release_source(kind)?;
     Some(engines_dir.join(src.folder).join(exe_name(src.exe, os)))
@@ -105,13 +107,17 @@ pub fn checksum_asset(assets: &[ReleaseAsset]) -> Option<ReleaseAsset> {
     assets.iter().find(|a| a.name.ends_with("checksums.txt") || a.name == "SHA256SUMS.txt").cloned()
 }
 
-/// Download, check and place the engine. `progress` gets one line per step. Returns the
-/// release tag.
-pub async fn install_release(engines_dir: &Path, kind: EngineKind, os: Os, gpu: GpuVendor, arch: &str, progress: impl Fn(String)) -> Result<String> {
+/// Download, check and place the engine: the release `tag` when given, else the latest one.
+/// Each version gets its own folder next to the earlier ones (`builds`), so an update never
+/// removes the version that worked. `progress` gets one line per step. Returns the release tag.
+pub async fn install_release(engines_dir: &Path, kind: EngineKind, tag: Option<&str>, os: Os, gpu: GpuVendor, arch: &str, progress: impl Fn(String)) -> Result<String> {
     use sha2::{Digest, Sha256};
     let src = release_source(kind).ok_or_else(|| Error::Invalid(format!("{} is not installed from a release file", kind.display_name())))?;
-    progress(format!("Reading the latest {} release from github.com/{}", kind.display_name(), src.repo));
-    let release = install::latest_github_release(src.repo).await?;
+    match tag {
+        Some(t) => progress(format!("Reading the {} release {t} from github.com/{}", kind.display_name(), src.repo)),
+        None => progress(format!("Reading the latest {} release from github.com/{}", kind.display_name(), src.repo)),
+    }
+    let release = install::engine_release(src.repo, tag).await?;
     let asset = choose_asset(kind, &release.assets, os, gpu, arch)
         .ok_or_else(|| Error::Other(format!("{} {} has no build for this machine", kind.display_name(), release.tag)))?;
     let client = reqwest::Client::builder().user_agent("anvil-app").build()?;
@@ -138,35 +144,49 @@ pub async fn install_release(engines_dir: &Path, kind: EngineKind, os: Os, gpu: 
         }
         progress(format!("SHA-256 matches {}", sums.name));
     }
-    let folder = engines_dir.join(src.folder);
-    std::fs::create_dir_all(&folder)?;
-    let target = folder.join(exe_name(src.exe, os));
-    if asset.name.ends_with(".zip") || asset.name.ends_with(".tar.gz") {
-        let staging = folder.join(format!("staging-{}", release.tag));
-        let _ = std::fs::remove_dir_all(&staging);
-        std::fs::create_dir_all(&staging)?;
-        let archive = staging.join(&asset.name);
-        std::fs::write(&archive, &bytes)?;
-        install::extract_archive(&archive, &staging)?;
-        let dir = install::find_binary_dir(&staging, src.exe).ok_or_else(|| Error::Other(format!("{} not found in {}", src.exe, asset.name)))?;
-        let found = [exe_name(src.exe, os), src.exe.to_string()].into_iter().map(|n| dir.join(n)).find(|p| p.is_file()).unwrap();
-        let _ = std::fs::remove_file(&target);
+    let staging = builds::staging_dir(engines_dir, kind, &release.tag)?;
+    let _ = std::fs::remove_dir_all(&staging);
+    std::fs::create_dir_all(&staging)?;
+    let result = place(&staging, &asset.name, &bytes, src.exe, os).and_then(|bin_dir| builds::finish_install(engines_dir, kind, &bin_dir, &release.tag));
+    let _ = std::fs::remove_dir_all(&staging);
+    let build = result?;
+    progress(format!(
+        "Installed {} {} at {} (earlier versions are kept; switch back on the Engines page)",
+        kind.display_name(),
+        release.tag,
+        build.server
+    ));
+    Ok(release.tag)
+}
+
+/// Put the executable from a downloaded release file into a folder of its own inside `staging`
+/// and return that folder.
+fn place(staging: &Path, asset_name: &str, bytes: &[u8], exe: &str, os: Os) -> Result<PathBuf> {
+    let out = staging.join("build");
+    std::fs::create_dir_all(&out)?;
+    let target = out.join(exe_name(exe, os));
+    if asset_name.ends_with(".zip") || asset_name.ends_with(".tar.gz") {
+        let unpacked = staging.join("unpacked");
+        std::fs::create_dir_all(&unpacked)?;
+        let archive = staging.join(asset_name);
+        std::fs::write(&archive, bytes)?;
+        install::extract_archive(&archive, &unpacked)?;
+        let dir = install::find_binary_dir(&unpacked, exe).ok_or_else(|| Error::Other(format!("{exe} not found in {asset_name}")))?;
+        let found = [exe_name(exe, os), exe.to_string()]
+            .into_iter()
+            .map(|n| dir.join(n))
+            .find(|p| p.is_file())
+            .ok_or_else(|| Error::Other(format!("{exe} not found in {asset_name}")))?;
         std::fs::rename(&found, &target)?;
-        let _ = std::fs::remove_dir_all(&staging);
     } else {
-        let tmp = folder.join(format!("{}.download", src.exe));
-        std::fs::write(&tmp, &bytes)?;
-        let _ = std::fs::remove_file(&target);
-        std::fs::rename(&tmp, &target)?;
+        std::fs::write(&target, bytes)?;
     }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755))?;
     }
-    std::fs::write(folder.join("VERSION"), &release.tag)?;
-    progress(format!("Installed {} {} at {}", kind.display_name(), release.tag, target.display()));
-    Ok(release.tag)
+    Ok(out)
 }
 
 #[cfg(test)]

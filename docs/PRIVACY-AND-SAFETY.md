@@ -35,7 +35,7 @@ Inside it:
 | `results/*.json` | Benchmark results (`anvil-result/1`) | yes |
 | `capabilities/` | Measured engine capabilities | cache |
 | `models/` | The model library: GGUF files you downloaded through Anvil | yes |
-| `engines/` | Engines Anvil installed itself (llama.cpp builds side by side, the Strata installer) | cache |
+| `engines/` | Engines Anvil installed itself (versions of llama.cpp, KoboldCpp, llamafile and llama-swap side by side, the Strata installer) | cache |
 | `logs/` | `anvil.log` (rotated at 5 MB), crash notes, the console of engines Anvil started | cache |
 | `hub/` | Cached model lists for Discover | cache |
 | `exports/` | Files you exported in Settings, Backup and transfer, and chats or memories you exported from Chat | yes |

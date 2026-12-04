@@ -5,7 +5,7 @@ import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
 import EngineStatusPanel from "../components/engines/EngineStatusPanel";
 import EngineUpdates from "../components/engines/EngineUpdates";
-import LlamaCppBuilds from "../components/engines/LlamaCppBuilds";
+import EngineBuilds from "../components/engines/EngineBuilds";
 import { Badge, Button, Card, Chip, Drawer, EmptyState, Icon, Menu, Modal, Notice, PageHeader, ProgressBar, Section, SkeletonCards, TableWrap, type MenuEntry } from "../components/ui";
 import { engineProfilesIntent, optimizeIntent, useGoTo } from "../lib/nav";
 import { HelpTip } from "../components/help/HelpTip";
@@ -197,15 +197,16 @@ export default function Engines() {
     return () => { disposed = true; unlistenProgress?.(); unlistenDone?.(); };
   }, []);
 
-  async function handleInstall(kind: EngineKind) {
+  // `tag` installs that release next to the versions already installed (Engine versions panel).
+  async function handleInstall(kind: EngineKind, tag?: string) {
     setLog("");
     setDoneMsg(null);
-    setConsoleTitle(`Installing ${ENGINE_NAMES[kind]}`);
+    setConsoleTitle(tag ? `Installing ${ENGINE_NAMES[kind]} ${tag}` : `Installing ${ENGINE_NAMES[kind]}`);
     setConsoleOpen(true);
     const plan = catalog.find((c) => c.info.kind === kind)?.plan;
     try {
-      if (plan?.release) await engineMoreApi.installRelease(kind);
-      else await api.engineInstall(kind);
+      if (plan?.release) await (tag ? engineMoreApi.installRelease(kind, tag) : engineMoreApi.installRelease(kind));
+      else await (tag ? api.engineInstall(kind, tag) : api.engineInstall(kind));
     } catch (e) { setDetectError(errorText(e)); }
   }
 
@@ -382,7 +383,7 @@ export default function Engines() {
 
       <div id="engine-status"><EngineStatusPanel refreshKey={panelsKey} /></div>
       <div id="engine-versions"><EngineUpdates onUpdate={(kind) => void handleInstall(kind)} /></div>
-      <div id="engine-builds"><LlamaCppBuilds refreshKey={panelsKey} /></div>
+      <div id="engine-builds"><EngineBuilds refreshKey={panelsKey} onInstall={(kind, tag) => void handleInstall(kind, tag)} /></div>
 
       {keyFor && <EngineKeyDialog kind={keyFor.kind} baseUrl={keyFor.baseUrl} onClose={() => setKeyFor(null)} onChanged={() => void refresh()} />}
       {modelsFor && <EngineModels kind={modelsFor} onClose={() => setModelsFor(null)} onChanged={() => { setPanelsKey((k) => k + 1); void refreshEngines({ force: true }); }} />}

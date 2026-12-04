@@ -297,6 +297,7 @@ pub fn defaults() -> Vec<DefaultProfile> {
                     extra: BTreeMap::new(),
                     args: vec![],
                     env: t.env.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+                    engine_build: None,
                 },
             }
         })

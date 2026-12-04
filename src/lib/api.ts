@@ -551,7 +551,8 @@ export const api = {
   hardware: () => invoke<HardwareInfo>("hardware"),
   enginesDetect: () => invoke<EngineStatus[]>("engines_detect"),
   enginesInstalled: () => invoke<EngineInstall[]>("engines_installed"),
-  engineInstall: (kind: EngineKind) => invoke<number>("engine_install", { kind }),
+  /** `tag` installs that release next to the current version (llama.cpp only; others use `engineMoreApi.installRelease`). */
+  engineInstall: (kind: EngineKind, tag?: string) => invoke<number>("engine_install", tag ? { kind, tag } : { kind }),
   engineStart: (profile: Profile) => invoke<StartedEngine>("engine_start", { profile }),
   engineStop: (profile: string) => invoke<boolean>("engine_stop", { profile }),
   engineLaunch: (req: LaunchRequest) => invoke<StartedEngine>("engine_launch", { req }),
@@ -624,10 +625,12 @@ export const api = {
   // Model Hub (Discover page), see docs/MODEL-HUB.md
   hubModels: (filter: HubFilter) => invoke<HubView>("hub_models", { filter }),
   hubRefresh: () => invoke<HubRefreshInfo>("hub_refresh"),
-  // llama.cpp builds side by side, engine updates and status (#8, #9)
-  llamacppBuilds: () => invoke<LlamaCppBuild[]>("llamacpp_builds"),
-  llamacppSetActive: (id: string) => invoke<LlamaCppBuild>("llamacpp_set_active", { id }),
-  llamacppRemoveBuild: (id: string) => invoke<void>("llamacpp_remove_build", { id }),
+  // Engine versions side by side (llama.cpp, KoboldCpp, llamafile, llama-swap), updates and status (#8, #9)
+  engineBuilds: (kind: EngineKind) => invoke<EngineBuild[]>("engine_builds", { kind }),
+  engineBuildUse: (kind: EngineKind, id: string) => invoke<EngineBuild>("engine_build_use", { kind, id }),
+  engineBuildRemove: (kind: EngineKind, id: string) => invoke<void>("engine_build_remove", { kind, id }),
+  /** Recent releases that can be installed next to the current version, newest first. */
+  engineReleases: (kind: EngineKind) => invoke<ReleaseSummary[]>("engine_releases", { kind }),
   engineUpdates: () => invoke<UpdateCheck[]>("engine_updates"),
   engineRuns: () => invoke<EngineRun[]>("engine_runs"),
   engineRestart: (key: string) => invoke<StartedEngine>("engine_restart", { key }),
@@ -1131,8 +1134,12 @@ export interface Settings {
   unified_gpu_share?: number | null;
 }
 
-export interface LlamaCppBuild {
-  /** Folder name (Anvil's builds) or absolute folder path (external builds). */
+/** Engines whose versions Anvil keeps side by side (matches `builds::KEPT_KINDS`). */
+export const KEPT_ENGINES: EngineKind[] = ["llamacpp", "koboldcpp", "llamafile", "llamaswap"];
+
+export interface EngineBuild {
+  kind: EngineKind;
+  /** Folder name (Anvil's builds; "current" for an install from before versions were kept) or absolute folder path (external builds). */
   id: string;
   tag: string;
   dir: string;
@@ -1140,6 +1147,14 @@ export interface LlamaCppBuild {
   active: boolean;
   /** Installed by Anvil; external builds are never removed by Anvil. */
   managed: boolean;
+  /** Profiles pinned to this version (`engine_build`). Absent in the reply of `engineBuildUse`. */
+  pinned_by?: string[];
+}
+
+export interface ReleaseSummary {
+  tag: string;
+  published_at: string | null;
+  notes_url: string;
 }
 
 export type UpdateState = "up_to_date" | "update_available" | "newer" | "not_installed" | "unknown";
@@ -1552,7 +1567,7 @@ export interface SpecializedRefreshInfo {
 // Engines installed from one GitHub release file (KoboldCpp, llamafile, llama-swap).
 export const engineMoreApi = {
   /** Download the engine's release file into the Anvil engines folder; progress arrives as `install` job events. */
-  installRelease: (kind: EngineKind) => invoke<number>("engine_install_release", { kind }),
+  installRelease: (kind: EngineKind, tag?: string) => invoke<number>("engine_install_release", tag ? { kind, tag } : { kind }),
 };
 // ---- Optimize page: setup optimizer and prompt builder (docs/OPTIMIZE.md) ----
 
@@ -1666,6 +1681,8 @@ export const preflightApi = {
 // import/export bundles (anvil-core transfer), the disk footprint and the first-run guide state.
 
 export interface Profile {
+  /** Pin to one installed engine version (build id or tag, e.g. "b11541"); unset follows the active version. */
+  engine_build?: string | null;
   /** Raw arguments appended last, verbatim (llama.cpp and `lms load`). */
   args?: string[];
   /** Environment variables for the engine process. */

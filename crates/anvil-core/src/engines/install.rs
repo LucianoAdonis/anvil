@@ -366,9 +366,9 @@ fn cli_name(kind: EngineKind) -> Option<&'static str> {
 
 /// Look for an engine's executable on `PATH` and in its usual folders.
 pub fn find_installation(kind: EngineKind, engines_dir: &Path) -> Installation {
-    // The llama.cpp build picked in Anvil wins over one on PATH (side-by-side builds, #9).
-    if kind == EngineKind::LlamaCpp {
-        if let Some(p) = super::builds::active_server(engines_dir, &super::builds::default_external_roots()) {
+    // The build picked in Anvil wins over one on PATH (versions kept side by side, #9).
+    if super::builds::layout(kind).is_some() {
+        if let Some(p) = super::builds::active_server(engines_dir, kind, &super::builds::default_external_roots(kind)) {
             return Installation { kind, installed: true, path: Some(p.display().to_string()) };
         }
     }
@@ -657,15 +657,78 @@ pub fn release_from_json(v: &serde_json::Value) -> Release {
     }
 }
 
+/// One release offered for install, newest first in `engine_releases`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ReleaseSummary {
+    pub tag: String,
+    pub published_at: Option<String>,
+    pub notes_url: String,
+}
+
+fn is_llamacpp_build_tag(tag: &str) -> bool {
+    tag.len() > 1 && tag.starts_with('b') && tag[1..].chars().all(|c| c.is_ascii_digit())
+}
+
+/// Releases worth offering from a GitHub release list (newest first): not drafts, with files,
+/// and not prereleases, except for llama.cpp, whose every `b<number>` build is a prerelease
+/// (and whose other releases are not builds at all).
+pub fn installable_releases(list: &serde_json::Value, repo: &str) -> Vec<ReleaseSummary> {
+    let llama = repo == "ggml-org/llama.cpp";
+    list.as_array()
+        .map(|a| {
+            a.iter()
+                .filter(|v| !v["draft"].as_bool().unwrap_or(false))
+                .filter(|v| llama || !v["prerelease"].as_bool().unwrap_or(false))
+                .map(release_from_json)
+                .filter(|r| !r.assets.is_empty() && !r.tag.is_empty() && (!llama || is_llamacpp_build_tag(&r.tag)))
+                .map(|r| ReleaseSummary { tag: r.tag, published_at: r.published_at, notes_url: r.notes_url })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The recent releases of an engine that can be installed (up to 30), newest first, so an older
+/// version can be installed next to the current one.
+pub async fn engine_releases(repo: &str) -> Result<Vec<ReleaseSummary>> {
+    let list = github_get(&format!("https://api.github.com/repos/{repo}/releases?per_page=30")).await?;
+    Ok(installable_releases(&list, repo))
+}
+
+/// The release with this tag. When the API refuses, the files are read from github.com's
+/// `expanded_assets` page instead (sizes 0 there, SHA-256 listed).
+pub async fn release_by_tag(repo: &str, tag: &str) -> Result<Release> {
+    super::builds::check_tag(tag)?;
+    match github_get(&format!("https://api.github.com/repos/{repo}/releases/tags/{tag}")).await {
+        Ok(v) => Ok(release_from_json(&v)),
+        Err(Error::Http(msg)) if msg.contains("rate limit") => {
+            let client = reqwest::Client::builder().user_agent("anvil-app").build()?;
+            let html = client.get(format!("https://github.com/{repo}/releases/expanded_assets/{tag}")).send().await?.error_for_status()?.text().await?;
+            Ok(Release {
+                assets: parse_expanded_assets(&html, repo, tag),
+                notes_url: format!("https://github.com/{repo}/releases/tag/{tag}"),
+                published_at: None,
+                tag: tag.to_string(),
+            })
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// The release to install: `tag` when given, else the newest one.
+pub async fn engine_release(repo: &str, tag: Option<&str>) -> Result<Release> {
+    match tag.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => release_by_tag(repo, t).await,
+        None => latest_engine_release(repo).await,
+    }
+}
+
 /// From a GitHub release list (newest first), the first non-draft `b<number>` release with assets.
 pub fn pick_build_release(list: &serde_json::Value) -> Option<Release> {
     list.as_array()?
         .iter()
         .filter(|v| !v["draft"].as_bool().unwrap_or(false))
         .map(release_from_json)
-        .find(|r| {
-            r.tag.len() > 1 && r.tag.starts_with('b') && r.tag[1..].chars().all(|c| c.is_ascii_digit()) && !r.assets.is_empty()
-        })
+        .find(|r| is_llamacpp_build_tag(&r.tag) && !r.assets.is_empty())
 }
 
 /// The SHA-256 for `file` in a `SHA256SUMS.txt` body (`<hex>  <name>` or `<hex> *<name>` lines).
@@ -799,6 +862,30 @@ mod tests {
         assert_eq!(r.tag, "b12859");
         assert_eq!(r.assets[0].name, "llama-b12859-bin-macos-arm64.tar.gz");
         assert!(pick_build_release(&serde_json::json!([{"tag_name": "v2", "assets": []}])).is_none());
+    }
+
+    #[test]
+    fn offers_installable_releases_newest_first() {
+        let a = |n: &str| serde_json::json!([{"name": n, "browser_download_url": "u", "size": 1}]);
+        let list = serde_json::json!([
+            {"tag_name": "v1.1.0", "assets": a("nightly-tag.txt")},
+            {"tag_name": "b12860", "draft": true, "assets": a("x.zip")},
+            {"tag_name": "b12859", "prerelease": true, "published_at": "2026-12-01T00:00:00Z", "html_url": "h", "assets": a("x.zip")},
+            {"tag_name": "b12858", "prerelease": true, "assets": []},
+            {"tag_name": "b12857", "prerelease": true, "assets": a("x.zip")}
+        ]);
+        let tags = |l: &[ReleaseSummary]| l.iter().map(|r| r.tag.clone()).collect::<Vec<_>>();
+        let llama = installable_releases(&list, "ggml-org/llama.cpp");
+        assert_eq!(tags(&llama), vec!["b12859", "b12857"]);
+        assert_eq!(llama[0].published_at.as_deref(), Some("2026-12-01T00:00:00Z"));
+        // Other engines: prereleases and drafts are left out, any tag with files counts.
+        let kobold = serde_json::json!([
+            {"tag_name": "v1.126-rc", "prerelease": true, "assets": a("koboldcpp.exe")},
+            {"tag_name": "v1.125.1", "assets": a("koboldcpp.exe")},
+            {"tag_name": "v1.125", "assets": a("koboldcpp.exe")}
+        ]);
+        assert_eq!(tags(&installable_releases(&kobold, "LostRuins/koboldcpp")), vec!["v1.125.1", "v1.125"]);
+        assert!(installable_releases(&serde_json::json!({"message": "x"}), "a/b").is_empty());
     }
 
     #[test]

@@ -512,12 +512,26 @@ export const hubView: HubView = {
 };
 
 // ─── Engines and library management (#8, #9, #12, #13) ───
-import type { AdoptCandidate, DownloadItem, EngineRun, LlamaCppBuild, UpdateCheck } from "../lib/api";
+import type { AdoptCandidate, DownloadItem, EngineBuild, EngineRun, ReleaseSummary, UpdateCheck } from "../lib/api";
 
-export const llamacppBuilds: LlamaCppBuild[] = [
-  { id: "b11600", tag: "b11600", dir: "C:/Users/me/Anvil/engines/llamacpp/b11600", server: "C:/Users/me/Anvil/engines/llamacpp/b11600/llama-server.exe", active: true, managed: true },
-  { id: "b11541", tag: "b11541", dir: "C:/Users/me/Anvil/engines/llamacpp/b11541", server: "C:/Users/me/Anvil/engines/llamacpp/b11541/llama-server.exe", active: false, managed: true },
-  { id: "C:/ai/llama.cpp/b11400", tag: "b11400", dir: "C:/ai/llama.cpp/b11400", server: "C:/ai/llama.cpp/b11400/llama-server.exe", active: false, managed: false },
+export const llamacppBuilds: EngineBuild[] = [
+  { kind: "llamacpp", id: "b11600", tag: "b11600", dir: "C:/Users/me/Anvil/engines/llamacpp/b11600", server: "C:/Users/me/Anvil/engines/llamacpp/b11600/llama-server.exe", active: true, managed: true, pinned_by: [] },
+  { kind: "llamacpp", id: "b11541", tag: "b11541", dir: "C:/Users/me/Anvil/engines/llamacpp/b11541", server: "C:/Users/me/Anvil/engines/llamacpp/b11541/llama-server.exe", active: false, managed: true, pinned_by: [] },
+  { kind: "llamacpp", id: "b11500", tag: "b11500", dir: "C:/Users/me/Anvil/engines/llamacpp/b11500", server: "C:/Users/me/Anvil/engines/llamacpp/b11500/llama-server.exe", active: false, managed: true, pinned_by: ["old-gemma"] },
+  { kind: "llamacpp", id: "C:/ai/llama.cpp/b11400", tag: "b11400", dir: "C:/ai/llama.cpp/b11400", server: "C:/ai/llama.cpp/b11400/llama-server.exe", active: false, managed: false, pinned_by: [] },
+];
+
+export const koboldBuilds: EngineBuild[] = [
+  { kind: "koboldcpp", id: "v1.125.1", tag: "v1.125.1", dir: "C:/Users/me/Anvil/engines/koboldcpp/v1.125.1", server: "C:/Users/me/Anvil/engines/koboldcpp/v1.125.1/koboldcpp.exe", active: true, managed: true, pinned_by: [] },
+  { kind: "koboldcpp", id: "current", tag: "v1.100", dir: "C:/Users/me/Anvil/engines/koboldcpp", server: "C:/Users/me/Anvil/engines/koboldcpp/koboldcpp.exe", active: false, managed: true, pinned_by: [] },
+];
+
+export const engineBuildsByKind: Partial<Record<string, EngineBuild[]>> = { llamacpp: llamacppBuilds, koboldcpp: koboldBuilds };
+
+export const llamacppReleases: ReleaseSummary[] = [
+  { tag: "b11610", published_at: "2026-12-03T10:00:00Z", notes_url: "https://github.com/ggml-org/llama.cpp/releases/tag/b11610" },
+  { tag: "b11600", published_at: "2026-12-01T10:00:00Z", notes_url: "https://github.com/ggml-org/llama.cpp/releases/tag/b11600" },
+  { tag: "b11450", published_at: "2026-11-20T10:00:00Z", notes_url: "https://github.com/ggml-org/llama.cpp/releases/tag/b11450" },
 ];
 
 export const updates: UpdateCheck[] = [

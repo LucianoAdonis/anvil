@@ -247,6 +247,7 @@ mod tests {
             extra: BTreeMap::new(),
             args: vec![],
             env: BTreeMap::new(),
+            engine_build: None,
         }
     }
 

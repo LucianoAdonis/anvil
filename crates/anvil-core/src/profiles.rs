@@ -18,6 +18,7 @@
 //! [env]                    # environment variables for the engine process
 //! OLLAMA_NUM_PARALLEL = "4"
 //! ```
+//! `engine_build = "b11541"` (top level) pins a profile to one installed engine version.
 
 use std::collections::BTreeMap;
 
@@ -118,6 +119,12 @@ pub struct Profile {
     /// Environment variables set for the engine process Anvil starts.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub env: BTreeMap<String, String>,
+    /// Pin this profile to one installed engine version (a build id or tag from
+    /// `engines::builds`, such as `b11541`), for llama.cpp, KoboldCpp, llamafile and llama-swap.
+    /// Unset: the engine's active version. Lets a model stay on the version that runs it after an
+    /// update drops support for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine_build: Option<String>,
 }
 
 pub const KV_CACHE_TYPES: &[&str] = &["f32", "f16", "bf16", "q8_0", "q5_1", "q5_0", "q4_1", "q4_0", "iq4_nl"];
@@ -183,6 +190,13 @@ impl Profile {
         for key in self.env.keys() {
             if !valid_env_name(key) {
                 errors.push(format!("environment variable name '{key}' may only contain letters, digits and '_', and must not start with a digit"));
+            }
+        }
+        if let Some(b) = self.engine_build.as_deref().filter(|b| !b.trim().is_empty()) {
+            if crate::engines::builds::layout(self.engine).is_none() {
+                errors.push(format!("{} versions are not kept by Anvil, so engine_build cannot pin one", self.engine.display_name()));
+            } else if b.contains('\0') {
+                errors.push("engine_build must not contain a NUL character".into());
             }
         }
         if self.env.values().chain(self.args.iter()).any(|v| v.contains('\0')) {
@@ -568,6 +582,7 @@ temperature = 0.0
             extra: BTreeMap::new(),
             args: vec![],
             env: BTreeMap::new(),
+            engine_build: None,
         }
     }
 
@@ -719,6 +734,21 @@ temperature = 0.0
         p.env.clear();
         p.args = vec!["a\0b".into()];
         assert_eq!(p.validate(), vec!["arguments and environment values must not contain a NUL character"]);
+    }
+
+    #[test]
+    fn engine_build_pins_round_trip_and_only_for_kept_engines() {
+        let mut p = llama();
+        p.engine_build = Some("b11541".into());
+        assert!(p.validate().is_empty());
+        let text = p.to_toml().unwrap();
+        assert!(text.contains("engine_build = \"b11541\""), "{text}");
+        assert_eq!(Profile::from_toml(&text).unwrap().engine_build.as_deref(), Some("b11541"));
+        assert_eq!(Profile::from_toml("name='a'\nengine='llamacpp'\nmodel='m'\n").unwrap().engine_build, None);
+        p.engine = EngineKind::Ollama;
+        assert_eq!(p.validate(), vec!["Ollama versions are not kept by Anvil, so engine_build cannot pin one"]);
+        p.engine_build = Some(" ".into());
+        assert!(p.validate().is_empty(), "a blank pin means no pin");
     }
 
     #[test]

@@ -54,6 +54,7 @@ fn quick_profile(engine: EngineKind, model: &str, port: u16, gpu: Option<&str>, 
         extra: Default::default(),
         args: Default::default(),
         env: Default::default(),
+        engine_build: None,
     }
 }
 
@@ -84,7 +85,7 @@ async fn main() -> anvil_core::Result<()> {
             let plan = install::install_plan(k, Os::current());
             if plan.release.is_some() {
                 let hw = tokio::task::spawn_blocking(hardware::detect).await.unwrap();
-                let tag = release_install::install_release(&dir, k, Os::current(), hw.primary_gpu_vendor(), std::env::consts::ARCH, |m| println!("  {m}")).await?;
+                let tag = release_install::install_release(&dir, k, None, Os::current(), hw.primary_gpu_vendor(), std::env::consts::ARCH, |m| println!("  {m}")).await?;
                 println!("installed {tag}");
             } else if let Some(cmd) = plan.command {
                 // What `commands::engine_install` runs for a plan command.
