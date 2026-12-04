@@ -54,14 +54,93 @@ pub fn command_here(engines_dir: &Path) -> (Option<Vec<String>>, anvil_core::eng
     (plan.command.clone(), plan, None)
 }
 
+/// The command that installs a chosen mlx-lm version over the installed one (`latest` lifts a
+/// pin and follows updates again), or why there is none.
+fn version_command_here(engines_dir: &Path, version: &str) -> Result<Vec<String>> {
+    let wanted = if version == "latest" { None } else { Some(version) };
+    if let Some(v) = wanted {
+        mlx::check_version(v).map_err(Error::Invalid)?;
+    }
+    let inst = install::find_installation(EngineKind::MlxLm, engines_dir);
+    let exe = inst.path.ok_or_else(|| Error::Other("install MLX-LM first; then a version can be picked".into()))?;
+    let py = install_python(&exe).unwrap_or_default();
+    let origin = mlx::origin(&py);
+    mlx::version_command(origin, &mlx::probe(), &py, wanted).ok_or_else(|| {
+        Error::Other(match origin {
+            mlx::MlxOrigin::Homebrew => "MLX-LM came from Homebrew, which keeps one version of it; install it with uv to pick a version".into(),
+            _ => format!("Anvil cannot tell how MLX-LM at {exe} was installed, so it cannot change its version"),
+        })
+    })
+}
+
+/// The version uv pinned mlx-lm to, when it was installed with uv and pinned.
+pub fn pinned_version(engines_dir: &Path) -> Option<String> {
+    let exe = install::find_installation(EngineKind::MlxLm, engines_dir).path?;
+    let py = install_python(&exe)?;
+    if mlx::origin(&py) != mlx::MlxOrigin::Uv {
+        return None;
+    }
+    let uv = mlx::probe().uv?;
+    let out = std::process::Command::new(uv).args(["tool", "list", "--show-version-specifiers"]).stdin(std::process::Stdio::null()).output().ok()?;
+    mlx::parse_uv_pin(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// mlx-lm versions on PyPI, newest first, as releases to pick from.
+pub async fn releases() -> Result<Vec<install::ReleaseSummary>> {
+    let body = reqwest::Client::builder().user_agent("anvil-app").build()?.get(mlx::PYPI_URL).timeout(Duration::from_secs(15)).send().await?.error_for_status()?.text().await?;
+    Ok(mlx::parse_pypi_versions(&body)
+        .into_iter()
+        .map(|v| install::ReleaseSummary { notes_url: format!("https://github.com/ml-explore/mlx-lm/releases/tag/v{v}"), tag: v, published_at: None })
+        .collect())
+}
+
+#[derive(Serialize)]
+pub struct MlxVersionState {
+    installed: Option<String>,
+    /// The version uv holds it at; `None` when it follows updates (or pip, which cannot pin).
+    pinned: Option<String>,
+    origin: Option<mlx::MlxOrigin>,
+    /// False for Homebrew and unknown installs: Anvil cannot pick their version.
+    can_choose: bool,
+}
+
+/// The installed mlx-lm version, its pin and whether Anvil can change it.
+#[tauri::command]
+pub async fn mlx_version_state(state: State<'_, AppState>) -> Result<MlxVersionState> {
+    let dir = state.store.engines_dir();
+    tokio::task::spawn_blocking(move || {
+        let Some(exe) = install::find_installation(EngineKind::MlxLm, &dir).path else {
+            return MlxVersionState { installed: None, pinned: None, origin: None, can_choose: false };
+        };
+        let origin = install_python(&exe).map(|p| mlx::origin(&p));
+        MlxVersionState {
+            installed: installed_version(&exe),
+            pinned: pinned_version(&dir),
+            can_choose: matches!(origin, Some(mlx::MlxOrigin::Uv | mlx::MlxOrigin::Pipx | mlx::MlxOrigin::Pip)),
+            origin,
+        }
+    })
+    .await
+    .map_err(|e| Error::Other(e.to_string()))
+}
+
 /// Install or update MLX-LM as a job: run the per-user command, stream its output, then check
-/// that `mlx_lm.server` is found and read its version.
-pub async fn install(app: &AppHandle, job: u64, engines_dir: std::path::PathBuf) -> Result<Option<String>> {
+/// that `mlx_lm.server` is found and read its version. `version` installs that release over the
+/// installed one instead (`latest` goes back to following updates).
+pub async fn install(app: &AppHandle, job: u64, engines_dir: std::path::PathBuf, version: Option<String>) -> Result<Option<String>> {
     let progress = |msg: String| {
         let _ = app.emit("job://progress", JobProgress { job, kind: "install", data: msg });
     };
     let dir = engines_dir.clone();
-    let (cmd, plan, installed) = tokio::task::spawn_blocking(move || command_here(&dir)).await.map_err(|e| Error::Other(e.to_string()))?;
+    let (cmd, plan, installed) = match version {
+        Some(v) => {
+            let dir2 = dir.clone();
+            let cmd = tokio::task::spawn_blocking(move || version_command_here(&dir2, &v)).await.map_err(|e| Error::Other(e.to_string()))??;
+            let (_, plan, installed) = tokio::task::spawn_blocking(move || command_here(&dir)).await.map_err(|e| Error::Other(e.to_string()))?;
+            (Some(cmd), plan, installed)
+        }
+        None => tokio::task::spawn_blocking(move || command_here(&dir)).await.map_err(|e| Error::Other(e.to_string()))?,
+    };
     for n in &plan.notes {
         progress(format!("Checked: {n}"));
     }

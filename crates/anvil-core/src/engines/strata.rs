@@ -146,9 +146,189 @@ pub fn serve_args(config: &str, port: u16, parallel: Option<u32>) -> Vec<String>
 #[allow(dead_code)]
 fn _e(_: Error) {}
 
+// ─── Strata's own engine versions ───
+//
+// Strata keeps every engine version it installs (`<data>/components/engine/<folder>`) and
+// switches between them itself: `strata components engines|use|remove --json` (checked against
+// Strata 0.2.21, Terminal build 0.1.68, on 2026-12-04). `use <version>` pins that engine until
+// `use newest`, which follows updates again. Anvil drives those commands rather than copying
+// folders around, so Strata's own checks (does it fit this GPU, is it serving) still apply.
+
+/// One engine version Strata has installed.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct StrataEngine {
+    /// Engine family (`qwen`); `use` and `remove` take it with the folder.
+    pub family: String,
+    /// What `use` and `remove` take: `0.1.67-macos-arm64-metal`.
+    pub folder: String,
+    pub version: String,
+    /// `metal`, `cuda`, `hip`, `sycl`, plus the variant (`cuda13`) when there is one.
+    pub backend: String,
+    pub bytes: u64,
+    pub active: bool,
+    pub newest: bool,
+    /// Picked by hand with `use`: updates leave it alone until `use newest`.
+    pub pinned: bool,
+    pub running: bool,
+    /// False when it cannot run on this computer; `why_not` says why.
+    pub fits: bool,
+    pub why_not: Option<String>,
+    pub can_delete: bool,
+    pub delete_blocked: Option<String>,
+    /// Built on this computer, not signed.
+    pub local: bool,
+}
+
+/// Arguments that list Strata's engines.
+pub fn engines_args() -> Vec<String> {
+    ["components", "engines", "--json"].map(String::from).to_vec()
+}
+
+/// Arguments that make `folder` (or `newest`) the engine in use. Refused by Strata while a model
+/// is serving.
+pub fn use_args(family: &str, folder: &str) -> Result<Vec<String>> {
+    check_name(folder)?;
+    let mut v: Vec<String> = ["components", "use", folder].map(String::from).to_vec();
+    if folder != "newest" && !family.is_empty() {
+        check_name(family)?;
+        v.extend(["--family".to_string(), family.to_string()]);
+    }
+    v.push("--json".into());
+    Ok(v)
+}
+
+/// Arguments that delete an engine Strata is not using.
+pub fn remove_args(family: &str, folder: &str) -> Result<Vec<String>> {
+    check_name(folder)?;
+    if folder == "newest" {
+        return Err(Error::Invalid("name the engine version to remove".into()));
+    }
+    let mut v: Vec<String> = ["components", "remove", folder].map(String::from).to_vec();
+    if !family.is_empty() {
+        check_name(family)?;
+        v.extend(["--family".to_string(), family.to_string()]);
+    }
+    v.push("--json".into());
+    Ok(v)
+}
+
+fn check_name(s: &str) -> Result<()> {
+    let ok = !s.is_empty() && !s.starts_with('-') && s.len() <= 120 && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'));
+    if ok { Ok(()) } else { Err(Error::Invalid(format!("'{s}' is not a Strata engine name"))) }
+}
+
+/// Strata's refusal in a `{"ok": false, "error": {"message"}}` reply, else `None`.
+fn refusal(v: &serde_json::Value) -> Option<String> {
+    if v["ok"].as_bool() == Some(false) {
+        return Some(v["error"]["message"].as_str().or(v["error"].as_str()).unwrap_or("Strata refused without saying why").to_string());
+    }
+    None
+}
+
+/// Parse `strata components engines --json`: every engine of every family, the active one first
+/// within its family as Strata lists them.
+pub fn parse_engines(json: &str) -> Result<Vec<StrataEngine>> {
+    let v: serde_json::Value = serde_json::from_str(json.trim()).map_err(|e| Error::Parse(format!("strata components engines: {e}")))?;
+    if let Some(msg) = refusal(&v) {
+        return Err(Error::Other(msg));
+    }
+    let families = v["families"].as_array().ok_or_else(|| Error::Parse("strata components engines: no families".into()))?;
+    let s = |x: &serde_json::Value| x.as_str().filter(|t| !t.is_empty()).map(str::to_string);
+    let b = |x: &serde_json::Value| x.as_bool().unwrap_or(false);
+    let mut out = Vec::new();
+    for f in families {
+        for e in f["engines"].as_array().into_iter().flatten() {
+            let (Some(folder), Some(version)) = (s(&e["folder"]), s(&e["version"])) else { continue };
+            let backend = s(&e["backend"]).unwrap_or_default();
+            out.push(StrataEngine {
+                family: s(&e["family"]).or_else(|| s(&f["family"])).unwrap_or_default(),
+                folder,
+                version,
+                backend: match s(&e["variant"]) {
+                    Some(var) => format!("{backend}-{var}"),
+                    None => backend,
+                },
+                bytes: e["bytes"].as_u64().unwrap_or(0),
+                active: b(&e["active"]),
+                newest: b(&e["newest"]),
+                pinned: b(&e["pinned"]),
+                running: b(&e["running"]),
+                fits: e["fits"].as_bool().unwrap_or(true),
+                why_not: s(&e["why_not"]),
+                can_delete: b(&e["can_delete"]),
+                delete_blocked: s(&e["delete_blocked"]),
+                local: b(&e["local"]),
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// A one-line summary of `strata components use|remove --json`, or Strata's refusal as an error.
+/// Output that is not JSON (an older Strata) is an error carrying its last line.
+pub fn parse_action(stdout: &str, stderr: &str) -> Result<String> {
+    let line = stdout.lines().rev().find(|l| l.trim_start().starts_with('{'));
+    let Some(v) = line.and_then(|l| serde_json::from_str::<serde_json::Value>(l).ok()) else {
+        let last = stderr.lines().chain(stdout.lines()).filter(|l| !l.trim().is_empty()).last().unwrap_or("no output");
+        return Err(Error::Other(format!("strata: {last}")));
+    };
+    if let Some(msg) = refusal(&v) {
+        return Err(Error::Other(msg));
+    }
+    let s = |k: &str| v[k].as_str().map(str::to_string);
+    Ok(match (s("status").as_deref(), s("to"), s("version")) {
+        (Some("already"), Some(to), _) => format!("Strata engine {to} was already in use."),
+        (_, Some(to), _) if v["automatic"].as_bool() == Some(true) => format!("Strata engine {to} is in use and follows updates again."),
+        (_, Some(to), _) => format!("Strata engine {to} is in use; updates leave it alone until you pick Follow updates."),
+        (_, None, Some(ver)) => format!("Strata engine {ver} removed; models and settings were not touched."),
+        _ => "Done.".into(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // `strata components engines --json` from Strata 0.2.21 (build 0.1.68) on a Mac, 2026-12-04,
+    // plus a second engine and a CUDA one to cover the other fields.
+    const ENGINES: &str = r#"{"schema_version": 1, "ok": true, "components_dir": "/x/components", "families": [{"family": "qwen", "title": "Qwen and other models", "engines": [
+      {"family": "qwen", "folder": "0.1.67-macos-arm64-metal", "version": "0.1.67", "backend": "metal", "platform": "macos-arm64", "variant": "", "bytes": 7107954, "signed": false, "fits": true, "why_not": null, "active": true, "newest": true, "pinned": false, "running": false, "can_delete": false, "delete_blocked": "This is the engine in use. Switch to another one first.", "local": false},
+      {"family": "qwen", "folder": "0.1.60-windows-x86_64-cuda-cuda13", "version": "0.1.60", "backend": "cuda", "variant": "cuda13", "bytes": 9, "fits": false, "why_not": "needs an NVIDIA card", "active": false, "newest": false, "pinned": false, "can_delete": true}
+    ]}], "total_bytes": 7107963, "serving": false}"#;
+
+    #[test]
+    fn parses_strata_engines() {
+        let e = parse_engines(ENGINES).unwrap();
+        assert_eq!(e.len(), 2);
+        assert_eq!((e[0].folder.as_str(), e[0].version.as_str(), e[0].backend.as_str()), ("0.1.67-macos-arm64-metal", "0.1.67", "metal"));
+        assert!(e[0].active && e[0].newest && !e[0].pinned && !e[0].can_delete && e[0].fits);
+        assert_eq!(e[0].delete_blocked.as_deref(), Some("This is the engine in use. Switch to another one first."));
+        assert_eq!(e[1].backend, "cuda-cuda13");
+        assert!(!e[1].fits && e[1].can_delete);
+        assert_eq!(e[1].why_not.as_deref(), Some("needs an NVIDIA card"));
+        let err = parse_engines(r#"{"ok": false, "error": {"code": 2, "message": "no components folder"}}"#).unwrap_err();
+        assert!(err.to_string().contains("no components folder"));
+        assert!(parse_engines("strata: unknown command").is_err());
+    }
+
+    #[test]
+    fn strata_engine_commands_and_replies() {
+        assert_eq!(use_args("qwen", "0.1.67-macos-arm64-metal").unwrap(), ["components", "use", "0.1.67-macos-arm64-metal", "--family", "qwen", "--json"]);
+        assert_eq!(use_args("qwen", "newest").unwrap(), ["components", "use", "newest", "--json"]);
+        assert_eq!(remove_args("", "0.1.60").unwrap(), ["components", "remove", "0.1.60", "--json"]);
+        assert!(remove_args("qwen", "newest").is_err());
+        for bad in ["", "--force", "a b", "../x", "x;y"] {
+            assert!(use_args("qwen", bad).is_err(), "{bad}");
+        }
+        assert_eq!(parse_action(r#"{"schema_version": 1, "ok": true, "status": "switched", "from": "0.1.67", "to": "0.1.60", "automatic": false}"#, "").unwrap(),
+            "Strata engine 0.1.60 is in use; updates leave it alone until you pick Follow updates.");
+        assert!(parse_action(r#"{"ok": true, "status": "switched", "to": "0.1.67", "automatic": true}"#, "").unwrap().contains("follows updates"));
+        assert!(parse_action(r#"{"ok": true, "status": "already", "to": "0.1.67"}"#, "").unwrap().contains("already"));
+        assert!(parse_action(r#"{"ok": true, "version": "0.1.60", "freed_bytes": 9}"#, "").unwrap().contains("0.1.60 removed"));
+        let err = parse_action(r#"{"schema_version": 1, "ok": false, "error": {"code": 4, "message": "a model is serving"}}"#, "").unwrap_err();
+        assert!(err.to_string().contains("a model is serving"));
+        assert!(parse_action("", "strata: invalid choice: 'components'").unwrap_err().to_string().contains("invalid choice"));
+    }
 
     const LIST: &str = r#"{"schema_version": 1, "ok": true, "scope": "local_run_configs", "models": [
       {"id": "deepseek-v4.1-flash", "name": "DeepSeek-V4.1-Flash 2.00 bpw", "source_config": "C:\\S\\install\\strata-deepseek.json",

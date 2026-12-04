@@ -53,6 +53,34 @@ describe("EngineBuilds", () => {
     expect(confirm).toHaveBeenCalledTimes(2);
   });
 
+  it("drives Strata's own engine versions: use one, follow updates, remove", async () => {
+    vi.spyOn(window, "confirm").mockReturnValueOnce(true);
+    render(<EngineBuilds />);
+    await screen.findByRole("table", { name: "Strata engine versions" });
+    expect(within(row("Strata engine", "0.1.67")).getByText("held")).toBeInTheDocument();
+    expect(within(row("Strata engine", "0.1.67")).queryByRole("button", { name: /remove/i })).not.toBeInTheDocument();
+    await userEvent.click(within(row("Strata engine", "0.1.73")).getByRole("button", { name: "Use 0.1.73" }));
+    expect(api.strataEngineUse).toHaveBeenCalledWith("qwen", "0.1.73-windows-x86_64-cuda-cuda13");
+    await userEvent.click(screen.getByRole("button", { name: "Follow updates" }));
+    expect(api.strataEngineUse).toHaveBeenLastCalledWith("", "newest");
+    expect(await screen.findByText(/follows updates again/)).toBeInTheDocument();
+    await userEvent.click(within(row("Strata engine", "0.1.73")).getByRole("button", { name: "Remove 0.1.73" }));
+    expect(api.strataEngineRemove).toHaveBeenCalledWith("qwen", "0.1.73-windows-x86_64-cuda-cuda13");
+  });
+
+  it("shows the MLX-LM pin and installs a chosen version or follows updates again", async () => {
+    const onInstall = vi.fn();
+    render(<EngineBuilds onInstall={onInstall} />);
+    expect(await screen.findByText(/held at 0.31.2/)).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole("button", { name: "Follow updates" }).at(-1)!);
+    expect(onInstall).toHaveBeenCalledWith("mlxlm", "latest");
+    vi.mocked(api.engineReleases).mockResolvedValueOnce([{ tag: "0.32.2", published_at: null, notes_url: "" }, { tag: "0.31.2", published_at: null, notes_url: "" }]);
+    await userEvent.click(screen.getByRole("button", { name: "Install another MLX-LM version" }));
+    expect(api.engineReleases).toHaveBeenCalledWith("mlxlm");
+    await userEvent.click(await screen.findByRole("button", { name: "Install 0.32.2" }));
+    expect(onInstall).toHaveBeenCalledWith("mlxlm", "0.32.2");
+  });
+
   it("installs an older release next to the current one, reading releases only when asked", async () => {
     const onInstall = vi.fn();
     render(<EngineBuilds onInstall={onInstall} />);

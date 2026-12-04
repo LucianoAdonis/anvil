@@ -631,6 +631,12 @@ export const api = {
   engineBuildRemove: (kind: EngineKind, id: string) => invoke<void>("engine_build_remove", { kind, id }),
   /** Recent releases that can be installed next to the current version, newest first. */
   engineReleases: (kind: EngineKind) => invoke<ReleaseSummary[]>("engine_releases", { kind }),
+  /** Strata keeps its own engine versions; these drive `strata components engines|use|remove`. */
+  strataEngines: () => invoke<StrataEngine[]>("strata_engines"),
+  /** `folder` "newest" follows updates again. Returns Strata's answer in one line. */
+  strataEngineUse: (family: string, folder: string) => invoke<string>("strata_engine_use", { family, folder }),
+  strataEngineRemove: (family: string, folder: string) => invoke<string>("strata_engine_remove", { family, folder }),
+  mlxVersionState: () => invoke<MlxVersionState>("mlx_version_state"),
   engineUpdates: () => invoke<UpdateCheck[]>("engine_updates"),
   engineRuns: () => invoke<EngineRun[]>("engine_runs"),
   engineRestart: (key: string) => invoke<StartedEngine>("engine_restart", { key }),
@@ -1149,6 +1155,34 @@ export interface EngineBuild {
   managed: boolean;
   /** Profiles pinned to this version (`engine_build`). Absent in the reply of `engineBuildUse`. */
   pinned_by?: string[];
+}
+
+export interface StrataEngine {
+  family: string;
+  /** What use and remove take, e.g. "0.1.67-macos-arm64-metal". */
+  folder: string;
+  version: string;
+  backend: string;
+  bytes: number;
+  active: boolean;
+  newest: boolean;
+  /** Picked by hand: Strata's updates leave it alone until "newest" is used again. */
+  pinned: boolean;
+  running: boolean;
+  fits: boolean;
+  why_not: string | null;
+  can_delete: boolean;
+  delete_blocked: string | null;
+  local: boolean;
+}
+
+export interface MlxVersionState {
+  installed: string | null;
+  /** The version uv holds mlx-lm at; null when it follows updates. */
+  pinned: string | null;
+  origin: "uv" | "pipx" | "homebrew" | "pip" | "unknown" | null;
+  /** False for Homebrew and unknown installs. */
+  can_choose: boolean;
 }
 
 export interface ReleaseSummary {

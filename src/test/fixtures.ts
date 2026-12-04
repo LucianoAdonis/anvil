@@ -512,7 +512,7 @@ export const hubView: HubView = {
 };
 
 // ─── Engines and library management (#8, #9, #12, #13) ───
-import type { AdoptCandidate, DownloadItem, EngineBuild, EngineRun, ReleaseSummary, UpdateCheck } from "../lib/api";
+import type { AdoptCandidate, DownloadItem, EngineBuild, EngineRun, MlxVersionState, ReleaseSummary, StrataEngine, UpdateCheck } from "../lib/api";
 
 export const llamacppBuilds: EngineBuild[] = [
   { kind: "llamacpp", id: "b11600", tag: "b11600", dir: "C:/Users/me/Anvil/engines/llamacpp/b11600", server: "C:/Users/me/Anvil/engines/llamacpp/b11600/llama-server.exe", active: true, managed: true, pinned_by: [] },
@@ -527,6 +527,13 @@ export const koboldBuilds: EngineBuild[] = [
 ];
 
 export const engineBuildsByKind: Partial<Record<string, EngineBuild[]>> = { llamacpp: llamacppBuilds, koboldcpp: koboldBuilds };
+
+export const strataEngines: StrataEngine[] = [
+  { family: "qwen", folder: "0.1.73-windows-x86_64-cuda-cuda13", version: "0.1.73", backend: "cuda-cuda13", bytes: 9_000_000, active: false, newest: true, pinned: false, running: false, fits: true, why_not: null, can_delete: true, delete_blocked: null, local: false },
+  { family: "qwen", folder: "0.1.67-windows-x86_64-cuda-cuda13", version: "0.1.67", backend: "cuda-cuda13", bytes: 8_000_000, active: true, newest: false, pinned: true, running: false, fits: true, why_not: null, can_delete: false, delete_blocked: "This is the engine in use. Switch to another one first.", local: false },
+];
+
+export const mlxVersionState: MlxVersionState = { installed: "0.31.2", pinned: "0.31.2", origin: "uv", can_choose: true };
 
 export const llamacppReleases: ReleaseSummary[] = [
   { tag: "b11610", published_at: "2026-12-03T10:00:00Z", notes_url: "https://github.com/ggml-org/llama.cpp/releases/tag/b11610" },

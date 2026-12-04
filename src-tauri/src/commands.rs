@@ -209,10 +209,12 @@ async fn install_strata(app: &AppHandle, job: u64, engines_dir: PathBuf) -> Resu
 pub fn engine_install(app: AppHandle, state: State<'_, AppState>, kind: EngineKind, tag: Option<String>) -> Result<u64> {
     let tag = tag.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
     if let Some(t) = &tag {
-        if kind != EngineKind::LlamaCpp {
-            return Err(Error::Invalid(format!("Anvil installs a chosen version only for engines it keeps versions of, not {}", kind.display_name())));
+        match kind {
+            EngineKind::LlamaCpp => builds::check_tag(t)?,
+            EngineKind::MlxLm if t == "latest" => {}
+            EngineKind::MlxLm => anvil_core::engines::mlx::check_version(t).map_err(Error::Invalid)?,
+            _ => return Err(Error::Invalid(format!("Anvil cannot install a chosen version of {} here", kind.display_name()))),
         }
-        builds::check_tag(t)?;
     }
     let (job, cancel) = state.jobs.start();
     let jobs = state.jobs.clone();
@@ -222,7 +224,7 @@ pub fn engine_install(app: AppHandle, state: State<'_, AppState>, kind: EngineKi
             install_llamacpp(&app, job, engines_dir, tag, cancel).await
         } else if kind == EngineKind::MlxLm {
             // Per user with uv, pipx, Homebrew or pip --user; Update runs the matching upgrade.
-            crate::mlx_run::install(&app, job, engines_dir).await
+            crate::mlx_run::install(&app, job, engines_dir, tag).await
         } else if kind == EngineKind::Strata {
             install_strata(&app, job, engines_dir).await
         } else {
@@ -1114,11 +1116,59 @@ pub fn engine_build_remove(state: State<'_, AppState>, kind: EngineKind, id: Str
 /// next to the current version.
 #[tauri::command]
 pub async fn engine_releases(kind: EngineKind) -> Result<Vec<install::ReleaseSummary>> {
+    // MLX-LM comes from PyPI, where pip, uv and pipx get it.
+    if kind == EngineKind::MlxLm {
+        return crate::mlx_run::releases().await;
+    }
     if builds::layout(kind).is_none() {
         return Err(Error::Invalid(format!("Anvil does not keep versions of {}", kind.display_name())));
     }
     let repo = versions::release_repo(kind).ok_or_else(|| Error::Invalid(format!("{} has no release feed", kind.display_name())))?;
     install::engine_releases(repo).await
+}
+
+/// The engine versions Strata has installed (`strata components engines --json`). Empty when
+/// Strata is not installed.
+#[tauri::command]
+pub async fn strata_engines(state: State<'_, AppState>) -> Result<Vec<anvil_core::engines::strata::StrataEngine>> {
+    let Some(exe) = install::find_installation(EngineKind::Strata, &state.store.engines_dir()).path else { return Ok(Vec::new()) };
+    let args = anvil_core::engines::strata::engines_args();
+    let out = tokio::task::spawn_blocking(move || strata_run(&exe, &args)).await.map_err(|e| Error::Other(e.to_string()))??;
+    anvil_core::engines::strata::parse_engines(&out.0)
+}
+
+/// Switch the engine Strata uses (`folder`, or `newest` to follow updates again). Strata refuses
+/// while a model is serving and says so.
+#[tauri::command]
+pub async fn strata_engine_use(state: State<'_, AppState>, family: String, folder: String) -> Result<String> {
+    let args = anvil_core::engines::strata::use_args(&family, &folder)?;
+    strata_action(&state, args).await
+}
+
+/// Delete an engine version Strata is not using (models and settings stay).
+#[tauri::command]
+pub async fn strata_engine_remove(state: State<'_, AppState>, family: String, folder: String) -> Result<String> {
+    let args = anvil_core::engines::strata::remove_args(&family, &folder)?;
+    strata_action(&state, args).await
+}
+
+async fn strata_action(state: &State<'_, AppState>, args: Vec<String>) -> Result<String> {
+    let exe = install::find_installation(EngineKind::Strata, &state.store.engines_dir()).path.ok_or_else(|| Error::Other("Strata is not installed".into()))?;
+    let (stdout, stderr) = tokio::task::spawn_blocking(move || strata_run(&exe, &args)).await.map_err(|e| Error::Other(e.to_string()))??;
+    anvil_core::engines::strata::parse_action(&stdout, &stderr)
+}
+
+/// Run `strata <args>` and return stdout and stderr (Strata answers with JSON even when it refuses).
+fn strata_run(exe: &str, args: &[String]) -> Result<(String, String)> {
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(args).stdin(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let out = cmd.output().map_err(|e| Error::Other(format!("could not run strata: {e}")))?;
+    Ok((String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned()))
 }
 
 /// The executable a profile starts with: the version it is pinned to, else the active version,

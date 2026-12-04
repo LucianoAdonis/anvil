@@ -251,6 +251,73 @@ pub fn update_command(origin: MlxOrigin, env: &MlxEnv, python: &str) -> Option<V
     }
 }
 
+/// A version that may follow `mlx-lm==` on a command line: digits and dots only (`0.31.2`), so
+/// nothing else can reach the installer's arguments.
+pub fn check_version(v: &str) -> Result<(), String> {
+    let ok = !v.is_empty() && v.len() <= 20 && v.split('.').all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()));
+    if ok { Ok(()) } else { Err(format!("'{v}' is not an mlx-lm version (expected something like 0.31.2)")) }
+}
+
+/// The command that installs a chosen mlx-lm version in place of the one installed, or
+/// (`version` = `None`) goes back to the latest release and follows updates again.
+/// - uv: `uv tool install --python 3.12 mlx-lm==X` replaces the tool and pins it (`uv tool
+///   upgrade` then leaves it alone); `mlx-lm@latest` lifts the pin. Checked with uv 0.13.10 on
+///   2026-12-04.
+/// - pipx: `pipx install --force mlx-lm==X` (or `mlx-lm`).
+/// - pip: `pip install [--user] mlx-lm==X` (or `--upgrade mlx-lm`); pip has no pin.
+/// - Homebrew keeps one version of the formula, so `None`.
+pub fn version_command(origin: MlxOrigin, env: &MlxEnv, python: &str, version: Option<&str>) -> Option<Vec<String>> {
+    if let Some(v) = version {
+        check_version(v).ok()?;
+    }
+    let spec = |sep: &str, latest: &str| match version {
+        Some(v) => format!("{PACKAGE}{sep}{v}"),
+        None => format!("{PACKAGE}{latest}"),
+    };
+    match origin {
+        MlxOrigin::Uv => env.uv.as_deref().and_then(|uv| cmd_line(&[uv, "tool", "install", "--python", UV_PYTHON, &spec("==", "@latest")])),
+        MlxOrigin::Pipx => env.pipx.as_deref().and_then(|p| cmd_line(&[p, "install", "--force", &spec("==", "")])),
+        MlxOrigin::Homebrew | MlxOrigin::Unknown => None,
+        MlxOrigin::Pip => {
+            let user = python.contains("/Library/Frameworks/") || python.contains("/opt/homebrew/") || python.contains("/usr/local/");
+            let mut v = vec![python, "-m", "pip", "install"];
+            if user {
+                v.push("--user");
+            }
+            if version.is_none() {
+                v.push("--upgrade");
+            }
+            let pkg = spec("==", "");
+            v.push(&pkg);
+            cmd_line(&v)
+        }
+    }
+}
+
+/// The version uv pinned the tool to, from `uv tool list --show-version-specifiers`
+/// (`mlx-lm v0.31.2 [required: ==0.31.2]`), or `None` when it follows updates.
+pub fn parse_uv_pin(list: &str) -> Option<String> {
+    let line = list.lines().find(|l| l.starts_with(&format!("{PACKAGE} v")))?;
+    let req = line.split("[required: ==").nth(1)?.split(']').next()?.trim();
+    check_version(req).ok().map(|_| req.to_string())
+}
+
+/// Released mlx-lm versions on PyPI (`releases` of the package JSON), newest first, at most 30:
+/// plain versions only (no pre-releases) with at least one file that was not yanked.
+pub fn parse_pypi_versions(body: &str) -> Vec<String> {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(body) else { return Vec::new() };
+    let Some(releases) = v["releases"].as_object() else { return Vec::new() };
+    let mut out: Vec<(Vec<u64>, String)> = releases
+        .iter()
+        .filter(|(ver, files)| {
+            check_version(ver).is_ok() && files.as_array().is_some_and(|f| f.iter().any(|x| !x["yanked"].as_bool().unwrap_or(false)))
+        })
+        .map(|(ver, _)| (ver.split('.').map(|p| p.parse().unwrap_or(0)).collect(), ver.clone()))
+        .collect();
+    out.sort_by(|a, b| b.0.cmp(&a.0));
+    out.into_iter().take(30).map(|(_, v)| v).collect()
+}
+
 /// Arguments for the install's Python that print the installed version.
 pub fn version_args() -> Vec<String> {
     vec!["-c".into(), "import mlx_lm; print(mlx_lm.__version__)".into()]
@@ -466,6 +533,41 @@ mod tests {
         assert_eq!(update_command(MlxOrigin::Pip, &e, fw).unwrap(), vec![fw, "-m", "pip", "install", "--user", "--upgrade", "mlx-lm"]);
         assert_eq!(update_command(MlxOrigin::Pip, &e, "/Users/me/venv/bin/python").unwrap(), vec!["/Users/me/venv/bin/python", "-m", "pip", "install", "--upgrade", "mlx-lm"]);
         assert_eq!(update_command(MlxOrigin::Unknown, &e, ""), None);
+    }
+
+    #[test]
+    fn installs_a_chosen_version_and_lifts_the_pin() {
+        let mut e = mac();
+        e.uv = Some("/u/uv".into());
+        e.pipx = Some("/u/pipx".into());
+        let uv_py = "/Users/me/.local/share/uv/tools/mlx-lm/bin/python";
+        assert_eq!(version_command(MlxOrigin::Uv, &e, uv_py, Some("0.31.2")).unwrap(), vec!["/u/uv", "tool", "install", "--python", "3.12", "mlx-lm==0.31.2"]);
+        assert_eq!(version_command(MlxOrigin::Uv, &e, uv_py, None).unwrap(), vec!["/u/uv", "tool", "install", "--python", "3.12", "mlx-lm@latest"]);
+        assert_eq!(version_command(MlxOrigin::Pipx, &e, "", Some("0.31.2")).unwrap(), vec!["/u/pipx", "install", "--force", "mlx-lm==0.31.2"]);
+        let fw = "/Library/Frameworks/Python.framework/Versions/3.12/bin/python3.12";
+        assert_eq!(version_command(MlxOrigin::Pip, &e, fw, Some("0.31.2")).unwrap(), vec![fw, "-m", "pip", "install", "--user", "mlx-lm==0.31.2"]);
+        assert_eq!(version_command(MlxOrigin::Pip, &e, "/v/bin/python", None).unwrap(), vec!["/v/bin/python", "-m", "pip", "install", "--upgrade", "mlx-lm"]);
+        assert_eq!(version_command(MlxOrigin::Homebrew, &e, "", Some("0.31.2")), None, "Homebrew keeps one version");
+        for bad in ["", "0.31.2; rm", "latest", "0.31.2rc1", "1..2", "--pre"] {
+            assert_eq!(version_command(MlxOrigin::Uv, &e, uv_py, Some(bad)), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn reads_the_uv_pin_and_pypi_versions() {
+        // `uv tool list --show-version-specifiers` from uv 0.13.10.
+        let pinned = "llmbench-local v0.2.0 [required: file:///x]\n- llmbench\nmlx-lm v0.31.2 [required: ==0.31.2]\n- mlx_lm\n";
+        assert_eq!(parse_uv_pin(pinned).as_deref(), Some("0.31.2"));
+        assert_eq!(parse_uv_pin("mlx-lm v0.32.2\n- mlx_lm\n"), None);
+        assert_eq!(parse_uv_pin("mlx-lm v0.32.2 [required: >=0.30]\n"), None);
+        assert_eq!(parse_uv_pin(""), None);
+        let f = |yanked: bool| serde_json::json!([{"filename": "x.whl", "yanked": yanked}]);
+        let body = serde_json::json!({"info": {"version": "0.32.2"}, "releases": {
+            "0.9.0": f(false), "0.32.2": f(false), "0.31.0": f(false), "0.32.0rc1": f(false), "0.31.1": f(true), "0.30.0": []
+        }})
+        .to_string();
+        assert_eq!(parse_pypi_versions(&body), vec!["0.32.2", "0.31.0", "0.9.0"]);
+        assert!(parse_pypi_versions("not json").is_empty());
     }
 
     #[test]
