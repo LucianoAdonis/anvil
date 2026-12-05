@@ -12,6 +12,20 @@ Pick a run type on the Benchmarks page, then an engine, a model and the thinking
 | Quality check | Anvil's own 41 questions with exact answers, scored automatically. | Accuracy next to time. See below. |
 | Multi-agent | 1, 2, 4 and 8 simulated coding agents at once. | Throughput, latency p50/p95, fairness and cache reuse. See [MULTI-AGENT.md](MULTI-AGENT.md). |
 
+## Before you run
+
+The card at the top lists running programs that would skew a test: games, other model servers, browsers with many tabs, capture tools. Anvil only reports them and never closes anything. The scan runs when the page opens and on **Check again**, not when the engine changes: the servers of the engines about to be tested (the selected one and every engine with a queued run) are set aside on the page instead, so switching engines or queueing runs on several engines needs no new scan. The list folds to one line unless something would likely change the results.
+
+## Queue
+
+**Add to queue** saves the run as the form describes it (run type, engine, model, suite, thinking or profile, levels, label). Add as many as you like, on any mix of engines, reorder them, then press **Run N queued**, or set **Start at** to begin at a time of day. Runs go strictly one at a time. Before each one Anvil detects the engines again; a run whose engine is not answering, or whose model the engine no longer lists, is skipped with the reason and the queue goes on. **Pause between runs** (30 seconds by default) lets GPU clocks and temperature settle. The queue keeps going when you open another page and is saved between launches (a queue that was running comes back stopped). Hosted quality runs are not queued, because their API key is never stored.
+
+LM Studio and Ollama load a listed model when a request names it, so a queue can move between their models on its own. llama.cpp and Strata serve the model they were started with, so start those before the queue reaches them.
+
+## Strata
+
+Anvil benchmarks Strata as it is running: its run config decides MTP drafting, the context and the slots, and Anvil records what it measured. There is nothing to switch on in Anvil to get drafting. To compare contexts, start Strata with a run config made for each one. With one slot (its default) Strata serves one request at a time, so parallel tests and multi-agent levels show requests queueing; that is expected, not a fault (see [OPTIMIZE.md](OPTIMIZE.md) for the measured numbers). Strata's own `strata bench run` protocol is separate and is not run by Anvil.
+
 ## Suites and the context they need
 
 Every test sends a prompt of a set size (about 4 characters per token) and asks for at most a set number of tokens back. A request needs that much context loaded, plus 10% headroom for tokenizers that count differently. The page shows the need per suite (in the suite list and above the test table) and per test:

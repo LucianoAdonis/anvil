@@ -20,6 +20,8 @@ import { publishDetected, useEngineStatus } from "../lib/engineStatus";
 import { nothingReady } from "../components/bench/startLogic";
 import { checkContext, loadContextFor, scenarioContext, suiteContext, tokensText } from "../components/bench/context";
 import { useGoTo } from "../lib/nav";
+import QueueCard from "../components/bench/QueueCard";
+import { addToQueue, getQueue, isQueueActive, useBenchQueue } from "../lib/benchQueue";
 
 const VERDICT_TONE: Record<string, Tone> = { valid: "ok", noisy: "warn", invalid: "bad" };
 
@@ -204,7 +206,9 @@ export default function Benchmarks() {
             api.resultsList().then((res) => {
               setResults(res);
               const first = e.value?.split(",")[0];
-              if (e.ok && first && res.some((r) => r.id === first)) openResult(first);
+              // Queued runs do not pop a report open between runs; the queue has an Open button.
+              const fromQueue = getQueue().items.some((i) => i.job === e.job);
+              if (e.ok && first && !fromQueue && res.some((r) => r.id === first)) openResult(first);
             }).catch(() => {});
           }
         });
@@ -231,6 +235,33 @@ export default function Benchmarks() {
   };
 
   const hosted = hostedTarget(runOpts);
+
+  // The queue runs outside this page; while it runs, show its current job in the live view.
+  const queue = useBenchQueue();
+  const queueActive = isQueueActive(queue);
+  useEffect(() => {
+    if (queue.currentJob != null && queue.currentJob !== jobId) startJob(queue.currentJob);
+  }, [queue.currentJob]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleAddToQueue = () => {
+    if (!currentEngine || !selectedModel || hosted) return;
+    const levels = parseLevels(runOpts.levels);
+    addToQueue({
+      runType: runOpts.runType,
+      engine: currentEngine.kind,
+      baseUrl: currentEngine.base_url,
+      model: selectedModel,
+      suite: usesSuite ? selectedSuiteId : null,
+      thinking,
+      profile: selectedProfileName || null,
+      levels: runOpts.runType === "parallel-sweep" || runOpts.runType === "multi-agent" ? (levels.length ? levels : null) : null,
+      agentTurns: runOpts.runType === "multi-agent" ? runOpts.agentTurns : null,
+      label: runOpts.label || null,
+    });
+  };
+
+  // Engines about to be tested: "Before you run" sets their own servers aside.
+  const testedKinds = [...new Set([...(currentEngine ? [currentEngine.kind] : []), ...queue.items.filter((i) => i.state === "pending" || i.state === "running").map((i) => i.engine)])];
 
   const handleRun = async () => {
     if (!currentEngine && !hosted) return;
@@ -375,6 +406,21 @@ export default function Benchmarks() {
     }
   };
 
+  // Results that can go to the community: not invalid, not imported, not shared in this session.
+  const shareable = (r: BenchResult) => r.validity !== "invalid" && r.source !== "llmbench" && !shareStatuses.has(r.id);
+  const checkedShareable = results.filter((r) => checkedIds.has(r.id) && shareable(r));
+
+  const handleShareSelected = async () => {
+    for (const r of checkedShareable) {
+      try {
+        const outcome = await api.resultShare(r.id);
+        setShareStatuses((prev) => new Map(prev).set(r.id, outcome.status === "duplicate" ? "Already shared" : "Shared"));
+      } catch (err: unknown) {
+        setShareStatuses((prev) => new Map(prev).set(r.id, errorText(err)));
+      }
+    }
+  };
+
   const toggleCheck = (id: string) => {
     setCheckedIds((prev) => {
       const next = new Set(prev);
@@ -413,7 +459,7 @@ export default function Benchmarks() {
 
       {error && <Notice tone="error">{error}</Notice>}
 
-      <Preflight engine={currentEngine ? currentEngine.kind : null} />
+      <Preflight tested={testedKinds} />
 
       {readyMessage && <Notice tone="success">{readyMessage}</Notice>}
 
@@ -515,6 +561,11 @@ export default function Benchmarks() {
               <RunTypeOptions value={runOpts} onChange={setRunOpts} disabled={running} />
             </div>
             {selectedProfileName && runOpts.runType !== "thinking-pair" && <p className="small muted">Thinking comes from the profile.</p>}
+            {currentEngine?.kind === "strata" && !hosted && (
+              <p className="small muted">
+                Strata runs this with its own run config: MTP drafting and the context are whatever that config sets, so there is nothing to switch on here. To test another context, start Strata with a run config made for it. With one slot (its default) Strata serves one request at a time, so the parallel tests and the multi-agent levels show requests queueing, not a fault.
+              </p>
+            )}
             {usesSuite && ctxCheck && ctxCheck.short.length > 0 && ctxCheck.loaded != null && (
               <Notice tone="warn">
                 {selectedModel} is loaded with {tokensText(ctxCheck.loaded)} of context; this suite needs {tokensText(ctxCheck.needed)} per request.{" "}
@@ -525,8 +576,16 @@ export default function Benchmarks() {
               <p className="small muted">{selectedModel} is not loaded yet; the engine loads it with its own default context, which may be smaller than the {tokensText(ctxCheck.needed)} this suite needs.</p>
             )}
             <div className="row">
-              <Button type="submit" variant="primary" icon="play" disabled={running || (!hosted && (!selectedEngineUrl || !selectedModel))}>
+              <Button type="submit" variant="primary" icon="play" disabled={running || queueActive || (!hosted && (!selectedEngineUrl || !selectedModel))}>
                 Run
+              </Button>
+              <Button
+                icon="plus"
+                onClick={handleAddToQueue}
+                disabled={!!hosted || !selectedEngineUrl || !selectedModel}
+                title={hosted ? "Hosted runs are not queued: their API key is never stored" : "Save this run with its engine, model and settings, to run later with others"}
+              >
+                Add to queue
               </Button>
               {running && (
                 <Button variant="danger" icon="stop" onClick={handleCancel}>
@@ -603,6 +662,8 @@ export default function Benchmarks() {
         </Card>
       </div>
 
+      <QueueCard runTypes={runTypes} manualRunning={running && !queueActive} onOpenResult={(id) => void openResult(id)} />
+
       <div className="section">
         <CapabilityTable
           probe={currentEngine && selectedModel ? { base_url: currentEngine.base_url, model: selectedModel, api_key: null, engine: currentEngine.kind, engine_version: currentEngine.version } : null}
@@ -635,12 +696,23 @@ export default function Benchmarks() {
                 onSelect: () => void handleExport(fmt),
               }))}
             />
+            {shareInfo.available && shareInfo.enabled && checkedShareable.length > 0 && (
+              <Button icon="share" onClick={() => void handleShareSelected()} title="Send the selected results to the community list">
+                {`Share ${checkedShareable.length} selected`}
+              </Button>
+            )}
             <Button icon="compare" onClick={handleCompare} disabled={checkedIds.size !== 2} title="Select two results to compare">
               Compare
             </Button>
           </>
         }
       >
+        {shareInfo.available && !shareInfo.enabled && results.some((r) => r.validity !== "invalid") && (
+          <Notice tone="info">
+            <span>Sharing with the community is off, so results have no Share button. Turn it on in Settings to share them; only speeds, scores and a hardware summary are sent, never prompts, outputs or paths.</span>{" "}
+            <Button size="sm" variant="ghost" icon="settings" onClick={() => goTo("settings")}>Open Settings</Button>
+          </Notice>
+        )}
         {results.length === 0 ? (
           <EmptyState icon="benchmarks" title="No results yet">
             Run a suite above. Each run is saved with its machine summary, thinking state and a validity verdict.
