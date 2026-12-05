@@ -1,6 +1,7 @@
 name: release
 # Tag v* builds Windows (NSIS + MSI) and macOS (universal DMG) into a draft release, uploads the
-# CLI, writes latest.json for the in-app updater, then publishes the release.
+# CLI, writes latest.json for the in-app updater, adds version-free copies of the installers for
+# the site's direct download links, then publishes the release.
 #
 # Every signature turns on by itself when its secrets exist and is skipped (with a warning)
 # when they do not, so an unconfigured fork still produces unsigned builds:
@@ -368,6 +369,29 @@ jobs:
           else
             echo "::warning::No updater signatures in this release, so no latest.json."
           fi
+      - name: Stable download names
+        # Copies of the installers under names without the version, so
+        # github.com/<repo>/releases/latest/download/<name> always serves the newest one. The
+        # landing page and its short links (anvil.neorgon.com/download/windows/ and /macos/) use
+        # these; keep the names in step with site/index.html and site/download/go.js. The CLI
+        # names (anvil-cli-*) already carry no version.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p stable && cd stable
+          copy() { # copy <pattern> <fixed name>
+            rm -f -- *
+            if gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern "$1" && [ "$(ls | wc -l)" = 1 ]; then
+              mv -- * "$2"
+              gh release upload "$GITHUB_REF_NAME" "$2" --repo "$GITHUB_REPOSITORY" --clobber
+              rm -f -- "$2"
+            else
+              echo "::warning::Expected exactly one asset matching $1 in this release, so no $2 copy. The site's direct link for it will fail until this is fixed."
+            fi
+          }
+          copy 'Anvil_*_x64-setup.exe' Anvil-windows-x64-setup.exe
+          copy 'Anvil_*_x64_en-US.msi' Anvil-windows-x64.msi
+          copy 'Anvil_*_universal.dmg' Anvil-macos-universal.dmg
       - name: Publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
