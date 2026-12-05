@@ -79,6 +79,8 @@ export interface StartedEngine {
   base_url: string;
   pid: number | null;
   command: string[];
+  /** Profile fields this engine could not take from Anvil, with where to set them. */
+  not_applied?: string[];
 }
 
 export interface EngineInfo {

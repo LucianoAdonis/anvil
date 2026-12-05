@@ -53,6 +53,41 @@ pub fn default_port(kind: EngineKind) -> u16 {
     kind.default_ports().first().copied().unwrap_or(8080)
 }
 
+/// KV cache types Ollama's `OLLAMA_KV_CACHE_TYPE` accepts.
+pub const OLLAMA_KV: &[&str] = &["f16", "q8_0", "q4_0"];
+
+/// Profile fields LM Studio and Ollama have no way to take from Anvil, with where to set them,
+/// so the start notice and console can say so instead of dropping them silently.
+pub fn server_not_applied(p: &Profile) -> Vec<String> {
+    let mut out = Vec::new();
+    match p.engine {
+        EngineKind::LmStudio => {
+            if let GpuLayers::Count(n) = p.gpu_layers {
+                out.push(format!("gpu_layers {n} (lms load takes max, off or a ratio; add --gpu 0.5 to the raw arguments)"));
+            }
+            if let Some(kv) = &p.kv_cache {
+                out.push(format!("kv_cache {kv} (set it in LM Studio's model load settings)"));
+            }
+            if p.flash_attention.is_some() {
+                out.push("flash_attention (set it in LM Studio's model load settings)".into());
+            }
+        }
+        EngineKind::Ollama => {
+            if p.gpu_layers != GpuLayers::Max {
+                out.push("gpu_layers (Ollama takes num_gpu per model, in a Modelfile)".into());
+            }
+            if let Some(kv) = p.kv_cache.as_deref().filter(|k| !OLLAMA_KV.contains(k)) {
+                out.push(format!("kv_cache {kv} (Ollama takes f16, q8_0 or q4_0)"));
+            }
+            if p.kv_cache.as_deref().is_some_and(|k| k != "f16") && p.flash_attention == Some(false) {
+                out.push("kv_cache (Ollama quantizes the KV cache only with flash attention on)".into());
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
 /// KV cache types KoboldCpp's `--quantkv` accepts.
 pub const KOBOLD_KV: &[&str] = &["f16", "bf16", "q8_0", "q5_1", "q4_0"];
 
@@ -193,10 +228,27 @@ pub fn launch_args(kind: EngineKind, p: &Profile, model: &str) -> Result<LaunchA
 /// itself. `ollama serve` has no port flag; without this a profile's port was ignored and the
 /// server always took 11434, which the Ollama tray app already holds right after the winget
 /// install (the start then failed with "Only one usage of each socket address").
+///
+/// The profile's model settings go to Ollama's server variables too (a variable the profile sets
+/// itself wins): `OLLAMA_CONTEXT_LENGTH` (context per request), `OLLAMA_NUM_PARALLEL`,
+/// `OLLAMA_FLASH_ATTENTION` and `OLLAMA_KV_CACHE_TYPE` (f16, q8_0 or q4_0). Before, every field
+/// but the port was ignored.
 pub fn ollama_env(p: &Profile) -> std::collections::BTreeMap<String, String> {
     let mut env = p.env.clone();
     if let Some(port) = p.port {
         env.entry("OLLAMA_HOST".into()).or_insert_with(|| format!("127.0.0.1:{port}"));
+    }
+    if p.context > 0 {
+        env.entry("OLLAMA_CONTEXT_LENGTH".into()).or_insert_with(|| p.context.to_string());
+    }
+    if p.parallel > 1 {
+        env.entry("OLLAMA_NUM_PARALLEL".into()).or_insert_with(|| p.parallel.to_string());
+    }
+    if let Some(fa) = p.flash_attention {
+        env.entry("OLLAMA_FLASH_ATTENTION".into()).or_insert_with(|| if fa { "1".into() } else { "0".into() });
+    }
+    if let Some(kv) = p.kv_cache.as_deref().filter(|k| OLLAMA_KV.contains(k)) {
+        env.entry("OLLAMA_KV_CACHE_TYPE".into()).or_insert_with(|| kv.to_string());
     }
     env
 }
@@ -385,7 +437,7 @@ mod tests {
     #[test]
     fn ollama_takes_its_port_from_ollama_host() {
         let mut p = profile(EngineKind::Ollama);
-        assert!(ollama_env(&p).is_empty());
+        assert!(!ollama_env(&p).contains_key("OLLAMA_HOST"));
         assert_eq!(ollama_port(&p), 11434);
         p.port = Some(11500);
         assert_eq!(ollama_env(&p).get("OLLAMA_HOST").map(String::as_str), Some("127.0.0.1:11500"));
@@ -393,6 +445,39 @@ mod tests {
         p.env.insert("OLLAMA_HOST".into(), "http://127.0.0.1:11600".into());
         assert_eq!(ollama_env(&p).get("OLLAMA_HOST").map(String::as_str), Some("http://127.0.0.1:11600"), "the profile's own value wins");
         assert_eq!(ollama_port(&p), 11600);
+    }
+
+    #[test]
+    fn ollama_gets_the_profile_settings_as_server_variables() {
+        let mut p = profile(EngineKind::Ollama);
+        p.context = 32768;
+        p.parallel = 2;
+        p.flash_attention = Some(true);
+        p.kv_cache = Some("q8_0".into());
+        let env = ollama_env(&p);
+        assert_eq!(env.get("OLLAMA_CONTEXT_LENGTH").map(String::as_str), Some("32768"));
+        assert_eq!(env.get("OLLAMA_NUM_PARALLEL").map(String::as_str), Some("2"));
+        assert_eq!(env.get("OLLAMA_FLASH_ATTENTION").map(String::as_str), Some("1"));
+        assert_eq!(env.get("OLLAMA_KV_CACHE_TYPE").map(String::as_str), Some("q8_0"));
+        p.env.insert("OLLAMA_CONTEXT_LENGTH".into(), "4096".into());
+        assert_eq!(ollama_env(&p).get("OLLAMA_CONTEXT_LENGTH").map(String::as_str), Some("4096"), "the profile's own variable wins");
+        assert!(server_not_applied(&p).is_empty());
+        p.kv_cache = Some("q5_1".into());
+        p.gpu_layers = GpuLayers::Count(20);
+        assert!(!ollama_env(&p).contains_key("OLLAMA_KV_CACHE_TYPE"));
+        assert_eq!(server_not_applied(&p).len(), 2);
+    }
+
+    #[test]
+    fn lm_studio_says_what_it_cannot_take() {
+        let mut p = profile(EngineKind::LmStudio);
+        assert!(server_not_applied(&p).is_empty());
+        p.gpu_layers = GpuLayers::Count(30);
+        p.kv_cache = Some("q8_0".into());
+        p.flash_attention = Some(true);
+        let n = server_not_applied(&p);
+        assert_eq!(n.len(), 3, "{n:?}");
+        assert!(n[0].starts_with("gpu_layers 30"));
     }
 
     #[test]

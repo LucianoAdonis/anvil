@@ -63,6 +63,9 @@ pub struct StartedEngine {
     pub pid: Option<u32>,
     /// What was run, shown in the console header.
     pub command: Vec<String>,
+    /// Profile fields the engine could not take from Anvil, with where to set them.
+    #[serde(default)]
+    pub not_applied: Vec<String>,
 }
 
 #[derive(Serialize, Clone)]
@@ -224,7 +227,7 @@ impl RunningEngines {
             });
         }
         let command: Vec<String> = std::iter::once(exe.to_string()).chain(args).collect();
-        let started = StartedEngine { profile: key.to_string(), engine: profile.engine, base_url: base_url.clone(), pid: Some(child.id()), command: command.clone() };
+        let started = StartedEngine { profile: key.to_string(), engine: profile.engine, base_url: base_url.clone(), pid: Some(child.id()), command: command.clone(), not_applied: vec![] };
         let record = Self::record(key, profile.engine, &base_url, Some(child.id()), command, profile);
         self.tracked.lock().unwrap().insert(key.to_string(), Tracked { child: Some(child), started: started.clone(), record });
         Ok(started)
@@ -258,6 +261,16 @@ impl RunningEngines {
     /// `already_loaded` (LM Studio only): the server already reports the model as loaded, so
     /// only `lms server start` runs; a second `lms load` would load another copy.
     pub fn start(&self, app: &AppHandle, profile: &Profile, exe: &str, model_path: Option<&str>, already_loaded: bool) -> Result<StartedEngine> {
+        let mut started = self.start_inner(app, profile, exe, model_path, already_loaded)?;
+        // LM Studio and Ollama take some fields elsewhere: say so instead of dropping them.
+        started.not_applied = anvil_core::engines::launch::server_not_applied(profile);
+        for n in &started.not_applied {
+            Self::push_log(&self.logs, &self.files, app, &started.profile, format!("[anvil] not applied: {n}"));
+        }
+        Ok(started)
+    }
+
+    fn start_inner(&self, app: &AppHandle, profile: &Profile, exe: &str, model_path: Option<&str>, already_loaded: bool) -> Result<StartedEngine> {
         let key = profile.name.clone();
         let _guard = self.begin_start(&key)?;
         match profile.engine {
@@ -288,7 +301,7 @@ impl RunningEngines {
                 }
                 let base_url = format!("http://127.0.0.1:{port}");
                 let command = vec![exe.to_string(), "server".into(), "start".into()];
-                let started = StartedEngine { profile: key.clone(), engine: profile.engine, base_url: base_url.clone(), pid: None, command: command.clone() };
+                let started = StartedEngine { profile: key.clone(), engine: profile.engine, base_url: base_url.clone(), pid: None, command: command.clone(), not_applied: vec![] };
                 let record = Self::record(&key, profile.engine, &base_url, None, command, profile);
                 self.tracked.lock().unwrap().insert(key, Tracked { child: None, started: started.clone(), record });
                 Ok(started)
