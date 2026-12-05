@@ -1201,7 +1201,9 @@ pub async fn engine_updates(state: State<'_, AppState>) -> Result<Vec<UpdateChec
                     Ok(v) => (Some(v), "pypi.org/project/mlx-lm".to_string(), "https://github.com/ml-explore/mlx-lm/releases".to_string()),
                     Err(e) => (None, format!("could not read PyPI: {e}"), plan.official_url.clone()),
                 },
-                Some(repo) => match install::latest_github_release(repo).await {
+                // latest_engine_release: llama.cpp's "latest" release is a v1.x tag, not a
+                // build, so a build 1,500 versions old read "newer than the latest release".
+                Some(repo) => match install::latest_engine_release(repo).await {
                     Ok(r) => (Some(r.tag), format!("github.com/{repo} releases"), if r.notes_url.is_empty() { plan.official_url.clone() } else { r.notes_url }),
                     Err(e) => (None, format!("could not read github.com/{repo}: {e}"), plan.official_url.clone()),
                 },
