@@ -11,6 +11,7 @@ pub mod probes;
 pub mod quality;
 pub mod report;
 pub mod runner;
+pub mod snapshot;
 pub mod sse;
 pub mod gpu;
 pub mod llmbench;
@@ -101,6 +102,9 @@ pub struct BenchResult {
     /// Multi-agent levels (run type "multi-agent").
     #[serde(default)]
     pub agents: Option<agents::MultiAgentReport>,
+    /// Quant, loaded context, KV type and slots as the engine reported them at run start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine_state: Option<snapshot::EngineSnapshot>,
 }
 
 fn default_run_type() -> String {
@@ -135,6 +139,7 @@ impl Default for BenchResult {
             gpu: None,
             quality: None,
             agents: None,
+            engine_state: None,
         }
     }
 }

@@ -124,6 +124,13 @@ pub struct Submission {
     /// v2: multi-agent levels (run type "multi-agent").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agents: Option<SharedAgents>,
+    /// v2: quantization label as the engine reported it (or read from the model's file name), so
+    /// a Q4 and a Q8 run of one model are never ranked together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quant: Option<String>,
+    /// v2: KV cache type, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kv_type: Option<String>,
 }
 
 impl Submission {
@@ -145,6 +152,8 @@ impl Submission {
             thinking_observed: None,
             quality: None,
             agents: None,
+            quant: None,
+            kv_type: None,
             ..self.clone()
         })
     }
@@ -164,7 +173,8 @@ impl Submission {
 ///   (`prompt_tokens` from `prompt_tokens_target`).
 /// - model = `public_model_id(&r.model)`; result_id = r.id; created_at = r.created_at;
 ///   anvil_version = r.anvil_version; engine/engine_version/suite/thinking copied.
-/// - context and parallel from `r.profile` when present, else None.
+/// - context and parallel from the engine's report (`engine_state`), else `r.profile`, else None;
+///   quant and kv_type from the engine's report (quant falls back to the model's file name).
 /// - validity "valid" or "noisy"; schema = SHARE_SCHEMA; hardware copied field by field
 ///   (os, cpu, ram_gb, gpus, vram_gb).
 pub fn build_submission(r: &BenchResult, install_id: &str) -> Result<Submission> {
@@ -252,10 +262,12 @@ pub fn build_submission(r: &BenchResult, install_id: &str) -> Result<Submission>
         return Err(Error::Invalid("the result has no successful requests".to_string()));
     }
 
-    let (context, parallel) = match &r.profile {
-        Some(p) => (Some(p.context), Some(p.parallel)),
-        None => (None, None),
-    };
+    // The engine's own report wins over the profile (a profile can be edited after the run).
+    let state = r.engine_state.as_ref();
+    let context = state.and_then(|s| s.context).or(r.profile.as_ref().map(|p| p.context));
+    let parallel = state.and_then(|s| s.parallel).or(r.profile.as_ref().map(|p| p.parallel));
+    let quant = state.and_then(|s| s.quant.clone()).or_else(|| crate::hf::gguf_quant(&format!("{}{}", r.model, if r.model.to_ascii_lowercase().ends_with(".gguf") { "" } else { ".gguf" })));
+    let kv_type = state.and_then(|s| s.kv_type.clone());
 
     Ok(Submission {
         schema: SHARE_SCHEMA.into(),
@@ -287,6 +299,8 @@ pub fn build_submission(r: &BenchResult, install_id: &str) -> Result<Submission>
         thinking_observed: r.thinking_observed.as_ref().map(|o| o.state.clone()).filter(|s| matches!(s.as_str(), "off" | "on" | "mixed")),
         quality,
         agents,
+        quant,
+        kv_type,
     })
 }
 

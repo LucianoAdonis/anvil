@@ -84,6 +84,8 @@ export default defineSchema({
     agents: v.optional(v.union(agents, v.null())),
     qualityAccuracy: v.optional(v.union(v.number(), v.null())), // denormalized for sorting
     peakAgentTps: v.optional(v.union(v.number(), v.null())), // best multi-agent total tok/s
+    quant: v.optional(v.union(v.string(), v.null())), // as the engine reported it at run start
+    kvType: v.optional(v.union(v.string(), v.null())),
   })
     .index("by_received", ["receivedAt"])
     .index("by_model", ["modelKey", "receivedAt"])

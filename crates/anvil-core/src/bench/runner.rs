@@ -429,6 +429,7 @@ pub async fn run_with(cfg: RunConfig, opts: RunOptions, cancel: Arc<AtomicBool>,
             return Err(Error::Http(format!("warm-up request failed: {e}")));
         }
     }
+    let engine_state = engine_snapshot(&client, &cfg).await;
     let total = cfg.suite.scenarios.len();
     let mut scenarios = Vec::new();
     for (i, sc) in cfg.suite.scenarios.iter().enumerate() {
@@ -449,6 +450,7 @@ pub async fn run_with(cfg: RunConfig, opts: RunOptions, cancel: Arc<AtomicBool>,
     }
     on_progress(Progress::Finished);
     let mut r = result_shell(&cfg, &opts);
+    r.engine_state = engine_state;
     r.scenarios = scenarios;
     r.validity = if cancel.load(Ordering::Relaxed) { Validity::Invalid } else { validity };
     r.validity_notes = validity_notes;
@@ -466,6 +468,13 @@ pub fn new_result_id(model: &str, tag: &str) -> String {
 }
 
 /// A result with the run's identity filled in and nothing measured yet.
+/// The engine's own report of quant, context, KV type and slots (after warm-up loaded the model),
+/// completed from the profile.
+pub async fn engine_snapshot(client: &reqwest::Client, cfg: &RunConfig) -> Option<super::snapshot::EngineSnapshot> {
+    let read = super::snapshot::read(client, &cfg.base_url, cfg.engine, &cfg.model, cfg.api_key.as_deref()).await;
+    super::snapshot::with_profile(read, cfg.profile.as_ref())
+}
+
 pub fn result_shell(cfg: &RunConfig, opts: &RunOptions) -> BenchResult {
     let now = chrono::Utc::now();
     let run_type = opts.run_type.clone().unwrap_or_else(|| "suite".into());
