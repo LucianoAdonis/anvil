@@ -27,6 +27,19 @@ That is all most people need. The other files:
 - **Downloads**: installers have plain names and direct links (anvil.neorgon.com/download/), and the macOS command-line tool ships as a signed, notarized zip.
 - **Updates**: this release publishes the update feed, so copies of 0.4.0 and 0.4.1 can update from the sidebar from now on.
 
+## Fixed before launch
+
+- **llama.cpp on Windows with an NVIDIA GPU** installs the Windows CUDA build again (it picked the Ubuntu one and failed), and a failed install no longer leaves its download behind.
+- **Chat** no longer hangs when an engine answers or errors at once, Stop works right away, and text in angle brackets such as `Vec<T>` shows instead of vanishing. A chat title in Chinese, Japanese or emoji no longer hides every saved chat.
+- **Split models** (`-00001-of-00003.gguf`) are sized and fit-checked from all their parts, linked into LM Studio with every part, and count as downloaded only when every part is there.
+- **Downloads** from Discover and Your build go through the download queue (free-space check, pause, resume), and a quant too big for this PC asks first.
+- **Benchmarks**: repeat runs no longer read prefill from the engine's prompt cache, a run that looks cached is flagged, only one benchmark runs at a time and the page follows it again when you come back, and each result records the quant, loaded context, KV type and slots the engine reported.
+- **Tools in chat** work with thinking off on LM Studio.
+- **Profiles**: Start runs the form as typed, renaming no longer copies, saving over another profile asks first, Ollama gets the profile's context, slots, flash attention and KV type, and fields LM Studio or Ollama cannot take are listed.
+- **Hardware**: AMD and Intel GPUs are detected (Vulkan llama.cpp, GPU fit numbers), and Intel Macs are no longer treated as Apple Silicon.
+- **Engine updates** compare llama.cpp with its newest build, so old builds offer the update again.
+- A malformed GGUF file can no longer crash the app.
+
 ## Before you install
 
 Installed copies of Anvil update themselves: when a new release is out, an "Update ready" button appears in the sidebar (Settings > About also has "Check for updates"). It never installs while a download, install or benchmark is running.
