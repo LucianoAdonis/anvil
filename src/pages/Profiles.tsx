@@ -306,7 +306,17 @@ export default function Profiles() {
     try {
       const profile = await formProfile();
       if (!profile) return;
+      const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+      const original = editingOriginal;
+      const clash = profiles.find((p) => same(p.name, profile.name) && !(original && same(p.name, original)));
+      if (clash && !window.confirm(`A profile named "${clash.name}" already exists. Replace it with this one?`)) return;
+      if (clash && clash.name !== profile.name) await api.profileDelete(clash.name);
+      const renamed = original && original !== profile.name;
+      // A rename that only changes case is the same file on Windows: remove the old one first.
+      if (renamed && same(original, profile.name)) await api.profileDelete(original);
       await api.profileSave(profile);
+      // A rename keeps one profile, not a copy under the old name.
+      if (renamed && !same(original, profile.name)) await api.profileDelete(original);
       setProfiles(await api.profilesList());
       void refreshDefaults();
       setEditing(null);

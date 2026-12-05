@@ -154,6 +154,9 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
         setError(problems.join("; "));
         return;
       }
+      const clash = (await api.profilesList()).find((p) => p.name.toLowerCase() === profile.name.toLowerCase());
+      if (clash && !window.confirm(`A profile named "${clash.name}" already exists. Replace it?`)) return;
+      if (clash && clash.name !== profile.name) await api.profileDelete(clash.name);
       await api.profileSave(profile);
       setCreated(profile.name);
       notify({ title: "Profile created", text: `${profile.name} is on the Profiles page.`, tone: "ok" });

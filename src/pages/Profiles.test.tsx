@@ -64,4 +64,17 @@ describe("Profiles", () => {
     await userEvent.click(screen.getByRole("button", { name: /delete/i }));
     await waitFor(() => expect(api.profileDelete).toHaveBeenCalledWith("qwen36-lmstudio"));
   });
+
+  it("renames a profile instead of copying it", async () => {
+    vi.mocked(api.profileValidate).mockReset().mockResolvedValue([]);
+    render(<Profiles />);
+    await userEvent.click(await screen.findByText("qwen36-lmstudio"));
+    const name = screen.getByLabelText(/^name/i) as HTMLInputElement;
+    await userEvent.clear(name);
+    await userEvent.type(name, "qwen36-renamed");
+    await userEvent.click(screen.getByRole("button", { name: /^save$/i }));
+    await waitFor(() => expect(api.profileSave).toHaveBeenCalledWith(expect.objectContaining({ name: "qwen36-renamed" })));
+    await waitFor(() => expect(api.profileDelete).toHaveBeenCalledWith("qwen36-lmstudio"));
+  });
 });
+
