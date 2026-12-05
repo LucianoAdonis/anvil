@@ -142,11 +142,21 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
 
   const download = async (p: BuildPick) => {
     const key = `${p.model_id}/${p.quant}`;
+    if (busy.has(key) || done.has(key)) return;
+    if (p.fit === "too_big" && !window.confirm(`${p.name} ${p.quant} is ${bytes(p.bytes)}, more than this PC's memory can hold. Download it anyway?`)) return;
     setBusy((b) => new Set(b).add(key));
     try {
-      for (const f of p.files) await api.hfDownload(p.repo, f, null);
+      // Through the download queue: free-space check, pause and resume, survives a restart.
+      const each = p.files.length > 0 ? Math.round(p.bytes / p.files.length) : null;
+      for (const f of p.files) {
+        try {
+          await api.downloadEnqueue({ repo: p.repo, path: f, sha256: null, size: each });
+        } catch (e) {
+          if (!/already in the (library|download queue)/.test(errorText(e))) throw e;
+        }
+      }
       setDone((d) => new Set(d).add(key));
-      toast({ tone: "ok", title: `Downloading ${p.name} ${p.quant}`, text: "Progress shows on the Models page." });
+      toast({ tone: "ok", title: `Downloading ${p.name} ${p.quant}`, text: "Progress, pause and cancel are on the Models page." });
     } catch (e) {
       setError(`Download failed: ${errorText(e)}`);
     } finally {

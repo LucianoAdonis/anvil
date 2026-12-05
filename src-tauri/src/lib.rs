@@ -85,7 +85,6 @@ pub fn run() {
             commands::model_expose,
             commands::hf_search,
             commands::hf_files,
-            commands::hf_download,
             commands::job_cancel,
             commands::profiles_list,
             commands::profile_save,

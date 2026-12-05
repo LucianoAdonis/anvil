@@ -630,8 +630,6 @@ export const api = {
     invoke<LinkMode>("model_expose", { path, engine, allowCopy }),
   hfSearch: (query: string) => invoke<HfModel[]>("hf_search", { query }),
   hfFiles: (repo: string) => invoke<HfFile[]>("hf_files", { repo }),
-  hfDownload: (repo: string, path: string, sha256: string | null) =>
-    invoke<number>("hf_download", { repo, path, sha256 }),
   jobCancel: (job: number) => invoke<boolean>("job_cancel", { job }),
   profilesList: () => invoke<Profile[]>("profiles_list"),
   profileSave: (profile: Profile) => invoke<void>("profile_save", { profile }),

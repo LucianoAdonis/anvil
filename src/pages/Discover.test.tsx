@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../lib/api", async (orig) => {
@@ -8,7 +8,8 @@ vi.mock("../lib/api", async (orig) => {
 });
 
 import { api } from "../lib/api";
-import type { JobDoneEvent } from "../lib/api";
+import type { DownloadItem } from "../lib/api";
+import * as f from "../test/fixtures";
 import { hubView } from "../test/fixtures";
 import Discover from "./Discover";
 
@@ -72,19 +73,22 @@ describe("Discover", () => {
     await waitFor(() => expect(api.hubModels).toHaveBeenLastCalledWith(expect.objectContaining({ query: "gemma" })));
   });
 
-  it("downloads every file of a quant and marks it downloaded when the jobs finish", async () => {
-    let done: ((e: JobDoneEvent) => void) | null = null;
-    vi.mocked(api.onJobDone).mockImplementation(async (cb) => { done = cb; return () => {}; });
-    vi.mocked(api.hfDownload).mockResolvedValueOnce(31).mockResolvedValueOnce(32);
+  it("queues every file of a quant and marks it downloaded when the queue finishes them", async () => {
+    let update: ((items: DownloadItem[]) => void) | null = null;
+    vi.mocked(api.onDownloads).mockImplementation(async (cb) => { update = cb; return () => {}; });
+    let n = 0;
+    vi.mocked(api.downloadEnqueue).mockImplementation(async (req) => ({ ...f.downloadItems[0], id: `q${++n}`, repo: req.repo, path: req.path, state: "queued" }));
     render(<Discover />);
     const gpt = await card("gpt-oss 120B");
     await userEvent.click(within(gpt).getByRole("button", { name: "Download gpt-oss 120B UD-Q4_K_XL" }));
-    expect(api.hfDownload).toHaveBeenCalledTimes(2);
-    expect(api.hfDownload).toHaveBeenNthCalledWith(1, "unsloth/gpt-oss-120b-GGUF", "UD-Q4_K_XL/gpt-oss-120b-UD-Q4_K_XL-00001-of-00002.gguf", null);
-    expect(api.hfDownload).toHaveBeenNthCalledWith(2, "unsloth/gpt-oss-120b-GGUF", "UD-Q4_K_XL/gpt-oss-120b-UD-Q4_K_XL-00002-of-00002.gguf", null);
+    expect(api.downloadEnqueue).toHaveBeenCalledTimes(2);
+    expect(api.downloadEnqueue).toHaveBeenNthCalledWith(1, expect.objectContaining({ repo: "unsloth/gpt-oss-120b-GGUF", path: "UD-Q4_K_XL/gpt-oss-120b-UD-Q4_K_XL-00001-of-00002.gguf" }));
+    expect(api.downloadEnqueue).toHaveBeenNthCalledWith(2, expect.objectContaining({ path: "UD-Q4_K_XL/gpt-oss-120b-UD-Q4_K_XL-00002-of-00002.gguf" }));
     expect(await within(gpt).findByText("Downloading")).toBeInTheDocument();
-    done!({ job: 31, kind: "download", ok: true, message: null } as unknown as JobDoneEvent);
-    done!({ job: 32, kind: "download", ok: true, message: null } as unknown as JobDoneEvent);
+    const item = (id: string, state: DownloadItem["state"]) => ({ ...f.downloadItems[0], id, state });
+    act(() => update!([item("q1", "done"), item("q2", "running")]));
+    expect(within(gpt).getByText("Downloading")).toBeInTheDocument();
+    act(() => update!([item("q1", "done"), item("q2", "done")]));
     expect(await within(gpt).findByText("Downloaded")).toBeInTheDocument();
     // Already in the library: no button.
     const qwen36 = await card("Qwen3.6 35B A3B");

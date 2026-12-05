@@ -2,7 +2,7 @@
 // an intelligence bar against frontier models (Artificial Analysis Intelligence Index).
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
-import type { FitLabel, FrontierModel, HubEntry, HubFilter, HubSort, HubView, JobDoneEvent } from "../lib/api";
+import type { FitLabel, FrontierModel, HubEntry, HubFilter, HubSort, HubView, DownloadItem } from "../lib/api";
 import { bytes, errorText } from "../lib/format";
 import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, SegmentedControl, SkeletonCards, type Tone } from "../components/ui";
 import SpecializedModels from "../components/discover/SpecializedModels";
@@ -80,8 +80,8 @@ export default function Discover() {
   const [sort, setSort] = useState<HubSort>("intelligence");
   const [reference, setReference] = useState("");
 
-  // Download state keyed by "<model id>/<quant label>": job ids still running.
-  const [jobs, setJobs] = useState<Record<string, number[]>>({});
+  // Download state keyed by "<model id>/<quant label>": download queue ids still running.
+  const [jobs, setJobs] = useState<Record<string, string[]>>({});
   const [done, setDone] = useState<Set<string>>(new Set());
 
   const filter: HubFilter = {
@@ -106,23 +106,30 @@ export default function Discover() {
   const jobsRef = useRef(jobs);
   useEffect(() => { jobsRef.current = jobs; }, [jobs]);
 
+  // Downloads go through the queue (free-space check, pause and resume, survives a restart);
+  // this follows the queue to show Downloading and Downloaded per quant.
   useEffect(() => {
     let unsub: (() => void) | null = null;
-    api.onJobDone((e: JobDoneEvent) => {
-      if (e.kind !== "download") return;
-      const key = Object.keys(jobsRef.current).find((k) => jobsRef.current[k].includes(e.job));
-      if (!key) return;
-      const rest = jobsRef.current[key].filter((id) => id !== e.job);
-      if (!e.ok) setError(`Download failed: ${e.message || "unknown error"}`);
-      else if (rest.length === 0) setDone((d) => new Set(d).add(key));
-      // Update the ref at once: several shards can finish before the next render.
+    let disposed = false;
+    api.onDownloads((items: DownloadItem[]) => {
       const next = { ...jobsRef.current };
-      if (e.ok && rest.length > 0) next[key] = rest;
-      else delete next[key];
-      jobsRef.current = next;
-      setJobs(next);
-    }).then((fn) => { unsub = fn; });
-    return () => unsub?.();
+      let changed = false;
+      for (const [key, ids] of Object.entries(jobsRef.current)) {
+        const mine = items.filter((i) => ids.includes(i.id));
+        const failed = mine.find((i) => i.state === "failed" || i.state === "cancelled");
+        if (failed) {
+          if (failed.state === "failed") setError(`Download failed: ${failed.error || "unknown error"}`);
+          delete next[key];
+          changed = true;
+        } else if (mine.length === ids.length && mine.every((i) => i.state === "done")) {
+          setDone((d) => new Set(d).add(key));
+          delete next[key];
+          changed = true;
+        }
+      }
+      if (changed) { jobsRef.current = next; setJobs(next); }
+    }).then((fn) => { if (disposed) fn(); else unsub = fn; }).catch(() => {});
+    return () => { disposed = true; unsub?.(); };
   }, []);
 
   const refresh = async () => {
@@ -142,12 +149,24 @@ export default function Discover() {
 
   const download = async (entry: HubEntry, label: string) => {
     const quant = entry.model.gguf.quants.find((q) => q.label === label);
-    if (!quant) return;
+    if (!quant || jobsRef.current[`${entry.model.id}/${label}`]) return;
     const key = `${entry.model.id}/${label}`;
+    const fit = entry.quants.find((q) => q.label === label)?.fit;
+    if (fit === "too_big" && !window.confirm(`${entry.model.name} ${label} is ${bytes(quant.bytes)}, more than this PC's memory can hold, so it will not run here. Download it anyway?`)) return;
     try {
-      const ids: number[] = [];
-      for (const f of quant.files) ids.push(await api.hfDownload(entry.model.gguf.repo, f.path, null));
-      setJobs((prev) => ({ ...prev, [key]: ids }));
+      const ids: string[] = [];
+      for (const f of quant.files) {
+        try {
+          ids.push((await api.downloadEnqueue({ repo: entry.model.gguf.repo, path: f.path, sha256: null, size: f.bytes })).id);
+        } catch (e) {
+          // A part already in the library or the queue is fine; anything else stops here.
+          if (!/already in the (library|download queue)/.test(errorText(e))) throw e;
+        }
+      }
+      if (ids.length === 0) { setDone((d) => new Set(d).add(key)); return; }
+      jobsRef.current = { ...jobsRef.current, [key]: ids };
+      setJobs(jobsRef.current);
+      setNotice(`Downloading ${entry.model.name} ${label}. Pause, resume or cancel it on the Models page.`);
     } catch (e) {
       setError(`Download failed: ${errorText(e)}`);
     }

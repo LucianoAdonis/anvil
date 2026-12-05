@@ -30,7 +30,6 @@ export function mockApi() {
     modelExpose: vi.fn().mockResolvedValue("hardlink"),
     hfSearch: vi.fn().mockResolvedValue(f.hfModels),
     hfFiles: vi.fn().mockResolvedValue(f.hfFiles),
-    hfDownload: vi.fn().mockResolvedValue(9),
     jobCancel: vi.fn().mockResolvedValue(true),
     profilesList: vi.fn().mockResolvedValue(f.profiles),
     profileSave: vi.fn().mockResolvedValue(undefined),

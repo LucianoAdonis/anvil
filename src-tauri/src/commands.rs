@@ -564,25 +564,6 @@ pub async fn hf_files(repo: String) -> Result<Vec<hf::HfFile>> {
     hf::list_files(&repo, None).await
 }
 
-#[tauri::command]
-pub fn hf_download(app: AppHandle, state: State<'_, AppState>, repo: String, path: String, sha256: Option<String>) -> Result<u64> {
-    let (job, cancel) = state.jobs.start();
-    let jobs = state.jobs.clone();
-    let dest = state.store.models_dir().join(repo.replace('/', std::path::MAIN_SEPARATOR_STR)).join(
-        Path::new(&path).file_name().ok_or_else(|| Error::Invalid("bad file path".into()))?,
-    );
-    tauri::async_runtime::spawn(async move {
-        let app2 = app.clone();
-        let r = hf::download(&repo, &path, &dest, sha256.as_deref(), None, &cancel, move |p| {
-            let _ = app2.emit("job://progress", JobProgress { job, kind: "download", data: p });
-        })
-        .await
-        .map(|_| Some(dest.display().to_string()));
-        jobs.finish(job);
-        emit_done(&app, job, "download", r);
-    });
-    Ok(job)
-}
 
 #[tauri::command]
 pub fn profiles_list(state: State<'_, AppState>) -> Result<Vec<Profile>> {
