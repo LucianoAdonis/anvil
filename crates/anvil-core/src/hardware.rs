@@ -178,6 +178,107 @@ fn nvidia_gpus() -> Vec<Gpu> {
     }
 }
 
+/// Parse `reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}" /s`:
+/// one display adapter per subkey, named by `DriverDesc`, with its dedicated memory in
+/// `HardwareInformation.qwMemorySize` (or the 32-bit `HardwareInformation.MemorySize`).
+/// Adapters whose vendor is unknown (Microsoft Basic Display, remote desktop) are skipped.
+pub fn parse_windows_display_registry(out: &str) -> Vec<Gpu> {
+    let mut gpus = Vec::new();
+    let mut name: Option<String> = None;
+    let mut mem: Option<u64> = None;
+    let flush = |name: &mut Option<String>, mem: &mut Option<u64>, gpus: &mut Vec<Gpu>| {
+        if let Some(n) = name.take() {
+            let vendor = vendor_from_name(&n);
+            if vendor != GpuVendor::None && !gpus.iter().any(|g: &Gpu| g.name == n) {
+                gpus.push(Gpu { name: n, vendor, vram_total_mb: mem.unwrap_or(0) >> 20, vram_used_mb: None, driver: None, utilization_pct: None, temperature_c: None });
+            }
+        }
+        *mem = None;
+    };
+    for line in out.lines() {
+        let t = line.trim();
+        if t.starts_with("HKEY_") {
+            flush(&mut name, &mut mem, &mut gpus);
+            continue;
+        }
+        let parts: Vec<&str> = t.splitn(3, "    ").map(str::trim).collect();
+        if parts.len() < 3 {
+            continue;
+        }
+        let parse_num = |v: &str| {
+            let v = v.trim();
+            match v.strip_prefix("0x") {
+                Some(hex) => u64::from_str_radix(hex, 16).ok(),
+                None => v.parse().ok(),
+            }
+        };
+        match parts[0] {
+            "DriverDesc" => name = Some(parts[2].to_string()),
+            "HardwareInformation.qwMemorySize" => mem = parse_num(parts[2]).or(mem),
+            "HardwareInformation.MemorySize" if mem.is_none() => {
+                // REG_BINARY (little-endian hex string) on older drivers, REG_DWORD on newer.
+                mem = if parts[1] == "REG_BINARY" {
+                    let bytes: Vec<u8> = (0..parts[2].len() / 2).filter_map(|i| u8::from_str_radix(&parts[2][i * 2..i * 2 + 2], 16).ok()).collect();
+                    (bytes.len() >= 4).then(|| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as u64)
+                } else {
+                    parse_num(parts[2])
+                };
+            }
+            _ => {}
+        }
+    }
+    flush(&mut name, &mut mem, &mut gpus);
+    gpus
+}
+
+/// A Linux DRM card as read from `/sys/class/drm/cardN/device`: PCI vendor id (`0x1002` AMD,
+/// `0x8086` Intel, `0x10de` Nvidia) and, for AMD, `mem_info_vram_total` in bytes.
+pub fn gpu_from_drm(vendor_id: &str, vram_bytes: Option<u64>, product: Option<&str>) -> Option<Gpu> {
+    let (vendor, label) = match vendor_id.trim() {
+        "0x1002" => (GpuVendor::Amd, "AMD GPU"),
+        "0x8086" => (GpuVendor::Intel, "Intel GPU"),
+        "0x10de" => (GpuVendor::Nvidia, "NVIDIA GPU"),
+        _ => return None,
+    };
+    let name = product.map(str::trim).filter(|p| !p.is_empty()).unwrap_or(label).to_string();
+    Some(Gpu { name, vendor, vram_total_mb: vram_bytes.unwrap_or(0) >> 20, vram_used_mb: None, driver: None, utilization_pct: None, temperature_c: None })
+}
+
+/// AMD and Intel GPUs (and Nvidia without nvidia-smi). nvidia-smi only sees Nvidia cards, so
+/// without this an AMD or Intel machine read "No GPU detected" and got the CPU llama.cpp build.
+fn other_gpus() -> Vec<Gpu> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut cmd = std::process::Command::new("reg");
+        cmd.args(["query", r"HKLM\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}", "/s"]);
+        cmd.creation_flags(0x0800_0000);
+        return match cmd.output() {
+            Ok(o) if o.status.success() => parse_windows_display_registry(&String::from_utf8_lossy(&o.stdout)),
+            _ => Vec::new(),
+        };
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let mut gpus = Vec::new();
+        let Ok(entries) = std::fs::read_dir("/sys/class/drm") else { return gpus };
+        let mut cards: Vec<_> = entries.flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.starts_with("card") && !n.contains('-')).collect();
+        cards.sort();
+        for card in cards {
+            let dev = std::path::Path::new("/sys/class/drm").join(&card).join("device");
+            let Ok(vendor) = std::fs::read_to_string(dev.join("vendor")) else { continue };
+            let vram = std::fs::read_to_string(dev.join("mem_info_vram_total")).ok().and_then(|v| v.trim().parse().ok());
+            let product = std::fs::read_to_string(dev.join("product_name")).ok();
+            if let Some(g) = gpu_from_drm(&vendor, vram, product.as_deref()) {
+                gpus.push(g);
+            }
+        }
+        return gpus;
+    }
+    #[allow(unreachable_code)]
+    Vec::new()
+}
+
 /// Mounted disks with their free space (fast: no GPU query).
 pub fn disks() -> Vec<Disk> {
     dedupe_apfs(
@@ -215,7 +316,12 @@ pub fn detect() -> HardwareInfo {
     let cpu_brand = cpus.first().map(|c| c.brand().trim().to_string()).unwrap_or_default();
     let disks = disks();
     let mut gpus = nvidia_gpus();
-    #[cfg(target_os = "macos")]
+    if gpus.is_empty() {
+        gpus = other_gpus();
+    }
+    // Apple GPU only on Apple Silicon: an Intel Mac has no unified memory or Metal llama.cpp
+    // build to use, and treating it as Apple picked the arm64 build ("Bad CPU type").
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     if gpus.is_empty() {
         gpus.push(Gpu {
             name: "Apple GPU (unified memory)".into(),
@@ -295,6 +401,26 @@ mod tests {
         assert_eq!(vendor_from_name("Intel(R) UHD Graphics 770"), GpuVendor::Intel);
         assert_eq!(vendor_from_name("Apple M4 Max"), GpuVendor::Apple);
         assert_eq!(vendor_from_name("Microsoft Basic Display Adapter"), GpuVendor::None);
+    }
+
+    #[test]
+    fn windows_registry_display_adapters() {
+        let out = "\r\nHKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0000\r\n    DriverDesc    REG_SZ    AMD Radeon RX 7900 XTX\r\n    HardwareInformation.qwMemorySize    REG_QWORD    0x600000000\r\n    HardwareInformation.MemorySize    REG_BINARY    00000080\r\n\r\nHKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0001\r\n    DriverDesc    REG_SZ    Intel(R) UHD Graphics 770\r\n    HardwareInformation.MemorySize    REG_BINARY    00000080\r\n\r\nHKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\0002\r\n    DriverDesc    REG_SZ    Microsoft Basic Display Adapter\r\n\r\nHKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}\\Properties\r\n";
+        let g = parse_windows_display_registry(out);
+        assert_eq!(g.len(), 2);
+        assert_eq!(g[0].name, "AMD Radeon RX 7900 XTX");
+        assert_eq!(g[0].vendor, GpuVendor::Amd);
+        assert_eq!(g[0].vram_total_mb, 24 * 1024);
+        assert_eq!(g[1].vendor, GpuVendor::Intel);
+        assert_eq!(g[1].vram_total_mb, 2048);
+    }
+
+    #[test]
+    fn linux_drm_cards() {
+        let amd = gpu_from_drm("0x1002\n", Some(16 << 30), None).unwrap();
+        assert_eq!((amd.vendor, amd.vram_total_mb, amd.name.as_str()), (GpuVendor::Amd, 16 * 1024, "AMD GPU"));
+        assert_eq!(gpu_from_drm("0x8086", None, Some("Arc A770\n")).unwrap().name, "Arc A770");
+        assert!(gpu_from_drm("0x1af4", None, None).is_none());
     }
 
     #[test]

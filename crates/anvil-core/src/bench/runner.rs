@@ -300,6 +300,9 @@ pub(crate) async fn run_scenario(
     let mut output_tokens = 0u64;
     let mut wall = 0.0f64;
     let mut done = 0u32;
+    // A fresh tag at the very start of every prompt: the fixed salts sent the same text on every
+    // run, so a repeat run read prefill from the engine's prompt cache (45k tok/s instead of 7k).
+    let run_tag = uuid::Uuid::new_v4().simple().to_string()[..10].to_string();
     for round in 0..sc.repeats {
         if cancel.load(Ordering::Relaxed) {
             errors.push("cancelled".into());
@@ -308,7 +311,7 @@ pub(crate) async fn run_scenario(
         let round_start = Instant::now();
         let futures = (0..sc.concurrency).map(|i| {
             let salt = salt_base + round * sc.concurrency + i;
-            let p = suite::prompt(sc.prompt_tokens, salt);
+            let p = format!("[{run_tag}] {}", suite::prompt(sc.prompt_tokens, salt));
             async move { one_request(client, cfg, &p, sc.max_tokens).await }
         });
         let results = futures_util::future::join_all(futures).await;
@@ -375,6 +378,20 @@ pub fn assess(scenarios: &[ScenarioResult], thinking: &str) -> (Validity, Vec<St
             notes.push(format!("{}: the server reported no token counts; tokens estimated from characters", s.id));
         }
     }
+    // Reading a much longer prompt can never be faster: when it is, the engine served the prompt
+    // from a cache and prefill numbers mean nothing.
+    let single: Vec<&ScenarioResult> = scenarios.iter().filter(|s| s.concurrency == 1 && s.ttft_s.n > 0).collect();
+    for long in &single {
+        if let Some(short) = single.iter().find(|s| long.prompt_tokens_target >= 8 * s.prompt_tokens_target.max(1) && long.ttft_s.median <= s.ttft_s.median) {
+            notes.push(format!(
+                "{}: time to first token ({:.2} s) did not grow over {} ({:.2} s) with a much longer prompt; the engine likely answered from a prompt cache",
+                long.id, long.ttft_s.median, short.id, short.ttft_s.median
+            ));
+            if validity == Validity::Valid {
+                validity = Validity::Noisy;
+            }
+        }
+    }
     let _ = thinking;
     (validity, notes)
 }
@@ -412,6 +429,7 @@ pub async fn run_with(cfg: RunConfig, opts: RunOptions, cancel: Arc<AtomicBool>,
             return Err(Error::Http(format!("warm-up request failed: {e}")));
         }
     }
+    let engine_state = engine_snapshot(&client, &cfg).await;
     let total = cfg.suite.scenarios.len();
     let mut scenarios = Vec::new();
     for (i, sc) in cfg.suite.scenarios.iter().enumerate() {
@@ -432,6 +450,7 @@ pub async fn run_with(cfg: RunConfig, opts: RunOptions, cancel: Arc<AtomicBool>,
     }
     on_progress(Progress::Finished);
     let mut r = result_shell(&cfg, &opts);
+    r.engine_state = engine_state;
     r.scenarios = scenarios;
     r.validity = if cancel.load(Ordering::Relaxed) { Validity::Invalid } else { validity };
     r.validity_notes = validity_notes;
@@ -449,6 +468,13 @@ pub fn new_result_id(model: &str, tag: &str) -> String {
 }
 
 /// A result with the run's identity filled in and nothing measured yet.
+/// The engine's own report of quant, context, KV type and slots (after warm-up loaded the model),
+/// completed from the profile.
+pub async fn engine_snapshot(client: &reqwest::Client, cfg: &RunConfig) -> Option<super::snapshot::EngineSnapshot> {
+    let read = super::snapshot::read(client, &cfg.base_url, cfg.engine, &cfg.model, cfg.api_key.as_deref()).await;
+    super::snapshot::with_profile(read, cfg.profile.as_ref())
+}
+
 pub fn result_shell(cfg: &RunConfig, opts: &RunOptions) -> BenchResult {
     let now = chrono::Utc::now();
     let run_type = opts.run_type.clone().unwrap_or_else(|| "suite".into());
@@ -495,6 +521,27 @@ fn sanitize_id(s: &str) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_prompt_answered_as_fast_as_a_short_one_is_flagged() {
+        let sc = |id: &str, prompt: u32, ttft: f64| ScenarioResult {
+            id: id.into(),
+            description: String::new(),
+            concurrency: 1,
+            prompt_tokens_target: prompt,
+            max_tokens: 64,
+            requests: vec![],
+            ttft_s: metrics::Stats { n: 3, median: ttft, mean: ttft, ..Default::default() },
+            prefill_tps: Default::default(),
+            decode_tps: Default::default(),
+            aggregate_tps: 0.0,
+            errors: vec![],
+        };
+        let (_, notes) = assess(&[sc("chat", 64, 0.09), sc("prefill-4k", 4096, 0.08)], "off");
+        assert!(notes.iter().any(|n| n.contains("prefill-4k") && n.contains("prompt cache")), "{notes:?}");
+        let (_, notes) = assess(&[sc("chat", 64, 0.09), sc("prefill-4k", 4096, 0.6)], "off");
+        assert!(!notes.iter().any(|n| n.contains("prompt cache")), "{notes:?}");
+    }
 
     #[test]
     fn endpoint_classes() {

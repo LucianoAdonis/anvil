@@ -79,7 +79,7 @@ export default function Profiles() {
   const [editing, setEditing] = useState<Profile | null>(null);
   const [editingOriginal, setEditingOriginal] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
-  const [startResult, setStartResult] = useState<{ url: string; command: string[]; model: string; engine: EngineKind } | { error: string } | null>(null);
+  const [startResult, setStartResult] = useState<{ url: string; command: string[]; model: string; engine: EngineKind; notApplied: string[] } | { error: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [advancedDefault, setAdvancedDefault] = useState(false);
@@ -272,31 +272,51 @@ export default function Profiles() {
     setEditing({ ...editing, [field]: value });
   }
 
-  async function handleSave() {
-    if (!editing) return;
+  /** The profile as the form shows it, typed like a saved one (numbers, raw arguments split,
+   *  extra flags and environment). Save and Start both use it, so Start runs what the preview
+   *  shows. Null (with the problems shown) when it does not validate. */
+  async function formProfile(): Promise<Profile | null> {
+    if (!editing) return null;
     const profile = buildProfile({
       ...editing,
       extra: Object.fromEntries(extraRows.filter((r) => r.key.trim()).map((r) => [r.key.trim(), parseExtraValue(r.value)])),
       env: Object.fromEntries(envRows.filter((r) => r.key.trim()).map((r) => [r.key.trim(), r.value])),
     });
+    if (argsDirty) {
+      // Rust splits the raw-arguments box, so the preview and the saved profile always agree.
+      const split = await uxApi.commandPreview(profile, argsText);
+      if (split.parse_error) {
+        setErrors([`Raw arguments: ${split.parse_error}`]);
+        return null;
+      }
+      if (split.parsed.length) profile.args = split.parsed;
+      else delete profile.args;
+    }
+    const problems = await api.profileValidate(profile);
+    if (problems.length > 0) {
+      setErrors(problems);
+      return null;
+    }
+    return profile;
+  }
+
+  async function handleSave() {
+    if (!editing) return;
     setSaving(true);
     try {
-      if (argsDirty) {
-        // Rust splits the raw-arguments box, so the preview and the saved profile always agree.
-        const split = await uxApi.commandPreview(profile, argsText);
-        if (split.parse_error) {
-          setErrors([`Raw arguments: ${split.parse_error}`]);
-          return;
-        }
-        if (split.parsed.length) profile.args = split.parsed;
-        else delete profile.args;
-      }
-      const problems = await api.profileValidate(profile);
-      if (problems.length > 0) {
-        setErrors(problems);
-        return;
-      }
+      const profile = await formProfile();
+      if (!profile) return;
+      const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+      const original = editingOriginal;
+      const clash = profiles.find((p) => same(p.name, profile.name) && !(original && same(p.name, original)));
+      if (clash && !window.confirm(`A profile named "${clash.name}" already exists. Replace it with this one?`)) return;
+      if (clash && clash.name !== profile.name) await api.profileDelete(clash.name);
+      const renamed = original && original !== profile.name;
+      // A rename that only changes case is the same file on Windows: remove the old one first.
+      if (renamed && same(original, profile.name)) await api.profileDelete(original);
       await api.profileSave(profile);
+      // A rename keeps one profile, not a copy under the old name.
+      if (renamed && !same(original, profile.name)) await api.profileDelete(original);
       setProfiles(await api.profilesList());
       void refreshDefaults();
       setEditing(null);
@@ -312,8 +332,11 @@ export default function Profiles() {
   async function handleStart() {
     if (!editing) return;
     try {
-      const result = await api.engineStart(editing);
-      setStartResult({ url: result.base_url, command: result.command ?? [], model: editing.model, engine: editing.engine });
+      const profile = await formProfile();
+      if (!profile) return;
+      setErrors([]);
+      const result = await api.engineStart(profile);
+      setStartResult({ url: result.base_url, command: result.command ?? [], model: profile.model, engine: profile.engine, notApplied: result.not_applied ?? [] });
     } catch (e: unknown) {
       setStartResult({ error: errorText(e) });
     }
@@ -533,7 +556,14 @@ export default function Profiles() {
             <Notice tone={"url" in startResult ? "success" : "error"}>
               {"url" in startResult ? (
                 <div className="stack" style={{ gap: 6 }}>
-                  <span>Running: <strong>{startResult.model || "no model"}</strong> loaded into {ENGINE_NAMES[startResult.engine]} at <code className="mono">{startResult.url}</code>.</span>
+                  {startResult.engine === "ollama" ? (
+                    <span>Ollama is running at <code className="mono">{startResult.url}</code>.{startResult.model ? <> It loads <strong>{startResult.model}</strong> on the first request.</> : null}</span>
+                  ) : (
+                    <span>Running: <strong>{startResult.model || "no model"}</strong> loaded into {ENGINE_NAMES[startResult.engine]} at <code className="mono">{startResult.url}</code>.</span>
+                  )}
+                  {startResult.notApplied.length > 0 && (
+                    <span className="small">Not applied by {ENGINE_NAMES[startResult.engine]}: {startResult.notApplied.join("; ")}.</span>
+                  )}
                   {startResult.command.length > 0 && <code className="mono small">{startResult.command.join(" ")}</code>}
                   <div className="row" style={{ gap: 8 }}>
                     <Button size="sm" icon="link" onClick={() => goTo("integrations")}>Connect a tool</Button>

@@ -257,6 +257,10 @@ impl Store {
         if !problems.is_empty() {
             return Err(Error::Invalid(problems.join("; ")));
         }
+        // Windows and macOS file names ignore case: "Coder" would silently replace "coder".
+        if let Some(other) = self.profiles()?.into_iter().find(|o| o.name != p.name && o.name.eq_ignore_ascii_case(&p.name)) {
+            return Err(Error::Invalid(format!("a profile named \"{}\" already exists; pick another name or rename that one", other.name)));
+        }
         write_atomic(&self.profiles_dir().join(format!("{}.toml", p.name)), p.to_toml()?.as_bytes())
     }
 

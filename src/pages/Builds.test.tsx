@@ -43,8 +43,8 @@ describe("Your build", () => {
     const off = await card("With RAM offload");
     const pick = buildView.plan.offload!;
     await userEvent.click(within(off).getByRole("button", { name: `Download ${pick.name} ${pick.quant}` }));
-    await waitFor(() => expect(api.hfDownload).toHaveBeenCalledTimes(pick.files.length));
-    expect(api.hfDownload).toHaveBeenCalledWith(pick.repo, pick.files[0], null);
+    await waitFor(() => expect(api.downloadEnqueue).toHaveBeenCalledTimes(pick.files.length));
+    expect(api.downloadEnqueue).toHaveBeenCalledWith(expect.objectContaining({ repo: pick.repo, path: pick.files[0] }));
     expect(await within(off).findByText("Downloaded")).toBeInTheDocument();
     await userEvent.click(within(off).getByRole("button", { name: `Benchmark ${pick.name}` }));
     expect(navigate).toHaveBeenCalledWith("benchmarks");

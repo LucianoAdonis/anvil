@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, ENGINE_NAMES, storageApi, type EngineKind, type StorageAdviceItem } from "../lib/api";
+import { api, ENGINE_NAMES, modelBytes, storageApi, type EngineKind, type StorageAdviceItem } from "../lib/api";
 import SharedStorage from "../components/SharedStorage";
 import FitDetails from "../components/library/FitDetails";
 import DownloadsPanel from "../components/library/DownloadsPanel";
@@ -199,7 +199,7 @@ export default function Models() {
   const ggufFiles = hfFiles
     .filter((f) => f.path.endsWith(".gguf"))
     .filter((f) => !quantFilter || (f.quant ?? f.path).toLowerCase().includes(quantFilter));
-  const totalSize = filteredFiles.reduce((n, f) => n + f.size, 0);
+  const totalSize = filteredFiles.reduce((n, f) => n + modelBytes(f), 0);
 
   return (
     <div className="page">
@@ -267,7 +267,7 @@ export default function Models() {
                           <span className="repo">{f.repo ?? f.root}</span>
                         </span>
                         {quant && <Chip accent>{quant}</Chip>}
-                        <span className="size">{bytes(f.size)}</span>
+                        <span className="size" title={f.shards && f.shards > 1 ? `${f.shards} parts` : undefined}>{bytes(modelBytes(f))}</span>
                       </button>
                     );
                   })}
@@ -283,7 +283,7 @@ export default function Models() {
                     <span className="model-glyph"><Icon name="file" size={18} /></span>
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div className="cell-main" style={{ overflowWrap: "anywhere" }}>{selectedFile?.file_name ?? selectedPath}</div>
-                      <div className="small muted">{selectedFile ? `${bytes(selectedFile.size)} on disk` : ""}</div>
+                      <div className="small muted">{selectedFile ? `${bytes(modelBytes(selectedFile))} on disk${selectedFile.shards && selectedFile.shards > 1 ? ` in ${selectedFile.shards} parts` : ""}` : ""}</div>
                     </div>
                   </div>
 

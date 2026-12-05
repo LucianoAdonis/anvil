@@ -170,7 +170,7 @@ mod tests {
 
     fn file(path: &str, size: u64) -> LibraryFile {
         let name = path.rsplit(['/', '\\']).next().unwrap().to_string();
-        LibraryFile { path: path.into(), root: String::new(), repo: None, mmproj: name.starts_with("mmproj"), extra_shard: false, file_name: name, size }
+        LibraryFile { path: path.into(), root: String::new(), repo: None, mmproj: name.starts_with("mmproj"), extra_shard: false, file_name: name, size, model_size: size, shards: 1 }
     }
 
     #[test]

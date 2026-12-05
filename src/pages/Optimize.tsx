@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  modelBytes,
   api,
   benchApi,
   ENGINE_NAMES,
@@ -153,6 +154,9 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
         setError(problems.join("; "));
         return;
       }
+      const clash = (await api.profilesList()).find((p) => p.name.toLowerCase() === profile.name.toLowerCase());
+      if (clash && !window.confirm(`A profile named "${clash.name}" already exists. Replace it?`)) return;
+      if (clash && clash.name !== profile.name) await api.profileDelete(clash.name);
       await api.profileSave(profile);
       setCreated(profile.name);
       notify({ title: "Profile created", text: `${profile.name} is on the Profiles page.`, tone: "ok" });
@@ -221,7 +225,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
           </Select>
           <Select label={<span>Model file <HelpTip term="gguf" /></span>} value={modelPath} onChange={(e) => setModelPath(e.target.value)} hint="Its header drives the memory estimate">
             <option value="">No file (no estimate)</option>
-            {files.map((f) => <option key={f.path} value={f.path}>{f.file_name} ({bytes(f.size)})</option>)}
+            {files.map((f) => <option key={f.path} value={f.path}>{f.file_name} ({bytes(modelBytes(f))})</option>)}
           </Select>
           {many && (
             <TextInput

@@ -102,6 +102,16 @@ jobs:
           KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           if [ "$HAS_UPDATER_KEY" != "true" ]; then
+            # A final release (v1.2.3, no "-rc"/"-beta") without the key ships no latest.json, so
+            # installed copies never see it while the notes promise an update. Every 0.4.x run
+            # did exactly that. Stop instead, unless the ALLOW_NO_UPDATER variable says otherwise.
+            case "$GITHUB_REF_NAME" in
+              *-*) ;;
+              *) if [ "${{ vars.ALLOW_NO_UPDATER }}" != "true" ]; then
+                   echo "::error::TAURI_SIGNING_PRIVATE_KEY is not set (or is empty in the release environment), so this final release would publish no update feed. Set it (its public key, E084710D1A89AEF3, is in src-tauri/tauri.conf.json), or set the ALLOW_NO_UPDATER variable to true to release without one."
+                   exit 1
+                 fi ;;
+            esac
             echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not set: no updater artifacts, so installed apps will not see this release."
             exit 0
           fi
@@ -435,7 +445,15 @@ jobs:
               --notes-file .github/release-notes.md --out latest.json
             gh release upload "$GITHUB_REF_NAME" latest.json --repo "$GITHUB_REPOSITORY" --clobber
           else
-            echo "::warning::No updater signatures in this release, so no latest.json."
+            case "$GITHUB_REF_NAME" in
+              *-*) echo "::warning::No updater signatures in this release, so no latest.json." ;;
+              *) if [ "${{ vars.ALLOW_NO_UPDATER }}" = "true" ]; then
+                   echo "::warning::No updater signatures in this release, so no latest.json."
+                 else
+                   echo "::error::No updater signatures in this final release, so no latest.json; installed copies would never see it. The release stays a draft."
+                   exit 1
+                 fi ;;
+            esac
           fi
       - name: Publish the release
         env:

@@ -3,8 +3,8 @@ import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../lib/api", async (orig) => {
-  const { mockApi } = await import("../test/mockApi");
-  return { ...(await orig<typeof import("../lib/api")>()), api: mockApi() };
+  const { mockApi, mockUxApi } = await import("../test/mockApi");
+  return { ...(await orig<typeof import("../lib/api")>()), api: mockApi(), uxApi: mockUxApi() };
 });
 
 import { api } from "../lib/api";
@@ -49,13 +49,32 @@ describe("Profiles", () => {
   });
 
   it("edits, starts and deletes an existing profile", async () => {
+    vi.mocked(api.profileValidate).mockReset().mockResolvedValue([]);
     render(<Profiles />);
     await userEvent.click(await screen.findByText("qwen36-lmstudio"));
     expect((screen.getByLabelText(/^context/i) as HTMLInputElement).value).toBe("32768");
+    // Start runs the form as typed, with numbers as numbers (not the string "30").
+    const gpu = screen.queryByLabelText(/^gpu layers/i) as HTMLInputElement | null;
+    if (gpu && gpu.tagName === "INPUT") { await userEvent.clear(gpu); await userEvent.type(gpu, "30"); }
     await userEvent.click(screen.getByRole("button", { name: /^start/i }));
-    expect(api.engineStart).toHaveBeenCalledWith(expect.objectContaining({ name: "qwen36-lmstudio" }));
+    await waitFor(() => expect(api.engineStart).toHaveBeenCalledWith(expect.objectContaining({ name: "qwen36-lmstudio", context: 32768 })));
+    const sent = vi.mocked(api.engineStart).mock.calls[0][0];
+    if (gpu && gpu.tagName === "INPUT") expect(sent.gpu_layers).toBe(30);
     vi.spyOn(window, "confirm").mockReturnValue(true);
     await userEvent.click(screen.getByRole("button", { name: /delete/i }));
     await waitFor(() => expect(api.profileDelete).toHaveBeenCalledWith("qwen36-lmstudio"));
   });
+
+  it("renames a profile instead of copying it", async () => {
+    vi.mocked(api.profileValidate).mockReset().mockResolvedValue([]);
+    render(<Profiles />);
+    await userEvent.click(await screen.findByText("qwen36-lmstudio"));
+    const name = screen.getByLabelText(/^name/i) as HTMLInputElement;
+    await userEvent.clear(name);
+    await userEvent.type(name, "qwen36-renamed");
+    await userEvent.click(screen.getByRole("button", { name: /^save$/i }));
+    await waitFor(() => expect(api.profileSave).toHaveBeenCalledWith(expect.objectContaining({ name: "qwen36-renamed" })));
+    await waitFor(() => expect(api.profileDelete).toHaveBeenCalledWith("qwen36-lmstudio"));
+  });
 });
+

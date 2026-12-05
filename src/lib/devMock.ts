@@ -66,17 +66,6 @@ function simulateChat(job: number) {
   later(250, tick);
 }
 
-function simulateDownload(job: number, total: number) {
-  let done = 0;
-  const tick = () => {
-    done = Math.min(total, done + total / 40);
-    void emit("job://progress", { job, kind: "download", data: { downloaded: done, total } });
-    if (done < total) later(400, tick);
-    else void emit("job://done", { job, kind: "download", ok: true, message: "Downloaded and verified", value: null });
-  };
-  later(300, tick);
-}
-
 function simulateBench(job: number) {
   const steps: unknown[] = [
     { type: "warmup" },
@@ -169,11 +158,6 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       { id: "lmstudio-community/Qwen3.6-35B-A3B-GGUF", downloads: 31877, likes: 64, last_modified: "2026-10-30T10:00:00Z" },
     ];
     case "hf_files": return f.hfFiles;
-    case "hf_download": {
-      const job = nextJob++;
-      simulateDownload(job, 22_100_000_000);
-      return job;
-    }
     case "job_cancel": return true;
     case "profiles_list": return profiles;
     case "profile_save": {
@@ -184,6 +168,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "profile_delete": profiles = profiles.filter((x) => x.name !== args?.name); return null;
     case "profile_validate": return [];
     case "suites": return PREVIEW_SUITES;
+    case "bench_active": return null;
     case "bench_run": {
       const job = nextJob++;
       simulateBench(job);

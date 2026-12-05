@@ -130,7 +130,7 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 }
                 println!("{}", d.display());
                 for f in files {
-                    println!("  {:>9}  {}", gb(f.size), f.repo.map(|r| format!("{r}/{}", f.file_name)).unwrap_or(f.file_name));
+                    println!("  {:>9}  {}", gb(f.model_size), f.repo.map(|r| format!("{r}/{}", f.file_name)).unwrap_or(f.file_name));
                 }
             }
         }
@@ -145,7 +145,7 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
             let kv = flag(args, "--kv").unwrap_or_else(|| "f16".into());
             let h = tokio::task::spawn_blocking(hardware::detect).await.unwrap();
             let budget = fit::memory_budget(&h, store.settings()?.unified_gpu_share);
-            let size = std::fs::metadata(path)?.len();
+            let size = scan::model_bytes(std::path::Path::new(path))?;
             if let Some(l) = fit::attention_layout(&info) {
                 println!(
                     "Attention: {} of {} layers keep a KV cache ({}); recurrent state {} per slot",

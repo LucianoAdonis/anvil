@@ -168,6 +168,9 @@ impl Value {
     }
 }
 
+/// Nested array levels a GGUF value may have (real files use one).
+const MAX_ARRAY_DEPTH: u32 = 8;
+
 struct Reader<'a> {
     data: &'a [u8],
     pos: usize,
@@ -211,6 +214,11 @@ impl<'a> Reader<'a> {
         }))
     }
     fn value(&mut self, ty: u32) -> Result<Value> {
+        self.value_at(ty, 0)
+    }
+    /// `depth` counts nested arrays: a malformed 24 KB file nested them until the stack
+    /// overflowed and the app died with no crash note.
+    fn value_at(&mut self, ty: u32, depth: u32) -> Result<Value> {
         if let Some(i) = self.int(ty)? {
             return Ok(Value::Int(i));
         }
@@ -220,11 +228,20 @@ impl<'a> Reader<'a> {
             8 => Value::Str(self.string()?),
             12 => Value::Float(f64::from_le_bytes(self.arr()?)),
             9 => {
+                if depth >= MAX_ARRAY_DEPTH {
+                    return Err(Error::Invalid(format!("GGUF arrays nested more than {MAX_ARRAY_DEPTH} deep")));
+                }
                 let elem = self.u32()?;
                 let count = self.u64()?;
+                // Every element takes at least one byte, so a count beyond the bytes left is a
+                // truncated read (or a broken file), never a reason to loop billions of times.
+                let left = (self.data.len() - self.pos) as u64;
+                if count > left {
+                    return Err(Error::Parse(format!("GGUF array of {count} items does not fit in the {left} bytes read")));
+                }
                 let mut ints = Vec::new();
                 for _ in 0..count {
-                    match self.value(elem)? {
+                    match self.value_at(elem, depth + 1)? {
                         Value::Int(i) if ints.len() < 4096 => ints.push(i),
                         _ => {}
                     }
@@ -256,6 +273,30 @@ pub fn read_gguf_header(path: &Path) -> Result<GgufInfo> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deeply_nested_arrays_are_refused_without_overflowing_the_stack() {
+        // An array of arrays of arrays..., about 24 KB, like the file that crashed the app.
+        let mut w = W::new(3, 0, 1);
+        w.key("evil", 9);
+        for _ in 0..2000 {
+            w.0.extend(9u32.to_le_bytes()); // element type: array
+            w.0.extend(1u64.to_le_bytes()); // one element
+        }
+        w.0.extend(4u32.to_le_bytes());
+        w.0.extend(0u64.to_le_bytes());
+        let e = parse_gguf_header(&w.0).unwrap_err().to_string();
+        assert!(e.contains("nested"), "{e}");
+    }
+
+    #[test]
+    fn an_array_count_beyond_the_data_is_an_error() {
+        let mut w = W::new(3, 0, 1);
+        w.key("big", 9);
+        w.0.extend(4u32.to_le_bytes());
+        w.0.extend(u64::MAX.to_le_bytes());
+        assert!(parse_gguf_header(&w.0).is_err());
+    }
 
     /// Minimal GGUF writer for tests.
     struct W(Vec<u8>);

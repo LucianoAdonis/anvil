@@ -26,6 +26,9 @@ use crate::AppState;
 pub struct Jobs {
     next: AtomicU64,
     cancels: Mutex<HashMap<u64, Arc<AtomicBool>>>,
+    /// The benchmark job running now. One at a time: two overlapping runs share the engine and
+    /// both read slow, yet were saved as valid results.
+    bench: Mutex<Option<u64>>,
 }
 
 impl Jobs {
@@ -37,6 +40,27 @@ impl Jobs {
     }
     fn finish(&self, id: u64) {
         self.cancels.lock().unwrap().remove(&id);
+        let mut b = self.bench.lock().unwrap();
+        if *b == Some(id) {
+            *b = None;
+        }
+    }
+    /// Start a benchmark job, or refuse while another one runs.
+    fn start_bench(&self) -> Result<(u64, Arc<AtomicBool>)> {
+        let mut b = self.bench.lock().unwrap();
+        if let Some(id) = *b {
+            if self.cancels.lock().unwrap().contains_key(&id) {
+                return Err(Error::Invalid("a benchmark is already running; wait for it to finish or stop it first".into()));
+            }
+        }
+        let (id, flag) = self.start();
+        *b = Some(id);
+        Ok((id, flag))
+    }
+    /// The benchmark job running now, if any.
+    pub fn bench_active(&self) -> Option<u64> {
+        let id = (*self.bench.lock().unwrap())?;
+        self.cancels.lock().unwrap().contains_key(&id).then_some(id)
     }
     /// Jobs started and not yet finished.
     pub fn active(&self) -> usize {
@@ -67,6 +91,12 @@ pub(crate) fn emit_done(app: &AppHandle, job: u64, kind: &'static str, r: std::r
         Err(e) => (false, e.to_string(), None),
     };
     let _ = app.emit("job://done", JobDone { job, kind, ok, message, value });
+}
+
+/// The benchmark running now, so the Benchmarks page can follow it again after navigating away.
+#[tauri::command]
+pub fn bench_active(state: State<'_, AppState>) -> Option<u64> {
+    state.jobs.bench_active()
 }
 
 #[tauri::command]
@@ -166,6 +196,22 @@ async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, cance
     let staging = anvil_core::engines::builds::staging_dir(&engines_dir, &release.tag)?;
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging)?;
+    // A failed or cancelled install must not leave hundreds of MB behind in staging.
+    let r = download_llamacpp_into(&staging, &pick, &release.tag, &engines_dir, &cancel, &progress).await;
+    let _ = std::fs::remove_dir_all(&staging);
+    r?;
+    progress(format!("Installed llama.cpp {} (earlier builds are kept; switch back on the Engines page)", release.tag));
+    Ok(Some(release.tag))
+}
+
+async fn download_llamacpp_into(
+    staging: &std::path::Path,
+    pick: &install::LlamaCppAssets,
+    tag: &str,
+    engines_dir: &std::path::Path,
+    cancel: &AtomicBool,
+    progress: &impl Fn(String),
+) -> Result<()> {
     let client = reqwest::Client::builder().user_agent("anvil-app").build()?;
     for asset in std::iter::once(&pick.main).chain(pick.extra.iter()) {
         if cancel.load(Ordering::Relaxed) {
@@ -181,12 +227,10 @@ async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, cance
     }
     // The server sits at the top of the Windows zips but inside a folder in the macOS/Linux
     // tarballs; that folder becomes engines/llamacpp/<tag>, next to the earlier builds (#9).
-    let bin_dir = install::find_binary_dir(&staging, "llama-server")
-        .ok_or_else(|| Error::Other(format!("llama-server not found in the {} archive", release.tag)))?;
-    anvil_core::engines::builds::finish_install(&engines_dir, &bin_dir, &release.tag)?;
-    let _ = std::fs::remove_dir_all(&staging);
-    progress(format!("Installed llama.cpp {} (earlier builds are kept; switch back on the Engines page)", release.tag));
-    Ok(Some(release.tag))
+    let bin_dir = install::find_binary_dir(staging, "llama-server")
+        .ok_or_else(|| Error::Other(format!("llama-server not found in the {tag} archive")))?;
+    anvil_core::engines::builds::finish_install(engines_dir, &bin_dir, tag)?;
+    Ok(())
 }
 
 /// Strata: download its official installer script from the latest release, verify it against
@@ -488,7 +532,7 @@ pub async fn fit_estimate(state: State<'_, AppState>, path: String, context: u64
     tokio::task::spawn_blocking(move || {
         let p = Path::new(&path);
         let info = gguf::read_gguf_header(p)?;
-        let size = std::fs::metadata(p)?.len();
+        let size = scan::model_bytes(p)?;
         // Hybrid attention and unified memory are handled in anvil-core (issues #6, #11).
         let budget = fit::memory_budget(&hardware::detect(), share);
         Ok(fit::input_for_budget(&info, size, context, &cache_type, &budget, 1).map(|i| fit::estimate(&i)))
@@ -512,8 +556,21 @@ pub fn model_expose(path: String, engine: EngineKind, allow_copy: bool) -> Resul
                 .and_then(|p| p.file_name())
                 .map(|s| s.to_os_string())
                 .unwrap_or_else(|| "anvil".into());
-            let dst = home.join(".lmstudio").join("models").join(publisher).join(repo).join(file);
-            link::expose(&src, &dst, allow_copy)
+            let dst_dir = home.join(".lmstudio").join("models").join(publisher).join(repo);
+            let mode = link::expose(&src, &dst_dir.join(file), allow_copy)?;
+            // A split model needs every part beside the first, and a vision model its projector.
+            let mut extra: Vec<PathBuf> = scan::model_parts(&src).into_iter().filter(|p| p != &src).collect();
+            if let Some(dir) = src.parent() {
+                extra.extend(std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| {
+                    p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).is_some_and(|n| n.starts_with("mmproj") && n.ends_with(".gguf"))
+                }));
+            }
+            for part in extra {
+                if let Some(name) = part.file_name() {
+                    link::expose(&part, &dst_dir.join(name), allow_copy)?;
+                }
+            }
+            Ok(mode)
         }
         EngineKind::LlamaCpp => Ok(link::LinkMode::Existing),
         other => Err(Error::Invalid(format!("{} keeps models in its own store; import from its app", other.display_name()))),
@@ -537,25 +594,6 @@ pub async fn hf_files(repo: String) -> Result<Vec<hf::HfFile>> {
     hf::list_files(&repo, None).await
 }
 
-#[tauri::command]
-pub fn hf_download(app: AppHandle, state: State<'_, AppState>, repo: String, path: String, sha256: Option<String>) -> Result<u64> {
-    let (job, cancel) = state.jobs.start();
-    let jobs = state.jobs.clone();
-    let dest = state.store.models_dir().join(repo.replace('/', std::path::MAIN_SEPARATOR_STR)).join(
-        Path::new(&path).file_name().ok_or_else(|| Error::Invalid("bad file path".into()))?,
-    );
-    tauri::async_runtime::spawn(async move {
-        let app2 = app.clone();
-        let r = hf::download(&repo, &path, &dest, sha256.as_deref(), None, &cancel, move |p| {
-            let _ = app2.emit("job://progress", JobProgress { job, kind: "download", data: p });
-        })
-        .await
-        .map(|_| Some(dest.display().to_string()));
-        jobs.finish(job);
-        emit_done(&app, job, "download", r);
-    });
-    Ok(job)
-}
 
 #[tauri::command]
 pub fn profiles_list(state: State<'_, AppState>) -> Result<Vec<Profile>> {
@@ -611,7 +649,7 @@ pub fn bench_run(app: AppHandle, state: State<'_, AppState>, req: BenchRequest) 
         }
     };
     let endpoint_key = crate::engine_extras::key_for(&state, &req.base_url);
-    let (job, cancel) = state.jobs.start();
+    let (job, cancel) = state.jobs.start_bench()?;
     let jobs = state.jobs.clone();
     let store = state.store.clone();
     tauri::async_runtime::spawn(async move {
@@ -996,7 +1034,7 @@ pub fn bench_run_typed(app: AppHandle, state: State<'_, AppState>, req: modes::T
     if req.api_key.as_deref().map(str::is_empty).unwrap_or(true) {
         req.api_key = crate::engine_extras::key_for(&state, &req.base_url);
     }
-    let (job, cancel) = state.jobs.start();
+    let (job, cancel) = state.jobs.start_bench()?;
     let jobs = state.jobs.clone();
     let store = state.store.clone();
     tauri::async_runtime::spawn(async move {
@@ -1026,7 +1064,7 @@ pub fn capability_probe(app: AppHandle, state: State<'_, AppState>, req: probes:
     if req.api_key.as_deref().map(str::is_empty).unwrap_or(true) {
         req.api_key = crate::engine_extras::key_for(&state, &req.base_url);
     }
-    let (job, cancel) = state.jobs.start();
+    let (job, cancel) = state.jobs.start_bench()?;
     let jobs = state.jobs.clone();
     let store = state.store.clone();
     tauri::async_runtime::spawn(async move {
@@ -1163,7 +1201,9 @@ pub async fn engine_updates(state: State<'_, AppState>) -> Result<Vec<UpdateChec
                     Ok(v) => (Some(v), "pypi.org/project/mlx-lm".to_string(), "https://github.com/ml-explore/mlx-lm/releases".to_string()),
                     Err(e) => (None, format!("could not read PyPI: {e}"), plan.official_url.clone()),
                 },
-                Some(repo) => match install::latest_github_release(repo).await {
+                // latest_engine_release: llama.cpp's "latest" release is a v1.x tag, not a
+                // build, so a build 1,500 versions old read "newer than the latest release".
+                Some(repo) => match install::latest_engine_release(repo).await {
                     Ok(r) => (Some(r.tag), format!("github.com/{repo} releases"), if r.notes_url.is_empty() { plan.official_url.clone() } else { r.notes_url }),
                     Err(e) => (None, format!("could not read github.com/{repo}: {e}"), plan.official_url.clone()),
                 },
@@ -1473,14 +1513,14 @@ pub async fn hub_models(state: State<'_, AppState>, filter: Option<anvil_core::l
     let mut entries = hub::entries(&data, vram, hw.ram_total_bytes, &filter);
     for e in &mut entries {
         for q in &mut e.quants {
-            let first = data
+            let names: Vec<&str> = data
                 .models
                 .iter()
                 .find(|m| m.id == e.model.id)
                 .and_then(|m| m.gguf.quants.iter().find(|x| x.label == q.label))
-                .and_then(|x| x.files.first())
-                .and_then(|f| Path::new(&f.path).file_name().map(|n| n.to_string_lossy().to_string()));
-            q.downloaded = first.is_some_and(|n| files.iter().any(|f| f.file_name.eq_ignore_ascii_case(&n)));
+                .map(|x| x.files.iter().map(|f| f.path.as_str()).collect())
+                .unwrap_or_default();
+            q.downloaded = all_parts_present(&names, &files);
         }
     }
     Ok(HubView {
@@ -1523,10 +1563,19 @@ pub async fn build_view(state: State<'_, AppState>, tier: Option<String>) -> Res
     let settings = state.store.settings()?;
     let files = library_files(&state, &settings);
     for pick in [view.plan.full_gpu.as_mut(), view.plan.offload.as_mut()].into_iter().flatten() {
-        let first = pick.files.first().and_then(|f| Path::new(f).file_name().map(|n| n.to_string_lossy().to_string()));
-        pick.downloaded = first.is_some_and(|n| files.iter().any(|f| f.file_name.eq_ignore_ascii_case(&n)));
+        let names: Vec<&str> = pick.files.iter().map(String::as_str).collect();
+        pick.downloaded = all_parts_present(&names, &files);
     }
     Ok(view)
+}
+
+/// Every file of a quant (all parts of a split model) is in the library. One part alone used
+/// to mark a 3-part quant as downloaded.
+fn all_parts_present(paths: &[&str], files: &[scan::LibraryFile]) -> bool {
+    !paths.is_empty()
+        && paths.iter().all(|p| {
+            Path::new(p).file_name().map(|n| n.to_string_lossy().to_string()).is_some_and(|n| files.iter().any(|f| f.file_name.eq_ignore_ascii_case(&n)))
+        })
 }
 
 // ─── Storage insights: drives, PCIe links, CPU or chipset lanes, speed tests, advice ───
@@ -1724,7 +1773,7 @@ pub async fn optimize_setup(state: State<'_, AppState>, req: OptimizeRequest) ->
             Some(p) => {
                 let path = Path::new(p);
                 let info = gguf::read_gguf_header(path)?;
-                let weights_bytes = std::fs::metadata(path)?.len();
+                let weights_bytes = scan::model_bytes(path)?;
                 Some(optimize_core::ModelFacts { info, weights_bytes })
             }
             None => None,
@@ -2076,6 +2125,12 @@ pub fn chat_stream(app: AppHandle, state: State<'_, AppState>, req: ChatStreamRe
             return Err(Error::Invalid("temperature must be between 0 and 2".into()));
         }
     }
+    if let Some(p) = req.top_p {
+        // Checked before a job starts: a job left unfinished blocks app updates.
+        if !(0.0..=1.0).contains(&p) {
+            return Err(Error::Invalid("top_p must be between 0 and 1".into()));
+        }
+    }
     let (job, cancel) = state.jobs.start();
     let jobs = state.jobs.clone();
     let mut overrides = match req.thinking.as_str() {
@@ -2087,9 +2142,6 @@ pub fn chat_stream(app: AppHandle, state: State<'_, AppState>, req: ChatStreamRe
         o.insert("temperature".into(), serde_json::json!(t));
     }
     if let Some(p) = req.top_p {
-        if !(0.0..=1.0).contains(&p) {
-            return Err(Error::Invalid("top_p must be between 0 and 1".into()));
-        }
         if let Some(o) = overrides.as_object_mut() {
             o.insert("top_p".into(), serde_json::json!(p));
         }

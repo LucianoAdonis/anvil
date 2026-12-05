@@ -17,6 +17,13 @@ pub struct LibraryFile {
     pub mmproj: bool,
     /// Second and later parts of a split model (`-00002-of-00003.gguf`).
     pub extra_shard: bool,
+    /// Bytes of the whole model: for the first part of a split model, every part found next to
+    /// it summed (a 94 GB model in 3 parts read as its 10 MB first part); else `size`.
+    #[serde(default)]
+    pub model_size: u64,
+    /// Parts of a split model found on disk (1 when not split).
+    #[serde(default)]
+    pub shards: u32,
 }
 
 /// Folders where engines keep GGUF files on this machine, that exist.
@@ -32,6 +39,57 @@ pub fn default_model_dirs(library_root: &Path) -> Vec<PathBuf> {
         v.push(PathBuf::from("C:\\ai\\models"));
     }
     v.into_iter().filter(|p| p.is_dir()).collect()
+}
+
+/// `(index, total)` from a split part's name (`name-00002-of-00003.gguf` -> `(2, 3)`).
+pub fn shard_of(name: &str) -> Option<(u32, u32)> {
+    let lower = name.to_ascii_lowercase();
+    let stem = lower.strip_suffix(".gguf")?;
+    let parts: Vec<&str> = stem.rsplitn(3, '-').collect();
+    if parts.len() == 3 && parts[1] == "of" {
+        let total = parts[0].parse().ok()?;
+        let idx = parts[2].rsplit('-').next()?.parse().ok()?;
+        return Some((idx, total));
+    }
+    None
+}
+
+/// Every part of the split model `path` belongs to that exists in its folder, in order (just
+/// `path` when it is not split). Engines load the first part and find the rest beside it.
+pub fn model_parts(path: &Path) -> Vec<PathBuf> {
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    if shard_of(&name).is_none() {
+        return vec![path.to_path_buf()];
+    }
+    let key = crate::storage::service::model_key(&name).to_ascii_lowercase();
+    let total = shard_of(&name).map(|s| s.1);
+    let dir = path.parent().unwrap_or(Path::new("."));
+    let mut parts: Vec<(u32, PathBuf)> = std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.flatten()
+                .filter_map(|e| {
+                    let n = e.file_name().to_string_lossy().to_string();
+                    let (idx, t) = shard_of(&n)?;
+                    (Some(t) == total && crate::storage::service::model_key(&n).to_ascii_lowercase() == key).then(|| (idx, e.path()))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    parts.sort();
+    if parts.is_empty() {
+        return vec![path.to_path_buf()];
+    }
+    parts.into_iter().map(|p| p.1).collect()
+}
+
+/// Bytes of the whole model at `path`: all its split parts summed (see `model_parts`).
+pub fn model_bytes(path: &Path) -> std::io::Result<u64> {
+    let own = std::fs::metadata(path)?.len();
+    let parts = model_parts(path);
+    if parts.len() <= 1 {
+        return Ok(own);
+    }
+    Ok(parts.iter().map(|p| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0)).sum())
 }
 
 fn is_extra_shard(name: &str) -> bool {
@@ -52,7 +110,32 @@ pub fn scan_dir(root: &Path) -> Vec<LibraryFile> {
     let mut out = Vec::new();
     walk(root, root, 0, &mut out);
     out.sort_by(|a, b| a.path.cmp(&b.path));
+    sum_split_models(&mut out);
     out
+}
+
+/// Fill `model_size` and `shards`: the first part of a split model carries the whole model.
+fn sum_split_models(files: &mut [LibraryFile]) {
+    let group = |f: &LibraryFile| {
+        let dir = Path::new(&f.path).parent().map(|p| p.display().to_string()).unwrap_or_default();
+        let total = shard_of(&f.file_name).map(|s| s.1).unwrap_or(0);
+        format!("{dir}|{}|{total}", crate::storage::service::model_key(&f.file_name).to_ascii_lowercase())
+    };
+    let keys: Vec<String> = files.iter().map(group).collect();
+    let totals: Vec<(u64, u32)> = keys
+        .iter()
+        .enumerate()
+        .map(|(i, k)| {
+            if shard_of(&files[i].file_name).is_none() {
+                return (files[i].size, 1);
+            }
+            keys.iter().zip(files.iter()).filter(|(k2, _)| *k2 == k).fold((0, 0), |(b, n), (_, f)| (b + f.size, n + 1))
+        })
+        .collect();
+    for (f, (bytes, n)) in files.iter_mut().zip(totals) {
+        f.model_size = if f.extra_shard { f.size } else { bytes };
+        f.shards = n;
+    }
 }
 
 fn walk(root: &Path, dir: &Path, depth: usize, out: &mut Vec<LibraryFile>) {
@@ -89,6 +172,8 @@ fn walk(root: &Path, dir: &Path, depth: usize, out: &mut Vec<LibraryFile>) {
             extra_shard: is_extra_shard(&file_name),
             file_name,
             size: meta.len(),
+            model_size: meta.len(),
+            shards: 1,
         });
     }
 }
@@ -134,5 +219,29 @@ mod tests {
         assert!(!files.iter().find(|f| f.file_name.contains("00001")).unwrap().extra_shard);
         assert!(files.iter().find(|f| f.file_name.contains("00002-of")).unwrap().extra_shard);
         assert_eq!(files.iter().find(|f| f.file_name == "loose.gguf").unwrap().repo, None);
+        assert_eq!(q.model_size, 4);
+    }
+
+    #[test]
+    fn split_models_are_sized_from_every_part() {
+        let d = tempfile::tempdir().unwrap();
+        let repo = d.path().join("unsloth").join("Big-GGUF");
+        std::fs::create_dir_all(&repo).unwrap();
+        std::fs::write(repo.join("Big-Q4_K_M-00001-of-00003.gguf"), vec![0u8; 10]).unwrap();
+        std::fs::write(repo.join("Big-Q4_K_M-00002-of-00003.gguf"), vec![0u8; 500]).unwrap();
+        std::fs::write(repo.join("Big-Q4_K_M-00003-of-00003.gguf"), vec![0u8; 400]).unwrap();
+        std::fs::write(repo.join("Big-Q8_0-00001-of-00002.gguf"), vec![0u8; 7]).unwrap();
+        std::fs::write(repo.join("mmproj-F16.gguf"), vec![0u8; 3]).unwrap();
+        let files = scan_dir(d.path());
+        let first = files.iter().find(|f| f.file_name == "Big-Q4_K_M-00001-of-00003.gguf").unwrap();
+        assert_eq!((first.size, first.model_size, first.shards), (10, 910, 3));
+        let q8 = files.iter().find(|f| f.file_name.starts_with("Big-Q8_0")).unwrap();
+        assert_eq!((q8.model_size, q8.shards), (7, 1), "a missing part is not invented");
+        let first_path = Path::new(&first.path);
+        assert_eq!(model_bytes(first_path).unwrap(), 910);
+        assert_eq!(model_parts(first_path).len(), 3);
+        assert_eq!(model_parts(&repo.join("mmproj-F16.gguf")).len(), 1);
+        assert_eq!(shard_of("x-00002-of-00010.gguf"), Some((2, 10)));
+        assert_eq!(shard_of("x-Q4_K_M.gguf"), None);
     }
 }

@@ -395,7 +395,15 @@ pub fn restore(store: &Store) -> Result<RestoreOutcome> {
 /// Save a template as the user's profile (replacing one of the same name).
 pub fn apply(store: &Store, id: &str, model: &str, name: Option<&str>) -> Result<Profile> {
     let d = find(id).ok_or_else(|| Error::Invalid(format!("unknown default profile '{id}'")))?;
-    let p = to_profile(&d, model, name)?;
+    let mut p = to_profile(&d, model, name)?;
+    // Applying the same default for a second model used to replace the first model's profile.
+    if name.map(str::trim).filter(|n| !n.is_empty()).is_none() {
+        let existing = store.profiles()?;
+        let taken = |n: &str| existing.iter().any(|o| o.name.eq_ignore_ascii_case(n) && !(o.name == n && (o.model.is_empty() || o.model == p.model)));
+        if taken(&p.name) {
+            p.name = (2..).map(|i| format!("{}-{i}", d.id)).find(|n| !existing.iter().any(|o| o.name.eq_ignore_ascii_case(n))).unwrap_or_default();
+        }
+    }
     store.save_profile(&p)?;
     Ok(p)
 }
@@ -561,6 +569,30 @@ mod tests {
         assert_eq!((back.context, back.model.as_str()), (65_536, "qwen3.6-35b-a3b"));
         // Nothing left to do the second time.
         assert_eq!(restore(&store).unwrap(), RestoreOutcome::default());
+    }
+
+    #[test]
+    fn a_default_applied_for_a_second_model_gets_its_own_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let a = apply(&store, "lmstudio-coding-agent", "model-a", None).unwrap();
+        let again = apply(&store, "lmstudio-coding-agent", "model-a", None).unwrap();
+        assert_eq!(a.name, again.name, "same model: the same profile is updated");
+        let b = apply(&store, "lmstudio-coding-agent", "model-b", None).unwrap();
+        assert_eq!(b.name, "lmstudio-coding-agent-2");
+        let names: Vec<_> = store.profiles().unwrap().into_iter().map(|p| (p.name, p.model)).collect();
+        assert!(names.contains(&("lmstudio-coding-agent".into(), "model-a".into())), "{names:?}");
+        assert!(names.contains(&("lmstudio-coding-agent-2".into(), "model-b".into())));
+    }
+
+    #[test]
+    fn profile_names_differing_only_in_case_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let mut p = to_profile(&find("lmstudio-fast-chat").unwrap(), "m", Some("coder")).unwrap();
+        store.save_profile(&p).unwrap();
+        p.name = "Coder".into();
+        assert!(store.save_profile(&p).unwrap_err().to_string().contains("already exists"));
     }
 
     #[test]

@@ -421,6 +421,7 @@ pub async fn run(
     let gpu = runner::finish_gpu(sampler);
     on_progress(Progress::Finished);
     let mut r = runner::result_shell(&cfg, &RunOptions { run_type: Some("multi-agent".into()), ..opts });
+    r.engine_state = runner::engine_snapshot(&client, &cfg).await;
     r.suite = "multi-agent".into();
     let notes = notes(&levels);
     let errors: u32 = levels.iter().map(|l| l.errors + l.timeouts).sum();

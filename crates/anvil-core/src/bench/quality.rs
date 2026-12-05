@@ -312,6 +312,7 @@ pub async fn run(cfg: RunConfig, opts: RunOptions, cancel: Arc<AtomicBool>, on_p
     let gpu = runner::finish_gpu(sampler);
     on_progress(Progress::Finished);
     let mut r = runner::result_shell(&cfg, &RunOptions { run_type: Some("quality".into()), ..opts });
+    r.engine_state = runner::engine_snapshot(&client, &cfg).await;
     r.suite = QUALITY_VERSION.into();
     r.validity_notes.push(DISCLAIMER.into());
     if report.errors > 0 {

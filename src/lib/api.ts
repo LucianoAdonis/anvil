@@ -79,6 +79,8 @@ export interface StartedEngine {
   base_url: string;
   pid: number | null;
   command: string[];
+  /** Profile fields this engine could not take from Anvil, with where to set them. */
+  not_applied?: string[];
 }
 
 export interface EngineInfo {
@@ -289,7 +291,14 @@ export interface LibraryFile {
   size: number;
   mmproj: boolean;
   extra_shard: boolean;
+  /** The whole model: all parts of a split model summed (0 or missing in older data). */
+  model_size?: number;
+  /** Parts of a split model found on disk (1 when not split). */
+  shards?: number;
 }
+
+/** Bytes of the whole model a library file stands for (split parts summed). */
+export const modelBytes = (f: { size: number; model_size?: number }): number => f.model_size || f.size;
 
 export interface GgufInfo {
   version: number;
@@ -623,8 +632,6 @@ export const api = {
     invoke<LinkMode>("model_expose", { path, engine, allowCopy }),
   hfSearch: (query: string) => invoke<HfModel[]>("hf_search", { query }),
   hfFiles: (repo: string) => invoke<HfFile[]>("hf_files", { repo }),
-  hfDownload: (repo: string, path: string, sha256: string | null) =>
-    invoke<number>("hf_download", { repo, path, sha256 }),
   jobCancel: (job: number) => invoke<boolean>("job_cancel", { job }),
   profilesList: () => invoke<Profile[]>("profiles_list"),
   profileSave: (profile: Profile) => invoke<void>("profile_save", { profile }),
@@ -632,6 +639,8 @@ export const api = {
   profileValidate: (profile: Profile) => invoke<string[]>("profile_validate", { profile }),
   suites: () => invoke<Suite[]>("suites"),
   benchRun: (req: BenchRequest) => invoke<number>("bench_run", { req }),
+  /** The benchmark job running now (to follow it again after leaving the page), or null. */
+  benchActive: () => invoke<number | null>("bench_active"),
   resultsList: () => invoke<BenchResult[]>("results_list"),
   resultDelete: (id: string) => invoke<void>("result_delete", { id }),
   resultMarkdown: (id: string, compareTo: string | null) =>

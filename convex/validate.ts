@@ -94,6 +94,10 @@ export interface Submission {
   thinking_observed: (typeof THINKING_OBSERVED)[number] | null;
   quality: SharedQuality | null;
   agents: SharedAgents | null;
+  /** v2, optional: quantization label (Q4_K_M, UD-Q4_K_XL); null when unknown. */
+  quant: string | null;
+  /** v2, optional: KV cache type (f16, q8_0); null when unknown. */
+  kv_type: string | null;
 }
 
 export type Validation = { ok: true; value: Submission } | { ok: false; errors: string[] };
@@ -449,7 +453,11 @@ export function validateSubmission(body: unknown, now: number): Validation {
   let thinking_observed: (typeof THINKING_OBSERVED)[number] | null = null;
   let quality: SharedQuality | null = null;
   let agents: SharedAgents | null = null;
+  let quant: string | null = null;
+  let kv_type: string | null = null;
   if (v2) {
+    quant = obj.quant === undefined ? null : nstr("quant", obj.quant, 1, 24, /^[A-Za-z0-9_.-]+$/);
+    kv_type = obj.kv_type === undefined ? null : nstr("kv_type", obj.kv_type, 1, 12, /^[A-Za-z0-9_]+$/);
     if (RUN_TYPES.includes(obj.run_type as any)) run_type = obj.run_type as (typeof RUN_TYPES)[number];
     else err("run_type", `must be one of ${RUN_TYPES.join(", ")}`);
 
@@ -500,6 +508,8 @@ export function validateSubmission(body: unknown, now: number): Validation {
     thinking_observed,
     quality,
     agents,
+    quant,
+    kv_type,
   };
 
   return { ok: true, value };

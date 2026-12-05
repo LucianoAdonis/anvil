@@ -21,6 +21,16 @@ pub fn to_markdown(r: &BenchResult) -> String {
     if let Some(p) = &r.profile {
         s.push_str(&format!("- Profile: {} (context {} x {} slots)\n", p.name, p.context, p.parallel));
     }
+    if let Some(e) = &r.engine_state {
+        let mut parts = Vec::new();
+        if let Some(q) = &e.quant { parts.push(format!("quant {q}")); }
+        if let Some(c) = e.context { parts.push(format!("context {c}")); }
+        if let Some(k) = &e.kv_type { parts.push(format!("KV {k}")); }
+        if let Some(p) = e.parallel { parts.push(format!("{p} slots")); }
+        if !parts.is_empty() {
+            s.push_str(&format!("- Loaded as: {} (from {})\n", parts.join(", "), e.source));
+        }
+    }
     if let Some(h) = &r.hardware {
         s.push_str(&format!("- Machine: {}, {} GB RAM, {} ({} GB VRAM), {}\n", h.cpu, h.ram_gb, h.gpus.join(" + "), h.vram_gb, h.os));
     }

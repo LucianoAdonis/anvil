@@ -37,6 +37,12 @@ describe("Benchmarks", () => {
     expect(within(card).getByRole("button", { name: /stop queue/i })).toBeInTheDocument();
   });
 
+  it("follows a run that is still going after leaving and coming back", async () => {
+    vi.mocked(api.benchActive).mockResolvedValueOnce(41);
+    render(<Benchmarks />);
+    expect(await screen.findByText(/still running; following it again/)).toBeInTheDocument();
+  });
+
   it("says when sharing is off instead of hiding the Share button silently", async () => {
     vi.mocked(api.shareInfo).mockResolvedValueOnce({ available: true, enabled: false, community_url: "https://anvil-results.convex.site" });
     render(<Benchmarks />);

@@ -172,6 +172,15 @@ describe("validateSubmission, anvil-share/2", () => {
   const qualityBody = () => v2({ run_type: "quality", suite: "anvil-quality/1", scenarios: [], quality: quality() });
   const agentsBody = () => v2({ run_type: "multi-agent", suite: "multi-agent", scenarios: [], agents: { turns: 8, system_tokens: 3000, levels: [level(1, 50.4), level(2, 68.9), level(4, 74.8)] } });
 
+  it("keeps the quant and KV type a v2 body reports", () => {
+    const r = validateSubmission(v2({ quant: "UD-Q4_K_XL", kv_type: "q8_0" }), NOW);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect([r.value.quant, r.value.kv_type]).toEqual(["UD-Q4_K_XL", "q8_0"]);
+    const none = validateSubmission(v2({}), NOW);
+    if (none.ok) expect([none.value.quant, none.value.kv_type]).toEqual([null, null]);
+    expect(errorsOf(v2({ quant: "../etc" })).some((e) => e.startsWith("quant:"))).toBe(true);
+  });
+
   it("still accepts v1 bodies and reads them as speed suites", () => {
     const r = validateSubmission(good(), NOW);
     expect(r.ok).toBe(true);

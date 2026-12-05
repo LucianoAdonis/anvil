@@ -46,6 +46,22 @@ function CodeBlock({ node, children }: { node?: HastNode; children?: ReactNode }
   );
 }
 
+interface MdNode {
+  type: string;
+  value?: string;
+  children?: MdNode[];
+}
+
+/** Raw HTML in a reply is shown as the text it is, never dropped: without this `Vec<T>` read
+ *  as `Vec` and `<thinking>` notes vanished (react-markdown skips html nodes). */
+function remarkHtmlAsText() {
+  const walk = (node: MdNode) => {
+    if (node.type === "html") node.type = "text";
+    node.children?.forEach(walk);
+  };
+  return (tree: MdNode) => walk(tree);
+}
+
 const components: Components = {
   pre: ({ node, children }) => <CodeBlock node={node as HastNode}>{children}</CodeBlock>,
   a: ({ href, children }) => (
@@ -78,7 +94,7 @@ const components: Components = {
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
     <div className="md">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize, [rehypeHighlight, { detect: false }]]} components={components}>
+      <ReactMarkdown remarkPlugins={[remarkGfm, remarkHtmlAsText]} rehypePlugins={[rehypeSanitize, [rehypeHighlight, { detect: false }]]} components={components}>
         {text}
       </ReactMarkdown>
     </div>

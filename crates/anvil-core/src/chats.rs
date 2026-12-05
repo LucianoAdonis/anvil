@@ -511,14 +511,16 @@ const MODEL_EXTENSIONS: [&str; 4] = [".gguf", ".safetensors", ".bin", ".ggml"];
 pub fn model_label(id: &str) -> String {
     let trimmed = id.trim().trim_end_matches(['/', '\\']);
     let mut base = trimmed.rsplit(['/', '\\']).next().unwrap_or("");
+    // Byte offsets below are checked against char boundaries: a CJK or emoji title with a "/"
+    // panicked here on a byte slice, and the panic hid every saved chat.
     for ext in MODEL_EXTENSIONS {
-        if base.len() > ext.len() && base.to_lowercase().ends_with(ext) {
-            base = &base[..base.len() - ext.len()];
+        let cut = base.len().wrapping_sub(ext.len());
+        if base.len() > ext.len() && base.is_char_boundary(cut) && base[cut..].eq_ignore_ascii_case(ext) {
+            base = &base[..cut];
         }
     }
     // "-00001-of-00003"
-    let bytes = base.as_bytes();
-    if bytes.len() > 15 {
+    if base.len() > 15 && base.is_char_boundary(base.len() - 15) {
         let tail = &base[base.len() - 15..];
         let t = tail.as_bytes();
         if t[0] == b'-' && &tail[6..10] == "-of-" && t[1..6].iter().chain(&t[10..15]).all(u8::is_ascii_digit) {
@@ -1010,6 +1012,12 @@ mod tests {
         assert_eq!(display_title("  Explain   KV cache "), "Explain KV cache");
         let c = chat("p1", r"C:\models\Qwen3-8B-Q4_K_M.gguf", vec![]);
         assert_eq!(summary(&c, None).title, "Qwen3-8B-Q4_K_M", "the list never shows a path");
+        // Multi-byte titles never panic on a byte slice.
+        for t in ["量子コンピュータについて/説明してください", "对比/llama.cpp和vLLM的速度表现如何呢", "🚀🚀🚀🚀🚀/🔥🔥🔥🔥🔥🔥", "模型/qwen-量子-00001-of-00003.gguf", "x/日本語.GGUF"] {
+            let _ = model_label(t);
+            let _ = display_title(t);
+        }
+        assert_eq!(model_label("x/日本語.GGUF"), "日本語");
     }
 
     #[test]
