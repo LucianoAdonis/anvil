@@ -1,7 +1,7 @@
 name: release
 # Tag v* builds Windows (NSIS + MSI) and macOS (universal DMG) into a draft release, uploads the
-# CLI, writes latest.json for the in-app updater, adds version-free copies of the installers for
-# the site's direct download links, then publishes the release.
+# CLI, renames the installers to plain names for the site's direct download links, writes
+# latest.json for the in-app updater, then publishes the release.
 #
 # Every signature turns on by itself when its secrets exist and is skipped (with a warning)
 # when they do not, so an unconfigured fork still produces unsigned builds:
@@ -70,7 +70,7 @@ jobs:
             args: --target universal-apple-darwin
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
             cli: anvil
-            asset: anvil-cli-macos-arm64
+            asset: anvil-cli-macos-arm64.zip
     runs-on: ${{ matrix.os }}
     env:
       # Compiled into the app and CLI so they can share results (see docs/COMMUNITY.md).
@@ -341,12 +341,52 @@ jobs:
         if: runner.os == 'Windows' && env.WIN_SIGNER == 'azure'
         shell: pwsh
         run: ./scripts/sign-windows.ps1 target/release/anvil.exe
+      # A bare binary downloaded in a browser loses its execute bit and, unsigned, is refused by
+      # Gatekeeper. So the macOS CLI is signed with the Developer ID (hardened runtime),
+      # notarized, and shipped in a zip that keeps the execute bit (a bare binary cannot be
+      # stapled; Gatekeeper checks the notarization online on first run).
+      - name: Sign and notarize the CLI (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          bin="target/release/${{ matrix.cli }}"
+          if [ "$HAS_APPLE_CERT" != "true" ]; then
+            echo "::warning::APPLE_CERTIFICATE is not set: the macOS CLI is not signed or notarized, so Gatekeeper will block it."
+            exit 0
+          fi
+          kc="$RUNNER_TEMP/anvil-cli.keychain-db"; kcpass=$(openssl rand -hex 16)
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$kcpass" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$kcpass" "$kc"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$kcpass" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/cert.p12"
+          identity="${APPLE_SIGNING_IDENTITY:-$(security find-identity -v -p codesigning "$kc" | grep -m1 'Developer ID Application' | sed -E 's/.*"(.*)"/\1/')}"
+          codesign --force --options runtime --timestamp --keychain "$kc" --sign "$identity" "$bin"
+          codesign --verify --strict --verbose=2 "$bin"
+          ditto -c -k "$bin" "$RUNNER_TEMP/notarize.zip"
+          if [ -n "$APPLE_API_KEY_PATH" ]; then
+            xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait
+          elif [ -n "$APPLE_ID" ]; then
+            xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+          else
+            echo "::warning::No notarization credentials: the macOS CLI is signed but not notarized."
+          fi
+          security delete-keychain "$kc"
       - name: Upload the CLI
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp "target/release/${{ matrix.cli }}" "${{ matrix.asset }}"
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            # Inside the zip the tool is just "anvil"; unzipping keeps it executable.
+            mkdir -p cli-zip && cp "target/release/${{ matrix.cli }}" cli-zip/anvil
+            (cd cli-zip && ditto -c -k anvil "../${{ matrix.asset }}")
+          else
+            cp "target/release/${{ matrix.cli }}" "${{ matrix.asset }}"
+          fi
           gh release upload "$GITHUB_REF_NAME" "${{ matrix.asset }}" --clobber
 
   publish:
@@ -357,6 +397,34 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Plain download names
+        # Renames the installers to names without the version, so
+        # github.com/<repo>/releases/latest/download/<name> always serves the newest one and the
+        # release page lists one obvious file per system. The landing page and its short links
+        # (anvil.neorgon.com/download/windows/ and /macos/) use these names: keep them in step
+        # with site/index.html, site/download/ and .github/release-notes.md. The updater archive
+        # gets an "updater-" name so nobody mistakes it for the app. Runs before latest.json is
+        # written, which reads the renamed .sig files (scripts/updater-manifest.mjs knows both).
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ needs.create-release.outputs.id }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?per_page=100" --jq '.[] | "\(.id) \(.name)"' > assets.txt
+          rename() { # rename <regex for the tauri name> <fixed name>
+            line=$(grep -E " $1\$" assets.txt || true)
+            if [ "$(printf '%s' "$line" | grep -c .)" != 1 ]; then
+              echo "::warning::Expected exactly one asset matching $1, found: ${line:-none}. Not renamed, so the site's direct link to $2 will fail for this release."
+              return
+            fi
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/assets/${line%% *}" -f name="$2" --jq '"renamed to \(.name)"'
+          }
+          rename 'Anvil_[^ ]*_x64-setup\.exe' Anvil-windows-x64-setup.exe
+          rename 'Anvil_[^ ]*_x64-setup\.exe\.sig' Anvil-windows-x64-setup.exe.sig
+          rename 'Anvil_[^ ]*_x64_en-US\.msi' Anvil-windows-x64.msi
+          rename 'Anvil_[^ ]*_x64_en-US\.msi\.sig' Anvil-windows-x64.msi.sig
+          rename 'Anvil_[^ ]*_universal\.dmg' Anvil-macos-universal.dmg
+          rename 'Anvil_[^ ]*_universal\.app\.tar\.gz' updater-macos-universal.app.tar.gz
+          rename 'Anvil_[^ ]*_universal\.app\.tar\.gz\.sig' updater-macos-universal.app.tar.gz.sig
       - name: Write latest.json
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -369,29 +437,6 @@ jobs:
           else
             echo "::warning::No updater signatures in this release, so no latest.json."
           fi
-      - name: Stable download names
-        # Copies of the installers under names without the version, so
-        # github.com/<repo>/releases/latest/download/<name> always serves the newest one. The
-        # landing page and its short links (anvil.neorgon.com/download/windows/ and /macos/) use
-        # these; keep the names in step with site/index.html and site/download/go.js. The CLI
-        # names (anvil-cli-*) already carry no version.
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          mkdir -p stable && cd stable
-          copy() { # copy <pattern> <fixed name>
-            rm -f -- *
-            if gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern "$1" && [ "$(ls | wc -l)" = 1 ]; then
-              mv -- * "$2"
-              gh release upload "$GITHUB_REF_NAME" "$2" --repo "$GITHUB_REPOSITORY" --clobber
-              rm -f -- "$2"
-            else
-              echo "::warning::Expected exactly one asset matching $1 in this release, so no $2 copy. The site's direct link for it will fail until this is fixed."
-            fi
-          }
-          copy 'Anvil_*_x64-setup.exe' Anvil-windows-x64-setup.exe
-          copy 'Anvil_*_x64_en-US.msi' Anvil-windows-x64.msi
-          copy 'Anvil_*_universal.dmg' Anvil-macos-universal.dmg
       - name: Publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

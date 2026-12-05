@@ -340,7 +340,7 @@
   }
 
   var MATCH = {
-    "windows-setup": function (n) { return /_x64-setup\.exe$/i.test(n); },
+    "windows-setup": function (n) { return /[_-]x64-setup\.exe$/i.test(n); },
     "windows-msi": function (n) { return /\.msi$/i.test(n); },
     "windows-cli": function (n) { return /^anvil-cli-windows.*\.exe$/i.test(n); },
     "mac-dmg": function (n) { return /\.dmg$/i.test(n); },

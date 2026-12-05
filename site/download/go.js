@@ -2,10 +2,10 @@
 // /download/windows/ and /download/macos/. GitHub Pages cannot send server redirects, so each page
 // sends the browser straight to the installer file.
 //
-// Every release since v0.5.0 also carries copies of the installers under fixed names (see the
-// "Stable download names" step in .github/workflows/release.yml), so
+// From v0.5.0 the release workflow renames the installers to fixed names (the "Plain download
+// names" step in .github/workflows/release.yml), so
 // github.com/<repo>/releases/latest/download/<fixed name> is always the newest installer and needs
-// no API call. The GitHub API is asked first only so older releases without those copies still
+// no API call. The GitHub API is asked first only so older releases with versioned names still
 // work; when it is slow, rate-limited or blocked, the fixed-name link is used.
 (function () {
   var REPO = "LucianoAdonis/anvil";

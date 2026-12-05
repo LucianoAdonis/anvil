@@ -15,6 +15,17 @@ test("classifies the bundles tauri-action uploads", () => {
   assert.equal(classify("anvil-cli-windows-x64.exe"), null);
 });
 
+test("classifies the fixed names the release workflow renames the bundles to", () => {
+  assert.deepEqual(classify("Anvil-windows-x64-setup.exe").keys, ["windows-x86_64"]);
+  assert.equal(classify("Anvil-windows-x64-setup.exe").rank, 2);
+  assert.deepEqual(classify("Anvil-windows-x64.msi").keys, ["windows-x86_64"]);
+  assert.equal(classify("Anvil-windows-x64.msi").rank, 1);
+  assert.deepEqual(classify("updater-macos-universal.app.tar.gz").keys, ["darwin-aarch64", "darwin-x86_64"]);
+  assert.equal(classify("Anvil-macos-universal.dmg"), null);
+  assert.equal(classify("anvil-cli-macos-arm64.zip"), null);
+  assert.equal(classify("anvil-cli-windows-x64.exe"), null);
+});
+
 test("prefers NSIS over MSI and serves both Mac archs from a universal build", () => {
   const m = buildManifest({
     ...base,
