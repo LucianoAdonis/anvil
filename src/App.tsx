@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import "./styles.css";
 import { api, type AppInfo } from "./lib/api";
-import { applyTheme, announceTheme, THEME_EVENT, type ThemeChoice } from "./lib/theme";
-import { Button, Icon, ToastProvider, type IconName } from "./components/ui";
+import { chooseTheme, getTheme, nextTheme, parseTheme, setTheme, THEME_CHOICES, useTheme } from "./lib/theme";
+import { Icon, Menu, ToastProvider, type IconName } from "./components/ui";
 import { BrandMark } from "./components/ui";
 import StatusBar, { useShellStatus } from "./components/StatusBar";
 import { TipsProvider } from "./lib/tips";
@@ -98,9 +98,28 @@ const PAGE_WORDS: Partial<Record<PageId, string>> = {
   simulator: "compare mac pc gpu expected speed estimate quant quality tok/s feel reading",
 };
 
-const THEME_NEXT: Record<ThemeChoice, ThemeChoice> = { system: "light", light: "dark", dark: "system" };
-const THEME_ICON: Record<ThemeChoice, IconName> = { system: "monitor", light: "sun", dark: "moon" };
-const THEME_LABEL: Record<ThemeChoice, string> = { system: "System", light: "Light", dark: "Dark" };
+/** Sidebar theme picker: shows the choice (System stays System) and opens a menu to change it. */
+function ThemeMenu() {
+  const { choice } = useTheme();
+  const current = THEME_CHOICES.find((t) => t.id === choice) ?? THEME_CHOICES[0];
+  return (
+    <Menu
+      className="theme-menu"
+      label="Theme"
+      triggerLabel={`Theme: ${current.label}`}
+      buttonLabel={current.label}
+      icon={current.icon}
+      variant="ghost"
+      placement="above"
+      items={THEME_CHOICES.map((t) => ({
+        label: t.label,
+        icon: t.icon,
+        checked: t.id === choice,
+        onSelect: () => void chooseTheme(t.id),
+      }))}
+    />
+  );
+}
 
 function renderPage(page: PageId, navigate: (p: PageId) => void) {
   switch (page) {
@@ -128,7 +147,6 @@ function renderPage(page: PageId, navigate: (p: PageId) => void) {
 function Shell() {
   const [page, setPage] = useState<PageId>("home");
   const [info, setInfo] = useState<AppInfo | null>(null);
-  const [theme, setTheme] = useState<ThemeChoice>("system");
   const status = useShellStatus();
   const mainRef = useRef<HTMLElement>(null);
   const [palette, setPalette] = useState(false);
@@ -147,35 +165,19 @@ function Shell() {
     // Apply the saved theme at start-up, not only when Settings is opened.
     api.settingsGet()
       .then((s) => {
-        const t = (["light", "dark"].includes(s.theme) ? s.theme : "system") as ThemeChoice;
-        setTheme(t);
-        applyTheme(t);
+        // Settings are the source of truth; the cached choice painted the first frame.
+        setTheme(parseTheme(s.theme));
         // First run: the guide opens once. In browser preview only on request (#onboarding).
         const preview = !!window.__ANVIL_PREVIEW__;
         if (preview ? window.location.hash.includes("onboarding") : !s.onboarded) setOnboarding(true);
       })
       .catch(() => {});
-    const onTheme = (e: Event) => setTheme((e as CustomEvent<ThemeChoice>).detail);
-    window.addEventListener(THEME_EVENT, onTheme);
-    return () => window.removeEventListener(THEME_EVENT, onTheme);
   }, []);
 
   // Each page starts at the top.
   useEffect(() => {
     mainRef.current?.scrollTo?.({ top: 0 });
   }, [page]);
-
-  async function cycleTheme() {
-    const next = THEME_NEXT[theme];
-    setTheme(next);
-    announceTheme(next);
-    try {
-      const s = await api.settingsGet();
-      await api.settingsSave({ ...s, theme: next });
-    } catch {
-      // The choice still applies for this session.
-    }
-  }
 
   const help: HelpActions = {
     openGlossary: (id?: string) => {
@@ -193,8 +195,6 @@ function Shell() {
   }
 
   // Global shortcuts (src/lib/shortcuts.ts). Only Ctrl+K works while one of our dialogs is open.
-  const cycleRef = useRef(cycleTheme);
-  cycleRef.current = cycleTheme;
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const action = matchShortcut(e);
@@ -208,7 +208,7 @@ function Shell() {
       e.preventDefault();
       if (action.type === "shortcuts") setShortcuts(true);
       else if (action.type === "glossary") setPage("glossary");
-      else if (action.type === "theme") void cycleRef.current();
+      else if (action.type === "theme") void chooseTheme(nextTheme(getTheme()));
       else if (action.type === "page") setPage(action.page as PageId);
     }
     window.addEventListener("keydown", onKey);
@@ -231,7 +231,14 @@ function Shell() {
     { id: "act-new-profile", label: "New profile", group: "Actions", icon: "plus", keywords: "create profile launch config engine", run: () => goTo("profiles", "new") },
     { id: "act-guide", label: "Run the first-run guide", group: "Actions", icon: "sparkles", keywords: "onboarding welcome wizard setup help start", run: () => setOnboarding(true) },
     { id: "act-shortcuts", label: "Keyboard shortcuts", group: "Actions", icon: "info", keys: ["?"], keywords: "keys cheat sheet hotkeys", run: () => setShortcuts(true) },
-    { id: "act-theme", label: `Switch theme (now ${THEME_LABEL[theme]})`, group: "Actions", icon: THEME_ICON[theme], keys: [MOD, "Shift", "L"], keywords: "dark light appearance", run: () => void cycleTheme() },
+    ...THEME_CHOICES.map((t) => ({
+      id: `act-theme-${t.id}`,
+      label: t.id === "system" ? "Theme: follow the system" : `Theme: ${t.label.toLowerCase()}`,
+      group: "Actions" as const,
+      icon: t.icon,
+      keywords: "theme dark light system appearance mode colour color",
+      run: () => void chooseTheme(t.id),
+    })),
     { id: "act-export", label: "Export or import profiles and settings", group: "Actions", icon: "share", keywords: "backup transfer json toml", run: () => goTo("settings", "transfer") },
     { id: "act-privacy", label: "What Anvil changes on your PC", group: "Actions", icon: "folder", keywords: "privacy telemetry network files uninstall disk", run: () => goTo("settings", "privacy") },
     { id: "act-updates", label: "Check for Anvil updates", group: "Actions", icon: "refresh", keywords: "version upgrade", run: () => goTo("settings", "updates") },
@@ -291,16 +298,7 @@ function Shell() {
         </nav>
         <div className="sidebar-foot">
           <UpdateButton />
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={THEME_ICON[theme]}
-            aria-label={`Theme: ${THEME_LABEL[theme]}. Switch theme`}
-            title={`Theme: ${THEME_LABEL[theme]}`}
-            onClick={() => void cycleTheme()}
-          >
-            {THEME_LABEL[theme]}
-          </Button>
+          <ThemeMenu />
           <span className="spacer" />
           <span className="version">{info ? `v${info.version}` : ""}</span>
         </div>
