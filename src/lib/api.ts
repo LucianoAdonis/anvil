@@ -289,7 +289,14 @@ export interface LibraryFile {
   size: number;
   mmproj: boolean;
   extra_shard: boolean;
+  /** The whole model: all parts of a split model summed (0 or missing in older data). */
+  model_size?: number;
+  /** Parts of a split model found on disk (1 when not split). */
+  shards?: number;
 }
+
+/** Bytes of the whole model a library file stands for (split parts summed). */
+export const modelBytes = (f: { size: number; model_size?: number }): number => f.model_size || f.size;
 
 export interface GgufInfo {
   version: number;

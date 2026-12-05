@@ -502,7 +502,7 @@ pub async fn fit_estimate(state: State<'_, AppState>, path: String, context: u64
     tokio::task::spawn_blocking(move || {
         let p = Path::new(&path);
         let info = gguf::read_gguf_header(p)?;
-        let size = std::fs::metadata(p)?.len();
+        let size = scan::model_bytes(p)?;
         // Hybrid attention and unified memory are handled in anvil-core (issues #6, #11).
         let budget = fit::memory_budget(&hardware::detect(), share);
         Ok(fit::input_for_budget(&info, size, context, &cache_type, &budget, 1).map(|i| fit::estimate(&i)))
@@ -526,8 +526,21 @@ pub fn model_expose(path: String, engine: EngineKind, allow_copy: bool) -> Resul
                 .and_then(|p| p.file_name())
                 .map(|s| s.to_os_string())
                 .unwrap_or_else(|| "anvil".into());
-            let dst = home.join(".lmstudio").join("models").join(publisher).join(repo).join(file);
-            link::expose(&src, &dst, allow_copy)
+            let dst_dir = home.join(".lmstudio").join("models").join(publisher).join(repo);
+            let mode = link::expose(&src, &dst_dir.join(file), allow_copy)?;
+            // A split model needs every part beside the first, and a vision model its projector.
+            let mut extra: Vec<PathBuf> = scan::model_parts(&src).into_iter().filter(|p| p != &src).collect();
+            if let Some(dir) = src.parent() {
+                extra.extend(std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| {
+                    p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).is_some_and(|n| n.starts_with("mmproj") && n.ends_with(".gguf"))
+                }));
+            }
+            for part in extra {
+                if let Some(name) = part.file_name() {
+                    link::expose(&part, &dst_dir.join(name), allow_copy)?;
+                }
+            }
+            Ok(mode)
         }
         EngineKind::LlamaCpp => Ok(link::LinkMode::Existing),
         other => Err(Error::Invalid(format!("{} keeps models in its own store; import from its app", other.display_name()))),
@@ -1487,14 +1500,14 @@ pub async fn hub_models(state: State<'_, AppState>, filter: Option<anvil_core::l
     let mut entries = hub::entries(&data, vram, hw.ram_total_bytes, &filter);
     for e in &mut entries {
         for q in &mut e.quants {
-            let first = data
+            let names: Vec<&str> = data
                 .models
                 .iter()
                 .find(|m| m.id == e.model.id)
                 .and_then(|m| m.gguf.quants.iter().find(|x| x.label == q.label))
-                .and_then(|x| x.files.first())
-                .and_then(|f| Path::new(&f.path).file_name().map(|n| n.to_string_lossy().to_string()));
-            q.downloaded = first.is_some_and(|n| files.iter().any(|f| f.file_name.eq_ignore_ascii_case(&n)));
+                .map(|x| x.files.iter().map(|f| f.path.as_str()).collect())
+                .unwrap_or_default();
+            q.downloaded = all_parts_present(&names, &files);
         }
     }
     Ok(HubView {
@@ -1537,10 +1550,19 @@ pub async fn build_view(state: State<'_, AppState>, tier: Option<String>) -> Res
     let settings = state.store.settings()?;
     let files = library_files(&state, &settings);
     for pick in [view.plan.full_gpu.as_mut(), view.plan.offload.as_mut()].into_iter().flatten() {
-        let first = pick.files.first().and_then(|f| Path::new(f).file_name().map(|n| n.to_string_lossy().to_string()));
-        pick.downloaded = first.is_some_and(|n| files.iter().any(|f| f.file_name.eq_ignore_ascii_case(&n)));
+        let names: Vec<&str> = pick.files.iter().map(String::as_str).collect();
+        pick.downloaded = all_parts_present(&names, &files);
     }
     Ok(view)
+}
+
+/// Every file of a quant (all parts of a split model) is in the library. One part alone used
+/// to mark a 3-part quant as downloaded.
+fn all_parts_present(paths: &[&str], files: &[scan::LibraryFile]) -> bool {
+    !paths.is_empty()
+        && paths.iter().all(|p| {
+            Path::new(p).file_name().map(|n| n.to_string_lossy().to_string()).is_some_and(|n| files.iter().any(|f| f.file_name.eq_ignore_ascii_case(&n)))
+        })
 }
 
 // ─── Storage insights: drives, PCIe links, CPU or chipset lanes, speed tests, advice ───
@@ -1738,7 +1760,7 @@ pub async fn optimize_setup(state: State<'_, AppState>, req: OptimizeRequest) ->
             Some(p) => {
                 let path = Path::new(p);
                 let info = gguf::read_gguf_header(path)?;
-                let weights_bytes = std::fs::metadata(path)?.len();
+                let weights_bytes = scan::model_bytes(path)?;
                 Some(optimize_core::ModelFacts { info, weights_bytes })
             }
             None => None,

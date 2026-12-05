@@ -189,6 +189,8 @@ mod tests {
             size,
             mmproj: name.starts_with("mmproj"),
             extra_shard: false,
+            model_size: size,
+            shards: 1,
         }
     }
 

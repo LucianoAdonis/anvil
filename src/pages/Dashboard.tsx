@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { PageId } from "../App";
-import { api, ENGINE_NAMES, type EnginePresence, type EngineStatus, type EngineVersionInfo, type LibraryFile, type StartedEngine, type UpdateCheck } from "../lib/api";
+import { api, ENGINE_NAMES, modelBytes, type EnginePresence, type EngineStatus, type EngineVersionInfo, type LibraryFile, type StartedEngine, type UpdateCheck } from "../lib/api";
 import { errorText, modelName, version as fmtVersion } from "../lib/format";
 import { refreshEngines, startingLabel, useEngineStatus } from "../lib/engineStatus";
 import { setJump } from "../lib/jump";
@@ -166,7 +166,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
   const loadedModels = cards.flatMap((c) => c.models.map((m) => ({ ...m, engine: c.name, kind: c.kind, baseUrl: c.baseUrl })));
   const idle = cards.filter((c) => c.up && c.models.length === 0);
   const ggufs = (library ?? []).filter((f) => !f.mmproj && !f.extra_shard);
-  const libraryBytes = ggufs.reduce((a, f) => a + f.size, 0);
+  const libraryBytes = ggufs.reduce((a, f) => a + modelBytes(f), 0);
 
   return (
     <div className="page">

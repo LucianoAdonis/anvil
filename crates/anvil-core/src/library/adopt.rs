@@ -277,6 +277,8 @@ mod tests {
             size: std::fs::metadata(path).map(|m| m.len()).unwrap_or(0),
             mmproj: false,
             extra_shard: false,
+            model_size: 0,
+            shards: 1,
         }
     }
 
@@ -296,6 +298,8 @@ mod tests {
             size: 1,
             mmproj: false,
             extra_shard: false,
+            model_size: 0,
+            shards: 1,
         };
         assert_eq!(target_for(&f, lib), lib.join("unsloth").join("Q").join("q.gguf"));
         let loose = LibraryFile { repo: None, path: "/home/me/.lmstudio/models/loose.gguf".into(), file_name: "loose.gguf".into(), ..f.clone() };
