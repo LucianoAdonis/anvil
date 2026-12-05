@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { ToolNetwork, ToolRisk, ToolServerEntry, ToolServerSetting } from "../../lib/api";
 import { Badge, Button, Card, Chip, Drawer, Notice, TextArea, TextInput, Toggle, type Tone } from "../ui";
+import ToolServerIcon from "./ToolServerIcon";
 
 export const NETWORK_TEXT: Record<ToolNetwork, string> = {
   local: "Local: nothing leaves this PC",
@@ -30,6 +31,7 @@ export function ServerCard({ entry, setting, problems, onToggle, onConfigure, on
   return (
     <Card className="tool-card" selected={enabled} aria-label={entry.name}>
       <div className="tool-card-head">
+        <ToolServerIcon id={entry.id} name={entry.name} size={34} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <h3>{entry.name}</h3>
           <span className="small muted">{entry.publisher}</span>
