@@ -1,0 +1,319 @@
+// The benchmark queue: runs saved from the Benchmarks form, run one after another, possibly on
+// different engines, optionally from a set time. It lives outside the page so a queue keeps going
+// when the user opens another page, and it is saved in localStorage so the list survives a
+// restart (a queue that was running comes back stopped: nothing starts without the user).
+//
+// - Runs are strictly one at a time: two engines answering at once would skew both results.
+// - Before each run the engines are detected again. A run whose engine is not answering, or whose
+//   model the engine no longer lists, is skipped with a reason and the queue goes on.
+// - Between runs the queue waits `cooldownSec` so the GPU clocks and temperature settle.
+// - Hosted quality runs are not queued: their API key is never stored.
+import { useSyncExternalStore } from "react";
+import { api, benchApi, ENGINE_NAMES, type BenchRunType, type EngineKind, type EngineStatus, type JobDoneEvent, type Profile, type Thinking } from "./api";
+import { errorText } from "./format";
+import { sameServer } from "../components/bench/startLogic";
+
+export interface QueueItemSpec {
+  runType: BenchRunType;
+  engine: EngineKind;
+  baseUrl: string;
+  model: string;
+  /** For the speed suite and the thinking pair. */
+  suite: string | null;
+  /** Ignored when a profile is set (thinking comes from the profile) and for the thinking pair. */
+  thinking: Thinking;
+  /** Profile name, looked up again when the run starts. */
+  profile: string | null;
+  levels: number[] | null;
+  agentTurns: number | null;
+  label: string | null;
+}
+
+export type QueueItemState = "pending" | "running" | "done" | "failed" | "skipped" | "cancelled";
+
+export interface QueueItem extends QueueItemSpec {
+  id: string;
+  state: QueueItemState;
+  /** The finished message, the error, or why it was skipped. */
+  note: string | null;
+  /** Result ids written by this run (comma-separated in the job's value). */
+  resultIds: string[];
+  job: number | null;
+}
+
+export type QueuePhase = "idle" | "waiting" | "running" | "cooldown";
+
+export interface QueueState {
+  items: QueueItem[];
+  phase: QueuePhase;
+  /** Epoch ms when a scheduled queue starts (phase "waiting"). */
+  startAt: number | null;
+  /** Epoch ms when the cool-down ends (phase "cooldown"). */
+  cooldownUntil: number | null;
+  cooldownSec: number;
+  /** The job of the run in progress, for the live view. */
+  currentJob: number | null;
+}
+
+const STORAGE_KEY = "anvil.benchQueue.v1";
+export const DEFAULT_COOLDOWN_SEC = 30;
+
+const EMPTY: QueueState = { items: [], phase: "idle", startAt: null, cooldownUntil: null, cooldownSec: DEFAULT_COOLDOWN_SEC, currentJob: null };
+
+let state: QueueState = load();
+const listeners = new Set<() => void>();
+let timer: ReturnType<typeof setTimeout> | null = null;
+let unlisten: (() => void) | null = null;
+let seq = 0;
+
+function load(): QueueState {
+  try {
+    const raw = typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEY) : null;
+    if (!raw) return EMPTY;
+    const saved = JSON.parse(raw) as Partial<QueueState>;
+    const items = Array.isArray(saved.items) ? saved.items : [];
+    // A run that was going when Anvil closed did not finish here: it goes back to pending.
+    return {
+      ...EMPTY,
+      cooldownSec: typeof saved.cooldownSec === "number" ? saved.cooldownSec : DEFAULT_COOLDOWN_SEC,
+      items: items.map((i) => (i.state === "running" ? { ...i, state: "pending" as const, job: null, note: "Interrupted when Anvil closed" } : i)),
+    };
+  } catch {
+    return EMPTY;
+  }
+}
+
+function save() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ items: state.items, cooldownSec: state.cooldownSec }));
+  } catch {
+    // storage full or unavailable: the queue still works for this session
+  }
+}
+
+function set(patch: Partial<QueueState>) {
+  state = { ...state, ...patch };
+  save();
+  listeners.forEach((l) => l());
+}
+
+function patchItem(id: string, patch: Partial<QueueItem>) {
+  set({ items: state.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) });
+}
+
+function clearTimer() {
+  if (timer) clearTimeout(timer);
+  timer = null;
+}
+
+export function getQueue(): QueueState {
+  return state;
+}
+
+export function subscribeQueue(l: () => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+export function useBenchQueue(): QueueState {
+  return useSyncExternalStore(subscribeQueue, getQueue, getQueue);
+}
+
+export function isQueueActive(s: QueueState = state): boolean {
+  return s.phase !== "idle";
+}
+
+/** A short line for a queued run: "Speed suite (quick), LM Studio, qwen3.6-35b-a3b, thinking off". */
+export function describeItem(i: QueueItemSpec, runTypeName?: string): string {
+  const type = runTypeName ?? i.runType;
+  const suite = i.suite && (i.runType === "suite" || i.runType === "thinking-pair") ? ` (${i.suite})` : "";
+  const levels = i.levels && (i.runType === "parallel-sweep" || i.runType === "multi-agent") ? ` (${i.levels.join(", ")})` : "";
+  const thinking = i.runType === "thinking-pair" ? "" : i.profile ? `, profile ${i.profile}` : `, thinking ${i.thinking}`;
+  return `${type}${suite}${levels}, ${ENGINE_NAMES[i.engine] ?? i.engine}, ${i.model}${thinking}`;
+}
+
+export function addToQueue(spec: QueueItemSpec): QueueItem {
+  const item: QueueItem = { ...spec, id: `q${Date.now().toString(36)}${(seq++).toString(36)}`, state: "pending", note: null, resultIds: [], job: null };
+  set({ items: [...state.items, item] });
+  return item;
+}
+
+export function removeFromQueue(id: string) {
+  const item = state.items.find((i) => i.id === id);
+  if (!item || item.state === "running") return;
+  set({ items: state.items.filter((i) => i.id !== id) });
+}
+
+/** Move a pending run up (-1) or down (+1) among the runs. */
+export function moveInQueue(id: string, delta: -1 | 1) {
+  const idx = state.items.findIndex((i) => i.id === id);
+  const to = idx + delta;
+  if (idx < 0 || to < 0 || to >= state.items.length) return;
+  const items = [...state.items];
+  [items[idx], items[to]] = [items[to], items[idx]];
+  set({ items });
+}
+
+/** Remove finished, failed, skipped and cancelled runs. */
+export function clearFinished() {
+  set({ items: state.items.filter((i) => i.state === "pending" || i.state === "running") });
+}
+
+/** Put every run that did not finish back to pending, to run the queue again. */
+export function resetQueue() {
+  if (isQueueActive()) return;
+  set({ items: state.items.map((i) => (i.state === "done" ? i : { ...i, state: "pending", note: null, job: null, resultIds: [] })) });
+}
+
+export function setCooldown(sec: number) {
+  set({ cooldownSec: Math.max(0, Math.min(600, Math.round(sec) || 0)) });
+}
+
+/** The next "HH:MM" in local time, today or tomorrow, as epoch ms. */
+export function nextTimeOfDay(hhmm: string, now: number = Date.now()): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h > 23 || min > 59) return null;
+  const d = new Date(now);
+  d.setHours(h, min, 0, 0);
+  if (d.getTime() <= now) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+
+/** Start the queue now, or at `startAt` (epoch ms). */
+export async function startQueue(startAt: number | null = null): Promise<void> {
+  if (isQueueActive() || !state.items.some((i) => i.state === "pending")) return;
+  await listen();
+  if (startAt && startAt > Date.now()) {
+    set({ phase: "waiting", startAt });
+    clearTimer();
+    timer = setTimeout(() => void runNext(), startAt - Date.now());
+    return;
+  }
+  void runNext();
+}
+
+/** Stop the queue: cancels the run in progress and keeps the rest pending. */
+export async function stopQueue(): Promise<void> {
+  clearTimer();
+  const running = state.items.find((i) => i.state === "running");
+  set({ phase: "idle", startAt: null, cooldownUntil: null, currentJob: null });
+  if (running) {
+    patchItem(running.id, { state: "cancelled", note: "Stopped" });
+    if (running.job != null) await api.jobCancel(running.job).catch(() => {});
+  }
+}
+
+async function listen() {
+  if (unlisten) return;
+  try {
+    unlisten = await api.onJobDone(onDone);
+  } catch {
+    unlisten = null;
+  }
+}
+
+function onDone(e: JobDoneEvent) {
+  if (e.kind !== "bench") return;
+  const item = state.items.find((i) => i.state === "running" && i.job === e.job);
+  if (!item) return;
+  patchItem(item.id, { state: e.ok ? "done" : "failed", note: e.message, resultIds: e.value ? e.value.split(",").filter(Boolean) : [] });
+  set({ currentJob: null });
+  if (state.phase !== "running") return;
+  if (!state.items.some((i) => i.state === "pending")) {
+    set({ phase: "idle" });
+    return;
+  }
+  if (state.cooldownSec > 0) {
+    set({ phase: "cooldown", cooldownUntil: Date.now() + state.cooldownSec * 1000 });
+    clearTimer();
+    timer = setTimeout(() => void runNext(), state.cooldownSec * 1000);
+  } else {
+    void runNext();
+  }
+}
+
+/** The engine a queued run goes to among the engines detected now, or why it cannot start. */
+export function findTarget(item: QueueItemSpec, engines: EngineStatus[]): { engine: EngineStatus } | { reason: string } {
+  const eng = engines.find((e) => sameServer(e.base_url, item.baseUrl));
+  if (!eng) return { reason: `${ENGINE_NAMES[item.engine] ?? item.engine} is not answering at ${item.baseUrl}` };
+  if (!eng.models.some((m) => m.id === item.model)) return { reason: `${ENGINE_NAMES[eng.kind] ?? eng.kind} no longer lists ${item.model}` };
+  return { engine: eng };
+}
+
+async function runNext(): Promise<void> {
+  clearTimer();
+  set({ phase: "running", startAt: null, cooldownUntil: null });
+  for (;;) {
+    if (state.phase !== "running") return;
+    const item = state.items.find((i) => i.state === "pending");
+    if (!item) {
+      set({ phase: "idle", currentJob: null });
+      return;
+    }
+    let engines: EngineStatus[] = [];
+    let profiles: Profile[] = [];
+    try {
+      [engines, profiles] = await Promise.all([api.enginesDetect(), item.profile ? api.profilesList() : Promise.resolve([])]);
+    } catch (e) {
+      patchItem(item.id, { state: "skipped", note: `Could not look for engines: ${errorText(e)}` });
+      continue;
+    }
+    if (state.phase !== "running") return;
+    const target = findTarget(item, engines);
+    const profile = item.profile ? profiles.find((p) => p.name === item.profile) ?? null : null;
+    if ("reason" in target || (item.profile && !profile)) {
+      patchItem(item.id, { state: "skipped", note: "reason" in target ? target.reason : `Profile ${item.profile} no longer exists` });
+      continue;
+    }
+    const eng = target.engine;
+    const thinking = item.profile ? null : item.thinking;
+    patchItem(item.id, { state: "running", note: null });
+    try {
+      const job =
+        item.runType === "suite"
+          ? await api.benchRun({ base_url: eng.base_url, model: item.model, suite: item.suite ?? "quick", engine: eng.kind, engine_version: eng.version, profile, thinking })
+          : await benchApi.runTyped({
+              run_type: item.runType,
+              base_url: eng.base_url,
+              model: item.model,
+              api_key: null,
+              engine: eng.kind,
+              engine_version: eng.version,
+              profile,
+              thinking,
+              suite: item.runType === "thinking-pair" ? item.suite : null,
+              levels: item.levels,
+              agent_turns: item.runType === "multi-agent" ? item.agentTurns : null,
+              label: item.label,
+              gpu_sampling: true,
+            });
+      if (state.phase !== "running") {
+        // Stopped while the run was being started.
+        await api.jobCancel(job).catch(() => {});
+        return;
+      }
+      patchItem(item.id, { job });
+      set({ currentJob: job });
+      return; // onDone picks up from here
+    } catch (e) {
+      patchItem(item.id, { state: "failed", note: errorText(e) });
+    }
+  }
+}
+
+/** Tests only: forget everything. */
+export function _resetForTests() {
+  clearTimer();
+  unlisten?.();
+  unlisten = null;
+  state = EMPTY;
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+  listeners.forEach((l) => l());
+}

@@ -10,8 +10,8 @@ Only Windows programs built from this repository, by the release workflow [`.git
 
 | File | What it is |
 |---|---|
-| `Anvil_<version>_x64-setup.exe` | The Windows installer (NSIS) |
-| `Anvil_<version>_x64_en-US.msi` | The Windows installer (MSI) |
+| `Anvil_<version>_x64-setup.exe`, published as `Anvil-windows-x64-setup.exe` | The Windows installer (NSIS) |
+| `Anvil_<version>_x64_en-US.msi`, published as `Anvil-windows-x64.msi` | The Windows installer (MSI) |
 | `anvil-app.exe`, inside both installers | The desktop app |
 | `anvil-cli-windows-x64.exe` | The `anvil` command-line tool |
 

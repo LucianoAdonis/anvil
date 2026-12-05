@@ -127,6 +127,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
   switch (cmd) {
     case "app_info": return { version: "0.5.0", home: "C:/Users/you/Anvil", os: "windows" };
     case "hardware": return f.hardware;
+    case "hardware_advice": return f.hardwareAdvice;
     case "engines_detect": return [...f.engines, ...f.moreEngines];
     case "engines_installed": return f.installed;
     case "engine_catalog": return [...f.catalog.map((c) => ({ ...c, info: { ...c.info, ...CATALOG_COPY[c.info.kind] } })), ...f.moreCatalog];
@@ -543,6 +544,7 @@ function handleMac(cmd: string, args: Record<string, unknown> | undefined): unkn
   switch (cmd) {
     case "app_info": return { version: "0.5.0", home: "/Users/you/Anvil", os: "macos" };
     case "hardware": return f.hardwareMac;
+    case "hardware_advice": return f.hardwareAdviceMac;
     case "engine_catalog": {
       const base = handle(cmd, args) as CatalogEntry[];
       return base.map((c) => (c.info.kind === "mlxlm" ? f.mlxCatalogMac : c));

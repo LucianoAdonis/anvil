@@ -10,9 +10,49 @@ vi.mock("../lib/api", async (orig) => {
 import { api, benchApi } from "../lib/api";
 import * as f from "../test/fixtures";
 import Benchmarks from "./Benchmarks";
+import { _resetForTests as resetQueue, getQueue } from "../lib/benchQueue";
 
 describe("Benchmarks", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetQueue();
+  });
+
+  it("queues runs on different engines and runs them from the queue", async () => {
+    render(<Benchmarks />);
+    await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
+    await waitFor(() => expect((screen.getByLabelText(/^model/i) as HTMLSelectElement).value).toBe("qwen3.6-35b-a3b"));
+    await userEvent.click(screen.getByRole("button", { name: /add to queue/i }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: /^engine/i }), "http://127.0.0.1:8080");
+    await waitFor(() => expect((screen.getByLabelText(/^model/i) as HTMLSelectElement).value).toBe("local-coder"));
+    await userEvent.click(screen.getByRole("button", { name: /add to queue/i }));
+    const card = screen.getByRole("generic", { name: "Queue" });
+    expect(within(card).getByText(/2 runs on 2 engines/)).toBeInTheDocument();
+    expect(getQueue().items.map((i) => i.engine)).toEqual(["lmstudio", "llamacpp"]);
+    expect(api.benchRun).not.toHaveBeenCalled();
+    await userEvent.click(within(card).getByRole("button", { name: /run 2 queued/i }));
+    await waitFor(() => expect(api.benchRun).toHaveBeenCalledWith(expect.objectContaining({ engine: "lmstudio", model: "qwen3.6-35b-a3b", suite: "quick" })));
+    // While the queue runs, the single Run is locked and the queue can be stopped.
+    expect(screen.getByRole("button", { name: /^run$/i })).toBeDisabled();
+    expect(within(card).getByRole("button", { name: /stop queue/i })).toBeInTheDocument();
+  });
+
+  it("says when sharing is off instead of hiding the Share button silently", async () => {
+    vi.mocked(api.shareInfo).mockResolvedValueOnce({ available: true, enabled: false, community_url: "https://anvil-results.convex.site" });
+    render(<Benchmarks />);
+    expect(await screen.findByText(/Sharing with the community is off/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^share$/i })).not.toBeInTheDocument();
+  });
+
+  it("shares the selected results at once", async () => {
+    render(<Benchmarks />);
+    await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
+    const boxes = screen.getAllByRole("checkbox");
+    fireEvent.click(boxes[0]);
+    fireEvent.click(boxes[1]);
+    await userEvent.click(await screen.findByRole("button", { name: /share 2 selected/i }));
+    await waitFor(() => expect(api.resultShare).toHaveBeenCalledTimes(2));
+  });
 
   it("lists saved results with their verdicts", async () => {
     render(<Benchmarks />);

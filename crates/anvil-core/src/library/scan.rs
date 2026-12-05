@@ -62,7 +62,9 @@ fn walk(root: &Path, dir: &Path, depth: usize, out: &mut Vec<LibraryFile>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         let path = entry.path();
-        let Ok(meta) = entry.metadata() else { continue };
+        // Follow symlinks: LM Studio users often link model files in from another folder, and the
+        // link's own metadata says 0 bytes (seen on a Mac, 2026-12-05). A broken link is skipped.
+        let Ok(meta) = std::fs::metadata(&path) else { continue };
         if meta.is_dir() {
             let name = entry.file_name().to_string_lossy().to_string();
             if !name.starts_with('.') {
@@ -94,6 +96,23 @@ fn walk(root: &Path, dir: &Path, depth: usize, out: &mut Vec<LibraryFile>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn linked_model_files_report_the_target_size() {
+        let d = tempfile::tempdir().unwrap();
+        let store = d.path().join("store");
+        std::fs::create_dir_all(&store).unwrap();
+        std::fs::write(store.join("real.gguf"), b"123456").unwrap();
+        let lib = d.path().join("lib").join("pub").join("repo");
+        std::fs::create_dir_all(&lib).unwrap();
+        std::os::unix::fs::symlink(store.join("real.gguf"), lib.join("linked.gguf")).unwrap();
+        std::os::unix::fs::symlink(store.join("gone.gguf"), lib.join("broken.gguf")).unwrap();
+        let files = scan_dir(&d.path().join("lib"));
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].file_name, "linked.gguf");
+        assert_eq!(files[0].size, 6);
+    }
 
     #[test]
     fn finds_gguf_files_with_repo_and_flags() {
