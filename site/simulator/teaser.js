@@ -9,6 +9,7 @@ const MODELS = [
   { id: "8b", label: "8B" },
   { id: "27b", label: "27B" },
   { id: "a3b", label: "35B MoE" },
+  { id: "inkling2mini", label: "Inkling 2 Mini" },
   { id: "70b", label: "70B" },
 ];
 const KIND = { measured: "Measured", reported: "Reported", estimate: "Est." };

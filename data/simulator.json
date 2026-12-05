@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "updated": "2026-12-01",
+ "updated": "2026-12-05",
  "label": "Approximate. Real speed depends on engine build, context length, drivers and settings. Your own benchmark beats this table.",
  "method": {
   "anchor_file_gb": 3.82,
@@ -1316,9 +1316,34 @@
  ],
  "models": [
   {
+   "id": "4b",
+   "name": "4B dense",
+   "examples": "Qwen3.5 4B, Phi-4 Mini",
+   "quant": "Q4_K_M",
+   "quants": [
+    "Q8_0",
+    "Q6_K",
+    "Q5_K_M",
+    "Q4_K_M",
+    "IQ4_XS",
+    "Q3_K_M",
+    "IQ3_XXS",
+    "Q2_K",
+    "IQ2_XXS",
+    "IQ1_S"
+   ],
+   "gb": 2.7,
+   "act": 2.7,
+   "active_b": 4.2,
+   "total_b": 4.2,
+   "moe": false,
+   "moe_k": 1.0,
+   "kv_gb": 0.5
+  },
+  {
    "id": "8b",
    "name": "8B dense",
-   "examples": "Llama 3.1 8B, Qwen3 8B",
+   "examples": "Qwen3.5 9B, Llama 3.1 8B",
    "quant": "Q4_K_M",
    "quants": [
     "Q8_0",
@@ -1343,7 +1368,7 @@
   {
    "id": "14b",
    "name": "12 to 14B dense",
-   "examples": "Gemma 3 12B, Qwen3 14B",
+   "examples": "Gemma 4 12B, Phi-4 14B",
    "quant": "Q4_K_M",
    "quants": [
     "Q8_0",
@@ -1368,7 +1393,7 @@
   {
    "id": "27b",
    "name": "27 to 32B dense",
-   "examples": "Qwen3.6 27B, Gemma 31B",
+   "examples": "Qwen3.8 27B, Gemma 4 31B",
    "quant": "Q4_K_M",
    "quants": [
     "Q8_0",
@@ -1407,9 +1432,60 @@
    "kv_gb": 1.0
   },
   {
+   "id": "gemma4a4b",
+   "name": "Gemma 4 26B A4B",
+   "examples": "MoE, 4B active",
+   "quant": "Q4_K_M",
+   "quants": [
+    "Q8_0",
+    "Q6_K",
+    "Q5_K_M",
+    "Q4_K_M",
+    "IQ4_XS",
+    "Q3_K_M",
+    "IQ3_XXS",
+    "Q2_K",
+    "IQ2_XXS",
+    "IQ1_S"
+   ],
+   "gb": 17.0,
+   "act": 2.7,
+   "active_b": 4.0,
+   "total_b": 25.2,
+   "moe": true,
+   "moe_k": 0.6,
+   "kv_gb": 1.5
+  },
+  {
+   "id": "inkling2mini",
+   "name": "Inkling 2 Mini",
+   "examples": "MoE, 3.4B active, looped",
+   "quant": "Q4_K_M",
+   "quants": [
+    "Q8_0",
+    "Q6_K",
+    "Q5_K_M",
+    "Q4_K_M",
+    "IQ4_XS",
+    "Q3_K_M",
+    "IQ3_XXS",
+    "Q2_K",
+    "IQ2_XXS",
+    "IQ1_S"
+   ],
+   "gb": 16.6,
+   "act": 2.8,
+   "active_b": 3.4,
+   "total_b": 26.4,
+   "moe": true,
+   "moe_k": 0.28,
+   "kv_gb": 1.0,
+   "prefill_scale": 0.2
+  },
+  {
    "id": "a3b",
    "name": "Qwen3.6-35B-A3B",
-   "examples": "MoE, 3B active",
+   "examples": "MoE, 3B active; also Qwen3 Coder 30B",
    "quant": "Q4_K_M",
    "quants": [
     "Q8_0",
@@ -1430,6 +1506,32 @@
    "moe": true,
    "moe_k": 0.4,
    "kv_gb": 1.5
+  },
+  {
+   "id": "qwen4a3b",
+   "name": "Qwen4-35B-A3B",
+   "examples": "MoE, 3B active, 56B on disk",
+   "quant": "Q4_K_M",
+   "quants": [
+    "Q8_0",
+    "Q6_K",
+    "Q5_K_M",
+    "Q4_K_M",
+    "IQ4_XS",
+    "Q3_K_M",
+    "IQ3_XXS",
+    "Q2_K",
+    "IQ2_XXS",
+    "IQ1_S"
+   ],
+   "gb": 35.2,
+   "act": 2.0,
+   "active_b": 3.0,
+   "total_b": 56.4,
+   "moe": true,
+   "moe_k": 0.4,
+   "kv_gb": 1.5,
+   "lookup_gb": 11.5
   },
   {
    "id": "70b",
@@ -1457,6 +1559,31 @@
    "kv_gb": 3.0
   },
   {
+   "id": "a10b",
+   "name": "Qwen3.5-122B-A10B",
+   "examples": "MoE, 10B active",
+   "quant": "Q4_K_M",
+   "quants": [
+    "Q8_0",
+    "Q6_K",
+    "Q5_K_M",
+    "Q4_K_M",
+    "IQ4_XS",
+    "Q3_K_M",
+    "IQ3_XXS",
+    "Q2_K",
+    "IQ2_XXS",
+    "IQ1_S"
+   ],
+   "gb": 76.5,
+   "act": 6.3,
+   "active_b": 10.0,
+   "total_b": 122.1,
+   "moe": true,
+   "moe_k": 0.4,
+   "kv_gb": 2.0
+  },
+  {
    "id": "gptoss120",
    "name": "gpt-oss-120b",
    "examples": "MoE, 5.1B active",
@@ -1471,6 +1598,56 @@
    "moe": true,
    "moe_k": 0.7,
    "kv_gb": 2.0
+  },
+  {
+   "id": "flashnext",
+   "name": "Qwen3.8 Flash Next",
+   "examples": "MoE, 177B, 6B active",
+   "quant": "IQ4_XS",
+   "quants": [
+    "Q8_0",
+    "Q6_K",
+    "Q5_K_M",
+    "Q4_K_M",
+    "IQ4_XS",
+    "Q3_K_M",
+    "IQ3_XXS",
+    "Q2_K",
+    "IQ2_XXS",
+    "IQ1_S"
+   ],
+   "gb": 93.7,
+   "act": 3.2,
+   "active_b": 6.0,
+   "total_b": 176.9,
+   "moe": true,
+   "moe_k": 0.4,
+   "kv_gb": 2.0
+  },
+  {
+   "id": "glm53flash",
+   "name": "GLM-5.3 Flash",
+   "examples": "MoE, 321B, 18B active",
+   "quant": "IQ4_XS",
+   "quants": [
+    "Q8_0",
+    "Q6_K",
+    "Q5_K_M",
+    "Q4_K_M",
+    "IQ4_XS",
+    "Q3_K_M",
+    "IQ3_XXS",
+    "Q2_K",
+    "IQ2_XXS",
+    "IQ1_S"
+   ],
+   "gb": 156.8,
+   "act": 8.8,
+   "active_b": 18.0,
+   "total_b": 320.8,
+   "moe": true,
+   "moe_k": 0.5,
+   "kv_gb": 3.0
   }
  ],
  "engines": [
@@ -2457,6 +2634,62 @@
    "source": "local-llm-benchmarks: docs/community-baselines.md",
    "test": "",
    "note": "Llama 3.1 8B Q4_0, Ryzen 9 9950X"
+  },
+  {
+   "machine": "rtx-3060-12",
+   "model": "inkling2mini",
+   "engine": "llamacpp",
+   "decode": [
+    22.5,
+    22.5
+   ],
+   "prefill": 306,
+   "grade": "A",
+   "source": "https://github.com/jakejharris/jjh-inkling-2-mini-12gb",
+   "test": "pp512 / tg128, llama-bench",
+   "note": "UD-Q4_K_XL with the experts of 12 of 24 layers in system RAM (-ot)"
+  },
+  {
+   "machine": "strix-halo-128",
+   "model": "inkling2mini",
+   "engine": "llamacpp",
+   "decode": [
+    23.9,
+    23.9
+   ],
+   "prefill": 361,
+   "grade": "A",
+   "source": "https://petronellatech.com/ai/llm-benchmarks/models/inkling-2-mini/",
+   "test": "8K prompt, Vulkan (RADV), b12588",
+   "note": "UD-Q4_K_XL, no drafter; a ROCm build measured 28.5 elsewhere"
+  },
+  {
+   "machine": "rtx-5090-32",
+   "model": "inkling2mini",
+   "engine": "vllm",
+   "decode": [
+    158.2,
+    158.2
+   ],
+   "prefill": null,
+   "grade": "B",
+   "source": "https://petronellatech.com/ai/llm-benchmarks/models/inkling-2-mini/",
+   "test": "",
+   "note": "Native NVFP4/MXFP8 checkpoint, no drafter, one run"
+  },
+  {
+   "machine": "rtx-5090-32",
+   "model": "flashnext",
+   "engine": "llamacpp",
+   "decode": [
+    30.1,
+    32.1
+   ],
+   "prefill": null,
+   "grade": "A",
+   "source": "https://github.com/LucianoAdonis/anvil/blob/main/docs/RESULTS-exia.md",
+   "test": "Anvil standard suite, chat",
+   "note": "UD-IQ4_XS on the reference PC (128 GB DDR5), experts of the first 35 to 38 layers in system RAM (--n-cpu-moe)"
   }
  ],
  "feel": {

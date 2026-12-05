@@ -166,6 +166,11 @@ describe("cells", () => {
 
   it("has no vLLM data for mixture-of-experts models", () => {
     expect(simCell(machine("rtx-4090-24"), model("a3b"), "Q4_K_M", engine("vllm")).state).toBe("no_data");
+    // A measured vLLM cell still shows.
+    const own = simCell(machine("rtx-5090-32"), model("inkling2mini"), "Q4_K_M", engine("vllm"));
+    expect(own.state).toBe("ok");
+    expect(own.decode).toMatchObject({ low: 158.2, kind: "reported" });
+    expect(simCell(machine("rtx-5090-32"), model("inkling2mini"), "Q8_0", engine("vllm")).state).toBe("no_data");
   });
 
   it("says won't fit with the memory needed", () => {
@@ -234,6 +239,21 @@ describe("your runs", () => {
     expect(presetForModel("Qwen3.5-9B-8bit")).toBe("8b");
     expect(presetForModel("Qwen3.6-35B-A3B-4bit")).toBe("a3b");
     expect(presetForModel("gpt-oss-20b-MXFP4-Q8")).toBe("gptoss20");
+  });
+
+  it("maps the named models before the size rows", () => {
+    expect(presetForModel("inkling-2-mini:26b-a5b")).toBe("inkling2mini");
+    expect(presetForModel("Inkling-2-Mini-UD-Q4_K_XL")).toBe("inkling2mini");
+    expect(presetForModel("Qwen4-35B-A3B-UD-Q4_K_M")).toBe("qwen4a3b");
+    expect(presetForModel("gemma4:26b-a4b")).toBe("gemma4a4b");
+    expect(presetForModel("Qwen3.8-Flash-Next-UD-IQ4_XS")).toBe("flashnext");
+    expect(presetForModel("qwen3.5:122b-a10b")).toBe("a10b");
+    expect(presetForModel("GLM-5.3-Flash-UD-IQ4_XS")).toBe("glm53flash");
+    expect(presetForModel("qwen3.5-4b")).toBe("4b");
+    expect(presetForModel("Qwen3.5-4B-4bit")).toBe("4b");
+    // "a3b" and "e4b" are active or effective sizes, never the 4B row.
+    expect(presetForModel("kimi-linear-48b-a3b")).toBeNull();
+    expect(presetForModel("gemma4:e4b")).toBeNull();
   });
 
   it("puts an MLX-LM run in the MLX column", () => {
@@ -307,5 +327,37 @@ describe("feel and formatting", () => {
     expect(parseFeelIntent("feel:{bad")).toBeNull();
     expect(parseFeelIntent("feel:{\"decode\":-1}")).toBeNull();
     expect(parseFeelIntent(null)).toBeNull();
+  });
+});
+
+describe("named models", () => {
+  it("lands the Inkling 2 Mini estimate near its llama.cpp measurements", () => {
+    // RTX 3060 12 GB with experts in system RAM: 22.5 measured.
+    const r3060 = estimateDecode(machine("rtx-3060-12"), model("inkling2mini"));
+    expect(r3060.status).toBe("offload");
+    expect(r3060.tps!).toBeGreaterThan(22.5 * 0.8);
+    expect(r3060.tps!).toBeLessThan(22.5 * 1.2);
+    // Prefill on Strix Halo: 361 measured at an 8K prompt.
+    const strix = machine("strix-halo-128");
+    const pp = estimatePrefill(strix, model("inkling2mini"), estimateDecode(strix, model("inkling2mini")))!;
+    expect(pp).toBeGreaterThan(361 * 0.65);
+    expect(pp).toBeLessThan(361 * 1.35);
+  });
+
+  it("sizes the big MoE models for the machines that hold them", () => {
+    expect(estimateDecode(machine("m3-ultra-80c-512gb"), model("glm53flash")).status).toBe("fits");
+    expect(estimateDecode(machine("rtx-4090-24"), model("glm53flash")).status).toBe("no_fit");
+    expect(estimateDecode(machine("rtx-5090-32"), model("flashnext")).status).toBe("offload");
+    // Qwen4-35B-A3B is 35 GB at Q4_K_M, 11.5 GB of it n-gram tables that can stay in system RAM.
+    const q4 = model("qwen4a3b");
+    const on5090 = estimateDecode(machine("rtx-5090-32"), q4);
+    expect(on5090.status).toBe("fits");
+    expect(on5090.tps).toBe(estimateDecode(machine("rtx-5090-32"), { ...q4, gb: 20, lookup_gb: 0 }).tps);
+    const on3090 = estimateDecode(machine("rtx-3090-24"), q4);
+    expect(on3090.status).toBe("offload");
+    expect(on3090.cpuShare).toBeLessThan(0.1);
+    const noTables = estimateDecode(machine("rtx-3090-24"), { ...q4, lookup_gb: 0 });
+    expect(on3090.tps!).toBeGreaterThan(noTables.tps! * 1.5);
+    expect(estimateDecode(machine("m4-max-40c-64gb"), model("qwen4a3b")).status).toBe("fits");
   });
 });

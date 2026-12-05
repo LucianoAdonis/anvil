@@ -50,6 +50,13 @@ export interface SimModel {
   moe: boolean;
   moe_k: number;
   kv_gb: number;
+  /** Model-specific prefill factor where llama.cpp measures far below the active-size estimate. */
+  prefill_scale?: number;
+  /**
+   * GB of the default-quant file that is looked up a few rows per token rather than streamed
+   * (Qwen4's n-gram embedding tables). On a discrete GPU it can stay in system RAM at no decode cost.
+   */
+  lookup_gb?: number;
 }
 
 export interface SimEngine {
@@ -136,6 +143,8 @@ export type FitStatus = "fits" | "raised" | "offload" | "cpu" | "no_fit";
 export interface Sized {
   gb: number;
   act: number;
+  /** Part of `gb` that is looked up, not streamed (see SimModel.lookup_gb). */
+  lookup: number;
 }
 
 /** File size and GB read per token at `quant`, scaled by bits per weight from the default quant. */
@@ -144,7 +153,7 @@ export function sizeAt(model: SimModel, quant: string, data: SimData = SIM): Siz
   const from = bpw(model.quant);
   const to = bpw(quant);
   const s = from && to && model.quants.includes(quant) ? to / from : 1;
-  return { gb: model.gb * s, act: model.act * s };
+  return { gb: model.gb * s, act: model.act * s, lookup: (model.lookup_gb ?? 0) * s };
 }
 
 /** GPU memory (GB) the model may use: (default, after raising the macOS limit). */
@@ -171,7 +180,7 @@ export interface DecodeEstimate {
 /** llama.cpp decode speed for one request with a short prompt. */
 export function estimateDecode(m: SimMachine, model: SimModel, quant: string = model.quant, data: SimData = SIM): DecodeEstimate {
   const { alpha, anchor_file_gb: A, cpu_offload_gbs, offload_decode_raised } = data.method;
-  const { gb, act } = sizeAt(model, quant, data);
+  const { gb, act, lookup } = sizeAt(model, quant, data);
   const need = gb + model.kv_gb;
   const eff = act / model.moe_k ** (1 / alpha);
   const full = m.anchor_tg * (A / eff) ** alpha;
@@ -189,7 +198,10 @@ export function estimateDecode(m: SimMachine, model: SimModel, quant: string = m
   // Unified-memory PCs share RAM with the GPU, so there is no separate pool to offload to.
   const room = m.kind === "apu" ? 0 : m.ram_gb - 8;
   if (need > budget + room) return none;
-  const fCpu = Math.min(1, (need - budget) / gb);
+  // Lookup tables go to system RAM first: they cost no decode speed there.
+  if (lookup > 0 && room >= lookup && need - lookup <= budget) return { tps: full, status: "fits", cpuShare: 0, needGb: need };
+  const streamed = lookup > 0 && room >= lookup ? lookup : 0;
+  const fCpu = Math.min(1, (need - streamed - budget) / (gb - streamed));
   const bwGpu = m.anchor_tg * A;
   const t = ((1 - fCpu) * eff) / bwGpu + (fCpu * act) / cpu_offload_gbs;
   return { tps: 1 / t, status: "offload", cpuShare: fCpu, needGb: need };
@@ -203,7 +215,7 @@ export function estimateDecode(m: SimMachine, model: SimModel, quant: string = m
 export function estimatePrefill(m: SimMachine, model: SimModel, est: DecodeEstimate, data: SimData = SIM): number | null {
   if (est.status === "no_fit") return null;
   const k = model.moe ? (m.kind === "apple" ? data.method.moe_prefill_k.apple : data.method.moe_prefill_k.other) : 1;
-  const base = (m.anchor_pp * data.method.anchor_active_b) / model.active_b * k;
+  const base = (m.anchor_pp * data.method.anchor_active_b) / model.active_b * k * (model.prefill_scale ?? 1);
   if (est.status === "offload" && !model.moe) return base * (1 - 0.5 * est.cpuShare);
   return base;
 }
@@ -263,12 +275,13 @@ export function simCell(m: SimMachine, model: SimModel, quant: string, e: SimEng
   }
   const factor = model.moe ? e.moe : e.dense;
   const range = model.moe ? e.moe_range : e.dense_range;
-  if (factor == null || range == null) {
-    return { ...base, state: "no_data", decode: null, prefill: null, note: `No ${e.label} data for mixture-of-experts models` };
-  }
   const atDefault = quant === model.quant;
   const own = atDefault ? measuredFor(measuredId, model.id, e.id, data) : undefined;
-  const ref = atDefault && e.id !== "llamacpp" ? measuredFor(measuredId, model.id, "llamacpp", data) : undefined;
+  // An engine without a factor (vLLM on MoE) still shows its own measurement.
+  if (!own && (factor == null || range == null)) {
+    return { ...base, state: "no_data", decode: null, prefill: null, note: `No ${e.label} data for mixture-of-experts models` };
+  }
+  const ref = atDefault && e.id !== "llamacpp" && range != null ? measuredFor(measuredId, model.id, "llamacpp", data) : undefined;
   if (est.tps == null && !own && !ref) {
     return { ...base, state: "no_fit", decode: null, prefill: null, note: `Needs about ${Math.round(est.needGb)} GB with an 8K context` };
   }
@@ -278,13 +291,14 @@ export function simCell(m: SimMachine, model: SimModel, quant: string, e: SimEng
   let note = "";
   if (own) {
     decode = fromMeasured(own);
-  } else if (ref) {
+  } else if (ref && range) {
     const mid = (ref.decode[0] + ref.decode[1]) / 2;
     decode = { low: mid * range[0], high: mid * range[1], kind: "estimate" };
     note = `${e.label} factor applied to the measured llama.cpp speed`;
   } else {
     const v = est.tps as number;
-    decode = { low: v * elo * range[0], high: v * ehi * range[1], kind: "estimate" };
+    const [rlo, rhi] = range ?? [1, 1];
+    decode = { low: v * elo * rlo, high: v * ehi * rhi, kind: "estimate" };
     note = e.id === "llamacpp" ? "Estimated from this machine's scoreboard anchor" : `llama.cpp estimate times the ${e.label} factor`;
   }
   const refPrefill = ref?.prefill ?? null;
@@ -400,7 +414,15 @@ export function matchThisPc(hw: HardwareInfo, data: SimData = SIM): ThisPc {
 
 // `b(?!it)`: MLX repos end in "-4bit" / "-8bit", which is not a parameter count
 // (mlx-community/Llama-3.2-3B-Instruct-8bit is a 3B model).
+// Named models come first: "26b-a4b" would otherwise match the 4B row, "qwen4-35b-a3b" the
+// Qwen3.6 row.
 const MODEL_PATTERNS: [RegExp, string][] = [
+  [/inkling-?2/, "inkling2mini"],
+  [/qwen-?4-35b-a3b/, "qwen4a3b"],
+  [/flash-?next/, "flashnext"],
+  [/glm-?5\.3-?flash/, "glm53flash"],
+  [/122b-a10b/, "a10b"],
+  [/26b-a4b/, "gemma4a4b"],
   [/gpt-?oss-?120b/, "gptoss120"],
   [/gpt-?oss-?20b/, "gptoss20"],
   [/(^|[^\d.])(30|35)b-a3b/, "a3b"],
@@ -408,6 +430,8 @@ const MODEL_PATTERNS: [RegExp, string][] = [
   [/(^|[^\d.])(27|30|31|32)b(?!it)/, "27b"],
   [/(^|[^\d.])(12|13|14)b(?!it)/, "14b"],
   [/(^|[^\d.])(7|8|9)b(?!it)/, "8b"],
+  // Not after a letter: "a4b" and "e4b" name active or effective sizes of bigger models.
+  [/(^|[^\d.a-z])4b(?!it)/, "4b"],
 ];
 
 /** The simulator preset a model name belongs to, or null. */
