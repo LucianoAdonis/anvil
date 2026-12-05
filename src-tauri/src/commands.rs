@@ -26,6 +26,9 @@ use crate::AppState;
 pub struct Jobs {
     next: AtomicU64,
     cancels: Mutex<HashMap<u64, Arc<AtomicBool>>>,
+    /// The benchmark job running now. One at a time: two overlapping runs share the engine and
+    /// both read slow, yet were saved as valid results.
+    bench: Mutex<Option<u64>>,
 }
 
 impl Jobs {
@@ -37,6 +40,27 @@ impl Jobs {
     }
     fn finish(&self, id: u64) {
         self.cancels.lock().unwrap().remove(&id);
+        let mut b = self.bench.lock().unwrap();
+        if *b == Some(id) {
+            *b = None;
+        }
+    }
+    /// Start a benchmark job, or refuse while another one runs.
+    fn start_bench(&self) -> Result<(u64, Arc<AtomicBool>)> {
+        let mut b = self.bench.lock().unwrap();
+        if let Some(id) = *b {
+            if self.cancels.lock().unwrap().contains_key(&id) {
+                return Err(Error::Invalid("a benchmark is already running; wait for it to finish or stop it first".into()));
+            }
+        }
+        let (id, flag) = self.start();
+        *b = Some(id);
+        Ok((id, flag))
+    }
+    /// The benchmark job running now, if any.
+    pub fn bench_active(&self) -> Option<u64> {
+        let id = (*self.bench.lock().unwrap())?;
+        self.cancels.lock().unwrap().contains_key(&id).then_some(id)
     }
     /// Jobs started and not yet finished.
     pub fn active(&self) -> usize {
@@ -67,6 +91,12 @@ pub(crate) fn emit_done(app: &AppHandle, job: u64, kind: &'static str, r: std::r
         Err(e) => (false, e.to_string(), None),
     };
     let _ = app.emit("job://done", JobDone { job, kind, ok, message, value });
+}
+
+/// The benchmark running now, so the Benchmarks page can follow it again after navigating away.
+#[tauri::command]
+pub fn bench_active(state: State<'_, AppState>) -> Option<u64> {
+    state.jobs.bench_active()
 }
 
 #[tauri::command]
@@ -619,7 +649,7 @@ pub fn bench_run(app: AppHandle, state: State<'_, AppState>, req: BenchRequest) 
         }
     };
     let endpoint_key = crate::engine_extras::key_for(&state, &req.base_url);
-    let (job, cancel) = state.jobs.start();
+    let (job, cancel) = state.jobs.start_bench()?;
     let jobs = state.jobs.clone();
     let store = state.store.clone();
     tauri::async_runtime::spawn(async move {
@@ -1004,7 +1034,7 @@ pub fn bench_run_typed(app: AppHandle, state: State<'_, AppState>, req: modes::T
     if req.api_key.as_deref().map(str::is_empty).unwrap_or(true) {
         req.api_key = crate::engine_extras::key_for(&state, &req.base_url);
     }
-    let (job, cancel) = state.jobs.start();
+    let (job, cancel) = state.jobs.start_bench()?;
     let jobs = state.jobs.clone();
     let store = state.store.clone();
     tauri::async_runtime::spawn(async move {
@@ -1034,7 +1064,7 @@ pub fn capability_probe(app: AppHandle, state: State<'_, AppState>, req: probes:
     if req.api_key.as_deref().map(str::is_empty).unwrap_or(true) {
         req.api_key = crate::engine_extras::key_for(&state, &req.base_url);
     }
-    let (job, cancel) = state.jobs.start();
+    let (job, cancel) = state.jobs.start_bench()?;
     let jobs = state.jobs.clone();
     let store = state.store.clone();
     tauri::async_runtime::spawn(async move {

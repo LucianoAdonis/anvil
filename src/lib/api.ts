@@ -637,6 +637,8 @@ export const api = {
   profileValidate: (profile: Profile) => invoke<string[]>("profile_validate", { profile }),
   suites: () => invoke<Suite[]>("suites"),
   benchRun: (req: BenchRequest) => invoke<number>("bench_run", { req }),
+  /** The benchmark job running now (to follow it again after leaving the page), or null. */
+  benchActive: () => invoke<number | null>("bench_active"),
   resultsList: () => invoke<BenchResult[]>("results_list"),
   resultDelete: (id: string) => invoke<void>("result_delete", { id }),
   resultMarkdown: (id: string, compareTo: string | null) =>

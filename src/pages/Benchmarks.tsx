@@ -225,6 +225,21 @@ export default function Benchmarks() {
     };
   }, [running, jobId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A run keeps going when you leave the page: follow it again on return instead of offering
+  // a second, overlapping run.
+  useEffect(() => {
+    let live = true;
+    api.benchActive?.()
+      .then((id) => {
+        if (!live || id == null) return;
+        setRunning(true);
+        setJobId(id);
+        setLogLines(["A benchmark started earlier is still running; following it again."]);
+      })
+      .catch(() => {});
+    return () => { live = false; };
+  }, []);
+
   const startJob = (id: number) => {
     setError(null);
     setDoneMessage(null);

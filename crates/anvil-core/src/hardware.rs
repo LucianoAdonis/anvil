@@ -186,7 +186,7 @@ pub fn parse_windows_display_registry(out: &str) -> Vec<Gpu> {
     let mut gpus = Vec::new();
     let mut name: Option<String> = None;
     let mut mem: Option<u64> = None;
-    let mut flush = |name: &mut Option<String>, mem: &mut Option<u64>, gpus: &mut Vec<Gpu>| {
+    let flush = |name: &mut Option<String>, mem: &mut Option<u64>, gpus: &mut Vec<Gpu>| {
         if let Some(n) = name.take() {
             let vendor = vendor_from_name(&n);
             if vendor != GpuVendor::None && !gpus.iter().any(|g: &Gpu| g.name == n) {

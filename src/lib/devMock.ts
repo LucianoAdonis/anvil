@@ -168,6 +168,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "profile_delete": profiles = profiles.filter((x) => x.name !== args?.name); return null;
     case "profile_validate": return [];
     case "suites": return PREVIEW_SUITES;
+    case "bench_active": return null;
     case "bench_run": {
       const job = nextJob++;
       simulateBench(job);

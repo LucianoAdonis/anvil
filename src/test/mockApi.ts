@@ -37,6 +37,7 @@ export function mockApi() {
     profileValidate: vi.fn().mockResolvedValue([]),
     suites: vi.fn().mockResolvedValue(f.suites),
     benchRun: vi.fn().mockResolvedValue(11),
+    benchActive: vi.fn().mockResolvedValue(null),
     resultsList: vi.fn().mockResolvedValue(f.results),
     resultDelete: vi.fn().mockResolvedValue(undefined),
     resultMarkdown: vi.fn().mockResolvedValue("# Anvil benchmark: qwen3.6-35b-a3b\n\n| chat | 1 |"),

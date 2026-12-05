@@ -92,6 +92,7 @@ pub fn run() {
             commands::profile_validate,
             commands::suites,
             commands::bench_run,
+            commands::bench_active,
             commands::results_list,
             commands::result_delete,
             commands::result_markdown,
