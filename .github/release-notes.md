@@ -1,4 +1,4 @@
-Anvil manages local LLM engines (LM Studio, llama.cpp, Ollama, Strata), organises GGUF models and runs standard benchmarks.
+Anvil manages local LLM engines (LM Studio, llama.cpp, Ollama, Strata, and MLX-LM on Apple Silicon), organises GGUF models and runs standard benchmarks.
 
 ## Downloads
 
@@ -12,14 +12,11 @@ Anvil manages local LLM engines (LM Studio, llama.cpp, Ollama, Strata), organise
 
 ## New in this release
 
-- **Engines as package cards**: icon, description, website, install state, and a "Recommended" badge picked from your hardware.
-- **One-click install** for LM Studio, llama.cpp, Ollama and Strata (Strata via its official installer script, checked against the release's SHA-256 sums).
-- **Launch from the app** with a live console, Strata included (pick one of its installed models); Stop ends the whole process tree.
-- **Chat**: one built-in chat page for any running engine, with thinking on/off and a speed readout.
-- **Suggested models** with exact sizes and a "fits your GPU" label, one click to download.
-- **Shared storage**: finds models stored more than once ("Save X GB"), replaces verified copies with hard links, and links the Anvil library into LM Studio.
-- **Model metadata** from Hugging Face (license, downloads, base model) for files in your library.
-- Dashboard and engine health checks.
+- **MLX-LM on Apple Silicon Macs**: install it per user (uv, pipx, Homebrew or pip, the command shown first), update it, download MLX models into the shared models folder, Start and Stop it, chat with it and benchmark it like the other engines (docs/MLX.md).
+- **Speed simulator**: now covers 14 models (Inkling 2 Mini among the seven new ones), and the same estimator powers a web version on the landing page.
+- **Specialized picks for December 2026**: Kandinsky ImageSR 2.0 and Video SR 2.0, PixelMatte, BEN3, Ming-Image 0.2 Design and OmniEVIE-4B; Hy-MT3 replaces HY-MT1.5 for translation.
+- **Integrations**: official logos for OpenCode, Continue, Aider, Roo Code, Zed, curl and Python.
+- **Updates**: this release publishes the update feed, so copies of 0.4.0 and 0.4.1 can update from the sidebar from now on.
 
 ## Before you install
 
