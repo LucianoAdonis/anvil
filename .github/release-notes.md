@@ -23,6 +23,8 @@ That is all most people need. The other files:
 - **Benchmarks queue**: line up runs across engines and models, reorder them, run them one after another or at a set time; engines are checked again before each run, and a run whose engine or model is gone is skipped with the reason. "Before you run" scans once, folds to one line when nothing needs attention, and sharing tells you how to turn it on, with "Share N selected" for several results at once.
 - **Upgrade advisor and 3D PC view** on the Hardware page: rules over your GPU, memory modules (speed against the XMP/EXPO rating, channels, free slots), power plan and driver, each with its evidence and confidence, checked against your largest model; plus a 3D model of the PC built from the detected parts (docs/HARDWARE.md).
 - **Mac fixes**: model files linked into LM Studio's folder show their real size, LM Studio shows its own install folder, and the APFS data volume no longer appears as a second disk.
+- **Theme and layout polish**: choosing "System" now stays System and follows the OS live, the sidebar and Settings share one theme choice, menus open upwards near the bottom of the window, and the sidebar, tiles and section headings fit short and narrow windows.
+- **Downloads**: installers have plain names and direct links (anvil.neorgon.com/download/), and the macOS command-line tool ships as a signed, notarized zip.
 - **Updates**: this release publishes the update feed, so copies of 0.4.0 and 0.4.1 can update from the sidebar from now on.
 
 ## Before you install
