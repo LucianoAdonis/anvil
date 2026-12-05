@@ -19,9 +19,12 @@ That is all most people need. The other files:
 - **MLX-LM on Apple Silicon Macs**: install it per user (uv, pipx, Homebrew or pip, the command shown first), update it, download MLX models into the shared models folder, Start and Stop it, chat with it and benchmark it like the other engines (docs/MLX.md).
 - **Speed simulator**: now covers 14 models (Inkling 2 Mini among the seven new ones), and the same estimator powers a web version on the landing page.
 - **Specialized picks for December 2026**: Kandinsky ImageSR 2.0 and Video SR 2.0, PixelMatte, BEN3, Ming-Image 0.2 Design and OmniEVIE-4B; Hy-MT3 replaces HY-MT1.5 for translation.
-- **Integrations**: official logos for OpenCode, Continue, Aider, Roo Code, Zed, curl and Python.
+- **Logos**: official logos for OpenCode, Continue, Aider, Roo Code, Zed, curl and Python on Integrations, and every Tools catalog card now has a logo, glyph or monogram.
+- **Benchmarks queue**: line up runs across engines and models, reorder them, run them one after another or at a set time; engines are checked again before each run, and a run whose engine or model is gone is skipped with the reason. "Before you run" scans once, folds to one line when nothing needs attention, and sharing tells you how to turn it on, with "Share N selected" for several results at once.
 - **Upgrade advisor and 3D PC view** on the Hardware page: rules over your GPU, memory modules (speed against the XMP/EXPO rating, channels, free slots), power plan and driver, each with its evidence and confidence, checked against your largest model; plus a 3D model of the PC built from the detected parts (docs/HARDWARE.md).
 - **Mac fixes**: model files linked into LM Studio's folder show their real size, LM Studio shows its own install folder, and the APFS data volume no longer appears as a second disk.
+- **Theme and layout polish**: choosing "System" now stays System and follows the OS live, the sidebar and Settings share one theme choice, menus open upwards near the bottom of the window, and the sidebar, tiles and section headings fit short and narrow windows.
+- **Downloads**: installers have plain names and direct links (anvil.neorgon.com/download/), and the macOS command-line tool ships as a signed, notarized zip.
 - **Updates**: this release publishes the update feed, so copies of 0.4.0 and 0.4.1 can update from the sidebar from now on.
 
 ## Before you install
