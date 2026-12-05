@@ -3,7 +3,8 @@
 //
 // The release workflow runs this once, after every platform job has uploaded its bundles and
 // `.sig` files, so parallel jobs never race to edit one latest.json. Asset names are the ones
-// tauri-action already uploads (nothing is renamed):
+// tauri-action uploads, or the fixed names the release workflow renames them to first
+// (Anvil-windows-x64-setup.exe, Anvil-windows-x64.msi, updater-macos-universal.app.tar.gz):
 //   Anvil_<v>_x64-setup.exe(.sig)          windows-x86_64 (NSIS, preferred)
 //   Anvil_<v>_x64_en-US.msi(.sig)          windows-x86_64 fallback when there is no NSIS
 //   Anvil_<v>_universal.app.tar.gz(.sig)   darwin-aarch64 and darwin-x86_64
@@ -23,9 +24,9 @@ const ARCH = { x64: "x86_64", amd64: "x86_64", x86_64: "x86_64", aarch64: "aarch
 /** Which updater platform keys a bundle serves, and how strongly (higher wins). */
 export function classify(name) {
   let m;
-  if ((m = name.match(/_(x64|arm64|x86)-setup\.exe$/))) return { keys: [`windows-${ARCH[m[1]]}`], rank: 2 };
-  if ((m = name.match(/_(x64|arm64|x86)_[A-Za-z-]+\.msi$/))) return { keys: [`windows-${ARCH[m[1]]}`], rank: 1 };
-  if ((m = name.match(/_(universal|aarch64|x64)\.app\.tar\.gz$/))) {
+  if ((m = name.match(/[_-](x64|arm64|x86)-setup\.exe$/))) return { keys: [`windows-${ARCH[m[1]]}`], rank: 2 };
+  if ((m = name.match(/[_-](x64|arm64|x86)(?:_[A-Za-z-]+)?\.msi$/))) return { keys: [`windows-${ARCH[m[1]]}`], rank: 1 };
+  if ((m = name.match(/[_-](universal|aarch64|x64)\.app\.tar\.gz$/))) {
     // An arch-specific build beats the universal one for its own arch.
     return m[1] === "universal" ? { keys: ["darwin-aarch64", "darwin-x86_64"], rank: 1 } : { keys: [`darwin-${ARCH[m[1]]}`], rank: 2 };
   }

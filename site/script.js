@@ -1,6 +1,6 @@
 // Anvil landing page behaviour. Everything here is an enhancement: without JavaScript the page shows
 // every tour panel stacked, the nav links are reachable through the sections, and every download
-// link points at the releases page.
+// link is a direct file link (releases/latest/download/<fixed name>, see site/download/go.js).
 (function () {
   var REPO = "LucianoAdonis/anvil";
   var root = document.documentElement;
@@ -340,7 +340,7 @@
   }
 
   var MATCH = {
-    "windows-setup": function (n) { return /_x64-setup\.exe$/i.test(n); },
+    "windows-setup": function (n) { return /[_-]x64-setup\.exe$/i.test(n); },
     "windows-msi": function (n) { return /\.msi$/i.test(n); },
     "windows-cli": function (n) { return /^anvil-cli-windows.*\.exe$/i.test(n); },
     "mac-dmg": function (n) { return /\.dmg$/i.test(n); },
@@ -377,5 +377,5 @@
       document.getElementById("release-line").textContent =
         (rel.prerelease ? "Latest preview release: " : "Latest release: ") + rel.tag_name + (date ? ", published " + date : "") + ". Release notes are on GitHub.";
     })
-    .catch(function () { /* keep the releases-page links */ });
+    .catch(function () { /* keep the fixed-name direct links from the HTML */ });
 })();

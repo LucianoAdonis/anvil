@@ -1,14 +1,18 @@
 Anvil manages local LLM engines (LM Studio, llama.cpp, Ollama, Strata, and MLX-LM on Apple Silicon), organises GGUF models and runs standard benchmarks.
 
-## Downloads
+## Which file do I need?
 
-| File | For |
+- **Windows:** [`Anvil-windows-x64-setup.exe`](https://anvil.neorgon.com/download/windows/). Double-click it; it installs for your user, no admin needed.
+- **Mac:** [`Anvil-macos-universal.dmg`](https://anvil.neorgon.com/download/macos/). Open it and drag Anvil to Applications. Works on Apple Silicon and Intel, macOS 11 or later.
+
+That is all most people need. The other files:
+
+| File | What it is |
 |---|---|
-| `Anvil_*_x64-setup.exe` | Windows installer (per user, no admin) |
-| `Anvil_*_x64_en-US.msi` | Windows MSI |
-| `Anvil_*_universal.dmg` | macOS 11 or later, Apple Silicon and Intel |
-| `anvil-cli-windows-x64.exe`, `anvil-cli-macos-arm64` | The `anvil` command-line tool |
-| `latest.json`, `*.sig`, `*.app.tar.gz` | Used by the in-app updater; no need to download them |
+| `Anvil-windows-x64.msi` | The same Windows app as an MSI package, for IT-managed installs |
+| `anvil-cli-windows-x64.exe` | The `anvil` command-line tool for Windows (no window; run it from a terminal) |
+| `anvil-cli-macos-arm64.zip` | The `anvil` command-line tool for Apple Silicon Macs. Unzip it, then run `./anvil` in Terminal. It is not the app |
+| `updater-*`, `*.sig`, `latest.json` | Used by the in-app updater; no need to download them |
 
 ## New in this release
 
