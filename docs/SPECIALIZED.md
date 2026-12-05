@@ -16,7 +16,7 @@ small models for classification and extraction.
 
 | id | Label | What goes there |
 |---|---|---|
-| `images` | Images | Text to image, image editing, background removal, upscaling |
+| `images` | Images | Text to image, image editing, background removal and matting, image and video upscaling |
 | `documents` | Documents & OCR | OCR, PDF and page to Markdown, tables, formulas, layout |
 | `speech` | Speech | Speech to text, text to speech, voice activity, diarization |
 | `embeddings` | Embeddings & search | Text and multimodal embeddings, rerankers |
