@@ -834,8 +834,22 @@ table.bars .bar { height: 8px; }
 .prompt-preview { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 620px; margin: 0; }
 
 /* Pre-run check */
-.preflight-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
-.preflight-list li { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius, 8px); }
+/* Benchmarks: "Before you run" stands on its own, with room before the run form. */
+.preflight { margin-bottom: 20px; }
+.preflight .card-head { margin-bottom: 8px; }
+.preflight-summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0; }
+.preflight-list { list-style: none; margin: 14px 0 10px; padding: 0; display: grid; gap: 10px; }
+.preflight-list li { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius, 8px); display: grid; gap: 4px; }
+.preflight-item-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.preflight > .subtle { margin: 10px 0 0; }
+/* Benchmarks: the queue of scheduled runs. */
+.bench-queue { margin-top: 20px; }
+.queue-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.queue-list li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius, 8px); }
+.queue-list li.running { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.queue-list .queue-n { font-weight: 650; color: var(--text-3); text-align: center; }
+.queue-controls { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+.queue-controls label { max-width: 180px; }
 
 /* Help layer: HelpTip, glossary, command palette, shortcuts, onboarding */
 kbd {
