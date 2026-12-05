@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { preflightApi, type EngineKind, type Preflight as PreflightData, type PreflightFinding } from "../../lib/api";
+import { preflightApi, ENGINE_NAMES, type EngineKind, type Preflight as PreflightData, type PreflightFinding } from "../../lib/api";
 import { errorText } from "../../lib/format";
 import { Badge, Button, Card, CardHeader } from "../ui";
 import { HelpTip } from "../help/HelpTip";
+import { preflightSummary, preflightView } from "./preflightLogic";
 
 const KIND_LABEL: Record<PreflightFinding["kind"], string> = {
   game: "Game",
@@ -18,65 +19,86 @@ function gb(bytes: number): string {
   return `${(bytes / 1073741824).toFixed(1)} GB`;
 }
 
-// Lists running programs that would skew a benchmark. Anvil never closes anything itself.
-export default function Preflight({ engine }: { engine: EngineKind | null }) {
+/** Lists running programs that would skew a benchmark. Anvil never closes anything itself.
+ *
+ * The scan runs when the page opens and on "Check again", never because the engine changed:
+ * `tested` (the selected engine and every engine with a queued run) only decides which model
+ * servers are set aside as "being tested". The list is folded to one line unless something
+ * would likely change the results. */
+export default function Preflight({ tested }: { tested: EngineKind[] }) {
   const [data, setData] = useState<PreflightData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState<boolean | null>(null);
 
   const run = useCallback(async () => {
     setBusy(true);
     setError(null);
     try {
-      setData(await preflightApi.check(engine));
+      setData(await preflightApi.check(null));
     } catch (e) {
       setError(errorText(e));
     } finally {
       setBusy(false);
     }
-  }, [engine]);
+  }, []);
 
   useEffect(() => {
     void run();
   }, [run]);
 
-  const high = data?.findings.filter((f) => f.impact === "high").length ?? 0;
+  const view = data ? preflightView(data, tested) : null;
+  // Open by default only when something would likely change the results.
+  const expanded = open ?? (view ? view.high > 0 : false);
+  const testedNames = [...new Set(tested)].map((k) => ENGINE_NAMES[k] ?? k);
 
   return (
-    <Card>
+    <Card className="preflight" aria-label="Before you run">
       <CardHeader
-        title={<>Before you run <HelpTip title="Before you run">Games, browsers with many tabs and other model servers hold GPU memory and GPU time. Close what this list flags for numbers you can compare.</HelpTip></>}
+        title={<>Before you run <HelpTip title="Before you run">Games, browsers with many tabs and other model servers hold GPU memory and GPU time. Close what this list flags for numbers you can compare. The engines you are about to test are set aside, so changing the engine or queueing runs never needs a new scan.</HelpTip></>}
         actions={
-          <Button size="sm" icon="refresh" onClick={() => void run()} loading={busy}>
-            Check again
-          </Button>
+          <>
+            {view && view.findings.length > 0 && (
+              <Button size="sm" variant="ghost" icon={expanded ? "chevronDown" : "chevronRight"} onClick={() => setOpen(!expanded)} aria-expanded={expanded}>
+                {expanded ? "Hide list" : `Show ${view.findings.length}`}
+              </Button>
+            )}
+            <Button size="sm" icon="refresh" onClick={() => void run()} loading={busy}>
+              Check again
+            </Button>
+          </>
         }
       />
       {error && <p className="muted">{error}</p>}
-      {data && (
+      {view && (
         <>
-          <p>
-            <Badge tone={high > 0 ? "bad" : data.findings.length > 0 ? "warn" : "ok"} dot>
-              {high > 0 ? "Close programs first" : data.findings.length > 0 ? "Minor noise" : "Ready"}
-            </Badge>{" "}
-            {data.summary}
+          <p className="preflight-summary">
+            <Badge tone={view.tone} dot>{view.label}</Badge> <span>{preflightSummary(view)}</span>
           </p>
-          {data.findings.length > 0 && (
-            <ul className="preflight-list">
-              {data.findings.map((f) => (
-                <li key={f.pid + f.name}>
-                  <strong>{f.name}</strong> <Badge tone={f.impact === "high" ? "bad" : "warn"}>{KIND_LABEL[f.kind]}</Badge>
-                  <span className="muted num">
-                    {" "}
-                    {f.vram_bytes != null && f.vram_bytes > 0 ? `${gb(f.vram_bytes)} VRAM, ` : ""}
-                    {Math.round(f.cpu_pct)}% CPU, {gb(f.ram_bytes)} RAM
-                  </span>
-                  <div className="muted">{f.reason}</div>
-                </li>
-              ))}
-            </ul>
+          {expanded && view.findings.length > 0 && (
+            <>
+              <ul className="preflight-list">
+                {view.findings.map((f) => (
+                  <li key={f.pid + f.name}>
+                    <div className="preflight-item-head">
+                      <strong>{f.name}</strong> <Badge tone={f.impact === "high" ? "bad" : "warn"}>{KIND_LABEL[f.kind]}</Badge>
+                      <span className="muted num small">
+                        {f.vram_bytes != null && f.vram_bytes > 0 ? `${gb(f.vram_bytes)} VRAM, ` : ""}
+                        {Math.round(f.cpu_pct)}% CPU, {gb(f.ram_bytes)} RAM
+                      </span>
+                    </div>
+                    <div className="muted small">{f.reason}</div>
+                  </li>
+                ))}
+              </ul>
+              <p className="small muted">Anvil only reports these. Close them yourself if you want a clean test.</p>
+            </>
           )}
-          <p className="muted">Anvil only reports these. Close them yourself if you want a clean test.</p>
+          {view.tested.length > 0 && (
+            <p className="small subtle">
+              Set aside as the engine{testedNames.length === 1 ? "" : "s"} being tested ({testedNames.join(", ")}): {view.tested.map((f) => f.name).join(", ")}.
+            </p>
+          )}
         </>
       )}
     </Card>

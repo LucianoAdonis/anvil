@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { Settings as SettingsType } from "../lib/api";
 import { api } from "../lib/api";
 import { errorText } from "../lib/format";
-import { applyTheme, THEME_EVENT, type ThemeChoice } from "../lib/theme";
+import { chooseTheme, getTheme, THEME_CHOICES, useTheme, type ThemeChoice } from "../lib/theme";
 import { useUpdates } from "../lib/updates";
 import { Badge, Button, Card, Notice, PageHeader, SegmentedControl, Toggle } from "../components/ui";
 import { HelpTip } from "../components/help/HelpTip";
@@ -29,7 +29,7 @@ export default function SettingsPage() {
   const [portsStr, setPortsStr] = useState("");
   const [modelDirsStr, setModelDirsStr] = useState("");
   const [extraServersStr, setExtraServersStr] = useState("");
-  const [theme, setTheme] = useState("system");
+  const { choice: theme } = useTheme();
   const [defaultSuite, setDefaultSuite] = useState("quick");
   const [defaultThinking, setDefaultThinking] = useState<"off" | "on" | "default">("off");
   const [shareResults, setShareResults] = useState(false);
@@ -54,7 +54,6 @@ export default function SettingsPage() {
         setPortsStr(settings.ports.map(String).join(", "));
         setModelDirsStr(settings.model_dirs.join("\n"));
         setExtraServersStr(settings.extra_endpoints.join("\n"));
-        setTheme(settings.theme);
         setDefaultSuite(settings.default_suite || "quick");
         setDefaultThinking(settings.default_thinking || "off");
         setShareResults(!!settings.share_results);
@@ -79,18 +78,6 @@ export default function SettingsPage() {
     go();
     window.addEventListener(INTENT_EVENT, go);
     return () => window.removeEventListener(INTENT_EVENT, go);
-  }, []);
-
-  // Preview the theme as soon as it is picked.
-  useEffect(() => {
-    applyTheme(theme);
-  }, [theme]);
-
-  // The sidebar theme switch changes it too.
-  useEffect(() => {
-    const onTheme = (e: Event) => setTheme((e as CustomEvent<ThemeChoice>).detail);
-    window.addEventListener(THEME_EVENT, onTheme);
-    return () => window.removeEventListener(THEME_EVENT, onTheme);
   }, []);
 
   const handleSave = async () => {
@@ -120,7 +107,8 @@ export default function SettingsPage() {
         ports,
         model_dirs,
         extra_endpoints,
-        theme,
+        // The theme saves itself when picked; keep whatever is current, not the loaded copy.
+        theme: getTheme(),
         default_suite: defaultSuite,
         default_thinking: defaultThinking,
         share_results: shareResults,
@@ -156,25 +144,21 @@ export default function SettingsPage() {
 
       <form id="settings-form" onSubmit={(e) => { e.preventDefault(); handleSave(); }}>
         <Card style={{ padding: "4px 24px" }}>
-          <SettingsSection title="Appearance" description="System follows your Windows, macOS or Linux setting.">
+          <SettingsSection title="Appearance" description="System follows your Windows, macOS or Linux setting. Changes apply and save right away.">
             <div className="field">
               <span>Theme</span>
-              <SegmentedControl<string>
+              <SegmentedControl<ThemeChoice>
                 label="Theme"
                 value={theme}
-                onChange={setTheme}
-                options={[
-                  { id: "system", label: "System", icon: "monitor" },
-                  { id: "light", label: "Light", icon: "sun" },
-                  { id: "dark", label: "Dark", icon: "moon" },
-                ]}
+                onChange={(t) => void chooseTheme(t)}
+                options={THEME_CHOICES}
               />
             </div>
           </SettingsSection>
 
           <SettingsSection title="Engine discovery" description="Anvil probes these local ports for running engines, plus any servers you list.">
             <label>
-              Ports to probe <HelpTip term="port" />
+              <span>Ports to probe <HelpTip term="port" /></span>
               <input type="text" value={portsStr} onChange={(e) => setPortsStr(e.target.value)} />
               <span className="field-hint">Comma separated, for example 1234, 8080, 11434</span>
             </label>

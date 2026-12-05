@@ -1,19 +1,12 @@
 // The PC view on the Hardware page (issue #18): a 3D model built from detected parts when WebGL
 // works, and an annotated diagram otherwise (or when the user picks it).
-import { Component, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import type { HardwareInfo, MachineDetails, StorageDrive, UpgradeSuggestion } from "../../lib/api";
-import { THEME_EVENT } from "../../lib/theme";
+import { useTheme } from "../../lib/theme";
 import { Badge, Card, CardHeader, Icon, SegmentedControl, Skeleton } from "../ui";
 import { buildParts, webglAvailable, type PcPart } from "./pcParts";
 
 const PcView3D = lazy(() => import("./PcView3D"));
-
-function isDark(): boolean {
-  const t = document.documentElement.dataset.theme;
-  if (t === "dark") return true;
-  if (t === "light") return false;
-  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches;
-}
 
 /** Falls back to the diagram if the 3D chunk or the WebGL context fails. */
 class Fallback extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
@@ -53,12 +46,7 @@ export default function PcView({ hw, details, drives, suggestions }: { hw: Hardw
   const parts = useMemo(() => buildParts(hw, details, drives, suggestions), [hw, details, drives, suggestions]);
   const [gl] = useState(webglAvailable);
   const [mode, setMode] = useState<"3d" | "diagram">(gl ? "3d" : "diagram");
-  const [dark, setDark] = useState(isDark);
-  useEffect(() => {
-    const on = () => setDark(isDark());
-    window.addEventListener(THEME_EVENT, on);
-    return () => window.removeEventListener(THEME_EVENT, on);
-  }, []);
+  const dark = useTheme().resolved === "dark";
   const diagram = <PcDiagram parts={parts} />;
   return (
     <Card as="section" aria-labelledby="pc-view">

@@ -357,7 +357,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
                         <td className="mono" title={v.source ?? undefined}>{v.latest ?? "none"}</td>
                         <td><Badge tone={tone} dot>{text}</Badge></td>
                         <td className="actions">
-                          <div className="row" style={{ gap: 6, justifyContent: "flex-end" }}>
+                          <div className="row" style={{ gap: 12, justifyContent: "flex-end" }}>
                             {onNavigate && v.state === "not_installed" && (
                               <Button size="sm" icon="download" onClick={() => go("engines", "engine-packages")} aria-label={`Install ${v.name}`}>Install</Button>
                             )}

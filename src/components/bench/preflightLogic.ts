@@ -1,0 +1,55 @@
+// Pure parts of "Before you run": which flagged programs belong to the engines being tested.
+// The scan itself runs once (and on "Check again"), not on every engine change; the page then
+// sets aside the servers of the engines it is about to test, so changing the engine or queueing
+// runs on several engines never rescans.
+import type { EngineKind, Preflight, PreflightFinding } from "../../lib/api";
+
+/** Process names of each engine's own server, matched like the scan does (lowercase, contains).
+ * Kept in step with `bench_preflight` in src-tauri. */
+export const ENGINE_PROCESSES: Partial<Record<EngineKind, string[]>> = {
+  lmstudio: ["lm studio", "lms", "llmster", "llama-server"],
+  llamacpp: ["llama-server", "llama-swap"],
+  ollama: ["ollama"],
+  strata: ["strata"],
+  mlxlm: ["mlx_lm"],
+};
+
+function base(name: string): string {
+  return name.toLowerCase().replace(/\.exe$/, "");
+}
+
+/** True when a flagged program is the server of one of the engines being tested. */
+export function isTestedEngine(f: PreflightFinding, tested: EngineKind[]): boolean {
+  const n = base(f.name);
+  // Strata runs part of its work in a Python process.
+  if (tested.includes("strata") && n.startsWith("python")) return true;
+  if (f.kind !== "llm_server") return false;
+  return tested.some((k) => (ENGINE_PROCESSES[k] ?? []).some((p) => n.includes(p)));
+}
+
+export interface PreflightView {
+  /** Programs that may skew the run, heaviest first (as the scan sorted them). */
+  findings: PreflightFinding[];
+  /** Servers of the engines being tested, set aside. */
+  tested: PreflightFinding[];
+  high: number;
+  tone: "bad" | "warn" | "ok";
+  label: string;
+}
+
+export function preflightView(data: Preflight, tested: EngineKind[]): PreflightView {
+  const testedF = data.findings.filter((f) => isTestedEngine(f, tested));
+  const findings = data.findings.filter((f) => !isTestedEngine(f, tested));
+  const high = findings.filter((f) => f.impact === "high").length;
+  const tone = high > 0 ? "bad" : findings.length > 0 ? "warn" : "ok";
+  const label = high > 0 ? "Close programs first" : findings.length > 0 ? "Minor noise" : "Ready";
+  return { findings, tested: testedF, high, tone, label };
+}
+
+/** One line for the collapsed card. */
+export function preflightSummary(v: PreflightView): string {
+  if (v.findings.length === 0) return "Nothing running that would skew a benchmark.";
+  const n = v.findings.length;
+  if (v.high > 0) return `${v.high} program${v.high === 1 ? "" : "s"} will likely change the results${n > v.high ? `, ${n - v.high} more may add noise` : ""}.`;
+  return `${n} program${n === 1 ? "" : "s"} may add a little noise.`;
+}

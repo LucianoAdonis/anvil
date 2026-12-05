@@ -1,6 +1,10 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { initTheme } from "./lib/theme";
+
+// Paint the saved theme before anything renders.
+initTheme();
 
 async function start() {
   // Outside Tauri (a plain browser) there is no backend: use the browser preview mock.
