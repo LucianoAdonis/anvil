@@ -28,12 +28,34 @@ The estimate runs in TypeScript rather than in `anvil-core` because it needs no 
 
 To work on it locally: `pnpm site:sim`, then serve `site/` with any static server (for example `python -m http.server -d site`) and open `/simulator/`.
 
+## Model presets
+
+Fourteen presets: size classes for the many models of one shape (4B, 8B, 12 to 14B, 27 to 32B and 70B dense) and named models whose shape is their own. File sizes are Unsloth's GGUF files from the Hugging Face API; GB read per token is active billions times GB per billion at that quant.
+
+| Preset | Default quant | File | Active of total | `moe_k` | Basis |
+|---|---|---|---|---|---|
+| 4B dense | Q4_K_M | 2.7 GB | 4.2B | dense | Qwen3.5 4B |
+| gpt-oss-20b, gpt-oss-120b | MXFP4 | 12.8, 63 GB | 3.6 of 21B, 5.1 of 117B | 0.7 | fitted on the llama.cpp gpt-oss guide |
+| Gemma 4 26B A4B | Q4_K_M | 17.0 GB | 4 of 25.2B | 0.6 | median of ten community 4-bit runs on [llamaperf](https://llamaperf.com/model/gemma-4-26b-a4b) (0.55 to 0.74); no row names its engine, so none is a measured cell |
+| Inkling 2 Mini | Q4_K_M | 16.6 GB | 3.4 of 26.4B | 0.28 | see below |
+| Qwen3.6-35B-A3B | Q4_K_M | 21 GB | 3 of 35B | 0.4 | measured (research table) |
+| Qwen4-35B-A3B | Q4_K_M | 35.2 GB | 3 of 56.4B | 0.4 | Qwen family value; released 2026-12-03, no llama.cpp measurement yet |
+| Qwen3.5-122B-A10B | Q4_K_M | 76.5 GB | 10 of 122B | 0.4 | Qwen family value |
+| Qwen3.8 Flash Next | IQ4_XS | 93.7 GB | 6 of 177B | 0.4 | Qwen family value; one measured cell (RTX 5090 with experts in RAM, 30 to 32 tok/s against an estimate of 22) |
+| GLM-5.3 Flash | IQ4_XS | 156.8 GB | 18 of 321B | 0.5 | assumed, between the two measured values |
+
+The named models were picked on 2026-12-05 from Hugging Face's trending list and 30-day downloads for GGUF models. Left out on purpose: Ternary Bonsai 2.5 27B (needs Prism's own llama.cpp build for its 2-bit formats), DeepSeek V4.1 Flash (250 GB at its smallest quant; only the 512 GB Mac would hold it) and Ling-3.2-air (not among the popular downloads).
+
+- **Inkling 2 Mini** runs layers 6 to 17 three times per token (`loop_config` in its `config.json`), so it reads about 4.5B parameters per token (2.8 GB at Q4_K_M) although 3.4B are active per pass. `moe_k` 0.28 is fitted on llama.cpp and community runs: RTX 3060 with experts in system RAM 22.5 measured against 21.9 estimated, Strix Halo 23.9 vs 20, RTX 3090 54 vs 60, RX 7900 XTX 65 vs 71, RTX 5090 88 vs 111. Its llama.cpp prefill measures 3 to 10 times below the active-size estimate on every card, so the preset has `prefill_scale` 0.2 (the median). Faster forks and engines with drafting exist; the table is for upstream llama.cpp.
+- **Qwen4-35B-A3B** keeps about 21B parameters of n-gram embedding tables (11.5 GB of the Q4 file, `lookup_gb`) that are looked up a few rows per token, not streamed. On a discrete GPU they can stay in system RAM at no decode cost, so the fit check leaves them out of VRAM when RAM holds them; on Macs and shared-memory PCs they count like any other weight.
+- **Qwen3.8 Flash Next** and **GLM-5.3 Flash** default to IQ4_XS, the quant people run on 128 GB to 256 GB machines.
+
 ## What each cell shows
 
 - Top line: decode (writing) tok/s, a range for estimates. The dot is the feel band: red under 10, amber 10 to 20, green above.
 - Second line: prefill (reading the prompt) tok/s.
 - A tag: **Measured** (a first-hand measurement or official scoreboard, linked to its source), **Reported** (one user's report with partial method), **Est.** (computed, always a range), **Your run** (your own Anvil benchmark on this PC).
-- `†`: fits only after raising the macOS GPU memory limit. `*`: part of the model runs from system RAM (the share is in the tooltip). **Won't fit**: the model plus an 8K context cache does not fit; the tooltip gives the GB needed. **n/a**: the engine does not run there (MLX off Apple, vLLM off NVIDIA). **No data**: vLLM on mixture-of-experts models.
+- `†`: fits only after raising the macOS GPU memory limit. `*`: part of the model runs from system RAM (the share is in the tooltip). **Won't fit**: the model plus an 8K context cache does not fit; the tooltip gives the GB needed. **n/a**: the engine does not run there (MLX off Apple, vLLM off NVIDIA). **No data**: vLLM on mixture-of-experts models, unless a measured vLLM cell exists (Inkling 2 Mini on the RTX 5090).
 
 Measured cells apply only at the model's default quant (where they were run). At other quants the cell is an estimate.
 
@@ -49,14 +71,14 @@ effective_GB = GB read per token / moe_k ^ (1 / 0.9)
 ```
 
 - `anchor_tg`: the machine's `tg128` on Llama 2 7B Q4_0 (a 3.82 GB file) from the llama.cpp scoreboards: [Apple Silicon #4167](https://github.com/ggml-org/llama.cpp/discussions/4167), [CUDA #15013](https://github.com/ggml-org/llama.cpp/discussions/15013) (flash attention on), [Vulkan #10879](https://github.com/ggml-org/llama.cpp/discussions/10879). Every machine's anchor basis is in the JSON (`anchor_basis`); six anchors (CPU only DDR4 and DDR5, RTX 4060, RTX 3070, RTX 4070 decode, 2x RTX 3090) are estimates from bandwidth because they are not on a scoreboard.
-- GB read per token: the file size for dense models; the active part for mixture-of-experts models, divided by a measured efficiency (`moe_k`: 0.7 for gpt-oss, 0.4 for Qwen3.6-35B-A3B).
+- GB read per token: the file size for dense models; the active part for mixture-of-experts models, divided by a measured efficiency (`moe_k`: 0.7 for gpt-oss, 0.4 for Qwen3.6-35B-A3B; see [Model presets](#model-presets) for the others).
 - The exponent 0.9 captures a fixed per-token cost. It was fitted on 19 measured points (8B and 70B, Q4 and F16, eight machines).
 - Apple M1 to M4 anchors come from a frozen November 2023 build, so they are multiplied by 1.10 for newer builds; M5 anchors were measured on a 2026 build and are not.
-- Quants scale the file and the bytes per token by bits per weight relative to the preset's default quant (Q4_K_M at 4.83 bits per weight).
+- Quants scale the file and the bytes per token by bits per weight relative to the preset's default quant (Q4_K_M at 4.83 bits per weight). Unsloth's dynamic quants do not follow bits per weight exactly, so sizes at other quants are approximate.
 
 ### Fit
 
-- Discrete GPU: model file + context cache (about 8K tokens) must fit in VRAM minus 0.8 GB. Otherwise the share that does not fit is read from system RAM at about 50 GB/s (dual-channel DDR5); when even RAM minus 8 GB is not enough, it won't fit.
+- Discrete GPU: model file + context cache (about 8K tokens) must fit in VRAM minus 0.8 GB (lookup tables, where a model has them, can stay in system RAM). Otherwise the share that does not fit is read from system RAM at about 50 GB/s (dual-channel DDR5); when even RAM minus 8 GB is not enough, it won't fit.
 - Mac: fits under the default GPU limit (two thirds of RAM up to 16 GB, three quarters above); with `†` when it only fits after raising the limit to what the Hardware page suggests: RAM minus a quarter below 32 GB, otherwise minus the larger of 8 GB and a fifth, in whole GB (never on 8 GB Macs; decode x0.95). The rule is shared with the Hardware page and `gpu_limit.rs` (`src/lib/macGpu.ts`). The research table assumed two thirds up to 36 GB, so 24 to 36 GB Macs fit a little more here than in that table.
 - Shared-memory PCs (Strix Halo, DGX Spark): the GPU share only (96 GB and about 112 GB assumed); no separate offload pool.
 - CPU only: RAM minus 8 GB.
@@ -66,8 +88,10 @@ effective_GB = GB read per token / moe_k ^ (1 / 0.9)
 Reading the prompt is compute-bound, so it follows the scoreboard's `pp512` instead of bandwidth:
 
 ```
-prefill = anchor_pp x 6.7 / active billions of parameters x k
+prefill = anchor_pp x 6.7 / active billions of parameters x k x prefill_scale
 ```
+
+`prefill_scale` is 1 except for Inkling 2 Mini (0.2, above).
 
 `k` is 1 for dense models. For mixture-of-experts models it is 0.45 on discrete GPUs and 1.0 on Apple, fitted on gpt-oss-20b runs in the [llama.cpp gpt-oss guide](https://github.com/ggml-org/llama.cpp/discussions/15396) (`pp2048`; MoE prefill falls short of its active size on NVIDIA, and Apple's newer builds read much faster than the 2023 anchors). Dense models with layers in system RAM read slower (x(1 - half the offloaded share)). CPU-only prefill anchors (60 and 200 tok/s) are rough guesses with no scoreboard row.
 
@@ -109,7 +133,7 @@ Your own benchmark results fill the This PC row when the model name maps to a pr
 - Prefill: XD 8B on an M2 Ultra 1037 vs 1024, M3 Max 636 vs 678, RTX 3090 4657 vs 3865, RTX 4090 12370 vs 6899 (a miss: high-end NVIDIA cards read far below their `pp512` on 8B). gpt-oss-20b on discrete GPUs fitted `k` = 0.45 (median of seven cards; RTX 4090 is lowest at about 0.3). The tests check two prefill points fall within the stated range.
 - Clear misses kept as measured cells so they override the estimate: the RTX 3060 with gpt-oss-20b in system RAM measured 30.6 tok/s against an estimate of 59 (a comment on the guide, graded Reported).
 
-Measured cells (52): every one names its source in the JSON, with the test (`pp1024 / tg1024`, `pp2048 / tg128`) where the source gives it. Seven cells come from earlier project research (`local-llm-benchmarks: docs/community-baselines.md`) and show that note instead of a link.
+Measured cells (56): every one names its source in the JSON, with the test (`pp1024 / tg1024`, `pp2048 / tg128`) where the source gives it. Seven cells come from earlier project research (`local-llm-benchmarks: docs/community-baselines.md`) and show that note instead of a link.
 
 ## Quality by quantization
 

@@ -120,15 +120,42 @@ pc("dgx-spark", "NVIDIA DGX Spark / GB10, 128 GB", "apu", "shared", "nvidia", "w
 # Model presets. gb: file size at the default quant; act: GB read per token; active_b: billions of
 # parameters per token (prefill); moe_k: measured MoE decode efficiency; kv_gb: context cache at
 # about 8K tokens. quant: the default quant; quants: what the picker offers (gpt-oss ships MXFP4 only).
+# prefill_scale (optional): a model-specific prefill factor where measurements show llama.cpp reads
+# its prompts far slower than its active size suggests.
+#
+# Named models added 2026-12-05 (popular on Hugging Face that week: trending and 30-day downloads).
+# Sizes are Unsloth's GGUF files read from the Hugging Face API; act = active billions x GB per
+# billion at that quant. moe_k for models without a llama.cpp measurement: 0.4 for the Qwen hybrid
+# family (measured on Qwen3.6-35B-A3B), 0.5 otherwise (between the two measured values).
+# - Inkling 2 Mini: layers 6 to 17 run three passes per token (loop_config in config.json), so it
+#   reads about 4.5B parameters per token (2.8 GB at Q4_K_M) although 3.4B are active per pass.
+#   moe_k 0.28 is fitted on llama.cpp and community runs (RTX 3060 with offload 22.5 vs 21.9,
+#   Strix Halo, RTX 3090, RX 7900 XTX, RTX 5090). Its llama.cpp prefill measures 3 to 10x below
+#   the active-size estimate on every card, hence prefill_scale 0.2.
+# - Gemma 4 26B A4B: moe_k 0.6 is the median of ten community 4-bit runs on llamaperf.com
+#   (0.55 to 0.74; engine not stated per row, so none is a measured cell).
+# - Qwen4-35B-A3B: 56B parameters on disk (n-gram embedding tables of about 21B that are looked up,
+#   not read in full, per token), so the file is 35 GB at Q4_K_M while decode reads like a 3B MoE.
+#   lookup_gb 11.5 is the size of the file part that holds those tables (its second shard); on a
+#   discrete GPU it can sit in system RAM without slowing decode.
+# - Qwen3.8 Flash Next and GLM-5.3 Flash default to IQ4_XS: the quant people run on 128 GB to
+#   256 GB machines.
 LADDER = ["Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "IQ4_XS", "Q3_K_M", "IQ3_XXS", "Q2_K", "IQ2_XXS", "IQ1_S"]
 models = [
-    dict(id="8b", name="8B dense", examples="Llama 3.1 8B, Qwen3 8B", quant="Q4_K_M", quants=LADDER, gb=4.9, act=4.9, active_b=8.0, total_b=8.0, moe=False, moe_k=1.0, kv_gb=1.0),
-    dict(id="14b", name="12 to 14B dense", examples="Gemma 3 12B, Qwen3 14B", quant="Q4_K_M", quants=LADDER, gb=9.0, act=9.0, active_b=14.0, total_b=14.0, moe=False, moe_k=1.0, kv_gb=1.5),
-    dict(id="27b", name="27 to 32B dense", examples="Qwen3.6 27B, Gemma 31B", quant="Q4_K_M", quants=LADDER, gb=17.0, act=17.0, active_b=27.0, total_b=27.0, moe=False, moe_k=1.0, kv_gb=2.0),
+    dict(id="4b", name="4B dense", examples="Qwen3.5 4B, Phi-4 Mini", quant="Q4_K_M", quants=LADDER, gb=2.7, act=2.7, active_b=4.2, total_b=4.2, moe=False, moe_k=1.0, kv_gb=0.5),
+    dict(id="8b", name="8B dense", examples="Qwen3.5 9B, Llama 3.1 8B", quant="Q4_K_M", quants=LADDER, gb=4.9, act=4.9, active_b=8.0, total_b=8.0, moe=False, moe_k=1.0, kv_gb=1.0),
+    dict(id="14b", name="12 to 14B dense", examples="Gemma 4 12B, Phi-4 14B", quant="Q4_K_M", quants=LADDER, gb=9.0, act=9.0, active_b=14.0, total_b=14.0, moe=False, moe_k=1.0, kv_gb=1.5),
+    dict(id="27b", name="27 to 32B dense", examples="Qwen3.8 27B, Gemma 4 31B", quant="Q4_K_M", quants=LADDER, gb=17.0, act=17.0, active_b=27.0, total_b=27.0, moe=False, moe_k=1.0, kv_gb=2.0),
     dict(id="gptoss20", name="gpt-oss-20b", examples="MoE, 3.6B active", quant="MXFP4", quants=["MXFP4"], gb=12.8, act=2.1, active_b=3.6, total_b=21.0, moe=True, moe_k=0.7, kv_gb=1.0),
-    dict(id="a3b", name="Qwen3.6-35B-A3B", examples="MoE, 3B active", quant="Q4_K_M", quants=LADDER, gb=21.0, act=1.9, active_b=3.0, total_b=35.0, moe=True, moe_k=0.4, kv_gb=1.5),
+    dict(id="gemma4a4b", name="Gemma 4 26B A4B", examples="MoE, 4B active", quant="Q4_K_M", quants=LADDER, gb=17.0, act=2.7, active_b=4.0, total_b=25.2, moe=True, moe_k=0.6, kv_gb=1.5),
+    dict(id="inkling2mini", name="Inkling 2 Mini", examples="MoE, 3.4B active, looped", quant="Q4_K_M", quants=LADDER, gb=16.6, act=2.8, active_b=3.4, total_b=26.4, moe=True, moe_k=0.28, kv_gb=1.0, prefill_scale=0.2),
+    dict(id="a3b", name="Qwen3.6-35B-A3B", examples="MoE, 3B active; also Qwen3 Coder 30B", quant="Q4_K_M", quants=LADDER, gb=21.0, act=1.9, active_b=3.0, total_b=35.0, moe=True, moe_k=0.4, kv_gb=1.5),
+    dict(id="qwen4a3b", name="Qwen4-35B-A3B", examples="MoE, 3B active, 56B on disk", quant="Q4_K_M", quants=LADDER, gb=35.2, act=2.0, active_b=3.0, total_b=56.4, moe=True, moe_k=0.4, kv_gb=1.5, lookup_gb=11.5),
     dict(id="70b", name="70B dense", examples="Llama 3.3 70B", quant="Q4_K_M", quants=LADDER, gb=42.5, act=42.5, active_b=70.0, total_b=70.0, moe=False, moe_k=1.0, kv_gb=3.0),
+    dict(id="a10b", name="Qwen3.5-122B-A10B", examples="MoE, 10B active", quant="Q4_K_M", quants=LADDER, gb=76.5, act=6.3, active_b=10.0, total_b=122.1, moe=True, moe_k=0.4, kv_gb=2.0),
     dict(id="gptoss120", name="gpt-oss-120b", examples="MoE, 5.1B active", quant="MXFP4", quants=["MXFP4"], gb=63.0, act=3.1, active_b=5.1, total_b=117.0, moe=True, moe_k=0.7, kv_gb=2.0),
+    dict(id="flashnext", name="Qwen3.8 Flash Next", examples="MoE, 177B, 6B active", quant="IQ4_XS", quants=LADDER, gb=93.7, act=3.2, active_b=6.0, total_b=176.9, moe=True, moe_k=0.4, kv_gb=2.0),
+    dict(id="glm53flash", name="GLM-5.3 Flash", examples="MoE, 321B, 18B active", quant="IQ4_XS", quants=LADDER, gb=156.8, act=8.8, active_b=18.0, total_b=320.8, moe=True, moe_k=0.5, kv_gb=3.0),
 ]
 
 ARTEFACT = "https://gist.github.com/Artefact2/b5f810600771265fc1e39442288e8ec9"
@@ -206,6 +233,9 @@ GPTOSS = "https://github.com/ggml-org/llama.cpp/discussions/15396"
 M5U = "https://huggingface.co/datasets/tristanbes/m5-ultra-llm-bench"
 # Earlier project research (the local-llm-benchmarks repo); figures traced there to their sources.
 CBNOTE = "local-llm-benchmarks: docs/community-baselines.md"
+INK3060 = "https://github.com/jakejharris/jjh-inkling-2-mini-12gb"
+PETRONELLA = "https://petronellatech.com/ai/llm-benchmarks/models/inkling-2-mini/"
+EXIA = "https://github.com/LucianoAdonis/anvil/blob/main/docs/RESULTS-exia.md"
 
 T_XD = "pp1024 / tg1024, llama.cpp 2024 build"
 T_GO = "pp2048 / tg128, llama-bench"
@@ -263,6 +293,11 @@ measured = [
     ("strix-halo-128", "a3b", "llamacpp", [60, 86], None, "A", CBNOTE, "", "30B to 35B A3B models, Q4"),
     ("dgx-spark", "gptoss20", "llamacpp", 83, None, "A", CBNOTE, "", ""),
     ("cpu-ddr5", "8b", "llamacpp", 11, None, "B", CBNOTE, "", "Llama 3.1 8B Q4_0, Ryzen 9 9950X"),
+    # Added 2026-12-05 with the named models.
+    ("rtx-3060-12", "inkling2mini", "llamacpp", 22.5, 306, "A", INK3060, "pp512 / tg128, llama-bench", "UD-Q4_K_XL with the experts of 12 of 24 layers in system RAM (-ot)"),
+    ("strix-halo-128", "inkling2mini", "llamacpp", 23.9, 361, "A", PETRONELLA, "8K prompt, Vulkan (RADV), b12588", "UD-Q4_K_XL, no drafter; a ROCm build measured 28.5 elsewhere"),
+    ("rtx-5090-32", "inkling2mini", "vllm", 158.2, None, "B", PETRONELLA, "", "Native NVFP4/MXFP8 checkpoint, no drafter, one run"),
+    ("rtx-5090-32", "flashnext", "llamacpp", [30.1, 32.1], None, "A", EXIA, "Anvil standard suite, chat", "UD-IQ4_XS on the reference PC (128 GB DDR5), experts of the first 35 to 38 layers in system RAM (--n-cpu-moe)"),
 ]
 
 FEEL = dict(
@@ -309,7 +344,7 @@ def build() -> dict:
                           source=src, test=test, note=note))
     return dict(
         schema=1,
-        updated="2026-12-01",
+        updated="2026-12-05",
         label="Approximate. Real speed depends on engine build, context length, drivers and settings. Your own benchmark beats this table.",
         method=dict(
             anchor_file_gb=3.82,
