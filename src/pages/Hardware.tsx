@@ -1,10 +1,12 @@
 import { useState, useEffect } from "react";
-import { api } from "../lib/api";
-import type { HardwareInfo } from "../lib/api";
+import { api, storageApi } from "../lib/api";
+import type { HardwareAdvice, HardwareInfo, StorageDrive } from "../lib/api";
 import { bytes, errorText } from "../lib/format";
 import { Badge, Button, Card, EmptyState, Icon, Notice, PageHeader, ProgressBar, Section, Skeleton, Stat } from "../components/ui";
 import StorageSection from "../components/storage/StorageSection";
 import GpuLimitCard from "../components/hardware/GpuLimitCard";
+import UpgradeAdvisor from "../components/hardware/UpgradeAdvisor";
+import PcView from "../components/hardware/PcView";
 
 const VENDOR: Record<string, string> = { nvidia: "NVIDIA", amd: "AMD", intel: "Intel", apple: "Apple", none: "Unknown" };
 
@@ -12,10 +14,32 @@ export default function Hardware() {
   const [info, setInfo] = useState<HardwareInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [advice, setAdvice] = useState<HardwareAdvice | null>(null);
+  const [adviceError, setAdviceError] = useState<string | null>(null);
+  const [adviceLoading, setAdviceLoading] = useState(true);
+  const [drives, setDrives] = useState<StorageDrive[]>([]);
+
+  const loadAdvice = async () => {
+    setAdviceLoading(true);
+    setAdviceError(null);
+    try {
+      setAdvice(await api.hardwareAdvice());
+    } catch (e) {
+      setAdviceError(errorText(e));
+    } finally {
+      setAdviceLoading(false);
+    }
+  };
 
   const load = async () => {
     setLoading(true);
     setError(null);
+    void loadAdvice();
+    // Drives for the PC view; the Storage section below reads the same (cached) view.
+    Promise.resolve()
+      .then(() => storageApi.overview(false))
+      .then((v) => setDrives(v?.drives ?? []))
+      .catch(() => {});
     try {
       const data = await api.hardware();
       setInfo(data);
@@ -103,6 +127,10 @@ export default function Hardware() {
           </Section>
 
           <GpuLimitCard />
+
+          <UpgradeAdvisor advice={advice} error={adviceError} loading={adviceLoading} />
+
+          <PcView hw={info} details={advice?.details ?? null} drives={drives} suggestions={advice?.suggestions ?? []} />
 
           <StorageSection />
         </>

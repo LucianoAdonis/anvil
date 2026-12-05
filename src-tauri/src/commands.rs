@@ -97,6 +97,34 @@ pub async fn hardware() -> Result<HardwareInfo> {
     tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))
 }
 
+#[derive(Serialize)]
+pub struct HardwareAdvice {
+    pub details: anvil_core::machine::MachineDetails,
+    pub suggestions: Vec<anvil_core::advisor::Suggestion>,
+    /// (name, bytes) of the largest model the advice was computed for.
+    pub largest_model: Option<(String, u64)>,
+}
+
+/// Memory modules, board and power state, plus the upgrade advisor's suggestions (issue #19).
+#[tauri::command]
+pub async fn hardware_advice(state: State<'_, AppState>) -> Result<HardwareAdvice> {
+    let settings = state.store.settings()?;
+    let files = library_files(&state, &settings);
+    let (hw, details) = tokio::task::spawn_blocking(|| (hardware::detect(), anvil_core::machine::detect()))
+        .await
+        .map_err(|e| Error::Other(e.to_string()))?;
+    let budget = fit::memory_budget(&hw, settings.unified_gpu_share);
+    let largest_model = anvil_core::storage::service::largest_models(&files, 1).into_iter().next().map(|m| (m.name, m.bytes));
+    let suggestions = anvil_core::advisor::advise(&anvil_core::advisor::AdvisorInput {
+        hw: &hw,
+        details: &details,
+        vram_bytes: budget.vram_bytes,
+        ram_bytes: budget.ram_bytes,
+        largest_model: largest_model.clone(),
+    });
+    Ok(HardwareAdvice { details, suggestions, largest_model })
+}
+
 #[tauri::command]
 pub async fn engines_detect(state: State<'_, AppState>) -> Result<Vec<EngineStatus>> {
     let settings = state.store.settings()?;

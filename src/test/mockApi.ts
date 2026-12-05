@@ -8,6 +8,7 @@ export function mockApi() {
   return {
     appInfo: vi.fn().mockResolvedValue({ version: "0.1.0", home: "C:/Users/me/Anvil", os: "windows" }),
     hardware: vi.fn().mockResolvedValue(f.hardware),
+    hardwareAdvice: vi.fn().mockResolvedValue(f.hardwareAdvice),
     enginesDetect: vi.fn().mockResolvedValue(f.engines),
     enginesInstalled: vi.fn().mockResolvedValue(f.installed),
     engineInstall: vi.fn().mockResolvedValue(7),

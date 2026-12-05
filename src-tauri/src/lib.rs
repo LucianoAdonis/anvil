@@ -62,6 +62,7 @@ pub fn run() {
             commands::bench_preflight,
             commands::app_info,
             commands::hardware,
+            commands::hardware_advice,
             commands::engines_detect,
             commands::engines_installed,
             commands::engine_install,

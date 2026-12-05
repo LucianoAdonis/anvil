@@ -17,7 +17,7 @@ The design behind most of this is the full plan in [local-llm-benchmarks/docs/PL
 
 - Build, sign and notarize the macOS app (Developer ID); the CI already compiles it.
 - Unified-memory fit estimate on Apple Silicon (GPU can wire about 75% of RAM by default, not all of it).
-- Engine paths on macOS checked on a real Mac: LM Studio, Ollama, llama.cpp (Metal build), Strata.
+- Engine paths on macOS checked on a real Mac: LM Studio, Ollama, llama.cpp (Metal build), Strata. Checked 2026-12-05 on a MacBook Air M4 (#7).
 - `release.yml` with tauri-action: Windows NSIS/MSI signing through SignPath Foundation, wired and waiting for the application ([docs/SIGNING.md](docs/SIGNING.md); Azure Artifact Signing kept as an alternative, [docs/WINDOWS-SIGNING.md](docs/WINDOWS-SIGNING.md)), macOS DMG, draft GitHub Release, updater feed.
 - Auto-update (Tauri updater plugin, signed `latest.json`).
 
@@ -47,8 +47,8 @@ The design behind most of this is the full plan in [local-llm-benchmarks/docs/PL
 
 ## v0.7: Hardware view and upgrade advice
 
-- Procedural 3D view of the PC (react-three-fiber) from detected parts.
-- Rule-based upgrade advisor with evidence for each suggestion (VRAM pressure, RAM speed, slot placement, power plan).
+- Procedural 3D view of the PC (react-three-fiber) from detected parts. First version in 0.5.0 (docs/HARDWARE.md).
+- Rule-based upgrade advisor with evidence for each suggestion (VRAM pressure, RAM speed, slot placement, power plan). First version in 0.5.0; slot placement for drives lives in the Storage section.
 - Motherboard, M.2 slot and PCIe link detection on Windows; `system_profiler` on macOS.
 
 ## Later

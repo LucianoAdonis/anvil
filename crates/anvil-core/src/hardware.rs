@@ -180,16 +180,29 @@ fn nvidia_gpus() -> Vec<Gpu> {
 
 /// Mounted disks with their free space (fast: no GPU query).
 pub fn disks() -> Vec<Disk> {
-    sysinfo::Disks::new_with_refreshed_list()
-        .iter()
-        .map(|d| Disk {
-            name: d.name().to_string_lossy().to_string(),
-            mount: d.mount_point().display().to_string(),
-            kind: format!("{:?}", d.kind()),
-            total_bytes: d.total_space(),
-            available_bytes: d.available_space(),
-        })
-        .collect()
+    dedupe_apfs(
+        sysinfo::Disks::new_with_refreshed_list()
+            .iter()
+            .map(|d| Disk {
+                name: d.name().to_string_lossy().to_string(),
+                mount: d.mount_point().display().to_string(),
+                kind: format!("{:?}", d.kind()),
+                total_bytes: d.total_space(),
+                available_bytes: d.available_space(),
+            })
+            .collect(),
+    )
+}
+
+/// macOS mounts the sealed system volume at `/` and its data volume at `/System/Volumes/Data`;
+/// both report the same APFS container size and free space, so the drive showed up twice. Drop a
+/// `/System/Volumes/...` mount that matches another disk's size and free space.
+pub fn dedupe_apfs(disks: Vec<Disk>) -> Vec<Disk> {
+    let dup = |d: &Disk| {
+        d.mount.starts_with("/System/Volumes/")
+            && disks.iter().any(|o| !o.mount.starts_with("/System/Volumes/") && o.total_bytes == d.total_bytes && o.available_bytes == d.available_bytes)
+    };
+    disks.iter().filter(|d| !dup(d)).cloned().collect()
 }
 
 /// Read the machine. Takes about a second (CPU usage needs two samples; nvidia-smi starts up).
@@ -261,6 +274,15 @@ mod tests {
         assert_eq!(mac.fit_budget(), (48 << 30, 16 << 30));
         let pc = machine(GpuVendor::Nvidia, 32 * 1024, 64);
         assert_eq!(pc.fit_budget(), (32 << 30, 64 << 30));
+    }
+
+    #[test]
+    fn apfs_data_volume_is_not_a_second_disk() {
+        let d = |mount: &str, total: u64, free: u64| Disk { name: "Macintosh HD".into(), mount: mount.into(), kind: "SSD".into(), total_bytes: total, available_bytes: free };
+        let out = dedupe_apfs(vec![d("/", 494, 124), d("/System/Volumes/Data", 494, 124), d("/Volumes/T7", 1000, 900)]);
+        assert_eq!(out.iter().map(|x| x.mount.as_str()).collect::<Vec<_>>(), ["/", "/Volumes/T7"]);
+        // A different container under /System/Volumes stays.
+        assert_eq!(dedupe_apfs(vec![d("/", 494, 124), d("/System/Volumes/Other", 10, 5)]).len(), 2);
     }
 
     #[test]
