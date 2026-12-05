@@ -373,7 +373,7 @@ mod tests {
     fn bundled_dataset_is_valid_and_cited() {
         let d = bundled();
         assert_eq!(d.schema, SCHEMA);
-        assert!((25..=40).contains(&d.models.len()), "expected 25 to 40 models, got {}", d.models.len());
+        assert!((25..=50).contains(&d.models.len()), "expected 25 to 50 models, got {}", d.models.len());
         let want = ["images", "documents", "speech", "embeddings", "vision", "code", "other"];
         assert_eq!(d.categories.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), want);
         for (cat, n) in counts(&d) {

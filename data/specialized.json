@@ -1,12 +1,12 @@
 {
   "schema": 1,
-  "version": "2026.11.30",
-  "updated": "2026-11-30",
+  "version": "2026.12.05",
+  "updated": "2026-12-05",
   "categories": [
     {
       "id": "images",
       "label": "Images",
-      "description": "Text to image, image editing and background removal, mostly run in ComfyUI."
+      "description": "Text to image, image editing, upscaling (also video), background removal and matting, mostly run in ComfyUI."
     },
     {
       "id": "documents",
@@ -21,7 +21,7 @@
     {
       "id": "embeddings",
       "label": "Embeddings & search",
-      "description": "Embedding models and rerankers for search and RAG."
+      "description": "Text and multimodal embedding models and rerankers for search and RAG."
     },
     {
       "id": "vision",
@@ -983,6 +983,458 @@
         }
       ],
       "notes": "Popularity is from the base repo, which has more downloads than the Comfy-Org copy (347,607). The cpu_ok judgment is ours, not the publisher's."
+    },
+    {
+      "id": "ben3",
+      "name": "BEN3",
+      "publisher": "Prama LLC (BackgroundErase)",
+      "category": "images",
+      "tasks": [
+        "background-removal",
+        "segmentation",
+        "video-background-removal"
+      ],
+      "summary": "A one-click background remover for images and video built on a DINOv3 encoder, with transparent WebM output.",
+      "good_at": [
+        "one-click cutouts with no prompt or trimap",
+        "video: transparent WebM or a new background",
+        "small (465 MB checkpoint)"
+      ],
+      "limits": [
+        "Python only (community ComfyUI ports exist)",
+        "the open model is the hypothesis generator; the full fusion model is a paid product",
+        "video output needs ffmpeg"
+      ],
+      "params_b": null,
+      "released": "2026-12-01",
+      "license": {
+        "id": "MIT",
+        "commercial": "restricted",
+        "note": "MIT for the BEN3 code and released weights, but the card says third-party terms also apply: the encoder is Meta's DINOv3, which has its own license.",
+        "url": "https://huggingface.co/PramaLLC/BEN3"
+      },
+      "vram": {
+        "gb": null,
+        "precision": "fp32",
+        "cpu_ok": true,
+        "source": null,
+        "note": "The publisher states no memory figure."
+      },
+      "run": [
+        {
+          "runtime": "Python",
+          "url": "https://github.com/PramaLLC/BEN3",
+          "steps": [
+            "pip install git+https://github.com/PramaLLC/BEN3.git",
+            "model = BEN3(\"ben3.pth\", device=\"cuda\"), then segment an image, or segment_video for a clip (see the model card)"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "Checkpoint",
+          "repo": "PramaLLC/BEN3",
+          "gated": false,
+          "bytes": 464534494,
+          "files": [
+            {
+              "path": "ben3.pth",
+              "bytes": 464534494,
+              "role": "model"
+            }
+          ]
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 1085,
+        "likes": 245,
+        "source_url": "https://huggingface.co/PramaLLC/BEN3",
+        "as_of": "2026-12-05"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/PramaLLC/BEN3"
+        },
+        {
+          "label": "GitHub",
+          "url": "https://github.com/PramaLLC/BEN3"
+        }
+      ],
+      "notes": "params_b and vram.gb are null because the publisher gives neither; the checkpoint is a ViT-B DINOv3 encoder plus decoder (465 MB). cpu_ok is our judgment from the model size, not the publisher's. Chosen over RMBG-3.0, which also trends but is gated, non-commercial (CC BY-NC 4.0 for the ComfyUI files) and needs about 16 GB."
+    },
+    {
+      "id": "pixelmatte",
+      "name": "PixelMatte",
+      "publisher": "Baihan Yang et al.",
+      "category": "images",
+      "tasks": [
+        "matting",
+        "background-removal",
+        "alpha-matte"
+      ],
+      "summary": "A pixel-space diffusion transformer that turns an image plus a trimap into a high-fidelity alpha matte for hair, fur, glass and smoke.",
+      "good_at": [
+        "see-through and fine edges (hair, veils, glass, smoke)",
+        "one network pass, no VAE",
+        "2048 px short side with the HiDream-8B model",
+        "Apache-2.0 license"
+      ],
+      "limits": [
+        "needs a trimap (sure foreground, sure background, unsure edge); draw it with BiRefNet, BEN3 or SAM 3.1 first",
+        "Python only (a community ComfyUI port exists)",
+        "16 to 18 GB of VRAM"
+      ],
+      "params_b": 7.0,
+      "released": "2026-11-27",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/WhiteYC/PixelMatte"
+      },
+      "vram": {
+        "gb": 16,
+        "precision": "bf16",
+        "cpu_ok": false,
+        "source": "PixelMatte GitHub README: about 16 GB of GPU memory for a 1024x1024 input with PRX-7B, about 18 GB at 2048x2048 with HiDream-8B.",
+        "note": "Two checkpoints: PRX-7B (14.0 GB file, 1024 px) and HiDream-8B (15.2 GB file, 2048 px)."
+      },
+      "run": [
+        {
+          "runtime": "Python",
+          "url": "https://github.com/White-YC/pixelmatte",
+          "steps": [
+            "git clone https://github.com/White-YC/pixelmatte && pip install -r requirements.txt",
+            "python infer.py --model WhiteYC/PixelMatte --subfolder PRX-7B --image photo.jpg --trimap trimap.png --output alpha.png (or --subfolder HiDream-8B)"
+          ]
+        }
+      ],
+      "downloads": [],
+      "popularity": {
+        "hf_downloads_30d": 0,
+        "likes": 23,
+        "source_url": "https://huggingface.co/WhiteYC/PixelMatte",
+        "as_of": "2026-12-05"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/WhiteYC/PixelMatte"
+        },
+        {
+          "label": "GitHub",
+          "url": "https://github.com/White-YC/pixelmatte"
+        },
+        {
+          "label": "Paper",
+          "url": "https://arxiv.org/abs/2611.34929"
+        }
+      ],
+      "notes": "No download options: both checkpoints are named model.safetensors in separate subfolders, which the download queue would put in one folder; infer.py fetches them itself. Hugging Face reports 0 downloads because the repo has no library tag it counts. params_b is from the file size (bf16) of PRX-7B; the HiDream-8B checkpoint is 8B. HiDream-8B is fine-tuned from HiDream-O1-Image (MIT), PRX-7B from Photoroom PRX (Apache 2.0)."
+    },
+    {
+      "id": "kandinsky-imagesr-2-0",
+      "name": "Kandinsky ImageSR 2.0",
+      "publisher": "Kandinsky Lab",
+      "category": "images",
+      "tasks": [
+        "upscaling",
+        "super-resolution",
+        "image-restoration"
+      ],
+      "summary": "A diffusion upscaler that cleans up photos at their own size (x1) or upscales them x2 and x4, with a creativity dial from 0 to 8.",
+      "good_at": [
+        "x1 clean-up and x2 or x4 upscale in one model",
+        "creativity 0 (faithful) to 8 (adds detail)",
+        "official ComfyUI node and a Q8_0 GGUF for smaller cards",
+        "MIT license"
+      ],
+      "limits": [
+        "the ComfyUI node needs a CUDA GPU with bfloat16 (no Mac or CPU there)",
+        "one image at a time, tiled for large inputs",
+        "high creativity can invent detail that was not in the photo"
+      ],
+      "params_b": 3.96,
+      "released": "2026-11-24",
+      "license": {
+        "id": "MIT",
+        "commercial": "yes",
+        "url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0"
+      },
+      "vram": {
+        "gb": 6.4,
+        "precision": "Q8_0 (GGUF)",
+        "cpu_ok": false,
+        "source": "GGUF model card: the compiled x4 run peaked at 5.92 GiB of PyTorch VRAM (1024x1024 input, H100).",
+        "note": "The BF16 bundle peaked at 9.35 GiB for the same run."
+      },
+      "run": [
+        {
+          "runtime": "ComfyUI",
+          "url": "https://registry.comfy.org/nodes/kandinsky-imagesr",
+          "steps": [
+            "Install the node: search \"Kandinsky ImageSR 2.0\" in ComfyUI Manager, or comfy node registry-install kandinsky-imagesr, then restart ComfyUI.",
+            "Open the example workflow \"Kandinsky ImageSR 2.0\"; the loader downloads the BF16 model on first use.",
+            "For the GGUF below: set model to kandinskylab/Kandinsky-ImageSR-2.0-GGUF and transformer_weights to the downloaded .gguf file."
+          ]
+        },
+        {
+          "runtime": "Python",
+          "url": "https://github.com/kandinskylab/kandinsky-image-sr",
+          "steps": [
+            "pip install git+https://github.com/kandinskylab/kandinsky-image-sr.git (after PyTorch for your CUDA version)",
+            "KandinskyImageSRPipeline.from_pretrained(\"kandinskylab/Kandinsky-ImageSR-2.0\", dtype=torch.bfloat16).to(\"cuda\"), then pipe(\"input.png\", upscale_factor=2, creativity=4)"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "GGUF Q8_0",
+          "repo": "kandinskylab/Kandinsky-ImageSR-2.0-GGUF",
+          "gated": false,
+          "bytes": 4243504000,
+          "files": [
+            {
+              "path": "Kandinsky-ImageSR-2.0-x1-Q8_0.gguf",
+              "bytes": 4243504000,
+              "role": "model"
+            }
+          ],
+          "note": "Point the ComfyUI loader's transformer_weights at this file; the GGUF repo supplies the VAE and config on first run."
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 9381,
+        "likes": 737,
+        "source_url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0",
+        "as_of": "2026-12-05"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0"
+        },
+        {
+          "label": "GitHub",
+          "url": "https://github.com/kandinskylab/kandinsky-image-sr"
+        },
+        {
+          "label": "ComfyUI node",
+          "url": "https://registry.comfy.org/nodes/kandinsky-imagesr"
+        },
+        {
+          "label": "GGUF",
+          "url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-GGUF"
+        }
+      ],
+      "notes": "The GGUF repo has more downloads than the base (24,213 in 30 days). params_b is the base repo safetensors total, which includes the VAE. The VAE comes from FLUX.1-schnell (Apache 2.0). The GGUF file name says x1 but the card says it serves all three scales. Was the #1 trending image-to-image model on Hugging Face in the week of 2026-12-02."
+    },
+    {
+      "id": "kandinsky-6-vsr-2-0",
+      "name": "Kandinsky 6.0 Video SR 2.0",
+      "publisher": "Kandinsky Lab",
+      "category": "images",
+      "tasks": [
+        "video-upscaling",
+        "super-resolution"
+      ],
+      "summary": "A 1.4B video upscaler distilled to 2 steps per tile that takes clips to x2, x2.25 or x4, keeping the audio.",
+      "good_at": [
+        "480p or 720p clips to 1080p and beyond",
+        "2 model steps per tile",
+        "keeps the audio track (ComfyUI and kandy-sr)",
+        "MIT license"
+      ],
+      "limits": [
+        "CUDA only",
+        "slow: about 2 minutes for the first 5-second clip at x2 on an H100",
+        "in Diffusers, always pass num_inference_steps=2"
+      ],
+      "params_b": 1.41,
+      "released": "2026-11-23",
+      "license": {
+        "id": "MIT",
+        "commercial": "yes",
+        "url": "https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers"
+      },
+      "vram": {
+        "gb": 27.7,
+        "precision": "bf16",
+        "cpu_ok": false,
+        "source": "kandinsky-video-sr README, Required Resources: bf16 peaks at 25.8 GiB for a 5-second 864x480 clip at x2 and x4 (H100).",
+        "note": "The Q8_0 GGUF peaks at 21.9 GiB, and 16.3 GiB with offload at about 2.3 times the time."
+      },
+      "run": [
+        {
+          "runtime": "ComfyUI",
+          "url": "https://registry.comfy.org/nodes/kandinsky6-sr",
+          "steps": [
+            "Install \"Kandinsky6 SR\" from ComfyUI Manager (search Kandinsky6, pick a released version, not nightly), then restart ComfyUI.",
+            "Open the bundled workflow and click Download models in its setup note: the files go to ComfyUI/models/diffusion_models/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/."
+          ]
+        },
+        {
+          "runtime": "Python (diffusers)",
+          "url": "https://github.com/kandinskylab/kandinsky-video-sr",
+          "steps": [
+            "pip install \"diffusers>=0.42.0\" transformers accelerate",
+            "Kandinsky6SRPipeline.from_pretrained(\"kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers\", torch_dtype=torch.bfloat16) with resolution_scale=2 and num_inference_steps=2"
+          ]
+        }
+      ],
+      "downloads": [],
+      "popularity": {
+        "hf_downloads_30d": 2516,
+        "likes": 54,
+        "source_url": "https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers",
+        "as_of": "2026-12-05"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers"
+        },
+        {
+          "label": "GitHub",
+          "url": "https://github.com/kandinskylab/kandinsky-video-sr"
+        },
+        {
+          "label": "ComfyUI node",
+          "url": "https://registry.comfy.org/nodes/kandinsky6-sr"
+        },
+        {
+          "label": "GGUF Q8_0",
+          "url": "https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-GGUF"
+        }
+      ],
+      "notes": "No download options: the bundle needs its folder layout (several files are all named diffusion_pytorch_model.safetensors), so use the node's Download models button. params_b is the SR DiT; the bundle also holds a 3.65B latent upscaler bank and the KVAE video VAE (17.5 GB in all). Listed under Images because the catalog has no video category."
+    },
+    {
+      "id": "ming-image-0-2-design",
+      "name": "Ming-Image 0.2 Design",
+      "publisher": "inclusionAI (Ant Group)",
+      "category": "images",
+      "tasks": [
+        "text-to-image",
+        "design",
+        "text-rendering",
+        "image-editing"
+      ],
+      "summary": "A 6B diffusion model with a Ling-mini-2.0 text encoder, tuned for design work: UI drafts, posters, product shots and text in images.",
+      "good_at": [
+        "layouts with readable text (posters, slides, UI drafts)",
+        "native 2560x1440 output",
+        "12 sampling steps",
+        "MIT license"
+      ],
+      "limits": [
+        "the text encoder is a 16B MoE (19.5 GB in int8), larger than the image model",
+        "official validation used an 80 GB GPU; use the int8 files on 32 GB cards",
+        "no Mac path in ComfyUI"
+      ],
+      "params_b": 6.0,
+      "released": "2026-11-25",
+      "license": {
+        "id": "MIT",
+        "commercial": "yes",
+        "url": "https://huggingface.co/inclusionAI/Ming-Image-0.2-Design"
+      },
+      "vram": {
+        "gb": 19.2,
+        "precision": "int8 + w4a8 encoder",
+        "cpu_ok": false,
+        "source": "Sum of the int8 diffusion model, w4a8 text encoder and VAE files in Comfy-Org/Ming-Image.",
+        "note": "ComfyUI offloads the model it is not using. A stable-diffusion.cpp GGUF build reports 15.5 GiB with --max-vram 15."
+      },
+      "run": [
+        {
+          "runtime": "ComfyUI",
+          "url": "https://github.com/comfyanonymous/ComfyUI",
+          "steps": [
+            "Update ComfyUI to the latest release.",
+            "Open the Ming Image Design text-to-image template and choose the 0.2 files below.",
+            "12 steps, as on the model card."
+          ]
+        },
+        {
+          "runtime": "stable-diffusion.cpp",
+          "url": "https://huggingface.co/roman220220/Ming-Image-0.2-Design-GGUF",
+          "steps": [
+            "sd-cli --diffusion-model ming-image-0.2-design-q8_0.gguf --llm text-encoder-ling-mini-2.0-ming-image-0.2-q8_0.gguf --tokenizer tokenizer.json --vae ming_image_vae_bf16.safetensors -p \"...\" --steps 12 --cfg-scale 1 --sampling-method euler --offload-to-cpu --vae-tiling"
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "ComfyUI int8 + w4a8 encoder",
+          "repo": "Comfy-Org/Ming-Image",
+          "gated": false,
+          "bytes": 19242630988,
+          "files": [
+            {
+              "path": "diffusion_models/ming_image_0.2_design_int8_convrot.safetensors",
+              "bytes": 6175239953,
+              "role": "model"
+            },
+            {
+              "path": "text_encoders/ming_image_0.2_ling_mini_2.0_w4a8.safetensors",
+              "bytes": 12813574339,
+              "role": "text_encoder"
+            },
+            {
+              "path": "vae/ming_image_vae_bf16.safetensors",
+              "bytes": 253816696,
+              "role": "vae"
+            }
+          ],
+          "note": "Put each file in ComfyUI/models/<role folder>: model goes in diffusion_models, text_encoder in text_encoders, vae in vae."
+        },
+        {
+          "label": "ComfyUI int8 + int8 encoder",
+          "repo": "Comfy-Org/Ming-Image",
+          "gated": false,
+          "bytes": 25936727174,
+          "files": [
+            {
+              "path": "diffusion_models/ming_image_0.2_design_int8_convrot.safetensors",
+              "bytes": 6175239953,
+              "role": "model"
+            },
+            {
+              "path": "text_encoders/ming_image_0.2_ling_mini_2.0_int8_convrot.safetensors",
+              "bytes": 19507670525,
+              "role": "text_encoder"
+            },
+            {
+              "path": "vae/ming_image_vae_bf16.safetensors",
+              "bytes": 253816696,
+              "role": "vae"
+            }
+          ],
+          "note": "Put each file in ComfyUI/models/<role folder>: model goes in diffusion_models, text_encoder in text_encoders, vae in vae."
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 3060,
+        "likes": 417,
+        "source_url": "https://huggingface.co/inclusionAI/Ming-Image-0.2-Design",
+        "as_of": "2026-12-05"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/inclusionAI/Ming-Image-0.2-Design"
+        },
+        {
+          "label": "ComfyUI files",
+          "url": "https://huggingface.co/Comfy-Org/Ming-Image"
+        },
+        {
+          "label": "GGUF (stable-diffusion.cpp)",
+          "url": "https://huggingface.co/roman220220/Ming-Image-0.2-Design-GGUF"
+        }
+      ],
+      "notes": "params_b is the DiT size from the model card (the Comfy bf16 file is 12.3 GB); the text encoder adds 16B. Popularity is the base repo; the Comfy-Org repackage (shared with 0.1) has 356,201 downloads. The ComfyUI template name for 0.2 was not checked; the Comfy-Org card names the 0.1 templates. The GGUF build is community work (MIT) and needs the VAE from Comfy-Org/Ming-Image."
     },
     {
       "id": "glm-ocr",
@@ -3109,6 +3561,110 @@
       "notes": "Unlike EmbeddingGemma 300M (Gemma terms, gated), version 2 is Apache-2.0 in the repo metadata and the card; the card still asks deployments to follow the Gemma Prohibited Use Policy. params_b is the 740M total; text alone is 270M, vision adds 170M and audio 300M. The ggml-org GGUF has no audio file. The Ollama library only has embeddinggemma:300m (v1), so Ollama is not listed. vram is an estimate from file size."
     },
     {
+      "id": "omnievie-4b",
+      "name": "OmniEVIE-4B",
+      "publisher": "Tencent",
+      "category": "embeddings",
+      "tasks": [
+        "multimodal-embeddings",
+        "retrieval",
+        "rag",
+        "image-search",
+        "video-search",
+        "document-search"
+      ],
+      "summary": "A 4.5B multi-vector retrieval model that searches text, images, visual documents and video in one index, #1 on the MMEB leaderboard at release.",
+      "good_at": [
+        "one model for text, images, PDF pages and video",
+        "points to the matching table row, chart bar or timestamp",
+        "compressed index: 8.8 GiB per million records",
+        "Apache-2.0 license"
+      ],
+      "limits": [
+        "multi-vector (late interaction): needs its own index, not a plain vector store",
+        "GGUF needs a llama.cpp fork and drops video",
+        "larger than text-only embedders"
+      ],
+      "params_b": 4.54,
+      "released": "2026-11-24",
+      "license": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/tencent/OmniEVIE-4B"
+      },
+      "vram": {
+        "gb": 10,
+        "precision": "bf16",
+        "cpu_ok": false,
+        "source": "model.safetensors (9.09 GB, bf16) plus about 1 GB for batches (estimate).",
+        "note": "The Q8_0 GGUF plus its vision mmproj is 5.2 GB of files."
+      },
+      "run": [
+        {
+          "runtime": "Python (sentence-transformers)",
+          "url": "https://github.com/Tencent/OmniEVIE",
+          "steps": [
+            "pip install \"sentence-transformers[image,video]>=6.3.0\" \"transformers>=5.13.1\"",
+            "MultiVectorEncoder(\"tencent/OmniEVIE-4B\") for uncompressed vectors, or pip install git+https://github.com/Tencent/OmniEVIE.git for the compressed index and evidence localization"
+          ]
+        },
+        {
+          "runtime": "llama.cpp (fork)",
+          "url": "https://github.com/XylolabsInc/llama.cpp/tree/omnievie",
+          "steps": [
+            "Build the omnievie branch of XylolabsInc/llama.cpp (add -DGGML_CUDA=ON for NVIDIA).",
+            "Embed text and images with llama-mtmd-embedding, the GGUF and the mmproj below (no video)."
+          ]
+        }
+      ],
+      "downloads": [
+        {
+          "label": "GGUF Q8_0 + mmproj",
+          "repo": "Xylolabs/OmniEVIE-4B-GGUF",
+          "gated": false,
+          "bytes": 5163544416,
+          "files": [
+            {
+              "path": "OmniEVIE-4B-Q8_0.gguf",
+              "bytes": 4487974432,
+              "role": "model"
+            },
+            {
+              "path": "mmproj-OmniEVIE-4B-BF16.gguf",
+              "bytes": 675569984,
+              "role": "mmproj"
+            }
+          ],
+          "note": "Community GGUF; needs the llama.cpp fork above, mainline llama.cpp does not run it."
+        }
+      ],
+      "popularity": {
+        "hf_downloads_30d": 2227,
+        "likes": 122,
+        "source_url": "https://huggingface.co/tencent/OmniEVIE-4B",
+        "as_of": "2026-12-05"
+      },
+      "links": [
+        {
+          "label": "Model card",
+          "url": "https://huggingface.co/tencent/OmniEVIE-4B"
+        },
+        {
+          "label": "GitHub",
+          "url": "https://github.com/Tencent/OmniEVIE"
+        },
+        {
+          "label": "MMEB leaderboard",
+          "url": "https://huggingface.co/spaces/TIGER-Lab/MMEB-Leaderboard"
+        },
+        {
+          "label": "GGUF (community)",
+          "url": "https://huggingface.co/Xylolabs/OmniEVIE-4B-GGUF"
+        }
+      ],
+      "notes": "Fine-tuned from Qwen3.5-4B. vram.gb is an estimate from the file size. The community GGUF repo has 2,781 downloads in 30 days. The MMEB rank is the publisher's claim from the 2026-11-24 leaderboard snapshot."
+    },
+    {
       "id": "florence-2-large",
       "name": "Florence-2-large",
       "publisher": "Microsoft",
@@ -4098,120 +4654,140 @@
       "notes": "The base repo is gated (manual Gemma acknowledgement); the mradermacher GGUF repo is not gated (62058 downloads in 30 days). Whether llama.cpp applies the TranslateGemma chat template with --jinja was not verified; the template file in the base repo is behind the gate. vram.gb is an estimate."
     },
     {
-      "id": "hy-mt1.5-1.8b",
-      "name": "HY-MT1.5 1.8B",
+      "id": "hy-mt3",
+      "name": "Hy-MT3",
       "publisher": "Tencent",
       "category": "other",
       "tasks": [
         "translation",
         "terminology-control",
-        "contextual-translation"
+        "contextual-translation",
+        "structured-data-translation"
       ],
-      "summary": "Tencent Hunyuan's small translation model for 33 languages and 5 Chinese dialects and minority languages, close to its 7B sibling in quality.",
+      "summary": "Tencent Hy's third translation family (1.8B, 7B and 30B-A3B MoE) for 102 languages, with official GGUFs.",
       "good_at": [
-        "Fast translation on edge devices",
-        "Terminology, context and formatted translation prompts",
-        "Chinese and Asian language pairs"
+        "102 languages, up from 38 in Hy-MT2",
+        "terminology, style, delimiter and JSON-safe prompt templates",
+        "30B-A3B runs with 3B active parameters",
+        "1.8B and 7B for laptops"
       ],
       "limits": [
-        "License does not apply in the EU, UK or South Korea",
-        "Needs its own prompt templates and no system prompt",
-        "33 languages"
+        "needs its own prompt templates and no system prompt",
+        "translation only, not a chat model",
+        "the 30B-A3B wants about 21 GB at Q4_K_M"
       ],
-      "params_b": 2.04,
-      "released": "2025-12-25",
+      "params_b": 30.06,
+      "released": "2026-11-17",
       "license": {
-        "id": "LicenseRef-Tencent-HY-Community",
-        "commercial": "restricted",
-        "note": "Not licensed in the EU, UK or South Korea; services over 100 million monthly users need a separate license; outputs may not be used to improve other AI models.",
-        "url": "https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF/blob/main/License.txt"
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "url": "https://huggingface.co/tencent/Hy-MT3-30B-A3B-GGUF/blob/main/LICENSE.txt"
       },
       "vram": {
-        "gb": 2.4,
-        "precision": "Q8_0",
+        "gb": 21,
+        "precision": "Q4_K_M (30B-A3B)",
         "cpu_ok": true,
-        "source": "Measured file size of HY-MT1.5-1.8B-Q8_0.gguf (1.91 GB) plus about 0.5 GB KV cache and buffers (estimate)."
+        "source": "Measured file size of Hy-MT3-30B-A3B-Q4_K_M.gguf (19.5 GB) plus about 1.5 GB KV cache and buffers (estimate).",
+        "note": "Only 3B parameters are active per token, so CPU offload stays usable. The 7B Q8_0 is 8.7 GB and the 1.8B Q8_0 1.9 GB."
       },
       "run": [
         {
           "runtime": "llama.cpp",
           "url": "https://github.com/ggml-org/llama.cpp",
           "steps": [
-            "llama-cli -m HY-MT1.5-1.8B-Q8_0.gguf -p \"Translate the following segment into Chinese, without additional explanation.\\n\\nIt's on the house.\" -n 4096 --temp 0.7 --top-k 20 --top-p 0.6 --repeat-penalty 1.05",
-            "llama-server -m HY-MT1.5-1.8B-Q8_0.gguf --temp 0.7 --top-k 20 --top-p 0.6 --repeat-penalty 1.05"
+            "llama-server -m Hy-MT3-30B-A3B-Q4_K_M.gguf --temp 0.7 --top-p 1.0 (30B-A3B settings from the model card)",
+            "For 1.8B and 7B: --temp 0.7 --top-k 20 --top-p 0.6 --repeat-penalty 1.05",
+            "Prompt: Translate the following text into <language>. Note that you should only output the translated result without any additional explanation: <text>"
           ]
         },
         {
           "runtime": "Ollama",
-          "url": "https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF",
+          "url": "https://huggingface.co/tencent/Hy-MT3-7B-GGUF",
           "steps": [
-            "Create a Modelfile with FROM hf.co/tencent/HY-MT1.5-1.8B-GGUF:Q8_0 and the TEMPLATE from the model card",
-            "ollama create hy-mt1.5-1.8b -f Modelfile"
+            "ollama run hf.co/tencent/Hy-MT3-7B-GGUF:Q4_K_M",
+            "Send the card's translation prompt as the user message, with no system prompt."
           ]
         }
       ],
       "downloads": [
         {
-          "label": "Q8_0",
-          "repo": "tencent/HY-MT1.5-1.8B-GGUF",
+          "label": "30B-A3B Q4_K_M",
+          "repo": "tencent/Hy-MT3-30B-A3B-GGUF",
           "gated": false,
-          "bytes": 1908528288,
+          "bytes": 19502694048,
           "files": [
             {
-              "path": "HY-MT1.5-1.8B-Q8_0.gguf",
-              "bytes": 1908528288,
+              "path": "Hy-MT3-30B-A3B-Q4_K_M.gguf",
+              "bytes": 19502694048,
               "role": "model"
             }
           ]
         },
         {
-          "label": "Q6_K",
-          "repo": "tencent/HY-MT1.5-1.8B-GGUF",
+          "label": "7B Q8_0",
+          "repo": "tencent/Hy-MT3-7B-GGUF",
           "gated": false,
-          "bytes": 1474785216,
+          "bytes": 8725748608,
           "files": [
             {
-              "path": "HY-MT1.5-1.8B-Q6_K.gguf",
-              "bytes": 1474785216,
+              "path": "Hy-MT3-7B-Q8_0.gguf",
+              "bytes": 8725748608,
               "role": "model"
             }
           ]
         },
         {
-          "label": "Q4_K_M",
-          "repo": "tencent/HY-MT1.5-1.8B-GGUF",
+          "label": "7B Q4_K_M",
+          "repo": "tencent/Hy-MT3-7B-GGUF",
           "gated": false,
-          "bytes": 1133080512,
+          "bytes": 5145531232,
           "files": [
             {
-              "path": "HY-MT1.5-1.8B-Q4_K_M.gguf",
-              "bytes": 1133080512,
+              "path": "Hy-MT3-7B-Q4_K_M.gguf",
+              "bytes": 5145531232,
+              "role": "model"
+            }
+          ]
+        },
+        {
+          "label": "1.8B Q8_0",
+          "repo": "tencent/Hy-MT3-1.8B-GGUF",
+          "gated": false,
+          "bytes": 1908528448,
+          "files": [
+            {
+              "path": "Hy-MT3-1.8B-Q8_0.gguf",
+              "bytes": 1908528448,
               "role": "model"
             }
           ]
         }
       ],
       "popularity": {
-        "hf_downloads_30d": 4719,
-        "likes": 1198,
-        "source_url": "https://huggingface.co/tencent/HY-MT1.5-1.8B",
-        "as_of": "2026-11-30"
+        "hf_downloads_30d": 100567,
+        "likes": 689,
+        "source_url": "https://huggingface.co/tencent/Hy-MT3-30B-A3B-GGUF",
+        "as_of": "2026-12-05"
       },
       "links": [
         {
-          "label": "Model card",
-          "url": "https://huggingface.co/tencent/HY-MT1.5-1.8B"
+          "label": "Collection",
+          "url": "https://huggingface.co/collections/tencent/hy-mt3"
         },
         {
-          "label": "Official GGUF",
-          "url": "https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF"
+          "label": "30B-A3B model card",
+          "url": "https://huggingface.co/tencent/Hy-MT3-30B-A3B"
+        },
+        {
+          "label": "Official GGUF (7B)",
+          "url": "https://huggingface.co/tencent/Hy-MT3-7B-GGUF"
         },
         {
           "label": "GitHub",
           "url": "https://github.com/Tencent-Hunyuan/HY-MT"
         }
       ],
-      "notes": "License read from License.txt in the GGUF repo (Tencent HY Community License, HY-MT1.5 release date 2025-12-30); the repo metadata has no license field. The official GGUF repo has 235591 downloads in 30 days versus 4719 for the base. params_b is safetensors.total (the name says 1.8B). vram.gb is an estimate."
+      "notes": "Replaces HY-MT1.5 1.8B, which had a restricted license (no EU, UK or South Korea); Hy-MT3 is Apache 2.0. params_b and the headline vram are the 30B-A3B; each download option gets its own fit label. Popularity is the official 30B-A3B GGUF repo (the 7B GGUF has 112,669 and the 1.8B GGUF 77,995). Tencent reports 43% fewer mistranslations than Hy-MT2 and the 30B-A3B ahead of much larger general models in non-thinking mode; we have not checked these claims."
     },
     {
       "id": "gliner2.5-base",
