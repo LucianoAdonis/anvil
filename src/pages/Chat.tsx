@@ -140,6 +140,9 @@ export default function Chat({ onNavigate, active = true }: {
   pacedRef.current = paced;
   const toolEventsRef = useRef<LoopEvent[]>([]);
   const earlyToolsRef = useRef<(ToolsEvent | ToolsDone)[]>([]);
+  /** Chat events that arrive before chatApi.stream resolves with the job id (an instant reply
+   *  or error). Without this the reply's done event was dropped and Send stayed disabled. */
+  const earlyChatRef = useRef<({ delta: ChatDelta } | { done: JobDoneEvent })[]>([]);
 
   const chatRef = useRef(chat);
   const jobRef = useRef<RunningJob | null>(null);
@@ -369,20 +372,10 @@ export default function Chat({ onNavigate, active = true }: {
     let unsubDelta: (() => void) | null = null;
     let unsubDone: (() => void) | null = null;
     let disposed = false;
-    api.onChatDelta((e: ChatDelta) => {
-      const j = jobRef.current;
-      if (!j || j.id !== e.job) return;
-      bufRef.current = { content: bufRef.current.content + e.content, reasoning: bufRef.current.reasoning + e.reasoning };
-      const { content, reasoning } = bufRef.current;
-      updateMessage(j.chatId, j.msgId, (m) => ({ ...m, content, reasoning }));
-      // Keep what has streamed so far on disk, so closing Anvil mid-reply loses little.
-      if (chatRef.current.id === j.chatId && Date.now() - lastSaveRef.current > STREAM_SAVE_MS) persist(chatRef.current, true);
-    }).then((fn) => { if (disposed) fn(); else unsubDelta = fn; });
+    api.onChatDelta((e: ChatDelta) => onChatDeltaRef.current(e)).then((fn) => { if (disposed) fn(); else unsubDelta = fn; });
     api.onJobDone((e: JobDoneEvent) => {
       if (e.kind === "suggest") { onSuggestDoneRef.current(e); return; }
-      const j = jobRef.current;
-      if (e.kind !== "chat" || !j || j.id !== e.job) return;
-      finish(e.ok ? { stats: parseStats(e.value) } : { error: e.message });
+      onChatDoneRef.current(e);
     }).then((fn) => { if (disposed) fn(); else unsubDone = fn; });
     let unsubTools: (() => void) | null = null;
     let unsubToolsDone: (() => void) | null = null;
@@ -399,7 +392,28 @@ export default function Chat({ onNavigate, active = true }: {
       if (j.id === d.job) onToolDoneRef.current(d);
     }).then((fn) => { if (disposed) fn(); else unsubToolsDone = fn; }).catch(() => { /* no tool events outside the app */ });
     return () => { disposed = true; unsubDelta?.(); unsubDone?.(); unsubTools?.(); unsubToolsDone?.(); };
-  }, [finish, updateMessage, persist]);
+  }, []);
+
+  const onChatDeltaRef = useRef<(e: ChatDelta) => void>(() => {});
+  onChatDeltaRef.current = (e: ChatDelta) => {
+      const j = jobRef.current;
+      if (!j || j.kind === "tools") return;
+      if (j.id === null) { earlyChatRef.current.push({ delta: e }); return; }
+      if (j.id !== e.job) return;
+      bufRef.current = { content: bufRef.current.content + e.content, reasoning: bufRef.current.reasoning + e.reasoning };
+      const { content, reasoning } = bufRef.current;
+      updateMessage(j.chatId, j.msgId, (m) => ({ ...m, content, reasoning }));
+      // Keep what has streamed so far on disk, so closing Anvil mid-reply loses little.
+      if (chatRef.current.id === j.chatId && Date.now() - lastSaveRef.current > STREAM_SAVE_MS) persist(chatRef.current, true);
+  };
+  const onChatDoneRef = useRef<(e: JobDoneEvent) => void>(() => {});
+  onChatDoneRef.current = (e: JobDoneEvent) => {
+    const j = jobRef.current;
+    if (e.kind !== "chat" || !j || j.kind === "tools") return;
+    if (j.id === null) { earlyChatRef.current.push({ done: e }); return; }
+    if (j.id !== e.job) return;
+    finish(e.ok ? { stats: parseStats(e.value) } : { error: e.message });
+  };
 
   // A step of a tool run: the model's text of that step, or a tool call, decision or result.
   const onToolEventRef = useRef<(e: ToolsEvent) => void>(() => {});
@@ -484,7 +498,7 @@ export default function Chat({ onNavigate, active = true }: {
         max_steps: t.max_steps ?? null,
       })
         .then((id) => {
-          if (jobRef.current !== running) return;
+          if (jobRef.current !== running) { void toolsApi.agentCancel(id).catch(() => {}); return; }
           running.id = id;
           setJob({ ...running });
           const early = earlyToolsRef.current.filter((x) => x.job === id);
@@ -502,13 +516,21 @@ export default function Chat({ onNavigate, active = true }: {
       return;
     }
     const running: RunningJob = { id: null, chatId: next.id, msgId: reply.id };
+    earlyChatRef.current = [];
     jobRef.current = running;
     setJob(running);
     chatApi.stream({ base_url: engineUrl, model, messages: p.messages, thinking: s.thinking, max_tokens: s.max_tokens, temperature: s.temperature, ...(x.top_p != null ? { top_p: x.top_p } : {}) })
       .then((id) => {
-        if (jobRef.current !== running) return;
+        // Stopped (or replaced) before the id came back: end the job that is still running.
+        if (jobRef.current !== running) { void api.jobCancel(id).catch(() => {}); return; }
         running.id = id;
         setJob({ ...running });
+        const early = earlyChatRef.current;
+        earlyChatRef.current = [];
+        for (const x of early) {
+          if ("delta" in x) { if (x.delta.job === id) onChatDeltaRef.current(x.delta); }
+          else if (x.done.job === id) onChatDoneRef.current(x.done);
+        }
       })
       .catch((e) => {
         if (jobRef.current !== running) return;
@@ -595,8 +617,15 @@ export default function Chat({ onNavigate, active = true }: {
   const stop = useCallback(() => {
     setPaced(null);
     const j = jobRef.current;
-    if (j?.id != null) void (j.kind === "tools" ? toolsApi.agentCancel(j.id) : api.jobCancel(j.id));
-  }, []);
+    if (!j) return;
+    if (j.id != null) {
+      void (j.kind === "tools" ? toolsApi.agentCancel(j.id) : api.jobCancel(j.id));
+      return;
+    }
+    // No job id yet: end the reply here; the id, when it comes, is cancelled on arrival.
+    setToolStatus(null);
+    finish({ stats: { ttft_s: null, seconds: 0, completion_tokens: null, tokens_per_s: null, finish_reason: "cancelled" } });
+  }, [finish]);
 
   const changeSettings = (patch: Partial<ChatSettings>) => {
     const cur = chatRef.current;

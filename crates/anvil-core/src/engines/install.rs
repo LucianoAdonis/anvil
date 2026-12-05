@@ -482,7 +482,9 @@ pub fn choose_llamacpp_asset(assets: &[ReleaseAsset], os: Os, gpu: GpuVendor) ->
             GpuVendor::Nvidia => {
                 // Find best CUDA version among main candidates
                 let mut best: Option<(&ReleaseAsset, Vec<u32>)> = None;
-                for asset in &main_candidates {
+                // Only Windows CUDA builds: releases also ship `-bin-ubuntu-cuda-<ver>-x64`,
+                // which parse to the same CUDA version and must never be picked here.
+                for asset in main_candidates.iter().filter(|a| a.name.contains("-bin-win-cuda-")) {
                     if let Some(ver) = parse_cuda_version(&asset.name) {
                         match &best {
                             Some((_, current_ver)) => {
@@ -935,6 +937,24 @@ mod tests {
         assert_eq!(pick.main.name, "llama-b7100-bin-win-cuda-13.1-x64.zip");
         assert_eq!(pick.extra.len(), 1);
         assert_eq!(pick.extra[0].name, "cudart-llama-bin-win-cuda-13.1-x64.zip");
+    }
+
+    #[test]
+    fn windows_nvidia_never_takes_the_ubuntu_cuda_build() {
+        // Real releases list the Ubuntu CUDA tarball first with the same CUDA version.
+        let assets: Vec<_> = [
+            "llama-b7200-bin-ubuntu-cuda-13.5-x64.tar.gz",
+            "llama-b7200-bin-win-cuda-13.5-x64.zip",
+            "cudart-llama-bin-win-cuda-13.5-x64.zip",
+        ]
+        .iter()
+        .map(|n| a(n))
+        .collect();
+        let pick = choose_llamacpp_asset(&assets, Os::Windows, GpuVendor::Nvidia).unwrap();
+        assert_eq!(pick.main.name, "llama-b7200-bin-win-cuda-13.5-x64.zip");
+        assert_eq!(pick.extra[0].name, "cudart-llama-bin-win-cuda-13.5-x64.zip");
+        let only_ubuntu = vec![a("llama-b7200-bin-ubuntu-cuda-13.5-x64.tar.gz")];
+        assert_eq!(choose_llamacpp_asset(&only_ubuntu, Os::Windows, GpuVendor::Nvidia), None);
     }
 
     #[test]

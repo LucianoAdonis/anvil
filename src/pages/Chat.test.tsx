@@ -89,6 +89,37 @@ describe("Chat", () => {
     expect(final.messages[1].stats?.tokens_per_s).toBe(212.4);
   });
 
+  it("keeps a reply that arrives before the job id (an instant answer or error)", async () => {
+    const l = captureListeners();
+    let resolveId: (id: number) => void = () => {};
+    vi.mocked(chatApi.stream).mockImplementationOnce(() => new Promise<number>((r) => { resolveId = r; }));
+    render(<Chat />);
+    await ready();
+    await userEvent.type(screen.getByLabelText(/^message/i), "Quick");
+    await userEvent.click(screen.getByRole("button", { name: /^send/i }));
+    act(() => {
+      l.delta({ job: 77, content: "Instant answer", reasoning: "" });
+      l.done({ job: 77, kind: "chat", ok: true, message: "done", value: JSON.stringify({ ttft_s: 0.01, seconds: 0.1, completion_tokens: 2, tokens_per_s: 20, finish_reason: "stop" }) });
+    });
+    await act(async () => resolveId(77));
+    expect(await screen.findByText("Instant answer")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^stop/i })).not.toBeInTheDocument();
+  });
+
+  it("Stop works before the job id comes back, and cancels that job on arrival", async () => {
+    captureListeners();
+    let resolveId: (id: number) => void = () => {};
+    vi.mocked(chatApi.stream).mockImplementationOnce(() => new Promise<number>((r) => { resolveId = r; }));
+    render(<Chat />);
+    await ready();
+    await userEvent.type(screen.getByLabelText(/^message/i), "Slow");
+    await userEvent.click(screen.getByRole("button", { name: /^send/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^stop/i }));
+    expect(screen.queryByRole("button", { name: /^stop/i })).not.toBeInTheDocument();
+    await act(async () => resolveId(88));
+    expect(api.jobCancel).toHaveBeenCalledWith(88);
+  });
+
   it("keeps history, can stop, regenerate and edit and resend", async () => {
     const l = captureListeners();
     render(<Chat />);

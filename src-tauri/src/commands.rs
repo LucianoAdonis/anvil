@@ -166,6 +166,22 @@ async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, cance
     let staging = anvil_core::engines::builds::staging_dir(&engines_dir, &release.tag)?;
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging)?;
+    // A failed or cancelled install must not leave hundreds of MB behind in staging.
+    let r = download_llamacpp_into(&staging, &pick, &release.tag, &engines_dir, &cancel, &progress).await;
+    let _ = std::fs::remove_dir_all(&staging);
+    r?;
+    progress(format!("Installed llama.cpp {} (earlier builds are kept; switch back on the Engines page)", release.tag));
+    Ok(Some(release.tag))
+}
+
+async fn download_llamacpp_into(
+    staging: &std::path::Path,
+    pick: &install::LlamaCppAssets,
+    tag: &str,
+    engines_dir: &std::path::Path,
+    cancel: &AtomicBool,
+    progress: &impl Fn(String),
+) -> Result<()> {
     let client = reqwest::Client::builder().user_agent("anvil-app").build()?;
     for asset in std::iter::once(&pick.main).chain(pick.extra.iter()) {
         if cancel.load(Ordering::Relaxed) {
@@ -181,12 +197,10 @@ async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, cance
     }
     // The server sits at the top of the Windows zips but inside a folder in the macOS/Linux
     // tarballs; that folder becomes engines/llamacpp/<tag>, next to the earlier builds (#9).
-    let bin_dir = install::find_binary_dir(&staging, "llama-server")
-        .ok_or_else(|| Error::Other(format!("llama-server not found in the {} archive", release.tag)))?;
-    anvil_core::engines::builds::finish_install(&engines_dir, &bin_dir, &release.tag)?;
-    let _ = std::fs::remove_dir_all(&staging);
-    progress(format!("Installed llama.cpp {} (earlier builds are kept; switch back on the Engines page)", release.tag));
-    Ok(Some(release.tag))
+    let bin_dir = install::find_binary_dir(staging, "llama-server")
+        .ok_or_else(|| Error::Other(format!("llama-server not found in the {tag} archive")))?;
+    anvil_core::engines::builds::finish_install(engines_dir, &bin_dir, tag)?;
+    Ok(())
 }
 
 /// Strata: download its official installer script from the latest release, verify it against
@@ -2076,6 +2090,12 @@ pub fn chat_stream(app: AppHandle, state: State<'_, AppState>, req: ChatStreamRe
             return Err(Error::Invalid("temperature must be between 0 and 2".into()));
         }
     }
+    if let Some(p) = req.top_p {
+        // Checked before a job starts: a job left unfinished blocks app updates.
+        if !(0.0..=1.0).contains(&p) {
+            return Err(Error::Invalid("top_p must be between 0 and 1".into()));
+        }
+    }
     let (job, cancel) = state.jobs.start();
     let jobs = state.jobs.clone();
     let mut overrides = match req.thinking.as_str() {
@@ -2087,9 +2107,6 @@ pub fn chat_stream(app: AppHandle, state: State<'_, AppState>, req: ChatStreamRe
         o.insert("temperature".into(), serde_json::json!(t));
     }
     if let Some(p) = req.top_p {
-        if !(0.0..=1.0).contains(&p) {
-            return Err(Error::Invalid("top_p must be between 0 and 1".into()));
-        }
         if let Some(o) = overrides.as_object_mut() {
             o.insert("top_p".into(), serde_json::json!(p));
         }
