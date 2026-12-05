@@ -5,6 +5,7 @@
 //! `bench::metrics`, `hardware::parse_nvidia_smi`, `hf::parse_*`). Network and process code
 //! sits on top of them and is kept thin.
 
+pub mod advisor;
 pub mod bench;
 pub mod chat;
 pub mod chats;
@@ -20,6 +21,7 @@ pub mod hardware;
 pub mod hf;
 pub mod integrations;
 pub mod library;
+pub mod machine;
 pub mod optimize;
 pub mod presets;
 pub mod preflight;

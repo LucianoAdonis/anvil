@@ -234,6 +234,53 @@ export interface HardwareInfo {
   disks: Disk[];
 }
 
+export interface MemoryModule {
+  slot: string;
+  size_bytes: number;
+  kind: string | null;
+  rated_mts: number | null;
+  configured_mts: number | null;
+  /** XMP/EXPO speed read from the part number. */
+  profile_mts: number | null;
+  manufacturer: string | null;
+  part: string | null;
+}
+
+export type PowerPlan = "power_saver" | "balanced" | "high_performance" | "ultimate" | "other";
+
+export interface MachineDetails {
+  board: string | null;
+  memory: MemoryModule[];
+  memory_slots: number | null;
+  memory_max_bytes: number | null;
+  soldered_memory: boolean;
+  power: { plan: PowerPlan | null; plan_name: string | null; on_battery: boolean | null; low_power_mode: boolean | null };
+}
+
+export type AdvicePart = "gpu" | "memory" | "power" | "driver";
+
+/** One upgrade advisor rule that applies to this machine (anvil-core advisor.rs). */
+export interface UpgradeSuggestion {
+  rule: string;
+  part: AdvicePart;
+  level: "warn" | "info" | "good";
+  title: string;
+  observed: string;
+  action: string;
+  effect: string;
+  evidence: Evidence;
+  source: string;
+  confidence: "low" | "medium" | "high";
+  next_check: string | null;
+}
+
+export interface HardwareAdvice {
+  details: MachineDetails;
+  suggestions: UpgradeSuggestion[];
+  /** [name, bytes] of the model the advice was computed for. */
+  largest_model: [string, number] | null;
+}
+
 export interface LibraryFile {
   path: string;
   root: string;
@@ -549,6 +596,7 @@ export interface JobDoneEvent {
 export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
   hardware: () => invoke<HardwareInfo>("hardware"),
+  hardwareAdvice: () => invoke<HardwareAdvice>("hardware_advice"),
   enginesDetect: () => invoke<EngineStatus[]>("engines_detect"),
   enginesInstalled: () => invoke<EngineInstall[]>("engines_installed"),
   engineInstall: (kind: EngineKind) => invoke<number>("engine_install", { kind }),

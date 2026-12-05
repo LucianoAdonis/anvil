@@ -17,13 +17,45 @@ describe("Hardware", () => {
 
   it("shows CPU, memory, GPU and the storage section", async () => {
     render(<Hardware />);
-    expect(await screen.findByText(/Ryzen 9 9950X3D/)).toBeInTheDocument();
-    expect(screen.getByText(/16 cores/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/Ryzen 9 9950X3D/)).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/16 cores/).length).toBeGreaterThan(0);
     expect(screen.getByText(/137 GB/)).toBeInTheDocument();
-    expect(screen.getByText("NVIDIA GeForce RTX 5090")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "NVIDIA GeForce RTX 5090" })).toBeInTheDocument();
     expect(screen.getByText(/32607 MiB/)).toBeInTheDocument();
     expect(screen.getByText(/621\.01/)).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Storage" })).toBeInTheDocument();
+  });
+
+  it("shows the upgrade advisor with evidence, and the memory modules it read", async () => {
+    render(<Hardware />);
+    const advisor = await screen.findByRole("region", { name: "Upgrade advisor" });
+    const ram = await within(advisor).findByRole("listitem", { name: "RAM runs below its rated speed" });
+    expect(within(ram).getByText("Rule of thumb")).toBeInTheDocument();
+    expect(within(ram).getByText(/Enable XMP/)).toBeInTheDocument();
+    const offload = within(advisor).getByRole("listitem", { name: "Your largest model runs partly from RAM" });
+    expect(within(offload).getByText("Measured")).toBeInTheDocument();
+    expect(within(offload).getByText(/50\.4 tok\/s/)).toBeInTheDocument();
+    expect(within(advisor).getByText(/Checked against Big-Q8_0/)).toBeInTheDocument();
+    const table = within(advisor).getByRole("table", { name: "Memory modules" });
+    expect(within(table).getAllByText("F5-6000J3038F16G")).toHaveLength(4);
+    expect(within(table).getAllByText(/XMP\/EXPO 6000/)).toHaveLength(4);
+  });
+
+  it("shows the PC as a parts list when WebGL is missing (jsdom)", async () => {
+    render(<Hardware />);
+    const view = await screen.findByRole("region", { name: "This PC" });
+    expect(within(view).getByText(/3D needs WebGL/)).toBeInTheDocument();
+    const list = within(view).getByRole("list", { name: "Parts of this PC" });
+    expect(within(list).getAllByText("DIMM_A1").length).toBeGreaterThan(0);
+    expect(within(list).getByText("NVIDIA GeForce RTX 5090")).toBeInTheDocument();
+    expect(within(list).getAllByText("See advisor").length).toBeGreaterThan(0);
+  });
+
+  it("keeps the page usable when the advisor fails", async () => {
+    vi.mocked(api.hardwareAdvice).mockRejectedValueOnce("powershell missing");
+    render(<Hardware />);
+    expect(await screen.findByText(/Could not read memory and power details: powershell missing/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "NVIDIA GeForce RTX 5090" })).toBeInTheDocument();
   });
 
   it("shows a message while reading and on error", async () => {

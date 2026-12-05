@@ -364,6 +364,19 @@ fn cli_name(kind: EngineKind) -> Option<&'static str> {
     }
 }
 
+/// `found` (from `PATH`) as the engine's own install location when it is a link to one: LM Studio
+/// links `~/.local/bin/lms` to `~/.lmstudio/bin/lms`, and the real folder is the one to show. Other
+/// links (Homebrew's `bin/llama-server` into a versioned Cellar folder) stay as they are, since
+/// the link survives upgrades and the target does not.
+pub fn canonical_known(found: PathBuf, known: &[PathBuf]) -> PathBuf {
+    let Ok(target) = std::fs::canonicalize(&found) else { return found };
+    known
+        .iter()
+        .find(|k| std::fs::canonicalize(k).map(|c| c == target).unwrap_or(false))
+        .cloned()
+        .unwrap_or(found)
+}
+
 /// Look for an engine's executable on `PATH` and in its usual folders.
 pub fn find_installation(kind: EngineKind, engines_dir: &Path) -> Installation {
     // The llama.cpp build picked in Anvil wins over one on PATH (side-by-side builds, #9).
@@ -372,9 +385,11 @@ pub fn find_installation(kind: EngineKind, engines_dir: &Path) -> Installation {
             return Installation { kind, installed: true, path: Some(p.display().to_string()) };
         }
     }
+    let known = known_locations(kind, engines_dir);
     let found = cli_name(kind)
         .and_then(which)
-        .or_else(|| known_locations(kind, engines_dir).into_iter().find(|p| p.is_file()));
+        .map(|p| canonical_known(p, &known))
+        .or_else(|| known.into_iter().find(|p| p.is_file()));
     Installation { kind, installed: found.is_some(), path: found.map(|p| p.display().to_string()) }
 }
 
@@ -786,6 +801,24 @@ pub fn extract_zip(zip_path: &Path, dest: &Path) -> Result<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_path_link_to_the_engine_folder_shows_the_engine_folder() {
+        let d = tempfile::tempdir().unwrap();
+        let real = d.path().join(".lmstudio").join("bin");
+        std::fs::create_dir_all(&real).unwrap();
+        std::fs::write(real.join("lms"), b"x").unwrap();
+        let local = d.path().join(".local").join("bin");
+        std::fs::create_dir_all(&local).unwrap();
+        std::os::unix::fs::symlink(real.join("lms"), local.join("lms")).unwrap();
+        let known = vec![real.join("lms")];
+        assert_eq!(canonical_known(local.join("lms"), &known), real.join("lms"));
+        // A link to somewhere else (Homebrew's Cellar) keeps the link.
+        std::fs::write(d.path().join("other"), b"x").unwrap();
+        std::os::unix::fs::symlink(d.path().join("other"), local.join("llama-server")).unwrap();
+        assert_eq!(canonical_known(local.join("llama-server"), &known), local.join("llama-server"));
+    }
 
     #[test]
     fn picks_the_newest_llamacpp_build_not_the_latest_tag() {

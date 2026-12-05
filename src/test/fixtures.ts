@@ -8,7 +8,9 @@ import type {
   CommunityResult,
   EngineInstall,
   EngineStatus,
+  HardwareAdvice,
   HardwareInfo,
+  MemoryModule,
   HfFile,
   HfModel,
   LibraryFile,
@@ -73,6 +75,48 @@ export const hardware: HardwareInfo = {
   disks: [
     { name: "Kingston", mount: "C:\\", kind: "SSD", total_bytes: 4_000_000_000_000, available_bytes: 1_200_000_000_000 },
   ],
+};
+
+const ddr5 = (slot: string): MemoryModule => ({
+  slot, size_bytes: 32 * 1024 ** 3, kind: "DDR5", rated_mts: 4800, configured_mts: 4800, profile_mts: 6000, manufacturer: "G Skill Intl", part: "F5-6000J3038F16G",
+});
+
+export const hardwareAdvice: HardwareAdvice = {
+  details: {
+    board: "ASUSTeK COMPUTER INC. ROG CROSSHAIR X870E HERO",
+    memory: [ddr5("DIMM_A1"), ddr5("DIMM_A2"), ddr5("DIMM_B1"), ddr5("DIMM_B2")],
+    memory_slots: 4,
+    memory_max_bytes: 256 * 1024 ** 3,
+    soldered_memory: false,
+    power: { plan: "balanced", plan_name: "Balanced", on_battery: null, low_power_mode: null },
+  },
+  suggestions: [
+    {
+      rule: "ram_below_rating", part: "memory", level: "warn", title: "RAM runs below its rated speed",
+      observed: "F5-6000J3038F16G DIMM_A1 runs at 4800 MT/s; its XMP/EXPO profile (read from the part number) is 6000 MT/s.",
+      action: "Enable XMP (Intel) or EXPO (AMD) in the BIOS, then check stability with a memory test.",
+      effect: "Memory bandwidth grows with transfer rate (about 25% here). It matters for models that run partly in RAM, not for models fully on the GPU.",
+      evidence: "rule_of_thumb", source: "DDR bandwidth = transfer rate x 8 bytes x channels; CPU offload decode is bandwidth-bound. Not measured on the reference PC.",
+      confidence: "medium", next_check: "Benchmark an offloaded model before and after enabling the profile.",
+    },
+    {
+      rule: "model_offloads", part: "gpu", level: "info", title: "Your largest model runs partly from RAM",
+      observed: "Big-Q8_0 needs about 46 GB; the GPU has 32 GB. The rest runs from RAM. All memory slots are used; the board takes up to 256 GB with larger modules.",
+      action: "For full GPU speed on it, a GPU with at least 46 GB of VRAM. With offload, RAM bandwidth decides speed, so keep RAM in dual channel at its rated speed.",
+      effect: "A model fully on the GPU decoded about three times faster than a MoE with its experts in RAM on the same PC.",
+      evidence: "measured", source: "2026-11-30, reference PC (RTX 5090, llama.cpp b11541): 27B fully on the GPU 50.4 tok/s for one agent; MoE with experts in RAM 15.3 tok/s.",
+      confidence: "medium", next_check: "Benchmark the same model at full GPU offload (a smaller quant) and with offload to see the gap on this machine.",
+    },
+    {
+      rule: "power_plan", part: "power", level: "info", title: "Power settings can slow runs down",
+      observed: "Windows power plan: Balanced.",
+      action: "Switch to High performance or Ultimate Performance (Control Panel > Power Options) before benchmarking, so the CPU does not park cores mid-run.",
+      effect: "Steadier clocks, so benchmark results compare fairly between runs.",
+      evidence: "rule_of_thumb", source: "llmbench methodology: record the power plan and source with every run, and benchmark on AC with a performance plan.",
+      confidence: "medium", next_check: "Run the quick suite twice, once per setting, and compare the spread.",
+    },
+  ],
+  largest_model: ["Big-Q8_0", 40_000_000_000],
 };
 
 export const library: LibraryFile[] = [
@@ -1623,6 +1667,28 @@ export const hardwareMac: MlxHardware = {
   ram_available_bytes: 30 * 1024 ** 3,
   gpus: [{ name: "Apple M4 Pro", vendor: "apple", vram_total_mb: 36_864, vram_used_mb: null, driver: null, utilization_pct: null, temperature_c: null }],
   disks: [{ name: "Macintosh HD", mount: "/", kind: "SSD", total_bytes: 1_000_000_000_000, available_bytes: 420_000_000_000 }],
+};
+
+export const hardwareAdviceMac: HardwareAdvice = {
+  details: {
+    board: null,
+    memory: [{ slot: "Unified memory", size_bytes: 48 * 1024 ** 3, kind: "LPDDR5", rated_mts: null, configured_mts: null, profile_mts: null, manufacturer: "Hynix", part: null }],
+    memory_slots: null,
+    memory_max_bytes: 48 * 1024 ** 3,
+    soldered_memory: true,
+    power: { plan: null, plan_name: null, on_battery: false, low_power_mode: false },
+  },
+  suggestions: [
+    {
+      rule: "all_good", part: "gpu", level: "good", title: "Nothing here holds your models back",
+      observed: "Qwen3-1.7B-4bit (0.9 GB) fits in GPU memory, and memory and power settings look right.",
+      action: "No upgrade needed for the models you have.",
+      effect: "A drive change would only shorten load times, not speed up generation.",
+      evidence: "measured", source: "2026-11-28, reference PC: a 22.85 GB model loaded in 11.8 s from a CPU-attached Gen5 drive and 14.0 s from a chipset Gen4 drive, and generated at the same speed.",
+      confidence: "high", next_check: null,
+    },
+  ],
+  largest_model: ["Qwen3-1.7B-4bit", 938_000_000],
 };
 
 export const MLX_FOLDER = "/Users/me/Anvil/models/mlx/mlx-community/Qwen3-1.7B-4bit";
