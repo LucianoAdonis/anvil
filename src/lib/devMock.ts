@@ -98,18 +98,19 @@ function simulateQueue(id: string) {
   later(300, tick);
 }
 
-// The real suites (anvil-core bench/suite.rs), so the preview shows their token sizes.
+// The real suites (anvil-core bench/suite.rs), so the preview shows their token sizes and runs.
 const sc = (id: string, description: string, prompt_tokens: number, max_tokens: number, concurrency: number, repeats: number) => ({ id, description, prompt_tokens, max_tokens, concurrency, repeats });
+const long = (max: number, repeats: number) => ({ ...sc("long-output", `Short prompt, up to ${max} tokens out (exactly ${max} where the engine can ignore the end of text)`, 64, max, 1, repeats), fixed_output: true });
 const PREVIEW_SUITES = [
-  { id: "quick", name: "Quick", description: "About a minute: short chat, a 4K prompt, and two parallel requests.", scenarios: [
-    sc("chat", "Short prompt, 256 tokens out", 64, 256, 1, 3), sc("prefill-4k", "4K-token prompt, 128 tokens out", 4096, 128, 1, 2), sc("parallel-2", "Two short requests at once", 64, 256, 2, 2)] },
-  { id: "standard", name: "Standard", description: "A few minutes: decode, 4K and 16K prefill, long output, 4 parallel requests.", scenarios: [
-    sc("chat", "Short prompt, 256 tokens out", 64, 256, 1, 5), sc("long-output", "Short prompt, 1024 tokens out", 64, 1024, 1, 3), sc("prefill-4k", "4K-token prompt, 128 tokens out", 4096, 128, 1, 3),
-    sc("prefill-16k", "16K-token prompt, 128 tokens out", 16384, 128, 1, 2), sc("parallel-4", "Four short requests at once", 64, 256, 4, 3)] },
+  { id: "quick", name: "Quick", description: "About a minute on a mid-range GPU: short chat and a 4K prompt, 5 runs each. Parallel requests are in Standard and the parallel sweep.", scenarios: [
+    sc("chat", "Short prompt, up to 256 tokens out", 64, 256, 1, 5), sc("prefill-4k", "4K-token prompt, up to 128 tokens out", 4096, 128, 1, 5)] },
+  { id: "standard", name: "Standard", description: "Several minutes: decode, long output, 4K and 16K prefill, 4 parallel requests.", scenarios: [
+    sc("chat", "Short prompt, up to 256 tokens out", 64, 256, 1, 5), long(1024, 5), sc("prefill-4k", "4K-token prompt, up to 128 tokens out", 4096, 128, 1, 5),
+    sc("prefill-16k", "16K-token prompt, up to 128 tokens out", 16384, 128, 1, 3), sc("parallel-4", "Four short requests at once, up to 256 tokens each", 64, 256, 4, 5)] },
   { id: "deep", name: "Deep", description: "Ten minutes or more: adds 32K prefill and 8 parallel requests. Needs about 36K of context per request.", scenarios: [
-    sc("chat", "Short prompt, 256 tokens out", 64, 256, 1, 8), sc("long-output", "Short prompt, 2048 tokens out", 64, 2048, 1, 3), sc("prefill-4k", "4K-token prompt, 128 tokens out", 4096, 128, 1, 3),
-    sc("prefill-16k", "16K-token prompt, 128 tokens out", 16384, 128, 1, 3), sc("prefill-32k", "32K-token prompt, 128 tokens out", 32768, 128, 1, 2),
-    sc("parallel-4", "Four short requests at once", 64, 256, 4, 3), sc("parallel-8", "Eight short requests at once", 64, 256, 8, 2)] },
+    sc("chat", "Short prompt, up to 256 tokens out", 64, 256, 1, 8), long(2048, 5), sc("prefill-4k", "4K-token prompt, up to 128 tokens out", 4096, 128, 1, 5),
+    sc("prefill-16k", "16K-token prompt, up to 128 tokens out", 16384, 128, 1, 3), sc("prefill-32k", "32K-token prompt, up to 128 tokens out", 32768, 128, 1, 3),
+    sc("parallel-4", "Four short requests at once, up to 256 tokens each", 64, 256, 4, 5), sc("parallel-8", "Eight short requests at once, up to 256 tokens each", 64, 256, 8, 5)] },
 ];
 
 function handle(cmd: string, args: Record<string, unknown> | undefined): unknown {
@@ -174,7 +175,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       simulateBench(job);
       return job;
     }
-    case "results_list": return [...f.results, f.qualityResult, f.agentResult, f.sweepResult];
+    case "results_list": return [...f.results, f.unverifiedResult, f.qualityResult, f.agentResult, f.sweepResult];
     case "bench_preflight": return f.preflight;
     case "bench_run_types": return f.runTypes;
     case "bench_run_typed": {
@@ -191,7 +192,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "result_compare": {
       const a = String(args?.a ?? "");
       const b = String(args?.b ?? "");
-      const all = [...f.results, f.qualityResult, f.agentResult, f.sweepResult];
+      const all = [...f.results, f.unverifiedResult, f.qualityResult, f.agentResult, f.sweepResult];
       const ra = all.find((r) => r.id === a);
       const rb = all.find((r) => r.id === b);
       return ra && rb && ra.thinking === rb.thinking ? f.comparisonOk : f.comparisonRefused;

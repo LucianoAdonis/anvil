@@ -928,6 +928,85 @@ export interface RequestMetrics {
   reasoning_tokens?: number | null;
   reasoning_chars?: number;
   cached_tokens?: number | null;
+  /** A fixed-length request that stopped under 80% of its target. */
+  ended_early?: boolean;
+}
+
+// Benchmark honesty (crates/anvil-core/src/bench/snapshot.rs, mod.rs, suite.rs). Optional: older
+// result files lack them.
+
+/** Where a setting came from: the engine's own report, the profile (assumed, not verified), or nobody. */
+export type SettingProvenance = "engine" | "profile" | "unknown";
+
+/** The settings every result records a source for, in display order. */
+export const RESULT_SETTINGS = ["model", "quant", "context", "slots", "kv_type", "flash_attention", "thinking"] as const;
+export type ResultSetting = (typeof RESULT_SETTINGS)[number];
+
+/** Values a profile set: what the run assumed, never what the engine reported. */
+export interface AssumedSettings {
+  model?: string | null;
+  quant?: string | null;
+  /** Per slot, like the profile. */
+  context?: number | null;
+  parallel?: number | null;
+  kv_type?: string | null;
+  flash_attention?: boolean | null;
+  thinking?: string | null;
+}
+
+/** The engine's report at run start. Top-level values are the engine's only (results from before
+ *  0.5.1 have no `provenance` and may hold profile values: `source` "profile" says so). */
+export interface ResultEngineState {
+  /** "lmstudio-api", "ollama-ps", "llamacpp-props", "none" (nothing reported), "profile" (old files). */
+  source: string;
+  quant?: string | null;
+  /** llama.cpp: per slot; LM Studio: the whole loaded context; Ollama: per request. */
+  context?: number | null;
+  kv_type?: string | null;
+  parallel?: number | null;
+  model?: string | null;
+  flash_attention?: boolean | null;
+  assumed?: AssumedSettings;
+  provenance?: Partial<Record<ResultSetting, SettingProvenance>>;
+}
+
+/** A setting the engine reported differently from the profile the run named. */
+export interface SettingMismatch {
+  setting: ResultSetting;
+  profile: string;
+  engine: string;
+}
+
+export interface BenchResultExtras {
+  engine_state?: ResultEngineState | null;
+  /** The engine contradicted the profile: shown as "settings not verified". */
+  settings_not_verified?: boolean;
+  settings_mismatch?: SettingMismatch[];
+}
+
+export interface ScenarioResult {
+  /** Output tokens per request: the length each rate was measured over. */
+  output_tokens?: Stats;
+  /** Prompt tokens per request as the server counted them. */
+  prompt_tokens?: Stats;
+  /** Total output tok/s of each round. */
+  round_tps?: Stats;
+  /** Requests of a fixed-length scenario that stopped under 80% of max_tokens. */
+  ended_early?: number;
+  /** ignore_eos was sent (the engine honours it), so the output length was fixed. */
+  ignore_eos?: boolean;
+  /** "tokenize" (the server counted the prompt) or "estimate" (about 4 characters per token). */
+  prompt_sizing?: string;
+}
+
+export interface Scenario {
+  /** Asks for exactly max_tokens (ignore_eos where the engine honours it). */
+  fixed_output?: boolean;
+}
+
+export interface CompareRow {
+  /** Either side ended early: its decode is for a shorter run and is not compared. */
+  ended_early?: boolean;
 }
 
 // Integrations and presets (crates/anvil-core/src/integrations.rs, presets.rs).

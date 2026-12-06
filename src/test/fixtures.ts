@@ -409,6 +409,25 @@ export const importedResult: BenchResult = {
   thinking_observed: observedOff,
 };
 
+/** llama.cpp ran 1 slot where the profile said 4, and some long answers ended early anyway. */
+export const unverifiedResult: BenchResult = {
+  ...base, id: "20261205-180000-qwen-unverified-aa11", engine: "llamacpp", engine_version: "b11541", run_type: "suite", suite: "standard",
+  thinking_observed: observedOff,
+  profile: { name: "fast", engine: "llamacpp", model: "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", context: 32768, parallel: 4, gpu_layers: "max", thinking: "off" },
+  engine_state: {
+    source: "llamacpp-props", quant: "UD-Q4_K_XL", context: 32768, parallel: 1, model: "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", kv_type: null, flash_attention: null,
+    assumed: { kv_type: "q8_0", flash_attention: true },
+    provenance: { model: "engine", quant: "engine", context: "engine", slots: "engine", kv_type: "profile", flash_attention: "profile", thinking: "engine" },
+  },
+  settings_not_verified: true,
+  settings_mismatch: [{ setting: "slots", profile: "4", engine: "1" }],
+  scenarios: [
+    { ...sc("chat", 1, 212.4, 205), output_tokens: { n: 5, mean: 250, median: 256, min: 230, max: 256, stdev: 11, cv: 0.04 }, prompt_tokens: stats(71), prompt_sizing: "tokenize", decode_tps: { n: 5, mean: 211.9, median: 212.4, min: 205, max: 216.2, stdev: 4.1, cv: 0.02 } },
+    { ...sc("long-output", 1, 190, 185), max_tokens: 1024, ignore_eos: true, ended_early: 3, output_tokens: { n: 5, mean: 520, median: 410, min: 300, max: 1024, stdev: 290, cv: 0.56 } },
+  ],
+  validity_notes: ["settings not verified: the engine does not run what profile fast says (slots: profile 4, engine 1)", "long-output: 3 of 5 requests ended early (median 410 of 1024 tokens), so its speed is for shorter runs and it is not compared as a full-length run"],
+};
+
 export const capabilities: CapabilityReport[] = [
   {
     schema_version: "anvil-capability/1", created_at: "2026-11-29T10:00:00Z", engine: "lmstudio", engine_version: null, model: "qwen3.6-35b-a3b", endpoint: "loopback:1235",

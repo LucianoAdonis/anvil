@@ -105,8 +105,8 @@ pub fn suites() -> Vec<Suite> {
             name: "Quick".into(),
             description: "About a minute on a mid-range GPU: short chat and a 4K prompt, 5 runs each. Parallel requests are in Standard and the parallel sweep.".into(),
             scenarios: vec![
-                sc("chat", "Short prompt, 256 tokens out", 64, 256, 1, 5),
-                sc("prefill-4k", "4K-token prompt, 128 tokens out", 4096, 128, 1, 5),
+                sc("chat", "Short prompt, up to 256 tokens out", 64, 256, 1, 5),
+                sc("prefill-4k", "4K-token prompt, up to 128 tokens out", 4096, 128, 1, 5),
             ],
         },
         Suite {
@@ -114,11 +114,11 @@ pub fn suites() -> Vec<Suite> {
             name: "Standard".into(),
             description: "Several minutes: decode, long output, 4K and 16K prefill, 4 parallel requests.".into(),
             scenarios: vec![
-                sc("chat", "Short prompt, 256 tokens out", 64, 256, 1, 5),
+                sc("chat", "Short prompt, up to 256 tokens out", 64, 256, 1, 5),
                 long("long-output", 1024, 5),
-                sc("prefill-4k", "4K-token prompt, 128 tokens out", 4096, 128, 1, 5),
-                sc("prefill-16k", "16K-token prompt, 128 tokens out", 16384, 128, 1, 3),
-                sc("parallel-4", "Four short requests at once", 64, 256, 4, 5),
+                sc("prefill-4k", "4K-token prompt, up to 128 tokens out", 4096, 128, 1, 5),
+                sc("prefill-16k", "16K-token prompt, up to 128 tokens out", 16384, 128, 1, 3),
+                sc("parallel-4", "Four short requests at once, up to 256 tokens each", 64, 256, 4, 5),
             ],
         },
         Suite {
@@ -126,13 +126,13 @@ pub fn suites() -> Vec<Suite> {
             name: "Deep".into(),
             description: "Ten minutes or more: adds 32K prefill and 8 parallel requests. Needs about 36K of context per request.".into(),
             scenarios: vec![
-                sc("chat", "Short prompt, 256 tokens out", 64, 256, 1, 8),
+                sc("chat", "Short prompt, up to 256 tokens out", 64, 256, 1, 8),
                 long("long-output", 2048, 5),
-                sc("prefill-4k", "4K-token prompt, 128 tokens out", 4096, 128, 1, 5),
-                sc("prefill-16k", "16K-token prompt, 128 tokens out", 16384, 128, 1, 3),
-                sc("prefill-32k", "32K-token prompt, 128 tokens out", 32768, 128, 1, 3),
-                sc("parallel-4", "Four short requests at once", 64, 256, 4, 5),
-                sc("parallel-8", "Eight short requests at once", 64, 256, 8, 5),
+                sc("prefill-4k", "4K-token prompt, up to 128 tokens out", 4096, 128, 1, 5),
+                sc("prefill-16k", "16K-token prompt, up to 128 tokens out", 16384, 128, 1, 3),
+                sc("prefill-32k", "32K-token prompt, up to 128 tokens out", 32768, 128, 1, 3),
+                sc("parallel-4", "Four short requests at once, up to 256 tokens each", 64, 256, 4, 5),
+                sc("parallel-8", "Eight short requests at once, up to 256 tokens each", 64, 256, 8, 5),
             ],
         },
     ]

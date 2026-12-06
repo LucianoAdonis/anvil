@@ -6,7 +6,7 @@ Anvil can share benchmark results with a public endpoint so people can compare m
 
 `anvil-share/1`, built by `crates/anvil-core/src/share.rs`:
 
-- model name (file paths are cut to the file name; the server also rejects anything that looks like a path), engine and version, suite, thinking state, context and parallel slots
+- model name (file paths are cut to the file name; the server also rejects anything that looks like a path), engine and version, suite, thinking state, context and parallel slots (only as the engine reported them, never the profile's assumed values; null when the engine did not say)
 - per scenario: concurrency, prompt and output sizes, request count, medians of TTFT, prefill and decode speed, decode spread, total throughput, error count
 - hardware summary: OS, CPU name, GPU names, RAM and VRAM in GB
 - validity (`valid` or `noisy`; invalid runs cannot be shared)
@@ -71,6 +71,18 @@ in `share.rs`).
 Stored rows gain optional fields: `schemaVersion`, `runType`, `thinkingObserved`, `quality`,
 `agents`, and two denormalized numbers for sorting, `qualityAccuracy` and `peakAgentTps`. They are
 optional in `convex/schema.ts` so rows stored from version 1 still validate.
+
+## Extra fields (0.5.1)
+
+The app also sends a few fields that the live server drops (it keeps only the fields it knows), so
+they cost nothing until `convex/validate.ts` and `convex/schema.ts` learn them:
+
+| Field | What |
+|---|---|
+| `settings_not_verified` | true when the engine reported settings that differ from the profile the run named (sent only when true) |
+| `settings_mismatch` | which settings differed: `model`, `quant`, `context`, `slots`, `kv_type`, `flash_attention`, `thinking` |
+| `scenarios[].output_tokens` | median output tokens per request, the length each rate was measured over |
+| `scenarios[].ended_early` | requests of a fixed-length scenario that stopped under 80% of their target (sent only when not 0) |
 
 ## Filtering `GET /v1/results`
 
