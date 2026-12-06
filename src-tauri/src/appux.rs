@@ -63,7 +63,7 @@ pub async fn model_load_preview(state: State<'_, AppState>, kind: EngineKind, mo
             match pf.decision {
                 StartDecision::Start { port, .. } | StartDecision::Replace { port, .. } => {
                     profile.port = Some(port);
-                    Ok(vec![model_ops::serve_line(&exe, &profile, None)?])
+                    Ok(vec![model_ops::serve_line(&exe, &profile.with_auto_mmproj(None), None)?])
                 }
                 StartDecision::Reuse { .. } | StartDecision::Load { .. } => Ok(vec![]),
                 StartDecision::Refuse { reason, .. } => Err(Error::Other(reason)),

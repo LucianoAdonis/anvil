@@ -585,7 +585,7 @@ mod tests {
         s.save_profile(&p).unwrap();
         assert_eq!(s.profiles().unwrap(), vec![p.clone()]);
         let mut bad = p.clone();
-        bad.parallel = 0;
+        bad.parallel = Some(0);
         assert!(s.save_profile(&bad).is_err());
         s.delete_profile("a").unwrap();
         assert!(s.profiles().unwrap().is_empty());

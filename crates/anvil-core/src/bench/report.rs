@@ -59,7 +59,8 @@ pub fn to_markdown(r: &BenchResult) -> String {
         s.push_str("- **Thinking forced by engine**: the request asked for no thinking and the model thought anyway\n");
     }
     if let Some(p) = &r.profile {
-        s.push_str(&format!("- Profile: {} (context {} x {} slots)\n", p.name, p.context, p.parallel));
+        let shown = |v: Option<u64>| v.map(|n| n.to_string()).unwrap_or_else(|| "auto".into());
+        s.push_str(&format!("- Profile: {} (context {} x {} slots)\n", p.name, shown(p.context), shown(p.parallel.map(u64::from))));
     }
     if r.settings_not_verified {
         s.push_str(&format!(

@@ -314,9 +314,9 @@ mod tests {
         s.save_settings(&local).unwrap();
 
         let mut changed = profile("changed");
-        changed.context = 65536;
+        changed.context = Some(65536);
         let mut bad = profile("bad");
-        bad.parallel = 0;
+        bad.parallel = Some(0);
         let mut incoming = Settings::default();
         incoming.theme = "dark".into();
         incoming.share_results = false;
@@ -345,7 +345,7 @@ mod tests {
         let out = apply(&s, &bundle, ImportOptions { overwrite: true, settings: true }).unwrap();
         assert_eq!(out.replaced, vec!["changed"]);
         assert!(out.settings_applied);
-        assert_eq!(s.profiles().unwrap().iter().find(|p| p.name == "changed").unwrap().context, 65536);
+        assert_eq!(s.profiles().unwrap().iter().find(|p| p.name == "changed").unwrap().context, Some(65536));
         let after = s.settings().unwrap();
         assert_eq!(after.theme, "dark");
         assert!(after.share_results, "sharing stays as set on this PC");

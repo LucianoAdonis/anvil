@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, defaultsApi, uxApi, type DefaultProfile, type DefaultsView, type EngineStatus, type LibraryFile, type OptimizeGoal, type Profile, type EngineKind, type StartedEngine } from "../lib/api";
-import { ENGINE_NAMES } from "../lib/api";
+import { ENGINE_NAMES, autoValue, type AutoNumber, type GpuLayers } from "../lib/api";
 import { errorText } from "../lib/format";
 import { trackStarted } from "../lib/engineStatus";
 import { refusalAfter, type Refusal } from "../lib/startOutcome";
@@ -12,17 +12,21 @@ import { HelpTip } from "../components/help/HelpTip";
 import { AdvancedEditor, joinArgs, parseExtraValue, rowsFrom, type KvRow } from "../components/profiles/AdvancedEditor";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { EffectPanel } from "../components/profiles/EffectPanel";
-import { DefaultDetail, DefaultsList, type ApplyResult } from "../components/profiles/Defaults";
+import { LmStudioLoaded } from "../components/profiles/LmStudioLoaded";
+import { AutoNumberField, GpuLayersField, PerformanceFields, typedValues } from "../components/profiles/TypedFields";
+import { DefaultDetail, DefaultsList, shortContext, type ApplyResult } from "../components/profiles/Defaults";
 import { matchFile } from "./Optimize";
 import { optimizeIntent, useGoTo } from "../lib/nav";
 import { ForNewcomers, useExperience } from "../lib/experience";
 
+// Context, slots and GPU layers start at Auto: no flag, so the engine sizes them to the machine
+// and the engine panel shows what it picked. Thinking starts off (measured faster; see Thinking).
 const DEFAULT_PROFILE: Omit<Profile, "name"> = {
   engine: "lmstudio",
   model: "",
-  context: 8192,
-  parallel: 1,
-  gpu_layers: "max",
+  context: "auto",
+  parallel: "auto",
+  gpu_layers: "auto",
   kv_cache: null,
   flash_attention: null,
   thinking: "off",
@@ -31,15 +35,39 @@ const DEFAULT_PROFILE: Omit<Profile, "name"> = {
 };
 
 const ENGINE_OPTIONS: EngineKind[] = ["lmstudio", "llamacpp", "ollama", "strata"];
+
+/** What Auto means for each engine, under the Context and Parallel boxes. */
+const AUTO_CONTEXT_HINT: Partial<Record<EngineKind, string>> = {
+  llamacpp: "Auto: llama.cpp fits it to free memory",
+  lmstudio: "Auto: LM Studio's default for the model",
+  ollama: "Auto: Ollama's default",
+};
+const AUTO_SLOTS_HINT: Partial<Record<EngineKind, string>> = {
+  llamacpp: "Auto: llama.cpp runs 4 slots sharing one cache",
+  lmstudio: "Auto: LM Studio's default",
+  ollama: "Auto: Ollama's default",
+};
 const KV_CACHE_OPTIONS: (string | null)[] = [null, "f16", "q8_0", "q4_0"];
 const FLASH_ATTENTION_OPTIONS: (boolean | null)[] = [null, true, false];
 const THINKING_OPTIONS: ("off" | "on" | "default")[] = ["off", "on", "default"];
 
-function parseGpuLayers(val: string): number | "max" | "off" {
-  if (val === "max") return "max";
-  if (val === "off") return "off";
-  const n = Number(val);
-  return Number.isFinite(n) ? n : "max";
+function parseGpuLayers(val: string): GpuLayers {
+  const v = val.trim().toLowerCase();
+  if (v === "" || v === "auto") return "auto";
+  if (v === "max" || v === "all") return "max";
+  if (v === "off") return "off";
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : "auto";
+}
+
+/** A context or slot count from the form: a positive whole number, or "auto". */
+function parseAuto(v: AutoNumber | string | null | undefined): AutoNumber {
+  if (v == null) return "auto";
+  if (typeof v === "number") return Number.isFinite(v) && v > 0 ? Math.floor(v) : "auto";
+  const t = v.trim().toLowerCase();
+  if (t === "" || t === "auto") return "auto";
+  const n = Number(t);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : "auto";
 }
 
 function buildProfile(profile: Profile): Profile {
@@ -49,14 +77,16 @@ function buildProfile(profile: Profile): Profile {
     name: profile.name,
     engine: profile.engine,
     model: String(profile.model),
-    context: Number(profile.context),
-    parallel: Number(profile.parallel),
+    context: parseAuto(profile.context),
+    parallel: parseAuto(profile.parallel),
     gpu_layers: gpuLayers,
     kv_cache: (profile.kv_cache ?? null) as string | null,
     flash_attention: typeof profile.flash_attention === "boolean" ? profile.flash_attention : null,
     thinking: profile.thinking as "off" | "on" | "default",
     port: typeof profile.port === "number" ? profile.port : null,
     temperature: typeof profile.temperature === "number" ? profile.temperature : null,
+    // The typed performance fields that are set (unset ones stay out of the file).
+    ...typedValues(profile),
     // Keep what the basic form does not show, so saving never drops it.
     ...(profile.extra && Object.keys(profile.extra).length ? { extra: profile.extra } : {}),
     ...(profile.args && profile.args.length ? { args: profile.args } : {}),
@@ -64,16 +94,27 @@ function buildProfile(profile: Profile): Profile {
   };
 }
 
-function shortContext(n: number): string {
-  return n >= 1024 && n % 1024 === 0 ? `${n / 1024}K` : n.toLocaleString("en-US");
+/** llama.cpp: what the installed llama-server would refuse in this profile (a flag it does not
+ * know, one it removed or renamed, a quantized V cache with flash attention off), from the
+ * same check as the preview. Saving or starting anyway stays the user's call. */
+async function refusedFlags(profile: Profile): Promise<string[]> {
+  if (profile.engine !== "llamacpp") return [];
+  try {
+    const preview = await uxApi.commandPreview(profile, null);
+    return (preview?.command.warnings ?? []).filter((w) => /refuse/.test(w));
+  } catch {
+    return [];
+  }
 }
 
 /** The optimizer goal closest to a profile, for "Open in Optimize". */
 function goalFor(p: Profile): OptimizeGoal {
-  if (p.parallel > 1) return p.temperature === 0 ? "extraction" : "subagents";
+  const slots = autoValue(p.parallel) ?? 1;
+  const context = autoValue(p.context) ?? 0;
+  if (slots > 1) return p.temperature === 0 ? "extraction" : "subagents";
   if (p.temperature === 0) return "extraction";
-  if (p.context >= 131072) return "long-documents";
-  if (p.context >= 65536) return "coding-agent";
+  if (context >= 131072) return "long-documents";
+  if (context >= 65536) return "coding-agent";
   return "chat";
 }
 
@@ -100,7 +141,7 @@ export default function Profiles() {
   const [defaults, setDefaults] = useState<DefaultsView | null>(null);
   const [selectedDefault, setSelectedDefault] = useState<DefaultProfile | null>(null);
   const [engineFilter, setEngineFilter] = useState<EngineKind | "all">("all");
-  const { showGuidance } = useExperience();
+  const { showGuidance, isExpert } = useExperience();
   const [engines, setEngines] = useState<EngineStatus[]>([]);
   const [library, setLibrary] = useState<LibraryFile[]>([]);
   const [applyBusy, setApplyBusy] = useState(false);
@@ -280,7 +321,8 @@ export default function Profiles() {
 
   /** The profile as the form shows it, typed like a saved one (numbers, raw arguments split,
    *  extra flags and environment). Save and Start both use it, so Start runs what the preview
-   *  shows. Null (with the problems shown) when it does not validate. */
+   *  shows. Null (with the problems shown) when it does not validate, or when llama-server
+   *  would refuse a flag and the user does not go on. */
   async function formProfile(): Promise<Profile | null> {
     if (!editing) return null;
     const profile = buildProfile({
@@ -303,6 +345,8 @@ export default function Profiles() {
       setErrors(problems);
       return null;
     }
+    const refused = await refusedFlags(profile);
+    if (refused.length > 0 && !window.confirm(`llama-server would refuse to start with this profile:\n\n${refused.map((w) => `- ${w}`).join("\n")}\n\nGo on anyway?`)) return null;
     return profile;
   }
 
@@ -395,7 +439,7 @@ export default function Profiles() {
           onHide={() => void hideDefault(d)}
           onOptimize={(model) => {
             const fam = defaults?.families.find((f) => f.id === d.family);
-            openOptimize(d.engine, model, fam?.goal ?? "chat", fam?.agents ?? null, d.profile.context, undefined);
+            openOptimize(d.engine, model, fam?.goal ?? "chat", fam?.agents ?? null, autoValue(d.profile.context), undefined);
           }}
           onOpenProfile={openProfile}
           onIntegrations={() => goTo("integrations")}
@@ -464,19 +508,21 @@ export default function Profiles() {
           <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
             <legend className="fieldset-title">Runtime</legend>
             <div className="form-3">
-              <label>
-                <span>Context <HelpTip term="context" /></span>
-                <input type="number" value={e.context} onChange={(ev) => handleChange("context", Number(ev.target.value))} />
-              </label>
-              <label>
-                <span>Parallel <HelpTip term="parallel" /></span>
-                <input type="number" value={e.parallel} onChange={(ev) => handleChange("parallel", Number(ev.target.value))} />
-              </label>
-              <label>
-                <span>GPU layers <HelpTip term="offload" /></span>
-                <input type="text" value={String(e.gpu_layers)} onChange={(ev) => handleChange("gpu_layers", ev.target.value)} />
-                <span className="field-hint">max, off or a number</span>
-              </label>
+              <AutoNumberField
+                label="Context"
+                help={<HelpTip term="context" />}
+                value={e.context}
+                onChange={(v) => handleChange("context", v)}
+                autoHint={AUTO_CONTEXT_HINT[e.engine] ?? "Auto: the engine's default"}
+              />
+              <AutoNumberField
+                label="Parallel"
+                help={<HelpTip term="parallel" />}
+                value={e.parallel}
+                onChange={(v) => handleChange("parallel", v)}
+                autoHint={AUTO_SLOTS_HINT[e.engine] ?? "Auto: the engine's default"}
+              />
+              <GpuLayersField value={e.gpu_layers} onChange={(v) => handleChange("gpu_layers", v)} help={<HelpTip term="offload" />} />
               <label>
                 <span>KV cache <HelpTip term="kv-cache-quant" /></span>
                 <select value={e.kv_cache ?? ""} onChange={(ev) => handleChange("kv_cache", ev.target.value === "" ? null : ev.target.value)}>
@@ -502,6 +548,11 @@ export default function Profiles() {
                 <input type="number" value={e.port ?? ""} placeholder="engine default" onChange={(ev) => handleChange("port", ev.target.value === "" ? null : Number(ev.target.value))} />
               </label>
             </div>
+          </fieldset>
+
+          <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="fieldset-title">Performance</legend>
+            <PerformanceFields key={editingOriginal ?? "new"} profile={e} onChange={handleChange} isExpert={isExpert} />
           </fieldset>
 
           <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
@@ -550,6 +601,11 @@ export default function Profiles() {
         <div style={{ marginTop: 20 }}>
           <EffectPanel profile={buildProfile(e)} modelPath={modelPathFor(e.engine, e.model)} showCommand={!advanced} />
         </div>
+        {e.engine === "lmstudio" && exists && e.model.trim() !== "" && (
+          <div style={{ marginTop: 12 }}>
+            <LmStudioLoaded profile={buildProfile(e)} refreshKey={startResult} />
+          </div>
+        )}
 
         {errors.length > 0 && (
           <div style={{ marginTop: 16 }}>
@@ -602,7 +658,10 @@ export default function Profiles() {
               <Button
                 icon="zap"
                 variant="ghost"
-                onClick={() => openOptimize(e.engine, e.model, goalFor(e), e.parallel > 1 ? e.parallel : null, e.context, e.name)}
+                onClick={() => {
+                  const slots = autoValue(e.parallel);
+                  openOptimize(e.engine, e.model, goalFor(e), slots != null && slots > 1 ? slots : null, autoValue(e.context), e.name);
+                }}
               >
                 Open in Optimize
               </Button>
@@ -671,7 +730,7 @@ export default function Profiles() {
                       <span className="truncate">{p.model}</span>
                     </span>
                     <span className="meta">
-                      <span className="num">{shortContext(p.context)} ctx x {p.parallel}</span>
+                      <span className="num">{shortContext(p.context)} ctx x {autoValue(p.parallel) ?? "Auto"}</span>
                       <span>thinking {p.thinking}</span>
                     </span>
                   </span>

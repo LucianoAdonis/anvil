@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import {
   ENGINE_NAMES,
   MODEL_PLACEHOLDER,
+  autoValue,
+  type AutoNumber,
   type DefaultFamily,
   type DefaultProfile,
   type DefaultStatus,
@@ -17,7 +19,9 @@ import { EvidenceBadge } from "../../pages/Optimize";
 import { EffectPanel } from "./EffectPanel";
 import { StartedNote } from "../engines/StartDecisionNote";
 
-export function shortContext(n: number): string {
+export function shortContext(value: AutoNumber | null | undefined): string {
+  const n = autoValue(value);
+  if (n == null) return "Auto";
   return n >= 1024 && n % 1024 === 0 ? `${n / 1024}K` : n.toLocaleString("en-US");
 }
 
@@ -73,7 +77,7 @@ export function DefaultsList({ families, defaults, status, engine, selected, onS
                   >
                     <EngineIcon monogram={meta.monogram} color={meta.color} size={20} />
                     <span>{ENGINE_NAMES[d.engine]}</span>
-                    <span className="num subtle">{shortContext(d.profile.context)}{d.profile.parallel > 1 ? ` x${d.profile.parallel}` : ""}</span>
+                    <span className="num subtle">{shortContext(d.profile.context)}{(autoValue(d.profile.parallel) ?? 1) > 1 ? ` x${d.profile.parallel}` : ""}</span>
                     {st?.copy && <span className={`default-dot${st.changed ? " changed" : ""}`} aria-hidden="true" />}
                   </button>
                 );
@@ -127,8 +131,8 @@ export function DefaultDetail({ d, family, status, engines, library, modelPathFo
       </div>
 
       <div className="chips" style={{ marginTop: 12 }}>
-        <Chip>{shortContext(p.context)} per slot</Chip>
-        <Chip>{p.parallel} {p.parallel === 1 ? "slot" : "slots"}</Chip>
+        <Chip>{autoValue(p.context) == null ? "Auto context" : `${shortContext(p.context)} per slot`}</Chip>
+        <Chip>{autoValue(p.parallel) == null ? "Auto slots" : `${p.parallel} ${p.parallel === 1 ? "slot" : "slots"}`}</Chip>
         <Chip>thinking {p.thinking}</Chip>
         {p.kv_cache && <Chip>KV {p.kv_cache}</Chip>}
         {p.flash_attention != null && <Chip>flash attention {p.flash_attention ? "on" : "off"}</Chip>}

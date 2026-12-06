@@ -304,3 +304,13 @@ export function mockAppuxApi() {
       kind === "lmstudio" ? ["lms server start", `lms load ${model} -y${context ? ` -c ${context}` : ""}`] : [`llama-server -m "${model}" -c ${context ?? 8192} -np 1 -ngl all --host 127.0.0.1 --port ${opts.port ?? 9931} --jinja --reasoning-budget 0`]),
   };
 }
+
+// What a running engine applied (`effectiveApi` in src/lib/api.ts). Usage:
+//   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), effectiveApi: mockEffectiveApi() }));
+export function mockEffectiveApi() {
+  return {
+    read: vi.fn().mockImplementation(async (req: import("../lib/api").EffectiveRequest) => (req.key ? f.appliedLlama : f.appliedExternal)),
+    lmstudioLoaded: vi.fn().mockResolvedValue(f.lmstudioLoaded),
+    reload: vi.fn().mockResolvedValue(f.lmstudioReloaded),
+  };
+}

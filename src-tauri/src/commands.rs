@@ -358,7 +358,14 @@ pub(crate) async fn resolve_and_start(app: &AppHandle, state: &State<'_, AppStat
     let g = engine_guard::decide(state, engine_guard::request(&profile, opts.replace)).await?;
     let (port, note) = match g.decision {
         StartDecision::Refuse { reason, .. } => return Err(Error::Other(reason)),
-        StartDecision::Reuse { base_url, owner, note } => return Ok(running.reused(profile.engine, &base_url, owner.as_deref(), note)),
+        StartDecision::Reuse { base_url, owner, note } => {
+            let mut started = running.reused(profile.engine, &base_url, owner.as_deref(), note);
+            drop(turn);
+            if profile.engine == EngineKind::LmStudio && !anvil_core::profiles::is_quick_launch(&profile.name) && !profile.model.trim().is_empty() {
+                lmstudio_loaded_differences(state, &profile, &base_url, &mut started).await;
+            }
+            return Ok(started);
+        }
         StartDecision::Load { base_url, note, .. } => {
             // A server that runs without the model: load it there. Only LM Studio gets here
             // from a start (Ollama loads a model on its first request).
@@ -397,9 +404,26 @@ pub(crate) async fn resolve_and_start(app: &AppHandle, state: &State<'_, AppStat
     Ok(StartedEngine { note, ..started })
 }
 
+/// LM Studio already had the profile's model loaded: say which of its settings differ from the
+/// profile (from `/api/v1/models`), in place of the guard's general sentence, so the start can
+/// offer "Reload with this profile". The decision itself stays the guard's: nothing is loaded.
+async fn lmstudio_loaded_differences(state: &AppState, profile: &Profile, base_url: &str, started: &mut StartedEngine) {
+    let base = base_url.trim_end_matches('/').trim_end_matches("/v1");
+    let client = detect::loopback_client(std::time::Duration::from_secs(3));
+    let key = crate::engine_extras::key_for(state, base);
+    let Some(models) = crate::engine_settings::get_json(&client, &format!("{base}/api/v1/models"), key.as_deref()).await else { return };
+    let Some(differs) = anvil_core::engines::effective::lmstudio_differences(&models, profile) else { return };
+    let mut note = started.note.take().unwrap_or_default().replace(start_guard::LOADED_WITH_OTHER_SETTINGS, "");
+    if !differs.is_empty() {
+        note.push_str(&format!(" It was loaded with other settings ({}). Reload with this profile to apply them.", differs.join("; ")));
+    }
+    started.note = Some(note);
+    started.differs = differs;
+}
+
 /// What an LM Studio start claims: its run key, and the model (two runs loading the same model
 /// at once would load a second copy, `key:2`).
-fn lms_claims(profile: &Profile) -> Vec<String> {
+pub(crate) fn lms_claims(profile: &Profile) -> Vec<String> {
     let mut v = vec![profile.name.clone()];
     if !profile.model.trim().is_empty() {
         v.push(format!("load:{}", start_guard::short_model(&profile.model)));
@@ -408,18 +432,28 @@ fn lms_claims(profile: &Profile) -> Vec<String> {
 }
 
 /// LM Studio: start its server (when it was not running) and load the model, off the async
-/// runtime (`lms load` can take minutes).
+/// runtime (a load can take minutes). The load goes through LM Studio's REST API, or `lms load`
+/// with `load_args` (else the profile's own) when only that can apply the profile or the
+/// server has no REST load (`effective::lmstudio_load_via`).
 #[allow(clippy::too_many_arguments)]
-async fn lms_run(app: &AppHandle, state: &State<'_, AppState>, profile: Profile, port: u16, start_server: bool, load_args: Option<Vec<String>>, note: Option<String>, claim: Claim) -> Result<StartedEngine> {
+pub(crate) async fn lms_run(app: &AppHandle, state: &State<'_, AppState>, profile: Profile, port: u16, start_server: bool, load_args: Option<Vec<String>>, note: Option<String>, claim: Claim) -> Result<StartedEngine> {
     let (exe, _) = resolve_start(state, &profile)?;
     let identifier = (!anvil_core::profiles::is_quick_launch(&profile.name)).then(|| profile.name.clone());
+    let via = anvil_core::engines::effective::lmstudio_load_via(&profile, load_args.unwrap_or_else(|| profile.lms_load_args()));
+    let api_key = crate::engine_extras::key_for(state, &start_guard::local_url(port));
+    let load = crate::engines_run::LmsLoad { via, identifier, api_key };
     let (app, running) = (app.clone(), state.running.clone());
     let started = tokio::task::spawn_blocking(move || {
         let _claim = claim;
-        running.lms_start(&app, &profile, &exe, port, start_server, load_args, identifier)
+        running.lms_start(&app, &profile, &exe, port, start_server, load)
     })
     .await
     .map_err(|e| Error::Other(e.to_string()))??;
+    // The guard's note first (loaded into a running server, ...), then what LM Studio applied.
+    let note = match (note, started.note.clone()) {
+        (Some(a), Some(b)) => Some(format!("{a} {b}")),
+        (a, b) => a.or(b),
+    };
     Ok(StartedEngine { note, ..started })
 }
 
@@ -591,24 +625,12 @@ pub async fn engine_preflight(state: State<'_, AppState>, req: PreflightRequest)
     engine_guard::preflight(&state, &profile, req.replace).await
 }
 
-/// The unsaved profile a quick launch runs (also used to preview its command).
+/// The unsaved profile a quick launch runs (also used to preview its command): Auto context,
+/// slots and GPU layers, so the engine sizes them (llama.cpp's --fit), and thinking left to the
+/// engine and the model (`anvil_core::profiles::quick_profile`). The port is what the user
+/// chose, or `None` for the start guard to pick.
 pub fn quick_profile(engine: EngineKind, model: Option<String>, port: Option<u16>, context: Option<u64>, parallel: Option<u32>) -> Profile {
-    Profile {
-        name: anvil_core::profiles::quick_launch_name(&serde_json::to_value(engine).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_else(|| "engine".into())),
-        engine,
-        model: model.unwrap_or_default(),
-        context: context.unwrap_or(8192),
-        parallel: parallel.unwrap_or(1),
-        gpu_layers: anvil_core::profiles::GpuLayers::Max,
-        kv_cache: None,
-        flash_attention: None,
-        thinking: anvil_core::profiles::Thinking::Off,
-        port,
-        temperature: None,
-        extra: Default::default(),
-        args: Default::default(),
-        env: Default::default(),
-    }
+    anvil_core::profiles::quick_profile(engine, model, port, context, parallel)
 }
 
 #[tauri::command]
@@ -2086,7 +2108,11 @@ pub fn profile_command_preview(state: State<'_, AppState>, mut profile: Profile,
     }
     let inst = install::find_installation(profile.engine, &state.store.engines_dir());
     let program = inst.path.unwrap_or_else(|| anvil_core::profiles::default_program(profile.engine).to_string());
-    let command = profile.command_preview(&program, None);
+    // A projector beside the model file goes on the line the way Start passes it (vision on).
+    // llama.cpp: flags spelled and checked the way the installed build's --help says, once it
+    // has been read (in the background on first use, so the editor never waits for it).
+    let help = (profile.engine == EngineKind::LlamaCpp).then(|| crate::llama_help::cached_or_warm(Path::new(&program))).flatten();
+    let command = profile.with_auto_mmproj(None).command_preview_with(&program, None, help.as_ref());
     ArgsPreview { parsed: profile.args.clone(), parse_error, command }
 }
 
@@ -2400,8 +2426,11 @@ pub struct ProfileEffect {
     command: anvil_core::profiles::CommandPreview,
     /// Fields merged into every chat request made with the profile.
     request: serde_json::Value,
-    /// Memory estimate for the whole setup (all slots); `None` without a GGUF file.
+    /// Memory estimate for the whole setup (all slots); `None` without a GGUF file, and when the
+    /// context is Auto (`fit_note` says who sizes it then).
     fit: Option<fit::FitEstimate>,
+    /// With an Auto context: who sizes it, and what the model alone needs.
+    fit_note: Option<String>,
     /// The file the estimate read (file name only).
     model_file: Option<String>,
     tradeoff: String,
@@ -2415,26 +2444,39 @@ pub async fn profile_effect(state: State<'_, AppState>, profile: Profile, model_
     let inst = install::find_installation(profile.engine, &state.store.engines_dir());
     let program = inst.path.unwrap_or_else(|| anvil_core::profiles::default_program(profile.engine).to_string());
     tokio::task::spawn_blocking(move || {
-        let command = profile.command_preview(&program, None);
         let file = model_path
             .map(|p| p.trim().to_string())
             .filter(|p| !p.is_empty())
             .or_else(|| (profile.model.to_ascii_lowercase().ends_with(".gguf") && Path::new(&profile.model).is_file()).then(|| profile.model.clone()));
+        // Start passes a projector found beside the model file (vision on); so does the preview.
+        // llama.cpp: checked against the installed build's --help (read once per build).
+        let help = (profile.engine == EngineKind::LlamaCpp).then(|| crate::llama_help::read(Path::new(&program))).flatten();
+        let command = profile.with_auto_mmproj(file.as_deref()).command_preview_with(&program, None, help.as_ref());
         let mut estimate = None;
+        let mut model_alone = None;
         let mut model_file = None;
         if let Some(f) = file {
             let p = Path::new(&f);
             if let (Ok(info), Ok(meta)) = (gguf::read_gguf_header(p), std::fs::metadata(p)) {
                 let budget = fit::memory_budget(&hardware::detect(), share);
                 let kv = profile.kv_cache.clone().unwrap_or_else(|| "f16".into());
-                estimate = fit::input_for_budget(&info, meta.len(), profile.total_context(), &kv, &budget, profile.parallel as u64).map(|i| fit::estimate(&i));
+                // Auto slots: llama.cpp runs 4 sharing one cache (the recurrent state of hybrid
+                // models is kept per slot); other engines are counted as one.
+                let slots = profile.parallel.map(u64::from).unwrap_or(if profile.engine == EngineKind::LlamaCpp { 4 } else { 1 });
+                let input = |context: u64| fit::input_for_budget(&info, meta.len(), context, &kv, &budget, slots).map(|i| fit::estimate(&i));
+                match profile.total_context() {
+                    Some(total) => estimate = input(total),
+                    None => model_alone = input(0).map(|e| e.total_bytes),
+                }
                 model_file = p.file_name().map(|n| n.to_string_lossy().into_owned());
             }
         }
+        let fit_note = profile.context.is_none().then(|| anvil_core::engines::launch::auto_context_note(profile.engine, model_alone));
         Ok(ProfileEffect {
             command,
             request: profile.request_overrides(),
             fit: estimate,
+            fit_note,
             model_file,
             tradeoff: anvil_core::defaults::tradeoff_line(&profile),
         })

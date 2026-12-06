@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { uxApi, type ArgsPreview, type Profile } from "../../lib/api";
 import { errorText } from "../../lib/format";
 import { HelpTip } from "../help/HelpTip";
-import { Button, Notice } from "../ui";
+import { Badge, Button, Notice } from "../ui";
 
 export interface KvRow {
   key: string;
@@ -108,7 +108,7 @@ export function AdvancedEditor({ profile, argsText, onArgsText, extraRows, onExt
           rows={2}
           value={argsText}
           spellCheck={false}
-          placeholder='--mlock --n-cpu-moe 20 --alias "my model"'
+          placeholder='--alias "my model" --top-k 40'
           onChange={(e) => onArgsText(e.target.value)}
         />
         <span className="field-hint">Added last, exactly as written. Quote values with spaces. Ollama and Strata ignore them; use environment variables there.</span>
@@ -127,6 +127,7 @@ export function AdvancedEditor({ profile, argsText, onArgsText, extraRows, onExt
       <div className="field">
         <div className="advanced-head">
           <span>Command preview</span>
+          {preview?.command.vision && <Badge tone="accent" title={`Vision projector: ${preview.command.vision}`}>vision on</Badge>}
           <span className="spacer" />
           <Button size="sm" variant="ghost" icon={copied ? "check" : "copy"} onClick={() => void copy()} disabled={!preview}>{copied ? "Copied" : "Copy"}</Button>
         </div>
@@ -139,6 +140,12 @@ export function AdvancedEditor({ profile, argsText, onArgsText, extraRows, onExt
           ) : "Building the preview..."}
         </pre>
         <span className="field-hint">What Anvil runs when you press Start. Nothing runs from this page until then.</span>
+        {preview?.command.load_note && <span className="field-hint">{preview.command.load_note}</span>}
+        {preview?.command.checked_against ? (
+          <span className="field-hint">Flags checked against {preview.command.checked_against}.</span>
+        ) : profile.engine === "llamacpp" && preview && (argsText.trim() !== "" || extraRows.some((r) => r.key.trim())) ? (
+          <span className="field-hint">No installed llama-server build was read yet, so flags were checked against current llama.cpp spellings only.</span>
+        ) : null}
       </div>
 
       {error && <Notice tone="error">{error}</Notice>}

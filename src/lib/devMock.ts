@@ -7,7 +7,7 @@ import { emit } from "@tauri-apps/api/event";
 import * as f from "../test/fixtures";
 import specializedData from "../../data/specialized.json";
 import { previewCommand } from "./previewCommand";
-import type { SpecializedFilter } from "./api";
+import { autoValue, totalContext, type SpecializedFilter } from "./api";
 import type { CatalogEntry, DownloadItem, EngineHealthInfo, EngineVersionInfo, Profile, Settings, StartedEngine } from "./api";
 import type { OptimizeRequest, PromptLibrary, Recommendation, SavedPrompt } from "./api";
 import type { ChatFolder, ChatLibrary, ChatMemory, SavedChat } from "./api";
@@ -21,7 +21,7 @@ declare global {
 
 // Fuller catalog copy than the test fixtures, so the preview reads like the real app.
 const CATALOG_COPY: Record<string, Partial<CatalogEntry["info"]>> = {
-  llamacpp: { tagline: "The reference engine. Every setting exposed.", color: "#0f766e", license: "MIT", also_called: ["llama-server", "ggml"] },
+  llamacpp: { tagline: "The reference GGUF engine; Anvil installs the right build for your GPU.", color: "#0f766e", license: "MIT", also_called: ["llama-server", "ggml"] },
   lmstudio: { tagline: "A desktop app with a model browser and a local server.", color: "#4f46e5", license: "Proprietary (free)", also_called: ["LM Studio server", "llmster", "lms"] },
   strata: { tagline: "Fast single-request decode on NVIDIA.", color: "#b45309", license: "Apache-2.0", also_called: ["strata serve"] },
   ollama: { tagline: "One command to pull and run a model.", color: "#334155", license: "MIT", also_called: ["model runner"] },
@@ -256,6 +256,14 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "llamacpp_remove_build": return null;
     case "engine_updates": return f.updates;
     case "engine_runs": return f.engineRuns;
+    case "engine_effective": return (args?.req as { key?: string | null } | undefined)?.key ? f.appliedLlama : f.appliedExternal;
+    case "lmstudio_loaded": {
+      // The preview's LM Studio holds the model with a 32K context.
+      const p = args?.profile as Profile | undefined;
+      const total = p ? totalContext(p) : null;
+      return p?.model ? { base_url: "http://127.0.0.1:1235", differs: total != null && total !== 32768 ? [`Context: asked for ${total}; LM Studio reports 32768`] : [] } : null;
+    }
+    case "lmstudio_reload": return f.lmstudioReloaded;
     case "engine_restart": return { profile: String(args?.key ?? ""), engine: "llamacpp", base_url: "http://127.0.0.1:8082", pid: 5000, command: ["llama-server"], reused: false, note: null };
     case "downloads_list": return queue;
     case "download_enqueue": {
@@ -684,23 +692,33 @@ function defaultsPreview() {
 }
 
 function effectPreview(profile: Profile, modelPath: string | null) {
-  const command = previewCommand(profile, null).command;
+  // Like Start, a projector beside the model file goes on the line when the profile leaves it Auto.
+  const modelFile = modelPath ?? (/\.gguf$/i.test(profile.model) ? profile.model : null);
+  const folder = (p: string) => p.replace(/[\\/][^\\/]*$/, "");
+  const autoProjector = profile.mmproj == null || profile.mmproj.trim() === "" || profile.mmproj.trim().toLowerCase() === "auto";
+  const projector = profile.engine === "llamacpp" && autoProjector && modelFile ? f.library.find((l) => l.mmproj && folder(l.path) === folder(modelFile)) : undefined;
+  const command = { ...previewCommand(projector ? { ...profile, mmproj: projector.path } : profile, null).command, vision: projector?.file_name ?? null };
   const request: Record<string, unknown> = profile.thinking === "off"
     ? { reasoning_effort: "none", chat_template_kwargs: { enable_thinking: false } }
     : profile.thinking === "on" ? { chat_template_kwargs: { enable_thinking: true } } : {};
   if (profile.temperature != null) request.temperature = profile.temperature;
   const file = modelPath ?? (/\.gguf$/i.test(profile.model) ? profile.model : null);
   const quant = profile.kv_cache && profile.kv_cache !== "f16" ? 0.53 : 1;
-  const kv = Math.round((profile.context * profile.parallel / 32768) * 805_306_368 * quant);
+  const total_ctx = totalContext(profile);
+  const kv = total_ctx == null ? 0 : Math.round((total_ctx / 32768) * 805_306_368 * quant);
   const total = 22_100_000_000 + kv + 1_073_741_824;
   const vram = f.hardware.gpus[0].vram_total_mb * 1_048_576;
-  const fit = file ? { kv_cache_bytes: kv, total_bytes: total, verdict: total < vram * 0.95 ? "fits_vram" : total < vram * 2 ? "partial_offload" : "does_not_fit", gpu_fraction: Math.min(1, vram / total) } : null;
+  const fit = file && total_ctx != null ? { kv_cache_bytes: kv, total_bytes: total, verdict: total < vram * 0.95 ? "fits_vram" : total < vram * 2 ? "partial_offload" : "does_not_fit", gpu_fraction: Math.min(1, vram / total) } : null;
+  const fit_note = file && total_ctx == null
+    ? "Context is Auto: llama.cpp's --fit sizes it when the server starts: the model's own context, cut to what fits in free memory (not below 4096 tokens), so there is no total to estimate here. The model alone needs about 23.2 GB. Once it runs, the engine panel shows the context it chose and the memory it took."
+    : null;
+  const slots = autoValue(profile.parallel) ?? 1;
   const d = f.defaultsView.defaults.find((x) => x.id === profile.name);
   const tradeoff = d && sameSettings(d.profile, profile) ? d.tradeoff
-    : profile.parallel > 1 ? `${profile.parallel} slots: more output in total, but each turn is slower and the context is split ${profile.parallel} ways.`
-    : profile.thinking === "on" ? "Thinking on: better on hard questions, but much slower (thinking off ran 4.2 times faster on extraction)."
+    : slots > 1 ? `${slots} slots: more output in total, but each turn is slower and the context is split ${slots} ways.`
+    : profile.thinking === "on" ? "Thinking on: better on hard questions, but much slower (thinking off ran a 20-page extraction job 4.2 times faster; measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way)."
     : "One request at a time with thinking off: quick answers, nothing traded for throughput.";
-  return { command, request, fit, model_file: file ? file.split(/[\\/]/).pop() : null, tradeoff };
+  return { command, request, fit, fit_note, model_file: file ? file.split(/[\\/]/).pop() : null, tradeoff };
 }
 
 // Tools page and tool calls: the bundled catalog, three servers enabled, and a tool run that

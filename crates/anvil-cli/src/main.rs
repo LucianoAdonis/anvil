@@ -335,7 +335,8 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
         }
         Some("profiles") => {
             for p in store.profiles()? {
-                println!("{:<24} {:<10} {} (ctx {} x {}, thinking {:?})", p.name, p.engine.display_name(), p.model, p.context, p.parallel, p.thinking);
+                let auto = |v: Option<u64>| v.map(|n| n.to_string()).unwrap_or_else(|| "auto".into());
+                println!("{:<24} {:<10} {} (ctx {} x {}, thinking {:?})", p.name, p.engine.display_name(), p.model, auto(p.context), auto(p.parallel.map(u64::from)), p.thinking);
             }
         }
         Some("run") => {

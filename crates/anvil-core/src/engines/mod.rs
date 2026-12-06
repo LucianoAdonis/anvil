@@ -5,6 +5,8 @@ pub mod detect;
 pub mod identify;
 pub mod install;
 pub mod catalog;
+pub mod effective;
+pub mod flags;
 pub mod launch;
 pub mod release_install;
 pub mod probe;

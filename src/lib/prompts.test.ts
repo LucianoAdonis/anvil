@@ -55,7 +55,7 @@ describe("prompt builder", () => {
     expect(md).toContain("My goal is: review pull requests overnight with 4 agents.");
     expect(md).toContain("## My setup");
     expect(md).toContain("| agents | total tok/s |");
-    expect(md).toContain("## What I already measured on a reference PC");
+    expect(md).toContain("## What was measured on the Anvil author's PC (RTX 5090)");
     expect(md).toContain("## Notes\n\nAgents run overnight.");
     expect(md).toContain("## What I need");
     expect(md).not.toContain("\u2014");
@@ -68,7 +68,7 @@ describe("prompt builder", () => {
     expect(md).not.toContain("## Goal");
     expect(md).not.toContain("## My setup");
     expect(md).toContain("| chat | 1 | 64 | 0.08 s | 900 | 212 | 205 | 0 |");
-    expect(md).not.toContain("## What I already measured");
+    expect(md).not.toContain("## What was measured");
   });
 
   it("never carries paths under the user folder, endpoints or the install id", () => {

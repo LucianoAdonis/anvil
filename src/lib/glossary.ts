@@ -231,7 +231,7 @@ export const GLOSSARY: GlossaryEntry[] = [
       "Thinking models (Qwen3, DeepSeek R1, gpt-oss and others) can spend hundreds or thousands of tokens reasoning before replying. For everyday tasks that is often wasted time.",
       "Anvil turns thinking off by default, records the thinking state with every benchmark, and checks the responses to see what the engine really did. Results with different thinking states are never compared as a speed race.",
     ],
-    example: "On the reference PC a real job ran 4.2 times faster with thinking off at similar accuracy.",
+    example: "On the Anvil author's RTX 5090 PC a real 20-page extraction job ran 4.2 times faster with thinking off at similar accuracy (2026-11-28, n=1 job each way).",
     related: ["ttft", "benchmark"],
   },
   {
@@ -340,9 +340,9 @@ export const GLOSSARY: GlossaryEntry[] = [
     category: "anvil",
     short: "Any engine flag Anvil has no field for, added last and passed as written. Environment variables go to the engine process.",
     body: [
-      "Use raw arguments for llama.cpp flags such as --mlock, --n-cpu-moe 20 or --model-draft. Quote values with spaces.",
+      "Use raw arguments for llama.cpp flags the form has no field for, such as --alias or --override-kv. Quote values with spaces.",
       "Use environment variables for engines that read them, for example OLLAMA_NUM_PARALLEL or CUDA_VISIBLE_DEVICES to pick a GPU.",
-      "The live preview shows the exact command and warns when a raw argument repeats a flag Anvil already sets.",
+      "The live preview shows the exact command. It warns when a raw argument repeats a flag Anvil already sets, and for llama.cpp when the installed build does not know a flag or renamed it.",
     ],
     related: ["profile"],
   },

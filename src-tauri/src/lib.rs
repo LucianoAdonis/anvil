@@ -7,6 +7,8 @@ mod diagnostics;
 mod engine_guard;
 mod engines_run;
 mod engine_extras;
+mod engine_settings;
+mod llama_help;
 mod mlx_run;
 mod updates;
 mod tools_run;
@@ -70,6 +72,9 @@ pub fn run() {
             commands::engine_start,
             commands::engine_stop,
             commands::engine_launch,
+            engine_settings::engine_effective,
+            engine_settings::lmstudio_reload,
+            engine_settings::lmstudio_loaded,
             commands::engine_logs,
             commands::strata_models,
             commands::engine_catalog,

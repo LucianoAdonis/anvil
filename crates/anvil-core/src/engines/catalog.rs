@@ -55,7 +55,10 @@ pub fn catalog() -> Vec<EngineInfo> {
             kind: EngineKind::LlamaCpp,
             name: "llama.cpp".into(),
             tagline: "The reference GGUF engine; Anvil installs the right build for your GPU.".into(),
-            description: "llama-server from the official llama.cpp releases: CUDA, Vulkan, Metal or CPU builds. Every setting is a flag, so profiles map onto it exactly. Anvil downloads and updates it itself.".into(),
+            description: format!(
+                "llama-server from the official llama.cpp releases: CUDA, Vulkan, Metal or CPU builds. {} Anvil downloads and updates it itself.",
+                llama_flags_line()
+            ),
             website: "https://github.com/ggml-org/llama.cpp".into(),
             license: "MIT".into(),
             platforms: all.clone(),
@@ -218,8 +221,16 @@ pub struct Recommendation {
     pub reason: String,
 }
 
+/// What llama.cpp takes from Anvil, with the real count: "Any llama-server flag can be passed as
+/// a raw argument; N are built in.", N being the settings a profile's fields set
+/// (`profiles::llama_server_builtin_flags`).
+pub fn llama_flags_line() -> String {
+    format!("Any llama-server flag can be passed as a raw argument; {} are built in.", crate::profiles::llama_server_builtin_flags())
+}
+
 /// Rank engines for a machine. Engines that do not support `os` are left out. Rules (score):
-/// - Nvidia GPU: llama.cpp 90 "Official CUDA build for your NVIDIA GPU; every setting is exposed.",
+/// - Nvidia GPU: llama.cpp 90 "Official CUDA build for your NVIDIA GPU. Any llama-server flag can be
+///   passed as a raw argument; N are built in." (N from [`llama_flags_line`]),
 ///   LM Studio 85 "Easiest start on NVIDIA, with a model browser and JSON-safe output.",
 ///   Strata 60 "Fast single-request decode on NVIDIA for the models it supports.",
 ///   Ollama 50 "Simplest setup; fewer tuning options.".
@@ -255,7 +266,7 @@ pub fn recommend(os: Os, gpu: GpuVendor) -> Vec<Recommendation> {
             }
             Os::Windows | Os::Linux => match gpu {
                 GpuVendor::Nvidia => match info.kind {
-                    EngineKind::LlamaCpp => (90, "Official CUDA build for your NVIDIA GPU; every setting is exposed.".into()),
+                    EngineKind::LlamaCpp => (90, format!("Official CUDA build for your NVIDIA GPU. {}", llama_flags_line())),
                     EngineKind::LmStudio => (85, "Easiest start on NVIDIA, with a model browser and JSON-safe output.".into()),
                     EngineKind::Strata => (60, "Fast single-request decode on NVIDIA for the models it supports.".into()),
                     EngineKind::Ollama => (50, "Simplest setup; fewer tuning options.".into()),

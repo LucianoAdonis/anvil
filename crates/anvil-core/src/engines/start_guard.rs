@@ -592,6 +592,11 @@ pub fn decide(req: &StartRequest, obs: &Observed<'_>, is_free: &dyn Fn(u16) -> b
     }
 }
 
+/// What row 3 adds when LM Studio holds the model under another name than the profile's: it was
+/// loaded some other way. The app replaces it with the settings that actually differ when LM
+/// Studio lists them (`effective::lmstudio_differences`).
+pub const LOADED_WITH_OTHER_SETTINGS: &str = " It was loaded with other settings, so this profile's context, slots and GPU settings were not applied: reload it to apply them.";
+
 /// Rows 3 and 6 for LM Studio and Ollama: use the running instance, loading the model into it
 /// when it is not there yet.
 fn attach(req: &StartRequest, obs: &Observed<'_>, live: &[&ManagedRecord], s: &EngineStatus, has_model: bool, quick: bool) -> StartDecision {
@@ -622,7 +627,7 @@ fn attach(req: &StartRequest, obs: &Observed<'_>, live: &[&ManagedRecord], s: &E
         Some(m) => {
             let mut note = format!("{} is already loaded in {name} on :{port} ({by}); nothing new was started.{extra}", short_model(m));
             if req.engine == EngineKind::LmStudio && req.settings.is_some() && !quick && !s.models.iter().any(|x| x.loaded && same_model(EngineKind::LmStudio, &x.id, &req.key)) {
-                note.push_str(" It was loaded with other settings, so this profile's context, slots and GPU settings were not applied: reload it to apply them.");
+                note.push_str(LOADED_WITH_OTHER_SETTINGS);
             }
             StartDecision::Reuse { base_url: s.base_url.clone(), owner: owner.map(|r| r.key.clone()), note }
         }

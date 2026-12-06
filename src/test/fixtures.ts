@@ -310,7 +310,7 @@ const info = (kind: CatalogEntry["info"]["kind"], name: string, monogram: string
 
 export const catalog: CatalogEntry[] = [
   { info: info("lmstudio", "LM Studio", "LM", true), installation: installed[0].installation, plan: installed[0].plan, rank: 2, reason: "Easiest start on NVIDIA, with a model browser and JSON-safe output." },
-  { info: info("llamacpp", "llama.cpp", "LC", true), installation: installed[1].installation, plan: installed[1].plan, rank: 1, reason: "Official CUDA build for your NVIDIA GPU; every setting is exposed." },
+  { info: info("llamacpp", "llama.cpp", "LC", true), installation: installed[1].installation, plan: installed[1].plan, rank: 1, reason: "Official CUDA build for your NVIDIA GPU. Any llama-server flag can be passed as a raw argument; 28 are built in." },
   { info: info("ollama", "Ollama", "OL", true), installation: installed[2].installation, plan: installed[2].plan, rank: 4, reason: "Simplest setup; fewer tuning options." },
   { info: info("strata", "Strata", "ST", false), installation: installed[3].installation, plan: installed[3].plan, rank: 3, reason: "Fast single-request decode on NVIDIA for the models it supports." },
 ];
@@ -595,6 +595,57 @@ export const engineRuns: EngineRun[] = [
   { key: "big-llama", engine: "llamacpp", base_url: "http://127.0.0.1:8082", state: "crashed", pid: 4343, exit_code: 1, started_at: "2026-11-30T09:00:00Z", command: ["llama-server"], last_lines: ["load_tensors: offloading 48 layers", "cudaMalloc failed: out of memory"], loaded_models: [], version: null, can_restart: true, note: "Out of GPU memory: lower the context, the KV cache type or the GPU layers." },
   { key: "external:http://127.0.0.1:1235", engine: "lmstudio", base_url: "http://127.0.0.1:1235", state: "external", pid: null, exit_code: null, started_at: null, command: [], last_lines: [], loaded_models: ["qwen3.6-35b-a3b"], version: null, can_restart: false, note: null },
 ];
+
+// What the running servers above applied (engine_effective): the llama.cpp run started from a
+// profile with Auto context, slots and GPU layers and a batch the server did not take, and the
+// LM Studio server started outside Anvil (no profile, so only what it reports).
+export const appliedLlama: import("../lib/api").Applied = {
+  engine: "llamacpp",
+  profile: "qwen36-llama",
+  rows: [
+    { setting: "Context per slot", asked: "Auto", actual: "131072", status: "applied", note: "--fit sized it to the free memory (the model's own context, shrunk when it does not fit) (the slots share one cache, so one request can use all of it)" },
+    { setting: "Parallel slots", asked: "Auto", actual: "4", status: "applied", note: "llama.cpp's automatic slots" },
+    { setting: "GPU layers", asked: "Auto", actual: "all 41 layers", status: "applied", note: "llama.cpp placed them to fit the free memory" },
+    { setting: "Flash attention", asked: "on", actual: "on", status: "applied" },
+    { setting: "KV cache", asked: "q8_0", actual: "q8_0", status: "applied" },
+    { setting: "Batch", asked: "4096", actual: "2048", status: "differs", note: "Asked for 4096; llama.cpp reports 2048" },
+    { setting: "Vision", asked: "Auto", actual: "off", status: "applied", note: "no matching mmproj file beside the model" },
+    { setting: "GPU memory", asked: "about 27.4 GB", actual: "28.1 GB", status: "applied", note: "Anvil estimated 27.4 GB, the engine allocated 28.1 GB on the GPU (model 21.9 GB, KV cache 4.3 GB, compute 1.9 GB)" },
+  ],
+  not_applied: [],
+  sources: ["/props", "/slots", "load log"],
+  summary: "Batch: asked for 4096; llama.cpp reports 2048.",
+};
+
+export const appliedExternal: import("../lib/api").Applied = {
+  engine: "lmstudio",
+  profile: null,
+  rows: [
+    { setting: "Context", asked: null, actual: "32768", status: "applied" },
+    { setting: "Parallel slots", asked: null, actual: "4", status: "applied" },
+    { setting: "Flash attention", asked: null, actual: "on", status: "applied" },
+  ],
+  not_applied: [],
+  sources: ["/api/v1/models"],
+  summary: null,
+};
+
+// LM Studio holds qwen3.6 with its own 32K context while the profile asks for 64K
+// (lmstudio_loaded), and what "Reload with this profile" answers (lmstudio_reload).
+export const lmstudioLoaded: import("../lib/api").LmStudioLoaded = {
+  base_url: "http://127.0.0.1:1235",
+  differs: ["Context: asked for 65536; LM Studio reports 32768"],
+};
+
+export const lmstudioReloaded: import("../lib/api").ReloadOutcome = {
+  profile: "qwen36-lmstudio",
+  engine: "lmstudio",
+  base_url: "http://127.0.0.1:1235",
+  pid: null,
+  command: ["POST", "http://127.0.0.1:1235/api/v1/models/load", "{\"context_length\":65536,\"echo_load_config\":true,\"model\":\"qwen3.6-35b-a3b\"}"],
+  not_applied: [],
+  note: "Unloaded qwen3.6-35b-a3b from LM Studio and loaded it again with this profile.",
+};
 
 export const downloadItems: DownloadItem[] = [
   { id: "d1", repo: "unsloth/Qwen3.6-35B-A3B-GGUF", path: "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", dest: "C:/Users/me/Anvil/models/unsloth/Qwen3.6-35B-A3B-GGUF/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", sha256: "abc", total: 22_100_000_000, downloaded: 11_050_000_000, state: "running", error: null, added_at: "2026-11-30T10:00:00Z", finished_at: null, speed_bps: 85_000_000, eta_s: 130, connections: 4 },
@@ -1851,11 +1902,12 @@ export const defaultsView: DefaultsView = {
 export const profileEffect: ProfileEffect = {
   command: {
     program: "lms",
-    args: ["load", "qwen3.6-35b-a3b", "-c", "131072", "--parallel", "4", "--gpu", "max", "--identifier", "lmstudio-agents-x4", "-y"],
+    args: ["load", "qwen3.6-35b-a3b", "--context-length", "131072", "--parallel", "4", "--gpu", "max", "--identifier", "lmstudio-agents-x4", "-y"],
     env: [],
-    line: "lms load qwen3.6-35b-a3b -c 131072 --parallel 4 --gpu max --identifier lmstudio-agents-x4 -y",
+    line: "lms load qwen3.6-35b-a3b --context-length 131072 --parallel 4 --gpu max --identifier lmstudio-agents-x4 -y",
     warnings: [],
     errors: [],
+    load_note: "lms load, not the REST API: only lms load takes 4 parallel slots and GPU offload max.",
   },
   request: { reasoning_effort: "none", chat_template_kwargs: { enable_thinking: false } },
   fit: { kv_cache_bytes: 3_221_225_472, total_bytes: 26_394_967_296, verdict: "fits_vram", gpu_fraction: 1 },

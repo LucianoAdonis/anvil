@@ -8,7 +8,7 @@
       "profile": {
         "context": 32768,
         "engine": "lmstudio",
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "model": "<model>",
         "name": "lmstudio-max-quality",
         "parallel": 1,
@@ -17,7 +17,7 @@
       "title": "Max quality (LM Studio)",
       "tradeoff": "Best answers on hard questions, but slower: thinking off ran an extraction job 4.2 times faster.",
       "why": [
-        "Thinking on lets the model reason before it answers; it costs time on every reply (4.2 times on an extraction job, measured).",
+        "Thinking on lets the model reason before it answers; it costs time on every reply: a 20-page extraction job took 4.2 times as long with it on. Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way.",
         "LM Studio keeps an f16 cache unless its load settings say otherwise."
       ]
     },
@@ -30,7 +30,7 @@
         "context": 32768,
         "engine": "llamacpp",
         "flash_attention": true,
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "kv_cache": "f16",
         "model": "<model>",
         "name": "llamacpp-max-quality",
@@ -41,7 +41,8 @@
       "title": "Max quality (llama.cpp)",
       "tradeoff": "Best answers on hard questions, but slower: thinking off ran an extraction job 4.2 times faster.",
       "why": [
-        "Thinking on, and an f16 cache: no precision traded for memory.",
+        "Thinking on lets the model reason before it answers; it costs time on every reply: a 20-page extraction job took 4.2 times as long with it on. Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way.",
+        "An f16 cache: no precision traded for memory.",
         "Flash attention saves memory at long context and is usually as fast or faster."
       ]
     },
@@ -56,7 +57,7 @@
         "env": {
           "OLLAMA_CONTEXT_LENGTH": "32768"
         },
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "model": "<model>",
         "name": "ollama-max-quality",
         "parallel": 1,
@@ -65,7 +66,7 @@
       "title": "Max quality (Ollama)",
       "tradeoff": "Best answers on hard questions, but slower: thinking off ran an extraction job 4.2 times faster.",
       "why": [
-        "Thinking on for every request.",
+        "Thinking on lets the model reason before it answers; it costs time on every reply: a 20-page extraction job took 4.2 times as long with it on. Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way.",
         "OLLAMA_CONTEXT_LENGTH raises Ollama's small default context."
       ]
     },
@@ -77,7 +78,7 @@
       "profile": {
         "context": 32768,
         "engine": "strata",
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "model": "<model>",
         "name": "strata-max-quality",
         "parallel": 1,
@@ -87,8 +88,9 @@
       "title": "Max quality (Strata)",
       "tradeoff": "Best answers on hard questions, but slower: thinking off ran an extraction job 4.2 times faster.",
       "why": [
-        "Thinking on; Strata's run config sets the cache.",
-        "Not measured on the reference PC: a sensible start, not a tuned value."
+        "Thinking on lets the model reason before it answers; it costs time on every reply: a 20-page extraction job took 4.2 times as long with it on. Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way.",
+        "Strata's run config sets the cache.",
+        "Not measured on the author's PC: a sensible start, not a tuned value."
       ]
     },
     {
@@ -99,7 +101,7 @@
       "profile": {
         "context": 32768,
         "engine": "lmstudio",
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "model": "<model>",
         "name": "lmstudio-agents-x4",
         "parallel": 4,
@@ -108,9 +110,9 @@
       "title": "Agents in parallel x4 (LM Studio)",
       "tradeoff": "1.7 times more output in total, but each turn is slower and the context is split four ways (32K each).",
       "why": [
-        "LM Studio wrote 1.7 times more in total with four requests at once (measured).",
+        "LM Studio wrote 1.7 times more in total with four requests at once. Measured on the author's RTX 5090 PC, 2026-11-28, n=2 rounds of 4 requests.",
         "32K per agent; below about 16K the multi-agent test starts timing out.",
-        "Thinking off: an extraction job ran 4.2 times faster with it off, at similar accuracy (measured)."
+        "Thinking off: a 20-page extraction job ran 4.2 times faster with it off, at similar accuracy. Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way."
       ]
     },
     {
@@ -122,7 +124,7 @@
         "context": 32768,
         "engine": "llamacpp",
         "flash_attention": true,
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "kv_cache": "q8_0",
         "model": "<model>",
         "name": "llamacpp-agents-x4",
@@ -133,9 +135,9 @@
       "title": "Agents in parallel x4 (llama.cpp)",
       "tradeoff": "Four agents at 74.8 tok/s in total against 50.4 for one, but each turn is slower; q8_0 halves the 128K cache.",
       "why": [
-        "llama-server with 4 slots served four agents at 74.8 tok/s in total against 50.4 for one; eight agents on four slots queued (measured).",
+        "llama-server with 4 slots served four agents at 74.8 tok/s in total against 50.4 for one; eight agents on four slots queued. Measured on the author's RTX 5090 PC, 2026-11-30, n=8 turns per agent.",
         "4 x 32K = 128K of context in total, hence the q8_0 cache.",
-        "Thinking off: an extraction job ran 4.2 times faster with it off, at similar accuracy (measured)."
+        "Thinking off: a 20-page extraction job ran 4.2 times faster with it off, at similar accuracy. Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way."
       ]
     },
     {
@@ -150,7 +152,7 @@
           "OLLAMA_CONTEXT_LENGTH": "32768",
           "OLLAMA_NUM_PARALLEL": "4"
         },
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "model": "<model>",
         "name": "ollama-agents-x4",
         "parallel": 4,
@@ -159,8 +161,8 @@
       "title": "Agents in parallel x4 (Ollama)",
       "tradeoff": "More output in total, but each turn is slower; Ollama multiplies the context by the slots.",
       "why": [
-        "OLLAMA_NUM_PARALLEL=4 serves four requests at once; llama.cpp-based servers gained 1.5 to 1.7 times at four (measured on LM Studio and llama-server).",
-        "Not measured on the reference PC: a sensible start, not a tuned value."
+        "OLLAMA_NUM_PARALLEL=4 serves four requests at once; llama.cpp-based servers gained 1.5 to 1.7 times at four (LM Studio and llama-server; Measured on the author's RTX 5090 PC, 2026-11-28 and 2026-11-30, n=2 rounds and 8 turns per agent).",
+        "Not measured on the author's PC: a sensible start, not a tuned value."
       ]
     },
     {
@@ -171,7 +173,7 @@
       "profile": {
         "context": 65536,
         "engine": "lmstudio",
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "model": "<model>",
         "name": "lmstudio-coding-agent",
         "parallel": 1,
@@ -182,7 +184,7 @@
       "why": [
         "64K fits Claude Code's large system prompt; LM Studio's guide asks for more than 25K.",
         "Claude Code cannot switch thinking per request: turn it off in the model's settings in LM Studio too.",
-        "Thinking off: an extraction job ran 4.2 times faster with it off, at similar accuracy (measured)."
+        "Thinking off: a 20-page extraction job ran 4.2 times faster with it off, at similar accuracy. Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way."
       ]
     },
     {
@@ -194,7 +196,7 @@
         "context": 65536,
         "engine": "llamacpp",
         "flash_attention": true,
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "kv_cache": "q8_0",
         "model": "<model>",
         "name": "llamacpp-coding-agent",
@@ -207,7 +209,7 @@
       "why": [
         "q8_0 halves the cache memory of 64K with little quality loss.",
         "For Qwen models add a tolerant chat template (Integrations).",
-        "Not measured on the reference PC: a sensible start, not a tuned value."
+        "Not measured on the author's PC: a sensible start, not a tuned value."
       ]
     },
     {
@@ -221,7 +223,7 @@
         "env": {
           "OLLAMA_CONTEXT_LENGTH": "65536"
         },
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "model": "<model>",
         "name": "ollama-coding-agent",
         "parallel": 1,
@@ -231,7 +233,7 @@
       "tradeoff": "Room for Claude Code's long prompt; Ollama's default context is much smaller.",
       "why": [
         "Ollama's guide asks for 64K or more for Claude Code.",
-        "Not measured on the reference PC: a sensible start, not a tuned value."
+        "Not measured on the author's PC: a sensible start, not a tuned value."
       ]
     },
     {
@@ -242,7 +244,7 @@
       "profile": {
         "context": 32768,
         "engine": "strata",
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "model": "<model>",
         "name": "strata-coding-agent",
         "parallel": 1,
@@ -253,7 +255,7 @@
       "tradeoff": "The setup Strata's own connect command was tested with; one slot, so a second agent waits.",
       "why": [
         "32K with one slot is what `strata connect claude-code` was tested with.",
-        "Strata 0.2.21 did not gain from parallel slots (measured)."
+        "Strata 0.2.21 did not gain from parallel slots. Measured on the author's RTX 5090 PC, 2026-11-28, n=2 rounds of 4 requests."
       ]
     },
     {
@@ -264,7 +266,7 @@
       "profile": {
         "context": 16384,
         "engine": "lmstudio",
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "model": "<model>",
         "name": "lmstudio-fast-chat",
         "parallel": 1,
@@ -274,7 +276,7 @@
       "title": "Fast chat (LM Studio)",
       "tradeoff": "Answers start soon; very long conversations get cut at 16K.",
       "why": [
-        "Thinking off: an extraction job ran 4.2 times faster with it off, at similar accuracy (measured).",
+        "Thinking off: a 20-page extraction job ran 4.2 times faster with it off, at similar accuracy. Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way.",
         "16K keeps a normal conversation without spending memory on context nobody uses."
       ]
     },
@@ -287,7 +289,7 @@
         "context": 16384,
         "engine": "llamacpp",
         "flash_attention": true,
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "model": "<model>",
         "name": "llamacpp-fast-chat",
         "parallel": 1,
@@ -298,8 +300,8 @@
       "title": "Fast chat (llama.cpp)",
       "tradeoff": "Answers start soon; very long conversations get cut at 16K.",
       "why": [
-        "Thinking off: an extraction job ran 4.2 times faster with it off, at similar accuracy (measured).",
-        "Not measured on the reference PC: a sensible start, not a tuned value."
+        "Thinking off: a 20-page extraction job ran 4.2 times faster with it off, at similar accuracy. Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way.",
+        "Not measured on the author's PC: a sensible start, not a tuned value."
       ]
     },
     {
@@ -313,7 +315,7 @@
         "env": {
           "OLLAMA_CONTEXT_LENGTH": "16384"
         },
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "model": "<model>",
         "name": "ollama-fast-chat",
         "parallel": 1,
@@ -323,8 +325,8 @@
       "title": "Fast chat (Ollama)",
       "tradeoff": "Answers start soon; very long conversations get cut at 16K.",
       "why": [
-        "Thinking off: an extraction job ran 4.2 times faster with it off, at similar accuracy (measured).",
-        "Not measured on the reference PC: a sensible start, not a tuned value."
+        "Thinking off: a 20-page extraction job ran 4.2 times faster with it off, at similar accuracy. Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way.",
+        "Not measured on the author's PC: a sensible start, not a tuned value."
       ]
     },
     {
@@ -335,7 +337,7 @@
       "profile": {
         "context": 32768,
         "engine": "strata",
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "model": "<model>",
         "name": "strata-fast-chat",
         "parallel": 1,
@@ -346,7 +348,7 @@
       "title": "Fast chat (Strata)",
       "tradeoff": "Short answers up to 35% faster than LM Studio; one request at a time.",
       "why": [
-        "Strata, drafting with MTP, wrote short answers up to 35% faster than LM Studio on the same file with thinking off (measured); the gap was gone at 16K prompts.",
+        "Strata, drafting with MTP, wrote short answers up to 35% faster than LM Studio on the same file with thinking off; the gap was gone at 16K prompts. Measured on the author's RTX 5090 PC, 2026-11-28, n=3 runs per engine.",
         "The context comes from Strata's run config."
       ]
     },
@@ -358,7 +360,7 @@
       "profile": {
         "context": 131072,
         "engine": "lmstudio",
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "model": "<model>",
         "name": "lmstudio-long-documents",
         "parallel": 1,
@@ -368,7 +370,7 @@
       "title": "Long documents (LM Studio)",
       "tradeoff": "Reads 128K at once, but the cache is large and a 100K prompt takes over ten seconds to read.",
       "why": [
-        "LM Studio read prompts at 7.2K tok/s at 4K and 8.2K at 16K (measured).",
+        "LM Studio read prompts at 7.2K tok/s at 4K and 8.2K at 16K. Measured on the author's RTX 5090 PC, 2026-11-28, n=3 runs per prompt size.",
         "Check the fit first: the cache grows with every token of context."
       ]
     },
@@ -381,7 +383,7 @@
         "context": 131072,
         "engine": "llamacpp",
         "flash_attention": true,
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "kv_cache": "q8_0",
         "model": "<model>",
         "name": "llamacpp-long-documents",
@@ -394,7 +396,7 @@
       "tradeoff": "Reads 128K at once at half the cache memory; the first word waits for the whole prompt.",
       "why": [
         "q8_0 halves the 128K cache with a quality loss that is hard to measure.",
-        "Not measured on the reference PC: a sensible start, not a tuned value."
+        "Not measured on the author's PC: a sensible start, not a tuned value."
       ]
     },
     {
@@ -408,7 +410,7 @@
         "env": {
           "OLLAMA_CONTEXT_LENGTH": "131072"
         },
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "model": "<model>",
         "name": "ollama-long-documents",
         "parallel": 1,
@@ -418,7 +420,7 @@
       "title": "Long documents (Ollama)",
       "tradeoff": "Reads 128K at once, but the cache is large; the first word waits for the whole prompt.",
       "why": [
-        "Not measured on the reference PC: a sensible start, not a tuned value."
+        "Not measured on the author's PC: a sensible start, not a tuned value."
       ]
     },
     {
@@ -429,7 +431,7 @@
       "profile": {
         "context": 131072,
         "engine": "strata",
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "model": "<model>",
         "name": "strata-long-documents",
         "parallel": 1,
@@ -440,7 +442,7 @@
       "title": "Long documents (Strata)",
       "tradeoff": "Reads long prompts fast (9.2K tok/s at 16K), but needs a Strata run config made for 128K.",
       "why": [
-        "Strata read prompts at 9.2K tok/s at 16K (measured).",
+        "Strata read prompts at 9.2K tok/s at 16K. Measured on the author's RTX 5090 PC, 2026-11-28, n=3 runs.",
         "Pick a 128K run config (for example a `-128k` preset)."
       ]
     },
@@ -452,7 +454,7 @@
       "profile": {
         "context": 32768,
         "engine": "lmstudio",
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "model": "<model>",
         "name": "lmstudio-batch-json",
         "parallel": 4,
@@ -462,10 +464,10 @@
       "title": "Batch JSON extraction (LM Studio)",
       "tradeoff": "A 20-page job fell from 13.5 to 8.2 minutes with 4 slots; each single answer is slower.",
       "why": [
-        "4 slots: LM Studio wrote 1.7 times more in total (measured).",
-        "LM Studio enforces JSON schemas by grammar: 3 of 3 answers held the schema on the first try (measured).",
-        "32K per request: 16K lost the longest documents (measured).",
-        "Thinking off: an extraction job ran 4.2 times faster with it off, at similar accuracy (measured)."
+        "4 slots: LM Studio wrote 1.7 times more in total, and a 20-page job fell from 13.5 to 8.2 minutes. Measured on the author's RTX 5090 PC, 2026-11-28, n=2 rounds of 4 requests and 1 job.",
+        "LM Studio enforces JSON schemas by grammar: 3 of 3 answers held the schema on the first try. Measured on the author's RTX 5090 PC, 2026-11-28, n=3.",
+        "32K per request: 16K lost the longest documents. Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job of 20 pages.",
+        "Thinking off: a 20-page extraction job ran 4.2 times faster with it off, at similar accuracy. Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way."
       ]
     },
     {
@@ -477,7 +479,7 @@
         "context": 32768,
         "engine": "llamacpp",
         "flash_attention": true,
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "kv_cache": "q8_0",
         "model": "<model>",
         "name": "llamacpp-batch-json",
@@ -491,7 +493,7 @@
       "why": [
         "llama-server turns a JSON schema into a grammar, as LM Studio does.",
         "4 x 32K = 128K in total, hence the q8_0 cache.",
-        "Thinking off: an extraction job ran 4.2 times faster with it off, at similar accuracy (measured)."
+        "Thinking off: a 20-page extraction job ran 4.2 times faster with it off, at similar accuracy. Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way."
       ]
     },
     {
@@ -502,7 +504,7 @@
       "profile": {
         "context": 32768,
         "engine": "strata",
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "model": "<model>",
         "name": "strata-batch-json",
         "parallel": 1,
@@ -513,8 +515,8 @@
       "title": "Batch JSON extraction (Strata)",
       "tradeoff": "One job at a time and no schema enforcement: validate every answer and retry.",
       "why": [
-        "Four requests at once were queued, not sped up (measured).",
-        "Strata 0.2.21 does not enforce JSON schemas: 0 of 3 answers held the schema on the first try (measured)."
+        "Four requests at once were queued, not sped up. Measured on the author's RTX 5090 PC, 2026-11-28, n=2 rounds of 4 requests.",
+        "Strata 0.2.21 does not enforce JSON schemas: 0 of 3 answers held the schema on the first try. Measured on the author's RTX 5090 PC, 2026-11-28, n=3."
       ]
     },
     {
@@ -525,7 +527,7 @@
       "profile": {
         "context": 8192,
         "engine": "lmstudio",
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "model": "<model>",
         "name": "lmstudio-low-memory",
         "parallel": 1,
@@ -547,7 +549,7 @@
         "context": 8192,
         "engine": "llamacpp",
         "flash_attention": true,
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "kv_cache": "q8_0",
         "model": "<model>",
         "name": "llamacpp-low-memory",
@@ -575,7 +577,7 @@
           "OLLAMA_FLASH_ATTENTION": "1",
           "OLLAMA_KV_CACHE_TYPE": "q8_0"
         },
-        "gpu_layers": "max",
+        "gpu_layers": "auto",
         "model": "<model>",
         "name": "ollama-low-memory",
         "parallel": 1,
@@ -604,7 +606,7 @@
       "not_for": [
         {
           "engine": "strata",
-          "reason": "Strata 0.2.21 gained nothing from parallel slots and 4 slots made single requests slower (measured)."
+          "reason": "Strata 0.2.21 gained nothing from parallel slots and 4 slots made single requests slower. Measured on the author's RTX 5090 PC, 2026-11-28, n=2 rounds of 4 requests."
         }
       ],
       "summary": "Four slots on one model, so four subagents or requests run at once.",

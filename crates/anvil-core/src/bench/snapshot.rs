@@ -74,8 +74,8 @@ impl SettingValues {
         SettingValues {
             quant: crate::hf::gguf_quant(&model),
             model: (!model.is_empty()).then_some(model),
-            context: (p.context > 0).then_some(p.context),
-            parallel: (p.parallel > 0).then_some(p.parallel),
+            context: p.context.filter(|c| *c > 0),
+            parallel: p.parallel.filter(|n| *n > 0),
             kv_type: p.kv_cache.clone().map(|k| k.trim().to_string()).filter(|k| !k.is_empty()),
             flash_attention: p.flash_attention,
             thinking: match p.thinking {
@@ -337,9 +337,9 @@ pub fn mismatches(s: &EngineSnapshot, p: &Profile, observed: Option<&str>) -> Ve
         }
     }
     if let (Some(e), Some(w)) = (s.context, want.context) {
-        let total = p.total_context();
+        let total = p.total_context().unwrap_or(w);
         if e != w && e != total {
-            let shown = if p.parallel > 1 { format!("{w} per slot ({total} in all)") } else { w.to_string() };
+            let shown = if p.parallel.unwrap_or(1) > 1 { format!("{w} per slot ({total} in all)") } else { w.to_string() };
             push("context", shown, e.to_string());
         }
     }
