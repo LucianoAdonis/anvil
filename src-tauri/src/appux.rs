@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use anvil_core::engines::start_guard::StartDecision;
 use anvil_core::engines::{install, model_ops, EngineKind};
 use anvil_core::gpu_limit::{self, GpuLimit};
 use anvil_core::store::DismissedTip;
@@ -42,20 +43,30 @@ pub fn tips_restore(state: State<'_, AppState>, id: Option<String>) -> Result<Ve
     Ok(s.dismissed_tips)
 }
 
-/// What `model_load` will run for this engine, model and context, without running it.
+/// What `model_load` will run for this engine, model and context, without running it. For
+/// llama.cpp and MLX-LM this is the line the start spawns (`model_ops::spawn_argv`) on the port
+/// the start guard would pick; nothing when the model is already served.
 #[tauri::command]
-pub fn model_load_preview(state: State<'_, AppState>, kind: EngineKind, model: String, context: Option<u64>) -> Result<Vec<String>> {
+pub async fn model_load_preview(state: State<'_, AppState>, kind: EngineKind, model: String, context: Option<u64>) -> Result<Vec<String>> {
     match kind {
         EngineKind::LmStudio | EngineKind::Ollama => model_ops::load_steps(kind, &model, context)
             .ok_or_else(|| Error::Invalid(format!("'{model}' is not a model name {} accepts", kind.display_name()))),
-        EngineKind::LlamaCpp => {
-            if !Path::new(&model).is_file() {
+        EngineKind::LlamaCpp | EngineKind::MlxLm => {
+            if kind == EngineKind::LlamaCpp && !Path::new(&model).is_file() {
                 return Err(Error::Invalid(format!("{model} is not a file in the library")));
             }
             let inst = install::find_installation(kind, &state.store.engines_dir());
-            let exe = inst.path.ok_or_else(|| Error::Other("llama.cpp is not installed".into()))?;
-            let profile = crate::commands::quick_profile(kind, Some(model), None, context, None);
-            Ok(vec![profile.command_preview(&exe, None).line])
+            let exe = inst.path.ok_or_else(|| Error::Other(format!("{} is not installed", kind.display_name())))?;
+            let mut profile = crate::commands::quick_profile(kind, Some(model), None, context, None);
+            let pf = crate::engine_guard::preflight(&state, &profile, kind == EngineKind::MlxLm).await?;
+            match pf.decision {
+                StartDecision::Start { port, .. } | StartDecision::Replace { port, .. } => {
+                    profile.port = Some(port);
+                    Ok(vec![model_ops::serve_line(&exe, &profile, None)?])
+                }
+                StartDecision::Reuse { .. } | StartDecision::Load { .. } => Ok(vec![]),
+                StartDecision::Refuse { reason, .. } => Err(Error::Other(reason)),
+            }
         }
         _ => Err(Error::Invalid(format!("Anvil cannot load models into {} yet", kind.display_name()))),
     }

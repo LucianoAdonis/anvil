@@ -44,7 +44,7 @@ When no running engine lists a chat model, the page shows **Start a model** (and
 
 - LM Studio: `lms server start`, then `lms load <key> -y -c <context>`.
 - Ollama: `POST /api/generate` with `keep_alive: 30m` and `options.num_ctx` set to the context.
-- llama.cpp: `llama-server -m <file> --port 8080 -c <context> -ngl 999` (a quick launch Anvil can stop on the Engines page).
+- llama.cpp: `llama-server -m <file> -c <context> -np 1 -ngl all --host 127.0.0.1 --port 9931 --jinja --reasoning-budget 0` (a quick launch Anvil can stop on the Engines page). The card shows the exact line before it runs, built by the same code that starts the server. The port is llama-server's own default, 9931, or the next free one when something else holds it. When a server already serves the model, Anvil selects it instead of starting a second one; when another model holds the port, it says so and offers a free port or Replace.
 
 While it loads, a progress bar shows the elapsed time and the engine list refreshes every 2 seconds until the engine reports the model as loaded; then it is selected as the benchmark target. A llama-server that exits during the load is reported with its last log line; after 15 minutes Anvil stops waiting and says so. **Go to Engines** opens the Engines page for anything else. With nothing ready, the page also looks for engines every 10 seconds on its own.
 

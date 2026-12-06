@@ -42,9 +42,9 @@ pub struct ManagedRecord {
     pub stopped_by_user: bool,
     /// What it was started with, so it can be restarted.
     pub profile: Option<Profile>,
-    /// LM Studio: the identifier of the model Anvil loaded, so Stop unloads it.
+    /// LM Studio: the identifiers of the models Anvil loaded for this run, so Stop unloads them.
     #[serde(default)]
-    pub loaded: Option<String>,
+    pub loaded: Vec<String>,
     /// LM Studio: Anvil started its server (it was not running), so Stop stops it again.
     #[serde(default)]
     pub server_started: bool,
@@ -252,7 +252,7 @@ mod tests {
             exit_code: code,
             stopped_by_user: by_user,
             profile: None,
-            loaded: None,
+            loaded: vec![],
             server_started: false,
         }
     }

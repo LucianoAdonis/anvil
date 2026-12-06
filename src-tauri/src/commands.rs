@@ -19,8 +19,10 @@ use anvil_core::{Error, Result};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, State};
 
-use crate::engines_run::StartedEngine;
+use crate::engine_guard;
+use crate::engines_run::{Claim, StartedEngine};
 use crate::AppState;
+use anvil_core::engines::start_guard::{self, StartDecision};
 
 #[derive(Default)]
 pub struct Jobs {
@@ -155,17 +157,11 @@ pub async fn hardware_advice(state: State<'_, AppState>) -> Result<HardwareAdvic
     Ok(HardwareAdvice { details, suggestions, largest_model })
 }
 
+/// Servers that answer: the ports from Settings, Ollama's address, every engine Anvil started
+/// (on whatever port the start guard gave it) and the extra endpoints, in one sweep.
 #[tauri::command]
 pub async fn engines_detect(state: State<'_, AppState>) -> Result<Vec<EngineStatus>> {
-    let settings = state.store.settings()?;
-    let mut found = crate::engine_extras::detect_keyed(&state, &settings.ports).await;
-    let client = detect::client(std::time::Duration::from_secs(3));
-    for url in &settings.extra_endpoints {
-        if let Ok(Some(s)) = detect::probe_url(&client, url, crate::engine_extras::key_for(&state, url).as_deref()).await {
-            found.push(s);
-        }
-    }
-    Ok(found)
+    crate::engine_extras::sweep(&state).await
 }
 
 #[derive(Serialize)]
@@ -329,25 +325,184 @@ fn strata_models_blocking(exe: &str) -> Result<Vec<anvil_core::engines::strata::
     anvil_core::engines::strata::parse_models_list(&String::from_utf8_lossy(&out.stdout))
 }
 
-/// Resolve a profile's executable and model, then start it off the async runtime (`lms server
-/// start` and `lms load` can take minutes). For LM Studio, a model the server already reports
-/// as loaded is not loaded again (a double press used to load a second copy).
-async fn resolve_and_start(app: &AppHandle, state: &State<'_, AppState>, profile: &Profile) -> Result<StartedEngine> {
-    let already_loaded = if profile.engine == EngineKind::LmStudio && !profile.model.trim().is_empty() {
-        let url = format!("http://127.0.0.1:{}", profile.port.unwrap_or(1234));
-        let client = detect::client(std::time::Duration::from_secs(2));
-        let status = detect::probe_url(&client, &url, crate::engine_extras::key_for(state, &url).as_deref()).await.ok().flatten();
-        anvil_core::engines::model_ops::lms_already_loaded(status.as_ref(), &profile.model)
-            || (!anvil_core::profiles::is_quick_launch(&profile.name) && anvil_core::engines::model_ops::lms_already_loaded(status.as_ref(), &profile.name))
-    } else {
-        false
-    };
-    let (exe, model_path) = resolve_start(state, profile)?;
+/// How a start is carried out beyond its profile.
+#[derive(Default, Clone)]
+pub struct StartOpts {
+    /// Stop the run Anvil started that is in the way (another model on the port, the same
+    /// profile with other settings), then start.
+    pub replace: bool,
+    /// LM Studio: the `lms load` arguments to use instead of the profile's own (a model loaded
+    /// from the models drawer keeps LM Studio's own context unless one is given).
+    pub lms_load_args: Option<Vec<String>>,
+}
+
+/// A run key as people read it, for messages.
+fn run_label(key: &str) -> String {
+    if anvil_core::profiles::is_quick_launch(key) || key.contains("-quick-") { "This quick launch".into() } else { format!("Profile \"{key}\"") }
+}
+
+/// Start `profile` through the start guard (`crate::engine_guard`, decision table in
+/// `anvil_core::engines::start_guard`): reuse what already serves it, load into the LM Studio
+/// server that runs, stop Anvil's run in the way when asked, or start on the port the guard
+/// picked. A refusal comes back as the error, in plain words, and nothing is spawned for it.
+/// The decision and the spawn happen under `start_lock`; LM Studio's slow `lms load` runs after
+/// it is released, with the run key and the model claimed so a second press waits.
+pub(crate) async fn resolve_and_start(app: &AppHandle, state: &State<'_, AppState>, profile: &Profile, opts: StartOpts) -> Result<StartedEngine> {
     let running = state.running.clone();
-    let (app, profile) = (app.clone(), profile.clone());
-    tokio::task::spawn_blocking(move || running.start(&app, &profile, &exe, model_path.as_deref(), already_loaded))
-        .await
-        .map_err(|e| Error::Other(e.to_string()))?
+    let turn = running.start_lock.lock().await;
+    let profile = engine_guard::keyed(profile, &running.records());
+    let key = profile.name.clone();
+    if running.is_starting(&key) {
+        return Err(Error::Other(format!("{} is already starting; wait for it to answer", run_label(&key))));
+    }
+    let g = engine_guard::decide(state, engine_guard::request(&profile, opts.replace)).await?;
+    let (port, note) = match g.decision {
+        StartDecision::Refuse { reason, .. } => return Err(Error::Other(reason)),
+        StartDecision::Reuse { base_url, owner, note } => return Ok(running.reused(profile.engine, &base_url, owner.as_deref(), note)),
+        StartDecision::Load { base_url, note, .. } => {
+            // A server that runs without the model: load it there. Only LM Studio gets here
+            // from a start (Ollama loads a model on its first request).
+            if profile.engine != EngineKind::LmStudio {
+                return Ok(running.reused(profile.engine, &base_url, None, note));
+            }
+            let port = start_guard::port_of(&base_url).unwrap_or(1234);
+            let claim = running.claim(&lms_claims(&profile))?;
+            drop(turn);
+            return lms_run(app, state, profile, port, false, opts.lms_load_args, Some(note), claim).await;
+        }
+        StartDecision::Replace { stop, port, note } => {
+            let out = stop_run(app, state, &stop).await?;
+            log::info!("replace {stop}: {}", out.message);
+            (port, Some(note))
+        }
+        StartDecision::Start { port, note } => (port, note),
+    };
+    let mut profile = profile;
+    profile.port = Some(port);
+    if profile.engine == EngineKind::LmStudio {
+        let claim = running.claim(&lms_claims(&profile))?;
+        drop(turn);
+        return lms_run(app, state, profile, port, true, opts.lms_load_args, note, claim).await;
+    }
+    let claim = running.claim(std::slice::from_ref(&key))?;
+    let (exe, model_path) = resolve_start(state, &profile)?;
+    let (app2, run2) = (app.clone(), running.clone());
+    let started = tokio::task::spawn_blocking(move || {
+        let _claim = claim;
+        run2.start(&app2, &profile, &exe, model_path.as_deref())
+    })
+    .await
+    .map_err(|e| Error::Other(e.to_string()))??;
+    drop(turn);
+    Ok(StartedEngine { note, ..started })
+}
+
+/// What an LM Studio start claims: its run key, and the model (two runs loading the same model
+/// at once would load a second copy, `key:2`).
+fn lms_claims(profile: &Profile) -> Vec<String> {
+    let mut v = vec![profile.name.clone()];
+    if !profile.model.trim().is_empty() {
+        v.push(format!("load:{}", start_guard::short_model(&profile.model)));
+    }
+    v
+}
+
+/// LM Studio: start its server (when it was not running) and load the model, off the async
+/// runtime (`lms load` can take minutes).
+#[allow(clippy::too_many_arguments)]
+async fn lms_run(app: &AppHandle, state: &State<'_, AppState>, profile: Profile, port: u16, start_server: bool, load_args: Option<Vec<String>>, note: Option<String>, claim: Claim) -> Result<StartedEngine> {
+    let (exe, _) = resolve_start(state, &profile)?;
+    let identifier = (!anvil_core::profiles::is_quick_launch(&profile.name)).then(|| profile.name.clone());
+    let (app, running) = (app.clone(), state.running.clone());
+    let started = tokio::task::spawn_blocking(move || {
+        let _claim = claim;
+        running.lms_start(&app, &profile, &exe, port, start_server, load_args, identifier)
+    })
+    .await
+    .map_err(|e| Error::Other(e.to_string()))??;
+    Ok(StartedEngine { note, ..started })
+}
+
+/// What Stop did, in plain words.
+#[derive(Serialize)]
+pub struct StopOutcome {
+    /// Anvil held a run under that key and stopped it.
+    pub stopped: bool,
+    pub message: String,
+}
+
+/// Stop a run Anvil started: end its process (TERM, then KILL) and wait for its port; for LM
+/// Studio, unload the models Anvil loaded and stop the server only when Anvil started it. Then
+/// look again and say what still answers there.
+pub(crate) async fn stop_run(app: &AppHandle, state: &AppState, key: &str) -> Result<StopOutcome> {
+    let running = state.running.clone();
+    let k = key.to_string();
+    let rec = tokio::task::spawn_blocking(move || running.stop(&k)).await.map_err(|e| Error::Other(e.to_string()))??;
+    let Some(rec) = rec else {
+        return Ok(StopOutcome { stopped: false, message: format!("Anvil holds no run named {key}, so nothing was stopped.") });
+    };
+    let name = rec.engine.display_name();
+    let port = start_guard::port_of(&rec.base_url);
+    let at = port.map(|p| format!(" on :{p}")).unwrap_or_default();
+    let mut said: Vec<String> = Vec::new();
+    if rec.engine == EngineKind::LmStudio {
+        let exe = install::find_installation(EngineKind::LmStudio, &state.store.engines_dir()).path;
+        let mut problems = Vec::new();
+        let mut unloaded = Vec::new();
+        for id in &rec.loaded {
+            let r = match &exe {
+                Some(exe) => {
+                    let (running, app, exe, key, args) = (state.running.clone(), app.clone(), exe.clone(), key.to_string(), anvil_core::engines::model_ops::lms_unload_args(id));
+                    tokio::task::spawn_blocking(move || running.run_for(&app, &key, &exe, &args)).await.map_err(|e| Error::Other(e.to_string())).and_then(|r| r)
+                }
+                None => Err(Error::Other("lms is not installed".into())),
+            };
+            match r {
+                Ok(()) => unloaded.push(start_guard::short_model(id)),
+                Err(e) => problems.push(format!("{} could not be unloaded ({e})", start_guard::short_model(id))),
+            }
+        }
+        if !unloaded.is_empty() {
+            said.push(format!("Unloaded {} from LM Studio.", unloaded.join(", ")));
+        }
+        said.extend(problems);
+        if rec.server_started {
+            if let Some(exe) = &exe {
+                let (running, app, exe, key) = (state.running.clone(), app.clone(), exe.clone(), key.to_string());
+                let r = tokio::task::spawn_blocking(move || running.run_for(&app, &key, &exe, &["server".into(), "stop".into()])).await.map_err(|e| Error::Other(e.to_string())).and_then(|r| r);
+                said.push(match r {
+                    Ok(()) => format!("Stopped LM Studio's server{at} (Anvil had started it)."),
+                    Err(e) => format!("LM Studio's server{at} could not be stopped ({e})."),
+                });
+            }
+        } else {
+            said.push(format!("LM Studio's server{at} was running before Anvil used it, so it keeps running."));
+        }
+    } else {
+        said.push(if anvil_core::profiles::is_quick_launch(key) || key.contains("-quick-") {
+            format!("Stopped {name}{at}.")
+        } else {
+            format!("Stopped profile \"{key}\" ({name}{at}).")
+        });
+        if let Some(p) = port {
+            if !engine_guard::wait_port_free(p, std::time::Duration::from_secs(10)).await {
+                said.push(format!(":{p} has not been let go yet."));
+            }
+        }
+    }
+    // Look again: what still answers there.
+    if let Some(p) = port {
+        let url = start_guard::local_url(p);
+        let client = detect::loopback_client(std::time::Duration::from_secs(3));
+        if let Ok(Some(s)) = detect::probe_url(&client, &url, crate::engine_extras::key_for(state, &url).as_deref()).await {
+            let models = start_guard::loaded_chat(&s).into_iter().map(start_guard::short_model).collect::<Vec<_>>();
+            let what = if models.is_empty() { "no model loaded".to_string() } else { models.join(", ") };
+            said.push(format!("{} still answers on :{p} with {what}.", s.kind.display_name()));
+        }
+    }
+    let message = said.join(" ");
+    state.running.note(app, key, message.clone());
+    Ok(StopOutcome { stopped: true, message })
 }
 
 /// The executable and the model file or run config a profile starts with.
@@ -379,9 +534,11 @@ fn resolve_start(state: &State<'_, AppState>, profile: &Profile) -> Result<(Stri
     Ok((exe, model_path))
 }
 
+/// Start a profile. `replace`: stop the run Anvil started that is in the way first (the
+/// "Replace" or "Restart to apply" button after a refusal).
 #[tauri::command]
-pub async fn engine_start(app: AppHandle, state: State<'_, AppState>, profile: Profile) -> Result<StartedEngine> {
-    resolve_and_start(&app, &state, &profile).await
+pub async fn engine_start(app: AppHandle, state: State<'_, AppState>, profile: Profile, replace: Option<bool>) -> Result<StartedEngine> {
+    resolve_and_start(&app, &state, &profile, StartOpts { replace: replace.unwrap_or(false), ..Default::default() }).await
 }
 
 #[derive(Deserialize)]
@@ -390,16 +547,48 @@ pub struct LaunchRequest {
     /// Model to serve: a GGUF path or library file name (llama.cpp), a Strata model id, an LM
     /// Studio model key (optional), or nothing (Ollama).
     pub model: Option<String>,
+    /// A port the user chose; `None` lets the start guard use the engine's default, or the next
+    /// free port when that one is taken.
     pub port: Option<u16>,
     pub context: Option<u64>,
     pub parallel: Option<u32>,
+    /// Stop the run Anvil started that is in the way first.
+    #[serde(default)]
+    pub replace: bool,
 }
 
 /// Launch an engine without saving a profile ("quick launch" from an engine card).
 #[tauri::command]
 pub async fn engine_launch(app: AppHandle, state: State<'_, AppState>, req: LaunchRequest) -> Result<StartedEngine> {
     let profile = quick_profile(req.engine, req.model, req.port, req.context, req.parallel);
-    resolve_and_start(&app, &state, &profile).await
+    resolve_and_start(&app, &state, &profile, StartOpts { replace: req.replace, ..Default::default() }).await
+}
+
+#[derive(Deserialize)]
+pub struct PreflightRequest {
+    pub engine: EngineKind,
+    pub model: Option<String>,
+    pub port: Option<u16>,
+    /// A saved or edited profile to check instead of a quick launch (its port wins over `port`
+    /// only when `port` is not given).
+    pub profile: Option<Profile>,
+    #[serde(default)]
+    pub replace: bool,
+}
+
+/// What a start would do, without doing it: start (on which port, and why that one), reuse a
+/// server that already serves the model, load into a running server, or refuse (who holds the
+/// port, and a free one to use instead). Shown before a launch and after a refused one.
+#[tauri::command]
+pub async fn engine_preflight(state: State<'_, AppState>, req: PreflightRequest) -> Result<engine_guard::Preflight> {
+    let mut profile = match req.profile {
+        Some(p) => p,
+        None => quick_profile(req.engine, req.model, None, None, None),
+    };
+    if req.port.is_some() {
+        profile.port = req.port;
+    }
+    engine_guard::preflight(&state, &profile, req.replace).await
 }
 
 /// The unsaved profile a quick launch runs (also used to preview its command).
@@ -492,9 +681,11 @@ pub async fn suggested_models(state: State<'_, AppState>) -> Result<Vec<Suggeste
         .collect())
 }
 
+/// Stop a run Anvil started (`profile` is its run key) and say what was done and what still
+/// answers on its port.
 #[tauri::command]
-pub fn engine_stop(state: State<'_, AppState>, profile: String) -> Result<bool> {
-    state.running.stop(&profile)
+pub async fn engine_stop(app: AppHandle, state: State<'_, AppState>, profile: String) -> Result<StopOutcome> {
+    stop_run(&app, &state, &profile).await
 }
 
 #[tauri::command]
@@ -1243,36 +1434,47 @@ where
 /// lines) and servers it did not start (external).
 #[tauri::command]
 pub async fn engine_runs(state: State<'_, AppState>) -> Result<Vec<EngineRun>> {
-    let settings = state.store.settings()?;
-    let mut found = crate::engine_extras::detect_keyed(&state, &settings.ports).await;
-    let client = detect::client(std::time::Duration::from_secs(3));
-    for url in &settings.extra_endpoints {
-        if let Ok(Some(s)) = detect::probe_url(&client, url, crate::engine_extras::key_for(&state, url).as_deref()).await {
-            found.push(s);
-        }
-    }
-    let records = state.running.records();
-    // Engines Anvil started on a port the settings do not probe still count.
-    for r in &records {
-        if r.alive && !found.iter().any(|f| runstate::same_endpoint(&f.base_url, &r.base_url)) {
-            if let Ok(Some(s)) = detect::probe_url(&client, &r.base_url, crate::engine_extras::key_for(&state, &r.base_url).as_deref()).await {
-                found.push(s);
-            }
-        }
-    }
-    let running = state.running.clone();
-    Ok(runstate::merge(&records, &found, |k| running.logs(k), 20))
+    let found = crate::engine_extras::sweep(&state).await?;
+    Ok(runs_from(&state, &found))
 }
 
-/// Restart an engine Anvil started (alive, stopped or crashed) with the profile it used.
+fn runs_from(state: &AppState, found: &[EngineStatus]) -> Vec<EngineRun> {
+    let records = state.running.records();
+    let running = state.running.clone();
+    runstate::merge(&records, found, |k| running.logs(k), 20)
+}
+
+/// Everything the engine views show, from one detection sweep: the servers that answer, what
+/// each engine is doing, what Anvil started and the state of each run. The UI's shared engine
+/// state (src/lib/engineStatus.ts) polls this instead of four commands that each probed the
+/// ports again.
+#[derive(Serialize)]
+pub struct EnginesSnapshot {
+    pub detected: Vec<EngineStatus>,
+    /// `None` when the process list could not be read.
+    pub presence: Option<crate::engine_extras::PresenceView>,
+    pub started: Vec<StartedEngine>,
+    pub runs: Vec<EngineRun>,
+}
+
+#[tauri::command]
+pub async fn engines_snapshot(state: State<'_, AppState>) -> Result<EnginesSnapshot> {
+    let detected = crate::engine_extras::sweep(&state).await?;
+    let presence = crate::engine_extras::presence_view(&detected).await.ok();
+    let runs = runs_from(&state, &detected);
+    Ok(EnginesSnapshot { started: state.running.list(), presence, runs, detected })
+}
+
+/// Restart an engine Anvil started (alive, stopped or crashed) with the profile it used, on the
+/// same port: it is stopped first and its port let go before the start guard looks.
 #[tauri::command]
 pub async fn engine_restart(app: AppHandle, state: State<'_, AppState>, key: String) -> Result<StartedEngine> {
     let profile = state
         .running
         .profile_of(&key)
-        .ok_or_else(|| Error::Invalid(format!("Anvil did not start '{key}' in this session; start it from its profile")))?;
-    state.running.stop(&key)?;
-    resolve_and_start(&app, &state, &profile).await
+        .ok_or_else(|| Error::Other(format!("Anvil did not start '{key}' in this session; start it from its profile")))?;
+    stop_run(&app, &state, &key).await?;
+    resolve_and_start(&app, &state, &profile, StartOpts::default()).await
 }
 
 // ─── Download queue (#12) ───

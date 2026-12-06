@@ -18,9 +18,9 @@
 //!
 //! | # | Situation | Decision |
 //! |---|---|---|
-//! | 1 | The same run (profile name, or a quick launch) is live in Anvil, on the named port or with none named, with the same settings | [`StartDecision::Reuse`] (still loading counts) |
+//! | 1 | The same run (profile name, or a quick launch; not a quick load into LM Studio) is live in Anvil, on the named port or with none named, with the same settings | [`StartDecision::Reuse`] (still loading counts) |
 //! | 2 | The same run is live with other settings, or on another port | `Replace` when asked, else `Refuse` ("restart it to apply them") |
-//! | 3 | LM Studio or Ollama, no port named, and an instance answers anywhere | attach: `Reuse` (the model is loaded, or none was asked) or `Load` (never a second server) |
+//! | 3 | LM Studio (any port named) or Ollama (no port named), and an instance answers anywhere | attach: `Reuse` (the model is loaded, or none was asked) or `Load` (never a second server) |
 //! | 4 | Single-model engine, no port named, and the same engine already serves (or Anvil is starting) the model on another port | quick start: `Reuse`; profile start: `Refuse` (a second copy would load), `Replace` when Anvil owns it and it was asked |
 //! | 5 | Nothing on the port, and no Anvil process starting there | `Start` |
 //! | 6 | The same multi-model engine on the port | `Reuse` (loaded, or none asked) or `Load` (llama-swap loads on the first request: `Reuse`) |
@@ -402,8 +402,35 @@ pub fn decide(req: &StartRequest, obs: &Observed<'_>, is_free: &dyn Fn(u16) -> b
         Some(m) => serves_model(s, m) || (req.engine == EngineKind::LmStudio && !quick && serves_model(s, &req.key)),
     };
 
-    // 1 and 2: this run is live already.
-    if let Some(r) = live.iter().copied().filter(|r| r.key == req.key).max_by(|a, b| a.started_at.cmp(&b.started_at)) {
+    // Row 4's lookup: the same single-model engine already serves (or Anvil is starting) the
+    // model, on another port than one that was named.
+    let served_elsewhere = || -> Option<(String, Option<&ManagedRecord>)> {
+        let m = want?;
+        if named || !single_model(req.engine) {
+            return None;
+        }
+        obs.detected
+            .iter()
+            .find(|d| same_engine(d.kind, req.engine) && serves_model(d, m))
+            .map(|d| (d.base_url.clone(), live_owner(&live, &d.base_url)))
+            .or_else(|| {
+                live.iter()
+                    .copied()
+                    .filter(|r| same_engine(r.engine, req.engine))
+                    .find(|r| r.profile.as_ref().is_some_and(|p| expected_ids(p).iter().any(|id| same_model(r.engine, id, m))))
+                    .map(|r| (r.base_url.clone(), Some(r)))
+            })
+    };
+    let reuse_elsewhere = |url: String, owner: Option<&ManagedRecord>, m: &str| {
+        let port = port_of(&url).unwrap_or(obs.port);
+        let by = if owner.is_some() { "started by Anvil" } else { "started outside Anvil" };
+        StartDecision::Reuse { base_url: url, owner: owner.map(|r| r.key.clone()), note: format!("{name} already serves {} on :{port} ({by}); nothing new was started.", short_model(m)) }
+    };
+
+    // 1 and 2: this run is live already. A quick load into LM Studio is not one run: each model
+    // goes into the one server (row 3), whatever an earlier quick load put there.
+    let same_run = !(req.engine == EngineKind::LmStudio && quick);
+    if let Some(r) = live.iter().copied().filter(|r| same_run && r.key == req.key).max_by(|a, b| a.started_at.cmp(&b.started_at)) {
         let rport = port_of(&r.base_url).unwrap_or(obs.port);
         let here = !named || req.port == Some(rport);
         let answering = detected_at(&r.base_url).is_some_and(|s| record_served(r, s));
@@ -415,17 +442,32 @@ pub fn decide(req: &StartRequest, obs: &Observed<'_>, is_free: &dyn Fn(u16) -> b
         if req.replace {
             return StartDecision::Replace { stop: r.key.clone(), port: target, note: format!("Stopping {} on :{rport} and starting it again with the new settings on :{target}.", run_label(&r.key, name)) };
         }
-        let reason = if here {
+        // A quick launch of a model that another server already has: use that one (not this
+        // run itself, which runs other settings).
+        if quick {
+            if let (Some((url, owner)), Some(m)) = (served_elsewhere(), want) {
+                if !same_endpoint(&url, &r.base_url) {
+                    return reuse_elsewhere(url, owner, m);
+                }
+            }
+        }
+        let other_model = want.is_some_and(|m| !r.profile.as_ref().is_some_and(|p| expected_ids(p).iter().any(|id| same_model(r.engine, id, m))));
+        let suggested = if quick && here { next_free(rport + 1) } else { None };
+        let reason = if quick && here && other_model {
+            let running = r.profile.as_ref().map(|p| short_model(&p.model)).filter(|m| !m.is_empty()).unwrap_or_else(|| "another model".into());
+            let tail = suggested.map(|p| format!(" port {p} for a second server")).unwrap_or_else(|| " another port".into());
+            format!("{name} already runs {running} on :{rport} (a quick launch by Anvil). Replace it, stop it first, or use{tail}.")
+        } else if here {
             format!("{} is already running on :{rport} with other settings. Restart it to apply them.", run_label(&r.key, name))
         } else {
             format!("{} is already running on :{rport}. Restart it to move it to :{target}.", run_label(&r.key, name))
         };
-        let suggested = if quick && here { next_free(rport + 1) } else { None };
         return StartDecision::Refuse { reason, suggested_port: suggested, can_replace: true };
     }
 
-    // 3: LM Studio and Ollama attach to the instance already running.
-    if attaches(req.engine) && !named {
+    // 3: LM Studio and Ollama attach to the instance already running. LM Studio has one server
+    // whatever port a profile names (`lms server start --port` does not open a second one).
+    if attaches(req.engine) && (!named || req.engine == EngineKind::LmStudio) {
         let mut found: Vec<&EngineStatus> = obs.detected.iter().filter(|d| d.running && d.kind == req.engine).collect();
         found.sort_by_key(|d| port_of(&d.base_url) != Some(obs.port));
         if let Some(&s) = found.first() {
@@ -434,37 +476,23 @@ pub fn decide(req: &StartRequest, obs: &Observed<'_>, is_free: &dyn Fn(u16) -> b
     }
 
     // 4: the same single-model engine already serves (or Anvil is starting) this model elsewhere.
-    if let (Some(m), false, true) = (want, named, single_model(req.engine)) {
-        let served = obs
-            .detected
-            .iter()
-            .find(|d| same_engine(d.kind, req.engine) && serves_model(d, m))
-            .map(|d| (d.base_url.clone(), live_owner(&live, &d.base_url)))
-            .or_else(|| {
-                live.iter()
-                    .copied()
-                    .filter(|r| same_engine(r.engine, req.engine))
-                    .find(|r| r.profile.as_ref().is_some_and(|p| expected_ids(p).iter().any(|id| same_model(r.engine, id, m))))
-                    .map(|r| (r.base_url.clone(), Some(r)))
-            });
-        if let Some((url, owner)) = served {
-            let port = port_of(&url).unwrap_or(obs.port);
-            let by = if owner.is_some() { "started by Anvil" } else { "started outside Anvil" };
-            if quick {
-                return StartDecision::Reuse { base_url: url, owner: owner.map(|r| r.key.clone()), note: format!("{name} already serves {} on :{port} ({by}); nothing new was started.", short_model(m)) };
-            }
-            if let (Some(r), true) = (owner, req.replace) {
-                return StartDecision::Replace { stop: r.key.clone(), port, note: format!("Stopping {} on :{port} and starting {} with this profile instead.", run_label(&r.key, name), short_model(m)) };
-            }
-            let fix = if owner.is_some() { "Replace it with this profile, stop it first, or use" } else { "Stop it first, or use" };
-            let suggested = next_free(obs.port);
-            let tail = suggested.map(|p| format!(" port {p} to load a second copy")).unwrap_or_else(|| " another port".into());
-            return StartDecision::Refuse {
-                reason: format!("{name} already serves {} on :{port} ({by}); starting this profile would load a second copy. {fix}{tail}.", short_model(m)),
-                suggested_port: suggested,
-                can_replace: owner.is_some(),
-            };
+    if let (Some((url, owner)), Some(m)) = (served_elsewhere(), want) {
+        if quick {
+            return reuse_elsewhere(url, owner, m);
         }
+        let port = port_of(&url).unwrap_or(obs.port);
+        let by = if owner.is_some() { "started by Anvil" } else { "started outside Anvil" };
+        if let (Some(r), true) = (owner, req.replace) {
+            return StartDecision::Replace { stop: r.key.clone(), port, note: format!("Stopping {} on :{port} and starting {} with this profile instead.", run_label(&r.key, name), short_model(m)) };
+        }
+        let fix = if owner.is_some() { "Replace it with this profile, stop it first, or use" } else { "Stop it first, or use" };
+        let suggested = next_free(obs.port);
+        let tail = suggested.map(|p| format!(" port {p} to load a second copy")).unwrap_or_else(|| " another port".into());
+        return StartDecision::Refuse {
+            reason: format!("{name} already serves {} on :{port} ({by}); starting this profile would load a second copy. {fix}{tail}.", short_model(m)),
+            suggested_port: suggested,
+            can_replace: owner.is_some(),
+        };
     }
 
     // What sits on the examined port.
@@ -572,6 +600,9 @@ fn attach(req: &StartRequest, obs: &Observed<'_>, live: &[&ManagedRecord], s: &E
     let owner = live_owner(live, &s.base_url);
     let by = if owner.is_some() { "started by Anvil" } else { "started outside Anvil" };
     let mut extra = String::new();
+    if let Some(p) = req.port.filter(|p| *p != port) {
+        extra.push_str(&format!(" The profile names :{p}, but {name} runs one server, and it is on :{port}."));
+    }
     if owner.is_none() {
         let missed = attach_not_applied(req.engine, req.settings.as_ref());
         if !missed.is_empty() {
@@ -688,7 +719,7 @@ mod tests {
             exit_code: None,
             stopped_by_user: false,
             profile: Some(profile(key, engine, model, Some(port))),
-            loaded: None,
+            loaded: vec![],
             server_started: false,
         }
     }
@@ -777,6 +808,37 @@ mod tests {
     }
 
     #[test]
+    fn row2_a_quick_launch_of_another_model_offers_replace_or_a_second_port() {
+        // The models drawer's Start on model B while a quick launch serves model A.
+        let a = rec("llamacpp-quick", EngineKind::LlamaCpp, 9931, GGUF);
+        let served = [server(EngineKind::LlamaCpp, 9931, &[GGUF])];
+        let d = run(&quick(EngineKind::LlamaCpp, None, Some(OTHER)), &served, &[a.clone()]);
+        assert_eq!(
+            d,
+            StartDecision::Refuse {
+                reason: "llama.cpp already runs Qwen3.6-UD-Q4_K_XL.gguf on :9931 (a quick launch by Anvil). Replace it, stop it first, or use port 9932 for a second server.".into(),
+                suggested_port: Some(9932),
+                can_replace: true,
+            }
+        );
+        // "Use port 9932": a second quick launch with its own key.
+        assert_eq!(run_key("llamacpp-quick", Some(9932), &[a.clone()]), "llamacpp-quick-9932");
+        let mut second = quick(EngineKind::LlamaCpp, Some(9932), Some(OTHER));
+        second.key = "llamacpp-quick-9932".into();
+        assert_eq!(run(&second, &served, &[a.clone()]), StartDecision::Start { port: 9932, note: None });
+        // Once B runs there, asking for B again without a port finds it instead of refusing.
+        let mut b = rec("llamacpp-quick-9932", EngineKind::LlamaCpp, 9932, OTHER);
+        b.started_at = "2026-12-06T10:05:00Z".into();
+        let both = [server(EngineKind::LlamaCpp, 9931, &[GGUF]), server(EngineKind::LlamaCpp, 9932, &[OTHER])];
+        let d = run(&quick(EngineKind::LlamaCpp, None, Some(OTHER)), &both, &[a.clone(), b]);
+        assert!(matches!(&d, StartDecision::Reuse { base_url, owner: Some(o), .. } if base_url == "http://127.0.0.1:9932" && o == "llamacpp-quick-9932"), "{d:?}");
+        // The same model with another context is not a reuse of the running quick launch.
+        let mut longer = quick(EngineKind::LlamaCpp, None, Some(GGUF));
+        longer.settings = Some(profile_with("llamacpp-quick", EngineKind::LlamaCpp, GGUF, None, "context = 32768"));
+        assert!(matches!(run(&longer, &served, &[a]), StartDecision::Refuse { reason, can_replace: true, .. } if reason.contains("with other settings")));
+    }
+
+    #[test]
     fn row3_lm_studio_and_ollama_attach_to_the_running_instance() {
         // LM Studio serves on 1235 (the owner's setup); a start without a port finds it there.
         let lms = server(EngineKind::LmStudio, 1235, &[]);
@@ -789,6 +851,11 @@ mod tests {
         assert!(matches!(run(&quick(EngineKind::LmStudio, None, None), &[lms], &[]), StartDecision::Reuse { .. }));
         // No LM Studio running: start its server on the default port.
         assert_eq!(run(&quick(EngineKind::LmStudio, None, Some("x")), &[], &[]), StartDecision::Start { port: 1234, note: None });
+        // A profile naming 1234 while LM Studio serves on 1235 loads there and says so.
+        let mut named = req(EngineKind::LmStudio, "coder-lms", Some(1234), Some("qwen3.6-35b-a3b"));
+        named.settings = Some(profile("coder-lms", EngineKind::LmStudio, "qwen3.6-35b-a3b", Some(1234)));
+        let d = run(&named, &[server(EngineKind::LmStudio, 1235, &[])], &[]);
+        assert!(matches!(&d, StartDecision::Load { base_url, note, .. } if base_url == "http://127.0.0.1:1235" && note.contains("names :1234")), "{d:?}");
     }
 
     #[test]

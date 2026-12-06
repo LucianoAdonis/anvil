@@ -6,7 +6,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::start_guard::{mask_secrets, StartDecision};
 use super::EngineKind;
+use crate::profiles::Profile;
 use crate::{Error, Result};
 
 /// A model one engine has on disk, and whether it is in memory.
@@ -256,9 +258,17 @@ pub struct RunPlan {
     pub engine: EngineKind,
     /// What the engine is given: an LM Studio key, an Ollama tag, or a GGUF path.
     pub model: String,
-    /// The commands, shown before anything runs.
+    /// The commands, shown before anything runs. For llama.cpp and MLX-LM this is the exact
+    /// command line the start spawns ([`spawn_argv`]), port included.
     pub steps: Vec<String>,
     pub reason: String,
+    /// The port the server will listen on, when Anvil starts one.
+    #[serde(default)]
+    pub port: Option<u16>,
+    /// What the start guard decided for this run (start, reuse, refuse with a free port), filled
+    /// in by the app before the plan is shown.
+    #[serde(default)]
+    pub decision: Option<StartDecision>,
 }
 
 /// A model to run: a GGUF file from the library, or a name an engine already knows.
@@ -268,9 +278,64 @@ pub struct RunTarget {
     pub file_name: Option<String>,
     /// An Ollama tag or LM Studio key typed or picked by the user.
     pub name: Option<String>,
+    /// Start on this port instead of the engine's default (after "Use port N").
+    #[serde(default)]
+    pub port: Option<u16>,
+    /// Stop the server Anvil started that is in the way first (after "Replace").
+    #[serde(default)]
+    pub replace: bool,
 }
 
-/// The command line `mlx_lm.server` runs with for a model folder, as shown before a run.
+/// The arguments Anvil starts an engine process with for `profile`, after the executable.
+/// `model_path` is the GGUF file (llama.cpp) or run config (Strata) when it differs from
+/// `profile.model`. The start itself, the Run dialog and the load preview all call this, so
+/// what is shown is what runs. The port is the profile's (Anvil sets it before starting).
+pub fn spawn_argv(profile: &Profile, model_path: Option<&str>) -> Result<Vec<String>> {
+    let model = model_path.unwrap_or(&profile.model);
+    match profile.engine {
+        EngineKind::LlamaCpp => {
+            let problems = profile.validate();
+            if !problems.is_empty() {
+                return Err(Error::Invalid(problems.join("; ")));
+            }
+            Ok(profile.llama_server_args(model))
+        }
+        EngineKind::Strata => {
+            if model.trim().is_empty() {
+                return Err(Error::Invalid("pick a Strata model to serve".into()));
+            }
+            let parallel = (profile.parallel > 1).then_some(profile.parallel);
+            Ok(super::strata::serve_args(model, profile.port.unwrap_or(8080), parallel))
+        }
+        EngineKind::Ollama => Ok(vec!["serve".into()]),
+        kind if super::launch::uses_launch_args(kind) => Ok(super::launch::launch_args(kind, profile, model)?.command_line()),
+        other => Err(Error::Invalid(format!("{} cannot be launched by Anvil", other.display_name()))),
+    }
+}
+
+/// One pasteable line for `program argv`, quoted where needed, with the value of every
+/// secret flag (`--api-key`) shown as `***`.
+pub fn command_line(program: &str, argv: &[String]) -> String {
+    let shown = mask_secrets(argv).into_iter().zip(argv).map(|(m, a)| {
+        if m == *a {
+            crate::profiles::quote_arg(a)
+        } else if let Some(flag) = m.strip_suffix("=***") {
+            format!("{}=***", crate::profiles::quote_arg(flag))
+        } else {
+            m
+        }
+    });
+    std::iter::once(crate::profiles::quote_arg(program)).chain(shown).collect::<Vec<_>>().join(" ")
+}
+
+/// The line a profile's server starts with, as shown before a run: [`command_line`] of
+/// [`spawn_argv`].
+pub fn serve_line(program: &str, profile: &Profile, model_path: Option<&str>) -> Result<String> {
+    Ok(command_line(program, &spawn_argv(profile, model_path)?))
+}
+
+/// The command line `mlx_lm.server` runs with for a model folder on `port`, when no installed
+/// executable or profile is at hand (the app shows [`serve_line`] instead).
 pub fn mlx_serve_step(folder: &str, port: u16) -> String {
     format!("mlx_lm.server --model \"{folder}\" --host 127.0.0.1 --port {port}")
 }
@@ -282,22 +347,34 @@ pub fn looks_like_mlx_folder(path: &str) -> bool {
     !p.ends_with(".gguf") && (p.contains("/mlx/") || p.trim_end_matches('/').rsplit('/').next().is_some_and(|n| n.ends_with("bit") || n.contains("mxfp")))
 }
 
+/// How Anvil would start a process engine for a model: the exact command line and the port
+/// (built by the app from the same profile the start uses), or `None` when it cannot say.
+pub type ServeFn<'a> = &'a dyn Fn(EngineKind, &str) -> Option<(String, u16)>;
+
 /// Pick an engine for a model. Preference:
 /// 1. an engine that already has this exact model (LM Studio key matching the file, an Ollama tag);
 /// 2. MLX-LM for an MLX model folder when it is installed;
 /// 3. llama.cpp for a GGUF file when it is installed (it loads any file directly);
 /// 4. LM Studio for a GGUF when installed (Anvil can link the file into its folder first).
-pub fn plan_run(target: &RunTarget, installed: &[EngineKind], lms_models: &[EngineLocalModel], ollama_models: &[EngineLocalModel], llama_port: u16) -> Option<RunPlan> {
+///
+/// `serve(kind, model)` gives the command line and port for llama.cpp and MLX-LM.
+pub fn plan_run(target: &RunTarget, installed: &[EngineKind], lms_models: &[EngineLocalModel], ollama_models: &[EngineLocalModel], serve: ServeFn<'_>) -> Option<RunPlan> {
     let has = |k: EngineKind| installed.contains(&k);
     if let Some(path) = target.path.as_deref().filter(|p| looks_like_mlx_folder(p)) {
         if !has(EngineKind::MlxLm) {
             return None;
         }
+        let (line, port) = serve(EngineKind::MlxLm, path).unwrap_or_else(|| {
+            let port = target.port.unwrap_or(super::mlx::DEFAULT_PORT);
+            (mlx_serve_step(path, port), port)
+        });
         return Some(RunPlan {
             engine: EngineKind::MlxLm,
             model: path.to_string(),
-            steps: vec![mlx_serve_step(path, super::mlx::DEFAULT_PORT)],
+            steps: vec![line],
             reason: "MLX-LM serves MLX model folders on Apple Silicon".into(),
+            port: Some(port),
+            decision: None,
         });
     }
     let file = target.file_name.clone().or_else(|| target.path.as_deref().and_then(|p| p.rsplit(['/', '\\']).next().map(str::to_string)));
@@ -312,6 +389,8 @@ pub fn plan_run(target: &RunTarget, installed: &[EngineKind], lms_models: &[Engi
                 model: m.id.clone(),
                 steps: if m.loaded { vec![] } else { vec![format!("lms {}", lms_load_args(&m.id, None).join(" "))] },
                 reason: if m.loaded { format!("Already loaded in LM Studio as {}", m.loaded_as.clone().unwrap_or_else(|| m.id.clone())) } else { "LM Studio already has this model in its library".into() },
+                port: None,
+                decision: None,
             });
         }
     }
@@ -323,16 +402,21 @@ pub fn plan_run(target: &RunTarget, installed: &[EngineKind], lms_models: &[Engi
                 model: name.to_string(),
                 steps: if known { vec![format!("POST /api/generate {{\"model\":\"{name}\",\"keep_alive\":\"30m\"}}")] } else { vec![format!("ollama pull {name}"), format!("POST /api/generate {{\"model\":\"{name}\",\"keep_alive\":\"30m\"}}")] },
                 reason: if known { "Ollama has this tag".into() } else { "Ollama pulls the tag, then loads it".into() },
+                port: None,
+                decision: None,
             });
         }
     }
     if let Some(path) = target.path.as_deref() {
         if has(EngineKind::LlamaCpp) {
+            let (line, port) = serve(EngineKind::LlamaCpp, path)?;
             return Some(RunPlan {
                 engine: EngineKind::LlamaCpp,
                 model: path.to_string(),
-                steps: vec![format!("llama-server -m \"{path}\" --port {llama_port} -ngl 999")],
+                steps: vec![line],
                 reason: "llama.cpp serves any GGUF file directly".into(),
+                port: Some(port),
+                decision: None,
             });
         }
         if has(EngineKind::LmStudio) {
@@ -341,6 +425,8 @@ pub fn plan_run(target: &RunTarget, installed: &[EngineKind], lms_models: &[Engi
                 model: path.to_string(),
                 steps: vec!["link the file into LM Studio's models folder".into(), "lms load <the linked model> -y".into()],
                 reason: "LM Studio is installed; the file is linked into its folder (no copy on the same drive)".into(),
+                port: None,
+                decision: None,
             });
         }
     }
@@ -447,31 +533,45 @@ mod tests {
         assert!(!valid_model_ref(""));
     }
 
+    /// A quick-launch profile as its TOML file would say it (independent of the struct's fields).
+    fn quick(kind: EngineKind, model: &str, port: u16, more: &str) -> Profile {
+        let id = serde_json::to_value(kind).unwrap().as_str().unwrap().to_string();
+        Profile::from_toml(&format!("name = \"{id}-quick\"\nengine = \"{id}\"\nmodel = '{model}'\nport = {port}\n{more}\n")).unwrap()
+    }
+
+    /// What the app passes to `plan_run`: the line `spawn_argv` builds for the quick profile.
+    fn real_serve(kind: EngineKind, model: &str) -> Option<(String, u16)> {
+        let port = super::super::start_guard::default_start_port(kind);
+        let program = crate::profiles::default_program(kind);
+        serve_line(program, &quick(kind, model, port, ""), None).ok().map(|l| (l, port))
+    }
+
     #[test]
     fn run_plans_prefer_an_engine_that_has_the_model() {
         let lms = parse_lms_models(LS, Some(PS)).unwrap();
-        let t = RunTarget { path: Some("D:/models/gemma-3-4b-Q4_K_M.gguf".into()), file_name: Some("gemma-3-4b-Q4_K_M.gguf".into()), name: None };
+        let t = RunTarget { path: Some("D:/models/gemma-3-4b-Q4_K_M.gguf".into()), file_name: Some("gemma-3-4b-Q4_K_M.gguf".into()), ..Default::default() };
         let all = [EngineKind::LmStudio, EngineKind::LlamaCpp, EngineKind::Ollama];
-        let p = plan_run(&t, &all, &lms, &[], 8080).unwrap();
+        let p = plan_run(&t, &all, &lms, &[], &real_serve).unwrap();
         assert_eq!((p.engine, p.model.as_str()), (EngineKind::LmStudio, "gemma-3-4b"));
         assert_eq!(p.steps, vec!["lms load gemma-3-4b -y"]);
 
-        let loaded = RunTarget { file_name: Some("Qwen3.6-UD-Q4_K_XL.gguf".into()), path: Some("x/Qwen3.6-UD-Q4_K_XL.gguf".into()), name: None };
-        let p = plan_run(&loaded, &all, &lms, &[], 8080).unwrap();
+        let loaded = RunTarget { file_name: Some("Qwen3.6-UD-Q4_K_XL.gguf".into()), path: Some("x/Qwen3.6-UD-Q4_K_XL.gguf".into()), ..Default::default() };
+        let p = plan_run(&loaded, &all, &lms, &[], &real_serve).unwrap();
         assert!(p.steps.is_empty() && p.reason.contains("Already loaded"));
 
-        let other = RunTarget { path: Some("D:/m/other.gguf".into()), file_name: None, name: None };
-        let p = plan_run(&other, &all, &lms, &[], 8080).unwrap();
-        assert_eq!(p.engine, EngineKind::LlamaCpp);
-        assert!(p.steps[0].contains("--port 8080"));
+        // llama.cpp: the step is the exact line the start spawns, on llama-server's own default port.
+        let other = RunTarget { path: Some("D:/m/other.gguf".into()), ..Default::default() };
+        let p = plan_run(&other, &all, &lms, &[], &real_serve).unwrap();
+        assert_eq!((p.engine, p.port), (EngineKind::LlamaCpp, Some(9931)));
+        assert_eq!(p.steps, vec!["llama-server -m D:/m/other.gguf -c 8192 -np 1 -ngl all --host 127.0.0.1 --port 9931 --jinja --reasoning-budget 0"]);
 
-        let p = plan_run(&other, &[EngineKind::LmStudio], &lms, &[], 8080).unwrap();
+        let p = plan_run(&other, &[EngineKind::LmStudio], &lms, &[], &real_serve).unwrap();
         assert_eq!(p.engine, EngineKind::LmStudio);
 
         let tag = RunTarget { name: Some("qwen3:4b".into()), ..Default::default() };
-        let p = plan_run(&tag, &[EngineKind::Ollama], &[], &[], 8080).unwrap();
+        let p = plan_run(&tag, &[EngineKind::Ollama], &[], &[], &real_serve).unwrap();
         assert_eq!((p.engine, p.steps.len()), (EngineKind::Ollama, 2));
-        assert!(plan_run(&other, &[EngineKind::Ollama], &[], &[], 8080).is_none());
+        assert!(plan_run(&other, &[EngineKind::Ollama], &[], &[], &real_serve).is_none());
     }
 
     #[test]
@@ -484,12 +584,57 @@ mod tests {
         assert!(!looks_like_mlx_folder("/Users/me/models/mlx/odd.gguf"));
         let t = RunTarget { path: Some(folder.into()), ..Default::default() };
         let all = [EngineKind::MlxLm, EngineKind::LlamaCpp, EngineKind::LmStudio];
-        let p = plan_run(&t, &all, &[], &[], 8080).unwrap();
+        // Without a profile at hand the plan still names folder and port.
+        let p = plan_run(&t, &all, &[], &[], &|_, _| None).unwrap();
         assert_eq!(p.engine, EngineKind::MlxLm);
         assert_eq!(p.steps, vec![format!("mlx_lm.server --model \"{folder}\" --host 127.0.0.1 --port 8090")]);
-        assert!(plan_run(&t, &[EngineKind::LlamaCpp], &[], &[], 8080).is_none(), "llama.cpp cannot load an MLX folder");
+        // With it, the line is what `mlx_lm.server` is started with, flags included.
+        let p = plan_run(&t, &all, &[], &[], &real_serve).unwrap();
+        assert_eq!(p.port, Some(8090));
+        assert!(p.steps[0].starts_with(&format!("mlx_lm.server --model {folder} --host 127.0.0.1 --port 8090 --max-tokens 8192")), "{}", p.steps[0]);
+        assert!(plan_run(&t, &[EngineKind::LlamaCpp], &[], &[], &real_serve).is_none(), "llama.cpp cannot load an MLX folder");
         let s = support(EngineKind::MlxLm).unwrap();
         assert!(s.can_pull && s.can_load && s.pull_hint.contains("mlx-community/"));
+    }
+
+    #[test]
+    fn the_previewed_command_is_the_spawned_command() {
+        // Every engine Anvil spawns: the line shown (parsed back) is exactly the argv started.
+        let cases = [
+            (EngineKind::LlamaCpp, "C:/models/My Models/q.gguf", "context = 16384\nparallel = 2\nkv_cache = \"q8_0\"\nargs = [\"--alias\", \"chat\"]"),
+            (EngineKind::KoboldCpp, "/m/q.gguf", ""),
+            (EngineKind::Llamafile, "/m/q.gguf", ""),
+            (EngineKind::MlxLm, "/m/mlx/o/Qwen3-4B-4bit", "thinking = \"off\""),
+            (EngineKind::LlamaSwap, "/etc/llama-swap.yaml", ""),
+            (EngineKind::Strata, "C:/S/strata-qwen36.json", "parallel = 4"),
+            (EngineKind::Ollama, "", ""),
+        ];
+        for (kind, model, more) in cases {
+            let p = quick(kind, model, 9940, more);
+            let program = crate::profiles::default_program(kind);
+            let argv = spawn_argv(&p, None).unwrap();
+            let line = serve_line(program, &p, None).unwrap();
+            let shown = crate::profiles::split_args(&line).unwrap();
+            assert_eq!(shown[0], program);
+            assert_eq!(shown[1..], argv[..], "{kind:?}: {line}");
+            // The profile editor's preview builds the same argv (LM Studio's is `lms load`, not a server).
+            assert_eq!(p.command_preview(program, None).args, argv, "{kind:?}");
+            if kind != EngineKind::Ollama {
+                assert!(line.contains("9940"), "{kind:?} listens on the profile's port: {line}");
+            }
+        }
+        assert!(spawn_argv(&quick(EngineKind::LmStudio, "qwen3-4b", 1234, ""), None).is_err(), "LM Studio's server is not a process Anvil spawns");
+        assert!(spawn_argv(&quick(EngineKind::Strata, "", 8080, ""), None).is_err());
+    }
+
+    #[test]
+    fn secrets_never_reach_the_shown_line() {
+        let p = quick(EngineKind::LlamaCpp, "/m/q.gguf", 9931, "args = [\"--api-key\", \"sk-secret\", \"--hf-token=hf_abc\"]");
+        let argv = spawn_argv(&p, None).unwrap();
+        assert!(argv.contains(&"sk-secret".to_string()), "the process still gets the key");
+        let line = serve_line("llama-server", &p, None).unwrap();
+        assert!(!line.contains("sk-secret") && !line.contains("hf_abc"), "{line}");
+        assert!(line.contains("--api-key *** --hf-token=***"), "{line}");
     }
 
     #[test]

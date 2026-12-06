@@ -4,6 +4,7 @@ mod appux;
 mod commands;
 mod downloads_run;
 mod diagnostics;
+mod engine_guard;
 mod engines_run;
 mod engine_extras;
 mod mlx_run;
@@ -118,6 +119,8 @@ pub fn run() {
             commands::engine_updates,
             commands::engine_runs,
             commands::engine_restart,
+            commands::engine_preflight,
+            commands::engines_snapshot,
             commands::downloads_list,
             commands::download_enqueue,
             commands::download_pause,
