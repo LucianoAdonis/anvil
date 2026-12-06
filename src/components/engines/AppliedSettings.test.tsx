@@ -35,7 +35,7 @@ describe("AppliedSettings", () => {
     expect(within(context).getByText("Auto")).toBeInTheDocument();
     expect(within(context).getByText("131072")).toBeInTheDocument();
     expect(within(context).getByText("match")).toBeInTheDocument();
-    expect(within(table).getByText("GPU memory").closest("tr")).toHaveTextContent(/about 27\.4 GB.*28\.1 GB/);
+    expect(within(table).getByText("GPU memory").closest("tr")).toHaveTextContent(/about 25\.5 GiB.*26\.2 GiB/);
     expect(screen.getByText("Read from /props, /slots, load log.")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /read again/i }));

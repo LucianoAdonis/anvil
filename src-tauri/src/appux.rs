@@ -58,7 +58,7 @@ pub async fn model_load_preview(state: State<'_, AppState>, kind: EngineKind, mo
             }
             let inst = install::find_installation(kind, &state.store.engines_dir());
             let exe = inst.path.ok_or_else(|| Error::Other(format!("{} is not installed", kind.display_name())))?;
-            let mut profile = crate::commands::quick_profile(kind, Some(model), port, context, None);
+            let mut profile = crate::commands::quick_profile(&state, kind, Some(model), port, context, None);
             let pf = crate::engine_guard::preflight(&state, &profile, replace.unwrap_or(kind == EngineKind::MlxLm)).await?;
             match pf.decision {
                 StartDecision::Start { port, .. } | StartDecision::Replace { port, .. } => {

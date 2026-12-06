@@ -310,7 +310,7 @@ const info = (kind: CatalogEntry["info"]["kind"], name: string, monogram: string
 
 export const catalog: CatalogEntry[] = [
   { info: info("lmstudio", "LM Studio", "LM", true), installation: installed[0].installation, plan: installed[0].plan, rank: 2, reason: "Easiest start on NVIDIA, with a model browser and JSON-safe output." },
-  { info: info("llamacpp", "llama.cpp", "LC", true), installation: installed[1].installation, plan: installed[1].plan, rank: 1, reason: "Official CUDA build for your NVIDIA GPU. Any llama-server flag can be passed as a raw argument; 28 are built in." },
+  { info: info("llamacpp", "llama.cpp", "LC", true), installation: installed[1].installation, plan: installed[1].plan, rank: 1, reason: "Official CUDA build for your NVIDIA GPU. Any llama-server flag can be passed as a raw argument; 29 are built in." },
   { info: info("ollama", "Ollama", "OL", true), installation: installed[2].installation, plan: installed[2].plan, rank: 4, reason: "Simplest setup; fewer tuning options." },
   { info: info("strata", "Strata", "ST", false), installation: installed[3].installation, plan: installed[3].plan, rank: 3, reason: "Fast single-request decode on NVIDIA for the models it supports." },
 ];
@@ -610,7 +610,7 @@ export const appliedLlama: import("../lib/api").Applied = {
     { setting: "KV cache", asked: "q8_0", actual: "q8_0", status: "applied" },
     { setting: "Batch", asked: "4096", actual: "2048", status: "differs", note: "Asked for 4096; llama.cpp reports 2048" },
     { setting: "Vision", asked: "Auto", actual: "off", status: "applied", note: "no matching mmproj file beside the model" },
-    { setting: "GPU memory", asked: "about 27.4 GB", actual: "28.1 GB", status: "applied", note: "Anvil estimated 27.4 GB, the engine allocated 28.1 GB on the GPU (model 21.9 GB, KV cache 4.3 GB, compute 1.9 GB)" },
+    { setting: "GPU memory", asked: "about 25.5 GiB", actual: "26.2 GiB", status: "applied", note: "Anvil estimated 25.5 GiB, the engine allocated 26.2 GiB on the GPU (model 20.4 GiB, KV cache 4.0 GiB, compute 1.8 GiB)" },
   ],
   not_applied: [],
   sources: ["/props", "/slots", "load log"],

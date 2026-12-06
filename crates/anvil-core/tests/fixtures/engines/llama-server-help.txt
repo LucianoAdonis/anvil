@@ -61,6 +61,18 @@ load_backend: loaded CUDA backend from C:\ai\llama.cpp\ggml-cuda.dll
                                         (env: LLAMA_ARG_FIT_TARGET)
 -m,    --model FNAME                    model path to load
                                         (env: LLAMA_ARG_MODEL)
+-v,    --verbose, --log-verbose         Set verbosity level to infinity (i.e. log all messages, useful for
+                                        debugging)
+-lv,   --verbosity, --log-verbosity N   Set the verbosity threshold. Messages with a higher verbosity will be
+                                        ignored. Values:
+                                         - 0: generic output
+                                         - 1: error
+                                         - 2: warning
+                                         - 3: info
+                                         - 4: trace (more info)
+                                         - 5: debug
+                                        (default: 3)
+                                        (env: LLAMA_ARG_LOG_VERBOSITY)
 
 
 ----- sampling params -----

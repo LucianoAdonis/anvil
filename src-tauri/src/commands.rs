@@ -594,7 +594,7 @@ pub struct LaunchRequest {
 /// Launch an engine without saving a profile ("quick launch" from an engine card).
 #[tauri::command]
 pub async fn engine_launch(app: AppHandle, state: State<'_, AppState>, req: LaunchRequest) -> Result<StartedEngine> {
-    let profile = quick_profile(req.engine, req.model, req.port, req.context, req.parallel);
+    let profile = quick_profile(&state, req.engine, req.model, req.port, req.context, req.parallel);
     resolve_and_start(&app, &state, &profile, StartOpts { replace: req.replace, ..Default::default() }).await
 }
 
@@ -617,7 +617,7 @@ pub struct PreflightRequest {
 pub async fn engine_preflight(state: State<'_, AppState>, req: PreflightRequest) -> Result<engine_guard::Preflight> {
     let mut profile = match req.profile {
         Some(p) => p,
-        None => quick_profile(req.engine, req.model, None, None, None),
+        None => quick_profile(&state, req.engine, req.model, None, None, None),
     };
     if req.port.is_some() {
         profile.port = req.port;
@@ -625,12 +625,32 @@ pub async fn engine_preflight(state: State<'_, AppState>, req: PreflightRequest)
     engine_guard::preflight(&state, &profile, req.replace).await
 }
 
-/// The unsaved profile a quick launch runs (also used to preview its command): Auto context,
-/// slots and GPU layers, so the engine sizes them (llama.cpp's --fit), and thinking left to the
-/// engine and the model (`anvil_core::profiles::quick_profile`). The port is what the user
-/// chose, or `None` for the start guard to pick.
-pub fn quick_profile(engine: EngineKind, model: Option<String>, port: Option<u16>, context: Option<u64>, parallel: Option<u32>) -> Profile {
-    anvil_core::profiles::quick_profile(engine, model, port, context, parallel)
+/// The unsaved profile a quick launch runs (also used to preview its command): Auto slots and
+/// GPU layers, so the engine sizes them (llama.cpp's --fit), and thinking left to the engine and
+/// the model (`anvil_core::profiles::quick_profile`). A llama.cpp model file with no context
+/// given starts at 32K when the model allows more and 32K fits in GPU memory, else Auto
+/// (`anvil_core::profiles::cap_quick_launch_context`). The port is what the user chose, or
+/// `None` for the start guard to pick.
+pub fn quick_profile(state: &AppState, engine: EngineKind, model: Option<String>, port: Option<u16>, context: Option<u64>, parallel: Option<u32>) -> Profile {
+    let mut p = anvil_core::profiles::quick_profile(engine, model, port, context, parallel);
+    anvil_core::profiles::cap_quick_launch_context(&mut p, || quick_launch_budget(state.store.settings().ok().and_then(|s| s.unified_gpu_share)));
+    p
+}
+
+/// The memory budget quick launches are sized against, detected at most once a minute: the
+/// preview, the guard and the start all build the same profile, and hardware detection runs
+/// nvidia-smi or reads the registry.
+fn quick_launch_budget(share: Option<f64>) -> fit::MemoryBudget {
+    static CACHE: Mutex<Option<(std::time::Instant, Option<f64>, fit::MemoryBudget)>> = Mutex::new(None);
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, s, budget)) = cache.as_ref() {
+        if *s == share && at.elapsed() < std::time::Duration::from_secs(60) {
+            return budget.clone();
+        }
+    }
+    let budget = fit::memory_budget(&hardware::detect(), share);
+    *cache = Some((std::time::Instant::now(), share, budget.clone()));
+    budget
 }
 
 #[tauri::command]

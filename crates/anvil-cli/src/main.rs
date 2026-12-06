@@ -65,6 +65,11 @@ async fn main() {
 }
 
 async fn run(args: &[String]) -> anvil_core::Result<()> {
+    // `anvil bench --help` prints the help; it never runs the command.
+    if args.iter().any(|a| a == "--help" || a == "-h") || args.first().is_some_and(|a| a == "help") {
+        println!("{HELP}");
+        return Ok(());
+    }
     let store = Store::open(Store::default_root())?;
     anvil_core::engines::builds::set_build_folders(&store.settings().unwrap_or_default().llamacpp_build_folders);
     match args.first().map(String::as_str) {

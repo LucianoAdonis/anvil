@@ -10,6 +10,8 @@
 //!   lets it wire only about 75% of it by default, so counting all of RAM as VRAM overstates
 //!   what fits.
 
+use std::path::Path;
+
 use serde::{Deserialize, Serialize};
 
 use super::gguf::GgufInfo;
@@ -17,6 +19,12 @@ use crate::engines::install::GpuVendor;
 use crate::hardware::HardwareInfo;
 
 pub const GIB: u64 = 1 << 30;
+
+/// The flat allowance every estimate adds for compute buffers, the GPU runtime and similar.
+/// llama.cpp's real compute buffers grow with the model and the context (about 0.2 GiB for a
+/// 1.5B model at 32K, 4.8 GiB for Qwen3.5-9B at 231K on a Mac), so the "applied" panel names
+/// the gap when it matters.
+pub const OVERHEAD_BYTES: u64 = GIB;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct FitInput {
@@ -316,13 +324,45 @@ pub fn input_for_budget(
         kv_bytes_per_element: kv_bpe,
         vram_bytes: budget.vram_bytes,
         ram_bytes: budget.ram_bytes,
-        overhead_bytes: GIB,
+        overhead_bytes: OVERHEAD_BYTES,
         kv_layers: hybrid.then_some(layout.kv_layers),
         kv_head_layers: hybrid.then_some(layout.kv_head_layers),
         recurrent_state_bytes: layout.recurrent_state_bytes,
         slots: slots.max(1),
         unified_memory: budget.unified,
     })
+}
+
+/// Context a llama.cpp quick launch starts with when it fits (L's 0.5.1 decision): room for
+/// coding agents and long chats, without filling GPU memory with the model's full context.
+pub const QUICK_LAUNCH_CONTEXT: u64 = 32_768;
+
+/// Slots llama-server runs when `-np` is not given: 4 sequences sharing one cache.
+pub const LLAMA_AUTO_SLOTS: u64 = 4;
+
+/// The context for a llama.cpp quick launch: `QUICK_LAUNCH_CONTEXT` when the model allows more
+/// and that context fits in GPU memory (the `FitsVram` verdict, f16 cache); `None` when the
+/// model's own context is no larger or unknown, or 32K would not fit, so no flag is passed and
+/// llama.cpp sizes it (`--fit`). With `parallel` unset the slots share one cache of the whole
+/// context (llama.cpp's unified cache); with it set each slot gets the context.
+pub fn quick_launch_context(info: &GgufInfo, weights_bytes: u64, budget: &MemoryBudget, parallel: Option<u32>) -> Option<u64> {
+    if info.context_length? <= QUICK_LAUNCH_CONTEXT {
+        return None;
+    }
+    let (cache_tokens, slots) = match parallel {
+        Some(p) => (QUICK_LAUNCH_CONTEXT * u64::from(p.max(1)), u64::from(p.max(1))),
+        None => (QUICK_LAUNCH_CONTEXT, LLAMA_AUTO_SLOTS),
+    };
+    let input = input_for_budget(info, weights_bytes, cache_tokens, "f16", budget, slots)?;
+    (estimate(&input).verdict == Verdict::FitsVram).then_some(QUICK_LAUNCH_CONTEXT)
+}
+
+/// `quick_launch_context` for a GGUF file (a split model counts every part). `None` when the
+/// file cannot be read.
+pub fn quick_launch_context_for(path: &Path, budget: &MemoryBudget, parallel: Option<u32>) -> Option<u64> {
+    let info = super::gguf::read_gguf_header(path).ok()?;
+    let size = super::scan::model_bytes(path).ok()?;
+    quick_launch_context(&info, size, budget, parallel)
 }
 
 #[cfg(test)]
@@ -569,6 +609,84 @@ mod tests {
         assert_eq!(e.verdict, Verdict::PartialOffload);
         assert_eq!(e.vram_bytes, 48 * GIB);
         assert!(e.notes.iter().any(|n| n.contains("Unified memory")), "{:?}", e.notes);
+    }
+
+    fn gpu(vram_gib: u64) -> MemoryBudget {
+        MemoryBudget { vram_bytes: vram_gib * GIB, ram_bytes: 64 * GIB, unified: false, gpu_share: 1.0 }
+    }
+
+    /// A plain transformer that allows 128K: 48 layers, 4 KV heads of 128+128.
+    fn long_context_model() -> GgufInfo {
+        GgufInfo {
+            block_count: Some(48),
+            head_count_kv: Some(4),
+            key_length: Some(128),
+            value_length: Some(128),
+            context_length: Some(131_072),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn quick_launches_start_at_32k_only_when_it_fits() {
+        let m = long_context_model();
+        // 20 GiB of weights + a 3 GiB f16 cache for 32K + 1 GiB overhead = 24 GiB.
+        assert_eq!(quick_launch_context(&m, 20 * GIB, &gpu(24), None), Some(QUICK_LAUNCH_CONTEXT));
+        assert_eq!(quick_launch_context(&m, 20 * GIB, &gpu(23), None), None, "32K does not fit: llama.cpp sizes it");
+        // Two set slots get 32K each: a 6 GiB cache, 27 GiB in all.
+        assert_eq!(quick_launch_context(&m, 20 * GIB, &gpu(26), Some(2)), None);
+        assert_eq!(quick_launch_context(&m, 20 * GIB, &gpu(27), Some(2)), Some(QUICK_LAUNCH_CONTEXT));
+        // A model that allows no more than 32K, or does not say, keeps llama.cpp's own sizing.
+        let short = GgufInfo { context_length: Some(32_768), ..long_context_model() };
+        assert_eq!(quick_launch_context(&short, GIB, &gpu(80), None), None);
+        let unknown = GgufInfo { context_length: None, ..long_context_model() };
+        assert_eq!(quick_launch_context(&unknown, GIB, &gpu(80), None), None);
+        // Without the shape of its cache there is no estimate either.
+        let shapeless = GgufInfo { head_count_kv: None, ..long_context_model() };
+        assert_eq!(quick_launch_context(&shapeless, GIB, &gpu(80), None), None);
+    }
+
+    #[test]
+    fn auto_slots_count_the_recurrent_state_four_times() {
+        // Qwen3.6-35B-A3B allows 256K; its 30 recurrent layers hold about 63 MiB per slot.
+        let q = GgufInfo { context_length: Some(262_144), ..qwen36() };
+        let weights = 20 * GIB;
+        let input = input_for_budget(&q, weights, QUICK_LAUNCH_CONTEXT, "f16", &gpu(64), LLAMA_AUTO_SLOTS).unwrap();
+        let total = estimate(&input).total_bytes;
+        let exact = MemoryBudget { vram_bytes: total, ..gpu(64) };
+        assert_eq!(quick_launch_context(&q, weights, &exact, None), Some(QUICK_LAUNCH_CONTEXT));
+        let short = MemoryBudget { vram_bytes: total - 1, ..gpu(64) };
+        assert_eq!(quick_launch_context(&q, weights, &short, None), None);
+    }
+
+    #[test]
+    fn quick_launch_context_reads_the_file() {
+        // A GGUF header with no tensors: general.architecture, then the llama.* numbers.
+        let mut v = b"GGUF".to_vec();
+        v.extend(3u32.to_le_bytes());
+        v.extend(0u64.to_le_bytes());
+        let numbers = [("llama.context_length", 131_072u64), ("llama.block_count", 1), ("llama.attention.head_count_kv", 1), ("llama.attention.key_length", 128), ("llama.attention.value_length", 128)];
+        v.extend((numbers.len() as u64 + 1).to_le_bytes());
+        let text = |v: &mut Vec<u8>, s: &str| {
+            v.extend((s.len() as u64).to_le_bytes());
+            v.extend(s.as_bytes());
+        };
+        text(&mut v, "general.architecture");
+        v.extend(8u32.to_le_bytes());
+        text(&mut v, "llama");
+        for (k, n) in numbers {
+            text(&mut v, k);
+            v.extend(10u32.to_le_bytes());
+            v.extend(n.to_le_bytes());
+        }
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("tiny.gguf");
+        std::fs::write(&file, &v).unwrap();
+        assert_eq!(quick_launch_context_for(&file, &gpu(8), None), Some(QUICK_LAUNCH_CONTEXT));
+        assert_eq!(quick_launch_context_for(&file, &gpu(1), None), None, "1 GiB of overhead alone fills it");
+        assert_eq!(quick_launch_context_for(&d.path().join("missing.gguf"), &gpu(8), None), None);
+        std::fs::write(&file, b"not a model").unwrap();
+        assert_eq!(quick_launch_context_for(&file, &gpu(8), None), None);
     }
 
     #[test]
