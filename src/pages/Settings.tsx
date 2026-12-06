@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { Settings as SettingsType } from "../lib/api";
+import type { Experience, Settings as SettingsType } from "../lib/api";
 import { api } from "../lib/api";
 import { errorText } from "../lib/format";
+import { EXPERIENCE_CHOICES, useExperience } from "../lib/experience";
 import { chooseTheme, getTheme, THEME_CHOICES, useTheme, type ThemeChoice } from "../lib/theme";
 import { useUpdates } from "../lib/updates";
 import { Badge, Button, Card, Notice, PageHeader, SegmentedControl, Toggle } from "../components/ui";
@@ -44,6 +45,14 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const updates = useUpdates();
+  const experience = useExperience();
+
+  // The level applies and saves at once. Choosing expert also turns advanced options on (see
+  // saveExperience), so the toggle below follows and a later Save keeps both.
+  const chooseLevel = (level: Experience) => {
+    if (level === "expert" && experience.chosen !== "expert") setShowAdvanced(true);
+    void experience.setLevel(level);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -115,6 +124,9 @@ export default function SettingsPage() {
         community_url: communityUrl,
         update_checks: updateChecks,
         show_advanced: showAdvanced,
+        // The level and the guide save themselves; keep what is current, not the loaded copy.
+        experience: experience.chosen ?? loaded?.experience ?? null,
+        onboarded: experience.onboarded || !!loaded?.onboarded,
       } as SettingsType);
       setSaved(true);
     } catch (e) {
@@ -182,19 +194,34 @@ export default function SettingsPage() {
             />
           </SettingsSection>
 
-          <SettingsSection title="Help" description="New to local models? Start here. Every ? next to a setting explains it in plain words.">
+          <SettingsSection id="settings-experience" title="Experience level" description="How much Anvil explains. Applies at once.">
+            <div className="field">
+              <span>Your experience with local models</span>
+              <SegmentedControl<Experience>
+                label="Experience level"
+                value={experience.level}
+                onChange={chooseLevel}
+                options={EXPERIENCE_CHOICES.map((c) => ({ id: c.id, label: c.label }))}
+              />
+              <ul className="field-hint" style={{ margin: 0, paddingLeft: 18 }}>
+                {EXPERIENCE_CHOICES.map((c) => <li key={c.id}><strong>{c.short}:</strong> {c.effect}</li>)}
+              </ul>
+            </div>
+            <Toggle
+              label="Show advanced options by default"
+              hint="Profiles open with raw arguments, environment variables and the command preview showing. On for experts unless you turn it off."
+              checked={showAdvanced}
+              onChange={(e) => setShowAdvanced(e.target.checked)}
+            />
+          </SettingsSection>
+
+          <SettingsSection title="Help" description="The first-run guide, the glossary and keyboard shortcuts.">
             <div className="row">
               <Button icon="sparkles" onClick={() => help.openOnboarding?.()}>Run the first-run guide</Button>
               <Button icon="info" onClick={() => help.openGlossary?.()}>Open the glossary</Button>
               <Button icon="zap" onClick={() => help.openShortcuts?.()}>Keyboard shortcuts</Button>
             </div>
             <p className="small muted">Press <kbd>{MOD}</kbd> <kbd>K</kbd> anywhere to jump to a page, run an action or look up a term.</p>
-            <Toggle
-              label="Show advanced options by default"
-              hint="Profiles open with raw arguments, environment variables and the command preview showing."
-              checked={showAdvanced}
-              onChange={(e) => setShowAdvanced(e.target.checked)}
-            />
           </SettingsSection>
 
           <SettingsSection title="Models" description="Folders scanned for GGUF files, in addition to the Anvil library and each engine's own folder.">

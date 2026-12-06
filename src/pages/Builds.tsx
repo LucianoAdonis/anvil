@@ -9,6 +9,7 @@ import { bytes, errorText } from "../lib/format";
 import { Badge, Button, Card, Chip, Icon, Notice, PageHeader, Section, SkeletonCards, Stat, TableWrap, useToast, type Tone } from "../components/ui";
 import { HelpTip } from "../components/help/HelpTip";
 import { Tip } from "../components/Tip";
+import { useExperience } from "../lib/experience";
 
 const FIT: Record<FitLabel, { tone: Tone; text: string }> = {
   fits: { tone: "ok", text: "Fits the GPU" },
@@ -128,6 +129,7 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
   const [view, setView] = useState<BuildView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tier, setTier] = useState("");
+  const { showGuidance } = useExperience();
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [done, setDone] = useState<Set<string>>(new Set());
   const toast = useToast();
@@ -184,7 +186,7 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
       <PageHeader
         eyebrow="Run"
         title="Your build"
-        description="What people with hardware like yours run, how fast it goes, and the biggest model you can push to. Every speed here is a community report, not a promise."
+        description={showGuidance ? "What people with hardware like yours run, how fast it goes, and the biggest model you can push to." : undefined}
         actions={
           <label className="inline">
             Show
@@ -221,7 +223,7 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
             </div>
           </Card>
 
-          <Tip id="builds:note" title="How Your build reads these numbers">{view.note}</Tip>
+          <Tip id="builds:note" title="How Your build reads these numbers" generic>{view.note}</Tip>
 
           <Section title="Push your limits" hint="Ranked by the Artificial Analysis index; unscored models by size">
             <div className="grid-cards" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>

@@ -9,6 +9,7 @@ import LlamaCppBuilds from "../components/engines/LlamaCppBuilds";
 import { Badge, Button, Card, Chip, Drawer, EmptyState, Icon, Menu, Modal, Notice, PageHeader, ProgressBar, Section, SkeletonCards, TableWrap, type MenuEntry } from "../components/ui";
 import { engineProfilesIntent, optimizeIntent, useGoTo } from "../lib/nav";
 import { HelpTip } from "../components/help/HelpTip";
+import { ForNewcomers } from "../lib/experience";
 import EngineKeyDialog from "../components/engines/EngineKeyDialog";
 import EngineModels, { MODEL_OPS_KINDS } from "../components/engines/EngineModels";
 import { presenceTone } from "../components/engines/presence";
@@ -284,7 +285,7 @@ export default function Engines() {
       ))}
       {doneMsg && <Notice tone="success">{doneMsg}</Notice>}
 
-      <EngineExplainer />
+      <ForNewcomers basic><EngineExplainer /></ForNewcomers>
 
       <div id="engine-packages" />
       <Section title="Packages" hint="Anvil installs and starts these; sorted by fit for this PC">

@@ -179,7 +179,11 @@ fn changed_fields(a: &Settings, b: &Settings) -> Result<Vec<String>> {
     let mut keys: Vec<String> = va.as_object().into_iter().flatten().map(|(k, _)| k.clone()).chain(vb.as_object().into_iter().flatten().map(|(k, _)| k.clone())).collect();
     keys.sort();
     keys.dedup();
-    Ok(keys.into_iter().filter(|k| !LOCAL_ONLY.contains(&k.as_str()) && va.get(k) != vb.get(k)).collect())
+    // A missing experience level never replaces the local one (see `apply`), so it is no change.
+    Ok(keys
+        .into_iter()
+        .filter(|k| !LOCAL_ONLY.contains(&k.as_str()) && va.get(k) != vb.get(k) && !(k == "experience" && vb.get(k).is_none()))
+        .collect())
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
@@ -223,6 +227,9 @@ pub fn apply(store: &Store, bundle: &Bundle, opts: ImportOptions) -> Result<Impo
                 community_url: local.community_url.clone(),
                 install_id: local.install_id.clone(),
                 onboarded: local.onboarded,
+                // A bundle from before experience levels (or from someone who never picked
+                // one) keeps the level chosen here.
+                experience: incoming.experience.or(local.experience),
                 dismissed_tips: local.dismissed_tips.clone(),
                 ..incoming.clone()
             };
@@ -345,6 +352,28 @@ mod tests {
         assert_eq!(after.community_url, local.community_url);
         assert_eq!(after.install_id.as_deref(), Some("mine"));
         assert!(after.onboarded);
+    }
+
+    #[test]
+    fn import_keeps_the_local_experience_level_when_the_bundle_has_none() {
+        use crate::store::Experience;
+        let (_d, s) = store();
+        let mut local = Settings::default();
+        local.experience = Some(Experience::Expert);
+        s.save_settings(&local).unwrap();
+        let bundle = |level: Option<Experience>| {
+            let mut incoming = Settings::default();
+            incoming.experience = level;
+            Bundle { schema: SCHEMA.into(), exported_at: "t".into(), anvil_version: "0.5.0".into(), settings: Some(incoming), profiles: vec![] }
+        };
+        // A bundle from 0.5.0 has no level: nothing to change, nothing changed.
+        assert!(plan(&s, &bundle(None)).unwrap().settings_changes.is_empty());
+        apply(&s, &bundle(None), ImportOptions { overwrite: false, settings: true }).unwrap();
+        assert_eq!(s.settings().unwrap().experience, Some(Experience::Expert));
+        // A bundle with a level brings it.
+        assert_eq!(plan(&s, &bundle(Some(Experience::New))).unwrap().settings_changes, vec!["experience"]);
+        apply(&s, &bundle(Some(Experience::New)), ImportOptions { overwrite: false, settings: true }).unwrap();
+        assert_eq!(s.settings().unwrap().experience, Some(Experience::New));
     }
 
     #[test]

@@ -18,6 +18,7 @@ import {
   type ToolsView,
 } from "../lib/api";
 import { errorText } from "../lib/format";
+import { useExperience } from "../lib/experience";
 import { Badge, Button, EmptyState, Icon, Modal, Notice, PageHeader, Section, SegmentedControl, Skeleton, Toggle, useToast } from "../components/ui";
 import { McpClientConfig } from "../components/tools/McpClientConfig";
 import { blankSetting, ServerCard, ServerDrawer } from "../components/tools/ServerSetup";
@@ -182,6 +183,7 @@ type Dialog = { kind: "configure" | "install" | "test"; entry: ToolServerEntry }
 
 export default function Tools() {
   const notify = useToast();
+  const { showGuidance } = useExperience();
   const [view, setView] = useState<ToolsView | null>(null);
   const [prereqs, setPrereqs] = useState<ToolPrereq[] | null>(null);
   const [skills, setSkills] = useState<SkillsView | null>(null);
@@ -234,7 +236,7 @@ export default function Tools() {
       <PageHeader
         eyebrow="System"
         title="Tools"
-        description="MCP servers give a local model tools: web search, reading pages, a browser, files, git, memory, databases and code sandboxes. Enable them once here; Anvil writes them into LM Studio, Claude Code, OpenCode, Continue, Cline and Zed, and its own Chat can call them with your approval."
+        description={showGuidance ? "MCP servers give a local model tools: web search, reading pages, a browser, files, git, memory, databases and code sandboxes. Enable them once here; Anvil writes them into LM Studio, Claude Code, OpenCode, Continue, Cline and Zed, and its own Chat can call them with your approval." : undefined}
       />
       {error && <Notice tone="error">{error}</Notice>}
 
@@ -262,7 +264,7 @@ export default function Tools() {
           groups.filter((g) => servers.some((s) => s.group === g.id)).map((g) => (
             <div key={g.id} className="stack" style={{ marginBottom: 16 }}>
               <h3 className="card-title-sm" style={{ margin: 0 }}>{g.name}</h3>
-              <p className="small muted" style={{ margin: 0 }}>{g.description}</p>
+              {showGuidance && <p className="small muted" style={{ margin: 0 }}>{g.description}</p>}
               <div className="tools-grid">
                 {servers.filter((s) => s.group === g.id).map((s) => (
                   <ServerCard

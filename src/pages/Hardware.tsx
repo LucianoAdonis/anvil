@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { api, storageApi } from "../lib/api";
 import type { HardwareAdvice, HardwareInfo, StorageDrive } from "../lib/api";
 import { bytes, errorText } from "../lib/format";
+import { useExperience } from "../lib/experience";
 import { Badge, Button, Card, EmptyState, Icon, Notice, PageHeader, ProgressBar, Section, Skeleton, Stat } from "../components/ui";
 import StorageSection from "../components/storage/StorageSection";
 import GpuLimitCard from "../components/hardware/GpuLimitCard";
@@ -18,6 +19,7 @@ export default function Hardware() {
   const [adviceError, setAdviceError] = useState<string | null>(null);
   const [adviceLoading, setAdviceLoading] = useState(true);
   const [drives, setDrives] = useState<StorageDrive[]>([]);
+  const { showGuidance } = useExperience();
 
   const loadAdvice = async () => {
     setAdviceLoading(true);
@@ -59,7 +61,7 @@ export default function Hardware() {
       <PageHeader
         eyebrow="System"
         title="Hardware"
-        description="What Anvil sees on this machine. Model fit estimates and engine recommendations use these numbers."
+        description={showGuidance ? "What Anvil sees on this machine. Model fit estimates and engine recommendations use these numbers." : undefined}
         actions={<Button icon="refresh" loading={loading} onClick={load}>Refresh</Button>}
       />
 

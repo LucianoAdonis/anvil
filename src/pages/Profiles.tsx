@@ -12,6 +12,7 @@ import { EffectPanel } from "../components/profiles/EffectPanel";
 import { DefaultDetail, DefaultsList, type ApplyResult } from "../components/profiles/Defaults";
 import { matchFile } from "./Optimize";
 import { optimizeIntent, useGoTo } from "../lib/nav";
+import { ForNewcomers, useExperience } from "../lib/experience";
 
 const DEFAULT_PROFILE: Omit<Profile, "name"> = {
   engine: "lmstudio",
@@ -96,6 +97,7 @@ export default function Profiles() {
   const [defaults, setDefaults] = useState<DefaultsView | null>(null);
   const [selectedDefault, setSelectedDefault] = useState<DefaultProfile | null>(null);
   const [engineFilter, setEngineFilter] = useState<EngineKind | "all">("all");
+  const { showGuidance } = useExperience();
   const [engines, setEngines] = useState<EngineStatus[]>([]);
   const [library, setLibrary] = useState<LibraryFile[]>([]);
   const [applyBusy, setApplyBusy] = useState(false);
@@ -394,7 +396,7 @@ export default function Profiles() {
     if (!editing) {
       return (
         <EmptyState icon="profiles" title="No profile selected">
-          Pick one of your profiles to edit it, start its engine or delete it, or a built-in default to see what it changes and apply it. A profile is one engine configuration saved as a TOML file.
+          Pick one of your profiles to edit it, start its engine or delete it, or a built-in default to see what it changes and apply it.
         </EmptyState>
       );
     }
@@ -608,7 +610,7 @@ export default function Profiles() {
       <PageHeader
         eyebrow="Run"
         title="Profiles"
-        description="A profile is one engine configuration: context, parallel slots, GPU layers, KV cache and thinking state. Start from a built-in default or make your own; each one shows what it changes."
+        description={showGuidance ? "A profile is one engine configuration: context, parallel slots, GPU layers, KV cache and thinking state. Start from a built-in default or make your own; each one shows what it changes." : undefined}
         actions={
           <>
             <Button icon="refresh" onClick={() => setRestoreOpen(true)}>Restore defaults</Button>
@@ -674,7 +676,7 @@ export default function Profiles() {
                 <button type="button" className="link-button small" onClick={() => setRestoreOpen(true)}>{hiddenCount} hidden</button>
               )}
             </div>
-            <p className="small muted" style={{ margin: 0 }}>Read-only templates from measured settings. Pick one to see what it changes, then apply it with a model or duplicate it to edit.</p>
+            <ForNewcomers><p className="small muted" style={{ margin: 0 }}>Read-only templates from measured settings. Pick one to see what it changes, then apply it with a model or duplicate it to edit.</p></ForNewcomers>
             <DefaultsList
               families={defaults.families}
               defaults={defaults.defaults}

@@ -20,6 +20,7 @@ import { publishDetected, useEngineStatus } from "../lib/engineStatus";
 import { nothingReady } from "../components/bench/startLogic";
 import { checkContext, loadContextFor, scenarioContext, suiteContext, tokensText } from "../components/bench/context";
 import { useGoTo } from "../lib/nav";
+import { useExperience } from "../lib/experience";
 import QueueCard from "../components/bench/QueueCard";
 import { addToQueue, getQueue, isQueueActive, useBenchQueue } from "../lib/benchQueue";
 
@@ -38,6 +39,7 @@ export default function Benchmarks() {
   const [startOpen, setStartOpen] = useState(false);
   const [readyMessage, setReadyMessage] = useState<string | null>(null);
   const goTo = useGoTo();
+  const { showGuidance } = useExperience();
 
   // Form state
   const [selectedEngineUrl, setSelectedEngineUrl] = useState("");
@@ -469,7 +471,7 @@ export default function Benchmarks() {
       <PageHeader
         eyebrow="Measure"
         title="Benchmarks"
-        description="Speed suites, parallel sweeps, multi-agent and quality runs with deterministic prompts. Every result records its thinking state, and results with different thinking states are never ranked as a race."
+        description={showGuidance ? "Speed suites, parallel sweeps, multi-agent and quality runs with deterministic prompts. Every result records its thinking state, and results with different thinking states are never ranked as a race." : undefined}
       />
 
       {error && <Notice tone="error">{error}</Notice>}
@@ -722,9 +724,9 @@ export default function Benchmarks() {
           </>
         }
       >
-        {shareInfo.available && !shareInfo.enabled && results.some((r) => r.validity !== "invalid") && (
+        {showGuidance && shareInfo.available && !shareInfo.enabled && results.some((r) => r.validity !== "invalid") && (
           <Notice tone="info">
-            <span>Sharing with the community is off, so results have no Share button. Turn it on in Settings to share them; only speeds, scores and a hardware summary are sent, never prompts, outputs or paths.</span>{" "}
+            <span>Sharing with the community is off, so results have no Share button. Settings lists what sharing sends.</span>{" "}
             <Button size="sm" variant="ghost" icon="settings" onClick={() => goTo("settings")}>Open Settings</Button>
           </Notice>
         )}

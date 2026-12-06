@@ -17,7 +17,8 @@ describe("Home", () => {
     const nav = vi.fn();
     render(<Home onNavigate={nav} />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Anvil");
-    expect(await screen.findByText(/2 engines running/i)).toBeInTheDocument();
+    expect(await screen.findByText("2 models loaded")).toBeInTheDocument();
+    expect(screen.getByText(/your local llm workbench/i)).toBeInTheDocument();
     expect(await screen.findByText(/RTX 5090/)).toBeInTheDocument();
     expect(await screen.findByText(/212\.4/)).toBeInTheDocument();
     expect(api.enginesDetect).toHaveBeenCalled();

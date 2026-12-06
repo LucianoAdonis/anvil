@@ -1554,3 +1554,13 @@ a.sim-tag:hover { text-decoration: underline; }
 
 /* Menus size to their longest entry instead of wrapping every label at the minimum width. */
 .menu { width: max-content; max-width: min(320px, calc(100vw - 24px)); }
+
+/* Experience level (src/lib/experience.tsx): the one-time question and a paused guide sit above
+   the page; the guide's level choices are cards. */
+.shell-notice { padding-top: 14px; padding-bottom: 0; }
+.shell-notice .notice { margin: 0; }
+.level-choice { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; gap: 4px; }
+.level-choice:hover, .level-choice[aria-pressed="true"] { border-color: var(--accent); }
+.level-choice:focus-visible { outline: none; box-shadow: var(--ring); }
+/* The glossary drawer opens from a ? inside dialogs too: keep it above them. */
+.glossary-layer { position: fixed; z-index: 70; }
