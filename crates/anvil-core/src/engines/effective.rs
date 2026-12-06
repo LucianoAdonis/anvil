@@ -111,6 +111,15 @@ pub struct Reported {
     /// A vision projector is loaded.
     pub vision: Option<bool>,
     pub memory: Option<Allocation>,
+    /// llama.cpp's `--fit` shrank the context: from the model's maximum to this.
+    #[serde(default)]
+    pub fit_context: Option<(u64, u64)>,
+    /// llama.cpp's `--fit` found everything fits and changed nothing.
+    #[serde(default)]
+    pub fit_unchanged: bool,
+    /// Anvil read the engine's console (it started it), whatever the console said.
+    #[serde(default)]
+    pub log_read: bool,
 }
 
 /// The last part of a path (`C:\m\q.gguf` -> `q.gguf`).
@@ -196,11 +205,42 @@ fn is_host(device: &str) -> bool {
 
 /// llama.cpp's load log (any lines around it, such as Anvil's own `[anvil]` lines, are skipped).
 /// Only the last load counts when the log holds several.
+///
+/// Current builds (b12359, checked on 2026-12-06) print the load details only at log level 4
+/// (`-lv 4`, see `flags::LlamaNames::trace_log`): `load_tensors:` (layers offloaded, model
+/// buffers), `llama_context:` (context, slots, batch, `flash_attn = auto`), `llama_kv_cache:`,
+/// `resolve_fused_ops: Flash Attention enabled` (what auto resolved to), `sched_reserve:`
+/// (compute buffers) and `common_params_fit_impl:` (what `--fit` changed). At their default level
+/// they keep one line, `load_model: initializing, n_slots = 4, n_ctx_slot = 231168, kv_unified =
+/// 'true'`. Lines start with a timestamp and a level letter (`0.02.314.026 I srv ...`), which
+/// does no harm: every match is on a substring.
 pub fn read_llama_log(lines: &[String], r: &mut Reported) {
-    let start = lines.iter().rposition(|l| l.contains("load_tensors:") && l.contains("offloaded")).map(|i| i.saturating_sub(16)).unwrap_or(0);
+    // The last load: from its "loading model" line, else a little before its offload line.
+    let loads: Vec<usize> = lines.iter().enumerate().filter(|(_, l)| l.contains("load_model: loading model")).map(|(i, _)| i).collect();
+    let start = loads
+        .last()
+        .copied()
+        .or_else(|| lines.iter().rposition(|l| l.contains("load_tensors:") && l.contains("offloaded")).map(|i| i.saturating_sub(16)))
+        .unwrap_or(0);
     let mut mem = Allocation::default();
     let mut any_mem = false;
     let mut any = false;
+    // What --fit changed for that load ("context size reduced from 262144 to 231168 -> ...", or
+    // "... no changes needed"), wherever it prints that next to the "loading model" line.
+    let fit_from = if loads.len() >= 2 { loads[loads.len() - 2] + 1 } else { 0 };
+    for l in lines[fit_from..].iter().map(String::as_str).filter(|l| l.contains("params_fit")) {
+        if let Some(rest) = l.split("context size reduced from ").nth(1) {
+            let mut nums = rest.split_whitespace().filter_map(|w| w.parse::<u64>().ok());
+            if let (Some(from), Some(to)) = (nums.next(), nums.next()) {
+                r.fit_context = Some((from, to));
+                r.fit_unchanged = false;
+                any = true;
+            }
+        } else if l.contains("no changes needed") {
+            r.fit_unchanged = true;
+            any = true;
+        }
+    }
     for line in &lines[start..] {
         let l = line.as_str();
         if l.contains("llama_context:") {
@@ -221,7 +261,7 @@ pub fn read_llama_log(lines: &[String], r: &mut Reported) {
                 r.ubatch = Some(n);
             }
             if let Some(v) = value_after(l, "kv_unified ") {
-                r.kv_unified = Some(v == "true");
+                r.kv_unified = Some(v.trim_matches('\'') == "true");
             }
             if let Some(v) = value_after(l, "flash_attn ") {
                 match v {
@@ -230,23 +270,38 @@ pub fn read_llama_log(lines: &[String], r: &mut Reported) {
                     _ => {}
                 }
             }
-            // The resolved value when flash attention was auto (older builds: "Flash Attention
-            // was auto, set to enabled").
-            if let Some(i) = l.find("Flash Attention") {
-                let rest = &l[i + "Flash Attention".len()..];
-                if !rest.trim_start().starts_with("over") {
-                    if rest.contains("set to disabled") {
-                        r.flash_attention = Some(false);
-                    } else if rest.contains("enabled") {
-                        r.flash_attention = Some(true);
-                    }
+        }
+        // What flash attention "auto" resolved to: "Flash Attention enabled" (current builds print
+        // it from resolve_fused_ops), or "Flash Attention was auto, set to enabled" (older ones).
+        // "Flash Attention over K/V rows not supported, set to disabled" is about one kernel.
+        if let Some(i) = l.find("Flash Attention") {
+            let rest = &l[i + "Flash Attention".len()..];
+            if !rest.trim_start().starts_with("over") {
+                if rest.contains("disabled") {
+                    r.flash_attention = Some(false);
+                } else if rest.contains("enabled") {
+                    r.flash_attention = Some(true);
                 }
             }
-            if let Some((dev, mib)) = buffer(l, "compute buffer size") {
-                if !is_host(&dev) {
-                    mem.compute_gpu += mib;
-                    any_mem = true;
-                }
+        }
+        // The one line current builds keep at their default log level.
+        if l.contains("load_model: initializing,") {
+            if let Some(n) = value_after(l, "n_slots ").and_then(|v| v.trim_end_matches(',').parse().ok()) {
+                r.slots = Some(n);
+                any = true;
+            }
+            if let Some(n) = value_after(l, "n_ctx_slot ").and_then(|v| v.trim_end_matches(',').parse().ok()) {
+                r.context_per_slot = Some(n);
+                any = true;
+            }
+            if let Some(v) = value_after(l, "kv_unified ") {
+                r.kv_unified = Some(v.trim_end_matches(',').trim_matches('\'') == "true");
+            }
+        }
+        if let Some((dev, mib)) = buffer(l, "compute buffer size") {
+            if !is_host(&dev) {
+                mem.compute_gpu += mib;
+                any_mem = true;
             }
         }
         if let Some(i) = l.find("offloaded ").filter(|_| l.contains("layers to GPU")) {
@@ -284,13 +339,14 @@ pub fn read_llama_log(lines: &[String], r: &mut Reported) {
             r.kv_v = ty("V (");
         }
         if let Some(rest) = l.split("n_threads = ").nth(1) {
-            r.threads = rest.split_whitespace().next().and_then(|v| v.parse().ok());
+            r.threads = rest.split_whitespace().next().and_then(|v| v.trim_end_matches(',').parse().ok());
             r.threads_batch = rest.split("n_threads_batch = ").nth(1).and_then(|s| s.split(')').next()).and_then(|v| v.trim().parse().ok());
         }
         if l.contains("loaded multimodal model") {
             r.vision = Some(true);
         }
     }
+    r.log_read = !lines.is_empty();
     if any_mem {
         r.memory = Some(mem);
     }
@@ -438,7 +494,13 @@ pub fn compare(engine: EngineKind, profile: Option<&Profile>, r: &Reported, esti
         }
         _ => {
             let asked = profile.and_then(|p| p.context).map(|c| c.to_string());
-            let auto_note = if llama_like { "--fit sized it to the free memory (the model's own context, shrunk when it does not fit)" } else { "" };
+            let auto_note = match (llama_like, r.fit_context, r.fit_unchanged) {
+                (false, _, _) => String::new(),
+                (true, Some((from, _)), _) => format!("--fit cut it from {from}, the model's maximum, to fit the free memory"),
+                (true, None, true) => "the model's own maximum: it fit, so --fit changed nothing".to_string(),
+                (true, None, false) => "--fit sized it to the free memory (the model's own context, shrunk when it does not fit)".to_string(),
+            };
+            let auto_note = auto_note.as_str();
             let per_slot = r.context_per_slot.or_else(|| match (r.context_total, r.slots, r.kv_unified) {
                 (Some(t), _, Some(true)) => Some(t),
                 (Some(t), Some(s), _) if s > 0 => Some(t / s as u64),
@@ -489,7 +551,14 @@ pub fn compare(engine: EngineKind, profile: Option<&Profile>, r: &Reported, esti
             let rw = match (asked_gpu, r.gpu_layers) {
                 (None, _) => row("GPU layers", None, actual.clone(), if actual.is_some() { AppliedStatus::Applied } else { AppliedStatus::Unknown }, None),
                 (Some(GpuLayers::Auto), Some(_)) => row("GPU layers", Some("Auto".into()), actual, AppliedStatus::Applied, Some(format!("{name} placed them to fit the free memory"))),
-                (Some(asked), None) => row("GPU layers", Some(gpu_text(&asked)), None, AppliedStatus::Unknown, Some("Not in the log: Anvil reads it only for engines it started".into())),
+                (Some(asked), None) => {
+                    let why = if r.log_read {
+                        "Not in the console: this llama.cpp build prints it only at log level 4 (-lv 4)"
+                    } else {
+                        "Not in the log: Anvil reads it only for engines it started"
+                    };
+                    row("GPU layers", Some(gpu_text(&asked)), None, AppliedStatus::Unknown, Some(why.into()))
+                }
                 (Some(asked), Some((a, b))) => {
                     let ok = match asked {
                         GpuLayers::Auto => true,
@@ -502,6 +571,12 @@ pub fn compare(engine: EngineKind, profile: Option<&Profile>, r: &Reported, esti
                 }
             };
             rows.push(rw);
+        }
+        // LM Studio does not report the offload it applied: say so when the profile asked for one.
+        EngineKind::LmStudio => {
+            if let Some(asked) = asked_gpu.filter(|g| *g != GpuLayers::Auto) {
+                rows.push(row("GPU offload", Some(gpu_text(&asked)), None, AppliedStatus::Unknown, Some("LM Studio does not report the GPU offload it applied".into())));
+            }
         }
         _ => {}
     }
@@ -828,13 +903,14 @@ pub fn parse_lmstudio_load(v: &Value, p: &Profile) -> Option<LmStudioLoad> {
         rows.push(AppliedRow { setting: setting.into(), asked: Some(asked.unwrap_or_else(|| "Auto".into())), actual, status, note });
     };
     push("Context", p.total_context().map(|c| c.to_string()), num(r.context_total));
+    push("Parallel slots", p.parallel.map(|n| n.to_string()), num(r.slots));
     push("Eval batch size", p.batch.map(|b| b.to_string()), num(r.batch));
     push("Flash attention", on_off(p.flash_attention), on_off(r.flash_attention));
     if p.experts.is_some() || r.experts.is_some() {
         push("Experts per token", num(p.experts), num(r.experts));
     }
     if let Some(o) = r.kv_offload {
-        rows.push(AppliedRow { setting: "KV cache on the GPU".into(), asked: None, actual: on_off(Some(o)), status: AppliedStatus::Applied, note: None });
+        rows.push(AppliedRow { setting: "KV cache on the GPU".into(), asked: Some("Auto".into()), actual: on_off(Some(o)), status: AppliedStatus::Applied, note: Some("LM Studio chose it".into()) });
     }
     Some(LmStudioLoad { instance_id, load_time_seconds: v.get("load_time_seconds").and_then(Value::as_f64), rows, not_applied: lmstudio_load_body(p).1 })
 }
@@ -1086,7 +1162,55 @@ mod tests {
         assert_eq!(older.flash_attention, Some(true));
         let mut nothing = Reported::default();
         read_llama_log(&["[anvil] starting".into(), "random".into()], &mut nothing);
-        assert_eq!(nothing, Reported::default());
+        assert_eq!(nothing, Reported { log_read: true, ..Reported::default() }, "a console was read, and it said nothing");
+    }
+
+    #[test]
+    fn current_llama_cpp_logs() {
+        let lines = |s: &str| s.lines().map(str::to_string).collect::<Vec<_>>();
+        // b12359 at -lv 4 (how Anvil starts it), captured on an M4 Mac on 2026-12-06: the load
+        // details, and what --fit changed.
+        let mut r = Reported::default();
+        read_llama_log(&lines(include_str!("../../tests/fixtures/engines/llamacpp_load_log_b12359_lv4.txt")), &mut r);
+        assert_eq!(r.gpu_layers, Some((33, 33)));
+        assert_eq!((r.context_total, r.context_per_slot, r.slots, r.kv_unified), (Some(231168), Some(231168), Some(4), Some(true)));
+        assert_eq!(r.flash_attention, Some(true), "auto, resolved by resolve_fused_ops");
+        assert_eq!((r.kv_k.as_deref(), r.kv_v.as_deref()), (Some("f16"), Some("f16")));
+        assert_eq!((r.fit_context, r.fit_unchanged), (Some((262144, 231168)), false));
+        let m = r.memory.clone().unwrap();
+        assert!((m.model_gpu - 4861.28).abs() < 0.01 && (m.model_host - 545.62).abs() < 0.01, "{m:?}");
+        assert!((m.kv_gpu - 7224.0).abs() < 0.01 && (m.state_gpu - 201.0).abs() < 0.01 && (m.compute_gpu - 4866.08).abs() < 0.01, "{m:?}");
+        // llama.cpp's own table at exit said 17152 MiB on the GPU (model 4861, context 7425, compute 4866).
+        assert!((m.gpu_total() - 17152.36).abs() < 0.01, "{}", m.gpu_total());
+        // The same build at its default level keeps one line: slots and context, nothing else.
+        let mut d = Reported::default();
+        read_llama_log(&lines(include_str!("../../tests/fixtures/engines/llamacpp_load_log_b12359_default.txt")), &mut d);
+        assert_eq!((d.slots, d.context_per_slot, d.kv_unified), (Some(4), Some(231168), Some(true)));
+        assert_eq!((d.gpu_layers, d.flash_attention, d.kv_k.clone(), d.memory.clone()), (None, None, None, None));
+        assert!(d.log_read && d.sources == vec!["load log"]);
+        // The rows for a quick launch, read at each level.
+        let quick = crate::profiles::quick_profile(EngineKind::LlamaCpp, Some("Qwen3.5-9B-Q4_K_M.gguf".into()), Some(9932), None, None);
+        let a = applied(EngineKind::LlamaCpp, Some(&quick), &r, None);
+        assert_eq!(
+            get(&a.rows, "Context per slot").note.as_deref(),
+            Some("--fit cut it from 262144, the model's maximum, to fit the free memory (the slots share one cache, so one request can use all of it)")
+        );
+        assert_eq!(get(&a.rows, "GPU layers").actual.as_deref(), Some("all 33 layers"));
+        assert_eq!(get(&a.rows, "Flash attention").actual.as_deref(), Some("on"));
+        assert_eq!(get(&a.rows, "GPU memory").actual.as_deref(), Some("16.8 GiB"));
+        let max = Profile { gpu_layers: GpuLayers::Max, ..quick.clone() };
+        let b = applied(EngineKind::LlamaCpp, Some(&max), &d, None);
+        assert_eq!(get(&b.rows, "GPU layers").note.as_deref(), Some("Not in the console: this llama.cpp build prints it only at log level 4 (-lv 4)"));
+        assert_eq!(get(&b.rows, "Parallel slots").actual.as_deref(), Some("4"));
+        // A small model that fit whole: --fit changed nothing.
+        let mut whole = Reported::default();
+        read_llama_log(
+            &lines("0.0 I srv    load_model: loading model 'q.gguf'\ncommon_params_fit_impl: will leave 16122 >= 1024 MiB of free device memory, no changes needed\nllama_context: n_ctx_seq             = 32768\n"),
+            &mut whole,
+        );
+        assert!(whole.fit_unchanged && whole.fit_context.is_none());
+        let w = applied(EngineKind::LlamaCpp, Some(&quick), &whole, None);
+        assert_eq!(get(&w.rows, "Context per slot").note.as_deref(), Some("the model's own maximum: it fit, so --fit changed nothing"));
     }
 
     #[test]
@@ -1195,6 +1319,11 @@ mod tests {
         assert_eq!(get(&a.rows, "Parallel slots").status, AppliedStatus::Applied);
         assert_eq!(get(&a.rows, "KV cache").status, AppliedStatus::NotApplied);
         assert!(a.not_applied.iter().any(|n| n.starts_with("kv_cache q8_0")));
+        assert!(!a.rows.iter().any(|r| r.setting == "GPU offload"), "Auto: nothing to confirm");
+        // LM Studio does not report its GPU offload: an offload the profile asked for stays unconfirmed.
+        let max = Profile { gpu_layers: GpuLayers::Max, ..p.clone() };
+        let gpu = applied(EngineKind::LmStudio, Some(&max), &r, None).rows.into_iter().find(|r| r.setting == "GPU offload").unwrap();
+        assert_eq!((gpu.asked.as_deref(), gpu.actual.as_deref(), gpu.status), (Some("Max"), None, AppliedStatus::Unknown));
         // A model loaded under its own key, and an older LM Studio's v0 list.
         let mut g = Reported::default();
         read_lmstudio_v1(&v, None, Some("google/gemma-4-26b-a4b"), &mut g);
@@ -1232,7 +1361,10 @@ mod tests {
         let out = parse_lmstudio_load(&fixture("lmstudio_v1_load_response.json"), &p).unwrap();
         assert_eq!(out.instance_id, "qwen/qwen3.6-35b-a3b");
         assert_eq!(out.load_time_seconds, Some(9.21));
-        assert!(out.rows.iter().filter(|r| r.setting != "KV cache on the GPU").all(|r| r.status == AppliedStatus::Applied), "{:#?}", out.rows);
+        assert!(out.rows.iter().filter(|r| r.setting != "Parallel slots").all(|r| r.status == AppliedStatus::Applied), "{:#?}", out.rows);
+        assert_eq!(get(&out.rows, "KV cache on the GPU").asked.as_deref(), Some("Auto"));
+        // This answer names no parallel predictions, so the slots asked for stay unconfirmed.
+        assert_eq!(get(&out.rows, "Parallel slots").status, AppliedStatus::Unknown);
         p.batch = Some(512);
         let out = parse_lmstudio_load(&fixture("lmstudio_v1_load_response.json"), &p).unwrap();
         assert_eq!(get(&out.rows, "Eval batch size").note.as_deref(), Some("Asked for 512; LM Studio applied 1024"));

@@ -487,7 +487,8 @@ impl Profile {
     /// Arguments for `llama-server`, spelled the way the build takes them (`names`), in order:
     /// `-m <model_path>`, `-c <total_context>` unless the context is Auto, `-np <parallel>`
     /// unless it is Auto, `-ngl <all|0|n>` unless GPU layers are Auto, `--host 127.0.0.1
-    /// --port <port or 8080>`, `-fa on|off`, `-ctk <k> -ctv <v>`, the performance fields
+    /// --port <port or 8080>`, `-lv 4` for builds that print their load details only at that log
+    /// level (`LlamaNames::trace_log`), `-fa on|off`, `-ctk <k> -ctv <v>`, the performance fields
     /// (`--cpu-moe` or `--n-cpu-moe`, `--batch-size`, `--ubatch-size`, `--threads`,
     /// `--threads-batch`, `--load-mode` or `--mlock`/`--no-mmap`, `--fit-target`,
     /// `--tensor-split`, `--main-gpu`, `--mmproj`, the draft model and its limits), `--jinja`,
@@ -510,6 +511,10 @@ impl Profile {
             GpuLayers::Count(n) => push(&["-ngl", &n.to_string()]),
         }
         push(&["--host", "127.0.0.1", "--port", &self.port.unwrap_or(8080).to_string()]);
+        if names.trace_log {
+            // The level that prints what the load and --fit chose ("What the engine applied").
+            push(&["-lv", "4"]);
+        }
         if let Some(fa) = self.flash_attention {
             push(&["-fa", if fa { "on" } else { "off" }]);
         }
@@ -785,6 +790,7 @@ fn managed_flags(engine: EngineKind) -> &'static [(&'static [&'static str], &'st
             (&["-ngl", "--gpu-layers", "--n-gpu-layers"], "GPU layers"),
             (&["--host"], "host"),
             (&["--port"], "port"),
+            (&["-lv", "--verbosity", "--log-verbosity", "-v", "--verbose", "--log-verbose"], "log level"),
             (&["-fa", "--flash-attn"], "flash attention"),
             (&["-ctk", "--cache-type-k"], "KV cache"),
             (&["-ctv", "--cache-type-v"], "KV cache"),
@@ -1409,14 +1415,14 @@ repeat_penalty = 1.1
         let p = llama();
         assert_eq!(
             p.llama_server_args("C:/models/q.gguf"),
-            vec!["-m", "C:/models/q.gguf", "-c", "32768", "-np", "2", "-ngl", "40", "--host", "127.0.0.1", "--port", "8080", "--jinja"]
+            vec!["-m", "C:/models/q.gguf", "-c", "32768", "-np", "2", "-ngl", "40", "--host", "127.0.0.1", "--port", "8080", "-lv", "4", "--jinja"]
         );
         let mut p = Profile::from_toml(FULL).unwrap();
         p.engine = EngineKind::LlamaCpp;
         assert_eq!(
             p.llama_server_args("/m.gguf"),
             vec![
-                "-m", "/m.gguf", "-c", "131072", "-np", "4", "-ngl", "all", "--host", "127.0.0.1", "--port", "1235",
+                "-m", "/m.gguf", "-c", "131072", "-np", "4", "-ngl", "all", "--host", "127.0.0.1", "--port", "1235", "-lv", "4",
                 "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--jinja", "--reasoning-budget", "0", "--temp", "0",
                 "--top-k", "20", "--chat-template", "chatml", "--mlock",
             ]
@@ -1433,7 +1439,7 @@ repeat_penalty = 1.1
     fn auto_emits_no_flag_so_llama_cpp_fits_it() {
         let auto = Profile { name: "a".into(), model: "m.gguf".into(), ..Profile::default() };
         let a = auto.llama_server_args("/m.gguf");
-        assert_eq!(a, vec!["-m", "/m.gguf", "--host", "127.0.0.1", "--port", "8080", "--jinja", "--reasoning-budget", "0"]);
+        assert_eq!(a, vec!["-m", "/m.gguf", "--host", "127.0.0.1", "--port", "8080", "-lv", "4", "--jinja", "--reasoning-budget", "0"]);
         // Context set, slots Auto: the context is the shared pool (one request can use it all).
         let mut c = auto.clone();
         c.context = Some(32768);
@@ -1477,7 +1483,7 @@ repeat_penalty = 1.1
         assert_eq!(
             tail,
             vec![
-                "-fa", "on", "-ctk", "q8_0", "-ctv", "q4_0", "--n-cpu-moe", "20", "--batch-size", "4096", "--ubatch-size", "1024",
+                "-lv", "4", "-fa", "on", "-ctk", "q8_0", "-ctv", "q4_0", "--n-cpu-moe", "20", "--batch-size", "4096", "--ubatch-size", "1024",
                 "--threads", "8", "--threads-batch", "16", "--load-mode", "mmap+mlock", "--fit-target", "2048", "--tensor-split", "3,1",
                 "--main-gpu", "1", "--mmproj", "C:/m/mmproj-F16.gguf", "--spec-draft-model", "C:/m/draft.gguf", "--spec-draft-n-max", "16",
                 "--spec-draft-n-min", "2", "--jinja", "--top-k", "20", "--top-p", "0.95", "--min-p", "0.05", "--repeat-penalty", "1.1",
@@ -1489,6 +1495,7 @@ repeat_penalty = 1.1
             assert!(old.windows(2).any(|x| x == w), "{w:?} in {old:?}");
         }
         assert!(!old.iter().any(|x| x == "--load-mode" || x.starts_with("--spec-")));
+        assert!(!old.contains(&"-lv".to_string()), "older builds print the load details at their default level");
         // The load modes keep the old flags' meaning.
         let mode = |mlock: bool, no_mmap: bool| {
             let mut q = llama();

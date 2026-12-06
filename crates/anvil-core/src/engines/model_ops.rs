@@ -590,8 +590,8 @@ mod tests {
         let p = plan_run(&other, &all, &lms, &[], &real_serve).unwrap();
         assert_eq!((p.engine, p.port), (EngineKind::LlamaCpp, Some(9931)));
         // Auto sizing (llama.cpp's --fit decides) and thinking left to the model: no -c, -np,
-        // -ngl or --reasoning-budget.
-        assert_eq!(p.steps, vec!["llama-server -m D:/m/other.gguf --host 127.0.0.1 --port 9931 --jinja"]);
+        // -ngl or --reasoning-budget; -lv 4 so the load details reach the console.
+        assert_eq!(p.steps, vec!["llama-server -m D:/m/other.gguf --host 127.0.0.1 --port 9931 -lv 4 --jinja"]);
 
         let p = plan_run(&other, &[EngineKind::LmStudio], &lms, &[], &real_serve).unwrap();
         assert_eq!(p.engine, EngineKind::LmStudio);

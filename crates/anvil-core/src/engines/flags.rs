@@ -13,6 +13,12 @@
 //! value hint, padded to column 40; the description continues on lines indented by 40 spaces.
 //! Section headers look like `----- common params -----`. Removed flags are still listed, with a
 //! description that starts "the argument has been removed. use ...".
+//!
+//! Log levels: current builds (b12359 checked on a Mac on 2026-12-06) log at level 3 ("info") by
+//! default and print the load details (layers offloaded, context, KV cache type, flash attention,
+//! buffer sizes, what `--fit` changed) only at level 4, which their help calls "trace". Older
+//! builds printed those at their default level. Anvil reads the details from the console, so it
+//! starts builds whose `-lv` help lists a trace level with `-lv 4`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,6 +32,9 @@ pub struct HelpFlags {
     /// Flags the build lists only to refuse them, with its advice ("use --spec-draft-n-max or
     /// --spec-ngram-mod-n-max").
     pub removed: BTreeMap<String, String>,
+    /// The build's `-lv` levels include "4: trace": its default level hides the load details.
+    #[serde(default)]
+    pub trace_level: bool,
 }
 
 impl HelpFlags {
@@ -42,6 +51,9 @@ impl HelpFlags {
             }
             let lower = desc.to_ascii_lowercase();
             let removed = lower.contains("the argument has been removed");
+            if names.iter().any(|n| n == "-lv" || n == "--log-verbosity") && lower.contains("4: trace") {
+                out.trace_level = true;
+            }
             let advice = desc
                 .split_once("removed.")
                 .map(|(_, rest)| rest.split("(env:").next().unwrap_or("").trim().trim_end_matches('.').trim().to_string())
@@ -129,8 +141,8 @@ pub fn looks_like_flag(token: &str) -> bool {
     }
 }
 
-/// How a llama-server build spells the flags that were renamed: the speculative decoding flags
-/// and the model loading mode.
+/// How a llama-server build spells the flags that were renamed (the speculative decoding flags
+/// and the model loading mode), and whether it hides its load details below log level 4.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LlamaNames {
     /// `--load-mode none|mlock|mmap+mlock` instead of `--no-mmap` and `--mlock`.
@@ -138,20 +150,25 @@ pub struct LlamaNames {
     /// `--spec-draft-model`, `--spec-draft-n-max`, `--spec-draft-n-min` instead of
     /// `--model-draft`, `--draft-max`, `--draft-min`.
     pub spec_draft: bool,
+    /// Start it with `-lv 4` (its "trace" level), the level that prints what the load and
+    /// `--fit` chose. Per request that adds about 25 lines to the console.
+    #[serde(default)]
+    pub trace_log: bool,
 }
 
 impl LlamaNames {
-    /// Current llama.cpp (checked against master on 2026-12-06). Used when no help was read.
-    pub const CURRENT: LlamaNames = LlamaNames { load_mode: true, spec_draft: true };
+    /// Current llama.cpp (checked against master on 2026-12-06, and b12359 on a Mac). Used when no
+    /// help was read.
+    pub const CURRENT: LlamaNames = LlamaNames { load_mode: true, spec_draft: true, trace_log: true };
     /// Builds before both renames, and llamafile, which documents (and still translates) the
     /// old spellings.
-    pub const LEGACY: LlamaNames = LlamaNames { load_mode: false, spec_draft: false };
+    pub const LEGACY: LlamaNames = LlamaNames { load_mode: false, spec_draft: false, trace_log: false };
 
     /// The spellings a build takes, from its help; the current ones when the help is empty.
     pub fn from_help(help: Option<&HelpFlags>) -> LlamaNames {
         match help.filter(|h| !h.is_empty()) {
             None => LlamaNames::CURRENT,
-            Some(h) => LlamaNames { load_mode: h.accepts("--load-mode"), spec_draft: h.accepts("--spec-draft-n-max") },
+            Some(h) => LlamaNames { load_mode: h.accepts("--load-mode"), spec_draft: h.accepts("--spec-draft-n-max"), trace_log: h.trace_level && h.accepts("-lv") },
         }
     }
 }
@@ -226,6 +243,19 @@ mod tests {
         );
         assert_eq!(LlamaNames::from_help(Some(&old)), LlamaNames::LEGACY);
         assert!(old.accepts("--draft-max") && old.accepts("--no-mmap"));
+    }
+
+    #[test]
+    fn a_build_that_hides_load_details_gets_its_trace_level() {
+        let h = HelpFlags::parse(HELP);
+        assert!(h.trace_level && LlamaNames::from_help(Some(&h)).trace_log, "b12359: 3 is info, 4 is trace");
+        // An older build's -lv has no trace level: it printed the load details at its default.
+        let old = HelpFlags::parse(
+            "-lv,   --verbosity, --log-verbosity N   Set the verbosity threshold. Messages with a higher verbosity will be ignored.\n\
+             --mlock                                 force system to keep model in RAM rather than swapping or compressing\n",
+        );
+        assert!(old.accepts("-lv") && !old.trace_level);
+        assert!(!LlamaNames::from_help(Some(&old)).trace_log);
     }
 
     #[test]

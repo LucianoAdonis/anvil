@@ -503,6 +503,25 @@ fn spawn_engine(dir: &Path, p: &Profile, log: &str) -> Result<Run> {
     Ok(Run { record, log: Some(log.to_string()) })
 }
 
+/// A JSON body with every long string (a chat template) cut to 80 characters, for printing.
+fn short_json(text: &str) -> String {
+    fn cut(v: &mut Value) {
+        match v {
+            Value::String(s) if s.chars().count() > 80 => *s = format!("{}... ({} chars)", s.chars().take(80).collect::<String>(), s.chars().count()),
+            Value::Array(a) => a.iter_mut().for_each(cut),
+            Value::Object(o) => o.values_mut().for_each(cut),
+            _ => {}
+        }
+    }
+    match serde_json::from_str::<Value>(text) {
+        Ok(mut v) => {
+            cut(&mut v);
+            v.to_string()
+        }
+        Err(_) => text.chars().take(600).collect(),
+    }
+}
+
 /// Run `lms` to completion (`RunningEngines::run_once`), printing what it says.
 fn run_lms(exe: &str, args: &[String]) -> Result<()> {
     println!("$ {}", model_ops::command_line(exe, args));
@@ -544,7 +563,7 @@ async fn lms_start(dir: &Path, p: &Profile, port: u16, start_server: bool, earli
                     Ok(r) => {
                         let status = r.status().as_u16();
                         let text = r.text().await.unwrap_or_default();
-                        println!("  HTTP {status} after {:.1} s: {text}", t0.elapsed().as_secs_f64());
+                        println!("  HTTP {status} after {:.1} s: {}", t0.elapsed().as_secs_f64(), short_json(&text));
                         effective::lmstudio_load_answer(status, &text, p)
                     }
                     Err(e) if e.is_connect() => LmStudioAnswer::UseCli("LM Studio's server did not answer the REST load".into()),
@@ -819,7 +838,9 @@ async fn main() -> Result<()> {
             let exe = engine_exe(&dir, k)?;
             if k == EngineKind::MlxLm {
                 // mlx_lm.server has no --version: ask the install's own Python, as the app does.
-                let python = anvil_core::engines::mlx::read_shebang(Path::new(&exe)).ok_or_else(|| Error::Invalid("cannot read the mlx_lm.server script's Python".into()))?;
+                let python = anvil_core::engines::mlx::read_shebang(Path::new(&exe))
+                    .and_then(|line| anvil_core::engines::mlx::shebang_python(&line))
+                    .ok_or_else(|| Error::Invalid("cannot read the mlx_lm.server script's Python".into()))?;
                 let out = Command::new(&python).args(anvil_core::engines::mlx::version_args()).stdin(Stdio::null()).output()?;
                 let text = String::from_utf8_lossy(&out.stdout).to_string();
                 println!("raw: {}", text.trim());
@@ -881,6 +902,7 @@ async fn main() -> Result<()> {
             let profile = profile_from(k, &o)?;
             let mut runs = load_runs();
             let (mut p, decision, _, _) = guard(&profile, o.contains_key("replace"), &runs).await;
+            let message = decision.message().unwrap_or_default().to_string();
             let port = match decision {
                 StartDecision::Refuse { .. } => {
                     println!("nothing started");
@@ -888,10 +910,15 @@ async fn main() -> Result<()> {
                 }
                 StartDecision::Reuse { base_url, .. } => {
                     println!("nothing started: use {base_url}");
-                    if p.engine == EngineKind::LmStudio && !anvil_core::profiles::is_quick_launch(&p.name) {
+                    if p.engine == EngineKind::LmStudio && !anvil_core::profiles::is_quick_launch(&p.name) && !p.model.trim().is_empty() {
+                        // The app replaces the guard's general sentence with what differs.
                         let client = detect::loopback_client(Duration::from_secs(3));
-                        if let Some(models) = get_json(&client, &format!("{base_url}/api/v1/models")).await {
-                            println!("loaded with other settings: {:?}", effective::lmstudio_differences(&models, &p));
+                        if let Some(differs) = get_json(&client, &format!("{base_url}/api/v1/models")).await.and_then(|m| effective::lmstudio_differences(&m, &p)) {
+                            let mut note = message.replace(start_guard::LOADED_WITH_OTHER_SETTINGS, "");
+                            if !differs.is_empty() {
+                                note.push_str(&format!(" It was loaded with other settings ({}). Reload with this profile to apply them.", differs.join("; ")));
+                            }
+                            println!("app note: {note}");
                         }
                     }
                     return Ok(());
@@ -949,7 +976,7 @@ async fn main() -> Result<()> {
                 Some(run) => applied(&store, run.record.engine, &run.record.base_url.clone(), Some(run), None).await?,
                 None => {
                     let url = o.get("url").cloned().ok_or_else(|| Error::Invalid(format!("no run named {}: pass <engine> url=...", arg(1))))?;
-                    let found = runs.iter().rev().find(|r| same_endpoint(&r.record.base_url, &url));
+                    let found = runs.iter().rev().find(|r| r.record.is_live() && same_endpoint(&r.record.base_url, &url));
                     applied(&store, kind(&arg(1)), &url, found, o.get("model").cloned()).await?
                 }
             }

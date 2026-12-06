@@ -1,0 +1,9 @@
+$ llama-server -m /models/Qwen3.5-9B-Q4_K_M.gguf --host 127.0.0.1 --port 9932 --jinja
+0.00.001.926 I srv  llama_server: initializing ...
+0.00.183.200 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.184.112 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.185.778 I srv    load_model: loading model '/models/Qwen3.5-9B-Q4_K_M.gguf'
+0.01.884.277 I cmn          init: llama threadpool init, n_threads = 4
+0.02.314.026 I srv    load_model: initializing, n_slots = 4, n_ctx_slot = 231168, kv_unified = 'true'
+0.02.319.687 I srv  server_run_i: model loaded
+0.02.319.693 I srv  server_on_li: listening on http://127.0.0.1:9932
