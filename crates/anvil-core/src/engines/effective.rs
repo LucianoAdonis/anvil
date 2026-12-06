@@ -377,8 +377,9 @@ pub struct Estimate {
     pub total_bytes: u64,
 }
 
+/// MiB (what llama.cpp's load log prints) as GiB, the unit Anvil shows memory in.
 fn gb(mib: f64) -> String {
-    format!("{:.1} GB", mib * 1024.0 * 1024.0 / 1e9)
+    format!("{:.1} GiB", mib / 1024.0)
 }
 
 fn num<T: std::fmt::Display>(v: Option<T>) -> Option<String> {
@@ -532,7 +533,10 @@ pub fn compare(engine: EngineKind, profile: Option<&Profile>, r: &Reported, esti
         if not_taken {
             rows.push(row("KV cache", asked, actual, AppliedStatus::NotApplied, Some("Set it in LM Studio's model load settings".into())));
         } else {
-            rows.push(auto_row("KV cache", asked, actual, "f16, the default"));
+            // Auto is f16; anything else came from raw arguments, extra flags or the engine's own
+            // settings, not from this field.
+            let auto_note = if actual.as_deref().is_none_or(|a| a == "f16") { "f16, the default" } else { "set outside the profile's KV cache field (raw arguments, extra flags or the engine's own settings)" };
+            rows.push(auto_row("KV cache", asked, actual, auto_note));
         }
     }
 
@@ -1104,10 +1108,10 @@ mod tests {
         let t = get(rows, "Temperature");
         assert_eq!((t.status, t.actual.as_deref()), (AppliedStatus::Differs, Some("0.6")));
         let mem = get(rows, "GPU memory");
-        assert_eq!(mem.asked.as_deref(), Some("about 25.0 GB"));
-        assert_eq!(mem.actual.as_deref(), Some("25.3 GB"));
+        assert_eq!(mem.asked.as_deref(), Some("about 23.3 GiB"));
+        assert_eq!(mem.actual.as_deref(), Some("23.6 GiB"));
         assert_eq!(mem.status, AppliedStatus::Applied);
-        assert!(mem.note.as_deref().unwrap().starts_with("Anvil estimated 25.0 GB, the engine allocated 25.3 GB on the GPU (model 21.1 GB"), "{:?}", mem.note);
+        assert!(mem.note.as_deref().unwrap().starts_with("Anvil estimated 23.3 GiB, the engine allocated 23.6 GiB on the GPU (model 19.7 GiB"), "{:?}", mem.note);
         assert_eq!(a.summary.as_deref(), Some("Temperature: the server's default is 0.6; Anvil also sends 0.2 with each request."));
         assert_eq!(a.sources, vec!["/props", "load log"]);
     }

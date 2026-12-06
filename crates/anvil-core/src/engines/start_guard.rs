@@ -436,7 +436,7 @@ pub fn decide(req: &StartRequest, obs: &Observed<'_>, is_free: &dyn Fn(u16) -> b
         let answering = detected_at(&r.base_url).is_some_and(|s| record_served(r, s));
         if here && same_settings(r.profile.as_ref(), req.settings.as_ref(), !named) {
             let state = if answering || r.pid.is_none() { "is already running" } else { "is already starting" };
-            return StartDecision::Reuse { base_url: r.base_url.clone(), owner: Some(r.key.clone()), note: format!("{} {state} on :{rport} (started by Anvil); nothing new was started.", run_label(&r.key, name)) };
+            return StartDecision::Reuse { base_url: r.base_url.clone(), owner: Some(r.key.clone()), note: format!("{} {state} on :{rport} (started by Anvil); nothing new was started.", run_label_start(&r.key, name)) };
         }
         let target = req.port.unwrap_or(rport);
         if req.replace {
@@ -458,9 +458,9 @@ pub fn decide(req: &StartRequest, obs: &Observed<'_>, is_free: &dyn Fn(u16) -> b
             let tail = suggested.map(|p| format!(" port {p} for a second server")).unwrap_or_else(|| " another port".into());
             format!("{name} already runs {running} on :{rport} (a quick launch by Anvil). Replace it, stop it first, or use{tail}.")
         } else if here {
-            format!("{} is already running on :{rport} with other settings. Restart it to apply them.", run_label(&r.key, name))
+            format!("{} is already running on :{rport} with other settings. Restart it to apply them.", run_label_start(&r.key, name))
         } else {
-            format!("{} is already running on :{rport}. Restart it to move it to :{target}.", run_label(&r.key, name))
+            format!("{} is already running on :{rport}. Restart it to move it to :{target}.", run_label_start(&r.key, name))
         };
         return StartDecision::Refuse { reason, suggested_port: suggested, can_replace: true };
     }
@@ -639,13 +639,21 @@ fn engine_id(kind: EngineKind) -> String {
     serde_json::to_value(kind).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
 }
 
-/// A run key as people read it: a profile name in quotes, or "A quick launch of X".
+/// A run key as people read it in the middle of a sentence: a profile name in quotes, or "a
+/// quick launch of X".
 fn run_label(key: &str, engine_name: &str) -> String {
     if crate::profiles::is_quick_launch(key) || key.contains("-quick-") {
-        format!("A quick launch of {engine_name}")
+        format!("a quick launch of {engine_name}")
     } else {
-        format!("Profile \"{key}\"")
+        format!("profile \"{key}\"")
     }
+}
+
+/// [`run_label`] at the start of a sentence.
+fn run_label_start(key: &str, engine_name: &str) -> String {
+    let label = run_label(key, engine_name);
+    let mut c = label.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
 /// The run key for a start: a second quick launch of the same engine on another named port gets
