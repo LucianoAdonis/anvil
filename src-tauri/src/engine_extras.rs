@@ -504,7 +504,7 @@ pub async fn model_load(app: AppHandle, state: State<'_, AppState>, kind: Engine
             if !model_ops::valid_model_ref(&model) {
                 return Err(Error::Invalid(format!("'{model}' is not an LM Studio model key")));
             }
-            let profile = crate::commands::quick_profile(kind, Some(model.clone()), port, context, None);
+            let profile = crate::commands::quick_profile(&state, kind, Some(model.clone()), port, context, None);
             let opts = crate::commands::StartOpts { replace: replace.unwrap_or(false), lms_load_args: Some(model_ops::lms_load_args(&model, context)) };
             let started = crate::commands::resolve_and_start(&app, &state, &profile, opts).await?;
             let message = if started.reused {
@@ -554,7 +554,7 @@ pub async fn model_load(app: AppHandle, state: State<'_, AppState>, kind: Engine
             })
         }
         EngineKind::LlamaCpp | EngineKind::MlxLm => {
-            let profile = crate::commands::quick_profile(kind, Some(model.clone()), port, context, None);
+            let profile = crate::commands::quick_profile(&state, kind, Some(model.clone()), port, context, None);
             let replace = replace.unwrap_or(kind == EngineKind::MlxLm);
             let started = crate::commands::resolve_and_start(&app, &state, &profile, crate::commands::StartOpts { replace, ..Default::default() }).await?;
             let name = file_name(&model);
@@ -641,12 +641,12 @@ pub async fn model_run_plan(state: State<'_, AppState>, target: RunTarget) -> Re
     let program = |kind: EngineKind| install::find_installation(kind, &dir).path.unwrap_or_else(|| anvil_core::profiles::default_program(kind).to_string());
     let serve = |kind: EngineKind, model: &str| {
         let port = target.port.unwrap_or_else(|| anvil_core::engines::start_guard::default_start_port(kind));
-        let p = crate::commands::quick_profile(kind, Some(model.to_string()), Some(port), None, None).with_auto_mmproj(None);
+        let p = crate::commands::quick_profile(&state, kind, Some(model.to_string()), Some(port), None, None).with_auto_mmproj(None);
         model_ops::serve_line(&program(kind), &p, None).ok().map(|l| (l, port))
     };
     let Some(mut plan) = model_ops::plan_run(&target, &installed, &lms, &ollama, &serve) else { return Ok(None) };
     if matches!(plan.engine, EngineKind::LlamaCpp | EngineKind::MlxLm) {
-        let profile = crate::commands::quick_profile(plan.engine, Some(plan.model.clone()), target.port, None, None);
+        let profile = crate::commands::quick_profile(&state, plan.engine, Some(plan.model.clone()), target.port, None, None);
         let pf = crate::engine_guard::preflight(&state, &profile, target.replace || plan.engine == EngineKind::MlxLm).await?;
         match &pf.decision {
             StartDecision::Start { port, .. } | StartDecision::Replace { port, .. } => {

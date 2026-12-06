@@ -1219,6 +1219,23 @@ pub fn quick_profile(engine: EngineKind, model: Option<String>, port: Option<u16
     }
 }
 
+/// Size a llama.cpp quick launch (L's 0.5.1 decision): a model file with no context set starts
+/// with 32K (`fit::QUICK_LAUNCH_CONTEXT`) when the model allows more and 32K fits in GPU memory
+/// (`fit::quick_launch_context_for`), so it does not fill memory with a context nobody asked
+/// for; otherwise context stays Auto and llama.cpp sizes it (`--fit`). Other engines, a model
+/// that is not a file and a set context are left alone. `budget` is read only when needed
+/// (hardware detection is not free). Saved profiles never go through this: Auto stays Auto.
+pub fn cap_quick_launch_context(p: &mut Profile, budget: impl FnOnce() -> crate::library::fit::MemoryBudget) {
+    if p.engine != EngineKind::LlamaCpp || p.context.is_some() {
+        return;
+    }
+    let path = std::path::Path::new(&p.model);
+    if !path.is_file() {
+        return;
+    }
+    p.context = crate::library::fit::quick_launch_context_for(path, &budget(), p.parallel);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1555,6 +1572,40 @@ repeat_penalty = 1.1
         assert_eq!(q.request_overrides(), serde_json::json!({}));
         let sized = quick_profile(EngineKind::LmStudio, None, Some(1240), Some(8192), Some(2));
         assert_eq!((sized.context, sized.parallel, sized.port), (Some(8192), Some(2), Some(1240)));
+    }
+
+    #[test]
+    fn only_a_llama_cpp_model_file_with_auto_context_gets_the_quick_launch_cap() {
+        use crate::library::fit::MemoryBudget;
+        let never = || -> MemoryBudget { panic!("the budget is read only for a llama.cpp model file") };
+        let mut not_a_file = quick_profile(EngineKind::LlamaCpp, Some("unsloth/Qwen3.6-GGUF@Q4_K_M".into()), None, None, None);
+        cap_quick_launch_context(&mut not_a_file, never);
+        assert_eq!(not_a_file.context, None);
+        let d = tempfile::tempdir().unwrap();
+        let file = d.path().join("m.gguf");
+        std::fs::write(&file, b"GGUF").unwrap();
+        let model = file.to_string_lossy().to_string();
+        let mut lms = quick_profile(EngineKind::LmStudio, Some(model.clone()), None, None, None);
+        cap_quick_launch_context(&mut lms, never);
+        assert_eq!(lms.context, None);
+        let mut set = quick_profile(EngineKind::LlamaCpp, Some(model.clone()), None, Some(8192), None);
+        cap_quick_launch_context(&mut set, never);
+        assert_eq!(set.context, Some(8192));
+        // A file whose header cannot be read: the budget is read, the context stays Auto.
+        let mut unreadable = quick_profile(EngineKind::LlamaCpp, Some(model), None, None, None);
+        let mut read = false;
+        cap_quick_launch_context(&mut unreadable, || {
+            read = true;
+            MemoryBudget { vram_bytes: 1 << 40, ram_bytes: 1 << 40, unified: false, gpu_share: 1.0 }
+        });
+        assert!(read);
+        assert_eq!(unreadable.context, None);
+        // With the cap the line has -c 32768 and nothing else sized.
+        let mut capped = quick_profile(EngineKind::LlamaCpp, Some("m.gguf".into()), None, None, None);
+        capped.context = Some(crate::library::fit::QUICK_LAUNCH_CONTEXT);
+        let a = capped.llama_server_args("/m.gguf");
+        assert!(a.windows(2).any(|w| w == ["-c", "32768"]), "{a:?}");
+        assert!(!a.iter().any(|x| x == "-np" || x == "-ngl"), "{a:?}");
     }
 
     #[test]

@@ -35,8 +35,9 @@
 //! without it the guard picks), `replace`, `ctx=N`, `np=N`, `gpu=auto|max|off|N`, `fa=on|off`,
 //! `kv=q8_0`, `batch=N`, `thinking=off|on|default`, `name=NAME` (a saved profile instead of a
 //! quick launch), `profile=FILE.toml` (a profile file as Anvil saves it). Without `name` or
-//! `profile` the start is a quick launch: Auto context, slots and GPU layers, thinking left to
-//! the engine.
+//! `profile` the start is a quick launch: Auto slots and GPU layers, thinking left to the
+//! engine, and for a llama.cpp model file 32K context when the model allows more and it fits
+//! (else Auto), as the app sizes it; `ctx=N` overrides that.
 //!
 //! `<engine>` is the id the app uses (`llamacpp`, `lmstudio`, `strata`, `mlxlm`, `ollama`, ...).
 //! Set `ANVIL_HOME` to a scratch folder to keep the harness away from a real Anvil install.
@@ -141,6 +142,12 @@ fn profile_from(engine: EngineKind, o: &BTreeMap<String, String>) -> Result<Prof
             "default" => Thinking::Default,
             _ => Thinking::Off,
         };
+    }
+    // A quick launch with no ctx= is sized as the app sizes it (`commands::quick_profile`): 32K
+    // when the model allows more and it fits, else Auto. Saved profiles keep Auto.
+    if !o.contains_key("profile") && !o.contains_key("name") && !o.contains_key("ctx") {
+        let share = Store::open(Store::default_root())?.settings().ok().and_then(|s| s.unified_gpu_share);
+        anvil_core::profiles::cap_quick_launch_context(&mut p, || fit::memory_budget(&hardware::detect(), share));
     }
     Ok(p)
 }
