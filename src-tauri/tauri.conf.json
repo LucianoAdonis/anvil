@@ -52,7 +52,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEUwODQ3MTBEMUE4OUFFRjMKUldUenJva2FEWEdFNEo2WmZtNkltajJReWVNRFVzT2VzeFV1NHZlWUw3NFhSVDMwTmJZLyt4WTIK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDgxRUE4MjM4MUNENzZGMTMKUldRVGI5Y2NPSUxxZ1N1WGtsU0U3ZlJTQ0FNYkgyOUw4WUtTSGhPRkNHQUZBZDlaUXR1RXpMM1MK",
       "endpoints": [
         "https://github.com/LucianoAdonis/anvil/releases/latest/download/latest.json"
       ],

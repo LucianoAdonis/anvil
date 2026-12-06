@@ -25,7 +25,7 @@ That is all most people need. The other files:
 - **Mac fixes**: model files linked into LM Studio's folder show their real size, LM Studio shows its own install folder, and the APFS data volume no longer appears as a second disk.
 - **Theme and layout polish**: choosing "System" now stays System and follows the OS live, the sidebar and Settings share one theme choice, menus open upwards near the bottom of the window, and the sidebar, tiles and section headings fit short and narrow windows.
 - **Downloads**: installers have plain names and direct links (anvil.neorgon.com/download/), and the macOS command-line tool ships as a signed, notarized zip.
-- **Updates**: this release publishes the update feed, so copies of 0.4.0 and 0.4.1 can update from the sidebar from now on.
+- **Updates**: from 0.5.0 on, installed copies update themselves from the sidebar. Copies of 0.4.x cannot update to it automatically (the update key changed), so install 0.5.0 once from the download links; later releases arrive by themselves.
 
 ## Fixed before launch
 

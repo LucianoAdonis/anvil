@@ -13,7 +13,7 @@
 //   Anvil_<v>_amd64.AppImage(.sig)         linux-x86_64
 //
 // Usage: node scripts/updater-manifest.mjs --dir <folder with .sig files> --repo owner/name
-//          --tag v0.4.0 [--notes-file notes.md] [--out latest.json]
+//          --tag v0.4.0 [--notes-file notes.md] [--out latest.json] [--pubkey src-tauri/tauri.conf.json]
 
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -54,6 +54,28 @@ export function buildManifest({ version, repo, tag, notes = "", pubDate = new Da
   return { version: version.replace(/^v/, ""), notes, pub_date: pubDate, platforms };
 }
 
+/** The minisign key id (8 bytes, hex as minisign prints it) of a Tauri public key or `.sig`
+ *  file. Both are base64 of minisign's text form; the second line is base64 of
+ *  `alg(2) + keyid(8, little-endian) + ...`. */
+export function keyId(tauriBase64) {
+  const text = Buffer.from(tauriBase64.trim(), "base64").toString("utf8");
+  const line = text.split(/\r?\n/)[1];
+  if (!line) throw new Error("not a minisign key or signature");
+  const raw = Buffer.from(line.trim(), "base64");
+  if (raw.length < 10) throw new Error("minisign data too short");
+  return Buffer.from(raw.subarray(2, 10)).reverse().toString("hex").toUpperCase();
+}
+
+/** Throw when any signature was made by another key than `pubkey` (the app's trusted key).
+ *  Signing never checks this, so a wrong TAURI_SIGNING_PRIVATE_KEY (another app's key, or a
+ *  regenerated one) would publish updates that every installed copy rejects. */
+export function checkSignatures(sigs, pubkey) {
+  const want = keyId(pubkey);
+  const wrong = sigs.filter((s) => keyId(s.signature) !== want).map((s) => `${s.name} (key ${keyId(s.signature)})`);
+  if (wrong.length) throw new Error(`signed with a key the app does not trust (it trusts ${want}): ${wrong.join(", ")}. Set TAURI_SIGNING_PRIVATE_KEY to the key for ${want}, or put the new public key in src-tauri/tauri.conf.json.`);
+  return want;
+}
+
 function args(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i += 2) out[argv[i].replace(/^--/, "")] = argv[i + 1];
@@ -66,6 +88,11 @@ function main() {
   const sigs = readdirSync(a.dir)
     .filter((f) => f.endsWith(".sig"))
     .map((f) => ({ name: f.slice(0, -4), signature: readFileSync(join(a.dir, f), "utf8") }));
+  if (a.pubkey) {
+    const conf = JSON.parse(readFileSync(a.pubkey, "utf8"));
+    const id = checkSignatures(sigs, conf.plugins.updater.pubkey);
+    console.log(`signatures match the app's updater key ${id}`);
+  }
   const manifest = buildManifest({
     version: a.version ?? a.tag,
     repo: a.repo,
