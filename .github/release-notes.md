@@ -16,29 +16,17 @@ That is all most people need. The other files:
 
 ## New in this release
 
-- **MLX-LM on Apple Silicon Macs**: install it per user (uv, pipx, Homebrew or pip, the command shown first), update it, download MLX models into the shared models folder, Start and Stop it, chat with it and benchmark it like the other engines (docs/MLX.md).
-- **Speed simulator**: now covers 14 models (Inkling 2 Mini among the seven new ones), and the same estimator powers a web version on the landing page.
-- **Specialized picks for December 2026**: Kandinsky ImageSR 2.0 and Video SR 2.0, PixelMatte, BEN3, Ming-Image 0.2 Design and OmniEVIE-4B; Hy-MT3 replaces HY-MT1.5 for translation.
-- **Logos**: official logos for OpenCode, Continue, Aider, Roo Code, Zed, curl and Python on Integrations, and every Tools catalog card now has a logo, glyph or monogram.
-- **Benchmarks queue**: line up runs across engines and models, reorder them, run them one after another or at a set time; engines are checked again before each run, and a run whose engine or model is gone is skipped with the reason. "Before you run" scans once, folds to one line when nothing needs attention, and sharing tells you how to turn it on, with "Share N selected" for several results at once.
-- **Upgrade advisor and 3D PC view** on the Hardware page: rules over your GPU, memory modules (speed against the XMP/EXPO rating, channels, free slots), power plan and driver, each with its evidence and confidence, checked against your largest model; plus a 3D model of the PC built from the detected parts (docs/HARDWARE.md).
-- **Mac fixes**: model files linked into LM Studio's folder show their real size, LM Studio shows its own install folder, and the APFS data volume no longer appears as a second disk.
-- **Theme and layout polish**: choosing "System" now stays System and follows the OS live, the sidebar and Settings share one theme choice, menus open upwards near the bottom of the window, and the sidebar, tiles and section headings fit short and narrow windows.
-- **Downloads**: installers have plain names and direct links (anvil.neorgon.com/download/), and the macOS command-line tool ships as a signed, notarized zip.
-- **Updates**: from 0.5.0 on, installed copies update themselves from the sidebar. Copies of 0.4.x cannot update to it automatically (the update key changed), so install 0.5.0 once from the download links; later releases arrive by themselves.
+0.5.1 reworks how Anvil starts and configures engines, after a review from the point of view of people who run local inference every day, and gives the app a new look.
 
-## Fixed before launch
+- **Check before every start**: Launch, profile Start, Run, Chat and Benchmarks all check the port first. Anvil reuses a server that already serves the model, loads into a running one, picks the next free port, or says plainly why it will not start, with "Use port N" and "Replace". It never starts a second copy by accident. Ready means the server reports the model you asked for, and Stop says what still answers afterwards.
+- **Engines page**: what is running comes first (build, port, PID, model, context, slots, uptime) with Stop, Restart and Logs. A running engine shows no Launch button, and the Launch dialog shows the exact command it will run.
+- **Auto sizing with read-back**: quick launches let llama.cpp's `--fit` pick slots and GPU layers and start at 32K context when the model allows more and it fits in GPU memory (a 9B model on a 24 GB Mac now takes 6.7 GiB instead of 16.8); saved profiles keep Auto. Anvil shows what the engine actually applied (GPU layers, flash attention, KV cache type, memory and what `--fit` changed on llama.cpp, plus Ollama and LM Studio, including the parallel slots LM Studio chose), with mismatches marked. Profiles gain typed fields for MoE experts on CPU, batch sizes, threads, tensor split, draft models, vision projectors and sampling, and raw flags are checked against your installed `llama-server`. LM Studio loads go through its REST API. llama.cpp now defaults to port 9931.
+- **Honest benchmarks**: every recorded setting says whether the engine reported it or it was assumed, each scenario runs at least 5 times with median and spread, long-output runs ask for a fixed length and flag early stops, and Community ranks only like for like. Every measured claim in the app says whose PC, when and how many runs.
+- **Experience level**: the first-run guide asks once whether you are new, use LM Studio or Ollama, or run llama.cpp yourself. Experts get no explainers and see the commands and evidence by default.
+- **New design**: ruled rows instead of card grids, a dark mode designed on its own, DIN labels and figures (D-DIN bundled), and timing colours that only mark like-for-like results: purple for the fastest run, green for an engine's own best, yellow for slower than its best. Home shows your rig, what is running with its last speed, and the latest results.
+- **Smaller fixes**: one unit (GiB) for files, VRAM and RAM; a warning before downloading a model that spills to RAM or does not fit; a llama.cpp build folders setting; ports typed with spaces; settings and profiles saved with a BOM now load; `anvil <command> --help` prints help instead of running the command.
 
-- **llama.cpp on Windows with an NVIDIA GPU** installs the Windows CUDA build again (it picked the Ubuntu one and failed), and a failed install no longer leaves its download behind.
-- **Chat** no longer hangs when an engine answers or errors at once, Stop works right away, and text in angle brackets such as `Vec<T>` shows instead of vanishing. A chat title in Chinese, Japanese or emoji no longer hides every saved chat.
-- **Split models** (`-00001-of-00003.gguf`) are sized and fit-checked from all their parts, linked into LM Studio with every part, and count as downloaded only when every part is there.
-- **Downloads** from Discover and Your build go through the download queue (free-space check, pause, resume), and a quant too big for this PC asks first.
-- **Benchmarks**: repeat runs no longer read prefill from the engine's prompt cache, a run that looks cached is flagged, only one benchmark runs at a time and the page follows it again when you come back, and each result records the quant, loaded context, KV type and slots the engine reported.
-- **Tools in chat** work with thinking off on LM Studio.
-- **Profiles**: Start runs the form as typed, renaming no longer copies, saving over another profile asks first, Ollama gets the profile's context, slots, flash attention and KV type, and fields LM Studio or Ollama cannot take are listed.
-- **Hardware**: AMD and Intel GPUs are detected (Vulkan llama.cpp, GPU fit numbers), and Intel Macs are no longer treated as Apple Silicon.
-- **Engine updates** compare llama.cpp with its newest build, so old builds offer the update again.
-- A malformed GGUF file can no longer crash the app.
+0.5.0 brought MLX-LM on Apple Silicon, the Benchmarks queue, the upgrade advisor and direct download links: see the [0.5.0 notes](https://github.com/LucianoAdonis/anvil/releases/tag/v0.5.0). Copies of 0.4.x cannot update by themselves (the update key changed), so install once from the download links.
 
 ## Before you install
 

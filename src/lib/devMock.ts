@@ -139,7 +139,7 @@ const PREVIEW_SUITES = [
 
 function handle(cmd: string, args: Record<string, unknown> | undefined): unknown {
   switch (cmd) {
-    case "app_info": return { version: "0.5.0", home: "C:/Users/you/Anvil", os: "windows" };
+    case "app_info": return { version: "0.5.1", home: "C:/Users/you/Anvil", os: "windows" };
     case "hardware": return f.hardware;
     case "hardware_advice": return f.hardwareAdvice;
     case "engines_detect": return [...f.engines, ...f.moreEngines];
@@ -602,7 +602,7 @@ function handleAppux(cmd: string, args: Record<string, unknown> | undefined): un
 // (`?mac`, docs/MLX.md). Everything else answers as on the PC.
 function handleMac(cmd: string, args: Record<string, unknown> | undefined): unknown {
   switch (cmd) {
-    case "app_info": return { version: "0.5.0", home: "/Users/you/Anvil", os: "macos" };
+    case "app_info": return { version: "0.5.1", home: "/Users/you/Anvil", os: "macos" };
     case "hardware": return f.hardwareMac;
     case "hardware_advice": return f.hardwareAdviceMac;
     case "engine_catalog": {
