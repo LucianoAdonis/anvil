@@ -41,12 +41,15 @@ describe("Discover", () => {
     expect(api.hubModels).toHaveBeenCalledWith(expect.objectContaining({ fits_only: false, sort: "intelligence" }));
   });
 
-  it("compares each model with the frontier reference and cites the index", async () => {
+  it("shows each model's index score with the index name, version and date, not a share of a cloud model", async () => {
     render(<Discover />);
     const qwen = await card("Qwen3.8 27B");
-    expect(within(qwen).getByText(/34% of Claude Opus 5\.5/)).toBeInTheDocument();
-    const cite = within(qwen).getByRole("link", { name: "Artificial Analysis Intelligence Index, as of 2026-11-30" });
+    const cite = within(qwen).getByRole("link", { name: "Artificial Analysis Intelligence Index v5.0.2" });
     expect(cite).toHaveAttribute("href", "https://artificialanalysis.ai/models/qwen3-8-27b");
+    expect(cite.closest("p")).toHaveTextContent("Artificial Analysis Intelligence Index v5.0.2: 20.1, as of 2026-11-30. Scored as Qwen3.8 27B (Xhigh).");
+    // Index points are not a ratio scale: no "34% of Claude Opus 5.5".
+    expect(screen.queryByText(/% of /)).not.toBeInTheDocument();
+    expect(screen.queryByText(/compare with frontier models/i)).not.toBeInTheDocument();
     expect(within(qwen).getByRole("meter", { name: "Qwen3.8 27B index score" })).toHaveAttribute("aria-valuenow", "20.1");
     expect(within(await card("Qwen3.6 35B A3B")).getByText(/Not scored on Artificial Analysis Intelligence Index v5\.0\.2/)).toBeInTheDocument();
     // The summary chart shows frontier references and the best local models on one scale.
@@ -81,6 +84,10 @@ describe("Discover", () => {
     render(<Discover />);
     const gpt = await card("gpt-oss 120B");
     await userEvent.click(within(gpt).getByRole("button", { name: "Download gpt-oss 120B UD-Q4_K_XL" }));
+    // It spills to RAM on this PC, so Anvil asks first.
+    const dialog = await screen.findByRole("dialog", { name: "Runs partly on the CPU" });
+    expect(api.downloadEnqueue).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Download anyway" }));
     expect(api.downloadEnqueue).toHaveBeenCalledTimes(2);
     expect(api.downloadEnqueue).toHaveBeenNthCalledWith(1, expect.objectContaining({ repo: "unsloth/gpt-oss-120b-GGUF", path: "UD-Q4_K_XL/gpt-oss-120b-UD-Q4_K_XL-00001-of-00002.gguf" }));
     expect(api.downloadEnqueue).toHaveBeenNthCalledWith(2, expect.objectContaining({ path: "UD-Q4_K_XL/gpt-oss-120b-UD-Q4_K_XL-00002-of-00002.gguf" }));
@@ -94,6 +101,60 @@ describe("Discover", () => {
     const qwen36 = await card("Qwen3.6 35B A3B");
     expect(within(qwen36).getByText("Downloaded")).toBeInTheDocument();
     expect(within(qwen36).queryByRole("button", { name: /download/i })).not.toBeInTheDocument();
+  });
+
+  it("asks before a quant that does not fit the GPU, offers a smaller one, and can be cancelled", async () => {
+    vi.mocked(api.downloadEnqueue).mockImplementation(async (req) => ({ ...f.downloadItems[0], id: "q1", repo: req.repo, path: req.path, state: "queued" }));
+    const big = { label: "Q8_0", bytes: 70_000_000_000, fit: "offload" as const, downloaded: false };
+    const view = {
+      ...hubView,
+      entries: hubView.entries.map((e) => (e.model.id === "qwen3.8-27b"
+        ? {
+            ...e,
+            quants: [e.quants[0], big],
+            model: { ...e.model, gguf: { ...e.model.gguf, quants: [e.model.gguf.quants[0], { label: "Q8_0", bytes: big.bytes, files: [{ path: "Qwen3.8-27B-Q8_0.gguf", bytes: big.bytes }] }] } },
+          }
+        : e)),
+    };
+    vi.mocked(api.hubModels).mockResolvedValueOnce(view);
+    render(<Discover />);
+    const qwen = await card("Qwen3.8 27B");
+    await userEvent.click(within(qwen).getByRole("button", { name: "Download Qwen3.8 27B Q8_0" }));
+    let dialog = await screen.findByRole("dialog", { name: "Runs partly on the CPU" });
+    expect(dialog).toHaveTextContent("Qwen3.8 27B Q8_0 is 65.2 GiB and this PC's GPU has 32.0 GiB of VRAM, so it runs partly on the CPU, slower.");
+    expect(dialog).toHaveTextContent("UD-Q4_K_XL from the same repository is 16.4 GiB and fits your GPU.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(api.downloadEnqueue).not.toHaveBeenCalled();
+    // The smaller quant instead.
+    await userEvent.click(within(qwen).getByRole("button", { name: "Download Qwen3.8 27B Q8_0" }));
+    dialog = await screen.findByRole("dialog", { name: "Runs partly on the CPU" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Download UD-Q4_K_XL instead" }));
+    await waitFor(() => expect(api.downloadEnqueue).toHaveBeenCalledTimes(1));
+    expect(api.downloadEnqueue).toHaveBeenCalledWith(expect.objectContaining({ path: "Qwen3.8-27B-UD-Q4_K_XL.gguf" }));
+  });
+
+  it("downloads a quant that fits at once, and asks when the drive is short of space", async () => {
+    vi.mocked(api.downloadEnqueue).mockImplementation(async (req) => ({ ...f.downloadItems[0], id: "q1", repo: req.repo, path: req.path, state: "queued" }));
+    const { unmount } = render(<Discover />);
+    const qwen = await card("Qwen3.8 27B");
+    await userEvent.click(within(qwen).getByRole("button", { name: "Download Qwen3.8 27B UD-Q4_K_XL" }));
+    await waitFor(() => expect(api.downloadEnqueue).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    unmount();
+    vi.mocked(api.downloadEnqueue).mockClear();
+    const home = (await api.appInfo()).home;
+    const hw = await api.hardware();
+    vi.mocked(api.hardware).mockResolvedValueOnce({ ...hw, disks: [{ name: "Data", mount: home, kind: "SSD", total_bytes: 500e9, available_bytes: 10 * 1024 ** 3 }] });
+    render(<Discover />);
+    const again = await card("Qwen3.8 27B");
+    // The drive is read after the hardware.
+    await waitFor(() => expect(api.appInfo).toHaveBeenCalled());
+    await act(async () => {});
+    await userEvent.click(within(again).getByRole("button", { name: "Download Qwen3.8 27B UD-Q4_K_XL" }));
+    const dialog = await screen.findByRole("dialog", { name: "Not enough disk space" });
+    expect(dialog).toHaveTextContent("It needs 16.4 GiB on C:/Users/me/Anvil, which has 10.0 GiB free, and Anvil keeps 2.0 GiB spare: the download will not start until there is room.");
+    expect(api.downloadEnqueue).not.toHaveBeenCalled();
   });
 
   it("refreshes the model list", async () => {

@@ -8,6 +8,7 @@ vi.mock("../lib/api", async (orig) => {
 });
 
 import { api, storageApi } from "../lib/api";
+import * as f from "../test/fixtures";
 import Models from "./Models";
 
 describe("Models", () => {
@@ -53,6 +54,49 @@ describe("Models", () => {
     expect(dl.length).toBeGreaterThan(0);
     await userEvent.click(dl[0]);
     expect(api.downloadEnqueue).toHaveBeenCalledWith({ repo: "unsloth/Qwen3.6-35B-A3B-GGUF", path: "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", sha256: "abc", size: 22_100_000_000 });
+  });
+
+  it("asks before a file that spills to RAM, and offers the smaller quant that fits", async () => {
+    render(<Models />);
+    await userEvent.click(screen.getByRole("button", { name: "Downloads" }));
+    await userEvent.type(await screen.findByPlaceholderText(/search hugging face/i), "qwen3.6{Enter}");
+    await userEvent.click(await screen.findByText("unsloth/Qwen3.6-35B-A3B-GGUF"));
+    expect(await screen.findByText("Needs RAM offload")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Download Qwen3.6-35B-A3B-Q8_0.gguf" }));
+    const dialog = await screen.findByRole("dialog", { name: "Runs partly on the CPU" });
+    expect(dialog).toHaveTextContent("Qwen3.6-35B-A3B-Q8_0.gguf is 34.5 GiB and this PC's GPU has 31.8 GiB of VRAM, so it runs partly on the CPU, slower.");
+    expect(dialog).toHaveTextContent("UD-Q4_K_XL from the same repository is 20.6 GiB and fits your GPU.");
+    expect(api.downloadEnqueue).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Download UD-Q4_K_XL instead" }));
+    expect(api.downloadEnqueue).toHaveBeenCalledTimes(1);
+    expect(api.downloadEnqueue).toHaveBeenCalledWith({ repo: "unsloth/Qwen3.6-35B-A3B-GGUF", path: "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", sha256: "abc", size: 22_100_000_000 });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("asks before a suggested model too big for this PC, and can be cancelled or confirmed", async () => {
+    render(<Models />);
+    await userEvent.click(await screen.findByRole("button", { name: /download huge model/i }));
+    const dialog = await screen.findByRole("dialog", { name: "Too big for this PC" });
+    expect(dialog).toHaveTextContent("Huge Model Q2_K is 186 GiB, more than this PC's 31.8 GiB of VRAM and 128 GiB of RAM can hold, so it will not run here.");
+    // The repository's own file list offers a smaller quant once it is read.
+    expect(api.hfFiles).toHaveBeenCalledWith("x/huge-GGUF");
+    expect(await screen.findByRole("button", { name: "Download UD-Q4_K_XL instead" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(api.downloadEnqueue).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: /download huge model/i }));
+    await userEvent.click(await screen.findByRole("button", { name: "Download anyway" }));
+    expect(api.downloadEnqueue).toHaveBeenCalledWith({ repo: "x/huge-GGUF", path: "huge.gguf", sha256: null, size: 200_000_000_000 });
+  });
+
+  it("asks when the file is larger than the free disk", async () => {
+    vi.mocked(api.hardware).mockResolvedValueOnce({ ...f.hardware, disks: [{ ...f.hardware.disks[0], available_bytes: 6_000_000_000 }] });
+    render(<Models />);
+    await waitFor(() => expect(api.appInfo).toHaveBeenCalled());
+    await userEvent.click(await screen.findByRole("button", { name: /download qwen3\.5 9b/i }));
+    const dialog = await screen.findByRole("dialog", { name: "Not enough disk space" });
+    expect(dialog).toHaveTextContent("It needs 5.3 GiB on C:\\, which has 5.6 GiB free, and Anvil keeps 2.0 GiB spare: the download will not start until there is room.");
+    expect(api.downloadEnqueue).not.toHaveBeenCalled();
   });
 
   it("suggests starter models with size, fit and a download button", async () => {

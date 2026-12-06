@@ -12,6 +12,9 @@ import { tipSlug } from "../lib/tips";
 import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, ProgressBar, SegmentedControl, Skeleton, TableWrap, type Tone } from "../components/ui";
 import { HelpTip } from "../components/help/HelpTip";
 import RunModelButton from "../components/engines/RunModelButton";
+import DownloadConfirm from "../components/library/DownloadConfirm";
+import { budgetOf, diskFor, downloadWarning, quantFor, quantOptions, type Budget, type DownloadWarning, type RepoQuant } from "../components/library/downloadCheck";
+import type { Disk } from "../lib/api";
 
 type DownloadJob = { job: number; repo: string; file: string; downloaded: number; total: number | null };
 type Tab = "library" | "downloads" | "storage";
@@ -53,6 +56,25 @@ export default function Models() {
 
   const [suggestedModels, setSuggestedModels] = useState<SuggestedEntry[]>([]);
   const [suggestedError, setSuggestedError] = useState<string | null>(null);
+
+  // What this PC can hold and where downloads land, for the check before a download.
+  const [budget, setBudget] = useState<Budget | null>(null);
+  const [disk, setDisk] = useState<Disk | null>(null);
+  useEffect(() => {
+    let live = true;
+    Promise.all([api.hardware(), api.appInfo()])
+      .then(([hw, info]) => {
+        if (!live) return;
+        setBudget(budgetOf(hw));
+        setDisk(diskFor(hw.disks, `${info.home}/models`));
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  const [confirm, setConfirm] = useState<{ warning: DownloadWarning; go: () => void; smaller?: () => void } | null>(null);
+  const askSeq = useRef(0);
 
   const [activeTab, setActiveTab] = useState<Tab>("library");
   const [downloadFilterQuant, setDownloadFilterQuant] = useState("");
@@ -193,9 +215,52 @@ export default function Models() {
     }
   };
 
+  /** Download, or first ask when the model spills to RAM, cannot run here, or does not fit on the
+   *  disk. Without a list of the repository's quants (a suggested model), the list is read from
+   *  Hugging Face to offer a smaller one. */
+  const askDownload = (d: { repo: string; file: HfFile; name: string; bytes: number; fit: FitLabel | null; quants?: RepoQuant[] }) => {
+    const check = (quants: RepoQuant[]) => downloadWarning({ name: d.name, bytes: d.bytes, fit: d.fit, budget, disk, others: quants });
+    const first = check(d.quants ?? []);
+    if (!first) {
+      void handleDownload(d.repo, d.file);
+      return;
+    }
+    const seq = ++askSeq.current;
+    const show = (warning: DownloadWarning, quants: RepoQuant[]) => {
+      const smaller = warning.smaller ? quants.find((q) => q.key === warning.smaller!.key) : undefined;
+      setConfirm({
+        warning,
+        go: () => {
+          setConfirm(null);
+          void handleDownload(d.repo, d.file);
+        },
+        smaller: smaller
+          ? () => {
+              setConfirm(null);
+              void (async () => {
+                for (const f of smaller.files) await handleDownload(d.repo, f);
+              })();
+            }
+          : undefined,
+      });
+    };
+    show(first, d.quants ?? []);
+    if (!d.quants) {
+      api
+        .hfFiles(d.repo)
+        .then((list) => {
+          const quants = quantOptions(list, budget);
+          const better = check(quants);
+          if (better && askSeq.current === seq) show(better, quants);
+        })
+        .catch(() => {});
+    }
+  };
+
   const filteredFiles = files.filter((f) => !f.mmproj && !f.extra_shard);
   const selectedFile = files.find((f) => f.path === selectedPath) ?? null;
   const quantFilter = downloadFilterQuant.trim().toLowerCase();
+  const repoQuants = quantOptions(hfFiles, budget);
   const ggufFiles = hfFiles
     .filter((f) => f.path.endsWith(".gguf"))
     .filter((f) => !quantFilter || (f.quant ?? f.path).toLowerCase().includes(quantFilter));
@@ -437,7 +502,15 @@ export default function Models() {
                             icon="download"
                             loading={downloading}
                             aria-label={`Download ${entry.model.name}`}
-                            onClick={() => handleDownload(entry.model.repo, entry.model.file, entry.model.bytes)}
+                            onClick={() =>
+                              askDownload({
+                                repo: entry.model.repo,
+                                file: { path: entry.model.file, size: entry.model.bytes, sha256: null, quant: entry.model.quant },
+                                name: `${entry.model.name} ${entry.model.quant}`,
+                                bytes: entry.model.bytes,
+                                fit: entry.fit,
+                              })
+                            }
                           >
                             Download
                           </Button>
@@ -536,11 +609,15 @@ export default function Models() {
                       <th>File</th>
                       <th>Quant</th>
                       <th className="num">Size</th>
+                      <th>On this PC</th>
                       <th><span className="sr-only">Action</span></th>
                     </tr>
                   </thead>
                   <tbody>
-                    {ggufFiles.map((f) => (
+                    {ggufFiles.map((f) => {
+                      const whole = quantFor(repoQuants, f.path);
+                      const fit = budget && whole ? FIT[whole.fit] : null;
+                      return (
                       <tr key={f.path}>
                         <td title={f.path}>
                           <div className="cell-flex">
@@ -550,17 +627,26 @@ export default function Models() {
                         </td>
                         <td>{f.quant ? <Chip accent>{f.quant}</Chip> : <span className="muted">unknown</span>}</td>
                         <td className="num">{bytes(f.size)}</td>
+                        <td title={whole && whole.files.length > 1 ? `${bytes(whole.bytes)} in ${whole.files.length} files` : undefined}>
+                          {fit ? <Badge tone={fit.tone} dot>{fit.text}</Badge> : <span className="muted">unknown</span>}
+                        </td>
                         <td className="actions">
                           {downloadJobs.some((j) => j.file === f.path) ? (
                             <Badge tone="accent" dot>Downloading</Badge>
                           ) : (
-                            <Button size="sm" icon="download" aria-label={`Download ${f.path}`} onClick={() => handleDownload(selectedRepo, f)}>
+                            <Button
+                              size="sm"
+                              icon="download"
+                              aria-label={`Download ${f.path}`}
+                              onClick={() => askDownload({ repo: selectedRepo, file: f, name: f.path.split("/").pop() ?? f.path, bytes: whole?.bytes ?? f.size, fit: whole && budget ? whole.fit : null, quants: repoQuants })}
+                            >
                               Download
                             </Button>
                           )}
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </TableWrap>
@@ -587,6 +673,8 @@ export default function Models() {
           )}
         </div>
       )}
+
+      {confirm && <DownloadConfirm warning={confirm.warning} onCancel={() => setConfirm(null)} onConfirm={confirm.go} onSmaller={confirm.smaller} />}
     </div>
   );
 }

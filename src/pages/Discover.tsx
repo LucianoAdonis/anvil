@@ -1,14 +1,16 @@
 // Discover: the Model Hub. Popular local models with GGUF downloads, a fit badge per quant, and
-// an intelligence bar against frontier models (Artificial Analysis Intelligence Index).
+// each model's Artificial Analysis Intelligence Index score, with frontier models on the same scale.
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
-import type { FitLabel, FrontierModel, HubEntry, HubFilter, HubSort, HubView, DownloadItem } from "../lib/api";
+import type { Disk, FitLabel, FrontierModel, HubEntry, HubFilter, HubSort, HubView, DownloadItem } from "../lib/api";
 import { bytes, errorText } from "../lib/format";
 import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, SegmentedControl, SkeletonCards, type Tone } from "../components/ui";
 import SpecializedModels from "../components/discover/SpecializedModels";
 import MlxModels from "../components/discover/MlxModels";
 import { HelpTip } from "../components/help/HelpTip";
 import RunModelButton from "../components/engines/RunModelButton";
+import DownloadConfirm from "../components/library/DownloadConfirm";
+import { diskFor, downloadWarning, type Budget, type DownloadWarning } from "../components/library/downloadCheck";
 
 const STRENGTHS = ["coding", "reasoning", "chat", "vision", "tools"];
 
@@ -62,9 +64,15 @@ export default function Discover() {
   // MLX builds only make sense on an Apple Silicon Mac: the tab shows there (docs/MLX.md).
   const [mac, setMac] = useState(false);
   const [mlxInstalled, setMlxInstalled] = useState(false);
+  // The drive downloads land on, for the free-space check before a download.
+  const [disk, setDisk] = useState<Disk | null>(null);
   useEffect(() => {
     let live = true;
-    api.hardware().then((hw) => { if (live) setMac(hw.gpus.some((g) => g.vendor === "apple")); }).catch(() => {});
+    api.hardware().then((hw) => {
+      if (!live) return;
+      setMac(hw.gpus.some((g) => g.vendor === "apple"));
+      api.appInfo().then((info) => { if (live) setDisk(diskFor(hw.disks, `${info.home}/models`)); }).catch(() => {});
+    }).catch(() => {});
     api.engineCatalog().then((c) => { if (live) setMlxInstalled(c.some((e) => e.info.kind === "mlxlm" && e.installation.installed)); }).catch(() => {});
     return () => { live = false; };
   }, []);
@@ -83,6 +91,8 @@ export default function Discover() {
   // Download state keyed by "<model id>/<quant label>": download queue ids still running.
   const [jobs, setJobs] = useState<Record<string, string[]>>({});
   const [done, setDone] = useState<Set<string>>(new Set());
+  // A second look before a quant that spills to RAM, cannot run here, or does not fit on the disk.
+  const [confirm, setConfirm] = useState<{ warning: DownloadWarning; entry: HubEntry; label: string } | null>(null);
 
   const filter: HubFilter = {
     fits_only: fitsOnly,
@@ -147,12 +157,27 @@ export default function Discover() {
     }
   };
 
+  /** Download a quant, or first ask when it spills to RAM, cannot run here, or does not fit on the
+   *  disk, offering a smaller quant of the same model that fits the GPU. */
+  const askDownload = (entry: HubEntry, label: string) => {
+    const q = entry.quants.find((x) => x.label === label);
+    if (!q || jobsRef.current[`${entry.model.id}/${label}`]) return;
+    // The hub's own budget: the largest GPU's VRAM, and RAM (less the GPU's share on a Mac).
+    const budget: Budget | null = view
+      ? { vramBytes: view.vram_bytes, ramBytes: mac ? Math.max(0, view.ram_bytes - view.vram_bytes) : view.ram_bytes, unified: mac }
+      : null;
+    const others = entry.quants
+      .filter((x) => x.label !== label && !x.downloaded)
+      .map((x) => ({ key: x.label, label: x.label, bytes: x.bytes, fit: x.fit }));
+    const warning = downloadWarning({ name: `${entry.model.name} ${label}`, bytes: q.bytes, fit: q.fit, budget, disk, others });
+    if (warning) setConfirm({ warning, entry, label });
+    else void download(entry, label);
+  };
+
   const download = async (entry: HubEntry, label: string) => {
     const quant = entry.model.gguf.quants.find((q) => q.label === label);
     if (!quant || jobsRef.current[`${entry.model.id}/${label}`]) return;
     const key = `${entry.model.id}/${label}`;
-    const fit = entry.quants.find((q) => q.label === label)?.fit;
-    if (fit === "too_big" && !window.confirm(`${entry.model.name} ${label} is ${bytes(quant.bytes)}, more than this PC's memory can hold, so it will not run here. Download it anyway?`)) return;
     try {
       const ids: string[] = [];
       for (const f of quant.files) {
@@ -187,7 +212,7 @@ export default function Discover() {
         eyebrow="Run"
         title="Discover"
         description={section === "general"
-          ? "Popular open models you can run on this PC, with ready downloads and how they compare with frontier models such as Claude."
+          ? "Popular open models you can run on this PC, with ready downloads and each model's published intelligence index score."
           : section === "mlx"
             ? "MLX builds of the same models for Apple Silicon, served by MLX-LM from your models folder."
             : "Open models that do one job well: images, documents and OCR, speech, embeddings, vision and code completion."}
@@ -260,7 +285,7 @@ export default function Discover() {
           <div className="card-head">
             <span className="stat-icon"><Icon name="benchmarks" size={15} /></span>
             <h2 id="hub-compare">Local vs frontier</h2>
-            <span className="small subtle" style={{ marginLeft: "auto" }}>Higher is smarter; scale 0 to {scale}</span>
+            <span className="small subtle" style={{ marginLeft: "auto" }}>Index score, higher is better; scale 0 to {scale}</span>
           </div>
           <p className="small muted">
             <a href={view.index.url} target="_blank" rel="noreferrer">{indexLabel}</a> ({view.index.version}). Striped bars are frontier models.
@@ -311,13 +336,10 @@ export default function Discover() {
                       <ScoreBar label={m.name} value={s.value} scale={scale} />
                       {ref && <ScoreBar label={ref.name} value={refScore} scale={scale} reference />}
                       <p className="small muted">
-                        {entry.pct_of_reference != null && ref
-                          ? `${Math.round(entry.pct_of_reference)}% of ${ref.name}. `
-                          : ""}
                         <a href={s.source_url} target="_blank" rel="noreferrer">
-                          Artificial Analysis Intelligence Index, as of {s.as_of}
-                        </a>{" "}
-                        ({s.variant})
+                          {view.index.name} {s.index_version}
+                        </a>
+                        : <span className="num">{s.value.toFixed(1)}</span>, as of {s.as_of}. Scored as {s.variant}.
                       </p>
                     </>
                   ) : (
@@ -350,7 +372,7 @@ export default function Discover() {
                         ) : jobs[key] ? (
                           <Badge tone="accent" dot>Downloading</Badge>
                         ) : (
-                          <Button size="sm" icon="download" aria-label={`Download ${m.name} ${q.label}`} onClick={() => download(entry, q.label)}>
+                          <Button size="sm" icon="download" aria-label={`Download ${m.name} ${q.label}`} onClick={() => askDownload(entry, q.label)}>
                             Download
                           </Button>
                         )}
@@ -379,6 +401,21 @@ export default function Discover() {
 
       {!view && !error && <SkeletonCards count={4} lines={4} label="Loading the model list" />}
       </>)}
+
+      {confirm && (
+        <DownloadConfirm
+          warning={confirm.warning}
+          onCancel={() => setConfirm(null)}
+          onConfirm={() => {
+            setConfirm(null);
+            void download(confirm.entry, confirm.label);
+          }}
+          onSmaller={confirm.warning.smaller ? () => {
+            setConfirm(null);
+            void download(confirm.entry, confirm.warning.smaller!.key);
+          } : undefined}
+        />
+      )}
     </div>
   );
 }
