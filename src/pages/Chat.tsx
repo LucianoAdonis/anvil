@@ -915,7 +915,6 @@ export default function Chat({ onNavigate, active = true }: {
     <div className={`page page-fill chat-page${focus ? " focus" : ""}`} hidden={!active}>
       {!focus && (
         <PageHeader
-          eyebrow="Run"
           title="Chat"
           actions={
             <>

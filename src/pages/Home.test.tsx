@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../lib/api", async (orig) => {
@@ -13,19 +13,21 @@ import Home from "./Home";
 describe("Home", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("summarises engines, the machine and the last benchmark", async () => {
+  it("names the rig, then shows memory, running engines and the latest results", async () => {
     const nav = vi.fn();
     render(<Home onNavigate={nav} />);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Anvil");
+    expect(await screen.findByRole("heading", { level: 1, name: /RTX 5090, Ryzen 9 9950X3D, 128 GB, Windows 11/ })).toBeInTheDocument();
+    expect(screen.getByText("VRAM in use")).toBeInTheDocument();
     expect(await screen.findByText(/2 engines running/i)).toBeInTheDocument();
-    expect(await screen.findByText(/RTX 5090/)).toBeInTheDocument();
-    expect(await screen.findByText(/212\.4/)).toBeInTheDocument();
+    // The LM Studio row carries its last measured decode, and so does the latest results table.
+    expect((await screen.findAllByText("212.4")).length).toBe(2);
+    expect(screen.getAllByRole("columnheader", { name: "To best" })).toHaveLength(1);
     expect(api.enginesDetect).toHaveBeenCalled();
     expect(api.resultsList).toHaveBeenCalled();
     expect(api.hardware).toHaveBeenCalled();
   });
 
-  it("navigates from the cards", async () => {
+  it("has one primary action and keeps engines one click away", async () => {
     const nav = vi.fn();
     render(<Home onNavigate={nav} />);
     await userEvent.click(await screen.findByRole("button", { name: /run a benchmark/i }));

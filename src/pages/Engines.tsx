@@ -262,7 +262,6 @@ export default function Engines() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Run"
         title="Engines"
         description="Install, launch and stop local inference engines. Anvil downloads only from each project's official source."
         actions={

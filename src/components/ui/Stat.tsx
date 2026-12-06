@@ -1,31 +1,32 @@
 import type { ReactNode } from "react";
-import { Icon, type IconName } from "./Icon";
 
-/** A metric tile: label, big tabular number, unit and a hint line. */
-export function Stat({ label, value, unit, hint, icon, tone, children }: {
+/**
+ * One reading in a ruled strip of figures (put several in a `.grid-tiles`): a caps label, the
+ * figure in the tabular face with its unit, and a hint line. `tone` puts a state mark (ok, warn,
+ * bad) before the hint.
+ */
+export function Stat({ label, value, unit, hint, tone, children }: {
   label: string;
   value: ReactNode;
   unit?: string;
   hint?: ReactNode;
-  icon?: IconName;
   tone?: "ok" | "warn" | "bad";
   children?: ReactNode;
 }) {
   return (
-    <div className="card stat">
-      <div className="stat-top">
-        {icon && (
-          <span className={`stat-icon${tone ? ` ${tone}` : ""}`}>
-            <Icon name={icon} size={15} />
-          </span>
-        )}
-        <span>{label}</span>
-      </div>
+    <div className="stat">
+      <div className="stat-top">{label}</div>
       <div className="stat-value">
         {value}
-        {unit && <span className="stat-unit">{unit}</span>}
+        {/* The space keeps "128 GB" whole for screen readers and copy. */}
+        {unit && <span className="stat-unit">{` ${unit}`}</span>}
       </div>
-      {hint && <div className="stat-hint">{hint}</div>}
+      {hint && (
+        <div className="stat-hint">
+          {tone && <span className={`dot ${tone}`} aria-hidden="true" />}
+          {hint}
+        </div>
+      )}
       {children}
     </div>
   );

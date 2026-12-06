@@ -204,7 +204,6 @@ export default function Models() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Run"
         title="Models"
         description="One library for every engine. Read GGUF headers, check the VRAM fit at your context, and download from Hugging Face."
         actions={
@@ -239,7 +238,7 @@ export default function Models() {
               </div>
               {!filesLoaded ? (
                 <div className="model-list" role="status" aria-label="Scanning the library">
-                  {[0, 1, 2].map((i) => <Skeleton key={i} height={62} style={{ borderRadius: 11 }} />)}
+                  {[0, 1, 2].map((i) => <Skeleton key={i} height={62} />)}
                 </div>
               ) : filteredFiles.length === 0 ? (
                 <EmptyState

@@ -606,7 +606,6 @@ export default function Profiles() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Run"
         title="Profiles"
         description="A profile is one engine configuration: context, parallel slots, GPU layers, KV cache and thinking state. Start from a built-in default or make your own; each one shows what it changes."
         actions={
@@ -631,7 +630,7 @@ export default function Profiles() {
         <section aria-label="Saved profiles" className="stack" style={{ gap: 8 }}>
           <div className="side-head"><h2>Your profiles</h2>{loaded && <span className="small subtle num">{shownProfiles.length}</span>}</div>
           {!loaded ? (
-            [0, 1].map((i) => <Skeleton key={i} height={64} style={{ borderRadius: 11 }} />)
+            [0, 1].map((i) => <Skeleton key={i} height={64} />)
           ) : shownProfiles.length === 0 ? (
             <EmptyState icon="profiles" title={profiles.length === 0 ? "No profiles of your own yet" : "None for this engine"} compact>
               Apply or duplicate a built-in default below, create one with New profile, or save one from Optimize.

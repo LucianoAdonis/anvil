@@ -110,7 +110,7 @@ function DriveCard({ d, view, busy, onTest, onPlan }: {
   return (
     <Card aria-label={`Drive ${mounts || d.model}`}>
       <div className="card-head">
-        <span className="stat-icon" style={{ width: 36, height: 36, borderRadius: 10 }}><Icon name="disk" size={19} /></span>
+        <span className="stat-icon"><Icon name="disk" size={19} /></span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <h3 className="truncate"><span className="mono">{mounts || d.id}</span> {d.model}</h3>
           <div className="small muted truncate">
@@ -236,7 +236,7 @@ export default function StorageSection() {
       hint="Where models load from"
       actions={<Button size="sm" variant="ghost" icon="refresh" loading={loading} onClick={() => load(true)}>Re-detect</Button>}
     >
-      {loading && !view && <Skeleton height={220} style={{ borderRadius: 13 }} />}
+      {loading && !view && <Skeleton height={220} />}
       {error && <Notice tone="error">{error}</Notice>}
       {view && (
         <div className="stack-lg">

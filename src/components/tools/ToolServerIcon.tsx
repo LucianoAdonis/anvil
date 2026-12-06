@@ -1,4 +1,4 @@
-import EngineIcon from "../EngineIcon";
+import EngineIcon, { tileRadius } from "../EngineIcon";
 import { Icon, type IconName } from "../ui";
 
 // The mark on a Tools catalog card. Three kinds, picked by server id:
@@ -52,7 +52,7 @@ function initials(name: string): string {
 }
 
 export default function ToolServerIcon({ id, name, size = 34 }: { id: string; name: string; size?: number }) {
-  const radius = Math.round(size * 0.25);
+  const radius = tileRadius(size);
   const url = toolLogo(id);
   if (url) {
     return (

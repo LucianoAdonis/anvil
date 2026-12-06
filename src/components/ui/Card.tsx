@@ -16,12 +16,14 @@ export function Card({ as: Tag = "div", flush, selected, interactive, className,
   );
 }
 
-/** A small card heading row: an uppercase title on the left, actions on the right. */
-export function CardHeader({ title, actions, icon }: { title: ReactNode; actions?: ReactNode; icon?: ReactNode }) {
+/** A card heading row: the title on the left, actions on the right. `level` 2 is for a card that
+ *  sits straight under the page title, so headings never skip a level. */
+export function CardHeader({ title, actions, icon, level = 3 }: { title: ReactNode; actions?: ReactNode; icon?: ReactNode; level?: 2 | 3 }) {
+  const H = level === 2 ? "h2" : "h3";
   return (
     <div className="card-head">
       {icon}
-      <h3 className="card-title-sm">{title}</h3>
+      <H className="card-title-sm">{title}</H>
       {actions && <div className="actions">{actions}</div>}
     </div>
   );

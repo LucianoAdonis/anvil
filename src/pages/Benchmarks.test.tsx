@@ -63,7 +63,7 @@ describe("Benchmarks", () => {
   it("lists saved results with their verdicts", async () => {
     render(<Benchmarks />);
     expect(await screen.findByText("20261128-120000-qwen3.6-35b-a3b")).toBeInTheDocument();
-    expect(screen.getByText("212.4")).toBeInTheDocument();
+    expect(screen.getAllByText("212.4")).toHaveLength(2); // the chart and the table
     expect(screen.getByText("valid")).toBeInTheDocument();
     expect(screen.getByText("noisy")).toBeInTheDocument();
   });

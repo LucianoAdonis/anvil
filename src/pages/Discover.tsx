@@ -184,7 +184,6 @@ export default function Discover() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Run"
         title="Discover"
         description={section === "general"
           ? "Popular open models you can run on this PC, with ready downloads and how they compare with frontier models such as Claude."

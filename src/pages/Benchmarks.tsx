@@ -2,6 +2,8 @@ import { useState, useEffect } from "react";
 import { api, benchApi, ENGINE_NAMES } from "../lib/api";
 import type { EngineStatus, Suite, Profile, BenchResult, BenchProgress, BenchProgressExtra, JobDoneEvent, RunTypeInfo } from "../lib/api";
 import { tps, errorText, modelName } from "../lib/format";
+import { markClass, markLabel, slotsOf, timings } from "../lib/timing";
+import { usePosted } from "../lib/usePosted";
 import CapabilityTable from "../components/bench/CapabilityTable";
 import Preflight from "../components/bench/Preflight";
 import CompareView from "../components/bench/CompareView";
@@ -462,12 +464,16 @@ export default function Benchmarks() {
   }
 
   const chartResults = results.filter((r) => r.scenarios.some((sc) => sc.id === "chat"));
+  // Like-for-like races only (src/lib/timing.ts): purple fastest, green an engine's best, yellow slower.
+  const marks = timings(results);
+  const anyMarked = [...marks.values()].some((t) => t.mark);
+  // A run that just finished posts its figure: one flash in its timing colour, in place.
+  const posted = usePosted(results.map((r) => r.id));
   const selectedEngineMeta = currentEngine ? engineMeta(currentEngine.kind) : null;
 
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Measure"
         title="Benchmarks"
         description="Speed suites, parallel sweeps, multi-agent and quality runs with deterministic prompts. Every result records its thinking state, and results with different thinking states are never ranked as a race."
       />
@@ -736,11 +742,12 @@ export default function Benchmarks() {
           <div className="stack-lg">
             {chartResults.length > 0 && maxDecodeTps > 0 && (
               <Card>
-                <CardHeader title="Chat decode speed" actions={<span className="small subtle">Median tokens per second, higher is faster</span>} />
+                <CardHeader title="Chat decode speed" actions={<span className="small subtle">Median tok/s, higher is faster</span>} />
                 <div className="stack" style={{ gap: 10 }}>
                   {chartResults.map((r) => {
                     const median = r.scenarios.find((sc) => sc.id === "chat")?.decode_tps.median ?? 0;
                     const pctWidth = (median / maxDecodeTps) * 100;
+                    const t = marks.get(r.id);
                     return (
                       <div key={`chart-${r.id}`} style={{ display: "grid", gridTemplateColumns: "minmax(140px, 220px) minmax(0, 1fr) 96px", gap: 12, alignItems: "center" }}>
                         <div style={{ minWidth: 0 }}>
@@ -748,34 +755,41 @@ export default function Benchmarks() {
                           <div className="small subtle truncate">{ENGINE_NAMES[r.engine] ?? r.engine}, thinking {r.thinking || "default"}</div>
                         </div>
                         <svg className="chart" height="14" role="img" aria-label={`${r.model}: ${tps(median)} tokens per second`}>
-                          <rect className="track" x="0" y="0" width="100%" height="14" rx="4" />
-                          <rect data-testid="decode-bar" className={`bar-${r.validity}`} x="0" y="0" width={`${pctWidth}%`} height="14" rx="4" />
+                          <rect className="track" x="0" y="0" width="100%" height="14" />
+                          <rect data-testid="decode-bar" className={`bar-${t?.mark ?? r.validity}`} x="0" y="0" width={`${pctWidth}%`} height="14" />
                         </svg>
-                        <div className="num small" style={{ textAlign: "right", fontWeight: 650 }}>{`${tps(median)} tok/s`}</div>
+                        <div className={`fig small ${markClass(t)}${posted.has(r.id) ? " posted" : ""}`} style={{ textAlign: "right" }} title={markLabel(t)}>{tps(median)}</div>
                       </div>
                     );
                   })}
                 </div>
                 <div className="legend" style={{ marginTop: 14 }}>
-                  <span><i style={{ background: "var(--accent)" }} />Valid run</span>
-                  <span><i style={{ background: "var(--warn)" }} />Noisy run</span>
+                  {anyMarked && (
+                    <>
+                      <span className="t-key t-best">Fastest like for like</span>
+                      <span className="t-key t-pb">Engine's best</span>
+                      <span className="t-key t-slow">Slower than its best</span>
+                    </>
+                  )}
+                  <span><i style={{ background: "var(--text-2)" }} />{anyMarked ? "No race (one run, or unlike runs)" : "Valid run"}</span>
+                  <span><i style={{ background: "var(--text-3)" }} />Noisy run</span>
                   <span><i style={{ background: "var(--bad)" }} />Invalid run</span>
                 </div>
               </Card>
             )}
 
             <TableWrap>
-              <table>
+              <table className="results-table">
                 <thead>
                   <tr>
                     <th style={{ width: 44 }}><span className="sr-only">Compare</span></th>
-                    <th>Result</th>
-                    <th>Type</th>
-                    <th>Engine</th>
                     <th>Model</th>
+                    <th>Engine</th>
                     <th>Suite</th>
                     <th>Thinking</th>
-                    <th className="num">Chat decode (tok/s)</th>
+                    <th className="num">Slots</th>
+                    <th className="num">Prefill <span className="th-unit">tok/s</span></th>
+                    <th className="num">Chat decode <span className="th-unit">tok/s</span></th>
                     <th className="num">Accuracy</th>
                     <th>Verdict</th>
                     <th><span className="sr-only">Actions</span></th>
@@ -785,6 +799,9 @@ export default function Benchmarks() {
                   {results.map((r) => {
                     const chatScenario = r.scenarios.find((sc) => sc.id === "chat");
                     const decodeTpsMedian = chatScenario?.decode_tps.median ?? null;
+                    const prefillTpsMedian = chatScenario?.prefill_tps.median ?? null;
+                    const t = marks.get(r.id);
+                    const slots = slotsOf(r);
                     const shareStatus = shareStatuses.get(r.id);
                     const showShare = shareInfo.available && shareInfo.enabled && r.validity !== "invalid" && !shareStatus;
                     const meta = engineMeta(r.engine);
@@ -813,21 +830,27 @@ export default function Benchmarks() {
                             onClick={(e) => e.stopPropagation()}
                           />
                         </td>
-                        <td>
-                          <div className="mono small" style={{ whiteSpace: "nowrap" }}>{r.id}</div>
-                          <div className="cell-sub">{r.created_at.slice(0, 16).replace("T", " ")}</div>
+                        <td style={{ maxWidth: 0, width: "26%" }}>
+                          <div className="cell-main truncate" title={r.model}>{r.model}</div>
+                          <div className="cell-sub truncate" title={r.id}>{r.created_at.slice(0, 16).replace("T", " ")} · <span className="mono">{r.id}</span></div>
                         </td>
-                        <td className="small muted">{r.run_type ?? "suite"}{r.source === "llmbench" ? " (llmbench)" : ""}</td>
                         <td>
-                          <div className="cell-flex">
-                            <EngineIcon {...meta} size={24} />
-                            <span>{ENGINE_NAMES[r.engine] ?? r.engine}{r.engine_version ? ` ${r.engine_version}` : ""}</span>
+                          <div className="cell-flex" style={{ whiteSpace: "nowrap" }}>
+                            <EngineIcon {...meta} size={22} />
+                            <div>
+                              <div>{ENGINE_NAMES[r.engine] ?? r.engine}</div>
+                              {r.engine_version && <div className="cell-sub">{r.engine_version}</div>}
+                            </div>
                           </div>
                         </td>
-                        <td className="cell-main">{r.model}</td>
-                        <td>{r.suite}</td>
+                        <td style={{ whiteSpace: "nowrap" }}>
+                          <div>{r.suite}</div>
+                          {((r.run_type && r.run_type !== "suite" && r.run_type !== r.suite) || r.source === "llmbench") && <div className="cell-sub">{r.run_type ?? "suite"}{r.source === "llmbench" ? " (llmbench)" : ""}</div>}
+                        </td>
                         <td><ThinkingCell r={r} /></td>
-                        <td className="num" style={{ fontWeight: 650 }}>{tps(decodeTpsMedian)}</td>
+                        <td className="num fig">{slots ?? <span className="subtle" title="Not recorded with this result">n/a</span>}</td>
+                        <td className="num fig">{prefillTpsMedian != null ? tps(prefillTpsMedian) : ""}</td>
+                        <td className={`num fig ${markClass(t)}`} title={markLabel(t)}><span className={posted.has(r.id) ? "posted" : undefined}>{tps(decodeTpsMedian)}</span></td>
                         <td className="num">{r.quality ? pct(r.quality.accuracy) : ""}</td>
                         <td>
                           <Badge tone={VERDICT_TONE[r.validity] ?? "neutral"} title={r.validity_notes.join("; ") || undefined}>{r.validity}</Badge>

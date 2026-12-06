@@ -182,7 +182,6 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Run"
         title="Your build"
         description="What people with hardware like yours run, how fast it goes, and the biggest model you can push to. Every speed here is a community report, not a promise."
         actions={
@@ -215,9 +214,9 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
               {t.examples.map((x) => <Chip key={x}>{x}</Chip>)}
             </div>
             <div className="grid-tiles">
-              <Stat label="GPU memory to plan with" icon="memory" value={gb(view.budget.vram_bytes)} hint={view.machine.kind === "apple" || t.kind === "apple" ? "Unified memory: the GPU's default share" : undefined} />
-              <Stat label="RAM for offload" icon="layers" value={gb(view.budget.ram_bytes)} />
-              <Stat label="Reports on this tier" icon="community" value={t.reports.length} hint={`Data ${view.version}`} />
+              <Stat label="GPU memory to plan with" value={gb(view.budget.vram_bytes)} hint={view.machine.kind === "apple" || t.kind === "apple" ? "Unified memory: the GPU's default share" : undefined} />
+              <Stat label="RAM for offload" value={gb(view.budget.ram_bytes)} />
+              <Stat label="Reports on this tier" value={t.reports.length} hint={`Data ${view.version}`} />
             </div>
           </Card>
 

@@ -3,6 +3,7 @@ import { api, ENGINE_NAMES, type EngineStatus, type HardwareInfo, type JobDoneEv
 import { refreshEngines, useEngineStatus, type StartingEngine } from "../lib/engineStatus";
 import { ProgressBar, useToast } from "./ui";
 import TipsButton from "./TipsButton";
+import { gib } from "../lib/rig";
 
 export interface ActiveJob {
   job: number;
@@ -129,7 +130,7 @@ export default function StatusBar({ engines, hardware, jobs, version, preview, o
       {hardware && (
         <span className="status-item status-ram">
           <span className="subtle">RAM</span>
-          <span className="num">{(ramUsed / 1e9).toFixed(0)} / {(hardware.ram_total_bytes / 1e9).toFixed(0)} GB</span>
+          <span className="num">{gib(ramUsed)} / {gib(hardware.ram_total_bytes)} GB</span>
         </span>
       )}
       <span className="status-item status-jobs" aria-live="polite" title={firstJob ? undefined : "No active jobs"}>

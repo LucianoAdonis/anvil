@@ -27,7 +27,7 @@ function SuggestionCard({ s }: { s: UpgradeSuggestion }) {
   return (
     <li className={`advice-item advice-${s.level}`} aria-label={s.title}>
       <div className="row" style={{ gap: 8, alignItems: "flex-start" }}>
-        <span className="stat-icon" style={{ width: 28, height: 28, borderRadius: 8, flex: "none" }}><Icon name={PART_ICON[s.part]} size={15} /></span>
+        <span className="stat-icon"><Icon name={PART_ICON[s.part]} size={15} /></span>
         <div className="stack" style={{ gap: 6, flex: 1, minWidth: 0 }}>
           <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
             <strong>{s.title}</strong>
@@ -93,13 +93,13 @@ export default function UpgradeAdvisor({ advice, error, loading }: { advice: Har
     <Card as="section" aria-labelledby="upgrade-advisor">
       <CardHeader
         title={<span id="upgrade-advisor">Upgrade advisor</span>}
-        icon={<span className="stat-icon" style={{ width: 30, height: 30, borderRadius: 9 }}><Icon name="zap" size={16} /></span>}
+        icon={<span className="stat-icon"><Icon name="zap" size={16} /></span>}
         actions={advice?.largest_model ? <span className="small subtle">Checked against {advice.largest_model[0]} ({modelGb(advice.largest_model[1])}), your largest model</span> : undefined}
       />
       <p className="small muted" style={{ marginTop: 0, marginBottom: 12 }}>
         Explicit rules, each with its evidence. Drive placement advice is under Storage below; a faster drive only shortens load times.
       </p>
-      {loading && !advice && <Skeleton height={90} style={{ borderRadius: 12 }} />}
+      {loading && !advice && <Skeleton height={90} />}
       {error && <Notice tone="error">Could not read memory and power details: {error}</Notice>}
       {advice && (
         <div className="stack">

@@ -32,7 +32,8 @@ import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
 import { Badge, Button, Card, EmptyState, Notice, PageHeader, Select, Skeleton, TableWrap, TextInput, type Tone } from "../components/ui";
 
-const SOURCE_COLOR: Record<Source, string> = { community: "var(--accent)", reported: "var(--text-3)", reference: "var(--ok)" };
+// Sources are categories, so they take series colours; green and yellow stay with the timing marks.
+const SOURCE_COLOR: Record<Source, string> = { community: "var(--series-1)", reported: "var(--series-3)", reference: "var(--series-2)" };
 const SOURCE_TONE: Record<Source, Tone> = { community: "accent", reported: "neutral", reference: "ok" };
 const VERDICT_TONE: Record<string, Tone> = { valid: "ok", noisy: "warn", measured: "ok", verified: "neutral", snippet: "warn" };
 const CHART_ROWS = 8;
@@ -97,7 +98,7 @@ function ResultCell({ r, sort }: { r: CommunityRow; sort: SortKey }) {
   const main = metric(r, key);
   return (
     <div style={{ textAlign: "right" }}>
-      <div style={{ fontWeight: 650 }}>
+      <div style={{ fontWeight: 600 }}>
         {main == null ? (r.decodeTps != null ? tps(r.decodeTps) : <span className="subtle">n/a</span>) : key === "accuracy" ? `${main.toFixed(0)}%` : tps(main)}
       </div>
       {parts.length > 0 && <div className="cell-sub">{parts.join(" · ")}</div>}
@@ -224,7 +225,6 @@ export default function Community() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Measure"
         title="Community"
         description="Shared results, published reports and the reference PC, kept apart. Compare like with like: same model, run and thinking state."
       />
@@ -237,7 +237,7 @@ export default function Community() {
             {SOURCES.map((s) => (
               <label key={s} className="row" style={{ flexDirection: "row", gap: 6, fontSize: 13 }} title={SOURCE_HINTS[s]}>
                 <input type="checkbox" checked={filters.sources.includes(s)} onChange={() => toggleSource(s)} />
-                <i aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 3, display: "inline-block", background: SOURCE_COLOR[s] }} />
+                <i aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 1, display: "inline-block", background: SOURCE_COLOR[s] }} />
                 {SOURCE_NAMES[s]} <span className="subtle">{counts[s]}</span>
               </label>
             ))}
@@ -299,7 +299,7 @@ export default function Community() {
 
       {shared === null && !error ? (
         <div className="stack" role="status" aria-label="Loading shared results">
-          {[0, 1, 2, 3].map((i) => <Skeleton key={i} height={44} style={{ borderRadius: 9 }} />)}
+          {[0, 1, 2, 3].map((i) => <Skeleton key={i} height={44} />)}
         </div>
       ) : visible.length === 0 ? (
         <EmptyState icon="community" title={all.length ? "Nothing matches these filters" : "No shared results yet"}>
@@ -310,7 +310,7 @@ export default function Community() {
           <section key={sec.title} className="stack" aria-label={sec.title} style={{ marginTop: 18 }}>
             <div>
               <h2 style={{ margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
-                {sec.source && <i aria-hidden="true" style={{ width: 12, height: 12, borderRadius: 3, display: "inline-block", background: SOURCE_COLOR[sec.source] }} />}
+                {sec.source && <i aria-hidden="true" style={{ width: 12, height: 12, borderRadius: 1, display: "inline-block", background: SOURCE_COLOR[sec.source] }} />}
                 {sec.title}
                 <span className="subtle small">{sec.groups.reduce((n, g) => n + g.rows.length, 0)}</span>
               </h2>

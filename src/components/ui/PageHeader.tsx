@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
 
-/** The sticky top bar of every page: eyebrow, title (the page's only h1), description and context actions. */
-export function PageHeader({ title, eyebrow, description, actions }: { title: ReactNode; eyebrow?: ReactNode; description?: ReactNode; actions?: ReactNode }) {
+/** The sticky top bar of every page: title (the page's only h1), description and context actions. */
+export function PageHeader({ title, description, actions }: { title: ReactNode; description?: ReactNode; actions?: ReactNode }) {
   return (
     <header className="page-header">
       <div className="titles">
-        {eyebrow && <div className="eyebrow">{eyebrow}</div>}
         <h1>{title}</h1>
         {description && <p className="description">{description}</p>}
       </div>

@@ -171,7 +171,6 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Overview"
         title="Dashboard"
         description="Every engine at a glance: what is loaded, which servers are idle, and update status. Click a card to open its section. Refreshes every 10 seconds."
         actions={

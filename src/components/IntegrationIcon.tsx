@@ -1,4 +1,4 @@
-import EngineIcon from "./EngineIcon";
+import EngineIcon, { tileRadius } from "./EngineIcon";
 
 // Logos for the tools on the Integrations page (src/assets/integrations/<tool id>.svg|png, the
 // ids `claude-code`, `opencode`, `continue`, `aider`, `cline`, `roo-code`, `zed`, `open-webui`,
@@ -24,7 +24,7 @@ export default function IntegrationIcon({ id, name, monogram, color, size = 34 }
         className="engine-icon engine-logo"
         role="img"
         aria-label={`${name} logo`}
-        style={{ width: size, height: size, padding: Math.max(3, Math.round(size * 0.14)), borderRadius: Math.round(size * 0.25) }}
+        style={{ width: size, height: size, padding: Math.max(3, Math.round(size * 0.14)), borderRadius: tileRadius(size) }}
       >
         <img src={url} alt="" draggable={false} />
       </span>

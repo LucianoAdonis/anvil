@@ -4,11 +4,11 @@ import { niceMax, scale, type Point } from "./logic";
 export interface Series {
   name: string;
   points: Point[];
-  /** A CSS colour; defaults cycle through the theme's accent, ok and warn colours. */
+  /** A CSS colour; defaults cycle through the theme's series colours (never the timing colours). */
   color?: string;
 }
 
-const PALETTE = ["var(--accent)", "var(--warn)", "var(--ok)", "var(--bad)"];
+const PALETTE = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)"];
 const W = 420;
 const H = 200;
 const PAD_L = 44;

@@ -127,7 +127,6 @@ export default function SettingsPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="System"
         title="Settings"
         description="Where Anvil looks for engines and models, benchmark defaults, sharing and appearance."
         actions={

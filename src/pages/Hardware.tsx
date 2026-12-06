@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { api, storageApi } from "../lib/api";
 import type { HardwareAdvice, HardwareInfo, StorageDrive } from "../lib/api";
-import { bytes, errorText } from "../lib/format";
+import { errorText } from "../lib/format";
+import { gib } from "../lib/rig";
 import { Badge, Button, Card, EmptyState, Icon, Notice, PageHeader, ProgressBar, Section, Skeleton, Stat } from "../components/ui";
 import StorageSection from "../components/storage/StorageSection";
 import GpuLimitCard from "../components/hardware/GpuLimitCard";
@@ -57,7 +58,6 @@ export default function Hardware() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="System"
         title="Hardware"
         description="What Anvil sees on this machine. Model fit estimates and engine recommendations use these numbers."
         actions={<Button icon="refresh" loading={loading} onClick={load}>Refresh</Button>}
@@ -69,7 +69,7 @@ export default function Hardware() {
             <span role="status">Reading this machine...</span>
           </Notice>
           <div className="grid-tiles">
-            {[0, 1, 2].map((i) => <Skeleton key={i} height={110} style={{ borderRadius: 13 }} />)}
+            {[0, 1, 2].map((i) => <Skeleton key={i} height={88} />)}
           </div>
         </div>
       )}
@@ -79,11 +79,11 @@ export default function Hardware() {
       {info && !error && (
         <>
           <div className="grid-tiles">
-            <Stat label="CPU" icon="hardware" value={<span style={{ fontSize: 17, letterSpacing: "-0.01em" }}>{info.cpu_brand}</span>} hint={`${info.cpu_cores} cores, ${info.cpu_threads} threads`} />
-            <Stat label="Memory" icon="memory" value={bytes(info.ram_total_bytes)} hint={`${bytes(info.ram_available_bytes)} available`}>
+            <Stat label="CPU" value={<span style={{ fontSize: 15 }}>{info.cpu_brand}</span>} hint={`${info.cpu_cores} cores, ${info.cpu_threads} threads`} />
+            <Stat label="Memory" value={gib(info.ram_total_bytes)} unit="GB" hint={`${gib(info.ram_available_bytes)} GB available`}>
               <ProgressBar label="Memory in use" value={info.ram_total_bytes - info.ram_available_bytes} max={info.ram_total_bytes} />
             </Stat>
-            <Stat label="Operating system" icon="monitor" value={info.os} hint={info.os_version ?? undefined} />
+            <Stat label="Operating system" value={info.os} hint={info.os_version ?? undefined} />
           </div>
 
           <Section title="GPUs" hint={info.gpus.length ? undefined : "None detected"}>
@@ -98,7 +98,7 @@ export default function Hardware() {
                   return (
                     <Card key={idx}>
                       <div className="card-head">
-                        <span className="stat-icon" style={{ width: 36, height: 36, borderRadius: 10 }}><Icon name="hardware" size={19} /></span>
+                        <span className="stat-icon"><Icon name="hardware" size={19} /></span>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <h3>{gpu.name}</h3>
                           <div className="small muted">{gpu.driver ? `Driver ${gpu.driver}` : "Driver unknown"}</div>

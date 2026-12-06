@@ -81,13 +81,13 @@ function SpecializedCard({ entry, state, onDownload }: {
       <div className="spec-lists">
         {m.good_at.length > 0 && (
           <div>
-            <h4 className="eyebrow">Good at</h4>
+            <h4 className="list-label">Good at</h4>
             <ul className="small">{m.good_at.map((g) => <li key={g}>{g}</li>)}</ul>
           </div>
         )}
         {m.limits.length > 0 && (
           <div>
-            <h4 className="eyebrow">Limits</h4>
+            <h4 className="list-label">Limits</h4>
             <ul className="small muted">{m.limits.map((g) => <li key={g}>{g}</li>)}</ul>
           </div>
         )}
@@ -98,7 +98,7 @@ function SpecializedCard({ entry, state, onDownload }: {
       </p>
 
       <div className="spec-run" role="group" aria-label={`How to run ${m.name}`}>
-        <h4 className="eyebrow">How to run</h4>
+        <h4 className="list-label">How to run</h4>
         {m.run.map((r, i) => (
           <details key={r.runtime} open={i === 0}>
             <summary>

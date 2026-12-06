@@ -105,8 +105,8 @@ export default function AdoptFolders({ onAdopted }: { onAdopted?: () => void }) 
       {error && <Notice tone="error">{error}</Notice>}
       {plan === null ? (
         <div className="stack" role="status" aria-label="Scanning engine folders...">
-          <Skeleton height={44} style={{ borderRadius: 11 }} />
-          <Skeleton height={120} style={{ borderRadius: 13 }} />
+          <Skeleton height={44} />
+          <Skeleton height={120} />
         </div>
       ) : plan.length === 0 ? (
         <EmptyState icon="check" title="Nothing to adopt" compact>Every model is already in the library.</EmptyState>

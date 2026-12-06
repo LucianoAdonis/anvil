@@ -187,7 +187,6 @@ export default function Simulator() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Measure"
         title="Speed simulator"
         description="What a model should run at on different Macs and PC builds, engine by engine. Measured cells link their source; everything else is an estimate with a range."
       />
