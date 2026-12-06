@@ -48,12 +48,7 @@ const dashboardCard = () => within(screen.getByRole("region", { name: "Dashboard
 /** The Engines page's "Running now" table. */
 async function runningTable(): Promise<HTMLElement> {
   const page = screen.getByRole("region", { name: "Engines page" });
-  let found: HTMLElement | undefined;
-  await waitFor(() => {
-    found = within(page).getAllByRole("table").find((t) => t.textContent?.includes("Loaded models"));
-    expect(found).toBeTruthy();
-  });
-  return found!;
+  return within(page).findByRole("table", { name: "Running engines" });
 }
 const enginesCard = () => within(screen.getByRole("region", { name: "Engines page" })).findByRole("article", { name: "LM Studio" });
 
@@ -81,6 +76,8 @@ describe("shared engine state", () => {
 
   it("shows Starting after a launch until the server answers with the model, then the new state everywhere", async () => {
     serve("off", null);
+    // LM Studio's model list cannot be read here: the dialog falls back to a typed key.
+    vi.mocked(engineOpsApi.localModels).mockResolvedValue([]);
     vi.mocked(api.engineLaunch).mockResolvedValue({ profile: "lmstudio-quick", engine: "lmstudio", base_url: LMS, pid: null, command: ["lms", "server", "start"] });
     both();
     const engCard = await enginesCard();
@@ -91,17 +88,19 @@ describe("shared engine state", () => {
     await userEvent.click(screen.getByRole("button", { name: /^start$/i }));
     expect(api.engineLaunch).toHaveBeenCalledTimes(1);
 
-    // Not the old state: Starting, with progress, and Launch cannot be pressed again.
+    // Not the old state: Starting, with progress, and no Launch to press again.
     expect(await within(engCard).findByRole("status", { name: /lm studio is starting/i })).toBeInTheDocument();
     expect(within(engCard).getByText("Starting")).toBeInTheDocument();
-    expect(within(engCard).getByRole("button", { name: /launch lm studio/i })).toBeDisabled();
+    expect(within(engCard).queryByRole("button", { name: /launch lm studio/i })).not.toBeInTheDocument();
     expect(within(await dashboardCard()).getByText("Starting")).toBeInTheDocument();
 
     // The server comes up with the model: the fast poll picks it up on both pages.
     serve("model_loaded", "qwen3-4b");
     await waitFor(() => expect(within(engCard).getByText("Model loaded")).toBeInTheDocument(), { timeout: 5000 });
     expect(within(await dashboardCard()).getByText("Model loaded")).toBeInTheDocument();
-    expect(within(engCard).getByRole("button", { name: /launch lm studio/i })).toBeEnabled();
+    // Running: the card says where and with what, and still offers no second Launch.
+    expect(within(engCard).getByText(/^Running on :1234, qwen3-4b/)).toBeInTheDocument();
+    expect(within(engCard).queryByRole("button", { name: /launch lm studio/i })).not.toBeInTheDocument();
     expect(api.engineLaunch).toHaveBeenCalledTimes(1);
   });
 

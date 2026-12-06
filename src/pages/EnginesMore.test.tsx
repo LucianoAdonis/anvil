@@ -14,6 +14,8 @@ import * as f from "../test/fixtures";
 import Engines from "./Engines";
 
 const card = async (name: string) => (await screen.findByRole("article", { name })) as HTMLElement;
+/** The install catalog starts collapsed; open it. */
+const showCatalog = async () => userEvent.click(await screen.findByRole("button", { name: /show \d+ engines to install/i }));
 
 function withInstalled(kinds: string[]) {
   return [...f.catalog, ...f.moreCatalog].map((c) =>
@@ -57,6 +59,7 @@ describe("Engines: more engines", () => {
 
   it("installs release-file engines through engine_install_release", async () => {
     render(<Engines />);
+    await showCatalog();
     await userEvent.click(within(await card("llamafile")).getByRole("button", { name: /install llamafile/i }));
     expect(engineMoreApi.installRelease).toHaveBeenCalledWith("llamafile");
     expect(api.engineInstall).not.toHaveBeenCalled();
@@ -69,10 +72,12 @@ describe("Engines: more engines", () => {
     await userEvent.click(within(await card("KoboldCpp")).getByRole("button", { name: /launch koboldcpp/i }));
     await screen.findByLabelText(/^model/i);
     expect(api.libraryScan).toHaveBeenCalled();
-    expect((screen.getByLabelText(/^port/i) as HTMLInputElement).value).toBe("5001");
+    expect((screen.getByLabelText(/^port/i) as HTMLInputElement).placeholder).toBe("5001");
+    expect(await screen.findByText("Will start on :5001.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /^start/i }));
+    // No port typed: the start guard takes 5001, or the next free port.
     expect(api.engineLaunch).toHaveBeenCalledWith(
-      expect.objectContaining({ engine: "koboldcpp", model: expect.stringContaining("Qwen3.6-UD-Q4_K_XL.gguf"), port: 5001 }),
+      expect.objectContaining({ engine: "koboldcpp", model: expect.stringContaining("Qwen3.6-UD-Q4_K_XL.gguf"), port: null }),
     );
   });
 
@@ -84,18 +89,21 @@ describe("Engines: more engines", () => {
     expect(start).toBeDisabled();
     await userEvent.type(screen.getByLabelText(/^config file/i), "C:/ai/llama-swap.yaml");
     await userEvent.click(start);
-    expect(api.engineLaunch).toHaveBeenCalledWith({ engine: "llamaswap", model: "C:/ai/llama-swap.yaml", port: 8080, context: null, parallel: null });
+    expect(api.engineLaunch).toHaveBeenCalledWith({ engine: "llamaswap", model: "C:/ai/llama-swap.yaml", port: null, context: null, parallel: null });
 
     await userEvent.click(within(await card("MLX-LM")).getByRole("button", { name: /launch mlx-lm/i }));
     await userEvent.type(await screen.findByLabelText(/^model/i), "mlx-community/Qwen3-4B-4bit");
+    expect((screen.getByLabelText(/^port/i) as HTMLInputElement).placeholder).toBe("8090");
     await userEvent.click(screen.getByRole("button", { name: /^start/i }));
-    expect(api.engineLaunch).toHaveBeenLastCalledWith(expect.objectContaining({ engine: "mlxlm", model: "mlx-community/Qwen3-4B-4bit", port: 8090 }));
+    expect(api.engineLaunch).toHaveBeenLastCalledWith(expect.objectContaining({ engine: "mlxlm", model: "mlx-community/Qwen3-4B-4bit", port: null }));
   });
 
   it("names detected servers of the new kinds in the running table", async () => {
     vi.mocked(api.enginesDetect).mockResolvedValue([...f.engines, ...f.moreEngines]);
     render(<Engines />);
-    expect(await screen.findByText("http://127.0.0.1:5001")).toBeInTheDocument();
-    expect(screen.getByText("koboldcpp/Qwen3-8B-Q4_K_M")).toBeInTheDocument();
+    const table = await screen.findByRole("table", { name: "Running engines" });
+    const kobold = await within(table).findByRole("row", { name: "KoboldCpp on :5001" });
+    expect(within(kobold).getByText(":5001")).toHaveAttribute("title", "http://127.0.0.1:5001");
+    expect(within(kobold).getByText("koboldcpp/Qwen3-8B-Q4_K_M")).toBeInTheDocument();
   });
 });
