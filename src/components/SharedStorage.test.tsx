@@ -16,7 +16,7 @@ describe("SharedStorage", () => {
   it("shows how much space duplicates waste in total", async () => {
     render(<SharedStorage />);
     expect(screen.getByRole("heading", { name: /shared storage/i })).toBeInTheDocument();
-    expect(await screen.findByText(/save 26\.1 GB/i)).toBeInTheDocument();
+    expect(await screen.findByText(/save 24\.3 GiB/i)).toBeInTheDocument();
     expect(screen.getByText("Qwen3.6-UD-Q4_K_XL.gguf")).toBeInTheDocument();
     expect(screen.getByText("C:/ai/models/u/Q/Qwen3.6-UD-Q4_K_XL.gguf")).toBeInTheDocument();
   });

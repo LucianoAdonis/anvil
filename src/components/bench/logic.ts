@@ -1,5 +1,6 @@
 // Pure helpers for the benchmark views: thinking labels, comparison guards, chart data.
-import type { BenchProgress, BenchProgressExtra, BenchResult } from "../../lib/api";
+import type { BenchProgress, BenchProgressExtra, BenchResult, ResultSetting, ScenarioResult, SettingProvenance, Stats } from "../../lib/api";
+import { RESULT_SETTINGS } from "../../lib/api";
 
 /** The thinking state to compare by: observed when known, otherwise requested. */
 export function effectiveThinking(r: BenchResult): string {
@@ -162,4 +163,143 @@ export function progressFraction(p: BenchProgress | BenchProgressExtra): number 
 
 export function pct(x: number): string {
   return `${Math.round(x * 100)}%`;
+}
+
+// Benchmark honesty: spreads, output lengths, where each setting came from, marks.
+
+/** "212.3 ± 4.1": the median and the standard deviation across runs; the median alone for one run. */
+export function spread(st: Stats | undefined | null, digits = 1): string {
+  if (!st || st.n === 0 || !Number.isFinite(st.median)) return "n/a";
+  return st.n >= 2 ? `${st.median.toFixed(digits)} ± ${st.stdev.toFixed(digits)}` : st.median.toFixed(digits);
+}
+
+/** "mean 211.9, range 205.0 to 216.2, 5 runs" for a tooltip. */
+export function spreadTitle(st: Stats | undefined | null, digits = 1): string | undefined {
+  if (!st || st.n === 0) return undefined;
+  const runs = `${st.n} run${st.n === 1 ? "" : "s"}`;
+  if (st.n === 1) return runs;
+  return `mean ${st.mean.toFixed(digits)}, range ${st.min.toFixed(digits)} to ${st.max.toFixed(digits)}, ${runs}`;
+}
+
+/** Output tokens per request: "256 of 256" (median of the target), "up to 256" when not recorded. */
+export function outputText(s: ScenarioResult): string {
+  const o = s.output_tokens;
+  if (!o || o.n === 0) return `up to ${s.max_tokens}`;
+  return `${Math.round(o.median)} of ${s.max_tokens}`;
+}
+
+/** Prompt tokens as the server counted them, or the nominal size when not recorded. */
+export function promptText(s: ScenarioResult): { text: string; title: string } {
+  const p = s.prompt_tokens;
+  const sized = s.prompt_sizing === "tokenize" ? "sized with the server's tokenizer" : s.prompt_sizing === "estimate" ? "sized by estimate, about 4 characters per token" : "";
+  if (!p || p.n === 0 || p.median <= 0) {
+    return { text: `${s.prompt_tokens_target}`, title: `Nominal size, not counted${sized ? `; ${sized}` : ""}` };
+  }
+  const estimated = s.requests.some((r) => r.token_source === "estimate");
+  return {
+    text: `${Math.round(p.median)}`,
+    title: `${estimated ? "Estimated from characters (the server reported no counts)" : "Counted by the server"}; nominal ${s.prompt_tokens_target}${sized ? `, ${sized}` : ""}`,
+  };
+}
+
+/** Requests that succeeded (the stored list, or the count behind the stats when it was trimmed). */
+export function requestCount(s: ScenarioResult): number {
+  return s.requests.length || s.output_tokens?.n || s.decode_tps.n || 0;
+}
+
+/** Fixed-length scenarios whose requests stopped under 80% of the target. */
+export function endedEarly(r: BenchResult): ScenarioResult[] {
+  return r.scenarios.filter((s) => (s.ended_early ?? 0) > 0);
+}
+
+const SETTING_LABELS: Record<ResultSetting, string> = {
+  model: "Model",
+  quant: "Quant",
+  context: "Context",
+  slots: "Slots",
+  kv_type: "KV cache",
+  flash_attention: "Flash attention",
+  thinking: "Thinking",
+};
+
+export function settingLabel(k: string): string {
+  return SETTING_LABELS[k as ResultSetting] ?? k;
+}
+
+/** The setting's name inside a sentence: "slots", "KV cache", "flash attention". */
+export function settingName(k: string): string {
+  return k === "kv_type" ? "KV cache" : settingLabel(k).toLowerCase();
+}
+
+export interface SettingRow {
+  setting: ResultSetting;
+  label: string;
+  value: string;
+  provenance: SettingProvenance;
+  /** "engine (llamacpp-props)", "seen in the responses", "profile, assumed, not verified", "not reported". */
+  source: string;
+  /** The engine reported something else than the profile. */
+  differs: boolean;
+}
+
+const onOff = (b: boolean | null | undefined) => (b == null ? null : b ? "on" : "off");
+const str = (v: string | number | null | undefined) => (v == null || v === "" ? null : String(v));
+
+/** One row per setting with its source, like the Markdown report. Empty for results recorded
+ *  before sources existed (see `legacySettings`). */
+export function settingRows(r: BenchResult): SettingRow[] {
+  const e = r.engine_state;
+  if (!e?.provenance || Object.keys(e.provenance).length === 0) return [];
+  const a = e.assumed ?? {};
+  const observed = r.thinking_observed && r.thinking_observed.state !== "unknown" ? r.thinking_observed.state : null;
+  const differs = new Set((r.settings_mismatch ?? []).map((m) => m.setting));
+  return RESULT_SETTINGS.map((k) => {
+    const p: SettingProvenance = e.provenance?.[k] ?? "unknown";
+    const [engine, assumed] = ((): [string | null, string | null] => {
+      switch (k) {
+        case "model": return [str(e.model), str(a.model)];
+        case "quant": return [str(e.quant), str(a.quant)];
+        case "context": return [str(e.context), a.context == null ? null : `${a.context} per slot`];
+        case "slots": return [str(e.parallel), str(a.parallel)];
+        case "kv_type": return [str(e.kv_type), str(a.kv_type)];
+        case "flash_attention": return [onOff(e.flash_attention), onOff(a.flash_attention)];
+        default: return [observed, str(a.thinking)];
+      }
+    })();
+    const value = p === "engine" ? engine ?? "" : p === "profile" ? assumed ?? "" : "unknown";
+    const source = p === "engine" ? (k === "thinking" ? "seen in the responses" : `engine (${e.source})`) : p === "profile" ? "profile, assumed, not verified" : "not reported";
+    return { setting: k, label: SETTING_LABELS[k], value, provenance: p, source, differs: differs.has(k) };
+  });
+}
+
+/** What a result from before 0.5.1 recorded as loaded, without a source per value. */
+export function legacySettings(r: BenchResult): string | null {
+  const e = r.engine_state;
+  if (!e || (e.provenance && Object.keys(e.provenance).length > 0)) return null;
+  const parts = [e.quant && `quant ${e.quant}`, e.context != null && `context ${e.context}`, e.kv_type && `KV ${e.kv_type}`, e.parallel != null && `${e.parallel} slots`].filter(Boolean);
+  return parts.length ? `${parts.join(", ")} (from ${e.source}; the source of each value was not recorded)` : null;
+}
+
+export interface ResultMark {
+  label: string;
+  title: string;
+  tone: "warn" | "neutral";
+}
+
+/** Marks for a results row: settings the engine contradicted, scenarios that ended early. */
+export function resultMarks(r: BenchResult): ResultMark[] {
+  const marks: ResultMark[] = [];
+  if (r.settings_not_verified) {
+    const what = (r.settings_mismatch ?? []).map((m) => `${settingName(m.setting)}: profile ${m.profile}, engine ${m.engine}`);
+    marks.push({ label: "settings not verified", title: `The engine does not run what the profile says${what.length ? `: ${what.join("; ")}` : ""}`, tone: "warn" });
+  }
+  const early = endedEarly(r);
+  if (early.length) {
+    marks.push({
+      label: "ended early",
+      title: `${early.map((s) => `${s.id}: ${s.ended_early} of ${requestCount(s)} requests stopped under 80% of ${s.max_tokens} tokens`).join("; ")}. Not compared as a full-length run.`,
+      tone: "neutral",
+    });
+  }
+  return marks;
 }

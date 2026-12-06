@@ -16,7 +16,7 @@ const KIND_LABEL: Record<PreflightFinding["kind"], string> = {
 };
 
 function gb(bytes: number): string {
-  return `${(bytes / 1073741824).toFixed(1)} GB`;
+  return `${(bytes / 1073741824).toFixed(1)} GiB`;
 }
 
 /** Lists running programs that would skew a benchmark. Anvil never closes anything itself.

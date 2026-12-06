@@ -102,7 +102,7 @@ describe("Onboarding", () => {
     expect(await screen.findByText(/start with lm studio/i)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /^next/i }));
     expect(await screen.findByText("Qwen3.5 9B")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /download 5.7 GB from hugging face/i }));
+    await userEvent.click(screen.getByRole("button", { name: /download 5.3 GiB from hugging face/i }));
     await waitFor(() => expect(api.downloadEnqueue).toHaveBeenCalledWith(expect.objectContaining({ repo: "unsloth/Qwen3.5-9B-GGUF", path: "Qwen3.5-9B-Q4_K_M.gguf" })));
     await userEvent.click(screen.getByRole("button", { name: /^next/i }));
     await userEvent.click(await screen.findByRole("button", { name: /run the quick benchmark/i }));

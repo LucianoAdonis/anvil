@@ -342,8 +342,11 @@ fn level_scenario(l: &AgentLevel, requests: Vec<RequestMetrics>, max_tokens: u32
         prefill_tps: metrics::summarize(&col(|m| m.prefill_tps)),
         decode_tps: metrics::summarize(&col(|m| m.decode_tps)),
         aggregate_tps: l.aggregate_tps,
+        output_tokens: metrics::summarize(&col(|m| m.output_tokens as f64)),
+        prompt_tokens: metrics::summarize(&col(|m| m.prompt_tokens as f64)),
         requests,
         errors: l.turns.iter().filter_map(|t| t.error.clone()).collect(),
+        ..Default::default()
     }
 }
 

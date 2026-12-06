@@ -6,7 +6,7 @@ Anvil can share benchmark results with a public endpoint so people can compare m
 
 `anvil-share/1`, built by `crates/anvil-core/src/share.rs`:
 
-- model name (file paths are cut to the file name; the server also rejects anything that looks like a path), engine and version, suite, thinking state, context and parallel slots
+- model name (file paths are cut to the file name; the server also rejects anything that looks like a path), engine and version, suite, thinking state, context and parallel slots (only as the engine reported them, never the profile's assumed values; null when the engine did not say)
 - per scenario: concurrency, prompt and output sizes, request count, medians of TTFT, prefill and decode speed, decode spread, total throughput, error count
 - hardware summary: OS, CPU name, GPU names, RAM and VRAM in GB
 - validity (`valid` or `noisy`; invalid runs cannot be shared)
@@ -72,6 +72,18 @@ Stored rows gain optional fields: `schemaVersion`, `runType`, `thinkingObserved`
 `agents`, and two denormalized numbers for sorting, `qualityAccuracy` and `peakAgentTps`. They are
 optional in `convex/schema.ts` so rows stored from version 1 still validate.
 
+## Extra fields (0.5.1)
+
+The app also sends a few fields that the live server drops (it keeps only the fields it knows), so
+they cost nothing until `convex/validate.ts` and `convex/schema.ts` learn them:
+
+| Field | What |
+|---|---|
+| `settings_not_verified` | true when the engine reported settings that differ from the profile the run named (sent only when true) |
+| `settings_mismatch` | which settings differed: `model`, `quant`, `context`, `slots`, `kv_type`, `flash_attention`, `thinking` |
+| `scenarios[].output_tokens` | median output tokens per request, the length each rate was measured over |
+| `scenarios[].ended_early` | requests of a fixed-length scenario that stopped under 80% of their target (sent only when not 0) |
+
 ## Filtering `GET /v1/results`
 
 Optional query parameters, each dropped when malformed rather than refused (`convex/filters.ts`):
@@ -92,11 +104,17 @@ so they show even when the server cannot be reached.
 
 Filters: model (part of the name), engine, hardware (memory class such as "32 GB GPU", or GPU
 model), run (suite, quality, multi-agent or reported test), observed thinking, date and verdict.
-Grouping: by model (file names and reported names are normalized, so
-`Qwen3.8-27B-UD-Q4_K_XL.gguf` and "Qwen3.8 27B" meet), GPU model, memory class or engine. Sorting:
-decode, prefill, quality accuracy, multi-agent tok/s, date or name. Each group gets a small bar chart
-of the sorted measure, coloured by source. Logic: `src/lib/community.ts` (tested in
-`src/lib/community.test.ts`).
+Grouping, by default **like for like**: one group per model and quant on one engine, with the same
+run and thinking state (file names and reported names are normalized, so
+`Qwen3.8-27B-UD-Q4_K_XL.gguf` and "Qwen3.8 27B" with quant UD-Q4_K_XL meet; a Q4 and a Q8 run of
+one model never do). Rows are ranked only inside such a group; rows with nothing like them, every
+published report (they used their own tests) and rows with an unknown thinking state are listed
+apart, unranked. The other groupings (model and quant, GPU model, memory class, engine, or none,
+which lists each source on its own) show no ranks. Sorting: decode, prefill, quality accuracy,
+multi-agent tok/s, date or name. Each group gets a small bar chart of the sorted measure, coloured
+by source. The table keeps to hardware, the measure and the source; **Details** opens the rest
+(model as named, quant, engine, run, thinking, hardware, context and slots, date, note, link).
+Logic: `src/lib/community.ts` (tested in `src/lib/community.test.ts`).
 
 ## Deploying version 2 (owner)
 

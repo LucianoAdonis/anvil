@@ -118,13 +118,15 @@ pub(crate) fn http_client() -> Result<reqwest::Client> {
         .build()?)
 }
 
-async fn one_request(client: &reqwest::Client, cfg: &RunConfig, prompt: &str, max_tokens: u32) -> Result<RequestTrace> {
+async fn one_request(client: &reqwest::Client, cfg: &RunConfig, prompt: &str, max_tokens: u32, extra: &serde_json::Value) -> Result<RequestTrace> {
     let messages = serde_json::json!([{"role": "user", "content": prompt}]);
-    stream_chat(client, &cfg.target(), &messages, max_tokens).await
+    stream_chat_with(client, &cfg.target(), &messages, max_tokens, extra).await
 }
 
-/// Send one streamed chat request and time it. Detects thinking text on the way.
-pub async fn stream_chat(client: &reqwest::Client, t: &Target, messages: &serde_json::Value, max_tokens: u32) -> Result<RequestTrace> {
+/// The body of a streamed chat request: model, messages, `max_tokens`, temperature 0 and usage
+/// in the stream, then the target's overrides (thinking, temperature), then `extra` (the
+/// scenario's length fields, such as `ignore_eos`).
+pub fn request_body(t: &Target, messages: &serde_json::Value, max_tokens: u32, extra: &serde_json::Value) -> serde_json::Value {
     let mut body = serde_json::json!({
         "model": t.model,
         "messages": messages,
@@ -134,6 +136,18 @@ pub async fn stream_chat(client: &reqwest::Client, t: &Target, messages: &serde_
         "stream_options": {"include_usage": true},
     });
     merge(&mut body, &t.overrides);
+    merge(&mut body, extra);
+    body
+}
+
+/// Send one streamed chat request and time it. Detects thinking text on the way.
+pub async fn stream_chat(client: &reqwest::Client, t: &Target, messages: &serde_json::Value, max_tokens: u32) -> Result<RequestTrace> {
+    stream_chat_with(client, t, messages, max_tokens, &serde_json::json!({})).await
+}
+
+/// [`stream_chat`] with extra body fields merged last (see [`request_body`]).
+pub async fn stream_chat_with(client: &reqwest::Client, t: &Target, messages: &serde_json::Value, max_tokens: u32, extra: &serde_json::Value) -> Result<RequestTrace> {
+    let body = request_body(t, messages, max_tokens, extra);
     let url = format!("{}/v1/chat/completions", t.base_url.trim_end_matches('/'));
     let mut req = client.post(&url).json(&body);
     if let Some(k) = &t.api_key {
@@ -286,6 +300,57 @@ pub async fn chat_once(
     Ok(parse_reply(&v, latency))
 }
 
+/// How prompts are sized for this run: characters per token from the server's tokenizer, or the
+/// 4-characters estimate.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sizing {
+    pub chars_per_token: f64,
+    /// The server counted the tokens (`/tokenize`).
+    pub measured: bool,
+}
+
+impl Sizing {
+    pub const ESTIMATE: Sizing = Sizing { chars_per_token: suite::CHARS_PER_TOKEN, measured: false };
+
+    fn label(&self) -> &'static str {
+        if self.measured { "tokenize" } else { "estimate" }
+    }
+}
+
+/// Engines with llama.cpp's `POST /tokenize` (`{"content": ...}` answers `{"tokens": [...]}`).
+pub fn has_tokenize(engine: EngineKind) -> bool {
+    matches!(engine, EngineKind::LlamaCpp | EngineKind::Llamafile)
+}
+
+/// Characters per token from a `/tokenize` answer for `text`, when it is believable (1 to 12).
+pub fn ratio_from_tokenize(text: &str, answer: &serde_json::Value) -> Option<f64> {
+    let n = answer.get("tokens")?.as_array()?.len();
+    let r = text.len() as f64 / n.max(1) as f64;
+    (n > 0 && (1.0..=12.0).contains(&r)).then_some(r)
+}
+
+/// Measure how many characters of Anvil's prompt text make a token on this server, so prompts can
+/// be sized to their nominal token counts. Falls back to the estimate when the server cannot say.
+pub async fn measure_sizing(client: &reqwest::Client, cfg: &RunConfig) -> Sizing {
+    if !has_tokenize(cfg.engine) {
+        return Sizing::ESTIMATE;
+    }
+    let text = suite::prompt(2048, 1);
+    let url = format!("{}/tokenize", cfg.base_url.trim_end_matches('/').trim_end_matches("/v1"));
+    let mut req = client.post(&url).timeout(Duration::from_secs(10)).json(&serde_json::json!({"content": text, "add_special": false}));
+    if let Some(k) = &cfg.api_key {
+        req = req.bearer_auth(k);
+    }
+    let answer = match req.send().await {
+        Ok(r) if r.status().is_success() => r.json::<serde_json::Value>().await.ok(),
+        _ => None,
+    };
+    match answer.as_ref().and_then(|a| ratio_from_tokenize(&text, a)) {
+        Some(r) => Sizing { chars_per_token: r, measured: true },
+        None => Sizing::ESTIMATE,
+    }
+}
+
 pub(crate) async fn run_scenario(
     client: &reqwest::Client,
     cfg: &RunConfig,
@@ -294,12 +359,26 @@ pub(crate) async fn run_scenario(
     cancel: &AtomicBool,
     on_progress: &(dyn Fn(Progress) + Send + Sync),
 ) -> ScenarioResult {
+    run_scenario_sized(client, cfg, sc, salt_base, Sizing::ESTIMATE, cancel, on_progress).await
+}
+
+pub(crate) async fn run_scenario_sized(
+    client: &reqwest::Client,
+    cfg: &RunConfig,
+    sc: &Scenario,
+    salt_base: u32,
+    sizing: Sizing,
+    cancel: &AtomicBool,
+    on_progress: &(dyn Fn(Progress) + Send + Sync),
+) -> ScenarioResult {
     let total = sc.concurrency * sc.repeats;
     let mut requests = Vec::new();
     let mut errors = Vec::new();
     let mut output_tokens = 0u64;
     let mut wall = 0.0f64;
+    let mut round_tps = Vec::new();
     let mut done = 0u32;
+    let extra = suite::length_fields(sc, cfg.engine);
     // A fresh tag at the very start of every prompt: the fixed salts sent the same text on every
     // run, so a repeat run read prefill from the engine's prompt cache (45k tok/s instead of 7k).
     let run_tag = uuid::Uuid::new_v4().simple().to_string()[..10].to_string();
@@ -311,17 +390,25 @@ pub(crate) async fn run_scenario(
         let round_start = Instant::now();
         let futures = (0..sc.concurrency).map(|i| {
             let salt = salt_base + round * sc.concurrency + i;
-            let p = format!("[{run_tag}] {}", suite::prompt(sc.prompt_tokens, salt));
-            async move { one_request(client, cfg, &p, sc.max_tokens).await }
+            let text = if sc.fixed_output { suite::long_prompt(sc.prompt_tokens, salt, sc.max_tokens) } else { suite::prompt_sized(sc.prompt_tokens, salt, sizing.chars_per_token) };
+            let p = format!("[{run_tag}] {text}");
+            let extra = &extra;
+            async move { one_request(client, cfg, &p, sc.max_tokens, extra).await }
         });
         let results = futures_util::future::join_all(futures).await;
-        wall += round_start.elapsed().as_secs_f64();
+        let round_wall = round_start.elapsed().as_secs_f64();
+        wall += round_wall;
+        let mut round_tokens = 0u64;
+        let mut round_ok = false;
         for r in results {
             done += 1;
             match r {
                 Ok(trace) => {
-                    let m = metrics::request_metrics(&trace);
+                    let mut m = metrics::request_metrics(&trace);
+                    m.ended_early = suite::ended_early(sc, m.output_tokens);
                     output_tokens += m.output_tokens;
+                    round_tokens += m.output_tokens;
+                    round_ok = true;
                     on_progress(Progress::Request { scenario: sc.id.clone(), done, total, metrics: Some(m.clone()), error: None });
                     requests.push(m);
                 }
@@ -331,11 +418,14 @@ pub(crate) async fn run_scenario(
                 }
             }
         }
+        if round_ok && round_wall > 0.0 {
+            round_tps.push(round_tokens as f64 / round_wall);
+        }
     }
     let col = |f: fn(&RequestMetrics) -> f64| requests.iter().map(f).collect::<Vec<_>>();
     ScenarioResult {
         id: sc.id.clone(),
-        description: sc.description.clone(),
+        description: suite::describe(sc, cfg.engine),
         concurrency: sc.concurrency,
         prompt_tokens_target: sc.prompt_tokens,
         max_tokens: sc.max_tokens,
@@ -343,10 +433,33 @@ pub(crate) async fn run_scenario(
         prefill_tps: metrics::summarize(&col(|m| m.prefill_tps)),
         decode_tps: metrics::summarize(&col(|m| m.decode_tps)),
         aggregate_tps: if wall > 0.0 { output_tokens as f64 / wall } else { 0.0 },
+        output_tokens: metrics::summarize(&col(|m| m.output_tokens as f64)),
+        prompt_tokens: metrics::summarize(&col(|m| m.prompt_tokens as f64)),
+        round_tps: metrics::summarize(&round_tps),
+        ended_early: requests.iter().filter(|m| m.ended_early).count() as u32,
+        ignore_eos: extra.get("ignore_eos").is_some(),
+        prompt_sizing: if sc.fixed_output { Sizing::ESTIMATE.label().into() } else { sizing.label().into() },
         requests,
         errors,
     }
 }
+
+/// The number a scenario is read for and its spread across runs: total throughput per round
+/// when requests run at once, prefill speed for long prompts, decode speed otherwise.
+pub fn primary(s: &ScenarioResult) -> (&'static str, &metrics::Stats) {
+    if s.concurrency > 1 {
+        ("total throughput", &s.round_tps)
+    } else if s.prompt_tokens_target >= 1024 {
+        ("prefill speed", &s.prefill_tps)
+    } else {
+        ("decode speed", &s.decode_tps)
+    }
+}
+
+/// Fewest runs the noise check needs.
+pub const NOISE_MIN_RUNS: usize = 3;
+/// Spread (coefficient of variation) above which a scenario counts as noisy.
+pub const NOISE_CV: f64 = 0.10;
 
 /// Decide whether the numbers can be trusted, with reasons.
 pub fn assess(scenarios: &[ScenarioResult], thinking: &str) -> (Validity, Vec<String>) {
@@ -368,11 +481,28 @@ pub fn assess(scenarios: &[ScenarioResult], thinking: &str) -> (Validity, Vec<St
             notes.push(format!("{}: the model produced no tokens", s.id));
             validity = Validity::Invalid;
         }
-        if s.decode_tps.n >= 3 && s.concurrency == 1 && s.decode_tps.cv > 0.10 {
-            notes.push(format!("{}: decode speed varied by {:.0}% between runs", s.id, s.decode_tps.cv * 100.0));
-            if validity == Validity::Valid {
-                validity = Validity::Noisy;
+        // Every scenario gets the noise check on the number it is read for.
+        let (what, st) = primary(s);
+        if st.n >= NOISE_MIN_RUNS {
+            if st.cv > NOISE_CV {
+                notes.push(format!("{}: {what} varied by {:.0}% between runs", s.id, st.cv * 100.0));
+                if validity == Validity::Valid {
+                    validity = Validity::Noisy;
+                }
             }
+        } else if st.n > 0 || s.concurrency == 1 {
+            notes.push(format!("{}: only {} run{} of {what}, too few to check the noise (needs {NOISE_MIN_RUNS})", s.id, st.n, if st.n == 1 { "" } else { "s" }));
+        }
+        if s.ended_early > 0 {
+            let lens: Vec<f64> = s.requests.iter().map(|r| r.output_tokens as f64).collect();
+            notes.push(format!(
+                "{}: {} of {} requests ended early (median {:.0} of {} tokens), so its speed is for shorter runs and it is not compared as a full-length run",
+                s.id,
+                s.ended_early,
+                s.requests.len(),
+                metrics::percentile(&lens, 50.0),
+                s.max_tokens
+            ));
         }
         if s.requests.iter().any(|r| r.token_source == "estimate") {
             notes.push(format!("{}: the server reported no token counts; tokens estimated from characters", s.id));
@@ -424,12 +554,13 @@ pub async fn run_with(cfg: RunConfig, opts: RunOptions, cancel: Arc<AtomicBool>,
     let sampler = start_gpu(opts.gpu_sampling, &on_progress);
     if cfg.warmup {
         on_progress(Progress::Warmup);
-        if let Err(e) = one_request(&client, &cfg, &suite::prompt(32, 0), 16).await {
+        if let Err(e) = one_request(&client, &cfg, &suite::prompt(32, 0), 16, &serde_json::json!({})).await {
             finish_gpu(sampler);
             return Err(Error::Http(format!("warm-up request failed: {e}")));
         }
     }
     let engine_state = engine_snapshot(&client, &cfg).await;
+    let sizing = measure_sizing(&client, &cfg).await;
     let total = cfg.suite.scenarios.len();
     let mut scenarios = Vec::new();
     for (i, sc) in cfg.suite.scenarios.iter().enumerate() {
@@ -438,7 +569,7 @@ pub async fn run_with(cfg: RunConfig, opts: RunOptions, cancel: Arc<AtomicBool>,
         }
         on_progress(Progress::Scenario { index: i, total, id: sc.id.clone() });
         let salt = 1000 * (i as u32 + 1);
-        scenarios.push(run_scenario(&client, &cfg, sc, salt, &cancel, on_progress.as_ref()).await);
+        scenarios.push(run_scenario_sized(&client, &cfg, sc, salt, sizing, &cancel, on_progress.as_ref()).await);
     }
     let gpu = finish_gpu(sampler);
     let (validity, mut validity_notes) = assess(&scenarios, &cfg.thinking);
@@ -467,14 +598,16 @@ pub fn new_result_id(model: &str, tag: &str) -> String {
     format!("{}-{}{}-{}", now.format("%Y%m%d-%H%M%S"), sanitize_id(model), tag, &rnd[..4])
 }
 
-/// A result with the run's identity filled in and nothing measured yet.
-/// The engine's own report of quant, context, KV type and slots (after warm-up loaded the model),
-/// completed from the profile.
+/// The engine's own report of the model, quant, context and slots (after warm-up loaded the
+/// model), with where every setting came from: the profile's values are recorded as assumed,
+/// never as the engine's.
 pub async fn engine_snapshot(client: &reqwest::Client, cfg: &RunConfig) -> Option<super::snapshot::EngineSnapshot> {
     let read = super::snapshot::read(client, &cfg.base_url, cfg.engine, &cfg.model, cfg.api_key.as_deref()).await;
-    super::snapshot::with_profile(read, cfg.profile.as_ref())
+    Some(super::snapshot::with_provenance(read, cfg.profile.as_ref()))
 }
 
+/// A result with the run's identity filled in and nothing measured yet. The profile is kept
+/// with its model cut to the file name (a llama.cpp profile names a full path).
 pub fn result_shell(cfg: &RunConfig, opts: &RunOptions) -> BenchResult {
     let now = chrono::Utc::now();
     let run_type = opts.run_type.clone().unwrap_or_else(|| "suite".into());
@@ -490,7 +623,10 @@ pub fn result_shell(cfg: &RunConfig, opts: &RunOptions) -> BenchResult {
         suite: cfg.suite.id.clone(),
         thinking: cfg.thinking.clone(),
         thinking_requested: cfg.thinking.clone(),
-        profile: cfg.profile.clone(),
+        profile: cfg.profile.clone().map(|mut p| {
+            p.model = public_model_id(&p.model);
+            p
+        }),
         hardware: cfg.hardware.clone(),
         run_type,
         group: opts.group.clone(),
@@ -536,6 +672,7 @@ pub(crate) mod tests {
             decode_tps: Default::default(),
             aggregate_tps: 0.0,
             errors: vec![],
+            ..Default::default()
         };
         let (_, notes) = assess(&[sc("chat", 64, 0.09), sc("prefill-4k", 4096, 0.08)], "off");
         assert!(notes.iter().any(|n| n.contains("prefill-4k") && n.contains("prompt cache")), "{notes:?}");
@@ -570,7 +707,7 @@ pub(crate) mod tests {
     }
 
     fn tiny_suite() -> Suite {
-        Suite { id: "t".into(), name: "t".into(), description: "".into(), scenarios: vec![suite::Scenario { id: "chat".into(), description: "".into(), prompt_tokens: 32, max_tokens: 16, concurrency: 2, repeats: 2 }] }
+        Suite { id: "t".into(), name: "t".into(), description: "".into(), scenarios: vec![suite::Scenario { id: "chat".into(), description: "".into(), prompt_tokens: 32, max_tokens: 16, concurrency: 2, repeats: 2, fixed_output: false }] }
     }
 
     fn quiet() -> Arc<dyn Fn(Progress) + Send + Sync> {
@@ -642,6 +779,105 @@ pub(crate) mod tests {
         let t = cfg(&err, "off", tiny_suite()).target();
         let e = chat_once(&client, &t, &serde_json::json!([]), 10, &serde_json::json!({})).await.unwrap_err();
         assert!(e.to_string().contains("502"));
+    }
+
+    #[test]
+    fn request_body_sends_ignore_eos_only_where_it_is_honoured() {
+        let t = cfg("http://127.0.0.1:1", "off", tiny_suite()).target();
+        let long = suite::Scenario { id: "long-output".into(), description: String::new(), prompt_tokens: 64, max_tokens: 1024, concurrency: 1, repeats: 5, fixed_output: true };
+        let msgs = serde_json::json!([{"role": "user", "content": "x"}]);
+        for e in [EngineKind::LlamaCpp, EngineKind::Llamafile, EngineKind::LlamaSwap, EngineKind::Vllm, EngineKind::Sglang] {
+            let b = request_body(&t, &msgs, 1024, &suite::length_fields(&long, e));
+            assert_eq!(b["ignore_eos"], true, "{e:?}");
+            assert_eq!(b["max_tokens"], 1024);
+            assert_eq!(b["chat_template_kwargs"]["enable_thinking"], false, "the thinking switch is kept");
+        }
+        for e in [EngineKind::LmStudio, EngineKind::Ollama] {
+            assert!(request_body(&t, &msgs, 1024, &suite::length_fields(&long, e)).get("ignore_eos").is_none(), "{e:?}");
+        }
+        let chat = suite::Scenario { fixed_output: false, ..long };
+        assert!(request_body(&t, &msgs, 256, &suite::length_fields(&chat, EngineKind::LlamaCpp)).get("ignore_eos").is_none(), "only fixed-length scenarios");
+    }
+
+    fn long_suite() -> Suite {
+        let sc = suite::Scenario { id: "long-output".into(), description: String::new(), prompt_tokens: 64, max_tokens: 100, concurrency: 1, repeats: 3, fixed_output: true };
+        Suite { id: "t".into(), name: "t".into(), description: "".into(), scenarios: vec![sc] }
+    }
+
+    #[tokio::test]
+    async fn long_output_asks_for_its_full_length_and_flags_short_answers() {
+        use std::sync::atomic::AtomicUsize;
+        for (engine, honoured) in [(EngineKind::LlamaCpp, true), (EngineKind::LmStudio, false)] {
+            let flagged = Arc::new(AtomicUsize::new(0));
+            let seen = flagged.clone();
+            // 30 tokens where 100 were asked for: every answer ended early.
+            let url = testserver::serve(move |b| {
+                if b.get("ignore_eos") == Some(&serde_json::Value::Bool(true)) {
+                    seen.fetch_add(1, Ordering::SeqCst);
+                }
+                (200, "text/event-stream", testserver::sse("", &["word ".repeat(30).as_str()], 30, 20))
+            });
+            let mut c = cfg(&url, "off", long_suite());
+            c.engine = engine;
+            let r = run(c, Arc::new(AtomicBool::new(false)), quiet()).await.unwrap();
+            let s = &r.scenarios[0];
+            assert_eq!(flagged.load(Ordering::SeqCst), if honoured { 3 } else { 0 }, "{engine:?}");
+            assert_eq!(s.ignore_eos, honoured);
+            assert_eq!((s.ended_early, s.output_tokens.median, s.output_tokens.n), (3, 30.0, 3));
+            assert!(s.requests.iter().all(|m| m.ended_early));
+            assert!(s.description.contains(if honoured { "exactly 100 tokens" } else { "up to 100 tokens" }), "{}", s.description);
+            assert!(r.validity_notes.iter().any(|n| n.starts_with("long-output: 3 of 3 requests ended early (median 30 of 100 tokens)")), "{:?}", r.validity_notes);
+        }
+    }
+
+    #[test]
+    fn every_scenario_gets_the_noise_check_on_its_own_number() {
+        let st = |n: usize, cv: f64| metrics::Stats { n, mean: 100.0, median: 100.0, cv, ..Default::default() };
+        let base = |id: &str, c: u32, prompt: u32| ScenarioResult {
+            id: id.into(),
+            concurrency: c,
+            prompt_tokens_target: prompt,
+            max_tokens: 64,
+            requests: vec![RequestMetrics { output_tokens: 64, ..Default::default() }],
+            ttft_s: st(5, 0.0),
+            decode_tps: st(5, 0.02),
+            prefill_tps: st(5, 0.02),
+            round_tps: st(5, 0.02),
+            ..Default::default()
+        };
+        // Parallel requests are read for total throughput per round, which varied by 30%.
+        let mut par = base("parallel-4", 4, 64);
+        par.round_tps = st(5, 0.30);
+        let (v, notes) = assess(&[base("chat", 1, 64), par], "off");
+        assert_eq!(v, Validity::Noisy);
+        assert!(notes.iter().any(|n| n == "parallel-4: total throughput varied by 30% between runs"), "{notes:?}");
+        // A long prompt is read for prefill speed.
+        let mut pre = base("prefill-4k", 1, 4096);
+        pre.prefill_tps = st(5, 0.25);
+        pre.ttft_s = metrics::Stats { n: 5, median: 2.0, ..Default::default() };
+        let (v, notes) = assess(&[pre], "off");
+        assert_eq!(v, Validity::Noisy);
+        assert!(notes.iter().any(|n| n == "prefill-4k: prefill speed varied by 25% between runs"), "{notes:?}");
+        // Too few runs to tell is said, not passed in silence.
+        let mut few = base("chat", 1, 64);
+        few.decode_tps = st(2, 0.5);
+        let (v, notes) = assess(&[few], "off");
+        assert_eq!(v, Validity::Valid);
+        assert!(notes.iter().any(|n| n == "chat: only 2 runs of decode speed, too few to check the noise (needs 3)"), "{notes:?}");
+        // Steady numbers with enough runs: no note at all.
+        let (v, notes) = assess(&[base("chat", 1, 64)], "off");
+        assert_eq!((v, notes.len()), (Validity::Valid, 0), "{notes:?}");
+    }
+
+    #[test]
+    fn tokenize_answers_give_the_prompt_ratio() {
+        let text = "a".repeat(400);
+        let tokens = |n: usize| serde_json::json!({ "tokens": vec![1; n] });
+        assert_eq!(ratio_from_tokenize(&text, &tokens(100)), Some(4.0));
+        assert_eq!(ratio_from_tokenize(&text, &tokens(0)), None, "no tokens: not believable");
+        assert_eq!(ratio_from_tokenize(&text, &tokens(10)), None, "40 characters a token: not believable");
+        assert_eq!(ratio_from_tokenize(&text, &serde_json::json!({"error": "x"})), None);
+        assert!(has_tokenize(EngineKind::LlamaCpp) && !has_tokenize(EngineKind::LmStudio));
     }
 
     #[test]

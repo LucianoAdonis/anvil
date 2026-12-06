@@ -21,7 +21,7 @@ export default function LiveProgress({ live, lines }: { live: LiveState; lines: 
       {last && (
         <div className="row gpu-now small" aria-label="GPU now">
           <span className="subtle">GPU</span>
-          <span className="mono">VRAM {(last.vram_used_mb / 1024).toFixed(1)}/{(last.vram_total_mb / 1024).toFixed(1)} GB</span>
+          <span className="mono">VRAM {(last.vram_used_mb / 1024).toFixed(1)}/{(last.vram_total_mb / 1024).toFixed(1)} GiB</span>
           {last.utilization_pct != null && <span className="mono">{last.utilization_pct}% busy</span>}
           {last.temperature_c != null && <span className="mono">{last.temperature_c} C</span>}
           {vramPct != null && vramPct >= 95 && <Badge tone="bad" dot>VRAM near full</Badge>}

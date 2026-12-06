@@ -5,6 +5,7 @@ import type { BenchResult, Comparison } from "../../lib/api";
 import { errorText, seconds, tps } from "../../lib/format";
 import { LineChart } from "./charts";
 import { pct, sweepPoints } from "./logic";
+import { Badge } from "../ui";
 
 export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }) {
   const [c, setC] = useState<Comparison | null>(null);
@@ -98,10 +99,18 @@ export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }
               <tbody>
                 {c.rows.map((r) => (
                   <tr key={r.scenario}>
-                    <td>{r.scenario}</td>
+                    <td>
+                      {r.scenario}
+                      {r.ended_early && (
+                        <>
+                          {" "}
+                          <Badge tone="warn" title="One side's answers stopped under 80% of the target length: not compared as a full-length run">ended early</Badge>
+                        </>
+                      )}
+                    </td>
                     <td className="num mono">{tps(r.a_decode)}</td>
                     <td className="num mono">{tps(r.b_decode)}</td>
-                    <td className="num mono">{r.change_pct == null ? "n/a" : `${r.change_pct >= 0 ? "+" : ""}${r.change_pct.toFixed(0)}%`}</td>
+                    <td className="num mono">{r.change_pct == null ? (r.ended_early ? "not compared" : "n/a") : `${r.change_pct >= 0 ? "+" : ""}${r.change_pct.toFixed(0)}%`}</td>
                     <td className="num mono">{seconds(r.a_ttft)}</td>
                     <td className="num mono">{seconds(r.b_ttft)}</td>
                   </tr>

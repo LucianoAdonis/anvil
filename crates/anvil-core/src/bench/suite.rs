@@ -1,7 +1,13 @@
 //! The standardized suites. Prompts are generated deterministically so every machine and engine
 //! gets byte-identical input for a given scenario.
+//!
+//! Every scenario runs at least 3 rounds, so the noise check (`runner::assess`) can judge it, and
+//! the default suite (Quick) runs 5, as llama-bench does by default. Quick stays about a minute by
+//! running fewer scenarios rather than fewer rounds.
 
 use serde::{Deserialize, Serialize};
+
+use crate::engines::EngineKind;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Scenario {
@@ -14,6 +20,62 @@ pub struct Scenario {
     pub concurrency: u32,
     /// Measured rounds (each round sends `concurrency` requests).
     pub repeats: u32,
+    /// A long-output scenario measured at a fixed length: `ignore_eos` is sent where the engine
+    /// honours it, and a request that ends under 80% of `max_tokens` is flagged as ended early.
+    #[serde(default)]
+    pub fixed_output: bool,
+}
+
+/// Engines whose OpenAI-compatible chat endpoint honours `ignore_eos: true` (generate until
+/// `max_tokens`, as llama-bench `-n` does), checked against each project's source:
+///
+/// - llama.cpp `llama-server`: `/v1/chat/completions` copies fields it does not map itself into
+///   the completion parameters (`oaicompat_chat_params_parse`, tools/server/server-common.cpp),
+///   and `ignore_eos` adds the end-of-generation tokens to the logit bias
+///   (tools/server/server-schema.cpp). llamafile serves the same server code (its `/props` lists
+///   `ignore_eos` among the generation settings) and llama-swap passes the body to its upstream
+///   unchanged, usually llama-server.
+/// - vLLM: `ChatCompletionRequest.ignore_eos` (vllm/entrypoints/openai/chat_completion/protocol.py).
+/// - SGLang: `ChatCompletionRequest.ignore_eos` (python/sglang/srt/entrypoints/openai/protocol.py).
+/// - TabbyAPI: `ban_eos_token`, with `ignore_eos` as an accepted alias (common/sampling.py).
+/// - LocalAI: `ignore_eos` is part of its request schema (core/schema/prediction.go).
+///
+/// Not sent elsewhere: Ollama's OpenAI compatibility lists its supported fields and
+/// `ignore_eos` is not one of them, LM Studio documents no such field, KoboldCpp uses its own
+/// `ban_eos_token`, and a hosted OpenAI-style API may refuse an unknown field outright.
+pub fn honours_ignore_eos(engine: EngineKind) -> bool {
+    matches!(
+        engine,
+        EngineKind::LlamaCpp | EngineKind::Llamafile | EngineKind::LlamaSwap | EngineKind::Vllm | EngineKind::Sglang | EngineKind::TabbyApi | EngineKind::LocalAi
+    )
+}
+
+/// Request body fields for one request of `sc` on `engine`: `{"ignore_eos": true}` for a
+/// fixed-length scenario on an engine that honours it, otherwise nothing.
+pub fn length_fields(sc: &Scenario, engine: EngineKind) -> serde_json::Value {
+    if sc.fixed_output && honours_ignore_eos(engine) {
+        serde_json::json!({"ignore_eos": true})
+    } else {
+        serde_json::json!({})
+    }
+}
+
+/// A request of a fixed-length scenario that produced under 80% of `max_tokens` ended early.
+pub fn ended_early(sc: &Scenario, output_tokens: u64) -> bool {
+    sc.fixed_output && (output_tokens as f64) < 0.8 * sc.max_tokens as f64
+}
+
+/// The scenario as run on `engine`: a fixed-length scenario says "exactly" only where the
+/// engine can be told to ignore the end of text, and "up to" everywhere else.
+pub fn describe(sc: &Scenario, engine: EngineKind) -> String {
+    if !sc.fixed_output {
+        return sc.description.clone();
+    }
+    if honours_ignore_eos(engine) {
+        format!("Short prompt, exactly {} tokens out (end of text ignored)", sc.max_tokens)
+    } else {
+        format!("Short prompt, up to {} tokens out (this engine cannot fix the length; shorter answers are flagged)", sc.max_tokens)
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -25,7 +87,15 @@ pub struct Suite {
 }
 
 fn sc(id: &str, description: &str, prompt_tokens: u32, max_tokens: u32, concurrency: u32, repeats: u32) -> Scenario {
-    Scenario { id: id.into(), description: description.into(), prompt_tokens, max_tokens, concurrency, repeats }
+    Scenario { id: id.into(), description: description.into(), prompt_tokens, max_tokens, concurrency, repeats, fixed_output: false }
+}
+
+/// A long-output scenario: up to `max_tokens`, fixed at that length where the engine allows.
+fn long(id: &str, max_tokens: u32, repeats: u32) -> Scenario {
+    Scenario {
+        fixed_output: true,
+        ..sc(id, &format!("Short prompt, up to {max_tokens} tokens out (exactly {max_tokens} where the engine can ignore the end of text)"), 64, max_tokens, 1, repeats)
+    }
 }
 
 pub fn suites() -> Vec<Suite> {
@@ -33,23 +103,22 @@ pub fn suites() -> Vec<Suite> {
         Suite {
             id: "quick".into(),
             name: "Quick".into(),
-            description: "About a minute: short chat, a 4K prompt, and two parallel requests.".into(),
+            description: "About a minute on a mid-range GPU: short chat and a 4K prompt, 5 runs each. Parallel requests are in Standard and the parallel sweep.".into(),
             scenarios: vec![
-                sc("chat", "Short prompt, 256 tokens out", 64, 256, 1, 3),
-                sc("prefill-4k", "4K-token prompt, 128 tokens out", 4096, 128, 1, 2),
-                sc("parallel-2", "Two short requests at once", 64, 256, 2, 2),
+                sc("chat", "Short prompt, up to 256 tokens out", 64, 256, 1, 5),
+                sc("prefill-4k", "4K-token prompt, up to 128 tokens out", 4096, 128, 1, 5),
             ],
         },
         Suite {
             id: "standard".into(),
             name: "Standard".into(),
-            description: "A few minutes: decode, 4K and 16K prefill, long output, 4 parallel requests.".into(),
+            description: "Several minutes: decode, long output, 4K and 16K prefill, 4 parallel requests.".into(),
             scenarios: vec![
-                sc("chat", "Short prompt, 256 tokens out", 64, 256, 1, 5),
-                sc("long-output", "Short prompt, 1024 tokens out", 64, 1024, 1, 3),
-                sc("prefill-4k", "4K-token prompt, 128 tokens out", 4096, 128, 1, 3),
-                sc("prefill-16k", "16K-token prompt, 128 tokens out", 16384, 128, 1, 2),
-                sc("parallel-4", "Four short requests at once", 64, 256, 4, 3),
+                sc("chat", "Short prompt, up to 256 tokens out", 64, 256, 1, 5),
+                long("long-output", 1024, 5),
+                sc("prefill-4k", "4K-token prompt, up to 128 tokens out", 4096, 128, 1, 5),
+                sc("prefill-16k", "16K-token prompt, up to 128 tokens out", 16384, 128, 1, 3),
+                sc("parallel-4", "Four short requests at once, up to 256 tokens each", 64, 256, 4, 5),
             ],
         },
         Suite {
@@ -57,13 +126,13 @@ pub fn suites() -> Vec<Suite> {
             name: "Deep".into(),
             description: "Ten minutes or more: adds 32K prefill and 8 parallel requests. Needs about 36K of context per request.".into(),
             scenarios: vec![
-                sc("chat", "Short prompt, 256 tokens out", 64, 256, 1, 8),
-                sc("long-output", "Short prompt, 2048 tokens out", 64, 2048, 1, 3),
-                sc("prefill-4k", "4K-token prompt, 128 tokens out", 4096, 128, 1, 3),
-                sc("prefill-16k", "16K-token prompt, 128 tokens out", 16384, 128, 1, 3),
-                sc("prefill-32k", "32K-token prompt, 128 tokens out", 32768, 128, 1, 2),
-                sc("parallel-4", "Four short requests at once", 64, 256, 4, 3),
-                sc("parallel-8", "Eight short requests at once", 64, 256, 8, 2),
+                sc("chat", "Short prompt, up to 256 tokens out", 64, 256, 1, 8),
+                long("long-output", 2048, 5),
+                sc("prefill-4k", "4K-token prompt, up to 128 tokens out", 4096, 128, 1, 5),
+                sc("prefill-16k", "16K-token prompt, up to 128 tokens out", 16384, 128, 1, 3),
+                sc("prefill-32k", "32K-token prompt, up to 128 tokens out", 32768, 128, 1, 3),
+                sc("parallel-4", "Four short requests at once, up to 256 tokens each", 64, 256, 4, 5),
+                sc("parallel-8", "Eight short requests at once, up to 256 tokens each", 64, 256, 8, 5),
             ],
         },
     ]
@@ -88,7 +157,7 @@ pub fn parallel_sweep(levels: &[u32]) -> Suite {
         description: format!("Short requests {} at a time: total throughput against concurrency.", l.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ")),
         scenarios: l
             .iter()
-            .map(|&n| sc(&format!("parallel-{n}"), &format!("{n} short request{} at once", if n == 1 { "" } else { "s" }), 64, 256, n, if n == 1 { 3 } else { 2 }))
+            .map(|&n| sc(&format!("parallel-{n}"), &format!("{n} short request{} at once", if n == 1 { "" } else { "s" }), 64, 256, n, 3))
             .collect(),
     }
 }
@@ -109,10 +178,19 @@ const CORPUS: &[&str] = &[
     "The harbor master noted that the crane needed two operators and a mechanic on every shift.",
 ];
 
+/// Characters per token the prompts are sized with when the server cannot count them.
+pub const CHARS_PER_TOKEN: f64 = 4.0;
+
 /// A deterministic prompt of roughly `tokens` tokens. `salt` makes each request distinct so no
 /// engine can serve it from a prompt cache. The text asks for a summary so models answer in prose.
 pub fn prompt(tokens: u32, salt: u32) -> String {
-    let target_chars = (tokens.max(16) as usize) * 4;
+    prompt_sized(tokens, salt, CHARS_PER_TOKEN)
+}
+
+/// [`prompt`] sized with a measured characters-per-token ratio (from the server's tokenizer).
+pub fn prompt_sized(tokens: u32, salt: u32, chars_per_token: f64) -> String {
+    let ratio = if chars_per_token.is_finite() && chars_per_token >= 1.0 { chars_per_token.min(12.0) } else { CHARS_PER_TOKEN };
+    let target_chars = ((tokens.max(16) as f64) * ratio).round() as usize;
     let mut s = format!("Request {salt}. Read the notes below, then write a detailed summary of them.\n\n");
     let mut i = salt as usize;
     while s.len() < target_chars {
@@ -126,6 +204,17 @@ pub fn prompt(tokens: u32, salt: u32) -> String {
     s.truncate(target_chars);
     s.push_str("\n\nSummary:");
     s
+}
+
+/// The prompt of a long-output scenario: the same notes, asking for a long continuation so a
+/// model that cannot be told to ignore the end of text still tends to write to the limit.
+pub fn long_prompt(tokens: u32, salt: u32, max_tokens: u32) -> String {
+    let words = (max_tokens as f64 * 0.75).round() as u32;
+    prompt(tokens, salt).replacen(
+        "then write a detailed summary of them.",
+        &format!("then continue them with new numbered notes in the same style. Write at least {words} words and do not stop early."),
+        1,
+    )
 }
 
 #[cfg(test)]
@@ -166,5 +255,58 @@ mod tests {
     #[test]
     fn context_for_suites() {
         assert_eq!(context_needed(&suite("quick").unwrap()), (4096 + 128) * 11 / 10);
+    }
+
+    #[test]
+    fn every_scenario_runs_enough_rounds_for_the_noise_check() {
+        for s in suites() {
+            for x in &s.scenarios {
+                assert!(x.repeats >= 3, "{}/{} runs {} rounds", s.id, x.id, x.repeats);
+            }
+        }
+        // The default suite runs 5 of each, as llama-bench does, and stays short by having two
+        // scenarios: 1 920 tokens of output and about 21K tokens of prompt in all.
+        let quick = suite("quick").unwrap();
+        assert!(quick.scenarios.iter().all(|x| x.repeats >= 5));
+        let out: u32 = quick.scenarios.iter().map(|x| x.max_tokens * x.repeats * x.concurrency).sum();
+        let prompt: u32 = quick.scenarios.iter().map(|x| x.prompt_tokens * x.repeats * x.concurrency).sum();
+        assert_eq!((out, prompt), (1920, 20800));
+        assert!(parallel_sweep(&[1, 2]).scenarios.iter().all(|x| x.repeats >= 3));
+    }
+
+    #[test]
+    fn ignore_eos_goes_only_to_engines_that_honour_it() {
+        let std = suite("standard").unwrap();
+        let long = std.scenarios.iter().find(|x| x.id == "long-output").unwrap();
+        let chat = std.scenarios.iter().find(|x| x.id == "chat").unwrap();
+        assert!(long.fixed_output && !chat.fixed_output);
+        for e in [EngineKind::LlamaCpp, EngineKind::Llamafile, EngineKind::LlamaSwap, EngineKind::Vllm, EngineKind::Sglang, EngineKind::TabbyApi, EngineKind::LocalAi] {
+            assert_eq!(length_fields(long, e), serde_json::json!({"ignore_eos": true}), "{e:?}");
+            assert!(describe(long, e).contains("exactly 1024"));
+        }
+        for e in [EngineKind::LmStudio, EngineKind::Ollama, EngineKind::KoboldCpp, EngineKind::OpenAiCompatible, EngineKind::MlxLm, EngineKind::Strata] {
+            assert_eq!(length_fields(long, e), serde_json::json!({}), "{e:?}");
+            assert!(describe(long, e).contains("up to 1024"), "renamed honestly where the length cannot be fixed");
+        }
+        assert_eq!(length_fields(chat, EngineKind::LlamaCpp), serde_json::json!({}), "only long-output scenarios");
+    }
+
+    #[test]
+    fn ended_early_is_under_80_percent_of_a_fixed_target() {
+        let l = long("long-output", 1024, 5);
+        assert!(ended_early(&l, 600));
+        assert!(!ended_early(&l, 820));
+        assert!(!ended_early(&sc("chat", "", 64, 256, 1, 5), 10), "only fixed-length scenarios");
+        let p = long_prompt(64, 3, 1024);
+        assert!(p.contains("at least 768 words") && !p.contains("summary of them"));
+        assert_eq!(long_prompt(64, 3, 1024), p);
+    }
+
+    #[test]
+    fn sized_prompts_follow_the_ratio() {
+        let a = prompt_sized(4096, 7, 3.0);
+        assert!((12_000..12_400).contains(&a.len()), "{}", a.len());
+        assert_eq!(prompt_sized(4096, 7, CHARS_PER_TOKEN), prompt(4096, 7));
+        assert_eq!(prompt_sized(4096, 7, f64::NAN), prompt(4096, 7), "a bad ratio falls back to the estimate");
     }
 }

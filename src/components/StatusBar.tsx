@@ -71,6 +71,7 @@ export function useShellStatus() {
 
 const JOB_LABEL: Record<ActiveJob["kind"], string> = { install: "Installing", download: "Downloading", bench: "Benchmarking" };
 
+/** GiB from MiB, the one memory unit the app shows (see format.bytes). */
 function gb(mb: number) {
   return (mb / 1024).toFixed(1);
 }
@@ -118,10 +119,10 @@ export default function StatusBar({ engines, hardware, jobs, version, preview, o
           {gpu.vram_used_mb != null ? (
             <>
               <span className="meter"><ProgressBar label="GPU memory in use" value={gpu.vram_used_mb} max={gpu.vram_total_mb} tone={gpu.vram_used_mb / gpu.vram_total_mb > 0.9 ? "warn" : undefined} /></span>
-              <span className="num">{gb(gpu.vram_used_mb)} / {gb(gpu.vram_total_mb)} GB</span>
+              <span className="num">{gb(gpu.vram_used_mb)} / {gb(gpu.vram_total_mb)} GiB</span>
             </>
           ) : (
-            <span className="num">{gb(gpu.vram_total_mb)} GB</span>
+            <span className="num">{gb(gpu.vram_total_mb)} GiB</span>
           )}
           {gpu.utilization_pct != null && <span className="subtle num status-load">{Math.round(gpu.utilization_pct)}% load</span>}
         </span>
@@ -129,7 +130,7 @@ export default function StatusBar({ engines, hardware, jobs, version, preview, o
       {hardware && (
         <span className="status-item status-ram">
           <span className="subtle">RAM</span>
-          <span className="num">{(ramUsed / 1e9).toFixed(0)} / {(hardware.ram_total_bytes / 1e9).toFixed(0)} GB</span>
+          <span className="num">{(ramUsed / 1024 ** 3).toFixed(0)} / {(hardware.ram_total_bytes / 1024 ** 3).toFixed(0)} GiB</span>
         </span>
       )}
       <span className="status-item status-jobs" aria-live="polite" title={firstJob ? undefined : "No active jobs"}>

@@ -88,6 +88,34 @@ describe("Benchmarks", () => {
     expect(await screen.findByRole("button", { name: /cancel/i })).toBeInTheDocument();
   });
 
+  it("marks results whose settings were not verified or whose answers ended early", async () => {
+    vi.mocked(api.resultsList).mockResolvedValue([...f.results, f.unverifiedResult]);
+    render(<Benchmarks />);
+    const row = (await screen.findByText(f.unverifiedResult.id)).closest("tr")!;
+    const mark = within(row).getByText("settings not verified");
+    expect(mark).toHaveAttribute("title", "The engine does not run what the profile says: slots: profile 4, engine 1");
+    expect(within(row).getByText("ended early")).toBeInTheDocument();
+    expect(within(row).getByText("256 of 256 tok out")).toBeInTheDocument();
+    // Older results carry no marks.
+    const plain = screen.getByText("20261128-120000-qwen3.6-35b-a3b").closest("tr")!;
+    expect(within(plain).queryByText("settings not verified")).not.toBeInTheDocument();
+    expect(within(plain).getByText("up to 256 tok out")).toBeInTheDocument();
+
+    // The detail says which settings came from where, and the spread of every rate.
+    await userEvent.click(within(row).getByText(f.unverifiedResult.id));
+    const settings = await screen.findByRole("table", { name: "Settings and their source" });
+    const kv = within(settings).getByText("KV cache").closest("tr")!;
+    expect(within(kv).getByText("profile, assumed, not verified")).toBeInTheDocument();
+    const slots = within(settings).getByText("Slots").closest("tr")!;
+    expect(within(slots).getByText("engine (llamacpp-props)")).toBeInTheDocument();
+    expect(screen.getByText(/Settings not verified\./)).toBeInTheDocument();
+    const scenarios = screen.getByRole("table", { name: "Scenarios" });
+    expect(within(scenarios).getByText("212.4 ± 4.1")).toBeInTheDocument();
+    expect(within(scenarios).getByText("410 of 1024")).toBeInTheDocument();
+    expect(within(scenarios).getAllByText("ended early").length).toBe(1);
+    vi.mocked(api.resultsList).mockResolvedValue(f.results);
+  });
+
   it("opens a result as a report", async () => {
     render(<Benchmarks />);
     await userEvent.click(await screen.findByText("20261128-120000-qwen3.6-35b-a3b"));

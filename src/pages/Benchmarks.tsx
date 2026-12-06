@@ -9,7 +9,7 @@ import LiveProgress, { EMPTY_LIVE, type LiveState } from "../components/bench/Li
 import ResultDetail from "../components/bench/ResultDetail";
 import { DEFAULT_RUN_OPTIONS, hostedTarget, parseLevels, RunTypeOptions, RunTypeSelect, type RunOptionsValue } from "../components/bench/RunOptions";
 import { ThinkingCell } from "../components/bench/Thinking";
-import { pct, progressFraction, progressLine } from "../components/bench/logic";
+import { outputText, pct, progressFraction, progressLine, resultMarks, spreadTitle } from "../components/bench/logic";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
 import { Badge, Button, Card, CardHeader, Chip, Drawer, EmptyState, Icon, Menu, Notice, PageHeader, Section, TableWrap, type Tone } from "../components/ui";
@@ -653,10 +653,10 @@ export default function Benchmarks() {
                                 <tr key={sc.id} className={short ? "short" : undefined}>
                                   <td title={sc.description}>
                                     <Chip>{sc.id}</Chip>
-                                    <div className="cell-sub">{sc.concurrency > 1 ? `${sc.concurrency} at once, ` : ""}{sc.repeats} reps</div>
+                                    <div className="cell-sub">{sc.concurrency > 1 ? `${sc.concurrency} at once, ` : ""}{sc.repeats} runs{sc.fixed_output ? ", fixed length" : ""}</div>
                                   </td>
                                   <td className="num">{tokensText(sc.prompt_tokens)}</td>
-                                  <td className="num" title="Most tokens the answer may use">{tokensText(sc.max_tokens)}</td>
+                                  <td className="num" title={sc.fixed_output ? "Exactly this many tokens where the engine can ignore the end of text (llama.cpp, vLLM, SGLang and others); elsewhere up to this many, and shorter answers are flagged" : "Most tokens the answer may use"}>{tokensText(sc.max_tokens)}</td>
                                   <td className="num" title={short ? "More than the loaded context" : "Prompt plus output, with 10% headroom"}>{tokensText(scenarioContext(sc))}{short ? " !" : ""}</td>
                                 </tr>
                               );
@@ -666,7 +666,7 @@ export default function Benchmarks() {
                       </TableWrap>
                     )}
                     <p className="small subtle">
-                      Token counts are approximate (about 4 characters per token); the context column adds 10% for tokenizer differences.
+                      Prompt sizes are nominal: llama.cpp prompts are sized with the server's tokenizer, other engines' by estimate (about 4 characters per token), and each result shows the tokens the server counted. The context column adds 10% for tokenizer differences.
                       {ctxCheck?.splitNote ? " This engine splits its context between parallel slots: for the parallel tests, load it with the context times the slot count." : ""}
                     </p>
                   </>
@@ -827,10 +827,18 @@ export default function Benchmarks() {
                         <td className="cell-main">{r.model}</td>
                         <td>{r.suite}</td>
                         <td><ThinkingCell r={r} /></td>
-                        <td className="num" style={{ fontWeight: 650 }}>{tps(decodeTpsMedian)}</td>
+                        <td className="num" title={spreadTitle(chatScenario?.decode_tps)}>
+                          <div style={{ fontWeight: 650 }}>{tps(decodeTpsMedian)}</div>
+                          {chatScenario && <div className="cell-sub">{outputText(chatScenario)} tok out</div>}
+                        </td>
                         <td className="num">{r.quality ? pct(r.quality.accuracy) : ""}</td>
                         <td>
-                          <Badge tone={VERDICT_TONE[r.validity] ?? "neutral"} title={r.validity_notes.join("; ") || undefined}>{r.validity}</Badge>
+                          <div className="row" style={{ gap: 4 }}>
+                            <Badge tone={VERDICT_TONE[r.validity] ?? "neutral"} title={r.validity_notes.join("; ") || undefined}>{r.validity}</Badge>
+                            {resultMarks(r).map((m) => (
+                              <Badge key={m.label} tone={m.tone} title={m.title}>{m.label}</Badge>
+                            ))}
+                          </div>
                         </td>
                         <td className="actions">
                           <div className="row">

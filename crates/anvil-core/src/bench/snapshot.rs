@@ -1,37 +1,154 @@
-//! What the engine reports about the loaded model at the start of a run: quant, loaded context,
-//! KV cache type and parallel slots. Without it a result only knew these when a profile started
-//! the engine, so Community could rank a Q4 and a Q8 run of the same model together.
+//! What the engine reports about the loaded model at the start of a run, and where every setting
+//! of a result came from.
 //!
 //! Sources: LM Studio `GET /api/v0/models/<id>`, Ollama `GET /api/ps`, llama.cpp (and servers
 //! built on it) `GET /props`. Each read is best effort with a short timeout.
+//!
+//! Provenance: every setting a result describes (model, quant, context, slots, KV type, flash
+//! attention, thinking) is recorded as reported by the engine, assumed from the profile the run
+//! named (not verified), or unknown. Profile values live in `assumed` and never fill an engine
+//! field: before 0.5.1 a "q8_0 KV" profile run against a server holding f16 produced, and could
+//! share, a q8_0 result filed under the engine's source. When the engine reports a value that
+//! differs from the profile, [`mismatches`] names it and the result is marked "settings not
+//! verified".
+//!
+//! What each engine reports: llama.cpp `/props` gives the model file, its quant (from the file
+//! name), the context per slot and the slot count, but not the KV cache type or flash attention;
+//! LM Studio gives the quant and the loaded context; Ollama gives the quant and the context per
+//! request. Everything else stays assumed or unknown.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use crate::engines::EngineKind;
+use crate::profiles::{Profile, Thinking};
+
+/// Where one setting's value came from.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Provenance {
+    /// The engine reported it (for thinking: the responses showed it).
+    Engine,
+    /// The profile the run named says so: assumed, not verified.
+    Profile,
+    /// Neither the engine nor a profile said.
+    Unknown,
+}
+
+/// The settings a result describes, in display order (the keys of `EngineSnapshot::provenance`).
+pub const SETTINGS: [&str; 7] = ["model", "quant", "context", "slots", "kv_type", "flash_attention", "thinking"];
+
+/// Setting values from one source; absent means that source did not say.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct SettingValues {
+    /// A model id or file name, never a path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quant: Option<String>,
+    /// Context per slot, in tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parallel: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kv_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flash_attention: Option<bool>,
+    /// "off" or "on"; a profile that leaves thinking to the engine says nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thinking: Option<String>,
+}
+
+impl SettingValues {
+    pub fn is_empty(&self) -> bool {
+        self == &SettingValues::default()
+    }
+
+    /// What a profile asks for: the model as its file name (never the folder), the quant read from
+    /// a GGUF file name, context per slot, slots, KV type, flash attention and thinking.
+    pub fn from_profile(p: &Profile) -> SettingValues {
+        let model = super::runner::public_model_id(p.model.trim());
+        SettingValues {
+            quant: crate::hf::gguf_quant(&model),
+            model: (!model.is_empty()).then_some(model),
+            context: (p.context > 0).then_some(p.context),
+            parallel: (p.parallel > 0).then_some(p.parallel),
+            kv_type: p.kv_cache.clone().map(|k| k.trim().to_string()).filter(|k| !k.is_empty()),
+            flash_attention: p.flash_attention,
+            thinking: match p.thinking {
+                Thinking::Off => Some("off".into()),
+                Thinking::On => Some("on".into()),
+                Thinking::Default => None,
+            },
+        }
+    }
+}
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct EngineSnapshot {
-    /// Where the values came from: "lmstudio-api", "ollama-ps", "llamacpp-props" or "profile".
+    /// Where the engine values came from: "lmstudio-api", "ollama-ps", "llamacpp-props", or
+    /// "none" when the engine reported nothing. Results from before 0.5.1 may say "profile".
     pub source: String,
-    /// Quantization label (`Q4_K_M`, `UD-Q4_K_XL`, `Q8_0`, `MXFP4`).
+    /// Quantization label (`Q4_K_M`, `UD-Q4_K_XL`, `Q8_0`, `MXFP4`), as the engine reported it.
     #[serde(default)]
     pub quant: Option<String>,
-    /// Context the model is loaded with, in tokens.
+    /// Context the model is loaded with, in tokens, as the engine reported it (per slot for
+    /// llama.cpp and Ollama, the loaded total for LM Studio).
     #[serde(default)]
     pub context: Option<u64>,
-    /// KV cache type (`f16`, `q8_0`), when the engine or profile says.
+    /// KV cache type (`f16`, `q8_0`), when the engine reports it.
     #[serde(default)]
     pub kv_type: Option<String>,
-    /// Parallel slots the server was started with.
+    /// Parallel slots the server reports.
     #[serde(default)]
     pub parallel: Option<u32>,
+    /// The model the engine says it serves: an id or a file name, never a path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flash_attention: Option<bool>,
+    /// What the profile the run named says for settings the engine did not report: assumed, not
+    /// verified. Never copied into the engine fields above.
+    #[serde(default, skip_serializing_if = "SettingValues::is_empty")]
+    pub assumed: SettingValues,
+    /// Per setting (see [`SETTINGS`]): engine, profile or unknown. Empty in results recorded
+    /// before 0.5.1, whose values may have come from the profile.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub provenance: BTreeMap<String, Provenance>,
 }
 
 impl EngineSnapshot {
     fn is_empty(&self) -> bool {
-        self.quant.is_none() && self.context.is_none() && self.kv_type.is_none() && self.parallel.is_none()
+        self.quant.is_none() && self.context.is_none() && self.kv_type.is_none() && self.parallel.is_none() && self.model.is_none() && self.flash_attention.is_none()
+    }
+
+    /// Where `setting` came from; `None` for results recorded before provenance existed.
+    pub fn provenance_of(&self, setting: &str) -> Option<Provenance> {
+        self.provenance.get(setting).copied()
+    }
+
+    /// A value the engine reported, never one assumed from a profile. Results from before
+    /// provenance existed count as reported (that is what they claimed).
+    pub fn reported_context(&self) -> Option<u64> {
+        self.reported("context").then_some(self.context).flatten()
+    }
+
+    pub fn reported_parallel(&self) -> Option<u32> {
+        self.reported("slots").then_some(self.parallel).flatten()
+    }
+
+    pub fn reported_kv_type(&self) -> Option<String> {
+        self.reported("kv_type").then(|| self.kv_type.clone()).flatten()
+    }
+
+    fn reported(&self, setting: &str) -> bool {
+        match self.provenance_of(setting) {
+            Some(p) => p == Provenance::Engine,
+            None => self.source != "profile",
+        }
     }
 }
 
@@ -45,10 +162,10 @@ pub fn parse_lmstudio(v: &serde_json::Value, model: &str) -> Option<EngineSnapsh
         source: "lmstudio-api".into(),
         quant: m.get("quantization").and_then(|q| q.as_str()).map(str::to_string),
         context: m.get("loaded_context_length").and_then(|c| c.as_u64()),
-        kv_type: None,
-        parallel: None,
+        model: m.get("id").and_then(|i| i.as_str()).map(super::runner::public_model_id),
+        ..Default::default()
     };
-    (!s.is_empty()).then_some(s)
+    (s.quant.is_some() || s.context.is_some()).then_some(s)
 }
 
 /// Ollama `/api/ps`: the running entry for `model` (by name or model, `:latest` optional).
@@ -62,23 +179,24 @@ pub fn parse_ollama_ps(v: &serde_json::Value, model: &str) -> Option<EngineSnaps
         source: "ollama-ps".into(),
         quant: m.pointer("/details/quantization_level").and_then(|q| q.as_str()).map(str::to_string),
         context: m.get("context_length").and_then(|c| c.as_u64()),
-        kv_type: None,
-        parallel: None,
+        model: m.get("name").or_else(|| m.get("model")).and_then(|x| x.as_str()).map(str::to_string),
+        ..Default::default()
     };
-    (!s.is_empty()).then_some(s)
+    (s.quant.is_some() || s.context.is_some()).then_some(s)
 }
 
-/// llama.cpp `/props`: context from `default_generation_settings.n_ctx`, slots from
-/// `total_slots`, quant from the model file's name (`model_path`).
+/// llama.cpp `/props`: context per slot from `default_generation_settings.n_ctx`, slots from
+/// `total_slots`, the model file and its quant from `model_path` (the file name only).
 pub fn parse_llamacpp_props(v: &serde_json::Value) -> Option<EngineSnapshot> {
     let context = v.pointer("/default_generation_settings/n_ctx").and_then(|c| c.as_u64()).filter(|c| *c > 0);
     let parallel = v.get("total_slots").and_then(|c| c.as_u64()).map(|c| c as u32).filter(|c| *c > 0);
-    let quant = v
+    let file = v
         .get("model_path")
         .and_then(|p| p.as_str())
-        .map(|p| p.replace('\\', "/"))
-        .and_then(|p| crate::hf::gguf_quant(&p));
-    let s = EngineSnapshot { source: "llamacpp-props".into(), quant, context, kv_type: None, parallel };
+        .map(|p| super::runner::public_model_id(&p.replace('\\', "/")))
+        .filter(|f| !f.is_empty());
+    let quant = file.as_deref().and_then(crate::hf::gguf_quant);
+    let s = EngineSnapshot { source: "llamacpp-props".into(), quant, context, parallel, model: file, ..Default::default() };
     (!s.is_empty()).then_some(s)
 }
 
@@ -110,20 +228,147 @@ pub async fn read(client: &reqwest::Client, base_url: &str, engine: EngineKind, 
     }
 }
 
-/// Fill what the engine did not report from the profile that started it.
-pub fn with_profile(snap: Option<EngineSnapshot>, profile: Option<&crate::profiles::Profile>) -> Option<EngineSnapshot> {
-    let Some(p) = profile else { return snap };
-    let mut s = snap.unwrap_or_else(|| EngineSnapshot { source: "profile".into(), ..Default::default() });
-    if s.context.is_none() && p.context > 0 {
-        s.context = Some(p.context);
+/// Record where every setting came from: engine values stay as the engine reported them, what
+/// the profile says about the others goes to `assumed` (not verified), the rest is unknown.
+/// Thinking starts as assumed or unknown; once the responses show it, the result marks it as
+/// reported (see `BenchResult::check_engine_state`).
+pub fn with_provenance(snap: Option<EngineSnapshot>, profile: Option<&Profile>) -> EngineSnapshot {
+    let mut s = snap.unwrap_or_else(|| EngineSnapshot { source: "none".into(), ..Default::default() });
+    let want = profile.map(SettingValues::from_profile).unwrap_or_default();
+    let mut assumed = SettingValues::default();
+    let mut prov = BTreeMap::new();
+    let mut put = |key: &str, engine: bool, profile: bool| {
+        let p = if engine {
+            Provenance::Engine
+        } else if profile {
+            Provenance::Profile
+        } else {
+            Provenance::Unknown
+        };
+        prov.insert(key.to_string(), p);
+        !engine && profile
+    };
+    if put("model", s.model.is_some(), want.model.is_some()) {
+        assumed.model = want.model.clone();
     }
-    if s.parallel.is_none() && p.parallel > 0 {
-        s.parallel = Some(p.parallel);
+    if put("quant", s.quant.is_some(), want.quant.is_some()) {
+        assumed.quant = want.quant.clone();
     }
-    if s.kv_type.is_none() {
-        s.kv_type = p.kv_cache.clone().filter(|k| !k.is_empty());
+    if put("context", s.context.is_some(), want.context.is_some()) {
+        assumed.context = want.context;
     }
-    (!s.is_empty()).then_some(s)
+    if put("slots", s.parallel.is_some(), want.parallel.is_some()) {
+        assumed.parallel = want.parallel;
+    }
+    if put("kv_type", s.kv_type.is_some(), want.kv_type.is_some()) {
+        assumed.kv_type = want.kv_type.clone();
+    }
+    if put("flash_attention", s.flash_attention.is_some(), want.flash_attention.is_some()) {
+        assumed.flash_attention = want.flash_attention;
+    }
+    if put("thinking", false, want.thinking.is_some()) {
+        assumed.thinking = want.thinking.clone();
+    }
+    s.assumed = assumed;
+    s.provenance = prov;
+    s
+}
+
+/// One setting the engine reported differently from the profile the run named.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SettingMismatch {
+    /// One of [`SETTINGS`].
+    pub setting: String,
+    /// What the profile asks for, as display text (a model as its file name, never a path).
+    pub profile: String,
+    /// What the engine reported.
+    pub engine: String,
+}
+
+impl SettingMismatch {
+    /// "slots: profile 4, engine 1".
+    pub fn text(&self) -> String {
+        format!("{}: profile {}, engine {}", label(&self.setting), self.profile, self.engine)
+    }
+}
+
+/// A setting key as people read it.
+pub fn label(setting: &str) -> &str {
+    match setting {
+        "kv_type" => "KV cache",
+        "flash_attention" => "flash attention",
+        other => other,
+    }
+}
+
+fn model_key(s: &str) -> String {
+    let base = s.trim().rsplit(['/', '\\']).next().unwrap_or(s).to_ascii_lowercase();
+    let base = base.strip_suffix(":latest").unwrap_or(&base).to_string();
+    base.strip_suffix(".gguf").unwrap_or(&base).to_string()
+}
+
+fn quant_key(q: &str) -> String {
+    let q = q.trim().to_ascii_uppercase();
+    q.strip_prefix("UD-").unwrap_or(&q).to_string()
+}
+
+fn on_off(b: bool) -> String {
+    if b { "on".into() } else { "off".into() }
+}
+
+/// Settings the engine reported differently from `p`. A setting the engine did not report never
+/// counts: it stays assumed or unknown. The model matches the profile's model file or key, or
+/// its name (LM Studio lists a model loaded with `--identifier` under the profile name). Context
+/// matches the profile's context per slot or its total, since engines report one or the other.
+/// Thinking compares the profile's off or on with what the responses showed (`observed`).
+pub fn mismatches(s: &EngineSnapshot, p: &Profile, observed: Option<&str>) -> Vec<SettingMismatch> {
+    let want = SettingValues::from_profile(p);
+    let mut out = Vec::new();
+    let mut push = |setting: &str, profile: String, engine: String| out.push(SettingMismatch { setting: setting.into(), profile, engine });
+    if let (Some(e), Some(w)) = (&s.model, &want.model) {
+        let names = [model_key(w), model_key(&p.name)];
+        if !names.contains(&model_key(e)) {
+            push("model", w.clone(), e.clone());
+        }
+    }
+    if let (Some(e), Some(w)) = (&s.quant, &want.quant) {
+        if quant_key(e) != quant_key(w) {
+            push("quant", w.clone(), e.clone());
+        }
+    }
+    if let (Some(e), Some(w)) = (s.context, want.context) {
+        let total = p.total_context();
+        if e != w && e != total {
+            let shown = if p.parallel > 1 { format!("{w} per slot ({total} in all)") } else { w.to_string() };
+            push("context", shown, e.to_string());
+        }
+    }
+    if let (Some(e), Some(w)) = (s.parallel, want.parallel) {
+        if e != w {
+            push("slots", w.to_string(), e.to_string());
+        }
+    }
+    if let (Some(e), Some(w)) = (&s.kv_type, &want.kv_type) {
+        if !e.trim().eq_ignore_ascii_case(w.trim()) {
+            push("kv_type", w.clone(), e.clone());
+        }
+    }
+    if let (Some(e), Some(w)) = (s.flash_attention, want.flash_attention) {
+        if e != w {
+            push("flash_attention", on_off(w), on_off(e));
+        }
+    }
+    if let (Some(o), Some(w)) = (observed, &want.thinking) {
+        let differs = match w.as_str() {
+            "off" => o == "on" || o == "mixed",
+            "on" => o == "off",
+            _ => false,
+        };
+        if differs {
+            push("thinking", w.clone(), format!("{o} (seen in the responses)"));
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -131,11 +376,15 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    fn profile(extra: &str) -> Profile {
+        Profile::from_toml(&format!("name='q8-kv'\nengine='llamacpp'\nmodel='C:\\\\models\\\\Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf'\n{extra}")).unwrap()
+    }
+
     #[test]
     fn lmstudio_loaded_model() {
         let v: serde_json::Value = serde_json::from_str(include_str!("../../tests/fixtures/lmstudio_api_v0_models.json")).unwrap();
         let s = parse_lmstudio(&v, "qwen3.6-35b-a3b").unwrap();
-        assert_eq!((s.quant.as_deref(), s.context), (Some("Q4_K_M"), Some(32768)));
+        assert_eq!((s.quant.as_deref(), s.context, s.model.as_deref()), (Some("Q4_K_M"), Some(32768), Some("qwen3.6-35b-a3b")));
         let one = json!({"id": "x", "quantization": "Q8_0", "loaded_context_length": 8192});
         assert_eq!(parse_lmstudio(&one, "x").unwrap().quant.as_deref(), Some("Q8_0"));
         assert!(parse_lmstudio(&v, "missing").is_none());
@@ -145,7 +394,7 @@ mod tests {
     fn ollama_running_model() {
         let v = json!({"models": [{"name": "qwen3:8b", "model": "qwen3:8b", "details": {"quantization_level": "Q4_K_M"}, "context_length": 4096}]});
         let s = parse_ollama_ps(&v, "qwen3:8b").unwrap();
-        assert_eq!((s.quant.as_deref(), s.context), (Some("Q4_K_M"), Some(4096)));
+        assert_eq!((s.quant.as_deref(), s.context, s.model.as_deref()), (Some("Q4_K_M"), Some(4096), Some("qwen3:8b")));
         assert!(parse_ollama_ps(&json!({"models": []}), "qwen3:8b").is_none());
         let latest = json!({"models": [{"name": "llama3:latest", "details": {"quantization_level": "Q8_0"}}]});
         assert!(parse_ollama_ps(&latest, "llama3").is_some());
@@ -156,6 +405,111 @@ mod tests {
         let v = json!({"default_generation_settings": {"n_ctx": 65536}, "total_slots": 4, "model_path": "C:\\ai\\models\\Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf"});
         let s = parse_llamacpp_props(&v).unwrap();
         assert_eq!((s.quant.as_deref(), s.context, s.parallel), (Some("UD-Q4_K_XL"), Some(65536), Some(4)));
+        assert_eq!(s.model.as_deref(), Some("Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf"), "the file name, never the folder");
+        assert_eq!((s.kv_type.as_deref(), s.flash_attention), (None, None), "/props reports neither");
         assert!(parse_llamacpp_props(&json!({})).is_none());
+        // A real llamafile answer has the same shape.
+        let real: serde_json::Value = serde_json::from_str(include_str!("../../tests/fixtures/engines/llamafile_props.json")).unwrap();
+        let s = parse_llamacpp_props(&real).unwrap();
+        assert_eq!((s.model.as_deref(), s.parallel, s.context), (Some("Qwen3.5-4B-Q4_K_M.gguf"), Some(1), Some(8192)));
+    }
+
+    #[test]
+    fn profile_values_are_assumed_never_filed_under_the_engine() {
+        // llama.cpp reports context, slots and the model; the profile's KV type is only assumed.
+        let engine = parse_llamacpp_props(&json!({"default_generation_settings": {"n_ctx": 32768}, "total_slots": 2, "model_path": "/m/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf"}));
+        let p = profile("context=32768\nparallel=2\nkv_cache='q8_0'\nflash_attention=true\n");
+        let s = with_provenance(engine, Some(&p));
+        assert_eq!(s.source, "llamacpp-props");
+        assert_eq!(s.kv_type, None, "the profile's q8_0 must not appear as the engine's KV type");
+        assert_eq!(s.assumed.kv_type.as_deref(), Some("q8_0"));
+        assert_eq!(s.assumed.flash_attention, Some(true));
+        assert_eq!(s.assumed.context, None, "reported by the engine, so not assumed");
+        let prov = |k: &str| s.provenance_of(k).unwrap();
+        assert_eq!(prov("context"), Provenance::Engine);
+        assert_eq!(prov("slots"), Provenance::Engine);
+        assert_eq!(prov("model"), Provenance::Engine);
+        assert_eq!(prov("quant"), Provenance::Engine);
+        assert_eq!(prov("kv_type"), Provenance::Profile);
+        assert_eq!(prov("flash_attention"), Provenance::Profile);
+        assert_eq!(prov("thinking"), Provenance::Profile);
+        assert_eq!(s.provenance.len(), SETTINGS.len());
+        assert_eq!(s.reported_kv_type(), None);
+        assert_eq!(s.reported_context(), Some(32768));
+    }
+
+    #[test]
+    fn unknown_stays_unknown() {
+        // No engine report, no profile: everything is unknown, nothing is filled in.
+        let s = with_provenance(None, None);
+        assert_eq!(s.source, "none");
+        assert!(s.assumed.is_empty());
+        assert!(SETTINGS.iter().all(|k| s.provenance_of(k) == Some(Provenance::Unknown)));
+        // A profile that leaves KV and flash attention to the engine assumes nothing about them.
+        let lms = parse_lmstudio(&json!({"id": "qwen", "quantization": "Q4_K_M", "loaded_context_length": 8192}), "qwen");
+        let p = Profile::from_toml("name='p'\nengine='lmstudio'\nmodel='qwen'\nthinking='default'\n").unwrap();
+        let s = with_provenance(lms, Some(&p));
+        assert_eq!(s.provenance_of("kv_type"), Some(Provenance::Unknown));
+        assert_eq!(s.provenance_of("flash_attention"), Some(Provenance::Unknown));
+        assert_eq!(s.provenance_of("thinking"), Some(Provenance::Unknown), "default thinking claims nothing");
+        assert_eq!(s.provenance_of("slots"), Some(Provenance::Profile), "LM Studio does not report slots");
+        assert_eq!(s.reported_parallel(), None);
+    }
+
+    #[test]
+    fn mismatches_name_what_the_engine_contradicts() {
+        let p = profile("context=32768\nparallel=4\nkv_cache='q8_0'\nthinking='off'\n");
+        // The server runs another file, one slot, and a context matching neither interpretation.
+        let s = with_provenance(
+            parse_llamacpp_props(&json!({"default_generation_settings": {"n_ctx": 8192}, "total_slots": 1, "model_path": "/m/Llama-3.1-8B-Q8_0.gguf"})),
+            Some(&p),
+        );
+        let m = mismatches(&s, &p, Some("off"));
+        let keys: Vec<&str> = m.iter().map(|x| x.setting.as_str()).collect();
+        assert_eq!(keys, ["model", "quant", "context", "slots"], "KV type is not reported, so it is not counted");
+        assert_eq!(m[0].profile, "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", "never the profile's folder");
+        assert_eq!(m[3].text(), "slots: profile 4, engine 1");
+        assert!(m[2].profile.contains("per slot"));
+
+        // Context per slot or in total both match; thinking forced on is a mismatch.
+        let ok = with_provenance(
+            parse_llamacpp_props(&json!({"default_generation_settings": {"n_ctx": 131072}, "total_slots": 4, "model_path": "/x/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf"})),
+            Some(&p),
+        );
+        assert!(mismatches(&ok, &p, Some("off")).is_empty());
+        let forced = mismatches(&ok, &p, Some("mixed"));
+        assert_eq!(forced.len(), 1);
+        assert_eq!((forced[0].setting.as_str(), forced[0].profile.as_str()), ("thinking", "off"));
+
+        // A KV type the engine does report is compared.
+        let mut kv = ok.clone();
+        kv.kv_type = Some("f16".into());
+        assert_eq!(mismatches(&kv, &p, None).iter().map(|x| x.text()).collect::<Vec<_>>(), ["KV cache: profile q8_0, engine f16"]);
+    }
+
+    #[test]
+    fn lm_studio_identifier_and_ollama_tags_match_their_profile() {
+        let p = Profile::from_toml("name='qwen36-32k'\nengine='lmstudio'\nmodel='qwen3.6-35b-a3b'\ncontext=32768\n").unwrap();
+        let by_name = with_provenance(parse_lmstudio(&json!({"id": "qwen36-32k", "quantization": "Q4_K_M", "loaded_context_length": 32768}), "qwen36-32k"), Some(&p));
+        assert!(mismatches(&by_name, &p, None).is_empty());
+        let other = with_provenance(parse_lmstudio(&json!({"id": "gemma-3-27b", "loaded_context_length": 4096}), "gemma-3-27b"), Some(&p));
+        let m = mismatches(&other, &p, None);
+        assert_eq!(m.iter().map(|x| x.setting.as_str()).collect::<Vec<_>>(), ["model", "context"]);
+        let o = Profile::from_toml("name='o'\nengine='ollama'\nmodel='llama3'\ncontext=8192\n").unwrap();
+        let ps = with_provenance(parse_ollama_ps(&json!({"models": [{"name": "llama3:latest", "details": {"quantization_level": "Q4_0"}, "context_length": 8192}]}), "llama3"), Some(&o));
+        assert!(mismatches(&ps, &o, None).is_empty());
+    }
+
+    #[test]
+    fn old_snapshots_still_read() {
+        // 0.5.0 wrote no provenance and filled gaps from the profile.
+        let old: EngineSnapshot = serde_json::from_value(json!({"source": "llamacpp-props", "quant": "Q4_K_M", "context": 8192, "kv_type": "q8_0", "parallel": 1})).unwrap();
+        assert!(old.provenance.is_empty() && old.assumed.is_empty());
+        assert_eq!(old.provenance_of("kv_type"), None);
+        assert_eq!(old.reported_kv_type().as_deref(), Some("q8_0"), "it claimed to be reported");
+        let from_profile: EngineSnapshot = serde_json::from_value(json!({"source": "profile", "context": 8192, "parallel": 2})).unwrap();
+        assert_eq!((from_profile.reported_context(), from_profile.reported_parallel()), (None, None));
+        let round: EngineSnapshot = serde_json::from_str(&serde_json::to_string(&with_provenance(None, Some(&profile("")))).unwrap()).unwrap();
+        assert_eq!(round.provenance_of("model"), Some(Provenance::Profile));
     }
 }
