@@ -77,22 +77,23 @@ export function SkillsSection({ skills, broken, dir, enabled, onChange }: {
         <Button size="sm" icon="plus" onClick={() => setEditing(true)}>New skill</Button>
       </div>
       {broken.length > 0 && <Notice tone="warn">Skipped: {broken.join("; ")}</Notice>}
-      <div className="tools-grid">
+      <div className="tools-grid skills-list">
         {skills.map((s) => {
           const missing = missingTools(s, enabled);
           return (
-            <Card key={s.id} className="tool-card" aria-label={`Skill ${s.name}`}>
-              <div className="tool-card-head">
-                <h3 style={{ flex: 1 }}>{s.name}</h3>
+            // A row: name and state | what it does | the tools it needs | actions; the prompt opens under it.
+            <Card key={s.id} className="tool-card skill-row" aria-label={`Skill ${s.name}`}>
+              <div className="tool-card-name">
+                <h3>{s.name}</h3>
                 {missing.length === 0 ? <Badge tone="ok" dot>ready</Badge> : <Badge tone="warn" dot>needs tools</Badge>}
               </div>
-              <p className="small" style={{ margin: 0 }}>{s.description}</p>
+              <p className="small tool-card-summary">{s.description}</p>
               <div className="tool-card-badges">
                 {s.tools.map((t) => (
                   <Badge key={t} tone={missing.includes(t) ? "warn" : "neutral"} title={missing.includes(t) ? "Enable one of these servers" : "Enabled"}>{t.split("|").join(" or ")}</Badge>
                 ))}
               </div>
-              <details>
+              <details className="tool-card-note">
                 <summary className="small">Prompt</summary>
                 <pre className="console">{s.prompt}</pre>
               </details>
@@ -104,7 +105,6 @@ export function SkillsSection({ skills, broken, dir, enabled, onChange }: {
                     setTimeout(() => setCopied(null), 1500);
                   } catch { /* clipboard unavailable */ }
                 }}>{copied === s.id ? "Copied" : "Copy prompt"}</Button>
-                <span className="spacer" />
                 <Button size="sm" variant="ghost" icon="trash" aria-label={`Delete skill ${s.name}`} onClick={() => toolsApi.skillDelete(s.id).then(onChange).catch(() => {})} />
               </div>
             </Card>

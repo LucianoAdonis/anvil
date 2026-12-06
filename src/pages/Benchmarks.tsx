@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { api, benchApi, ENGINE_NAMES } from "../lib/api";
 import type { EngineStatus, Suite, Profile, BenchResult, BenchProgress, BenchProgressExtra, JobDoneEvent, RunTypeInfo } from "../lib/api";
 import { tps, errorText, modelName } from "../lib/format";
@@ -21,8 +21,11 @@ import StartModel from "../components/bench/StartModel";
 import { publishDetected, useEngineStatus } from "../lib/engineStatus";
 import { nothingReady } from "../components/bench/startLogic";
 import { checkContext, loadContextFor, scenarioContext, suiteContext, tokensText } from "../components/bench/context";
-import { useGoTo } from "../lib/nav";
+import { parseModelIntent, useGoTo, type ModelPick } from "../lib/nav";
+import { takeIntent } from "../lib/intents";
 import QueueCard from "../components/bench/QueueCard";
+import { ToBest } from "../components/bench/ToBest";
+import { TimingKey } from "../components/bench/TimingKey";
 import { addToQueue, getQueue, isQueueActive, useBenchQueue } from "../lib/benchQueue";
 
 const VERDICT_TONE: Record<string, Tone> = { valid: "ok", noisy: "warn", invalid: "bad" };
@@ -67,9 +70,12 @@ export default function Benchmarks() {
   // Share state
   const [shareInfo, setShareInfo] = useState<{ available: boolean; enabled: boolean }>({ available: false, enabled: false });
   const [shareStatuses, setShareStatuses] = useState<Map<string, "Shared" | "Already shared" | string>>(new Map());
+  // An engine and model chosen on another page (Home's Benchmark action), kept until engines load.
+  const pickRef = useRef<ModelPick | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    pickRef.current = parseModelIntent(takeIntent("benchmarks")) ?? pickRef.current;
     async function load() {
       try {
         setError(null);
@@ -87,8 +93,14 @@ export default function Benchmarks() {
         setProfiles(prfs);
         setResults(res);
 
-        // Default selections: the first engine with a chat model.
-        if (engs.length > 0 && !selectedEngineUrl) {
+        // The engine and model sent from another page, else the first engine with a chat model.
+        const pick = pickRef.current;
+        pickRef.current = null;
+        const picked = pick ? engs.find((e) => e.base_url === pick.engine_url) : undefined;
+        if (picked && pick) {
+          setSelectedEngineUrl(picked.base_url);
+          if (picked.models.some((m) => m.id === pick.model && !m.embedding)) setSelectedModel(pick.model);
+        } else if (engs.length > 0 && !selectedEngineUrl) {
           setSelectedEngineUrl((engs.find((e) => e.models.some((m) => !m.embedding)) ?? engs[0]).base_url);
         }
       } catch (e: unknown) {
@@ -764,16 +776,10 @@ export default function Benchmarks() {
                   })}
                 </div>
                 <div className="legend" style={{ marginTop: 14 }}>
-                  {anyMarked && (
-                    <>
-                      <span className="t-key t-best">Fastest like for like</span>
-                      <span className="t-key t-pb">Engine's best</span>
-                      <span className="t-key t-slow">Slower than its best</span>
-                    </>
-                  )}
+                  {anyMarked && <TimingKey />}
                   <span><i style={{ background: "var(--text-2)" }} />{anyMarked ? "No race (one run, or unlike runs)" : "Valid run"}</span>
                   <span><i style={{ background: "var(--text-3)" }} />Noisy run</span>
-                  <span><i style={{ background: "var(--bad)" }} />Invalid run</span>
+                  <span><i className="outline" />Invalid run</span>
                 </div>
               </Card>
             )}
@@ -790,6 +796,7 @@ export default function Benchmarks() {
                     <th className="num">Slots</th>
                     <th className="num">Prefill <span className="th-unit">tok/s</span></th>
                     <th className="num">Chat decode <span className="th-unit">tok/s</span></th>
+                    <th className="num">To best <span className="th-unit">tok/s</span></th>
                     <th className="num">Accuracy</th>
                     <th>Verdict</th>
                     <th><span className="sr-only">Actions</span></th>
@@ -850,7 +857,8 @@ export default function Benchmarks() {
                         <td><ThinkingCell r={r} /></td>
                         <td className="num fig">{slots ?? <span className="subtle" title="Not recorded with this result">n/a</span>}</td>
                         <td className="num fig">{prefillTpsMedian != null ? tps(prefillTpsMedian) : ""}</td>
-                        <td className={`num fig ${markClass(t)}`} title={markLabel(t)}><span className={posted.has(r.id) ? "posted" : undefined}>{tps(decodeTpsMedian)}</span></td>
+                        <td className={`num fig fig-lead ${markClass(t)}`} title={markLabel(t)}><span className={posted.has(r.id) ? "posted" : undefined}>{tps(decodeTpsMedian)}</span></td>
+                        <td className="num fig"><ToBest t={t} posted={posted.has(r.id)} /></td>
                         <td className="num">{r.quality ? pct(r.quality.accuracy) : ""}</td>
                         <td>
                           <Badge tone={VERDICT_TONE[r.validity] ?? "neutral"} title={r.validity_notes.join("; ") || undefined}>{r.validity}</Badge>

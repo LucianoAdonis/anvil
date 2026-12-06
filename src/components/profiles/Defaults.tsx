@@ -70,7 +70,7 @@ export function DefaultsList({ families, defaults, status, engine, selected, onS
                     title={`${d.title}: ${shortContext(d.profile.context)} x ${d.profile.parallel}, thinking ${d.profile.thinking}`}
                     onClick={() => onSelect(d)}
                   >
-                    <EngineIcon monogram={meta.monogram} color={meta.color} size={20} />
+                    <EngineIcon {...meta} size={20} name={ENGINE_NAMES[d.engine]} />
                     <span>{ENGINE_NAMES[d.engine]}</span>
                     <span className="num subtle">{shortContext(d.profile.context)}{d.profile.parallel > 1 ? ` x${d.profile.parallel}` : ""}</span>
                     {st?.copy && <span className={`default-dot${st.changed ? " changed" : ""}`} aria-hidden="true" />}
@@ -117,7 +117,7 @@ export function DefaultDetail({ d, family, status, engines, library, modelPathFo
   return (
     <Card aria-label={`Built-in default ${d.title}`}>
       <div className="card-head">
-        <EngineIcon monogram={meta.monogram} color={meta.color} size={32} />
+        <EngineIcon {...meta} size={32} name={ENGINE_NAMES[d.engine]} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <h2>{d.title}</h2>
           <div className="small muted">{family?.summary}</div>

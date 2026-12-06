@@ -611,7 +611,7 @@ export default function Profiles() {
         actions={
           <>
             <Button icon="refresh" onClick={() => setRestoreOpen(true)}>Restore defaults</Button>
-            <Button variant="primary" icon="plus" onClick={handleNew}>New profile</Button>
+            <Button icon="plus" onClick={handleNew}>New profile</Button>
           </>
         }
       />

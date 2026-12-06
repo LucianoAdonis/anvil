@@ -54,9 +54,10 @@ function SpecializedCard({ entry, state, onDownload }: {
   const facts = [m.publisher, paramsText(m), m.released ? `released ${m.released}` : null].filter(Boolean).join(" · ");
   const pop = m.popularity;
   return (
+    // A row: what the model is, how to run it and its licence | its downloads.
     <article className="card hub-card spec-card" aria-labelledby={headId}>
+      <div className="hub-main">
       <header className="hub-head">
-        <span className="model-glyph"><Icon name="sparkles" size={18} /></span>
         <div style={{ minWidth: 0, flex: 1 }}>
           <h3 id={headId}>{m.name}</h3>
           <p className="small muted">{facts}</p>
@@ -69,7 +70,7 @@ function SpecializedCard({ entry, state, onDownload }: {
         {m.tasks.slice(0, 4).map((t) => <Badge key={t} tone="accent">{t.replace(/-/g, " ")}</Badge>)}
       </div>
 
-      <p className="small">{m.summary}</p>
+      <p className="small spec-summary">{m.summary}</p>
 
       {m.license.commercial !== "yes" && (
         <Notice tone="warn">
@@ -108,6 +109,23 @@ function SpecializedCard({ entry, state, onDownload }: {
             <ol className="small">{r.steps.map((s, j) => <li key={j}>{isCommand(s) ? <code className="mono">{s}</code> : s}</li>)}</ol>
           </details>
         ))}
+      </div>
+
+      <div className="hub-foot">
+        <p className="small subtle">
+          {pop.hf_downloads_30d != null ? `${pop.hf_downloads_30d.toLocaleString("en-US")} downloads in 30 days` : "Download count not published"}
+          {pop.likes != null ? `, ${pop.likes.toLocaleString("en-US")} likes` : ""}{" "}
+          (<a href={pop.source_url} target="_blank" rel="noreferrer">Hugging Face, as of {pop.as_of}</a>)
+        </p>
+        {m.links.length > 0 && (
+          <p className="small">
+            {m.links.map((l, i) => (
+              <span key={l.url}>{i > 0 && " · "}<a href={l.url} target="_blank" rel="noreferrer">{l.label}</a></span>
+            ))}
+          </p>
+        )}
+        {m.notes && <p className="small subtle">{m.notes}</p>}
+      </div>
       </div>
 
       {m.downloads.length > 0 ? (
@@ -151,21 +169,6 @@ function SpecializedCard({ entry, state, onDownload }: {
         </p>
       )}
 
-      <div className="hub-foot">
-        <p className="small subtle">
-          {pop.hf_downloads_30d != null ? `${pop.hf_downloads_30d.toLocaleString("en-US")} downloads in 30 days` : "Download count not published"}
-          {pop.likes != null ? `, ${pop.likes.toLocaleString("en-US")} likes` : ""}{" "}
-          (<a href={pop.source_url} target="_blank" rel="noreferrer">Hugging Face, as of {pop.as_of}</a>)
-        </p>
-        {m.links.length > 0 && (
-          <p className="small">
-            {m.links.map((l, i) => (
-              <span key={l.url}>{i > 0 && " · "}<a href={l.url} target="_blank" rel="noreferrer">{l.label}</a></span>
-            ))}
-          </p>
-        )}
-        {m.notes && <p className="small subtle">{m.notes}</p>}
-      </div>
     </article>
   );
 }

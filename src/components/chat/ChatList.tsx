@@ -101,7 +101,7 @@ export function ChatList({ chats, folders, query, onQuery, currentId, streamingI
   return (
     <nav className="chat-list" aria-label="Chats">
       <div className="chat-list-head">
-        <Button variant="primary" icon="plus" onClick={() => actions.newChat(null)} block title="New chat (Ctrl+Shift+O)">New chat</Button>
+        <Button icon="plus" onClick={() => actions.newChat(null)} block title="New chat (Ctrl+Shift+O)">New chat</Button>
         <Menu label="Chat list options" items={listMenu} />
       </div>
       <label className="chat-search">

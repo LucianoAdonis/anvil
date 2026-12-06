@@ -3,7 +3,7 @@ import { api, storageApi } from "../lib/api";
 import type { HardwareAdvice, HardwareInfo, StorageDrive } from "../lib/api";
 import { errorText } from "../lib/format";
 import { gib } from "../lib/rig";
-import { Badge, Button, Card, EmptyState, Icon, Notice, PageHeader, ProgressBar, Section, Skeleton, Stat } from "../components/ui";
+import { Badge, Button, Card, EmptyState, Notice, PageHeader, ProgressBar, Section, Skeleton, Stat } from "../components/ui";
 import StorageSection from "../components/storage/StorageSection";
 import GpuLimitCard from "../components/hardware/GpuLimitCard";
 import UpgradeAdvisor from "../components/hardware/UpgradeAdvisor";
@@ -92,13 +92,12 @@ export default function Hardware() {
                 Models run on the CPU. Smaller quants and shorter contexts help.
               </EmptyState>
             ) : (
-              <div className="grid-cards" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(420px, 1fr))" }}>
+              <div className="grid-cards">
                 {info.gpus.map((gpu, idx) => {
                   const usedPct = gpu.vram_used_mb != null ? gpu.vram_used_mb / gpu.vram_total_mb : null;
                   return (
-                    <Card key={idx}>
+                    <Card key={idx} className="gpu-card">
                       <div className="card-head">
-                        <span className="stat-icon"><Icon name="hardware" size={19} /></span>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <h3>{gpu.name}</h3>
                           <div className="small muted">{gpu.driver ? `Driver ${gpu.driver}` : "Driver unknown"}</div>
@@ -114,7 +113,7 @@ export default function Hardware() {
                         </div>
                         <ProgressBar label={`${gpu.name} memory in use`} value={usedPct} size="lg" tone={usedPct != null && usedPct > 0.9 ? "warn" : undefined} />
                       </div>
-                      <div className="kv-grid" style={{ marginTop: 14 }}>
+                      <div className="kv-grid">
                         <div className="kv"><div className="k">Total</div><div className="v">{(gpu.vram_total_mb / 1024).toFixed(1)} GB</div></div>
                         <div className="kv"><div className="k">Load</div><div className="v">{gpu.utilization_pct != null ? `${Math.round(gpu.utilization_pct)}%` : "n/a"}</div></div>
                         <div className="kv"><div className="k">Temperature</div><div className="v">{gpu.temperature_c != null ? `${gpu.temperature_c} °C` : "n/a"}</div></div>

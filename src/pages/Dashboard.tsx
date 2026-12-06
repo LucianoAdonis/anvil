@@ -237,7 +237,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
                     onClick={(e: React.MouseEvent) => { if (!(e.target as HTMLElement).closest("button, a")) go("engines", "engine-status"); }}
                   >
                     <div className="package-top">
-                      <EngineIcon {...meta} size={44} name={c.name} />
+                      <EngineIcon {...meta} size={32} name={c.name} />
                       <div className="titles">
                         <h3>{c.name}</h3>
                         <div className="row" style={{ marginTop: 6, gap: 6 }}>

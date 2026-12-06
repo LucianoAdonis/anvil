@@ -45,15 +45,19 @@ export function gibFromMb(mb: number): string {
   return (mb / 1024).toFixed(1);
 }
 
-/** The rig as its parts: GPUs, CPU (unless it is the same chip), RAM and OS. */
+/**
+ * The rig as its parts: GPUs, CPU (unless it is the same chip), memory and OS. Memory says what it
+ * is: "RAM", or "unified" on Apple silicon, where the GPU shares it.
+ */
 export function rigParts(hw: HardwareInfo): string[] {
   const gpus = [...new Set(hw.gpus.filter((g) => g.vendor !== "none").map((g) => shortGpu(g.name)))];
   const cpu = shortCpu(hw.cpu_brand);
-  const parts = [gpus.join(" + "), gpus.includes(cpu) ? "" : cpu, `${gib(hw.ram_total_bytes)} GB`, osLine(hw.os, hw.os_version)];
+  const memory = `${gib(hw.ram_total_bytes)} GB ${hw.gpus.some((g) => g.vendor === "apple") ? "unified" : "RAM"}`;
+  const parts = [gpus.join(" + "), gpus.includes(cpu) ? "" : cpu, memory, osLine(hw.os, hw.os_version)];
   return parts.filter(Boolean);
 }
 
-/** The rig in one line, e.g. "RTX 5090 · Ryzen 9 9950X3D · 128 GB · Windows 11". */
+/** The rig in one line, e.g. "RTX 5090 · Ryzen 9 9950X3D · 128 GB RAM · Windows 11". */
 export function rigLine(hw: HardwareInfo): string {
   return rigParts(hw).join(" · ");
 }

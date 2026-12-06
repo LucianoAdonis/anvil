@@ -590,7 +590,7 @@ function PackageCard({ entry, presence, starting, now, onKey, onModels, running,
   return (
     <Card as="article" aria-label={name} className="package">
       <div className="package-top">
-        <EngineIcon monogram={info.monogram} color={info.color} size={52} kind={kind} name={name} />
+        <EngineIcon monogram={info.monogram} color={info.color} size={32} kind={kind} name={name} />
         <div className="titles">
           <h3>{name}</h3>
           <p className="package-tagline">{info.tagline}</p>

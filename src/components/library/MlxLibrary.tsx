@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { engineOpsApi, type EngineLocalModel } from "../../lib/api";
 import { bytes } from "../../lib/format";
-import { Chip, Icon } from "../ui";
+import { Chip } from "../ui";
 import RunModelButton from "../engines/RunModelButton";
 
 export default function MlxLibrary() {
@@ -23,7 +23,6 @@ export default function MlxLibrary() {
       <div className="model-list">
         {models.map((m) => (
           <div key={m.id} className="model-row" aria-label={m.name}>
-            <span className="model-glyph"><Icon name="engine" size={18} /></span>
             <span className="info">
               <span className="name">{m.name.split("/").pop()}</span>
               <span className="repo">{m.name}</span>

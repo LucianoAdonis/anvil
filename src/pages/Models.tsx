@@ -260,7 +260,6 @@ export default function Models() {
                         aria-pressed={selectedPath === f.path}
                         onClick={() => handleSelectFile(f.path)}
                       >
-                        <span className="model-glyph"><Icon name="models" size={18} /></span>
                         <span className="info">
                           <span className="name">{f.file_name}</span>
                           <span className="repo">{f.repo ?? f.root}</span>
@@ -279,7 +278,6 @@ export default function Models() {
               {selectedPath ? (
                 <Card>
                   <div className="card-head" style={{ alignItems: "flex-start" }}>
-                    <span className="model-glyph"><Icon name="file" size={18} /></span>
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div className="cell-main" style={{ overflowWrap: "anywhere" }}>{selectedFile?.file_name ?? selectedPath}</div>
                       <div className="small muted">{selectedFile ? `${bytes(modelBytes(selectedFile))} on disk${selectedFile.shards && selectedFile.shards > 1 ? ` in ${selectedFile.shards} parts` : ""}` : ""}</div>
@@ -406,33 +404,28 @@ export default function Models() {
                   const fit = FIT[entry.fit];
                   const downloading = downloadJobs.some((j) => j.file === entry.model.file);
                   return (
+                    // A row: name, size class and tier | why | quant, size and engines | fit | action.
                     <Card key={entry.model.id} className="model-card">
-                      <div className="top">
-                        <span className="model-glyph"><Icon name="sparkles" size={18} /></span>
-                        <div style={{ minWidth: 0, flex: 1 }}>
-                          <h3>{entry.model.name}</h3>
-                          <div className="small muted">{entry.model.params}</div>
-                        </div>
-                        <Badge>{TIER[entry.model.tier]}</Badge>
+                      <div className="model-card-name">
+                        <h3>{entry.model.name}</h3>
+                        <div className="small muted">{entry.model.params} · {TIER[entry.model.tier]}</div>
                       </div>
                       <p className="summary">{entry.model.summary}</p>
-                      <div className="row" style={{ gap: 8 }}>
+                      <div className="model-card-specs">
                         <Chip accent>{entry.model.quant}</Chip>
-                        <span className="small num" style={{ fontWeight: 600 }}>{bytes(entry.model.bytes)}</span>
-                        <span className="small subtle truncate">{entry.model.engines.map((k) => ENGINE_NAMES[k as EngineKind] ?? k).join(", ")}</span>
+                        <span className="fig">{bytes(entry.model.bytes)}</span>
+                        <span className="small subtle">{entry.model.engines.map((k) => ENGINE_NAMES[k as EngineKind] ?? k).join(", ")}</span>
                       </div>
-                      <div className="card-foot" style={{ marginTop: 4 }}>
-                        <Badge tone={fit.tone} dot>{fit.text}</Badge>
+                      <div className="model-card-fit"><Badge tone={fit.tone} dot>{fit.text}</Badge></div>
+                      <div className="model-card-actions">
                         {entry.downloaded ? (
-                          <span className="card-foot-actions">
+                          <>
                             <Badge tone="ok">Downloaded</Badge>
                             <RunModelButton target={{ path: null, file_name: entry.model.file, name: null }} label={entry.model.name} />
-                          </span>
+                          </>
                         ) : (
-                          <span className="card-foot-actions">
                           <Button
                             size="sm"
-                            variant="primary"
                             icon="download"
                             loading={downloading}
                             aria-label={`Download ${entry.model.name}`}
@@ -440,7 +433,6 @@ export default function Models() {
                           >
                             Download
                           </Button>
-                          </span>
                         )}
                       </div>
                     </Card>

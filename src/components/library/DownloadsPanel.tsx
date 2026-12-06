@@ -105,7 +105,6 @@ export default function DownloadsPanel({ onDone }: { onDone?: (item: DownloadIte
             return (
               <div key={i.id} className="download-row" role="group" aria-label={name}>
                 <div className="row" style={{ flexWrap: "nowrap" }}>
-                  <span className="model-glyph" style={{ width: 32, height: 32 }}><Icon name="file" size={16} /></span>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
                       <strong className="truncate">{name}</strong>

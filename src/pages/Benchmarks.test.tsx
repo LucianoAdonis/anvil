@@ -11,6 +11,8 @@ import { api, benchApi } from "../lib/api";
 import * as f from "../test/fixtures";
 import Benchmarks from "./Benchmarks";
 import { _resetForTests as resetQueue, getQueue } from "../lib/benchQueue";
+import { setIntent } from "../lib/intents";
+import { modelIntent } from "../lib/nav";
 
 describe("Benchmarks", () => {
   beforeEach(() => {
@@ -35,6 +37,13 @@ describe("Benchmarks", () => {
     // While the queue runs, the single Run is locked and the queue can be stopped.
     expect(screen.getByRole("button", { name: /^run$/i })).toBeDisabled();
     expect(within(card).getByRole("button", { name: /stop queue/i })).toBeInTheDocument();
+  });
+
+  it("opens with the engine and model chosen from Home's Running row", async () => {
+    setIntent("benchmarks", modelIntent({ engine_url: "http://127.0.0.1:8080", model: "local-coder" }));
+    render(<Benchmarks />);
+    await waitFor(() => expect((screen.getByRole("combobox", { name: /^engine/i }) as HTMLSelectElement).value).toBe("http://127.0.0.1:8080"));
+    await waitFor(() => expect((screen.getByLabelText(/^model/i) as HTMLSelectElement).value).toBe("local-coder"));
   });
 
   it("follows a run that is still going after leaving and coming back", async () => {

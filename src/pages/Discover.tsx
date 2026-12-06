@@ -288,9 +288,10 @@ export default function Discover() {
             const s = m.scores.aa_intelligence;
             const fit = FIT_TEXT[entry.best_fit];
             return (
+              // A row: the model, its fit, score and settings | its downloads.
               <article className="card hub-card" key={m.id} aria-labelledby={`hub-${m.id}`}>
+                <div className="hub-main">
                 <header className="hub-head">
-                  <span className="model-glyph"><Icon name="models" size={18} /></span>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <h3 id={`hub-${m.id}`}>{m.name}</h3>
                     <p className="small muted">
@@ -324,7 +325,21 @@ export default function Discover() {
                   )}
                 </div>
 
-                {m.notes && <p className="small">{m.notes}</p>}
+                {m.notes && <p className="small hub-notes">{m.notes}</p>}
+
+                <div className="hub-foot">
+                  <p className="mono small muted">
+                    {m.ollama && <>ollama: {m.ollama} </>}
+                    {m.lmstudio && <>lm studio: {m.lmstudio} </>}
+                    {m.mlx && m.mlx.length > 0 && <>mlx: {m.mlx.map((b) => b.label).join(", ")} </>}
+                    {m.gguf.mmproj && <>vision needs {m.gguf.mmproj.path} ({bytes(m.gguf.mmproj.bytes)})</>}
+                  </p>
+                  <p className="small subtle">
+                    Settings: temperature {m.settings.temperature ?? "default"}, context {contextText(m.settings.context)}, thinking{" "}
+                    {m.settings.thinking === "none" ? "not supported" : m.settings.thinking === "always" ? "always on" : `${m.settings.thinking_default} by default`}.
+                  </p>
+                </div>
+                </div>
 
                 <ul className="quants" aria-label={`${m.name} downloads`}>
                   {entry.quants.map((q) => {
@@ -357,19 +372,6 @@ export default function Discover() {
                     );
                   })}
                 </ul>
-
-                <div className="hub-foot">
-                  <p className="mono small muted">
-                    {m.ollama && <>ollama: {m.ollama} </>}
-                    {m.lmstudio && <>lm studio: {m.lmstudio} </>}
-                    {m.mlx && m.mlx.length > 0 && <>mlx: {m.mlx.map((b) => b.label).join(", ")} </>}
-                    {m.gguf.mmproj && <>vision needs {m.gguf.mmproj.path} ({bytes(m.gguf.mmproj.bytes)})</>}
-                  </p>
-                  <p className="small subtle">
-                    Settings: temperature {m.settings.temperature ?? "default"}, context {contextText(m.settings.context)}, thinking{" "}
-                    {m.settings.thinking === "none" ? "not supported" : m.settings.thinking === "always" ? "always on" : `${m.settings.thinking_default} by default`}.
-                  </p>
-                </div>
               </article>
             );
           })}

@@ -282,7 +282,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
                     {rec.advice.map((a) => (
                       <tr key={a.id}>
                         <td className="cell-main">{a.label}</td>
-                        <td className="mono">{a.value}</td>
+                        <td className="fig">{a.value}</td>
                         <td>
                           {a.why}
                           {a.apply && <div className="cell-sub"><Icon name="info" size={12} /> {a.apply}</div>}

@@ -4,9 +4,12 @@ import { api, type HardwareInfo, type BenchResult, type Profile, type StartedEng
 import { useEngineStatus } from "../lib/engineStatus";
 import { errorText, modelName, tps } from "../lib/format";
 import { gib, gibFromMb, rigParts } from "../lib/rig";
-import { chatDecode, markClass, markLabel, slotsOf, timings, type Timing } from "../lib/timing";
+import { chatDecode, markClass, markLabel, slotsOf, timings } from "../lib/timing";
+import { modelIntent, useGoTo } from "../lib/nav";
 import { tokensText } from "../components/bench/context";
 import { ThinkingCell } from "../components/bench/Thinking";
+import { TimingKey } from "../components/bench/TimingKey";
+import { ToBest } from "../components/bench/ToBest";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
 import { Badge, Button, Chip, EmptyState, Notice, PageHeader, ProgressBar, Section, Skeleton, Stat, TableWrap, type Tone } from "../components/ui";
@@ -19,16 +22,10 @@ function Unknown({ why }: { why: string }) {
   return <span className="subtle" title={why}>n/a</span>;
 }
 
-/** The gap to the fastest like-for-like run, in tokens per second; empty when there is no race. */
-function ToBest({ t }: { t: Timing | undefined }) {
-  if (!t?.mark || t.gap == null) return null;
-  if (t.mark === "best") return <span className="t-best">Best</span>;
-  return <>{`−${tps(t.gap)}`}</>;
-}
-
 export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }) {
   // The shared engine state: the same answer as the Dashboard, Engines and the status bar.
   const shared = useEngineStatus();
+  const goTo = useGoTo();
   const engines = shared.detected ?? [];
   const enginesLoaded = shared.detected !== null;
   const [hardware, setHardware] = useState<HardwareInfo | null>(null);
@@ -56,7 +53,6 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
 
   const runningEngines = engines.filter((e) => e.running);
   const marks = timings(results ?? []);
-  const anyMarked = [...marks.values()].some((t) => t.mark);
   const gpu = hardware?.gpus.find((g) => g.vendor !== "none") ?? null;
   const ramUsed = hardware ? hardware.ram_total_bytes - hardware.ram_available_bytes : null;
 
@@ -71,6 +67,9 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
   });
 
   const rig = hardware ? rigParts(hardware) : null;
+  // The triad's key sits once, beside the first table that carries a mark.
+  const runningMarked = rows.some(({ last }) => !!(last && marks.get(last.id)?.mark));
+  const latestMarked = (results ?? []).slice(0, LATEST).some((r) => !!marks.get(r.id)?.mark);
 
   return (
     <div className="page">
@@ -79,9 +78,10 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
           rig ? (
             <span className="rig">
               {rig.map((part, i) => (
+                // Each separator stays with the part after it, so a wrapped line never ends on one.
                 <Fragment key={part}>
-                  {i > 0 && <><span className="sr-only">,</span> <span className="rig-sep" aria-hidden="true">·</span> </>}
-                  <span className="rig-part">{part}</span>
+                  {i > 0 && <><span className="sr-only">,</span> </>}
+                  <span className="rig-part">{i > 0 && <span className="rig-sep" aria-hidden="true">·</span>}{part}</span>
                 </Fragment>
               ))}
             </span>
@@ -126,7 +126,14 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
 
       <Section
         title="Running"
-        hint={enginesLoaded && runningEngines.length > 0 ? `${runningEngines.length} ${runningEngines.length === 1 ? "engine" : "engines"} running` : undefined}
+        hint={
+          enginesLoaded && runningEngines.length > 0 ? (
+            <span className="t-keys">
+              <span>{`${runningEngines.length} ${runningEngines.length === 1 ? "engine" : "engines"} running`}</span>
+              {runningMarked && <TimingKey />}
+            </span>
+          ) : undefined
+        }
         actions={<Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => onNavigate("dashboard")}>Dashboard</Button>}
       >
         {!enginesLoaded ? (
@@ -146,12 +153,17 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
                   <th className="num">Last decode <span className="th-unit">tok/s</span></th>
                   <th className="num">To best</th>
                   <th>State</th>
+                  <th><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map(({ eng, m, slots, last }) => {
                   const t = last ? marks.get(last.id) : undefined;
                   const decode = last ? chatDecode(last) : null;
+                  // The last run's conditions sit under the model: its thinking state, and its slots when they differ from now.
+                  const lastSlots = last ? slotsOf(last) : null;
+                  const pick = m ? modelIntent({ engine_url: eng.base_url, model: m.id }) : null;
+                  const engineName = ENGINE_NAMES[eng.kind];
                   return (
                     <tr key={`${eng.base_url}|${m?.id ?? ""}`}>
                       <td>
@@ -161,13 +173,29 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
                           {eng.version && <Chip>{eng.version}</Chip>}
                         </div>
                       </td>
-                      <td className="truncate" style={{ maxWidth: 0, width: "28%" }} title={m ? m.id : undefined}>{m ? modelName(m.id) : <span className="subtle">no model loaded</span>}</td>
+                      <td className="truncate" style={{ maxWidth: 0, width: "28%" }} title={m ? m.id : undefined}>
+                        {m ? <span className="cell-main">{modelName(m.id)}</span> : <span className="subtle">no model loaded</span>}
+                        {last && (
+                          <div className="cell-sub">
+                            Thinking <ThinkingCell r={last} />
+                            {lastSlots != null && slots != null && lastSlots !== slots && <>, run at {lastSlots} {lastSlots === 1 ? "slot" : "slots"}</>}
+                          </div>
+                        )}
+                      </td>
                       <td className="num fig">{m?.context_length ? tokensText(m.context_length) : m ? <Unknown why="The server does not report its context length" /> : null}</td>
                       <td className="num fig">{slots ?? (m ? <Unknown why="Started outside Anvil, so its parallel slots are not known" /> : null)}</td>
-                      <td className={`num fig ${markClass(t)}`} title={markLabel(t)}>{decode != null ? tps(decode) : m ? <Unknown why="No benchmark of this model on this engine yet" /> : null}</td>
+                      <td className={`num fig fig-lead ${markClass(t)}`} title={markLabel(t)}>{decode != null ? tps(decode) : m ? <Unknown why="No benchmark of this model on this engine yet" /> : null}</td>
                       <td className="num fig"><ToBest t={t} /></td>
                       <td>
                         {m ? <Badge tone="ok">Model loaded</Badge> : <Badge tone="warn" title="The server answers but has no model in memory">Server on, no model</Badge>}
+                      </td>
+                      <td className="run-actions">
+                        {m && pick && (
+                          <div className="run-actions-in">
+                            <Button size="sm" icon="chat" aria-label={`Chat with ${modelName(m.id)} on ${engineName}`} onClick={() => goTo("chat", pick)}>Chat</Button>
+                            <Button size="sm" icon="benchmarks" aria-label={`Benchmark ${modelName(m.id)} on ${engineName}`} onClick={() => goTo("benchmarks", pick)}>Benchmark</Button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -185,12 +213,8 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
       <Section
         title="Latest results"
         hint={
-          anyMarked ? (
-            <span className="row" style={{ gap: 12 }}>
-              <span className="t-key t-best">Fastest like for like</span>
-              <span className="t-key t-pb">Engine's best</span>
-              <span className="t-key t-slow">Slower than its best</span>
-            </span>
+          latestMarked && !runningMarked ? (
+            <span className="t-keys"><TimingKey /></span>
           ) : results && results.length > 0 ? `${results.length} saved` : undefined
         }
         actions={<Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => onNavigate("benchmarks")}>All results</Button>}
@@ -237,7 +261,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
                       </td>
                       <td><ThinkingCell r={r} /></td>
                       <td className="num fig">{slots ?? <Unknown why="Not recorded with this result" />}</td>
-                      <td className={`num fig ${markClass(t)}`} title={markLabel(t)}>{decode != null ? tps(decode) : ""}</td>
+                      <td className={`num fig fig-lead ${markClass(t)}`} title={markLabel(t)}>{decode != null ? tps(decode) : ""}</td>
                       <td><Badge tone={VERDICT_TONE[r.validity] ?? "neutral"} title={r.validity_notes.join("; ") || undefined}>{r.validity}</Badge></td>
                       <td className="num fig subtle">{r.created_at.slice(0, 10)}</td>
                     </tr>

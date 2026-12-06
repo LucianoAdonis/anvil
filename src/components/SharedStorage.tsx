@@ -115,11 +115,11 @@ export default function SharedStorage() {
               <p className="muted">These models are stored more than once. Linking the copies frees the space and keeps every path working.</p>
             </div>
           </Card>
-          <div className="grid-cards" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(420px, 1fr))" }}>
+          <div className="grid-cards">
             {groups.map((g) => (
-              <Card as="article" key={g.file_name + g.size} aria-label={g.file_name}>
+              // A row: the file and what linking frees | its copies | the action.
+              <Card as="article" key={g.file_name + g.size} aria-label={g.file_name} className="dup-card">
                 <div className="card-head" style={{ alignItems: "flex-start" }}>
-                  <span className="model-glyph"><Icon name="copy" size={18} /></span>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <h3 style={{ overflowWrap: "anywhere" }}>{g.file_name}</h3>
                     <p className="small muted num">
