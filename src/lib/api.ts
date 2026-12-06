@@ -1009,6 +1009,12 @@ export interface CompareRow {
   ended_early?: boolean;
 }
 
+export interface CommunityResult {
+  /** v2: quant as the engine reported it (or read from the file name); null when unknown. */
+  quant?: string | null;
+  kvType?: string | null;
+}
+
 // Integrations and presets (crates/anvil-core/src/integrations.rs, presets.rs).
 
 export type ToolId =

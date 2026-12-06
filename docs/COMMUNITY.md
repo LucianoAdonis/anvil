@@ -104,11 +104,17 @@ so they show even when the server cannot be reached.
 
 Filters: model (part of the name), engine, hardware (memory class such as "32 GB GPU", or GPU
 model), run (suite, quality, multi-agent or reported test), observed thinking, date and verdict.
-Grouping: by model (file names and reported names are normalized, so
-`Qwen3.8-27B-UD-Q4_K_XL.gguf` and "Qwen3.8 27B" meet), GPU model, memory class or engine. Sorting:
-decode, prefill, quality accuracy, multi-agent tok/s, date or name. Each group gets a small bar chart
-of the sorted measure, coloured by source. Logic: `src/lib/community.ts` (tested in
-`src/lib/community.test.ts`).
+Grouping, by default **like for like**: one group per model and quant on one engine, with the same
+run and thinking state (file names and reported names are normalized, so
+`Qwen3.8-27B-UD-Q4_K_XL.gguf` and "Qwen3.8 27B" with quant UD-Q4_K_XL meet; a Q4 and a Q8 run of
+one model never do). Rows are ranked only inside such a group; rows with nothing like them, every
+published report (they used their own tests) and rows with an unknown thinking state are listed
+apart, unranked. The other groupings (model and quant, GPU model, memory class, engine, or none,
+which lists each source on its own) show no ranks. Sorting: decode, prefill, quality accuracy,
+multi-agent tok/s, date or name. Each group gets a small bar chart of the sorted measure, coloured
+by source. The table keeps to hardware, the measure and the source; **Details** opens the rest
+(model as named, quant, engine, run, thinking, hardware, context and slots, date, note, link).
+Logic: `src/lib/community.ts` (tested in `src/lib/community.test.ts`).
 
 ## Deploying version 2 (owner)
 

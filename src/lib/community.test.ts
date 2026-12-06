@@ -4,6 +4,7 @@ import type { BuildTier } from "./api";
 import { community } from "../test/fixtures";
 import {
   applyFilters,
+  baseModelKey,
   dateValue,
   engineKindOf,
   fromBuilds,
@@ -11,11 +12,17 @@ import {
   gpuClass,
   gpuOf,
   groupRows,
+  likeKey,
   modelKey,
   NO_FILTERS,
+  normalQuant,
+  quantFromName,
+  ranks,
   serverFilters,
   sortRows,
+  UNMATCHED_LABEL,
 } from "./community";
+import type { CommunityResult } from "./api";
 
 const NOW = Date.parse("2026-11-30T20:00:00Z");
 const builds = fromBuilds((buildsData as unknown as { tiers: BuildTier[] }).tiers);
@@ -23,12 +30,24 @@ const shared = community.map(fromCommunity);
 const all = [...shared, ...builds];
 
 describe("normalizing", () => {
-  it("groups file names and reported names under one model key", () => {
-    expect(modelKey("Qwen3.8-27B-UD-Q4_K_XL.gguf")).toBe("qwen3.8 27b");
-    expect(modelKey("Qwen3.8 27B")).toBe("qwen3.8 27b");
-    expect(modelKey("unsloth/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00003.gguf")).toBe("qwen3.8 flash next");
-    expect(modelKey("DeepSeek-R1-Distill-Qwen-32B-Q4_K_M.gguf")).toBe("deepseek r1 distill qwen 32b");
-    expect(modelKey("gpt-oss-120b MXFP4")).toBe("gpt oss 120b");
+  it("names the model apart from its quant", () => {
+    expect(baseModelKey("Qwen3.8-27B-UD-Q4_K_XL.gguf")).toBe("qwen3.8 27b");
+    expect(baseModelKey("Qwen3.8 27B")).toBe("qwen3.8 27b");
+    expect(baseModelKey("unsloth/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00003.gguf")).toBe("qwen3.8 flash next");
+    expect(baseModelKey("DeepSeek-R1-Distill-Qwen-32B-Q4_K_M.gguf")).toBe("deepseek r1 distill qwen 32b");
+    expect(baseModelKey("gpt-oss-120b MXFP4")).toBe("gpt oss 120b");
+    expect(quantFromName("unsloth/Qwen3.8-Flash-Next-UD-IQ4_XS-00001-of-00003.gguf")).toBe("UD-IQ4_XS");
+    expect(quantFromName("qwen3.6-35b-a3b")).toBeNull();
+    expect(normalQuant("MXFP4 (ggml-org GGUF)")).toBe("MXFP4");
+    expect(normalQuant(" ")).toBeNull();
+  });
+
+  it("keeps the quant in the model key, so a Q4 and a Q8 run never share a group", () => {
+    expect(modelKey("Qwen3.8-27B-UD-Q4_K_XL.gguf")).toBe("qwen3.8 27b ud-q4_k_xl");
+    expect(modelKey("Qwen3.8 27B", "UD-Q4_K_XL")).toBe("qwen3.8 27b ud-q4_k_xl");
+    expect(modelKey("Llama-3.1-8B-Q4_K_M.gguf")).not.toBe(modelKey("Llama-3.1-8B-Q8_0.gguf"));
+    expect(modelKey("qwen3.6-35b-a3b", "Q4_K_M")).toBe("qwen3.6 35b a3b q4_k_m");
+    expect(modelKey("gpt-oss-120b MXFP4")).toBe("gpt oss 120b mxfp4");
     expect(modelKey("llama3.1:8b")).toBe("llama3.1:8b");
   });
 
@@ -63,7 +82,7 @@ describe("normalizing", () => {
     expect(reference.every((r) => r.verdict === "measured" && r.gpu === "RTX 5090")).toBe(true);
     expect(reported.every((r) => r.sourceUrl?.startsWith("https://"))).toBe(true);
     expect(reported.some((r) => r.verdict === "snippet")).toBe(true);
-    expect(builds.find((r) => r.modelKey === "gpt oss 120b" && r.hardwareClass === "24 GB GPU")).toBeTruthy();
+    expect(builds.find((r) => r.baseModel === "gpt oss 120b" && r.quant === "MXFP4" && r.hardwareClass === "24 GB GPU")).toBeTruthy();
   });
 
   it("dates a year or month report at the end of that period", () => {
@@ -112,11 +131,63 @@ describe("sorting and grouping", () => {
 
   it("groups by model across sources, and by GPU, memory class and engine", () => {
     const byModel = groupRows(all, "model", "decode");
-    const qwen = byModel.find((g) => g.key === "qwen3.8 27b")!;
+    const qwen = byModel.find((g) => g.key === "qwen3.8 27b ud-q4_k_xl")!;
+    expect(qwen.label).toBe("qwen3.8 27b UD-Q4_K_XL");
     expect(new Set(qwen.rows.map((r) => r.source))).toEqual(new Set(["community", "reference"]));
     expect(groupRows(all, "gpu", "decode").find((g) => g.key === "RTX 5090")!.rows.length).toBeGreaterThan(4);
     expect(groupRows(all, "class", "decode").map((g) => g.key)).toContain("Apple Silicon, 64 GB");
     expect(groupRows(shared, "engine", "decode").map((g) => g.label)).toEqual(["LM Studio", "Ollama", "llama.cpp"]);
     expect(groupRows(all, "none", "decode")).toHaveLength(1);
+  });
+});
+
+describe("like for like", () => {
+  // The same LM Studio quick run, thinking off, on three PCs; one Q8_0 run; one with thinking on.
+  const k1 = community[0];
+  const extra: CommunityResult[] = [
+    { ...k1, _id: "k5", hardware: { ...k1.hardware, gpus: ["NVIDIA GeForce RTX 4090"], vram_gb: 24 }, chatDecodeTps: 150 },
+    { ...k1, _id: "k6", hardware: { ...k1.hardware, gpus: ["NVIDIA GeForce RTX 3090"], vram_gb: 24 }, chatDecodeTps: 120 },
+    { ...k1, _id: "k7", quant: "Q8_0", chatDecodeTps: 300 },
+    { ...k1, _id: "k8", thinking: "on", thinkingObserved: "on", chatDecodeTps: 400 },
+  ];
+  const rows = [...community, ...extra].map(fromCommunity);
+
+  it("groups by model, quant, engine, run and thinking, and ranks only inside a group", () => {
+    const groups = groupRows([...rows, ...builds], "like", "decode");
+    const same = groups.find((g) => g.rows.some((r) => r.key === "c:k1"))!;
+    expect(same.rows.map((r) => r.key)).toEqual(["c:k1", "c:k5", "c:k6"]);
+    expect(same.label).toBe("qwen3.6 35b a3b (quant unknown)");
+    expect(same.detail).toBe("LM Studio, Quick suite, thinking off");
+    expect(ranks(same, "decode")).toEqual([1, 2, 3]);
+    expect(ranks(same, "date")).toEqual([null, null, null]); // no rank when sorting by date
+    // The faster Q8_0 and thinking-on runs are not ranked above it: they stand alone.
+    const last = groups[groups.length - 1];
+    expect(last.label).toBe(UNMATCHED_LABEL);
+    expect(last.ranked).toBe(false);
+    expect(last.rows.map((r) => r.key)).toEqual(expect.arrayContaining(["c:k7", "c:k8"]));
+    expect(ranks(last, "decode").every((x) => x == null)).toBe(true);
+    // Every ranked group holds rows that agree on all five.
+    for (const g of groups.filter((x) => x.ranked)) {
+      expect(new Set(g.rows.map(likeKey)).size).toBe(1);
+      expect(g.rows.length).toBeGreaterThan(1);
+    }
+  });
+
+  it("never ranks published reports or an unknown thinking state", () => {
+    const report = builds.find((r) => r.source === "reported")!;
+    expect(likeKey(report)).toBe(`alone:${report.key}`);
+    const unknown = fromCommunity(community[1]);
+    expect(unknown.thinking).toBe("default");
+    expect(likeKey(unknown)).toBe("alone:c:k2");
+    // Two identical reports still do not form a ranked group.
+    const twins = groupRows([report, { ...report, key: "b:twin" }], "like", "decode");
+    expect(twins).toHaveLength(1);
+    expect(twins[0].ranked).toBe(false);
+  });
+
+  it("ranks nowhere when not grouped like for like", () => {
+    for (const by of ["none", "model", "gpu", "class", "engine"] as const) {
+      for (const g of groupRows(rows, by, "decode")) expect(ranks(g, "decode").every((x) => x == null)).toBe(true);
+    }
   });
 });
