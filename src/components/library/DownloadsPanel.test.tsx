@@ -20,9 +20,9 @@ describe("DownloadsPanel", () => {
     render(<DownloadsPanel />);
     const running = await card("Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf");
     expect(within(running).getByText("running")).toBeInTheDocument();
-    expect(within(running).getByText(/11\.1 GB \/ 22\.1 GB \(50%\) · 85\.0 MB\/s · 3 min left · 4 connections/)).toBeInTheDocument();
+    expect(within(running).getByText(/10\.3 GiB \/ 20\.6 GiB \(50%\) · 81\.1 MiB\/s · 3 min left · 4 connections/)).toBeInTheDocument();
     expect(within(running).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
-    expect(screen.getByText(/1 downloading at 85\.0 MB\/s/)).toBeInTheDocument();
+    expect(screen.getByText(/1 downloading at 81\.1 MiB\/s/)).toBeInTheDocument();
     expect(within(await card("bad.gguf")).getByText("checksum mismatch")).toBeInTheDocument();
   });
 

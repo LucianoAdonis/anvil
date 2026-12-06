@@ -74,6 +74,8 @@ export interface EngineInstall {
 }
 
 export interface StartedEngine {
+  /** Anvil's run key (profile name, or `<engine>-quick`); empty when the server that was
+   *  reused is not one Anvil started. */
   profile: string;
   engine: EngineKind;
   base_url: string;
@@ -81,6 +83,52 @@ export interface StartedEngine {
   command: string[];
   /** Profile fields this engine could not take from Anvil, with where to set them. */
   not_applied?: string[];
+  /** Nothing was started or loaded: the engine already served what was asked at `base_url`. */
+  reused?: boolean;
+  /** What happened in plain words when it is more than "started": reused, loaded into a running
+   *  server, moved to a free port, settings that did not apply. */
+  note?: string | null;
+}
+
+/** What the start guard decides for a start (anvil-core `engines::start_guard`). */
+export type StartDecision =
+  | { action: "start"; port: number; note: string | null }
+  | { action: "reuse"; base_url: string; owner: string | null; note: string }
+  | { action: "load"; base_url: string; owner: string | null; note: string }
+  | { action: "replace"; stop: string; port: number; note: string }
+  | { action: "refuse"; reason: string; suggested_port: number | null; can_replace: boolean };
+
+/** `engine_preflight`: what a start would do, without doing it. */
+export type StartPreflight = StartDecision & {
+  /** The port examined: the one asked for, or the engine's default. */
+  examined_port: number;
+  default_port: number;
+  /** The run key the start would use. */
+  key: string;
+  message: string | null;
+};
+
+export interface StartPreflightRequest {
+  engine: EngineKind;
+  model?: string | null;
+  port?: number | null;
+  /** A saved or edited profile to check instead of a quick launch. */
+  profile?: Profile | null;
+  replace?: boolean;
+}
+
+/** What Stop did, and what still answers on the port. */
+export interface StopOutcome {
+  stopped: boolean;
+  message: string;
+}
+
+/** Everything the engine views show, from one detection sweep (`engines_snapshot`). */
+export interface EnginesSnapshotView {
+  detected: EngineStatus[];
+  presence: PresenceView | null;
+  started: StartedEngine[];
+  runs: EngineRun[];
 }
 
 export interface EngineInfo {
@@ -122,9 +170,12 @@ export interface StrataModel {
 export interface LaunchRequest {
   engine: EngineKind;
   model: string | null;
+  /** A port the user chose; null lets Anvil use the engine's default, or the next free port. */
   port: number | null;
   context: number | null;
   parallel: number | null;
+  /** Stop the run Anvil started that is in the way first. */
+  replace?: boolean;
 }
 
 export interface EngineLogEvent {
@@ -343,14 +394,17 @@ export interface HfFile {
 }
 
 export type Thinking = "off" | "on" | "default";
-export type GpuLayers = "max" | "off" | number;
+/** "auto" (the engine decides: llama.cpp's --fit), "max", "off", or a layer count. */
+export type GpuLayers = "auto" | "max" | "off" | number;
 
 export interface Profile {
   name: string;
   engine: EngineKind;
   model: string;
-  context: number;
-  parallel: number;
+  /** Context per slot, or "auto". */
+  context: AutoNumber;
+  /** Parallel slots, or "auto". */
+  parallel: AutoNumber;
   gpu_layers: GpuLayers;
   kv_cache?: string | null;
   flash_attention?: boolean | null;
@@ -359,6 +413,142 @@ export interface Profile {
   temperature?: number | null;
   extra?: Record<string, unknown>;
 }
+
+// ─── Engine settings (0.5.1): Auto sizing, typed performance fields, what the engine applied ───
+// Rust: anvil-core profiles.rs, engines::effective and engines::flags; src-tauri engine_settings.rs.
+
+/** A count the engine may size itself: a number, or "auto" (no flag, so the engine decides). */
+export type AutoNumber = number | "auto";
+
+export function isAuto(v: AutoNumber | null | undefined): boolean {
+  return v == null || v === "auto";
+}
+
+/** The number, or null for Auto. */
+export function autoValue(v: AutoNumber | null | undefined): number | null {
+  return v == null || v === "auto" ? null : v;
+}
+
+/** Context times slots, or null when the context is Auto (Auto slots share one cache). */
+export function totalContext(p: Pick<Profile, "context" | "parallel">): number | null {
+  const c = autoValue(p.context);
+  return c == null ? null : c * (autoValue(p.parallel) ?? 1);
+}
+
+export interface Profile {
+  /** MoE expert weights on the CPU: "all", or those of the first N layers. */
+  cpu_moe?: "all" | number | null;
+  /** Experts used per token (LM Studio, KoboldCpp). */
+  experts?: number | null;
+  batch?: number | null;
+  ubatch?: number | null;
+  threads?: number | null;
+  threads_batch?: number | null;
+  /** Keep the model in RAM. */
+  mlock?: boolean;
+  /** Read the model into memory instead of mapping the file. */
+  no_mmap?: boolean;
+  /** MiB llama.cpp's --fit leaves free on each GPU. */
+  fit_target?: number | null;
+  /** Share of the model per GPU, like "3,1". */
+  tensor_split?: string | null;
+  main_gpu?: number | null;
+  /** Vision projector: a GGUF path, "off", or unset (a matching mmproj file beside the model is used). */
+  mmproj?: string | null;
+  /** Draft model for speculative decoding. */
+  draft_model?: string | null;
+  draft_max?: number | null;
+  draft_min?: number | null;
+  /** A different type for the V cache. */
+  kv_cache_v?: string | null;
+  top_k?: number | null;
+  top_p?: number | null;
+  min_p?: number | null;
+  repeat_penalty?: number | null;
+}
+
+export interface CommandPreview {
+  /** Fields this engine takes no flag for, with where to set them instead. */
+  not_applied?: string[];
+  /** "this llama-server build's --help" when the flags were checked against the installed build. */
+  checked_against?: string | null;
+  /** The vision projector passed (file name): vision is on. */
+  vision?: string | null;
+  /** LM Studio: for a REST load (the line is the request), the lms load line used when LM Studio
+   * is older than 0.4; for an lms load, why it is not the REST API. */
+  load_note?: string | null;
+}
+
+export interface StartedEngine {
+  /** LM Studio already had the model loaded with other settings: each one that differs.
+   * "Reload with this profile" (effectiveApi.reload) applies them. */
+  differs?: string[];
+}
+
+export interface ProfileEffect {
+  /** With an Auto context: who sizes it, and what the model alone needs. */
+  fit_note?: string | null;
+}
+
+/** How a setting compares with the profile: "applied" (match), "differs" (mismatch), "unknown"
+ * (the engine does not report it), "not_applied" (the engine cannot take it from Anvil). */
+export type AppliedStatus = "applied" | "differs" | "unknown" | "not_applied";
+
+export interface AppliedRow {
+  setting: string;
+  /** What the profile asked for ("Auto", "32768"); null for a server Anvil did not start. */
+  asked: string | null;
+  /** What the engine reports; null when it does not say. */
+  actual: string | null;
+  status: AppliedStatus;
+  note?: string | null;
+}
+
+/** What a running engine applied, against the profile Anvil started it with. */
+export interface Applied {
+  engine: EngineKind | null;
+  /** The profile that started it; null for a server started elsewhere. */
+  profile: string | null;
+  rows: AppliedRow[];
+  /** Profile fields the engine cannot take from Anvil, with where to set them. */
+  not_applied: string[];
+  /** What was read: "/props", "/slots", "load log", "/api/ps", "/api/v1/models". */
+  sources: string[];
+  /** The differences in plain words, when there are any. */
+  summary: string | null;
+}
+
+export interface EffectiveRequest {
+  engine: EngineKind;
+  /** The server; "" for the LM Studio or Ollama instance that answers. */
+  base_url: string;
+  /** The run key when Anvil started it; null for a server started elsewhere. */
+  key: string | null;
+  /** The loaded model, for a server that holds several. */
+  model: string | null;
+  /** A profile to compare with instead of the run's. */
+  profile?: Profile | null;
+}
+
+/** What LM Studio holds of a profile's model (lmstudio_loaded). */
+export interface LmStudioLoaded {
+  base_url: string;
+  /** Settings of the loaded copy that differ from the profile and a reload would change. */
+  differs: string[];
+}
+
+export const effectiveApi = {
+  /** What the engine at `base_url` applied, row by row (engine_settings.rs). */
+  read: (req: EffectiveRequest) => invoke<Applied>("engine_effective", { req }),
+  /** Whether the running LM Studio holds the profile's model, and with which other settings. */
+  lmstudioLoaded: (profile: Profile) => invoke<LmStudioLoaded | null>("lmstudio_loaded", { profile }),
+  /** "Reload with this profile": unload LM Studio's copies of the model, then load it with the
+   * profile (a run's, by key, or the one given). */
+  reload: (req: { key: string | null; profile: Profile | null }) => invoke<ReloadOutcome>("lmstudio_reload", { req }),
+};
+
+/** A reload's answer: the run it made, with what happened in plain words. */
+export type ReloadOutcome = StartedEngine & { note?: string | null };
 
 export interface Scenario {
   id: string;
@@ -444,6 +634,9 @@ export interface Settings {
   model_dirs: string[];
   extra_endpoints: string[];
   ports: number[];
+  /** Folders of llama.cpp builds kept outside Anvil: a folder with llama-server in it (or in
+   *  bin/ or build/bin/), or a folder with one build per subfolder. */
+  llamacpp_build_folders?: string[];
   theme: string;
   default_suite: string;
   default_thinking: Thinking;
@@ -609,8 +802,8 @@ export const api = {
   enginesDetect: () => invoke<EngineStatus[]>("engines_detect"),
   enginesInstalled: () => invoke<EngineInstall[]>("engines_installed"),
   engineInstall: (kind: EngineKind) => invoke<number>("engine_install", { kind }),
-  engineStart: (profile: Profile) => invoke<StartedEngine>("engine_start", { profile }),
-  engineStop: (profile: string) => invoke<boolean>("engine_stop", { profile }),
+  engineStart: (profile: Profile, opts: { replace?: boolean } = {}) => invoke<StartedEngine>("engine_start", { profile, replace: opts.replace ?? false }),
+  engineStop: (profile: string) => invoke<StopOutcome>("engine_stop", { profile }),
   engineLaunch: (req: LaunchRequest) => invoke<StartedEngine>("engine_launch", { req }),
   engineLogs: (profile: string) => invoke<string[]>("engine_logs", { profile }),
   strataModels: () => invoke<StrataModel[]>("strata_models"),
@@ -688,6 +881,10 @@ export const api = {
   engineUpdates: () => invoke<UpdateCheck[]>("engine_updates"),
   engineRuns: () => invoke<EngineRun[]>("engine_runs"),
   engineRestart: (key: string) => invoke<StartedEngine>("engine_restart", { key }),
+  /** What a start would do (start on which port, reuse, load, refuse with a free port). */
+  enginePreflight: (req: StartPreflightRequest) => invoke<StartPreflight>("engine_preflight", { req }),
+  /** Detected servers, presence, Anvil's starts and run states from one sweep. */
+  enginesSnapshot: () => invoke<EnginesSnapshotView>("engines_snapshot"),
   // Download queue (#12)
   downloadsList: () => invoke<DownloadItem[]>("downloads_list"),
   downloadEnqueue: (req: EnqueueRequest) => invoke<DownloadItem>("download_enqueue", { req }),
@@ -928,6 +1125,91 @@ export interface RequestMetrics {
   reasoning_tokens?: number | null;
   reasoning_chars?: number;
   cached_tokens?: number | null;
+  /** A fixed-length request that stopped under 80% of its target. */
+  ended_early?: boolean;
+}
+
+// Benchmark honesty (crates/anvil-core/src/bench/snapshot.rs, mod.rs, suite.rs). Optional: older
+// result files lack them.
+
+/** Where a setting came from: the engine's own report, the profile (assumed, not verified), or nobody. */
+export type SettingProvenance = "engine" | "profile" | "unknown";
+
+/** The settings every result records a source for, in display order. */
+export const RESULT_SETTINGS = ["model", "quant", "context", "slots", "kv_type", "flash_attention", "thinking"] as const;
+export type ResultSetting = (typeof RESULT_SETTINGS)[number];
+
+/** Values a profile set: what the run assumed, never what the engine reported. */
+export interface AssumedSettings {
+  model?: string | null;
+  quant?: string | null;
+  /** Per slot, like the profile. */
+  context?: number | null;
+  parallel?: number | null;
+  kv_type?: string | null;
+  flash_attention?: boolean | null;
+  thinking?: string | null;
+}
+
+/** The engine's report at run start. Top-level values are the engine's only (results from before
+ *  0.5.1 have no `provenance` and may hold profile values: `source` "profile" says so). */
+export interface ResultEngineState {
+  /** "lmstudio-api", "ollama-ps", "llamacpp-props", "none" (nothing reported), "profile" (old files). */
+  source: string;
+  quant?: string | null;
+  /** llama.cpp: per slot; LM Studio: the whole loaded context; Ollama: per request. */
+  context?: number | null;
+  kv_type?: string | null;
+  parallel?: number | null;
+  model?: string | null;
+  flash_attention?: boolean | null;
+  assumed?: AssumedSettings;
+  provenance?: Partial<Record<ResultSetting, SettingProvenance>>;
+}
+
+/** A setting the engine reported differently from the profile the run named. */
+export interface SettingMismatch {
+  setting: ResultSetting;
+  profile: string;
+  engine: string;
+}
+
+export interface BenchResultExtras {
+  engine_state?: ResultEngineState | null;
+  /** The engine contradicted the profile: shown as "settings not verified". */
+  settings_not_verified?: boolean;
+  settings_mismatch?: SettingMismatch[];
+}
+
+export interface ScenarioResult {
+  /** Output tokens per request: the length each rate was measured over. */
+  output_tokens?: Stats;
+  /** Prompt tokens per request as the server counted them. */
+  prompt_tokens?: Stats;
+  /** Total output tok/s of each round. */
+  round_tps?: Stats;
+  /** Requests of a fixed-length scenario that stopped under 80% of max_tokens. */
+  ended_early?: number;
+  /** ignore_eos was sent (the engine honours it), so the output length was fixed. */
+  ignore_eos?: boolean;
+  /** "tokenize" (the server counted the prompt) or "estimate" (about 4 characters per token). */
+  prompt_sizing?: string;
+}
+
+export interface Scenario {
+  /** Asks for exactly max_tokens (ignore_eos where the engine honours it). */
+  fixed_output?: boolean;
+}
+
+export interface CompareRow {
+  /** Either side ended early: its decode is for a shorter run and is not compared. */
+  ended_early?: boolean;
+}
+
+export interface CommunityResult {
+  /** v2: quant as the engine reported it (or read from the file name); null when unknown. */
+  quant?: string | null;
+  kvType?: string | null;
 }
 
 // Integrations and presets (crates/anvil-core/src/integrations.rs, presets.rs).
@@ -1227,6 +1509,10 @@ export interface EngineRun {
   version: string | null;
   can_restart: boolean;
   note: string | null;
+  /** Context of the loaded model, as the server reports it. */
+  context?: number | null;
+  /** Parallel slots of the profile Anvil started it with. */
+  slots?: number | null;
 }
 
 export type DownloadState = "queued" | "running" | "paused" | "done" | "failed" | "cancelled";
@@ -1729,9 +2015,15 @@ export interface Profile {
   env?: Record<string, string>;
 }
 
+/** How much the UI explains: "new" to local models, "some" (uses LM Studio or Ollama), or
+ * "expert" (runs llama.cpp themselves). See src/lib/experience.tsx. */
+export type Experience = "new" | "some" | "expert";
+
 export interface Settings {
   /** The first-run guide was finished or skipped. */
   onboarded?: boolean;
+  /** Missing or null until the user picks a level (the first-run guide asks). */
+  experience?: Experience | null;
   /** Check for Anvil updates at start-up and every 6 hours (default on). */
   update_checks?: boolean;
   /** Open editors with advanced options showing. */
@@ -1875,14 +2167,23 @@ export interface RunTarget {
   file_name: string | null;
   /** An Ollama tag or LM Studio key. */
   name: string | null;
+  /** Start on this port (after "Use port N"). */
+  port?: number | null;
+  /** Stop the server Anvil started that is in the way first (after "Replace"). */
+  replace?: boolean;
 }
 
 export interface RunPlan {
   engine: EngineKind;
   model: string;
-  /** Commands shown before anything runs (empty when the model is already loaded). */
+  /** Commands shown before anything runs (empty when the model is already loaded). For
+   *  llama.cpp and MLX-LM, the exact line the start spawns. */
   steps: string[];
   reason: string;
+  /** The port the server will listen on, when Anvil starts one. */
+  port?: number | null;
+  /** What the start guard decided (llama.cpp and MLX-LM). */
+  decision?: StartDecision | null;
 }
 
 export interface ModelActionOutcome {
@@ -1891,6 +2192,18 @@ export interface ModelActionOutcome {
   base_url: string | null;
   message: string;
   command: string;
+  /** Nothing was started or loaded: the engine already served the model. */
+  reused?: boolean;
+  /** What else happened, in plain words. */
+  note?: string | null;
+  /** Anvil's run key, for its console and Stop. */
+  key?: string | null;
+}
+
+/** "Use port N" and "Replace" after a refused load. */
+export interface LoadOptions {
+  port?: number | null;
+  replace?: boolean;
 }
 
 export const engineOpsApi = {
@@ -1902,7 +2215,7 @@ export const engineOpsApi = {
   localModels: (kind: EngineKind) => invoke<EngineLocalModel[]>("engine_local_models", { kind }),
   pullCommand: (kind: EngineKind, model: string) => invoke<string>("model_pull_command", { kind, model }),
   pull: (kind: EngineKind, model: string) => invoke<number>("model_pull", { kind, model }),
-  load: (kind: EngineKind, model: string, context: number | null) => invoke<ModelActionOutcome>("model_load", { kind, model, context }),
+  load: (kind: EngineKind, model: string, context: number | null, opts: LoadOptions = {}) => invoke<ModelActionOutcome>("model_load", { kind, model, context, port: opts.port ?? null, replace: opts.replace ?? null }),
   unload: (kind: EngineKind, model: string) => invoke<ModelActionOutcome>("model_unload", { kind, model }),
   runPlan: (target: RunTarget) => invoke<RunPlan | null>("model_run_plan", { target }),
   run: (target: RunTarget) => invoke<ModelActionOutcome>("model_run", { target }),
@@ -2609,5 +2922,6 @@ export const appuxApi = {
   /** Restore one tip, or every dismissed tip with null. */
   tipsRestore: (id: string | null) => invoke<DismissedTip[]>("tips_restore", { id }),
   /** The commands model_load would run (LM Studio, Ollama, llama.cpp), shown before it runs. */
-  loadPreview: (kind: EngineKind, model: string, context: number | null) => invoke<string[]>("model_load_preview", { kind, model, context }),
+  /** `opts`: the port or Replace chosen after a refusal (llama.cpp and MLX-LM). */
+  loadPreview: (kind: EngineKind, model: string, context: number | null, opts: LoadOptions = {}) => invoke<string[]>("model_load_preview", { kind, model, context, port: opts.port ?? null, replace: opts.replace ?? null }),
 };

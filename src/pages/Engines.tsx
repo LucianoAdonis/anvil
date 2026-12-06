@@ -1,39 +1,58 @@
 import { useEffect, useRef, useState } from "react";
-import { api, engineMoreApi, engineOpsApi, type EngineStatus, type CatalogEntry, type StartedEngine, type EngineKind, type EnginePresence, type Thinking, ENGINE_NAMES } from "../lib/api";
-import { errorText, modelName } from "../lib/format";
+import { api, engineMoreApi, engineOpsApi, type CatalogEntry, type EngineKind, type EngineLocalModel, type EnginePresence, type GgufInfo, type StartedEngine, type StartPreflight, type Thinking, ENGINE_NAMES } from "../lib/api";
+import { errorText } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
-import { engineMeta } from "../components/engineMeta";
 import EngineStatusPanel from "../components/engines/EngineStatusPanel";
 import EngineUpdates from "../components/engines/EngineUpdates";
 import LlamaCppBuilds from "../components/engines/LlamaCppBuilds";
-import { Badge, Button, Card, Chip, Drawer, EmptyState, Icon, Menu, Modal, Notice, PageHeader, ProgressBar, Section, SkeletonCards, TableWrap, type MenuEntry } from "../components/ui";
+import RunningNow, { CheckedAgo } from "../components/engines/RunningNow";
+import { cardRow, runningLine, runningRows, type RunningRow } from "../components/engines/running";
+import { libraryChoices, lmsChoice, type ModelOption } from "../components/engines/launchModels";
+import { DecisionNote, RefusalNote, StartedNote } from "../components/engines/StartDecisionNote";
+import { Badge, Button, Card, Chip, Drawer, EmptyState, Icon, Menu, Modal, Notice, PageHeader, ProgressBar, Section, SkeletonCards, type MenuEntry } from "../components/ui";
 import { engineProfilesIntent, optimizeIntent, useGoTo } from "../lib/nav";
 import { HelpTip } from "../components/help/HelpTip";
+import { ForNewcomers, useExperience } from "../lib/experience";
 import EngineKeyDialog from "../components/engines/EngineKeyDialog";
 import EngineModels, { MODEL_OPS_KINDS } from "../components/engines/EngineModels";
 import { presenceTone } from "../components/engines/presence";
-import { dismissTimeout, isStarting, refreshEngines, startingLabel, trackStart, useEngineStatus, type StartingEngine } from "../lib/engineStatus";
+import { dismissTimeout, isStarting, refreshEngines, startingLabel, trackStarted, useClock, useEngineStatus, type StartingEngine } from "../lib/engineStatus";
+import { decisionPort, refusalAfter, type Refusal } from "../lib/startOutcome";
 import { scrollToAnchor, takeJump } from "../lib/jump";
 
-type LaunchFormState = { kind: EngineKind; model: string; port: number };
+/** `port: null` lets the start guard use the engine's default port, or the next free one. */
+type LaunchFormState = { kind: EngineKind; model: string; port: number | null };
+type LaunchOpts = { port?: number | null; replace?: boolean };
 
 const PLATFORM_LABEL = { windows: "Windows", macos: "macOS", linux: "Linux" } as const;
 
-/** Port each launchable engine listens on unless the launch form says otherwise. */
+/** The port each engine starts on when the form names none, as the start guard picks it
+ * (anvil-core `start_guard::default_start_port`): llama-server's 9931 since llama.cpp 0.7.0;
+ * llamafile, llama-swap and Strata 8080, moved to the next free port when another server holds
+ * it; MLX-LM 8090 (docs/MLX.md). Shown until the preflight answers with the real one. */
 const LAUNCH_PORT: Partial<Record<EngineKind, number>> = {
-  // MLX-LM: 8090, not its own default 8080, which llamafile, llama-swap and Strata use (docs/MLX.md).
-  strata: 8080, llamacpp: 8080, lmstudio: 1234, ollama: 11434, koboldcpp: 5001, llamafile: 8080, llamaswap: 8080, mlxlm: 8090,
+  strata: 8080, llamacpp: 9931, lmstudio: 1234, ollama: 11434, koboldcpp: 5001, llamafile: 8080, llamaswap: 8080, mlxlm: 8090,
 };
+
+/** How long the Launch dialog waits after a change before asking what Start would do. */
+const PREFLIGHT_DEBOUNCE_MS = 300;
 
 /** Engines that serve a GGUF file picked from the library. */
 const LIBRARY_MODEL: EngineKind[] = ["llamacpp", "koboldcpp", "llamafile"];
 
-/** Engines that take the model as typed text; `required` ones cannot start without it. */
+/** Engines that serve the one model they were started with: a second server takes another port. */
+const SINGLE_MODEL: EngineKind[] = ["llamacpp", "koboldcpp", "llamafile", "mlxlm", "strata"];
+
+/** Engines that take the model as typed text; `required` ones cannot start without it. LM Studio
+ * offers its own models in a list first, with typing a key as the fallback. */
 const TEXT_MODEL: Partial<Record<EngineKind, { label: string; placeholder: string; required: boolean }>> = {
   lmstudio: { label: "Model", placeholder: "Model key, for example qwen3.6-35b-a3b", required: false },
   mlxlm: { label: "Model", placeholder: "An MLX folder from the list, or a Hugging Face id such as mlx-community/Qwen3-1.7B-4bit", required: true },
   llamaswap: { label: "Config file", placeholder: "Path to llama-swap's YAML config", required: true },
 };
+
+/** The picker's choice that switches LM Studio to a typed key. */
+const TYPE_KEY = "\u0000type";
 
 function needsModel(kind: EngineKind) {
   return kind === "strata" || LIBRARY_MODEL.includes(kind);
@@ -45,30 +64,19 @@ export function launchWantsModel(kind: EngineKind, model: string): boolean {
   return kind !== "ollama" && kind !== "llamaswap";
 }
 
-/** The current time, ticking every second while `on` (for "Starting (12 s)"). */
-function useNow(on: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!on) return;
-    setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [on]);
-  return now;
-}
-
 /** Engines that profiles and the optimizer cover. */
 const PROFILE_ENGINES: EngineKind[] = ["lmstudio", "llamacpp", "ollama", "strata"];
 
 export default function Engines() {
   const goTo = useGoTo();
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
-  // Running servers, presence and Anvil's own starts: the shared engine state, polled while this
-  // page is open and refreshed after every launch, load and stop (src/lib/engineStatus.ts).
+  // Running servers, presence, Anvil's own starts and their run states: the shared engine state,
+  // polled while this page is open and refreshed after every launch, load and stop
+  // (src/lib/engineStatus.ts).
   const engines = useEngineStatus();
-  const running: EngineStatus[] = engines.detected ?? [];
-  const started: StartedEngine[] = engines.started;
+  const running = engines.detected ?? [];
   const presence = engines.presence;
+  const rows = runningRows(engines);
   const [loaded, setLoaded] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const detectError = actionError ?? engines.error;
@@ -76,66 +84,136 @@ export default function Engines() {
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [log, setLog] = useState("");
   const [doneMsg, setDoneMsg] = useState<string | null>(null);
+  /** What the last Stop did, in plain words. */
+  const [stopMsg, setStopMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  /** The last start's answer: reused (nothing was started) or its note. */
+  const [startNote, setStartNote] = useState<StartedEngine | null>(null);
   const [consoleLog, setConsoleLog] = useState<string | null>(null);
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [consoleTitle, setConsoleTitle] = useState("Console");
   const consoleProfile = useRef<string | null>(null);
+  /** The run a Stop or Restart is working on. */
+  const [busyRun, setBusyRun] = useState<string | null>(null);
+  /** Installs in progress: the button stays disabled with the installer's last line. */
+  const [installing, setInstalling] = useState<Partial<Record<EngineKind, string>>>({});
+  const installJobs = useRef(new Map<number, EngineKind>());
+  const finishedJobs = useRef(new Set<number>());
+  const [catalogOpen, setCatalogOpen] = useState(false);
 
   // Bumped after installs and launches so the status, builds and versions panels reload.
   const [panelsKey, setPanelsKey] = useState(0);
-  const now = useNow(engines.starting.length > 0);
+  const now = useClock(engines.starting.length > 0);
   const [keyFor, setKeyFor] = useState<{ kind: EngineKind; baseUrl: string | null } | null>(null);
   const [modelsFor, setModelsFor] = useState<EngineKind | null>(null);
 
-  // Arriving from the Dashboard at a section (versions, status, a card).
+  // Arriving from the Dashboard at a section (versions, status, a card). Installing an engine
+  // lands in the catalog, so it opens.
   useEffect(() => {
     const a = takeJump("engines");
+    if (a === "engine-packages") setCatalogOpen(true);
     if (a) scrollToAnchor(a);
   }, []);
 
   // Launch dialog: one open at a time.
   const [openFor, setOpenFor] = useState<EngineKind | null>(null);
-  const [form, setForm] = useState<LaunchFormState>({ kind: "strata", model: "", port: 8080 });
+  const [form, setForm] = useState<LaunchFormState>({ kind: "strata", model: "", port: null });
   const [launchError, setLaunchError] = useState<string | null>(null);
+  const [launchRefusal, setLaunchRefusal] = useState<Refusal | null>(null);
   const [launching, setLaunching] = useState(false);
 
+  // A refusal belongs to the model and port it was given for: a change asks again.
+  useEffect(() => { setLaunchRefusal(null); }, [form.model, form.port]);
+
   function openLaunch(kind: EngineKind) {
-    setForm({ kind, model: "", port: LAUNCH_PORT[kind] ?? 8080 });
+    setForm({ kind, model: "", port: null });
     setLaunchError(null);
+    setLaunchRefusal(null);
     setOpenFor(kind);
   }
 
   function closeLaunch() { setOpenFor(null); }
 
-  // Guard against launching with no model selected (the backend would reject it anyway).
-  function handleLaunch(kind: EngineKind) {
-    if ((needsModel(kind) || TEXT_MODEL[kind]?.required) && !form.model.trim()) {
+  /** The console drawer, following one run's output. */
+  function openLogs(key: string, kind: EngineKind) {
+    consoleProfile.current = key;
+    setConsoleTitle(`${ENGINE_NAMES[kind]} console`);
+    setConsoleLog(null);
+    setConsoleOpen(true);
+    api.engineLogs(key).then((lines) => {
+      if (consoleProfile.current === key) setConsoleLog(lines.join("\n"));
+    }).catch(() => {});
+  }
+
+  /** Start from the Launch dialog. The start guard decides in Rust; `opts` are "Use port N" and
+   * "Replace" after a refusal. */
+  async function launch(kind: EngineKind, opts: LaunchOpts = {}) {
+    const model = form.model.trim();
+    // Guard against launching with no model selected (the backend would reject it anyway).
+    if ((needsModel(kind) || TEXT_MODEL[kind]?.required) && !model) {
       setLaunchError(`Select a ${ENGINE_NAMES[kind]} model before starting.`);
       return;
     }
-    // A second press while the first start is still running would start a second server (or
-    // load a second copy of the model in LM Studio).
     if (launching || isStarting(kind)) return;
+    const port = opts.port !== undefined ? opts.port : form.port;
     setLaunching(true);
     setLaunchError(null);
-    consoleProfile.current = `${kind}-quick`;
-    api.engineLaunch({ engine: kind, model: form.model || null, port: form.port, context: null, parallel: null })
-      .then((startedEngine) => {
-        consoleProfile.current = startedEngine.profile;
-        setPanelsKey((k) => k + 1);
-        setConsoleTitle(`${ENGINE_NAMES[kind]} console`);
-        setOpenFor(null);
-        setConsoleOpen(true);
-        // Poll until the server answers (with the model, when one was asked for): the card
-        // shows "Starting" meanwhile, and every view updates when it is up.
-        void trackStart(kind, { baseUrl: startedEngine.base_url, wantModel: launchWantsModel(kind, form.model) }).then(() => setPanelsKey((k) => k + 1));
-        // Fetch logs using the profile returned by launch.
-        api.engineLogs(startedEngine.profile).then((lines) => {
-          setConsoleLog(lines.join("\n"));
-        }).catch(() => {});
-      })
-      .catch((e) => setLaunchError(errorText(e)))
-      .finally(() => setLaunching(false));
+    setLaunchRefusal(null);
+    try {
+      const started = await api.engineLaunch({ engine: kind, model: model || null, port, context: null, parallel: null, ...(opts.replace ? { replace: true } : {}) });
+      setOpenFor(null);
+      setStartNote(started);
+      setStopMsg(null);
+      setPanelsKey((k) => k + 1);
+      if (started.reused) {
+        // Nothing was started: no console to follow and nothing to wait for.
+        void refreshEngines({ force: true });
+        return;
+      }
+      openLogs(started.profile, kind);
+      // The card shows "Starting" until Anvil's run is ready (its process alive and its server
+      // reporting the model), or says why it stopped.
+      void trackStarted(started, { wantModel: launchWantsModel(kind, model), model: model || null }).then(() => setPanelsKey((k) => k + 1));
+    } catch (e) {
+      const reason = errorText(e);
+      const refusal = await refusalAfter({ engine: kind, model: model || null, port }, reason);
+      if (refusal) setLaunchRefusal(refusal);
+      else setLaunchError(reason);
+    } finally {
+      setLaunching(false);
+    }
+  }
+
+  async function stopRun(row: RunningRow) {
+    setBusyRun(row.key);
+    setActionError(null);
+    try {
+      const out = await api.engineStop(row.key);
+      setStopMsg({ ok: !!out?.stopped, text: out?.message ?? `Stopped ${ENGINE_NAMES[row.kind]}.` });
+      setStartNote(null);
+    } catch (e) {
+      setActionError(errorText(e));
+    } finally {
+      setBusyRun(null);
+      setPanelsKey((k) => k + 1);
+      void refreshEngines({ force: true });
+    }
+  }
+
+  async function restartRun(row: RunningRow) {
+    setBusyRun(row.key);
+    setActionError(null);
+    try {
+      const started = await api.engineRestart(row.key);
+      setStartNote(started);
+      setStopMsg(null);
+      if (!started.reused) void trackStarted(started, { wantModel: row.kind !== "ollama" && row.kind !== "llamaswap" });
+    } catch (e) {
+      setActionError(errorText(e));
+    } finally {
+      setBusyRun(null);
+      setPanelsKey((k) => k + 1);
+      void refreshEngines({ force: true });
+    }
   }
 
   // Initial load on mount.
@@ -153,7 +231,7 @@ export default function Engines() {
     setLoaded(true);
   }
 
-  // Live engine output for the console of the engine launched from here.
+  // Live engine output for the console of the run it follows.
   useEffect(() => {
     let unsub: (() => void) | undefined;
     let disposed = false;
@@ -175,11 +253,19 @@ export default function Engines() {
           if (e.kind !== "install") return;
           const dataStr = typeof e.data === "string" ? e.data : JSON.stringify(e.data);
           setLog((prev) => (prev ? `${prev}\n${dataStr}` : dataStr));
+          const kind = installJobs.current.get(e.job);
+          if (kind) setInstalling((m) => (kind in m ? { ...m, [kind]: dataStr } : m));
         });
         if (disposed) p(); else unlistenProgress = p;
 
         const d = await api.onJobDone(async (e) => {
           if (e.kind !== "install") return;
+          finishedJobs.current.add(e.job);
+          const kind = installJobs.current.get(e.job);
+          if (kind) {
+            installJobs.current.delete(e.job);
+            setInstalling((m) => { const next = { ...m }; delete next[kind]; return next; });
+          }
           if (e.ok) {
             setDoneMsg("Installation complete.");
             setPanelsKey((k) => k + 1);
@@ -198,40 +284,47 @@ export default function Engines() {
   }, []);
 
   async function handleInstall(kind: EngineKind) {
+    // One install per engine at a time: a second press while it runs does nothing.
+    if (installing[kind] !== undefined) return;
+    setInstalling((m) => ({ ...m, [kind]: "Starting the installer" }));
     setLog("");
     setDoneMsg(null);
     setConsoleTitle(`Installing ${ENGINE_NAMES[kind]}`);
     setConsoleOpen(true);
     const plan = catalog.find((c) => c.info.kind === kind)?.plan;
     try {
-      if (plan?.release) await engineMoreApi.installRelease(kind);
-      else await api.engineInstall(kind);
-    } catch (e) { setDetectError(errorText(e)); }
+      const job = plan?.release ? await engineMoreApi.installRelease(kind) : await api.engineInstall(kind);
+      if (typeof job === "number" && !finishedJobs.current.has(job)) installJobs.current.set(job, kind);
+      else setInstalling((m) => { const next = { ...m }; delete next[kind]; return next; });
+    } catch (e) {
+      setInstalling((m) => { const next = { ...m }; delete next[kind]; return next; });
+      setDetectError(errorText(e));
+    }
   }
 
-  function createProfile(e: EngineStatus, modelId: string, contextLength: number | null) {
-    const portMatch = e.base_url.match(/:(\d+)$/);
-    const port = portMatch ? parseInt(portMatch[1], 10) : null;
-    const name = `${e.kind}-${modelId}`.toLowerCase().replace(/[^a-z0-9._-]/g, "-").slice(0, 60);
+  function createProfile(row: RunningRow, modelId: string, contextLength: number | null) {
+    const port = row.port ? parseInt(row.port, 10) : null;
+    const name = `${row.kind}-${modelId}`.toLowerCase().replace(/[^a-z0-9._-]/g, "-").slice(0, 60);
     api.profileSave({
-      name, engine: e.kind, model: modelId, port, context: contextLength ? Math.min(contextLength, 32768) : 8192, parallel: 1, gpu_layers: "max", kv_cache: null, flash_attention: null, thinking: "off" as Thinking, temperature: null,
+      name, engine: row.kind, model: modelId, port, context: contextLength ? Math.min(contextLength, 32768) : 8192, parallel: 1, gpu_layers: "max", kv_cache: null, flash_attention: null, thinking: "off" as Thinking, temperature: null,
     }).then(() => setDoneMsg(`Profile ${name} created.`)).catch((err) => setDetectError(errorText(err)));
   }
-
-  const startedByKind = new Map<string, StartedEngine>();
-  for (const s of started) startedByKind.set(s.engine, s);
-  const runningKinds = new Set(running.filter((r) => r.running).map((r) => r.kind));
 
   // Sort catalog by rank ascending; null ranks go last.
   const sortedCatalog = [...catalog].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity));
   const openEntry = sortedCatalog.find((c) => c.info.kind === openFor) ?? null;
   const launchable = sortedCatalog.filter((c) => c.info.can_launch);
+  // Engines on this PC (installed, or answering) first; the rest is the install catalog.
+  const here = launchable.filter((c) => c.installation.installed || cardRow(rows, c.info.kind) !== null);
+  const toInstall = launchable.filter((c) => !here.includes(c));
   const connectOnly = sortedCatalog.filter((c) => !c.info.can_launch);
+  // Collapsed by default; open when nothing is installed yet (it is the only way forward).
+  const catalogShown = catalogOpen || (loaded && catalog.length > 0 && here.length === 0);
 
   function cardFor(entry: CatalogEntry) {
     const kind = entry.info.kind;
-    const startedFor = startedByKind.get(kind);
     const p = presence?.engines.find((e) => e.kind === kind);
+    const live = cardRow(rows, kind);
     return (
       <PackageCard
         key={kind}
@@ -239,15 +332,17 @@ export default function Engines() {
         presence={p}
         starting={engines.starting.find((s) => s.kind === kind)}
         now={now}
+        run={live?.row ?? null}
+        runCount={live?.count ?? 0}
+        busy={live ? busyRun === live.row.key : false}
+        installing={installing[kind] ?? null}
         onKey={() => setKeyFor({ kind, baseUrl: p?.base_url ?? running.find((r) => r.kind === kind)?.base_url ?? null })}
         onModels={MODEL_OPS_KINDS.includes(kind) && entry.installation.installed ? () => setModelsFor(kind) : undefined}
-        running={runningKinds.has(kind) || !!startedFor}
-        startedFor={startedFor}
-        hasConsole={hasConsole}
         onInstall={() => void handleInstall(kind)}
         onLaunch={() => openLaunch(kind)}
-        onStop={(profile) => { api.engineStop(profile).then(() => { void refreshEngines({ force: true }); setPanelsKey((k) => k + 1); }).catch((err) => setDetectError(errorText(err))); }}
-        onConsole={() => setConsoleOpen(true)}
+        onStop={(row) => void stopRun(row)}
+        onRestart={(row) => void restartRun(row)}
+        onLogs={(row) => openLogs(row.key, row.kind)}
         onProfiles={PROFILE_ENGINES.includes(kind) ? () => goTo("profiles", engineProfilesIntent(kind)) : undefined}
         onOptimize={PROFILE_ENGINES.includes(kind) ? () => {
           const r = running.find((x) => x.running && x.kind === kind);
@@ -275,26 +370,74 @@ export default function Engines() {
       {detectError && <Notice tone="error">{detectError}</Notice>}
       {catalogError && <Notice tone="error">{catalogError}</Notice>}
       {engines.timedOut.map((t) => (
-        <Notice key={t.kind} tone="warn">
+        <Notice key={t.kind} tone={t.crashed ? "error" : "warn"}>
           {t.message}{" "}
-          <button type="button" className="link-button" onClick={() => setConsoleOpen(true)}>Open console</button>{" "}
+          <button type="button" className="link-button" onClick={() => (t.key ? openLogs(t.key, t.kind) : setConsoleOpen(true))}>Open console</button>{" "}
           <button type="button" className="link-button" onClick={() => dismissTimeout(t.kind)}>Dismiss</button>
         </Notice>
       ))}
+      <StartedNote started={startNote} />
+      {stopMsg && <Notice tone={stopMsg.ok ? "success" : "info"}>{stopMsg.text}</Notice>}
       {doneMsg && <Notice tone="success">{doneMsg}</Notice>}
 
-      <EngineExplainer />
-
-      <div id="engine-packages" />
-      <Section title="Packages" hint="Anvil installs and starts these; sorted by fit for this PC">
-        {!loaded && catalog.length === 0 ? (
-          <SkeletonCards count={4} label="Loading engines" />
+      <div id="engine-running" />
+      <Section title="Running now" hint={<CheckedAgo updatedAt={engines.updatedAt} />}>
+        {engines.detected === null ? (
+          <SkeletonCards count={1} lines={2} label="Checking engines" />
         ) : (
-          <div className="grid-cards">
-            {launchable.map((entry) => cardFor(entry))}
-          </div>
+          <RunningNow
+            rows={rows}
+            busyKey={busyRun}
+            onStop={(row) => void stopRun(row)}
+            onRestart={(row) => void restartRun(row)}
+            onLogs={(row) => openLogs(row.key, row.kind)}
+            onCreateProfile={(row, m) => createProfile(row, m.id, m.context)}
+            onOptimize={(row, m) => goTo("optimize", optimizeIntent({ engine: row.kind, model: m.id, context: m.context }))}
+            canOptimize={(kind) => PROFILE_ENGINES.includes(kind)}
+          />
         )}
       </Section>
+
+      <ForNewcomers basic><EngineExplainer /></ForNewcomers>
+
+      <div id="engine-packages" />
+      {!loaded && catalog.length === 0 ? (
+        <Section title="On this PC">
+          <SkeletonCards count={4} label="Loading engines" />
+        </Section>
+      ) : here.length > 0 && (
+        <Section title="On this PC" hint="Installed or answering; sorted by fit for this PC">
+          <div className="grid-cards">
+            {here.map((entry) => cardFor(entry))}
+          </div>
+        </Section>
+      )}
+
+      {toInstall.length > 0 && (
+        <Section
+          title="Install an engine"
+          hint="Anvil installs and starts these"
+          actions={
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={catalogShown ? "chevronDown" : "chevronRight"}
+              aria-expanded={catalogShown}
+              aria-controls="engine-catalog"
+              aria-label={catalogShown ? "Hide the engines to install" : `Show ${toInstall.length} engines to install`}
+              onClick={() => setCatalogOpen(!catalogShown)}
+            >
+              {catalogShown ? "Hide" : `Show ${toInstall.length}`}
+            </Button>
+          }
+        >
+          {catalogShown && (
+            <div id="engine-catalog" className="grid-cards">
+              {toInstall.map((entry) => cardFor(entry))}
+            </div>
+          )}
+        </Section>
+      )}
 
       {connectOnly.length > 0 && (
         <Section title="Detect and connect" hint="Start these yourself; Anvil finds them on their ports and points your tools at them">
@@ -303,81 +446,6 @@ export default function Engines() {
           </div>
         </Section>
       )}
-
-      <div id="engine-running" />
-      <Section title="Running now" hint={running.length ? `${running.length} detected on local ports` : undefined}>
-        {running.length === 0 ? (
-          <EmptyState icon="engine" title="No engines running">
-            Launch an engine from a card above to see it here.
-          </EmptyState>
-        ) : (
-          <TableWrap>
-            <table>
-              <thead>
-                <tr>
-                  <th>Engine</th>
-                  <th>Address</th>
-                  <th>Version</th>
-                  <th>Loaded models</th>
-                  <th>Note</th>
-                </tr>
-              </thead>
-              <tbody>
-                {running.map((e) => {
-                  const meta = engineMeta(e.kind);
-                  const chatModels = e.models.filter((m) => m.loaded && !m.embedding);
-                  const pr = presence?.engines.find((p) => p.base_url === e.base_url);
-                  return (
-                    <tr key={e.base_url}>
-                      <td>
-                        <div className="cell-flex">
-                          <EngineIcon monogram={meta.monogram} color={meta.color} size={28} kind={e.kind} name={ENGINE_NAMES[e.kind]} />
-                          <div className="stack" style={{ gap: 2 }}>
-                            <span className="cell-main">{ENGINE_NAMES[e.kind]}</span>
-                            {pr && <Badge tone={presenceTone(pr)} dot title={pr.detail}>{pr.label}</Badge>}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="mono">{e.base_url}</td>
-                      <td className="mono">{e.version ?? "unknown"}</td>
-                      <td>
-                        <div className="stack" style={{ gap: 6 }}>
-                          {chatModels.length === 0 && <span className="muted">none</span>}
-                          {chatModels.map((m) => (
-                            <div key={m.id} className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
-                              <Chip accent title={m.id}>{modelName(m.id)}</Chip>
-                              {m.context_length && <span className="small subtle num">{m.context_length.toLocaleString("en-US")} ctx</span>}
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                icon="plus"
-                                aria-label={`Create profile for ${m.id}`}
-                                title="Create a profile from this model"
-                                onClick={() => createProfile(e, m.id, m.context_length)}
-                              />
-                              {PROFILE_ENGINES.includes(e.kind) && (
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  icon="zap"
-                                  aria-label={`Optimize ${m.id}`}
-                                  title="Open Optimize with this engine and model"
-                                  onClick={() => goTo("optimize", optimizeIntent({ engine: e.kind, model: m.id, context: m.context_length }))}
-                                />
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="muted">{e.note ?? "none"}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </TableWrap>
-        )}
-      </Section>
 
       <div id="engine-status"><EngineStatusPanel refreshKey={panelsKey} /></div>
       <div id="engine-versions"><EngineUpdates onUpdate={(kind) => void handleInstall(kind)} /></div>
@@ -394,8 +462,9 @@ export default function Engines() {
             form={form}
             setForm={setForm}
             error={launchError}
+            refusal={launchRefusal}
             launching={launching || isStarting(openEntry.info.kind)}
-            onLaunch={() => handleLaunch(openEntry.info.kind)}
+            onLaunch={(opts) => void launch(openEntry.info.kind, opts)}
             onCancel={closeLaunch}
           />
         </Modal>
@@ -417,27 +486,35 @@ export default function Engines() {
   );
 }
 
-// Launch form, shown inside the launch dialog.
-function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, launching }: {
+// Launch form, shown inside the launch dialog. It asks the start guard what Start would do
+// (debounced as the model or the port changes) and says so in one line before anything runs.
+function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, refusal, launching }: {
   kind: EngineKind;
   form: LaunchFormState;
   setForm: React.Dispatch<React.SetStateAction<LaunchFormState>>;
-  onLaunch: () => void;
+  onLaunch: (opts?: LaunchOpts) => void;
   onCancel: () => void;
   error: string | null;
+  /** Start was pressed and refused (the guard's answer after the press). */
+  refusal: Refusal | null;
   launching: boolean;
 }) {
-  const [modelOptions, setModelOptions] = useState<{ id: string; name: string; disabled?: boolean }[]>([]);
+  const [modelOptions, setModelOptions] = useState<ModelOption[]>([]);
   const [textSuggestions, setTextSuggestions] = useState<{ id: string; name: string }[]>([]);
+  /** LM Studio's own models (`lms ls`), offered in a list; null until read. */
+  const [lmsModels, setLmsModels] = useState<EngineLocalModel[] | null>(null);
+  const [typeKey, setTypeKey] = useState(false);
   const [modelsLoaded, setModelsLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [preflight, setPreflight] = useState<StartPreflight | null>(null);
+  const [info, setInfo] = useState<GgufInfo | null>(null);
 
   useEffect(() => {
     setModelsLoaded(false);
     setLoadError(null);
     let cancelled = false;
 
-    const applyOptions = (opts: { id: string; name: string; disabled?: boolean }[]) => {
+    const applyOptions = (opts: ModelOption[]) => {
       if (cancelled) return;
       setModelOptions(opts);
       // Auto-select the first usable option only when nothing is selected yet.
@@ -452,7 +529,7 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, launching 
       api.strataModels().then((models) => applyOptions(models.map((m) => ({ id: m.id, name: `${m.name}${m.note ? ` (${m.note})` : ""}`, disabled: !m.runnable }))))
         .catch((e) => { if (!cancelled) { setModelOptions([]); setLoadError(errorText(e)); setModelsLoaded(true); } });
     } else if (LIBRARY_MODEL.includes(kind)) {
-      api.libraryScan().then((files) => applyOptions(files.filter((f) => !f.file_name.includes("mmproj") && !f.file_name.includes("_shard")).map((f) => ({ id: f.path, name: `${f.file_name} (${f.size})` }))))
+      api.libraryScan().then((files) => applyOptions(libraryChoices(files)))
         .catch((e) => { if (!cancelled) { setModelOptions([]); setLoadError(errorText(e)); setModelsLoaded(true); } });
     } else if (kind === "mlxlm") {
       // MLX folders downloaded into the models folder are offered as suggestions for the text
@@ -464,8 +541,15 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, launching 
         setModelsLoaded(true);
       }).catch(() => { if (!cancelled) setModelsLoaded(true); });
       setModelOptions([]);
+    } else if (kind === "lmstudio") {
+      // LM Studio's own models in a list; a typed key when the list cannot be read.
+      Promise.resolve().then(() => engineOpsApi.localModels("lmstudio"))
+        .then((models) => { if (!cancelled) setLmsModels((models ?? []).filter((m) => !m.embedding)); })
+        .catch(() => { if (!cancelled) setLmsModels([]); })
+        .finally(() => { if (!cancelled) setModelsLoaded(true); });
+      setModelOptions([]);
     } else {
-      // LM Studio and llama-swap use a text input; Ollama needs no model. Always ready.
+      // llama-swap uses a text input; Ollama needs no model. Always ready.
       setModelOptions([]);
       setModelsLoaded(true);
     }
@@ -473,9 +557,46 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, launching 
   }, [kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pickModel = needsModel(kind);
+  const model = form.model.trim();
+
+  // What Start would do, asked again (debounced) as the model or the port changes.
+  useEffect(() => {
+    if (!modelsLoaded || (pickModel && !model)) {
+      setPreflight(null);
+      return;
+    }
+    let cancelled = false;
+    const t = setTimeout(() => {
+      Promise.resolve()
+        .then(() => api.enginePreflight({ engine: kind, model: model || null, port: form.port }))
+        .then((p) => { if (!cancelled) setPreflight(p ?? null); })
+        .catch(() => { if (!cancelled) setPreflight(null); });
+    }, PREFLIGHT_DEBOUNCE_MS);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [kind, model, form.port, modelsLoaded, pickModel]);
+
+  // The chosen GGUF file's trained context and architecture, from its header.
+  useEffect(() => {
+    setInfo(null);
+    if (!LIBRARY_MODEL.includes(kind) || !model) return;
+    let cancelled = false;
+    Promise.resolve().then(() => api.ggufInfo(model)).then((i) => { if (!cancelled && i) setInfo(i); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [kind, model]);
+
   const text = TEXT_MODEL[kind];
   const hasModels = modelOptions.length > 0;
-  const startDisabled = !modelsLoaded || (pickModel && (!hasModels || form.model === "")) || (!!text?.required && !form.model.trim());
+  const lmsList = kind === "lmstudio" && !typeKey && (lmsModels?.length ?? 0) > 0;
+  const shownRefusal = refusal ?? (preflight?.action === "refuse" ? { reason: preflight.reason, suggestedPort: preflight.suggested_port, canReplace: preflight.can_replace } : null);
+  const autoPort = preflight ? (decisionPort(preflight) ?? preflight.examined_port) : LAUNCH_PORT[kind] ?? 8080;
+  const startDisabled = !modelsLoaded || (pickModel && (!hasModels || model === "")) || (!!text?.required && !model) || !!shownRefusal;
+  const action = preflight?.action;
+  const startLabel = !modelsLoaded ? "Loading models" : action === "reuse" ? "Use it" : action === "load" ? "Load" : "Start";
+
+  function usePort(port: number) {
+    setForm((f) => ({ ...f, port }));
+    onLaunch({ port });
+  }
 
   return (
     <form
@@ -497,8 +618,28 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, launching 
             </select>
           </label>
         )}
-        {text && (
-          <label>{text.label}
+        {lmsList && (
+          <label>Model
+            <select
+              value={form.model}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === TYPE_KEY) {
+                  setTypeKey(true);
+                  setForm((f) => ({ ...f, model: "" }));
+                } else {
+                  setForm((f) => ({ ...f, model: v }));
+                }
+              }}
+            >
+              <option value="">Start the server only</option>
+              {(lmsModels ?? []).map((m) => <option key={m.id} value={m.id}>{lmsChoice(m)}</option>)}
+              <option value={TYPE_KEY}>Type a model key</option>
+            </select>
+          </label>
+        )}
+        {text && !lmsList && (
+          <label>{kind === "lmstudio" && typeKey ? "Model key" : text.label}
             <input type="text" value={form.model} placeholder={text.placeholder} list={textSuggestions.length ? `launch-models-${kind}` : undefined} onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))} />
             {textSuggestions.length > 0 && (
               <datalist id={`launch-models-${kind}`}>
@@ -509,9 +650,29 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, launching 
         )}
         {!text && (kind === "ollama" || (pickModel && !hasModels)) && <div />}
         <label><span>Port <HelpTip term="port" /></span>
-          <input type="number" value={form.port} onChange={(e) => setForm((f) => ({ ...f, port: parseInt(e.target.value, 10) || 8080 }))} />
+          <input
+            type="number"
+            min={1}
+            max={65535}
+            value={form.port ?? ""}
+            placeholder={String(autoPort)}
+            onChange={(e) => {
+              const v = parseInt(e.target.value, 10);
+              setForm((f) => ({ ...f, port: Number.isFinite(v) && v > 0 && v < 65536 ? v : null }));
+            }}
+          />
         </label>
       </div>
+      {kind === "lmstudio" && typeKey && (lmsModels?.length ?? 0) > 0 && (
+        <button type="button" className="link-button small" style={{ alignSelf: "flex-start" }} onClick={() => { setTypeKey(false); setForm((f) => ({ ...f, model: "" })); }}>
+          Pick from LM Studio's models
+        </button>
+      )}
+      {info && (info.context_length || info.architecture) && (
+        <p className="small subtle" title="From the GGUF file's header">
+          {[info.architecture, info.context_length ? `trained context ${info.context_length.toLocaleString("en-US")} tokens` : null].filter(Boolean).join(", ")}
+        </p>
+      )}
       {pickModel && !hasModels && modelsLoaded && (
         <p className="muted small">
           {loadError ? `Could not load models: ${loadError}` : kind === "strata"
@@ -522,10 +683,15 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, launching 
       {pickModel && hasModels && form.model === "" && (
         <p className="muted small">Select a model to continue.</p>
       )}
+      {shownRefusal ? (
+        <RefusalNote refusal={shownRefusal} busy={launching} onUsePort={usePort} onReplace={() => onLaunch({ replace: true })} />
+      ) : preflight && (
+        <DecisionNote decision={preflight} model={!!model} />
+      )}
       <div className="row" style={{ justifyContent: "flex-end" }}>
         <Button onClick={onCancel}>Cancel</Button>
-        <Button type="submit" variant="primary" icon="play" disabled={startDisabled} loading={launching}>
-          {modelsLoaded ? "Start" : "Loading models"}
+        <Button type="submit" variant="primary" icon={action === "reuse" ? "check" : "play"} disabled={startDisabled} loading={launching}>
+          {startLabel}
         </Button>
       </div>
     </form>
@@ -560,29 +726,38 @@ function withCode(text: string) {
   return text.split("`").map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part));
 }
 
-function PackageCard({ entry, presence, starting, now, onKey, onModels, running, startedFor, hasConsole, onInstall, onLaunch, onStop, onConsole, onProfiles, onOptimize }: {
+function PackageCard({ entry, presence, starting, now, run, runCount, busy, installing, onKey, onModels, onInstall, onLaunch, onStop, onRestart, onLogs, onProfiles, onOptimize }: {
   entry: CatalogEntry;
   presence?: EnginePresence;
-  /** Started from Anvil and not answering yet. */
+  /** Started from Anvil and not ready yet. */
   starting?: StartingEngine;
   now: number;
+  /** The server of this engine that runs now (Anvil's newest run first), if any. */
+  run: RunningRow | null;
+  /** How many servers of this engine run (the Running now table lists each). */
+  runCount: number;
+  /** A Stop or Restart of `run` is on its way. */
+  busy: boolean;
+  /** The installer's last line while an install runs. */
+  installing: string | null;
   onKey: () => void;
   onModels?: () => void;
-  running: boolean;
-  startedFor: StartedEngine | undefined;
-  hasConsole: boolean;
   onInstall: () => void;
   onLaunch: () => void;
-  onStop: (profile: string) => void;
-  onConsole: () => void;
+  onStop: (row: RunningRow) => void;
+  onRestart: (row: RunningRow) => void;
+  onLogs: (row: RunningRow) => void;
   onProfiles?: () => void;
   onOptimize?: () => void;
 }) {
   const { info, plan, installation } = entry;
   const kind = info.kind;
   const name = info.name;
+  const canLaunch = installation.installed && info.can_launch;
+  const { showGuidance } = useExperience();
   const menu: MenuEntry[] = [{ label: "Official download page", icon: "external", href: plan.official_url }];
-  if (startedFor && hasConsole) menu.push({ label: "Open console", icon: "terminal", onSelect: onConsole });
+  // A single-model engine serves one model per server: another one starts on a free port.
+  if (run && canLaunch && SINGLE_MODEL.includes(kind)) menu.push({ label: "Launch another server", icon: "play", onSelect: onLaunch });
   menu.push({ label: "API key for this server", icon: "settings", onSelect: onKey });
   if (onProfiles) menu.push({ label: `${name} profiles and defaults`, icon: "profiles", onSelect: onProfiles });
   if (onOptimize) menu.push({ label: `Optimize settings for ${name}`, icon: "zap", onSelect: onOptimize });
@@ -605,7 +780,7 @@ function PackageCard({ entry, presence, starting, now, onKey, onModels, running,
             <Badge tone="warn" dot>Starting</Badge>
           ) : presence ? (
             <Badge tone={presenceTone(presence)} dot title={presence.detail}>{presence.label}</Badge>
-          ) : running && <Badge tone="ok" dot>Running</Badge>}
+          ) : run && <Badge tone={run.state === "starting" ? "warn" : "ok"} dot>{run.state === "starting" ? "Starting" : "Running"}</Badge>}
           {!info.can_launch && <Badge>Detect and connect</Badge>}
           <Chip title="License">{info.license}</Chip>
           <span className="small subtle">{info.platforms.map((p) => PLATFORM_LABEL[p]).join(", ")}</span>
@@ -613,11 +788,27 @@ function PackageCard({ entry, presence, starting, now, onKey, onModels, running,
         {starting ? (
           <div className="stack engine-starting" style={{ gap: 4 }} role="status" aria-label={`${name} is starting`}>
             <ProgressBar label={`Starting ${name}`} value={null} />
-            <span className="small subtle">{startingLabel(starting, now)}. The card updates when it answers.</span>
+            <span className="small subtle">{startingLabel(starting, now)}. The card updates when it is ready.</span>
           </div>
-        ) : presence && <p className="presence-detail small">{presence.detail}</p>}
+        ) : (
+          <>
+            {run && (
+              <p className="small mono" title={run.baseUrl}>
+                {runningLine(run)}{runCount > 1 ? `, ${runCount - 1} more in Running now` : ""}
+              </p>
+            )}
+            {/* The sentence about the app and its server; the line above has the data. */}
+            {presence && (!run || showGuidance) && <p className="presence-detail small">{presence.detail}</p>}
+          </>
+        )}
         {presence?.server === "locked" && (
           <Button size="sm" variant="secondary" icon="settings" onClick={onKey}>Add API key</Button>
+        )}
+        {installing !== null && (
+          <div className="stack" style={{ gap: 4 }} role="status" aria-label={`Installing ${name}`}>
+            <ProgressBar label={`Installing ${name}`} value={null} />
+            <span className="small subtle truncate" title={installing}>{installing}</span>
+          </div>
         )}
         {also.length > 0 && (
           <p className="package-aka small"><span className="subtle">Also called</span> {also.join(", ")}</p>
@@ -652,23 +843,26 @@ function PackageCard({ entry, presence, starting, now, onKey, onModels, running,
 
       <div className="package-foot">
         {!installation.installed && info.can_install && (plan.command || plan.release || plan.managed) && (
-          <Button variant="primary" size="sm" icon="download" onClick={onInstall} title={`Install ${ENGINE_NAMES[kind]}`}>
-            Install {ENGINE_NAMES[kind]}
+          <Button variant="primary" size="sm" icon="download" onClick={onInstall} loading={installing !== null} title={installing !== null ? `Installing ${ENGINE_NAMES[kind]}` : `Install ${ENGINE_NAMES[kind]}`}>
+            {installing !== null ? `Installing ${ENGINE_NAMES[kind]}` : `Install ${ENGINE_NAMES[kind]}`}
           </Button>
         )}
-        {installation.installed && info.can_launch && (
-          <Button variant={startedFor ? "secondary" : "primary"} size="sm" icon="play" onClick={onLaunch} disabled={!!starting} loading={!!starting} title={starting ? `${name} is starting` : `Launch ${ENGINE_NAMES[kind]}`}>
+        {run?.mine ? (
+          <>
+            {run.canRestart && (
+              <Button size="sm" icon="refresh" onClick={() => onRestart(run)} disabled={busy} title={`Restart ${name} with the same settings`}>Restart</Button>
+            )}
+            <Button variant="danger" size="sm" icon="stop" onClick={() => onStop(run)} loading={busy} title={`Stop ${name}`}>Stop</Button>
+            <Button size="sm" variant="ghost" icon="terminal" onClick={() => onLogs(run)} title={`${name} console`}>Logs</Button>
+          </>
+        ) : canLaunch && !run && !starting && (
+          <Button variant="primary" size="sm" icon="play" onClick={onLaunch} title={`Launch ${ENGINE_NAMES[kind]}`}>
             Launch {ENGINE_NAMES[kind]}
           </Button>
         )}
         {onModels && (
           <Button size="sm" icon="models" onClick={onModels} aria-label={`Show ${name} models`} title={`Show ${name} models`}>
             Models
-          </Button>
-        )}
-        {startedFor && (
-          <Button variant="danger" size="sm" icon="stop" onClick={() => onStop(startedFor.profile)} title={`Stop ${name}`}>
-            Stop
           </Button>
         )}
         <a className="web" href={info.website} target="_blank" rel="noreferrer" title={`${name} website`}>

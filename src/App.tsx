@@ -6,6 +6,7 @@ import { Icon, Menu, ToastProvider, type IconName } from "./components/ui";
 import { BrandMark } from "./components/ui";
 import StatusBar, { useShellStatus } from "./components/StatusBar";
 import { TipsProvider } from "./lib/tips";
+import { ExperienceProvider } from "./lib/experience";
 import { UpdateButton, UpdatesProvider } from "./lib/updates";
 import Home from "./pages/Home";
 import Engines from "./pages/Engines";
@@ -28,7 +29,8 @@ import { HelpContext, type HelpActions } from "./components/help/HelpContext";
 import { CommandPalette, type PaletteItem } from "./components/help/CommandPalette";
 import { ShortcutsSheet } from "./components/help/ShortcutsSheet";
 import { GlossaryDrawer } from "./components/help/GlossaryDrawer";
-import { Onboarding } from "./components/help/Onboarding";
+import { Onboarding, type GuidePoint } from "./components/help/Onboarding";
+import { ExperiencePrompt, GuideResume } from "./components/help/ExperiencePrompt";
 import { GLOSSARY } from "./lib/glossary";
 import { setIntent } from "./lib/intents";
 import { NavContext } from "./lib/nav";
@@ -166,6 +168,14 @@ function Shell() {
   const [palette, setPalette] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
   const [onboarding, setOnboarding] = useState(false);
+  // Where a paused guide picks up (a guide button opened a page), and where the open one started.
+  const [guidePaused, setGuidePaused] = useState<GuidePoint | null>(null);
+  const [guideStart, setGuideStart] = useState<GuidePoint | null>(null);
+  const openGuide = (at: GuidePoint | null = null) => {
+    setGuideStart(at);
+    setGuidePaused(null);
+    setOnboarding(true);
+  };
   const [glossaryId, setGlossaryId] = useState<string | null>(null);
   // Chat is mounted the first time it is opened and then kept (hidden on other pages), so the
   // open chat, the draft and a reply being written survive moving around the app.
@@ -183,7 +193,7 @@ function Shell() {
         setTheme(previewStart().theme ?? parseTheme(s.theme));
         // First run: the guide opens once. In browser preview only on request (#onboarding).
         const preview = !!window.__ANVIL_PREVIEW__;
-        if (preview ? window.location.hash.includes("onboarding") : !s.onboarded) setOnboarding(true);
+        if (preview ? window.location.hash.includes("onboarding") : !s.onboarded) openGuide();
       })
       .catch(() => {});
   }, []);
@@ -200,7 +210,7 @@ function Shell() {
     },
     openPalette: () => setPalette(true),
     openShortcuts: () => setShortcuts(true),
-    openOnboarding: () => setOnboarding(true),
+    openOnboarding: () => openGuide(),
   };
 
   function goTo(p: PageId, intent?: string) {
@@ -243,7 +253,8 @@ function Shell() {
       };
     }),
     { id: "act-new-profile", label: "New profile", group: "Actions", icon: "plus", keywords: "create profile launch config engine", run: () => goTo("profiles", "new") },
-    { id: "act-guide", label: "Run the first-run guide", group: "Actions", icon: "sparkles", keywords: "onboarding welcome wizard setup help start", run: () => setOnboarding(true) },
+    { id: "act-guide", label: "Run the first-run guide", group: "Actions", icon: "sparkles", keywords: "onboarding welcome wizard setup help start", run: () => openGuide() },
+    { id: "act-level", label: "Experience level", group: "Actions", icon: "sparkles", keywords: "beginner newcomer expert explain less tips help level", run: () => goTo("settings", "experience") },
     { id: "act-shortcuts", label: "Keyboard shortcuts", group: "Actions", icon: "info", keys: ["?"], keywords: "keys cheat sheet hotkeys", run: () => setShortcuts(true) },
     ...THEME_CHOICES.map((t) => ({
       id: `act-theme-${t.id}`,
@@ -319,6 +330,9 @@ function Shell() {
       </aside>
       <div className="workspace">
         <main className="content" ref={mainRef} id="main">
+          {guidePaused && !onboarding ? (
+            <GuideResume onResume={() => openGuide(guidePaused)} onEnd={() => setGuidePaused(null)} />
+          ) : !onboarding && <ExperiencePrompt />}
           {renderPage(page, setPage)}
           {(chatMounted || page === "chat") && <Chat onNavigate={setPage} active={page === "chat"} />}
         </main>
@@ -335,7 +349,16 @@ function Shell() {
       </div>
       {palette && <CommandPalette items={paletteItems} onClose={() => setPalette(false)} />}
       {shortcuts && <ShortcutsSheet onClose={() => setShortcuts(false)} />}
-      {onboarding && <Onboarding onClose={() => setOnboarding(false)} onNavigate={(p) => setPage(p as PageId)} />}
+      {onboarding && (
+        <Onboarding
+          startAt={guideStart ?? undefined}
+          onClose={() => setOnboarding(false)}
+          onNavigate={(p, resume) => {
+            setPage(p as PageId);
+            setGuidePaused(resume ?? null);
+          }}
+        />
+      )}
       {glossaryId && (
         <GlossaryDrawer
           key={glossaryId}
@@ -358,7 +381,9 @@ export default function App() {
     <UpdatesProvider>
       <ToastProvider>
         <TipsProvider>
-          <Shell />
+          <ExperienceProvider>
+            <Shell />
+          </ExperienceProvider>
         </TipsProvider>
       </ToastProvider>
     </UpdatesProvider>

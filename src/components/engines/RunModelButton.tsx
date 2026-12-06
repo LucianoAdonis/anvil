@@ -1,26 +1,71 @@
-import { useState } from "react";
-import { engineOpsApi, ENGINE_NAMES, type ModelActionOutcome, type RunPlan, type RunTarget } from "../../lib/api";
+import { useEffect, useRef, useState } from "react";
+import { engineOpsApi, ENGINE_NAMES, type EngineKind, type ModelActionOutcome, type RunPlan, type RunTarget } from "../../lib/api";
 import { errorText } from "../../lib/format";
+import { getEngineSnapshot } from "../../lib/engineStatus";
+import { followOutcome, outcomeLine, refusalAfter, refusalOf, withConsoleHint, type Refusal } from "../../lib/startOutcome";
+import { DecisionNote, RefusalNote } from "./StartDecisionNote";
 import { Button, Modal, Notice } from "../ui";
 
+/** Engines whose Run goes through the start guard, so a refused one can offer another port. */
+const GUARDED: EngineKind[] = ["llamacpp", "mlxlm", "lmstudio"];
+
+function sentence(t: string): string {
+  const s = t.trim();
+  return /[.!?]$/.test(s) ? s : `${s}.`;
+}
+
 /** One click from a model to a loaded model: Anvil picks an installed engine that can serve it,
- * shows what it will run, and runs it on confirmation. */
+ * shows what it will run and what the start guard decided (start on which port, already served,
+ * or refused with a free port), and runs it on confirmation. */
 export default function RunModelButton({ target, label, size = "sm" }: { target: RunTarget; label: string; size?: "sm" | "md" }) {
   const [open, setOpen] = useState(false);
   const [plan, setPlan] = useState<RunPlan | null | undefined>(undefined);
+  // The target as planned: with the port or Replace chosen after a refusal.
+  const [planned, setPlanned] = useState<RunTarget>(target);
   const [error, setError] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [outcome, setOutcome] = useState<ModelActionOutcome | null>(null);
+  const [after, setAfter] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+
+  async function planFor(t: RunTarget) {
+    setPlanned(t); setPlan(undefined); setError(null); setRefusal(null); setOutcome(null); setAfter(null);
+    try { setPlan(await engineOpsApi.runPlan(t)); } catch (e) { setPlan(null); setError(errorText(e)); }
+  }
 
   async function start() {
-    setOpen(true); setPlan(undefined); setError(null); setOutcome(null);
-    try { setPlan(await engineOpsApi.runPlan(target)); } catch (e) { setPlan(null); setError(errorText(e)); }
+    setOpen(true);
+    await planFor(target);
   }
 
   async function run() {
-    setBusy(true); setError(null);
-    try { setOutcome(await engineOpsApi.run(target)); } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+    if (!plan) return;
+    setBusy(true); setError(null); setRefusal(null);
+    try {
+      const out = await engineOpsApi.run(planned);
+      setOutcome(out);
+      // A server of Anvil's that is starting: say so here if it stops before it is ready.
+      void followOutcome(out.engine, out).then((r) => {
+        if (!alive.current || (r !== "crashed" && r !== "timeout")) return;
+        setAfter(getEngineSnapshot().timedOut.find((t) => t.kind === out.engine)?.message ?? `${ENGINE_NAMES[out.engine]} stopped before it was ready.`);
+      });
+    } catch (e) {
+      const reason = errorText(e);
+      const refused = GUARDED.includes(plan.engine)
+        ? await refusalAfter({ engine: plan.engine, model: plan.model, port: planned.port ?? null, replace: !!planned.replace || plan.engine === "mlxlm" }, reason)
+        : null;
+      if (refused) setRefusal(refused);
+      else setError(reason);
+    } finally { setBusy(false); }
   }
+
+  // "Use port N" and "Replace" plan again with that choice, so the command shown is the one that runs.
+  const usePort = (port: number) => void planFor({ ...target, port });
+  const replace = () => void planFor({ ...target, replace: true });
+  const refusedPlan = refusalOf(plan?.decision);
+  const said = outcome ? outcomeLine(outcome) : null;
 
   return (
     <>
@@ -35,25 +80,30 @@ export default function RunModelButton({ target, label, size = "sm" }: { target:
             )}
             {plan && !outcome && (
               <>
-                <p><strong>{ENGINE_NAMES[plan.engine]}</strong> <span className="muted">{plan.reason}.</span></p>
-                {plan.steps.length > 0 ? (
+                <p><strong>{ENGINE_NAMES[plan.engine]}</strong> <span className="muted">{sentence(plan.reason)}</span></p>
+                {plan.decision && <DecisionNote decision={plan.decision} model busy={busy} onUsePort={usePort} onReplace={replace} />}
+                {plan.steps.length > 0 && !refusedPlan ? (
                   <div className="stack" style={{ gap: 6 }}>
                     <span className="small subtle">Anvil will run:</span>
                     {plan.steps.map((s) => <div key={s} className="cmd">{s}</div>)}
                   </div>
-                ) : (
+                ) : !plan.decision ? (
                   <p className="small muted">Nothing to run: it is already loaded.</p>
-                )}
+                ) : null}
+                {refusal && <RefusalNote refusal={refusal} busy={busy} onUsePort={usePort} onReplace={replace} />}
               </>
             )}
-            {outcome && (
-              <Notice tone="success">
-                {outcome.message}.{outcome.base_url ? ` Chat with it or benchmark it at ${outcome.base_url}.` : ""}
+            {outcome && said && (
+              <Notice tone={said.tone}>
+                {sentence(said.text)}
+                {outcome.base_url ? ` Chat with it or benchmark it at ${outcome.base_url}.` : ""}
+                {said.detail && <> <span className="small">{said.detail}</span></>}
               </Notice>
             )}
+            {after && <Notice tone="error">{withConsoleHint(after)}</Notice>}
             <div className="row" style={{ justifyContent: "flex-end" }}>
               <Button onClick={() => setOpen(false)}>{outcome ? "Close" : "Cancel"}</Button>
-              {plan && !outcome && plan.steps.length > 0 && (
+              {plan && !outcome && plan.steps.length > 0 && !refusedPlan && (
                 <Button variant="primary" icon="play" loading={busy} onClick={() => void run()}>Run with {ENGINE_NAMES[plan.engine]}</Button>
               )}
             </div>

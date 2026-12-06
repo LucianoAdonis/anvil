@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { api, engineOpsApi, ENGINE_NAMES, type EngineKind, type EngineLocalModel } from "../../lib/api";
+import { api, engineOpsApi, ENGINE_NAMES, type EngineKind, type EngineLocalModel, type LoadOptions } from "../../lib/api";
 import { errorText } from "../../lib/format";
+import { followOutcome, outcomeLine, refusalAfter, type NoteLine, type Refusal } from "../../lib/startOutcome";
+import { LineNote, RefusalNote } from "./StartDecisionNote";
 import { Badge, Button, Chip, Drawer, EmptyState, Notice, ProgressBar, SkeletonCards } from "../ui";
 
 /** Engines whose models Anvil can list, load and unload. */
@@ -25,7 +27,9 @@ interface PullState { job: number; model: string; downloaded: number | null; tot
 export default function EngineModels({ kind, onClose, onChanged }: { kind: EngineKind; onClose: () => void; onChanged?: () => void }) {
   const [models, setModels] = useState<EngineLocalModel[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessageLine] = useState<NoteLine | null>(null);
+  const setMessage = (text: string | null) => setMessageLine(text ? { tone: "success", text, detail: null } : null);
+  const [refused, setRefused] = useState<{ model: EngineLocalModel; refusal: Refusal } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [pullName, setPullName] = useState("");
   const [pullCommand, setPullCommand] = useState<string | null>(null);
@@ -75,14 +79,33 @@ export default function EngineModels({ kind, onClose, onChanged }: { kind: Engin
     } catch (e) { setError(errorText(e)); }
   }
 
-  async function act(m: EngineLocalModel, what: "load" | "unload") {
-    setBusy(m.id); setError(null); setMessage(null);
+  /** `opts`: "Use port N" or "Replace" after a refused start. */
+  async function act(m: EngineLocalModel, what: "load" | "unload", opts: LoadOptions = {}) {
+    setBusy(m.id); setError(null); setMessage(null); setRefused(null);
     try {
-      const out = what === "load" ? await engineOpsApi.load(kind, m.id, null) : await engineOpsApi.unload(kind, m.loaded_as ?? m.id);
-      setMessage(`${out.message}${out.command ? ` (ran: ${out.command})` : ""}`);
+      const retry = opts.port != null || !!opts.replace;
+      const out = what === "unload" ? await engineOpsApi.unload(kind, m.loaded_as ?? m.id)
+        : retry ? await engineOpsApi.load(kind, m.id, null, opts) : await engineOpsApi.load(kind, m.id, null);
+      if (what === "load" && out.reused) {
+        // Already served: say that nothing was started, and no command ran.
+        setMessageLine(outcomeLine(out));
+      } else {
+        const said = outcomeLine(out);
+        setMessageLine({ tone: "success", text: `${out.message}${out.command ? ` (ran: ${out.command})` : ""}`, detail: what === "load" ? said.detail : null });
+      }
+      // A server of Anvil's that is starting shows as Starting everywhere until it serves the model.
+      if (what === "load") void followOutcome(kind, out);
       await load();
       onChanged?.();
-    } catch (e) { setError(errorText(e)); } finally { setBusy(null); }
+    } catch (e) {
+      const reason = errorText(e);
+      // MLX-LM replaces Anvil's own server by default; llama.cpp and LM Studio ask first.
+      const refusal = what === "load" && STARTS_SERVER.concat("lmstudio").includes(kind)
+        ? await refusalAfter({ engine: kind, model: m.id, port: opts.port ?? null, replace: kind === "mlxlm" || !!opts.replace }, reason)
+        : null;
+      if (refusal) setRefused({ model: m, refusal });
+      else setError(reason);
+    } finally { setBusy(null); }
   }
 
   const chat = (models ?? []).filter((m) => !m.embedding);
@@ -102,7 +125,15 @@ export default function EngineModels({ kind, onClose, onChanged }: { kind: Engin
     >
       <div className="stack">
         {error && <Notice tone="error">{error}</Notice>}
-        {message && <Notice tone="success">{message}</Notice>}
+        {message && <LineNote line={message} />}
+        {refused && (
+          <RefusalNote
+            refusal={refused.refusal}
+            busy={busy !== null}
+            onUsePort={(port) => void act(refused.model, "load", { port })}
+            onReplace={() => void act(refused.model, "load", { replace: true })}
+          />
+        )}
 
         {canPull && (
           <form className="stack" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); if (pullName.trim()) void previewPull(); }} aria-label={`Download into ${name}`}>

@@ -7,6 +7,7 @@ import { bytes, errorText } from "../../lib/format";
 import { Tip } from "../Tip";
 import { tipSlug } from "../../lib/tips";
 import { Badge, Button, Card, Modal, Notice, ProgressBar, Section, Skeleton, TableWrap, type Tone } from "../ui";
+import { ForNewcomers } from "../../lib/experience";
 
 const BUS: Record<string, string> = { nvme: "NVMe", sata: "SATA", usb: "USB", sas: "SAS", raid: "RAID", virtual: "Virtual", other: "Other" };
 const MEDIA: Record<string, string> = { ssd: "SSD", hdd: "HDD", unknown: "" };
@@ -251,7 +252,8 @@ export default function StorageSection() {
               <TableWrap>
                 <table>
                   <caption className="small muted" style={{ textAlign: "left", padding: "10px 14px" }}>
-                    Expected load time per model and drive: disk read plus the engine's own loading work. Generation speed is the same from any drive once the model fits in VRAM and RAM.
+                    Expected load time per model and drive: disk read plus the engine's own loading work.
+                    <ForNewcomers basic>{" "}Generation speed is the same from any drive once the model fits in VRAM and RAM.</ForNewcomers>
                   </caption>
                   <thead>
                     <tr>

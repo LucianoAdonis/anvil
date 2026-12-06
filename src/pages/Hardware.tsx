@@ -3,6 +3,7 @@ import { api, storageApi } from "../lib/api";
 import type { HardwareAdvice, HardwareInfo, StorageDrive } from "../lib/api";
 import { errorText } from "../lib/format";
 import { gib } from "../lib/rig";
+import { useExperience } from "../lib/experience";
 import { Badge, Button, Card, EmptyState, Notice, PageHeader, ProgressBar, Section, Skeleton, Stat } from "../components/ui";
 import StorageSection from "../components/storage/StorageSection";
 import GpuLimitCard from "../components/hardware/GpuLimitCard";
@@ -19,6 +20,7 @@ export default function Hardware() {
   const [adviceError, setAdviceError] = useState<string | null>(null);
   const [adviceLoading, setAdviceLoading] = useState(true);
   const [drives, setDrives] = useState<StorageDrive[]>([]);
+  const { showGuidance } = useExperience();
 
   const loadAdvice = async () => {
     setAdviceLoading(true);
@@ -59,7 +61,7 @@ export default function Hardware() {
     <div className="page">
       <PageHeader
         title="Hardware"
-        description="What Anvil sees on this machine. Model fit estimates and engine recommendations use these numbers."
+        description={showGuidance ? "What Anvil sees on this machine. Model fit estimates and engine recommendations use these numbers." : undefined}
         actions={<Button icon="refresh" loading={loading} onClick={load}>Refresh</Button>}
       />
 
@@ -80,7 +82,7 @@ export default function Hardware() {
         <>
           <div className="grid-tiles">
             <Stat label="CPU" value={<span style={{ fontSize: 15 }}>{info.cpu_brand}</span>} hint={`${info.cpu_cores} cores, ${info.cpu_threads} threads`} />
-            <Stat label="Memory" value={gib(info.ram_total_bytes)} unit="GB" hint={`${gib(info.ram_available_bytes)} GB available`}>
+            <Stat label="Memory" value={gib(info.ram_total_bytes)} unit="GiB" hint={`${gib(info.ram_available_bytes)} GiB available`}>
               <ProgressBar label="Memory in use" value={info.ram_total_bytes - info.ram_available_bytes} max={info.ram_total_bytes} />
             </Stat>
             <Stat label="Operating system" value={info.os} hint={info.os_version ?? undefined} />
@@ -114,7 +116,7 @@ export default function Hardware() {
                         <ProgressBar label={`${gpu.name} memory in use`} value={usedPct} size="lg" tone={usedPct != null && usedPct > 0.9 ? "warn" : undefined} />
                       </div>
                       <div className="kv-grid">
-                        <div className="kv"><div className="k">Total</div><div className="v">{(gpu.vram_total_mb / 1024).toFixed(1)} GB</div></div>
+                        <div className="kv"><div className="k">Total</div><div className="v">{(gpu.vram_total_mb / 1024).toFixed(1)} GiB</div></div>
                         <div className="kv"><div className="k">Load</div><div className="v">{gpu.utilization_pct != null ? `${Math.round(gpu.utilization_pct)}%` : "n/a"}</div></div>
                         <div className="kv"><div className="k">Temperature</div><div className="v">{gpu.temperature_c != null ? `${gpu.temperature_c} °C` : "n/a"}</div></div>
                       </div>

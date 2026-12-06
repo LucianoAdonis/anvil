@@ -12,8 +12,6 @@ export interface ActiveJob {
   fraction: number | null;
 }
 
-const POLL_MS = 15_000;
-
 const DONE_TITLES: Record<JobDoneEvent["kind"], [string, string]> = {
   install: ["Install finished", "Install failed"],
   download: ["Download finished", "Download failed"],
@@ -22,25 +20,15 @@ const DONE_TITLES: Record<JobDoneEvent["kind"], [string, string]> = {
   suggest: ["", ""],
 };
 
-/** Live machine state for the shell: running engines (the shared engine state, the same answer
- * the Dashboard and Engines show), GPU memory and background jobs. */
+/** Live machine state for the shell: running engines and GPU memory (both from the shared engine
+ * state, the same poll the Dashboard and Engines use; no timer of its own) and background jobs. */
 export function useShellStatus() {
   const shared = useEngineStatus();
   const engines = shared.detected;
   const presence = shared.presence;
-  const [hardware, setHardware] = useState<HardwareInfo | null>(null);
+  const hardware: HardwareInfo | null = shared.hardware;
   const [jobs, setJobs] = useState<ActiveJob[]>([]);
   const notify = useToast();
-
-  useEffect(() => {
-    let cancelled = false;
-    const poll = () => {
-      api.hardware().then((h) => { if (!cancelled) setHardware(h); }).catch(() => {});
-    };
-    poll();
-    const id = setInterval(poll, POLL_MS);
-    return () => { cancelled = true; clearInterval(id); };
-  }, []);
 
   useEffect(() => {
     let offProgress: (() => void) | undefined;
@@ -72,6 +60,7 @@ export function useShellStatus() {
 
 const JOB_LABEL: Record<ActiveJob["kind"], string> = { install: "Installing", download: "Downloading", bench: "Benchmarking" };
 
+/** GiB from MiB, the one memory unit the app shows (see format.bytes). */
 function gb(mb: number) {
   return (mb / 1024).toFixed(1);
 }
@@ -119,10 +108,10 @@ export default function StatusBar({ engines, hardware, jobs, version, preview, o
           {gpu.vram_used_mb != null ? (
             <>
               <span className="meter"><ProgressBar label="GPU memory in use" value={gpu.vram_used_mb} max={gpu.vram_total_mb} tone={gpu.vram_used_mb / gpu.vram_total_mb > 0.9 ? "warn" : undefined} /></span>
-              <span className="num">{gb(gpu.vram_used_mb)} / {gb(gpu.vram_total_mb)} GB</span>
+              <span className="num">{gb(gpu.vram_used_mb)} / {gb(gpu.vram_total_mb)} GiB</span>
             </>
           ) : (
-            <span className="num">{gb(gpu.vram_total_mb)} GB</span>
+            <span className="num">{gb(gpu.vram_total_mb)} GiB</span>
           )}
           {gpu.utilization_pct != null && <span className="subtle num status-load">{Math.round(gpu.utilization_pct)}% load</span>}
         </span>
@@ -130,7 +119,7 @@ export default function StatusBar({ engines, hardware, jobs, version, preview, o
       {hardware && (
         <span className="status-item status-ram">
           <span className="subtle">RAM</span>
-          <span className="num">{gib(ramUsed)} / {gib(hardware.ram_total_bytes)} GB</span>
+          <span className="num">{gib(ramUsed)} / {gib(hardware.ram_total_bytes)} GiB</span>
         </span>
       )}
       <span className="status-item status-jobs" aria-live="polite" title={firstJob ? undefined : "No active jobs"}>

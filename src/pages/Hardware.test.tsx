@@ -19,8 +19,8 @@ describe("Hardware", () => {
     render(<Hardware />);
     expect((await screen.findAllByText(/Ryzen 9 9950X3D/)).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/16 cores/).length).toBeGreaterThan(0);
-    // Memory is shown in binary GB, the way the OS and the VRAM figures count it: 128 GiB reads 128 GB.
-    expect(screen.getByText("Memory", { selector: ".stat-top" }).closest(".stat")).toHaveTextContent(/128 GB/);
+    // Memory is shown in GiB, the one unit the app uses for files, VRAM and RAM.
+    expect(screen.getByText("Memory", { selector: ".stat-top" }).closest(".stat")).toHaveTextContent(/128 GiB/);
     expect(screen.getByRole("heading", { name: "NVIDIA GeForce RTX 5090" })).toBeInTheDocument();
     expect(screen.getByText(/32607 MiB/)).toBeInTheDocument();
     expect(screen.getByText(/621\.01/)).toBeInTheDocument();

@@ -1,9 +1,34 @@
 // What Chat shows instead of a dead end: start an engine from a saved profile when none is
-// running, or load a model when the running engine has none loaded.
+// running, or load a model when the running engine has none loaded. Both go through the start
+// guard like every other start: a server that already serves it is used (and said so), a refusal
+// offers "Use port N" and "Replace", and a start is ready only when Anvil's own run is.
 import { useEffect, useState } from "react";
-import { api, ENGINE_NAMES, type EngineModel, type EngineStatus, type Profile } from "../../lib/api";
-import { errorText } from "../../lib/format";
+import { api, ENGINE_NAMES, type EngineModel, type EngineStatus, type Profile, type StartedEngine } from "../../lib/api";
+import { errorText, isQuickLaunch } from "../../lib/format";
+import { getEngineSnapshot, trackStarted } from "../../lib/engineStatus";
+import { readyModel, refusalAfter, withConsoleHint, type Refusal } from "../../lib/startOutcome";
+import { RefusalNote, StartedNote } from "../engines/StartDecisionNote";
 import { Button, Icon, Notice } from "../ui";
+
+/** How long Chat waits for a started engine before saying it is not answering yet. */
+const CHAT_START_TIMEOUT_MS = 60_000;
+
+/** Wait for a start to be ready by Anvil's run (or, without one, the server and its model), then
+ *  for Chat to see it. The error to show, or null when it is up. */
+async function waitForStart(s: StartedEngine, model: string | null, name: string, seen: () => Promise<boolean>): Promise<string | null> {
+  const r = await trackStarted(s, { wantModel: s.engine !== "ollama" && s.engine !== "llamaswap", model: readyModel(s.engine, model, isQuickLaunch(s.profile)), timeoutMs: CHAT_START_TIMEOUT_MS });
+  if (r === "crashed") {
+    const why = getEngineSnapshot().timedOut.find((t) => t.kind === s.engine)?.message;
+    return withConsoleHint(why ?? `${name} stopped before it was ready.`);
+  }
+  if (r === "stopped") return `${name} was stopped before it was ready.`;
+  // Ready (or reused): Chat looks for it, a few times while the list catches up.
+  for (let i = 0; i < 5; i++) {
+    if (await seen()) return null;
+    await new Promise((res) => setTimeout(res, 1000));
+  }
+  return r === "timeout" ? `${name} started but is not answering yet. Its console is on the Engines page.` : `${name} is up, but Chat does not see it yet. Try again in a moment.`;
+}
 
 function portOf(url: string): number | null {
   const m = url.match(/:(\d+)(?:\/|$)/);
@@ -15,24 +40,29 @@ export function StartEngine({ onStarted, onOpenEngines }: { onStarted: () => Pro
   const [profiles, setProfiles] = useState<Profile[] | null>(null);
   const [starting, setStarting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refused, setRefused] = useState<{ profile: Profile; refusal: Refusal } | null>(null);
+  const [started, setStarted] = useState<StartedEngine | null>(null);
 
   useEffect(() => {
     api.profilesList().then(setProfiles).catch(() => setProfiles([]));
   }, []);
 
-  const start = async (p: Profile) => {
+  const start = async (p: Profile, opts: { port?: number; replace?: boolean } = {}) => {
+    const profile = opts.port ? { ...p, port: opts.port } : p;
     setStarting(p.name);
     setError(null);
+    setRefused(null);
+    setStarted(null);
     try {
-      await api.engineStart(p);
-      // The engine takes a moment to answer; look for it for up to a minute.
-      for (let i = 0; i < 40; i++) {
-        if (await onStarted()) return;
-        await new Promise((r) => setTimeout(r, 1500));
-      }
-      setError(`${p.name} started but is not answering yet. Its console is on the Engines page.`);
+      const s = opts.replace ? await api.engineStart(profile, { replace: true }) : await api.engineStart(profile);
+      setStarted(s ?? null);
+      const failed = s ? await waitForStart(s, p.model, p.name, onStarted) : (await onStarted()) ? null : `${p.name} is not answering yet.`;
+      if (failed) setError(failed);
     } catch (e) {
-      setError(errorText(e));
+      const reason = errorText(e);
+      const refusal = await refusalAfter({ engine: p.engine, profile }, reason);
+      if (refusal) setRefused({ profile: p, refusal });
+      else setError(reason);
     } finally {
       setStarting(null);
     }
@@ -44,6 +74,15 @@ export function StartEngine({ onStarted, onOpenEngines }: { onStarted: () => Pro
       <p className="empty-title">No engine is running</p>
       <p className="muted">Start one of your profiles and Chat picks it up as soon as it answers.</p>
       {error && <Notice tone="error">{error}</Notice>}
+      <StartedNote started={started} />
+      {refused && (
+        <RefusalNote
+          refusal={refused.refusal}
+          busy={starting !== null}
+          onUsePort={(port) => void start(refused.profile, { port })}
+          onReplace={() => void start(refused.profile, { replace: true })}
+        />
+      )}
       {profiles === null ? null : profiles.length > 0 ? (
         <ul className="start-list">
           {profiles.slice(0, 6).map((p) => (
@@ -68,22 +107,28 @@ export function StartEngine({ onStarted, onOpenEngines }: { onStarted: () => Pro
 export function LoadModel({ engine, onLoaded, onPick, onOpenEngines }: { engine: EngineStatus; onLoaded: () => Promise<boolean>; onPick: (id: string) => void; onOpenEngines?: () => void }) {
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refused, setRefused] = useState<{ model: EngineModel; refusal: Refusal } | null>(null);
+  const [started, setStarted] = useState<StartedEngine | null>(null);
   const available: EngineModel[] = engine.models.filter((m) => !m.embedding && !m.loaded);
   const canLoad = engine.kind === "lmstudio";
   const onDemand = engine.kind === "ollama" || engine.kind === "llamaswap";
 
-  const load = async (m: EngineModel) => {
+  const load = async (m: EngineModel, opts: { port?: number; replace?: boolean } = {}) => {
+    const port = opts.port ?? portOf(engine.base_url);
     setLoading(m.id);
     setError(null);
+    setRefused(null);
+    setStarted(null);
     try {
-      await api.engineLaunch({ engine: "lmstudio", model: m.id, port: portOf(engine.base_url), context: null, parallel: null });
-      for (let i = 0; i < 40; i++) {
-        if (await onLoaded()) return;
-        await new Promise((r) => setTimeout(r, 1500));
-      }
-      setError(`${m.id} is still loading. Try again in a moment.`);
+      const s = await api.engineLaunch({ engine: "lmstudio", model: m.id, port, context: null, parallel: null, ...(opts.replace ? { replace: true } : {}) });
+      setStarted(s ?? null);
+      const failed = s ? await waitForStart(s, m.id, m.id, onLoaded) : (await onLoaded()) ? null : `${m.id} is still loading. Try again in a moment.`;
+      if (failed) setError(failed);
     } catch (e) {
-      setError(errorText(e));
+      const reason = errorText(e);
+      const refusal = await refusalAfter({ engine: "lmstudio", model: m.id, port }, reason);
+      if (refusal) setRefused({ model: m, refusal });
+      else setError(reason);
     } finally {
       setLoading(null);
     }
@@ -95,6 +140,15 @@ export function LoadModel({ engine, onLoaded, onPick, onOpenEngines }: { engine:
       <p className="empty-title">{ENGINE_NAMES[engine.kind]} has no model loaded</p>
       <p className="muted">{canLoad ? "Load one to start chatting. It uses an 8K context; set a longer one in a profile." : onDemand ? "Pick one: it loads with your first message." : "Load a model in the engine, or start a profile that serves one."}</p>
       {error && <Notice tone="error">{error}</Notice>}
+      <StartedNote started={started} />
+      {refused && (
+        <RefusalNote
+          refusal={refused.refusal}
+          busy={loading !== null}
+          onUsePort={(port) => void load(refused.model, { port })}
+          onReplace={() => void load(refused.model, { replace: true })}
+        />
+      )}
       {available.length > 0 && (canLoad || onDemand) && (
         <ul className="start-list">
           {available.slice(0, 8).map((m) => (

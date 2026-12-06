@@ -18,6 +18,8 @@ import EngineModels from "../components/engines/EngineModels";
 import MlxLibrary from "../components/library/MlxLibrary";
 
 const card = async (name: string) => (await screen.findByRole("article", { name })) as HTMLElement;
+/** The install catalog starts collapsed; open it. */
+const showCatalog = async () => userEvent.click(await screen.findByRole("button", { name: /show \d+ engines to install/i }));
 
 describe("MLX-LM engine card", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -25,6 +27,7 @@ describe("MLX-LM engine card", () => {
   it("shows what Anvil checked on this Mac and the per-user command before installing", async () => {
     vi.mocked(api.engineCatalog).mockResolvedValue([...f.catalog, f.mlxCatalogMacMissing]);
     render(<Engines />);
+    await showCatalog();
     const c = await card("MLX-LM");
     const checks = within(c).getByLabelText(/what anvil checked for mlx-lm/i);
     expect(within(checks).getByText(/uv: \/Users\/me\/.local\/bin\/uv/)).toBeInTheDocument();
@@ -38,6 +41,7 @@ describe("MLX-LM engine card", () => {
     const pc = { ...f.mlxCatalogMacMissing, plan: { ...f.mlxCatalogMacMissing.plan, command: null, notes: [], summary: "MLX-LM serves models on Apple Silicon Macs (M1 or later). Anvil does not install it on Windows; use llama.cpp, Ollama or LM Studio here." } };
     vi.mocked(api.engineCatalog).mockResolvedValue([...f.catalog, pc]);
     render(<Engines />);
+    await showCatalog();
     const c = await card("MLX-LM");
     expect(within(c).getByText(/Anvil does not install it on Windows/)).toBeInTheDocument();
     expect(within(c).queryByRole("button", { name: /install mlx-lm/i })).toBeNull();
@@ -51,8 +55,10 @@ describe("MLX-LM engine card", () => {
     // The first complete folder is filled in; the others are offered as suggestions.
     await vi.waitFor(() => expect(input.value).toBe(f.MLX_FOLDER));
     expect(document.querySelectorAll("datalist option")).toHaveLength(2);
+    expect((screen.getByLabelText(/^port/i) as HTMLInputElement).placeholder).toBe("8090");
     await userEvent.click(screen.getByRole("button", { name: /^start/i }));
-    expect(api.engineLaunch).toHaveBeenLastCalledWith({ engine: "mlxlm", model: f.MLX_FOLDER, port: 8090, context: null, parallel: null });
+    // No port typed: the start guard takes 8090, or the next free port.
+    expect(api.engineLaunch).toHaveBeenLastCalledWith({ engine: "mlxlm", model: f.MLX_FOLDER, port: null, context: null, parallel: null });
   });
 
   it("opens the MLX Models drawer from the card", async () => {

@@ -48,7 +48,7 @@ export default function LlamaCppBuilds({ refreshKey = 0 }: { refreshKey?: number
   if (builds !== null && builds.length === 0) return null;
 
   return (
-    <Section title="llama.cpp builds" hint="Updates install next to the current build, so you can switch back with one click.">
+    <Section title="llama.cpp builds" hint="Updates install next to the current build, so you can switch back with one click. Builds you compile or unpack yourself: add their folder in Settings.">
       <div className="llamacpp-builds">
         {error && <Notice tone="error">{error}</Notice>}
         {message && <Notice tone="success">{message}</Notice>}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { GLOSSARY, GLOSSARY_CATEGORIES, searchGlossary, type GlossaryCategory } from "../lib/glossary";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
+import { useExperience } from "../lib/experience";
 import { GlossaryEntryView } from "../components/help/GlossaryEntryView";
 import { Card, EmptyState, PageHeader, SegmentedControl } from "../components/ui";
 
@@ -11,6 +12,7 @@ export default function Glossary() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [focus, setFocus] = useState<string | null>(null);
+  const { showHelpTips } = useExperience();
 
   // The palette or a HelpTip can ask for one term: show everything and scroll to it.
   useEffect(() => {
@@ -47,7 +49,7 @@ export default function Glossary() {
     <div className="page">
       <PageHeader
         title="Glossary"
-        description="The words local LLM tools use, in plain language. Every ? next to a setting links here."
+        description={`The words local LLM tools use, in plain language.${showHelpTips ? " Every ? next to a setting links here." : ""}`}
       />
       <div className="glossary-tools">
         <label className="glossary-search">

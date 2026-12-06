@@ -28,13 +28,22 @@ Anvil benchmarks Strata as it is running: its run config decides MTP drafting, t
 
 ## Suites and the context they need
 
-Every test sends a prompt of a set size (about 4 characters per token) and asks for at most a set number of tokens back. A request needs that much context loaded, plus 10% headroom for tokenizers that count differently. The page shows the need per suite (in the suite list and above the test table) and per test:
+Every test sends a prompt of a set size and asks for at most a set number of tokens back. On llama.cpp and llamafile the prompt is sized with the server's own tokenizer (`POST /tokenize`); elsewhere it is estimated at about 4 characters per token, and the result says which. A request needs that much context loaded, plus 10% headroom for tokenizers that count differently. The page shows the need per suite (in the suite list and above the test table) and per test:
 
-| Suite | Tests: prompt / max output | Context needed per request |
+| Suite | Tests: prompt / max output (runs) | Context needed per request |
 |---|---|---|
-| Quick | chat 64 / 256, prefill-4k 4096 / 128, parallel-2 64 / 256 (2 at once) | 4.5K |
-| Standard | chat 64 / 256, long-output 64 / 1024, prefill-4k 4096 / 128, prefill-16k 16384 / 128, parallel-4 64 / 256 (4 at once) | 17.7K |
-| Deep | adds long-output 64 / 2048, prefill-32k 32768 / 128, parallel-8 64 / 256 (8 at once) | 35.3K |
+| Quick | chat 64 / 256 (5), prefill-4k 4096 / 128 (5) | 4.5K |
+| Standard | chat 64 / 256 (5), long-output 64 / 1024 (5), prefill-4k 4096 / 128 (5), prefill-16k 16384 / 128 (3), parallel-4 64 / 256 (4 at once, 5 rounds) | 17.7K |
+| Deep | chat (8), long-output 64 / 2048 (5), prefill-4k (5), prefill-16k (3), prefill-32k 32768 / 128 (3), parallel-4 and parallel-8 (5 rounds each) | 35.3K |
+
+Quick stays about a minute on a mid-range GPU by dropping its parallel test (parallel requests are in Standard and the parallel sweep) rather than cutting runs.
+
+## Reading the numbers honestly
+
+- **Runs and spread.** Every scenario runs at least 5 times (the 16K and 32K prompts 3 times). Each rate is shown as the median ± the standard deviation across runs, with the mean and range on hover. Every scenario gets the noise check on the number it is read for (decode speed for short prompts, prefill speed for long ones, total throughput per round for parallel requests): more than 10% spread makes the run noisy, and a scenario with fewer than 3 runs says it is too few to check.
+- **Output length.** Every rate sits next to the output tokens it was measured over ("256 of 256"). Long output asks for a fixed length: `ignore_eos` is sent to engines that honour it (llama.cpp, llamafile, llama-swap, vLLM, SGLang, TabbyAPI, LocalAI). LM Studio and Ollama cannot fix the length, so a long answer may stop early; a request under 80% of its target is flagged **ended early**, and such a scenario is never compared as a full-length run.
+- **Where each setting came from.** The result records the model, quant, context, slots, KV cache type, flash attention and thinking with a source: the engine's own report (LM Studio's model list, Ollama's `/api/ps`, llama.cpp's `/props`), the profile (assumed, not verified), or unknown. When the engine reports something other than what the profile says, the result is marked **settings not verified** and names the settings that differed. Shares send context and slots only when the engine reported them.
+- **Slots.** A scenario that sends more requests at once than the engine has slots is noted as queued ("parallel-4 ran on 1 slot: requests queued"): it measures requests waiting their turn, not running together.
 
 When the selected model reports a loaded context smaller than that (LM Studio, Ollama, llama.cpp and llama-swap report it), the tests that do not fit are marked, a warning explains how to fix it, and Run asks before it starts. A model that is listed but not loaded loads with the engine's own default, which may be smaller (Ollama's default is often 4K). llama.cpp and the servers built on it split the loaded context between parallel slots, so the parallel tests need the context times the slot count there. The rule is `bench::suite::context_needed` in anvil-core and `src/components/bench/context.ts` in the app.
 
@@ -44,9 +53,9 @@ When no running engine lists a chat model, the page shows **Start a model** (and
 
 - LM Studio: `lms server start`, then `lms load <key> -y -c <context>`.
 - Ollama: `POST /api/generate` with `keep_alive: 30m` and `options.num_ctx` set to the context.
-- llama.cpp: `llama-server -m <file> --port 8080 -c <context> -ngl 999` (a quick launch Anvil can stop on the Engines page).
+- llama.cpp: `llama-server -m <file> -c <context> -np 1 -ngl all --host 127.0.0.1 --port 9931 --jinja --reasoning-budget 0` (a quick launch Anvil can stop on the Engines page). The card shows the exact line before it runs, built by the same code that starts the server. The port is llama-server's own default, 9931, or the next free one when another program holds it. When a server already serves the model, Anvil selects it instead of starting a second one, and says that nothing was started. When another model holds the port, the card says so instead of a command and offers **Use port N** and, for a server Anvil started, **Replace**; either shows its command first, and Load runs it.
 
-While it loads, a progress bar shows the elapsed time and the engine list refreshes every 2 seconds until the engine reports the model as loaded; then it is selected as the benchmark target. A llama-server that exits during the load is reported with its last log line; after 15 minutes Anvil stops waiting and says so. **Go to Engines** opens the Engines page for anything else. With nothing ready, the page also looks for engines every 10 seconds on its own.
+While it loads, a progress bar shows the elapsed time and the engine list refreshes every 2 seconds until the engine reports the model as loaded; then it is selected as the benchmark target. For a llama-server Anvil started, its own run is checked first: one that exits before it is ready is reported with why (a known cause or its last log line), and it counts as ready only when it serves the chosen file, never because another server answers on that port. After 15 minutes Anvil stops waiting and says so. **Go to Engines** opens the Engines page for anything else. With nothing ready, the page also looks for engines every 10 seconds on its own.
 
 ## Observed thinking
 

@@ -33,8 +33,16 @@ export interface CommunityRow {
   source: Source;
   /** As the submitter or reporter named it. */
   model: string;
-  /** Normalized for grouping: quant, extension and separators removed. */
+  /** Normalized for grouping: the model and its quant ("qwen3.8 27b ud-q4_k_xl"), so a Q4 and a Q8
+   *  run never share a group; the model alone when the quant is unknown. */
   modelKey: string;
+  /** The model without its quant ("qwen3.8 27b"). */
+  baseModel: string;
+  /** Quant label (as the engine reported it, from the file name, or from the report), or null. */
+  quant: string | null;
+  /** Context and slots as shared (community rows only; null when not sent). */
+  context: number | null;
+  parallel: number | null;
   /** An engine kind ("llamacpp", "lmstudio", ...) or "other". */
   engine: string;
   engineLabel: string;
@@ -66,14 +74,40 @@ export interface CommunityRow {
 
 const strip = (s: string) => s.replace(/^NVIDIA\s+/i, "").replace(/^GeForce\s+/i, "").replace(/^AMD\s+/i, "").trim();
 
-/** "Qwen3.8-27B-UD-Q4_K_XL.gguf" and "Qwen3.8 27B" both become "qwen3.8 27b". */
-export function modelKey(name: string): string {
+const QUANT_SUFFIX = /[-_. ](ud[-_])?(i?q\d(_[a-z0-9]+)*|q\d_k(_[a-z]+)?|f16|bf16|fp16|fp8|mxfp4|int4|int8|awq|gptq)$/;
+
+function cleanName(name: string): string {
   let s = name.trim().toLowerCase();
   s = s.slice(s.lastIndexOf("/") + 1);
-  s = s.replace(/\.gguf$/, "").replace(/-gguf$/, "").replace(/-\d{5}-of-\d{5}$/, "");
-  const quant = /[-_. ](ud[-_])?(i?q\d(_[a-z0-9]+)*|q\d_k(_[a-z]+)?|f16|bf16|fp16|fp8|mxfp4|int4|int8|awq|gptq)$/;
-  for (let i = 0; i < 3 && quant.test(s); i++) s = s.replace(quant, "");
+  return s.replace(/\.gguf$/, "").replace(/-gguf$/, "").replace(/-\d{5}-of-\d{5}$/, "");
+}
+
+/** "Qwen3.8-27B-UD-Q4_K_XL.gguf" and "Qwen3.8 27B" both become "qwen3.8 27b". */
+export function baseModelKey(name: string): string {
+  let s = cleanName(name);
+  for (let i = 0; i < 3 && QUANT_SUFFIX.test(s); i++) s = s.replace(QUANT_SUFFIX, "");
   return s.replace(/[-_ ]+/g, " ").trim();
+}
+
+/** The quant at the end of a model name ("UD-Q4_K_XL", "MXFP4"), or null. */
+export function quantFromName(name: string): string | null {
+  const m = QUANT_SUFFIX.exec(cleanName(name));
+  return m ? m[0].slice(1).toUpperCase() : null;
+}
+
+/** A quant label as an engine or a report wrote it: "MXFP4 (ggml-org GGUF)" becomes "MXFP4". */
+export function normalQuant(q: string | null | undefined): string | null {
+  const t = (q ?? "").trim().split(/\s+/)[0];
+  return t ? t.toUpperCase() : null;
+}
+
+/** The key the page groups a model by: the model and its quant. "Qwen3.8-27B-UD-Q4_K_XL.gguf" and
+ *  ("Qwen3.8 27B", "UD-Q4_K_XL") both become "qwen3.8 27b ud-q4_k_xl"; the model alone when no
+ *  quant is known. */
+export function modelKey(name: string, quant?: string | null): string {
+  const q = normalQuant(quant) ?? quantFromName(name);
+  const base = baseModelKey(name);
+  return q ? `${base} ${q.toLowerCase()}` : base;
 }
 
 const GPU_PATTERN =
@@ -140,11 +174,16 @@ export function fromCommunity(r: CommunityResult): CommunityRow {
   const chat = r.scenarios?.find((s) => s.id === "chat");
   const prefill = r.scenarios?.filter((s) => s.prompt_tokens >= 1024).sort((a, b) => b.prompt_tokens - a.prompt_tokens)[0];
   const h = r.hardware;
+  const quant = normalQuant(r.quant) ?? quantFromName(r.model);
   return {
     key: `c:${r._id}`,
     source: "community",
     model: r.model,
-    modelKey: modelKey(r.model),
+    modelKey: modelKey(r.model, quant),
+    baseModel: baseModelKey(r.model),
+    quant,
+    context: r.context ?? null,
+    parallel: r.parallel ?? null,
     engine: r.engine,
     engineLabel: `${engineName(r.engine)}${r.engineVersion ? ` ${r.engineVersion}` : ""}`,
     gpu: gpuOf(h?.gpus, h?.vram_gb),
@@ -183,11 +222,16 @@ export function fromBuilds(tiers: BuildTier[]): CommunityRow[] {
       const reference = r.origin === "reference_pc";
       const thinking = /thinking (off|on)/i.exec(r.test)?.[1]?.toLowerCase() ?? "n/a";
       const kind = engineKindOf(r.engine);
+      const quant = normalQuant(r.quant);
       rows.push({
         key: `b:${t.id}:${i}`,
         source: reference ? "reference" : "reported",
         model: r.quant ? `${r.model} ${r.quant.split(" ")[0]}` : r.model,
-        modelKey: modelKey(r.hub_id ?? r.model),
+        modelKey: modelKey(r.hub_id ?? r.model, quant),
+        baseModel: baseModelKey(r.hub_id ?? r.model),
+        quant,
+        context: null,
+        parallel: null,
         engine: kind,
         engineLabel: r.engine,
         gpu: reportGpu(r.setup, t),
@@ -331,10 +375,11 @@ export function sortRows(rows: CommunityRow[], key: SortKey): CommunityRow[] {
   });
 }
 
-export type GroupKey = "none" | "model" | "gpu" | "class" | "engine";
+export type GroupKey = "like" | "none" | "model" | "gpu" | "class" | "engine";
 export const GROUP_NAMES: Record<GroupKey, string> = {
-  none: "No grouping",
-  model: "Model",
+  like: "Like for like",
+  none: "No grouping (by source)",
+  model: "Model and quant",
   gpu: "GPU model",
   class: "Memory class",
   engine: "Engine",
@@ -343,22 +388,29 @@ export const GROUP_NAMES: Record<GroupKey, string> = {
 export interface Group {
   key: string;
   label: string;
+  /** A line under the label: engine, run and thinking of a like-for-like group. */
+  detail?: string;
+  /** Rows can be ranked against each other: same model, quant, engine, run and thinking. */
+  ranked?: boolean;
   rows: CommunityRow[];
 }
 
-/** Groups in order of their best row under the current sort (largest groups first for names). */
-export function groupRows(rows: CommunityRow[], by: GroupKey, sort: SortKey): Group[] {
-  const sorted = sortRows(rows, sort);
-  if (by === "none") return [{ key: "all", label: "All results", rows: sorted }];
-  const map = new Map<string, Group>();
-  for (const r of sorted) {
-    const k = by === "model" ? r.modelKey : by === "gpu" ? r.gpu : by === "class" ? r.hardwareClass : r.engine;
-    const label = by === "engine" ? (k === "other" ? "Other engines" : engineName(k)) : by === "model" ? r.modelKey : k;
-    const g = map.get(k) ?? { key: k, label, rows: [] };
-    g.rows.push(r);
-    map.set(k, g);
-  }
-  const groups = [...map.values()];
+/** What makes two rows comparable: model and quant, engine, run and thinking. Published reports
+ *  used their own tests and rows with an unknown thinking state could be either, so each of those
+ *  stands alone. */
+export function likeKey(r: CommunityRow): string {
+  const thinking = effectiveThinking(r);
+  if (r.run === "report" || thinking === "unknown") return `alone:${r.key}`;
+  return [r.modelKey, r.engine, r.run, thinking].join("|");
+}
+
+const runText = (r: CommunityRow) => (r.source === "community" ? runLabel(r.run) : r.runLabel);
+
+export const UNMATCHED_LABEL = "Nothing to compare with";
+export const UNMATCHED_HINT =
+  "No other row has the same model, quant, engine, run and thinking state, so these are not ranked. Published reports used their own tests and always stand alone.";
+
+function orderGroups(groups: Group[], sort: SortKey): Group[] {
   if (sort === "model") return groups.sort((a, b) => a.label.localeCompare(b.label));
   return groups.sort((a, b) => {
     const x = metric(a.rows[0], sort);
@@ -368,6 +420,49 @@ export function groupRows(rows: CommunityRow[], by: GroupKey, sort: SortKey): Gr
     if (y == null) return -1;
     return y - x;
   });
+}
+
+/** Groups in order of their best row under the current sort (largest groups first for names).
+ *  "like" makes one ranked group per comparable set and puts every row that has no match in a
+ *  last, unranked group sorted by name. */
+export function groupRows(rows: CommunityRow[], by: GroupKey, sort: SortKey): Group[] {
+  const sorted = sortRows(rows, sort);
+  if (by === "none") return [{ key: "all", label: "All results", rows: sorted }];
+  const map = new Map<string, Group>();
+  for (const r of sorted) {
+    if (by === "like") {
+      const k = likeKey(r);
+      const g = map.get(k) ?? {
+        key: k,
+        label: `${r.baseModel} ${r.quant ?? "(quant unknown)"}`,
+        detail: `${engineName(r.engine)}, ${runText(r)}, thinking ${effectiveThinking(r)}`,
+        ranked: true,
+        rows: [],
+      };
+      g.rows.push(r);
+      map.set(k, g);
+      continue;
+    }
+    const k = by === "model" ? r.modelKey : by === "gpu" ? r.gpu : by === "class" ? r.hardwareClass : r.engine;
+    const label = by === "engine" ? (k === "other" ? "Other engines" : engineName(k)) : by === "model" ? `${r.baseModel} ${r.quant ?? "(quant unknown)"}` : k;
+    const g = map.get(k) ?? { key: k, label, rows: [] };
+    g.rows.push(r);
+    map.set(k, g);
+  }
+  const groups = [...map.values()];
+  if (by !== "like") return orderGroups(groups, sort);
+  const ranked = orderGroups(groups.filter((g) => g.rows.length > 1), sort);
+  const alone = groups.filter((g) => g.rows.length === 1).flatMap((g) => g.rows);
+  if (alone.length === 0) return ranked;
+  return [...ranked, { key: "unmatched", label: UNMATCHED_LABEL, detail: UNMATCHED_HINT, ranked: false, rows: sortRows(alone, sort === "date" ? "date" : "model") }];
+}
+
+/** Rank inside a ranked group: 1 for the best row under the sort, none for rows without the
+ *  number, and none at all when sorting by date or name. */
+export function ranks(group: Group, sort: SortKey): (number | null)[] {
+  if (!group.ranked || sort === "date" || sort === "model") return group.rows.map(() => null);
+  let n = 0;
+  return group.rows.map((r) => (metric(r, sort) == null ? null : ++n));
 }
 
 /** Options for a filter select: distinct values with counts, most common first. */

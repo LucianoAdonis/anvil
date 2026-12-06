@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use anvil_core::engines::install;
 use anvil_core::engines::model_ops::{self, EngineLocalModel, ModelOpsSupport, PullProgress, RunPlan, RunTarget};
+use anvil_core::engines::start_guard::StartDecision;
 use anvil_core::engines::presence::{self, EnginePresence};
 use anvil_core::engines::{detect, EngineKind, EngineStatus};
 use anvil_core::secrets::{KeyEntry, KeyStore};
@@ -15,6 +16,7 @@ use anvil_core::{Error, Result};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::engines_run::StartedEngine;
 use crate::AppState;
 
 fn keys(state: &AppState) -> KeyStore {
@@ -37,17 +39,34 @@ pub async fn detect_keyed(state: &AppState, ports: &[u16]) -> Vec<EngineStatus> 
     .await
 }
 
-/// Local ports and the extra endpoints from Settings, with keys.
-pub async fn detect_all(state: &AppState) -> Result<Vec<EngineStatus>> {
+/// The base URLs one detection sweep probes: the ports from Settings, Ollama's address
+/// (`OLLAMA_HOST`), the address of every live run of Anvil's (the start guard may have put one
+/// on a port the settings do not list) and the extra endpoints.
+fn sweep_urls(state: &AppState, settings: &anvil_core::store::Settings) -> Vec<String> {
+    let mut urls: Vec<String> = settings.ports.iter().map(|p| format!("http://127.0.0.1:{p}")).collect();
+    urls.push(crate::engine_guard::ollama_env_base());
+    urls.extend(state.running.records().into_iter().filter(|r| r.is_live()).map(|r| r.base_url));
+    urls.extend(settings.extra_endpoints.iter().cloned());
+    urls
+}
+
+/// One detection sweep (each address once, all at the same time, each with its stored key).
+/// Every view's engine list comes from this.
+pub async fn sweep(state: &AppState) -> Result<Vec<EngineStatus>> {
     let settings = state.store.settings()?;
-    let mut found = detect_keyed(state, &settings.ports).await;
-    let client = detect::client(Duration::from_secs(3));
-    for url in &settings.extra_endpoints {
-        if let Ok(Some(s)) = detect::probe_url(&client, url, key_for(state, url).as_deref()).await {
-            found.push(s);
-        }
-    }
-    Ok(found)
+    let urls = sweep_urls(state, &settings);
+    let store = keys(state);
+    let table: Vec<(String, String)> = store.list().into_iter().filter_map(|e| store.get(&e.endpoint).map(|k| (e.endpoint, k))).collect();
+    Ok(detect::detect_urls(&urls, move |url| {
+        let n = anvil_core::secrets::normalize_endpoint(url);
+        table.iter().find(|(e, _)| *e == n).map(|(_, k)| k.clone())
+    })
+    .await)
+}
+
+/// Local ports, Anvil's own runs and the extra endpoints from Settings, with keys.
+pub async fn detect_all(state: &AppState) -> Result<Vec<EngineStatus>> {
+    sweep(state).await
 }
 
 #[derive(Serialize)]
@@ -57,13 +76,18 @@ pub struct PresenceView {
     pub summary: String,
 }
 
+/// Presence from servers already detected and a fresh process list.
+pub async fn presence_view(detected: &[EngineStatus]) -> Result<PresenceView> {
+    let procs = tokio::task::spawn_blocking(presence::snapshot_processes).await.map_err(|e| Error::Other(e.to_string()))?;
+    let engines = presence::presence_all(detected, &procs);
+    Ok(PresenceView { summary: presence::summary_line(&engines), engines })
+}
+
 /// What each engine is doing: window open or not, server on, model loaded (which one).
 #[tauri::command]
 pub async fn engines_presence(state: State<'_, AppState>) -> Result<PresenceView> {
-    let detected = detect_all(&state).await?;
-    let procs = tokio::task::spawn_blocking(presence::snapshot_processes).await.map_err(|e| Error::Other(e.to_string()))?;
-    let engines = presence::presence_all(&detected, &procs);
-    Ok(PresenceView { summary: presence::summary_line(&engines), engines })
+    let detected = sweep(&state).await?;
+    presence_view(&detected).await
 }
 
 // ─── API keys per endpoint ───
@@ -153,8 +177,18 @@ fn short(exe: &str) -> String {
     Path::new(exe).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| exe.to_string())
 }
 
+/// Where Ollama answers: `OLLAMA_HOST` from Anvil's environment, or 11434.
 fn ollama_url() -> String {
-    "http://127.0.0.1:11434".into()
+    crate::engine_guard::ollama_env_base()
+}
+
+/// The Ollama server that answers, as detected (any port), else the `OLLAMA_HOST` address.
+async fn ollama_base(state: &AppState) -> String {
+    sweep(state).await.ok().and_then(|d| d.into_iter().find(|s| s.running && s.kind == EngineKind::Ollama).map(|s| s.base_url)).unwrap_or_else(ollama_url)
+}
+
+fn port_text(url: &str) -> String {
+    anvil_core::engines::start_guard::port_of(url).map(|p| format!(":{p}")).unwrap_or_else(|| url.to_string())
 }
 
 fn http() -> reqwest::Client {
@@ -168,10 +202,17 @@ async fn lms_models(state: &AppState) -> Result<Vec<EngineLocalModel>> {
     model_ops::parse_lms_models(&ls, ps.as_deref())
 }
 
-async fn ollama_models() -> Result<Vec<EngineLocalModel>> {
+async fn ollama_models(state: &AppState) -> Result<Vec<EngineLocalModel>> {
     let c = http();
-    let base = ollama_url();
-    let tags = c.get(format!("{base}/api/tags")).timeout(Duration::from_secs(5)).send().await.map_err(|_| Error::Other("Ollama is not answering on port 11434: start it first (Launch on its card)".into()))?.text().await?;
+    let base = ollama_base(state).await;
+    let tags = c
+        .get(format!("{base}/api/tags"))
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+        .map_err(|_| Error::Other(format!("Ollama is not answering on {}: start it first (Launch on its card)", port_text(&base))))?
+        .text()
+        .await?;
     let ps = match c.get(format!("{base}/api/ps")).timeout(Duration::from_secs(5)).send().await {
         Ok(r) => r.text().await.ok(),
         Err(_) => None,
@@ -221,7 +262,7 @@ pub fn model_ops_support() -> Vec<ModelOpsSupport> {
 pub async fn engine_local_models(state: State<'_, AppState>, kind: EngineKind) -> Result<Vec<EngineLocalModel>> {
     match kind {
         EngineKind::LmStudio => lms_models(&state).await,
-        EngineKind::Ollama => ollama_models().await,
+        EngineKind::Ollama => ollama_models(&state).await,
         EngineKind::LlamaCpp => llamacpp_models(&state).await,
         EngineKind::MlxLm => crate::mlx_run::local_models(&state).await,
         _ => Err(Error::Invalid(format!("Anvil cannot list {}'s models yet", kind.display_name()))),
@@ -337,7 +378,7 @@ async fn pull_ollama_http(app: &AppHandle, job: u64, model: &str, cancel: &std::
         .json(&serde_json::json!({ "model": model, "stream": true }))
         .send()
         .await
-        .map_err(|_| Error::Other("Ollama is not answering on port 11434".into()))?;
+        .map_err(|_| Error::Other(format!("Ollama is not answering on {}", port_text(&ollama_url()))))?;
     if !resp.status().is_success() {
         return Err(Error::Http(format!("Ollama answered {}", resp.status())));
     }
@@ -424,68 +465,117 @@ pub struct ModelActionOutcome {
     pub message: String,
     /// What was run.
     pub command: String,
+    /// Nothing was started or loaded: the engine already served the model at `base_url`.
+    pub reused: bool,
+    /// What else happened, in plain words (a moved port, a server that was already running,
+    /// settings that did not apply).
+    pub note: Option<String>,
+    /// Anvil's run key, for its console and Stop, when Anvil holds a run for it.
+    pub key: Option<String>,
 }
 
-/// Load a model into an engine: `lms load`, Ollama `keep_alive`, or start llama-server with
-/// the file (a quick launch Anvil can stop).
+fn file_name(model: &str) -> String {
+    Path::new(model).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_else(|| model.to_string())
+}
+
+fn outcome(kind: EngineKind, model: &str, started: StartedEngine, message: String) -> ModelActionOutcome {
+    ModelActionOutcome {
+        engine: kind,
+        model: model.to_string(),
+        base_url: Some(started.base_url.clone()),
+        message,
+        command: started.command.join(" "),
+        reused: started.reused,
+        note: started.note,
+        key: (!started.profile.is_empty()).then_some(started.profile),
+    }
+}
+
+/// Load a model into an engine through the start guard: `lms load` into the LM Studio server
+/// that runs (its server started first when none does), Ollama `keep_alive` on the server that
+/// answers, or start llama-server or mlx_lm.server with the file (a quick launch Anvil can stop).
+/// A model the engine already serves is used as it is (`reused`). `port` and `replace` come from
+/// "Use port N" and "Replace" after a refusal; MLX-LM replaces the MLX server Anvil started
+/// unless told otherwise (unified memory holds one model well).
 #[tauri::command]
-pub async fn model_load(app: AppHandle, state: State<'_, AppState>, kind: EngineKind, model: String, context: Option<u64>) -> Result<ModelActionOutcome> {
+pub async fn model_load(app: AppHandle, state: State<'_, AppState>, kind: EngineKind, model: String, context: Option<u64>, port: Option<u16>, replace: Option<bool>) -> Result<ModelActionOutcome> {
     match kind {
         EngineKind::LmStudio => {
             if !model_ops::valid_model_ref(&model) {
                 return Err(Error::Invalid(format!("'{model}' is not an LM Studio model key")));
             }
-            let exe = exe_of(&state, kind)?;
-            // The server must be on for anything to reach the model; starting it twice is harmless.
-            let _ = run_cli(exe.clone(), vec!["server".into(), "start".into()], Duration::from_secs(60)).await;
-            let args = model_ops::lms_load_args(&model, context);
-            run_cli(exe, args.clone(), Duration::from_secs(900)).await?;
-            // Ollama and LM Studio answer once the model is in memory; llama.cpp below returns at once.
-            Ok(ModelActionOutcome { engine: kind, model: model.clone(), base_url: Some("http://127.0.0.1:1234".into()), message: format!("{model} is loaded in LM Studio"), command: format!("lms {}", args.join(" ")) })
+            let profile = crate::commands::quick_profile(kind, Some(model.clone()), port, context, None);
+            let opts = crate::commands::StartOpts { replace: replace.unwrap_or(false), lms_load_args: Some(model_ops::lms_load_args(&model, context)) };
+            let started = crate::commands::resolve_and_start(&app, &state, &profile, opts).await?;
+            let message = if started.reused {
+                started.note.clone().unwrap_or_else(|| format!("{model} is already loaded in LM Studio"))
+            } else {
+                format!("{model} is loaded in LM Studio on {}", port_text(&started.base_url))
+            };
+            Ok(outcome(kind, &model, started, message))
         }
         EngineKind::Ollama => {
             if !model_ops::valid_model_ref(&model) {
                 return Err(Error::Invalid(format!("'{model}' is not an Ollama tag")));
             }
+            // Ollama is one server per machine: load into the one that answers, never start a second.
+            let detected = sweep(&state).await?;
+            let Some(server) = detected.iter().find(|s| s.running && s.kind == EngineKind::Ollama) else {
+                return Err(Error::Other(format!("Ollama is not running (nothing answers on {}): Launch it on its card, or open the Ollama app, first", port_text(&ollama_url()))));
+            };
+            let base = server.base_url.clone();
+            let at = port_text(&base);
+            let loaded = server.models.iter().find(|m| m.loaded && !m.embedding && anvil_core::engines::start_guard::same_model(EngineKind::Ollama, &m.id, &model));
+            // Asked with a context it was not loaded with, Ollama loads it again with that one.
+            if let Some(m) = loaded.filter(|m| context.is_none_or(|c| m.context_length.is_none_or(|l| l == c))) {
+                let note = format!("{model} is already loaded in Ollama on {at}; nothing new was loaded.");
+                return Ok(ModelActionOutcome { engine: kind, model: m.id.clone(), base_url: Some(base), message: note.clone(), command: String::new(), reused: true, note: Some(note), key: None });
+            }
             let body = model_ops::ollama_load_body(&model, context);
-            let r = http().post(format!("{}/api/generate", ollama_url())).json(&body).timeout(Duration::from_secs(900)).send().await.map_err(|_| Error::Other("Ollama is not answering on port 11434: start it first".into()))?;
+            let r = http()
+                .post(format!("{base}/api/generate"))
+                .json(&body)
+                .timeout(Duration::from_secs(900))
+                .send()
+                .await
+                .map_err(|_| Error::Other(format!("Ollama stopped answering on {at}")))?;
             if !r.status().is_success() {
                 return Err(Error::Http(format!("Ollama answered {}: {}", r.status(), r.text().await.unwrap_or_default().chars().take(200).collect::<String>())));
             }
-            Ok(ModelActionOutcome { engine: kind, model: model.clone(), base_url: Some(ollama_url()), message: format!("{model} is loaded in Ollama (kept for 30 minutes)"), command: model_ops::load_steps(kind, &model, context).unwrap_or_default().join("; ") })
+            Ok(ModelActionOutcome {
+                engine: kind,
+                model: model.clone(),
+                base_url: Some(base),
+                message: format!("{model} is loaded in Ollama on {at} (kept for 30 minutes)"),
+                command: model_ops::load_steps(kind, &model, context).unwrap_or_default().join("; "),
+                reused: false,
+                note: None,
+                key: None,
+            })
         }
-        EngineKind::LlamaCpp => {
-            let started = crate::commands::engine_launch(
-                app,
-                state,
-                crate::commands::LaunchRequest { engine: kind, model: Some(model.clone()), port: None, context, parallel: None },
-            )
-            .await?;
-            let name = Path::new(&model).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or(model.clone());
-            Ok(ModelActionOutcome { engine: kind, model: model.clone(), base_url: Some(started.base_url.clone()), message: format!("llama.cpp is starting with {name}"), command: started.command.join(" ") })
-        }
-        // Load = start mlx_lm.server with the folder. One MLX server at a time: one Anvil
-        // started with another model is stopped first (the unified memory holds one well).
-        EngineKind::MlxLm => {
-            for r in state.running.records().into_iter().filter(|r| r.alive && r.engine == EngineKind::MlxLm) {
-                state.running.stop(&r.key)?;
-            }
-            let started = crate::commands::engine_launch(
-                app,
-                state,
-                crate::commands::LaunchRequest { engine: kind, model: Some(model.clone()), port: None, context, parallel: None },
-            )
-            .await?;
-            let name = Path::new(&model).file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or(model.clone());
-            Ok(ModelActionOutcome { engine: kind, model: model.clone(), base_url: Some(started.base_url.clone()), message: format!("MLX-LM is starting with {name}; the first start reads the whole model into memory"), command: started.command.join(" ") })
+        EngineKind::LlamaCpp | EngineKind::MlxLm => {
+            let profile = crate::commands::quick_profile(kind, Some(model.clone()), port, context, None);
+            let replace = replace.unwrap_or(kind == EngineKind::MlxLm);
+            let started = crate::commands::resolve_and_start(&app, &state, &profile, crate::commands::StartOpts { replace, ..Default::default() }).await?;
+            let name = file_name(&model);
+            let message = if started.reused {
+                started.note.clone().unwrap_or_else(|| format!("{name} is already being served"))
+            } else if kind == EngineKind::MlxLm {
+                format!("MLX-LM is starting with {name} on {}; the first start reads the whole model into memory", port_text(&started.base_url))
+            } else {
+                format!("llama.cpp is starting with {name} on {}", port_text(&started.base_url))
+            };
+            Ok(outcome(kind, &model, started, message))
         }
         _ => Err(Error::Invalid(format!("Anvil cannot load models into {} yet", kind.display_name()))),
     }
 }
 
-/// Unload a model: `lms unload`, Ollama `keep_alive: 0`, or stop the llama-server Anvil started.
+/// Unload a model: `lms unload`, Ollama `keep_alive: 0`, or stop the llama-server or
+/// mlx_lm.server Anvil started with it.
 #[tauri::command]
-pub async fn model_unload(state: State<'_, AppState>, kind: EngineKind, model: String) -> Result<ModelActionOutcome> {
+pub async fn model_unload(app: AppHandle, state: State<'_, AppState>, kind: EngineKind, model: String) -> Result<ModelActionOutcome> {
+    let done = |message: String, command: &str| ModelActionOutcome { engine: kind, model: model.clone(), base_url: None, message, command: command.to_string(), reused: false, note: None, key: None };
     match kind {
         EngineKind::LmStudio => {
             if !model_ops::valid_model_ref(&model) {
@@ -493,35 +583,29 @@ pub async fn model_unload(state: State<'_, AppState>, kind: EngineKind, model: S
             }
             let args = model_ops::lms_unload_args(&model);
             run_cli(exe_of(&state, kind)?, args.clone(), Duration::from_secs(60)).await?;
-            Ok(ModelActionOutcome { engine: kind, model: model.clone(), base_url: None, message: format!("{model} is unloaded"), command: format!("lms {}", args.join(" ")) })
+            state.running.forget_loaded(&model);
+            Ok(done(format!("{model} is unloaded"), &format!("lms {}", args.join(" "))))
         }
         EngineKind::Ollama => {
             if !model_ops::valid_model_ref(&model) {
                 return Err(Error::Invalid(format!("'{model}' is not an Ollama tag")));
             }
+            let base = ollama_base(&state).await;
             let body = serde_json::json!({ "model": model, "keep_alive": 0, "prompt": "" });
-            http().post(format!("{}/api/generate", ollama_url())).json(&body).timeout(Duration::from_secs(60)).send().await?.error_for_status()?;
-            Ok(ModelActionOutcome { engine: kind, model: model.clone(), base_url: None, message: format!("{model} is unloaded from Ollama"), command: format!("POST /api/generate {{\"model\":\"{model}\",\"keep_alive\":0}}") })
+            http().post(format!("{base}/api/generate")).json(&body).timeout(Duration::from_secs(60)).send().await?.error_for_status()?;
+            Ok(done(format!("{model} is unloaded from Ollama"), &format!("POST /api/generate {{\"model\":\"{model}\",\"keep_alive\":0}}")))
         }
-        EngineKind::LlamaCpp => {
+        EngineKind::LlamaCpp | EngineKind::MlxLm => {
+            let server = if kind == EngineKind::LlamaCpp { "llama-server" } else { "mlx_lm.server" };
             let rec = state
                 .running
                 .records()
                 .into_iter()
-                .find(|r| r.alive && r.engine == EngineKind::LlamaCpp && r.profile.as_ref().map(|p| p.model == model || model.ends_with(&p.model)).unwrap_or(false))
-                .ok_or_else(|| Error::Invalid("This llama-server was not started by Anvil; stop it where it was started".into()))?;
-            state.running.stop(&rec.key)?;
-            Ok(ModelActionOutcome { engine: kind, model, base_url: None, message: format!("Stopped {}", rec.key), command: "stop llama-server".into() })
-        }
-        EngineKind::MlxLm => {
-            let rec = state
-                .running
-                .records()
-                .into_iter()
-                .find(|r| r.alive && r.engine == EngineKind::MlxLm && r.profile.as_ref().is_some_and(|p| p.model == model))
-                .ok_or_else(|| Error::Invalid("This mlx_lm.server was not started by Anvil; stop it where it was started".into()))?;
-            state.running.stop(&rec.key)?;
-            Ok(ModelActionOutcome { engine: kind, model, base_url: None, message: format!("Stopped {}", rec.key), command: "stop mlx_lm.server".into() })
+                .filter(|r| r.alive && r.engine == kind)
+                .find(|r| r.profile.as_ref().is_some_and(|p| anvil_core::engines::start_guard::expected_ids(p).iter().any(|id| anvil_core::engines::start_guard::same_model(kind, id, &model))))
+                .ok_or_else(|| Error::Other(format!("This {server} was not started by Anvil; stop it where it was started")))?;
+            let out = crate::commands::stop_run(&app, &state, &rec.key).await?;
+            Ok(done(out.message, &format!("stop {server}")))
         }
         _ => Err(Error::Invalid(format!("Anvil cannot unload models from {} yet", kind.display_name()))),
     }
@@ -544,26 +628,62 @@ fn installed_kinds(state: &AppState) -> Vec<EngineKind> {
     [EngineKind::LmStudio, EngineKind::LlamaCpp, EngineKind::Ollama, EngineKind::MlxLm].into_iter().filter(|k| install::find_installation(*k, &dir).installed).collect()
 }
 
-/// What "Run this model" would do, without doing it.
+/// What "Run this model" would do, without doing it: the engine, the exact commands (for
+/// llama.cpp and MLX-LM the line the start spawns, on the port the start guard would use) and
+/// the guard's decision (start, already served, or refused with a free port).
 #[tauri::command]
 pub async fn model_run_plan(state: State<'_, AppState>, target: RunTarget) -> Result<Option<RunPlan>> {
     let target = resolve_target(&state, target).await;
     let installed = installed_kinds(&state);
     let lms = if installed.contains(&EngineKind::LmStudio) { lms_models(&state).await.unwrap_or_default() } else { vec![] };
-    let ollama = if installed.contains(&EngineKind::Ollama) { ollama_models().await.unwrap_or_default() } else { vec![] };
-    Ok(model_ops::plan_run(&target, &installed, &lms, &ollama, 8080))
+    let ollama = if installed.contains(&EngineKind::Ollama) { ollama_models(&state).await.unwrap_or_default() } else { vec![] };
+    let dir = state.store.engines_dir();
+    let program = |kind: EngineKind| install::find_installation(kind, &dir).path.unwrap_or_else(|| anvil_core::profiles::default_program(kind).to_string());
+    let serve = |kind: EngineKind, model: &str| {
+        let port = target.port.unwrap_or_else(|| anvil_core::engines::start_guard::default_start_port(kind));
+        let p = crate::commands::quick_profile(kind, Some(model.to_string()), Some(port), None, None).with_auto_mmproj(None);
+        model_ops::serve_line(&program(kind), &p, None).ok().map(|l| (l, port))
+    };
+    let Some(mut plan) = model_ops::plan_run(&target, &installed, &lms, &ollama, &serve) else { return Ok(None) };
+    if matches!(plan.engine, EngineKind::LlamaCpp | EngineKind::MlxLm) {
+        let profile = crate::commands::quick_profile(plan.engine, Some(plan.model.clone()), target.port, None, None);
+        let pf = crate::engine_guard::preflight(&state, &profile, target.replace || plan.engine == EngineKind::MlxLm).await?;
+        match &pf.decision {
+            StartDecision::Start { port, .. } | StartDecision::Replace { port, .. } => {
+                // The start passes a projector found beside the model (vision on); show it.
+                let mut p = profile.with_auto_mmproj(None);
+                p.port = Some(*port);
+                plan.steps = vec![model_ops::serve_line(&program(plan.engine), &p, None)?];
+                plan.port = Some(*port);
+            }
+            StartDecision::Reuse { base_url, .. } => {
+                plan.steps = vec![];
+                plan.port = anvil_core::engines::start_guard::port_of(base_url);
+            }
+            StartDecision::Load { .. } | StartDecision::Refuse { .. } => {}
+        }
+        plan.decision = Some(pf.decision);
+    }
+    Ok(Some(plan))
 }
 
 /// Run a model with the engine `model_run_plan` picks: load it (pulling or linking first when
-/// needed) and return where to reach it.
+/// needed) and return where to reach it. llama.cpp and MLX-LM go through the start guard with
+/// the same quick profile the plan showed.
 #[tauri::command]
 pub async fn model_run(app: AppHandle, state: State<'_, AppState>, target: RunTarget) -> Result<ModelActionOutcome> {
     let target = resolve_target(&state, target).await;
     let plan = model_run_plan(state.clone(), target.clone())
         .await?
         .ok_or_else(|| Error::Invalid("No installed engine can run this model: install llama.cpp, LM Studio or Ollama on the Engines page".into()))?;
+    // Not asked to replace: each engine's own default, as the plan showed it (MLX-LM replaces
+    // Anvil's own server, the others ask first).
+    let (port, replace) = (target.port, target.replace.then_some(true));
     match plan.engine {
-        EngineKind::LmStudio if plan.steps.is_empty() => Ok(ModelActionOutcome { engine: plan.engine, model: plan.model.clone(), base_url: Some("http://127.0.0.1:1234".into()), message: plan.reason, command: String::new() }),
+        EngineKind::LmStudio if plan.steps.is_empty() => {
+            let note = plan.reason.clone();
+            Ok(ModelActionOutcome { engine: plan.engine, model: plan.model.clone(), base_url: None, message: plan.reason, command: String::new(), reused: true, note: Some(note), key: None })
+        }
         EngineKind::LmStudio if target.path.as_deref() == Some(plan.model.as_str()) => {
             // A library file LM Studio does not have yet: link it into its folder, then find its key.
             crate::commands::model_expose(plan.model.clone(), EngineKind::LmStudio, false)?;
@@ -574,15 +694,15 @@ pub async fn model_run(app: AppHandle, state: State<'_, AppState>, target: RunTa
                 .find(|m| m.file_name.as_deref().map(|f| f.eq_ignore_ascii_case(&file)).unwrap_or(false))
                 .map(|m| m.id)
                 .ok_or_else(|| Error::Other(format!("LM Studio does not list {file} yet; open its My Models page once, then try again")))?;
-            model_load(app, state, EngineKind::LmStudio, key, None).await
+            model_load(app, state, EngineKind::LmStudio, key, None, port, replace).await
         }
         EngineKind::Ollama => {
-            let known = ollama_models().await.unwrap_or_default().iter().any(|m| m.id == plan.model || m.id == format!("{}:latest", plan.model));
+            let known = ollama_models(&state).await.unwrap_or_default().iter().any(|m| m.id == plan.model || m.id == format!("{}:latest", plan.model));
             if !known {
                 return Err(Error::Invalid(format!("Pull {} first (Engines > Ollama > Models)", plan.model)));
             }
-            model_load(app, state, EngineKind::Ollama, plan.model, None).await
+            model_load(app, state, EngineKind::Ollama, plan.model, None, port, replace).await
         }
-        kind => model_load(app, state, kind, plan.model, None).await,
+        kind => model_load(app, state, kind, plan.model, None, port, replace).await,
     }
 }

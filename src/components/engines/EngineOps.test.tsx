@@ -89,6 +89,38 @@ describe("Run this model", () => {
     expect(await screen.findByText(/is loaded in LM Studio/)).toBeInTheDocument();
   });
 
+  it("shows the start guard's decision and port, and plans again on another port after a refusal", async () => {
+    const target = { path: "D:/m/q.gguf", file_name: "q.gguf", name: null };
+    const line = (port: number) => `llama-server -m D:/m/q.gguf -c 8192 -np 1 -ngl all --host 127.0.0.1 --port ${port}`;
+    vi.mocked(engineOpsApi.runPlan)
+      .mockResolvedValueOnce({ engine: "llamacpp", model: "D:/m/q.gguf", steps: [line(9931)], reason: "llama.cpp serves any GGUF file", port: null, decision: { action: "refuse", reason: "Port 9931 is used by a quick launch of llama.cpp with other.gguf.", suggested_port: 9932, can_replace: true } })
+      .mockResolvedValueOnce({ engine: "llamacpp", model: "D:/m/q.gguf", steps: [line(9932)], reason: "llama.cpp serves any GGUF file", port: 9932, decision: { action: "start", port: 9932, note: null } });
+    vi.mocked(engineOpsApi.run).mockResolvedValueOnce({ engine: "llamacpp", model: "D:/m/q.gguf", base_url: "http://127.0.0.1:9932", message: "llama.cpp is starting with q.gguf on :9932", command: line(9932), reused: false, note: null, key: "llamacpp-quick-9932" });
+    render(<RunModelButton target={target} label="q.gguf" />);
+    await userEvent.click(screen.getByRole("button", { name: "Run q.gguf" }));
+    // Refused: the reason and the ways forward, and nothing to run on the taken port.
+    expect(await screen.findByText(/Port 9931 is used by a quick launch/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Replace" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /run with llama.cpp/i })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Use port 9932" }));
+    expect(engineOpsApi.runPlan).toHaveBeenLastCalledWith({ ...target, port: 9932 });
+    // The new plan: where it starts and the exact command, before anything runs.
+    expect(await screen.findByText("Will start on :9932.")).toBeInTheDocument();
+    expect(screen.getByText(line(9932))).toBeInTheDocument();
+    expect(engineOpsApi.run).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: /run with llama.cpp/i }));
+    expect(engineOpsApi.run).toHaveBeenCalledWith({ ...target, port: 9932 });
+    expect(await screen.findByText(/llama.cpp is starting with q.gguf on :9932/)).toBeInTheDocument();
+  });
+
+  it("says nothing was started when Run finds the model already served", async () => {
+    vi.mocked(engineOpsApi.run).mockResolvedValueOnce({ engine: "lmstudio", model: "qwen3.6-35b-a3b", base_url: "http://127.0.0.1:1234", message: "qwen3.6-35b-a3b is already loaded in LM Studio", command: "", reused: true, note: null, key: null });
+    render(<RunModelButton target={{ path: null, file_name: null, name: "qwen3.6-35b-a3b" }} label="qwen3.6-35b-a3b" />);
+    await userEvent.click(screen.getByRole("button", { name: "Run qwen3.6-35b-a3b" }));
+    await userEvent.click(await screen.findByRole("button", { name: /run with lm studio/i }));
+    expect(await screen.findByText(/Nothing was started\. qwen3.6-35b-a3b is already loaded in LM Studio\./)).toBeInTheDocument();
+  });
+
   it("explains when no engine can run it", async () => {
     vi.mocked(engineOpsApi.runPlan).mockResolvedValueOnce(null);
     render(<RunModelButton target={{ path: "D:/m/q.gguf", file_name: null, name: null }} label="q.gguf" />);

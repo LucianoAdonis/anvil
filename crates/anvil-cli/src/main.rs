@@ -66,6 +66,7 @@ async fn main() {
 
 async fn run(args: &[String]) -> anvil_core::Result<()> {
     let store = Store::open(Store::default_root())?;
+    anvil_core::engines::builds::set_build_folders(&store.settings().unwrap_or_default().llamacpp_build_folders);
     match args.first().map(String::as_str) {
         Some("hw") => {
             let h = tokio::task::spawn_blocking(hardware::detect).await.unwrap();
@@ -335,7 +336,8 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
         }
         Some("profiles") => {
             for p in store.profiles()? {
-                println!("{:<24} {:<10} {} (ctx {} x {}, thinking {:?})", p.name, p.engine.display_name(), p.model, p.context, p.parallel, p.thinking);
+                let auto = |v: Option<u64>| v.map(|n| n.to_string()).unwrap_or_else(|| "auto".into());
+                println!("{:<24} {:<10} {} (ctx {} x {}, thinking {:?})", p.name, p.engine.display_name(), p.model, auto(p.context), auto(p.parallel.map(u64::from)), p.thinking);
             }
         }
         Some("run") => {

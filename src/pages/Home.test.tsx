@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../lib/api", async (orig) => {
@@ -17,7 +17,7 @@ describe("Home", () => {
   it("names the rig, then shows memory, running engines and the latest results", async () => {
     const nav = vi.fn();
     render(<Home onNavigate={nav} />);
-    expect(await screen.findByRole("heading", { level: 1, name: /RTX 5090, Ryzen 9 9950X3D, 128 GB RAM, Windows 11/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: /RTX 5090, Ryzen 9 9950X3D, 128 GiB RAM, Windows 11/ })).toBeInTheDocument();
     expect(screen.getByText("VRAM in use")).toBeInTheDocument();
     expect(await screen.findByText(/2 engines running/i)).toBeInTheDocument();
     // The LM Studio row carries its last measured decode, and so does the latest results table.
@@ -54,9 +54,11 @@ describe("Home", () => {
 
   it("puts the last run's thinking state under each running model, and the timing key on Running", async () => {
     render(<Home onNavigate={() => {}} />);
-    const rows = await screen.findAllByText(/^Thinking/);
-    expect(rows.length).toBeGreaterThan(0);
-    expect(rows[0].closest("table")).toHaveClass("home-running");
+    // Results can arrive before the engines: wait for the Running rows, then look inside them.
+    await screen.findByText(/2 engines running/i);
+    const running = document.querySelector<HTMLElement>("table.home-running");
+    expect(running).not.toBeNull();
+    expect(within(running!).getAllByText(/^Thinking/).length).toBeGreaterThan(0);
     // One key per screen, beside the first table that carries a mark.
     expect(screen.queryAllByText("Fastest like for like").length).toBeLessThanOrEqual(1);
   });

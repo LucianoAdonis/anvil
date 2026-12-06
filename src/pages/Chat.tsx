@@ -14,6 +14,7 @@ import { activeMemories, effectiveSettings, newId, planRequest, titleFrom } from
 import { displayTitle, focusMode, headerControls, lastChat, looksLikePath, modelLabel, resolveAvatars, type HeaderControls } from "../lib/chatView";
 import { readAttachment } from "../lib/attachments";
 import { errorText } from "../lib/format";
+import { ForNewcomers } from "../lib/experience";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { parseModelIntent } from "../lib/nav";
 import { Button, Icon, Menu, Modal, Notice, PageHeader, useToast, type MenuEntry } from "../components/ui";
@@ -1031,7 +1032,7 @@ export default function Chat({ onNavigate, active = true }: {
               <div className="chat-empty">
                 <span className="empty-icon"><Icon name="chat" size={22} /></span>
                 <p className="empty-title">Start the conversation</p>
-                <p className="muted">Replies render as Markdown, with speed for every reply. Chats are saved on this PC only.</p>
+                <ForNewcomers><p className="muted">Replies render as Markdown, with speed for every reply. Chats are saved on this PC only.</p></ForNewcomers>
                 <PresetPicker presets={presetView?.presets ?? []} current={currentPreset(presetView, chat.settings)?.id ?? null} onPick={applyPresetToChat} />
                 <div className="suggestions">
                   {STARTERS.map((s) => (

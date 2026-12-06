@@ -9,6 +9,7 @@ import {
   type Budget, type Platform, type SimCell, type SimEngine, type SimMachine, type SpeedValue, type ThisPc, type YourRun,
 } from "../lib/simulator";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
+import { ForNewcomers, useExperience } from "../lib/experience";
 import { Badge, Card, Icon, Notice, PageHeader, Section } from "../components/ui";
 import { HelpTip } from "../components/help/HelpTip";
 import { SpeedFeel } from "../components/simulator/SpeedFeel";
@@ -102,7 +103,7 @@ function MachineHead({ m, extra }: { m: SimMachine; extra?: string }) {
     <th scope="row" className="sim-machine">
       <div className="sim-machine-name">
         {m.name}
-        {m.note && <HelpTip title={m.name}>{m.note}</HelpTip>}
+        {m.note && <HelpTip title={m.name} always>{m.note}</HelpTip>}
       </div>
       <div className="small subtle">{extra ?? meta}</div>
     </th>
@@ -121,6 +122,7 @@ export default function Simulator() {
   const [hw, setHw] = useState<HardwareInfo | null>(null);
   const [results, setResults] = useState<BenchResult[]>([]);
   const [hwError, setHwError] = useState(false);
+  const { showGuidance } = useExperience();
   const [feel, setFeel] = useState<{ decode: number; prefill: number | null } | null>(null);
 
   useEffect(() => {
@@ -188,7 +190,7 @@ export default function Simulator() {
     <div className="page">
       <PageHeader
         title="Speed simulator"
-        description="What a model should run at on different Macs and PC builds, engine by engine. Measured cells link their source; everything else is an estimate with a range."
+        description={showGuidance ? "What a model should run at on different Macs and PC builds, engine by engine. Measured cells link their source; everything else is an estimate with a range." : undefined}
       />
 
       <section className="filter-bar sim-filters" aria-label="Simulator options">
@@ -246,7 +248,7 @@ export default function Simulator() {
           {model.moe && <Badge>{model.active_b}B active of {model.total_b}B <HelpTip term="moe" /></Badge>}
           {q && <Badge tone={q.tone} dot>{q.label}</Badge>}
           <button type="button" className="link-button small" onClick={() => jump("quant-quality")}>Quality by quant</button>
-          <button type="button" className="link-button small" onClick={() => jump("speed-feel")}>What does tok/s feel like?</button>
+          {showGuidance && <button type="button" className="link-button small" onClick={() => jump("speed-feel")}>What does tok/s feel like?</button>}
         </div>
       </Card>
 
@@ -267,7 +269,7 @@ export default function Simulator() {
               <th scope="col">Machine</th>
               {engines.map((e) => (
                 <th key={e.id} scope="col" className="sim-engine">
-                  {e.label} <HelpTip title={e.label}>{e.basis}</HelpTip>
+                  {e.label} <HelpTip title={e.label} always>{e.basis}</HelpTip>
                 </th>
               ))}
             </tr>
@@ -324,13 +326,15 @@ export default function Simulator() {
           </Section>
         </div>
 
-        <div id="speed-feel" className="sim-anchor">
-          <Section title="What does tok/s feel like?" hint="Move the sliders, or open it from a benchmark result">
-            <Card>
-              <SpeedFeel decode={feel?.decode ?? 30} prefill={feel?.prefill ?? 1000} />
-            </Card>
-          </Section>
-        </div>
+        <ForNewcomers>
+          <div id="speed-feel" className="sim-anchor">
+            <Section title="What does tok/s feel like?" hint="Move the sliders, or open it from a benchmark result">
+              <Card>
+                <SpeedFeel decode={feel?.decode ?? 30} prefill={feel?.prefill ?? 1000} />
+              </Card>
+            </Section>
+          </div>
+        </ForNewcomers>
 
         <Section title="How the estimate works" hint="Short version; the full method has error bars">
           <Card>

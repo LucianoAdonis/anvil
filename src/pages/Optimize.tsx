@@ -20,15 +20,16 @@ import PromptBuilder, { CopyButton } from "./OptimizePrompts";
 import { HelpTip } from "../components/help/HelpTip";
 import { Tip } from "../components/Tip";
 import { tipSlug } from "../lib/tips";
+import { useExperience } from "../lib/experience";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { parseOptimizeIntent, selectProfileIntent, useGoTo, type OptimizePrefill } from "../lib/nav";
 
 type Tab = "optimizer" | "prompts";
 
 export const EVIDENCE: Record<Evidence, { label: string; tone: Tone; title: string }> = {
-  measured: { label: "Measured", tone: "ok", title: "Measured on the reference PC (local-llm-benchmarks, 2026-11-28)" },
+  measured: { label: "Measured", tone: "ok", title: "Measured on the Anvil author's RTX 5090 PC (2026-11-28 and 2026-11-30), not on this PC; the reason gives the date and run count" },
   estimate: { label: "Estimate", tone: "accent", title: "Computed from the GGUF header and your hardware" },
-  rule_of_thumb: { label: "Rule of thumb", tone: "warn", title: "Common practice, not measured here" },
+  rule_of_thumb: { label: "Rule of thumb", tone: "warn", title: "Common practice, not measured on the author's PC" },
   engine_default: { label: "Default", tone: "neutral", title: "The engine's own default, kept on purpose" },
 };
 
@@ -56,6 +57,7 @@ function ctxLabel(n: number): string {
 function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
   const notify = useToast();
   const goTo = useGoTo();
+  const { isExpert } = useExperience();
   // Opened from a profile, an engine card or a built-in default: those values win over the
   // running engine's, and the page links back to where it came from.
   const prefilled = useRef(prefill);
@@ -259,7 +261,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
         {rec && (
           <>
             <div className="grid-tiles" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
-              <Stat label="Parallel slots" value={rec.slots} hint={rec.slots === 1 ? "one request at a time" : `${rec.slots} requests at once`} />
+              <Stat label="Parallel slots" value={rec.slots} hint={isExpert ? undefined : rec.slots === 1 ? "one request at a time" : `${rec.slots} requests at once`} />
               <Stat label="Context per slot" value={ctxLabel(rec.context_per_slot)} hint={`${ctxLabel(rec.total_context)} in total`} />
               <Stat label="KV cache" value={rec.kv_cache} hint={rec.kv_per_slot_bytes != null ? `${bytes(rec.kv_per_slot_bytes)} per slot` : "no header to size it"} />
               <Stat

@@ -1,12 +1,15 @@
 // A small "What does this feel like?" link that opens the speed guide on the Speed simulator page
 // with the given speeds already on the sliders.
+import { useExperience } from "../../lib/experience";
 import { useGoTo } from "../../lib/nav";
 import { feelIntent } from "../../lib/simulator";
 import type { BenchResult } from "../../lib/api";
 
 export function FeelLink({ decode, prefill, label = "What does this feel like?" }: { decode: number; prefill?: number | null; label?: string }) {
   const goTo = useGoTo();
-  if (!(decode > 0)) return null;
+  // Experts read tok/s as it is; the speed guide is hidden for them.
+  const { showGuidance } = useExperience();
+  if (!(decode > 0) || !showGuidance) return null;
   return (
     <button type="button" className="link-button small" onClick={() => goTo("simulator", feelIntent(decode, prefill))}>
       {label}

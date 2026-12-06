@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, type BuildTier, type CommunityResult } from "../lib/api";
 import { tps, errorText } from "../lib/format";
 import buildsData from "../../data/builds.json";
@@ -13,6 +13,7 @@ import {
   metric,
   NO_FILTERS,
   optionsOf,
+  ranks,
   runLabel,
   serverFilters,
   SORT_NAMES,
@@ -106,57 +107,121 @@ function ResultCell({ r, sort }: { r: CommunityRow; sort: SortKey }) {
   );
 }
 
-function RowsTable({ rows, sort }: { rows: CommunityRow[]; sort: SortKey }) {
+const runText = (r: CommunityRow) => (r.source === "community" ? runLabel(r.run) : r.runLabel);
+
+/** Everything a row knows, shown when the row is expanded. */
+function RowDetails({ r }: { r: CommunityRow }) {
+  const items: [string, ReactNode][] = [
+    ["Model as named", r.model],
+    ["Quant", r.quant ?? "not reported"],
+    ["Engine", r.engineLabel],
+    ["Run", runText(r)],
+    ["Thinking", r.thinkingObserved ? `requested ${r.thinking}, seen ${r.thinkingObserved}` : `requested ${r.thinking}, not observed`],
+    ["Hardware", r.hardwareDetail || r.hardwareClass],
+  ];
+  if (r.source === "community") {
+    items.push(["Context and slots", r.context == null && r.parallel == null ? "not shared" : `${r.context ?? "?"} tokens, ${r.parallel ?? "?"} slot${r.parallel === 1 ? "" : "s"}`]);
+  }
+  items.push(["Date", r.date.slice(0, 10)]);
+  if (r.note) items.push(["Note", r.note]);
+  if (r.sourceUrl) {
+    items.push(["Source", <a href={r.sourceUrl} target="_blank" rel="noreferrer">{r.sourceUrl}</a>]);
+  }
+  return (
+    <dl className="dl compact">
+      {items.map(([k, v]) => (
+        <Fragment key={k}>
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
+}
+
+/** One group's rows. In a like-for-like group the model, engine, run and thinking are in the
+ *  group's header, so the table keeps to hardware, the number and the source; ranks count only
+ *  inside the group. Details open per row. */
+function RowsTable({ group, sort, alike }: { group: Group; sort: SortKey; alike: boolean }) {
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
   const head = sort === "date" || sort === "model" ? "Decode tok/s" : SORT_NAMES[sort];
+  const rank = ranks(group, sort);
+  const ranked = rank.some((x) => x != null);
+  const columns = (ranked ? 1 : 0) + (alike ? 0 : 2) + 4;
+  const toggle = (key: string) =>
+    setOpen((o) => {
+      const n = new Set(o);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      return n;
+    });
   return (
     <TableWrap>
-      <table>
+      <table aria-label={`${group.label} results`}>
         <thead>
           <tr>
-            <th className="num" style={{ width: 36 }}>#</th>
-            <th>Source</th>
-            <th>Model</th>
-            <th>Engine</th>
+            {ranked && <th className="num" style={{ width: 36 }} title="Rank inside this group">#</th>}
+            {!alike && <th>Model</th>}
             <th>Hardware</th>
-            <th>Run</th>
-            <th>Thinking</th>
+            {!alike && <th>Thinking</th>}
             <th className="num" style={{ minWidth: 130 }}>{head}</th>
-            <th>Verdict</th>
-            <th>Date</th>
+            <th>Source</th>
+            <th><span className="sr-only">Details</span></th>
           </tr>
         </thead>
         <tbody>
-          {rows.map((r, i) => (
-            <tr key={r.key} data-source={r.source}>
-              <td className="num subtle">{i + 1}</td>
-              <td>
-                <Badge tone={SOURCE_TONE[r.source]}>{SOURCE_NAMES[r.source]}</Badge>
-                {r.sourceUrl && (
-                  <div className="cell-sub">
-                    <a href={r.sourceUrl} target="_blank" rel="noreferrer" title={r.sourceUrl}>{sourceSite(r.sourceUrl) || "source"}</a>
-                  </div>
+          {group.rows.map((r, i) => {
+            const isOpen = open.has(r.key);
+            return (
+              <Fragment key={r.key}>
+                <tr data-source={r.source}>
+                  {ranked && <td className="num subtle">{rank[i] ?? ""}</td>}
+                  {!alike && (
+                    <td style={{ maxWidth: 280 }}>
+                      <div className="cell-main" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={r.note || r.model}>{r.model}</div>
+                      <div className="cell-sub" style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={r.runLabel}>
+                        {r.engineLabel} · {runText(r)}
+                      </div>
+                    </td>
+                  )}
+                  <td>
+                    <div className="cell-flex" style={{ whiteSpace: "nowrap" }}>
+                      {alike && r.engine !== "other" && <EngineIcon {...engineMeta(r.engine)} size={20} />}
+                      <span className="cell-main">{r.gpu}</span>
+                    </div>
+                    <div className="cell-sub" title={r.hardwareDetail} style={{ whiteSpace: "nowrap" }}>
+                      {r.hardwareClass}{alike ? ` · ${r.engineLabel}` : ""}
+                    </div>
+                  </td>
+                  {!alike && <td><ThinkingCell r={r} /></td>}
+                  <td className="num"><ResultCell r={r} sort={sort} /></td>
+                  <td>
+                    <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
+                      <Badge tone={SOURCE_TONE[r.source]}>{SOURCE_NAMES[r.source]}</Badge>
+                      <Badge tone={VERDICT_TONE[r.verdict]}>{VERDICT_NAMES[r.verdict]}</Badge>
+                    </div>
+                    {r.sourceUrl && (
+                      <div className="cell-sub">
+                        <a href={r.sourceUrl} target="_blank" rel="noreferrer" title={r.sourceUrl}>{sourceSite(r.sourceUrl) || "source"}</a>
+                      </div>
+                    )}
+                  </td>
+                  <td className="actions">
+                    <Button size="sm" variant="ghost" aria-expanded={isOpen} aria-label={`${isOpen ? "Hide" : "Show"} details of ${r.model} on ${r.gpu}`} onClick={() => toggle(r.key)}>
+                      {isOpen ? "Hide" : "Details"}
+                    </Button>
+                  </td>
+                </tr>
+                {isOpen && (
+                  <tr>
+                    <td colSpan={columns}>
+                      <RowDetails r={r} />
+                    </td>
+                  </tr>
                 )}
-              </td>
-              <td className="cell-main" style={{ whiteSpace: "nowrap" }} title={r.note || undefined}>{r.model}</td>
-              <td>
-                <div className="cell-flex" style={{ whiteSpace: "nowrap" }}>
-                  {r.engine !== "other" && <EngineIcon {...engineMeta(r.engine)} size={20} />}
-                  <span>{r.engineLabel}</span>
-                </div>
-              </td>
-              <td>
-                <div className="cell-main">{r.gpu}</div>
-                <div className="cell-sub" title={r.hardwareDetail} style={{ whiteSpace: "nowrap" }}>{r.hardwareClass}</div>
-              </td>
-              <td title={r.runLabel} style={{ maxWidth: 220 }}>
-                <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.source === "community" ? runLabel(r.run) : r.runLabel}</div>
-              </td>
-              <td><ThinkingCell r={r} /></td>
-              <td className="num"><ResultCell r={r} sort={sort} /></td>
-              <td><Badge tone={VERDICT_TONE[r.verdict]}>{VERDICT_NAMES[r.verdict]}</Badge></td>
-              <td className="num small muted" style={{ whiteSpace: "nowrap" }}>{r.date.slice(0, 10)}</td>
-            </tr>
-          ))}
+              </Fragment>
+            );
+          })}
         </tbody>
       </table>
     </TableWrap>
@@ -168,7 +233,7 @@ export default function Community() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [group, setGroup] = useState<GroupKey>("none");
+  const [group, setGroup] = useState<GroupKey>("like");
   const [sort, setSort] = useState<SortKey>("decode");
   const [now] = useState(() => Date.now());
 
@@ -213,20 +278,23 @@ export default function Community() {
   const toggleSource = (s: Source) =>
     set("sources", filters.sources.includes(s) ? filters.sources.filter((x) => x !== s) : SOURCES.filter((x) => x === s || filters.sources.includes(x)));
 
-  // Ungrouped, the three sources get their own sections; grouped, each group mixes them with a
-  // source badge and colour on every row.
+  // Ungrouped, the three sources get their own sections, listed without ranks; grouped, each group
+  // mixes them with a source badge and colour on every row. Like for like (the default) ranks rows
+  // only against rows with the same model, quant, engine, run and thinking.
   const sections: { title: string; hint?: string; source?: Source; groups: Group[] }[] =
     group === "none"
       ? SOURCES.filter((s) => filters.sources.includes(s))
           .map((s) => ({ title: SOURCE_NAMES[s], hint: SOURCE_HINTS[s], source: s, groups: groupRows(visible.filter((r) => r.source === s), "none", sort) }))
           .filter((x) => x.groups[0].rows.length > 0)
-      : [{ title: `By ${GROUP_NAMES[group].toLowerCase()}`, groups: groupRows(visible, group, sort) }];
+      : group === "like"
+        ? [{ title: "Like for like", hint: "Each group is one model and quant on one engine, with the same run and thinking state. Ranks count only inside a group.", groups: groupRows(visible, "like", sort) }]
+        : [{ title: `By ${GROUP_NAMES[group].toLowerCase()}`, groups: groupRows(visible, group, sort) }];
 
   return (
     <div className="page">
       <PageHeader
         title="Community"
-        description="Shared results, published reports and the reference PC, kept apart. Compare like with like: same model, run and thinking state."
+        description="Shared results, published reports and the reference PC, each marked with its source. Compare like with like: same model and quant, engine, run and thinking state."
       />
 
       {error && <Notice tone="error">{error}</Notice>}
@@ -324,13 +392,16 @@ export default function Community() {
             {sec.groups.map((g) => (
               <Card key={g.key}>
                 {group !== "none" && (
-                  <h3 style={{ margin: "0 0 4px", fontSize: 15 }}>
-                    {g.label} <span className="subtle small">{g.rows.length} {g.rows.length === 1 ? "row" : "rows"}</span>
-                  </h3>
+                  <>
+                    <h3 style={{ margin: "0 0 4px", fontSize: 15 }}>
+                      {g.label} <span className="subtle small">{g.rows.length} {g.rows.length === 1 ? "row" : "rows"}</span>
+                    </h3>
+                    {g.detail && <p className="small muted" style={{ margin: 0 }}>{g.detail}</p>}
+                  </>
                 )}
-                <GroupChart group={g} sort={sort} />
+                {group !== "none" && g.ranked !== false && <GroupChart group={g} sort={sort} />}
                 <div style={{ marginTop: 10 }}>
-                  <RowsTable rows={g.rows} sort={sort} />
+                  <RowsTable group={g} sort={sort} alike={group === "like" && g.ranked === true} />
                 </div>
               </Card>
             ))}

@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { useExperience } from "../lib/experience";
 import { useTips } from "../lib/tips";
 import { Icon } from "./ui";
 
-/** The lightbulb in the status bar: tips on this page and every dismissed tip, with Restore. */
+/** The lightbulb in the status bar: tips on this page and every dismissed tip, with Restore.
+ * Hidden at the expert level. */
 export default function TipsButton() {
   const tips = useTips();
+  const { isExpert } = useExperience();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
 
@@ -17,7 +20,7 @@ export default function TipsButton() {
     return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
   }, [open]);
 
-  if (!tips) return null;
+  if (!tips || isExpert) return null;
   const hidden = tips.dismissed.length;
   const here = tips.current;
   const elsewhere = tips.dismissed.filter((d) => !here.some((c) => c.id === d.id));

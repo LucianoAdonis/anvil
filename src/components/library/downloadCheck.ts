@@ -1,0 +1,132 @@
+// What to say before a download that will not run well here, or will not fit on the disk.
+// Pure, so it can be tested without a page. The fit rule is anvil-core's catalog::fit_label and
+// the disk rule is downloads::check_space (the backend checks again when the download starts).
+import type { Disk, FitLabel, HardwareInfo, HfFile } from "../../lib/api";
+import { bytes } from "../../lib/format";
+
+/** Memory a model can use on this PC. */
+export interface Budget {
+  vramBytes: number;
+  ramBytes: number;
+  /** Apple Silicon: the GPU's memory is a share of RAM. */
+  unified: boolean;
+}
+
+/** Like HardwareInfo::fit_budget in anvil-core: the largest GPU's VRAM, and RAM (less the GPU's
+ *  share on Apple Silicon). Without the unified-share setting, which only the backend reads. */
+export function budgetOf(hw: HardwareInfo): Budget {
+  const vram = Math.max(0, ...hw.gpus.map((g) => g.vram_total_mb)) * 1024 * 1024;
+  const unified = hw.gpus.some((g) => g.vendor === "apple");
+  return { vramBytes: vram, ramBytes: unified ? Math.max(0, hw.ram_total_bytes - vram) : hw.ram_total_bytes, unified };
+}
+
+/** anvil-core catalog::fit_label: file plus 20% fits in VRAM, file fits in VRAM, file fits in VRAM
+ *  plus 70% of RAM, or too big. */
+export function fitLabel(size: number, vram: number, ram: number): FitLabel {
+  if (vram > 0 && size * 1.2 <= vram) return "fits";
+  if (size <= vram) return "tight";
+  if (size <= vram + 0.7 * ram) return "offload";
+  return "too_big";
+}
+
+/** The disk holding `path`: the longest mount point it starts with, any case or slash. */
+export function diskFor(disks: Disk[], path: string): Disk | null {
+  const norm = (s: string) => s.replace(/\\/g, "/").toLowerCase();
+  const p = norm(path).replace(/^\/\/\?\//, "");
+  let best: Disk | null = null;
+  for (const d of disks) {
+    const m = norm(d.mount).replace(/\/+$/, "");
+    if (!d.mount || !(p === m || p.startsWith(`${m}/`))) continue;
+    if (!best || d.mount.length > best.mount.length) best = d;
+  }
+  return best;
+}
+
+/** Space the backend keeps free after every download (downloads::DISK_RESERVE). */
+export const DISK_RESERVE = 2 * 1024 ** 3;
+
+/** Another quant of the same repository. `key` is whatever the caller needs to download it. */
+export interface QuantOption {
+  key: string;
+  label: string;
+  bytes: number;
+  fit: FitLabel;
+}
+
+export interface DownloadWarning {
+  title: string;
+  /** One sentence per problem. */
+  reasons: string[];
+  /** The largest smaller quant of the same repository that fits the GPU (and the disk). */
+  smaller: QuantOption | null;
+}
+
+const RANK: Record<FitLabel, number> = { fits: 0, tight: 1, offload: 2, too_big: 3 };
+
+/** Null when the download is fine; otherwise why it needs a second look. Asks when the model
+ *  spills to RAM ("offload"), cannot run at all ("too_big"), or is larger than the free disk. */
+export function downloadWarning(o: { name: string; bytes: number; fit: FitLabel | null; budget: Budget | null; disk: Disk | null; others?: QuantOption[] }): DownloadWarning | null {
+  const reasons: string[] = [];
+  let title = "";
+  const vram = o.budget ? bytes(o.budget.vramBytes) : null;
+  const gpu = o.budget?.unified ? "GPU share of memory" : "GPU";
+  if (o.fit === "offload") {
+    title = "Runs partly on the CPU";
+    reasons.push(
+      o.budget && o.budget.vramBytes > 0
+        ? `${o.name} is ${bytes(o.bytes)} and this PC's ${gpu} has ${vram} of VRAM, so it runs partly on the CPU, slower.`
+        : `${o.name} is ${bytes(o.bytes)} and this PC has no GPU memory Anvil can use, so it runs on the CPU, slower.`,
+    );
+  } else if (o.fit === "too_big") {
+    title = "Too big for this PC";
+    reasons.push(
+      o.budget
+        ? `${o.name} is ${bytes(o.bytes)}, more than this PC's ${vram} of VRAM and ${bytes(o.budget.ramBytes)} of RAM can hold, so it will not run here.`
+        : `${o.name} is ${bytes(o.bytes)}, more than this PC's memory can hold, so it will not run here.`,
+    );
+  }
+  const shortOfDisk = (size: number) => o.disk != null && size + DISK_RESERVE > o.disk.available_bytes;
+  if (o.bytes > 0 && shortOfDisk(o.bytes) && o.disk) {
+    title ||= "Not enough disk space";
+    reasons.push(
+      `It needs ${bytes(o.bytes)} on ${o.disk.mount}, which has ${bytes(o.disk.available_bytes)} free, and Anvil keeps ${bytes(DISK_RESERVE)} spare: the download will not start until there is room.`,
+    );
+  }
+  if (reasons.length === 0) return null;
+  const fitProblem = o.fit === "offload" || o.fit === "too_big";
+  const smaller =
+    (o.others ?? [])
+      .filter((q) => q.bytes > 0 && q.bytes < o.bytes && !shortOfDisk(q.bytes) && (fitProblem ? q.fit === "fits" || q.fit === "tight" : RANK[q.fit] <= RANK[o.fit ?? "fits"]))
+      .sort((a, b) => RANK[a.fit] - RANK[b.fit] || b.bytes - a.bytes)[0] ?? null;
+  return { title, reasons, smaller };
+}
+
+const SHARD = /-(\d{5})-of-(\d{5})\.gguf$/i;
+
+/** A whole model in a repository: every file it takes (split parts in order). */
+export type RepoQuant = QuantOption & { files: HfFile[] };
+
+/** Whole models in a repository's file list: split parts summed under their first part, each
+ *  with its fit here. Vision projectors are left out. */
+export function quantOptions(files: HfFile[], budget: Budget | null): RepoQuant[] {
+  const out = new Map<string, RepoQuant>();
+  for (const f of files) {
+    if (!f.path.toLowerCase().endsWith(".gguf") || /mmproj/i.test(f.path)) continue;
+    const base = f.path.replace(SHARD, "");
+    const parts = [...(out.get(base)?.files ?? []), f].sort((a, b) => a.path.localeCompare(b.path));
+    const size = parts.reduce((n, x) => n + x.size, 0);
+    out.set(base, { key: parts[0].path, label: f.quant ?? base.split("/").pop() ?? base, bytes: size, fit: budget ? fitLabel(size, budget.vramBytes, budget.ramBytes) : "fits", files: parts });
+  }
+  return [...out.values()];
+}
+
+/** The whole model a file belongs to, among `quants`. */
+export function quantFor(quants: RepoQuant[], path: string): RepoQuant | null {
+  return quants.find((q) => q.files.some((f) => f.path === path)) ?? null;
+}
+
+/** Bytes of the whole model `path` belongs to (its split parts summed). */
+export function modelSizeOf(files: HfFile[], path: string): number {
+  const base = path.replace(SHARD, "");
+  return files.filter((f) => f.path.replace(SHARD, "") === base).reduce((n, f) => n + f.size, 0);
+}

@@ -13,7 +13,7 @@ export function mockApi() {
     enginesInstalled: vi.fn().mockResolvedValue(f.installed),
     engineInstall: vi.fn().mockResolvedValue(7),
     engineStart: vi.fn().mockResolvedValue({ profile: "qwen36-lmstudio", engine: "lmstudio", base_url: "http://127.0.0.1:1235", pid: null, command: ["lms", "load"] }),
-    engineStop: vi.fn().mockResolvedValue(true),
+    engineStop: vi.fn().mockResolvedValue({ stopped: true, message: "Stopped llama.cpp on :9931." }),
     engineLaunch: vi.fn().mockResolvedValue({ profile: "strata-quick", engine: "strata", base_url: "http://127.0.0.1:8080", pid: 4242, command: ["strata", "serve"] }),
     engineLogs: vi.fn().mockResolvedValue(["$ strata serve --profile C:/S/install/strata-qwen36.json", "server ready on 127.0.0.1:8080"]),
     strataModels: vi.fn().mockResolvedValue(f.strataModels),
@@ -84,6 +84,16 @@ export function mockApi() {
     engineUpdates: vi.fn().mockResolvedValue(f.updates),
     engineRuns: vi.fn().mockResolvedValue(f.engineRuns),
     engineRestart: vi.fn().mockResolvedValue({ profile: "big-llama", engine: "llamacpp", base_url: "http://127.0.0.1:8082", pid: 5000, command: ["llama-server"] }),
+    // What a start would do: by default a start on the engine's default port.
+    enginePreflight: vi.fn().mockImplementation(async (req: { engine: string; port?: number | null; profile?: { name: string; port?: number | null } | null }) => {
+      const def = f.defaultStartPort[req.engine] ?? 8080;
+      const port = req.port ?? req.profile?.port ?? def;
+      return { action: "start", port, note: null, examined_port: port, default_port: def, key: req.profile?.name ?? `${req.engine}-quick`, message: null };
+    }),
+    // The engine store asks for one snapshot first; rejecting like an older backend makes it use
+    // the separate commands above, which tests mock one by one. Tests of the snapshot path give
+    // it a value (src/lib/engineStatus.test.ts).
+    enginesSnapshot: vi.fn().mockRejectedValue("command engines_snapshot not found"),
     downloadsList: vi.fn().mockResolvedValue(f.downloadItems),
     downloadEnqueue: vi.fn().mockImplementation(async (req: { repo: string; path: string; sha256: string | null; size: number | null }) => ({
       ...f.downloadItems[0], id: "new", repo: req.repo, path: req.path, sha256: req.sha256, total: req.size ?? 0, downloaded: 0, state: "queued",
@@ -290,7 +300,17 @@ export function mockAppuxApi() {
     tipsDismissed: vi.fn().mockImplementation(async () => dismissed),
     tipDismiss: vi.fn().mockImplementation(async (id: string, title: string) => (dismissed = [...dismissed.filter((t) => t.id !== id), { id, title }])),
     tipsRestore: vi.fn().mockImplementation(async (id: string | null) => (dismissed = id == null ? [] : dismissed.filter((t) => t.id !== id))),
-    loadPreview: vi.fn().mockImplementation(async (kind: string, model: string, context: number | null) =>
-      kind === "lmstudio" ? ["lms server start", `lms load ${model} -y${context ? ` -c ${context}` : ""}`] : [`llama-server -m "${model}" --port 8080 -c ${context ?? 8192} -ngl 999`]),
+    loadPreview: vi.fn().mockImplementation(async (kind: string, model: string, context: number | null, opts: { port?: number | null } = {}) =>
+      kind === "lmstudio" ? ["lms server start", `lms load ${model} -y${context ? ` -c ${context}` : ""}`] : [`llama-server -m "${model}" -c ${context ?? 8192} -np 1 -ngl all --host 127.0.0.1 --port ${opts.port ?? 9931} --jinja --reasoning-budget 0`]),
+  };
+}
+
+// What a running engine applied (`effectiveApi` in src/lib/api.ts). Usage:
+//   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), effectiveApi: mockEffectiveApi() }));
+export function mockEffectiveApi() {
+  return {
+    read: vi.fn().mockImplementation(async (req: import("../lib/api").EffectiveRequest) => (req.key ? f.appliedLlama : f.appliedExternal)),
+    lmstudioLoaded: vi.fn().mockResolvedValue(f.lmstudioLoaded),
+    reload: vi.fn().mockResolvedValue(f.lmstudioReloaded),
   };
 }

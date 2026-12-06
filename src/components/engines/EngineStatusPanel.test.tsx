@@ -47,6 +47,20 @@ describe("EngineStatusPanel", () => {
     expect((await within(running).findByLabelText("log of qwen36-llama")).textContent).toContain("server ready");
   });
 
+  it("sets no interval of its own: it reads the shared engine state and shows when it was checked", async () => {
+    const intervals = vi.spyOn(globalThis, "setInterval");
+    render(<EngineStatusPanel />);
+    const setOnMount = intervals.mock.calls.map(([, ms]) => ms);
+    intervals.mockRestore();
+    // The one interval is the shared one-second clock behind "checked N s ago"; the poll is the
+    // shared store's timer, the same one every engine view uses.
+    expect(setOnMount).toEqual([1000]);
+    await screen.findByRole("group", { name: "qwen36-llama" });
+    expect(screen.getByText(/^checked \d+ s ago$/i)).toBeInTheDocument();
+    expect(screen.queryByText(/refreshes every/i)).not.toBeInTheDocument();
+    expect(api.engineRuns).toHaveBeenCalledTimes(1);
+  });
+
   it("reports errors and an empty state", async () => {
     vi.mocked(api.engineRuns).mockResolvedValueOnce([]);
     render(<EngineStatusPanel />);

@@ -99,6 +99,62 @@ describe("Benchmarks: start a model", () => {
     expect(await within(card).findByText(/not enough memory/)).toBeInTheDocument();
   });
 
+  it("says plainly that nothing was started when the model was already served", async () => {
+    const served: EngineStatus = { ...idleLms, models: [{ id: "qwen3.6-35b-a3b", loaded: true, context_length: 8192, quantization: null, embedding: false }] };
+    vi.mocked(api.enginesDetect).mockResolvedValue([served]);
+    vi.mocked(engineOpsApi.localModels).mockResolvedValue(f.lmsLocalModels);
+    const note = "qwen3.6-35b-a3b is already loaded in LM Studio on :1234; nothing new was loaded.";
+    vi.mocked(engineOpsApi.load).mockResolvedValue({ engine: "lmstudio", model: "qwen3.6-35b-a3b", base_url: "http://127.0.0.1:1234", message: note, command: "", reused: true, note, key: null });
+    render(<Benchmarks />);
+    await userEvent.click(await screen.findByRole("button", { name: /load a model/i }));
+    const card = screen.getByRole("generic", { name: "Start a model" });
+    await waitFor(() => expect(within(card).getByRole("button", { name: /load in lm studio/i })).toBeEnabled());
+    await userEvent.click(within(card).getByRole("button", { name: /load in lm studio/i }));
+    const ready = await screen.findByText(/qwen3.6-35b-a3b is ready in LM Studio and selected below/, {}, { timeout: 4000 });
+    expect(ready).toHaveTextContent("nothing new was loaded");
+  });
+
+  it("offers another port when the start guard refuses the load, shows that command, then loads there", async () => {
+    vi.mocked(api.enginesDetect).mockResolvedValue([]);
+    vi.mocked(engineOpsApi.localModels).mockResolvedValue(f.lmsLocalModels);
+    vi.mocked(engineOpsApi.load).mockRejectedValueOnce("Port 1234 is used by Open WebUI, which is not LM Studio.");
+    vi.mocked(api.enginePreflight).mockResolvedValueOnce({ action: "refuse", reason: "Port 1234 is in use.", suggested_port: 1235, can_replace: false, examined_port: 1234, default_port: 1234, key: "lmstudio-quick", message: null });
+    vi.mocked(engineOpsApi.load).mockImplementationOnce(() => new Promise(() => {}));
+    render(<Benchmarks />);
+    const card = await screen.findByRole("generic", { name: "Start a model" });
+    await waitFor(() => expect(within(card).getByRole("button", { name: /load in lm studio/i })).toBeEnabled());
+    await userEvent.click(within(card).getByRole("button", { name: /load in lm studio/i }));
+    // The start's own words, and the way out the guard offers.
+    expect(await within(card).findByText("Port 1234 is used by Open WebUI, which is not LM Studio.")).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Replace" })).not.toBeInTheDocument();
+    await userEvent.click(within(card).getByRole("button", { name: "Use port 1235" }));
+    // That port's command is shown first; Load runs it.
+    await waitFor(() => expect(appuxApi.loadPreview).toHaveBeenLastCalledWith("lmstudio", "qwen3.6-35b-a3b", 8192, { port: 1235 }));
+    await userEvent.click(await within(card).findByRole("button", { name: /load in lm studio/i }));
+    expect(engineOpsApi.load).toHaveBeenLastCalledWith("lmstudio", "qwen3.6-35b-a3b", 8192, { port: 1235 });
+    expect(await within(card).findByRole("progressbar", { name: /loading qwen3.6 35b a3b/i })).toBeInTheDocument();
+  });
+
+  it("says before a llama.cpp start that the guard refuses it, and previews the free port", async () => {
+    const gguf = "D:/m/gemma-3-4b-Q4_K_M.gguf";
+    vi.mocked(api.enginesDetect).mockResolvedValue([]);
+    vi.mocked(api.enginesInstalled).mockResolvedValueOnce([{ ...f.installed[1], installation: { kind: "llamacpp", installed: true, path: "C:/Anvil/engines/llamacpp/llama-server.exe" } }]);
+    vi.mocked(engineOpsApi.localModels).mockResolvedValue([{ id: gguf, name: "gemma-3-4b-Q4_K_M.gguf", size_bytes: 3_000_000_000, loaded: false, loaded_as: null, quantization: null, context_length: null, file_name: "gemma-3-4b-Q4_K_M.gguf", embedding: false }]);
+    const reason = "llama.cpp already runs other.gguf on :9931 (a quick launch by Anvil). Replace it, stop it first, or use port 9932 for a second server.";
+    vi.mocked(appuxApi.loadPreview).mockRejectedValueOnce(reason);
+    vi.mocked(api.enginePreflight).mockResolvedValueOnce({ action: "refuse", reason, suggested_port: 9932, can_replace: true, examined_port: 9931, default_port: 9931, key: "llamacpp-quick", message: null });
+    vi.mocked(engineOpsApi.load).mockImplementationOnce(() => new Promise(() => {}));
+    render(<Benchmarks />);
+    const card = await screen.findByRole("generic", { name: "Start a model" });
+    expect(await within(card).findByText(reason)).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Replace" })).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: /load in llama.cpp/i })).toBeDisabled();
+    await userEvent.click(within(card).getByRole("button", { name: "Use port 9932" }));
+    expect(await within(card).findByText(/--port 9932/)).toBeInTheDocument();
+    await userEvent.click(within(card).getByRole("button", { name: /load in llama.cpp/i }));
+    expect(engineOpsApi.load).toHaveBeenLastCalledWith("llamacpp", gguf, 8192, { port: 9932 });
+  });
+
   it("can be opened on demand when a model is already ready", async () => {
     vi.mocked(api.enginesDetect).mockResolvedValue(f.engines);
     render(<Benchmarks />);

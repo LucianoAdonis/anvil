@@ -1780,3 +1780,20 @@ td.fig-lead { font-size: 15px; }
 .results-table { min-width: 1140px; }
 /* A rig part never breaks inside itself; the line wraps only between parts. */
 .rig-part { white-space: nowrap; }
+
+/* Experience level (src/lib/experience.tsx): the one-time question and a paused guide sit above
+   the page; the guide's level choices are cards. */
+.shell-notice { padding-top: 14px; padding-bottom: 0; }
+.shell-notice .notice { margin: 0; }
+.level-choice { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; gap: 4px; transition: background-color 120ms var(--ease), border-color 120ms var(--ease); }
+/* Hover takes the Ink Wash; the chosen level deepens it to 8 percent ink and strengthens the border
+   to Control Edge. Focus keeps the app's 2px ink outline. */
+.level-choice:hover { border-color: var(--line-strong); background: var(--accent-soft); }
+.level-choice[aria-pressed="true"] { border-color: var(--line-strong); background: color-mix(in srgb, var(--text) 8%, transparent); }
+@media (prefers-reduced-motion: reduce) { .level-choice { transition: none; } }
+/* The glossary drawer opens from a ? inside dialogs too: keep it above them. */
+.glossary-layer { position: fixed; z-index: 70; }
+/* Benchmarks results: the verdict column can also carry "settings not verified" and "ended early"
+   (src/components/bench/logic.ts resultMarks), so the table needs more room before the model column
+   drops under about 160px. */
+.results-table { min-width: 1240px; }

@@ -26,8 +26,8 @@ describe("rig line", () => {
   });
 
   it("puts the rig on one line, without repeating an Apple chip", () => {
-    expect(rigLine(hardware)).toBe("RTX 5090 · Ryzen 9 9950X3D · 128 GB RAM · Windows 11");
+    expect(rigLine(hardware)).toBe("RTX 5090 · Ryzen 9 9950X3D · 128 GiB RAM · Windows 11");
     const mac = { ...hardware, os: "Darwin", os_version: "15.2", cpu_brand: "Apple M4 Max", ram_total_bytes: 64 * 1024 ** 3, gpus: [{ ...hardware.gpus[0], name: "Apple M4 Max", vendor: "apple" as const }] };
-    expect(rigLine(mac)).toBe("Apple M4 Max · 64 GB unified · macOS 15.2");
+    expect(rigLine(mac)).toBe("Apple M4 Max · 64 GiB unified · macOS 15.2");
   });
 });

@@ -43,6 +43,21 @@ pub struct SharedScenario {
     pub decode_cv: f64,
     pub aggregate_tps: f64,
     pub errors: u32,
+    /// Extra (servers that do not know it drop it): median output tokens per request, so a
+    /// rate is never read without the length it was measured over.
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub output_tokens: f64,
+    /// Extra: requests that stopped under 80% of a fixed output target ("ended early").
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub ended_early: u32,
+}
+
+fn is_zero_f64(v: &f64) -> bool {
+    *v == 0.0
+}
+
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -131,6 +146,13 @@ pub struct Submission {
     /// v2: KV cache type, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kv_type: Option<String>,
+    /// Extra: the engine contradicted the profile the run was started with (see
+    /// `BenchResult::settings_not_verified`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub settings_not_verified: bool,
+    /// Extra: which settings differed ("slots", "context", ...).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings_mismatch: Vec<String>,
 }
 
 impl Submission {
@@ -154,6 +176,8 @@ impl Submission {
             agents: None,
             quant: None,
             kv_type: None,
+            settings_not_verified: false,
+            settings_mismatch: Vec::new(),
             ..self.clone()
         })
     }
@@ -173,8 +197,11 @@ impl Submission {
 ///   (`prompt_tokens` from `prompt_tokens_target`).
 /// - model = `public_model_id(&r.model)`; result_id = r.id; created_at = r.created_at;
 ///   anvil_version = r.anvil_version; engine/engine_version/suite/thinking copied.
-/// - context and parallel from the engine's report (`engine_state`), else `r.profile`, else None;
-///   quant and kv_type from the engine's report (quant falls back to the model's file name).
+/// - context, parallel and kv_type only from what the engine reported (`engine_state`), never
+///   from the profile, so an assumed value is never shared as a measured one: None when the
+///   engine did not say. quant from the engine's report, else the model's file name.
+/// - settings_not_verified and settings_mismatch (setting names) copied from the result.
+/// - each scenario also carries its median output tokens and its ended-early count.
 /// - validity "valid" or "noisy"; schema = SHARE_SCHEMA; hardware copied field by field
 ///   (os, cpu, ram_gb, gpus, vram_gb).
 pub fn build_submission(r: &BenchResult, install_id: &str) -> Result<Submission> {
@@ -255,6 +282,8 @@ pub fn build_submission(r: &BenchResult, install_id: &str) -> Result<Submission>
             decode_cv: s.decode_tps.cv,
             aggregate_tps: s.aggregate_tps,
             errors: s.errors.len() as u32,
+            output_tokens: s.output_tokens.median,
+            ended_early: s.ended_early,
         });
     }
 
@@ -262,12 +291,12 @@ pub fn build_submission(r: &BenchResult, install_id: &str) -> Result<Submission>
         return Err(Error::Invalid("the result has no successful requests".to_string()));
     }
 
-    // The engine's own report wins over the profile (a profile can be edited after the run).
+    // Only what the engine reported: a profile value is an assumption, not a measurement.
     let state = r.engine_state.as_ref();
-    let context = state.and_then(|s| s.context).or(r.profile.as_ref().map(|p| p.context));
-    let parallel = state.and_then(|s| s.parallel).or(r.profile.as_ref().map(|p| p.parallel));
+    let context = state.and_then(|s| s.reported_context());
+    let parallel = state.and_then(|s| s.reported_parallel());
     let quant = state.and_then(|s| s.quant.clone()).or_else(|| crate::hf::gguf_quant(&format!("{}{}", r.model, if r.model.to_ascii_lowercase().ends_with(".gguf") { "" } else { ".gguf" })));
-    let kv_type = state.and_then(|s| s.kv_type.clone());
+    let kv_type = state.and_then(|s| s.reported_kv_type());
 
     Ok(Submission {
         schema: SHARE_SCHEMA.into(),
@@ -301,6 +330,8 @@ pub fn build_submission(r: &BenchResult, install_id: &str) -> Result<Submission>
         agents,
         quant,
         kv_type,
+        settings_not_verified: r.settings_not_verified,
+        settings_mismatch: r.settings_mismatch.iter().map(|m| m.setting.clone()).collect(),
     })
 }
 
@@ -465,6 +496,7 @@ mod tests {
             decode_tps: st(173.2, 0.05),
             aggregate_tps: 240.7,
             errors: vec!["timeout".into(); errors],
+            ..Default::default()
         }
     }
 
@@ -480,13 +512,28 @@ mod tests {
             model: "C:\\Users\\me\\models\\Qwen3.6-UD-Q4_K_XL.gguf".into(),
             suite: "quick".into(),
             thinking: "off".into(),
-            profile: Some(Profile::from_toml("name='p'\nengine='llamacpp'\nmodel='m'\ncontext=32768\nparallel=2\n").unwrap()),
+            profile: Some(Profile::from_toml("name='p'\nengine='llamacpp'\nmodel='Qwen3.6-UD-Q4_K_XL.gguf'\ncontext=32768\nparallel=2\n").unwrap()),
             hardware: Some(HardwareSummary { os: "Windows".into(), cpu: "Ryzen".into(), ram_gb: 128, gpus: vec!["RTX 5090".into()], vram_gb: 32 }),
             scenarios: vec![scenario("chat", 3, 1), scenario("parallel-2", 0, 4)],
             validity: Validity::Noisy,
             validity_notes: vec![],
+            engine_state: Some(reported(Some(32768), Some(2))),
             ..Default::default()
         }
+    }
+
+    /// What llama.cpp's /props reported, with the profile's values kept apart as assumptions.
+    fn reported(context: Option<u64>, parallel: Option<u32>) -> crate::bench::snapshot::EngineSnapshot {
+        use crate::bench::snapshot::{parse_llamacpp_props, with_provenance};
+        let mut props = serde_json::json!({ "model_path": "Qwen3.6-UD-Q4_K_XL.gguf" });
+        if let Some(c) = context {
+            props["default_generation_settings"] = serde_json::json!({ "n_ctx": c });
+        }
+        if let Some(n) = parallel {
+            props["total_slots"] = serde_json::json!(n);
+        }
+        let profile = Profile::from_toml("name='p'\nengine='llamacpp'\nmodel='Qwen3.6-UD-Q4_K_XL.gguf'\ncontext=32768\nparallel=2\n").unwrap();
+        with_provenance(parse_llamacpp_props(&props), Some(&profile))
     }
 
     #[test]
@@ -538,9 +585,46 @@ mod tests {
         assert!(matches!(build_submission(&r, "x"), Err(Error::Invalid(m)) if m.contains("successful")));
         let mut r = result();
         r.profile = None;
+        r.engine_state = None;
         r.validity = Validity::Valid;
         let s = build_submission(&r, "x").unwrap();
         assert_eq!((s.context, s.parallel, s.validity.as_str()), (None, None, "valid"));
+    }
+
+    #[test]
+    fn profile_values_are_never_shared_as_engine_facts() {
+        // The engine reported nothing: the profile's 32768 and 2 stay assumptions, not shared.
+        let mut r = result();
+        r.engine_state = Some(reported(None, None));
+        let s = build_submission(&r, "x").unwrap();
+        assert_eq!((s.context, s.parallel), (None, None));
+        let json = serde_json::to_value(&s).unwrap();
+        assert!(json.get("settings_not_verified").is_none(), "only sent when set");
+        assert!(json["scenarios"][0].get("ended_early").is_none());
+
+        // The engine ran 1 slot where the profile said 2: shared with the mark and the setting.
+        let mut r = result();
+        r.engine_state = Some(reported(Some(32768), Some(1)));
+        r.scenarios[0].output_tokens = st(200.0, 0.0);
+        r.scenarios[0].ended_early = 2;
+        r.check_engine_state();
+        assert!(r.settings_not_verified);
+        let s = build_submission(&r, "x").unwrap();
+        assert_eq!(s.parallel, Some(1), "what the engine reported");
+        assert!(s.settings_not_verified);
+        assert_eq!(s.settings_mismatch, vec!["slots"]);
+        assert_eq!((s.scenarios[0].output_tokens, s.scenarios[0].ended_early), (200.0, 2));
+        let v1 = s.to_v1().unwrap();
+        assert!(!v1.settings_not_verified && v1.settings_mismatch.is_empty(), "v1 stays as it was");
+
+        // A result from before provenance existed still shares what it recorded.
+        let mut r = result();
+        let mut old = reported(Some(16384), Some(4));
+        old.provenance.clear();
+        old.assumed = Default::default();
+        r.engine_state = Some(old);
+        let s = build_submission(&r, "x").unwrap();
+        assert_eq!((s.context, s.parallel), (Some(16384), Some(4)));
     }
 
     fn quality_result() -> BenchResult {

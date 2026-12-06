@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useExperience } from "../../lib/experience";
 import { glossaryEntry } from "../../lib/glossary";
 import { useHelp } from "./HelpContext";
 
@@ -7,8 +8,10 @@ import { useHelp } from "./HelpContext";
  * from the glossary, a link to the full entry. Escape or a click elsewhere closes it.
  * Safe inside a <label>: the trigger is a span with role button (a real <button> is labelable and
  * would take the label away from the input), and clicks never reach the label's control.
+ * Experts never see it (the glossary stays in the command palette and on its page); `always`
+ * keeps a note that holds data rather than an explanation, such as where an estimate comes from.
  */
-export function HelpTip({ term, title, children }: { term?: string; title?: string; children?: ReactNode }) {
+export function HelpTip({ term, title, always = false, children }: { term?: string; title?: string; always?: boolean; children?: ReactNode }) {
   const entry = term ? glossaryEntry(term) : undefined;
   const heading = title ?? entry?.term ?? "Help";
   const body = children ?? entry?.short;
@@ -18,6 +21,7 @@ export function HelpTip({ term, title, children }: { term?: string; title?: stri
   const button = useRef<HTMLSpanElement>(null);
   const id = useId();
   const help = useHelp();
+  const { showHelpTips } = useExperience();
 
   useEffect(() => {
     if (!open) return;
@@ -55,7 +59,7 @@ export function HelpTip({ term, title, children }: { term?: string; title?: stri
     if (entry) help.openGlossary?.(entry.id);
   }
 
-  if (!body) return null;
+  if (!body || (!showHelpTips && !always)) return null;
   return (
     <span className="helptip" ref={wrap}>
       <span

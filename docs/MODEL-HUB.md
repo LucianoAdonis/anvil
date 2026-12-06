@@ -1,9 +1,9 @@
 # Model Hub
 
 The Model Hub is Anvil's list of popular open-weight models that people run locally, with ready
-GGUF downloads, recommended settings and a score that compares each model with frontier models
-such as Claude. It powers the **Discover** page and the short **Suggested models** list on the
-Models page.
+GGUF downloads, recommended settings and each model's Artificial Analysis Intelligence Index
+score, shown on the same scale as frontier models such as Claude. It powers the **Discover** page
+and the short **Suggested models** list on the Models page.
 
 - Data: `data/models.json` (bundled into the app with `include_str!`)
 - Code: `crates/anvil-core/src/library/hub.rs`
@@ -132,8 +132,17 @@ Split GGUFs list every shard in `files`, in order; `bytes` is their sum. Fit lab
 - **License filter**: `permissive` means Apache-2.0 or MIT; anything else matches the exact id.
 - **Sort**: intelligence (unscored last, ties by downloads), size (smallest quant), popularity
   (30-day downloads), newest.
-- **Comparison**: `pct_of_reference = model score / reference score * 100`, with Claude Opus 5.5 as
-  the default reference.
+- **Comparison**: each card shows the model's index value with the index name, version, date and
+  the scored variant ("Artificial Analysis Intelligence Index v5.0.2: 20.1, as of 2026-11-30"),
+  and a bar next to the reference model's bar (Claude Opus 5.5 by default, "Compare with" picks
+  another). `hub_models` still returns `pct_of_reference = model score / reference score * 100`,
+  but the app does not show it: index points are not a ratio scale, so "34% of Claude Opus 5.5"
+  claims more than the numbers say. Sorting by intelligence is unchanged.
+- **Download check**: a quant that spills to RAM (Offload), cannot run (Too big) or is larger
+  than the free space on the models drive (less the 2 GiB the queue keeps spare) opens a dialog
+  first with its size, the VRAM, why it is a problem, and the largest smaller quant of the same
+  model that fits the GPU. The Models page does the same for Hugging Face files and suggested
+  models.
 - **Suggested models** on the Models page now take their file names and sizes from the hub (the
   old Qwen3.8 27B entry pointed at a file Unsloth has since renamed). The Qwen3.6 35B A3B MTP build
   stays hard-coded because it lives in a separate repo.

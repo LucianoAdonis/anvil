@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { appuxApi, type GpuLimit } from "../../lib/api";
 import { Badge, Button, Card, CardHeader, Icon, Modal, Notice } from "../ui";
+import { ForNewcomers } from "../../lib/experience";
 import { checkLimit, gbText, raiseCommand } from "./gpuLimit";
 
 const SOURCE_TEXT: Record<GpuLimit["source"], string> = {
@@ -107,7 +108,7 @@ export default function GpuLimitCard() {
       />
       <p className="small">
         The GPU may use <strong className="num">{gbText(limit.current_mb)}</strong> of <span className="num">{gbText(limit.ram_mb)}</span> ({SOURCE_TEXT[limit.source]}).
-        Models larger than that run partly from system memory, which is much slower.
+        <ForNewcomers basic>{" "}Models larger than that run partly from system memory, which is much slower.</ForNewcomers>
       </p>
       {keyMissing ? (
         <p className="small muted">This macOS has no <code className="mono">iogpu.wired_limit_mb</code> setting (it needs macOS 14 or later), so Anvil has no command to offer.</p>
@@ -122,7 +123,7 @@ export default function GpuLimitCard() {
             {limit.suggested_mb != null ? `Raise for large models (to ${gbText(limit.suggested_mb)})` : "Commands and warnings"}
           </Button>
         )}
-        <span className="small subtle">Resets at restart. Anvil never runs sudo.</span>
+        <span className="small subtle">Resets at restart.</span>
       </div>
       {open && <RaiseSheet limit={limit} onClose={() => setOpen(false)} />}
     </Card>

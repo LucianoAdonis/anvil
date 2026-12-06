@@ -32,24 +32,29 @@ function sameModel(kind: EngineKind, reported: string, wanted: string): boolean 
 export interface ReadyModel {
   base_url: string;
   model: string;
+  /** What the start guard said about the load: nothing was started (it was already served), or
+   *  why the port moved. */
+  note?: string | null;
+}
+
+/** A model file as llama.cpp-style servers name it: the last part of the path given to `-m`,
+ * lowercased, without `.gguf` (KoboldCpp reports `koboldcpp/<stem>`). */
+function fileStem(id: string): string {
+  return (id.split(/[\\/]/).pop() ?? id).toLowerCase().replace(/\.gguf$/, "");
 }
 
 /** The engine and model id to benchmark once the load finished, or null while it is not ready.
- * llama.cpp is matched by the server Anvil started (`launchedUrl`), the others by model id. */
+ * llama.cpp is matched by the file it serves, on the server Anvil started (`launchedUrl`) or, when
+ * it was already running, on any llama-server; never by the first model of whatever answers. The
+ * others are matched by model id. */
 export function findReady(engines: EngineStatus[], kind: EngineKind, wanted: string, launchedUrl: string | null): ReadyModel | null {
   for (const e of engines) {
     if (e.kind !== kind && !(kind === "llamacpp" && launchedUrl && sameServer(e.base_url, launchedUrl))) continue;
     const chat = e.models.filter((m) => !m.embedding);
     if (kind === "llamacpp") {
-      if (!launchedUrl) {
-        // Already running before this load: match the served file by name.
-        const file = wanted.split(/[\\/]/).pop()!.toLowerCase().replace(/\.gguf$/, "");
-        const m = e.kind === "llamacpp" ? chat.find((x) => x.id.toLowerCase().replace(/\.gguf$/, "").endsWith(file)) : undefined;
-        if (m) return { base_url: e.base_url, model: m.id };
-        continue;
-      }
-      if (!sameServer(e.base_url, launchedUrl) || !e.running) continue;
-      const m = chat.find((x) => x.loaded) ?? chat[0];
+      if (launchedUrl ? !sameServer(e.base_url, launchedUrl) || !e.running : e.kind !== "llamacpp") continue;
+      const file = fileStem(wanted);
+      const m = chat.find((x) => fileStem(x.id) === file);
       if (m) return { base_url: e.base_url, model: m.id };
       continue;
     }
@@ -59,13 +64,28 @@ export function findReady(engines: EngineStatus[], kind: EngineKind, wanted: str
   return null;
 }
 
-/** A llama-server Anvil started for this load that has already exited, with its last words. */
-export function crashedRun(runs: EngineRun[], launchedUrl: string | null): string | null {
-  if (!launchedUrl) return null;
-  const r = runs.find((x) => x.engine === "llamacpp" && sameServer(x.base_url, launchedUrl) && (x.state === "crashed" || x.state === "stopped"));
-  if (!r) return null;
+/** The newest run of a load Anvil started: by its run key when known (an older run on the same
+ * port is not this one), else the llama-server Anvil started at that address. */
+function loadRun(runs: EngineRun[], launchedUrl: string | null, key?: string | null): EngineRun | null {
+  if (!key && !launchedUrl) return null;
+  const mine = runs.filter((x) => x.state !== "external" && (key ? x.key === key : x.engine === "llamacpp" && sameServer(x.base_url, launchedUrl!)));
+  mine.sort((a, b) => (b.started_at ?? "").localeCompare(a.started_at ?? ""));
+  return mine[0] ?? null;
+}
+
+/** A llama-server Anvil started for this load that has already exited, with its last words.
+ * Checked before readiness, so another server answering on the port never reads as ready. */
+export function crashedRun(runs: EngineRun[], launchedUrl: string | null, key?: string | null): string | null {
+  const r = loadRun(runs, launchedUrl, key);
+  if (!r || (r.state !== "crashed" && r.state !== "stopped")) return null;
   const last = r.last_lines.filter((l) => l.trim()).slice(-1)[0];
   return r.note ?? (last ? `llama-server stopped: ${last}` : "llama-server stopped before the model was ready.");
+}
+
+/** True while the server Anvil started for this load is still starting by its own account: its
+ * process runs, but it does not serve the model yet. */
+export function stillStarting(runs: EngineRun[], launchedUrl: string | null, key?: string | null): boolean {
+  return loadRun(runs, launchedUrl, key)?.state === "starting";
 }
 
 /** "12 s", "2 min 05 s". */

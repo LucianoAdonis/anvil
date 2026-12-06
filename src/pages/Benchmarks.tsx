@@ -11,7 +11,7 @@ import LiveProgress, { EMPTY_LIVE, type LiveState } from "../components/bench/Li
 import ResultDetail from "../components/bench/ResultDetail";
 import { DEFAULT_RUN_OPTIONS, hostedTarget, parseLevels, RunTypeOptions, RunTypeSelect, type RunOptionsValue } from "../components/bench/RunOptions";
 import { ThinkingCell } from "../components/bench/Thinking";
-import { pct, progressFraction, progressLine } from "../components/bench/logic";
+import { outputText, pct, progressFraction, progressLine, resultMarks, spreadTitle } from "../components/bench/logic";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
 import { Badge, Button, Card, CardHeader, Chip, Drawer, EmptyState, Icon, Menu, Notice, PageHeader, Section, TableWrap, type Tone } from "../components/ui";
@@ -23,6 +23,7 @@ import { nothingReady } from "../components/bench/startLogic";
 import { checkContext, loadContextFor, scenarioContext, suiteContext, tokensText } from "../components/bench/context";
 import { parseModelIntent, useGoTo, type ModelPick } from "../lib/nav";
 import { takeIntent } from "../lib/intents";
+import { useExperience } from "../lib/experience";
 import QueueCard from "../components/bench/QueueCard";
 import { ToBest } from "../components/bench/ToBest";
 import { TimingKey } from "../components/bench/TimingKey";
@@ -43,6 +44,7 @@ export default function Benchmarks() {
   const [startOpen, setStartOpen] = useState(false);
   const [readyMessage, setReadyMessage] = useState<string | null>(null);
   const goTo = useGoTo();
+  const { showGuidance } = useExperience();
 
   // Form state
   const [selectedEngineUrl, setSelectedEngineUrl] = useState("");
@@ -487,7 +489,7 @@ export default function Benchmarks() {
     <div className="page">
       <PageHeader
         title="Benchmarks"
-        description="Speed suites, parallel sweeps, multi-agent and quality runs with deterministic prompts. Every result records its thinking state, and results with different thinking states are never ranked as a race."
+        description={showGuidance ? "Speed suites, parallel sweeps, multi-agent and quality runs with deterministic prompts. Every result records its thinking state, and results with different thinking states are never ranked as a race." : undefined}
       />
 
       {error && <Notice tone="error">{error}</Notice>}
@@ -507,7 +509,7 @@ export default function Benchmarks() {
             setSelectedModel(ready.model);
             setStartOpen(false);
             const kind = engs.find((e) => e.base_url === ready.base_url)?.kind;
-            setReadyMessage(`${ready.model} is ready${kind ? ` in ${ENGINE_NAMES[kind]}` : ""} and selected below. Press Run when you are ready.`);
+            setReadyMessage(`${ready.model} is ready${kind ? ` in ${ENGINE_NAMES[kind]}` : ""} and selected below.${ready.note ? ` ${ready.note}` : ""} Press Run when you are ready.`);
           }}
           onGoEngines={() => goTo("engines")}
           onClose={noModelReady ? undefined : () => setStartOpen(false)}
@@ -671,10 +673,10 @@ export default function Benchmarks() {
                                 <tr key={sc.id} className={short ? "short" : undefined}>
                                   <td title={sc.description}>
                                     <Chip>{sc.id}</Chip>
-                                    <div className="cell-sub">{sc.concurrency > 1 ? `${sc.concurrency} at once, ` : ""}{sc.repeats} reps</div>
+                                    <div className="cell-sub">{sc.concurrency > 1 ? `${sc.concurrency} at once, ` : ""}{sc.repeats} runs{sc.fixed_output ? ", fixed length" : ""}</div>
                                   </td>
                                   <td className="num">{tokensText(sc.prompt_tokens)}</td>
-                                  <td className="num" title="Most tokens the answer may use">{tokensText(sc.max_tokens)}</td>
+                                  <td className="num" title={sc.fixed_output ? "Exactly this many tokens where the engine can ignore the end of text (llama.cpp, vLLM, SGLang and others); elsewhere up to this many, and shorter answers are flagged" : "Most tokens the answer may use"}>{tokensText(sc.max_tokens)}</td>
                                   <td className="num" title={short ? "More than the loaded context" : "Prompt plus output, with 10% headroom"}>{tokensText(scenarioContext(sc))}{short ? " !" : ""}</td>
                                 </tr>
                               );
@@ -684,7 +686,7 @@ export default function Benchmarks() {
                       </TableWrap>
                     )}
                     <p className="small subtle">
-                      Token counts are approximate (about 4 characters per token); the context column adds 10% for tokenizer differences.
+                      Prompt sizes are nominal: llama.cpp prompts are sized with the server's tokenizer, other engines' by estimate (about 4 characters per token), and each result shows the tokens the server counted. The context column adds 10% for tokenizer differences.
                       {ctxCheck?.splitNote ? " This engine splits its context between parallel slots: for the parallel tests, load it with the context times the slot count." : ""}
                     </p>
                   </>
@@ -740,9 +742,9 @@ export default function Benchmarks() {
           </>
         }
       >
-        {shareInfo.available && !shareInfo.enabled && results.some((r) => r.validity !== "invalid") && (
+        {showGuidance && shareInfo.available && !shareInfo.enabled && results.some((r) => r.validity !== "invalid") && (
           <Notice tone="info">
-            <span>Sharing with the community is off, so results have no Share button. Turn it on in Settings to share them; only speeds, scores and a hardware summary are sent, never prompts, outputs or paths.</span>{" "}
+            <span>Sharing with the community is off, so results have no Share button. Settings lists what sharing sends.</span>{" "}
             <Button size="sm" variant="ghost" icon="settings" onClick={() => goTo("settings")}>Open Settings</Button>
           </Notice>
         )}
@@ -857,11 +859,22 @@ export default function Benchmarks() {
                         <td><ThinkingCell r={r} /></td>
                         <td className="num fig">{slots ?? <span className="subtle" title="Not recorded with this result">n/a</span>}</td>
                         <td className="num fig">{prefillTpsMedian != null ? tps(prefillTpsMedian) : ""}</td>
-                        <td className={`num fig fig-lead ${markClass(t)}`} title={markLabel(t)}><span className={posted.has(r.id) ? "posted" : undefined}>{tps(decodeTpsMedian)}</span></td>
+                        <td
+                          className={`num fig fig-lead ${markClass(t)}`}
+                          title={[markLabel(t), spreadTitle(chatScenario?.decode_tps), chatScenario ? `${outputText(chatScenario)} tokens out` : null].filter(Boolean).join(". ") || undefined}
+                        >
+                          <span className={posted.has(r.id) ? "posted" : undefined}>{tps(decodeTpsMedian)}</span>
+                        </td>
                         <td className="num fig"><ToBest t={t} posted={posted.has(r.id)} /></td>
                         <td className="num">{r.quality ? pct(r.quality.accuracy) : ""}</td>
                         <td>
-                          <Badge tone={VERDICT_TONE[r.validity] ?? "neutral"} title={r.validity_notes.join("; ") || undefined}>{r.validity}</Badge>
+                          {/* Marks stack under the verdict, so they never widen the column at the model's cost. */}
+                          <div className="stack" style={{ gap: 4, alignItems: "flex-start" }}>
+                            <Badge tone={VERDICT_TONE[r.validity] ?? "neutral"} title={r.validity_notes.join("; ") || undefined}>{r.validity}</Badge>
+                            {resultMarks(r).map((m) => (
+                              <Badge key={m.label} tone={m.tone} title={m.title}>{m.label}</Badge>
+                            ))}
+                          </div>
                         </td>
                         <td className="actions">
                           <div className="row">

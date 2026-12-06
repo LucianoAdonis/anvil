@@ -4,6 +4,7 @@ import { api, ENGINE_NAMES, modelBytes, type EnginePresence, type EngineStatus, 
 import { errorText, modelName, version as fmtVersion } from "../lib/format";
 import { refreshEngines, startingLabel, useEngineStatus } from "../lib/engineStatus";
 import { setJump } from "../lib/jump";
+import { ForNewcomers, useExperience } from "../lib/experience";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta, kindId } from "../components/engineMeta";
 import { presenceTone } from "../components/engines/presence";
@@ -114,6 +115,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
   const [versionsLoaded, setVersionsLoaded] = useState(false);
   const [hidden, setHidden] = useState<CardId[]>(readHidden);
   const [customizing, setCustomizing] = useState(false);
+  const { showGuidance } = useExperience();
 
   function refresh() {
     setActionError(null);
@@ -172,7 +174,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
     <div className="page">
       <PageHeader
         title="Dashboard"
-        description="Every engine at a glance: what is loaded, which servers are idle, and update status. Click a card to open its section. Refreshes every 10 seconds."
+        description={showGuidance ? "Every engine at a glance: what is loaded, which servers are idle, and update status. Refreshes every 10 seconds." : undefined}
         actions={
           <>
             <Button icon="settings" variant="ghost" aria-expanded={customizing} onClick={() => setCustomizing((c) => !c)}>
@@ -217,9 +219,10 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
               title="No engines detected"
               action={onNavigate && <Button icon="engine" onClick={() => go("engines", "engine-packages")}>Open Engines</Button>}
             >
-              Nothing answers on the usual ports and no engine app is open. Install one from the Engines page (llama.cpp works with any
-              GGUF file; LM Studio and Ollama also download models for you), then press Launch on its card. Servers you started elsewhere
-              show up here by themselves; add their address in Settings if they use an unusual port.
+              Nothing answers on the usual ports and no engine app is open.{" "}
+              <ForNewcomers>Install one from the Engines page (llama.cpp works with any GGUF file; LM Studio and Ollama also download
+              models for you), then press Launch on its card. Servers you started elsewhere show up here by themselves.{" "}</ForNewcomers>
+              For a server on an unusual port, add its address in Settings.
             </EmptyState>
           ) : (
             <div className="grid-cards">
@@ -398,7 +401,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
               <div className="row" style={{ gap: 16 }}>
                 <span><strong className="num">{ggufs.length}</strong> <span className="muted">GGUF file{ggufs.length === 1 ? "" : "s"}</span></span>
                 <span><strong className="num">{(libraryBytes / 1e9).toFixed(1)}</strong> <span className="muted">GB on disk</span></span>
-                <span className="small subtle">Run any of them from the Models page.</span>
+                <ForNewcomers><span className="small subtle">Run any of them from the Models page.</span></ForNewcomers>
               </div>
             </Card>
           )}

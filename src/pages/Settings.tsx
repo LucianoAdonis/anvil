@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { Settings as SettingsType } from "../lib/api";
+import type { Experience, Settings as SettingsType } from "../lib/api";
 import { api } from "../lib/api";
 import { errorText } from "../lib/format";
+import { EXPERIENCE_CHOICES, useExperience } from "../lib/experience";
 import { chooseTheme, getTheme, THEME_CHOICES, useTheme, type ThemeChoice } from "../lib/theme";
 import { useUpdates } from "../lib/updates";
 import { Badge, Button, Card, Notice, PageHeader, SegmentedControl, Toggle } from "../components/ui";
@@ -24,10 +25,23 @@ function SettingsSection({ title, description, children, id }: { title: string; 
   );
 }
 
+/** Ports typed with commas, spaces or both; anything that is not a port (1 to 65535) is dropped,
+ *  and each port is kept once. */
+export function parsePorts(text: string): number[] {
+  const out: number[] = [];
+  for (const part of text.split(/[\s,;]+/)) {
+    if (!/^\d+$/.test(part)) continue;
+    const n = Number(part);
+    if (n >= 1 && n <= 65535 && !out.includes(n)) out.push(n);
+  }
+  return out;
+}
+
 export default function SettingsPage() {
   const [loaded, setLoaded] = useState<SettingsType | null>(null);
   const [portsStr, setPortsStr] = useState("");
   const [modelDirsStr, setModelDirsStr] = useState("");
+  const [buildFoldersStr, setBuildFoldersStr] = useState("");
   const [extraServersStr, setExtraServersStr] = useState("");
   const { choice: theme } = useTheme();
   const [defaultSuite, setDefaultSuite] = useState("quick");
@@ -44,6 +58,14 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const updates = useUpdates();
+  const experience = useExperience();
+
+  // The level applies and saves at once. Choosing expert also turns advanced options on (see
+  // saveExperience), so the toggle below follows and a later Save keeps both.
+  const chooseLevel = (level: Experience) => {
+    if (level === "expert" && experience.chosen !== "expert") setShowAdvanced(true);
+    void experience.setLevel(level);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -53,6 +75,7 @@ export default function SettingsPage() {
         setLoaded(settings);
         setPortsStr(settings.ports.map(String).join(", "));
         setModelDirsStr(settings.model_dirs.join("\n"));
+        setBuildFoldersStr((settings.llamacpp_build_folders ?? []).join("\n"));
         setExtraServersStr(settings.extra_endpoints.join("\n"));
         setDefaultSuite(settings.default_suite || "quick");
         setDefaultThinking(settings.default_thinking || "off");
@@ -85,14 +108,14 @@ export default function SettingsPage() {
     setError(null);
     setSaved(false);
     try {
-      const ports = portsStr
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .map(Number)
-        .filter((n) => Number.isFinite(n));
+      const ports = parsePorts(portsStr);
 
       const model_dirs = modelDirsStr
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const llamacpp_build_folders = buildFoldersStr
         .split("\n")
         .map((s) => s.trim())
         .filter(Boolean);
@@ -106,6 +129,7 @@ export default function SettingsPage() {
         ...(loaded || {}),
         ports,
         model_dirs,
+        llamacpp_build_folders,
         extra_endpoints,
         // The theme saves itself when picked; keep whatever is current, not the loaded copy.
         theme: getTheme(),
@@ -115,6 +139,9 @@ export default function SettingsPage() {
         community_url: communityUrl,
         update_checks: updateChecks,
         show_advanced: showAdvanced,
+        // The level and the guide save themselves; keep what is current, not the loaded copy.
+        experience: experience.chosen ?? loaded?.experience ?? null,
+        onboarded: experience.onboarded || !!loaded?.onboarded,
       } as SettingsType);
       setSaved(true);
     } catch (e) {
@@ -159,12 +186,17 @@ export default function SettingsPage() {
             <label>
               <span>Ports to probe <HelpTip term="port" /></span>
               <input type="text" value={portsStr} onChange={(e) => setPortsStr(e.target.value)} />
-              <span className="field-hint">Comma separated, for example 1234, 8080, 11434</span>
+              <span className="field-hint">Commas or spaces, for example 1234, 9931, 11434</span>
             </label>
             <label>
               Extra servers
               <textarea rows={3} value={extraServersStr} placeholder="http://192.168.1.20:11434" onChange={(e) => setExtraServersStr(e.target.value)} />
               <span className="field-hint">One OpenAI-compatible base URL per line</span>
+            </label>
+            <label>
+              llama.cpp build folders
+              <textarea rows={2} value={buildFoldersStr} placeholder="~/src/llama.cpp" onChange={(e) => setBuildFoldersStr(e.target.value)} />
+              <span className="field-hint">One per line: a folder with llama-server in it (or in bin or build/bin), or a folder with one build per subfolder. They show up under llama.cpp builds.</span>
             </label>
           </SettingsSection>
 
@@ -181,19 +213,34 @@ export default function SettingsPage() {
             />
           </SettingsSection>
 
-          <SettingsSection title="Help" description="New to local models? Start here. Every ? next to a setting explains it in plain words.">
+          <SettingsSection id="settings-experience" title="Experience level" description="How much Anvil explains. Applies at once.">
+            <div className="field">
+              <span>Your experience with local models</span>
+              <SegmentedControl<Experience>
+                label="Experience level"
+                value={experience.level}
+                onChange={chooseLevel}
+                options={EXPERIENCE_CHOICES.map((c) => ({ id: c.id, label: c.label }))}
+              />
+              <ul className="field-hint" style={{ margin: 0, paddingLeft: 18 }}>
+                {EXPERIENCE_CHOICES.map((c) => <li key={c.id}><strong>{c.short}:</strong> {c.effect}</li>)}
+              </ul>
+            </div>
+            <Toggle
+              label="Show advanced options by default"
+              hint="Profiles open with raw arguments, environment variables and the command preview showing. On for experts unless you turn it off."
+              checked={showAdvanced}
+              onChange={(e) => setShowAdvanced(e.target.checked)}
+            />
+          </SettingsSection>
+
+          <SettingsSection title="Help" description="The first-run guide, the glossary and keyboard shortcuts.">
             <div className="row">
               <Button icon="sparkles" onClick={() => help.openOnboarding?.()}>Run the first-run guide</Button>
               <Button icon="info" onClick={() => help.openGlossary?.()}>Open the glossary</Button>
               <Button icon="zap" onClick={() => help.openShortcuts?.()}>Keyboard shortcuts</Button>
             </div>
             <p className="small muted">Press <kbd>{MOD}</kbd> <kbd>K</kbd> anywhere to jump to a page, run an action or look up a term.</p>
-            <Toggle
-              label="Show advanced options by default"
-              hint="Profiles open with raw arguments, environment variables and the command preview showing."
-              checked={showAdvanced}
-              onChange={(e) => setShowAdvanced(e.target.checked)}
-            />
           </SettingsSection>
 
           <SettingsSection title="Models" description="Folders scanned for GGUF files, in addition to the Anvil library and each engine's own folder.">

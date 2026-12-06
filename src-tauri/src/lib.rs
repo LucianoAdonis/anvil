@@ -4,8 +4,11 @@ mod appux;
 mod commands;
 mod downloads_run;
 mod diagnostics;
+mod engine_guard;
 mod engines_run;
 mod engine_extras;
+mod engine_settings;
+mod llama_help;
 mod mlx_run;
 mod updates;
 mod tools_run;
@@ -32,6 +35,8 @@ pub fn run() {
     let home = Store::default_root();
     diagnostics::install_panic_hook(&home);
     let store = Store::open(home.clone()).expect("cannot create the Anvil folder");
+    // The llama.cpp build folders from Settings decide which builds exist and which is active.
+    anvil_core::engines::builds::set_build_folders(&store.settings().unwrap_or_default().llamacpp_build_folders);
     let log_dir = store.logs_dir();
     let downloads = Arc::new(downloads_run::Downloads::open(store.downloads_path(), store.models_dir()));
     let downloads_state = downloads.clone();
@@ -69,6 +74,9 @@ pub fn run() {
             commands::engine_start,
             commands::engine_stop,
             commands::engine_launch,
+            engine_settings::engine_effective,
+            engine_settings::lmstudio_reload,
+            engine_settings::lmstudio_loaded,
             commands::engine_logs,
             commands::strata_models,
             commands::engine_catalog,
@@ -118,6 +126,8 @@ pub fn run() {
             commands::engine_updates,
             commands::engine_runs,
             commands::engine_restart,
+            commands::engine_preflight,
+            commands::engines_snapshot,
             commands::downloads_list,
             commands::download_enqueue,
             commands::download_pause,

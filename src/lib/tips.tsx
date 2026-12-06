@@ -5,6 +5,8 @@
 //
 // Tips in use (ids): storage:<title> (Hardware > Storage advice, and the same advice above
 // Models > Downloads), builds:note (Your build), optimize:client:<note> (Optimize client notes).
+// Experts (src/lib/experience.tsx) see no lightbulb and no `generic` tip (builds:note); advice
+// about this machine (storage) and about a config (Optimize) shows at every level.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { appuxApi, type DismissedTip } from "./api";
 

@@ -1,7 +1,8 @@
 import type { HardwareInfo } from "./api";
 
 // How Home names the machine in one line, and memory sizes as people quote them: RAM and VRAM in
-// binary gigabytes labelled GB (a 128 GiB kit reads "128 GB", never "137 GB").
+// GiB, the one unit the app uses for files, VRAM and RAM (a 128 GiB kit reads "128 GiB", never
+// "137 GB").
 
 /** "NVIDIA GeForce RTX 5090" -> "RTX 5090", "Intel(R) Arc(TM) B580 Graphics" -> "Arc B580". */
 export function shortGpu(name: string): string {
@@ -34,13 +35,13 @@ export function osLine(os: string, version: string | null): string {
   return v ? `${name} ${v}` : name;
 }
 
-/** Bytes to binary gigabytes, as a figure: whole numbers from 10 GB up, one decimal below. */
+/** Bytes to GiB, as a figure: whole numbers from 10 GiB up, one decimal below. */
 export function gib(bytes: number): string {
   const v = bytes / 1024 ** 3;
   return v >= 10 ? v.toFixed(0) : v.toFixed(1);
 }
 
-/** Mebibytes (what GPU drivers report) to binary gigabytes, one decimal. */
+/** MiB (what GPU drivers report) to GiB, one decimal. */
 export function gibFromMb(mb: number): string {
   return (mb / 1024).toFixed(1);
 }
@@ -52,12 +53,12 @@ export function gibFromMb(mb: number): string {
 export function rigParts(hw: HardwareInfo): string[] {
   const gpus = [...new Set(hw.gpus.filter((g) => g.vendor !== "none").map((g) => shortGpu(g.name)))];
   const cpu = shortCpu(hw.cpu_brand);
-  const memory = `${gib(hw.ram_total_bytes)} GB ${hw.gpus.some((g) => g.vendor === "apple") ? "unified" : "RAM"}`;
+  const memory = `${gib(hw.ram_total_bytes)} GiB ${hw.gpus.some((g) => g.vendor === "apple") ? "unified" : "RAM"}`;
   const parts = [gpus.join(" + "), gpus.includes(cpu) ? "" : cpu, memory, osLine(hw.os, hw.os_version)];
   return parts.filter(Boolean);
 }
 
-/** The rig in one line, e.g. "RTX 5090 · Ryzen 9 9950X3D · 128 GB RAM · Windows 11". */
+/** The rig in one line, e.g. "RTX 5090 · Ryzen 9 9950X3D · 128 GiB RAM · Windows 11". */
 export function rigLine(hw: HardwareInfo): string {
   return rigParts(hw).join(" · ");
 }

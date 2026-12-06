@@ -18,7 +18,7 @@ describe("AdoptFolders", () => {
 
   it("lists engine folders with what adopting each file would do", async () => {
     render(<AdoptFolders />);
-    expect(await screen.findByText(/1 files \(22\.0 GB\) can join the library without copying/)).toBeInTheDocument();
+    expect(await screen.findByText(/1 files \(20\.5 GiB\) can join the library without copying/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "C:/ai/models" })).toBeInTheDocument();
     expect(within(row(LM)).getByText("ready")).toBeInTheDocument();
     expect(within(row("C:/ai/models/unsloth/Q/Qwen3.6-Q4.gguf")).getByText("second copy")).toBeInTheDocument();

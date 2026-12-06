@@ -14,8 +14,8 @@
 //! ```
 //!
 //! Importing never changes anything until `apply` runs, and `apply` keeps a few settings local
-//! whatever the file says (`LOCAL_ONLY`): sharing stays as the user set it on this PC, and the
-//! install id never travels. A single profile TOML (the files in `profiles/`) imports too.
+//! whatever the file says (`LOCAL_ONLY`): sharing stays as the user set it on this PC, the
+//! install id never travels, and neither do the folders of this PC's own llama.cpp builds. A single profile TOML (the files in `profiles/`) imports too.
 
 use std::path::PathBuf;
 
@@ -28,7 +28,7 @@ use crate::{Error, Result};
 pub const SCHEMA: &str = "anvil-bundle/1";
 
 /// Settings that an import never changes: they belong to this PC.
-pub const LOCAL_ONLY: &[&str] = &["share_results", "community_url", "install_id", "onboarded"];
+pub const LOCAL_ONLY: &[&str] = &["share_results", "community_url", "install_id", "onboarded", "llamacpp_build_folders"];
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Bundle {
@@ -179,7 +179,11 @@ fn changed_fields(a: &Settings, b: &Settings) -> Result<Vec<String>> {
     let mut keys: Vec<String> = va.as_object().into_iter().flatten().map(|(k, _)| k.clone()).chain(vb.as_object().into_iter().flatten().map(|(k, _)| k.clone())).collect();
     keys.sort();
     keys.dedup();
-    Ok(keys.into_iter().filter(|k| !LOCAL_ONLY.contains(&k.as_str()) && va.get(k) != vb.get(k)).collect())
+    // A missing experience level never replaces the local one (see `apply`), so it is no change.
+    Ok(keys
+        .into_iter()
+        .filter(|k| !LOCAL_ONLY.contains(&k.as_str()) && va.get(k) != vb.get(k) && !(k == "experience" && vb.get(k).is_none()))
+        .collect())
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
@@ -223,7 +227,12 @@ pub fn apply(store: &Store, bundle: &Bundle, opts: ImportOptions) -> Result<Impo
                 community_url: local.community_url.clone(),
                 install_id: local.install_id.clone(),
                 onboarded: local.onboarded,
+                // A bundle from before experience levels (or from someone who never picked
+                // one) keeps the level chosen here.
+                experience: incoming.experience.or(local.experience),
                 dismissed_tips: local.dismissed_tips.clone(),
+                // Folders of this PC's own llama.cpp builds: paths from another PC mean nothing here.
+                llamacpp_build_folders: local.llamacpp_build_folders.clone(),
                 ..incoming.clone()
             };
             store.save_settings(&merged)?;
@@ -304,16 +313,18 @@ mod tests {
         local.share_results = true;
         local.install_id = Some("mine".into());
         local.onboarded = true;
+        local.llamacpp_build_folders = vec!["/home/me/src/llama.cpp".into()];
         s.save_settings(&local).unwrap();
 
         let mut changed = profile("changed");
-        changed.context = 65536;
+        changed.context = Some(65536);
         let mut bad = profile("bad");
-        bad.parallel = 0;
+        bad.parallel = Some(0);
         let mut incoming = Settings::default();
         incoming.theme = "dark".into();
         incoming.share_results = false;
         incoming.community_url = "https://evil.example".into();
+        incoming.llamacpp_build_folders = vec!["D:/other-pc/llama".into()];
         let bundle = Bundle {
             schema: SCHEMA.into(),
             exported_at: "t".into(),
@@ -338,13 +349,36 @@ mod tests {
         let out = apply(&s, &bundle, ImportOptions { overwrite: true, settings: true }).unwrap();
         assert_eq!(out.replaced, vec!["changed"]);
         assert!(out.settings_applied);
-        assert_eq!(s.profiles().unwrap().iter().find(|p| p.name == "changed").unwrap().context, 65536);
+        assert_eq!(s.profiles().unwrap().iter().find(|p| p.name == "changed").unwrap().context, Some(65536));
         let after = s.settings().unwrap();
         assert_eq!(after.theme, "dark");
         assert!(after.share_results, "sharing stays as set on this PC");
         assert_eq!(after.community_url, local.community_url);
         assert_eq!(after.install_id.as_deref(), Some("mine"));
         assert!(after.onboarded);
+        assert_eq!(after.llamacpp_build_folders, local.llamacpp_build_folders, "build folders belong to this PC");
+    }
+
+    #[test]
+    fn import_keeps_the_local_experience_level_when_the_bundle_has_none() {
+        use crate::store::Experience;
+        let (_d, s) = store();
+        let mut local = Settings::default();
+        local.experience = Some(Experience::Expert);
+        s.save_settings(&local).unwrap();
+        let bundle = |level: Option<Experience>| {
+            let mut incoming = Settings::default();
+            incoming.experience = level;
+            Bundle { schema: SCHEMA.into(), exported_at: "t".into(), anvil_version: "0.5.0".into(), settings: Some(incoming), profiles: vec![] }
+        };
+        // A bundle from 0.5.0 has no level: nothing to change, nothing changed.
+        assert!(plan(&s, &bundle(None)).unwrap().settings_changes.is_empty());
+        apply(&s, &bundle(None), ImportOptions { overwrite: false, settings: true }).unwrap();
+        assert_eq!(s.settings().unwrap().experience, Some(Experience::Expert));
+        // A bundle with a level brings it.
+        assert_eq!(plan(&s, &bundle(Some(Experience::New))).unwrap().settings_changes, vec!["experience"]);
+        apply(&s, &bundle(Some(Experience::New)), ImportOptions { overwrite: false, settings: true }).unwrap();
+        assert_eq!(s.settings().unwrap().experience, Some(Experience::New));
     }
 
     #[test]

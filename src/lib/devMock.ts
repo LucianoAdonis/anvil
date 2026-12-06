@@ -7,7 +7,7 @@ import { emit } from "@tauri-apps/api/event";
 import * as f from "../test/fixtures";
 import specializedData from "../../data/specialized.json";
 import { previewCommand } from "./previewCommand";
-import type { SpecializedFilter } from "./api";
+import { autoValue, totalContext, type SpecializedFilter } from "./api";
 import type { CatalogEntry, DownloadItem, EngineHealthInfo, EngineVersionInfo, Profile, Settings, StartedEngine } from "./api";
 import type { OptimizeRequest, PromptLibrary, Recommendation, SavedPrompt } from "./api";
 import type { ChatFolder, ChatLibrary, ChatMemory, SavedChat } from "./api";
@@ -21,7 +21,7 @@ declare global {
 
 // Fuller catalog copy than the test fixtures, so the preview reads like the real app.
 const CATALOG_COPY: Record<string, Partial<CatalogEntry["info"]>> = {
-  llamacpp: { tagline: "The reference engine. Every setting exposed.", color: "#0f766e", license: "MIT", also_called: ["llama-server", "ggml"] },
+  llamacpp: { tagline: "The reference GGUF engine; Anvil installs the right build for your GPU.", color: "#0f766e", license: "MIT", also_called: ["llama-server", "ggml"] },
   lmstudio: { tagline: "A desktop app with a model browser and a local server.", color: "#4f46e5", license: "Proprietary (free)", also_called: ["LM Studio server", "llmster", "lms"] },
   strata: { tagline: "Fast single-request decode on NVIDIA.", color: "#b45309", license: "Apache-2.0", also_called: ["strata serve"] },
   ollama: { tagline: "One command to pull and run a model.", color: "#334155", license: "MIT", also_called: ["model runner"] },
@@ -44,7 +44,7 @@ const PREVIEW_RACE = [
   raceRun("20261126-210000-qwen3.6-35b-a3b", "2026-11-26T21:00:00Z", "lmstudio", null, 198.2, 860),
   raceRun("20261126-213000-qwen3.6-35b-a3b", "2026-11-26T21:30:00Z", "ollama", "0.12.3", 174.9, 610, "invalid"),
 ];
-const PREVIEW_RESULTS = () => [PREVIEW_RACE[0], ...f.results, PREVIEW_RACE[1], PREVIEW_RACE[2], f.qualityResult, f.agentResult, f.sweepResult];
+const PREVIEW_RESULTS = () => [PREVIEW_RACE[0], ...f.results, PREVIEW_RACE[1], PREVIEW_RACE[2], f.unverifiedResult, f.qualityResult, f.agentResult, f.sweepResult];
 
 const health: EngineHealthInfo[] = [
   { kind: "lmstudio", name: "LM Studio", base_url: "http://127.0.0.1:1235", running: true, version: "0.3.31", response_time_ms: 12, model_loaded: "qwen3.6-35b-a3b", context_length: 131072 },
@@ -66,6 +66,11 @@ let nextJob = 100;
 let profiles: Profile[] = [...f.profiles];
 let settings: Settings = { ...f.settings };
 const started: StartedEngine[] = [];
+/** The port each engine starts on when nothing names one (anvil-core `start_guard::default_start_port`). */
+const PREVIEW_PORT: Partial<Record<StartedEngine["engine"], number>> = { llamacpp: 9931, lmstudio: 1234, ollama: 11434, koboldcpp: 5001, mlxlm: 8090, strata: 8080, llamafile: 8080, llamaswap: 8080 };
+function previewPort(url: string): string {
+  return /:(\d+)/.exec(url)?.[1] ?? url;
+}
 
 function later(ms: number, fn: () => void) {
   window.setTimeout(fn, ms);
@@ -117,18 +122,19 @@ function simulateQueue(id: string) {
   later(300, tick);
 }
 
-// The real suites (anvil-core bench/suite.rs), so the preview shows their token sizes.
+// The real suites (anvil-core bench/suite.rs), so the preview shows their token sizes and runs.
 const sc = (id: string, description: string, prompt_tokens: number, max_tokens: number, concurrency: number, repeats: number) => ({ id, description, prompt_tokens, max_tokens, concurrency, repeats });
+const long = (max: number, repeats: number) => ({ ...sc("long-output", `Short prompt, up to ${max} tokens out (exactly ${max} where the engine can ignore the end of text)`, 64, max, 1, repeats), fixed_output: true });
 const PREVIEW_SUITES = [
-  { id: "quick", name: "Quick", description: "About a minute: short chat, a 4K prompt, and two parallel requests.", scenarios: [
-    sc("chat", "Short prompt, 256 tokens out", 64, 256, 1, 3), sc("prefill-4k", "4K-token prompt, 128 tokens out", 4096, 128, 1, 2), sc("parallel-2", "Two short requests at once", 64, 256, 2, 2)] },
-  { id: "standard", name: "Standard", description: "A few minutes: decode, 4K and 16K prefill, long output, 4 parallel requests.", scenarios: [
-    sc("chat", "Short prompt, 256 tokens out", 64, 256, 1, 5), sc("long-output", "Short prompt, 1024 tokens out", 64, 1024, 1, 3), sc("prefill-4k", "4K-token prompt, 128 tokens out", 4096, 128, 1, 3),
-    sc("prefill-16k", "16K-token prompt, 128 tokens out", 16384, 128, 1, 2), sc("parallel-4", "Four short requests at once", 64, 256, 4, 3)] },
+  { id: "quick", name: "Quick", description: "About a minute on a mid-range GPU: short chat and a 4K prompt, 5 runs each. Parallel requests are in Standard and the parallel sweep.", scenarios: [
+    sc("chat", "Short prompt, up to 256 tokens out", 64, 256, 1, 5), sc("prefill-4k", "4K-token prompt, up to 128 tokens out", 4096, 128, 1, 5)] },
+  { id: "standard", name: "Standard", description: "Several minutes: decode, long output, 4K and 16K prefill, 4 parallel requests.", scenarios: [
+    sc("chat", "Short prompt, up to 256 tokens out", 64, 256, 1, 5), long(1024, 5), sc("prefill-4k", "4K-token prompt, up to 128 tokens out", 4096, 128, 1, 5),
+    sc("prefill-16k", "16K-token prompt, up to 128 tokens out", 16384, 128, 1, 3), sc("parallel-4", "Four short requests at once, up to 256 tokens each", 64, 256, 4, 5)] },
   { id: "deep", name: "Deep", description: "Ten minutes or more: adds 32K prefill and 8 parallel requests. Needs about 36K of context per request.", scenarios: [
-    sc("chat", "Short prompt, 256 tokens out", 64, 256, 1, 8), sc("long-output", "Short prompt, 2048 tokens out", 64, 2048, 1, 3), sc("prefill-4k", "4K-token prompt, 128 tokens out", 4096, 128, 1, 3),
-    sc("prefill-16k", "16K-token prompt, 128 tokens out", 16384, 128, 1, 3), sc("prefill-32k", "32K-token prompt, 128 tokens out", 32768, 128, 1, 2),
-    sc("parallel-4", "Four short requests at once", 64, 256, 4, 3), sc("parallel-8", "Eight short requests at once", 64, 256, 8, 2)] },
+    sc("chat", "Short prompt, up to 256 tokens out", 64, 256, 1, 8), long(2048, 5), sc("prefill-4k", "4K-token prompt, up to 128 tokens out", 4096, 128, 1, 5),
+    sc("prefill-16k", "16K-token prompt, up to 128 tokens out", 16384, 128, 1, 3), sc("prefill-32k", "32K-token prompt, up to 128 tokens out", 32768, 128, 1, 3),
+    sc("parallel-4", "Four short requests at once, up to 256 tokens each", 64, 256, 4, 5), sc("parallel-8", "Eight short requests at once, up to 256 tokens each", 64, 256, 8, 5)] },
 ];
 
 function handle(cmd: string, args: Record<string, unknown> | undefined): unknown {
@@ -144,15 +150,45 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "engine_install_release": return nextJob++;
     case "engine_start": {
       const p = (args?.profile ?? {}) as Profile;
-      return { profile: p.name, engine: p.engine, base_url: `http://127.0.0.1:${p.port ?? 8080}`, pid: 4242, command: ["preview"] };
-    }
-    case "engine_stop": return true;
-    case "engine_launch": {
-      const req = args?.req as { engine: StartedEngine["engine"]; port: number | null };
-      const s: StartedEngine = { profile: `${req.engine}-quick`, engine: req.engine, base_url: `http://127.0.0.1:${req.port ?? 8080}`, pid: 4242, command: [req.engine, "serve"] };
+      const again = started.find((x) => x.profile === p.name);
+      if (again) return { ...again, reused: true, note: `Profile "${p.name}" is already running on :${previewPort(again.base_url)} (started by Anvil); nothing new was started.` };
+      const s: StartedEngine = { profile: p.name, engine: p.engine, base_url: `http://127.0.0.1:${p.port ?? PREVIEW_PORT[p.engine] ?? 8080}`, pid: 4242, command: ["preview"], reused: false, note: null };
       started.push(s);
       return s;
     }
+    case "engine_stop": {
+      const i = started.findIndex((x) => x.profile === args?.profile);
+      if (i < 0) return { stopped: false, message: `Anvil holds no run named ${String(args?.profile)}, so nothing was stopped.` };
+      const [s] = started.splice(i, 1);
+      return { stopped: true, message: `Stopped ${s.engine} on :${previewPort(s.base_url)}.` };
+    }
+    case "engine_launch": {
+      const req = args?.req as { engine: StartedEngine["engine"]; port: number | null; model: string | null };
+      const key = `${req.engine}-quick`;
+      const again = started.find((x) => x.profile === key);
+      if (again) return { ...again, reused: true, note: `A quick launch of ${req.engine} is already running on :${previewPort(again.base_url)} (started by Anvil); nothing new was started.` };
+      const s: StartedEngine = { profile: key, engine: req.engine, base_url: `http://127.0.0.1:${req.port ?? PREVIEW_PORT[req.engine] ?? 8080}`, pid: 4242, command: [req.engine, "serve"], reused: false, note: null };
+      started.push(s);
+      return s;
+    }
+    case "engine_preflight": {
+      const req = (args?.req ?? {}) as { engine: StartedEngine["engine"]; port?: number | null; profile?: Profile | null };
+      const def = PREVIEW_PORT[req.engine] ?? 8080;
+      const port = req.port ?? req.profile?.port ?? def;
+      const key = req.profile?.name ?? `${req.engine}-quick`;
+      const live = started.find((x) => x.profile === key);
+      if (live) {
+        const note = `${key} is already running on :${previewPort(live.base_url)} (started by Anvil); nothing new was started.`;
+        return { action: "reuse", base_url: live.base_url, owner: key, note, examined_port: port, default_port: def, key, message: note };
+      }
+      return { action: "start", port, note: null, examined_port: port, default_port: def, key, message: null };
+    }
+    case "engines_snapshot": return {
+      detected: handleAll("engines_detect", undefined),
+      presence: handleAll("engines_presence", undefined),
+      started,
+      runs: handleAll("engine_runs", undefined),
+    };
     case "engine_logs": return ["$ strata serve --profile C:/S/install/strata-qwen36.json", "loading weights (22.1 GB)", "CUDA graphs captured", "server ready on 127.0.0.1:8080"];
     case "strata_models": return f.strataModels;
     case "suggested_models": return f.suggested;
@@ -239,7 +275,15 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "llamacpp_remove_build": return null;
     case "engine_updates": return f.updates;
     case "engine_runs": return f.engineRuns;
-    case "engine_restart": return { profile: String(args?.key ?? ""), engine: "llamacpp", base_url: "http://127.0.0.1:8082", pid: 5000, command: ["llama-server"] };
+    case "engine_effective": return (args?.req as { key?: string | null } | undefined)?.key ? f.appliedLlama : f.appliedExternal;
+    case "lmstudio_loaded": {
+      // The preview's LM Studio holds the model with a 32K context.
+      const p = args?.profile as Profile | undefined;
+      const total = p ? totalContext(p) : null;
+      return p?.model ? { base_url: "http://127.0.0.1:1235", differs: total != null && total !== 32768 ? [`Context: asked for ${total}; LM Studio reports 32768`] : [] } : null;
+    }
+    case "lmstudio_reload": return f.lmstudioReloaded;
+    case "engine_restart": return { profile: String(args?.key ?? ""), engine: "llamacpp", base_url: "http://127.0.0.1:8082", pid: 5000, command: ["llama-server"], reused: false, note: null };
     case "downloads_list": return queue;
     case "download_enqueue": {
       const req = args?.req as { repo: string; path: string; sha256: string | null; size: number | null };
@@ -429,6 +473,14 @@ function specializedPreview(filter: SpecializedFilter | undefined) {
 
 export function installBrowserPreview() {
   window.__ANVIL_PREVIEW__ = true;
+  // Experience levels (src/lib/experience.tsx): #level=new, #level=some or #level=expert; #level=ask
+  // shows the one-time question an install from before levels gets. Expert turns advanced options
+  // on, as choosing it in the app does.
+  const level = window.location.hash.match(/level=(new|some|expert|ask)/)?.[1];
+  if (level) {
+    settings = { ...settings, onboarded: true, experience: level === "ask" ? null : (level as Settings["experience"]) };
+    if (level === "expert") settings = { ...settings, show_advanced: true };
+  }
   mockIPC((cmd, args) => handleAll(cmd, args as Record<string, unknown> | undefined), { shouldMockEvents: true });
 }
 
@@ -504,8 +556,12 @@ function handleEngineOps(cmd: string, args: Record<string, unknown> | undefined)
     }
     case "model_load": {
       const m = previewLms.find((x) => x.id === args?.model);
+      if (m?.loaded) {
+        const note = `${String(args?.model)} is already loaded in LM Studio on :1234 (started outside Anvil); nothing new was started.`;
+        return { engine: args?.kind, model: args?.model, base_url: "http://127.0.0.1:1234", message: note, command: "", reused: true, note, key: null };
+      }
       if (m) { m.loaded = true; m.loaded_as = m.id; }
-      return { engine: args?.kind, model: args?.model, base_url: "http://127.0.0.1:1234", message: `${String(args?.model)} is loaded`, command: `lms load ${String(args?.model)} -y` };
+      return { engine: args?.kind, model: args?.model, base_url: "http://127.0.0.1:1234", message: `${String(args?.model)} is loaded in LM Studio on :1234`, command: `lms load ${String(args?.model)} -y`, reused: false, note: null, key: "lmstudio-quick" };
     }
     case "model_unload": {
       const m = previewLms.find((x) => x.id === args?.model || x.loaded_as === args?.model);
@@ -536,7 +592,7 @@ function handleAppux(cmd: string, args: Record<string, unknown> | undefined): un
       const ctx = args?.context as number | null | undefined;
       if (args?.kind === "lmstudio") return ["lms server start", `lms load ${String(args?.model)} -y${ctx ? ` -c ${ctx}` : ""}`];
       if (args?.kind === "ollama") return [`POST /api/generate {"keep_alive":"30m","model":"${String(args?.model)}"${ctx ? `,"options":{"num_ctx":${ctx}}` : ""}}`];
-      return [`C:/Users/you/Anvil/engines/llamacpp/b11541/llama-server.exe -m "${String(args?.model)}" --port 8080 -c ${ctx ?? 8192} -ngl 999`];
+      return [`C:/Users/you/Anvil/engines/llamacpp/b11541/llama-server.exe -m "${String(args?.model)}" -c ${ctx ?? 8192} -np 1 -ngl all --host 127.0.0.1 --port ${Number(args?.port) || 9931} --jinja --reasoning-budget 0`];
     }
     default: return NOT_HANDLED;
   }
@@ -655,23 +711,33 @@ function defaultsPreview() {
 }
 
 function effectPreview(profile: Profile, modelPath: string | null) {
-  const command = previewCommand(profile, null).command;
+  // Like Start, a projector beside the model file goes on the line when the profile leaves it Auto.
+  const modelFile = modelPath ?? (/\.gguf$/i.test(profile.model) ? profile.model : null);
+  const folder = (p: string) => p.replace(/[\\/][^\\/]*$/, "");
+  const autoProjector = profile.mmproj == null || profile.mmproj.trim() === "" || profile.mmproj.trim().toLowerCase() === "auto";
+  const projector = profile.engine === "llamacpp" && autoProjector && modelFile ? f.library.find((l) => l.mmproj && folder(l.path) === folder(modelFile)) : undefined;
+  const command = { ...previewCommand(projector ? { ...profile, mmproj: projector.path } : profile, null).command, vision: projector?.file_name ?? null };
   const request: Record<string, unknown> = profile.thinking === "off"
     ? { reasoning_effort: "none", chat_template_kwargs: { enable_thinking: false } }
     : profile.thinking === "on" ? { chat_template_kwargs: { enable_thinking: true } } : {};
   if (profile.temperature != null) request.temperature = profile.temperature;
   const file = modelPath ?? (/\.gguf$/i.test(profile.model) ? profile.model : null);
   const quant = profile.kv_cache && profile.kv_cache !== "f16" ? 0.53 : 1;
-  const kv = Math.round((profile.context * profile.parallel / 32768) * 805_306_368 * quant);
+  const total_ctx = totalContext(profile);
+  const kv = total_ctx == null ? 0 : Math.round((total_ctx / 32768) * 805_306_368 * quant);
   const total = 22_100_000_000 + kv + 1_073_741_824;
   const vram = f.hardware.gpus[0].vram_total_mb * 1_048_576;
-  const fit = file ? { kv_cache_bytes: kv, total_bytes: total, verdict: total < vram * 0.95 ? "fits_vram" : total < vram * 2 ? "partial_offload" : "does_not_fit", gpu_fraction: Math.min(1, vram / total) } : null;
+  const fit = file && total_ctx != null ? { kv_cache_bytes: kv, total_bytes: total, verdict: total < vram * 0.95 ? "fits_vram" : total < vram * 2 ? "partial_offload" : "does_not_fit", gpu_fraction: Math.min(1, vram / total) } : null;
+  const fit_note = file && total_ctx == null
+    ? "Context is Auto: llama.cpp's --fit sizes it when the server starts: the model's own context, cut to what fits in free memory (not below 4096 tokens), so there is no total to estimate here. The model alone needs about 23.2 GB. Once it runs, the engine panel shows the context it chose and the memory it took."
+    : null;
+  const slots = autoValue(profile.parallel) ?? 1;
   const d = f.defaultsView.defaults.find((x) => x.id === profile.name);
   const tradeoff = d && sameSettings(d.profile, profile) ? d.tradeoff
-    : profile.parallel > 1 ? `${profile.parallel} slots: more output in total, but each turn is slower and the context is split ${profile.parallel} ways.`
-    : profile.thinking === "on" ? "Thinking on: better on hard questions, but much slower (thinking off ran 4.2 times faster on extraction)."
+    : slots > 1 ? `${slots} slots: more output in total, but each turn is slower and the context is split ${slots} ways.`
+    : profile.thinking === "on" ? "Thinking on: better on hard questions, but much slower (thinking off ran a 20-page extraction job 4.2 times faster; measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way)."
     : "One request at a time with thinking off: quick answers, nothing traded for throughput.";
-  return { command, request, fit, model_file: file ? file.split(/[\\/]/).pop() : null, tradeoff };
+  return { command, request, fit, fit_note, model_file: file ? file.split(/[\\/]/).pop() : null, tradeoff };
 }
 
 // Tools page and tool calls: the bundled catalog, three servers enabled, and a tool run that

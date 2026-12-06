@@ -18,6 +18,7 @@ import { errorText } from "../lib/format";
 import { isMcpClient, McpClientConfig } from "../components/tools/McpClientConfig";
 import { Badge, Button, Card, CardHeader, Chip, Icon, Modal, Notice, PageHeader, Section, Skeleton, TableWrap } from "../components/ui";
 import { engineProfilesIntent, useGoTo } from "../lib/nav";
+import { ForNewcomers, useExperience } from "../lib/experience";
 import IntegrationIcon from "../components/IntegrationIcon";
 
 const DEFAULT_CONTEXT = 32768;
@@ -309,6 +310,7 @@ export default function Integrations() {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const goTo = useGoTo();
+  const { showGuidance } = useExperience();
 
   useEffect(() => {
     api.integrationsList().then(setTools).catch((e) => setError(errorText(e)));
@@ -380,7 +382,7 @@ export default function Integrations() {
     <div className="page">
       <PageHeader
         title="Integrations"
-        description="Point Claude Code, editors and scripts at a local model. Copy the settings or save them to a file you choose."
+        description={showGuidance ? "Point Claude Code, editors and scripts at a local model." : undefined}
       />
       {error && <Notice tone="error">{error}</Notice>}
 
@@ -495,7 +497,8 @@ export default function Integrations() {
         </div>
       )}
 
-      <Section title="Ready-made profiles" hint="Built-in defaults now live on the Profiles page">
+      <ForNewcomers>
+      <Section title="Ready-made profiles" hint="Built-in defaults are on the Profiles page">
         <Card>
           <div className="row" style={{ gap: 12 }}>
             <span className="small muted" style={{ flex: "1 1 260px" }}>
@@ -508,6 +511,7 @@ export default function Integrations() {
           </div>
         </Card>
       </Section>
+      </ForNewcomers>
 
       <Guides />
 

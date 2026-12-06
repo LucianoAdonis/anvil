@@ -5,9 +5,9 @@ import type { BenchResult } from "../../lib/api";
 import { errorText, seconds, tps } from "../../lib/format";
 import { BarChart, LineChart } from "./charts";
 import GpuTimeline from "./GpuTimeline";
-import { findPair, gains, pairRows, pct, sweepPoints } from "./logic";
+import { endedEarly, findPair, requestCount, gains, legacySettings, outputText, pairRows, pct, promptText, settingName, settingRows, spread, spreadTitle, sweepPoints } from "./logic";
 import { ForcedWarning, ThinkingCell } from "./Thinking";
-import { Badge, Chip, Menu } from "../ui";
+import { Badge, Chip, Menu, Notice } from "../ui";
 import { EXPORT_LABEL, exportResults, type ResultExportFormat } from "./exportResults";
 import { ResultFeelLink } from "../simulator/FeelLink";
 
@@ -22,16 +22,17 @@ function Sweep({ r }: { r: BenchResult }) {
       <h3>Parallel sweep</h3>
       <LineChart title="Total output tokens per second by requests in flight" xLabel="requests at once" yLabel="total tok/s" categorical series={[{ name: r.model, points: pts }]} />
       <table>
-        <thead><tr><th className="num">At once</th><th className="num">Total tok/s</th><th className="num">Gain over 1</th><th className="num">Per request tok/s</th></tr></thead>
+        <thead><tr><th className="num">At once</th><th className="num">Total tok/s</th><th className="num">Gain over 1</th><th className="num">Per request tok/s</th><th className="num">Output tokens</th></tr></thead>
         <tbody>
           {pts.map((p, i) => {
             const s = r.scenarios.find((x) => x.concurrency === p.x);
             return (
               <tr key={p.x}>
                 <td className="num">{p.x}</td>
-                <td className="num mono">{tps(p.y)}</td>
+                <td className="num mono" title={spreadTitle(s?.round_tps)}>{s?.round_tps?.n ? spread(s.round_tps) : tps(p.y)}</td>
                 <td className="num mono">{g[i].toFixed(2)}x</td>
-                <td className="num mono">{tps(s?.decode_tps.median)}</td>
+                <td className="num mono" title={spreadTitle(s?.decode_tps)}>{spread(s?.decode_tps)}</td>
+                <td className="num mono">{s ? outputText(s) : "n/a"}</td>
               </tr>
             );
           })}
@@ -133,7 +134,7 @@ function Agents({ r }: { r: BenchResult }) {
           {a.levels.map((l) => (
             <tr key={l.agents}>
               <td className="num">{l.agents}</td>
-              <td className="num mono">{tps(l.aggregate_tps)}</td>
+              <td className="num mono" title={`${l.output_tokens} tokens in ${seconds(l.wall_s)}`}>{tps(l.aggregate_tps)}</td>
               <td className="num mono">{seconds(l.latency_p50_s)}</td>
               <td className="num mono">{seconds(l.latency_p95_s)}</td>
               <td className="num mono">{seconds(l.wall_s)}</td>
@@ -151,25 +152,94 @@ function Agents({ r }: { r: BenchResult }) {
 
 function Scenarios({ r }: { r: BenchResult }) {
   if (r.scenarios.length === 0) return null;
+  const sized = r.scenarios.find((s) => s.prompt_sizing)?.prompt_sizing;
   return (
     <section className="card">
       <h3>Scenarios</h3>
-      <table>
-        <thead><tr><th>Scenario</th><th className="num">At once</th><th className="num">TTFT</th><th className="num">Decode tok/s</th><th className="num">Total tok/s</th><th className="num">Errors</th></tr></thead>
+      <table aria-label="Scenarios">
+        <thead>
+          <tr>
+            <th>Scenario</th>
+            <th className="num">At once</th>
+            <th className="num" title="Prompt tokens per request as the server counted them">Prompt tok</th>
+            <th className="num" title="Output tokens per request (median) of the most asked for: the length each rate was measured over">Output tok</th>
+            <th className="num">Runs</th>
+            <th className="num" title="Median ± standard deviation across runs">TTFT s</th>
+            <th className="num" title="Median ± standard deviation across runs">Decode tok/s</th>
+            <th className="num" title="Total output tokens per second, median ± standard deviation across rounds">Total tok/s</th>
+            <th className="num">Errors</th>
+          </tr>
+        </thead>
         <tbody>
-          {r.scenarios.map((s) => (
-            <tr key={s.id}>
-              <td>{s.id}</td>
-              <td className="num">{s.concurrency}</td>
-              <td className="num mono">{seconds(s.ttft_s.median)}</td>
-              <td className="num mono">{tps(s.decode_tps.median)}</td>
-              <td className="num mono">{tps(s.aggregate_tps)}</td>
-              <td className="num">{s.errors.length}</td>
-            </tr>
-          ))}
+          {r.scenarios.map((s) => {
+            const prompt = promptText(s);
+            const early = (s.ended_early ?? 0) > 0;
+            return (
+              <tr key={s.id}>
+                <td title={s.description}>
+                  {s.id}
+                  {early && (
+                    <>
+                      {" "}
+                      <Badge tone="warn" title={`${s.ended_early} of ${requestCount(s)} requests stopped under 80% of ${s.max_tokens} tokens: this speed is for shorter runs and is not compared as a full-length run`}>ended early</Badge>
+                    </>
+                  )}
+                </td>
+                <td className="num">{s.concurrency}</td>
+                <td className="num mono" title={prompt.title}>{prompt.text}</td>
+                <td className="num mono" title={s.ignore_eos ? "Fixed length: end of text ignored" : undefined}>{outputText(s)}</td>
+                <td className="num">{requestCount(s)}</td>
+                <td className="num mono" title={spreadTitle(s.ttft_s, 2)}>{spread(s.ttft_s, 2)}</td>
+                <td className="num mono" title={spreadTitle(s.decode_tps)}>{spread(s.decode_tps)}</td>
+                <td className="num mono" title={spreadTitle(s.round_tps)}>{s.round_tps?.n ? spread(s.round_tps) : tps(s.aggregate_tps)}</td>
+                <td className="num">{s.errors.length}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
-      <BarChart title="Decode speed by scenario" unit="tok/s" rows={r.scenarios.map((s) => ({ label: s.id, value: s.decode_tps.median }))} />
+      <p className="small subtle">
+        Rates are medians ± the standard deviation across runs; hover a number for its mean and range.
+        {sized === "tokenize" ? " Prompts were sized with the server's tokenizer." : sized === "estimate" ? " Prompts were sized by estimate (about 4 characters per token); the prompt column shows what the server counted." : ""}
+      </p>
+      <BarChart title="Decode speed by scenario" unit="tok/s" rows={r.scenarios.map((s) => ({ label: `${s.id} (${outputText(s)} tok)`, value: s.decode_tps.median }))} />
+    </section>
+  );
+}
+
+function Settings({ r }: { r: BenchResult }) {
+  const rows = settingRows(r);
+  const legacy = legacySettings(r);
+  if (rows.length === 0 && !legacy && !r.settings_not_verified) return null;
+  return (
+    <section className="card" aria-label="Settings">
+      <h3>Settings</h3>
+      {r.settings_not_verified && (
+        <Notice tone="warn">
+          <strong>Settings not verified.</strong> The engine does not run what the profile says:
+          <ul>
+            {(r.settings_mismatch ?? []).map((m) => (
+              <li key={m.setting}>{settingName(m.setting)}: profile {m.profile}, engine {m.engine}</li>
+            ))}
+          </ul>
+        </Notice>
+      )}
+      {rows.length > 0 ? (
+        <table aria-label="Settings and their source">
+          <thead><tr><th>Setting</th><th>Value</th><th>Source</th></tr></thead>
+          <tbody>
+            {rows.map((x) => (
+              <tr key={x.setting}>
+                <td>{x.label}</td>
+                <td className="mono">{x.value}{x.differs ? " !" : ""}</td>
+                <td className={x.provenance === "engine" ? "small" : "small subtle"}>{x.source}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        legacy && <p className="small muted">Loaded as {legacy}.</p>
+      )}
     </section>
   );
 }
@@ -195,6 +265,8 @@ export default function ResultDetail({ result: r, results, markdown }: { result:
         <Chip>{runType}</Chip>
         {r.source === "llmbench" && <Badge>imported from llmbench</Badge>}
         <Badge tone={r.validity === "valid" ? "ok" : r.validity === "noisy" ? "warn" : "bad"} dot>{r.validity}</Badge>
+        {r.settings_not_verified && <Badge tone="warn">settings not verified</Badge>}
+        {endedEarly(r).length > 0 && <Badge tone="warn">ended early</Badge>}
         <span className="spacer" />
         <Menu
           label="Export this result"
@@ -210,6 +282,7 @@ export default function ResultDetail({ result: r, results, markdown }: { result:
       <ResultFeelLink result={r} />
       {exportError && <div className="notice error">{exportError}</div>}
       <ForcedWarning r={r} />
+      <Settings r={r} />
       {runType === "parallel-sweep" && <Sweep r={r} />}
       {pair && <Pair off={pair[0]} on={pair[1]} />}
       {r.quality && <Quality r={r} />}

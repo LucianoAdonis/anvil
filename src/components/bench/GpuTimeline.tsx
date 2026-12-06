@@ -9,7 +9,7 @@ export default function GpuTimeline({ gpu }: { gpu: Timeline }) {
     <section className="card gpu-timeline">
       <h3>GPU during the run</h3>
       <div className="row">
-        <span>VRAM peak {(gpu.vram_peak_mb / 1024).toFixed(1)} of {totalGb.toFixed(1)} GB ({Math.round(gpu.vram_peak_fraction * 100)}%)</span>
+        <span>VRAM peak {(gpu.vram_peak_mb / 1024).toFixed(1)} of {totalGb.toFixed(1)} GiB ({Math.round(gpu.vram_peak_fraction * 100)}%)</span>
         {gpu.utilization_mean_pct != null && <span className="muted">utilization {Math.round(gpu.utilization_mean_pct)}% on average</span>}
         {gpu.temperature_max_c != null && <span className="muted">up to {gpu.temperature_max_c} C</span>}
         {gpu.power_max_w != null && <span className="muted">up to {Math.round(gpu.power_max_w)} W</span>}

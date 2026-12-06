@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import type { PageId } from "../App";
-import { api, type HardwareInfo, type BenchResult, type Profile, type StartedEngine, ENGINE_NAMES } from "../lib/api";
+import { api, autoValue, type HardwareInfo, type BenchResult, type Profile, type StartedEngine, ENGINE_NAMES } from "../lib/api";
 import { useEngineStatus } from "../lib/engineStatus";
 import { errorText, modelName, tps } from "../lib/format";
 import { gib, gibFromMb, rigParts } from "../lib/rig";
@@ -62,7 +62,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
     const loaded = eng.models.filter((m) => m.loaded && !m.embedding);
     return (loaded.length ? loaded : [null]).map((m) => {
       const last = m ? results?.find((r) => r.engine === eng.kind && r.model === m.id) ?? null : null;
-      return { eng, m, slots: profile?.parallel ?? null, last };
+      return { eng, m, slots: autoValue(profile?.parallel), last };
     });
   });
 
@@ -101,16 +101,16 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
         <Stat
           label="VRAM in use"
           value={gpu ? (gpu.vram_used_mb != null ? gibFromMb(gpu.vram_used_mb) : <Unknown why="The driver does not report VRAM use" />) : hardware ? "n/a" : <Skeleton width={72} height={24} />}
-          unit={gpu ? `/ ${gibFromMb(gpu.vram_total_mb)} GB` : undefined}
-          hint={gpu ? (gpu.vram_used_mb != null ? `${gibFromMb(gpu.vram_total_mb - gpu.vram_used_mb)} GB free` : gpu.name) : hardware ? "No GPU detected" : "Reading the GPU"}
+          unit={gpu ? `/ ${gibFromMb(gpu.vram_total_mb)} GiB` : undefined}
+          hint={gpu ? (gpu.vram_used_mb != null ? `${gibFromMb(gpu.vram_total_mb - gpu.vram_used_mb)} GiB free` : gpu.name) : hardware ? "No GPU detected" : "Reading the GPU"}
         >
           {gpu && gpu.vram_used_mb != null && <ProgressBar label="GPU memory in use" value={gpu.vram_used_mb} max={gpu.vram_total_mb} />}
         </Stat>
         <Stat
           label="RAM in use"
           value={hardware && ramUsed != null ? gib(ramUsed) : <Skeleton width={72} height={24} />}
-          unit={hardware ? `/ ${gib(hardware.ram_total_bytes)} GB` : undefined}
-          hint={hardware ? `${gib(hardware.ram_available_bytes)} GB free` : "Reading memory"}
+          unit={hardware ? `/ ${gib(hardware.ram_total_bytes)} GiB` : undefined}
+          hint={hardware ? `${gib(hardware.ram_available_bytes)} GiB free` : "Reading memory"}
         >
           {hardware && ramUsed != null && <ProgressBar label="Memory in use" value={ramUsed} max={hardware.ram_total_bytes} />}
         </Stat>

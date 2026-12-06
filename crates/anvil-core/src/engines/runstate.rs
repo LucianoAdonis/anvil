@@ -1,8 +1,11 @@
 //! Engine status: what Anvil started (and what became of it) merged with what answers on the
 //! local ports.
 //!
-//! - `running`: a process Anvil started is alive and its server answers.
-//! - `starting`: alive, but the server does not answer yet (loading a model).
+//! - `running`: a process Anvil started is alive and its own server answers with the model it
+//!   was started with (`start_guard::record_served`). Another server answering on the same port
+//!   does not count: that is how a failed start used to read as ready.
+//! - `starting`: alive, but its server does not answer yet (loading a model), or the port is
+//!   answered by somebody else's server.
 //! - `external`: a server answers that Anvil did not start (never stopped or restarted by Anvil).
 //! - `stopped`: stopped by the user, or exited cleanly.
 //! - `crashed`: exited on its own with an error; the last log lines say why.
@@ -39,6 +42,20 @@ pub struct ManagedRecord {
     pub stopped_by_user: bool,
     /// What it was started with, so it can be restarted.
     pub profile: Option<Profile>,
+    /// LM Studio: the identifiers of the models Anvil loaded for this run, so Stop unloads them.
+    #[serde(default)]
+    pub loaded: Vec<String>,
+    /// LM Studio: Anvil started its server (it was not running), so Stop stops it again.
+    #[serde(default)]
+    pub server_started: bool,
+}
+
+impl ManagedRecord {
+    /// Anvil still holds this run: its process is alive, or (LM Studio, no process of Anvil's)
+    /// it was not stopped.
+    pub fn is_live(&self) -> bool {
+        self.alive || (self.pid.is_none() && !self.stopped_by_user)
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -60,6 +77,12 @@ pub struct EngineRun {
     pub can_restart: bool,
     /// A short explanation: why it crashed, or that it is starting.
     pub note: Option<String>,
+    /// Context of the loaded model, as the server reports it.
+    #[serde(default)]
+    pub context: Option<u64>,
+    /// Parallel slots from the profile Anvil started it with.
+    #[serde(default)]
+    pub slots: Option<u32>,
 }
 
 /// `http://localhost:8080/` and `http://127.0.0.1:8080` are the same server.
@@ -68,13 +91,17 @@ pub fn same_endpoint(a: &str, b: &str) -> bool {
     norm(a) == norm(b)
 }
 
-/// The state of one managed engine, given whether its server answers.
-pub fn classify(r: &ManagedRecord, answering: bool) -> RunState {
+/// The state of one managed engine, given the server that answers at its address, if any. A
+/// process of Anvil's is running only once that server is its own engine and reports the model
+/// it was started with; anything else answering there leaves it starting (and a dead process
+/// crashed or stopped, whoever answers).
+pub fn classify(r: &ManagedRecord, server: Option<&EngineStatus>) -> RunState {
+    let served = server.is_some_and(|s| super::start_guard::record_served(r, s));
     if r.pid.is_none() {
-        return if answering && !r.stopped_by_user { RunState::Running } else { RunState::Stopped };
+        return if served && !r.stopped_by_user { RunState::Running } else { RunState::Stopped };
     }
     if r.alive {
-        return if answering { RunState::Running } else { RunState::Starting };
+        return if served { RunState::Running } else { RunState::Starting };
     }
     if r.stopped_by_user || r.exit_code == Some(0) {
         RunState::Stopped
@@ -107,25 +134,41 @@ pub fn merge(records: &[ManagedRecord], detected: &[EngineStatus], logs: impl Fn
     let mut out = Vec::new();
     for r in sorted {
         let hit = detected.iter().position(|d| d.running && same_endpoint(&d.base_url, &r.base_url));
-        let state = classify(r, hit.is_some());
-        let live = matches!(state, RunState::Running | RunState::Starting);
-        if live {
+        let server = hit.map(|i| &detected[i]);
+        let state = classify(r, server);
+        // Only its own server is claimed; somebody else's on the same port stays listed as external.
+        let own = state == RunState::Running;
+        if own {
             if let Some(i) = hit {
                 claimed[i] = true;
             }
         }
         let lines = logs(&r.key);
         let last_lines: Vec<String> = lines[lines.len().saturating_sub(tail)..].to_vec();
+        let port = super::start_guard::port_of(&r.base_url).map(|p| format!(":{p}")).unwrap_or_else(|| r.base_url.clone());
+        let other = server.filter(|_| !own).map(|s| format!("another {} server", s.kind.display_name()));
         let note = match state {
-            RunState::Crashed => Some(crash_hint(&last_lines).unwrap_or_else(|| match r.exit_code {
-                Some(c) => format!("Exited with code {c}."),
-                None => "Exited unexpectedly.".into(),
-            })),
-            RunState::Starting => Some("Started; the server is not answering yet (loading the model).".into()),
-            RunState::Stopped if r.pid.is_some() && !r.stopped_by_user => Some("Exited.".into()),
+            RunState::Crashed => {
+                let why = crash_hint(&last_lines).unwrap_or_else(|| match r.exit_code {
+                    Some(c) => format!("Exited with code {c}."),
+                    None => "Exited unexpectedly.".into(),
+                });
+                Some(match &other {
+                    Some(o) => format!("{why} {port} is answered by {o}, which does not run these settings."),
+                    None => why,
+                })
+            }
+            RunState::Starting => Some(match &other {
+                Some(o) => format!("Started, but {port} is answered by {o} for now; waiting for this run's own server and model."),
+                None => "Started; the server is not answering yet (loading the model).".into(),
+            }),
+            RunState::Stopped if r.pid.is_some() && !r.stopped_by_user => Some(match &other {
+                Some(o) => format!("Exited. {port} is answered by {o}."),
+                None => "Exited.".into(),
+            }),
             _ => None,
         };
-        let d = hit.filter(|_| live).map(|i| &detected[i]);
+        let d = server.filter(|_| own);
         out.push(EngineRun {
             key: r.key.clone(),
             engine: r.engine,
@@ -140,6 +183,8 @@ pub fn merge(records: &[ManagedRecord], detected: &[EngineStatus], logs: impl Fn
             version: d.and_then(|d| d.version.clone()),
             can_restart: r.profile.is_some(),
             note,
+            context: d.and_then(loaded_context),
+            slots: r.profile.as_ref().filter(|_| r.pid.is_some()).and_then(|p| p.parallel),
         });
     }
     for (i, d) in detected.iter().enumerate() {
@@ -160,6 +205,8 @@ pub fn merge(records: &[ManagedRecord], detected: &[EngineStatus], logs: impl Fn
             version: d.version.clone(),
             can_restart: false,
             note: d.note.clone(),
+            context: loaded_context(d),
+            slots: None,
         });
     }
     out
@@ -167,6 +214,10 @@ pub fn merge(records: &[ManagedRecord], detected: &[EngineStatus], logs: impl Fn
 
 fn loaded(d: &EngineStatus) -> Vec<String> {
     d.models.iter().filter(|m| m.loaded && !m.embedding).map(|m| m.id.clone()).collect()
+}
+
+fn loaded_context(d: &EngineStatus) -> Option<u64> {
+    d.models.iter().find(|m| m.loaded && !m.embedding).and_then(|m| m.context_length)
 }
 
 /// Keep at most `max` finished records per key (the newest), dropping older ones, so a crash
@@ -201,6 +252,8 @@ mod tests {
             exit_code: code,
             stopped_by_user: by_user,
             profile: None,
+            loaded: vec![],
+            server_started: false,
         }
     }
 
@@ -221,18 +274,56 @@ mod tests {
     #[test]
     fn classifies_each_state() {
         let r = rec("a", "http://127.0.0.1:8080", true, None, false, "1");
-        assert_eq!(classify(&r, true), RunState::Running);
-        assert_eq!(classify(&r, false), RunState::Starting);
-        assert_eq!(classify(&rec("a", "u", false, Some(1), false, "1"), false), RunState::Crashed);
-        assert_eq!(classify(&rec("a", "u", false, None, false, "1"), false), RunState::Crashed, "killed by a signal");
-        assert_eq!(classify(&rec("a", "u", false, Some(0), false, "1"), false), RunState::Stopped);
-        assert_eq!(classify(&rec("a", "u", false, Some(1), true, "1"), false), RunState::Stopped);
+        let llama = up("http://127.0.0.1:8080", EngineKind::LlamaCpp);
+        assert_eq!(classify(&r, Some(&llama)), RunState::Running);
+        assert_eq!(classify(&r, None), RunState::Starting);
+        assert_eq!(classify(&rec("a", "u", false, Some(1), false, "1"), None), RunState::Crashed);
+        assert_eq!(classify(&rec("a", "u", false, None, false, "1"), None), RunState::Crashed, "killed by a signal");
+        assert_eq!(classify(&rec("a", "u", false, Some(0), false, "1"), None), RunState::Stopped);
+        assert_eq!(classify(&rec("a", "u", false, Some(1), true, "1"), None), RunState::Stopped);
         let mut lms = rec("lms", "u", false, None, false, "1");
         lms.pid = None;
-        assert_eq!(classify(&lms, true), RunState::Running);
-        assert_eq!(classify(&lms, false), RunState::Stopped);
+        lms.engine = EngineKind::LmStudio;
+        let lms_up = up("u", EngineKind::LmStudio);
+        assert_eq!(classify(&lms, Some(&lms_up)), RunState::Running);
+        assert_eq!(classify(&lms, None), RunState::Stopped);
         lms.stopped_by_user = true;
-        assert_eq!(classify(&lms, true), RunState::Stopped);
+        assert_eq!(classify(&lms, Some(&lms_up)), RunState::Stopped);
+        assert!(!lms.is_live());
+    }
+
+    fn with_model(mut r: ManagedRecord, model: &str) -> ManagedRecord {
+        r.profile = Some(crate::profiles::Profile::from_toml(&format!("name = \"{}\"\nengine = \"llamacpp\"\nmodel = '{model}'\n", r.key)).unwrap());
+        r
+    }
+
+    #[test]
+    fn ready_means_its_own_server_with_its_own_model() {
+        // The old llama-server on the port answers with another model: the new one is not ready,
+        // whatever answers, and the other server stays listed as external.
+        let r = with_model(rec("new", "http://127.0.0.1:9931", true, None, false, "2"), "C:/m/new-Q4_K_M.gguf");
+        let mut old = up("http://127.0.0.1:9931", EngineKind::LlamaCpp);
+        old.models = vec![EngineModel { id: "/C/m/old-Q8_0.gguf".into(), loaded: true, ..Default::default() }];
+        assert_eq!(classify(&r, Some(&old)), RunState::Starting);
+        let runs = merge(std::slice::from_ref(&r), std::slice::from_ref(&old), |_| vec![], 5);
+        assert_eq!(runs.len(), 2);
+        assert_eq!(runs[0].state, RunState::Starting);
+        assert!(runs[0].note.as_deref().unwrap().contains(":9931 is answered by another llama.cpp server"), "{:?}", runs[0].note);
+        assert!(runs[0].loaded_models.is_empty());
+        assert_eq!(runs[1].state, RunState::External);
+        // Another engine on its port never makes it ready either.
+        assert_eq!(classify(&r, Some(&up("http://127.0.0.1:9931", EngineKind::Ollama))), RunState::Starting);
+        // Its own model: ready, with the context it reports and the slots it was started with.
+        let mut mine = old.clone();
+        mine.models = vec![EngineModel { id: "/C/m/new-Q4_K_M.gguf".into(), loaded: true, context_length: Some(8192), ..Default::default() }];
+        let runs = merge(std::slice::from_ref(&r), std::slice::from_ref(&mine), |_| vec![], 5);
+        assert_eq!((runs.len(), runs[0].state, runs[0].context, runs[0].slots), (1, RunState::Running, Some(8192), Some(1)));
+        // Died while somebody else answers: said plainly.
+        let dead = with_model(rec("new", "http://127.0.0.1:9931", false, Some(1), false, "2"), "C:/m/new-Q4_K_M.gguf");
+        let runs = merge(&[dead], &[old], |_| vec!["error: couldn't bind HTTP server socket".to_string()], 5);
+        assert_eq!(runs[0].state, RunState::Crashed);
+        let note = runs[0].note.as_deref().unwrap();
+        assert!(note.starts_with("The port is already in use") && note.contains("answered by another llama.cpp server, which does not run these settings"), "{note}");
     }
 
     #[test]
@@ -264,7 +355,7 @@ mod tests {
         let runs = merge(&records, &[up("http://127.0.0.1:8080", EngineKind::Ollama)], |_| vec![], 10);
         assert_eq!(runs.len(), 2);
         assert_eq!(runs[0].state, RunState::Crashed);
-        assert_eq!(runs[0].note.as_deref(), Some("Exited with code 3."));
+        assert_eq!(runs[0].note.as_deref(), Some("Exited with code 3. :8080 is answered by another Ollama server, which does not run these settings."));
         assert!(runs[0].loaded_models.is_empty());
         assert_eq!(runs[1].state, RunState::External);
     }

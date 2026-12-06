@@ -1,0 +1,1 @@
+[{"id":0,"n_ctx":32768,"speculative":true,"is_processing":false},{"id":1,"n_ctx":32768,"speculative":true,"is_processing":false},{"id":2,"n_ctx":32768,"speculative":true,"is_processing":false},{"id":3,"n_ctx":32768,"speculative":true,"is_processing":true,"id_task":12,"n_prompt_tokens":512,"params":{"temperature":0.0,"top_k":40,"top_p":0.95,"min_p":0.05,"repeat_penalty":1.0}}]

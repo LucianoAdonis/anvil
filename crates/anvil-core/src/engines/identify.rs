@@ -176,6 +176,20 @@ fn id(kind: EngineKind, version: Option<String>, note: Option<&str>) -> Identity
     Identity { kind, version, note: note.map(str::to_string), context_length: None }
 }
 
+/// Whether a `/v1/models` answer looks like an LLM server's, so the identifying paths are worth
+/// fetching. A 404 (or 405, 410) means the server has no OpenAI API (a web app's dev server on
+/// 5000 or 8000), and a 200 with an HTML page is a site's catch-all route; neither fans out to
+/// the thirteen identifying requests on every poll. Anything else is worth a look: JSON, an
+/// empty body (MLX-LM 0.32.2 without a cache folder), a key request (401, 403), or a server
+/// still loading its model (llama-server answers 503).
+pub fn worth_identifying(models: &Reply) -> bool {
+    if matches!(models.status, 404 | 405 | 410) {
+        return false;
+    }
+    let body = models.body.trim_start();
+    !(models.status == 200 && (body.starts_with('<') || body.get(..9).is_some_and(|h| h.eq_ignore_ascii_case("<!doctype"))))
+}
+
 /// Decide which engine answered. `None` when `/v1/models` got no answer at all (nothing
 /// listens). Never panics on unexpected bodies.
 pub fn identify(r: &Responses) -> Option<Identity> {
@@ -610,6 +624,18 @@ mod tests {
             assert_eq!(i.kind, EngineKind::LocalAi);
             assert!(i.version.unwrap().starts_with("v5.1.1 ("));
         }
+    }
+
+    #[test]
+    fn only_llm_like_model_lists_are_worth_identifying() {
+        assert!(!worth_identifying(&Reply::new(404, "Not Found")), "a dev server without an OpenAI API");
+        assert!(!worth_identifying(&Reply::new(405, "")));
+        assert!(!worth_identifying(&Reply::new(200, "<!DOCTYPE html><html><body>app</body></html>")), "a catch-all page");
+        assert!(!worth_identifying(&Reply::new(200, "  <html>")));
+        assert!(worth_identifying(&Reply::new(200, r#"{"data":[]}"#)));
+        assert!(worth_identifying(&Reply::new(200, "")), "MLX-LM without a cache folder");
+        assert!(worth_identifying(&Reply::new(401, "")), "needs a key");
+        assert!(worth_identifying(&Reply::new(503, r#"{"error":{"code":503,"message":"Loading model"}}"#)), "llama-server loading");
     }
 
     #[test]

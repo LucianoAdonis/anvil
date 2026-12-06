@@ -1,4 +1,4 @@
-import type { BenchResult } from "./api";
+import { autoValue, type BenchResult } from "./api";
 
 // Timing marks for benchmark results, the way a timing screen marks lap times.
 //
@@ -28,9 +28,12 @@ export function chatDecode(r: BenchResult): number | null {
   return v != null && Number.isFinite(v) && v > 0 ? v : null;
 }
 
-/** Parallel slots the server ran with, when the result recorded them. */
+/** Parallel slots the server ran with: the engine's own report when the result has one, else the
+ *  number the profile set (assumed). Null when neither recorded it or the profile left it on Auto. */
 export function slotsOf(r: BenchResult): number | null {
-  return r.profile?.parallel ?? null;
+  const s = r.engine_state;
+  if (s?.provenance?.slots === "engine" && s.parallel != null) return s.parallel;
+  return autoValue(r.profile?.parallel);
 }
 
 /** Results with equal keys are like for like and may race. */
