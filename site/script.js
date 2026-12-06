@@ -352,15 +352,24 @@
   if (card) card.classList.add("current");
   var primary = document.getElementById("primary-download");
   var primaryLabel = primary.querySelector("span") || primary;
-  if (os === "windows") primaryLabel.textContent = "Download for Windows";
-  else if (os === "macos") primaryLabel.textContent = "Download for macOS";
+  // The hero button downloads this system's installer straight away (no stop at /download/):
+  // the plain-name file of the latest release, replaced below by the exact file when the API
+  // answers.
+  var STABLE = "https://github.com/" + REPO + "/releases/latest/download/";
+  if (os === "windows") {
+    primaryLabel.textContent = "Download for Windows";
+    primary.href = STABLE + "Anvil-windows-x64-setup.exe";
+  } else if (os === "macos") {
+    primaryLabel.textContent = "Download for macOS";
+    primary.href = STABLE + "Anvil-macos-universal.dmg";
+  }
 
-  // Newest published release, preview releases included (GitHub's /latest skips those).
-  fetch("https://api.github.com/repos/" + REPO + "/releases?per_page=10", { headers: { Accept: "application/vnd.github+json" } })
+  // The latest stable release, the same one releases/latest/download/ serves. Release
+  // candidates and betas (tags with a hyphen, published as prereleases) are never offered here.
+  fetch("https://api.github.com/repos/" + REPO + "/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
     .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
-    .then(function (list) {
-      var rel = (list || []).find(function (x) { return !x.draft; });
-      if (!rel) return;
+    .then(function (rel) {
+      if (!rel || rel.draft || rel.prerelease) return;
       var assets = rel.assets || [];
       document.querySelectorAll("[data-asset]").forEach(function (a) {
         var found = assets.find(function (x) { return MATCH[a.dataset.asset](x.name); });
@@ -375,7 +384,7 @@
       if (best) primary.href = best.browser_download_url;
       var date = rel.published_at ? new Date(rel.published_at).toLocaleDateString() : "";
       document.getElementById("release-line").textContent =
-        (rel.prerelease ? "Latest preview release: " : "Latest release: ") + rel.tag_name + (date ? ", published " + date : "") + ". Release notes are on GitHub.";
+        "Latest release: " + rel.tag_name + (date ? ", published " + date : "") + ". Release notes are on GitHub.";
     })
     .catch(function () { /* keep the fixed-name direct links from the HTML */ });
 })();

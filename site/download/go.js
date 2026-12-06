@@ -43,11 +43,11 @@
     location.replace(url);
   }
   var fallback = setTimeout(function () { go(STABLE + target.file); }, 2500);
-  fetch("https://api.github.com/repos/" + REPO + "/releases?per_page=10", { headers: { Accept: "application/vnd.github+json" } })
+  fetch("https://api.github.com/repos/" + REPO + "/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
     .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
-    .then(function (list) {
-      // Same choice as the home page: the newest published release, previews included.
-      var rel = (list || []).find(function (x) { return !x.draft; });
+    .then(function (rel) {
+      // Same choice as the home page and releases/latest/download/: the latest stable release,
+      // never a release candidate or beta.
       var asset = rel && (rel.assets || []).find(function (x) { return x.name === target.file || target.match.test(x.name); });
       clearTimeout(fallback);
       go(asset ? asset.browser_download_url : STABLE + target.file);
