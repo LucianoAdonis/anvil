@@ -19,8 +19,6 @@
 //! Pure: no disk, no network. The Tauri command reads the header and the hardware and calls
 //! `recommend`.
 
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -28,7 +26,7 @@ use crate::engines::EngineKind;
 use crate::integrations::{self, Endpoint, GeneratedFile, Integration, Tool};
 use crate::library::fit::{self, FitEstimate, MemoryBudget, Verdict, GIB};
 use crate::library::gguf::GgufInfo;
-use crate::profiles::{GpuLayers, Profile, Thinking};
+use crate::profiles::{CpuMoe, GpuLayers, Profile, Thinking};
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -332,7 +330,10 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
     let mut advice: Vec<Advice> = Vec::new();
     let mut tradeoffs: Vec<TradeOff> = Vec::new();
     let mut warnings: Vec<String> = Vec::new();
-    let mut extra: BTreeMap<String, toml::Value> = BTreeMap::new();
+    // Typed performance fields the plan sets (llama-server only).
+    let mut cpu_moe: Option<CpuMoe> = None;
+    let mut batch: Option<(u32, u32)> = None;
+    let mut draft_model: Option<String> = None;
 
     // 1. Slots.
     let (slots, strata_forced) = slots_for(goal, engine, input.agents);
@@ -523,7 +524,7 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
         if is_moe(&facts.info) && engine == EngineKind::LlamaCpp {
             let per_layer = facts.weights_bytes as f64 * MOE_EXPERT_SHARE / blocks as f64;
             let k = ((overflow / per_layer.max(1.0)).ceil() as u64).clamp(1, blocks);
-            extra.insert("n-cpu-moe".into(), toml::Value::Integer(k as i64));
+            cpu_moe = Some(CpuMoe::Layers(k as u32));
             moe_offloaded = true;
             if slots > 1 {
                 warnings.push(format!(
@@ -588,8 +589,7 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
         let headroom = est.as_ref().map(|e| budget.vram_bytes as f64 * VRAM_TARGET - e.total_bytes as f64).unwrap_or(0.0);
         let prompt_heavy = matches!(goal, Goal::Extraction | Goal::LongDocuments);
         if moe_offloaded {
-            extra.insert("batch-size".into(), toml::Value::Integer(4096));
-            extra.insert("ubatch-size".into(), toml::Value::Integer(4096));
+            batch = Some((4096, 4096));
             advice.push(Advice {
                 id: "batch".into(),
                 label: "Batch sizes".into(),
@@ -599,8 +599,7 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
                 apply: None,
             });
         } else if prompt_heavy && headroom >= 1.5 * GIB as f64 {
-            extra.insert("batch-size".into(), toml::Value::Integer(4096));
-            extra.insert("ubatch-size".into(), toml::Value::Integer(1024));
+            batch = Some((4096, 1024));
             advice.push(Advice {
                 id: "batch".into(),
                 label: "Batch sizes".into(),
@@ -641,7 +640,7 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
             Evidence::RuleOfThumb,
         ),
         EngineKind::LlamaCpp if draft.is_some() => {
-            extra.insert("model-draft".into(), toml::Value::String(draft.unwrap_or_default().to_string()));
+            draft_model = draft.map(str::to_string);
             (
                 "draft model (-md)".to_string(),
                 "One request at a time leaves the GPU idle between tokens; a small draft model of the same family can fill it. The gain depends on how often drafts are accepted, so measure it.".to_string(),
@@ -750,17 +749,19 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
         name: format!("opt-{}-{}", goal.slug(), engine_slug(engine)),
         engine,
         model: profile_model,
-        context: ctx,
-        parallel: slots,
+        context: Some(ctx),
+        parallel: Some(slots),
         gpu_layers,
         kv_cache: (engine == EngineKind::LlamaCpp && kv_quant).then(|| kv.clone()),
         flash_attention: fa,
         thinking: Thinking::Off,
         port: Some(port),
         temperature,
-        extra: if engine == EngineKind::LlamaCpp { extra } else { BTreeMap::new() },
-        args: vec![],
-        env: BTreeMap::new(),
+        cpu_moe: cpu_moe.filter(|_| engine == EngineKind::LlamaCpp),
+        batch: batch.filter(|_| engine == EngineKind::LlamaCpp).map(|b| b.0),
+        ubatch: batch.filter(|_| engine == EngineKind::LlamaCpp).map(|b| b.1),
+        draft_model: draft_model.filter(|_| engine == EngineKind::LlamaCpp),
+        ..Profile::default()
     };
 
     let launch = match engine {
@@ -934,10 +935,10 @@ mod tests {
         i.agents = Some(4);
         let r = recommend(&i);
         assert_eq!(r.slots, 4);
-        assert_eq!(r.profile.parallel, 4);
+        assert_eq!(r.profile.parallel, Some(4));
         assert_eq!(r.context_per_slot, 32_768);
         assert_eq!(r.total_context, 131_072);
-        assert_eq!(r.profile.total_context(), 131_072);
+        assert_eq!(r.profile.total_context(), Some(131_072));
         assert_eq!(adv(&r, "slots").evidence, Evidence::Measured);
         assert_eq!(r.fit.as_ref().unwrap().verdict, Verdict::FitsVram);
         assert_eq!(r.kv_cache, "f16");
@@ -946,7 +947,7 @@ mod tests {
         assert_eq!(r.profile.thinking, Thinking::Off);
         assert_eq!(r.profile.port, Some(1234));
         assert!(r.profile.validate().is_empty());
-        assert!(r.launch[0].starts_with("lms load qwen3.6-35b-a3b -c 131072 --parallel 4"));
+        assert!(r.launch[0].starts_with("lms load qwen3.6-35b-a3b --context-length 131072 --parallel 4"));
         assert_eq!(r.clients.len(), 2);
         assert!(r.warnings.is_empty(), "{:?}", r.warnings);
     }
@@ -1028,7 +1029,7 @@ mod tests {
     fn moe_that_does_not_fit_offloads_experts_on_llamacpp() {
         let i = input(Goal::CodingAgent, EngineKind::LlamaCpp, Some(qwen_moe()), 16);
         let r = recommend(&i);
-        let k = r.profile.extra.get("n-cpu-moe").and_then(|v| v.as_integer()).expect("n-cpu-moe");
+        let k = match r.profile.cpu_moe { Some(CpuMoe::Layers(k)) => k as i64, other => panic!("n-cpu-moe: {other:?}") };
         assert!(k >= 1 && k <= 48, "{k}");
         assert_eq!(r.profile.gpu_layers, GpuLayers::Max);
         assert!(adv(&r, "offload").why.contains("-ot"));
@@ -1080,7 +1081,7 @@ mod tests {
         let l = recommend(&input(Goal::Extraction, EngineKind::LlamaCpp, Some(qwen_moe()), 32));
         assert_eq!(adv(&l, "structured_output").evidence, Evidence::RuleOfThumb);
         assert_eq!(adv(&l, "batch").value, "-b 4096 -ub 1024");
-        assert_eq!(l.profile.extra.get("ubatch-size").and_then(|v| v.as_integer()), Some(1024));
+        assert_eq!(l.profile.ubatch, Some(1024));
     }
 
     #[test]
@@ -1092,7 +1093,8 @@ mod tests {
         let mut i = input(Goal::Chat, EngineKind::LlamaCpp, Some(dense8b()), 24);
         i.draft_model = Some("D:/m/draft-0.6b.gguf".into());
         let r = recommend(&i);
-        assert!(r.profile.llama_server_args("m.gguf").windows(2).any(|w| w == ["--model-draft", "D:/m/draft-0.6b.gguf"]));
+        assert_eq!(r.profile.draft_model.as_deref(), Some("D:/m/draft-0.6b.gguf"));
+        assert!(r.profile.llama_server_args("m.gguf").windows(2).any(|w| w == ["--spec-draft-model", "D:/m/draft-0.6b.gguf"]), "current llama.cpp spelling");
         // Nothing to draft with.
         let r = recommend(&input(Goal::Chat, EngineKind::LlamaCpp, Some(dense8b()), 24));
         assert_eq!(adv(&r, "speculative").evidence, Evidence::EngineDefault);

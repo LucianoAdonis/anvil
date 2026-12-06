@@ -304,7 +304,7 @@ pub fn spawn_argv(profile: &Profile, model_path: Option<&str>) -> Result<Vec<Str
             if model.trim().is_empty() {
                 return Err(Error::Invalid("pick a Strata model to serve".into()));
             }
-            let parallel = (profile.parallel > 1).then_some(profile.parallel);
+            let parallel = profile.parallel.filter(|n| *n > 1);
             Ok(super::strata::serve_args(model, profile.port.unwrap_or(8080), parallel))
         }
         EngineKind::Ollama => Ok(vec!["serve".into()]),
@@ -543,7 +543,8 @@ mod tests {
     fn real_serve(kind: EngineKind, model: &str) -> Option<(String, u16)> {
         let port = super::super::start_guard::default_start_port(kind);
         let program = crate::profiles::default_program(kind);
-        serve_line(program, &quick(kind, model, port, ""), None).ok().map(|l| (l, port))
+        let quick = crate::profiles::quick_profile(kind, Some(model.to_string()), Some(port), None, None);
+        serve_line(program, &quick, None).ok().map(|l| (l, port))
     }
 
     #[test]
@@ -563,7 +564,9 @@ mod tests {
         let other = RunTarget { path: Some("D:/m/other.gguf".into()), ..Default::default() };
         let p = plan_run(&other, &all, &lms, &[], &real_serve).unwrap();
         assert_eq!((p.engine, p.port), (EngineKind::LlamaCpp, Some(9931)));
-        assert_eq!(p.steps, vec!["llama-server -m D:/m/other.gguf -c 8192 -np 1 -ngl all --host 127.0.0.1 --port 9931 --jinja --reasoning-budget 0"]);
+        // Auto sizing (llama.cpp's --fit decides) and thinking left to the model: no -c, -np,
+        // -ngl or --reasoning-budget.
+        assert_eq!(p.steps, vec!["llama-server -m D:/m/other.gguf --host 127.0.0.1 --port 9931 --jinja"]);
 
         let p = plan_run(&other, &[EngineKind::LmStudio], &lms, &[], &real_serve).unwrap();
         assert_eq!(p.engine, EngineKind::LmStudio);
@@ -591,7 +594,7 @@ mod tests {
         // With it, the line is what `mlx_lm.server` is started with, flags included.
         let p = plan_run(&t, &all, &[], &[], &real_serve).unwrap();
         assert_eq!(p.port, Some(8090));
-        assert!(p.steps[0].starts_with(&format!("mlx_lm.server --model {folder} --host 127.0.0.1 --port 8090 --max-tokens 8192")), "{}", p.steps[0]);
+        assert_eq!(p.steps[0], format!("mlx_lm.server --model {folder} --host 127.0.0.1 --port 8090 --max-tokens 32768"), "no thinking switch: the model decides");
         assert!(plan_run(&t, &[EngineKind::LlamaCpp], &[], &[], &real_serve).is_none(), "llama.cpp cannot load an MLX folder");
         let s = support(EngineKind::MlxLm).unwrap();
         assert!(s.can_pull && s.can_load && s.pull_hint.contains("mlx-community/"));

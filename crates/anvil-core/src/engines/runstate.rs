@@ -184,7 +184,7 @@ pub fn merge(records: &[ManagedRecord], detected: &[EngineStatus], logs: impl Fn
             can_restart: r.profile.is_some(),
             note,
             context: d.and_then(loaded_context),
-            slots: r.profile.as_ref().filter(|_| r.pid.is_some()).map(|p| p.parallel),
+            slots: r.profile.as_ref().filter(|_| r.pid.is_some()).and_then(|p| p.parallel),
         });
     }
     for (i, d) in detected.iter().enumerate() {

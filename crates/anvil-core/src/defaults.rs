@@ -282,13 +282,16 @@ pub fn defaults() -> Vec<DefaultProfile> {
                 tradeoff: t.tradeoff.to_string(),
                 why: t.why.iter().map(|w| w.to_string()).collect(),
                 evidence: t.evidence,
+                // Context and slots are what a template is about, so they stay explicit; GPU
+                // layers are Auto, so llama.cpp's --fit can still move layers to the CPU when a
+                // long context does not fit next to the whole model.
                 profile: Profile {
                     name: id,
                     engine: t.engine,
                     model: MODEL_PLACEHOLDER.into(),
-                    context: t.context,
-                    parallel: t.parallel,
-                    gpu_layers: GpuLayers::Max,
+                    context: Some(t.context),
+                    parallel: Some(t.parallel),
+                    gpu_layers: GpuLayers::Auto,
                     kv_cache: t.kv.map(String::from),
                     flash_attention: t.fa,
                     thinking: t.thinking,
@@ -297,6 +300,7 @@ pub fn defaults() -> Vec<DefaultProfile> {
                     extra: BTreeMap::new(),
                     args: vec![],
                     env: t.env.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+                    ..Profile::default()
                 },
             }
         })
@@ -325,10 +329,15 @@ pub fn to_profile(d: &DefaultProfile, model: &str, name: Option<&str>) -> Result
 }
 
 /// Same settings as the template, ignoring the name and the model.
+/// Templates set `gpu_layers = "max"` before 0.5.1 and Auto since; a copy made before still
+/// counts as unchanged.
 pub fn same_settings(template: &Profile, p: &Profile) -> bool {
     let mut a = template.clone();
     a.name = p.name.clone();
     a.model = p.model.clone();
+    if a.gpu_layers == GpuLayers::Auto && p.gpu_layers == GpuLayers::Max {
+        a.gpu_layers = GpuLayers::Max;
+    }
     a == *p
 }
 
@@ -419,23 +428,19 @@ fn ctx_text(c: u64) -> String {
 /// The trade-off of any profile in one line, from its biggest choices.
 pub fn tradeoff_line(p: &Profile) -> String {
     let mut parts: Vec<String> = Vec::new();
-    if p.parallel > 1 {
-        parts.push(format!(
-            "{} slots: more output in total, but each turn is slower and the context is split {} ways ({} each)",
-            p.parallel,
-            p.parallel,
-            ctx_text(p.context)
-        ));
+    if let Some(n) = p.parallel.filter(|n| *n > 1) {
+        let each = p.context.map(|c| format!(" ({} each)", ctx_text(c))).unwrap_or_default();
+        parts.push(format!("{n} slots: more output in total, but each turn is slower and the context is split {n} ways{each}"));
     }
     match p.thinking {
         Thinking::On => parts.push("thinking on: better on hard questions, but much slower (thinking off ran 4.2 times faster on extraction)".into()),
         Thinking::Default => parts.push("thinking left to the model: speed depends on whether it reasons".into()),
         Thinking::Off => {}
     }
-    if p.context >= 131_072 {
-        parts.push(format!("{} context: long inputs fit, but the cache is large and long prompts take a while to read", ctx_text(p.context)));
-    } else if p.context <= 8_192 {
-        parts.push(format!("{} context: a small footprint, but long conversations get cut", ctx_text(p.context)));
+    match p.context {
+        Some(c) if c >= 131_072 => parts.push(format!("{} context: long inputs fit, but the cache is large and long prompts take a while to read", ctx_text(c))),
+        Some(c) if c <= 8_192 => parts.push(format!("{} context: a small footprint, but long conversations get cut", ctx_text(c))),
+        _ => {}
     }
     if let Some(kv) = p.kv_cache.as_deref().filter(|k| !k.eq_ignore_ascii_case("f16") && !k.eq_ignore_ascii_case("f32") && !k.eq_ignore_ascii_case("bf16")) {
         parts.push(format!("{kv} cache: less memory for a small quality cost"));
@@ -443,10 +448,21 @@ pub fn tradeoff_line(p: &Profile) -> String {
     match p.gpu_layers {
         GpuLayers::Off => parts.push("no GPU layers: runs on the CPU, much slower".into()),
         GpuLayers::Count(n) => parts.push(format!("{n} GPU layers: the rest runs on the CPU, slower writing")),
-        GpuLayers::Max => {}
+        GpuLayers::Max | GpuLayers::Auto => {}
+    }
+    if p.cpu_moe.is_some() {
+        parts.push("expert weights on the CPU: a bigger MoE model fits, but writing is slower".into());
+    }
+    if p.draft().is_some() {
+        parts.push("a draft model: faster writing when its guesses match, at the cost of its memory".into());
     }
     if parts.is_empty() {
-        return format!("One request at a time with {} of context and thinking off: quick answers, nothing traded for throughput.", ctx_text(p.context));
+        return match (p.context, p.parallel) {
+            (Some(c), Some(1)) => format!("One request at a time with {} of context and thinking off: quick answers, nothing traded for throughput.", ctx_text(c)),
+            (Some(c), _) => format!("{} of context, slots left to the engine, thinking off: quick answers.", ctx_text(c)),
+            (None, Some(1)) => "One request at a time, context sized by the engine to fit memory, thinking off: quick answers.".into(),
+            _ => "Context and slots sized by the engine to fit memory, thinking off: quick answers, nothing tuned by hand.".into(),
+        };
     }
     let mut line = parts.join("; ");
     if let Some(first) = line.get(0..1) {
@@ -497,10 +513,10 @@ mod tests {
             assert_eq!(d.profile.thinking == Thinking::On, d.family == "max-quality", "{}", d.id);
         }
         // Strata never gets more than one slot.
-        assert!(defaults().iter().filter(|d| d.engine == EngineKind::Strata).all(|d| d.profile.parallel == 1));
+        assert!(defaults().iter().filter(|d| d.engine == EngineKind::Strata).all(|d| d.profile.parallel == Some(1)));
         assert!(find("strata-agents-x4").is_none());
         let lms = find("lmstudio-agents-x4").unwrap();
-        assert_eq!((lms.profile.parallel, lms.profile.context), (4, 32_768));
+        assert_eq!((lms.profile.parallel, lms.profile.context), (Some(4), Some(32_768)));
         assert!(lms.tradeoff.contains("1.7 times"));
         assert_eq!(lms.evidence, Evidence::Measured);
         let ll = find("llamacpp-agents-x4").unwrap();
@@ -511,8 +527,10 @@ mod tests {
         assert!(json.why.iter().any(|w| w.contains("3 of 3")));
         assert!(find("strata-batch-json").unwrap().tradeoff.contains("validate"));
         assert_eq!(find("ollama-agents-x4").unwrap().profile.env.get("OLLAMA_NUM_PARALLEL").map(String::as_str), Some("4"));
-        assert_eq!(find("lmstudio-long-documents").unwrap().profile.context, 131_072);
-        assert_eq!(find("llamacpp-low-memory").unwrap().profile.context, 8_192);
+        assert_eq!(find("lmstudio-long-documents").unwrap().profile.context, Some(131_072));
+        assert_eq!(find("llamacpp-low-memory").unwrap().profile.context, Some(8_192));
+        // GPU layers are left to the engine, so llama.cpp can still fit a long context.
+        assert!(defaults().iter().all(|d| d.profile.gpu_layers == GpuLayers::Auto));
     }
 
     #[test]
@@ -521,7 +539,7 @@ mod tests {
         let p = to_profile(&d, " qwen3.6-35b-a3b ", None).unwrap();
         assert_eq!(p.name, "lmstudio-agents-x4");
         assert_eq!(p.model, "qwen3.6-35b-a3b");
-        assert_eq!(p.lms_load_args()[..6], ["load", "qwen3.6-35b-a3b", "-c", "131072", "--parallel", "4"]);
+        assert_eq!(p.lms_load_args()[..6], ["load", "qwen3.6-35b-a3b", "--context-length", "131072", "--parallel", "4"]);
         assert_eq!(to_profile(&d, "m", Some("mine")).unwrap().name, "mine");
         let e = to_profile(&d, MODEL_PLACEHOLDER, None).unwrap_err().to_string();
         assert!(e.contains("model is required"), "{e}");
@@ -533,7 +551,7 @@ mod tests {
         let d = find("lmstudio-fast-chat").unwrap();
         let same = to_profile(&d, "m1", None).unwrap();
         let mut changed = to_profile(&find("llamacpp-agents-x4").unwrap(), "C:/m.gguf", None).unwrap();
-        changed.parallel = 8;
+        changed.parallel = Some(8);
         let unrelated = to_profile(&d, "m2", Some("mine")).unwrap();
         let profiles = vec![same.clone(), changed.clone(), unrelated];
         let hidden = vec!["ollama-low-memory".to_string()];
@@ -548,7 +566,7 @@ mod tests {
         assert_eq!(unhide, hidden);
         assert_eq!(reset.len(), 1);
         assert_eq!(reset[0].name, "llamacpp-agents-x4");
-        assert_eq!(reset[0].parallel, 4);
+        assert_eq!(reset[0].parallel, Some(4));
         assert_eq!(reset[0].model, "C:/m.gguf", "the model is kept");
     }
 
@@ -557,7 +575,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(dir.path()).unwrap();
         let mut p = apply(&store, "lmstudio-coding-agent", "qwen3.6-35b-a3b", None).unwrap();
-        p.context = 4096;
+        p.context = Some(4096);
         store.save_profile(&p).unwrap();
         set_hidden(&store, "strata-fast-chat", true).unwrap();
         assert!(set_hidden(&store, "nope", true).is_err());
@@ -566,7 +584,7 @@ mod tests {
         assert_eq!(out, RestoreOutcome { unhidden: vec!["strata-fast-chat".into()], reset: vec!["lmstudio-coding-agent".into()] });
         assert!(store.settings().unwrap().hidden_defaults.is_empty());
         let back = store.profiles().unwrap().into_iter().find(|x| x.name == "lmstudio-coding-agent").unwrap();
-        assert_eq!((back.context, back.model.as_str()), (65_536, "qwen3.6-35b-a3b"));
+        assert_eq!((back.context, back.model.as_str()), (Some(65_536), "qwen3.6-35b-a3b"));
         // Nothing left to do the second time.
         assert_eq!(restore(&store).unwrap(), RestoreOutcome::default());
     }
@@ -600,19 +618,34 @@ mod tests {
         let base = to_profile(&find("lmstudio-fast-chat").unwrap(), "m", None).unwrap();
         assert!(tradeoff_line(&base).starts_with("One request at a time with 16K"));
         let mut many = base.clone();
-        many.parallel = 4;
-        many.context = 32_768;
+        many.parallel = Some(4);
+        many.context = Some(32_768);
         many.thinking = Thinking::On;
         let line = tradeoff_line(&many);
         assert!(line.starts_with("4 slots: more output in total"), "{line}");
         assert!(line.contains("thinking on") && line.ends_with('.'));
         let mut small = base.clone();
-        small.context = 8192;
+        small.context = Some(8192);
         small.kv_cache = Some("q8_0".into());
         small.gpu_layers = GpuLayers::Count(20);
         let l = tradeoff_line(&small);
         assert!(l.contains("8K context") && l.contains("q8_0 cache") && l.contains("20 GPU layers"), "{l}");
         assert!(!l.contains('\u{2014}'));
+        let auto = Profile { name: "a".into(), model: "m".into(), ..Profile::default() };
+        assert!(tradeoff_line(&auto).starts_with("Context and slots sized by the engine"), "{}", tradeoff_line(&auto));
+        let mut moe = auto.clone();
+        moe.cpu_moe = Some(crate::profiles::CpuMoe::All);
+        assert!(tradeoff_line(&moe).starts_with("Expert weights on the CPU"), "{}", tradeoff_line(&moe));
+    }
+
+    #[test]
+    fn copies_made_with_max_gpu_layers_still_match() {
+        let d = find("lmstudio-fast-chat").unwrap();
+        let mut old = to_profile(&d, "m", None).unwrap();
+        old.gpu_layers = GpuLayers::Max;
+        assert!(same_settings(&d.profile, &old), "templates said max before 0.5.1");
+        old.gpu_layers = GpuLayers::Off;
+        assert!(!same_settings(&d.profile, &old));
     }
 
     /// Keeps the browser preview's copy (`src/test/defaults-fixture.json`) in step with this

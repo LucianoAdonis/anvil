@@ -187,9 +187,10 @@ pub fn to_profile(preset: &Preset, model: &str, name: Option<&str>) -> Result<Pr
         name,
         engine: preset.engine,
         model: model.trim().to_string(),
-        context: preset.context,
-        parallel: preset.parallel,
-        gpu_layers: GpuLayers::Max,
+        context: Some(preset.context),
+        parallel: Some(preset.parallel),
+        // Auto: llama.cpp's --fit can still move layers to the CPU when the context needs room.
+        gpu_layers: GpuLayers::Auto,
         kv_cache: preset.kv_cache.clone(),
         flash_attention: preset.flash_attention,
         thinking: preset.thinking.clone(),
@@ -198,6 +199,7 @@ pub fn to_profile(preset: &Preset, model: &str, name: Option<&str>) -> Result<Pr
         extra: BTreeMap::new(),
         args: vec![],
         env: BTreeMap::new(),
+        ..Profile::default()
     };
     let problems = p.validate();
     if problems.is_empty() {
@@ -350,10 +352,10 @@ mod tests {
         assert_eq!(prof.name, "my-agent");
         assert_eq!(prof.model, "qwen3.6-35b-a3b");
         assert_eq!(prof.engine, EngineKind::LmStudio);
-        assert_eq!(prof.lms_load_args()[..6], ["load", "qwen3.6-35b-a3b", "-c", "65536", "--parallel", "1"]);
+        assert_eq!(prof.lms_load_args()[..6], ["load", "qwen3.6-35b-a3b", "--context-length", "65536", "--parallel", "1"]);
         let ll = to_profile(&find("llamacpp-extraction").unwrap(), "m.gguf", Some("  ")).unwrap();
         assert_eq!(ll.name, "llamacpp-extraction");
-        assert_eq!(ll.total_context(), 131_072);
+        assert_eq!(ll.total_context(), Some(131_072));
         let e = to_profile(&p, "", Some("bad name")).unwrap_err().to_string();
         assert!(e.contains("model is required") && e.contains("name may only contain"), "{e}");
     }

@@ -25,36 +25,25 @@ use anvil_core::engines::identify::PROBE_PATHS;
 use anvil_core::engines::install::{self, Os};
 use anvil_core::engines::{detect, launch, release_install, versions, EngineKind};
 use anvil_core::hardware;
-use anvil_core::profiles::{GpuLayers, Profile, Thinking};
+use anvil_core::profiles::{GpuLayers, Profile};
 use anvil_core::store::Store;
 
 fn kind(s: &str) -> EngineKind {
     serde_json::from_value(serde_json::Value::String(s.to_string())).unwrap_or_else(|_| panic!("unknown engine id {s}"))
 }
 
-/// The quick-launch profile the app builds (`commands::engine_launch`), with the fields the
-/// harness can set.
+/// The quick-launch profile the app builds (`profiles::quick_profile`, used by
+/// `commands::engine_launch`), with the fields the harness can set. GPU layers stay Auto unless
+/// given.
 fn quick_profile(engine: EngineKind, model: &str, port: u16, gpu: Option<&str>, ctx: Option<u64>) -> Profile {
-    Profile {
-        name: format!("{}-quick", serde_json::to_value(engine).unwrap().as_str().unwrap()),
-        engine,
-        model: model.to_string(),
-        context: ctx.unwrap_or(8192),
-        parallel: 1,
-        gpu_layers: match gpu {
-            Some("max") | None => GpuLayers::Max,
-            Some("0") | Some("off") => GpuLayers::Off,
-            Some(n) => GpuLayers::Count(n.parse().expect("gpu_layers: max, off or a number")),
-        },
-        kv_cache: None,
-        flash_attention: None,
-        thinking: Thinking::Off,
-        port: Some(port),
-        temperature: None,
-        extra: Default::default(),
-        args: Default::default(),
-        env: Default::default(),
-    }
+    let mut p = anvil_core::profiles::quick_profile(engine, Some(model.to_string()), Some(port), ctx, None);
+    p.gpu_layers = match gpu {
+        None | Some("auto") => GpuLayers::Auto,
+        Some("max") => GpuLayers::Max,
+        Some("0") | Some("off") => GpuLayers::Off,
+        Some(n) => GpuLayers::Count(n.parse().expect("gpu_layers: auto, max, off or a number")),
+    };
+    p
 }
 
 /// The program arguments `engines_run::start` would use.
