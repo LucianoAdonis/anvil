@@ -27,6 +27,25 @@ const CATALOG_COPY: Record<string, Partial<CatalogEntry["info"]>> = {
   ollama: { tagline: "One command to pull and run a model.", color: "#334155", license: "MIT", also_called: ["model runner"] },
 };
 
+// Like-for-like runs on the sample machine, so the preview shows the timing marks
+// (src/lib/timing.ts): another engine on the same model, suite and thinking state, an older and
+// slower run of the same engine, and an invalid run that stays struck in place.
+function raceRun(id: string, created: string, engine: "llamacpp" | "lmstudio" | "ollama", version: string | null, decode: number, prefill: number, validity: "valid" | "invalid" = "valid") {
+  const base = f.results[0];
+  const chat = base.scenarios[0];
+  return {
+    ...base, id, created_at: created, engine, engine_version: version, validity,
+    validity_notes: validity === "invalid" ? ["chat: 3 of 3 requests failed (server returned 500)"] : [],
+    scenarios: [{ ...chat, decode_tps: { ...chat.decode_tps, median: decode }, prefill_tps: { ...chat.prefill_tps, median: prefill } }],
+  };
+}
+const PREVIEW_RACE = [
+  raceRun("20261129-180000-qwen3.6-35b-a3b", "2026-11-29T18:00:00Z", "llamacpp", "b11541", 231.7, 1480),
+  raceRun("20261126-210000-qwen3.6-35b-a3b", "2026-11-26T21:00:00Z", "lmstudio", null, 198.2, 860),
+  raceRun("20261126-213000-qwen3.6-35b-a3b", "2026-11-26T21:30:00Z", "ollama", "0.12.3", 174.9, 610, "invalid"),
+];
+const PREVIEW_RESULTS = () => [PREVIEW_RACE[0], ...f.results, PREVIEW_RACE[1], PREVIEW_RACE[2], f.unverifiedResult, f.qualityResult, f.agentResult, f.sweepResult];
+
 const health: EngineHealthInfo[] = [
   { kind: "lmstudio", name: "LM Studio", base_url: "http://127.0.0.1:1235", running: true, version: "0.3.31", response_time_ms: 12, model_loaded: "qwen3.6-35b-a3b", context_length: 131072 },
   { kind: "llamacpp", name: "llama.cpp", base_url: "http://127.0.0.1:8080", running: true, version: "b11541", response_time_ms: 4, model_loaded: "local-coder", context_length: 65536 },
@@ -210,7 +229,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       simulateBench(job);
       return job;
     }
-    case "results_list": return [...f.results, f.unverifiedResult, f.qualityResult, f.agentResult, f.sweepResult];
+    case "results_list": return PREVIEW_RESULTS();
     case "bench_preflight": return f.preflight;
     case "bench_run_types": return f.runTypes;
     case "bench_run_typed": {
@@ -227,7 +246,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "result_compare": {
       const a = String(args?.a ?? "");
       const b = String(args?.b ?? "");
-      const all = [...f.results, f.unverifiedResult, f.qualityResult, f.agentResult, f.sweepResult];
+      const all = PREVIEW_RESULTS();
       const ra = all.find((r) => r.id === a);
       const rb = all.find((r) => r.id === b);
       return ra && rb && ra.thinking === rb.thinking ? f.comparisonOk : f.comparisonRefused;

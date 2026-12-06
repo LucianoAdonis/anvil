@@ -196,7 +196,7 @@ export default function StartModel({
     <Card className="start-model" aria-label="Start a model">
       <CardHeader
         title="Start a model"
-        icon={<span className="stat-icon" style={{ width: 30, height: 30, borderRadius: 9 }}><Icon name="play" size={15} /></span>}
+        icon={<span className="stat-icon"><Icon name="play" size={15} /></span>}
         actions={
           <>
             <Button size="sm" variant="ghost" icon="engine" onClick={onGoEngines}>Go to Engines</Button>

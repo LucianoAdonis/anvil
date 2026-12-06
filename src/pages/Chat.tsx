@@ -15,6 +15,8 @@ import { displayTitle, focusMode, headerControls, lastChat, looksLikePath, model
 import { readAttachment } from "../lib/attachments";
 import { errorText } from "../lib/format";
 import { ForNewcomers } from "../lib/experience";
+import { INTENT_EVENT, takeIntent } from "../lib/intents";
+import { parseModelIntent } from "../lib/nav";
 import { Button, Icon, Menu, Modal, Notice, PageHeader, useToast, type MenuEntry } from "../components/ui";
 import { ChatList, type ChatListActions } from "../components/chat/ChatList";
 import { ChatSettingsPanel, ModelOptions } from "../components/chat/ChatSettingsPanel";
@@ -215,8 +217,8 @@ export default function Chat({ onNavigate, active = true }: {
     if (last) {
       chatApi.get(last)
         .then((c) => {
-          // Only if nothing else was opened or typed meanwhile.
-          if (!c || chatRef.current.created_at || chatRef.current.messages.length) return;
+          // Only if nothing else was opened, typed or picked meanwhile.
+          if (!c || chatRef.current.created_at || chatRef.current.messages.length || chatRef.current.settings.engine_url) return;
           setCurrent(c);
         })
         .catch(() => lastChat.set(null));
@@ -228,7 +230,9 @@ export default function Chat({ onNavigate, active = true }: {
         setPresetView(v);
         const p = v.presets.find((x) => x.id === v.defaults.new_chat_preset);
         const cur = chatRef.current;
-        if (p && !cur.created_at && cur.messages.length === 0 && Object.keys(cur.settings).length === 0) setCurrent({ ...cur, settings: applyPreset(cur.settings, p) });
+        // A blank chat, or one that only has an engine and model picked (Home's Chat action).
+        const untouched = Object.keys(cur.settings).every((k) => k === "engine_url" || k === "model");
+        if (p && !cur.created_at && cur.messages.length === 0 && untouched) setCurrent({ ...cur, settings: applyPreset(cur.settings, p) });
       })
       .catch(() => {});
     // Tools enabled on the Tools page, and the skills (both optional: chat works without them).
@@ -660,6 +664,22 @@ export default function Chat({ onNavigate, active = true }: {
     window.setTimeout(() => inputRef.current?.focus(), 0);
   }, [setCurrent, cancelSuggestions]);
 
+  // Opened with an engine and model chosen (Home's Chat action): the open chat when it is still
+  // empty, otherwise a new one, on that model.
+  useEffect(() => {
+    const on = () => {
+      const pick = parseModelIntent(takeIntent("chat"));
+      if (!pick) return;
+      const cur = chatRef.current;
+      if (cur.created_at || cur.messages.length) newChat(null);
+      const base = chatRef.current;
+      setCurrent({ ...base, settings: { ...base.settings, engine_url: pick.engine_url, model: pick.model } });
+    };
+    on();
+    window.addEventListener(INTENT_EVENT, on);
+    return () => window.removeEventListener(INTENT_EVENT, on);
+  }, [newChat, setCurrent]);
+
   const openChat = (id: string) => {
     chatApi.get(id)
       .then((c) => {
@@ -916,7 +936,6 @@ export default function Chat({ onNavigate, active = true }: {
     <div className={`page page-fill chat-page${focus ? " focus" : ""}`} hidden={!active}>
       {!focus && (
         <PageHeader
-          eyebrow="Run"
           title="Chat"
           actions={
             <>

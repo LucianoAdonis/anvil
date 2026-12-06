@@ -29,7 +29,7 @@ export function PcDiagram({ parts }: { parts: PcPart[] }) {
   return (
     <ul className="pc-diagram" aria-label="Parts of this PC" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" }}>
       {shown.map((p) => (
-        <li key={p.id} className={`pc-part${p.kind === "ram_empty" ? " ghost" : ""}`} style={{ border: "1px solid var(--border, #d0d4da)", borderRadius: 10, padding: "8px 10px", opacity: p.kind === "ram_empty" ? 0.6 : 1 }}>
+        <li key={p.id} className={`pc-part${p.kind === "ram_empty" ? " ghost" : ""}`} style={{ border: "1px solid var(--line)", borderRadius: 3, padding: "8px 10px", opacity: p.kind === "ram_empty" ? 0.6 : 1 }}>
           <div className="row" style={{ gap: 6, justifyContent: "space-between" }}>
             <span className="small subtle">{KIND_LABEL[p.kind]}</span>
             {p.flagged && <Badge tone="warn" dot>See advisor</Badge>}
@@ -52,7 +52,7 @@ export default function PcView({ hw, details, drives, suggestions }: { hw: Hardw
     <Card as="section" aria-labelledby="pc-view">
       <CardHeader
         title={<span id="pc-view">This PC</span>}
-        icon={<span className="stat-icon" style={{ width: 30, height: 30, borderRadius: 9 }}><Icon name="hardware" size={16} /></span>}
+        icon={<span className="stat-icon"><Icon name="hardware" size={16} /></span>}
         actions={gl ? (
           <SegmentedControl
             label="PC view"
@@ -64,7 +64,7 @@ export default function PcView({ hw, details, drives, suggestions }: { hw: Hardw
       />
       {mode === "3d" && gl ? (
         <Fallback fallback={diagram}>
-          <Suspense fallback={<Skeleton height={380} style={{ borderRadius: 12 }} />}>
+          <Suspense fallback={<Skeleton height={380} />}>
             <PcView3D parts={parts} dark={dark} />
           </Suspense>
         </Fallback>

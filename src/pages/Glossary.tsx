@@ -48,7 +48,6 @@ export default function Glossary() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Learn"
         title="Glossary"
         description={`The words local LLM tools use, in plain language.${showHelpTips ? " Every ? next to a setting links here." : ""}`}
       />
@@ -76,7 +75,7 @@ export default function Glossary() {
         <div className="glossary-grid">
           {entries.map((e) => (
             <Card key={e.id}>
-              <GlossaryEntryView entry={e} onOpen={(id) => { setQuery(""); setFilter("all"); setFocus(null); window.setTimeout(() => setFocus(id), 0); }} />
+              <GlossaryEntryView entry={e} headingLevel={2} onOpen={(id) => { setQuery(""); setFilter("all"); setFocus(null); window.setTimeout(() => setFocus(id), 0); }} />
             </Card>
           ))}
         </div>

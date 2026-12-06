@@ -48,7 +48,7 @@ export default function TipsButton() {
           {here.length === 0 && elsewhere.length === 0 && <p className="small muted">No tips on this page, and none dismissed.</p>}
           {here.length > 0 && (
             <>
-              <div className="eyebrow">On this page</div>
+              <div className="list-label">On this page</div>
               <ul>
                 {here.map((t) => {
                   const off = tips.isDismissed(t.id);
@@ -68,7 +68,7 @@ export default function TipsButton() {
           )}
           {elsewhere.length > 0 && (
             <>
-              <div className="eyebrow">Dismissed on other pages</div>
+              <div className="list-label">Dismissed on other pages</div>
               <ul>
                 {elsewhere.map((t) => (
                   <li key={t.id}>

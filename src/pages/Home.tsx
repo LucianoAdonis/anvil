@@ -1,192 +1,277 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { PageId } from "../App";
-import { api, type HardwareInfo, type BenchResult, ENGINE_NAMES } from "../lib/api";
+import { api, autoValue, type HardwareInfo, type BenchResult, type Profile, type StartedEngine, ENGINE_NAMES } from "../lib/api";
 import { useEngineStatus } from "../lib/engineStatus";
-import { ForNewcomers } from "../lib/experience";
-import { bytes, errorText, gib, gibFromMib, modelName, tps } from "../lib/format";
+import { errorText, modelName, tps } from "../lib/format";
+import { gib, gibFromMb, rigParts } from "../lib/rig";
+import { chatDecode, markClass, markLabel, slotsOf, timings } from "../lib/timing";
+import { modelIntent, useGoTo } from "../lib/nav";
+import { tokensText } from "../components/bench/context";
+import { ThinkingCell } from "../components/bench/Thinking";
+import { TimingKey } from "../components/bench/TimingKey";
+import { ToBest } from "../components/bench/ToBest";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
-import { Badge, Button, Card, CardHeader, Chip, EmptyState, Notice, ProgressBar, Skeleton, Stat } from "../components/ui";
+import { Badge, Button, Chip, EmptyState, Notice, PageHeader, ProgressBar, Section, Skeleton, Stat, TableWrap, type Tone } from "../components/ui";
+
+const VERDICT_TONE: Record<string, Tone> = { valid: "ok", noisy: "warn", invalid: "bad" };
+const LATEST = 5;
+
+/** A cell whose value Anvil does not know, with the reason on hover. */
+function Unknown({ why }: { why: string }) {
+  return <span className="subtle" title={why}>n/a</span>;
+}
 
 export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }) {
   // The shared engine state: the same answer as the Dashboard, Engines and the status bar.
   const shared = useEngineStatus();
+  const goTo = useGoTo();
   const engines = shared.detected ?? [];
   const enginesLoaded = shared.detected !== null;
   const [hardware, setHardware] = useState<HardwareInfo | null>(null);
-  const [results, setResults] = useState<BenchResult[]>([]);
+  const [results, setResults] = useState<BenchResult[] | null>(null);
+  const [started, setStarted] = useState<StartedEngine[]>([]);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-
-    async function load() {
-      try {
-        await Promise.allSettled([
-          api.hardware().then((data) => {
-            if (!cancelled) setHardware(data);
-          }),
-          api.resultsList().then((data) => {
-            if (!cancelled) setResults(data);
-          }),
-        ]);
-      } catch (e) {
-        if (!cancelled) setError(errorText(e));
-      }
-    }
-
-    load();
-
+    const keep = <T,>(set: (v: T) => void) => (v: T) => { if (!cancelled) set(v); };
+    Promise.allSettled([
+      api.hardware().then(keep(setHardware)),
+      api.resultsList().then(keep(setResults)),
+      api.enginesStarted().then(keep(setStarted)),
+      api.profilesList().then(keep(setProfiles)),
+    ]).then((all) => {
+      const failed = all.find((r): r is PromiseRejectedResult => r.status === "rejected");
+      if (failed && !cancelled) setError(errorText(failed.reason));
+    });
     return () => {
       cancelled = true;
     };
   }, []);
 
   const runningEngines = engines.filter((e) => e.running);
-  const lastResult = results[0] ?? null;
-  const lastChat = lastResult?.scenarios.find((s) => s.id === "chat") ?? null;
-  const gpu = hardware?.gpus[0] ?? null;
-  const vramFreeMb = gpu ? gpu.vram_total_mb - (gpu.vram_used_mb ?? 0) : null;
-  const loadedModels = runningEngines.reduce((n, e) => n + e.models.filter((m) => m.loaded && !m.embedding).length, 0);
+  const marks = timings(results ?? []);
+  const gpu = hardware?.gpus.find((g) => g.vendor !== "none") ?? null;
+  const ramUsed = hardware ? hardware.ram_total_bytes - hardware.ram_available_bytes : null;
+
+  // One row per loaded model; an engine with nothing loaded still gets its row.
+  const rows = runningEngines.flatMap((eng) => {
+    const profile = profiles.find((p) => p.name === started.find((s) => s.base_url === eng.base_url)?.profile);
+    const loaded = eng.models.filter((m) => m.loaded && !m.embedding);
+    return (loaded.length ? loaded : [null]).map((m) => {
+      const last = m ? results?.find((r) => r.engine === eng.kind && r.model === m.id) ?? null : null;
+      return { eng, m, slots: autoValue(profile?.parallel), last };
+    });
+  });
+
+  const rig = hardware ? rigParts(hardware) : null;
+  // The triad's key sits once, beside the first table that carries a mark.
+  const runningMarked = rows.some(({ last }) => !!(last && marks.get(last.id)?.mark));
+  const latestMarked = (results ?? []).slice(0, LATEST).some((r) => !!marks.get(r.id)?.mark);
 
   return (
     <div className="page">
-      <div className="hero" style={{ margin: "24px 0 20px" }}>
-        <div style={{ position: "relative", zIndex: 1 }}>
-          <div className="eyebrow">Home</div>
-          <h1>Anvil</h1>
-          <ForNewcomers><p className="lead">Your local LLM workbench. Run engines, keep one model library, and measure speed with repeatable tests.</p></ForNewcomers>
-        </div>
-        <div className="actions">
-          <Button icon="engine" onClick={() => onNavigate("engines")}>Manage engines</Button>
-          <Button variant="primary" icon="benchmarks" onClick={() => onNavigate("benchmarks")}>Run a benchmark</Button>
-        </div>
-      </div>
+      <PageHeader
+        title={
+          rig ? (
+            <span className="rig">
+              {rig.map((part, i) => (
+                // Each separator stays with the part after it, so a wrapped line never ends on one.
+                <Fragment key={part}>
+                  {i > 0 && <><span className="sr-only">,</span> </>}
+                  <span className="rig-part">{i > 0 && <span className="rig-sep" aria-hidden="true">·</span>}{part}</span>
+                </Fragment>
+              ))}
+            </span>
+          ) : "This machine"
+        }
+        actions={
+          <>
+            <Button icon="engine" onClick={() => onNavigate("engines")}>Manage engines</Button>
+            <Button variant="primary" icon="benchmarks" onClick={() => onNavigate("benchmarks")}>Run a benchmark</Button>
+          </>
+        }
+      />
 
       {error && <Notice tone="error">{error}</Notice>}
 
-      <div className="grid-tiles">
+      <div className="grid-tiles" role="group" aria-label="Memory and GPU">
         <Stat
-          label="Engines"
-          icon="engine"
-          tone={runningEngines.length ? "ok" : undefined}
-          value={enginesLoaded ? runningEngines.length : <Skeleton width={28} height={24} />}
-          unit="running"
-          hint={`${loadedModels} ${loadedModels === 1 ? "model" : "models"} loaded`}
-        />
-        <Stat
-          label="Free VRAM"
-          icon="hardware"
-          value={vramFreeMb != null ? gibFromMib(vramFreeMb) : <Skeleton width={60} height={24} />}
-          unit="GiB"
-          hint={gpu ? `of ${gibFromMib(gpu.vram_total_mb)} GiB` : "Reading GPU"}
+          label="VRAM in use"
+          value={gpu ? (gpu.vram_used_mb != null ? gibFromMb(gpu.vram_used_mb) : <Unknown why="The driver does not report VRAM use" />) : hardware ? "n/a" : <Skeleton width={72} height={24} />}
+          unit={gpu ? `/ ${gibFromMb(gpu.vram_total_mb)} GiB` : undefined}
+          hint={gpu ? (gpu.vram_used_mb != null ? `${gibFromMb(gpu.vram_total_mb - gpu.vram_used_mb)} GiB free` : gpu.name) : hardware ? "No GPU detected" : "Reading the GPU"}
         >
           {gpu && gpu.vram_used_mb != null && <ProgressBar label="GPU memory in use" value={gpu.vram_used_mb} max={gpu.vram_total_mb} />}
         </Stat>
         <Stat
-          label="Free memory"
-          icon="memory"
-          value={hardware ? gib(hardware.ram_available_bytes, 0) : <Skeleton width={60} height={24} />}
-          unit="GiB"
-          hint={hardware ? `of ${bytes(hardware.ram_total_bytes)}` : "Reading memory"}
+          label="RAM in use"
+          value={hardware && ramUsed != null ? gib(ramUsed) : <Skeleton width={72} height={24} />}
+          unit={hardware ? `/ ${gib(hardware.ram_total_bytes)} GiB` : undefined}
+          hint={hardware ? `${gib(hardware.ram_available_bytes)} GiB free` : "Reading memory"}
         >
-          {hardware && <ProgressBar label="Memory in use" value={hardware.ram_total_bytes - hardware.ram_available_bytes} max={hardware.ram_total_bytes} />}
+          {hardware && ramUsed != null && <ProgressBar label="Memory in use" value={ramUsed} max={hardware.ram_total_bytes} />}
         </Stat>
-        <Stat label="Saved results" icon="benchmarks" value={results.length} hint={lastResult ? `Latest ${lastResult.created_at.slice(0, 10)}` : "None yet"} />
+        <Stat
+          label="GPU load"
+          value={gpu?.utilization_pct != null ? Math.round(gpu.utilization_pct) : hardware ? "n/a" : <Skeleton width={48} height={24} />}
+          unit={gpu?.utilization_pct != null ? "%" : undefined}
+          hint={gpu ? [gpu.temperature_c != null ? `${Math.round(gpu.temperature_c)} °C` : null, gpu.driver ? `driver ${gpu.driver}` : null].filter(Boolean).join(", ") || undefined : undefined}
+        >
+          {gpu?.utilization_pct != null && <ProgressBar label="GPU load" value={gpu.utilization_pct} max={100} />}
+        </Stat>
       </div>
 
-      <div className="split" style={{ marginTop: 20 }}>
-        <Card>
-          <CardHeader title="Running engines" actions={<Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => onNavigate("dashboard")}>Dashboard</Button>} />
-          {!enginesLoaded ? (
-            <div className="stack">
-              <Skeleton height={40} />
-              <Skeleton height={40} />
-            </div>
-          ) : runningEngines.length > 0 ? (
-            <>
-              <div className="stack">
-                {runningEngines.map((eng) => {
-                  const meta = engineMeta(eng.kind);
-                  const loaded = eng.models.filter((m) => m.loaded && !m.embedding);
+      <Section
+        title="Running"
+        hint={
+          enginesLoaded && runningEngines.length > 0 ? (
+            <span className="t-keys">
+              <span>{`${runningEngines.length} ${runningEngines.length === 1 ? "engine" : "engines"} running`}</span>
+              {runningMarked && <TimingKey />}
+            </span>
+          ) : undefined
+        }
+        actions={<Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => onNavigate("dashboard")}>Dashboard</Button>}
+      >
+        {!enginesLoaded ? (
+          <div className="stack" role="status" aria-label="Looking for engines">
+            <Skeleton height={36} />
+            <Skeleton height={36} />
+          </div>
+        ) : rows.length > 0 ? (
+          <TableWrap>
+            <table className="home-running">
+              <thead>
+                <tr>
+                  <th>Engine</th>
+                  <th>Model</th>
+                  <th className="num">Context</th>
+                  <th className="num">Slots</th>
+                  <th className="num">Last decode <span className="th-unit">tok/s</span></th>
+                  <th className="num">To best</th>
+                  <th>State</th>
+                  <th><span className="sr-only">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(({ eng, m, slots, last }) => {
+                  const t = last ? marks.get(last.id) : undefined;
+                  const decode = last ? chatDecode(last) : null;
+                  // The last run's conditions sit under the model: its thinking state, and its slots when they differ from now.
+                  const lastSlots = last ? slotsOf(last) : null;
+                  const pick = m ? modelIntent({ engine_url: eng.base_url, model: m.id }) : null;
+                  const engineName = ENGINE_NAMES[eng.kind];
                   return (
-                    <div key={eng.base_url} className="cell-flex" style={{ padding: "10px 12px", border: "1px solid var(--line)", borderRadius: 10, background: "var(--surface-2)" }}>
-                      <EngineIcon {...meta} size={36} />
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div className="row" style={{ gap: 8 }}>
-                          <strong>{ENGINE_NAMES[eng.kind]}</strong>
+                    <tr key={`${eng.base_url}|${m?.id ?? ""}`}>
+                      <td>
+                        <div className="cell-flex">
+                          <EngineIcon {...engineMeta(eng.kind)} name={ENGINE_NAMES[eng.kind]} size={22} />
+                          <span className="cell-main">{ENGINE_NAMES[eng.kind]}</span>
                           {eng.version && <Chip>{eng.version}</Chip>}
                         </div>
-                        <div className="small muted truncate">
-                          {loaded.length > 0 ? loaded.map((m) => modelName(m.id)).join(", ") : "no model loaded"}
-                        </div>
-                      </div>
-                      {loaded.length > 0 ? <Badge tone="ok" dot>Model loaded</Badge> : <Badge tone="warn" dot title="The server answers but has no model in memory">Server on, no model</Badge>}
-                    </div>
+                      </td>
+                      <td className="truncate" style={{ maxWidth: 0, width: "28%" }} title={m ? m.id : undefined}>
+                        {m ? <span className="cell-main">{modelName(m.id)}</span> : <span className="subtle">no model loaded</span>}
+                        {last && (
+                          <div className="cell-sub">
+                            Thinking <ThinkingCell r={last} />
+                            {lastSlots != null && slots != null && lastSlots !== slots && <>, run at {lastSlots} {lastSlots === 1 ? "slot" : "slots"}</>}
+                          </div>
+                        )}
+                      </td>
+                      <td className="num fig">{m?.context_length ? tokensText(m.context_length) : m ? <Unknown why="The server does not report its context length" /> : null}</td>
+                      <td className="num fig">{slots ?? (m ? <Unknown why="Started outside Anvil, so its parallel slots are not known" /> : null)}</td>
+                      <td className={`num fig fig-lead ${markClass(t)}`} title={markLabel(t)}>{decode != null ? tps(decode) : m ? <Unknown why="No benchmark of this model on this engine yet" /> : null}</td>
+                      <td className="num fig"><ToBest t={t} /></td>
+                      <td>
+                        {m ? <Badge tone="ok">Model loaded</Badge> : <Badge tone="warn" title="The server answers but has no model in memory">Server on, no model</Badge>}
+                      </td>
+                      <td className="run-actions">
+                        {m && pick && (
+                          <div className="run-actions-in">
+                            <Button size="sm" icon="chat" aria-label={`Chat with ${modelName(m.id)} on ${engineName}`} onClick={() => goTo("chat", pick)}>Chat</Button>
+                            <Button size="sm" icon="benchmarks" aria-label={`Benchmark ${modelName(m.id)} on ${engineName}`} onClick={() => goTo("benchmarks", pick)}>Benchmark</Button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
                   );
                 })}
-              </div>
-            </>
-          ) : (
-            <EmptyState icon="engine" title="No engine is running" compact action={<Button size="sm" icon="play" onClick={() => onNavigate("engines")}>Open Engines</Button>}>
-              Start LM Studio, llama.cpp, Ollama or Strata to chat and benchmark.
-            </EmptyState>
-          )}
-        </Card>
+              </tbody>
+            </table>
+          </TableWrap>
+        ) : (
+          <EmptyState icon="engine" title="No engine is running" compact action={<Button size="sm" icon="play" onClick={() => onNavigate("engines")}>Open Engines</Button>}>
+            Start LM Studio, llama.cpp, Ollama or Strata to chat and benchmark.
+          </EmptyState>
+        )}
+      </Section>
 
-        <div className="stack">
-          <Card>
-            <CardHeader title="This machine" actions={<Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => onNavigate("hardware")}>Details</Button>} />
-            {hardware ? (
-              <dl className="dl">
-                <dt>CPU</dt>
-                <dd>{hardware.cpu_brand}</dd>
-                {hardware.gpus.map((g, i) => (
-                  <div key={i} style={{ display: "contents" }}>
-                    <dt>GPU</dt>
-                    <dd>{g.name} <span className="muted">({gibFromMib(g.vram_total_mb, 0)} GiB VRAM)</span></dd>
-                  </div>
-                ))}
-                <dt>RAM</dt>
-                <dd className="num">{bytes(hardware.ram_total_bytes)}</dd>
-                <dt>OS</dt>
-                <dd>{hardware.os}{hardware.os_version ? ` ${hardware.os_version}` : ""}</dd>
-              </dl>
-            ) : (
-              <div className="stack" role="status" aria-label="Loading hardware info">
-                <Skeleton width="80%" />
-                <Skeleton width="60%" />
-                <Skeleton width="40%" />
-              </div>
-            )}
-          </Card>
-
-          <Card>
-            <CardHeader title="Last benchmark" actions={<Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => onNavigate("community")}>Community</Button>} />
-            {lastResult ? (
-              <>
-                <div className="row" style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
-                  <div style={{ minWidth: 0 }}>
-                    <div className="cell-main truncate">{lastResult.model}</div>
-                    <div className="small muted">
-                      {ENGINE_NAMES[lastResult.engine] ?? lastResult.engine} · {lastResult.suite} suite · thinking {lastResult.thinking || "default"}
-                    </div>
-                  </div>
-                  <Badge tone={lastResult.validity === "valid" ? "ok" : lastResult.validity === "noisy" ? "warn" : "bad"}>{lastResult.validity}</Badge>
-                </div>
-                {lastChat && lastChat.decode_tps.median != null && (
-                  <div style={{ marginTop: 12 }}>
-                    <span className="big-num">{tps(lastChat.decode_tps.median)}</span>
-                    <span className="muted"> tok/s chat decode</span>
-                  </div>
-                )}
-              </>
-            ) : (
-              <p className="muted">No benchmarks yet</p>
-            )}
-          </Card>
-        </div>
-      </div>
+      <Section
+        title="Latest results"
+        hint={
+          latestMarked && !runningMarked ? (
+            <span className="t-keys"><TimingKey /></span>
+          ) : results && results.length > 0 ? `${results.length} saved` : undefined
+        }
+        actions={<Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => onNavigate("benchmarks")}>All results</Button>}
+      >
+        {results === null ? (
+          <div className="stack" role="status" aria-label="Loading results">
+            <Skeleton height={36} />
+            <Skeleton height={36} />
+          </div>
+        ) : results.length === 0 ? (
+          <EmptyState icon="benchmarks" title="No results yet" compact action={<Button size="sm" icon="benchmarks" onClick={() => onNavigate("benchmarks")}>Run a benchmark</Button>}>
+            Each run is saved with its machine, thinking state, slots and a validity verdict.
+          </EmptyState>
+        ) : (
+          <TableWrap>
+            <table className="home-latest">
+              <thead>
+                <tr>
+                  <th>Model and suite</th>
+                  <th>Engine</th>
+                  <th>Thinking</th>
+                  <th className="num">Slots</th>
+                  <th className="num">Chat decode <span className="th-unit">tok/s</span></th>
+                  <th>Verdict</th>
+                  <th className="num">Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {results.slice(0, LATEST).map((r) => {
+                  const t = marks.get(r.id);
+                  const decode = chatDecode(r);
+                  const slots = slotsOf(r);
+                  return (
+                    <tr key={r.id}>
+                      <td className="truncate" style={{ maxWidth: 0, width: "26%" }} title={r.model}>
+                        <span className="cell-main">{r.model}</span>
+                        <div className="cell-sub">{r.suite}{r.run_type && r.run_type !== "suite" ? ` · ${r.run_type}` : ""}</div>
+                      </td>
+                      <td>
+                        <div className="cell-flex">
+                          <EngineIcon {...engineMeta(r.engine)} name={ENGINE_NAMES[r.engine]} size={20} />
+                          <span>{ENGINE_NAMES[r.engine] ?? r.engine}{r.engine_version ? ` ${r.engine_version}` : ""}</span>
+                        </div>
+                      </td>
+                      <td><ThinkingCell r={r} /></td>
+                      <td className="num fig">{slots ?? <Unknown why="Not recorded with this result" />}</td>
+                      <td className={`num fig fig-lead ${markClass(t)}`} title={markLabel(t)}>{decode != null ? tps(decode) : ""}</td>
+                      <td><Badge tone={VERDICT_TONE[r.validity] ?? "neutral"} title={r.validity_notes.join("; ") || undefined}>{r.validity}</Badge></td>
+                      <td className="num fig subtle">{r.created_at.slice(0, 10)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableWrap>
+        )}
+      </Section>
     </div>
   );
 }

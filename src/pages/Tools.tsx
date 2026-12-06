@@ -234,7 +234,6 @@ export default function Tools() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="System"
         title="Tools"
         description={showGuidance ? "MCP servers give a local model tools: web search, reading pages, a browser, files, git, memory, databases and code sandboxes. Enable them once here; Anvil writes them into LM Studio, Claude Code, OpenCode, Continue, Cline and Zed, and its own Chat can call them with your approval." : undefined}
       />

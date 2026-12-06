@@ -1,9 +1,16 @@
 import { engineLogo } from "./engineLogos";
 import { kindId } from "./engineMeta";
+import { inkOn } from "../lib/ink";
+
+/** Corner radius for a mark tile of `size` px: square-cornered, like the rest of the kit (2 to 4 px). */
+export function tileRadius(size: number): number {
+  return Math.max(2, Math.min(4, Math.round(size * 0.09)));
+}
 
 // An engine's mark. With `kind`, the project's own logo (src/assets/engines, see
-// docs/ENGINE-LOGOS.md) on a neutral light surface that reads in both themes; otherwise, or
-// when there is no logo, Anvil's monogram tile.
+// docs/ENGINE-LOGOS.md) on a neutral tile that reads in both themes; otherwise, or when there is
+// no logo, Anvil's monogram tile: two letters in the figure face on the engine's colour, in
+// white or near-black ink, whichever reads better on that colour.
 export default function EngineIcon({ monogram, color, size = 44, kind, name }: { monogram: string; color: string; size?: number; kind?: string; name?: string }) {
   const logo = kind ? engineLogo(kindId(kind)) : null;
   if (logo) {
@@ -13,24 +20,17 @@ export default function EngineIcon({ monogram, color, size = 44, kind, name }: {
         className={`engine-icon engine-logo${logo.wide ? " wide" : ""}`}
         role="img"
         aria-label={`${name ?? monogram} logo`}
-        style={{ width: size, height: size, padding: pad, borderRadius: Math.round(size * 0.25) }}
+        style={{ width: size, height: size, padding: pad, borderRadius: tileRadius(size) }}
       >
         <img src={logo.url} alt="" draggable={false} />
       </span>
     );
   }
-  const gid = `g-${monogram}-${color.replace(/[^a-z0-9]/gi, "")}`;
+  const r = (tileRadius(size) * 44) / size;
   return (
     <svg className="engine-icon" width={size} height={size} viewBox="0 0 44 44" role="img" aria-label={`${monogram} icon`}>
-      <defs>
-        <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={color} stopOpacity="0.78" />
-          <stop offset="1" stopColor={color} />
-        </linearGradient>
-      </defs>
-      <rect x="1" y="1" width="42" height="42" rx="11" fill={`url(#${gid})`} />
-      <rect x="1.5" y="1.5" width="41" height="41" rx="10.5" fill="none" stroke="#ffffff" strokeOpacity="0.28" />
-      <text x="22" y="27.5" textAnchor="middle" fontFamily="Inter, Segoe UI, sans-serif" fontWeight="700" fontSize="15" letterSpacing="0.3" fill="#ffffff">
+      <rect x="0" y="0" width="44" height="44" rx={r} fill={color} />
+      <text x="22" y="28" textAnchor="middle" fontWeight="700" fontSize="16" letterSpacing="0.4" fill={inkOn(color)} style={{ fontFamily: "var(--din)" }}>
         {monogram}
       </text>
     </svg>

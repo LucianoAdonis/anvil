@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
 import { api, storageApi } from "../lib/api";
 import type { HardwareAdvice, HardwareInfo, StorageDrive } from "../lib/api";
-import { bytes, errorText } from "../lib/format";
+import { errorText } from "../lib/format";
+import { gib } from "../lib/rig";
 import { useExperience } from "../lib/experience";
-import { Badge, Button, Card, EmptyState, Icon, Notice, PageHeader, ProgressBar, Section, Skeleton, Stat } from "../components/ui";
+import { Badge, Button, Card, EmptyState, Notice, PageHeader, ProgressBar, Section, Skeleton, Stat } from "../components/ui";
 import StorageSection from "../components/storage/StorageSection";
 import GpuLimitCard from "../components/hardware/GpuLimitCard";
 import UpgradeAdvisor from "../components/hardware/UpgradeAdvisor";
@@ -59,7 +60,6 @@ export default function Hardware() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="System"
         title="Hardware"
         description={showGuidance ? "What Anvil sees on this machine. Model fit estimates and engine recommendations use these numbers." : undefined}
         actions={<Button icon="refresh" loading={loading} onClick={load}>Refresh</Button>}
@@ -71,7 +71,7 @@ export default function Hardware() {
             <span role="status">Reading this machine...</span>
           </Notice>
           <div className="grid-tiles">
-            {[0, 1, 2].map((i) => <Skeleton key={i} height={110} style={{ borderRadius: 13 }} />)}
+            {[0, 1, 2].map((i) => <Skeleton key={i} height={88} />)}
           </div>
         </div>
       )}
@@ -81,11 +81,11 @@ export default function Hardware() {
       {info && !error && (
         <>
           <div className="grid-tiles">
-            <Stat label="CPU" icon="hardware" value={<span style={{ fontSize: 17, letterSpacing: "-0.01em" }}>{info.cpu_brand}</span>} hint={`${info.cpu_cores} cores, ${info.cpu_threads} threads`} />
-            <Stat label="Memory" icon="memory" value={bytes(info.ram_total_bytes)} hint={`${bytes(info.ram_available_bytes)} available`}>
+            <Stat label="CPU" value={<span style={{ fontSize: 15 }}>{info.cpu_brand}</span>} hint={`${info.cpu_cores} cores, ${info.cpu_threads} threads`} />
+            <Stat label="Memory" value={gib(info.ram_total_bytes)} unit="GiB" hint={`${gib(info.ram_available_bytes)} GiB available`}>
               <ProgressBar label="Memory in use" value={info.ram_total_bytes - info.ram_available_bytes} max={info.ram_total_bytes} />
             </Stat>
-            <Stat label="Operating system" icon="monitor" value={info.os} hint={info.os_version ?? undefined} />
+            <Stat label="Operating system" value={info.os} hint={info.os_version ?? undefined} />
           </div>
 
           <Section title="GPUs" hint={info.gpus.length ? undefined : "None detected"}>
@@ -94,13 +94,12 @@ export default function Hardware() {
                 Models run on the CPU. Smaller quants and shorter contexts help.
               </EmptyState>
             ) : (
-              <div className="grid-cards" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(420px, 1fr))" }}>
+              <div className="grid-cards">
                 {info.gpus.map((gpu, idx) => {
                   const usedPct = gpu.vram_used_mb != null ? gpu.vram_used_mb / gpu.vram_total_mb : null;
                   return (
-                    <Card key={idx}>
+                    <Card key={idx} className="gpu-card">
                       <div className="card-head">
-                        <span className="stat-icon" style={{ width: 36, height: 36, borderRadius: 10 }}><Icon name="hardware" size={19} /></span>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <h3>{gpu.name}</h3>
                           <div className="small muted">{gpu.driver ? `Driver ${gpu.driver}` : "Driver unknown"}</div>
@@ -116,8 +115,8 @@ export default function Hardware() {
                         </div>
                         <ProgressBar label={`${gpu.name} memory in use`} value={usedPct} size="lg" tone={usedPct != null && usedPct > 0.9 ? "warn" : undefined} />
                       </div>
-                      <div className="kv-grid" style={{ marginTop: 14 }}>
-                        <div className="kv"><div className="k">Total</div><div className="v">{(gpu.vram_total_mb / 1024).toFixed(1)} GB</div></div>
+                      <div className="kv-grid">
+                        <div className="kv"><div className="k">Total</div><div className="v">{(gpu.vram_total_mb / 1024).toFixed(1)} GiB</div></div>
                         <div className="kv"><div className="k">Load</div><div className="v">{gpu.utilization_pct != null ? `${Math.round(gpu.utilization_pct)}%` : "n/a"}</div></div>
                         <div className="kv"><div className="k">Temperature</div><div className="v">{gpu.temperature_c != null ? `${gpu.temperature_c} °C` : "n/a"}</div></div>
                       </div>

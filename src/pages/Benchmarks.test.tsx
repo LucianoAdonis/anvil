@@ -11,6 +11,8 @@ import { api, benchApi } from "../lib/api";
 import * as f from "../test/fixtures";
 import Benchmarks from "./Benchmarks";
 import { _resetForTests as resetQueue, getQueue } from "../lib/benchQueue";
+import { setIntent } from "../lib/intents";
+import { modelIntent } from "../lib/nav";
 
 describe("Benchmarks", () => {
   beforeEach(() => {
@@ -35,6 +37,13 @@ describe("Benchmarks", () => {
     // While the queue runs, the single Run is locked and the queue can be stopped.
     expect(screen.getByRole("button", { name: /^run$/i })).toBeDisabled();
     expect(within(card).getByRole("button", { name: /stop queue/i })).toBeInTheDocument();
+  });
+
+  it("opens with the engine and model chosen from Home's Running row", async () => {
+    setIntent("benchmarks", modelIntent({ engine_url: "http://127.0.0.1:8080", model: "local-coder" }));
+    render(<Benchmarks />);
+    await waitFor(() => expect((screen.getByRole("combobox", { name: /^engine/i }) as HTMLSelectElement).value).toBe("http://127.0.0.1:8080"));
+    await waitFor(() => expect((screen.getByLabelText(/^model/i) as HTMLSelectElement).value).toBe("local-coder"));
   });
 
   it("follows a run that is still going after leaving and coming back", async () => {
@@ -63,7 +72,7 @@ describe("Benchmarks", () => {
   it("lists saved results with their verdicts", async () => {
     render(<Benchmarks />);
     expect(await screen.findByText("20261128-120000-qwen3.6-35b-a3b")).toBeInTheDocument();
-    expect(screen.getByText("212.4")).toBeInTheDocument();
+    expect(screen.getAllByText("212.4")).toHaveLength(2); // the chart and the table
     expect(screen.getByText("valid")).toBeInTheDocument();
     expect(screen.getByText("noisy")).toBeInTheDocument();
   });
@@ -95,11 +104,12 @@ describe("Benchmarks", () => {
     const mark = within(row).getByText("settings not verified");
     expect(mark).toHaveAttribute("title", "The engine does not run what the profile says: slots: profile 4, engine 1");
     expect(within(row).getByText("ended early")).toBeInTheDocument();
-    expect(within(row).getByText("256 of 256 tok out")).toBeInTheDocument();
+    // The output length each decode rate was measured over rides on the figure's tooltip.
+    expect(within(row).getByTitle(/256 of 256 tokens out/)).toBeInTheDocument();
     // Older results carry no marks.
     const plain = screen.getByText("20261128-120000-qwen3.6-35b-a3b").closest("tr")!;
     expect(within(plain).queryByText("settings not verified")).not.toBeInTheDocument();
-    expect(within(plain).getByText("up to 256 tok out")).toBeInTheDocument();
+    expect(within(plain).getByTitle(/up to 256 tokens out/)).toBeInTheDocument();
 
     // The detail says which settings came from where, and the spread of every rate.
     await userEvent.click(within(row).getByText(f.unverifiedResult.id));

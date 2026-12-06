@@ -38,7 +38,7 @@ export function GuideResume({ onResume, onEnd }: { onResume: () => void; onEnd: 
         <Icon name="sparkles" size={16} />
         <div className="notice-body row">
           <span>The first-run guide is paused here.</span>
-          <Button size="sm" variant="primary" onClick={onResume}>Back to the guide</Button>
+          <Button size="sm" onClick={onResume}>Back to the guide</Button>
         </div>
         <button type="button" className="tip-close" aria-label="End the guide" onClick={onEnd}>
           <Icon name="x" size={14} />

@@ -10,6 +10,8 @@ vi.mock("../lib/api", async (orig) => {
 import { api, chatApi, type ChatDelta, type JobDoneEvent } from "../lib/api";
 import * as f from "../test/fixtures";
 import Chat from "./Chat";
+import { setIntent } from "../lib/intents";
+import { modelIntent } from "../lib/nav";
 
 function captureListeners() {
   let onDelta: ((e: ChatDelta) => void) | undefined;
@@ -46,6 +48,13 @@ describe("Chat", () => {
     expect(Array.from(modelSelect().options).map((o) => o.value)).not.toContain("text-embedding-nomic");
     expect(await screen.findByText(/128K tokens, as loaded/)).toBeInTheDocument();
     expect(chatApi.modelCaps).toHaveBeenCalledWith("http://127.0.0.1:1235", "lmstudio", "qwen3.6-35b-a3b");
+  });
+
+  it("opens on the engine and model chosen from Home's Running row", async () => {
+    setIntent("chat", modelIntent({ engine_url: "http://127.0.0.1:8080", model: "local-coder" }));
+    render(<Chat />);
+    await waitFor(() => expect((screen.getByLabelText(/^engine$/i) as HTMLSelectElement).value).toBe("http://127.0.0.1:8080"));
+    await waitFor(() => expect(modelSelect().value).toBe("local-coder"));
   });
 
   it("sends with the system prompt and memories, streams Markdown and saves the chat", async () => {

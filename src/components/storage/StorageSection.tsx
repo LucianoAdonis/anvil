@@ -6,7 +6,7 @@ import type { MovePlan, SpeedKind, SpeedResult, StorageAdviceItem, StorageDrive,
 import { bytes, errorText } from "../../lib/format";
 import { Tip } from "../Tip";
 import { tipSlug } from "../../lib/tips";
-import { Badge, Button, Card, Icon, Modal, Notice, ProgressBar, Section, Skeleton, TableWrap, type Tone } from "../ui";
+import { Badge, Button, Card, Modal, Notice, ProgressBar, Section, Skeleton, TableWrap, type Tone } from "../ui";
 import { ForNewcomers } from "../../lib/experience";
 
 const BUS: Record<string, string> = { nvme: "NVMe", sata: "SATA", usb: "USB", sas: "SAS", raid: "RAID", virtual: "Virtual", other: "Other" };
@@ -109,9 +109,9 @@ function DriveCard({ d, view, busy, onTest, onPlan }: {
   const ceiling = d.link?.current_gen && d.link.current_width ? [250, 500, 985, 1969, 3938, 7563][d.link.current_gen - 1] * d.link.current_width : null;
   const firstModel = view.advice.models[0];
   return (
-    <Card aria-label={`Drive ${mounts || d.model}`}>
+    // A row: the drive, its link and actions | its measured speeds, space and load time.
+    <Card aria-label={`Drive ${mounts || d.model}`} className="drive-card">
       <div className="card-head">
-        <span className="stat-icon" style={{ width: 36, height: 36, borderRadius: 10 }}><Icon name="disk" size={19} /></span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <h3 className="truncate"><span className="mono">{mounts || d.id}</span> {d.model}</h3>
           <div className="small muted truncate">
@@ -121,7 +121,7 @@ function DriveCard({ d, view, busy, onTest, onPlan }: {
         {isBest && <Badge tone="ok" dot>Best for models</Badge>}
       </div>
 
-      <div className="row" style={{ marginBottom: 12 }}>
+      <div className="row drive-card-badges">
         {link && (
           <Badge tone={link.below ? "warn" : "neutral"} title={link.below ? `Supports ${link.max}` : `Runs at its maximum, ${link.max}`}>
             {link.text}{link.below ? ` of ${link.max.replace("PCIe ", "")}` : ""}
@@ -132,7 +132,7 @@ function DriveCard({ d, view, busy, onTest, onPlan }: {
         {d.smr_suspected && <Badge tone="bad" title="Model on public lists of shingled (SMR) drives">SMR suspected</Badge>}
       </div>
 
-      <div className="stack" style={{ gap: 10 }}>
+      <div className="stack drive-card-speeds" style={{ gap: 10 }}>
         <SpeedRow label="Read" result={read} expected={rank && !rank.measured ? rank.read_mbps : undefined} scale={scale} />
         <SpeedRow label="Write" result={write} scale={scale} />
         <div className="row small muted" style={{ justifyContent: "space-between" }}>
@@ -157,7 +157,7 @@ function DriveCard({ d, view, busy, onTest, onPlan }: {
         )}
       </div>
 
-      <div className="row" style={{ marginTop: 14 }}>
+      <div className="row drive-card-actions">
         <Button size="sm" icon="gauge" loading={busy === `${d.id}:read`} disabled={busy != null} onClick={() => onTest(d, "read")} title="Reads the largest model file on this drive, read-only, with the OS cache bypassed">
           Test read
         </Button>
@@ -237,12 +237,12 @@ export default function StorageSection() {
       hint="Where models load from"
       actions={<Button size="sm" variant="ghost" icon="refresh" loading={loading} onClick={() => load(true)}>Re-detect</Button>}
     >
-      {loading && !view && <Skeleton height={220} style={{ borderRadius: 13 }} />}
+      {loading && !view && <Skeleton height={220} />}
       {error && <Notice tone="error">{error}</Notice>}
       {view && (
         <div className="stack-lg">
           <AdviceList items={view.advice.advice} />
-          <div className="grid-cards" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(380px, 1fr))" }}>
+          <div className="grid-cards">
             {ranked.map((d) => (
               <DriveCard key={d.id} d={d} view={view} busy={busy} onTest={runTest} onPlan={setPlan} />
             ))}

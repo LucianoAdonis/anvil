@@ -61,13 +61,13 @@ export default function CapabilityTable({ probe, running, onStart, refreshKey }:
                   <Badge tone={r.schema.enforced ? "ok" : "bad"} dot>{r.schema.enforced ? "enforced" : "not enforced"}</Badge>{" "}
                   <span className="muted">{r.schema.fits}/{r.schema.attempts} fit</span>
                 </td>
-                <td className="num mono">
+                <td className="num fig">
                   {r.parallel.gain.toFixed(2)}x <span className="muted">({tps(r.parallel.single_tps)} to {tps(r.parallel.four_tps)} tok/s)</span>
                 </td>
                 <td>
                   <Badge tone={r.thinking.honoured ? "ok" : "bad"} dot>{r.thinking.honoured ? "honoured" : "ignored"}</Badge>
                 </td>
-                <td className="muted">{r.created_at.slice(0, 10)}</td>
+                <td className="num fig subtle">{r.created_at.slice(0, 10)}</td>
               </tr>
             ))}
           </tbody>

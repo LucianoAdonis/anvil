@@ -85,12 +85,12 @@ function PickCard({ title, hint, pick, busy, done, onDownload, onBenchmark }: {
 }) {
   const id = `pick-${title.replace(/\W+/g, "-").toLowerCase()}`;
   return (
-    <Card as="article" aria-labelledby={id}>
-      <div className="card-head">
-        <span className="stat-icon"><Icon name={pick?.fit === "offload" ? "layers" : "zap"} size={15} /></span>
+    // A row: the way it runs and why | the pick, its fit, speed and actions.
+    <Card as="article" aria-labelledby={id} className="pick-card">
+      <div className="pick-card-what">
         <h2 id={id} className="card-title-sm">{title}</h2>
+        <p className="small subtle">{hint}</p>
       </div>
-      <p className="small subtle">{hint}</p>
       {!pick ? (
         <p className="small muted">Nothing in the Model Hub fits this way.</p>
       ) : (
@@ -184,7 +184,6 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Run"
         title="Your build"
         description={showGuidance ? "What people with hardware like yours run, how fast it goes, and the biggest model you can push to." : undefined}
         actions={
@@ -217,16 +216,16 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
               {t.examples.map((x) => <Chip key={x}>{x}</Chip>)}
             </div>
             <div className="grid-tiles">
-              <Stat label="GPU memory to plan with" icon="memory" value={gb(view.budget.vram_bytes)} hint={view.machine.kind === "apple" || t.kind === "apple" ? "Unified memory: the GPU's default share" : undefined} />
-              <Stat label="RAM for offload" icon="layers" value={gb(view.budget.ram_bytes)} />
-              <Stat label="Reports on this tier" icon="community" value={t.reports.length} hint={`Data ${view.version}`} />
+              <Stat label="GPU memory to plan with" value={gb(view.budget.vram_bytes)} hint={view.machine.kind === "apple" || t.kind === "apple" ? "Unified memory: the GPU's default share" : undefined} />
+              <Stat label="RAM for offload" value={gb(view.budget.ram_bytes)} />
+              <Stat label="Reports on this tier" value={t.reports.length} hint={`Data ${view.version}`} />
             </div>
           </Card>
 
           <Tip id="builds:note" title="How Your build reads these numbers" generic>{view.note}</Tip>
 
           <Section title="Push your limits" hint="Ranked by the Artificial Analysis index; unscored models by size">
-            <div className="grid-cards" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))" }}>
+            <div className="grid-cards">
               <PickCard title="Runs fully on the GPU" hint="The most capable model whose file fits in GPU memory: full speed." {...pickProps(plan.full_gpu)} />
               <PickCard
                 title="With RAM offload"
@@ -283,7 +282,6 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
           {view.upgrade && (
             <Card as="section" aria-labelledby="build-upgrade">
               <div className="card-head">
-                <span className="stat-icon"><Icon name="sparkles" size={15} /></span>
                 <h2 id="build-upgrade">What an upgrade unlocks: {view.upgrade.tier.name}</h2>
                 <span style={{ marginLeft: "auto" }}>
                   <Button size="sm" variant="ghost" onClick={() => setTier(view.upgrade!.tier.id)}>See that build</Button>
