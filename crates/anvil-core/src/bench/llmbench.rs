@@ -121,6 +121,7 @@ fn request_from_run(run: &Value) -> RequestMetrics {
         reasoning_tokens: None,
         reasoning_chars: 0,
         cached_tokens: run["cached_tokens"].as_u64(),
+        ended_early: strings(&run["flags"]).iter().any(|x| x == "ended_early"),
     }
 }
 
@@ -159,6 +160,8 @@ fn scenario_from(rec: &Value) -> Option<ScenarioResult> {
             requests.push(request_from_run(run));
         }
     }
+    let out_tokens: Vec<f64> = requests.iter().map(|r| r.output_tokens as f64).collect();
+    let in_tokens: Vec<f64> = requests.iter().filter(|r| r.prompt_tokens > 0).map(|r| r.prompt_tokens as f64).collect();
     let decode = stats(&summary["decode_tok_s"]);
     // llmbench's parallel decode figure is already the aggregate; one at a time it is the same.
     let aggregate = decode.median;
@@ -179,6 +182,9 @@ fn scenario_from(rec: &Value) -> Option<ScenarioResult> {
         decode_tps: decode_stats,
         aggregate_tps: aggregate,
         errors,
+        output_tokens: super::metrics::summarize(&out_tokens),
+        prompt_tokens: super::metrics::summarize(&in_tokens),
+        ..Default::default()
     })
 }
 
@@ -313,7 +319,7 @@ pub fn export(r: &BenchResult) -> Value {
                 .map(|m| {
                     json!({
                         "error": null,
-                        "flags": [],
+                        "flags": if m.ended_early { json!(["ended_early"]) } else { json!([]) },
                         "prompt_tokens": m.prompt_tokens,
                         "prompt_tokens_source": m.token_source,
                         "completion_tokens": m.output_tokens,
@@ -346,7 +352,10 @@ pub fn export(r: &BenchResult) -> Value {
             }
             rec.insert("planned_runs".into(), json!(s.requests.len() + s.errors.len()));
             rec.insert("runs".into(), Value::Array(runs));
-            let decode = if s.concurrency > 1 {
+            let decode = if s.concurrency > 1 && s.round_tps.n > 0 {
+                // One value per round: the spread of the aggregate.
+                json!({"n": s.round_tps.n, "median": s.aggregate_tps, "min": s.round_tps.min, "max": s.round_tps.max, "mean": s.round_tps.mean, "stdev": s.round_tps.stdev, "cv_pct": s.round_tps.cv * 100.0})
+            } else if s.concurrency > 1 {
                 json!({"n": s.decode_tps.n, "median": s.aggregate_tps, "min": s.aggregate_tps, "max": s.aggregate_tps, "mean": s.aggregate_tps, "stdev": 0.0, "cv_pct": 0.0})
             } else {
                 stat_json(&s.decode_tps)
@@ -396,7 +405,10 @@ pub fn export(r: &BenchResult) -> Value {
             "thinking": r.thinking,
             "thinking_observed": r.thinking_observed.as_ref().map(|o| o.state.clone()),
             "endpoint": r.endpoint,
-            "context_tokens": r.profile.as_ref().map(|p| p.context),
+            // Only what the engine reported: a profile's context is an assumption.
+            "context_tokens": r.engine_state.as_ref().and_then(|e| e.reported_context()),
+            "settings_not_verified": r.settings_not_verified,
+            "settings_provenance": r.engine_state.as_ref().map(|e| json!(e.provenance)),
         },
         "scenarios": scenarios,
         "notes": r.validity_notes,

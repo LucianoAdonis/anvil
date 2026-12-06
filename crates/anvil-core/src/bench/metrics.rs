@@ -57,6 +57,10 @@ pub struct RequestMetrics {
     pub reasoning_chars: u64,
     #[serde(default)]
     pub cached_tokens: Option<u64>,
+    /// A request of a fixed-length scenario that produced under 80% of its target (set by the
+    /// runner, which knows the target).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ended_early: bool,
 }
 
 /// Compute metrics for one request.
@@ -138,6 +142,7 @@ pub fn request_metrics(t: &RequestTrace) -> RequestMetrics {
         reasoning_tokens: t.reasoning_tokens,
         reasoning_chars: (t.reasoning_chars + t.think_tag_chars) as u64,
         cached_tokens: t.cached_tokens.or(t.timings.as_ref().and_then(|x| x.cache_n)),
+        ended_early: false,
     }
 }
 

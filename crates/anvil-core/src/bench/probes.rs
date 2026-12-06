@@ -288,7 +288,7 @@ pub struct ProbeConfig {
 }
 
 fn probe_suite() -> Suite {
-    let sc = |id: &str, c: u32| Scenario { id: id.into(), description: String::new(), prompt_tokens: 64, max_tokens: 256, concurrency: c, repeats: 2 };
+    let sc = |id: &str, c: u32| Scenario { id: id.into(), description: String::new(), prompt_tokens: 64, max_tokens: 256, concurrency: c, repeats: 2, fixed_output: false };
     Suite { id: "probe".into(), name: "Capability probe".into(), description: String::new(), scenarios: vec![sc("parallel-1", 1), sc("parallel-4", 4)] }
 }
 
