@@ -300,7 +300,7 @@ export function mockAppuxApi() {
     tipsDismissed: vi.fn().mockImplementation(async () => dismissed),
     tipDismiss: vi.fn().mockImplementation(async (id: string, title: string) => (dismissed = [...dismissed.filter((t) => t.id !== id), { id, title }])),
     tipsRestore: vi.fn().mockImplementation(async (id: string | null) => (dismissed = id == null ? [] : dismissed.filter((t) => t.id !== id))),
-    loadPreview: vi.fn().mockImplementation(async (kind: string, model: string, context: number | null) =>
-      kind === "lmstudio" ? ["lms server start", `lms load ${model} -y${context ? ` -c ${context}` : ""}`] : [`llama-server -m "${model}" -c ${context ?? 8192} -np 1 -ngl all --host 127.0.0.1 --port 9931 --jinja --reasoning-budget 0`]),
+    loadPreview: vi.fn().mockImplementation(async (kind: string, model: string, context: number | null, opts: { port?: number | null } = {}) =>
+      kind === "lmstudio" ? ["lms server start", `lms load ${model} -y${context ? ` -c ${context}` : ""}`] : [`llama-server -m "${model}" -c ${context ?? 8192} -np 1 -ngl all --host 127.0.0.1 --port ${opts.port ?? 9931} --jinja --reasoning-budget 0`]),
   };
 }

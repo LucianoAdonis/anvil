@@ -2780,5 +2780,6 @@ export const appuxApi = {
   /** Restore one tip, or every dismissed tip with null. */
   tipsRestore: (id: string | null) => invoke<DismissedTip[]>("tips_restore", { id }),
   /** The commands model_load would run (LM Studio, Ollama, llama.cpp), shown before it runs. */
-  loadPreview: (kind: EngineKind, model: string, context: number | null) => invoke<string[]>("model_load_preview", { kind, model, context }),
+  /** `opts`: the port or Replace chosen after a refusal (llama.cpp and MLX-LM). */
+  loadPreview: (kind: EngineKind, model: string, context: number | null, opts: LoadOptions = {}) => invoke<string[]>("model_load_preview", { kind, model, context, port: opts.port ?? null, replace: opts.replace ?? null }),
 };

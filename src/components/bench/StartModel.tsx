@@ -47,6 +47,8 @@ export default function StartModel({
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "pick" });
   const [refusal, setRefusal] = useState<Refusal | null>(null);
+  // "Use port N" or "Replace" after a refusal: the preview shows that command, Load runs it.
+  const [choice, setChoice] = useState<LoadOptions>({});
   const [now, setNow] = useState(Date.now());
   const alive = useRef(true);
 
@@ -90,20 +92,29 @@ export default function StartModel({
 
   const ctxNum = Number(ctx) > 0 ? Math.round(Number(ctx)) : null;
 
-  // A refusal was for that engine, model and context.
-  useEffect(() => setRefusal(null), [kind, model, ctxNum]);
+  // A refusal, and the port or Replace chosen after it, were for that engine, model and context.
+  useEffect(() => { setRefusal(null); setChoice({}); }, [kind, model, ctxNum]);
+  const chose = choice.port != null || !!choice.replace;
 
-  // The exact commands, refreshed when the choice changes.
+  // The exact commands, refreshed when the choice changes. A start the guard refuses says why,
+  // with a free port and, for Anvil's own server, Replace.
   useEffect(() => {
     if (!kind || !model) { setSteps(null); return; }
     let cancelled = false;
     setPreviewError(null);
     Promise.resolve()
-      .then(() => appuxApi.loadPreview(kind, model, ctxNum))
-      .then((s) => { if (!cancelled) setSteps(s); })
-      .catch((e) => { if (!cancelled) { setSteps(null); setPreviewError(errorText(e)); } });
+      .then(() => (chose ? appuxApi.loadPreview(kind, model, ctxNum, choice) : appuxApi.loadPreview(kind, model, ctxNum)))
+      .then((s) => { if (!cancelled) { setSteps(s); setRefusal(null); } })
+      .catch(async (e) => {
+        const reason = errorText(e);
+        const refused = GUARDED.includes(kind) ? await refusalAfter({ engine: kind, model, port: choice.port ?? null, replace: choice.replace }, reason) : null;
+        if (cancelled) return;
+        setSteps(null);
+        if (refused) setRefusal(refused);
+        else setPreviewError(reason);
+      });
     return () => { cancelled = true; };
-  }, [kind, model, ctxNum]);
+  }, [kind, model, ctxNum, choice.port, choice.replace]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // While loading: tick the clock and poll the engines until the model answers.
   const loading = phase.kind === "loading" ? phase : null;
@@ -149,21 +160,19 @@ export default function StartModel({
     // Restart the loop when the load call returns (loadDone, launchedUrl change).
   }, [loading?.started, loading?.loadDone, loading?.launchedUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** `opts`: "Use port N" or "Replace" after a refused load. */
-  async function start(opts: LoadOptions = {}) {
+  async function start() {
     if (!kind || !model) return;
     const started = Date.now();
-    const retry = opts.port != null || !!opts.replace;
     setNow(started);
     setRefusal(null);
-    if (!retry && models?.find((m) => m.id === model)?.loaded) {
+    if (!chose && models?.find((m) => m.id === model)?.loaded) {
       // Already in memory: nothing to run, only find it among the running engines.
       setPhase({ kind: "loading", started, launchedUrl: null, key: null, loadDone: true, note: null });
       return;
     }
     setPhase({ kind: "loading", started, launchedUrl: null, key: null, loadDone: false, note: null });
     try {
-      const out = retry ? await engineOpsApi.load(kind, model, ctxNum, opts) : await engineOpsApi.load(kind, model, ctxNum);
+      const out = chose ? await engineOpsApi.load(kind, model, ctxNum, choice) : await engineOpsApi.load(kind, model, ctxNum);
       if (!alive.current) return;
       // Already served: nothing of Anvil's to follow, only find the model. Otherwise the server
       // and run this load started.
@@ -173,7 +182,7 @@ export default function StartModel({
     } catch (e) {
       if (!alive.current) return;
       const reason = errorText(e);
-      const refused = GUARDED.includes(kind) ? await refusalAfter({ engine: kind, model, port: opts.port ?? null }, reason) : null;
+      const refused = GUARDED.includes(kind) ? await refusalAfter({ engine: kind, model, port: choice.port ?? null, replace: choice.replace }, reason) : null;
       if (!alive.current) return;
       setPhase((p) => (p.kind === "loading" && p.started === started ? (refused ? { kind: "pick" } : { kind: "failed", message: reason }) : p));
       if (refused) setRefusal(refused);
@@ -242,7 +251,8 @@ export default function StartModel({
             </div>
           )}
           {previewError && <Notice tone="error">{previewError}</Notice>}
-          {refusal && <RefusalNote refusal={refusal} onUsePort={(port) => void start({ port })} onReplace={() => void start({ replace: true })} />}
+          {refusal && <RefusalNote refusal={refusal} onUsePort={(port) => setChoice({ port })} onReplace={() => setChoice({ replace: true })} />}
+          {choice.replace && !refusal && <p className="small muted">Anvil stops its own server that is in the way first.</p>}
           <div className="row" style={{ justifyContent: "flex-end" }}>
             <Button variant="primary" icon="play" onClick={() => void start()} disabled={!model || (!chosen?.loaded && (!steps || steps.length === 0))}>
               {chosen?.loaded ? "Use it" : `Load in ${name}`}

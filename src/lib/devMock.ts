@@ -565,7 +565,7 @@ function handleAppux(cmd: string, args: Record<string, unknown> | undefined): un
       const ctx = args?.context as number | null | undefined;
       if (args?.kind === "lmstudio") return ["lms server start", `lms load ${String(args?.model)} -y${ctx ? ` -c ${ctx}` : ""}`];
       if (args?.kind === "ollama") return [`POST /api/generate {"keep_alive":"30m","model":"${String(args?.model)}"${ctx ? `,"options":{"num_ctx":${ctx}}` : ""}}`];
-      return [`C:/Users/you/Anvil/engines/llamacpp/b11541/llama-server.exe -m "${String(args?.model)}" -c ${ctx ?? 8192} -np 1 -ngl all --host 127.0.0.1 --port 9931 --jinja --reasoning-budget 0`];
+      return [`C:/Users/you/Anvil/engines/llamacpp/b11541/llama-server.exe -m "${String(args?.model)}" -c ${ctx ?? 8192} -np 1 -ngl all --host 127.0.0.1 --port ${Number(args?.port) || 9931} --jinja --reasoning-budget 0`];
     }
     default: return NOT_HANDLED;
   }
