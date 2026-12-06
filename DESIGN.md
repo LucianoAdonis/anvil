@@ -53,26 +53,26 @@ colors:
   console-text: "#d6d2ca"
 typography:
   display:
-    fontFamily: "'DIN Alternate', 'Bahnschrift', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+    fontFamily: "'D-DIN', 'DIN Alternate', 'Bahnschrift', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
     fontSize: "22px"
     fontWeight: 700
     lineHeight: 1.25
     letterSpacing: "0.01em"
   figure-stat:
-    fontFamily: "'DIN Alternate', 'Bahnschrift', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+    fontFamily: "'DIN Alternate', 'Bahnschrift', 'D-DIN', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
     fontSize: "22px"
     fontWeight: 700
     lineHeight: 1.15
     letterSpacing: "0.01em"
     fontFeature: "tnum"
   figure-lead:
-    fontFamily: "'DIN Alternate', 'Bahnschrift', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+    fontFamily: "'DIN Alternate', 'Bahnschrift', 'D-DIN', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
     fontSize: "15px"
     fontWeight: 700
     letterSpacing: "0.01em"
     fontFeature: "tnum"
   figure:
-    fontFamily: "'DIN Alternate', 'Bahnschrift', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+    fontFamily: "'DIN Alternate', 'Bahnschrift', 'D-DIN', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
     fontSize: "13px"
     fontWeight: 700
     letterSpacing: "0.01em"
@@ -108,7 +108,7 @@ typography:
     fontWeight: 500
     lineHeight: 1
   label:
-    fontFamily: "'DIN Condensed', 'Bahnschrift SemiCondensed', 'DIN Alternate', 'Bahnschrift', -apple-system, 'Segoe UI', sans-serif"
+    fontFamily: "'D-DIN Condensed', 'DIN Condensed', 'Bahnschrift SemiCondensed', 'D-DIN', -apple-system, 'Segoe UI', sans-serif"
     fontSize: "11px"
     fontWeight: 700
     lineHeight: 1.2
@@ -343,16 +343,16 @@ Artwork keeps its own colour and is not palette: engine logos are shown as given
 
 ## Typography
 
-**Display Font:** the figure face, `var(--din)`: today the installed DIN Alternate (macOS) or Bahnschrift (Windows), falling back to the platform sans.
+**Display Font:** D-DIN (Datto's DIN 1451 interpretation, bundled under the SIL Open Font License 1.1 in `public/fonts/d-din/`). Titles and the rig line use it through `var(--din-display)`. Figures use `var(--din)`, which puts the system DIN cuts with tabular digits first (DIN Alternate on macOS, Bahnschrift on Windows) because D-DIN's figures are proportional only, then D-DIN everywhere else.
 **Body Font:** the platform sans, `var(--sans)` (-apple-system on macOS, Segoe UI Variable Text on Windows, then system-ui).
-**Label/Mono Font:** the condensed figure face, `var(--din-label)`: today DIN Condensed (macOS) or Bahnschrift SemiCondensed (Windows), falling back to the figure face; and `var(--mono)` (ui-monospace, SF Mono, Cascadia Mono, Consolas, Menlo).
+**Label/Mono Font:** D-DIN Condensed, bundled with D-DIN, through `var(--din-label)`; and `var(--mono)` (ui-monospace, SF Mono, Cascadia Mono, Consolas, Menlo).
 
 **Character:** The DIN voice is the timing sheet: engineered and condensed when it labels, bold and tabular when it measures. The platform sans carries prose and stays out of its way.
 
-**Interim faces.** The DIN cuts in the stacks above are system-installed stand-ins, not the system's face. The intended family is a self-hosted, openly licensed DIN 1451 family with a condensed cut, shipped inside the app so it works offline (the candidate under review is D-DIN, OFL 1.1). It waits on the owner's permission to download it; when it lands, only `--din` and `--din-label` change.
+**Bundled faces.** D-DIN and D-DIN Condensed (regular and bold, WOFF2) ship inside the app with their licence, so titles and labels read the same on every platform and offline. The files are unmodified; a changed copy must drop the reserved names "D-DIN" and "D-DIN Condensed". One gap remains: D-DIN has no tabular figures, so measurements keep the system DIN cuts that have them and fall back to D-DIN only where those are missing (Linux), with proportional digits there.
 
 ### Hierarchy
-- **Display** (DIN 700, 22px, line-height 1.25, +0.01em): the page title in the sticky header, one per page. On Home the title is the rig line (GPU, CPU, RAM, OS), parted by middle dots in Label Ink that never end a wrapped line.
+- **Display** (D-DIN 700, 22px, line-height 1.25, +0.01em): the page title in the sticky header, one per page. On Home the title is the rig line (GPU, CPU, RAM, OS), parted by middle dots in Label Ink that never end a wrapped line.
 - **Figure, stat** (DIN 700, 22px, 1.15, tabular): the readings in a stat strip (VRAM, RAM, GPU load). The unit follows in DIN 700 at 13px in Label Ink.
 - **Figure, lead** (DIN 700, 15px, tabular): the speed column of a timing table, the figure the row is ranked on.
 - **Figure** (DIN 700, 13px, tabular, +0.01em): every other measurement: table figures, sizes, counts and dates in tables. It steps to 12px in the status bar, in chart values and in the rail's live count.
@@ -361,7 +361,7 @@ Artwork keeps its own colour and is not palette: engine logos are shown as given
 - **Body** (sans 400, 13px, 1.5): prose and table text. Prose keeps a 60 to 62ch measure, even in a wide panel.
 - **Small** (sans 400, 12px, 1.5): hints, cell sub-lines, field hints, toast text, status bar text. 12px is the floor for running text.
 - **Control** (sans 500, 13px, line-height 1): buttons, rail items, segmented buttons and switch labels. **Control, small** (sans 500, 12px) sets small buttons and tags.
-- **Label** (DIN Condensed 700, 11px, 1.2, +0.08em, uppercase): column labels, stat labels, rail group labels, fieldset legends, palette groups. Only labels go below 12px.
+- **Label** (D-DIN Condensed 700, 11px, 1.2, +0.08em, uppercase): column labels, stat labels, rail group labels, fieldset legends, palette groups. Only labels go below 12px.
 - **Mono** (12px, 1.6 in consoles): code, commands, paths, logs, and chips for quants, ids and versions.
 
 ### Named Rules
@@ -369,7 +369,7 @@ Artwork keeps its own colour and is not palette: engine logos are shown as given
 
 **The Five Sizes Rule.** Type ranks by weight, case and rule across five sizes: 11, 12, 13, 15 and 22 px. A new screen adds no sixth size.
 
-**The Custom Property Rule.** The DIN faces are reached only through `var(--din)` and `var(--din-label)`; no component names DIN Alternate, DIN Condensed or Bahnschrift, so the self-hosted family replaces them in one place.
+**The Custom Property Rule.** The DIN faces are reached only through `var(--din)`, `var(--din-display)` and `var(--din-label)`; no component names D-DIN, DIN Alternate, DIN Condensed or Bahnschrift, so a face changes in one place.
 
 ## Layout
 
