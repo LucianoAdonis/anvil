@@ -1,5 +1,8 @@
 # Engines, end to end on Windows
 
+The 0.5.1 start paths (start guard, Auto sizing, what the engine applied) were checked on a Mac
+on 2026-12-06: see [E2E-ENGINES-MAC.md](E2E-ENGINES-MAC.md).
+
 Date: 2026-11-30. Machine: Windows 11 Pro (26300), Ryzen 9 9950X3D, 128 GB RAM, RTX 5090.
 Every engine below was installed through Anvil's own install path, started with the arguments
 Anvil builds for a quick-launch profile, found by Anvil's detection, benchmarked with

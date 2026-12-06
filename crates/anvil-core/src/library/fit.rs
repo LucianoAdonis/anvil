@@ -20,6 +20,12 @@ use crate::hardware::HardwareInfo;
 
 pub const GIB: u64 = 1 << 30;
 
+/// The flat allowance every estimate adds for compute buffers, the GPU runtime and similar.
+/// llama.cpp's real compute buffers grow with the model and the context (about 0.2 GiB for a
+/// 1.5B model at 32K, 4.8 GiB for Qwen3.5-9B at 231K on a Mac), so the "applied" panel names
+/// the gap when it matters.
+pub const OVERHEAD_BYTES: u64 = GIB;
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct FitInput {
     /// Size of the model file(s) on disk.
@@ -318,7 +324,7 @@ pub fn input_for_budget(
         kv_bytes_per_element: kv_bpe,
         vram_bytes: budget.vram_bytes,
         ram_bytes: budget.ram_bytes,
-        overhead_bytes: GIB,
+        overhead_bytes: OVERHEAD_BYTES,
         kv_layers: hybrid.then_some(layout.kv_layers),
         kv_head_layers: hybrid.then_some(layout.kv_head_layers),
         recurrent_state_bytes: layout.recurrent_state_bytes,
