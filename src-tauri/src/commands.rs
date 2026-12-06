@@ -591,24 +591,12 @@ pub async fn engine_preflight(state: State<'_, AppState>, req: PreflightRequest)
     engine_guard::preflight(&state, &profile, req.replace).await
 }
 
-/// The unsaved profile a quick launch runs (also used to preview its command).
+/// The unsaved profile a quick launch runs (also used to preview its command): Auto context,
+/// slots and GPU layers, so the engine sizes them (llama.cpp's --fit), and thinking left to the
+/// engine and the model (`anvil_core::profiles::quick_profile`). The port is what the user
+/// chose, or `None` for the start guard to pick.
 pub fn quick_profile(engine: EngineKind, model: Option<String>, port: Option<u16>, context: Option<u64>, parallel: Option<u32>) -> Profile {
-    Profile {
-        name: anvil_core::profiles::quick_launch_name(&serde_json::to_value(engine).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_else(|| "engine".into())),
-        engine,
-        model: model.unwrap_or_default(),
-        context: context.unwrap_or(8192),
-        parallel: parallel.unwrap_or(1),
-        gpu_layers: anvil_core::profiles::GpuLayers::Max,
-        kv_cache: None,
-        flash_attention: None,
-        thinking: anvil_core::profiles::Thinking::Off,
-        port,
-        temperature: None,
-        extra: Default::default(),
-        args: Default::default(),
-        env: Default::default(),
-    }
+    anvil_core::profiles::quick_profile(engine, model, port, context, parallel)
 }
 
 #[tauri::command]
@@ -2400,8 +2388,11 @@ pub struct ProfileEffect {
     command: anvil_core::profiles::CommandPreview,
     /// Fields merged into every chat request made with the profile.
     request: serde_json::Value,
-    /// Memory estimate for the whole setup (all slots); `None` without a GGUF file.
+    /// Memory estimate for the whole setup (all slots); `None` without a GGUF file, and when the
+    /// context is Auto (`fit_note` says who sizes it then).
     fit: Option<fit::FitEstimate>,
+    /// With an Auto context: who sizes it, and what the model alone needs.
+    fit_note: Option<String>,
     /// The file the estimate read (file name only).
     model_file: Option<String>,
     tradeoff: String,
@@ -2421,20 +2412,30 @@ pub async fn profile_effect(state: State<'_, AppState>, profile: Profile, model_
             .filter(|p| !p.is_empty())
             .or_else(|| (profile.model.to_ascii_lowercase().ends_with(".gguf") && Path::new(&profile.model).is_file()).then(|| profile.model.clone()));
         let mut estimate = None;
+        let mut model_alone = None;
         let mut model_file = None;
         if let Some(f) = file {
             let p = Path::new(&f);
             if let (Ok(info), Ok(meta)) = (gguf::read_gguf_header(p), std::fs::metadata(p)) {
                 let budget = fit::memory_budget(&hardware::detect(), share);
                 let kv = profile.kv_cache.clone().unwrap_or_else(|| "f16".into());
-                estimate = fit::input_for_budget(&info, meta.len(), profile.total_context(), &kv, &budget, profile.parallel as u64).map(|i| fit::estimate(&i));
+                // Auto slots: llama.cpp runs 4 sharing one cache (the recurrent state of hybrid
+                // models is kept per slot); other engines are counted as one.
+                let slots = profile.parallel.map(u64::from).unwrap_or(if profile.engine == EngineKind::LlamaCpp { 4 } else { 1 });
+                let input = |context: u64| fit::input_for_budget(&info, meta.len(), context, &kv, &budget, slots).map(|i| fit::estimate(&i));
+                match profile.total_context() {
+                    Some(total) => estimate = input(total),
+                    None => model_alone = input(0).map(|e| e.total_bytes),
+                }
                 model_file = p.file_name().map(|n| n.to_string_lossy().into_owned());
             }
         }
+        let fit_note = profile.context.is_none().then(|| anvil_core::engines::launch::auto_context_note(profile.engine, model_alone));
         Ok(ProfileEffect {
             command,
             request: profile.request_overrides(),
             fit: estimate,
+            fit_note,
             model_file,
             tradeoff: anvil_core::defaults::tradeoff_line(&profile),
         })

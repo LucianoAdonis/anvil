@@ -68,6 +68,24 @@ pub fn default_port(kind: EngineKind) -> u16 {
 /// KV cache types Ollama's `OLLAMA_KV_CACHE_TYPE` accepts.
 pub const OLLAMA_KV: &[&str] = &["f16", "q8_0", "q4_0"];
 
+/// The profile editor's memory line when the context is Auto: who sizes it, instead of an
+/// estimate for a context Anvil would have to invent. `model_alone_bytes` is Anvil's estimate
+/// for the weights, recurrent state and overhead without any KV cache, when a GGUF was read.
+/// llama.cpp's `--fit` floor (4096 tokens, `fit_params_min_ctx`) checked against
+/// common/common.h on master, 2026-12-06.
+pub fn auto_context_note(engine: EngineKind, model_alone_bytes: Option<u64>) -> String {
+    let who = match engine {
+        EngineKind::LlamaCpp => "llama.cpp's --fit sizes it when the server starts: the model's own context, cut to what fits in free memory (not below 4096 tokens)".to_string(),
+        EngineKind::LmStudio => "LM Studio sizes it when it loads the model".to_string(),
+        EngineKind::Ollama => "Ollama sizes it from the GPU's memory".to_string(),
+        EngineKind::KoboldCpp => "KoboldCpp uses its own default (16384 tokens)".to_string(),
+        EngineKind::MlxLm => "MLX-LM uses the model's own context".to_string(),
+        other => format!("{} sizes it when it starts", other.display_name()),
+    };
+    let alone = model_alone_bytes.map(|b| format!(" The model alone needs about {:.1} GB.", b as f64 / 1e9)).unwrap_or_default();
+    format!("Context is Auto: {who}, so there is no total to estimate here.{alone} Once it runs, the engine panel shows the context it chose and the memory it took.")
+}
+
 /// The performance fields a profile sets, as `(label, value)` for not-applied notes, in the
 /// order the editor shows them. `kv_cache_v` only counts when it differs from `kv_cache`.
 fn performance_fields(p: &Profile) -> Vec<(&'static str, String)> {
@@ -736,6 +754,16 @@ mod tests {
         p.gpu_layers = GpuLayers::Count(20);
         assert!(!ollama_env(&p).contains_key("OLLAMA_KV_CACHE_TYPE"));
         assert_eq!(server_not_applied(&p).len(), 2);
+    }
+
+    #[test]
+    fn auto_context_says_who_sizes_it_instead_of_a_number() {
+        let n = auto_context_note(EngineKind::LlamaCpp, Some(21_400_000_000));
+        assert!(n.starts_with("Context is Auto: llama.cpp's --fit sizes it when the server starts"), "{n}");
+        assert!(n.contains("not below 4096 tokens") && n.contains("The model alone needs about 21.4 GB."), "{n}");
+        let o = auto_context_note(EngineKind::Ollama, None);
+        assert!(o.contains("Ollama sizes it from the GPU's memory") && !o.contains("alone"), "{o}");
+        assert!(!n.contains('\u{2014}') && !o.contains('\u{2014}'));
     }
 
     #[test]
