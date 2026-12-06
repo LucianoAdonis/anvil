@@ -4,6 +4,7 @@ import { errorText, modelName, runName } from "../../lib/format";
 import EngineIcon from "../EngineIcon";
 import { engineMeta } from "../engineMeta";
 import { Badge, Button, Card, EmptyState, Notice, Section, SkeletonCards, type Tone } from "../ui";
+import AppliedSettings from "./AppliedSettings";
 
 const STATE_LABEL: Record<RunState, string> = {
   running: "running",
@@ -109,6 +110,7 @@ export default function EngineStatusPanel({ refreshKey = 0 }: { refreshKey?: num
 <p className="small mono">Loaded: {r.loaded_models.map(modelName).join(", ")}</p>
                   )}
                   {r.note && (r.state === "crashed" ? <Notice tone="error">{r.note}</Notice> : <p className="small muted">{r.note}</p>)}
+                  {(r.state === "running" || r.state === "external") && <AppliedSettings run={r} />}
                   {r.last_lines.length > 0 && (
                     <pre className="console" style={{ maxHeight: 140 }} aria-label={`last log lines of ${r.key}`}>
                       {r.last_lines.join("\n")}

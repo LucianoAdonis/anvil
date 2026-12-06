@@ -596,6 +596,40 @@ export const engineRuns: EngineRun[] = [
   { key: "external:http://127.0.0.1:1235", engine: "lmstudio", base_url: "http://127.0.0.1:1235", state: "external", pid: null, exit_code: null, started_at: null, command: [], last_lines: [], loaded_models: ["qwen3.6-35b-a3b"], version: null, can_restart: false, note: null },
 ];
 
+// What the running servers above applied (engine_effective): the llama.cpp run started from a
+// profile with Auto context, slots and GPU layers and a batch the server did not take, and the
+// LM Studio server started outside Anvil (no profile, so only what it reports).
+export const appliedLlama: import("../lib/api").Applied = {
+  engine: "llamacpp",
+  profile: "qwen36-llama",
+  rows: [
+    { setting: "Context per slot", asked: "Auto", actual: "131072", status: "applied", note: "--fit sized it to the free memory (the model's own context, shrunk when it does not fit) (the slots share one cache, so one request can use all of it)" },
+    { setting: "Parallel slots", asked: "Auto", actual: "4", status: "applied", note: "llama.cpp's automatic slots" },
+    { setting: "GPU layers", asked: "Auto", actual: "all 41 layers", status: "applied", note: "llama.cpp placed them to fit the free memory" },
+    { setting: "Flash attention", asked: "on", actual: "on", status: "applied" },
+    { setting: "KV cache", asked: "q8_0", actual: "q8_0", status: "applied" },
+    { setting: "Batch", asked: "4096", actual: "2048", status: "differs", note: "Asked for 4096; llama.cpp reports 2048" },
+    { setting: "Vision", asked: "Auto", actual: "off", status: "applied", note: "no matching mmproj file beside the model" },
+    { setting: "GPU memory", asked: "about 27.4 GB", actual: "28.1 GB", status: "applied", note: "Anvil estimated 27.4 GB, the engine allocated 28.1 GB on the GPU (model 21.9 GB, KV cache 4.3 GB, compute 1.9 GB)" },
+  ],
+  not_applied: [],
+  sources: ["/props", "/slots", "load log"],
+  summary: "Asked for 4096; llama.cpp reports 2048.",
+};
+
+export const appliedExternal: import("../lib/api").Applied = {
+  engine: "lmstudio",
+  profile: null,
+  rows: [
+    { setting: "Context", asked: null, actual: "32768", status: "applied" },
+    { setting: "Parallel slots", asked: null, actual: "4", status: "applied" },
+    { setting: "Flash attention", asked: null, actual: "on", status: "applied" },
+  ],
+  not_applied: [],
+  sources: ["/api/v1/models"],
+  summary: null,
+};
+
 export const downloadItems: DownloadItem[] = [
   { id: "d1", repo: "unsloth/Qwen3.6-35B-A3B-GGUF", path: "Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", dest: "C:/Users/me/Anvil/models/unsloth/Qwen3.6-35B-A3B-GGUF/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", sha256: "abc", total: 22_100_000_000, downloaded: 11_050_000_000, state: "running", error: null, added_at: "2026-11-30T10:00:00Z", finished_at: null, speed_bps: 85_000_000, eta_s: 130, connections: 4 },
   { id: "d2", repo: "unsloth/Qwen3.5-9B-GGUF", path: "Qwen3.5-9B-Q4_K_M.gguf", dest: "C:/Users/me/Anvil/models/unsloth/Qwen3.5-9B-GGUF/Qwen3.5-9B-Q4_K_M.gguf", sha256: null, total: 5_680_522_464, downloaded: 1_000_000_000, state: "paused", error: null, added_at: "2026-11-30T10:01:00Z", finished_at: null, speed_bps: 0, eta_s: null, connections: 0 },

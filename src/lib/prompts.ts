@@ -8,6 +8,8 @@
 
 import {
   ENGINE_NAMES,
+  autoValue,
+  totalContext,
   type BenchResult,
   type BuildView,
   type BenchResultExtras,
@@ -215,14 +217,24 @@ export function hardwareShort(hw: HardwareInfo): string {
   return g ? `an ${g.name} with ${Math.round(g.vram_total_mb / 1024)} GB of VRAM and ${ram} GB of RAM` : `a CPU-only machine with ${ram} GB of RAM`;
 }
 
+function slotsText(p: Profile): string {
+  const n = autoValue(p.parallel);
+  return n == null ? "Auto slots" : `${n} slot${n === 1 ? "" : "s"}`;
+}
+
 export function profileShort(p: Profile): string {
-  return `${ctxText(p.context)} context x ${p.parallel} slot${p.parallel === 1 ? "" : "s"}, thinking ${p.thinking}`;
+  const c = autoValue(p.context);
+  return `${c == null ? "Auto" : ctxText(c)} context x ${slotsText(p)}, thinking ${p.thinking}`;
 }
 
 export function profileText(p: Profile): string {
   const parts = [
     `${ENGINE_NAMES[p.engine]}, model ${baseName(p.model)}`,
-    `context ${ctxText(p.context)} per slot x ${p.parallel} slot${p.parallel === 1 ? "" : "s"} (${ctxText(p.context * p.parallel)} total)`,
+    (() => {
+      const c = autoValue(p.context);
+      const total = totalContext(p);
+      return c == null || total == null ? `context Auto (the engine sizes it), ${slotsText(p)}` : `context ${ctxText(c)} per slot x ${slotsText(p)} (${ctxText(total)} total)`;
+    })(),
     `GPU layers ${p.gpu_layers}`,
     `KV cache ${p.kv_cache ?? "engine default"}`,
     `flash attention ${p.flash_attention == null ? "engine default" : p.flash_attention ? "on" : "off"}`,

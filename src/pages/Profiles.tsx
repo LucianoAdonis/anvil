@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, defaultsApi, uxApi, type DefaultProfile, type DefaultsView, type EngineStatus, type LibraryFile, type OptimizeGoal, type Profile, type EngineKind } from "../lib/api";
-import { ENGINE_NAMES } from "../lib/api";
+import { ENGINE_NAMES, autoValue, type AutoNumber, type GpuLayers } from "../lib/api";
 import { errorText } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
@@ -9,7 +9,7 @@ import { HelpTip } from "../components/help/HelpTip";
 import { AdvancedEditor, joinArgs, parseExtraValue, rowsFrom, type KvRow } from "../components/profiles/AdvancedEditor";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { EffectPanel } from "../components/profiles/EffectPanel";
-import { DefaultDetail, DefaultsList, type ApplyResult } from "../components/profiles/Defaults";
+import { DefaultDetail, DefaultsList, shortContext, type ApplyResult } from "../components/profiles/Defaults";
 import { matchFile } from "./Optimize";
 import { optimizeIntent, useGoTo } from "../lib/nav";
 import { ForNewcomers, useExperience } from "../lib/experience";
@@ -32,11 +32,23 @@ const KV_CACHE_OPTIONS: (string | null)[] = [null, "f16", "q8_0", "q4_0"];
 const FLASH_ATTENTION_OPTIONS: (boolean | null)[] = [null, true, false];
 const THINKING_OPTIONS: ("off" | "on" | "default")[] = ["off", "on", "default"];
 
-function parseGpuLayers(val: string): number | "max" | "off" {
-  if (val === "max") return "max";
-  if (val === "off") return "off";
-  const n = Number(val);
-  return Number.isFinite(n) ? n : "max";
+function parseGpuLayers(val: string): GpuLayers {
+  const v = val.trim().toLowerCase();
+  if (v === "" || v === "auto") return "auto";
+  if (v === "max" || v === "all") return "max";
+  if (v === "off") return "off";
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : "auto";
+}
+
+/** A context or slot count from the form: a positive whole number, or "auto". */
+function parseAuto(v: AutoNumber | string | null | undefined): AutoNumber {
+  if (v == null) return "auto";
+  if (typeof v === "number") return Number.isFinite(v) && v > 0 ? Math.floor(v) : "auto";
+  const t = v.trim().toLowerCase();
+  if (t === "" || t === "auto") return "auto";
+  const n = Number(t);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : "auto";
 }
 
 function buildProfile(profile: Profile): Profile {
@@ -46,8 +58,8 @@ function buildProfile(profile: Profile): Profile {
     name: profile.name,
     engine: profile.engine,
     model: String(profile.model),
-    context: Number(profile.context),
-    parallel: Number(profile.parallel),
+    context: parseAuto(profile.context),
+    parallel: parseAuto(profile.parallel),
     gpu_layers: gpuLayers,
     kv_cache: (profile.kv_cache ?? null) as string | null,
     flash_attention: typeof profile.flash_attention === "boolean" ? profile.flash_attention : null,
@@ -61,16 +73,14 @@ function buildProfile(profile: Profile): Profile {
   };
 }
 
-function shortContext(n: number): string {
-  return n >= 1024 && n % 1024 === 0 ? `${n / 1024}K` : n.toLocaleString("en-US");
-}
-
 /** The optimizer goal closest to a profile, for "Open in Optimize". */
 function goalFor(p: Profile): OptimizeGoal {
-  if (p.parallel > 1) return p.temperature === 0 ? "extraction" : "subagents";
+  const slots = autoValue(p.parallel) ?? 1;
+  const context = autoValue(p.context) ?? 0;
+  if (slots > 1) return p.temperature === 0 ? "extraction" : "subagents";
   if (p.temperature === 0) return "extraction";
-  if (p.context >= 131072) return "long-documents";
-  if (p.context >= 65536) return "coding-agent";
+  if (context >= 131072) return "long-documents";
+  if (context >= 65536) return "coding-agent";
   return "chat";
 }
 
@@ -386,7 +396,7 @@ export default function Profiles() {
           onHide={() => void hideDefault(d)}
           onOptimize={(model) => {
             const fam = defaults?.families.find((f) => f.id === d.family);
-            openOptimize(d.engine, model, fam?.goal ?? "chat", fam?.agents ?? null, d.profile.context, undefined);
+            openOptimize(d.engine, model, fam?.goal ?? "chat", fam?.agents ?? null, autoValue(d.profile.context), undefined);
           }}
           onOpenProfile={openProfile}
           onIntegrations={() => goTo("integrations")}
@@ -588,7 +598,10 @@ export default function Profiles() {
               <Button
                 icon="zap"
                 variant="ghost"
-                onClick={() => openOptimize(e.engine, e.model, goalFor(e), e.parallel > 1 ? e.parallel : null, e.context, e.name)}
+                onClick={() => {
+                  const slots = autoValue(e.parallel);
+                  openOptimize(e.engine, e.model, goalFor(e), slots != null && slots > 1 ? slots : null, autoValue(e.context), e.name);
+                }}
               >
                 Open in Optimize
               </Button>

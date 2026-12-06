@@ -343,14 +343,17 @@ export interface HfFile {
 }
 
 export type Thinking = "off" | "on" | "default";
-export type GpuLayers = "max" | "off" | number;
+/** "auto" (the engine decides: llama.cpp's --fit), "max", "off", or a layer count. */
+export type GpuLayers = "auto" | "max" | "off" | number;
 
 export interface Profile {
   name: string;
   engine: EngineKind;
   model: string;
-  context: number;
-  parallel: number;
+  /** Context per slot, or "auto". */
+  context: AutoNumber;
+  /** Parallel slots, or "auto". */
+  parallel: AutoNumber;
   gpu_layers: GpuLayers;
   kv_cache?: string | null;
   flash_attention?: boolean | null;
@@ -359,6 +362,115 @@ export interface Profile {
   temperature?: number | null;
   extra?: Record<string, unknown>;
 }
+
+// ─── Engine settings (0.5.1): Auto sizing, typed performance fields, what the engine applied ───
+// Rust: anvil-core profiles.rs, engines::effective and engines::flags; src-tauri engine_settings.rs.
+
+/** A count the engine may size itself: a number, or "auto" (no flag, so the engine decides). */
+export type AutoNumber = number | "auto";
+
+export function isAuto(v: AutoNumber | null | undefined): boolean {
+  return v == null || v === "auto";
+}
+
+/** The number, or null for Auto. */
+export function autoValue(v: AutoNumber | null | undefined): number | null {
+  return v == null || v === "auto" ? null : v;
+}
+
+/** Context times slots, or null when the context is Auto (Auto slots share one cache). */
+export function totalContext(p: Pick<Profile, "context" | "parallel">): number | null {
+  const c = autoValue(p.context);
+  return c == null ? null : c * (autoValue(p.parallel) ?? 1);
+}
+
+export interface Profile {
+  /** MoE expert weights on the CPU: "all", or those of the first N layers. */
+  cpu_moe?: "all" | number | null;
+  /** Experts used per token (LM Studio, KoboldCpp). */
+  experts?: number | null;
+  batch?: number | null;
+  ubatch?: number | null;
+  threads?: number | null;
+  threads_batch?: number | null;
+  /** Keep the model in RAM. */
+  mlock?: boolean;
+  /** Read the model into memory instead of mapping the file. */
+  no_mmap?: boolean;
+  /** MiB llama.cpp's --fit leaves free on each GPU. */
+  fit_target?: number | null;
+  /** Share of the model per GPU, like "3,1". */
+  tensor_split?: string | null;
+  main_gpu?: number | null;
+  /** Vision projector: a GGUF path, "off", or unset (a matching mmproj file beside the model is used). */
+  mmproj?: string | null;
+  /** Draft model for speculative decoding. */
+  draft_model?: string | null;
+  draft_max?: number | null;
+  draft_min?: number | null;
+  /** A different type for the V cache. */
+  kv_cache_v?: string | null;
+  top_k?: number | null;
+  top_p?: number | null;
+  min_p?: number | null;
+  repeat_penalty?: number | null;
+}
+
+export interface CommandPreview {
+  /** Fields this engine takes no flag for, with where to set them instead. */
+  not_applied?: string[];
+  /** "this llama-server build's --help" when the flags were checked against the installed build. */
+  checked_against?: string | null;
+  /** The vision projector passed (file name): vision is on. */
+  vision?: string | null;
+}
+
+export interface ProfileEffect {
+  /** With an Auto context: who sizes it, and what the model alone needs. */
+  fit_note?: string | null;
+}
+
+/** How a setting compares with the profile: "applied" (match), "differs" (mismatch), "unknown"
+ * (the engine does not report it), "not_applied" (the engine cannot take it from Anvil). */
+export type AppliedStatus = "applied" | "differs" | "unknown" | "not_applied";
+
+export interface AppliedRow {
+  setting: string;
+  /** What the profile asked for ("Auto", "32768"); null for a server Anvil did not start. */
+  asked: string | null;
+  /** What the engine reports; null when it does not say. */
+  actual: string | null;
+  status: AppliedStatus;
+  note?: string | null;
+}
+
+/** What a running engine applied, against the profile Anvil started it with. */
+export interface Applied {
+  engine: EngineKind | null;
+  /** The profile that started it; null for a server started elsewhere. */
+  profile: string | null;
+  rows: AppliedRow[];
+  /** Profile fields the engine cannot take from Anvil, with where to set them. */
+  not_applied: string[];
+  /** What was read: "/props", "/slots", "load log", "/api/ps", "/api/v1/models". */
+  sources: string[];
+  /** The differences in plain words, when there are any. */
+  summary: string | null;
+}
+
+export interface EffectiveRequest {
+  engine: EngineKind;
+  base_url: string;
+  /** The run key when Anvil started it; null for a server started elsewhere. */
+  key: string | null;
+  /** The loaded model, for a server that holds several. */
+  model: string | null;
+}
+
+export const effectiveApi = {
+  /** What the engine at `base_url` applied, row by row (engine_settings.rs). */
+  read: (req: EffectiveRequest) => invoke<Applied>("engine_effective", { req }),
+};
 
 export interface Scenario {
   id: string;
