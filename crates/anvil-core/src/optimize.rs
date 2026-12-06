@@ -2,18 +2,23 @@
 //! the fit estimate), concrete settings with the reason for each one.
 //!
 //! Every recommendation says where it comes from (`Evidence`):
-//! - `Measured`: from the reference PC runs of 2026-11-28 (`local-llm-benchmarks`, results
-//!   2026-11-28): thinking off made an extraction job 4.2 times faster; LM Studio wrote 1.7 times
-//!   more in total with 4 parallel slots and held JSON schemas 3 of 3 times; Strata 0.2.21 gained
-//!   nothing from parallel slots and held 0 of 3 schemas; 16K context lost the longest documents
-//!   where 32K did not; the drive changed load time only (14.0 s against 11.8 s, same tok/s).
-//!   And from `docs/RESULTS-exia.md` (2026-11-30, llama.cpp b11541, same PC): a 27B fully on the
-//!   GPU with 4 slots served four agents at 74.8 tok/s in total against 50.4 for one, and eight
-//!   agents on four slots queued (59.4); with a MoE model's experts in RAM, `-b 4096 -ub 4096`
-//!   read prompts 5.5 times faster than the default batch, and four agents shared about the
+//! - `Measured`: on the author's PC (Ryzen 9 9950X3D, RTX 5090 32 GB, 128 GB RAM), never on the
+//!   user's: each reason says "Measured on the author's RTX 5090 PC, <date>, n=<count>", and
+//!   "measured here" is kept for the user's own runs. The runs of 2026-11-28
+//!   (`local-llm-benchmarks`, results/2026-11-28, Qwen3.6 35B A3B, three runs per scenario and
+//!   two rounds of four parallel requests): LM Studio wrote 1.7 times more in total with 4 slots
+//!   and held JSON schemas 3 of 3 times; Strata 0.2.21 gained nothing from parallel slots and
+//!   held 0 of 3 schemas. A real 20-page JSON job on the same day, run once per setting:
+//!   thinking off made it 4.2 times faster (57 against 13.5 minutes), 16K context lost the
+//!   longest documents where 32K did not, and the drive changed load time only (14.0 s against
+//!   11.8 s, same tok/s). And from `docs/RESULTS-exia.md` (2026-11-30, llama.cpp b11541, one run
+//!   per level with 8 turns per agent; 16K prompts run twice): a 27B fully on the GPU with 4
+//!   slots served four agents at 74.8 tok/s in total against 50.4 for one, and eight agents on
+//!   four slots queued (59.4); with a MoE model's experts in RAM, `-b 4096 -ub 4096` read
+//!   prompts 5.5 times faster than the default batch, and four agents shared about the
 //!   throughput of one (17.8 against 15.3 tok/s, turn p95 41 s).
 //! - `Estimate`: computed from the GGUF header with `library::fit` (weights, KV cache, overhead).
-//! - `RuleOfThumb`: common practice that was not measured here.
+//! - `RuleOfThumb`: common practice that was not measured on the author's PC.
 //! - `EngineDefault`: the engine's own default, kept on purpose.
 //!
 //! Pure: no disk, no network. The Tauri command reads the header and the hardware and calls
@@ -343,19 +348,19 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
     };
     let (slot_why, slot_ev) = match (goal, engine) {
         (_, EngineKind::Strata) if strata_forced => (
-            "Strata 0.2.21 gained nothing from parallel slots, and 4 slots made single requests slower (measured). Requests beyond one queue.".to_string(),
+            "Strata 0.2.21 gained nothing from parallel slots, and 4 slots made single requests slower. Measured on the author's RTX 5090 PC, 2026-11-28, n=2 rounds of 4 requests. Requests beyond one queue.".to_string(),
             Evidence::Measured,
         ),
         (Goal::Subagents | Goal::Extraction, EngineKind::LmStudio) => (
-            "One slot per concurrent agent. LM Studio wrote 1.7 times more in total with 4 slots at 4 requests (measured); each request got slower.".to_string(),
+            "One slot per concurrent agent. LM Studio wrote 1.7 times more in total with 4 slots at 4 requests; each request got slower. Measured on the author's RTX 5090 PC, 2026-11-28, n=2 rounds of 4 requests.".to_string(),
             Evidence::Measured,
         ),
         (Goal::Subagents | Goal::Extraction, EngineKind::LlamaCpp) => (
-            "One slot per concurrent agent. llama-server with 4 slots served four agents at 74.8 tok/s in total against 50.4 for one (a 27B fully on the GPU, measured); eight agents on four slots queued and fell to 59.4, so match slots to agents.".to_string(),
+            "One slot per concurrent agent. llama-server with 4 slots served four agents at 74.8 tok/s in total against 50.4 for one (a 27B fully on the GPU); eight agents on four slots queued and fell to 59.4, so match slots to agents. Measured on the author's RTX 5090 PC, 2026-11-30, n=8 turns per agent.".to_string(),
             Evidence::Measured,
         ),
         (Goal::Subagents | Goal::Extraction, _) => (
-            "One slot per concurrent request. llama.cpp-based servers gain total throughput with parallel slots (LM Studio 1.7 times, llama-server 1.5 times at four, measured); this engine was not measured.".to_string(),
+            "One slot per concurrent request. llama.cpp-based servers gain total throughput with parallel slots: LM Studio 1.7 times and llama-server 1.5 times at four (Measured on the author's RTX 5090 PC, 2026-11-28 and 2026-11-30, n=2 rounds and 8 turns per agent). This engine was not measured.".to_string(),
             Evidence::RuleOfThumb,
         ),
         _ => ("An agent or a person sends one request at a time, so the whole context goes to one slot.".to_string(), Evidence::RuleOfThumb),
@@ -441,7 +446,7 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
     let ctx_why = match goal {
         Goal::Subagents => "Each agent's history grows every turn; below about 16K the multi-agent test starts timing out. The engine divides its total context among the slots.",
         Goal::CodingAgent => "Claude Code sends a long system prompt with many tools; LM Studio's guide asks for more than 25K and Ollama's for 64K or more.",
-        Goal::Extraction => "16K lost the longest documents and was slower through retries on a real job; 32K did not (measured).",
+        Goal::Extraction => "16K lost the longest documents and was slower through retries on a real job; 32K did not. Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job of 20 pages.",
         Goal::LongDocuments => "One slot with as much context as fits: the KV cache grows with every token.",
         Goal::Chat => "32K keeps a long conversation without spending memory on slots nobody uses.",
     };
@@ -528,7 +533,7 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
             moe_offloaded = true;
             if slots > 1 {
                 warnings.push(format!(
-                    "With experts in RAM the CPU sets the pace: on the reference PC four agents shared about the throughput of one (17.8 against 15.3 tok/s, turn p95 41 s; measured). {slots} slots will mostly queue; a model that fits the GPU serves agents far better."
+                    "With experts in RAM the CPU sets the pace: four agents shared about the throughput of one (17.8 against 15.3 tok/s, turn p95 41 s; Measured on the author's RTX 5090 PC, 2026-11-30, n=8 turns per agent). {slots} slots will mostly queue; a model that fits the GPU serves agents far better."
                 ));
             }
             advice.push(Advice {
@@ -594,7 +599,7 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
                 id: "batch".into(),
                 label: "Batch sizes".into(),
                 value: "-b 4096 -ub 4096".into(),
-                why: "With experts in RAM, prompt reading is CPU-bound at the default -ub 512. On the reference PC -b 4096 -ub 4096 read prompts 5.5 times faster (239 to 1,306 tok/s; a 16K prompt waited 11 s instead of 61 s), measured.".into(),
+                why: "With experts in RAM, prompt reading is CPU-bound at the default -ub 512. -b 4096 -ub 4096 read prompts 5.5 times faster (239 to 1,306 tok/s; a 16K prompt waited 11 s instead of 61 s). Measured on the author's RTX 5090 PC, 2026-11-30, n=2 runs of a 16K prompt each way.".into(),
                 evidence: Evidence::Measured,
                 apply: None,
             });
@@ -631,7 +636,7 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
     let (spec_value, spec_why, spec_ev) = match engine {
         EngineKind::Strata => (
             "MTP drafting from the run config".to_string(),
-            "Strata, drafting 2 tokens with MTP, wrote short answers 35% faster than LM Studio on the same file; the gap was gone at 16K prompts (measured).".to_string(),
+            "Strata, drafting 2 tokens with MTP, wrote short answers 35% faster than LM Studio on the same file; the gap was gone at 16K prompts. Measured on the author's RTX 5090 PC, 2026-11-28, n=3 runs per engine.".to_string(),
             Evidence::Measured,
         ),
         _ if !single_stream => (
@@ -673,9 +678,9 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
         label: "Thinking".into(),
         value: "off".into(),
         why: match goal {
-            Goal::Extraction => "An extraction job ran 4.2 times faster with thinking off, at similar accuracy (measured).".into(),
-            Goal::Chat => "Off answers sooner: an extraction job ran 4.2 times faster with it off (measured). Switch it on for hard reasoning questions.".into(),
-            _ => "Off: an extraction job ran 4.2 times faster with it off at similar accuracy (measured on extraction; for agents it is a starting point). Switch it on for hard planning steps.".into(),
+            Goal::Extraction => "A 20-page extraction job ran 4.2 times faster with thinking off, at similar accuracy. Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way.".into(),
+            Goal::Chat => "Off answers sooner: a 20-page extraction job ran 4.2 times faster with it off (Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way). Switch it on for hard reasoning questions.".into(),
+            _ => "Off: a 20-page extraction job ran 4.2 times faster with it off at similar accuracy (Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way; for agents it is a starting point). Switch it on for hard planning steps.".into(),
         },
         evidence: Evidence::Measured,
         apply: match engine {
@@ -695,11 +700,11 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
     };
     if goal == Goal::Extraction {
         let (v, why, ev) = match engine {
-            EngineKind::LmStudio => ("response_format json_schema", "LM Studio enforces JSON schemas by grammar: 3 of 3 answers held the schema on the first try (measured).", Evidence::Measured),
-            EngineKind::Strata => ("validate and retry", "Strata 0.2.21 does not enforce JSON schemas: 0 of 3 answers held the schema on the first try (measured).", Evidence::Measured),
-            EngineKind::LlamaCpp => ("response_format json_schema", "llama-server turns a JSON schema into a grammar, as LM Studio does; not measured here.", Evidence::RuleOfThumb),
-            EngineKind::Ollama => ("format: <schema>", "Ollama constrains output to a schema passed in `format`; not measured here.", Evidence::RuleOfThumb),
-            EngineKind::Llamafile | EngineKind::LlamaSwap => ("response_format json_schema", "llama-server underneath turns a JSON schema into a grammar; not measured here.", Evidence::RuleOfThumb),
+            EngineKind::LmStudio => ("response_format json_schema", "LM Studio enforces JSON schemas by grammar: 3 of 3 answers held the schema on the first try. Measured on the author's RTX 5090 PC, 2026-11-28, n=3.", Evidence::Measured),
+            EngineKind::Strata => ("validate and retry", "Strata 0.2.21 does not enforce JSON schemas: 0 of 3 answers held the schema on the first try. Measured on the author's RTX 5090 PC, 2026-11-28, n=3.", Evidence::Measured),
+            EngineKind::LlamaCpp => ("response_format json_schema", "llama-server turns a JSON schema into a grammar, as LM Studio does; not measured on the author's PC.", Evidence::RuleOfThumb),
+            EngineKind::Ollama => ("format: <schema>", "Ollama constrains output to a schema passed in `format`; not measured on the author's PC.", Evidence::RuleOfThumb),
+            EngineKind::Llamafile | EngineKind::LlamaSwap => ("response_format json_schema", "llama-server underneath turns a JSON schema into a grammar; not measured on the author's PC.", Evidence::RuleOfThumb),
             EngineKind::OpenAiCompatible => ("validate and retry", "Unknown server: validate every answer.", Evidence::RuleOfThumb),
             _ => ("validate and retry", "Schema support not measured for this engine: validate every answer.", Evidence::RuleOfThumb),
         };
@@ -728,7 +733,7 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
     }
     tradeoffs.push(TradeOff {
         title: "Drive speed".into(),
-        text: "A faster drive only shortens loading: the chipset-attached drive loaded in 14.0 s against 11.8 s and wrote at the same speed once loaded (measured).".into(),
+        text: "A faster drive only shortens loading: the chipset-attached drive loaded in 14.0 s against 11.8 s and wrote at the same speed once loaded. Measured on the author's RTX 5090 PC, 2026-11-28, n=2 or more loads per drive.".into(),
         evidence: Evidence::Measured,
     });
     if input.model_facts.is_none() {

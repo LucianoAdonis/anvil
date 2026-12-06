@@ -310,7 +310,7 @@ const info = (kind: CatalogEntry["info"]["kind"], name: string, monogram: string
 
 export const catalog: CatalogEntry[] = [
   { info: info("lmstudio", "LM Studio", "LM", true), installation: installed[0].installation, plan: installed[0].plan, rank: 2, reason: "Easiest start on NVIDIA, with a model browser and JSON-safe output." },
-  { info: info("llamacpp", "llama.cpp", "LC", true), installation: installed[1].installation, plan: installed[1].plan, rank: 1, reason: "Official CUDA build for your NVIDIA GPU; every setting is exposed." },
+  { info: info("llamacpp", "llama.cpp", "LC", true), installation: installed[1].installation, plan: installed[1].plan, rank: 1, reason: "Official CUDA build for your NVIDIA GPU. Any llama-server flag can be passed as a raw argument; 28 are built in." },
   { info: info("ollama", "Ollama", "OL", true), installation: installed[2].installation, plan: installed[2].plan, rank: 4, reason: "Simplest setup; fewer tuning options." },
   { info: info("strata", "Strata", "ST", false), installation: installed[3].installation, plan: installed[3].plan, rank: 3, reason: "Fast single-request decode on NVIDIA for the models it supports." },
 ];

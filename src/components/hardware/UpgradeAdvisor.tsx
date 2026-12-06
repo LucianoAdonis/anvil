@@ -5,9 +5,9 @@ import { Badge, Card, CardHeader, Icon, Notice, Skeleton, TableWrap, type IconNa
 import { ForNewcomers, useExperience } from "../../lib/experience";
 
 const EVIDENCE: Record<Evidence, { label: string; tone: Tone; title: string }> = {
-  measured: { label: "Measured", tone: "ok", title: "Measured on the reference PC (local-llm-benchmarks)" },
+  measured: { label: "Measured", tone: "ok", title: "Measured on the Anvil author's RTX 5090 PC, not on this PC; the source gives the date" },
   estimate: { label: "Estimate", tone: "accent", title: "Computed from your hardware and model sizes" },
-  rule_of_thumb: { label: "Rule of thumb", tone: "warn", title: "Common practice, not measured here" },
+  rule_of_thumb: { label: "Rule of thumb", tone: "warn", title: "Common practice, not measured on the author's PC" },
   engine_default: { label: "Engine default", tone: "neutral", title: "The engine's own default" },
 };
 

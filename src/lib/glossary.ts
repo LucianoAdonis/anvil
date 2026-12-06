@@ -231,7 +231,7 @@ export const GLOSSARY: GlossaryEntry[] = [
       "Thinking models (Qwen3, DeepSeek R1, gpt-oss and others) can spend hundreds or thousands of tokens reasoning before replying. For everyday tasks that is often wasted time.",
       "Anvil turns thinking off by default, records the thinking state with every benchmark, and checks the responses to see what the engine really did. Results with different thinking states are never compared as a speed race.",
     ],
-    example: "On the reference PC a real job ran 4.2 times faster with thinking off at similar accuracy.",
+    example: "On the Anvil author's RTX 5090 PC a real 20-page extraction job ran 4.2 times faster with thinking off at similar accuracy (2026-11-28, n=1 job each way).",
     related: ["ttft", "benchmark"],
   },
   {

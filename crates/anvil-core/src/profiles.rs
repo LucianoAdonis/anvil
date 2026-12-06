@@ -48,7 +48,9 @@ use crate::Result;
 #[serde(rename_all = "lowercase")]
 pub enum Thinking {
     /// Sent as `reasoning_effort: "none"` and `enable_thinking: false`. The default for saved
-    /// profiles: it made a real job 4.2 times faster at similar accuracy on the reference PC.
+    /// profiles: it made a real 20-page JSON extraction job 4.2 times faster (57 against 13.5
+    /// minutes) at similar accuracy. Measured on the author's RTX 5090 PC (LM Studio, Qwen3.6 35B
+    /// A3B), 2026-11-28, n=1 job each way (local-llm-benchmarks, results/2026-11-28).
     #[default]
     Off,
     On,
@@ -767,6 +769,13 @@ pub fn quote_arg(arg: &str) -> String {
 /// Every spelling of the flags Anvil builds from a profile's fields, per engine, with the field
 /// they come from. A raw or `[extra]` argument in the same group as a flag Anvil already put on
 /// the command line is a repeat.
+/// How many llama-server settings Anvil sets from a profile's fields, each counted once in any
+/// spelling (`-c` or `--ctx-size`, `--load-mode` or the old `--mlock`). Every other flag goes in
+/// as a raw argument or an `[extra]` flag.
+pub fn llama_server_builtin_flags() -> usize {
+    managed_flags(EngineKind::LlamaCpp).len()
+}
+
 fn managed_flags(engine: EngineKind) -> &'static [(&'static [&'static str], &'static str)] {
     match engine {
         EngineKind::LlamaCpp | EngineKind::Llamafile => &[
@@ -1666,6 +1675,39 @@ repeat_penalty = 1.1
         let mut auto = Profile { name: "a".into(), model: "m.gguf".into(), ..Profile::default() };
         auto.args = vec!["-c".into(), "65536".into()];
         assert!(auto.command_preview("llama-server", None).warnings.is_empty(), "context is Auto, so -c is the only one");
+    }
+
+    #[test]
+    fn the_built_in_flag_count_is_what_a_full_profile_sets() {
+        // Every field set: each llama-server setting Anvil counts as built in reaches the line,
+        // and nothing reaches it from a field without being counted.
+        let mut p = llama();
+        p.gpu_layers = GpuLayers::Max;
+        p.flash_attention = Some(true);
+        p.kv_cache = Some("q8_0".into());
+        p.cpu_moe = Some(CpuMoe::All);
+        (p.batch, p.ubatch, p.threads, p.threads_batch) = (Some(2048), Some(512), Some(8), Some(8));
+        p.mlock = true;
+        p.fit_target = Some(1024);
+        p.tensor_split = Some("1,1".into());
+        p.main_gpu = Some(0);
+        p.mmproj = Some("/m/mmproj-F16.gguf".into());
+        p.draft_model = Some("/m/draft.gguf".into());
+        (p.draft_max, p.draft_min) = (Some(8), Some(1));
+        p.thinking = Thinking::Off;
+        p.temperature = Some(0.7);
+        (p.top_k, p.top_p, p.min_p, p.repeat_penalty) = (Some(40), Some(0.9), Some(0.05), Some(1.1));
+        let flags = flags_in(&p.llama_server_args("/m/q.gguf"));
+        let groups = managed_flags(EngineKind::LlamaCpp);
+        for f in flags.iter().filter(|f| *f != "--jinja") {
+            assert!(groups.iter().any(|(spellings, _)| spellings.contains(&f.as_str())), "{f} is set from a field but not counted");
+        }
+        for (spellings, field) in groups {
+            assert!(flags.iter().any(|f| spellings.contains(&f.as_str())), "{field} is counted but never set");
+        }
+        assert_eq!(llama_server_builtin_flags(), groups.len());
+        let line = crate::engines::catalog::llama_flags_line();
+        assert_eq!(line, format!("Any llama-server flag can be passed as a raw argument; {} are built in.", groups.len()));
     }
 
     #[test]

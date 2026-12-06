@@ -3,15 +3,19 @@
 //! Each family (Max quality, Agents in parallel x4, Coding agent, Fast chat, Long documents,
 //! Batch JSON extraction, Low memory) has one template per engine where it makes sense. The values
 //! come from the presets (`presets.rs`) and the optimizer's rules (`optimize.rs`), with the
-//! measured facts of the reference PC (RTX 5090, `local-llm-benchmarks` 2026-11-28 and
-//! `docs/RESULTS-exia.md` 2026-11-30):
+//! measured facts of the author's PC (RTX 5090, `local-llm-benchmarks` 2026-11-28 and
+//! `docs/RESULTS-exia.md` 2026-11-30). Every measured reason says so the same way: "Measured on
+//! the author's RTX 5090 PC, <date>, n=<count>" ("measured here" is for the user's own runs):
 //!
-//! - thinking off made an extraction job 4.2 times faster at similar accuracy;
-//! - LM Studio wrote 1.7 times more in total with 4 slots and held JSON schemas 3 of 3 times;
+//! - thinking off made a 20-page extraction job 4.2 times faster at similar accuracy (n=1 job
+//!   each way);
+//! - LM Studio wrote 1.7 times more in total with 4 slots (n=2 rounds of 4 requests) and held
+//!   JSON schemas 3 of 3 times;
 //! - Strata 0.2.21 gained nothing from parallel slots and held 0 of 3 schemas, but wrote short
-//!   answers up to 35% faster than LM Studio;
-//! - llama-server with 4 slots served four agents at 74.8 tok/s against 50.4 for one;
-//! - 16K context lost the longest documents in a real job; 32K did not.
+//!   answers up to 35% faster than LM Studio (n=3 runs per engine);
+//! - llama-server with 4 slots served four agents at 74.8 tok/s against 50.4 for one (n=8 turns
+//!   per agent);
+//! - 16K context lost the longest documents in a real job; 32K did not (n=1 job).
 //!
 //! A template has no model (`MODEL_PLACEHOLDER`): the user picks one when applying or
 //! duplicating it. Applying saves an ordinary profile named after the template id; that profile
@@ -91,8 +95,9 @@ pub struct RestoreOutcome {
     pub reset: Vec<String>,
 }
 
-const THINKING_OFF: &str = "Thinking off: an extraction job ran 4.2 times faster with it off, at similar accuracy (measured).";
-const UNMEASURED: &str = "Not measured on the reference PC: a sensible start, not a tuned value.";
+const THINKING_OFF: &str = "Thinking off: a 20-page extraction job ran 4.2 times faster with it off, at similar accuracy. Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way.";
+const THINKING_ON: &str = "Thinking on lets the model reason before it answers; it costs time on every reply: a 20-page extraction job took 4.2 times as long with it on. Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way.";
+const UNMEASURED: &str = "Not measured on the author's PC: a sensible start, not a tuned value.";
 
 pub fn families() -> Vec<DefaultFamily> {
     use EngineKind::*;
@@ -113,7 +118,7 @@ pub fn families() -> Vec<DefaultFamily> {
             "Four slots on one model, so four subagents or requests run at once.",
             Goal::Subagents,
             Some(4),
-            vec![nf(Strata, "Strata 0.2.21 gained nothing from parallel slots and 4 slots made single requests slower (measured).")],
+            vec![nf(Strata, "Strata 0.2.21 gained nothing from parallel slots and 4 slots made single requests slower. Measured on the author's RTX 5090 PC, 2026-11-28, n=2 rounds of 4 requests.")],
         ),
         fam("coding-agent", "Coding agent", "One agent (Claude Code, OpenCode, Cline) with room for its long system prompt.", Goal::CodingAgent, None, vec![]),
         fam("fast-chat", "Fast chat", "Short answers soon: thinking off, a modest context, one slot.", Goal::Chat, None, vec![]),
@@ -181,26 +186,26 @@ fn table() -> Vec<T> {
         // Max quality.
         t(LmStudio, "max-quality", 32_768, 1, On, None, None, None, None, NO_ENV, Measured,
           "Best answers on hard questions, but slower: thinking off ran an extraction job 4.2 times faster.",
-          &["Thinking on lets the model reason before it answers; it costs time on every reply (4.2 times on an extraction job, measured).", "LM Studio keeps an f16 cache unless its load settings say otherwise."]),
+          &[THINKING_ON, "LM Studio keeps an f16 cache unless its load settings say otherwise."]),
         t(LlamaCpp, "max-quality", 32_768, 1, On, Some("f16"), Some(true), None, Some(8080), NO_ENV, Measured,
           "Best answers on hard questions, but slower: thinking off ran an extraction job 4.2 times faster.",
-          &["Thinking on, and an f16 cache: no precision traded for memory.", "Flash attention saves memory at long context and is usually as fast or faster."]),
+          &[THINKING_ON, "An f16 cache: no precision traded for memory.", "Flash attention saves memory at long context and is usually as fast or faster."]),
         t(Ollama, "max-quality", 32_768, 1, On, None, None, None, None, &[("OLLAMA_CONTEXT_LENGTH", "32768")], Measured,
           "Best answers on hard questions, but slower: thinking off ran an extraction job 4.2 times faster.",
-          &["Thinking on for every request.", "OLLAMA_CONTEXT_LENGTH raises Ollama's small default context."]),
+          &[THINKING_ON, "OLLAMA_CONTEXT_LENGTH raises Ollama's small default context."]),
         t(Strata, "max-quality", 32_768, 1, On, None, None, None, Some(8080), NO_ENV, Measured,
           "Best answers on hard questions, but slower: thinking off ran an extraction job 4.2 times faster.",
-          &["Thinking on; Strata's run config sets the cache.", UNMEASURED]),
+          &[THINKING_ON, "Strata's run config sets the cache.", UNMEASURED]),
         // Agents in parallel x4.
         t(LmStudio, "agents-x4", 32_768, 4, Off, None, None, None, None, NO_ENV, Measured,
           "1.7 times more output in total, but each turn is slower and the context is split four ways (32K each).",
-          &["LM Studio wrote 1.7 times more in total with four requests at once (measured).", "32K per agent; below about 16K the multi-agent test starts timing out.", THINKING_OFF]),
+          &["LM Studio wrote 1.7 times more in total with four requests at once. Measured on the author's RTX 5090 PC, 2026-11-28, n=2 rounds of 4 requests.", "32K per agent; below about 16K the multi-agent test starts timing out.", THINKING_OFF]),
         t(LlamaCpp, "agents-x4", 32_768, 4, Off, Some("q8_0"), Some(true), None, Some(8080), NO_ENV, Measured,
           "Four agents at 74.8 tok/s in total against 50.4 for one, but each turn is slower; q8_0 halves the 128K cache.",
-          &["llama-server with 4 slots served four agents at 74.8 tok/s in total against 50.4 for one; eight agents on four slots queued (measured).", "4 x 32K = 128K of context in total, hence the q8_0 cache.", THINKING_OFF]),
+          &["llama-server with 4 slots served four agents at 74.8 tok/s in total against 50.4 for one; eight agents on four slots queued. Measured on the author's RTX 5090 PC, 2026-11-30, n=8 turns per agent.", "4 x 32K = 128K of context in total, hence the q8_0 cache.", THINKING_OFF]),
         t(Ollama, "agents-x4", 32_768, 4, Off, None, None, None, None, &[("OLLAMA_NUM_PARALLEL", "4"), ("OLLAMA_CONTEXT_LENGTH", "32768")], RuleOfThumb,
           "More output in total, but each turn is slower; Ollama multiplies the context by the slots.",
-          &["OLLAMA_NUM_PARALLEL=4 serves four requests at once; llama.cpp-based servers gained 1.5 to 1.7 times at four (measured on LM Studio and llama-server).", UNMEASURED]),
+          &["OLLAMA_NUM_PARALLEL=4 serves four requests at once; llama.cpp-based servers gained 1.5 to 1.7 times at four (LM Studio and llama-server; Measured on the author's RTX 5090 PC, 2026-11-28 and 2026-11-30, n=2 rounds and 8 turns per agent).", UNMEASURED]),
         // Coding agent.
         t(LmStudio, "coding-agent", 65_536, 1, Off, None, None, None, None, NO_ENV, Measured,
           "Room for Claude Code's long prompt; one slot, so a second agent waits.",
@@ -213,7 +218,7 @@ fn table() -> Vec<T> {
           &["Ollama's guide asks for 64K or more for Claude Code.", UNMEASURED]),
         t(Strata, "coding-agent", 32_768, 1, Off, None, None, None, Some(8080), NO_ENV, Measured,
           "The setup Strata's own connect command was tested with; one slot, so a second agent waits.",
-          &["32K with one slot is what `strata connect claude-code` was tested with.", "Strata 0.2.21 did not gain from parallel slots (measured)."]),
+          &["32K with one slot is what `strata connect claude-code` was tested with.", "Strata 0.2.21 did not gain from parallel slots. Measured on the author's RTX 5090 PC, 2026-11-28, n=2 rounds of 4 requests."]),
         // Fast chat.
         t(LmStudio, "fast-chat", 16_384, 1, Off, None, None, Some(0.7), None, NO_ENV, Measured,
           "Answers start soon; very long conversations get cut at 16K.",
@@ -226,11 +231,11 @@ fn table() -> Vec<T> {
           &[THINKING_OFF, UNMEASURED]),
         t(Strata, "fast-chat", 32_768, 1, Off, None, None, Some(0.7), Some(8080), NO_ENV, Measured,
           "Short answers up to 35% faster than LM Studio; one request at a time.",
-          &["Strata, drafting with MTP, wrote short answers up to 35% faster than LM Studio on the same file with thinking off (measured); the gap was gone at 16K prompts.", "The context comes from Strata's run config."]),
+          &["Strata, drafting with MTP, wrote short answers up to 35% faster than LM Studio on the same file with thinking off; the gap was gone at 16K prompts. Measured on the author's RTX 5090 PC, 2026-11-28, n=3 runs per engine.", "The context comes from Strata's run config."]),
         // Long documents.
         t(LmStudio, "long-documents", 131_072, 1, Off, None, None, Some(0.3), None, NO_ENV, Measured,
           "Reads 128K at once, but the cache is large and a 100K prompt takes over ten seconds to read.",
-          &["LM Studio read prompts at 7.2K tok/s at 4K and 8.2K at 16K (measured).", "Check the fit first: the cache grows with every token of context."]),
+          &["LM Studio read prompts at 7.2K tok/s at 4K and 8.2K at 16K. Measured on the author's RTX 5090 PC, 2026-11-28, n=3 runs per prompt size.", "Check the fit first: the cache grows with every token of context."]),
         t(LlamaCpp, "long-documents", 131_072, 1, Off, Some("q8_0"), Some(true), Some(0.3), Some(8080), NO_ENV, RuleOfThumb,
           "Reads 128K at once at half the cache memory; the first word waits for the whole prompt.",
           &["q8_0 halves the 128K cache with a quality loss that is hard to measure.", UNMEASURED]),
@@ -239,17 +244,17 @@ fn table() -> Vec<T> {
           &[UNMEASURED]),
         t(Strata, "long-documents", 131_072, 1, Off, None, None, Some(0.3), Some(8080), NO_ENV, Measured,
           "Reads long prompts fast (9.2K tok/s at 16K), but needs a Strata run config made for 128K.",
-          &["Strata read prompts at 9.2K tok/s at 16K (measured).", "Pick a 128K run config (for example a `-128k` preset)."]),
+          &["Strata read prompts at 9.2K tok/s at 16K. Measured on the author's RTX 5090 PC, 2026-11-28, n=3 runs.", "Pick a 128K run config (for example a `-128k` preset)."]),
         // Batch JSON extraction.
         t(LmStudio, "batch-json", 32_768, 4, Off, None, None, Some(0.0), None, NO_ENV, Measured,
           "A 20-page job fell from 13.5 to 8.2 minutes with 4 slots; each single answer is slower.",
-          &["4 slots: LM Studio wrote 1.7 times more in total (measured).", "LM Studio enforces JSON schemas by grammar: 3 of 3 answers held the schema on the first try (measured).", "32K per request: 16K lost the longest documents (measured).", THINKING_OFF]),
+          &["4 slots: LM Studio wrote 1.7 times more in total, and a 20-page job fell from 13.5 to 8.2 minutes. Measured on the author's RTX 5090 PC, 2026-11-28, n=2 rounds of 4 requests and 1 job.", "LM Studio enforces JSON schemas by grammar: 3 of 3 answers held the schema on the first try. Measured on the author's RTX 5090 PC, 2026-11-28, n=3.", "32K per request: 16K lost the longest documents. Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job of 20 pages.", THINKING_OFF]),
         t(LlamaCpp, "batch-json", 32_768, 4, Off, Some("q8_0"), Some(true), Some(0.0), Some(8080), NO_ENV, RuleOfThumb,
           "More jobs per minute with 4 slots and schemas enforced by grammar; each single answer is slower.",
           &["llama-server turns a JSON schema into a grammar, as LM Studio does.", "4 x 32K = 128K in total, hence the q8_0 cache.", THINKING_OFF]),
         t(Strata, "batch-json", 32_768, 1, Off, None, None, Some(0.0), Some(8080), NO_ENV, Measured,
           "One job at a time and no schema enforcement: validate every answer and retry.",
-          &["Four requests at once were queued, not sped up (measured).", "Strata 0.2.21 does not enforce JSON schemas: 0 of 3 answers held the schema on the first try (measured)."]),
+          &["Four requests at once were queued, not sped up. Measured on the author's RTX 5090 PC, 2026-11-28, n=2 rounds of 4 requests.", "Strata 0.2.21 does not enforce JSON schemas: 0 of 3 answers held the schema on the first try. Measured on the author's RTX 5090 PC, 2026-11-28, n=3."]),
         // Low memory.
         t(LmStudio, "low-memory", 8_192, 1, Off, None, None, None, None, NO_ENV, RuleOfThumb,
           "The smallest footprint; long conversations and documents get cut at 8K.",
@@ -433,7 +438,7 @@ pub fn tradeoff_line(p: &Profile) -> String {
         parts.push(format!("{n} slots: more output in total, but each turn is slower and the context is split {n} ways{each}"));
     }
     match p.thinking {
-        Thinking::On => parts.push("thinking on: better on hard questions, but much slower (thinking off ran 4.2 times faster on extraction)".into()),
+        Thinking::On => parts.push("thinking on: better on hard questions, but much slower (thinking off ran a 20-page extraction job 4.2 times faster; measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way)".into()),
         Thinking::Default => parts.push("thinking left to the model: speed depends on whether it reasons".into()),
         Thinking::Off => {}
     }

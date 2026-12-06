@@ -27,9 +27,9 @@ import { parseOptimizeIntent, selectProfileIntent, useGoTo, type OptimizePrefill
 type Tab = "optimizer" | "prompts";
 
 export const EVIDENCE: Record<Evidence, { label: string; tone: Tone; title: string }> = {
-  measured: { label: "Measured", tone: "ok", title: "Measured on the reference PC (local-llm-benchmarks, 2026-11-28)" },
+  measured: { label: "Measured", tone: "ok", title: "Measured on the Anvil author's RTX 5090 PC (2026-11-28 and 2026-11-30), not on this PC; the reason gives the date and run count" },
   estimate: { label: "Estimate", tone: "accent", title: "Computed from the GGUF header and your hardware" },
-  rule_of_thumb: { label: "Rule of thumb", tone: "warn", title: "Common practice, not measured here" },
+  rule_of_thumb: { label: "Rule of thumb", tone: "warn", title: "Common practice, not measured on the author's PC" },
   engine_default: { label: "Default", tone: "neutral", title: "The engine's own default, kept on purpose" },
 };
 

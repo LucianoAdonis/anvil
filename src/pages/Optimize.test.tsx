@@ -79,7 +79,7 @@ describe("Optimize: prompt builder", () => {
     await waitFor(() => expect(pre.textContent).toContain("I'm running **qwen3.6-35b-a3b** in **LM Studio**"));
     expect(pre.textContent).toContain("# Troubleshoot slow speed");
     expect(pre.textContent).toContain("NVIDIA GeForce RTX 5090");
-    expect(pre.textContent).toContain("## What I already measured on a reference PC");
+    expect(pre.textContent).toContain("## What was measured on the Anvil author's PC (RTX 5090)");
     expect(screen.getByRole("option", { name: /this machine \(.+ tier\)/i })).toBeInTheDocument();
     expect(screen.getAllByRole("radio")).toHaveLength(7);
     expect(screen.getByText("Why is Strata slower with 4 agents?")).toBeInTheDocument();
@@ -89,7 +89,7 @@ describe("Optimize: prompt builder", () => {
     const pre = await open();
     await userEvent.click(screen.getByRole("radio", { name: /write a system prompt/i }));
     await waitFor(() => expect(pre.textContent).toContain("# Write a system prompt for this model"));
-    expect(pre.textContent).not.toContain("## What I already measured");
+    expect(pre.textContent).not.toContain("## What was measured");
     await userEvent.type(screen.getByLabelText(/^task/i), "Classify support emails");
     expect(pre.textContent).toContain("## Task\n\nClassify support emails");
   });

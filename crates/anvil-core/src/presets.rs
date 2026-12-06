@@ -1,10 +1,11 @@
 //! Recommended starting profiles per engine and use case, built from measurements on the
-//! reference PC (RTX 5090, Qwen3.6 35B A3B, 2026-11-28, `local-llm-benchmarks`):
+//! author's PC (RTX 5090, Qwen3.6 35B A3B, 2026-11-28, `local-llm-benchmarks`). Each measured
+//! reason says "Measured on the author's RTX 5090 PC, <date>, n=<count>":
 //!
-//! - Thinking off made an extraction job 4.2 times faster at similar accuracy, so every preset
-//!   starts with thinking off.
-//! - LM Studio wrote 1.7 times more in total with four requests at once, and held a JSON schema
-//!   on the first try 3 of 3 times (it enforces schemas by grammar).
+//! - Thinking off made a 20-page extraction job 4.2 times faster at similar accuracy (n=1 job
+//!   each way), so every preset starts with thinking off.
+//! - LM Studio wrote 1.7 times more in total with four requests at once (n=2 rounds), and held a
+//!   JSON schema on the first try 3 of 3 times (it enforces schemas by grammar).
 //! - Strata 0.2.21 gained nothing from parallel slots (4 slots was slower) and did not enforce
 //!   schemas, so its presets use one slot and say to validate JSON.
 //! - 16K context lost the longest documents in a real job; 32K per request is the floor for
@@ -80,8 +81,8 @@ struct P {
     why: &'static [&'static str],
 }
 
-const THINKING_OFF: &str = "Thinking off: an extraction job ran 4.2 times faster with it off, at similar accuracy (measured). Switch it on for hard reasoning.";
-const UNMEASURED: &str = "Not measured on the reference PC yet: a sensible start, not a tuned value.";
+const THINKING_OFF: &str = "Thinking off: a 20-page extraction job ran 4.2 times faster with it off, at similar accuracy (Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way). Switch it on for hard reasoning.";
+const UNMEASURED: &str = "Not measured on the author's PC yet: a sensible start, not a tuned value.";
 
 fn table() -> Vec<P> {
     use EngineKind::*;
@@ -96,28 +97,28 @@ fn table() -> Vec<P> {
             why: &["32K keeps a long conversation without spending memory on slots nobody uses."] },
         P { engine: LmStudio, use_case: Extraction, context: 32_768, parallel: 4, kv: None, fa: None, temp: Some(0.0), port: None,
             summary: "Many JSON jobs at once with a response_format schema",
-            why: &["4 slots: LM Studio wrote 1.7 times more in total with four requests at once (measured; a 20-page job fell from 13.5 to 8.2 minutes).",
-                   "LM Studio enforces JSON schemas by grammar: 3 of 3 answers held the schema on the first try (measured).",
-                   "32K per request: 16K lost the longest documents and was slower through retries (measured).",
+            why: &["4 slots: LM Studio wrote 1.7 times more in total with four requests at once, and a 20-page job fell from 13.5 to 8.2 minutes. Measured on the author's RTX 5090 PC, 2026-11-28, n=2 rounds of 4 requests and 1 job.",
+                   "LM Studio enforces JSON schemas by grammar: 3 of 3 answers held the schema on the first try. Measured on the author's RTX 5090 PC, 2026-11-28, n=3.",
+                   "32K per request: 16K lost the longest documents and was slower through retries. Measured on the author's RTX 5090 PC, 2026-11-28, n=1 job of 20 pages.",
                    "Temperature 0 for repeatable answers."] },
         P { engine: LmStudio, use_case: LongDocuments, context: 131_072, parallel: 1, kv: None, fa: None, temp: Some(0.3), port: None,
             summary: "Reading one long document or a large codebase",
-            why: &["128K in one slot. Check the fit on the Models page first: the KV cache grows with context.", "LM Studio read prompts at 7.2K tok/s at 4K and 8.2K at 16K (measured): a 100K-token document takes over ten seconds before the first word."] },
+            why: &["128K in one slot. Check the fit on the Models page first: the KV cache grows with context.", "LM Studio read prompts at 7.2K tok/s at 4K and 8.2K at 16K (Measured on the author's RTX 5090 PC, 2026-11-28, n=3 runs per prompt size): a 100K-token document takes over ten seconds before the first word."] },
         // Strata: measured.
         P { engine: Strata, use_case: Agent, context: 32_768, parallel: 1, kv: None, fa: None, temp: None, port: Some(8080),
             summary: "Claude Code or OpenCode against strata serve",
-            why: &["32K with one slot is the setup Strata's own `strata connect claude-code` was tested with.", "One slot: Strata 0.2.21 did not gain from parallel slots, and 4 slots made single requests slower (measured)."] },
+            why: &["32K with one slot is the setup Strata's own `strata connect claude-code` was tested with.", "One slot: Strata 0.2.21 did not gain from parallel slots, and 4 slots made single requests slower. Measured on the author's RTX 5090 PC, 2026-11-28, n=2 rounds of 4 requests."] },
         P { engine: Strata, use_case: Chat, context: 32_768, parallel: 1, kv: None, fa: None, temp: Some(0.7), port: Some(8080),
             summary: "One person chatting; Strata's drafting makes short answers fast",
-            why: &["Strata wrote short answers up to 35% faster than LM Studio on the same file with thinking off (measured)."] },
+            why: &["Strata wrote short answers up to 35% faster than LM Studio on the same file with thinking off. Measured on the author's RTX 5090 PC, 2026-11-28, n=3 runs per engine."] },
         P { engine: Strata, use_case: Extraction, context: 32_768, parallel: 1, kv: None, fa: None, temp: Some(0.0), port: Some(8080),
             summary: "JSON jobs one at a time; validate every answer",
-            why: &["One slot: four requests at once were queued, not sped up (measured).",
-                   "Strata 0.2.21 does not enforce JSON schemas: 0 of 3 answers held the schema on the first try (measured). Validate and retry, or use LM Studio for schema-bound batches."] },
+            why: &["One slot: four requests at once were queued, not sped up. Measured on the author's RTX 5090 PC, 2026-11-28, n=2 rounds of 4 requests.",
+                   "Strata 0.2.21 does not enforce JSON schemas: 0 of 3 answers held the schema on the first try (Measured on the author's RTX 5090 PC, 2026-11-28, n=3). Validate and retry, or use LM Studio for schema-bound batches."] },
         P { engine: Strata, use_case: LongDocuments, context: 131_072, parallel: 1, kv: None, fa: None, temp: Some(0.3), port: Some(8080),
             summary: "One long document; needs a Strata run config made for 128K",
-            why: &["Strata reads long prompts fast (9.2K tok/s at 16K, measured).", "The context comes from Strata's run config; pick a 128K one (for example a `-128k` preset)."] },
-        // llama.cpp: not measured here.
+            why: &["Strata reads long prompts fast: 9.2K tok/s at 16K (Measured on the author's RTX 5090 PC, 2026-11-28, n=3 runs).", "The context comes from Strata's run config; pick a 128K one (for example a `-128k` preset)."] },
+        // llama.cpp: not measured on the author's PC.
         P { engine: LlamaCpp, use_case: Agent, context: 65_536, parallel: 1, kv: Some("q8_0"), fa: Some(true), temp: None, port: Some(8080),
             summary: "Claude Code against llama-server (needs --jinja and a tolerant template for Qwen)",
             why: &["q8_0 KV cache halves the cache memory of 64K with little quality loss.", UNMEASURED] },
@@ -130,7 +131,7 @@ fn table() -> Vec<P> {
         P { engine: LlamaCpp, use_case: LongDocuments, context: 131_072, parallel: 1, kv: Some("q8_0"), fa: Some(true), temp: Some(0.3), port: Some(8080),
             summary: "One long document through llama-server",
             why: &[UNMEASURED] },
-        // Ollama: not measured here.
+        // Ollama: not measured on the author's PC.
         P { engine: Ollama, use_case: Agent, context: 65_536, parallel: 1, kv: None, fa: None, temp: None, port: None,
             summary: "Claude Code against Ollama (`ollama launch claude` does the same)",
             why: &["Ollama's guide asks for 64K or more for Claude Code; its default context is much smaller.", UNMEASURED] },
@@ -245,7 +246,7 @@ pub fn guides() -> Vec<Guide> {
             &[
                 "Strata keeps its own tuned presets (`strata presets list`); Anvil lists them read-only. Start one with `strata launch --preset \"<name>\"`.",
                 "`strata connect <app>` prints a setup its maker tested for Claude Code, OpenCode, Cline and others; the Integrations page shows it next to Anvil's when Strata is installed. `--write` saves it with a backup.",
-                "Keep one slot (`--parallel 1`): version 0.2.21 gained nothing from more on the reference PC.",
+                "Keep one slot (`--parallel 1`): version 0.2.21 gained nothing from more (measured on the author's RTX 5090 PC, 2026-11-28, n=2 rounds of 4 requests).",
                 "Strata does not enforce JSON schemas: validate every JSON answer and retry.",
             ],
         ),

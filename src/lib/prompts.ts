@@ -385,14 +385,16 @@ export function fieldOptions(data: LiveData): Record<FieldId, FieldOption[]> {
 /** Field values: an option id for selects, text for the rest. */
 export type FieldValues = Partial<Record<FieldId, string>>;
 
-/** The reference findings from local-llm-benchmarks (results 2026-11-28), stated as measured. */
+/** Findings measured on the Anvil author's RTX 5090 PC (local-llm-benchmarks results of
+ * 2026-11-28, docs/RESULTS-exia.md of 2026-11-30), each with its date and run count. Not the
+ * user's runs: those are the "Benchmark numbers (measured with Anvil)" section. */
 export const FINDINGS = [
-  "Thinking off made a JSON extraction job 4.2 times faster at similar accuracy (Qwen3.6 35B A3B, RTX 5090).",
-  "LM Studio wrote 1.7 times more in total with 4 parallel slots at 4 requests, and enforced JSON schemas (3 of 3).",
-  "Strata 0.2.21 gained nothing from parallel slots (4 slots was slower) and did not enforce schemas (0 of 3).",
-  "The drive only changed load time (14.0 s against 11.8 s); writing speed was identical once loaded.",
-  "llama-server with 4 slots served four agents at 74.8 tok/s in total against 50.4 for one (a 27B fully on the GPU); eight agents on four slots queued.",
-  "With a MoE model's experts in RAM, -b 4096 -ub 4096 read prompts 5.5 times faster than the default batch, and four agents shared about the throughput of one.",
+  "Thinking off made a 20-page JSON extraction job 4.2 times faster at similar accuracy (Qwen3.6 35B A3B in LM Studio, RTX 5090; 2026-11-28, n=1 job each way).",
+  "LM Studio wrote 1.7 times more in total with 4 parallel slots at 4 requests, and enforced JSON schemas (3 of 3) (2026-11-28, n=2 rounds of 4 requests, n=3 schema runs).",
+  "Strata 0.2.21 gained nothing from parallel slots (4 slots was slower) and did not enforce schemas (0 of 3) (2026-11-28, n=2 rounds of 4 requests, n=3 schema runs).",
+  "The drive only changed load time (14.0 s against 11.8 s); writing speed was identical once loaded (2026-11-28, n=2 or more loads per drive).",
+  "llama-server with 4 slots served four agents at 74.8 tok/s in total against 50.4 for one (a 27B fully on the GPU); eight agents on four slots queued (llama.cpp b11541, 2026-11-30, n=8 turns per agent).",
+  "With a MoE model's experts in RAM, -b 4096 -ub 4096 read prompts 5.5 times faster than the default batch, and four agents shared about the throughput of one (llama.cpp b11541, 2026-11-30, n=2 runs of a 16K prompt each way, 8 turns per agent).",
 ];
 
 function pick(opts: FieldOption[], value: string | undefined): FieldOption | null {
@@ -462,7 +464,7 @@ export function renderPrompt(t: PromptTemplate, values: FieldValues, options: Re
   if (config) out.push("", "## Configuration", "", "```toml", config, "```");
   section("Constraints", get("constraints") ? `- ${get("constraints")}` : null);
   if (ro.findings ?? t.findings) {
-    out.push("", "## What I already measured on a reference PC", "", ...FINDINGS.map((f) => `- ${f}`));
+    out.push("", "## What was measured on the Anvil author's PC (RTX 5090)", "", ...FINDINGS.map((f) => `- ${f}`));
   }
   section("Notes", get("notes"));
   out.push("", "## What I need", "", t.ask, "", "In your answer, keep measured facts apart from rules of thumb, give concrete values I can set, and ask me for anything that is missing.");

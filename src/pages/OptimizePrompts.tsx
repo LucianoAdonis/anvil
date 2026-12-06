@@ -292,7 +292,7 @@ export default function PromptBuilder() {
             )}
             <Toggle
               label="Add Anvil's measured findings"
-              hint="Six results from the reference PC, marked as measured"
+              hint="Six results from the Anvil author's RTX 5090 PC, each with its date and run count"
               checked={findings}
               onChange={(e) => setFindings(e.target.checked)}
             />

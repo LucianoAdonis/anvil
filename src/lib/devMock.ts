@@ -21,7 +21,7 @@ declare global {
 
 // Fuller catalog copy than the test fixtures, so the preview reads like the real app.
 const CATALOG_COPY: Record<string, Partial<CatalogEntry["info"]>> = {
-  llamacpp: { tagline: "The reference engine. Every setting exposed.", color: "#0f766e", license: "MIT", also_called: ["llama-server", "ggml"] },
+  llamacpp: { tagline: "The reference GGUF engine; Anvil installs the right build for your GPU.", color: "#0f766e", license: "MIT", also_called: ["llama-server", "ggml"] },
   lmstudio: { tagline: "A desktop app with a model browser and a local server.", color: "#4f46e5", license: "Proprietary (free)", also_called: ["LM Studio server", "llmster", "lms"] },
   strata: { tagline: "Fast single-request decode on NVIDIA.", color: "#b45309", license: "Apache-2.0", also_called: ["strata serve"] },
   ollama: { tagline: "One command to pull and run a model.", color: "#334155", license: "MIT", also_called: ["model runner"] },
@@ -677,7 +677,7 @@ function effectPreview(profile: Profile, modelPath: string | null) {
   const d = f.defaultsView.defaults.find((x) => x.id === profile.name);
   const tradeoff = d && sameSettings(d.profile, profile) ? d.tradeoff
     : slots > 1 ? `${slots} slots: more output in total, but each turn is slower and the context is split ${slots} ways.`
-    : profile.thinking === "on" ? "Thinking on: better on hard questions, but much slower (thinking off ran 4.2 times faster on extraction)."
+    : profile.thinking === "on" ? "Thinking on: better on hard questions, but much slower (thinking off ran a 20-page extraction job 4.2 times faster; measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way)."
     : "One request at a time with thinking off: quick answers, nothing traded for throughput.";
   return { command, request, fit, fit_note, model_file: file ? file.split(/[\\/]/).pop() : null, tradeoff };
 }
