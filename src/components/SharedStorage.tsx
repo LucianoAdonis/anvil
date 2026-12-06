@@ -99,8 +99,8 @@ export default function SharedStorage() {
       {groups === null ? (
         <div className="stack" role="status" aria-label="Looking for duplicates">
           <span className="sr-only">Looking for duplicates...</span>
-          <Skeleton height={80} style={{ borderRadius: 13 }} />
-          <Skeleton height={140} style={{ borderRadius: 13 }} />
+          <Skeleton height={80} />
+          <Skeleton height={140} />
         </div>
       ) : groups.length === 0 ? (
         <EmptyState icon="check" title="Nothing to free">
@@ -108,18 +108,18 @@ export default function SharedStorage() {
         </EmptyState>
       ) : (
         <>
-          <Card className="row" style={{ gap: 16, flexWrap: "nowrap", background: "var(--brushed), var(--hero-bg)" }}>
-            <span className="stat-icon warn" style={{ width: 40, height: 40, borderRadius: 11 }}><Icon name="disk" size={20} /></span>
+          <Card className="row" style={{ gap: 16, flexWrap: "nowrap" }}>
+            <span className="stat-icon warn"><Icon name="disk" size={20} /></span>
             <div style={{ flex: 1 }}>
               <p className="big-num">{`Save ${bytes(total)}`}</p>
               <p className="muted">These models are stored more than once. Linking the copies frees the space and keeps every path working.</p>
             </div>
           </Card>
-          <div className="grid-cards" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(420px, 1fr))" }}>
+          <div className="grid-cards">
             {groups.map((g) => (
-              <Card as="article" key={g.file_name + g.size} aria-label={g.file_name}>
+              // A row: the file and what linking frees | its copies | the action.
+              <Card as="article" key={g.file_name + g.size} aria-label={g.file_name} className="dup-card">
                 <div className="card-head" style={{ alignItems: "flex-start" }}>
-                  <span className="model-glyph"><Icon name="copy" size={18} /></span>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <h3 style={{ overflowWrap: "anywhere" }}>{g.file_name}</h3>
                     <p className="small muted num">

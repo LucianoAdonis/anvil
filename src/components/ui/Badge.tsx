@@ -2,11 +2,17 @@ import type { ReactNode } from "react";
 
 export type Tone = "ok" | "warn" | "bad" | "neutral" | "accent";
 
-/** A status pill. `dot` adds a leading status dot. */
+const STATES = new Set<Tone>(["ok", "warn", "bad"]);
+
+/**
+ * A tag. A state (ok, warn, bad) is a square mark in its colour and a word, with no box; any other
+ * tone is an outlined tag. `dot` adds a hollow mark to a neutral or accent tag.
+ */
 export function Badge({ tone = "neutral", dot = false, children, title }: { tone?: Tone; dot?: boolean; children: ReactNode; title?: string }) {
+  const state = STATES.has(tone);
   return (
     <span className={`pill${tone === "neutral" ? "" : ` ${tone}`}`} title={title}>
-      {dot && <span className="dot" aria-hidden="true" />}
+      {(state || dot) && <span className={`dot${state ? ` ${tone}` : ""}`} aria-hidden="true" />}
       {children}
     </span>
   );

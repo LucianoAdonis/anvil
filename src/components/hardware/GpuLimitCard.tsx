@@ -102,7 +102,7 @@ export default function GpuLimitCard() {
     <Card className="gpu-limit" aria-label="GPU memory limit">
       <CardHeader
         title="GPU memory limit"
-        icon={<span className="stat-icon" style={{ width: 30, height: 30, borderRadius: 9 }}><Icon name="memory" size={16} /></span>}
+        icon={<span className="stat-icon"><Icon name="memory" size={16} /></span>}
         actions={raised ? <Badge tone="warn" dot>Raised until restart</Badge> : <Badge>macOS default</Badge>}
       />
       <p className="small">

@@ -207,7 +207,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
     )}
     <div className="split-left">
       <Card className="sticky-panel" aria-label="Optimizer inputs">
-        <CardHeader title="Your setup" />
+        <CardHeader title="Your setup" level={2} />
         <div className="stack">
           <Select label="Goal" value={goal} onChange={(e) => setGoal(e.target.value as OptimizeGoal)}>
             {GOALS.map((g) => <option key={g} value={g}>{GOAL_LABELS[g]}</option>)}
@@ -259,13 +259,12 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
         {rec && (
           <>
             <div className="grid-tiles" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
-              <Stat label="Parallel slots" value={rec.slots} icon="layers" hint={rec.slots === 1 ? "one request at a time" : `${rec.slots} requests at once`} />
-              <Stat label="Context per slot" value={ctxLabel(rec.context_per_slot)} icon="memory" hint={`${ctxLabel(rec.total_context)} in total`} />
-              <Stat label="KV cache" value={rec.kv_cache} icon="disk" hint={rec.kv_per_slot_bytes != null ? `${bytes(rec.kv_per_slot_bytes)} per slot` : "no header to size it"} />
+              <Stat label="Parallel slots" value={rec.slots} hint={rec.slots === 1 ? "one request at a time" : `${rec.slots} requests at once`} />
+              <Stat label="Context per slot" value={ctxLabel(rec.context_per_slot)} hint={`${ctxLabel(rec.total_context)} in total`} />
+              <Stat label="KV cache" value={rec.kv_cache} hint={rec.kv_per_slot_bytes != null ? `${bytes(rec.kv_per_slot_bytes)} per slot` : "no header to size it"} />
               <Stat
                 label="Expected VRAM"
                 value={rec.fit ? bytes(rec.fit.total_bytes) : "n/a"}
-                icon="gauge"
                 tone={!rec.fit ? undefined : rec.fit.verdict === "fits_vram" ? "ok" : rec.fit.verdict === "partial_offload" ? "warn" : "bad"}
                 hint={rec.fit ? `${rec.fit.verdict === "fits_vram" ? "fits" : rec.fit.verdict === "partial_offload" ? "spills to RAM" : "does not fit"}${vram ? ` in ${bytes(vram)}` : ""} (estimate)` : "pick the model file"}
               />
@@ -283,7 +282,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
                     {rec.advice.map((a) => (
                       <tr key={a.id}>
                         <td className="cell-main">{a.label}</td>
-                        <td className="mono">{a.value}</td>
+                        <td className="fig">{a.value}</td>
                         <td>
                           {a.why}
                           {a.apply && <div className="cell-sub"><Icon name="info" size={12} /> {a.apply}</div>}
@@ -405,7 +404,6 @@ export default function Optimize() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="System"
         title="Optimize"
         description="Settings for your goal on this machine, and ready-made prompts for asking a bigger model."
         actions={

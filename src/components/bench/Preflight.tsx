@@ -55,6 +55,7 @@ export default function Preflight({ tested }: { tested: EngineKind[] }) {
   return (
     <Card className="preflight" aria-label="Before you run">
       <CardHeader
+        level={2}
         title={<>Before you run <HelpTip title="Before you run">Games, browsers with many tabs and other model servers hold GPU memory and GPU time. Close what this list flags for numbers you can compare. The engines you are about to test are set aside, so changing the engine or queueing runs never needs a new scan.</HelpTip></>}
         actions={
           <>

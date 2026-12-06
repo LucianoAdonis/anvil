@@ -29,16 +29,14 @@ export function ServerCard({ entry, setting, problems, onToggle, onConfigure, on
   const enabled = !!setting?.enabled;
   const blocked = enabled && problems.length > 0;
   return (
-    <Card className="tool-card" selected={enabled} aria-label={entry.name}>
-      <div className="tool-card-head">
-        <ToolServerIcon id={entry.id} name={entry.name} size={34} />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <h3>{entry.name}</h3>
-          <span className="small muted">{entry.publisher}</span>
-        </div>
-        <Toggle label={<span className="sr-only">Enable {entry.name}</span>} checked={enabled} onChange={(e) => onToggle(e.target.checked)} aria-label={`Enable ${entry.name}`} />
+    // A row of the catalog: logo | name | what it does | network, risk and runtime | actions | switch.
+    <Card className="tool-card server-row" selected={enabled} aria-label={entry.name}>
+      <ToolServerIcon id={entry.id} name={entry.name} size={32} />
+      <div className="tool-card-name">
+        <h3>{entry.name}</h3>
+        <span className="small muted">{entry.publisher}</span>
       </div>
-      <p className="small" style={{ margin: 0 }}>{entry.summary}</p>
+      <p className="small tool-card-summary">{entry.summary}</p>
       <div className="tool-card-badges">
         <Badge tone={NETWORK_TONE[entry.network]} dot title={NETWORK_TEXT[entry.network]}>{entry.network}</Badge>
         <Badge tone={entry.risk === "read" ? "neutral" : entry.risk === "write" ? "warn" : "bad"}>{RISK_TEXT[entry.risk]}</Badge>
@@ -47,14 +45,16 @@ export function ServerCard({ entry, setting, problems, onToggle, onConfigure, on
         {entry.needs_api_key && <Badge tone="warn">API key</Badge>}
         {entry.status === "archived" && <Badge tone="bad">archived</Badge>}
       </div>
-      {blocked && <Notice tone="warn">{problems.join(" ")}</Notice>}
       <div className="tool-card-actions">
         <Button size="sm" icon="settings" onClick={onConfigure}>Configure</Button>
         <Button size="sm" icon="download" onClick={onInstall}>Install</Button>
         <Button size="sm" icon="play" onClick={onTest} disabled={problems.length > 0} title={problems.length > 0 ? problems.join(" ") : "Start it and list its tools"}>Test</Button>
-        <span className="spacer" />
         <a className="small" href={entry.homepage} target="_blank" rel="noreferrer">Source</a>
       </div>
+      <div className="tool-card-switch">
+        <Toggle label={<span className="sr-only">Enable {entry.name}</span>} checked={enabled} onChange={(e) => onToggle(e.target.checked)} aria-label={`Enable ${entry.name}`} />
+      </div>
+      {blocked && <div className="tool-card-note"><Notice tone="warn">{problems.join(" ")}</Notice></div>}
     </Card>
   );
 }

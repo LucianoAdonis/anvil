@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import "./styles.css";
 import { api, type AppInfo } from "./lib/api";
-import { chooseTheme, getTheme, nextTheme, parseTheme, setTheme, THEME_CHOICES, useTheme } from "./lib/theme";
+import { chooseTheme, getTheme, nextTheme, parseTheme, setTheme, THEME_CHOICES, useTheme, type ThemeChoice } from "./lib/theme";
 import { Icon, Menu, ToastProvider, type IconName } from "./components/ui";
 import { BrandMark } from "./components/ui";
 import StatusBar, { useShellStatus } from "./components/StatusBar";
@@ -121,6 +121,20 @@ function ThemeMenu() {
   );
 }
 
+/** Browser preview only: `#page=engines` opens that page and `#theme=dark` paints that theme, so
+ *  screenshots and design checks reach every screen without clicking. The desktop app ignores it. */
+function previewStart(): { page: PageId | null; theme: ThemeChoice | null } {
+  if (!window.__ANVIL_PREVIEW__) return { page: null, theme: null };
+  const params = new URLSearchParams(window.location.hash.slice(1));
+  const page = params.get("page");
+  const theme = params.get("theme");
+  const pages: string[] = NAV.flatMap((g) => g.items.map((i) => i.id));
+  return {
+    page: page && pages.includes(page) ? (page as PageId) : null,
+    theme: theme === "light" || theme === "dark" ? theme : null,
+  };
+}
+
 function renderPage(page: PageId, navigate: (p: PageId) => void) {
   switch (page) {
     case "home": return <Home onNavigate={navigate} />;
@@ -145,7 +159,7 @@ function renderPage(page: PageId, navigate: (p: PageId) => void) {
 }
 
 function Shell() {
-  const [page, setPage] = useState<PageId>("home");
+  const [page, setPage] = useState<PageId>(() => previewStart().page ?? "home");
   const [info, setInfo] = useState<AppInfo | null>(null);
   const status = useShellStatus();
   const mainRef = useRef<HTMLElement>(null);
@@ -166,7 +180,7 @@ function Shell() {
     api.settingsGet()
       .then((s) => {
         // Settings are the source of truth; the cached choice painted the first frame.
-        setTheme(parseTheme(s.theme));
+        setTheme(previewStart().theme ?? parseTheme(s.theme));
         // First run: the guide opens once. In browser preview only on request (#onboarding).
         const preview = !!window.__ANVIL_PREVIEW__;
         if (preview ? window.location.hash.includes("onboarding") : !s.onboarded) setOnboarding(true);
@@ -262,7 +276,7 @@ function Shell() {
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <BrandMark size={32} />
+          <BrandMark size={28} />
           <span className="brand-text">
             <div className="brand-name">Anvil</div>
             <div className="brand-sub">Local LLM workbench</div>

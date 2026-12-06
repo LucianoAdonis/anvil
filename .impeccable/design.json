@@ -1,0 +1,1154 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-06T03:44:24Z",
+  "title": "Design System: Anvil",
+  "extensions": {
+    "colorMeta": {
+      "text": {
+        "role": "primary",
+        "displayName": "Timing Ink",
+        "canonical": "#141518",
+        "cssVar": "--text / --accent / --focus",
+        "theme": "light",
+        "oklch": "oklch(19.6% 0.006 271.1)",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#242528",
+          "#414245",
+          "#606165",
+          "#818286",
+          "#a3a5a9",
+          "#c8c9cd",
+          "#eeeef0"
+        ]
+      },
+      "accent-strong": {
+        "role": "primary",
+        "displayName": "Pressed Black",
+        "canonical": "#000000",
+        "cssVar": "--accent-strong",
+        "theme": "light",
+        "oklch": "oklch(0.0% 0.000 0.0)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "accent-soft": {
+        "role": "primary",
+        "displayName": "Ink Wash",
+        "canonical": "rgba(20, 21, 24, 0.06)",
+        "cssVar": "--accent-soft",
+        "theme": "light",
+        "rampBase": "#141518",
+        "oklch": "oklch(19.6% 0.006 271.1)",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#242528",
+          "#414245",
+          "#606165",
+          "#818286",
+          "#a3a5a9",
+          "#c8c9cd",
+          "#eeeef0"
+        ]
+      },
+      "text-dark": {
+        "role": "primary",
+        "displayName": "Warm Off-White Ink",
+        "canonical": "#e6e3dd",
+        "cssVar": "--text / --accent / --focus",
+        "theme": "dark",
+        "oklch": "oklch(91.6% 0.009 84.6)",
+        "tonalRamp": [
+          "#0d0b07",
+          "#272520",
+          "#44423d",
+          "#63615c",
+          "#85827d",
+          "#a7a59f",
+          "#ccc9c3",
+          "#f0eeea"
+        ]
+      },
+      "accent-strong-dark": {
+        "role": "primary",
+        "displayName": "Pressed White",
+        "canonical": "#ffffff",
+        "cssVar": "--accent-strong",
+        "theme": "dark",
+        "oklch": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "accent-soft-dark": {
+        "role": "primary",
+        "displayName": "Off-White Wash",
+        "canonical": "rgba(230, 227, 221, 0.08)",
+        "cssVar": "--accent-soft",
+        "theme": "dark",
+        "rampBase": "#e6e3dd",
+        "oklch": "oklch(91.6% 0.009 84.6)",
+        "tonalRamp": [
+          "#0d0b07",
+          "#272520",
+          "#44423d",
+          "#63615c",
+          "#85827d",
+          "#a7a59f",
+          "#ccc9c3",
+          "#f0eeea"
+        ]
+      },
+      "best": {
+        "role": "secondary",
+        "displayName": "Overall Best Purple",
+        "canonical": "#6a3ad0",
+        "cssVar": "--best",
+        "theme": "light",
+        "oklch": "oklch(49.8% 0.215 291.2)",
+        "tonalRamp": [
+          "#0e0129",
+          "#2b0462",
+          "#4b0ca2",
+          "#6938ce",
+          "#8762f1",
+          "#a791fe",
+          "#c9c0fe",
+          "#eeecfe"
+        ]
+      },
+      "pb": {
+        "role": "secondary",
+        "displayName": "Engine Best Green",
+        "canonical": "#1c7c47",
+        "cssVar": "--pb",
+        "theme": "light",
+        "oklch": "oklch(51.9% 0.120 153.8)",
+        "tonalRamp": [
+          "#001005",
+          "#012e15",
+          "#035029",
+          "#0e7440",
+          "#429662",
+          "#72b788",
+          "#a6d7b4",
+          "#e1f4e6"
+        ]
+      },
+      "slow": {
+        "role": "secondary",
+        "displayName": "Slower Yellow (ochre on paper)",
+        "canonical": "#8f6200",
+        "cssVar": "--slow",
+        "theme": "light",
+        "oklch": "oklch(53.0% 0.111 77.4)",
+        "tonalRamp": [
+          "#120900",
+          "#332101",
+          "#583c03",
+          "#80590d",
+          "#a6792d",
+          "#c59e61",
+          "#e1c49a",
+          "#f8eddc"
+        ]
+      },
+      "best-dark": {
+        "role": "secondary",
+        "displayName": "Overall Best Purple",
+        "canonical": "#b28cff",
+        "cssVar": "--best",
+        "theme": "dark",
+        "oklch": "oklch(72.3% 0.165 297.3)",
+        "tonalRamp": [
+          "#110028",
+          "#30015f",
+          "#4f218c",
+          "#6e45b1",
+          "#8f68d7",
+          "#b18bfe",
+          "#cfbdfe",
+          "#f0ebfe"
+        ]
+      },
+      "pb-dark": {
+        "role": "secondary",
+        "displayName": "Engine Best Green",
+        "canonical": "#5fcf8a",
+        "cssVar": "--pb",
+        "theme": "dark",
+        "oklch": "oklch(77.1% 0.143 154.1)",
+        "tonalRamp": [
+          "#001005",
+          "#022e16",
+          "#04502a",
+          "#0e7441",
+          "#1e9a59",
+          "#4dbf7b",
+          "#8bdfa7",
+          "#d9f8e1"
+        ]
+      },
+      "slow-dark": {
+        "role": "secondary",
+        "displayName": "Slower Yellow",
+        "canonical": "#eebf4a",
+        "cssVar": "--slow",
+        "theme": "dark",
+        "oklch": "oklch(82.6% 0.142 86.5)",
+        "tonalRamp": [
+          "#110a00",
+          "#302301",
+          "#543f02",
+          "#795d09",
+          "#a17c17",
+          "#cc9e1b",
+          "#f0c355",
+          "#feedc7"
+        ]
+      },
+      "bad": {
+        "role": "tertiary",
+        "displayName": "Failure Red",
+        "canonical": "#c22f22",
+        "cssVar": "--bad",
+        "theme": "light",
+        "oklch": "oklch(53.6% 0.186 29.6)",
+        "tonalRamp": [
+          "#1e0100",
+          "#4b0402",
+          "#7e0c05",
+          "#b31c12",
+          "#d84c3c",
+          "#f67c6a",
+          "#ffb3a7",
+          "#fee9e5"
+        ]
+      },
+      "bad-dark": {
+        "role": "tertiary",
+        "displayName": "Failure Red",
+        "canonical": "#ff6a5c",
+        "cssVar": "--bad",
+        "theme": "dark",
+        "oklch": "oklch(70.8% 0.185 28.0)",
+        "tonalRamp": [
+          "#1f0000",
+          "#4d0102",
+          "#800206",
+          "#b21c19",
+          "#db483e",
+          "#fd7567",
+          "#fdb4a9",
+          "#ffe9e5"
+        ]
+      },
+      "series-2": {
+        "role": "tertiary",
+        "displayName": "Series Steel Blue",
+        "canonical": "#4f7cab",
+        "cssVar": "--series-2",
+        "theme": "light",
+        "oklch": "oklch(57.4% 0.088 250.6)",
+        "tonalRamp": [
+          "#000c1b",
+          "#032646",
+          "#19446d",
+          "#386492",
+          "#5a86b4",
+          "#82a9d2",
+          "#b0cceb",
+          "#e5f0fc"
+        ]
+      },
+      "series-4": {
+        "role": "tertiary",
+        "displayName": "Series Copper",
+        "canonical": "#a5683a",
+        "cssVar": "--series-4",
+        "theme": "light",
+        "oklch": "oklch(57.4% 0.100 56.1)",
+        "tonalRamp": [
+          "#160700",
+          "#3b1b01",
+          "#653303",
+          "#8b5021",
+          "#af7246",
+          "#ce9871",
+          "#e8c0a4",
+          "#fbebe0"
+        ]
+      },
+      "series-2-dark": {
+        "role": "tertiary",
+        "displayName": "Series Steel Blue",
+        "canonical": "#8db3dc",
+        "cssVar": "--series-2",
+        "theme": "dark",
+        "oklch": "oklch(75.4% 0.072 250.7)",
+        "tonalRamp": [
+          "#000b1c",
+          "#032646",
+          "#224467",
+          "#416489",
+          "#6186ad",
+          "#83a9d1",
+          "#afcced",
+          "#e4f0fd"
+        ]
+      },
+      "series-4-dark": {
+        "role": "tertiary",
+        "displayName": "Series Copper",
+        "canonical": "#d39a6a",
+        "cssVar": "--series-4",
+        "theme": "dark",
+        "oklch": "oklch(73.0% 0.093 60.7)",
+        "tonalRamp": [
+          "#150700",
+          "#391d01",
+          "#633501",
+          "#875323",
+          "#ab7545",
+          "#d09767",
+          "#eac09d",
+          "#fcebdd"
+        ]
+      },
+      "rail": {
+        "role": "neutral",
+        "displayName": "Timing Tower Black",
+        "canonical": "#0c0d0f",
+        "cssVar": "--rail",
+        "theme": "both",
+        "oklch": "oklch(15.9% 0.005 264.4)",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#242527",
+          "#414244",
+          "#606164",
+          "#818285",
+          "#a3a5a8",
+          "#c8c9cc",
+          "#eeeef0"
+        ]
+      },
+      "rail-selected-ink": {
+        "role": "neutral",
+        "displayName": "Selected Ink",
+        "canonical": "#f7f5f1",
+        "cssVar": "(selected rail item)",
+        "theme": "both",
+        "oklch": "oklch(97.1% 0.006 84.6)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262522",
+          "#43423f",
+          "#63615e",
+          "#84827e",
+          "#a7a5a1",
+          "#cbc9c5",
+          "#f0eeea"
+        ]
+      },
+      "bg": {
+        "role": "neutral",
+        "displayName": "Classification Paper",
+        "canonical": "#f3f3f1",
+        "cssVar": "--bg",
+        "theme": "light",
+        "oklch": "oklch(96.4% 0.003 106.4)",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252524",
+          "#424240",
+          "#616160",
+          "#828281",
+          "#a5a5a3",
+          "#c9c9c7",
+          "#eeeeec"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Sheet White",
+        "canonical": "#ffffff",
+        "cssVar": "--surface / --overlay / --field / --accent-text",
+        "theme": "light",
+        "oklch": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "surface-2": {
+        "role": "neutral",
+        "displayName": "Raised Paper",
+        "canonical": "#f8f8f6",
+        "cssVar": "--surface-2",
+        "theme": "light",
+        "oklch": "oklch(97.9% 0.003 106.4)",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252524",
+          "#424240",
+          "#616160",
+          "#828281",
+          "#a5a5a3",
+          "#c9c9c7",
+          "#eeeeec"
+        ]
+      },
+      "sunken": {
+        "role": "neutral",
+        "displayName": "Pressed Paper",
+        "canonical": "#ededea",
+        "cssVar": "--sunken",
+        "theme": "light",
+        "oklch": "oklch(94.5% 0.004 106.5)",
+        "tonalRamp": [
+          "#0b0b09",
+          "#252523",
+          "#424240",
+          "#61615f",
+          "#828280",
+          "#a5a5a2",
+          "#c9c9c6",
+          "#efefec"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#e6e5e0",
+        "cssVar": "--line",
+        "theme": "light",
+        "oklch": "oklch(92.1% 0.007 97.4)",
+        "tonalRamp": [
+          "#0c0b08",
+          "#262521",
+          "#43423e",
+          "#62615d",
+          "#83827e",
+          "#a6a5a0",
+          "#cac9c4",
+          "#efeeeb"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Sheet Rule",
+        "canonical": "#c9c8c2",
+        "cssVar": "--rule",
+        "theme": "light",
+        "oklch": "oklch(83.2% 0.008 98.9)",
+        "tonalRamp": [
+          "#0c0b08",
+          "#262521",
+          "#43423d",
+          "#62615c",
+          "#83827d",
+          "#a6a59f",
+          "#cac9c3",
+          "#efeeec"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Control Edge",
+        "canonical": "#8a8984",
+        "cssVar": "--line-strong",
+        "theme": "light",
+        "oklch": "oklch(62.9% 0.007 97.4)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262522",
+          "#43423e",
+          "#62615d",
+          "#83827d",
+          "#a6a5a1",
+          "#cac9c6",
+          "#efeeed"
+        ]
+      },
+      "text-2": {
+        "role": "neutral",
+        "displayName": "Secondary Ink",
+        "canonical": "#4f4e4a",
+        "cssVar": "--text-2 / --info",
+        "theme": "light",
+        "oklch": "oklch(42.4% 0.007 95.2)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262522",
+          "#43423e",
+          "#62615d",
+          "#83827e",
+          "#a6a5a1",
+          "#cac9c6",
+          "#efeeed"
+        ]
+      },
+      "text-3": {
+        "role": "neutral",
+        "displayName": "Label Ink",
+        "canonical": "#6c6a65",
+        "cssVar": "--text-3",
+        "theme": "light",
+        "oklch": "oklch(52.5% 0.008 88.7)",
+        "tonalRamp": [
+          "#0c0b09",
+          "#262522",
+          "#44423d",
+          "#63615c",
+          "#84827d",
+          "#a7a5a0",
+          "#cac9c6",
+          "#efeeed"
+        ]
+      },
+      "logo-tile": {
+        "role": "neutral",
+        "displayName": "Logo Tile Paper",
+        "canonical": "#f5f5f3",
+        "cssVar": "(.engine-logo)",
+        "theme": "light",
+        "oklch": "oklch(97.0% 0.003 106.4)",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252524",
+          "#424240",
+          "#616160",
+          "#828281",
+          "#a5a5a3",
+          "#c9c9c7",
+          "#eeeeec"
+        ]
+      },
+      "bg-dark": {
+        "role": "neutral",
+        "displayName": "Asphalt Graphite",
+        "canonical": "#121316",
+        "cssVar": "--bg / --accent-text; --console-bg in light",
+        "theme": "dark",
+        "oklch": "oklch(18.7% 0.006 271.1)",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#242528",
+          "#414245",
+          "#606165",
+          "#818286",
+          "#a3a5a9",
+          "#c8c9cd",
+          "#eeeef0"
+        ]
+      },
+      "surface-dark": {
+        "role": "neutral",
+        "displayName": "Panel Graphite",
+        "canonical": "#1d1e23",
+        "cssVar": "--surface",
+        "theme": "dark",
+        "oklch": "oklch(23.6% 0.010 276.7)",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#24252a",
+          "#404247",
+          "#606167",
+          "#818288",
+          "#a3a5ab",
+          "#c8c9ce",
+          "#eeeef0"
+        ]
+      },
+      "surface-2-dark": {
+        "role": "neutral",
+        "displayName": "Raised Graphite",
+        "canonical": "#25262c",
+        "cssVar": "--surface-2 / --field",
+        "theme": "dark",
+        "oklch": "oklch(27.0% 0.011 278.1)",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#24252a",
+          "#404148",
+          "#5f6168",
+          "#808289",
+          "#a3a4ac",
+          "#c8c9ce",
+          "#eeeef0"
+        ]
+      },
+      "overlay-dark": {
+        "role": "neutral",
+        "displayName": "Floating Graphite",
+        "canonical": "#2c2d33",
+        "cssVar": "--overlay",
+        "theme": "dark",
+        "oklch": "oklch(29.9% 0.011 278.2)",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#24252a",
+          "#404248",
+          "#606168",
+          "#818289",
+          "#a3a4ac",
+          "#c8c9ce",
+          "#eeeef0"
+        ]
+      },
+      "sunken-dark": {
+        "role": "neutral",
+        "displayName": "Pit Black",
+        "canonical": "#0e0f11",
+        "cssVar": "--sunken / --console-bg",
+        "theme": "dark",
+        "oklch": "oklch(16.8% 0.004 264.4)",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#242527",
+          "#414244",
+          "#606164",
+          "#818285",
+          "#a3a5a8",
+          "#c8c9cc",
+          "#eeeef0"
+        ]
+      },
+      "line-dark": {
+        "role": "neutral",
+        "displayName": "Graphite Hairline",
+        "canonical": "#33343a",
+        "cssVar": "--line",
+        "theme": "dark",
+        "oklch": "oklch(32.6% 0.011 278.3)",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#24252a",
+          "#404248",
+          "#606167",
+          "#818289",
+          "#a3a4ab",
+          "#c8c9ce",
+          "#eeeef0"
+        ]
+      },
+      "rule-dark": {
+        "role": "neutral",
+        "displayName": "Graphite Rule",
+        "canonical": "#45464d",
+        "cssVar": "--rule",
+        "theme": "dark",
+        "oklch": "oklch(39.6% 0.012 279.4)",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#24252a",
+          "#404148",
+          "#606168",
+          "#818289",
+          "#a3a4ab",
+          "#c8c9ce",
+          "#eeeef0"
+        ]
+      },
+      "line-strong-dark": {
+        "role": "neutral",
+        "displayName": "Graphite Control Edge",
+        "canonical": "#6b6c73",
+        "cssVar": "--line-strong",
+        "theme": "dark",
+        "oklch": "oklch(53.3% 0.011 279.5)",
+        "tonalRamp": [
+          "#0b0b0e",
+          "#242529",
+          "#414148",
+          "#606168",
+          "#818289",
+          "#a4a4ab",
+          "#c8c9cd",
+          "#eeeef0"
+        ]
+      },
+      "text-2-dark": {
+        "role": "neutral",
+        "displayName": "Warm Grey Ink",
+        "canonical": "#a9a59e",
+        "cssVar": "--text-2 / --info",
+        "theme": "dark",
+        "oklch": "oklch(72.3% 0.011 81.8)",
+        "tonalRamp": [
+          "#0d0b08",
+          "#28251f",
+          "#45413c",
+          "#64615a",
+          "#86827b",
+          "#a8a49d",
+          "#ccc9c3",
+          "#efeeec"
+        ]
+      },
+      "text-3-dark": {
+        "role": "neutral",
+        "displayName": "Warm Label Grey",
+        "canonical": "#9a968f",
+        "cssVar": "--text-3",
+        "theme": "dark",
+        "oklch": "oklch(67.4% 0.011 81.8)",
+        "tonalRamp": [
+          "#0d0b08",
+          "#272520",
+          "#45413b",
+          "#64615a",
+          "#86827b",
+          "#a8a49e",
+          "#cbc9c4",
+          "#efeeec"
+        ]
+      },
+      "logo-tile-dark": {
+        "role": "neutral",
+        "displayName": "Dimmed Logo Tile",
+        "canonical": "#c4c2bc",
+        "cssVar": "(.engine-logo in dark, rail, status bar)",
+        "theme": "dark",
+        "oklch": "oklch(81.4% 0.009 91.5)",
+        "tonalRamp": [
+          "#0c0b08",
+          "#262520",
+          "#44423d",
+          "#63615c",
+          "#84827d",
+          "#a7a59f",
+          "#cbc9c3",
+          "#efeeec"
+        ]
+      },
+      "console-text": {
+        "role": "neutral",
+        "displayName": "Console Ink",
+        "canonical": "#d6d2ca",
+        "cssVar": "--console-text",
+        "theme": "both",
+        "oklch": "oklch(86.5% 0.012 84.6)",
+        "tonalRamp": [
+          "#0d0b06",
+          "#28251f",
+          "#45423b",
+          "#64615a",
+          "#86827b",
+          "#a8a59d",
+          "#cdc9c1",
+          "#f0eeeb"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page titles in the sticky header, and the rig line on Home. One per page.",
+        "cssVar": "var(--din)",
+        "interim": "The DIN cuts in the stack are system-installed stand-ins until a self-hosted, openly licensed DIN 1451 family with a condensed cut lands; change only --din and --din-label."
+      },
+      "figure-stat": {
+        "displayName": "Figure, stat",
+        "purpose": "Readings in a stat strip (VRAM, RAM, GPU load), with the unit in DIN 700 13px Label Ink.",
+        "cssVar": "var(--din)"
+      },
+      "figure-lead": {
+        "displayName": "Figure, lead",
+        "purpose": "The speed column of a timing table: the figure the row is ranked on.",
+        "cssVar": "var(--din)"
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Every other measurement in tables; 12px in the status bar, chart values and the rail's live count.",
+        "cssVar": "var(--din)"
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section heads (h2), dialog and drawer titles, package names in a list.",
+        "cssVar": "var(--sans)"
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Panel titles (h3) and the main line of a table cell or list row.",
+        "cssVar": "var(--sans)"
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Prose and table text; prose held to a 60 to 62ch measure.",
+        "cssVar": "var(--sans)"
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Hints, cell sub-lines, field hints, toast text, status bar text. The floor for running text.",
+        "cssVar": "var(--sans)"
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Buttons, rail items, segmented buttons, switch labels.",
+        "cssVar": "var(--sans)"
+      },
+      "control-small": {
+        "displayName": "Control, small",
+        "purpose": "Small buttons and tags.",
+        "cssVar": "var(--sans)"
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase condensed caps: column labels, stat labels, rail group labels, fieldset legends, palette groups.",
+        "cssVar": "var(--din-label)",
+        "interim": "The DIN cuts in the stack are system-installed stand-ins until a self-hosted, openly licensed DIN 1451 family with a condensed cut lands; change only --din and --din-label."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Code, commands, paths, logs, and chips for quants, ids and versions.",
+        "cssVar": "var(--mono)"
+      }
+    },
+    "shadows": [
+      {
+        "name": "float",
+        "value": "0 4px 12px rgba(20, 21, 24, 0.1), 0 16px 40px rgba(20, 21, 24, 0.14)",
+        "purpose": "Every floating layer in the light theme (menus, popovers, toasts, command palette, dialogs, drawers). Nothing on the page casts a shadow at rest."
+      },
+      {
+        "name": "float-dark",
+        "value": "0 8px 24px rgba(0, 0, 0, 0.5), 0 24px 56px rgba(0, 0, 0, 0.45)",
+        "purpose": "Every floating layer in the dark theme, always paired with a lighter surface and a Sheet Rule edge."
+      },
+      {
+        "name": "scrim",
+        "value": "rgba(6, 7, 8, 0.55) under dialogs; rgba(6, 7, 8, 0.4) under drawers",
+        "purpose": "Dims the page behind modal layers."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.2, 0.7, 0.2, 1)",
+        "purpose": "The one easing (--ease) for state transitions and the posting flash."
+      },
+      {
+        "name": "row-hover",
+        "value": "100ms",
+        "purpose": "Table row hover wash."
+      },
+      {
+        "name": "state",
+        "value": "120ms",
+        "purpose": "Hover and press colour on buttons, rail items, fields and segments; Home row actions fading in."
+      },
+      {
+        "name": "state-panel",
+        "value": "140ms",
+        "purpose": "Panel border and fill changes, the switch track and thumb."
+      },
+      {
+        "name": "meter",
+        "value": "180ms",
+        "purpose": "Meter and score bar widths; the slowest state change."
+      },
+      {
+        "name": "overlay-fade",
+        "value": "120ms to 160ms, opacity only",
+        "purpose": "Floating layers and scrims appear with a fade; nothing slides or rises."
+      },
+      {
+        "name": "post",
+        "value": "900ms, one iteration: background wash rising to 28% of the figure's colour at 18%, then clearing",
+        "purpose": "The signature: a newly measured figure posts in place in its timing colour. Nothing flashes on first load."
+      },
+      {
+        "name": "busy",
+        "value": "1s steps(2) blink",
+        "purpose": "A busy state mark."
+      },
+      {
+        "name": "spin",
+        "value": "0.9s linear, infinite",
+        "purpose": "The loading icon inside a button."
+      },
+      {
+        "name": "shimmer",
+        "value": "1.3s ease-in-out, infinite",
+        "purpose": "Skeleton placeholders while data loads."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce sets every animation and transition to 1ms",
+        "purpose": "Removes the posting flash, the shimmer and every transition."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "chat-wide",
+        "value": "1440px",
+        "purpose": "Below it, Chat's settings panel floats over the thread."
+      },
+      {
+        "name": "status-trim",
+        "value": "1200px",
+        "purpose": "The status bar drops GPU load and version."
+      },
+      {
+        "name": "rows-collapse",
+        "value": "1180px",
+        "purpose": "Ruled row lists drop to fewer columns; four-reading strips split 2 and 2; Home row actions go icon-only."
+      },
+      {
+        "name": "split-stack",
+        "value": "1100px",
+        "purpose": "Two-pane layouts stack; sticky side panels become static."
+      },
+      {
+        "name": "icon-rail",
+        "value": "1000px",
+        "purpose": "The rail becomes a 64px icon rail; page padding drops to 20px; status bar meters go."
+      },
+      {
+        "name": "single-column",
+        "value": "900px",
+        "purpose": "Glossary and Settings go to one column."
+      },
+      {
+        "name": "status-min",
+        "value": "760px",
+        "purpose": "The status bar drops RAM; Chat's list becomes a drawer."
+      },
+      {
+        "name": "narrow",
+        "value": "640px",
+        "purpose": "Explainer and onboarding grids stack."
+      },
+      {
+        "name": "phone",
+        "value": "560px",
+        "purpose": "Four-reading strips go to one column."
+      },
+      {
+        "name": "short-window",
+        "value": "max-height: 860px",
+        "purpose": "The rail tightens so the nav never scrolls."
+      },
+      {
+        "name": "package-compact",
+        "value": "container: package, max-width 360px",
+        "purpose": "An engine row's footer buttons go icon-only."
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one filled control per view: ink on paper in light, warm off-white on graphite in dark.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 20V11M10 20V5M16 20v-6M21 20H3\"/></svg><span>Run a benchmark</span></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: var(--radius, 3px); font: 500 13px/1 var(--sans, -apple-system, BlinkMacSystemFont, \"Segoe UI Variable Text\", \"Segoe UI\", system-ui, sans-serif); white-space: nowrap; cursor: pointer; transition: background-color 120ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)), border-color 120ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)), color 120ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)); border: 1px solid var(--accent, #141518); background: var(--accent, #141518); color: var(--accent-text, #ffffff); } .ds-btn-primary:hover { background: var(--accent-strong, #000000); border-color: var(--accent-strong, #000000); } .ds-btn-primary:active { background: var(--accent, #141518); } .ds-btn-primary:focus-visible { outline: 2px solid var(--focus, #141518); outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.45; cursor: default; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "The default button: transparent, a 1px Control Edge border, an ink label; the Ink Wash on hover.",
+      "html": "<button class=\"ds-btn\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"7\" rx=\"2\"/><rect x=\"3\" y=\"13\" width=\"18\" height=\"7\" rx=\"2\"/><path d=\"M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6\"/></svg><span>Manage engines</span></button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: var(--radius, 3px); font: 500 13px/1 var(--sans, -apple-system, BlinkMacSystemFont, \"Segoe UI Variable Text\", \"Segoe UI\", system-ui, sans-serif); white-space: nowrap; cursor: pointer; transition: background-color 120ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)), border-color 120ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)), color 120ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)); border: 1px solid var(--line-strong, #8a8984); background: transparent; color: var(--text, #141518); } .ds-btn:hover { background: var(--accent-soft, rgba(20, 21, 24, 0.06)); border-color: var(--text-2, #4f4e4a); } .ds-btn:active { background: color-mix(in srgb, var(--text, #141518) 12%, transparent); } .ds-btn:focus-visible { outline: 2px solid var(--focus, #141518); outline-offset: 2px; } .ds-btn:disabled { opacity: 0.45; cursor: default; background: transparent; border-color: var(--line-strong, #8a8984); }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "No border, Secondary Ink label: section-head links and quiet row actions (shown at the small size).",
+      "html": "<button class=\"ds-btn-ghost\" type=\"button\"><span>All results</span><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m9.5 6 6 6-6 6\"/></svg></button>",
+      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--radius, 3px); background: transparent; color: var(--text-2, #4f4e4a); font: 500 12px/1 var(--sans, -apple-system, BlinkMacSystemFont, \"Segoe UI Variable Text\", \"Segoe UI\", system-ui, sans-serif); white-space: nowrap; cursor: pointer; transition: background-color 120ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)), color 120ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)); } .ds-btn-ghost:hover { background: var(--accent-soft, rgba(20, 21, 24, 0.06)); color: var(--text, #141518); } .ds-btn-ghost:active { background: color-mix(in srgb, var(--text, #141518) 12%, transparent); } .ds-btn-ghost:focus-visible { outline: 2px solid var(--focus, #141518); outline-offset: 2px; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Failure Red label and a 55 percent red border, for destructive or stopping actions only.",
+      "html": "<button class=\"ds-btn-danger\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"2\"/></svg><span>Cancel</span></button>",
+      "css": ".ds-btn-danger { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: var(--radius, 3px); font: 500 13px/1 var(--sans, -apple-system, BlinkMacSystemFont, \"Segoe UI Variable Text\", \"Segoe UI\", system-ui, sans-serif); white-space: nowrap; cursor: pointer; transition: background-color 120ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)), border-color 120ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)), color 120ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)); border: 1px solid color-mix(in srgb, var(--bad, #c22f22) 55%, transparent); background: transparent; color: var(--bad, #c22f22); } .ds-btn-danger:hover { background: color-mix(in srgb, var(--bad, #c22f22) 10%, transparent); border-color: var(--bad, #c22f22); } .ds-btn-danger:focus-visible { outline: 2px solid var(--focus, #141518); outline-offset: 2px; } .ds-btn-danger:disabled { opacity: 0.45; cursor: default; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "A stacked label, a 32px ruled field, a hint; focus draws a 2px ink outline over the border.",
+      "html": "<label class=\"ds-field\"><span>Model</span><input class=\"ds-input\" type=\"text\" placeholder=\"such as qwen3.6\" /><span class=\"ds-field-hint\">The id the engine lists</span></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 6px; max-width: 280px; font: 500 12px/1.5 var(--sans, -apple-system, BlinkMacSystemFont, \"Segoe UI Variable Text\", \"Segoe UI\", system-ui, sans-serif); color: var(--text-2, #4f4e4a); } .ds-input { height: 32px; padding: 0 10px; border: 1px solid var(--line-strong, #8a8984); border-radius: var(--radius, 3px); background: var(--field, #ffffff); color: var(--text, #141518); font: 400 13px/1.5 var(--sans, -apple-system, BlinkMacSystemFont, \"Segoe UI Variable Text\", \"Segoe UI\", system-ui, sans-serif); transition: border-color 120ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)); } .ds-input::placeholder { color: var(--text-3, #6c6a65); } .ds-input:hover { border-color: var(--text-3, #6c6a65); } .ds-input:focus, .ds-input:focus-visible { outline: 2px solid var(--focus, #141518); outline-offset: -1px; border-color: var(--focus, #141518); } .ds-input:disabled { opacity: 0.55; cursor: default; } .ds-field-hint { font-weight: 400; color: var(--text-3, #6c6a65); }"
+    },
+    {
+      "name": "Switch",
+      "kind": "input",
+      "description": "A real checkbox with the switch role: a square 34 by 18px track; on, it fills with ink and the square thumb takes the ground colour.",
+      "html": "<label class=\"ds-switch\"><input type=\"checkbox\" role=\"switch\" checked /><span class=\"ds-switch-track\" aria-hidden=\"true\"></span><span>Check for Anvil updates automatically</span></label>",
+      "css": ".ds-switch { position: relative; display: inline-flex; align-items: center; gap: 12px; cursor: pointer; font: 500 13px/1.5 var(--sans, -apple-system, BlinkMacSystemFont, \"Segoe UI Variable Text\", \"Segoe UI\", system-ui, sans-serif); color: var(--text, #141518); } .ds-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; } .ds-switch-track { position: relative; flex: none; width: 34px; height: 18px; border: 1px solid var(--line-strong, #8a8984); border-radius: var(--radius, 3px); background: transparent; transition: background-color 140ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)), border-color 140ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)); } .ds-switch-track::after { content: \"\"; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: var(--radius-sm, 2px); background: var(--text-3, #6c6a65); transition: transform 140ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)), background-color 140ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)); } .ds-switch input:checked + .ds-switch-track { background: var(--text, #141518); border-color: var(--text, #141518); } .ds-switch input:checked + .ds-switch-track::after { transform: translateX(16px); background: var(--bg, #f3f3f1); } .ds-switch input:focus-visible + .ds-switch-track { outline: 2px solid var(--focus, #141518); outline-offset: 2px; }"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "custom",
+      "refersTo": "segmented-pressed",
+      "description": "In-page views in a ruled group divided by hairlines; the pressed segment inverts to ink, counts in a small figure badge.",
+      "html": "<div class=\"ds-segmented\" role=\"group\" aria-label=\"Models view\"><button type=\"button\" aria-pressed=\"true\">Library <span class=\"ds-count\" aria-hidden=\"true\">1</span></button><button type=\"button\" aria-pressed=\"false\">Downloads</button><button type=\"button\" aria-pressed=\"false\">Storage</button></div>",
+      "css": ".ds-segmented { display: inline-flex; border: 1px solid var(--line-strong, #8a8984); border-radius: var(--radius, 3px); overflow: hidden; } .ds-segmented button { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border: 0; border-left: 1px solid var(--line, #e6e5e0); border-radius: 0; background: none; color: var(--text-2, #4f4e4a); font: 500 13px/1 var(--sans, -apple-system, BlinkMacSystemFont, \"Segoe UI Variable Text\", \"Segoe UI\", system-ui, sans-serif); cursor: pointer; transition: background-color 120ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)), color 120ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)); } .ds-segmented button:first-child { border-left: 0; } .ds-segmented button:hover { color: var(--text, #141518); background: var(--accent-soft, rgba(20, 21, 24, 0.06)); } .ds-segmented button[aria-pressed=\"true\"] { background: var(--text, #141518); color: var(--bg, #f3f3f1); } .ds-segmented button:focus-visible { outline: 2px solid var(--focus, #141518); outline-offset: -3px; } .ds-count { font: 700 11px/1 var(--din, \"DIN Alternate\", \"Bahnschrift\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif); padding: 2px 5px; border-radius: var(--radius-sm, 2px); background: color-mix(in srgb, currentColor 16%, transparent); font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Rail Navigation",
+      "kind": "nav",
+      "refersTo": "rail-item",
+      "description": "The timing tower: dark in both themes (it redeclares the dark values on itself); the selected page burns brightest, the live count is a ruled figure.",
+      "html": "<nav class=\"ds-rail\" aria-label=\"Pages\"><div class=\"ds-rail-group\">Run</div><button class=\"ds-rail-item\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3.5 10.5 12 3.5l8.5 7V20a1 1 0 0 1-1 1h-5v-6h-5v6h-5a1 1 0 0 1-1-1z\"/></svg><span>Home</span></button><button class=\"ds-rail-item\" type=\"button\" aria-current=\"page\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v10a1.5 1.5 0 0 1-1.5 1.5H9l-5 4z\"/></svg><span>Chat</span></button><button class=\"ds-rail-item\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"7\" rx=\"2\"/><rect x=\"3\" y=\"13\" width=\"18\" height=\"7\" rx=\"2\"/><path d=\"M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6\"/></svg><span>Engines</span><span class=\"ds-rail-count\">3</span></button><div class=\"ds-rail-group\">Measure</div><button class=\"ds-rail-item\" type=\"button\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 20V11M10 20V5M16 20v-6M21 20H3\"/></svg><span>Benchmarks</span></button></nav>",
+      "css": ".ds-rail { --surface: #1d1e23; --line: #33343a; --line-strong: #6b6c73; --text: #e6e3dd; --text-2: #a9a59e; --text-3: #9a968f; --focus: #e6e3dd; display: flex; flex-direction: column; width: 216px; padding: 4px 8px 12px; background: var(--rail, #0c0d0f); color: var(--text-2); font-family: var(--sans, -apple-system, BlinkMacSystemFont, \"Segoe UI Variable Text\", \"Segoe UI\", system-ui, sans-serif); } .ds-rail-group { font: 700 11px/1.2 var(--din-label, \"DIN Condensed\", \"Bahnschrift SemiCondensed\", \"DIN Alternate\", \"Bahnschrift\", -apple-system, \"Segoe UI\", sans-serif); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); padding: 16px 12px 8px; } .ds-rail-group:first-child { padding-top: 4px; } .ds-rail-item { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; height: 32px; padding: 0 12px; border: 0; border-radius: var(--radius, 3px); background: none; text-align: left; cursor: pointer; color: var(--text-2); font: 500 13px/1 var(--sans, -apple-system, BlinkMacSystemFont, \"Segoe UI Variable Text\", \"Segoe UI\", system-ui, sans-serif); transition: background-color 120ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)), color 120ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)); } .ds-rail-item svg { flex: none; opacity: 0.72; } .ds-rail-item:hover { background: rgba(255, 255, 255, 0.05); color: var(--text); } .ds-rail-item:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; } .ds-rail-item[aria-current=\"page\"] { background: var(--surface); color: #f7f5f1; font-weight: 600; } .ds-rail-item[aria-current=\"page\"] svg { color: #f7f5f1; opacity: 1; } .ds-rail-count { margin-left: auto; min-width: 20px; height: 20px; padding: 0 4px; border-radius: var(--radius-sm, 2px); display: inline-grid; place-items: center; font: 700 12px/1 var(--din, \"DIN Alternate\", \"Bahnschrift\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif); font-variant-numeric: tabular-nums; color: var(--text); border: 1px solid var(--line-strong); }"
+    },
+    {
+      "name": "State Marks and Tags",
+      "kind": "chip",
+      "refersTo": "tag",
+      "description": "States are ink squares and a word (filled on, half caution, hollow off, red failure); other tags are outlined; chips are monospace for quants, ids and versions.",
+      "html": "<div class=\"ds-tags\"><span class=\"ds-tag ds-state\"><span class=\"ds-mark ds-on\" aria-hidden=\"true\"></span>Model loaded</span><span class=\"ds-tag ds-state\"><span class=\"ds-mark ds-caution\" aria-hidden=\"true\"></span>noisy</span><span class=\"ds-tag ds-state\"><span class=\"ds-mark\" aria-hidden=\"true\"></span>Not installed</span><span class=\"ds-tag ds-state\"><span class=\"ds-mark ds-bad\" aria-hidden=\"true\"></span>invalid</span><span class=\"ds-tag\">Recommended</span><span class=\"ds-chip\">Q4_K_M</span></div>",
+      "css": ".ds-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; } .ds-tag { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 6px; border: 1px solid var(--line-strong, #8a8984); border-radius: var(--radius-sm, 2px); background: transparent; color: var(--text-2, #4f4e4a); font: 500 12px/1 var(--sans, -apple-system, BlinkMacSystemFont, \"Segoe UI Variable Text\", \"Segoe UI\", system-ui, sans-serif); white-space: nowrap; } .ds-tag.ds-state { border-color: transparent; padding: 0; } .ds-mark { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 1px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-3, #6c6a65); } .ds-mark.ds-on { background: var(--text, #141518); box-shadow: none; } .ds-mark.ds-caution { background: linear-gradient(90deg, var(--text, #141518) 50%, transparent 50%); box-shadow: inset 0 0 0 1.5px var(--text, #141518); } .ds-mark.ds-bad { background: var(--bad, #c22f22); box-shadow: none; } .ds-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border: 1px solid var(--line, #e6e5e0); border-radius: var(--radius-sm, 2px); background: var(--surface-2, #f8f8f6); color: var(--text-2, #4f4e4a); font: 500 12px/1 var(--mono, ui-monospace, \"SF Mono\", \"Cascadia Mono\", Consolas, Menlo, monospace); white-space: nowrap; }"
+    },
+    {
+      "name": "Stat Strip",
+      "kind": "card",
+      "refersTo": "stat-value",
+      "description": "A ruled strip of readings, not tiles: condensed caps label, the figure at 22px with its unit, a hint, a flat 4px meter.",
+      "html": "<div class=\"ds-stats\" role=\"group\" aria-label=\"Memory and GPU\"><div class=\"ds-stat\"><div class=\"ds-stat-label\">VRAM in use</div><div class=\"ds-stat-value\">2.0<span class=\"ds-stat-unit\"> / 31.8 GB</span></div><div class=\"ds-stat-hint\">29.9 GB free</div><div class=\"ds-meter\"><span style=\"width: 6%\"></span></div></div><div class=\"ds-stat\"><div class=\"ds-stat-label\">RAM in use</div><div class=\"ds-stat-value\">27<span class=\"ds-stat-unit\"> / 128 GB</span></div><div class=\"ds-stat-hint\">101 GB free</div><div class=\"ds-meter\"><span style=\"width: 21%\"></span></div></div><div class=\"ds-stat\"><div class=\"ds-stat-label\">GPU load</div><div class=\"ds-stat-value\">5<span class=\"ds-stat-unit\"> %</span></div><div class=\"ds-stat-hint\">47 °C, driver 621.01</div><div class=\"ds-meter\"><span style=\"width: 5%\"></span></div></div></div>",
+      "css": ".ds-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 24px; border-top: 1px solid var(--rule, #c9c8c2); } .ds-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px 0; border-bottom: 1px solid var(--line, #e6e5e0); } .ds-stat-label { font: 700 11px/1.2 var(--din-label, \"DIN Condensed\", \"Bahnschrift SemiCondensed\", \"DIN Alternate\", \"Bahnschrift\", -apple-system, \"Segoe UI\", sans-serif); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3, #6c6a65); } .ds-stat-value { margin-top: 4px; font: 700 22px/1.15 var(--din, \"DIN Alternate\", \"Bahnschrift\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif); letter-spacing: 0.01em; font-variant-numeric: tabular-nums; color: var(--text, #141518); } .ds-stat-unit { font: 700 13px/1 var(--din, \"DIN Alternate\", \"Bahnschrift\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif); letter-spacing: 0.02em; color: var(--text-3, #6c6a65); white-space: pre; } .ds-stat-hint { font: 400 12px/1.5 var(--sans, -apple-system, BlinkMacSystemFont, \"Segoe UI Variable Text\", \"Segoe UI\", system-ui, sans-serif); color: var(--text-2, #4f4e4a); } .ds-meter { position: relative; height: 4px; margin-top: 8px; background: var(--line, #e6e5e0); overflow: hidden; } .ds-meter > span { display: block; height: 100%; background: var(--text-2, #4f4e4a); transition: width 180ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)); }"
+    },
+    {
+      "name": "Timing Table",
+      "kind": "custom",
+      "refersTo": "timing-best",
+      "description": "The signature: a ruled timing sheet on the ground. The speed figure leads at 15px and takes the triad only inside a like-for-like race; To best shows the interval; an invalid run is struck in place; a newly posted figure flashes once.",
+      "html": "<section class=\"ds-sheet\"><div class=\"ds-sheet-head\"><h2>Latest results</h2><span class=\"ds-key\"><span class=\"ds-k ds-k-best\">Fastest like for like</span><span class=\"ds-k ds-k-pb\">Engine's best</span><span class=\"ds-k ds-k-slow\">Slower than its best</span></span></div><table class=\"ds-timing\"><thead><tr><th>Model</th><th>Engine</th><th>Thinking</th><th class=\"ds-num\">Slots</th><th class=\"ds-num\">Chat decode<span class=\"ds-unit\">tok/s</span></th><th class=\"ds-num\">To best<span class=\"ds-unit\">tok/s</span></th><th>Verdict</th></tr></thead><tbody><tr><td><span class=\"ds-main\">qwen3.6-35b-a3b</span><span class=\"ds-sub\">quick</span></td><td><span class=\"ds-cell\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 44 44\" role=\"img\" aria-label=\"LC icon\"><rect width=\"44\" height=\"44\" rx=\"4.4\" fill=\"#0f766e\"/><text x=\"22\" y=\"28\" text-anchor=\"middle\" font-weight=\"700\" font-size=\"16\" letter-spacing=\"0.4\" fill=\"#ffffff\" style=\"font-family: var(--din, 'DIN Alternate', 'Bahnschrift', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif)\">LC</text></svg>llama.cpp b11541</span></td><td>off</td><td class=\"ds-num ds-fig\">1</td><td class=\"ds-num ds-fig ds-lead ds-best\" title=\"fastest like-for-like run on this machine\"><span class=\"ds-posted\">231.7</span></td><td class=\"ds-num ds-fig ds-best\">Best</td><td><span class=\"ds-state\"><span class=\"ds-mark ds-on\" aria-hidden=\"true\"></span>valid</span></td></tr><tr><td><span class=\"ds-main\">qwen3.6-35b-a3b</span><span class=\"ds-sub\">quick</span></td><td><span class=\"ds-cell\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 44 44\" role=\"img\" aria-label=\"LM icon\"><rect width=\"44\" height=\"44\" rx=\"4.4\" fill=\"#4f46e5\"/><text x=\"22\" y=\"28\" text-anchor=\"middle\" font-weight=\"700\" font-size=\"16\" letter-spacing=\"0.4\" fill=\"#ffffff\" style=\"font-family: var(--din, 'DIN Alternate', 'Bahnschrift', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif)\">LM</text></svg>LM Studio</span></td><td>off</td><td class=\"ds-num ds-fig\">1</td><td class=\"ds-num ds-fig ds-lead ds-pb\" title=\"this engine's best like-for-like run\">212.4</td><td class=\"ds-num ds-fig\">−19.3</td><td><span class=\"ds-state\"><span class=\"ds-mark ds-on\" aria-hidden=\"true\"></span>valid</span></td></tr><tr><td><span class=\"ds-main\">qwen3.6-35b-a3b</span><span class=\"ds-sub\">quick</span></td><td><span class=\"ds-cell\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 44 44\" role=\"img\" aria-label=\"LM icon\"><rect width=\"44\" height=\"44\" rx=\"4.4\" fill=\"#4f46e5\"/><text x=\"22\" y=\"28\" text-anchor=\"middle\" font-weight=\"700\" font-size=\"16\" letter-spacing=\"0.4\" fill=\"#ffffff\" style=\"font-family: var(--din, 'DIN Alternate', 'Bahnschrift', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif)\">LM</text></svg>LM Studio</span></td><td>off</td><td class=\"ds-num ds-fig\">1</td><td class=\"ds-num ds-fig ds-lead ds-slow\" title=\"slower than this engine's best like-for-like run\">198.2</td><td class=\"ds-num ds-fig\">−33.5</td><td><span class=\"ds-state\"><span class=\"ds-mark ds-on\" aria-hidden=\"true\"></span>valid</span></td></tr><tr><td><span class=\"ds-main\">qwen3.6-35b-a3b</span><span class=\"ds-sub\">quick</span></td><td><span class=\"ds-cell\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 44 44\" role=\"img\" aria-label=\"OL icon\"><rect width=\"44\" height=\"44\" rx=\"4.4\" fill=\"#334155\"/><text x=\"22\" y=\"28\" text-anchor=\"middle\" font-weight=\"700\" font-size=\"16\" letter-spacing=\"0.4\" fill=\"#ffffff\" style=\"font-family: var(--din, 'DIN Alternate', 'Bahnschrift', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif)\">OL</text></svg>Ollama 0.12.3</span></td><td>off</td><td class=\"ds-num ds-fig\">1</td><td class=\"ds-num ds-fig ds-lead ds-struck\" title=\"invalid run, not ranked\">174.9</td><td class=\"ds-num ds-fig\"></td><td><span class=\"ds-state\"><span class=\"ds-mark ds-bad\" aria-hidden=\"true\"></span>invalid</span></td></tr></tbody></table></section>",
+      "css": ".ds-sheet { font: 400 13px/1.5 var(--sans, -apple-system, BlinkMacSystemFont, \"Segoe UI Variable Text\", \"Segoe UI\", system-ui, sans-serif); color: var(--text, #141518); } .ds-sheet-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 28px; margin-bottom: 12px; } .ds-sheet-head h2 { margin: 0; font: 600 15px/1.3 var(--sans, -apple-system, BlinkMacSystemFont, \"Segoe UI Variable Text\", \"Segoe UI\", system-ui, sans-serif); color: var(--text, #141518); } .ds-key { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 12px; } .ds-k { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2, #4f4e4a); white-space: nowrap; } .ds-k::before { content: \"\"; width: 8px; height: 8px; border-radius: 1px; } .ds-k-best::before { background: var(--best, #6a3ad0); } .ds-k-pb::before { background: var(--pb, #1c7c47); } .ds-k-slow::before { background: var(--slow, #8f6200); } .ds-timing { width: 100%; border-collapse: collapse; border-top: 1px solid var(--rule, #c9c8c2); } .ds-timing th { padding: 8px 12px; text-align: left; vertical-align: bottom; white-space: nowrap; font: 700 11px/1.2 var(--din-label, \"DIN Condensed\", \"Bahnschrift SemiCondensed\", \"DIN Alternate\", \"Bahnschrift\", -apple-system, \"Segoe UI\", sans-serif); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3, #6c6a65); border-bottom: 1px solid var(--rule, #c9c8c2); } .ds-timing td { padding: 8px 12px; vertical-align: middle; white-space: nowrap; border-bottom: 1px solid var(--line, #e6e5e0); } .ds-timing th:first-child, .ds-timing td:first-child { padding-left: 0; } .ds-timing th:last-child, .ds-timing td:last-child { padding-right: 0; } .ds-timing tbody tr:last-child td { border-bottom: 0; } .ds-timing tbody tr td { transition: background-color 100ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)); } .ds-timing tbody tr:hover td { background: var(--accent-soft, rgba(20, 21, 24, 0.06)); } .ds-timing .ds-num { text-align: right; } .ds-unit { display: block; } .ds-fig { font-family: var(--din, \"DIN Alternate\", \"Bahnschrift\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; } .ds-lead { font-size: 15px; } .ds-best { color: var(--best, #6a3ad0); } .ds-pb { color: var(--pb, #1c7c47); } .ds-slow { color: var(--slow, #8f6200); } .ds-struck { color: var(--text-3, #6c6a65); text-decoration: line-through; text-decoration-thickness: 1px; } .ds-cell { display: flex; align-items: center; gap: 10px; } .ds-main { display: block; font-weight: 600; } .ds-sub { display: block; font-size: 12px; color: var(--text-3, #6c6a65); } .ds-state { display: inline-flex; align-items: center; gap: 6px; font: 500 12px/1 var(--sans, -apple-system, BlinkMacSystemFont, \"Segoe UI Variable Text\", \"Segoe UI\", system-ui, sans-serif); color: var(--text-2, #4f4e4a); } .ds-mark { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 1px; } .ds-mark.ds-on { background: var(--text, #141518); } .ds-mark.ds-bad { background: var(--bad, #c22f22); } .ds-posted { animation: ds-post 900ms var(--ease, cubic-bezier(0.2, 0.7, 0.2, 1)) 1; border-radius: var(--radius-sm, 2px); } @keyframes ds-post { 0% { background-color: transparent; } 18% { background-color: color-mix(in srgb, currentColor 28%, transparent); } 100% { background-color: transparent; } } @media (prefers-reduced-motion: reduce) { .ds-posted { animation: none; } .ds-timing tbody tr td { transition: none; } }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Timing Screen",
+    "overview": "Anvil is the timing screen for local inference. Every engine on the machine runs the same laps, and the screen says who is fastest, by how much, and under which conditions. The direction, Live timing, borrows from motorsport timing towers and printed classification sheets: a dark rail down the left like a timing tower, ruled rows on an asphalt-graphite ground (paper in light), and figures that are the product, bold and tabular in a DIN-style face, ranked by weight, case and rule rather than by boxes and colour.\n\nDensity is high and calm, because the window stays open beside a terminal for hours. A page is one header row, a strip of readings, then tables with fixed columns whose values update in place. Colour is scarce on purpose: purple, green and yellow appear only on speed figures and only between like-for-like runs, red only for failure and danger, and everything else is ink on ground. The selected thing burns brightest while the rest recedes, and one control per view is filled.\n\nThe system refuses the category's SaaS card dashboard: stat tiles, icon chips, soft shadows and slate-blue glow. Dark is tuned first, as a lightness ladder rather than one black plane; light keeps the same dark rail and status bar around a paper sheet. This file covers the desktop app (`src/`); the landing page under `site/` keeps its own stylesheet.",
+    "keyCharacteristics": [
+      "A dark rail and status bar in both themes; a graphite ladder in dark, paper and black ink in light.",
+      "Every measurement in a bold, tabular DIN-style face; condensed caps for column labels; the platform sans for prose.",
+      "Ruled rows and tables on the ground instead of cards, with fixed columns and values updated in place.",
+      "Square geometry: 2 to 4 px radii, square status marks, a square switch.",
+      "The timing triad (purple, green, yellow) reserved for like-for-like speed figures; red only for failure and danger.",
+      "One filled primary per view, in ink (light) or warm off-white (dark).",
+      "Motion limited to 120 to 180 ms colour and opacity changes, plus one signature flash when a figure posts."
+    ],
+    "rules": [
+      {
+        "name": "The Like-for-Like Rule",
+        "body": "Purple, green and yellow mark speed figures only, and only inside a race: two or more valid runs with the same model, suite, run type, thinking state, parallel slots and machine (`src/lib/timing.ts`). A lone run, unlike runs and noisy runs carry no colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The Red Means Failure Rule",
+        "body": "Red is failure and danger, nothing else. A slow result is yellow or plain ink, never red; a category is a series colour, never red.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink State Rule",
+        "body": "States are ink, told apart by shape: a filled square is on (loaded, valid, fits), a half-filled square is caution (noisy, server on with no model, update available), a hollow square is off. The ok and warn tokens resolve to the ink in both themes.",
+        "section": "colors"
+      },
+      {
+        "name": "The Figure Face Rule",
+        "body": "A measurement is always set in the figure face, bold and tabular; prose never is. Units step down to Label Ink beside their figure, in the same face.",
+        "section": "typography"
+      },
+      {
+        "name": "The Five Sizes Rule",
+        "body": "Type ranks by weight, case and rule across five sizes: 11, 12, 13, 15 and 22 px. A new screen adds no sixth size.",
+        "section": "typography"
+      },
+      {
+        "name": "The Custom Property Rule",
+        "body": "The DIN faces are reached only through `var(--din)` and `var(--din-label)`; no component names DIN Alternate, DIN Condensed or Bahnschrift, so the self-hosted family replaces them in one place.",
+        "section": "typography"
+      },
+      {
+        "name": "The Ruled Rows Rule",
+        "body": "A list of things (engines, models, tools, picks, glossary terms) is ruled rows on the ground with shared columns, never a grid of boxes. A panel holds a form, a tool or a chart, never a list item.",
+        "section": "layout"
+      },
+      {
+        "name": "The Timing Tower Rule",
+        "body": "The rail and the status bar frame every page in their dark values, in both themes.",
+        "section": "layout"
+      },
+      {
+        "name": "The Flat Ground Rule",
+        "body": "Rows, tables, strips and panels never cast shadows. A lifted element is a floating layer, or it is not lifted.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Broken Corner Rule",
+        "body": "Radii are 1px (marks), 2, 3 or 4 px. A new component picks one of them; nothing rounds further.",
+        "section": "shapes"
+      },
+      {
+        "name": "The One Primary Rule",
+        "body": "One filled button per view, in ink. Every other action is outlined or ghost, and a primary inside a ruled list is demoted to outlined.",
+        "section": "components"
+      },
+      {
+        "name": "The Posting Rule",
+        "body": "A newly measured figure flashes once in its timing colour, in place, with its gap updated beside it; the layout never shifts, nothing flashes on first load, and reduced motion removes it.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "**Do** set every measurement in the figure face, bold and tabular, and right-align it in tables.",
+      "**Do** keep one filled primary per view: ink in light, warm off-white in dark, at the right of the page header or as a form's submit.",
+      "**Do** colour a speed figure purple, green or yellow only inside a like-for-like race, and set the timing key once per screen beside the first marked table or chart.",
+      "**Do** print a figure's conditions (thinking state, parallel slots) in its row, so no colour is read without them.",
+      "**Do** strike an invalid result in place (Label Ink, line-through; a red outline for its bar) instead of hiding it.",
+      "**Do** show state as an ink square mark and a word: filled on, half caution, hollow off.",
+      "**Do** build lists as ruled rows on the ground with shared fixed columns, a Sheet Rule above and hairlines between rows.",
+      "**Do** keep the rail and the status bar in their dark values in both themes.",
+      "**Do** put engine logos, unaltered, on the neutral logo tile in both themes.",
+      "**Do** keep motion to 120 to 180ms colour and opacity transitions on `var(--ease)`, update live values in place, and let reduced motion remove the posting flash.",
+      "**Do** theme the browser's own surfaces from the palette: selection at 22 percent ink, the caret in ink, thin scrollbars in ink tints, a 2px ink focus outline."
+    ],
+    "donts": [
+      "**Don't** build the category's SaaS card dashboard: stat tiles, icon chips, soft shadows, slate-blue glow.",
+      "**Don't** use purple, green or yellow in Anvil's own UI for anything but timing marks: not for states, categories, links, highlights or selection. Categories take series colours.",
+      "**Don't** use red for slow; red is failure and danger only.",
+      "**Don't** colour a lone run, a noisy run, or runs with different thinking states or slots as a race.",
+      "**Don't** put a shadow on anything that is not a floating layer.",
+      "**Don't** round past 4px, or draw pill-shaped or circular containers, tags, marks or switches.",
+      "**Don't** place a caps label, kicker or eyebrow above a heading; condensed caps label columns, readings and groups only.",
+      "**Don't** wrap list items in boxes or nest panels; inside a panel, divide with hairlines.",
+      "**Don't** add a sixth type size or set running text below 12px.",
+      "**Don't** name the DIN faces directly; use `var(--din)` and `var(--din-label)`.",
+      "**Don't** recolour or alter an engine logo, or set it on anything but the neutral logo tile.",
+      "**Don't** stand Unicode arrows or emoji in for icons; draw from the line set.",
+      "**Don't** animate content in: no entrance animations, slides or rises. Floating layers fade."
+    ]
+  }
+}

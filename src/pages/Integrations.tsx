@@ -379,14 +379,13 @@ export default function Integrations() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="System"
         title="Integrations"
         description="Point Claude Code, editors and scripts at a local model. Copy the settings or save them to a file you choose."
       />
       {error && <Notice tone="error">{error}</Notice>}
 
       <section className="card" aria-label="Endpoint">
-        <CardHeader title="Engine and model" icon={<span className="stat-icon"><Icon name="engine" size={15} /></span>} />
+        <CardHeader title="Engine and model" level={2} icon={<span className="stat-icon"><Icon name="engine" size={15} /></span>} />
         {engines.length === 0 && (
           <div style={{ marginBottom: 12 }}>
             <Notice tone="warn">No engine is running. Start one from Engines or Profiles, or type its address below.</Notice>
