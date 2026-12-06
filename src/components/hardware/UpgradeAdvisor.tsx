@@ -2,6 +2,7 @@
 // saw, what to do, the expected effect, and the measurement or reference behind it.
 import type { Evidence, HardwareAdvice, UpgradeSuggestion } from "../../lib/api";
 import { Badge, Card, CardHeader, Icon, Notice, Skeleton, TableWrap, type IconName, type Tone } from "../ui";
+import { ForNewcomers, useExperience } from "../../lib/experience";
 
 const EVIDENCE: Record<Evidence, { label: string; tone: Tone; title: string }> = {
   measured: { label: "Measured", tone: "ok", title: "Measured on the reference PC (local-llm-benchmarks)" },
@@ -23,6 +24,8 @@ const LEVEL: Record<UpgradeSuggestion["level"], { label: string; tone: Tone }> =
 const PART_ICON: Record<UpgradeSuggestion["part"], IconName> = { gpu: "hardware", memory: "memory", power: "zap", driver: "refresh" };
 
 function SuggestionCard({ s }: { s: UpgradeSuggestion }) {
+  // Experts get the evidence unfolded: data over advice.
+  const { isExpert } = useExperience();
   const ev = EVIDENCE[s.evidence];
   return (
     <li className={`advice-item advice-${s.level}`} aria-label={s.title}>
@@ -38,7 +41,7 @@ function SuggestionCard({ s }: { s: UpgradeSuggestion }) {
           <p className="small" style={{ margin: 0 }}>{s.observed}</p>
           <p className="small" style={{ margin: 0 }}><strong>What to do:</strong> {s.action}</p>
           <p className="small muted" style={{ margin: 0 }}><strong>Expected effect:</strong> {s.effect}</p>
-          <details className="small">
+          <details className="small" open={isExpert}>
             <summary>Evidence{s.next_check ? " and how to confirm" : ""}</summary>
             <p className="muted" style={{ margin: "4px 0 0" }}>{s.source}</p>
             {s.next_check && <p className="muted" style={{ margin: "4px 0 0" }}><strong>Confirm on this machine:</strong> {s.next_check}</p>}
@@ -96,9 +99,11 @@ export default function UpgradeAdvisor({ advice, error, loading }: { advice: Har
         icon={<span className="stat-icon" style={{ width: 30, height: 30, borderRadius: 9 }}><Icon name="zap" size={16} /></span>}
         actions={advice?.largest_model ? <span className="small subtle">Checked against {advice.largest_model[0]} ({modelGb(advice.largest_model[1])}), your largest model</span> : undefined}
       />
-      <p className="small muted" style={{ marginTop: 0, marginBottom: 12 }}>
-        Explicit rules, each with its evidence. Drive placement advice is under Storage below; a faster drive only shortens load times.
-      </p>
+      <ForNewcomers>
+        <p className="small muted" style={{ marginTop: 0, marginBottom: 12 }}>
+          Explicit rules, each with its evidence. Drive placement advice is under Storage below; a faster drive only shortens load times.
+        </p>
+      </ForNewcomers>
       {loading && !advice && <Skeleton height={90} style={{ borderRadius: 12 }} />}
       {error && <Notice tone="error">Could not read memory and power details: {error}</Notice>}
       {advice && (

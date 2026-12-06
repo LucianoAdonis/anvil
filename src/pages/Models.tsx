@@ -9,6 +9,7 @@ import type { HfModelInfo, FitEstimate, GgufInfo, JobDoneEvent, JobProgressEvent
 import { bytes, errorText, pct, quantOf } from "../lib/format";
 import { Tip } from "../components/Tip";
 import { tipSlug } from "../lib/tips";
+import { useExperience } from "../lib/experience";
 import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, ProgressBar, SegmentedControl, Skeleton, TableWrap, type Tone } from "../components/ui";
 import { HelpTip } from "../components/help/HelpTip";
 import RunModelButton from "../components/engines/RunModelButton";
@@ -55,6 +56,7 @@ export default function Models() {
   const [suggestedError, setSuggestedError] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<Tab>("library");
+  const { showGuidance } = useExperience();
   const [downloadFilterQuant, setDownloadFilterQuant] = useState("");
   // Warns when downloads land on a hard drive or a clearly slower drive (Hardware, Storage).
   const [storageHint, setStorageHint] = useState<StorageAdviceItem | null>(null);
@@ -206,7 +208,7 @@ export default function Models() {
       <PageHeader
         eyebrow="Run"
         title="Models"
-        description="One library for every engine. Read GGUF headers, check the VRAM fit at your context, and download from Hugging Face."
+        description={showGuidance ? "One library for every engine. Read GGUF headers, check the VRAM fit at your context, and download from Hugging Face." : undefined}
         actions={
           <SegmentedControl<Tab>
             label="Models view"

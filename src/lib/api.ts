@@ -1729,9 +1729,15 @@ export interface Profile {
   env?: Record<string, string>;
 }
 
+/** How much the UI explains: "new" to local models, "some" (uses LM Studio or Ollama), or
+ * "expert" (runs llama.cpp themselves). See src/lib/experience.tsx. */
+export type Experience = "new" | "some" | "expert";
+
 export interface Settings {
   /** The first-run guide was finished or skipped. */
   onboarded?: boolean;
+  /** Missing or null until the user picks a level (the first-run guide asks). */
+  experience?: Experience | null;
   /** Check for Anvil updates at start-up and every 6 hours (default on). */
   update_checks?: boolean;
   /** Open editors with advanced options showing. */

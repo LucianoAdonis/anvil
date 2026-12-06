@@ -59,7 +59,7 @@ export function recommendEngine(hw: HardwareInfo, installs: EngineInstall[], run
     kind: "llamacpp",
     present: has("llamacpp"),
     running: running.some((e) => e.kind === "llamacpp" && e.running),
-    reason: `It is open source (MIT), exposes every setting, and Anvil installs ${why} from the official GitHub release with one click.`,
+    reason: `It is open source (MIT), takes any llama-server flag, and Anvil installs ${why} from the official GitHub release with one click.`,
   };
 }
 

@@ -38,7 +38,7 @@ export const GLOSSARY: GlossaryEntry[] = [
       "Other apps call it a runtime (LM Studio), a backend (LocalAI), an inference server (vLLM, SGLang) or a loader (text-generation-webui); it is the same thing. Most engines speak the OpenAI API, so the same app can use any of them.",
       "Engines differ in speed, in which settings they expose, and in how they store models. Anvil installs and starts some engines itself (from their official source, with profiles), and connects to the others when they are running.",
     ],
-    example: "llama.cpp exposes every setting. LM Studio adds a friendly app on top of the same core. Ollama is one command to pull and run.",
+    example: "llama.cpp is configured entirely with command-line flags. LM Studio adds a friendly app on top of the same core. Ollama is one command to pull and run.",
     related: ["model", "openai-api", "profile"],
   },
   {
@@ -317,7 +317,7 @@ export const GLOSSARY: GlossaryEntry[] = [
     term: "Port",
     aka: ["127.0.0.1", "localhost"],
     category: "settings",
-    short: "The number in the engine's address. Two engines cannot share one. LM Studio uses 1234, Ollama 11434, llama.cpp 8080 by default.",
+    short: "The number in the engine's address. Two engines cannot share one. LM Studio uses 1234, Ollama 11434, llama-server 9931 by default (8080 in builds before October 2026).",
     body: ["Anvil probes the usual ports to find running engines, and you can add more in Settings."],
     related: ["openai-api"],
   },
@@ -328,7 +328,7 @@ export const GLOSSARY: GlossaryEntry[] = [
     category: "anvil",
     short: "One saved engine setup: model, context, slots, GPU layers, KV cache, thinking and any raw arguments. One TOML file each.",
     body: [
-      "Profiles live in the profiles folder of the Anvil home as plain TOML. Edit them in the app or in a text editor; Anvil shows the exact command line before it starts anything.",
+      "Profiles live in the profiles folder of the Anvil home as plain TOML. Edit them in the app or in a text editor; the profile editor shows the exact command line it runs.",
       "Benchmarks record the profile they ran with, so a result always says how it was measured.",
     ],
     related: ["engine", "raw-args"],

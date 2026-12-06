@@ -12,6 +12,7 @@ import { HelpTip } from "./HelpTip";
 import { HelpContext } from "./HelpContext";
 import { CommandPalette, filterPalette, type PaletteItem } from "./CommandPalette";
 import { Onboarding } from "./Onboarding";
+import { ExperienceProvider, useExperience } from "../../lib/experience";
 import { TransferPanel } from "./TransferPanel";
 import { WhatAnvilChanges } from "./WhatAnvilChanges";
 import Glossary from "../../pages/Glossary";
@@ -36,6 +37,23 @@ describe("HelpTip", () => {
     await userEvent.click(screen.getByRole("button", { name: /read more/i }));
     expect(openGlossary).toHaveBeenCalledWith("context");
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("is hidden at the expert level", async () => {
+    function Level() {
+      const x = useExperience();
+      return <span data-testid="level">{x.ready ? x.level : ""}</span>;
+    }
+    const base = await api.settingsGet();
+    vi.mocked(api.settingsGet).mockResolvedValueOnce({ ...base, onboarded: true, experience: "expert" });
+    render(
+      <ExperienceProvider>
+        <Level />
+        <label>Context <HelpTip term="context" /><input /></label>
+      </ExperienceProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId("level")).toHaveTextContent("expert"));
+    expect(screen.queryByRole("button", { name: /what is context length/i })).not.toBeInTheDocument();
   });
 
   it("closes on Escape and works with custom text", async () => {
@@ -90,24 +108,84 @@ describe("CommandPalette", () => {
 describe("Onboarding", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("walks through the steps with a recommendation and marks itself done", async () => {
+  it("asks the level first; an expert gets no guide, and both answers are saved at once", async () => {
     const onClose = vi.fn();
     const onNavigate = vi.fn();
     render(<Onboarding onClose={onClose} onNavigate={onNavigate} />);
-    expect(screen.getByText(/what anvil never does/i)).toBeInTheDocument();
-    expect(screen.getByText(/send telemetry or analytics/i)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /^next/i }));
+    expect(screen.getByRole("group", { name: /your experience with local models/i })).toBeInTheDocument();
+    expect(screen.queryByText(/what anvil never does/i)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /i run llama\.cpp myself/i }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(api.settingsSave).toHaveBeenCalledTimes(1);
+    expect(api.settingsSave).toHaveBeenCalledWith(expect.objectContaining({ experience: "expert", onboarded: true, show_advanced: true }));
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(screen.queryByText(/RTX 5090/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the guide for newcomers, words explained, and ends on a first chat", async () => {
+    const onClose = vi.fn();
+    const onNavigate = vi.fn();
+    render(<Onboarding onClose={onClose} onNavigate={onNavigate} />);
+    await userEvent.click(screen.getByRole("button", { name: /new to local models/i }));
+    await waitFor(() => expect(api.settingsSave).toHaveBeenCalledWith(expect.objectContaining({ experience: "new" })));
     expect(await screen.findByText(/RTX 5090/)).toBeInTheDocument();
+    expect(screen.getByText(/models run fastest when they fit entirely in gpu memory/i)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /^next/i }));
     expect(await screen.findByText(/start with lm studio/i)).toBeInTheDocument();
+    expect(screen.getByText(/is the program that loads a model/i)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /^next/i }));
     expect(await screen.findByText("Qwen3.5 9B")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /download 5.7 GB from hugging face/i }));
     await waitFor(() => expect(api.downloadEnqueue).toHaveBeenCalledWith(expect.objectContaining({ repo: "unsloth/Qwen3.5-9B-GGUF", path: "Qwen3.5-9B-Q4_K_M.gguf" })));
     await userEvent.click(screen.getByRole("button", { name: /^next/i }));
-    await userEvent.click(await screen.findByRole("button", { name: /run the quick benchmark/i }));
-    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith("benchmarks"));
-    expect(api.settingsSave).toHaveBeenCalledWith(expect.objectContaining({ onboarded: true }));
+    expect(screen.getByRole("button", { name: /run the quick benchmark/i })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: /chat with it/i }));
+    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith("chat"));
+    expect(api.settingsSave).toHaveBeenLastCalledWith(expect.objectContaining({ onboarded: true, experience: "new" }));
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("gives LM Studio and Ollama users two steps with suggestions and no definitions", async () => {
+    render(<Onboarding onClose={vi.fn()} onNavigate={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: /i use lm studio or ollama/i }));
+    const steps = screen.getByRole("list", { name: /guide steps/i });
+    expect(steps.querySelectorAll("li")).toHaveLength(3);
+    expect(await screen.findByText(/LM Studio on :1235/)).toBeInTheDocument();
+    expect(await screen.findByText(/start with lm studio/i)).toBeInTheDocument();
+    expect(screen.queryByText(/is the program that loads a model/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/models run fastest/i)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^next/i }));
+    expect(await screen.findByText("Qwen3.5 9B")).toBeInTheDocument();
+    expect(screen.queryByText(/is the file with the ai itself/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /chat with it/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^done/i })).toBeInTheDocument();
+  });
+
+  it("opens a glossary entry inside the guide instead of behind it", async () => {
+    const openGlossary = vi.fn();
+    render(
+      <HelpContext.Provider value={{ openGlossary }}>
+        <Onboarding onClose={vi.fn()} onNavigate={vi.fn()} />
+      </HelpContext.Provider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /new to local models/i }));
+    await userEvent.click(await screen.findByRole("button", { name: /^next/i }));
+    await userEvent.click(await screen.findByRole("button", { name: /what is engine\?/i }));
+    await userEvent.click(screen.getByRole("button", { name: /read more/i }));
+    expect(openGlossary).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "Engine" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /back to the guide/i }));
+    expect(screen.getByText(/start with lm studio/i)).toBeInTheDocument();
+  });
+
+  it("pauses instead of ending when a button opens a page", async () => {
+    const onClose = vi.fn();
+    const onNavigate = vi.fn();
+    render(<Onboarding onClose={onClose} onNavigate={onNavigate} />);
+    await userEvent.click(screen.getByRole("button", { name: /new to local models/i }));
+    await userEvent.click(await screen.findByRole("button", { name: /^next/i }));
+    await userEvent.click(await screen.findByRole("button", { name: /open engines/i }));
+    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith("engines", { step: 2 }));
     expect(onClose).toHaveBeenCalled();
   });
 

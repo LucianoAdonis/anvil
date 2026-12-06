@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { ToolNetwork, ToolRisk, ToolServerEntry, ToolServerSetting } from "../../lib/api";
 import { Badge, Button, Card, Chip, Drawer, Notice, TextArea, TextInput, Toggle, type Tone } from "../ui";
 import ToolServerIcon from "./ToolServerIcon";
+import { useExperience } from "../../lib/experience";
 
 export const NETWORK_TEXT: Record<ToolNetwork, string> = {
   local: "Local: nothing leaves this PC",
@@ -75,6 +76,8 @@ export function ServerDrawer({ entry, setting, onSave, onClose }: {
   const [auto, setAuto] = useState(setting.auto_approve.join(", "));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Experts see the command without unfolding it.
+  const { isExpert } = useExperience();
   const takesDirs = entry.args.some((a) => a === "{dirs}" || a === "{dir}");
   const takesFile = entry.args.includes("{file}");
 
@@ -124,7 +127,7 @@ export function ServerDrawer({ entry, setting, onSave, onClose }: {
         )}
         <TextArea label="Extra arguments" hint="One per line, added after the catalog arguments (for Docker, before the image)." rows={2} value={extra} onChange={(e) => setExtra(e.target.value)} />
         <TextInput label="Run without asking" hint="Tool names, comma separated. In Anvil's chat these run without the Allow prompt; Cline gets them as autoApprove. Read-only local tools never ask anyway." value={auto} onChange={(e) => setAuto(e.target.value)} />
-        <details>
+        <details open={isExpert}>
           <summary className="small">Command and notes</summary>
           <pre className="console">{[entry.command, ...entry.args].join(" ")}</pre>
           <ul className="small">

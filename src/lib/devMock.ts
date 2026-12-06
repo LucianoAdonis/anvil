@@ -410,6 +410,14 @@ function specializedPreview(filter: SpecializedFilter | undefined) {
 
 export function installBrowserPreview() {
   window.__ANVIL_PREVIEW__ = true;
+  // Experience levels (src/lib/experience.tsx): #level=new, #level=some or #level=expert; #level=ask
+  // shows the one-time question an install from before levels gets. Expert turns advanced options
+  // on, as choosing it in the app does.
+  const level = window.location.hash.match(/level=(new|some|expert|ask)/)?.[1];
+  if (level) {
+    settings = { ...settings, onboarded: true, experience: level === "ask" ? null : (level as Settings["experience"]) };
+    if (level === "expert") settings = { ...settings, show_advanced: true };
+  }
   mockIPC((cmd, args) => handleAll(cmd, args as Record<string, unknown> | undefined), { shouldMockEvents: true });
 }
 

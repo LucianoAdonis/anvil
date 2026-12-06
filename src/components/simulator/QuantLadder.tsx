@@ -2,6 +2,7 @@
 // Data: data/simulator.json (quants, quality). docs/SIMULATOR.md.
 import { SIM, sizeAt, type SimModel } from "../../lib/simulator";
 import { Badge } from "../ui";
+import { ForNewcomers, Verdict } from "../../lib/experience";
 
 function pctOfFull(mmlu: number | null): string {
   if (mmlu == null) return "n/a";
@@ -50,7 +51,7 @@ export function QuantLadder({ model, quant, onPick }: { model: SimModel; quant: 
                   <td className="num">{native ? "" : `${sizeAt(model, q.id).gb.toFixed(1)} GB`}</td>
                   <td>
                     <Badge tone={q.tone}>{q.label}</Badge>
-                    <div className="small muted">{q.text}</div>
+                    <Verdict><div className="small muted">{q.text}</div></Verdict>
                   </td>
                   <td className="num">{q.kld != null ? q.kld.toFixed(4) : "n/a"}</td>
                   <td className="num">{q.top_diff != null ? `${q.top_diff.toFixed(1)}%` : "n/a"}</td>
@@ -62,9 +63,11 @@ export function QuantLadder({ model, quant, onPick }: { model: SimModel; quant: 
         </table>
       </div>
       <p className="small muted"><strong>Typical values.</strong> {SIM.quality.note}</p>
-      <ul className="small">
-        {SIM.quality.rules.map((r) => <li key={r}>{r}</li>)}
-      </ul>
+      <ForNewcomers>
+        <ul className="small">
+          {SIM.quality.rules.map((r) => <li key={r}>{r}</li>)}
+        </ul>
+      </ForNewcomers>
       <ul className="small subtle" aria-label="Quality sources">
         {SIM.quality.sources.map((s) => (
           <li key={s.id}>{s.text} <a href={s.url} target="_blank" rel="noreferrer">Source</a></li>

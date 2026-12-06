@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { PageId } from "../App";
 import { api, type HardwareInfo, type BenchResult, ENGINE_NAMES } from "../lib/api";
 import { useEngineStatus } from "../lib/engineStatus";
+import { ForNewcomers } from "../lib/experience";
 import { bytes, errorText, modelName, tps } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
@@ -54,7 +55,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
         <div style={{ position: "relative", zIndex: 1 }}>
           <div className="eyebrow">Home</div>
           <h1>Anvil</h1>
-          <p className="lead">Your local LLM workbench. Run engines, keep one model library, and measure speed with repeatable tests.</p>
+          <ForNewcomers><p className="lead">Your local LLM workbench. Run engines, keep one model library, and measure speed with repeatable tests.</p></ForNewcomers>
         </div>
         <div className="actions">
           <Button icon="engine" onClick={() => onNavigate("engines")}>Manage engines</Button>
@@ -104,7 +105,6 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
             </div>
           ) : runningEngines.length > 0 ? (
             <>
-              <p className="muted small" style={{ marginBottom: 12 }}>{`${runningEngines.length} ${runningEngines.length === 1 ? "engine" : "engines"} running`}</p>
               <div className="stack">
                 {runningEngines.map((eng) => {
                   const meta = engineMeta(eng.kind);
