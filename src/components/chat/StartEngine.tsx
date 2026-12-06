@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { api, ENGINE_NAMES, type EngineModel, type EngineStatus, type Profile, type StartedEngine } from "../../lib/api";
 import { errorText, isQuickLaunch } from "../../lib/format";
 import { getEngineSnapshot, trackStarted } from "../../lib/engineStatus";
-import { readyModel, refusalAfter, type Refusal } from "../../lib/startOutcome";
+import { readyModel, refusalAfter, withConsoleHint, type Refusal } from "../../lib/startOutcome";
 import { RefusalNote, StartedNote } from "../engines/StartDecisionNote";
 import { Button, Icon, Notice } from "../ui";
 
@@ -19,7 +19,7 @@ async function waitForStart(s: StartedEngine, model: string | null, name: string
   const r = await trackStarted(s, { wantModel: s.engine !== "ollama" && s.engine !== "llamaswap", model: readyModel(s.engine, model, isQuickLaunch(s.profile)), timeoutMs: CHAT_START_TIMEOUT_MS });
   if (r === "crashed") {
     const why = getEngineSnapshot().timedOut.find((t) => t.kind === s.engine)?.message;
-    return `${why ?? `${name} stopped before it was ready.`} Its console is on the Engines page.`;
+    return withConsoleHint(why ?? `${name} stopped before it was ready.`);
   }
   if (r === "stopped") return `${name} was stopped before it was ready.`;
   // Ready (or reused): Chat looks for it, a few times while the list catches up.

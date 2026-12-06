@@ -109,6 +109,12 @@ export function outcomeLine(o: Pick<ModelActionOutcome, "message" | "reused" | "
   return { tone: o.reused ? "info" : "success", text, detail };
 }
 
+/** A start's failure with where to look next, unless it already says so. Pure. */
+export function withConsoleHint(message: string): string {
+  const m = message.trim();
+  return /console/i.test(m) ? m : `${m} Its console is on the Engines page.`;
+}
+
 /** Engines whose server serves the one model it was started with; a start of theirs is ready
  *  when it reports that model. */
 const SERVES_ONE: EngineKind[] = ["llamacpp", "koboldcpp", "llamafile", "mlxlm"];

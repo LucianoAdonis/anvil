@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { engineOpsApi, ENGINE_NAMES, type EngineKind, type ModelActionOutcome, type RunPlan, type RunTarget } from "../../lib/api";
 import { errorText } from "../../lib/format";
 import { getEngineSnapshot } from "../../lib/engineStatus";
-import { followOutcome, outcomeLine, refusalAfter, refusalOf, type Refusal } from "../../lib/startOutcome";
+import { followOutcome, outcomeLine, refusalAfter, refusalOf, withConsoleHint, type Refusal } from "../../lib/startOutcome";
 import { DecisionNote, RefusalNote } from "./StartDecisionNote";
 import { Button, Modal, Notice } from "../ui";
 
@@ -100,7 +100,7 @@ export default function RunModelButton({ target, label, size = "sm" }: { target:
                 {said.detail && <> <span className="small">{said.detail}</span></>}
               </Notice>
             )}
-            {after && <Notice tone="error">{after} Its console is on the Engines page.</Notice>}
+            {after && <Notice tone="error">{withConsoleHint(after)}</Notice>}
             <div className="row" style={{ justifyContent: "flex-end" }}>
               <Button onClick={() => setOpen(false)}>{outcome ? "Close" : "Cancel"}</Button>
               {plan && !outcome && plan.steps.length > 0 && !refusedPlan && (

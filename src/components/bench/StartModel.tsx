@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, appuxApi, engineOpsApi, ENGINE_NAMES, type EngineKind, type EngineLocalModel, type EngineRun, type EngineStatus, type LoadOptions } from "../../lib/api";
 import { errorText } from "../../lib/format";
 import { publishDetected } from "../../lib/engineStatus";
-import { outcomeLine, refusalAfter, type Refusal } from "../../lib/startOutcome";
+import { outcomeLine, refusalAfter, withConsoleHint, type Refusal } from "../../lib/startOutcome";
 import { RefusalNote } from "../engines/StartDecisionNote";
 import { Button, Card, CardHeader, Icon, Notice, ProgressBar } from "../ui";
 import { tokensText } from "./context";
@@ -136,7 +136,7 @@ export default function StartModel({
         const crashed = crashedRun(runs, loading.launchedUrl, loading.key);
         if (crashed) {
           stopped = true;
-          setPhase({ kind: "failed", message: `${crashed} Its console is on the Engines page.` });
+          setPhase({ kind: "failed", message: withConsoleHint(crashed) });
           return;
         }
         const ready = stillStarting(runs, loading.launchedUrl, loading.key) ? null : findReady(engines, kind, model, loading.launchedUrl);
