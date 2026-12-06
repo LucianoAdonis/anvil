@@ -14,8 +14,8 @@
 //! ```
 //!
 //! Importing never changes anything until `apply` runs, and `apply` keeps a few settings local
-//! whatever the file says (`LOCAL_ONLY`): sharing stays as the user set it on this PC, and the
-//! install id never travels. A single profile TOML (the files in `profiles/`) imports too.
+//! whatever the file says (`LOCAL_ONLY`): sharing stays as the user set it on this PC, the
+//! install id never travels, and neither do the folders of this PC's own llama.cpp builds. A single profile TOML (the files in `profiles/`) imports too.
 
 use std::path::PathBuf;
 
@@ -28,7 +28,7 @@ use crate::{Error, Result};
 pub const SCHEMA: &str = "anvil-bundle/1";
 
 /// Settings that an import never changes: they belong to this PC.
-pub const LOCAL_ONLY: &[&str] = &["share_results", "community_url", "install_id", "onboarded"];
+pub const LOCAL_ONLY: &[&str] = &["share_results", "community_url", "install_id", "onboarded", "llamacpp_build_folders"];
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Bundle {
@@ -231,6 +231,8 @@ pub fn apply(store: &Store, bundle: &Bundle, opts: ImportOptions) -> Result<Impo
                 // one) keeps the level chosen here.
                 experience: incoming.experience.or(local.experience),
                 dismissed_tips: local.dismissed_tips.clone(),
+                // Folders of this PC's own llama.cpp builds: paths from another PC mean nothing here.
+                llamacpp_build_folders: local.llamacpp_build_folders.clone(),
                 ..incoming.clone()
             };
             store.save_settings(&merged)?;
@@ -311,6 +313,7 @@ mod tests {
         local.share_results = true;
         local.install_id = Some("mine".into());
         local.onboarded = true;
+        local.llamacpp_build_folders = vec!["/home/me/src/llama.cpp".into()];
         s.save_settings(&local).unwrap();
 
         let mut changed = profile("changed");
@@ -321,6 +324,7 @@ mod tests {
         incoming.theme = "dark".into();
         incoming.share_results = false;
         incoming.community_url = "https://evil.example".into();
+        incoming.llamacpp_build_folders = vec!["D:/other-pc/llama".into()];
         let bundle = Bundle {
             schema: SCHEMA.into(),
             exported_at: "t".into(),
@@ -352,6 +356,7 @@ mod tests {
         assert_eq!(after.community_url, local.community_url);
         assert_eq!(after.install_id.as_deref(), Some("mine"));
         assert!(after.onboarded);
+        assert_eq!(after.llamacpp_build_folders, local.llamacpp_build_folders, "build folders belong to this PC");
     }
 
     #[test]

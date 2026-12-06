@@ -8,7 +8,7 @@ vi.mock("../lib/api", async (orig) => {
 });
 
 import { api } from "../lib/api";
-import SettingsPage from "./Settings";
+import SettingsPage, { parsePorts } from "./Settings";
 
 describe("Settings", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -34,6 +34,22 @@ describe("Settings", () => {
     expect(s.model_dirs).toEqual(["D:/models"]);
     expect(s.extra_endpoints).toEqual(["http://192.168.1.20:11434"]);
     expect(await screen.findByText(/saved/i)).toBeInTheDocument();
+  });
+
+  it("reads ports typed with spaces, commas or both, once each", () => {
+    expect(parsePorts("1234 8080")).toEqual([1234, 8080]);
+    expect(parsePorts("1234, 8080,11434 ;9931")).toEqual([1234, 8080, 11434, 9931]);
+    expect(parsePorts("1234 1234 0 70000 abc 12.5")).toEqual([1234]);
+    expect(parsePorts("")).toEqual([]);
+  });
+
+  it("saves llama.cpp build folders, one per line", async () => {
+    render(<SettingsPage />);
+    const folders = await screen.findByLabelText(/llama\.cpp build folders/i);
+    await userEvent.type(folders, "/home/me/src/llama.cpp{enter}  {enter}D:/llama/b9000");
+    await userEvent.click(screen.getByRole("button", { name: /^save/i }));
+    await waitFor(() => expect(api.settingsSave).toHaveBeenCalled());
+    expect(vi.mocked(api.settingsSave).mock.calls[0][0].llamacpp_build_folders).toEqual(["/home/me/src/llama.cpp", "D:/llama/b9000"]);
   });
 
   it("edits defaults and the opt-in for sharing", async () => {

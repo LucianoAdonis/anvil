@@ -66,6 +66,7 @@ async fn main() {
 
 async fn run(args: &[String]) -> anvil_core::Result<()> {
     let store = Store::open(Store::default_root())?;
+    anvil_core::engines::builds::set_build_folders(&store.settings().unwrap_or_default().llamacpp_build_folders);
     match args.first().map(String::as_str) {
         Some("hw") => {
             let h = tokio::task::spawn_blocking(hardware::detect).await.unwrap();

@@ -33,6 +33,11 @@ pub struct Settings {
     /// Ports probed on 127.0.0.1.
     #[serde(default = "default_ports")]
     pub ports: Vec<u16>,
+    /// llama.cpp builds kept outside Anvil: each entry is a folder with `llama-server` in it (or
+    /// in `bin/` or `build/bin/`), or a folder with one build per subfolder. Listed next to
+    /// Anvil's own builds (`engines::builds`); Anvil never changes or removes them.
+    #[serde(default = "legacy_build_folders")]
+    pub llamacpp_build_folders: Vec<String>,
     #[serde(default = "default_theme")]
     pub theme: String,
     /// Suite preselected on the Benchmarks page and used by `anvil bench` without `--suite`.
@@ -172,12 +177,31 @@ fn default_theme() -> String {
     "system".into()
 }
 
+/// Settings saved before 0.5.1 have no build folders. Anvil 0.5.0 and older always scanned
+/// `C:\ai\llama.cpp` on Windows; when that folder exists it is kept as an ordinary entry the
+/// user can remove, so builds there do not vanish on update. New installs start with none.
+fn legacy_build_folders() -> Vec<String> {
+    let legacy = Path::new(r"C:\ai\llama.cpp");
+    if cfg!(windows) && legacy.is_dir() {
+        vec![legacy.display().to_string()]
+    } else {
+        vec![]
+    }
+}
+
+/// Text from a file without the byte order mark Windows editors (Notepad) put in front, which
+/// JSON and TOML parsers refuse.
+pub(crate) fn strip_bom(t: &str) -> &str {
+    t.strip_prefix('\u{feff}').unwrap_or(t)
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Settings {
             model_dirs: vec![],
             extra_endpoints: vec![],
             ports: default_ports(),
+            llamacpp_build_folders: vec![],
             theme: default_theme(),
             default_suite: default_suite(),
             default_thinking: default_thinking(),
@@ -252,7 +276,7 @@ impl Store {
     pub fn settings(&self) -> Result<Settings> {
         match std::fs::read_to_string(self.settings_path()) {
             Ok(t) => {
-                let mut s: Settings = serde_json::from_str(&t)?;
+                let mut s: Settings = serde_json::from_str(strip_bom(&t))?;
                 s.ports = crate::engines::detect::upgrade_ports(&s.ports);
                 // 0.2 builds saved this placeholder before the real deployment existed.
                 if s.community_url.trim_end_matches('/') == "https://anvil-results.convex.site" {
@@ -317,7 +341,7 @@ impl Store {
         for e in std::fs::read_dir(self.results_dir())?.flatten() {
             let p = e.path();
             if p.extension().and_then(|x| x.to_str()) == Some("json") {
-                if let Ok(r) = std::fs::read_to_string(&p).map_err(Error::from).and_then(|t| Ok(serde_json::from_str(&t)?)) {
+                if let Ok(r) = std::fs::read_to_string(&p).map_err(Error::from).and_then(|t| Ok(serde_json::from_str(strip_bom(&t))?)) {
                     out.push(r);
                 }
             }
@@ -364,7 +388,7 @@ impl Store {
         for e in std::fs::read_dir(dir)?.flatten() {
             let p = e.path();
             if p.extension().and_then(|x| x.to_str()) == Some("json") {
-                if let Ok(r) = std::fs::read_to_string(&p).map_err(Error::from).and_then(|t| Ok(serde_json::from_str(&t)?)) {
+                if let Ok(r) = std::fs::read_to_string(&p).map_err(Error::from).and_then(|t| Ok(serde_json::from_str(strip_bom(&t))?)) {
                     out.push(r);
                 }
             }
@@ -474,6 +498,32 @@ mod tests {
 
     use super::*;
     use crate::engines::EngineKind;
+
+    #[test]
+    fn files_saved_with_a_byte_order_mark_still_load() {
+        let d = tempfile::tempdir().unwrap();
+        let s = Store::open(d.path()).unwrap();
+        // Notepad on Windows saves UTF-8 with a BOM; serde_json and toml refuse it as is.
+        std::fs::write(d.path().join("settings.json"), "\u{feff}{\"theme\":\"dark\",\"ports\":[1234]}").unwrap();
+        assert_eq!(s.settings().unwrap().theme, "dark");
+        let p = Profile::from_toml("\u{feff}name = \"a\"\nengine = \"llamacpp\"\nmodel = \"m.gguf\"\n").unwrap();
+        assert_eq!(p.name, "a");
+    }
+
+    #[test]
+    fn build_folders_start_empty_and_round_trip() {
+        assert!(Settings::default().llamacpp_build_folders.is_empty());
+        let old: Settings = serde_json::from_str(r#"{"theme":"dark"}"#).unwrap();
+        if !cfg!(windows) {
+            assert!(old.llamacpp_build_folders.is_empty(), "the old C:\\ai folder only matters on Windows");
+        }
+        let mut st = Settings::default();
+        st.llamacpp_build_folders = vec!["/home/me/src/llama.cpp".into()];
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&st).unwrap()).unwrap();
+        assert_eq!(back.llamacpp_build_folders, st.llamacpp_build_folders);
+        let cleared: Settings = serde_json::from_str(r#"{"llamacpp_build_folders":[]}"#).unwrap();
+        assert!(cleared.llamacpp_build_folders.is_empty(), "an emptied list stays empty");
+    }
 
     #[test]
     fn settings_default_then_round_trip() {

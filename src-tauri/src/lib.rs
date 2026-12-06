@@ -35,6 +35,8 @@ pub fn run() {
     let home = Store::default_root();
     diagnostics::install_panic_hook(&home);
     let store = Store::open(home.clone()).expect("cannot create the Anvil folder");
+    // The llama.cpp build folders from Settings decide which builds exist and which is active.
+    anvil_core::engines::builds::set_build_folders(&store.settings().unwrap_or_default().llamacpp_build_folders);
     let log_dir = store.logs_dir();
     let downloads = Arc::new(downloads_run::Downloads::open(store.downloads_path(), store.models_dir()));
     let downloads_state = downloads.clone();

@@ -634,6 +634,9 @@ export interface Settings {
   model_dirs: string[];
   extra_endpoints: string[];
   ports: number[];
+  /** Folders of llama.cpp builds kept outside Anvil: a folder with llama-server in it (or in
+   *  bin/ or build/bin/), or a folder with one build per subfolder. */
+  llamacpp_build_folders?: string[];
   theme: string;
   default_suite: string;
   default_thinking: Thinking;

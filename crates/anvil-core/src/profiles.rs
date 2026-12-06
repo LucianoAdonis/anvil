@@ -341,7 +341,7 @@ pub enum Mmproj<'a> {
 
 impl Profile {
     pub fn from_toml(text: &str) -> Result<Profile> {
-        Ok(toml::from_str(text)?)
+        Ok(toml::from_str(crate::store::strip_bom(text))?)
     }
 
     pub fn to_toml(&self) -> Result<String> {

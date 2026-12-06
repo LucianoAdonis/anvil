@@ -8,10 +8,13 @@
 //! engines/llamacpp/current/                   a build installed by Anvil 0.3 (still listed)
 //! ```
 //! Updating installs the new build next to the old ones and switches `ACTIVE`; nothing is
-//! deleted unless the user removes a build. External builds (for example `C:\ai\llama.cpp\b11541`)
-//! are listed and can be made active, but Anvil never removes or changes them.
+//! deleted unless the user removes a build. External builds come from the folders the user adds
+//! in Settings (`llamacpp_build_folders`): a folder with `llama-server` in it (or in `bin/` or
+//! `build/bin/`, as a source build leaves it), or a folder that keeps one build per subfolder.
+//! They are listed and can be made active, but Anvil never removes or changes them.
 
 use std::path::{Path, PathBuf};
+use std::sync::RwLock;
 
 use serde::{Deserialize, Serialize};
 
@@ -32,13 +35,20 @@ pub struct LlamaCppBuild {
     pub managed: bool,
 }
 
-/// Folders outside Anvil that hold llama.cpp builds side by side on this machine.
-pub fn default_external_roots() -> Vec<PathBuf> {
-    let mut v = Vec::new();
-    if cfg!(windows) {
-        v.push(PathBuf::from(r"C:\ai\llama.cpp"));
-    }
-    v.into_iter().filter(|p| p.is_dir()).collect()
+/// The user's llama.cpp build folders (Settings). The app sets them at start-up and whenever
+/// Settings are saved, the CLI after it opens the store; everything that looks for the active
+/// build reads them from here.
+static BUILD_FOLDERS: RwLock<Vec<PathBuf>> = RwLock::new(Vec::new());
+
+/// Replace the build folders with the ones in Settings (blank lines ignored).
+pub fn set_build_folders(folders: &[String]) {
+    let v: Vec<PathBuf> = folders.iter().map(|f| f.trim()).filter(|f| !f.is_empty()).map(PathBuf::from).collect();
+    *BUILD_FOLDERS.write().unwrap_or_else(|e| e.into_inner()) = v;
+}
+
+/// The build folders from Settings that exist on this machine.
+pub fn build_folders() -> Vec<PathBuf> {
+    BUILD_FOLDERS.read().unwrap_or_else(|e| e.into_inner()).iter().filter(|p| p.is_dir()).cloned().collect()
 }
 
 pub fn llamacpp_dir(engines_dir: &Path) -> PathBuf {
@@ -64,9 +74,33 @@ pub fn find_server(dir: &Path) -> Option<PathBuf> {
     None
 }
 
-/// Numeric build of a tag (`b11541` -> 11541) for sorting; other names sort first.
+/// Numeric build of a tag (`b11541` -> 11541) for sorting; other names sort first. Release
+/// folders unpacked as they come (`llama-b11541-bin-win-cuda-x64`) count too.
 pub fn build_number(tag: &str) -> Option<u64> {
-    tag.strip_prefix('b').and_then(|n| n.split(['-', '.']).next()).and_then(|n| n.parse().ok())
+    let digits = |n: &str| n.split(['-', '.', '_']).next().filter(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit())).and_then(|d| d.parse().ok());
+    if let Some(n) = tag.strip_prefix('b').and_then(digits) {
+        return Some(n);
+    }
+    tag.match_indices("-b").find_map(|(i, _)| digits(&tag[i + 2..]))
+}
+
+/// What to call an external build: its `ANVIL_VERSION`, else its folder name, skipping the
+/// `bin` and `build` folders a source build ends in (`~/src/llama.cpp/build/bin` is "llama.cpp").
+fn external_tag(dir: &Path) -> String {
+    if let Ok(t) = std::fs::read_to_string(dir.join("ANVIL_VERSION")) {
+        let t = t.trim();
+        if !t.is_empty() {
+            return t.to_string();
+        }
+    }
+    let mut d = dir;
+    loop {
+        let name = d.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        match d.parent() {
+            Some(parent) if name == "bin" || name == "build" => d = parent,
+            _ => return if name.is_empty() { dir.display().to_string() } else { name },
+        }
+    }
 }
 
 fn active_id(engines_dir: &Path) -> Option<String> {
@@ -83,10 +117,10 @@ fn same_dir(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// Every build: managed ones under `engines/llamacpp`, plus the version folders of each
-/// external root (folders with `llama-server`; a `current` link there is skipped and marks the
-/// build it points to as active when Anvil has no `ACTIVE` of its own).
-/// Sorted newest first by build number.
+/// Every build: managed ones under `engines/llamacpp`, plus each external folder: the folder
+/// itself when it holds `llama-server` (directly, in `bin/` or in `build/bin/`), else its version
+/// subfolders (a `current` link there is skipped and marks the build it points to as active when
+/// Anvil has no `ACTIVE` of its own). Sorted newest first by build number.
 pub fn list_builds(engines_dir: &Path, external_roots: &[PathBuf]) -> Vec<LlamaCppBuild> {
     let root = llamacpp_dir(engines_dir);
     let active = active_id(engines_dir);
@@ -111,6 +145,16 @@ pub fn list_builds(engines_dir: &Path, external_roots: &[PathBuf]) -> Vec<LlamaC
         }
     }
     for ext in external_roots {
+        // A build folder of its own (a source build, one unpacked release): listed as one build.
+        if let Some(server) = find_server(ext) {
+            let id = ext.display().to_string();
+            if out.iter().any(|b| b.id == id) {
+                continue;
+            }
+            let is_active = active.as_deref() == Some(id.as_str());
+            out.push(LlamaCppBuild { active: is_active, tag: external_tag(ext), id: id.clone(), dir: id, server: server.display().to_string(), managed: false });
+            continue;
+        }
         let current = ext.join("current");
         let Ok(entries) = std::fs::read_dir(ext) else { continue };
         for e in entries.flatten() {
@@ -121,6 +165,9 @@ pub fn list_builds(engines_dir: &Path, external_roots: &[PathBuf]) -> Vec<LlamaC
             }
             let Some(server) = find_server(&dir) else { continue };
             let id = dir.display().to_string();
+            if out.iter().any(|b| b.id == id) {
+                continue;
+            }
             let is_active = match &active {
                 Some(a) => *a == id,
                 None => out.iter().all(|b| !b.managed) && same_dir(&current, &dir),
@@ -309,6 +356,40 @@ mod tests {
     fn build_numbers() {
         assert_eq!(build_number("b11541"), Some(11541));
         assert_eq!(build_number("b11541-abc"), Some(11541));
+        assert_eq!(build_number("llama-b11541-bin-win-cuda-12.4-x64"), Some(11541));
         assert_eq!(build_number("current"), None);
+        assert_eq!(build_number("llama.cpp"), None);
+        assert_eq!(build_number("build"), None);
+    }
+
+    #[test]
+    fn a_source_build_folder_is_one_build() {
+        let d = tempfile::tempdir().unwrap();
+        let engines = d.path().join("engines");
+        // `cmake --build build` leaves the server in build/bin; the checkout has other folders.
+        let src = d.path().join("src").join("llama.cpp");
+        fake_build(&src.join("build").join("bin"), None);
+        std::fs::create_dir_all(src.join("tools")).unwrap();
+        // A release unpacked as it comes, added as its own folder.
+        let rel = d.path().join("llama-b9000-bin-macos-arm64");
+        fake_build(&rel, None);
+        let builds = list_builds(&engines, &[src.clone(), rel.clone(), src.clone()]);
+        assert_eq!(builds.len(), 2, "one entry per folder, no duplicates: {builds:?}");
+        assert_eq!(builds[0].tag, "llama-b9000-bin-macos-arm64", "numbered builds sort first");
+        let source = builds.iter().find(|b| b.id == src.display().to_string()).unwrap();
+        assert_eq!(source.tag, "llama.cpp");
+        assert!(source.server.ends_with(server_name()) && !source.managed);
+        set_active(&engines, &[src.clone()], &source.id).unwrap();
+        assert!(active_server(&engines, &[src.clone()]).unwrap().starts_with(&src));
+    }
+
+    #[test]
+    fn build_folders_come_from_settings() {
+        let d = tempfile::tempdir().unwrap();
+        let real = d.path().display().to_string();
+        set_build_folders(&[real.clone(), "  ".into(), d.path().join("missing").display().to_string()]);
+        assert_eq!(build_folders(), vec![d.path().to_path_buf()], "blank and missing folders are skipped");
+        set_build_folders(&[]);
+        assert!(build_folders().is_empty());
     }
 }

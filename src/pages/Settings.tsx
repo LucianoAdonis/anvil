@@ -25,10 +25,23 @@ function SettingsSection({ title, description, children, id }: { title: string; 
   );
 }
 
+/** Ports typed with commas, spaces or both; anything that is not a port (1 to 65535) is dropped,
+ *  and each port is kept once. */
+export function parsePorts(text: string): number[] {
+  const out: number[] = [];
+  for (const part of text.split(/[\s,;]+/)) {
+    if (!/^\d+$/.test(part)) continue;
+    const n = Number(part);
+    if (n >= 1 && n <= 65535 && !out.includes(n)) out.push(n);
+  }
+  return out;
+}
+
 export default function SettingsPage() {
   const [loaded, setLoaded] = useState<SettingsType | null>(null);
   const [portsStr, setPortsStr] = useState("");
   const [modelDirsStr, setModelDirsStr] = useState("");
+  const [buildFoldersStr, setBuildFoldersStr] = useState("");
   const [extraServersStr, setExtraServersStr] = useState("");
   const { choice: theme } = useTheme();
   const [defaultSuite, setDefaultSuite] = useState("quick");
@@ -62,6 +75,7 @@ export default function SettingsPage() {
         setLoaded(settings);
         setPortsStr(settings.ports.map(String).join(", "));
         setModelDirsStr(settings.model_dirs.join("\n"));
+        setBuildFoldersStr((settings.llamacpp_build_folders ?? []).join("\n"));
         setExtraServersStr(settings.extra_endpoints.join("\n"));
         setDefaultSuite(settings.default_suite || "quick");
         setDefaultThinking(settings.default_thinking || "off");
@@ -94,14 +108,14 @@ export default function SettingsPage() {
     setError(null);
     setSaved(false);
     try {
-      const ports = portsStr
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .map(Number)
-        .filter((n) => Number.isFinite(n));
+      const ports = parsePorts(portsStr);
 
       const model_dirs = modelDirsStr
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const llamacpp_build_folders = buildFoldersStr
         .split("\n")
         .map((s) => s.trim())
         .filter(Boolean);
@@ -115,6 +129,7 @@ export default function SettingsPage() {
         ...(loaded || {}),
         ports,
         model_dirs,
+        llamacpp_build_folders,
         extra_endpoints,
         // The theme saves itself when picked; keep whatever is current, not the loaded copy.
         theme: getTheme(),
@@ -172,12 +187,17 @@ export default function SettingsPage() {
             <label>
               <span>Ports to probe <HelpTip term="port" /></span>
               <input type="text" value={portsStr} onChange={(e) => setPortsStr(e.target.value)} />
-              <span className="field-hint">Comma separated, for example 1234, 8080, 11434</span>
+              <span className="field-hint">Commas or spaces, for example 1234, 9931, 11434</span>
             </label>
             <label>
               Extra servers
               <textarea rows={3} value={extraServersStr} placeholder="http://192.168.1.20:11434" onChange={(e) => setExtraServersStr(e.target.value)} />
               <span className="field-hint">One OpenAI-compatible base URL per line</span>
+            </label>
+            <label>
+              llama.cpp build folders
+              <textarea rows={2} value={buildFoldersStr} placeholder="~/src/llama.cpp" onChange={(e) => setBuildFoldersStr(e.target.value)} />
+              <span className="field-hint">One per line: a folder with llama-server in it (or in bin or build/bin), or a folder with one build per subfolder. They show up under llama.cpp builds.</span>
             </label>
           </SettingsSection>
 

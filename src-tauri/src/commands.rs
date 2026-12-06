@@ -923,7 +923,9 @@ pub fn settings_get(state: State<'_, AppState>) -> Result<Settings> {
 
 #[tauri::command]
 pub fn settings_save(state: State<'_, AppState>, settings: Settings) -> Result<()> {
-    state.store.save_settings(&settings)
+    state.store.save_settings(&settings)?;
+    builds::set_build_folders(&settings.llamacpp_build_folders);
+    Ok(())
 }
 
 #[derive(Serialize)]
@@ -1019,7 +1021,7 @@ pub async fn engine_check_update(state: State<'_, AppState>) -> Result<Vec<Engin
         // llama.cpp builds sit side by side now (engines/llamacpp/<tag>); the active one is the
         // installed version. ANVIL_VERSION is the older single-folder layout.
         let active = (kind == EngineKind::LlamaCpp)
-            .then(|| builds::list_builds(&dir, &builds::default_external_roots()).into_iter().find(|b| b.active).map(|b| b.tag))
+            .then(|| builds::list_builds(&dir, &builds::build_folders()).into_iter().find(|b| b.active).map(|b| b.tag))
             .flatten();
         let installed_version = active.or_else(|| if installation.path.is_some() {
             std::fs::read_to_string(dir.join(kind_str).join("ANVIL_VERSION")).ok().map(|v| v.trim().to_string())
@@ -1333,13 +1335,13 @@ use anvil_core::engines::versions::{self, UpdateCheck};
 /// Every llama.cpp build: Anvil's own (side by side under the engines folder) and external ones.
 #[tauri::command]
 pub fn llamacpp_builds(state: State<'_, AppState>) -> Vec<LlamaCppBuild> {
-    builds::list_builds(&state.store.engines_dir(), &builds::default_external_roots())
+    builds::list_builds(&state.store.engines_dir(), &builds::build_folders())
 }
 
 /// Switch the llama.cpp build Anvil launches (rollback or roll forward).
 #[tauri::command]
 pub fn llamacpp_set_active(state: State<'_, AppState>, id: String) -> Result<LlamaCppBuild> {
-    builds::set_active(&state.store.engines_dir(), &builds::default_external_roots(), &id)
+    builds::set_active(&state.store.engines_dir(), &builds::build_folders(), &id)
 }
 
 /// Remove an Anvil-installed llama.cpp build (never the active one, never an external one).
@@ -1392,7 +1394,7 @@ pub async fn engine_updates(state: State<'_, AppState>) -> Result<Vec<UpdateChec
             let inst = install::find_installation(kind, &dir);
             let path = inst.path.clone();
             let active_tag = (kind == EngineKind::LlamaCpp)
-                .then(|| builds::list_builds(&dir, &builds::default_external_roots()).into_iter().find(|b| b.active).map(|b| b.tag))
+                .then(|| builds::list_builds(&dir, &builds::build_folders()).into_iter().find(|b| b.active).map(|b| b.tag))
                 .flatten();
             let installed = match (active_tag, path) {
                 (Some(tag), _) => Some(tag),

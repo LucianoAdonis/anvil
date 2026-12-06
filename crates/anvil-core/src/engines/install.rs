@@ -313,11 +313,7 @@ fn known_locations(kind: EngineKind, engines_dir: &Path) -> Vec<PathBuf> {
             PathBuf::from("/usr/local/bin/ollama"),
             PathBuf::from("/Applications/Ollama.app/Contents/Resources/ollama"),
         ],
-        EngineKind::LlamaCpp => {
-            let mut v = vec![engines_dir.join("llamacpp").join("current").join(exe("llama-server"))];
-            v.push(PathBuf::from("C:\\ai\\llama.cpp\\current").join(exe("llama-server")));
-            v
-        }
+        EngineKind::LlamaCpp => vec![engines_dir.join("llamacpp").join("current").join(exe("llama-server"))],
         EngineKind::OpenAiCompatible => vec![],
         EngineKind::KoboldCpp | EngineKind::Llamafile | EngineKind::LlamaSwap => {
             super::release_install::installed_path(engines_dir, kind, Os::current()).into_iter().collect()
@@ -381,7 +377,7 @@ pub fn canonical_known(found: PathBuf, known: &[PathBuf]) -> PathBuf {
 pub fn find_installation(kind: EngineKind, engines_dir: &Path) -> Installation {
     // The llama.cpp build picked in Anvil wins over one on PATH (side-by-side builds, #9).
     if kind == EngineKind::LlamaCpp {
-        if let Some(p) = super::builds::active_server(engines_dir, &super::builds::default_external_roots()) {
+        if let Some(p) = super::builds::active_server(engines_dir, &super::builds::build_folders()) {
             return Installation { kind, installed: true, path: Some(p.display().to_string()) };
         }
     }
