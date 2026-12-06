@@ -1,7 +1,8 @@
 // Run with: node --test scripts/updater-manifest.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildManifest, classify } from "./updater-manifest.mjs";
+import { buildManifest, checkSignatures, classify, keyId } from "./updater-manifest.mjs";
+import { readFileSync } from "node:fs";
 
 const base = { version: "v0.4.0", repo: "LucianoAdonis/anvil", tag: "v0.4.0", pubDate: "2026-12-01T00:00:00.000Z" };
 
@@ -61,4 +62,22 @@ test("falls back to MSI and lets an arch build beat universal", () => {
 
 test("refuses an empty manifest", () => {
   assert.throws(() => buildManifest({ ...base, sigs: [{ name: "x.txt", signature: "" }] }), /no updater bundles/);
+});
+
+// Minisign text, base64-wrapped the way Tauri stores keys and .sig files.
+const wrap = (comment, raw) => Buffer.from(`untrusted comment: ${comment}\n${raw.toString("base64")}\n`).toString("base64");
+const blob = (idHex, rest) => Buffer.concat([Buffer.from("Ed"), Buffer.from(idHex, "hex").reverse(), Buffer.alloc(rest)]);
+
+test("reads the key id of the app's real public key", () => {
+  const conf = JSON.parse(readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8"));
+  assert.equal(keyId(conf.plugins.updater.pubkey).length, 16);
+});
+
+test("refuses signatures made by another key than the app trusts", () => {
+  const pub = wrap("minisign public key: E084710D1A89AEF3", blob("E084710D1A89AEF3", 32));
+  assert.equal(keyId(pub), "E084710D1A89AEF3");
+  const good = { name: "updater-macos-universal.app.tar.gz", signature: wrap("signature from tauri secret key", blob("E084710D1A89AEF3", 64)) };
+  const other = { name: "Anvil-windows-x64-setup.exe", signature: wrap("signature from tauri secret key", blob("344BAE49FE51FFB8", 64)) };
+  assert.equal(checkSignatures([good], pub), "E084710D1A89AEF3");
+  assert.throws(() => checkSignatures([good, other], pub), /344BAE49FE51FFB8/);
 });

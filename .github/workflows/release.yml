@@ -108,7 +108,7 @@ jobs:
             case "$GITHUB_REF_NAME" in
               *-*) ;;
               *) if [ "${{ vars.ALLOW_NO_UPDATER }}" != "true" ]; then
-                   echo "::error::TAURI_SIGNING_PRIVATE_KEY is not set (or is empty in the release environment), so this final release would publish no update feed. Set it (its public key, E084710D1A89AEF3, is in src-tauri/tauri.conf.json), or set the ALLOW_NO_UPDATER variable to true to release without one."
+                   echo "::error::TAURI_SIGNING_PRIVATE_KEY is not set (or is empty in the release environment), so this final release would publish no update feed. Set it (its public key, 81EA82381CD76F13, is in src-tauri/tauri.conf.json), or set the ALLOW_NO_UPDATER variable to true to release without one."
                    exit 1
                  fi ;;
             esac
@@ -442,7 +442,7 @@ jobs:
           mkdir -p sigs
           if gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern '*.sig' --dir sigs; then
             node scripts/updater-manifest.mjs --dir sigs --repo "$GITHUB_REPOSITORY" --tag "$GITHUB_REF_NAME" \
-              --notes-file .github/release-notes.md --out latest.json
+              --notes-file .github/release-notes.md --out latest.json --pubkey src-tauri/tauri.conf.json
             gh release upload "$GITHUB_REF_NAME" latest.json --repo "$GITHUB_REPOSITORY" --clobber
           else
             case "$GITHUB_REF_NAME" in
