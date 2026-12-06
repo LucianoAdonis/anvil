@@ -300,5 +300,7 @@ export function mockAppuxApi() {
 export function mockEffectiveApi() {
   return {
     read: vi.fn().mockImplementation(async (req: import("../lib/api").EffectiveRequest) => (req.key ? f.appliedLlama : f.appliedExternal)),
+    lmstudioLoaded: vi.fn().mockResolvedValue(f.lmstudioLoaded),
+    reload: vi.fn().mockResolvedValue(f.lmstudioReloaded),
   };
 }

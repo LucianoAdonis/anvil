@@ -222,6 +222,13 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "engine_updates": return f.updates;
     case "engine_runs": return f.engineRuns;
     case "engine_effective": return (args?.req as { key?: string | null } | undefined)?.key ? f.appliedLlama : f.appliedExternal;
+    case "lmstudio_loaded": {
+      // The preview's LM Studio holds the model with a 32K context.
+      const p = args?.profile as Profile | undefined;
+      const total = p ? totalContext(p) : null;
+      return p?.model ? { base_url: "http://127.0.0.1:1235", differs: total != null && total !== 32768 ? [`Context: asked for ${total}; LM Studio reports 32768`] : [] } : null;
+    }
+    case "lmstudio_reload": return f.lmstudioReloaded;
     case "engine_restart": return { profile: String(args?.key ?? ""), engine: "llamacpp", base_url: "http://127.0.0.1:8082", pid: 5000, command: ["llama-server"] };
     case "downloads_list": return queue;
     case "download_enqueue": {

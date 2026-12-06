@@ -16,7 +16,8 @@
 //! - LM Studio `GET /api/v1/models`: `loaded_instances[].config` (`context_length`,
 //!   `eval_batch_size`, `parallel`, `flash_attention`, `num_experts`,
 //!   `offload_kv_cache_to_gpu`), and `GET /api/v0/models` (`loaded_context_length`) for older
-//!   versions. LM Studio REST v1 docs (developer/rest/list, load, unload) read on 2026-12-05.
+//!   versions. LM Studio REST v1 docs (developer/rest/list, load, unload) read on 2026-12-05
+//!   and again on 2026-12-06; the URLs are listed with the load code below.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -676,21 +677,59 @@ pub fn applied(engine: EngineKind, profile: Option<&Profile>, r: &Reported, esti
             }
         }
     }
-    let differs: Vec<String> = rows.iter().filter(|r| r.status == AppliedStatus::Differs).filter_map(|r| r.note.clone()).collect();
+    let differs: Vec<String> = rows.iter().filter(|r| r.status == AppliedStatus::Differs).map(differs_text).collect();
     let summary = match differs.len() {
         0 => None,
-        1 => Some(format!("{}.", differs[0].trim_end_matches('.'))),
-        n => Some(format!("{n} settings differ from the profile: {}.", differs.join("; ").trim_end_matches('.'))),
+        1 => Some(format!("{}.", differs[0])),
+        n => Some(format!("{n} settings differ from the profile. {}.", differs.join(". "))),
     };
     Applied { engine: Some(engine), profile: profile.map(|p| p.name.clone()), rows, not_applied, sources: r.sources.clone(), summary }
 }
 
 // ─── LM Studio: Reload with this profile (REST v1) ───
 
+/// Fields neither a REST load nor `lms load` sets, each with `reason` and, where LM Studio has
+/// one, the load setting to use instead.
+fn lmstudio_unsettable(p: &Profile, reason: &str) -> Vec<String> {
+    let settings = "; set it in LM Studio's model load settings";
+    let mut out = Vec::new();
+    match p.cpu_moe {
+        Some(CpuMoe::All) => out.push(format!("MoE on CPU all ({reason}{settings})")),
+        Some(CpuMoe::Layers(n)) => out.push(format!("MoE on CPU {n} layers ({reason}{settings})")),
+        None => {}
+    }
+    for (label, v, where_) in [
+        ("ubatch", p.ubatch, ""),
+        ("threads", p.threads, settings),
+        ("batch threads", p.threads_batch, ""),
+        ("fit target", p.fit_target, ""),
+        ("main GPU", p.main_gpu, settings),
+    ] {
+        if let Some(v) = v {
+            out.push(format!("{label} {v} ({reason}{where_})"));
+        }
+    }
+    if p.mlock {
+        out.push(format!("lock in RAM ({reason}{settings})"));
+    }
+    if p.no_mmap {
+        out.push(format!("no memory map ({reason}{settings})"));
+    }
+    if let Some(d) = p.draft() {
+        out.push(format!("draft model {} ({reason}{settings})", file_name(d)));
+    }
+    if let Some(ts) = &p.tensor_split {
+        out.push(format!("tensor split {ts} ({reason})"));
+    }
+    out
+}
+
 /// The body of `POST /api/v1/models/load` for a profile, and the fields the REST API cannot
 /// set. Sent: `model`, `context_length` (context times slots, unless Auto), `eval_batch_size`
 /// (the profile's batch), `flash_attention`, `num_experts`, and `echo_load_config: true` so
-/// LM Studio answers with the configuration it applied.
+/// LM Studio answers with the configuration it applied. A REST load has no identifier: LM
+/// Studio names the instance after the model key (`key:2` for a second copy), and Anvil keeps
+/// that name for Stop.
 pub fn lmstudio_load_body(p: &Profile) -> (Value, Vec<String>) {
     let mut body = json!({ "model": p.model.trim(), "echo_load_config": true });
     if let Some(c) = p.total_context() {
@@ -707,40 +746,23 @@ pub fn lmstudio_load_body(p: &Profile) -> (Value, Vec<String>) {
     }
     let mut skipped = Vec::new();
     let rest = "the REST API has no setting for it";
-    if !matches!(p.gpu_layers, GpuLayers::Auto) {
-        skipped.push(format!("GPU layers {} ({rest}; LM Studio decides, or Start uses lms load --gpu)", gpu_text(&p.gpu_layers)));
+    let settings = "set it in LM Studio's model load settings";
+    let gpu = match p.gpu_layers {
+        GpuLayers::Auto => None,
+        GpuLayers::Max => Some("max".to_string()),
+        GpuLayers::Off => Some("off".to_string()),
+        GpuLayers::Count(n) => Some(n.to_string()),
+    };
+    if let Some(g) = gpu {
+        skipped.push(format!("gpu_layers {g} ({rest}; LM Studio decides the GPU offload)"));
     }
     if let Some(n) = p.parallel {
-        skipped.push(format!("parallel {n} ({rest}; Start uses lms load --parallel)"));
+        skipped.push(format!("parallel {n} ({rest}; LM Studio keeps its own number of parallel predictions)"));
     }
     if let Some(kv) = &p.kv_cache {
-        skipped.push(format!("kv_cache {kv} ({rest}; set it in LM Studio's model load settings)"));
+        skipped.push(format!("kv_cache {kv} ({settings})"));
     }
-    match p.cpu_moe {
-        Some(CpuMoe::All) => skipped.push(format!("MoE on CPU all ({rest})")),
-        Some(CpuMoe::Layers(n)) => skipped.push(format!("MoE on CPU {n} layers ({rest})")),
-        None => {}
-    }
-    for (label, v) in [("ubatch", p.ubatch), ("threads", p.threads), ("batch threads", p.threads_batch), ("fit target", p.fit_target), ("main GPU", p.main_gpu)] {
-        if let Some(v) = v {
-            skipped.push(format!("{label} {v} ({rest})"));
-        }
-    }
-    if p.mlock {
-        skipped.push(format!("lock in RAM ({rest})"));
-    }
-    if p.no_mmap {
-        skipped.push(format!("no memory map ({rest})"));
-    }
-    if let Some(d) = p.draft() {
-        skipped.push(format!("draft model {} ({rest})", file_name(d)));
-    }
-    if let Some(ts) = &p.tensor_split {
-        skipped.push(format!("tensor split {ts} ({rest})"));
-    }
-    if !crate::profiles::is_quick_launch(&p.name) {
-        skipped.push(format!("name {} (a REST load cannot set an identifier, so LM Studio lists the model under its own key)", p.name));
-    }
+    skipped.extend(lmstudio_unsettable(p, rest));
     (body, skipped)
 }
 
@@ -811,6 +833,178 @@ pub fn parse_lmstudio_load(v: &Value, p: &Profile) -> Option<LmStudioLoad> {
         rows.push(AppliedRow { setting: "KV cache on the GPU".into(), asked: None, actual: on_off(Some(o)), status: AppliedStatus::Applied, note: None });
     }
     Some(LmStudioLoad { instance_id, load_time_seconds: v.get("load_time_seconds").and_then(Value::as_f64), rows, not_applied: lmstudio_load_body(p).1 })
+}
+
+// ─── LM Studio: how Anvil loads a model ───
+//
+// LM Studio's REST API v1 exists since LM Studio 0.4.0. Read on 2026-12-05 and again on
+// 2026-12-06:
+// - https://lmstudio.ai/docs/developer/rest (v1 since 0.4.0; API tokens sent as `Authorization:
+//   Bearer`)
+// - https://lmstudio.ai/docs/developer/rest/load (`POST /api/v1/models/load`: `model`,
+//   `context_length`, `eval_batch_size`, `flash_attention`, `num_experts`,
+//   `offload_kv_cache_to_gpu`, `echo_load_config`; the answer has `instance_id`,
+//   `load_time_seconds`, `status` and, when echoed, `load_config`. No field for parallel
+//   predictions, the GPU offload, an identifier or a TTL.)
+// - https://lmstudio.ai/docs/developer/rest/unload (`POST /api/v1/models/unload`: `instance_id`)
+// - https://lmstudio.ai/docs/developer/rest/list (`GET /api/v1/models`: `loaded_instances[]`
+//   with `id` and `config`, `parallel` included)
+// - https://lmstudio.ai/docs/cli/local-models/load (`lms load`: `--context-length`, `--gpu`
+//   (0-1, off or max), `--identifier`, `--ttl`, `--estimate-only`)
+// Older LM Studio answers an unknown endpoint with "Unexpected endpoint or method", sometimes
+// with status 200, which is why the answer is checked for that text too.
+
+/// Whether a start loads `p` through LM Studio's REST API rather than `lms load`. The REST
+/// load sets the context, eval batch size, flash attention and experts, and answers with what
+/// LM Studio applied; only `lms load` sets parallel predictions and the GPU offload, and only it
+/// takes raw arguments. So `lms load` is used when the profile has raw arguments, or sets slots
+/// or GPU max/off and none of the fields only REST sets; REST otherwise (Auto profiles, quick
+/// loads, and profiles that set batch, flash attention or experts).
+pub fn lmstudio_rest_load(p: &Profile) -> bool {
+    if !p.args.is_empty() {
+        return false;
+    }
+    let cli_only = p.parallel.is_some() || matches!(p.gpu_layers, GpuLayers::Max | GpuLayers::Off);
+    let rest_only = p.batch.is_some() || p.flash_attention.is_some() || p.experts.is_some();
+    !cli_only || rest_only
+}
+
+/// How a load is sent to LM Studio.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(tag = "via", rename_all = "snake_case")]
+pub enum LmStudioLoadVia {
+    /// `POST /api/v1/models/load` with `body`; `lms` with `fallback` when the server has no such
+    /// endpoint (LM Studio before 0.4) or refuses Anvil's token.
+    Rest { body: Value, fallback: Vec<String> },
+    /// `lms` with `args`: the profile asks for something only `lms load` sets (`reason`).
+    Cli { args: Vec<String>, reason: String },
+}
+
+/// The load for `p`, with `cli_args` (the `lms` arguments, `load` first) as the `lms load`
+/// form. See [`lmstudio_rest_load`].
+pub fn lmstudio_load_via(p: &Profile, cli_args: Vec<String>) -> LmStudioLoadVia {
+    if lmstudio_rest_load(p) {
+        return LmStudioLoadVia::Rest { body: lmstudio_load_body(p).0, fallback: cli_args };
+    }
+    let mut needs = Vec::new();
+    if !p.args.is_empty() {
+        needs.push("raw arguments".to_string());
+    }
+    if let Some(n) = p.parallel {
+        needs.push(format!("{n} parallel {}", if n == 1 { "slot" } else { "slots" }));
+    }
+    match p.gpu_layers {
+        GpuLayers::Max => needs.push("GPU offload max".into()),
+        GpuLayers::Off => needs.push("GPU offload off".into()),
+        _ => {}
+    }
+    LmStudioLoadVia::Cli { args: cli_args, reason: format!("lms load, not the REST API: only lms load takes {}", needs.join(" and ")) }
+}
+
+/// What LM Studio cannot take from a start of `p` that loads through REST (`rest`) or
+/// `lms load`, with where to set it instead.
+pub fn lmstudio_not_applied(p: &Profile, rest: bool) -> Vec<String> {
+    let mut out = Vec::new();
+    if rest {
+        out.extend(lmstudio_load_body(p).1);
+    } else {
+        let settings = "set it in LM Studio's model load settings";
+        let no_flag = "lms load has no flag for it; LM Studio 0.4 and later take it through the REST API";
+        if let GpuLayers::Count(n) = p.gpu_layers {
+            out.push(format!("gpu_layers {n} (lms load takes max, off or a ratio; add --gpu 0.5 to the raw arguments)"));
+        }
+        if let Some(kv) = &p.kv_cache {
+            out.push(format!("kv_cache {kv} ({settings})"));
+        }
+        if p.flash_attention.is_some() {
+            out.push(format!("flash_attention ({no_flag})"));
+        }
+        if let Some(n) = p.experts {
+            out.push(format!("experts {n} ({no_flag})"));
+        }
+        if let Some(n) = p.batch {
+            out.push(format!("batch {n} ({no_flag}, as the eval batch size)"));
+        }
+        out.extend(lmstudio_unsettable(p, "lms load has no flag for it"));
+    }
+    if let Some(m) = p.min_p {
+        out.push(format!("min_p {m} (LM Studio does not list it as a request field; set it in the model's settings in LM Studio)"));
+    }
+    out
+}
+
+/// What LM Studio's answer to `POST /api/v1/models/load` means.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LmStudioAnswer {
+    Loaded(LmStudioLoad),
+    /// Use `lms load` instead, for the reason given (no such endpoint, or the token was refused).
+    UseCli(String),
+    /// The load failed; `lms load` would fail the same way.
+    Failed(String),
+}
+
+/// The error in an LM Studio answer: `{"error": "..."}`, `{"error": {"message": "..."}}`, or the
+/// start of the body.
+pub fn lmstudio_error_text(body: &str) -> String {
+    let v: Option<Value> = serde_json::from_str(body).ok();
+    let from_json = v.as_ref().and_then(|v| v.get("error")).and_then(|e| e.as_str().map(str::to_string).or_else(|| e.get("message").and_then(Value::as_str).map(str::to_string)));
+    let text = from_json.unwrap_or_else(|| body.trim().to_string());
+    let short: String = text.chars().take(200).collect();
+    if short.is_empty() { "no details".into() } else { short }
+}
+
+/// Read the answer to a REST load of `p`: HTTP `status` and the raw `body`.
+pub fn lmstudio_load_answer(status: u16, body: &str, p: &Profile) -> LmStudioAnswer {
+    if matches!(status, 404 | 405 | 501) || body.to_ascii_lowercase().contains("unexpected endpoint") {
+        return LmStudioAnswer::UseCli("this LM Studio has no REST load (it came with LM Studio 0.4)".into());
+    }
+    if matches!(status, 401 | 403) {
+        return LmStudioAnswer::UseCli("LM Studio's REST API asked for an API token Anvil does not have".into());
+    }
+    if !(200..300).contains(&status) {
+        return LmStudioAnswer::Failed(format!("LM Studio answered {status}: {}", lmstudio_error_text(body)));
+    }
+    match serde_json::from_str::<Value>(body).ok().and_then(|v| parse_lmstudio_load(&v, p)) {
+        Some(load) => LmStudioAnswer::Loaded(load),
+        None => LmStudioAnswer::Failed(format!("LM Studio did not say it loaded the model: {}", lmstudio_error_text(body))),
+    }
+}
+
+/// "Context: asked for 32768; LM Studio reports 4096" for a row that differs.
+fn differs_text(row: &AppliedRow) -> String {
+    let detail = match &row.note {
+        Some(n) => {
+            let mut c = n.chars();
+            c.next().map(|f| f.to_lowercase().chain(c).collect::<String>()).unwrap_or_default()
+        }
+        None => format!("{} (the profile asks for {})", row.actual.clone().unwrap_or_default(), row.asked.clone().unwrap_or_default()),
+    };
+    format!("{}: {}", row.setting, detail.trim_end_matches('.'))
+}
+
+/// The settings of the instance LM Studio already has loaded for `p` (its identifier, or the
+/// model key) that differ from the profile and that a reload with the profile would change,
+/// in plain words. `None` when LM Studio lists no loaded instance of it.
+pub fn lmstudio_differences(models: &Value, p: &Profile) -> Option<Vec<String>> {
+    let mut r = Reported::default();
+    read_lmstudio_v1(models, Some(p.name.as_str()), Some(p.model.trim()), &mut r);
+    if r.sources.is_empty() {
+        return None;
+    }
+    let rest = lmstudio_rest_load(p);
+    let changes = |setting: &str| match setting {
+        "Parallel slots" => !rest,
+        "Flash attention" | "Batch" | "Experts per token" => rest,
+        "KV cache" => false,
+        _ => true,
+    };
+    Some(
+        compare(EngineKind::LmStudio, Some(p), &r, None)
+            .iter()
+            .filter(|row| row.status == AppliedStatus::Differs && changes(&row.setting))
+            .map(differs_text)
+            .collect(),
+    )
 }
 
 /// The thinking state a running profile asked for, for display ("off", "on", "engine default").
@@ -914,7 +1108,7 @@ mod tests {
         assert_eq!(mem.actual.as_deref(), Some("25.3 GB"));
         assert_eq!(mem.status, AppliedStatus::Applied);
         assert!(mem.note.as_deref().unwrap().starts_with("Anvil estimated 25.0 GB, the engine allocated 25.3 GB on the GPU (model 21.1 GB"), "{:?}", mem.note);
-        assert_eq!(a.summary.as_deref(), Some("The server's default is 0.6; Anvil also sends 0.2 with each request."));
+        assert_eq!(a.summary.as_deref(), Some("Temperature: the server's default is 0.6; Anvil also sends 0.2 with each request."));
         assert_eq!(a.sources, vec!["/props", "load log"]);
     }
 
@@ -930,7 +1124,11 @@ mod tests {
         assert_eq!(get(&a.rows, "Context per slot").note.as_deref(), Some("Asked for 65536; llama.cpp reports 32768"));
         assert_eq!(get(&a.rows, "GPU layers").status, AppliedStatus::Applied, "60 asked, the model has 49: all of them is what was asked");
         assert_eq!(get(&a.rows, "Flash attention").note.as_deref(), Some("Asked for off; llama.cpp reports on"));
-        assert!(a.summary.as_deref().unwrap().starts_with("2 settings differ from the profile: Asked for 65536"), "{:?}", a.summary);
+        assert_eq!(
+            a.summary.as_deref(),
+            Some("2 settings differ from the profile. Context per slot: asked for 65536; llama.cpp reports 32768. Flash attention: asked for off; llama.cpp reports on."),
+            "each difference names its setting"
+        );
         p.gpu_layers = GpuLayers::Off;
         let a = applied(EngineKind::LlamaCpp, Some(&p), &r, None);
         assert_eq!(get(&a.rows, "GPU layers").note.as_deref(), Some("Asked for off; 49 of 49 layers went to the GPU"));
@@ -1021,7 +1219,7 @@ mod tests {
             json!({"model": "qwen/qwen3.6-35b-a3b", "context_length": 65536, "eval_batch_size": 1024, "flash_attention": true, "num_experts": 8, "echo_load_config": true})
         );
         assert!(skipped[0].starts_with("parallel 2 (the REST API has no setting for it"), "{skipped:?}");
-        assert!(skipped.last().unwrap().starts_with("name qwen-lms"));
+        assert_eq!(skipped.len(), 1, "the name is not a setting: LM Studio names a REST-loaded instance itself: {skipped:?}");
         let auto = Profile { name: "lmstudio-quick".into(), engine: EngineKind::LmStudio, model: "m".into(), ..Profile::default() };
         let (b, s) = lmstudio_load_body(&auto);
         assert_eq!(b, json!({"model": "m", "echo_load_config": true}), "Auto sends nothing: LM Studio decides");
@@ -1035,6 +1233,88 @@ mod tests {
         let out = parse_lmstudio_load(&fixture("lmstudio_v1_load_response.json"), &p).unwrap();
         assert_eq!(get(&out.rows, "Eval batch size").note.as_deref(), Some("Asked for 512; LM Studio applied 1024"));
         assert!(parse_lmstudio_load(&json!({"error": "x"}), &p).is_none());
+    }
+
+    #[test]
+    fn lm_studio_loads_through_rest_unless_only_lms_load_can_do_it() {
+        let quick = Profile { name: "lmstudio-quick".into(), engine: EngineKind::LmStudio, model: "qwen/qwen3.6-35b-a3b".into(), context: Some(8192), ..Profile::default() };
+        assert!(lmstudio_rest_load(&quick), "a quick load (Auto slots and GPU) goes through REST");
+        match lmstudio_load_via(&quick, vec!["load".into(), "qwen/qwen3.6-35b-a3b".into(), "-y".into()]) {
+            LmStudioLoadVia::Rest { body, fallback } => {
+                assert_eq!(body, json!({"model": "qwen/qwen3.6-35b-a3b", "context_length": 8192, "echo_load_config": true}));
+                assert_eq!(fallback, vec!["load", "qwen/qwen3.6-35b-a3b", "-y"]);
+            }
+            other => panic!("{other:?}"),
+        }
+        // Slots or GPU max/off, and nothing only REST sets: lms load, which takes them.
+        let mut slots = Profile { name: "agents-lms".into(), parallel: Some(4), gpu_layers: GpuLayers::Max, ..quick.clone() };
+        assert!(!lmstudio_rest_load(&slots));
+        match lmstudio_load_via(&slots, slots.lms_load_args()) {
+            LmStudioLoadVia::Cli { args, reason } => {
+                assert!(args.contains(&"--parallel".to_string()));
+                assert_eq!(reason, "lms load, not the REST API: only lms load takes 4 parallel slots and GPU offload max");
+            }
+            other => panic!("{other:?}"),
+        }
+        // Flash attention only goes through REST: REST wins, and the slots are listed as not applied.
+        slots.flash_attention = Some(true);
+        assert!(lmstudio_rest_load(&slots));
+        let n = lmstudio_not_applied(&slots, true);
+        assert!(n[0].starts_with("gpu_layers max (the REST API has no setting for it") && n[1].starts_with("parallel 4"), "{n:?}");
+        // Raw arguments are lms load flags.
+        let mut raw = quick.clone();
+        raw.args = vec!["--ttl".into(), "600".into()];
+        raw.flash_attention = Some(true);
+        assert!(!lmstudio_rest_load(&raw));
+        assert!(matches!(lmstudio_load_via(&raw, vec![]), LmStudioLoadVia::Cli { reason, .. } if reason.ends_with("raw arguments")));
+    }
+
+    #[test]
+    fn lm_studio_load_answers() {
+        let p = Profile { name: "lmstudio-quick".into(), engine: EngineKind::LmStudio, model: "qwen/qwen3.6-35b-a3b".into(), context: Some(65536), ..Profile::default() };
+        let ok = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/engines/lmstudio_v1_load_response.json")).unwrap();
+        match lmstudio_load_answer(200, &ok, &p) {
+            LmStudioAnswer::Loaded(l) => {
+                assert_eq!(l.instance_id, "qwen/qwen3.6-35b-a3b");
+                assert_eq!(get(&l.rows, "Context").status, AppliedStatus::Applied);
+            }
+            other => panic!("{other:?}"),
+        }
+        // LM Studio before 0.4: an unknown endpoint, sometimes answered with 200.
+        assert!(matches!(lmstudio_load_answer(404, "Not Found", &p), LmStudioAnswer::UseCli(_)));
+        let old = r#"{"error":"Unexpected endpoint or method. (POST /api/v1/models/load). Returning 200 anyway"}"#;
+        assert!(matches!(lmstudio_load_answer(200, old, &p), LmStudioAnswer::UseCli(r) if r.contains("0.4")));
+        assert!(matches!(lmstudio_load_answer(401, "", &p), LmStudioAnswer::UseCli(r) if r.contains("API token")));
+        match lmstudio_load_answer(500, r#"{"error":{"message":"Failed to load model: not enough memory"}}"#, &p) {
+            LmStudioAnswer::Failed(m) => assert_eq!(m, "LM Studio answered 500: Failed to load model: not enough memory"),
+            other => panic!("{other:?}"),
+        }
+        assert!(matches!(lmstudio_load_answer(200, r#"{"status":"loading"}"#, &p), LmStudioAnswer::Failed(m) if m.starts_with("LM Studio did not say it loaded the model")));
+        assert_eq!(lmstudio_error_text(r#"{"error":"Model not found"}"#), "Model not found");
+        assert_eq!(lmstudio_error_text("  "), "no details");
+    }
+
+    #[test]
+    fn lm_studio_says_which_loaded_settings_differ() {
+        let v = fixture("lmstudio_api_v1_models.json");
+        // Gemma is loaded with LM Studio's 4096 context; the profile asks for 32768.
+        let p = Profile { name: "gemma-lms".into(), engine: EngineKind::LmStudio, model: "google/gemma-4-26b-a4b".into(), context: Some(32768), ..Profile::default() };
+        assert_eq!(lmstudio_differences(&v, &p), Some(vec!["Context: asked for 32768; LM Studio reports 4096".to_string()]));
+        // Loaded under the profile's identifier with what it asks: nothing differs.
+        let q = Profile {
+            name: "qwen36-32k-lmstudio".into(),
+            engine: EngineKind::LmStudio,
+            model: "qwen/qwen3.6-35b-a3b".into(),
+            context: Some(32768),
+            parallel: Some(4),
+            ..Profile::default()
+        };
+        assert_eq!(lmstudio_differences(&v, &q), Some(vec![]));
+        // Slots a REST load cannot change are not offered as a reason to reload.
+        let r = Profile { parallel: Some(2), flash_attention: Some(true), context: Some(65536), ..q.clone() };
+        assert_eq!(lmstudio_differences(&v, &r), Some(vec![]), "{:?}", lmstudio_differences(&v, &r));
+        let none = Profile { model: "qwen/qwen3-4b".into(), name: "x".into(), ..p.clone() };
+        assert_eq!(lmstudio_differences(&v, &none), None, "not loaded at all");
     }
 
     #[test]

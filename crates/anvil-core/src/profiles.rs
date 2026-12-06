@@ -868,6 +868,11 @@ pub struct CommandPreview {
     /// no installed build was read (the current llama.cpp spellings are used then).
     #[serde(default)]
     pub checked_against: Option<String>,
+    /// LM Studio: how the load goes, in words. For a REST load (`line` is the request), the
+    /// `lms load` line used instead when LM Studio is older than 0.4; for an `lms load`, why it
+    /// is not the REST API.
+    #[serde(default)]
+    pub load_note: Option<String>,
 }
 
 /// The program name shown in previews when the engine is not installed yet.
@@ -920,9 +925,22 @@ impl Profile {
         let warnings = self.preview_warnings(&args, help, names);
         let env_map = if self.engine == EngineKind::Ollama { crate::engines::launch::ollama_env(self) } else { self.env.clone() };
         let env: Vec<(String, String)> = env_map.into_iter().collect();
-        let line = std::iter::once(quote_arg(program)).chain(args.iter().map(|a| quote_arg(a))).collect::<Vec<_>>().join(" ");
+        let mut line = std::iter::once(quote_arg(program)).chain(args.iter().map(|a| quote_arg(a))).collect::<Vec<_>>().join(" ");
+        let (mut program, mut args, mut load_note) = (program.to_string(), args, None);
+        if self.engine == EngineKind::LmStudio && !self.model.trim().is_empty() {
+            // A start loads through LM Studio's REST API or `lms load` (effective::lmstudio_load_via).
+            match crate::engines::effective::lmstudio_load_via(self, args.clone()) {
+                crate::engines::effective::LmStudioLoadVia::Rest { body, .. } => {
+                    load_note = Some(format!("When LM Studio is older than 0.4 (no REST load), Anvil runs this instead: {line}"));
+                    program = "POST".into();
+                    args = vec!["/api/v1/models/load".into(), body.to_string()];
+                    line = format!("POST /api/v1/models/load {body}");
+                }
+                crate::engines::effective::LmStudioLoadVia::Cli { reason, .. } => load_note = Some(format!("{reason}.")),
+            }
+        }
         CommandPreview {
-            program: program.to_string(),
+            program,
             args,
             env,
             line,
@@ -930,6 +948,7 @@ impl Profile {
             errors: self.validate(),
             not_applied,
             checked_against: help.map(|_| "this llama-server build's --help".to_string()),
+            load_note,
         }
     }
 
@@ -1664,6 +1683,24 @@ repeat_penalty = 1.1
         m.gpu_layers = GpuLayers::Auto;
         let c = m.command_preview("mlx_lm.server", Some("mlx-community/Qwen3-4B-4bit"));
         assert!(c.not_applied.iter().any(|n| n.starts_with("context")), "{:?}", c.not_applied);
+    }
+
+    #[test]
+    fn lm_studio_preview_shows_the_load_a_start_sends() {
+        // Auto slots and GPU: a REST load, with the lms load line for LM Studio before 0.4.
+        let p = Profile { name: "qwen-lms".into(), engine: EngineKind::LmStudio, model: "qwen/qwen3.6-35b-a3b".into(), context: Some(32768), ..Profile::default() };
+        let c = p.command_preview("lms", None);
+        assert_eq!(c.line, r#"POST /api/v1/models/load {"context_length":32768,"echo_load_config":true,"model":"qwen/qwen3.6-35b-a3b"}"#);
+        assert_eq!(c.program, "POST");
+        assert_eq!(
+            c.load_note.as_deref(),
+            Some("When LM Studio is older than 0.4 (no REST load), Anvil runs this instead: lms load qwen/qwen3.6-35b-a3b --context-length 32768 --identifier qwen-lms -y")
+        );
+        // Slots set: lms load, which takes them, and the preview says why.
+        let s = Profile { parallel: Some(4), ..p.clone() };
+        let c = s.command_preview("lms", None);
+        assert!(c.line.starts_with("lms load qwen/qwen3.6-35b-a3b --context-length 131072 --parallel 4"), "{}", c.line);
+        assert_eq!(c.load_note.as_deref(), Some("lms load, not the REST API: only lms load takes 4 parallel slots."));
     }
 
     #[test]

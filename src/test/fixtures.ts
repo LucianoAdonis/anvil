@@ -614,7 +614,7 @@ export const appliedLlama: import("../lib/api").Applied = {
   ],
   not_applied: [],
   sources: ["/props", "/slots", "load log"],
-  summary: "Asked for 4096; llama.cpp reports 2048.",
+  summary: "Batch: asked for 4096; llama.cpp reports 2048.",
 };
 
 export const appliedExternal: import("../lib/api").Applied = {
@@ -628,6 +628,23 @@ export const appliedExternal: import("../lib/api").Applied = {
   not_applied: [],
   sources: ["/api/v1/models"],
   summary: null,
+};
+
+// LM Studio holds qwen3.6 with its own 32K context while the profile asks for 64K
+// (lmstudio_loaded), and what "Reload with this profile" answers (lmstudio_reload).
+export const lmstudioLoaded: import("../lib/api").LmStudioLoaded = {
+  base_url: "http://127.0.0.1:1235",
+  differs: ["Context: asked for 65536; LM Studio reports 32768"],
+};
+
+export const lmstudioReloaded: import("../lib/api").ReloadOutcome = {
+  profile: "qwen36-lmstudio",
+  engine: "lmstudio",
+  base_url: "http://127.0.0.1:1235",
+  pid: null,
+  command: ["POST", "http://127.0.0.1:1235/api/v1/models/load", "{\"context_length\":65536,\"echo_load_config\":true,\"model\":\"qwen3.6-35b-a3b\"}"],
+  not_applied: [],
+  note: "Unloaded qwen3.6-35b-a3b from LM Studio and loaded it again with this profile.",
 };
 
 export const downloadItems: DownloadItem[] = [

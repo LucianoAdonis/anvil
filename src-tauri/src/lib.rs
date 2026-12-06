@@ -72,6 +72,8 @@ pub fn run() {
             commands::engine_stop,
             commands::engine_launch,
             engine_settings::engine_effective,
+            engine_settings::lmstudio_reload,
+            engine_settings::lmstudio_loaded,
             commands::engine_logs,
             commands::strata_models,
             commands::engine_catalog,

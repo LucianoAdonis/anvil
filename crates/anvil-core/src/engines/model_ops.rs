@@ -204,14 +204,24 @@ pub fn lms_get_args(model: &str) -> Vec<String> {
     vec!["get".into(), model.trim().into(), "-y".into()]
 }
 
-/// `lms load <key> -y [-c ctx]`.
+/// `lms load <key> -y [--context-length ctx]`: what `model_load` runs when LM Studio has no REST
+/// load (before 0.4). `--context-length` is the flag lmstudio.ai/docs/cli/local-models/load
+/// lists (read on 2026-12-06; it names no `-c`).
 pub fn lms_load_args(key: &str, context: Option<u64>) -> Vec<String> {
     let mut v = vec!["load".into(), key.trim().into(), "-y".into()];
     if let Some(c) = context.filter(|c| *c > 0) {
-        v.push("-c".into());
+        v.push("--context-length".into());
         v.push(c.to_string());
     }
     v
+}
+
+/// The REST load `model_load` sends LM Studio 0.4 and later, as shown before it runs:
+/// `POST /api/v1/models/load` with the key and, when given, the context (see
+/// `effective::lmstudio_load_body`).
+pub fn lms_rest_step(key: &str, context: Option<u64>) -> String {
+    let p = crate::profiles::quick_profile(EngineKind::LmStudio, Some(key.trim().to_string()), None, context.filter(|c| *c > 0), None);
+    format!("POST /api/v1/models/load {}", crate::engines::effective::lmstudio_load_body(&p).0)
 }
 
 /// The JSON body Anvil posts to Ollama's `/api/generate` to load a tag and keep it for 30
@@ -231,7 +241,11 @@ pub fn load_steps(kind: EngineKind, model: &str, context: Option<u64>) -> Option
         return None;
     }
     match kind {
-        EngineKind::LmStudio => Some(vec!["lms server start".into(), format!("lms {}", lms_load_args(model, context).join(" "))]),
+        EngineKind::LmStudio => Some(vec![
+            "lms server start".into(),
+            lms_rest_step(model, context),
+            format!("lms {} (only when LM Studio is older than 0.4)", lms_load_args(model, context).join(" ")),
+        ]),
         EngineKind::Ollama => {
             let mut body = ollama_load_body(model, context);
             body.as_object_mut()?.remove("prompt");
@@ -387,7 +401,7 @@ pub fn plan_run(target: &RunTarget, installed: &[EngineKind], lms_models: &[Engi
             return Some(RunPlan {
                 engine: EngineKind::LmStudio,
                 model: m.id.clone(),
-                steps: if m.loaded { vec![] } else { vec![format!("lms {}", lms_load_args(&m.id, None).join(" "))] },
+                steps: if m.loaded { vec![] } else { vec![lms_rest_step(&m.id, None)] },
                 reason: if m.loaded { format!("Already loaded in LM Studio as {}", m.loaded_as.clone().unwrap_or_else(|| m.id.clone())) } else { "LM Studio already has this model in its library".into() },
                 port: None,
                 decision: None,
@@ -423,7 +437,7 @@ pub fn plan_run(target: &RunTarget, installed: &[EngineKind], lms_models: &[Engi
             return Some(RunPlan {
                 engine: EngineKind::LmStudio,
                 model: path.to_string(),
-                steps: vec!["link the file into LM Studio's models folder".into(), "lms load <the linked model> -y".into()],
+                steps: vec!["link the file into LM Studio's models folder".into(), "POST /api/v1/models/load with the linked model's key".into()],
                 reason: "LM Studio is installed; the file is linked into its folder (no copy on the same drive)".into(),
                 port: None,
                 decision: None,
@@ -465,9 +479,14 @@ mod tests {
     fn load_steps_show_the_context() {
         assert_eq!(
             load_steps(EngineKind::LmStudio, "qwen3-8b", Some(8192)).unwrap(),
-            ["lms server start", "lms load qwen3-8b -y -c 8192"]
+            [
+                "lms server start",
+                r#"POST /api/v1/models/load {"context_length":8192,"echo_load_config":true,"model":"qwen3-8b"}"#,
+                "lms load qwen3-8b -y --context-length 8192 (only when LM Studio is older than 0.4)"
+            ]
         );
-        assert_eq!(load_steps(EngineKind::LmStudio, "qwen3-8b", None).unwrap()[1], "lms load qwen3-8b -y");
+        assert_eq!(load_steps(EngineKind::LmStudio, "qwen3-8b", None).unwrap()[1], r#"POST /api/v1/models/load {"echo_load_config":true,"model":"qwen3-8b"}"#);
+        assert_eq!(load_steps(EngineKind::LmStudio, "qwen3-8b", None).unwrap()[2], "lms load qwen3-8b -y (only when LM Studio is older than 0.4)");
         assert_eq!(
             load_steps(EngineKind::Ollama, "qwen3:8b", Some(20480)).unwrap(),
             [r#"POST /api/generate {"keep_alive":"30m","model":"qwen3:8b","options":{"num_ctx":20480}}"#]
@@ -523,7 +542,7 @@ mod tests {
     #[test]
     fn lms_commands_and_refs() {
         assert_eq!(lms_get_args("qwen/qwen3-4b"), vec!["get", "qwen/qwen3-4b", "-y"]);
-        assert_eq!(lms_load_args("gemma-3-4b", Some(8192)), vec!["load", "gemma-3-4b", "-y", "-c", "8192"]);
+        assert_eq!(lms_load_args("gemma-3-4b", Some(8192)), vec!["load", "gemma-3-4b", "-y", "--context-length", "8192"]);
         assert_eq!(lms_load_args("gemma-3-4b", None), vec!["load", "gemma-3-4b", "-y"]);
         assert_eq!(lms_unload_args("qwen:2"), vec!["unload", "qwen:2"]);
         assert!(valid_model_ref("qwen3:4b"));
@@ -554,7 +573,7 @@ mod tests {
         let all = [EngineKind::LmStudio, EngineKind::LlamaCpp, EngineKind::Ollama];
         let p = plan_run(&t, &all, &lms, &[], &real_serve).unwrap();
         assert_eq!((p.engine, p.model.as_str()), (EngineKind::LmStudio, "gemma-3-4b"));
-        assert_eq!(p.steps, vec!["lms load gemma-3-4b -y"]);
+        assert_eq!(p.steps, vec![r#"POST /api/v1/models/load {"echo_load_config":true,"model":"gemma-3-4b"}"#]);
 
         let loaded = RunTarget { file_name: Some("Qwen3.6-UD-Q4_K_XL.gguf".into()), path: Some("x/Qwen3.6-UD-Q4_K_XL.gguf".into()), ..Default::default() };
         let p = plan_run(&loaded, &all, &lms, &[], &real_serve).unwrap();

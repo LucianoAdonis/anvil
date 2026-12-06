@@ -423,6 +423,15 @@ export interface CommandPreview {
   checked_against?: string | null;
   /** The vision projector passed (file name): vision is on. */
   vision?: string | null;
+  /** LM Studio: for a REST load (the line is the request), the lms load line used when LM Studio
+   * is older than 0.4; for an lms load, why it is not the REST API. */
+  load_note?: string | null;
+}
+
+export interface StartedEngine {
+  /** LM Studio already had the model loaded with other settings: each one that differs.
+   * "Reload with this profile" (effectiveApi.reload) applies them. */
+  differs?: string[];
 }
 
 export interface ProfileEffect {
@@ -460,17 +469,35 @@ export interface Applied {
 
 export interface EffectiveRequest {
   engine: EngineKind;
+  /** The server; "" for the LM Studio or Ollama instance that answers. */
   base_url: string;
   /** The run key when Anvil started it; null for a server started elsewhere. */
   key: string | null;
   /** The loaded model, for a server that holds several. */
   model: string | null;
+  /** A profile to compare with instead of the run's. */
+  profile?: Profile | null;
+}
+
+/** What LM Studio holds of a profile's model (lmstudio_loaded). */
+export interface LmStudioLoaded {
+  base_url: string;
+  /** Settings of the loaded copy that differ from the profile and a reload would change. */
+  differs: string[];
 }
 
 export const effectiveApi = {
   /** What the engine at `base_url` applied, row by row (engine_settings.rs). */
   read: (req: EffectiveRequest) => invoke<Applied>("engine_effective", { req }),
+  /** Whether the running LM Studio holds the profile's model, and with which other settings. */
+  lmstudioLoaded: (profile: Profile) => invoke<LmStudioLoaded | null>("lmstudio_loaded", { profile }),
+  /** "Reload with this profile": unload LM Studio's copies of the model, then load it with the
+   * profile (a run's, by key, or the one given). */
+  reload: (req: { key: string | null; profile: Profile | null }) => invoke<ReloadOutcome>("lmstudio_reload", { req }),
 };
+
+/** A reload's answer: the run it made, with what happened in plain words. */
+export type ReloadOutcome = StartedEngine & { note?: string | null };
 
 export interface Scenario {
   id: string;

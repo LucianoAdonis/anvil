@@ -16,6 +16,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use anvil_core::engines::effective::{self, LmStudioAnswer, LmStudioLoadVia};
 use anvil_core::engines::runstate::{self, ManagedRecord};
 use anvil_core::engines::start_guard::mask_secrets;
 use anvil_core::engines::EngineKind;
@@ -92,6 +93,43 @@ pub struct StartedEngine {
     /// running server, moved to a free port, settings that did not apply.
     #[serde(default)]
     pub note: Option<String>,
+    /// LM Studio already had the model loaded with other settings than the profile's: each one
+    /// that differs, in plain words. "Reload with this profile" (`lmstudio_reload`) applies them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub differs: Vec<String>,
+}
+
+/// How [`RunningEngines::lms_start`] loads the model (`effective::lmstudio_load_via`).
+pub struct LmsLoad {
+    pub via: LmStudioLoadVia,
+    /// What `lms load` names the model (the profile name); `None` keeps LM Studio's key. A REST
+    /// load always gets LM Studio's own name for the instance.
+    pub identifier: Option<String>,
+    /// LM Studio's API token for this server, when Anvil has one.
+    pub api_key: Option<String>,
+}
+
+/// `POST /api/v1/models/load`, from a blocking thread. A server that does not answer at all
+/// gets `lms load` too: the CLI reaches LM Studio without its HTTP server.
+fn rest_load(base_url: &str, api_key: Option<&str>, body: &serde_json::Value, profile: &Profile) -> LmStudioAnswer {
+    let url = format!("{base_url}/api/v1/models/load");
+    let client = anvil_core::engines::detect::loopback_client(Duration::from_secs(900));
+    let mut req = client.post(&url).json(body);
+    if let Some(k) = api_key {
+        req = req.bearer_auth(k);
+    }
+    let sent = tauri::async_runtime::block_on(async move {
+        let r = req.send().await?;
+        let status = r.status().as_u16();
+        let text = r.text().await.unwrap_or_default();
+        Ok::<_, reqwest::Error>((status, text))
+    });
+    match sent {
+        Ok((status, text)) => effective::lmstudio_load_answer(status, &text, profile),
+        Err(e) if e.is_connect() => LmStudioAnswer::UseCli("LM Studio's server did not answer the REST load".into()),
+        Err(e) if e.is_timeout() => LmStudioAnswer::Failed("LM Studio did not finish loading within 15 minutes".into()),
+        Err(e) => LmStudioAnswer::Failed(format!("the REST load failed: {e}")),
+    }
 }
 
 #[derive(Serialize, Clone)]
@@ -284,7 +322,7 @@ impl RunningEngines {
             });
         }
         let command: Vec<String> = std::iter::once(exe.to_string()).chain(mask_secrets(&args)).collect();
-        let started = StartedEngine { profile: key.to_string(), engine: profile.engine, base_url: base_url.clone(), pid: Some(child.id()), command: command.clone(), not_applied: vec![], reused: false, note: None };
+        let started = StartedEngine { profile: key.to_string(), engine: profile.engine, base_url: base_url.clone(), pid: Some(child.id()), command: command.clone(), not_applied: vec![], reused: false, note: None, differs: vec![] };
         let record = Self::record(key, profile.engine, &base_url, Some(child.id()), command, profile);
         self.tracked.lock().unwrap().insert(key.to_string(), Tracked { child: Some(child), started: started.clone(), record });
         Ok(started)
@@ -354,12 +392,13 @@ impl RunningEngines {
     }
 
     /// LM Studio: `lms server start --port` when `start_server` (its server was not running),
-    /// then `lms load` (`load_args`, or the profile's own) when there is a model. Anvil records
-    /// the models it loaded and whether it started the server, so Stop undoes exactly that; a
+    /// then the model load when there is a model: `POST /api/v1/models/load` (LM Studio 0.4 and
+    /// later; `lms load` when the server has no such endpoint or refuses Anvil's token), or `lms
+    /// load` when the profile asks for something only it sets (`load`). Anvil records the
+    /// instances it loaded and whether it started the server, so Stop undoes exactly that; a
     /// quick load into a server another quick load already used adds to that record. A failed
-    /// load stops a server Anvil started for it again. `identifier` is what the model is loaded
-    /// as (the profile name, or the model key for a quick load).
-    pub fn lms_start(&self, app: &AppHandle, profile: &Profile, exe: &str, port: u16, start_server: bool, load_args: Option<Vec<String>>, identifier: Option<String>) -> Result<StartedEngine> {
+    /// load stops a server Anvil started for it again.
+    pub fn lms_start(&self, app: &AppHandle, profile: &Profile, exe: &str, port: u16, start_server: bool, load: LmsLoad) -> Result<StartedEngine> {
         let key = profile.name.clone();
         let earlier = self.live_record(&key).filter(|r| r.pid.is_none());
         if earlier.is_none() {
@@ -368,31 +407,66 @@ impl RunningEngines {
         if start_server {
             self.run_once(app, &key, exe, &["server".into(), "start".into(), "--port".into(), port.to_string()], &profile.env)?;
         }
+        let base_url = format!("http://127.0.0.1:{port}");
         let mut command = vec![exe.to_string()];
         if start_server {
             command.extend(["server".into(), "start".into(), "--port".into(), port.to_string()]);
         }
         let mut loaded = earlier.as_ref().map(|r| r.loaded.clone()).unwrap_or_default();
+        let mut not_applied = anvil_core::engines::launch::server_not_applied(profile);
+        let mut note = None;
         if !profile.model.trim().is_empty() {
-            let args = load_args.unwrap_or_else(|| profile.lms_load_args());
-            if let Err(e) = self.run_once(app, &key, exe, &args, &profile.env) {
+            let failed = |e: Error| -> Error {
                 if start_server {
                     let _ = self.run_once(app, &key, exe, &["server".into(), "stop".into()], &profile.env);
                     Self::push_log(&self.logs, &self.files, app, &key, "[anvil] the load failed, so the server Anvil started for it was stopped again".into());
                 }
-                return Err(e);
-            }
-            if start_server {
-                command = vec![exe.to_string()];
-            }
-            command.extend(mask_secrets(&args));
-            let id = identifier.unwrap_or_else(|| profile.model.trim().to_string());
+                e
+            };
+            let cli = |args: &[String]| -> Result<String> {
+                self.run_once(app, &key, exe, args, &profile.env)?;
+                Ok(load.identifier.clone().unwrap_or_else(|| profile.model.trim().to_string()))
+            };
+            let (id, shown) = match &load.via {
+                LmStudioLoadVia::Rest { body, fallback } => {
+                    Self::push_log(&self.logs, &self.files, app, &key, format!("$ POST {base_url}/api/v1/models/load {body}"));
+                    match rest_load(&base_url, load.api_key.as_deref(), body, profile) {
+                        LmStudioAnswer::Loaded(l) => {
+                            let applied: Vec<String> = l.rows.iter().filter_map(|r| r.actual.as_ref().map(|a| format!("{} {a}", r.setting.to_lowercase()))).collect();
+                            let took = l.load_time_seconds.map(|t| format!(" in {t:.1} s")).unwrap_or_default();
+                            Self::push_log(&self.logs, &self.files, app, &key, format!("[anvil] LM Studio loaded {}{took}: {}", l.instance_id, if applied.is_empty() { "no settings echoed".into() } else { applied.join(", ") }));
+                            let other: Vec<String> = l.rows.iter().filter(|r| r.status == effective::AppliedStatus::Differs).filter_map(|r| r.note.clone()).collect();
+                            for o in &other {
+                                Self::push_log(&self.logs, &self.files, app, &key, format!("[anvil] {o}"));
+                            }
+                            if !other.is_empty() {
+                                note = Some(format!("LM Studio applied other settings than asked: {}.", other.join("; ")));
+                            }
+                            not_applied = effective::lmstudio_not_applied(profile, true);
+                            (l.instance_id, vec!["POST".to_string(), format!("{base_url}/api/v1/models/load"), body.to_string()])
+                        }
+                        LmStudioAnswer::UseCli(reason) => {
+                            Self::push_log(&self.logs, &self.files, app, &key, format!("[anvil] {reason}, so Anvil runs lms load"));
+                            let id = cli(fallback).map_err(failed)?;
+                            not_applied = effective::lmstudio_not_applied(profile, false);
+                            (id, std::iter::once(exe.to_string()).chain(mask_secrets(fallback)).collect())
+                        }
+                        LmStudioAnswer::Failed(e) => return Err(failed(Error::Other(e))),
+                    }
+                }
+                LmStudioLoadVia::Cli { args, reason } => {
+                    Self::push_log(&self.logs, &self.files, app, &key, format!("[anvil] {reason}"));
+                    let id = cli(args).map_err(failed)?;
+                    (id, std::iter::once(exe.to_string()).chain(mask_secrets(args)).collect())
+                }
+            };
+            // The load is what the console header and the run list show.
+            command = shown;
             if !loaded.contains(&id) {
                 loaded.push(id);
             }
         }
-        let base_url = format!("http://127.0.0.1:{port}");
-        let started = StartedEngine { profile: key.clone(), engine: profile.engine, base_url: base_url.clone(), pid: None, command: command.clone(), not_applied: anvil_core::engines::launch::server_not_applied(profile), reused: false, note: None };
+        let started = StartedEngine { profile: key.clone(), engine: profile.engine, base_url: base_url.clone(), pid: None, command: command.clone(), not_applied, reused: false, note, differs: vec![] };
         for n in &started.not_applied {
             Self::push_log(&self.logs, &self.files, app, &key, format!("[anvil] not applied: {n}"));
         }
@@ -483,6 +557,7 @@ impl RunningEngines {
             not_applied: vec![],
             reused: true,
             note: Some(note),
+            differs: vec![],
         }
     }
 }

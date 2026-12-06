@@ -80,6 +80,7 @@ export function EffectPanel({ profile, modelPath, showCommand = true }: { profil
               {envLines.map((e) => <span className="env" key={e}>{e}{"\n"}</span>)}
               {effect.command.line || "(this engine is not started by Anvil)"}
             </pre>
+            {effect.command.load_note && <span className="field-hint">{effect.command.load_note}</span>}
           </div>
         )}
         <div className="effect-block">

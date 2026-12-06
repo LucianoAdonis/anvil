@@ -26,6 +26,24 @@ export default function AppliedSettings({ run }: { run: EngineRun }) {
   const managed = run.state !== "external";
   const model = run.loaded_models[0] ?? null;
 
+  const [reloading, setReloading] = useState(false);
+  const [reloaded, setReloaded] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // LM Studio: unload the model and load it again with the run's profile.
+  async function reload() {
+    setReloading(true);
+    setReloaded(null);
+    try {
+      const s = await effectiveApi.reload({ key: run.key, profile: null });
+      setReloaded({ ok: true, text: s.note ?? "Loaded again with the profile." });
+      await read();
+    } catch (e) {
+      setReloaded({ ok: false, text: errorText(e) });
+    } finally {
+      setReloading(false);
+    }
+  }
+
   async function read() {
     setBusy(true);
     try {
@@ -97,11 +115,17 @@ export default function AppliedSettings({ run }: { run: EngineRun }) {
           {data && data.not_applied.length > 0 && (
             <p className="small muted">Not applied by {engine}: {data.not_applied.join("; ")}.</p>
           )}
+          {reloaded && <p className={`small${reloaded.ok ? "" : " muted"}`} role="status">{reloaded.ok ? reloaded.text : `Reload failed: ${reloaded.text}`}</p>}
           <div className="row" style={{ gap: 8, alignItems: "center" }}>
             {data && data.sources.length > 0 && <span className="small subtle">Read from {data.sources.join(", ")}.</span>}
             {!withProfile && data && <span className="small subtle">Started outside Anvil, so there is no profile to compare with.</span>}
             <span className="spacer" />
-            <Button size="sm" variant="ghost" icon="refresh" onClick={() => void read()} loading={busy} disabled={busy}>
+            {run.engine === "lmstudio" && managed && withProfile && differs > 0 && (
+              <Button size="sm" icon="refresh" onClick={() => void reload()} loading={reloading} disabled={reloading || busy}>
+                Reload with this profile
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" icon="refresh" onClick={() => void read()} loading={busy} disabled={busy || reloading}>
               Read again
             </Button>
           </div>

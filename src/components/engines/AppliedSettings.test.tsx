@@ -7,7 +7,7 @@ vi.mock("../../lib/api", async (orig) => {
   return { ...(await orig<typeof import("../../lib/api")>()), api: mockApi(), effectiveApi: mockEffectiveApi() };
 });
 
-import { api, effectiveApi } from "../../lib/api";
+import { api, effectiveApi, type Applied } from "../../lib/api";
 import * as f from "../../test/fixtures";
 import { EXPERIENCE_CACHE_KEY, ExperienceProvider } from "../../lib/experience";
 import AppliedSettings from "./AppliedSettings";
@@ -59,6 +59,30 @@ describe("AppliedSettings", () => {
     expect(within(table).getByText("32768")).toBeInTheDocument();
     expect(screen.getByText(/no profile to compare with/i)).toBeInTheDocument();
     expect(screen.queryByText(/mismatch/)).not.toBeInTheDocument();
+  });
+
+  it("offers Reload with this profile for an LM Studio run whose settings differ", async () => {
+    const lms = { ...llama, key: "qwen36-lmstudio", engine: "lmstudio" as const, base_url: "http://127.0.0.1:1235", pid: null, command: ["POST", "http://127.0.0.1:1235/api/v1/models/load"] };
+    const differs: Applied = {
+      engine: "lmstudio", profile: "qwen36-lmstudio", sources: ["/api/v1/models"], not_applied: [], summary: "Context: asked for 65536; LM Studio reports 32768.",
+      rows: [{ setting: "Context", asked: "65536", actual: "32768", status: "differs", note: "Asked for 65536; LM Studio reports 32768" }],
+    };
+    vi.mocked(effectiveApi.read).mockResolvedValueOnce(differs).mockResolvedValueOnce({ ...differs, summary: null, rows: [{ ...differs.rows[0], actual: "65536", status: "applied", note: null }] });
+    window.localStorage.setItem(EXPERIENCE_CACHE_KEY, "expert");
+    vi.mocked(api.settingsGet).mockResolvedValue({ ...f.settings, onboarded: true, experience: "expert" });
+    render(<ExperienceProvider><AppliedSettings run={lms} /></ExperienceProvider>);
+    await userEvent.click(await screen.findByRole("button", { name: /reload with this profile/i }));
+    expect(effectiveApi.reload).toHaveBeenCalledWith({ key: "qwen36-lmstudio", profile: null });
+    expect(await screen.findByRole("status")).toHaveTextContent(/loaded it again with this profile/);
+    await waitFor(() => expect(effectiveApi.read).toHaveBeenCalledTimes(2));
+  });
+
+  it("offers no reload for llama.cpp or a server started elsewhere", async () => {
+    window.localStorage.setItem(EXPERIENCE_CACHE_KEY, "expert");
+    vi.mocked(api.settingsGet).mockResolvedValue({ ...f.settings, onboarded: true, experience: "expert" });
+    render(<ExperienceProvider><AppliedSettings run={llama} /></ExperienceProvider>);
+    await screen.findByRole("table");
+    expect(screen.queryByRole("button", { name: /reload with this profile/i })).not.toBeInTheDocument();
   });
 
   it("says so when the engine cannot be read", async () => {

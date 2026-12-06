@@ -46,6 +46,7 @@ export function previewCommand(profile: Profile, argsText: string | null): ArgsP
     }
   }
   const total = totalContext(profile);
+  let lmsRest: { args: string[]; note: string } | null = null;
   const slots = autoValue(profile.parallel);
   let args: string[];
   if (profile.engine === "llamacpp") {
@@ -85,6 +86,19 @@ export function previewCommand(profile: Profile, argsText: string | null): ArgsP
     if (slots != null) args.push("--parallel", String(slots));
     if (profile.gpu_layers === "max" || profile.gpu_layers === "off") args.push("--gpu", profile.gpu_layers);
     args.push("--identifier", profile.name, "-y", ...parsed);
+    // anvil-core's lmstudio_rest_load: REST unless only lms load can apply the profile.
+    const restOnly = profile.batch != null || profile.flash_attention != null || profile.experts != null;
+    const cliOnly = slots != null || profile.gpu_layers === "max" || profile.gpu_layers === "off";
+    if (parsed.length === 0 && profile.model && (!cliOnly || restOnly)) {
+      const body: Record<string, unknown> = {};
+      if (total != null) body.context_length = total;
+      body.echo_load_config = true;
+      if (profile.batch != null) body.eval_batch_size = profile.batch;
+      if (profile.flash_attention != null) body.flash_attention = profile.flash_attention;
+      body.model = profile.model;
+      if (profile.experts != null) body.num_experts = profile.experts;
+      lmsRest = { args: ["/api/v1/models/load", JSON.stringify(body)], note: `When LM Studio is older than 0.4 (no REST load), Anvil runs this instead: ${["lms", ...args].map(quoteArg).join(" ")}` };
+    }
   } else if (profile.engine === "ollama") {
     args = ["serve"];
   } else {
@@ -97,7 +111,8 @@ export function previewCommand(profile: Profile, argsText: string | null): ArgsP
     if (managed.includes(flag)) warnings.push(`${flag} is already set from a profile field; the engine will likely use the last value`);
   }
   if (parsed.length && (profile.engine === "ollama" || profile.engine === "strata")) warnings.push("This engine does not take raw arguments from Anvil; use environment variables instead");
-  const program = PROGRAM[profile.engine] ?? "";
+  const program = lmsRest ? "POST" : PROGRAM[profile.engine] ?? "";
+  if (lmsRest) args = lmsRest.args;
   const errors: string[] = [];
   for (const k of Object.keys(profile.env ?? {})) {
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) errors.push(`environment variable name '${k}' may only contain letters, digits and '_', and must not start with a digit`);
@@ -105,6 +120,14 @@ export function previewCommand(profile: Profile, argsText: string | null): ArgsP
   return {
     parsed,
     parse_error,
-    command: { program, args, env: Object.entries(profile.env ?? {}), line: [program, ...args].map(quoteArg).join(" "), warnings, errors },
+    command: {
+      program,
+      args,
+      env: Object.entries(profile.env ?? {}),
+      line: lmsRest ? `POST ${args.join(" ")}` : [program, ...args].map(quoteArg).join(" "),
+      warnings,
+      errors,
+      load_note: lmsRest?.note ?? null,
+    },
   };
 }

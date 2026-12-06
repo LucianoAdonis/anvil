@@ -9,6 +9,7 @@ import { HelpTip } from "../components/help/HelpTip";
 import { AdvancedEditor, joinArgs, parseExtraValue, rowsFrom, type KvRow } from "../components/profiles/AdvancedEditor";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { EffectPanel } from "../components/profiles/EffectPanel";
+import { LmStudioLoaded } from "../components/profiles/LmStudioLoaded";
 import { DefaultDetail, DefaultsList, shortContext, type ApplyResult } from "../components/profiles/Defaults";
 import { matchFile } from "./Optimize";
 import { optimizeIntent, useGoTo } from "../lib/nav";
@@ -551,6 +552,11 @@ export default function Profiles() {
         <div style={{ marginTop: 20 }}>
           <EffectPanel profile={buildProfile(e)} modelPath={modelPathFor(e.engine, e.model)} showCommand={!advanced} />
         </div>
+        {e.engine === "lmstudio" && exists && e.model.trim() !== "" && (
+          <div style={{ marginTop: 12 }}>
+            <LmStudioLoaded profile={buildProfile(e)} refreshKey={startResult} />
+          </div>
+        )}
 
         {errors.length > 0 && (
           <div style={{ marginTop: 16 }}>

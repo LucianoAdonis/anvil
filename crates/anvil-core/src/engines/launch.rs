@@ -142,29 +142,8 @@ fn file_name(path: &str) -> String {
 pub fn server_not_applied(p: &Profile) -> Vec<String> {
     let mut out = Vec::new();
     match p.engine {
-        EngineKind::LmStudio => {
-            if let GpuLayers::Count(n) = p.gpu_layers {
-                out.push(format!("gpu_layers {n} (lms load takes max, off or a ratio; add --gpu 0.5 to the raw arguments)"));
-            }
-            if let Some(kv) = &p.kv_cache {
-                out.push(format!("kv_cache {kv} (set it in LM Studio's model load settings)"));
-            }
-            if p.flash_attention.is_some() {
-                out.push("flash_attention (lms load has no flag; Reload with this profile sets it, or LM Studio's model load settings)".into());
-            }
-            for (label, value) in performance_fields(p) {
-                let where_ = match label {
-                    "batch" => "lms load has no flag; Reload with this profile sets it as the eval batch size",
-                    "experts" => "lms load has no flag; Reload with this profile sets it",
-                    "MoE on CPU" => "LM Studio's model load settings: offload expert weights to the CPU",
-                    _ => "set it in LM Studio's model load settings",
-                };
-                out.push(format!("{label} {value} ({where_})"));
-            }
-            if let Some(m) = p.min_p {
-                out.push(format!("min_p {m} (LM Studio does not list it as a request field; set it in the model's settings in LM Studio)"));
-            }
-        }
+        // Through the REST API or `lms load`, whichever a start uses (see effective::lmstudio_rest_load).
+        EngineKind::LmStudio => out.extend(super::effective::lmstudio_not_applied(p, super::effective::lmstudio_rest_load(p))),
         EngineKind::Ollama => {
             if matches!(p.gpu_layers, GpuLayers::Off | GpuLayers::Count(_)) {
                 out.push("gpu_layers (Ollama takes num_gpu per model, in a Modelfile)".into());
@@ -796,11 +775,15 @@ mod tests {
         q.batch = Some(1024);
         q.cpu_moe = Some(CpuMoe::All);
         q.draft_model = Some("C:/m/draft.gguf".into());
+        // The batch makes it a REST load, which sets it as the eval batch size.
         let n = server_not_applied(&q);
-        assert_eq!(n.len(), 3, "{n:?}");
+        assert_eq!(n.len(), 2, "{n:?}");
         assert!(n[0].starts_with("MoE on CPU all"));
-        assert!(n[1].contains("Reload with this profile sets it as the eval batch size"));
-        assert!(n[2].starts_with("draft model draft.gguf"), "file names only, never the full path: {}", n[2]);
+        assert!(n[1].starts_with("draft model draft.gguf"), "file names only, never the full path: {}", n[1]);
+        // Through lms load (LM Studio before 0.4) the batch has no flag.
+        let n = super::super::effective::lmstudio_not_applied(&q, false);
+        assert_eq!(n.len(), 3, "{n:?}");
+        assert!(n[0].starts_with("batch 1024 (lms load has no flag for it"), "{n:?}");
     }
 
     #[test]
