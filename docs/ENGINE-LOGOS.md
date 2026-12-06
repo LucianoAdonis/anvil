@@ -19,9 +19,14 @@ Rules these files were collected under:
 Where a project ships no logo of its own, or its brand rules ask for permission first (LocalAI),
 Anvil keeps its lettered monogram.
 
-In the app the logos sit on a fixed light, neutral tile (`.engine-logo` in `src/styles.css`) in
+In the app the logos sit on a light, neutral tile (`.engine-logo` in `src/styles.css`) in
 both themes, so single-colour dark marks (llama.cpp, Ollama, GPT4All, MLX, llama-swap, Strata)
-stay readable in dark mode without recolouring them. `src/components/engineLogos.ts` picks up
+stay readable in dark mode without recolouring them. The tile is near-white (`#f5f5f3`) with a
+hairline border in the light theme; in the dark theme, and in the dark rail and status bar, it
+steps down to a warm grey (`#c4c2bc`) with no border, so a row of logos does not glare against
+the graphite ground. Corners follow the kit: 2 to 4 px by tile size (`tileRadius` in
+`src/components/EngineIcon.tsx`). Monogram tiles pick white or near-black letters by contrast
+with their colour (`src/lib/ink.ts`). `src/components/engineLogos.ts` picks up
 every file in `src/assets/engines/` by kind id; deleting a file brings the monogram back.
 
 Ollama's site terms say they grant no right to use their branding without permission, and LM
