@@ -16,7 +16,7 @@ describe("Models", () => {
   it("lists library files, hiding vision projectors and extra shards", async () => {
     render(<Models />);
     expect(await screen.findByText("Qwen3.6-UD-Q4_K_XL.gguf")).toBeInTheDocument();
-    expect(screen.getByText("22.1 GB")).toBeInTheDocument();
+    expect(screen.getByText("20.6 GiB")).toBeInTheDocument();
     expect(screen.queryByText("mmproj-F16.gguf")).not.toBeInTheDocument();
     expect(screen.queryByText("Big-Q8_0-00002-of-00002.gguf")).not.toBeInTheDocument();
   });
@@ -60,7 +60,7 @@ describe("Models", () => {
     expect(await screen.findByRole("heading", { name: /suggested models/i })).toBeInTheDocument();
     expect(api.suggestedModels).toHaveBeenCalled();
     expect(await screen.findByText("Qwen3.5 9B")).toBeInTheDocument();
-    expect(screen.getByText("5.7 GB")).toBeInTheDocument();
+    expect(screen.getByText("5.3 GiB")).toBeInTheDocument();
     expect(screen.getByText(/fits your gpu/i)).toBeInTheDocument();
     expect(screen.getByText(/tight fit/i)).toBeInTheDocument();
     expect(screen.getByText(/too big for this pc/i)).toBeInTheDocument();

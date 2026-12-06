@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { PageId } from "../App";
 import { api, type HardwareInfo, type BenchResult, ENGINE_NAMES } from "../lib/api";
 import { useEngineStatus } from "../lib/engineStatus";
-import { bytes, errorText, modelName, tps } from "../lib/format";
+import { bytes, errorText, gib, gibFromMib, modelName, tps } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
 import { Badge, Button, Card, CardHeader, Chip, EmptyState, Notice, ProgressBar, Skeleton, Stat } from "../components/ui";
@@ -76,17 +76,17 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
         <Stat
           label="Free VRAM"
           icon="hardware"
-          value={vramFreeMb != null ? (vramFreeMb / 1024).toFixed(1) : <Skeleton width={60} height={24} />}
-          unit="GB"
-          hint={gpu ? `of ${(gpu.vram_total_mb / 1024).toFixed(1)} GB` : "Reading GPU"}
+          value={vramFreeMb != null ? gibFromMib(vramFreeMb) : <Skeleton width={60} height={24} />}
+          unit="GiB"
+          hint={gpu ? `of ${gibFromMib(gpu.vram_total_mb)} GiB` : "Reading GPU"}
         >
           {gpu && gpu.vram_used_mb != null && <ProgressBar label="GPU memory in use" value={gpu.vram_used_mb} max={gpu.vram_total_mb} />}
         </Stat>
         <Stat
           label="Free memory"
           icon="memory"
-          value={hardware ? (hardware.ram_available_bytes / 1e9).toFixed(0) : <Skeleton width={60} height={24} />}
-          unit="GB"
+          value={hardware ? gib(hardware.ram_available_bytes, 0) : <Skeleton width={60} height={24} />}
+          unit="GiB"
           hint={hardware ? `of ${bytes(hardware.ram_total_bytes)}` : "Reading memory"}
         >
           {hardware && <ProgressBar label="Memory in use" value={hardware.ram_total_bytes - hardware.ram_available_bytes} max={hardware.ram_total_bytes} />}
@@ -144,7 +144,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
                 {hardware.gpus.map((g, i) => (
                   <div key={i} style={{ display: "contents" }}>
                     <dt>GPU</dt>
-                    <dd>{g.name} <span className="muted">({(g.vram_total_mb / 1024).toFixed(0)} GB VRAM)</span></dd>
+                    <dd>{g.name} <span className="muted">({gibFromMib(g.vram_total_mb, 0)} GiB VRAM)</span></dd>
                   </div>
                 ))}
                 <dt>RAM</dt>

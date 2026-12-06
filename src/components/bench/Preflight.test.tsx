@@ -21,7 +21,7 @@ describe("Preflight", () => {
     // One scan for every engine: the selected engine is set aside on the page, not in the scan.
     expect(preflightApi.check).toHaveBeenCalledWith(null);
     expect(screen.getByText("Close programs first")).toBeInTheDocument();
-    expect(screen.getByText(/8\.0 GB VRAM/)).toBeInTheDocument();
+    expect(screen.getByText(/8\.0 GiB VRAM/)).toBeInTheDocument();
     expect(screen.getByText("Game")).toBeInTheDocument();
     expect(screen.getByText(/Anvil only reports these/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /close|kill|end/i })).not.toBeInTheDocument();

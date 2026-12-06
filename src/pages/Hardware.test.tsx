@@ -19,7 +19,7 @@ describe("Hardware", () => {
     render(<Hardware />);
     expect((await screen.findAllByText(/Ryzen 9 9950X3D/)).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/16 cores/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/137 GB/)).toBeInTheDocument();
+    expect(screen.getByText(/128 GiB/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "NVIDIA GeForce RTX 5090" })).toBeInTheDocument();
     expect(screen.getByText(/32607 MiB/)).toBeInTheDocument();
     expect(screen.getByText(/621\.01/)).toBeInTheDocument();

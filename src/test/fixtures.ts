@@ -347,7 +347,7 @@ const gpu: GpuTimeline = {
   samples: [0, 1, 2, 3].map((t) => ({ t_s: t, vram_used_mb: 31000 + t * 200, vram_total_mb: 32607, utilization_pct: 60 + t * 10, temperature_c: 55 + t, power_w: 250 })),
   vram_total_mb: 32607, vram_peak_mb: 31600, vram_peak_fraction: 0.969, utilization_mean_pct: 75, temperature_max_c: 58, power_max_w: 250,
   spill_risk: true,
-  notes: ["VRAM peaked at 97% of 31.8 GB: near full, so Windows may spill model data into shared system memory"],
+  notes: ["VRAM peaked at 97% of 31.8 GiB: near full, so Windows may spill model data into shared system memory"],
 };
 
 const base = results[0];

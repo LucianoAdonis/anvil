@@ -26,7 +26,7 @@ describe("Discover", () => {
     const qwen = await card("Qwen3.8 27B");
     expect(within(qwen).getByText(/27\.8B dense/)).toBeInTheDocument();
     expect(within(qwen).getByText("UD-Q4_K_XL")).toBeInTheDocument();
-    expect(within(qwen).getByText("17.7 GB")).toBeInTheDocument();
+    expect(within(qwen).getByText("16.4 GiB")).toBeInTheDocument();
     expect(within(qwen).getAllByText("Fits your GPU").length).toBeGreaterThan(0);
     expect(within(qwen).getByText("Tight fit")).toBeInTheDocument();
     expect(within(qwen).getByText("Apache-2.0")).toBeInTheDocument();
@@ -34,7 +34,7 @@ describe("Discover", () => {
     expect(within(qwen).getByText(/ollama: qwen3\.8:27b/)).toBeInTheDocument();
     const gpt = await card("gpt-oss 120B");
     expect(within(gpt).getByText(/116\.8B total, 5\.1B active/)).toBeInTheDocument();
-    expect(within(gpt).getByText("63.0 GB in 2 files")).toBeInTheDocument();
+    expect(within(gpt).getByText("58.7 GiB in 2 files")).toBeInTheDocument();
     expect(within(gpt).getAllByText("Needs RAM offload").length).toBeGreaterThan(0);
     // Custom licenses drop the LicenseRef- prefix.
     expect(within(await card("Qwen3.6 35B A3B")).getByText("qwen-community-1.0")).toBeInTheDocument();

@@ -1,15 +1,30 @@
 // Small formatting helpers shared by pages.
 
+/** File sizes, VRAM and RAM in one unit: binary, labelled as such (1 GiB = 1024 MiB = 1024³
+ *  bytes). VRAM and RAM are sold in binary sizes (a 32 GiB card), so a file size reads straight
+ *  against them. */
 export function bytes(n: number): string {
   if (!Number.isFinite(n) || n <= 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
   let i = 0;
   let v = n;
-  while (v >= 1000 && i < units.length - 1) {
-    v /= 1000;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
     i++;
   }
   return `${v >= 100 || i === 0 ? v.toFixed(0) : v.toFixed(1)} ${units[i]}`;
+}
+
+export const GIB = 1024 ** 3;
+
+/** GiB from bytes, as a number string without the unit ("31.8"). */
+export function gib(n: number, digits = 1): string {
+  return (n / GIB).toFixed(digits);
+}
+
+/** GiB from MiB (GPU memory is reported in MiB), as a number string without the unit. */
+export function gibFromMib(mb: number, digits = 1): string {
+  return (mb / 1024).toFixed(digits);
 }
 
 export function tps(n: number | null | undefined): string {

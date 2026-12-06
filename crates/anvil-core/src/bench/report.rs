@@ -81,7 +81,7 @@ pub fn to_markdown(r: &BenchResult) -> String {
         }
     }
     if let Some(h) = &r.hardware {
-        s.push_str(&format!("- Machine: {}, {} GB RAM, {} ({} GB VRAM), {}\n", h.cpu, h.ram_gb, h.gpus.join(" + "), h.vram_gb, h.os));
+        s.push_str(&format!("- Machine: {}, {} GiB RAM, {} ({} GiB VRAM), {}\n", h.cpu, h.ram_gb, h.gpus.join(" + "), h.vram_gb, h.os));
     }
     s.push_str(&format!("- Date: {}\n", r.created_at));
     let verdict = match r.validity {

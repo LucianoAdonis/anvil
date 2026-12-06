@@ -89,7 +89,7 @@ pub fn summarize(samples: Vec<GpuSample>, interval_s: f64) -> GpuTimeline {
     if t.vram_total_mb > 0 && t.vram_peak_fraction >= SPILL_FRACTION {
         t.spill_risk = true;
         t.notes.push(format!(
-            "VRAM peaked at {:.0}% of {:.1} GB: near full, so Windows may spill model data into shared system memory, which slows decoding sharply. Use a smaller context, quant or KV cache",
+            "VRAM peaked at {:.0}% of {:.1} GiB: near full, so Windows may spill model data into shared system memory, which slows decoding sharply. Use a smaller context, quant or KV cache",
             t.vram_peak_fraction * 100.0,
             t.vram_total_mb as f64 / 1024.0
         ));
