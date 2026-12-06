@@ -383,6 +383,46 @@ export function dismissTimeout(kind: EngineKind) {
   set({ timedOut: state.timedOut.filter((t) => t.kind !== kind) });
 }
 
+// One clock for the ages the engine views show ("checked 3 s ago", "Starting (12 s)", uptime):
+// a single one-second tick shared by every view that shows one, running only while one does.
+// It asks nothing; only the poll above asks the engines.
+const clockListeners = new Set<() => void>();
+let clockTimer: ReturnType<typeof setInterval> | null = null;
+let clockNow = Date.now();
+
+function subscribeClock(l: () => void): () => void {
+  clockListeners.add(l);
+  if (!clockTimer) {
+    clockNow = Date.now();
+    clockTimer = setInterval(() => {
+      clockNow = Date.now();
+      for (const x of [...clockListeners]) x();
+    }, 1000);
+  }
+  return () => {
+    clockListeners.delete(l);
+    if (clockListeners.size === 0 && clockTimer) {
+      clearInterval(clockTimer);
+      clockTimer = null;
+    }
+  };
+}
+
+const noSubscribe = () => () => {};
+const readClock = () => clockNow;
+
+/** The current time from the shared clock, ticking every second while `on`. */
+export function useClock(on = true): number {
+  return useSyncExternalStore(on ? subscribeClock : noSubscribe, readClock, readClock);
+}
+
+/** "Checked 3 s ago" for the shared state's last answer, or "Checking" before the first. Pure. */
+export function checkedAgo(updatedAt: number | null, now: number): string {
+  if (!updatedAt) return "Checking";
+  const s = Math.max(0, Math.round((now - updatedAt) / 1000));
+  return s < 60 ? `Checked ${s} s ago` : `Checked ${Math.floor(s / 60)} min ago`;
+}
+
 /** Anvil's runs that hold a server now (running or starting), newest first, then the servers
  *  Anvil did not start: the "Running now" table. Pure. */
 export function liveRuns(runs: EngineRun[] | null): EngineRun[] {

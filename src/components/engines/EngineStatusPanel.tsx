@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { api, ENGINE_NAMES, type EngineRun, type RunState } from "../../lib/api";
+import { api, ENGINE_NAMES, type RunState } from "../../lib/api";
 import { errorText, modelName, runName } from "../../lib/format";
+import { checkedAgo, refreshEngines, useClock, useEngineStatus } from "../../lib/engineStatus";
 import EngineIcon from "../EngineIcon";
 import { engineMeta } from "../engineMeta";
 import { Badge, Button, Card, EmptyState, Notice, Section, SkeletonCards, type Tone } from "../ui";
@@ -22,26 +23,22 @@ const STATE_TONE: Record<RunState, Tone> = {
 };
 
 // Engine status: what Anvil started (running, starting, stopped, crashed with the last log
-// lines) and servers started elsewhere (external). Refreshes every 5 seconds.
+// lines) and servers started elsewhere (external). Reads the shared engine state (one poll for
+// every view, src/lib/engineStatus.ts); no timer of its own.
 export default function EngineStatusPanel({ refreshKey = 0 }: { refreshKey?: number }) {
-  const [runs, setRuns] = useState<EngineRun[] | null>(null);
+  const shared = useEngineStatus();
+  const runs = shared.runs;
+  const now = useClock();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [fullLog, setFullLog] = useState<{ key: string; lines: string[] } | null>(null);
 
   async function load() {
-    try {
-      setRuns(await api.engineRuns());
-      setError(null);
-    } catch (e) {
-      setError(errorText(e));
-    }
+    await refreshEngines({ force: true });
   }
 
   useEffect(() => {
-    void load();
-    const id = setInterval(() => void load(), 5000);
-    return () => clearInterval(id);
+    if (refreshKey) void load();
   }, [refreshKey]);
 
   async function act(key: string, what: "restart" | "stop") {
@@ -73,7 +70,7 @@ export default function EngineStatusPanel({ refreshKey = 0 }: { refreshKey?: num
   return (
     <Section
       title="Engine status"
-      hint="Refreshes every 5 seconds"
+      hint={checkedAgo(shared.updatedAt, now)}
       actions={<Button size="sm" icon="refresh" onClick={() => void load()}>Check status</Button>}
     >
       <div className="engine-status">

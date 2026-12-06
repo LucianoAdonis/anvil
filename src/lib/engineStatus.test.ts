@@ -7,7 +7,7 @@ vi.mock("./api", async (orig) => {
 
 import { api, engineOpsApi, type EngineRun, type EngineStatus } from "./api";
 import { renderHook } from "@testing-library/react";
-import { engineReady, getEngineSnapshot, isStarting, liveRuns, publishDetected, refreshEngines, resetEngineStatus, startingLabel, startOutcome, trackStart, trackStarted, useEngineStatus } from "./engineStatus";
+import { checkedAgo, engineReady, getEngineSnapshot, isStarting, liveRuns, publishDetected, refreshEngines, resetEngineStatus, startingLabel, startOutcome, trackStart, trackStarted, useEngineStatus } from "./engineStatus";
 
 const up = (models: { id: string; loaded: boolean }[] = []): EngineStatus => ({
   kind: "lmstudio", base_url: "http://127.0.0.1:1234", running: true, version: null, note: null,
@@ -134,6 +134,12 @@ describe("engine status store", () => {
     const r = (key: string, state: EngineRun["state"], started_at: string | null): EngineRun => ({ key, engine: "llamacpp", base_url: "", state, pid: null, exit_code: null, started_at, command: [], last_lines: [], loaded_models: [], version: null, can_restart: false, note: null });
     const rows = liveRuns([r("ext", "external", null), r("old", "running", "2026-12-06T09:00:00Z"), r("dead", "crashed", "2026-12-06T11:00:00Z"), r("new", "starting", "2026-12-06T10:00:00Z")]);
     expect(rows.map((x) => x.key)).toEqual(["new", "old", "ext"]);
+  });
+
+  it("says when the shared state was last checked", () => {
+    expect(checkedAgo(null, 5_000)).toBe("Checking");
+    expect(checkedAgo(1_000, 4_400)).toBe("Checked 3 s ago");
+    expect(checkedAgo(1_000, 1_000 + 125_000)).toBe("Checked 2 min ago");
   });
 
   it("reads the machine's hardware with the engines, at most every 15 seconds", async () => {
