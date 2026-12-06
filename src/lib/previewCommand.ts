@@ -111,6 +111,14 @@ export function previewCommand(profile: Profile, argsText: string | null): ArgsP
     if (managed.includes(flag)) warnings.push(`${flag} is already set from a profile field; the engine will likely use the last value`);
   }
   if (parsed.length && (profile.engine === "ollama" || profile.engine === "strata")) warnings.push("This engine does not take raw arguments from Anvil; use environment variables instead");
+  if (profile.engine === "llamacpp") {
+    // anvil-core engines::flags::RENAMED: old spellings current llama.cpp builds refuse.
+    const renamed: Record<string, string> = { "--draft": "--spec-draft-n-max", "--draft-n": "--spec-draft-n-max", "--draft-max": "--spec-draft-n-max", "--draft-min": "--spec-draft-n-min", "--draft-n-min": "--spec-draft-n-min", "--mlock": "--load-mode mmap+mlock", "--no-mmap": "--load-mode none", "--mmap": "--load-mode mmap" };
+    for (const a of parsed) {
+      const flag = a.split("=")[0];
+      if (renamed[flag]) warnings.push(`${flag} is an old spelling: current llama.cpp builds refuse it and take ${renamed[flag]}`);
+    }
+  }
   const program = lmsRest ? "POST" : PROGRAM[profile.engine] ?? "";
   if (lmsRest) args = lmsRest.args;
   const errors: string[] = [];

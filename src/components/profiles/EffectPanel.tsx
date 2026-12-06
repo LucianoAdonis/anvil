@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { defaultsApi, type Profile, type ProfileEffect } from "../../lib/api";
+import { autoValue, defaultsApi, type Profile, type ProfileEffect } from "../../lib/api";
 import { bytes, errorText } from "../../lib/format";
 import { Badge, Button, Icon, Notice } from "../ui";
 
@@ -61,6 +61,10 @@ export function EffectPanel({ profile, modelPath, showCommand = true }: { profil
   const commandText = [...envLines, effect.command.line].filter(Boolean).join("\n");
   const request = JSON.stringify(effect.request, null, 2);
   const verdict = effect.fit ? VERDICT[effect.fit.verdict] : null;
+  // Auto slots: the estimate counts the 4 llama.cpp runs (one for other engines).
+  const slots = autoValue(profile.parallel);
+  const counted = slots ?? (profile.engine === "llamacpp" ? 4 : 1);
+  const slotText = `${counted} ${counted === 1 ? "slot" : "slots"}${slots == null ? " (Auto)" : ""}`;
 
   return (
     <section className="effect-panel" aria-label="What it changes">
@@ -82,6 +86,7 @@ export function EffectPanel({ profile, modelPath, showCommand = true }: { profil
               {effect.command.line || "(this engine is not started by Anvil)"}
             </pre>
             {effect.command.load_note && <span className="field-hint">{effect.command.load_note}</span>}
+            {effect.command.checked_against && <span className="field-hint">Flags checked against {effect.command.checked_against}.</span>}
           </div>
         )}
         <div className="effect-block">
@@ -100,10 +105,12 @@ export function EffectPanel({ profile, modelPath, showCommand = true }: { profil
               <strong className="num">{bytes(effect.fit.total_bytes)}</strong>
               <Badge tone={verdict.tone} dot>{verdict.text}</Badge>
               <span className="small muted">
-                {bytes(effect.fit.kv_cache_bytes)} of cache for {profile.parallel} {profile.parallel === 1 ? "slot" : "slots"}
+                {bytes(effect.fit.kv_cache_bytes)} of cache for {slotText}
                 {effect.model_file ? `, ${effect.model_file}` : ""} (estimate)
               </span>
             </div>
+          ) : effect.fit_note ? (
+            <span className="small muted">{effect.fit_note}</span>
           ) : (
             <span className="small muted">Pick a model that matches a GGUF file in the library to estimate memory.</span>
           )}

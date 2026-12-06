@@ -1,0 +1,218 @@
+// The profile editor's sizing and performance fields: context and slots that can be Auto (no
+// flag, so the engine sizes them), GPU layers as Auto, Max, Off or a number, and the typed
+// llama.cpp options in four groups (Memory, Speed, Multi-GPU, Speculative). A group opens for
+// experts, or when one of its fields has a value. A field the profile's engine cannot take from
+// Anvil says "not applied" (the list mirrors anvil-core's launch::server_not_applied and
+// effective::lmstudio_not_applied).
+import { useEffect, useState, type ReactNode } from "react";
+import { autoValue, type AutoNumber, type EngineKind, type GpuLayers, type Profile } from "../../lib/api";
+import { Badge, Toggle } from "../ui";
+
+export type TypedField =
+  | "cpu_moe" | "mlock" | "no_mmap" | "fit_target" | "mmproj"
+  | "batch" | "ubatch" | "threads" | "threads_batch"
+  | "tensor_split" | "main_gpu"
+  | "draft_model" | "draft_max" | "draft_min";
+
+const ALL: TypedField[] = ["cpu_moe", "mlock", "no_mmap", "fit_target", "mmproj", "batch", "ubatch", "threads", "threads_batch", "tensor_split", "main_gpu", "draft_model", "draft_max", "draft_min"];
+
+/** The typed fields each engine takes from Anvil. LM Studio takes the batch as the eval batch
+ * size of a REST load; Ollama and Strata take none of them (Modelfile, run config). Engines not
+ * listed take them all as far as the editor knows; the preview lists what they skip. */
+const TAKES: Partial<Record<EngineKind, TypedField[]>> = {
+  llamacpp: ALL,
+  lmstudio: ["batch"],
+  ollama: [],
+  strata: [],
+};
+
+export function engineTakes(engine: EngineKind, field: TypedField): boolean {
+  return (TAKES[engine] ?? ALL).includes(field);
+}
+
+/** A number from a text box: a whole number at or above `min`, or null when empty or not one. */
+function num(text: string, min = 0): number | null {
+  const t = text.trim();
+  if (t === "") return null;
+  const n = Number(t);
+  return Number.isFinite(n) && n >= min ? Math.floor(n) : null;
+}
+
+/** Context or slots: a number, or empty for Auto. */
+export function AutoNumberField({ label, help, value, onChange, autoHint }: {
+  label: string;
+  help?: ReactNode;
+  value: AutoNumber | null | undefined;
+  onChange: (v: AutoNumber) => void;
+  autoHint: string;
+}) {
+  const n = autoValue(value);
+  return (
+    <label>
+      <span>{label} {help}</span>
+      <input
+        type="text"
+        inputMode="numeric"
+        value={n == null ? "" : String(n)}
+        placeholder="Auto"
+        onChange={(ev) => onChange(num(ev.target.value, 1) ?? "auto")}
+      />
+      <span className="field-hint">{n == null ? autoHint : "Empty is Auto"}</span>
+    </label>
+  );
+}
+
+/** GPU layers: Auto (default), Max, Off or a number of layers. */
+export function GpuLayersField({ value, onChange, help }: { value: GpuLayers | null | undefined; onChange: (v: GpuLayers) => void; help?: ReactNode }) {
+  const v = value ?? "auto";
+  const mode = typeof v === "number" ? "count" : v;
+  return (
+    <label>
+      <span>GPU layers {help}</span>
+      <select
+        value={mode}
+        onChange={(ev) => {
+          const m = ev.target.value;
+          onChange(m === "count" ? (typeof v === "number" ? v : 32) : (m as GpuLayers));
+        }}
+      >
+        <option value="auto">Auto</option>
+        <option value="max">Max (every layer)</option>
+        <option value="off">Off (CPU only)</option>
+        <option value="count">A number of layers</option>
+      </select>
+      {typeof v === "number" ? (
+        <input type="number" min={0} aria-label="GPU layer count" value={v} onChange={(ev) => onChange(num(ev.target.value) ?? 0)} />
+      ) : (
+        <span className="field-hint">{v === "auto" ? "Auto: the engine fits them to free memory" : v === "max" ? "Every layer on the GPU" : "Everything on the CPU"}</span>
+      )}
+    </label>
+  );
+}
+
+function NotApplied({ engine, field }: { engine: EngineKind; field: TypedField }) {
+  return engineTakes(engine, field) ? null : <Badge title="This engine has no way to take it from Anvil; the preview says where to set it">not applied</Badge>;
+}
+
+function NumberField({ label, field, profile, onChange, placeholder = "engine default", min = 0 }: {
+  label: string;
+  field: "fit_target" | "batch" | "ubatch" | "threads" | "threads_batch" | "main_gpu" | "draft_max" | "draft_min";
+  profile: Profile;
+  onChange: (field: string, value: unknown) => void;
+  placeholder?: string;
+  min?: number;
+}) {
+  const v = profile[field];
+  return (
+    <label>
+      <span>{label} <NotApplied engine={profile.engine} field={field} /></span>
+      <input type="number" min={min} value={v ?? ""} placeholder={placeholder} onChange={(ev) => onChange(field, num(ev.target.value, min))} />
+    </label>
+  );
+}
+
+function TextField({ label, field, profile, onChange, placeholder, hint }: {
+  label: string;
+  field: "tensor_split" | "mmproj" | "draft_model";
+  profile: Profile;
+  onChange: (field: string, value: unknown) => void;
+  placeholder: string;
+  hint?: string;
+}) {
+  return (
+    <label>
+      <span>{label} <NotApplied engine={profile.engine} field={field} /></span>
+      <input type="text" value={profile[field] ?? ""} placeholder={placeholder} onChange={(ev) => onChange(field, ev.target.value.trim() === "" ? null : ev.target.value)} />
+      {hint && <span className="field-hint">{hint}</span>}
+    </label>
+  );
+}
+
+function Group({ title, fields, profile, isExpert, children }: { title: string; fields: TypedField[]; profile: Profile; isExpert: boolean; children: ReactNode }) {
+  const set = fields.filter((f) => {
+    const v = profile[f];
+    return v != null && v !== false && v !== "";
+  }).length;
+  // Open for experts or when a field has a value; after that the user's own toggle wins, so
+  // clearing the last value does not snap the group shut under the cursor.
+  const [open, setOpen] = useState(isExpert || set > 0);
+  const hasValue = set > 0;
+  useEffect(() => {
+    if (hasValue || isExpert) setOpen(true);
+  }, [hasValue, isExpert]);
+  return (
+    <details className="typed-group" open={open} onToggle={(ev) => setOpen((ev.currentTarget as HTMLDetailsElement).open)}>
+      <summary>
+        {title}
+        {set > 0 && <> <Badge tone="accent">{set} set</Badge></>}
+      </summary>
+      <div className="form-3">{children}</div>
+    </details>
+  );
+}
+
+/** The four groups of typed fields. `onChange(field, value)` sets one field (null clears it). */
+export function PerformanceFields({ profile, onChange, isExpert }: { profile: Profile; onChange: (field: string, value: unknown) => void; isExpert: boolean }) {
+  const moe = profile.cpu_moe;
+  return (
+    <div className="stack" style={{ gap: 10 }}>
+      <Group title="Memory" fields={["cpu_moe", "mlock", "no_mmap", "fit_target", "mmproj"]} profile={profile} isExpert={isExpert}>
+        <label>
+          <span>MoE experts on CPU <NotApplied engine={profile.engine} field="cpu_moe" /></span>
+          <select
+            value={moe == null ? "off" : moe === "all" ? "all" : "layers"}
+            onChange={(ev) => {
+              const m = ev.target.value;
+              onChange("cpu_moe", m === "off" ? null : m === "all" ? "all" : typeof moe === "number" ? moe : 10);
+            }}
+          >
+            <option value="off">Off</option>
+            <option value="all">All</option>
+            <option value="layers">Those of the first N layers</option>
+          </select>
+          {typeof moe === "number" ? (
+            <input type="number" min={1} aria-label="MoE layers on CPU" value={moe} onChange={(ev) => onChange("cpu_moe", num(ev.target.value, 1) ?? 1)} />
+          ) : (
+            <span className="field-hint">Expert weights in RAM, so a big MoE model fits the GPU</span>
+          )}
+        </label>
+        <NumberField label="Fit target (MiB free per GPU)" field="fit_target" profile={profile} onChange={onChange} placeholder="llama.cpp default" />
+        <TextField label="Vision projector" field="mmproj" profile={profile} onChange={onChange} placeholder="Auto" hint="Auto uses a matching mmproj file beside the model; off turns vision off" />
+        <div className="field">
+          <Toggle label={<>Lock the model in RAM <NotApplied engine={profile.engine} field="mlock" /></>} checked={!!profile.mlock} onChange={(ev) => onChange("mlock", ev.target.checked)} />
+        </div>
+        <div className="field">
+          <Toggle label={<>Read the model into memory (no mmap) <NotApplied engine={profile.engine} field="no_mmap" /></>} checked={!!profile.no_mmap} onChange={(ev) => onChange("no_mmap", ev.target.checked)} />
+        </div>
+      </Group>
+      <Group title="Speed" fields={["batch", "ubatch", "threads", "threads_batch"]} profile={profile} isExpert={isExpert}>
+        <NumberField label="Batch" field="batch" profile={profile} onChange={onChange} min={1} />
+        <NumberField label="Physical batch (ubatch)" field="ubatch" profile={profile} onChange={onChange} min={1} />
+        <NumberField label="Threads" field="threads" profile={profile} onChange={onChange} min={1} />
+        <NumberField label="Batch threads" field="threads_batch" profile={profile} onChange={onChange} min={1} />
+      </Group>
+      <Group title="Multi-GPU" fields={["tensor_split", "main_gpu"]} profile={profile} isExpert={isExpert}>
+        <TextField label="Tensor split" field="tensor_split" profile={profile} onChange={onChange} placeholder="3,1" hint="Share of the model per GPU" />
+        <NumberField label="Main GPU" field="main_gpu" profile={profile} onChange={onChange} placeholder="0" />
+      </Group>
+      <Group title="Speculative" fields={["draft_model", "draft_max", "draft_min"]} profile={profile} isExpert={isExpert}>
+        <TextField label="Draft model" field="draft_model" profile={profile} onChange={onChange} placeholder="a small GGUF of the same family" />
+        <NumberField label="Draft max" field="draft_max" profile={profile} onChange={onChange} min={1} />
+        <NumberField label="Draft min" field="draft_min" profile={profile} onChange={onChange} />
+      </Group>
+    </div>
+  );
+}
+
+/** The typed fields of `p` that are set, for saving (unset ones are left out of the file). */
+export function typedValues(p: Profile): Partial<Profile> {
+  const out: Partial<Profile> = {};
+  const keys = ["cpu_moe", "experts", "batch", "ubatch", "threads", "threads_batch", "fit_target", "tensor_split", "main_gpu", "mmproj", "draft_model", "draft_max", "draft_min", "kv_cache_v", "top_k", "top_p", "min_p", "repeat_penalty"] as const;
+  for (const k of keys) {
+    const v = p[k];
+    if (v != null && v !== "") (out as Record<string, unknown>)[k] = v;
+  }
+  if (p.mlock) out.mlock = true;
+  if (p.no_mmap) out.no_mmap = true;
+  return out;
+}

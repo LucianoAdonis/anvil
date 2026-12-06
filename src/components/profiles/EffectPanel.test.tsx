@@ -37,6 +37,38 @@ describe("EffectPanel", () => {
     expect(screen.getByLabelText("Launch command")).toHaveTextContent("--mmproj");
   });
 
+  it("shows the flags this llama-server build would refuse, with the new name of a renamed one", async () => {
+    vi.mocked(defaultsApi.effect).mockResolvedValueOnce({
+      ...f.profileEffect,
+      command: {
+        program: "llama-server",
+        args: [],
+        env: [],
+        line: "llama-server -m C:/models/q.gguf --host 127.0.0.1 --port 8080 --jinja --reasoning-budget 0 --mlock --made-up",
+        warnings: [
+          "--mlock is not a flag this llama-server build knows; it would refuse to start. It was renamed: use --load-mode mmap+mlock",
+          "--made-up is not a flag this llama-server build knows; it would refuse to start",
+        ],
+        errors: [],
+        checked_against: "this llama-server build's --help",
+      },
+      fit: null,
+      fit_note: "Context is Auto: llama.cpp's --fit sizes it when the server starts, so there is no total to estimate here.",
+    });
+    render(<EffectPanel profile={{ ...llama, args: ["--mlock", "--made-up"] }} modelPath={null} />);
+    expect(await screen.findByText(/It was renamed: use --load-mode mmap\+mlock/)).toBeInTheDocument();
+    expect(screen.getByText("--made-up is not a flag this llama-server build knows; it would refuse to start")).toBeInTheDocument();
+    expect(screen.getByText("Flags checked against this llama-server build's --help.")).toBeInTheDocument();
+    // An Auto context has no total to estimate; the note says who sizes it.
+    expect(screen.getByText(/Context is Auto: llama.cpp's --fit sizes it/)).toBeInTheDocument();
+  });
+
+  it("counts Auto slots the way the estimate does", async () => {
+    vi.mocked(defaultsApi.effect).mockResolvedValueOnce({ ...f.profileEffect, command: { ...f.profileEffect.command, load_note: null } });
+    render(<EffectPanel profile={{ ...llama, context: 32768 }} modelPath={llama.model} />);
+    expect(await screen.findByText(/of cache for 4 slots \(Auto\)/)).toBeInTheDocument();
+  });
+
   it("explains how LM Studio loads the model", async () => {
     render(<EffectPanel profile={{ ...llama, engine: "lmstudio", model: "qwen3.6-35b-a3b" }} modelPath={null} />);
     expect(await screen.findByText(/only lms load takes 4 parallel slots/)).toBeInTheDocument();

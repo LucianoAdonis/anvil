@@ -305,6 +305,12 @@ pub struct RunTarget {
 /// `profile.model`. The start itself, the Run dialog and the load preview all call this, so
 /// what is shown is what runs. The port is the profile's (Anvil sets it before starting).
 pub fn spawn_argv(profile: &Profile, model_path: Option<&str>) -> Result<Vec<String>> {
+    spawn_argv_with(profile, model_path, super::flags::LlamaNames::CURRENT)
+}
+
+/// [`spawn_argv`] with llama-server's flags spelled the way the installed build takes them
+/// (`names`, from its `--help`); other engines ignore `names`.
+pub fn spawn_argv_with(profile: &Profile, model_path: Option<&str>, names: super::flags::LlamaNames) -> Result<Vec<String>> {
     let model = model_path.unwrap_or(&profile.model);
     match profile.engine {
         EngineKind::LlamaCpp => {
@@ -312,7 +318,7 @@ pub fn spawn_argv(profile: &Profile, model_path: Option<&str>) -> Result<Vec<Str
             if !problems.is_empty() {
                 return Err(Error::Invalid(problems.join("; ")));
             }
-            Ok(profile.llama_server_args(model))
+            Ok(profile.llama_server_args_with(model, names))
         }
         EngineKind::Strata => {
             if model.trim().is_empty() {
@@ -647,6 +653,26 @@ mod tests {
         }
         assert!(spawn_argv(&quick(EngineKind::LmStudio, "qwen3-4b", 1234, ""), None).is_err(), "LM Studio's server is not a process Anvil spawns");
         assert!(spawn_argv(&quick(EngineKind::Strata, "", 8080, ""), None).is_err());
+    }
+
+    #[test]
+    fn a_start_spells_flags_the_way_the_installed_build_takes_them() {
+        use super::super::flags::{HelpFlags, LlamaNames};
+        let p = quick(EngineKind::LlamaCpp, "/m/q.gguf", 9941, "mlock = true\ndraft_model = \"/m/d.gguf\"\ndraft_max = 8");
+        // The current build (its --help fixture) takes the new spellings.
+        let help = HelpFlags::parse(include_str!("../../tests/fixtures/engines/llama-server-help.txt"));
+        let current = spawn_argv_with(&p, None, LlamaNames::from_help(Some(&help))).unwrap();
+        assert_eq!(current, spawn_argv(&p, None).unwrap(), "no help read: current spellings");
+        for flag in ["--load-mode", "--spec-draft-model", "--spec-draft-n-max"] {
+            assert!(current.contains(&flag.to_string()), "{flag}: {current:?}");
+        }
+        assert!(!current.contains(&"--mlock".to_string()) && !current.contains(&"--draft-max".to_string()), "{current:?}");
+        // A build from before the renames gets the old ones it still takes.
+        let old = spawn_argv_with(&p, None, LlamaNames::LEGACY).unwrap();
+        for flag in ["--mlock", "--model-draft", "--draft-max"] {
+            assert!(old.contains(&flag.to_string()), "{flag}: {old:?}");
+        }
+        assert!(!old.contains(&"--load-mode".to_string()), "{old:?}");
     }
 
     #[test]

@@ -369,7 +369,10 @@ impl RunningEngines {
                 // A vision model starts with the projector beside it when the profile leaves it
                 // Auto; the record keeps the profile as written, so a second start is the same run.
                 let spawned = profile.with_auto_mmproj(model_path);
-                let argv = anvil_core::engines::model_ops::spawn_argv(&spawned, model_path)?;
+                // llama.cpp: flags spelled the way this build's --help lists them (read once per build).
+                let help = (kind == EngineKind::LlamaCpp).then(|| crate::llama_help::read(std::path::Path::new(exe))).flatten();
+                let names = anvil_core::engines::flags::LlamaNames::from_help(help.as_ref());
+                let argv = anvil_core::engines::model_ops::spawn_argv_with(&spawned, model_path, names)?;
                 if kind == EngineKind::MlxLm {
                     // mlx_lm 0.32.2 answers /v1/models with an empty body when the Hugging Face
                     // cache folder does not exist yet (see engines::mlx).
@@ -379,6 +382,12 @@ impl RunningEngines {
                 if spawned.mmproj != profile.mmproj {
                     let file = spawned.mmproj.as_deref().map(anvil_core::engines::effective::file_name).unwrap_or_default();
                     Self::push_log(&self.logs, &self.files, app, &key, format!("[anvil] vision on: {file} was found beside the model"));
+                }
+                if kind == EngineKind::LlamaCpp {
+                    // What the preview warned about (raw flags this build refuses, for example).
+                    for w in spawned.command_preview_with(exe, model_path, help.as_ref()).warnings {
+                        Self::push_log(&self.logs, &self.files, app, &key, format!("[anvil] warning: {w}"));
+                    }
                 }
                 if anvil_core::engines::launch::uses_launch_args(kind) {
                     if let Ok(la) = anvil_core::engines::launch::launch_args(kind, profile, model_path.unwrap_or(&profile.model)) {

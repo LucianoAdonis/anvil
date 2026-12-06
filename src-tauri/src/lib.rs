@@ -8,6 +8,7 @@ mod engine_guard;
 mod engines_run;
 mod engine_extras;
 mod engine_settings;
+mod llama_help;
 mod mlx_run;
 mod updates;
 mod tools_run;

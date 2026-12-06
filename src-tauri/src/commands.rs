@@ -2109,7 +2109,10 @@ pub fn profile_command_preview(state: State<'_, AppState>, mut profile: Profile,
     let inst = install::find_installation(profile.engine, &state.store.engines_dir());
     let program = inst.path.unwrap_or_else(|| anvil_core::profiles::default_program(profile.engine).to_string());
     // A projector beside the model file goes on the line the way Start passes it (vision on).
-    let command = profile.with_auto_mmproj(None).command_preview(&program, None);
+    // llama.cpp: flags spelled and checked the way the installed build's --help says, once it
+    // has been read (in the background on first use, so the editor never waits for it).
+    let help = (profile.engine == EngineKind::LlamaCpp).then(|| crate::llama_help::cached_or_warm(Path::new(&program))).flatten();
+    let command = profile.with_auto_mmproj(None).command_preview_with(&program, None, help.as_ref());
     ArgsPreview { parsed: profile.args.clone(), parse_error, command }
 }
 
@@ -2446,7 +2449,9 @@ pub async fn profile_effect(state: State<'_, AppState>, profile: Profile, model_
             .filter(|p| !p.is_empty())
             .or_else(|| (profile.model.to_ascii_lowercase().ends_with(".gguf") && Path::new(&profile.model).is_file()).then(|| profile.model.clone()));
         // Start passes a projector found beside the model file (vision on); so does the preview.
-        let command = profile.with_auto_mmproj(file.as_deref()).command_preview(&program, None);
+        // llama.cpp: checked against the installed build's --help (read once per build).
+        let help = (profile.engine == EngineKind::LlamaCpp).then(|| crate::llama_help::read(Path::new(&program))).flatten();
+        let command = profile.with_auto_mmproj(file.as_deref()).command_preview_with(&program, None, help.as_ref());
         let mut estimate = None;
         let mut model_alone = None;
         let mut model_file = None;

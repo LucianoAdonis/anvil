@@ -994,7 +994,12 @@ impl Profile {
                         warnings.push(format!("{flag} was removed from this llama-server build{advice}; it would refuse to start"));
                     }
                     Some(h) if !h.flags.contains(flag) => {
-                        warnings.push(format!("{flag} is not a flag this llama-server build knows; it would refuse to start"));
+                        // A renamed flag: name the spelling that replaced it when this build has it.
+                        let renamed = RENAMED.iter().find(|(old, _)| old == flag).map(|(_, new)| *new).filter(|new| h.accepts(new.split(' ').next().unwrap_or(new)));
+                        match renamed {
+                            Some(new) => warnings.push(format!("{flag} is not a flag this llama-server build knows; it would refuse to start. It was renamed: use {new}")),
+                            None => warnings.push(format!("{flag} is not a flag this llama-server build knows; it would refuse to start")),
+                        }
                     }
                     Some(_) => {}
                     None => {
@@ -1677,6 +1682,15 @@ repeat_penalty = 1.1
             c.warnings
         );
         assert!(c.warnings.iter().any(|w| w == "--made-up is not a flag this llama-server build knows; it would refuse to start"));
+        // A renamed flag the build no longer lists at all gets the spelling that replaced it.
+        let mut m = llama();
+        m.args = vec!["--mlock".into()];
+        let c = m.command_preview_with("llama-server", None, Some(&help));
+        assert!(
+            c.warnings.iter().any(|w| w == "--mlock is not a flag this llama-server build knows; it would refuse to start. It was renamed: use --load-mode mmap+mlock"),
+            "{:?}",
+            c.warnings
+        );
         assert!(!c.warnings.iter().any(|w| w.contains("--top-k") || w.contains("--no-mmproj") || w.contains("-1")), "{:?}", c.warnings);
         // Without a build to ask, the known renames are still caught.
         let c = p.command_preview("llama-server", None);
