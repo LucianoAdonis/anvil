@@ -73,6 +73,7 @@ export function EffectPanel({ profile, modelPath, showCommand = true }: { profil
           <div className="effect-block">
             <div className="effect-head">
               <span className="fieldset-title">Launch command</span>
+              {effect.command.vision && <Badge tone="accent" title={`Vision projector: ${effect.command.vision}`}>vision on</Badge>}
               <span className="spacer" />
               <CopyLine text={commandText} label="launch command" />
             </div>

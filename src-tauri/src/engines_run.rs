@@ -366,13 +366,20 @@ impl RunningEngines {
             }
             EngineKind::LmStudio => return Err(Error::Other("LM Studio's server is started with lms, not spawned".into())),
             kind => {
-                let argv = anvil_core::engines::model_ops::spawn_argv(profile, model_path)?;
+                // A vision model starts with the projector beside it when the profile leaves it
+                // Auto; the record keeps the profile as written, so a second start is the same run.
+                let spawned = profile.with_auto_mmproj(model_path);
+                let argv = anvil_core::engines::model_ops::spawn_argv(&spawned, model_path)?;
                 if kind == EngineKind::MlxLm {
                     // mlx_lm 0.32.2 answers /v1/models with an empty body when the Hugging Face
                     // cache folder does not exist yet (see engines::mlx).
                     anvil_core::engines::mlx::ensure_hf_cache(&profile.env);
                 }
                 let started = self.spawn(app, profile, &key, exe, argv, base_url)?;
+                if spawned.mmproj != profile.mmproj {
+                    let file = spawned.mmproj.as_deref().map(anvil_core::engines::effective::file_name).unwrap_or_default();
+                    Self::push_log(&self.logs, &self.files, app, &key, format!("[anvil] vision on: {file} was found beside the model"));
+                }
                 if anvil_core::engines::launch::uses_launch_args(kind) {
                     if let Ok(la) = anvil_core::engines::launch::launch_args(kind, profile, model_path.unwrap_or(&profile.model)) {
                         for n in &la.not_applied {

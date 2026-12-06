@@ -641,7 +641,7 @@ pub async fn model_run_plan(state: State<'_, AppState>, target: RunTarget) -> Re
     let program = |kind: EngineKind| install::find_installation(kind, &dir).path.unwrap_or_else(|| anvil_core::profiles::default_program(kind).to_string());
     let serve = |kind: EngineKind, model: &str| {
         let port = target.port.unwrap_or_else(|| anvil_core::engines::start_guard::default_start_port(kind));
-        let p = crate::commands::quick_profile(kind, Some(model.to_string()), Some(port), None, None);
+        let p = crate::commands::quick_profile(kind, Some(model.to_string()), Some(port), None, None).with_auto_mmproj(None);
         model_ops::serve_line(&program(kind), &p, None).ok().map(|l| (l, port))
     };
     let Some(mut plan) = model_ops::plan_run(&target, &installed, &lms, &ollama, &serve) else { return Ok(None) };
@@ -650,7 +650,8 @@ pub async fn model_run_plan(state: State<'_, AppState>, target: RunTarget) -> Re
         let pf = crate::engine_guard::preflight(&state, &profile, target.replace || plan.engine == EngineKind::MlxLm).await?;
         match &pf.decision {
             StartDecision::Start { port, .. } | StartDecision::Replace { port, .. } => {
-                let mut p = profile.clone();
+                // The start passes a projector found beside the model (vision on); show it.
+                let mut p = profile.with_auto_mmproj(None);
                 p.port = Some(*port);
                 plan.steps = vec![model_ops::serve_line(&program(plan.engine), &p, None)?];
                 plan.port = Some(*port);

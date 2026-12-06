@@ -653,7 +653,12 @@ function defaultsPreview() {
 }
 
 function effectPreview(profile: Profile, modelPath: string | null) {
-  const command = previewCommand(profile, null).command;
+  // Like Start, a projector beside the model file goes on the line when the profile leaves it Auto.
+  const modelFile = modelPath ?? (/\.gguf$/i.test(profile.model) ? profile.model : null);
+  const folder = (p: string) => p.replace(/[\\/][^\\/]*$/, "");
+  const autoProjector = profile.mmproj == null || profile.mmproj.trim() === "" || profile.mmproj.trim().toLowerCase() === "auto";
+  const projector = profile.engine === "llamacpp" && autoProjector && modelFile ? f.library.find((l) => l.mmproj && folder(l.path) === folder(modelFile)) : undefined;
+  const command = { ...previewCommand(projector ? { ...profile, mmproj: projector.path } : profile, null).command, vision: projector?.file_name ?? null };
   const request: Record<string, unknown> = profile.thinking === "off"
     ? { reasoning_effort: "none", chat_template_kwargs: { enable_thinking: false } }
     : profile.thinking === "on" ? { chat_template_kwargs: { enable_thinking: true } } : {};

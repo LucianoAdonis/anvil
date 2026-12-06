@@ -1902,11 +1902,12 @@ export const defaultsView: DefaultsView = {
 export const profileEffect: ProfileEffect = {
   command: {
     program: "lms",
-    args: ["load", "qwen3.6-35b-a3b", "-c", "131072", "--parallel", "4", "--gpu", "max", "--identifier", "lmstudio-agents-x4", "-y"],
+    args: ["load", "qwen3.6-35b-a3b", "--context-length", "131072", "--parallel", "4", "--gpu", "max", "--identifier", "lmstudio-agents-x4", "-y"],
     env: [],
-    line: "lms load qwen3.6-35b-a3b -c 131072 --parallel 4 --gpu max --identifier lmstudio-agents-x4 -y",
+    line: "lms load qwen3.6-35b-a3b --context-length 131072 --parallel 4 --gpu max --identifier lmstudio-agents-x4 -y",
     warnings: [],
     errors: [],
+    load_note: "lms load, not the REST API: only lms load takes 4 parallel slots and GPU offload max.",
   },
   request: { reasoning_effort: "none", chat_template_kwargs: { enable_thinking: false } },
   fit: { kv_cache_bytes: 3_221_225_472, total_bytes: 26_394_967_296, verdict: "fits_vram", gpu_fraction: 1 },

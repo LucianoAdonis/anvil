@@ -868,6 +868,10 @@ pub struct CommandPreview {
     /// no installed build was read (the current llama.cpp spellings are used then).
     #[serde(default)]
     pub checked_against: Option<String>,
+    /// The vision projector the command passes (file name only): vision is on. `None` when it
+    /// passes none.
+    #[serde(default)]
+    pub vision: Option<String>,
     /// LM Studio: how the load goes, in words. For a REST load (`line` is the request), the
     /// `lms load` line used instead when LM Studio is older than 0.4; for an `lms load`, why it
     /// is not the REST API.
@@ -926,6 +930,10 @@ impl Profile {
         let env_map = if self.engine == EngineKind::Ollama { crate::engines::launch::ollama_env(self) } else { self.env.clone() };
         let env: Vec<(String, String)> = env_map.into_iter().collect();
         let mut line = std::iter::once(quote_arg(program)).chain(args.iter().map(|a| quote_arg(a))).collect::<Vec<_>>().join(" ");
+        let vision = match self.mmproj_choice() {
+            Mmproj::File(f) if takes_mmproj(self.engine) => Some(crate::engines::effective::file_name(f)),
+            _ => None,
+        };
         let (mut program, mut args, mut load_note) = (program.to_string(), args, None);
         if self.engine == EngineKind::LmStudio && !self.model.trim().is_empty() {
             // A start loads through LM Studio's REST API or `lms load` (effective::lmstudio_load_via).
@@ -948,6 +956,7 @@ impl Profile {
             errors: self.validate(),
             not_applied,
             checked_against: help.map(|_| "this llama-server build's --help".to_string()),
+            vision,
             load_note,
         }
     }
@@ -1020,6 +1029,44 @@ impl Profile {
             warnings.push("LM Studio's server belongs to LM Studio; environment variables only reach the lms command".into());
         }
         warnings
+    }
+}
+
+/// Engines that take a vision projector on the command line (`--mmproj`).
+pub fn takes_mmproj(engine: EngineKind) -> bool {
+    matches!(engine, EngineKind::LlamaCpp | EngineKind::Llamafile | EngineKind::KoboldCpp)
+}
+
+/// The full path of the projector that belongs to the GGUF at `model_path`, read from its folder
+/// (`matching_mmproj`). `None` when `model_path` is not a file with a folder, or the folder
+/// cannot be read or holds none.
+pub fn mmproj_beside(model_path: &str) -> Option<String> {
+    let path = std::path::Path::new(model_path);
+    if !path.is_file() {
+        return None;
+    }
+    let file = path.file_name()?.to_string_lossy().to_string();
+    // A bare file name has no folder to look in (never the app's working directory).
+    let dir = path.parent().filter(|d| !d.as_os_str().is_empty())?;
+    let siblings: Vec<String> = std::fs::read_dir(dir).ok()?.flatten().filter(|e| e.path().is_file()).map(|e| e.file_name().to_string_lossy().to_string()).collect();
+    matching_mmproj(&file, &siblings).map(|m| dir.join(m).display().to_string())
+}
+
+impl Profile {
+    /// The profile as Anvil starts it with the GGUF at `model_path` (the profile's own model when
+    /// `None`): when the vision projector is Auto, the engine takes `--mmproj` and a matching
+    /// `mmproj*.gguf` sits beside the model, that file is set, so a vision model starts with
+    /// vision on. Anything else is returned unchanged. Anvil keeps the profile itself as written
+    /// (Auto), so starting it again is still the same run.
+    pub fn with_auto_mmproj(&self, model_path: Option<&str>) -> Profile {
+        let model = model_path.unwrap_or(&self.model);
+        if self.mmproj_choice() != Mmproj::Auto || !takes_mmproj(self.engine) || !model.to_ascii_lowercase().ends_with(".gguf") {
+            return self.clone();
+        }
+        match mmproj_beside(model) {
+            Some(found) => Profile { mmproj: Some(found), ..self.clone() },
+            None => self.clone(),
+        }
     }
 }
 
@@ -1701,6 +1748,35 @@ repeat_penalty = 1.1
         let c = s.command_preview("lms", None);
         assert!(c.line.starts_with("lms load qwen/qwen3.6-35b-a3b --context-length 131072 --parallel 4"), "{}", c.line);
         assert_eq!(c.load_note.as_deref(), Some("lms load, not the REST API: only lms load takes 4 parallel slots."));
+    }
+
+    #[test]
+    fn a_vision_model_starts_with_its_projector() {
+        let dir = tempfile::tempdir().unwrap();
+        for f in ["Qwen3.6-35B-A3B-Q4_K_M.gguf", "mmproj-F16.gguf", "mmproj-F32.gguf"] {
+            std::fs::write(dir.path().join(f), b"x").unwrap();
+        }
+        let model = dir.path().join("Qwen3.6-35B-A3B-Q4_K_M.gguf").display().to_string();
+        let found = dir.path().join("mmproj-F16.gguf").display().to_string();
+        assert_eq!(mmproj_beside(&model).as_deref(), Some(found.as_str()));
+        assert_eq!(mmproj_beside("Qwen3.6-35B-A3B-Q4_K_M.gguf"), None, "a bare file name is never looked up in the working directory");
+        let p = Profile { name: "v".into(), model: model.clone(), ..Profile::default() };
+        let started = p.with_auto_mmproj(None);
+        assert_eq!(started.mmproj.as_deref(), Some(found.as_str()));
+        assert!(started.llama_server_args(&model).windows(2).any(|w| w[0] == "--mmproj" && w[1] == found), "Auto passes the projector");
+        let c = started.command_preview("llama-server", None);
+        assert_eq!(c.vision.as_deref(), Some("mmproj-F16.gguf"), "the preview says vision is on");
+        // "off", an explicit file, an engine without --mmproj and a model with no projector: unchanged.
+        let off = Profile { mmproj: Some("off".into()), ..p.clone() };
+        assert_eq!(off.with_auto_mmproj(None), off);
+        assert_eq!(off.command_preview("llama-server", None).vision, None);
+        let ollama = Profile { engine: EngineKind::Ollama, ..p.clone() };
+        assert_eq!(ollama.with_auto_mmproj(None), ollama);
+        let lonely = tempfile::tempdir().unwrap();
+        std::fs::write(lonely.path().join("a-Q4_K_M.gguf"), b"x").unwrap();
+        let alone = Profile { model: lonely.path().join("a-Q4_K_M.gguf").display().to_string(), ..p.clone() };
+        assert_eq!(alone.with_auto_mmproj(None).mmproj, None);
+        assert_eq!(mmproj_beside("/no/such/folder/m.gguf"), None);
     }
 
     #[test]

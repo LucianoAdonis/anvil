@@ -67,6 +67,7 @@ export default function AppliedSettings({ run }: { run: EngineRun }) {
   const rows = data?.rows ?? [];
   const differs = rows.filter((r) => r.status === "differs").length;
   const withProfile = !!data?.profile;
+  const vision = rows.some((r) => r.setting === "Vision" && r.actual === "on");
   const engine = ENGINE_NAMES[run.engine];
 
   return (
@@ -78,6 +79,7 @@ export default function AppliedSettings({ run }: { run: EngineRun }) {
         ) : withProfile && rows.some((r) => r.status === "applied") ? (
           <Badge tone="ok">matches the profile</Badge>
         ) : null}
+        {vision && <> <Badge tone="accent">vision on</Badge></>}
       </summary>
       {open && (
         <div className="stack" style={{ gap: 8 }}>

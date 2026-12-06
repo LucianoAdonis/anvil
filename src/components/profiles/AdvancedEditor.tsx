@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { uxApi, type ArgsPreview, type Profile } from "../../lib/api";
 import { errorText } from "../../lib/format";
 import { HelpTip } from "../help/HelpTip";
-import { Button, Notice } from "../ui";
+import { Badge, Button, Notice } from "../ui";
 
 export interface KvRow {
   key: string;
@@ -127,6 +127,7 @@ export function AdvancedEditor({ profile, argsText, onArgsText, extraRows, onExt
       <div className="field">
         <div className="advanced-head">
           <span>Command preview</span>
+          {preview?.command.vision && <Badge tone="accent" title={`Vision projector: ${preview.command.vision}`}>vision on</Badge>}
           <span className="spacer" />
           <Button size="sm" variant="ghost" icon={copied ? "check" : "copy"} onClick={() => void copy()} disabled={!preview}>{copied ? "Copied" : "Copy"}</Button>
         </div>
@@ -139,6 +140,7 @@ export function AdvancedEditor({ profile, argsText, onArgsText, extraRows, onExt
           ) : "Building the preview..."}
         </pre>
         <span className="field-hint">What Anvil runs when you press Start. Nothing runs from this page until then.</span>
+        {preview?.command.load_note && <span className="field-hint">{preview.command.load_note}</span>}
       </div>
 
       {error && <Notice tone="error">{error}</Notice>}

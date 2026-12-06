@@ -2108,7 +2108,8 @@ pub fn profile_command_preview(state: State<'_, AppState>, mut profile: Profile,
     }
     let inst = install::find_installation(profile.engine, &state.store.engines_dir());
     let program = inst.path.unwrap_or_else(|| anvil_core::profiles::default_program(profile.engine).to_string());
-    let command = profile.command_preview(&program, None);
+    // A projector beside the model file goes on the line the way Start passes it (vision on).
+    let command = profile.with_auto_mmproj(None).command_preview(&program, None);
     ArgsPreview { parsed: profile.args.clone(), parse_error, command }
 }
 
@@ -2440,11 +2441,12 @@ pub async fn profile_effect(state: State<'_, AppState>, profile: Profile, model_
     let inst = install::find_installation(profile.engine, &state.store.engines_dir());
     let program = inst.path.unwrap_or_else(|| anvil_core::profiles::default_program(profile.engine).to_string());
     tokio::task::spawn_blocking(move || {
-        let command = profile.command_preview(&program, None);
         let file = model_path
             .map(|p| p.trim().to_string())
             .filter(|p| !p.is_empty())
             .or_else(|| (profile.model.to_ascii_lowercase().ends_with(".gguf") && Path::new(&profile.model).is_file()).then(|| profile.model.clone()));
+        // Start passes a projector found beside the model file (vision on); so does the preview.
+        let command = profile.with_auto_mmproj(file.as_deref()).command_preview(&program, None);
         let mut estimate = None;
         let mut model_alone = None;
         let mut model_file = None;
