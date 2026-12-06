@@ -11,6 +11,7 @@ pub mod probe;
 pub mod presence;
 pub mod model_ops;
 pub mod runstate;
+pub mod start_guard;
 pub mod mlx;
 pub mod strata;
 pub mod versions;

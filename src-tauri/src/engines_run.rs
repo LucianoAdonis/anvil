@@ -195,6 +195,8 @@ impl RunningEngines {
             exit_code: None,
             stopped_by_user: false,
             profile: Some(profile.clone()),
+            loaded: None,
+            server_started: false,
         }
     }
 
