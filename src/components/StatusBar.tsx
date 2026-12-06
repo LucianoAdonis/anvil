@@ -11,8 +11,6 @@ export interface ActiveJob {
   fraction: number | null;
 }
 
-const POLL_MS = 15_000;
-
 const DONE_TITLES: Record<JobDoneEvent["kind"], [string, string]> = {
   install: ["Install finished", "Install failed"],
   download: ["Download finished", "Download failed"],
@@ -21,25 +19,15 @@ const DONE_TITLES: Record<JobDoneEvent["kind"], [string, string]> = {
   suggest: ["", ""],
 };
 
-/** Live machine state for the shell: running engines (the shared engine state, the same answer
- * the Dashboard and Engines show), GPU memory and background jobs. */
+/** Live machine state for the shell: running engines and GPU memory (both from the shared engine
+ * state, the same poll the Dashboard and Engines use; no timer of its own) and background jobs. */
 export function useShellStatus() {
   const shared = useEngineStatus();
   const engines = shared.detected;
   const presence = shared.presence;
-  const [hardware, setHardware] = useState<HardwareInfo | null>(null);
+  const hardware: HardwareInfo | null = shared.hardware;
   const [jobs, setJobs] = useState<ActiveJob[]>([]);
   const notify = useToast();
-
-  useEffect(() => {
-    let cancelled = false;
-    const poll = () => {
-      api.hardware().then((h) => { if (!cancelled) setHardware(h); }).catch(() => {});
-    };
-    poll();
-    const id = setInterval(poll, POLL_MS);
-    return () => { cancelled = true; clearInterval(id); };
-  }, []);
 
   useEffect(() => {
     let offProgress: (() => void) | undefined;

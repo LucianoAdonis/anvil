@@ -74,6 +74,8 @@ export interface EngineInstall {
 }
 
 export interface StartedEngine {
+  /** Anvil's run key (profile name, or `<engine>-quick`); empty when the server that was
+   *  reused is not one Anvil started. */
   profile: string;
   engine: EngineKind;
   base_url: string;
@@ -81,6 +83,52 @@ export interface StartedEngine {
   command: string[];
   /** Profile fields this engine could not take from Anvil, with where to set them. */
   not_applied?: string[];
+  /** Nothing was started or loaded: the engine already served what was asked at `base_url`. */
+  reused?: boolean;
+  /** What happened in plain words when it is more than "started": reused, loaded into a running
+   *  server, moved to a free port, settings that did not apply. */
+  note?: string | null;
+}
+
+/** What the start guard decides for a start (anvil-core `engines::start_guard`). */
+export type StartDecision =
+  | { action: "start"; port: number; note: string | null }
+  | { action: "reuse"; base_url: string; owner: string | null; note: string }
+  | { action: "load"; base_url: string; owner: string | null; note: string }
+  | { action: "replace"; stop: string; port: number; note: string }
+  | { action: "refuse"; reason: string; suggested_port: number | null; can_replace: boolean };
+
+/** `engine_preflight`: what a start would do, without doing it. */
+export type StartPreflight = StartDecision & {
+  /** The port examined: the one asked for, or the engine's default. */
+  examined_port: number;
+  default_port: number;
+  /** The run key the start would use. */
+  key: string;
+  message: string | null;
+};
+
+export interface StartPreflightRequest {
+  engine: EngineKind;
+  model?: string | null;
+  port?: number | null;
+  /** A saved or edited profile to check instead of a quick launch. */
+  profile?: Profile | null;
+  replace?: boolean;
+}
+
+/** What Stop did, and what still answers on the port. */
+export interface StopOutcome {
+  stopped: boolean;
+  message: string;
+}
+
+/** Everything the engine views show, from one detection sweep (`engines_snapshot`). */
+export interface EnginesSnapshotView {
+  detected: EngineStatus[];
+  presence: PresenceView | null;
+  started: StartedEngine[];
+  runs: EngineRun[];
 }
 
 export interface EngineInfo {
@@ -122,9 +170,12 @@ export interface StrataModel {
 export interface LaunchRequest {
   engine: EngineKind;
   model: string | null;
+  /** A port the user chose; null lets Anvil use the engine's default, or the next free port. */
   port: number | null;
   context: number | null;
   parallel: number | null;
+  /** Stop the run Anvil started that is in the way first. */
+  replace?: boolean;
 }
 
 export interface EngineLogEvent {
@@ -609,8 +660,8 @@ export const api = {
   enginesDetect: () => invoke<EngineStatus[]>("engines_detect"),
   enginesInstalled: () => invoke<EngineInstall[]>("engines_installed"),
   engineInstall: (kind: EngineKind) => invoke<number>("engine_install", { kind }),
-  engineStart: (profile: Profile) => invoke<StartedEngine>("engine_start", { profile }),
-  engineStop: (profile: string) => invoke<boolean>("engine_stop", { profile }),
+  engineStart: (profile: Profile, opts: { replace?: boolean } = {}) => invoke<StartedEngine>("engine_start", { profile, replace: opts.replace ?? false }),
+  engineStop: (profile: string) => invoke<StopOutcome>("engine_stop", { profile }),
   engineLaunch: (req: LaunchRequest) => invoke<StartedEngine>("engine_launch", { req }),
   engineLogs: (profile: string) => invoke<string[]>("engine_logs", { profile }),
   strataModels: () => invoke<StrataModel[]>("strata_models"),
@@ -688,6 +739,10 @@ export const api = {
   engineUpdates: () => invoke<UpdateCheck[]>("engine_updates"),
   engineRuns: () => invoke<EngineRun[]>("engine_runs"),
   engineRestart: (key: string) => invoke<StartedEngine>("engine_restart", { key }),
+  /** What a start would do (start on which port, reuse, load, refuse with a free port). */
+  enginePreflight: (req: StartPreflightRequest) => invoke<StartPreflight>("engine_preflight", { req }),
+  /** Detected servers, presence, Anvil's starts and run states from one sweep. */
+  enginesSnapshot: () => invoke<EnginesSnapshotView>("engines_snapshot"),
   // Download queue (#12)
   downloadsList: () => invoke<DownloadItem[]>("downloads_list"),
   downloadEnqueue: (req: EnqueueRequest) => invoke<DownloadItem>("download_enqueue", { req }),
@@ -1312,6 +1367,10 @@ export interface EngineRun {
   version: string | null;
   can_restart: boolean;
   note: string | null;
+  /** Context of the loaded model, as the server reports it. */
+  context?: number | null;
+  /** Parallel slots of the profile Anvil started it with. */
+  slots?: number | null;
 }
 
 export type DownloadState = "queued" | "running" | "paused" | "done" | "failed" | "cancelled";
@@ -1966,14 +2025,23 @@ export interface RunTarget {
   file_name: string | null;
   /** An Ollama tag or LM Studio key. */
   name: string | null;
+  /** Start on this port (after "Use port N"). */
+  port?: number | null;
+  /** Stop the server Anvil started that is in the way first (after "Replace"). */
+  replace?: boolean;
 }
 
 export interface RunPlan {
   engine: EngineKind;
   model: string;
-  /** Commands shown before anything runs (empty when the model is already loaded). */
+  /** Commands shown before anything runs (empty when the model is already loaded). For
+   *  llama.cpp and MLX-LM, the exact line the start spawns. */
   steps: string[];
   reason: string;
+  /** The port the server will listen on, when Anvil starts one. */
+  port?: number | null;
+  /** What the start guard decided (llama.cpp and MLX-LM). */
+  decision?: StartDecision | null;
 }
 
 export interface ModelActionOutcome {
@@ -1982,6 +2050,18 @@ export interface ModelActionOutcome {
   base_url: string | null;
   message: string;
   command: string;
+  /** Nothing was started or loaded: the engine already served the model. */
+  reused?: boolean;
+  /** What else happened, in plain words. */
+  note?: string | null;
+  /** Anvil's run key, for its console and Stop. */
+  key?: string | null;
+}
+
+/** "Use port N" and "Replace" after a refused load. */
+export interface LoadOptions {
+  port?: number | null;
+  replace?: boolean;
 }
 
 export const engineOpsApi = {
@@ -1993,7 +2073,7 @@ export const engineOpsApi = {
   localModels: (kind: EngineKind) => invoke<EngineLocalModel[]>("engine_local_models", { kind }),
   pullCommand: (kind: EngineKind, model: string) => invoke<string>("model_pull_command", { kind, model }),
   pull: (kind: EngineKind, model: string) => invoke<number>("model_pull", { kind, model }),
-  load: (kind: EngineKind, model: string, context: number | null) => invoke<ModelActionOutcome>("model_load", { kind, model, context }),
+  load: (kind: EngineKind, model: string, context: number | null, opts: LoadOptions = {}) => invoke<ModelActionOutcome>("model_load", { kind, model, context, port: opts.port ?? null, replace: opts.replace ?? null }),
   unload: (kind: EngineKind, model: string) => invoke<ModelActionOutcome>("model_unload", { kind, model }),
   runPlan: (target: RunTarget) => invoke<RunPlan | null>("model_run_plan", { target }),
   run: (target: RunTarget) => invoke<ModelActionOutcome>("model_run", { target }),

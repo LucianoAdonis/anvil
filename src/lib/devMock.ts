@@ -47,6 +47,11 @@ let nextJob = 100;
 let profiles: Profile[] = [...f.profiles];
 let settings: Settings = { ...f.settings };
 const started: StartedEngine[] = [];
+/** The port each engine starts on when nothing names one (anvil-core `start_guard::default_start_port`). */
+const PREVIEW_PORT: Partial<Record<StartedEngine["engine"], number>> = { llamacpp: 9931, lmstudio: 1234, ollama: 11434, koboldcpp: 5001, mlxlm: 8090, strata: 8080, llamafile: 8080, llamaswap: 8080 };
+function previewPort(url: string): string {
+  return /:(\d+)/.exec(url)?.[1] ?? url;
+}
 
 function later(ms: number, fn: () => void) {
   window.setTimeout(fn, ms);
@@ -126,15 +131,45 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "engine_install_release": return nextJob++;
     case "engine_start": {
       const p = (args?.profile ?? {}) as Profile;
-      return { profile: p.name, engine: p.engine, base_url: `http://127.0.0.1:${p.port ?? 8080}`, pid: 4242, command: ["preview"] };
-    }
-    case "engine_stop": return true;
-    case "engine_launch": {
-      const req = args?.req as { engine: StartedEngine["engine"]; port: number | null };
-      const s: StartedEngine = { profile: `${req.engine}-quick`, engine: req.engine, base_url: `http://127.0.0.1:${req.port ?? 8080}`, pid: 4242, command: [req.engine, "serve"] };
+      const again = started.find((x) => x.profile === p.name);
+      if (again) return { ...again, reused: true, note: `Profile "${p.name}" is already running on :${previewPort(again.base_url)} (started by Anvil); nothing new was started.` };
+      const s: StartedEngine = { profile: p.name, engine: p.engine, base_url: `http://127.0.0.1:${p.port ?? PREVIEW_PORT[p.engine] ?? 8080}`, pid: 4242, command: ["preview"], reused: false, note: null };
       started.push(s);
       return s;
     }
+    case "engine_stop": {
+      const i = started.findIndex((x) => x.profile === args?.profile);
+      if (i < 0) return { stopped: false, message: `Anvil holds no run named ${String(args?.profile)}, so nothing was stopped.` };
+      const [s] = started.splice(i, 1);
+      return { stopped: true, message: `Stopped ${s.engine} on :${previewPort(s.base_url)}.` };
+    }
+    case "engine_launch": {
+      const req = args?.req as { engine: StartedEngine["engine"]; port: number | null; model: string | null };
+      const key = `${req.engine}-quick`;
+      const again = started.find((x) => x.profile === key);
+      if (again) return { ...again, reused: true, note: `A quick launch of ${req.engine} is already running on :${previewPort(again.base_url)} (started by Anvil); nothing new was started.` };
+      const s: StartedEngine = { profile: key, engine: req.engine, base_url: `http://127.0.0.1:${req.port ?? PREVIEW_PORT[req.engine] ?? 8080}`, pid: 4242, command: [req.engine, "serve"], reused: false, note: null };
+      started.push(s);
+      return s;
+    }
+    case "engine_preflight": {
+      const req = (args?.req ?? {}) as { engine: StartedEngine["engine"]; port?: number | null; profile?: Profile | null };
+      const def = PREVIEW_PORT[req.engine] ?? 8080;
+      const port = req.port ?? req.profile?.port ?? def;
+      const key = req.profile?.name ?? `${req.engine}-quick`;
+      const live = started.find((x) => x.profile === key);
+      if (live) {
+        const note = `${key} is already running on :${previewPort(live.base_url)} (started by Anvil); nothing new was started.`;
+        return { action: "reuse", base_url: live.base_url, owner: key, note, examined_port: port, default_port: def, key, message: note };
+      }
+      return { action: "start", port, note: null, examined_port: port, default_port: def, key, message: null };
+    }
+    case "engines_snapshot": return {
+      detected: handleAll("engines_detect", undefined),
+      presence: handleAll("engines_presence", undefined),
+      started,
+      runs: handleAll("engine_runs", undefined),
+    };
     case "engine_logs": return ["$ strata serve --profile C:/S/install/strata-qwen36.json", "loading weights (22.1 GB)", "CUDA graphs captured", "server ready on 127.0.0.1:8080"];
     case "strata_models": return f.strataModels;
     case "suggested_models": return f.suggested;
@@ -221,7 +256,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "llamacpp_remove_build": return null;
     case "engine_updates": return f.updates;
     case "engine_runs": return f.engineRuns;
-    case "engine_restart": return { profile: String(args?.key ?? ""), engine: "llamacpp", base_url: "http://127.0.0.1:8082", pid: 5000, command: ["llama-server"] };
+    case "engine_restart": return { profile: String(args?.key ?? ""), engine: "llamacpp", base_url: "http://127.0.0.1:8082", pid: 5000, command: ["llama-server"], reused: false, note: null };
     case "downloads_list": return queue;
     case "download_enqueue": {
       const req = args?.req as { repo: string; path: string; sha256: string | null; size: number | null };
@@ -494,8 +529,12 @@ function handleEngineOps(cmd: string, args: Record<string, unknown> | undefined)
     }
     case "model_load": {
       const m = previewLms.find((x) => x.id === args?.model);
+      if (m?.loaded) {
+        const note = `${String(args?.model)} is already loaded in LM Studio on :1234 (started outside Anvil); nothing new was started.`;
+        return { engine: args?.kind, model: args?.model, base_url: "http://127.0.0.1:1234", message: note, command: "", reused: true, note, key: null };
+      }
       if (m) { m.loaded = true; m.loaded_as = m.id; }
-      return { engine: args?.kind, model: args?.model, base_url: "http://127.0.0.1:1234", message: `${String(args?.model)} is loaded`, command: `lms load ${String(args?.model)} -y` };
+      return { engine: args?.kind, model: args?.model, base_url: "http://127.0.0.1:1234", message: `${String(args?.model)} is loaded in LM Studio on :1234`, command: `lms load ${String(args?.model)} -y`, reused: false, note: null, key: "lmstudio-quick" };
     }
     case "model_unload": {
       const m = previewLms.find((x) => x.id === args?.model || x.loaded_as === args?.model);
@@ -526,7 +565,7 @@ function handleAppux(cmd: string, args: Record<string, unknown> | undefined): un
       const ctx = args?.context as number | null | undefined;
       if (args?.kind === "lmstudio") return ["lms server start", `lms load ${String(args?.model)} -y${ctx ? ` -c ${ctx}` : ""}`];
       if (args?.kind === "ollama") return [`POST /api/generate {"keep_alive":"30m","model":"${String(args?.model)}"${ctx ? `,"options":{"num_ctx":${ctx}}` : ""}}`];
-      return [`C:/Users/you/Anvil/engines/llamacpp/b11541/llama-server.exe -m "${String(args?.model)}" --port 8080 -c ${ctx ?? 8192} -ngl 999`];
+      return [`C:/Users/you/Anvil/engines/llamacpp/b11541/llama-server.exe -m "${String(args?.model)}" -c ${ctx ?? 8192} -np 1 -ngl all --host 127.0.0.1 --port 9931 --jinja --reasoning-budget 0`];
     }
     default: return NOT_HANDLED;
   }

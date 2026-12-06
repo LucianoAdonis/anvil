@@ -1963,3 +1963,6 @@ import chatPresetsSlice from "./chat-presets-fixture.json";
 export const chatPresetView: ChatPresetView = chatPresetsSlice as unknown as ChatPresetView;
 
 export const chatSuggestions = ["Show me the numbers for a 128K context", "Does q4_0 hurt quality?", "How do I set this in LM Studio?"];
+
+/** The port each engine starts on when nothing names one (anvil-core `start_guard::default_start_port`). */
+export const defaultStartPort: Record<string, number> = { llamacpp: 9931, lmstudio: 1234, ollama: 11434, koboldcpp: 5001, mlxlm: 8090, strata: 8080, llamafile: 8080, llamaswap: 8080 };
