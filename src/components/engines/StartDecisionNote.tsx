@@ -5,7 +5,9 @@ import type { ModelActionOutcome, StartDecision, StartedEngine } from "../../lib
 import { decisionLine, outcomeLine, refusalOf, startedLine, type NoteLine, type Refusal } from "../../lib/startOutcome";
 import { Button, Notice } from "../ui";
 
-function Line({ line, inline }: { line: NoteLine; inline?: boolean }) {
+/** A worded outcome as a notice in its tone (or plain text inside another notice, `inline`),
+ *  with the guard's facts after it. */
+export function LineNote({ line, inline }: { line: NoteLine; inline?: boolean }) {
   const body = (
     <>
       {line.text}
@@ -16,7 +18,7 @@ function Line({ line, inline }: { line: NoteLine; inline?: boolean }) {
 }
 
 /** Why a start was refused, and the ways forward: a free port, or stopping Anvil's run that is in
- *  the way. Either button starts again at once. */
+ *  the way. Either button acts at once: it starts again, or plans again where a plan is shown. */
 export function RefusalNote({ refusal, busy, onUsePort, onReplace }: {
   refusal: Refusal;
   busy?: boolean;
@@ -59,7 +61,7 @@ export function DecisionNote({ decision, model, busy, onUseIt, onUsePort, onRepl
   const line = decisionLine(decision, { model });
   return (
     <div className="row" style={{ gap: 8, flexWrap: "nowrap", alignItems: "center" }} aria-label="What Start will do">
-      <div style={{ flex: 1, minWidth: 0 }}><Line line={line} /></div>
+      <div style={{ flex: 1, minWidth: 0 }}><LineNote line={line} /></div>
       {decision.action === "reuse" && onUseIt && <Button size="sm" variant="primary" icon="check" loading={busy} onClick={onUseIt}>Use it</Button>}
     </div>
   );
@@ -69,11 +71,11 @@ export function DecisionNote({ decision, model, busy, onUseIt, onUsePort, onRepl
  *  Renders nothing when there is nothing to add. `inline`: plain text inside another notice. */
 export function StartedNote({ started, inline }: { started: Pick<StartedEngine, "reused" | "note"> | null | undefined; inline?: boolean }) {
   const line = started ? startedLine(started) : null;
-  return line ? <Line line={line} inline={inline} /> : null;
+  return line ? <LineNote line={line} inline={inline} /> : null;
 }
 
 /** After a load or run: its message, "nothing was started" when it was already served, and the
  *  guard's note when it adds something. */
 export function OutcomeNote({ outcome, inline }: { outcome: Pick<ModelActionOutcome, "message" | "reused" | "note">; inline?: boolean }) {
-  return <Line line={outcomeLine(outcome)} inline={inline} />;
+  return <LineNote line={outcomeLine(outcome)} inline={inline} />;
 }

@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { api, defaultsApi, uxApi, type DefaultProfile, type DefaultsView, type EngineStatus, type LibraryFile, type OptimizeGoal, type Profile, type EngineKind } from "../lib/api";
+import { api, defaultsApi, uxApi, type DefaultProfile, type DefaultsView, type EngineStatus, type LibraryFile, type OptimizeGoal, type Profile, type EngineKind, type StartedEngine } from "../lib/api";
 import { ENGINE_NAMES } from "../lib/api";
 import { errorText } from "../lib/format";
+import { trackStarted } from "../lib/engineStatus";
+import { refusalAfter, type Refusal } from "../lib/startOutcome";
+import { RefusalNote, StartedNote } from "../components/engines/StartDecisionNote";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
 import { Badge, Button, Card, EmptyState, Modal, Notice, PageHeader, Skeleton, Toggle } from "../components/ui";
@@ -80,7 +83,7 @@ export default function Profiles() {
   const [editing, setEditing] = useState<Profile | null>(null);
   const [editingOriginal, setEditingOriginal] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
-  const [startResult, setStartResult] = useState<{ url: string; command: string[]; model: string; engine: EngineKind; notApplied: string[] } | { error: string } | null>(null);
+  const [startResult, setStartResult] = useState<{ url: string; command: string[]; model: string; engine: EngineKind; notApplied: string[]; started?: StartedEngine } | { error: string; refusal?: Refusal | null } | null>(null);
   const [saving, setSaving] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const [advancedDefault, setAdvancedDefault] = useState(false);
@@ -164,7 +167,8 @@ export default function Profiles() {
       }
       try {
         const s = await api.engineStart(profile);
-        setApplyResult({ profile, started: { base_url: s.base_url, command: s.command ?? [] } });
+        setApplyResult({ profile, started: { base_url: s.base_url, command: s.command ?? [], reused: s.reused, note: s.note } });
+        void trackStarted(s);
       } catch (e) {
         setApplyResult({ profile, started: null, error: errorText(e) });
       }
@@ -331,16 +335,21 @@ export default function Profiles() {
     }
   }
 
-  async function handleStart() {
+  /** `opts`: "Use port N" or "Replace" after the start guard refused. */
+  async function handleStart(opts: { port?: number; replace?: boolean } = {}) {
     if (!editing) return;
+    let asked: Profile | null = null;
     try {
       const profile = await formProfile();
       if (!profile) return;
       setErrors([]);
-      const result = await api.engineStart(profile);
-      setStartResult({ url: result.base_url, command: result.command ?? [], model: profile.model, engine: profile.engine, notApplied: result.not_applied ?? [] });
+      asked = opts.port ? { ...profile, port: opts.port } : profile;
+      const result = opts.replace ? await api.engineStart(asked, { replace: true }) : await api.engineStart(asked);
+      setStartResult({ url: result.base_url, command: result.command ?? [], model: profile.model, engine: profile.engine, notApplied: result.not_applied ?? [], started: result });
+      void trackStarted(result);
     } catch (e: unknown) {
-      setStartResult({ error: errorText(e) });
+      const error = errorText(e);
+      setStartResult({ error, refusal: asked ? await refusalAfter({ engine: asked.engine, profile: asked }, error) : null });
     }
   }
 
@@ -553,7 +562,11 @@ export default function Profiles() {
             </Notice>
           </div>
         )}
-        {startResult && (
+        {startResult && "refusal" in startResult && startResult.refusal ? (
+          <div style={{ marginTop: 16 }}>
+            <RefusalNote refusal={startResult.refusal} onUsePort={(port) => void handleStart({ port })} onReplace={() => void handleStart({ replace: true })} />
+          </div>
+        ) : startResult && (
           <div style={{ marginTop: 16 }}>
             <Notice tone={"url" in startResult ? "success" : "error"}>
               {"url" in startResult ? (
@@ -563,6 +576,7 @@ export default function Profiles() {
                   ) : (
                     <span>Running: <strong>{startResult.model || "no model"}</strong> loaded into {ENGINE_NAMES[startResult.engine]} at <code className="mono">{startResult.url}</code>.</span>
                   )}
+                  <StartedNote started={startResult.started} inline />
                   {startResult.notApplied.length > 0 && (
                     <span className="small">Not applied by {ENGINE_NAMES[startResult.engine]}: {startResult.notApplied.join("; ")}.</span>
                   )}
@@ -583,7 +597,7 @@ export default function Profiles() {
           </Button>
           {exists && (
             <>
-              <Button icon="play" onClick={handleStart}>Start</Button>
+              <Button icon="play" onClick={() => void handleStart()}>Start</Button>
               <Button icon="stop" onClick={handleStop}>Stop</Button>
               <Button
                 icon="zap"

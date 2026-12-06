@@ -491,7 +491,7 @@ export default function Benchmarks() {
             setSelectedModel(ready.model);
             setStartOpen(false);
             const kind = engs.find((e) => e.base_url === ready.base_url)?.kind;
-            setReadyMessage(`${ready.model} is ready${kind ? ` in ${ENGINE_NAMES[kind]}` : ""} and selected below. Press Run when you are ready.`);
+            setReadyMessage(`${ready.model} is ready${kind ? ` in ${ENGINE_NAMES[kind]}` : ""} and selected below.${ready.note ? ` ${ready.note}` : ""} Press Run when you are ready.`);
           }}
           onGoEngines={() => goTo("engines")}
           onClose={noModelReady ? undefined : () => setStartOpen(false)}

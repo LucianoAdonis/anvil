@@ -15,6 +15,7 @@ import { engineMeta } from "../engineMeta";
 import { Badge, Button, Card, Chip, Icon, Notice } from "../ui";
 import { EvidenceBadge } from "../../pages/Optimize";
 import { EffectPanel } from "./EffectPanel";
+import { StartedNote } from "../engines/StartDecisionNote";
 
 export function shortContext(n: number): string {
   return n >= 1024 && n % 1024 === 0 ? `${n / 1024}K` : n.toLocaleString("en-US");
@@ -86,7 +87,7 @@ export function DefaultsList({ families, defaults, status, engine, selected, onS
 }
 
 export type ApplyResult =
-  | { profile: Profile; started: { base_url: string; command: string[] } | null; error?: string }
+  | { profile: Profile; started: { base_url: string; command: string[]; reused?: boolean; note?: string | null } | null; error?: string }
   | { error: string; profile?: undefined };
 
 /** A selected template: what it is, what it changes, and the ways to use it. */
@@ -187,6 +188,7 @@ export function DefaultDetail({ d, family, status, engines, library, modelPathFo
                       ? <>Starting failed: {result.error}</>
                       : <>Not started yet.</>}
                 </span>
+                <StartedNote started={result.started} inline />
                 {result.started && result.started.command.length > 0 && <code className="mono small">{result.started.command.join(" ")}</code>}
                 <div className="row" style={{ gap: 8 }}>
                   <Button size="sm" icon="profiles" onClick={() => onOpenProfile(result.profile!.name)}>Open profile</Button>

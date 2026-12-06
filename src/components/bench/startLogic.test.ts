@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { EngineRun, EngineStatus } from "../../lib/api";
-import { crashedRun, elapsedText, findReady, nothingReady, sameServer } from "./startLogic";
+import { crashedRun, elapsedText, findReady, nothingReady, sameServer, stillStarting } from "./startLogic";
 
 const eng = (kind: EngineStatus["kind"], base_url: string, models: [string, boolean][], embedding = false): EngineStatus => ({
   kind, base_url, running: true, version: null, note: null,
@@ -46,6 +46,38 @@ describe("start a model from Benchmarks", () => {
     expect(crashedRun([run("running")], "http://127.0.0.1:8080")).toBeNull();
     expect(crashedRun([run("crashed")], "http://127.0.0.1:8080")).toMatch(/out of memory/);
     expect(crashedRun([run("crashed")], null)).toBeNull();
+  });
+
+  it("never takes the first model of whatever answers on the port Anvil started", () => {
+    // Somebody else's server answers where Anvil's llama-server was to start: not ready.
+    const squatter = eng("llamacpp", "http://127.0.0.1:9931", [["someone-else.gguf", true]]);
+    expect(findReady([squatter], "llamacpp", "/m/gemma-3-4b-Q4_K_M.gguf", "http://127.0.0.1:9931")).toBeNull();
+    const mine = eng("llamacpp", "http://127.0.0.1:9931", [["/m/gemma-3-4b-Q4_K_M.gguf", true]]);
+    expect(findReady([mine], "llamacpp", "/m/gemma-3-4b-Q4_K_M.gguf", "http://127.0.0.1:9931")?.model).toBe("/m/gemma-3-4b-Q4_K_M.gguf");
+    // A file name that only ends the same is another file.
+    const lookalike = eng("llamacpp", "http://127.0.0.1:9931", [["/m/my-gemma-3-4b-Q4_K_M.gguf", true]]);
+    expect(findReady([lookalike], "llamacpp", "/m/gemma-3-4b-Q4_K_M.gguf", "http://127.0.0.1:9931")).toBeNull();
+  });
+
+  it("checks this load's own run, by key, before readiness", () => {
+    const run = (key: string, state: EngineRun["state"], started_at: string, note: string | null = null): EngineRun => ({
+      key, engine: "llamacpp", base_url: "http://127.0.0.1:9931", state, pid: 10, exit_code: state === "crashed" ? 1 : null, started_at,
+      command: [], last_lines: ["error loading model"], loaded_models: [], version: null, can_restart: true, note,
+    });
+    const old = run("llamacpp-quick", "crashed", "2026-12-01T10:00:00Z", "The model could not be loaded.");
+    const now = run("llamacpp-quick", "starting", "2026-12-01T10:05:00Z");
+    // An older crash with the same key or on the same port is not this load.
+    expect(crashedRun([old, now], "http://127.0.0.1:9931", "llamacpp-quick")).toBeNull();
+    expect(crashedRun([old, now], "http://127.0.0.1:9931")).toBeNull();
+    expect(stillStarting([old, now], "http://127.0.0.1:9931", "llamacpp-quick")).toBe(true);
+    const crashed = { ...now, state: "crashed" as const, note: "Out of GPU memory: lower the context." };
+    expect(crashedRun([old, crashed], "http://127.0.0.1:9931", "llamacpp-quick")).toBe("Out of GPU memory: lower the context.");
+    expect(stillStarting([old, crashed], "http://127.0.0.1:9931", "llamacpp-quick")).toBe(false);
+    // Another key's run on that port is not this load either.
+    expect(crashedRun([run("other", "crashed", "2026-12-01T10:06:00Z")], "http://127.0.0.1:9931", "llamacpp-quick")).toBeNull();
+    // Nothing of Anvil's to follow (the model was already served): no crash, not starting.
+    expect(crashedRun([crashed], null, null)).toBeNull();
+    expect(stillStarting([now], null, null)).toBe(false);
   });
 
   it("formats the wait", () => {

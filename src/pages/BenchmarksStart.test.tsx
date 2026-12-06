@@ -99,6 +99,39 @@ describe("Benchmarks: start a model", () => {
     expect(await within(card).findByText(/not enough memory/)).toBeInTheDocument();
   });
 
+  it("says plainly that nothing was started when the model was already served", async () => {
+    const served: EngineStatus = { ...idleLms, models: [{ id: "qwen3.6-35b-a3b", loaded: true, context_length: 8192, quantization: null, embedding: false }] };
+    vi.mocked(api.enginesDetect).mockResolvedValue([served]);
+    vi.mocked(engineOpsApi.localModels).mockResolvedValue(f.lmsLocalModels);
+    const note = "qwen3.6-35b-a3b is already loaded in LM Studio on :1234; nothing new was loaded.";
+    vi.mocked(engineOpsApi.load).mockResolvedValue({ engine: "lmstudio", model: "qwen3.6-35b-a3b", base_url: "http://127.0.0.1:1234", message: note, command: "", reused: true, note, key: null });
+    render(<Benchmarks />);
+    await userEvent.click(await screen.findByRole("button", { name: /load a model/i }));
+    const card = screen.getByRole("generic", { name: "Start a model" });
+    await waitFor(() => expect(within(card).getByRole("button", { name: /load in lm studio/i })).toBeEnabled());
+    await userEvent.click(within(card).getByRole("button", { name: /load in lm studio/i }));
+    const ready = await screen.findByText(/qwen3.6-35b-a3b is ready in LM Studio and selected below/, {}, { timeout: 4000 });
+    expect(ready).toHaveTextContent("nothing new was loaded");
+  });
+
+  it("offers another port when the start guard refuses the load, and loads there", async () => {
+    vi.mocked(api.enginesDetect).mockResolvedValue([]);
+    vi.mocked(engineOpsApi.localModels).mockResolvedValue(f.lmsLocalModels);
+    vi.mocked(engineOpsApi.load).mockRejectedValueOnce("Port 1234 is used by Open WebUI, which is not LM Studio.");
+    vi.mocked(api.enginePreflight).mockResolvedValueOnce({ action: "refuse", reason: "Port 1234 is in use.", suggested_port: 1235, can_replace: false, examined_port: 1234, default_port: 1234, key: "lmstudio-quick", message: null });
+    vi.mocked(engineOpsApi.load).mockImplementationOnce(() => new Promise(() => {}));
+    render(<Benchmarks />);
+    const card = await screen.findByRole("generic", { name: "Start a model" });
+    await waitFor(() => expect(within(card).getByRole("button", { name: /load in lm studio/i })).toBeEnabled());
+    await userEvent.click(within(card).getByRole("button", { name: /load in lm studio/i }));
+    // The start's own words, and the way out the guard offers.
+    expect(await within(card).findByText("Port 1234 is used by Open WebUI, which is not LM Studio.")).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "Replace" })).not.toBeInTheDocument();
+    await userEvent.click(within(card).getByRole("button", { name: "Use port 1235" }));
+    expect(engineOpsApi.load).toHaveBeenLastCalledWith("lmstudio", "qwen3.6-35b-a3b", 8192, { port: 1235 });
+    expect(await within(card).findByRole("progressbar", { name: /loading qwen3.6 35b a3b/i })).toBeInTheDocument();
+  });
+
   it("can be opened on demand when a model is already ready", async () => {
     vi.mocked(api.enginesDetect).mockResolvedValue(f.engines);
     render(<Benchmarks />);

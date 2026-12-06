@@ -2,8 +2,10 @@
 // Face repos, not GGUF files), downloaded into the shared models folder under mlx/ and served
 // by mlx_lm.server. docs/MLX.md.
 import { useEffect, useState } from "react";
-import { engineOpsApi, mlxApi, type FitLabel, type MlxDownloadPlan, type MlxSuggestionEntry } from "../../lib/api";
+import { engineOpsApi, mlxApi, type FitLabel, type LoadOptions, type MlxDownloadPlan, type MlxSuggestionEntry } from "../../lib/api";
 import { bytes, errorText } from "../../lib/format";
+import { followOutcome, outcomeLine, refusalAfter, type NoteLine, type Refusal } from "../../lib/startOutcome";
+import { LineNote, RefusalNote } from "../engines/StartDecisionNote";
 import { Badge, Button, Chip, EmptyState, Notice, SkeletonCards, type Tone } from "../ui";
 
 const FIT_TEXT: Record<FitLabel, { tone: Tone; text: string }> = {
@@ -24,7 +26,9 @@ function thinkingText(t: string): string {
 export default function MlxModels({ mlxInstalled }: { mlxInstalled: boolean }) {
   const [entries, setEntries] = useState<MlxSuggestionEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessageLine] = useState<NoteLine | null>(null);
+  const setMessage = (text: string | null) => setMessageLine(text ? { tone: "success", text, detail: null } : null);
+  const [refused, setRefused] = useState<{ path: string; repo: string; refusal: Refusal } | null>(null);
   const [preview, setPreview] = useState<MlxDownloadPlan | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [queued, setQueued] = useState<Set<string>>(new Set());
@@ -51,12 +55,22 @@ export default function MlxModels({ mlxInstalled }: { mlxInstalled: boolean }) {
     } catch (e) { setError(errorText(e)); } finally { setBusy(null); }
   }
 
-  async function start(path: string, repo: string) {
-    setBusy(repo); setError(null);
+  /** `opts`: "Use port N" or "Replace" after a refused start. */
+  async function start(path: string, repo: string, opts: LoadOptions = {}) {
+    setBusy(repo); setError(null); setRefused(null);
     try {
-      const out = await engineOpsApi.load("mlxlm", path, null);
-      setMessage(`${out.message}${out.command ? ` (ran: ${out.command})` : ""}`);
-    } catch (e) { setError(errorText(e)); } finally { setBusy(null); }
+      const out = opts.port != null || opts.replace ? await engineOpsApi.load("mlxlm", path, null, opts) : await engineOpsApi.load("mlxlm", path, null);
+      const said = outcomeLine(out);
+      // Already served: nothing was started and no command ran.
+      setMessageLine(out.reused ? said : { tone: "success", text: `${out.message}${out.command ? ` (ran: ${out.command})` : ""}`, detail: said.detail });
+      void followOutcome("mlxlm", out);
+    } catch (e) {
+      const reason = errorText(e);
+      // MLX-LM replaces Anvil's own server by default, so a refusal is about somebody else's.
+      const refusal = await refusalAfter({ engine: "mlxlm", model: path, port: opts.port ?? null, replace: true }, reason);
+      if (refusal) setRefused({ path, repo, refusal });
+      else setError(reason);
+    } finally { setBusy(null); }
   }
 
   return (
@@ -68,7 +82,15 @@ export default function MlxModels({ mlxInstalled }: { mlxInstalled: boolean }) {
       </p>
       {!mlxInstalled && <Notice tone="info">Install MLX-LM on the Engines page to run these. You can download them first.</Notice>}
       {error && <Notice tone="error">{error}</Notice>}
-      {message && <Notice tone="success">{message}</Notice>}
+      {message && <LineNote line={message} />}
+      {refused && (
+        <RefusalNote
+          refusal={refused.refusal}
+          busy={busy !== null}
+          onUsePort={(port) => void start(refused.path, refused.repo, { port })}
+          onReplace={() => void start(refused.path, refused.repo, { replace: true })}
+        />
+      )}
       {preview && (
         <div className="card stack" style={{ gap: 8 }} aria-label="MLX download preview">
           <div className="cmd" title="What Anvil will download">

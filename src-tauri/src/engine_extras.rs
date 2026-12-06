@@ -675,7 +675,9 @@ pub async fn model_run(app: AppHandle, state: State<'_, AppState>, target: RunTa
     let plan = model_run_plan(state.clone(), target.clone())
         .await?
         .ok_or_else(|| Error::Invalid("No installed engine can run this model: install llama.cpp, LM Studio or Ollama on the Engines page".into()))?;
-    let (port, replace) = (target.port, Some(target.replace));
+    // Not asked to replace: each engine's own default, as the plan showed it (MLX-LM replaces
+    // Anvil's own server, the others ask first).
+    let (port, replace) = (target.port, target.replace.then_some(true));
     match plan.engine {
         EngineKind::LmStudio if plan.steps.is_empty() => {
             let note = plan.reason.clone();

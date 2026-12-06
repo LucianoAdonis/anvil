@@ -1,12 +1,22 @@
 import { useEffect, useRef, useState } from "react";
-import { api, appuxApi, engineOpsApi, ENGINE_NAMES, type EngineKind, type EngineLocalModel, type EngineStatus } from "../../lib/api";
+import { api, appuxApi, engineOpsApi, ENGINE_NAMES, type EngineKind, type EngineLocalModel, type EngineRun, type EngineStatus, type LoadOptions } from "../../lib/api";
 import { errorText } from "../../lib/format";
 import { publishDetected } from "../../lib/engineStatus";
+import { outcomeLine, refusalAfter, type Refusal } from "../../lib/startOutcome";
+import { RefusalNote } from "../engines/StartDecisionNote";
 import { Button, Card, CardHeader, Icon, Notice, ProgressBar } from "../ui";
 import { tokensText } from "./context";
-import { crashedRun, elapsedText, findReady, LOAD_TIMEOUT_MS, POLL_MS, START_KINDS, type ReadyModel } from "./startLogic";
+import { crashedRun, elapsedText, findReady, LOAD_TIMEOUT_MS, POLL_MS, START_KINDS, stillStarting, type ReadyModel } from "./startLogic";
 
-type Phase = { kind: "pick" } | { kind: "loading"; started: number; launchedUrl: string | null; loadDone: boolean } | { kind: "failed"; message: string };
+/** `launchedUrl` and `key`: the server Anvil started for this load and its run (none when the
+ * model was already served); `note`: what the start guard said about it. */
+type Phase =
+  | { kind: "pick" }
+  | { kind: "loading"; started: number; launchedUrl: string | null; key: string | null; loadDone: boolean; note: string | null }
+  | { kind: "failed"; message: string };
+
+/** Engines whose loads go through the start guard, so a refused one can offer another port. */
+const GUARDED: EngineKind[] = ["lmstudio", "llamacpp"];
 
 /** Load a model into an installed engine from the Benchmarks page: pick an engine and a model,
  * see the exact command, then wait (with progress) until the engine reports the model loaded. */
@@ -36,6 +46,7 @@ export default function StartModel({
   const [steps, setSteps] = useState<string[] | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "pick" });
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [now, setNow] = useState(Date.now());
   const alive = useRef(true);
 
@@ -79,6 +90,9 @@ export default function StartModel({
 
   const ctxNum = Number(ctx) > 0 ? Math.round(Number(ctx)) : null;
 
+  // A refusal was for that engine, model and context.
+  useEffect(() => setRefusal(null), [kind, model, ctxNum]);
+
   // The exact commands, refreshed when the choice changes.
   useEffect(() => {
     if (!kind || !model) { setSteps(null); return; }
@@ -102,22 +116,24 @@ export default function StartModel({
       try {
         const engines = await api.enginesDetect();
         if (stopped || !alive.current) return;
+        // A server Anvil started for this load says first whether it already exited or is still
+        // starting, so another server answering on the port never reads as this load being ready.
+        const runs: EngineRun[] = loading.launchedUrl || loading.key ? await api.engineRuns().catch(() => []) : [];
+        if (stopped || !alive.current) return;
         publishDetected(engines);
         onEngines(engines);
-        const ready = findReady(engines, kind, model, loading.launchedUrl);
+        const crashed = crashedRun(runs, loading.launchedUrl, loading.key);
+        if (crashed) {
+          stopped = true;
+          setPhase({ kind: "failed", message: `${crashed} Its console is on the Engines page.` });
+          return;
+        }
+        const ready = stillStarting(runs, loading.launchedUrl, loading.key) ? null : findReady(engines, kind, model, loading.launchedUrl);
         if (ready && (loading.loadDone || kind === "llamacpp")) {
           stopped = true;
           setPhase({ kind: "pick" });
-          onReady(ready, engines);
+          onReady({ ...ready, note: loading.note }, engines);
           return;
-        }
-        if (kind === "llamacpp" && loading.launchedUrl) {
-          const crashed = crashedRun(await api.engineRuns().catch(() => []), loading.launchedUrl);
-          if (crashed && !stopped) {
-            stopped = true;
-            setPhase({ kind: "failed", message: `${crashed} Its console is on the Engines page.` });
-            return;
-          }
         }
       } catch {
         // detection failed once; try again on the next poll
@@ -133,23 +149,34 @@ export default function StartModel({
     // Restart the loop when the load call returns (loadDone, launchedUrl change).
   }, [loading?.started, loading?.loadDone, loading?.launchedUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function start() {
+  /** `opts`: "Use port N" or "Replace" after a refused load. */
+  async function start(opts: LoadOptions = {}) {
     if (!kind || !model) return;
     const started = Date.now();
+    const retry = opts.port != null || !!opts.replace;
     setNow(started);
-    if (models?.find((m) => m.id === model)?.loaded) {
+    setRefusal(null);
+    if (!retry && models?.find((m) => m.id === model)?.loaded) {
       // Already in memory: nothing to run, only find it among the running engines.
-      setPhase({ kind: "loading", started, launchedUrl: null, loadDone: true });
+      setPhase({ kind: "loading", started, launchedUrl: null, key: null, loadDone: true, note: null });
       return;
     }
-    setPhase({ kind: "loading", started, launchedUrl: null, loadDone: false });
+    setPhase({ kind: "loading", started, launchedUrl: null, key: null, loadDone: false, note: null });
     try {
-      const out = await engineOpsApi.load(kind, model, ctxNum);
+      const out = retry ? await engineOpsApi.load(kind, model, ctxNum, opts) : await engineOpsApi.load(kind, model, ctxNum);
       if (!alive.current) return;
-      setPhase((p) => (p.kind === "loading" && p.started === started ? { ...p, loadDone: true, launchedUrl: out.base_url } : p));
+      // Already served: nothing of Anvil's to follow, only find the model. Otherwise the server
+      // and run this load started.
+      const note = out.reused || out.note ? outcomeLine(out).text : null;
+      const mine = out.reused ? { launchedUrl: null, key: null } : { launchedUrl: out.base_url, key: out.key ?? null };
+      setPhase((p) => (p.kind === "loading" && p.started === started ? { ...p, ...mine, loadDone: true, note } : p));
     } catch (e) {
       if (!alive.current) return;
-      setPhase((p) => (p.kind === "loading" && p.started === started ? { kind: "failed", message: errorText(e) } : p));
+      const reason = errorText(e);
+      const refused = GUARDED.includes(kind) ? await refusalAfter({ engine: kind, model, port: opts.port ?? null }, reason) : null;
+      if (!alive.current) return;
+      setPhase((p) => (p.kind === "loading" && p.started === started ? (refused ? { kind: "pick" } : { kind: "failed", message: reason }) : p));
+      if (refused) setRefusal(refused);
     }
   }
 
@@ -215,6 +242,7 @@ export default function StartModel({
             </div>
           )}
           {previewError && <Notice tone="error">{previewError}</Notice>}
+          {refusal && <RefusalNote refusal={refusal} onUsePort={(port) => void start({ port })} onReplace={() => void start({ replace: true })} />}
           <div className="row" style={{ justifyContent: "flex-end" }}>
             <Button variant="primary" icon="play" onClick={() => void start()} disabled={!model || (!chosen?.loaded && (!steps || steps.length === 0))}>
               {chosen?.loaded ? "Use it" : `Load in ${name}`}
@@ -232,6 +260,7 @@ export default function StartModel({
             <span className="small subtle num">{elapsedText(now - loading.started)}</span>
           </div>
           <ProgressBar label={`Loading ${chosen?.name ?? model}`} value={null} />
+          {loading.note && <span className="small muted">{loading.note}</span>}
           <span className="small subtle">
             {kind === "llamacpp"
               ? "llama-server is starting and reading the file. The engine list refreshes every 2 seconds."

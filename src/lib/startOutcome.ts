@@ -3,7 +3,8 @@
 // Benchmarks. The decision itself is made in Rust before anything is spawned (anvil-core
 // `engines::start_guard`, through `engine_preflight` and every start command); this module only
 // words it, and finds the "Use port N" and "Replace" choices after a refusal.
-import { api, type ModelActionOutcome, type StartDecision, type StartedEngine, type StartPreflightRequest } from "./api";
+import { api, type EngineKind, type ModelActionOutcome, type StartDecision, type StartedEngine, type StartPreflightRequest } from "./api";
+import { refreshEngines, trackStart, type StartResult } from "./engineStatus";
 import { runName } from "./format";
 
 export type NoteTone = "info" | "success" | "warn" | "error";
@@ -98,13 +99,40 @@ export function startedLine(s: Pick<StartedEngine, "reused" | "note">): NoteLine
 }
 
 /** What to say after a load or run (`model_load`, `model_run`): its message, saying plainly that
- *  nothing was started when it was already served, and the guard's note when it adds to it. */
+ *  nothing was started when it was already served, and the guard's note when it adds to it. Pure. */
 export function outcomeLine(o: Pick<ModelActionOutcome, "message" | "reused" | "note">): NoteLine {
-  const message = o.message.trim().replace(/\.?$/, ".");
+  const message = o.message.trim();
   const text = o.reused && !NOTHING_STARTED.test(message) ? `Nothing was started. ${message}` : message;
   const note = o.note?.trim() || null;
-  const detail = note && note.replace(/\.?$/, ".") !== message ? note : null;
+  const same = (a: string, b: string) => a.replace(/\.$/, "") === b.replace(/\.$/, "");
+  const detail = note && !same(note, message) ? note : null;
   return { tone: o.reused ? "info" : "success", text, detail };
+}
+
+/** Engines whose server serves the one model it was started with; a start of theirs is ready
+ *  when it reports that model. */
+const SERVES_ONE: EngineKind[] = ["llamacpp", "koboldcpp", "llamafile", "mlxlm"];
+
+/**
+ * After a load or Run returned: nothing to wait for when it reused what runs; for an engine whose
+ * start is a new server of Anvil's (llama.cpp, MLX-LM), follow that run until it is ready, crashes
+ * or times out, so every view shows "Starting" meanwhile; otherwise refresh the shared state.
+ */
+export function followOutcome(kind: EngineKind, o: Pick<ModelActionOutcome, "reused" | "key" | "base_url" | "model">): Promise<StartResult> {
+  if (o.reused || !o.key || !SERVES_ONE.includes(kind)) {
+    void refreshEngines({ force: true });
+    return Promise.resolve("ready");
+  }
+  return trackStart(kind, { key: o.key, baseUrl: o.base_url, wantModel: true, model: o.model });
+}
+
+/** The model a start is ready with, for matching what its server reports: the file or folder for
+ *  engines that serve one model, an LM Studio key only for a quick load (a profile's load is
+ *  named after the profile), else none. Pure. */
+export function readyModel(kind: EngineKind, model: string | null | undefined, quick: boolean): string | null {
+  const m = model?.trim() || null;
+  if (SERVES_ONE.includes(kind)) return m;
+  return kind === "lmstudio" && quick ? m : null;
 }
 
 /**
