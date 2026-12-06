@@ -14,6 +14,14 @@
    Scales: type 11 (labels) / 12 / 13 / 15 / 22, weights 400 / 500 / 600 / 700 (figures), space on
    a 4 px grid, radii 2 / 3 / 4, motion 120 to 180 ms with no entrance animations. */
 
+/* The title and label face: D-DIN and D-DIN Condensed (Datto, a DIN 1451 interpretation), bundled
+   under the SIL Open Font License 1.1 (public/fonts/d-din/COPYING.txt) so titles and labels look the
+   same on every platform, offline. Measurements keep the system DIN cuts with tabular figures (--din). */
+@font-face { font-family: "D-DIN"; src: url("/fonts/d-din/D-DIN.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "D-DIN"; src: url("/fonts/d-din/D-DIN-Bold.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "D-DIN Condensed"; src: url("/fonts/d-din/D-DINCondensed.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "D-DIN Condensed"; src: url("/fonts/d-din/D-DINCondensed-Bold.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+
 :root {
   --rail: #0c0d0f;
   --bg: #f3f3f1;
@@ -60,10 +68,14 @@
   --ring: 0 0 0 2px var(--focus);
 
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  /* Figures: every measurement, bold and tabular. Labels: column and group names in caps. */
-  --din: "DIN Alternate", "Bahnschrift", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  /* Labels want the condensed cut: DIN Condensed on macOS, Bahnschrift SemiCondensed on Windows. */
-  --din-label: "DIN Condensed", "Bahnschrift SemiCondensed", "DIN Alternate", "Bahnschrift", -apple-system, "Segoe UI", sans-serif;
+  /* Figures: every measurement, bold and tabular. D-DIN only has proportional figures, so the
+     system DIN cuts with tabular ones lead (DIN Alternate on macOS, Bahnschrift on Windows) and
+     D-DIN gives every other platform the same face. */
+  --din: "DIN Alternate", "Bahnschrift", "D-DIN", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  /* Titles and the rig line: no columns to align, so the bundled D-DIN leads everywhere. */
+  --din-display: "D-DIN", "DIN Alternate", "Bahnschrift", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  /* Labels: column and group names in caps, in D-DIN Condensed. */
+  --din-label: "D-DIN Condensed", "DIN Condensed", "Bahnschrift SemiCondensed", "D-DIN", -apple-system, "Segoe UI", sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, Menlo, monospace;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   color-scheme: light;
@@ -266,8 +278,9 @@ td.fig { white-space: nowrap; }
   border-bottom: 1px solid var(--rule);
 }
 .page-header .titles { min-width: 0; flex: 1 1 320px; }
-/* Page titles take the figure face, so every title and the rig line on Home read as one voice. */
-.page-header h1 { font-family: var(--din); font-weight: 700; letter-spacing: 0.01em; }
+/* Page titles take the display cut of the figure face, so every title and the rig line on Home read
+   as one voice. */
+.page-header h1 { font-family: var(--din-display); font-weight: 700; letter-spacing: 0.01em; }
 .page-header .description { color: var(--text-2); margin-top: 4px; max-width: 62ch; }
 .page-header .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
@@ -1758,7 +1771,7 @@ a.sim-tag:hover { text-decoration: underline; }
 .menu { width: max-content; max-width: min(320px, calc(100vw - 24px)); }
 
 /* ─── Home (src/pages/Home.tsx): the rig line, the memory strip, Running and Latest results ─── */
-.rig { font-family: var(--din); font-weight: 700; letter-spacing: 0.01em; font-variant-numeric: tabular-nums; }
+.rig { font-family: var(--din-display); font-weight: 700; letter-spacing: 0.01em; }
 .rig-sep { color: var(--text-3); font-weight: 400; margin: 0 0.45em 0 0.15em; }
 /* Readings straight under the header share its rule. */
 .page-header + .grid-tiles:has(> .stat) { border-top: 0; margin-top: -24px; margin-bottom: 8px; }
