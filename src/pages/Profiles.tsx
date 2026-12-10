@@ -91,6 +91,7 @@ function buildProfile(profile: Profile): Profile {
     ...(profile.extra && Object.keys(profile.extra).length ? { extra: profile.extra } : {}),
     ...(profile.args && profile.args.length ? { args: profile.args } : {}),
     ...(profile.env && Object.keys(profile.env).length ? { env: profile.env } : {}),
+    ...(profile.engine === "llamacpp" && profile.own_server ? { own_server: true } : {}),
   };
 }
 
@@ -548,6 +549,16 @@ export default function Profiles() {
                 <input type="number" value={e.port ?? ""} placeholder="engine default" onChange={(ev) => handleChange("port", ev.target.value === "" ? null : Number(ev.target.value))} />
               </label>
             </div>
+            {e.engine === "llamacpp" && (
+              <div style={{ marginTop: 12 }}>
+                <Toggle
+                  label="Own server"
+                  hint={e.own_server ? "Starts its own llama-server, on the port above when one is set." : "Loads into the llama.cpp router: every tool uses one URL and picks this profile by its name. The port above is not used."}
+                  checked={!!e.own_server}
+                  onChange={(ev) => handleChange("own_server", ev.target.checked)}
+                />
+              </div>
+            )}
           </fieldset>
 
           <fieldset style={{ border: 0, padding: 0, margin: 0 }}>

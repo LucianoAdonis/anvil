@@ -498,14 +498,14 @@ fn outcome(kind: EngineKind, model: &str, started: StartedEngine, message: Strin
 /// "Use port N" and "Replace" after a refusal; MLX-LM replaces the MLX server Anvil started
 /// unless told otherwise (unified memory holds one model well).
 #[tauri::command]
-pub async fn model_load(app: AppHandle, state: State<'_, AppState>, kind: EngineKind, model: String, context: Option<u64>, port: Option<u16>, replace: Option<bool>) -> Result<ModelActionOutcome> {
+pub async fn model_load(app: AppHandle, state: State<'_, AppState>, kind: EngineKind, model: String, context: Option<u64>, port: Option<u16>, replace: Option<bool>, own_server: Option<bool>) -> Result<ModelActionOutcome> {
     match kind {
         EngineKind::LmStudio => {
             if !model_ops::valid_model_ref(&model) {
                 return Err(Error::Invalid(format!("'{model}' is not an LM Studio model key")));
             }
             let profile = crate::commands::quick_profile(&state, kind, Some(model.clone()), port, context, None);
-            let opts = crate::commands::StartOpts { replace: replace.unwrap_or(false), lms_load_args: Some(model_ops::lms_load_args(&model, context)) };
+            let opts = crate::commands::StartOpts { replace: replace.unwrap_or(false), lms_load_args: Some(model_ops::lms_load_args(&model, context)), ..Default::default() };
             let started = crate::commands::resolve_and_start(&app, &state, &profile, opts).await?;
             let message = if started.reused {
                 started.note.clone().unwrap_or_else(|| format!("{model} is already loaded in LM Studio"))
@@ -556,10 +556,14 @@ pub async fn model_load(app: AppHandle, state: State<'_, AppState>, kind: Engine
         EngineKind::LlamaCpp | EngineKind::MlxLm => {
             let profile = crate::commands::quick_profile(&state, kind, Some(model.clone()), port, context, None);
             let replace = replace.unwrap_or(kind == EngineKind::MlxLm);
-            let started = crate::commands::resolve_and_start(&app, &state, &profile, crate::commands::StartOpts { replace, ..Default::default() }).await?;
+            // A port the user chose ("Use port N") means a server of its own; so does a benchmark.
+            let own_server = own_server.unwrap_or(false) || port.is_some();
+            let started = crate::commands::resolve_and_start(&app, &state, &profile, crate::commands::StartOpts { replace, own_server, ..Default::default() }).await?;
             let name = file_name(&model);
             let message = if started.reused {
                 started.note.clone().unwrap_or_else(|| format!("{name} is already being served"))
+            } else if kind == EngineKind::LlamaCpp && started.pid.is_none() {
+                started.note.clone().unwrap_or_else(|| format!("{name} is loading in the llama.cpp router on {}", port_text(&started.base_url)))
             } else if kind == EngineKind::MlxLm {
                 format!("MLX-LM is starting with {name} on {}; the first start reads the whole model into memory", port_text(&started.base_url))
             } else {
@@ -601,9 +605,19 @@ pub async fn model_unload(app: AppHandle, state: State<'_, AppState>, kind: Engi
                 .running
                 .records()
                 .into_iter()
-                .filter(|r| r.alive && r.engine == kind)
-                .find(|r| r.profile.as_ref().is_some_and(|p| anvil_core::engines::start_guard::expected_ids(p).iter().any(|id| anvil_core::engines::start_guard::same_model(kind, id, &model))))
-                .ok_or_else(|| Error::Other(format!("This {server} was not started by Anvil; stop it where it was started")))?;
+                .filter(|r| r.is_live() && r.engine == kind && (r.pid.is_some() || !r.loaded.is_empty()))
+                // A profile in the llama.cpp router is named by its router id.
+                .find(|r| r.loaded.iter().any(|id| id == &model) || r.profile.as_ref().is_some_and(|p| anvil_core::engines::start_guard::expected_ids(p).iter().any(|id| anvil_core::engines::start_guard::same_model(kind, id, &model))));
+            let Some(rec) = rec else {
+                // A model in Anvil's router that a tool loaded on demand: unload it there.
+                if kind == EngineKind::LlamaCpp {
+                    if let Some(base) = crate::router_run::running_base(&state).await {
+                        crate::router_run::unload(&base, &model).await?;
+                        return Ok(done(format!("\"{model}\" is unloaded from the llama.cpp router; the router keeps running"), &format!("POST {base}/models/unload")));
+                    }
+                }
+                return Err(Error::Other(format!("This {server} was not started by Anvil; stop it where it was started")));
+            };
             let out = crate::commands::stop_run(&app, &state, &rec.key).await?;
             Ok(done(out.message, &format!("stop {server}")))
         }
@@ -694,15 +708,15 @@ pub async fn model_run(app: AppHandle, state: State<'_, AppState>, target: RunTa
                 .find(|m| m.file_name.as_deref().map(|f| f.eq_ignore_ascii_case(&file)).unwrap_or(false))
                 .map(|m| m.id)
                 .ok_or_else(|| Error::Other(format!("LM Studio does not list {file} yet; open its My Models page once, then try again")))?;
-            model_load(app, state, EngineKind::LmStudio, key, None, port, replace).await
+            model_load(app, state, EngineKind::LmStudio, key, None, port, replace, None).await
         }
         EngineKind::Ollama => {
             let known = ollama_models(&state).await.unwrap_or_default().iter().any(|m| m.id == plan.model || m.id == format!("{}:latest", plan.model));
             if !known {
                 return Err(Error::Invalid(format!("Pull {} first (Engines > Ollama > Models)", plan.model)));
             }
-            model_load(app, state, EngineKind::Ollama, plan.model, None, port, replace).await
+            model_load(app, state, EngineKind::Ollama, plan.model, None, port, replace, None).await
         }
-        kind => model_load(app, state, kind, plan.model, None, port, replace).await,
+        kind => model_load(app, state, kind, plan.model, None, port, replace, None).await,
     }
 }

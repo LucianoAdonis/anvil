@@ -70,6 +70,10 @@ pub struct Settings {
     /// manual check in Settings works either way.
     #[serde(default = "default_true")]
     pub update_checks: bool,
+    /// llama.cpp profiles and quick launches load into one llama-server router (one URL for every
+    /// tool, `engines::router`). On by default; off starts each on a server of its own.
+    #[serde(default = "default_true")]
+    pub llamacpp_router: bool,
     /// Open every editor with its advanced options showing.
     #[serde(default)]
     pub show_advanced: bool,
@@ -212,6 +216,7 @@ impl Default for Settings {
             onboarded: false,
             experience: None,
             update_checks: true,
+            llamacpp_router: true,
             show_advanced: false,
             hidden_defaults: vec![],
             dismissed_tips: vec![],

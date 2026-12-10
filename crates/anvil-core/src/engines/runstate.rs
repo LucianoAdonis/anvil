@@ -98,7 +98,14 @@ pub fn same_endpoint(a: &str, b: &str) -> bool {
 pub fn classify(r: &ManagedRecord, server: Option<&EngineStatus>) -> RunState {
     let served = server.is_some_and(|s| super::start_guard::record_served(r, s));
     if r.pid.is_none() {
-        return if served && !r.stopped_by_user { RunState::Running } else { RunState::Stopped };
+        // A profile loaded into the llama.cpp router waits for the router to report it loaded.
+        let routed = r.engine == EngineKind::LlamaCpp && !r.loaded.is_empty();
+        return match (served, r.stopped_by_user) {
+            (_, true) => RunState::Stopped,
+            (true, false) => RunState::Running,
+            (false, false) if routed && server.is_some_and(|s| s.running) => RunState::Starting,
+            (false, false) => RunState::Stopped,
+        };
     }
     if r.alive {
         return if served { RunState::Running } else { RunState::Starting };
@@ -290,6 +297,21 @@ mod tests {
         lms.stopped_by_user = true;
         assert_eq!(classify(&lms, Some(&lms_up)), RunState::Stopped);
         assert!(!lms.is_live());
+    }
+
+    #[test]
+    fn a_profile_in_the_router_runs_once_the_router_lists_it_loaded() {
+        let mut r = rec("qwen 32k", "http://127.0.0.1:9931", false, None, false, "1");
+        r.pid = None;
+        r.loaded = vec!["qwen-32k".into()];
+        let mut router = up("http://127.0.0.1:9931", EngineKind::LlamaCpp);
+        router.models = vec![EngineModel { id: "qwen-32k".into(), loaded: false, ..Default::default() }];
+        assert_eq!(classify(&r, Some(&router)), RunState::Starting);
+        router.models[0].loaded = true;
+        assert_eq!(classify(&r, Some(&router)), RunState::Running);
+        assert_eq!(classify(&r, None), RunState::Stopped, "the router is gone");
+        r.stopped_by_user = true;
+        assert_eq!(classify(&r, Some(&router)), RunState::Stopped);
     }
 
     fn with_model(mut r: ManagedRecord, model: &str) -> ManagedRecord {

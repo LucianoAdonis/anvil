@@ -115,6 +115,8 @@ export interface StartPreflightRequest {
   /** A saved or edited profile to check instead of a quick launch. */
   profile?: Profile | null;
   replace?: boolean;
+  /** llama.cpp: the start gets a server of its own (benchmarks), not the router. */
+  own_server?: boolean;
 }
 
 /** What Stop did, and what still answers on the port. */
@@ -876,6 +878,12 @@ export const api = {
   hubRefresh: () => invoke<HubRefreshInfo>("hub_refresh"),
   // llama.cpp builds side by side, engine updates and status (#8, #9)
   llamacppBuilds: () => invoke<LlamaCppBuild[]>("llamacpp_builds"),
+  /** The llama.cpp router (0.6): one llama-server that serves every llama.cpp profile by name. */
+  routerStatus: () => invoke<RouterStatus>("router_status"),
+  routerStart: () => invoke<string>("router_start"),
+  routerStop: () => invoke<StopOutcome>("router_stop"),
+  routerLoad: (id: string) => invoke<string>("router_load", { id }),
+  routerUnload: (id: string) => invoke<string>("router_unload", { id }),
   llamacppSetActive: (id: string) => invoke<LlamaCppBuild>("llamacpp_set_active", { id }),
   llamacppRemoveBuild: (id: string) => invoke<void>("llamacpp_remove_build", { id }),
   engineUpdates: () => invoke<UpdateCheck[]>("engine_updates"),
@@ -2204,6 +2212,9 @@ export interface ModelActionOutcome {
 export interface LoadOptions {
   port?: number | null;
   replace?: boolean;
+  /** llama.cpp: a server of its own instead of the router (benchmarks, so other loaded models
+   *  do not change the numbers). */
+  ownServer?: boolean;
 }
 
 export const engineOpsApi = {
@@ -2215,7 +2226,7 @@ export const engineOpsApi = {
   localModels: (kind: EngineKind) => invoke<EngineLocalModel[]>("engine_local_models", { kind }),
   pullCommand: (kind: EngineKind, model: string) => invoke<string>("model_pull_command", { kind, model }),
   pull: (kind: EngineKind, model: string) => invoke<number>("model_pull", { kind, model }),
-  load: (kind: EngineKind, model: string, context: number | null, opts: LoadOptions = {}) => invoke<ModelActionOutcome>("model_load", { kind, model, context, port: opts.port ?? null, replace: opts.replace ?? null }),
+  load: (kind: EngineKind, model: string, context: number | null, opts: LoadOptions = {}) => invoke<ModelActionOutcome>("model_load", { kind, model, context, port: opts.port ?? null, replace: opts.replace ?? null, ownServer: opts.ownServer ?? null }),
   unload: (kind: EngineKind, model: string) => invoke<ModelActionOutcome>("model_unload", { kind, model }),
   runPlan: (target: RunTarget) => invoke<RunPlan | null>("model_run_plan", { target }),
   run: (target: RunTarget) => invoke<ModelActionOutcome>("model_run", { target }),
@@ -2925,3 +2936,48 @@ export const appuxApi = {
   /** `opts`: the port or Replace chosen after a refusal (llama.cpp and MLX-LM). */
   loadPreview: (kind: EngineKind, model: string, context: number | null, opts: LoadOptions = {}) => invoke<string[]>("model_load_preview", { kind, model, context, port: opts.port ?? null, replace: opts.replace ?? null }),
 };
+
+// ─── llama.cpp router (0.6): anvil-core engines::router, src-tauri router_run.rs ───
+
+export type RouterModelState = "unloaded" | "loading" | "loaded" | "sleeping" | "downloading" | "incomplete" | "failed" | "unknown";
+
+export interface RouterModelView {
+  /** The model name tools send (a profile's name, made safe). */
+  id: string;
+  state: RouterModelState;
+  /** The Anvil profile or quick launch it comes from; null for models llama.cpp found itself. */
+  profile: string | null;
+  context_length: number | null;
+  exit_code: number | null;
+}
+
+export interface RouterSkipped {
+  name: string;
+  reason: string;
+}
+
+export interface RouterStatus {
+  /** The installed llama.cpp has router mode. */
+  supported: boolean;
+  /** Settings: llama.cpp starts go through the router. */
+  enabled: boolean;
+  running: boolean;
+  base_url: string | null;
+  /** Run key of the router, for its console. */
+  key: string;
+  models: RouterModelView[];
+  /** Saved llama.cpp profiles that start on a server of their own, and why. */
+  skipped: RouterSkipped[];
+  preset_path: string;
+  installed: boolean;
+}
+
+export interface Profile {
+  /** llama.cpp: start on a server of its own instead of in the router. */
+  own_server?: boolean;
+}
+
+export interface Settings {
+  /** llama.cpp profiles and quick launches load into one router (default on). */
+  llamacpp_router?: boolean;
+}

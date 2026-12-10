@@ -115,6 +115,18 @@ impl StartDecision {
     }
 }
 
+/// A llama.cpp router (`engines::router`), as detection reports it.
+pub fn is_router_status(s: &EngineStatus) -> bool {
+    s.kind == EngineKind::LlamaCpp && s.note.as_deref() == Some(super::identify::ROUTER_NOTE)
+}
+
+/// Anvil's router run, or a profile Anvil loaded into the router. A start that gets a server of
+/// its own (a benchmark, a profile with `own_server`) never reuses or replaces these: the router
+/// serves other models next to it and is not that start's to stop.
+pub fn is_router_record(r: &ManagedRecord) -> bool {
+    r.key == super::router::ROUTER_KEY || (r.engine == EngineKind::LlamaCpp && r.pid.is_none() && !r.loaded.is_empty())
+}
+
 /// Engines that take more models into one running server.
 pub fn multi_model(kind: EngineKind) -> bool {
     matches!(kind, EngineKind::LmStudio | EngineKind::Ollama | EngineKind::LlamaSwap | EngineKind::Msty | EngineKind::LocalAi | EngineKind::Lemonade)
@@ -259,6 +271,10 @@ pub fn expected_ids(profile: &Profile) -> Vec<String> {
 /// engine is ready as soon as it answers (Ollama and llama-swap load on demand, LM Studio's
 /// server is not Anvil's process, and Strata names models its own way).
 pub fn record_models(r: &ManagedRecord) -> Option<Vec<String>> {
+    // A profile loaded into the llama.cpp router: ready once the router reports its id loaded.
+    if r.pid.is_none() && r.engine == EngineKind::LlamaCpp && !r.loaded.is_empty() {
+        return Some(r.loaded.clone());
+    }
     if r.pid.is_none() || !single_model(r.engine) || r.engine == EngineKind::Strata {
         return None;
     }
@@ -411,12 +427,12 @@ pub fn decide(req: &StartRequest, obs: &Observed<'_>, is_free: &dyn Fn(u16) -> b
         }
         obs.detected
             .iter()
-            .find(|d| same_engine(d.kind, req.engine) && serves_model(d, m))
+            .find(|d| same_engine(d.kind, req.engine) && serves_model(d, m) && !is_router_status(d))
             .map(|d| (d.base_url.clone(), live_owner(&live, &d.base_url)))
             .or_else(|| {
                 live.iter()
                     .copied()
-                    .filter(|r| same_engine(r.engine, req.engine))
+                    .filter(|r| same_engine(r.engine, req.engine) && !is_router_record(r))
                     .find(|r| r.profile.as_ref().is_some_and(|p| expected_ids(p).iter().any(|id| same_model(r.engine, id, m))))
                     .map(|r| (r.base_url.clone(), Some(r)))
             })
@@ -519,7 +535,11 @@ pub fn decide(req: &StartRequest, obs: &Observed<'_>, is_free: &dyn Fn(u16) -> b
         return StartDecision::Start { port: obs.port, note: None };
     };
     let held_by = who(occ.kind, occ.owner);
-    let same = occ.kind.is_some_and(|k| same_engine(k, req.engine));
+    // The llama.cpp router on the default port is not a server this start can reuse or replace:
+    // a start of its own moves to the next free port (row 10).
+    let router = occ.owner.is_some_and(is_router_record) || occ.status.is_some_and(is_router_status);
+    let held_by = if router { "the llama.cpp router".to_string() } else { held_by };
+    let same = !router && occ.kind.is_some_and(|k| same_engine(k, req.engine));
 
     if same && multi_model(req.engine) {
         // 6 (LM Studio and Ollama on a named port land here too).
@@ -573,12 +593,12 @@ pub fn decide(req: &StartRequest, obs: &Observed<'_>, is_free: &dyn Fn(u16) -> b
 
     // 9: another engine or program on a port that was named.
     if named {
-        if let (Some(r), true) = (occ.owner, req.replace) {
+        if let (Some(r), true, false) = (occ.owner, req.replace, router) {
             return StartDecision::Replace { stop: r.key.clone(), port: obs.port, note: format!("Stopping {} on :{} and starting {name} there.", run_label(&r.key, r.engine.display_name()), obs.port) };
         }
         let suggested = next_free(obs.port + 1);
         let tail = suggested.map(|p| format!("Use port {p}, or stop it first.")).unwrap_or_else(|| "Stop it first, or pick another port.".into());
-        return StartDecision::Refuse { reason: format!("Port {} is held by {held_by}. {tail}", obs.port), suggested_port: suggested, can_replace: occ.owner.is_some() };
+        return StartDecision::Refuse { reason: format!("Port {} is held by {held_by}. {tail}", obs.port), suggested_port: suggested, can_replace: occ.owner.is_some() && !router };
     }
 
     // 10: the default port is taken: the next free one.
@@ -587,7 +607,7 @@ pub fn decide(req: &StartRequest, obs: &Observed<'_>, is_free: &dyn Fn(u16) -> b
         None => StartDecision::Refuse {
             reason: format!("Port {} is used by {held_by}, and no port from {} to {} is free.", obs.port, obs.port + 1, obs.port.saturating_add(PORT_SPAN)),
             suggested_port: None,
-            can_replace: occ.owner.is_some(),
+            can_replace: occ.owner.is_some() && !router,
         },
     }
 }
@@ -776,6 +796,44 @@ mod tests {
 
     const GGUF: &str = "C:/Users/me/Anvil/models/unsloth/Q/Qwen3.6-UD-Q4_K_XL.gguf";
     const OTHER: &str = "C:/models/gemma-3-4b-Q4_K_M.gguf";
+
+    /// Anvil's router on 9931 with `loaded` in memory, and the run of each loaded profile.
+    fn router_on_9931(loaded: &[&str]) -> (EngineStatus, Vec<ManagedRecord>) {
+        let mut s = server(EngineKind::LlamaCpp, 9931, loaded);
+        s.note = Some(crate::engines::identify::ROUTER_NOTE.into());
+        let mut router = rec(crate::engines::router::ROUTER_KEY, EngineKind::LlamaCpp, 9931, "");
+        router.profile.as_mut().unwrap().model.clear();
+        let mut recs = vec![router];
+        for id in loaded {
+            let mut r = rec(id, EngineKind::LlamaCpp, 9931, GGUF);
+            r.pid = None;
+            r.alive = false;
+            r.loaded = vec![id.to_string()];
+            recs.push(r);
+        }
+        (s, recs)
+    }
+
+    #[test]
+    fn a_start_of_its_own_moves_past_the_router() {
+        let (s, recs) = router_on_9931(&["Qwen3.6-UD-Q4_K_XL"]);
+        // The router serves the same file under its preset name: a benchmark start still gets a
+        // server of its own on the next port, never the router and never "Replace".
+        match run(&quick(EngineKind::LlamaCpp, None, Some(GGUF)), &[s.clone()], &recs) {
+            StartDecision::Start { port, note } => {
+                assert_eq!(port, 9932);
+                assert!(note.unwrap().contains("the llama.cpp router"));
+            }
+            other => panic!("{other:?}"),
+        }
+        match run(&quick(EngineKind::LlamaCpp, Some(9931), Some(OTHER)), &[s], &recs) {
+            StartDecision::Refuse { can_replace, suggested_port, .. } => {
+                assert!(!can_replace, "Replace would stop the router and every model in it");
+                assert_eq!(suggested_port, Some(9932));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
 
     #[test]
     fn row5_nothing_there_starts_on_the_default_port() {

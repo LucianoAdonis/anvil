@@ -12,6 +12,7 @@ pub mod release_install;
 pub mod probe;
 pub mod presence;
 pub mod model_ops;
+pub mod router;
 pub mod runstate;
 pub mod start_guard;
 pub mod mlx;

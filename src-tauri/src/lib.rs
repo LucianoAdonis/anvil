@@ -10,6 +10,7 @@ mod engine_extras;
 mod engine_settings;
 mod llama_help;
 mod mlx_run;
+mod router_run;
 mod updates;
 mod tools_run;
 
@@ -74,6 +75,11 @@ pub fn run() {
             commands::engine_start,
             commands::engine_stop,
             commands::engine_launch,
+            router_run::router_status,
+            router_run::router_start,
+            router_run::router_stop,
+            router_run::router_load,
+            router_run::router_unload,
             engine_settings::engine_effective,
             engine_settings::lmstudio_reload,
             engine_settings::lmstudio_loaded,

@@ -497,6 +497,33 @@ impl RunningEngines {
         Ok(started)
     }
 
+    /// Spawn the llama.cpp router (`router_run`): `llama-server` with `args` and no model, under
+    /// the run key `router::ROUTER_KEY`. The caller holds `start_lock` and checked the port.
+    pub fn start_router(&self, app: &AppHandle, exe: &str, args: Vec<String>, port: u16) -> Result<StartedEngine> {
+        let key = anvil_core::engines::router::ROUTER_KEY;
+        let profile = Profile { name: key.into(), engine: EngineKind::LlamaCpp, port: Some(port), ..Profile::default() };
+        self.spawn(app, &profile, key, exe, args, format!("http://127.0.0.1:{port}"))
+    }
+
+    /// Record a profile loaded into the llama.cpp router at `base_url` as model `id`: a run with
+    /// no process of its own (Stop unloads it). Its console lines go to its own log; the model's
+    /// load output is in the router's console.
+    pub fn routed(&self, app: &AppHandle, key: &str, profile: &Profile, base_url: &str, id: &str, note: Option<String>) -> StartedEngine {
+        self.reap();
+        self.open_log(key);
+        let command = vec!["POST".to_string(), format!("{base_url}/models/load"), format!("{{\"model\":\"{id}\"}}")];
+        Self::push_log(&self.logs, &self.files, app, key, format!("$ {}", command.join(" ")));
+        if let Some(n) = &note {
+            Self::push_log(&self.logs, &self.files, app, key, format!("[anvil] {n}"));
+        }
+        Self::push_log(&self.logs, &self.files, app, key, "[anvil] the model's own output is in the llama.cpp router's console".into());
+        let started = StartedEngine { profile: key.to_string(), engine: EngineKind::LlamaCpp, base_url: base_url.to_string(), pid: None, command: command.clone(), not_applied: vec![], reused: false, note, differs: vec![] };
+        let mut record = Self::record(key, EngineKind::LlamaCpp, base_url, None, command, profile);
+        record.loaded = vec![id.to_string()];
+        self.tracked.lock().unwrap().insert(key.to_string(), Tracked { child: None, started: started.clone(), record });
+        started
+    }
+
     /// Stop a run Anvil started and move it to the finished list. Returns its record (with
     /// `alive` false), or `None` when Anvil holds no run under `key`. A process gets TERM, then
     /// KILL after `STOP_GRACE` (Windows: its tree is ended at once). LM Studio's server is not

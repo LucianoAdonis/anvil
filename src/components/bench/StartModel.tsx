@@ -107,7 +107,7 @@ export default function StartModel({
       .then((s) => { if (!cancelled) { setSteps(s); setRefusal(null); } })
       .catch(async (e) => {
         const reason = errorText(e);
-        const refused = GUARDED.includes(kind) ? await refusalAfter({ engine: kind, model, port: choice.port ?? null, replace: choice.replace }, reason) : null;
+        const refused = GUARDED.includes(kind) ? await refusalAfter({ engine: kind, model, port: choice.port ?? null, replace: choice.replace, ...(kind === "llamacpp" ? { own_server: true } : {}) }, reason) : null;
         if (cancelled) return;
         setSteps(null);
         if (refused) setRefusal(refused);
@@ -172,7 +172,9 @@ export default function StartModel({
     }
     setPhase({ kind: "loading", started, launchedUrl: null, key: null, loadDone: false, note: null });
     try {
-      const out = chose ? await engineOpsApi.load(kind, model, ctxNum, choice) : await engineOpsApi.load(kind, model, ctxNum);
+      // llama.cpp: a server of its own, not the router, so other loaded models do not change the numbers.
+      const own = kind === "llamacpp";
+      const out = chose || own ? await engineOpsApi.load(kind, model, ctxNum, own ? { ...choice, ownServer: true } : choice) : await engineOpsApi.load(kind, model, ctxNum);
       if (!alive.current) return;
       // Already served: nothing of Anvil's to follow, only find the model. Otherwise the server
       // and run this load started.
@@ -182,7 +184,7 @@ export default function StartModel({
     } catch (e) {
       if (!alive.current) return;
       const reason = errorText(e);
-      const refused = GUARDED.includes(kind) ? await refusalAfter({ engine: kind, model, port: choice.port ?? null, replace: choice.replace }, reason) : null;
+      const refused = GUARDED.includes(kind) ? await refusalAfter({ engine: kind, model, port: choice.port ?? null, replace: choice.replace, ...(kind === "llamacpp" ? { own_server: true } : {}) }, reason) : null;
       if (!alive.current) return;
       setPhase((p) => (p.kind === "loading" && p.started === started ? (refused ? { kind: "pick" } : { kind: "failed", message: reason }) : p));
       if (refused) setRefusal(refused);
