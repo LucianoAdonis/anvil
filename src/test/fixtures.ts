@@ -1,5 +1,5 @@
 // Sample data for page tests, shaped like the real command results on the reference PC.
-import type { StorageView } from "../lib/api";
+import type { RouterStatus, StorageView } from "../lib/api";
 import type {
   CatalogEntry,
   StrataModel,
@@ -576,6 +576,23 @@ export const hubView: HubView = {
 
 // ─── Engines and library management (#8, #9, #12, #13) ───
 import type { AdoptCandidate, DownloadItem, EngineRun, LlamaCppBuild, UpdateCheck } from "../lib/api";
+
+/** The llama.cpp router with one profile loaded and one llama.cpp cache model. */
+export const routerStatus: RouterStatus = {
+  supported: true,
+  enabled: true,
+  running: true,
+  base_url: "http://127.0.0.1:9931",
+  key: "llamacpp-router",
+  models: [
+    { id: "qwen-32k", state: "loaded", profile: "qwen 32k", context_length: 40960, exit_code: null },
+    { id: "gemma-fast", state: "unloaded", profile: "gemma fast", context_length: null, exit_code: null },
+    { id: "ggml-org/gemma-3-4b-it-GGUF:Q4_K_M", state: "failed", profile: null, context_length: null, exit_code: 1 },
+  ],
+  skipped: [{ name: "pinned gpu", reason: "its environment variables (CUDA_VISIBLE_DEVICES) apply to a whole process" }],
+  preset_path: "/home/me/.anvil/llamacpp-router.ini",
+  installed: true,
+};
 
 export const llamacppBuilds: LlamaCppBuild[] = [
   { id: "b11600", tag: "b11600", dir: "C:/Users/me/Anvil/engines/llamacpp/b11600", server: "C:/Users/me/Anvil/engines/llamacpp/b11600/llama-server.exe", active: true, managed: true },

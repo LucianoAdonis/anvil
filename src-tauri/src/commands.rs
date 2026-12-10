@@ -334,6 +334,8 @@ pub struct StartOpts {
     /// LM Studio: the `lms load` arguments to use instead of the profile's own (a model loaded
     /// from the models drawer keeps LM Studio's own context unless one is given).
     pub lms_load_args: Option<Vec<String>>,
+    /// llama.cpp: start a server of its own instead of loading into the router (benchmarks).
+    pub own_server: bool,
 }
 
 /// A run key as people read it, for messages.
@@ -348,6 +350,30 @@ fn run_label(key: &str) -> String {
 /// The decision and the spawn happen under `start_lock`; LM Studio's slow `lms load` runs after
 /// it is released, with the run key and the model claimed so a second press waits.
 pub(crate) async fn resolve_and_start(app: &AppHandle, state: &State<'_, AppState>, profile: &Profile, opts: StartOpts) -> Result<StartedEngine> {
+    // llama.cpp: the router first (`router_run`), unless this start gets a server of its own.
+    let mut own_server_note = None;
+    if profile.engine == EngineKind::LlamaCpp {
+        if profile.name == anvil_core::engines::router::ROUTER_KEY {
+            let base = crate::router_run::ensure_router(app, state).await?;
+            return Ok(StartedEngine { profile: profile.name.clone(), engine: EngineKind::LlamaCpp, base_url: base, pid: None, command: vec![], not_applied: vec![], reused: true, note: None, differs: vec![] });
+        }
+        match crate::router_run::try_start(app, state, profile, opts.own_server).await? {
+            crate::router_run::Routed::Started(started) => return Ok(started),
+            crate::router_run::Routed::OwnServer(why) if !why.is_empty() => {
+                own_server_note = Some(format!("Started on a server of its own, not in the llama.cpp router: {why}."));
+            }
+            crate::router_run::Routed::OwnServer(_) => {}
+        }
+    }
+    let started = start_own(app, state, profile, opts).await?;
+    Ok(match own_server_note {
+        Some(n) => StartedEngine { note: Some(match started.note { Some(a) => format!("{a} {n}"), None => n }), ..started },
+        None => started,
+    })
+}
+
+/// Start `profile` on a server of its own (every engine but a llama.cpp profile in the router).
+async fn start_own(app: &AppHandle, state: &State<'_, AppState>, profile: &Profile, opts: StartOpts) -> Result<StartedEngine> {
     let running = state.running.clone();
     let turn = running.start_lock.lock().await;
     let profile = engine_guard::keyed(profile, &running.records());
@@ -479,6 +505,23 @@ pub(crate) async fn stop_run(app: &AppHandle, state: &AppState, key: &str) -> Re
     let port = start_guard::port_of(&rec.base_url);
     let at = port.map(|p| format!(" on :{p}")).unwrap_or_default();
     let mut said: Vec<String> = Vec::new();
+    if rec.engine == EngineKind::LlamaCpp && rec.pid.is_none() {
+        // A profile loaded into the llama.cpp router: unload it, the router keeps running.
+        for id in &rec.loaded {
+            match crate::router_run::unload(&rec.base_url, id).await {
+                Ok(()) => said.push(format!("Unloaded \"{id}\" from the llama.cpp router{at}; the router keeps running.")),
+                Err(e) => said.push(format!("\"{id}\" could not be unloaded from the llama.cpp router{at} ({e}).")),
+            }
+        }
+        let message = said.join(" ");
+        state.running.note(app, key, message.clone());
+        return Ok(StopOutcome { stopped: true, message });
+    }
+    if key == anvil_core::engines::router::ROUTER_KEY {
+        // Every model in the router ended with it.
+        crate::router_run::stop_routed_runs(state, &rec.base_url);
+        said.push("Every model in it was unloaded with it.".into());
+    }
     if rec.engine == EngineKind::LmStudio {
         let exe = install::find_installation(EngineKind::LmStudio, &state.store.engines_dir()).path;
         let mut problems = Vec::new();
@@ -540,7 +583,7 @@ pub(crate) async fn stop_run(app: &AppHandle, state: &AppState, key: &str) -> Re
 }
 
 /// The executable and the model file or run config a profile starts with.
-fn resolve_start(state: &State<'_, AppState>, profile: &Profile) -> Result<(String, Option<String>)> {
+pub(crate) fn resolve_start(state: &State<'_, AppState>, profile: &Profile) -> Result<(String, Option<String>)> {
     let dir = state.store.engines_dir();
     let inst = install::find_installation(profile.engine, &dir);
     let exe = inst
@@ -594,8 +637,10 @@ pub struct LaunchRequest {
 /// Launch an engine without saving a profile ("quick launch" from an engine card).
 #[tauri::command]
 pub async fn engine_launch(app: AppHandle, state: State<'_, AppState>, req: LaunchRequest) -> Result<StartedEngine> {
+    // A port the user typed means a server of its own (the router has one URL for everything).
+    let own_server = req.port.is_some();
     let profile = quick_profile(&state, req.engine, req.model, req.port, req.context, req.parallel);
-    resolve_and_start(&app, &state, &profile, StartOpts { replace: req.replace, ..Default::default() }).await
+    resolve_and_start(&app, &state, &profile, StartOpts { replace: req.replace, own_server, ..Default::default() }).await
 }
 
 #[derive(Deserialize)]
@@ -608,6 +653,9 @@ pub struct PreflightRequest {
     pub profile: Option<Profile>,
     #[serde(default)]
     pub replace: bool,
+    /// llama.cpp: the start gets a server of its own (benchmarks), so the router is not asked.
+    #[serde(default)]
+    pub own_server: bool,
 }
 
 /// What a start would do, without doing it: start (on which port, and why that one), reuse a
@@ -621,6 +669,16 @@ pub async fn engine_preflight(state: State<'_, AppState>, req: PreflightRequest)
     };
     if req.port.is_some() {
         profile.port = req.port;
+    }
+    if req.port.is_none() && !req.replace && !req.own_server {
+        if let Some(decision) = crate::router_run::preview(&state, &profile).await {
+            let port = match &decision {
+                StartDecision::Start { port, .. } => *port,
+                StartDecision::Load { base_url, .. } => start_guard::port_of(base_url).unwrap_or(9931),
+                _ => 9931,
+            };
+            return Ok(engine_guard::Preflight { message: decision.message().map(str::to_string), decision, examined_port: port, default_port: port, key: profile.name.clone() });
+        }
     }
     engine_guard::preflight(&state, &profile, req.replace).await
 }
@@ -640,7 +698,7 @@ pub fn quick_profile(state: &AppState, engine: EngineKind, model: Option<String>
 /// The memory budget quick launches are sized against, detected at most once a minute: the
 /// preview, the guard and the start all build the same profile, and hardware detection runs
 /// nvidia-smi or reads the registry.
-fn quick_launch_budget(share: Option<f64>) -> fit::MemoryBudget {
+pub(crate) fn quick_launch_budget(share: Option<f64>) -> fit::MemoryBudget {
     static CACHE: Mutex<Option<(std::time::Instant, Option<f64>, fit::MemoryBudget)>> = Mutex::new(None);
     let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((at, s, budget)) = cache.as_ref() {
@@ -735,7 +793,7 @@ pub fn engines_started(state: State<'_, AppState>) -> Vec<StartedEngine> {
     state.running.list()
 }
 
-fn library_files(state: &State<'_, AppState>, settings: &Settings) -> Vec<scan::LibraryFile> {
+pub(crate) fn library_files(state: &State<'_, AppState>, settings: &Settings) -> Vec<scan::LibraryFile> {
     let mut dirs = scan::default_model_dirs(&state.store.models_dir());
     dirs.extend(settings.model_dirs.iter().map(PathBuf::from).filter(|p| p.is_dir()));
     dirs.sort();
@@ -834,8 +892,12 @@ pub fn profiles_list(state: State<'_, AppState>) -> Result<Vec<Profile>> {
 }
 
 #[tauri::command]
-pub fn profile_save(state: State<'_, AppState>, profile: Profile) -> Result<()> {
-    state.store.save_profile(&profile)
+pub async fn profile_save(state: State<'_, AppState>, profile: Profile) -> Result<()> {
+    state.store.save_profile(&profile)?;
+    if profile.engine == EngineKind::LlamaCpp {
+        crate::router_run::refresh(&state).await;
+    }
+    Ok(())
 }
 
 #[tauri::command]

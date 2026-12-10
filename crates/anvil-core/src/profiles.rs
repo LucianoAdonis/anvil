@@ -10,7 +10,7 @@
 //! kv_cache = "q8_0"        # K cache, and V cache unless kv_cache_v says otherwise
 //! flash_attention = true
 //! thinking = "off"         # "off" (default), "on", or "default" (engine decides)
-//! port = 1235
+//! port = 1235             # own_server = true keeps a llama.cpp profile out of the router
 //! temperature = 0.0
 //! # Performance (each optional; unset means the engine's own default):
 //! cpu_moe = 20             # MoE expert weights of the first 20 layers on the CPU, or "all"
@@ -273,6 +273,10 @@ pub struct Profile {
     /// Environment variables set for the engine process Anvil starts.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub env: BTreeMap<String, String>,
+    /// llama.cpp: start this profile on a server of its own instead of loading it into the
+    /// llama.cpp router (`engines::router`), for example to keep it on a port of its own.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub own_server: bool,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -317,6 +321,7 @@ impl Default for Profile {
             extra: BTreeMap::new(),
             args: Vec::new(),
             env: BTreeMap::new(),
+            own_server: false,
         }
     }
 }

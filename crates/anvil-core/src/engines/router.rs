@@ -1,0 +1,549 @@
+//! llama.cpp router mode: one `llama-server` with no model of its own that starts a child
+//! server per model on demand and forwards each request by its `"model"` field. Anvil 0.6 runs
+//! llama.cpp profiles through one router (L's choice, 2026-12-10): every saved llama.cpp profile
+//! is a preset in an INI file Anvil writes, named after the profile, so every tool uses one URL
+//! and picks a profile by its model name. A profile can still ask for its own server
+//! (`Profile::own_server`), and benchmark starts always get one, so other loaded models do not
+//! skew their numbers.
+//!
+//! Upstream facts, checked against llama.cpp master on 2026-12-10 (tools/server/README.md,
+//! tools/server/server-models.cpp, common/preset.cpp):
+//! - Router mode starts when `llama-server` gets no model. `--models-preset FILE` reads an INI
+//!   file: each `[section]` is a model whose id is the section name, its keys are command-line
+//!   flags without the dashes (`c = 32768`, `ngl = all`, `jinja = true`) or `LLAMA_ARG_*`
+//!   environment names. An unknown key makes the whole file fail to load, so Anvil writes only
+//!   flags the build's `--help` lists.
+//! - Values are not quoted: a value runs to the end of the line or to the first `;` or `#`, and
+//!   surrounding blanks are dropped. A value with `;`, `#` or a line break cannot be written.
+//! - The router sets `host`, `port` and `alias` of each child itself and drops API key, SSL and
+//!   `models-*` keys from presets. A section name with `:` has its tag rewritten, so ids here
+//!   never contain one.
+//! - `GET /models` lists every model with `status.value` (`unloaded`, `loading`, `loaded`,
+//!   `sleeping`, `downloading`, `incomplete`) plus `failed` and `exit_code` after a crash;
+//!   `?reload=1` reads the preset file again (a running model whose preset changed is
+//!   unloaded). `POST /models/load` and `POST /models/unload` take `{"model": id}`; load
+//!   answers at once (`{"success":true}`) and the child loads in the background, or an error
+//!   "model is already running" / "model is not found".
+//! - `GET /props` without `?model=` answers `{"role":"router", ...}`.
+//! - `--models-max N` (default 4) caps how many models stay loaded (least recently used is
+//!   unloaded first); `--models-memory-margin N` (MiB kept free per device) also unloads idle
+//!   models until a new one fits. Requests load their model on demand (`--models-autoload`,
+//!   on by default).
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::flags::{looks_like_flag, HelpFlags, LlamaNames};
+use super::EngineKind;
+use crate::profiles::Profile;
+use crate::{Error, Result};
+
+/// Run key of the router process itself.
+pub const ROUTER_KEY: &str = "llamacpp-router";
+
+/// The preset file Anvil writes, in Anvil's home folder.
+pub const PRESET_FILE: &str = "llamacpp-router.ini";
+
+/// MiB the router keeps free on each GPU before it loads another model (only for builds that
+/// list `--models-memory-margin`). The same 1 GiB llama.cpp's `--fit` keeps free by default.
+pub const MEMORY_MARGIN_MIB: u32 = 1024;
+
+/// Run keys of quick launches served by the router start with this (`llamacpp-quick-<id>`).
+pub const QUICK_PREFIX: &str = "llamacpp-quick-";
+
+/// Whether this llama-server build has router mode with presets. A build whose help could not be
+/// read counts as not having it: starting a router it does not know would only fail.
+pub fn supports_router(help: Option<&HelpFlags>) -> bool {
+    help.is_some_and(|h| !h.is_empty() && h.accepts("--models-preset"))
+}
+
+/// The model id a profile gets in the router: its name with every character other than ASCII
+/// letters, digits, `.`, `_` and `-` replaced by `-` (`Qwen 3: 32K` becomes `Qwen-3--32K`).
+pub fn model_id(name: &str) -> String {
+    let id: String = name.trim().chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '-' }).collect();
+    let id = id.trim_matches('-').to_string();
+    if id.is_empty() {
+        "model".into()
+    } else {
+        id
+    }
+}
+
+/// The model id of a quick launch: the model file's name without `.gguf`.
+pub fn quick_id(model_path: &str) -> String {
+    let file = model_path.trim().trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or(model_path);
+    let stem = file.strip_suffix(".gguf").or_else(|| file.strip_suffix(".GGUF")).unwrap_or(file);
+    model_id(stem)
+}
+
+/// The run key of a quick launch served by the router.
+pub fn quick_key(id: &str) -> String {
+    format!("{QUICK_PREFIX}{id}")
+}
+
+/// One model in the preset file.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct RouterEntry {
+    /// The id tools send as `"model"` (the section name).
+    pub id: String,
+    /// The run key in Anvil: the profile name, or `llamacpp-quick-<id>`.
+    pub key: String,
+    /// `key = value` lines, `model` first.
+    pub options: Vec<(String, String)>,
+}
+
+/// Flags the router sets or refuses in a preset: the model is the section's own `model` key,
+/// host, port and alias are the router's, and keys are a router setting.
+const ROUTER_OWNED: &[&str] = &["-m", "--model", "--host", "--port", "-a", "--alias", "--api-key", "--api-key-file", "--ssl-key-file", "--ssl-cert-file"];
+
+/// A value the INI reader keeps whole: no `;` or `#` (a comment starts there), no line break,
+/// and no blanks around it (they are dropped).
+fn ini_safe(v: &str) -> bool {
+    !v.contains([';', '#', '\n', '\r']) && v.trim() == v
+}
+
+/// Command-line arguments as preset keys, in order: `--flag value` becomes `flag = value`,
+/// `--flag=value` the same, and a flag with no value after it `flag = true`. A bare value with
+/// no flag before it is an error (the preset has no place for it).
+pub fn args_to_options(args: &[String]) -> std::result::Result<Vec<(String, String, String)>, String> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let a = &args[i];
+        if !looks_like_flag(a) {
+            return Err(format!("the argument \"{a}\" is not a flag"));
+        }
+        let (flag, inline) = match a.split_once('=') {
+            Some((f, v)) if a.starts_with("--") => (f.to_string(), Some(v.to_string())),
+            _ => (a.clone(), None),
+        };
+        let value = match inline {
+            Some(v) => v,
+            None => match args.get(i + 1) {
+                Some(next) if !looks_like_flag(next) => {
+                    i += 1;
+                    next.clone()
+                }
+                _ => "true".into(),
+            },
+        };
+        out.push((flag.trim_start_matches('-').to_string(), value, flag));
+        i += 1;
+    }
+    Ok(out)
+}
+
+/// The preset of one llama.cpp profile (`p`, its model already resolved to `model_path`), with
+/// the flags spelled the way the build takes them (`names`) and checked against its help: the
+/// same settings its own server would get, less what the router owns (host, port, model alias).
+/// `Err` says in plain words why the profile needs its own server instead: environment
+/// variables other than `LLAMA_ARG_*` (they apply to a whole process), a flag the build does not
+/// list, or a value the preset file cannot hold.
+pub fn entry_for(p: &Profile, key: &str, id: &str, model_path: &str, names: LlamaNames, help: Option<&HelpFlags>) -> std::result::Result<RouterEntry, String> {
+    if p.engine != EngineKind::LlamaCpp {
+        return Err(format!("{} is not llama.cpp", p.engine.display_name()));
+    }
+    if model_path.trim().is_empty() {
+        return Err("it names no model file".into());
+    }
+    if !ini_safe(model_path) {
+        return Err("its model path has a ; or # in it, which the router's preset file cannot hold".into());
+    }
+    let process_env: Vec<&str> = p.env.keys().filter(|k| !k.starts_with("LLAMA_ARG_")).map(String::as_str).collect();
+    if !process_env.is_empty() {
+        return Err(format!("its environment variables ({}) apply to a whole process", process_env.join(", ")));
+    }
+    let spawned = p.with_auto_mmproj(Some(model_path));
+    let args = spawned.llama_server_args_with(model_path, names);
+    let pairs = args_to_options(&args)?;
+    let help = help.filter(|h| !h.is_empty());
+    let mut options = vec![("model".to_string(), model_path.to_string())];
+    for (k, v, flag) in pairs {
+        if ROUTER_OWNED.contains(&flag.as_str()) {
+            continue;
+        }
+        if let Some(h) = help {
+            if !h.accepts(&flag) {
+                return Err(match h.removed.get(&flag) {
+                    Some(advice) if !advice.is_empty() => format!("this llama.cpp build refuses {flag} ({advice})"),
+                    _ => format!("this llama.cpp build does not take {flag}"),
+                });
+            }
+        }
+        if !ini_safe(&v) {
+            return Err(format!("the value of {flag} has a ; or # in it, which the router's preset file cannot hold"));
+        }
+        options.push((k, v));
+    }
+    for (k, v) in &p.env {
+        if !ini_safe(v) {
+            return Err(format!("the value of {k} has a ; or # in it, which the router's preset file cannot hold"));
+        }
+        options.push((k.clone(), v.clone()));
+    }
+    Ok(RouterEntry { id: id.to_string(), key: key.to_string(), options })
+}
+
+/// The preset file for `entries` (ids must be unique; a later entry with the same id wins).
+pub fn preset_ini(entries: &[RouterEntry]) -> String {
+    let mut seen = std::collections::BTreeMap::new();
+    for (i, e) in entries.iter().enumerate() {
+        seen.insert(e.id.clone(), i);
+    }
+    let mut out = String::from(
+        "; Written by Anvil from your llama.cpp profiles. Anvil rewrites this file whenever it\n\
+         ; starts a model in the router: change the profiles in Anvil instead.\n\
+         version = 1\n",
+    );
+    for (i, e) in entries.iter().enumerate() {
+        if seen.get(&e.id) != Some(&i) {
+            continue;
+        }
+        out.push_str(&format!("\n; Anvil run: {}\n[{}]\n", e.key.replace(['\n', '\r'], " "), e.id));
+        for (k, v) in &e.options {
+            out.push_str(&format!("{k} = {v}\n"));
+        }
+    }
+    out
+}
+
+/// The router's own command line (after the program): the preset file, loopback on `port`, and
+/// a 1 GiB free-memory margin per GPU when the build has `--models-memory-margin`, so a model
+/// loaded on demand unloads idle ones instead of failing for lack of memory.
+pub fn router_args(preset_path: &str, port: u16, help: Option<&HelpFlags>) -> Vec<String> {
+    let mut args: Vec<String> = vec!["--models-preset".into(), preset_path.into(), "--host".into(), "127.0.0.1".into(), "--port".into(), port.to_string()];
+    if help.is_some_and(|h| h.accepts("--models-memory-margin")) {
+        args.extend(["--models-memory-margin".into(), MEMORY_MARGIN_MIB.to_string()]);
+    }
+    args
+}
+
+/// A model's state in the router.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ModelState {
+    Unloaded,
+    Loading,
+    Loaded,
+    Sleeping,
+    Downloading,
+    Incomplete,
+    /// It exited with an error (`failed`), and is unloaded.
+    Failed,
+    Unknown,
+}
+
+impl ModelState {
+    /// In memory and answering (a sleeping model wakes on its next request).
+    pub fn in_memory(self) -> bool {
+        matches!(self, ModelState::Loaded | ModelState::Sleeping)
+    }
+}
+
+/// One model the router lists.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct RouterModel {
+    pub id: String,
+    pub state: ModelState,
+    /// Exit code of the last child that failed.
+    pub exit_code: Option<i32>,
+    /// The model's trained context, when the router read it.
+    pub context_length: Option<u64>,
+    /// `preset`: from Anvil's preset file; `cache` or `dir`: found by the router itself.
+    pub source: Option<String>,
+}
+
+/// `GET /models` (or `/v1/models`) of a router. `Err(Parse)` when the body is not a model list.
+pub fn parse_models(body: &str) -> Result<Vec<RouterModel>> {
+    let v: Value = serde_json::from_str(body).map_err(|e| Error::Parse(e.to_string()))?;
+    let data = v.get("data").and_then(Value::as_array).ok_or_else(|| Error::Parse("missing data array".into()))?;
+    Ok(data
+        .iter()
+        .filter_map(|m| {
+            let id = m.get("id")?.as_str()?.to_string();
+            let failed = m.pointer("/status/failed").and_then(Value::as_bool).unwrap_or(false);
+            let state = match m.pointer("/status/value").and_then(Value::as_str) {
+                _ if failed => ModelState::Failed,
+                Some("unloaded") => ModelState::Unloaded,
+                Some("loading") => ModelState::Loading,
+                Some("loaded") => ModelState::Loaded,
+                Some("sleeping") => ModelState::Sleeping,
+                Some("downloading") => ModelState::Downloading,
+                Some("incomplete") => ModelState::Incomplete,
+                _ => ModelState::Unknown,
+            };
+            Some(RouterModel {
+                id,
+                state,
+                exit_code: m.pointer("/status/exit_code").and_then(Value::as_i64).map(|c| c as i32),
+                context_length: m.get("context_length").and_then(Value::as_u64).filter(|c| *c > 0),
+                source: m.get("source").and_then(Value::as_str).map(str::to_string),
+            })
+        })
+        .collect())
+}
+
+/// Whether a `/props` body is a router's (`"role": "router"`).
+pub fn is_router_props(body: &str) -> bool {
+    serde_json::from_str::<Value>(body).ok().and_then(|v| v.get("role").and_then(Value::as_str).map(|r| r == "router")).unwrap_or(false)
+}
+
+/// What a `POST /models/load` answer means.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LoadAnswer {
+    /// Accepted: the model loads in the background.
+    Loading,
+    /// It was already loaded or loading.
+    AlreadyRunning,
+    /// The router has no model by that id (the preset file was not read again).
+    NotFound,
+    Failed(String),
+}
+
+/// Read a `POST /models/load` answer (`status`, body).
+pub fn load_answer(status: u16, body: &str) -> LoadAnswer {
+    let v: Option<Value> = serde_json::from_str(body).ok();
+    if (200..300).contains(&status) && v.as_ref().and_then(|v| v.get("success")).and_then(Value::as_bool).unwrap_or(true) {
+        return LoadAnswer::Loading;
+    }
+    let msg = v
+        .as_ref()
+        .and_then(|v| v.pointer("/error/message").or_else(|| v.get("error")).and_then(Value::as_str).map(str::to_string))
+        .unwrap_or_else(|| body.chars().take(200).collect());
+    let lower = msg.to_ascii_lowercase();
+    if lower.contains("already running") {
+        LoadAnswer::AlreadyRunning
+    } else if lower.contains("not found") || status == 404 {
+        LoadAnswer::NotFound
+    } else {
+        LoadAnswer::Failed(format!("the router answered {status}: {msg}"))
+    }
+}
+
+/// Context a router model gets when its profile leaves it Auto, when 32K does not fit or the
+/// model is not known to allow 32K.
+pub const ROUTER_FALLBACK_CONTEXT: u64 = 8192;
+
+/// The context (per slot) a profile with Auto context is pinned to in the router. With no
+/// context set, a router child sizes itself to nearly all free GPU memory (`--fit`), and the
+/// next model loaded next to it fails at its first request: on L's Mac (2026-12-10) a 9B child
+/// took 231168 tokens beside a loaded 1.5B and every chat answered 500 "Compute error." (Metal
+/// out of memory) while the router kept listing it as loaded. llama.cpp's router README says the
+/// same: pin `-c` in a preset to leave room for other models.
+///
+/// `fits_32k` is `fit::quick_launch_context` saying 32K fits (and the model allows more);
+/// `trained` is the model's own context. 32K when it fits, else the model's own context when
+/// that is 32K or less, else `ROUTER_FALLBACK_CONTEXT`.
+pub fn pinned_context(trained: Option<u64>, fits_32k: bool) -> u64 {
+    const QUICK: u64 = crate::library::fit::QUICK_LAUNCH_CONTEXT;
+    if fits_32k {
+        return QUICK;
+    }
+    match trained {
+        Some(t) if t > 0 && t <= QUICK => t,
+        _ => ROUTER_FALLBACK_CONTEXT,
+    }
+}
+
+/// Why a llama.cpp start does not go through the router, or `None` when it does. `own_server`
+/// is the start's own request (benchmarks); `router_on` is the Settings switch.
+pub fn own_server_reason(p: &Profile, own_server: bool, router_on: bool, supported: bool) -> Option<String> {
+    if p.engine != EngineKind::LlamaCpp {
+        return Some(format!("{} has no router", p.engine.display_name()));
+    }
+    if own_server {
+        return Some("benchmarks run on their own server, so other loaded models do not change the numbers".into());
+    }
+    if p.own_server {
+        return Some("the profile asks for its own server".into());
+    }
+    if !router_on {
+        return Some("the llama.cpp router is switched off in Settings".into());
+    }
+    if !supported {
+        return Some("this llama.cpp build has no router mode (--models-preset); update llama.cpp to use it".into());
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::profiles::{GpuLayers, Thinking};
+
+    fn help(flags: &[&str]) -> HelpFlags {
+        HelpFlags { flags: flags.iter().map(|s| s.to_string()).collect(), ..Default::default() }
+    }
+
+    fn profile() -> Profile {
+        Profile {
+            name: "qwen 32k".into(),
+            engine: EngineKind::LlamaCpp,
+            model: "/models/Qwen3-8B-Q4_K_M.gguf".into(),
+            context: Some(32768),
+            parallel: Some(2),
+            gpu_layers: GpuLayers::Max,
+            flash_attention: Some(true),
+            kv_cache: Some("q8_0".into()),
+            thinking: Thinking::Off,
+            port: Some(8081),
+            temperature: Some(0.6),
+            mmproj: Some("off".into()),
+            ..Profile::default()
+        }
+    }
+
+    const ALL: &[&str] = &["-m", "-c", "-np", "-ngl", "--host", "--port", "-lv", "-fa", "-ctk", "-ctv", "--jinja", "--reasoning-budget", "--temp", "--models-preset", "--no-mmap", "--top-k"];
+
+    #[test]
+    fn router_support_comes_from_the_help() {
+        assert!(supports_router(Some(&help(ALL))));
+        assert!(!supports_router(Some(&help(&["-m", "-c"]))));
+        assert!(!supports_router(None));
+        assert!(!supports_router(Some(&HelpFlags::default())));
+    }
+
+    #[test]
+    fn ids_are_safe_section_names() {
+        assert_eq!(model_id("qwen 32k"), "qwen-32k");
+        assert_eq!(model_id("Qwen3: coder [fast]"), "Qwen3--coder--fast");
+        assert_eq!(model_id("  "), "model");
+        assert_eq!(quick_id("C:\\models\\Qwen3-8B-Q4_K_M.gguf"), "Qwen3-8B-Q4_K_M");
+        assert_eq!(quick_id("/m/gemma-3-4b-it.GGUF"), "gemma-3-4b-it");
+        assert_eq!(quick_key("x"), "llamacpp-quick-x");
+    }
+
+    #[test]
+    fn args_become_preset_keys() {
+        let a: Vec<String> = ["-c", "4096", "--jinja", "--temp", "-0.5", "--x=1", "-ngl", "all"].iter().map(|s| s.to_string()).collect();
+        let o = args_to_options(&a).unwrap();
+        let kv: Vec<(&str, &str)> = o.iter().map(|(k, v, _)| (k.as_str(), v.as_str())).collect();
+        assert_eq!(kv, vec![("c", "4096"), ("jinja", "true"), ("temp", "-0.5"), ("x", "1"), ("ngl", "all")]);
+        assert!(args_to_options(&["stray".to_string()]).is_err());
+    }
+
+    #[test]
+    fn a_profile_becomes_a_preset_without_host_port_or_model_flags() {
+        let e = entry_for(&profile(), "qwen 32k", "qwen-32k", "/models/Qwen3-8B-Q4_K_M.gguf", LlamaNames::CURRENT, Some(&help(ALL))).unwrap();
+        let keys: Vec<&str> = e.options.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(keys, vec!["model", "c", "np", "ngl", "lv", "fa", "ctk", "ctv", "jinja", "reasoning-budget", "temp"]);
+        let get = |k: &str| e.options.iter().find(|(x, _)| x == k).map(|(_, v)| v.as_str());
+        assert_eq!(get("model"), Some("/models/Qwen3-8B-Q4_K_M.gguf"));
+        assert_eq!(get("c"), Some("65536"), "the total context: 32768 per slot times 2 slots");
+        assert_eq!(get("ngl"), Some("all"));
+        assert_eq!(get("reasoning-budget"), Some("0"));
+        assert_eq!(get("jinja"), Some("true"));
+    }
+
+    #[test]
+    fn auto_settings_write_no_key() {
+        let p = Profile { name: "auto".into(), model: "/m/a.gguf".into(), mmproj: Some("off".into()), thinking: Thinking::Default, ..Profile::default() };
+        let e = entry_for(&p, "auto", "auto", "/m/a.gguf", LlamaNames::CURRENT, None).unwrap();
+        let keys: Vec<&str> = e.options.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(keys, vec!["model", "lv", "jinja"]);
+    }
+
+    #[test]
+    fn what_needs_its_own_server() {
+        let mut p = profile();
+        p.env.insert("CUDA_VISIBLE_DEVICES".into(), "1".into());
+        let why = entry_for(&p, "k", "k", "/m/a.gguf", LlamaNames::CURRENT, None).unwrap_err();
+        assert!(why.contains("CUDA_VISIBLE_DEVICES"), "{why}");
+
+        let mut p = profile();
+        p.env.insert("LLAMA_ARG_CACHE_RAM".into(), "0".into());
+        let e = entry_for(&p, "k", "k", "/m/a.gguf", LlamaNames::CURRENT, None).unwrap();
+        assert!(e.options.contains(&("LLAMA_ARG_CACHE_RAM".into(), "0".into())));
+
+        let mut p = profile();
+        p.args = vec!["--made-up".into()];
+        let why = entry_for(&p, "k", "k", "/m/a.gguf", LlamaNames::CURRENT, Some(&help(ALL))).unwrap_err();
+        assert!(why.contains("--made-up"), "{why}");
+
+        let why = entry_for(&profile(), "k", "k", "/m/a;b.gguf", LlamaNames::CURRENT, None).unwrap_err();
+        assert!(why.contains("model path"), "{why}");
+
+        let mut p = profile();
+        p.args = vec!["--chat-template".into(), "a # b".into()];
+        assert!(entry_for(&p, "k", "k", "/m/a.gguf", LlamaNames::CURRENT, None).is_err());
+    }
+
+    #[test]
+    fn raw_alias_and_port_are_the_routers() {
+        let mut p = profile();
+        p.args = vec!["--alias".into(), "mine".into(), "--port=9".into()];
+        let e = entry_for(&p, "k", "k", "/m/a.gguf", LlamaNames::CURRENT, None).unwrap();
+        assert!(!e.options.iter().any(|(k, _)| k == "alias" || k == "port" || k == "host"));
+    }
+
+    #[test]
+    fn the_preset_file() {
+        let a = RouterEntry { id: "a".into(), key: "A".into(), options: vec![("model".into(), "/m/a.gguf".into()), ("c".into(), "8192".into())] };
+        let b = RouterEntry { id: "b".into(), key: "llamacpp-quick-b".into(), options: vec![("model".into(), "/m/b.gguf".into())] };
+        let a2 = RouterEntry { id: "a".into(), key: "A".into(), options: vec![("model".into(), "/m/a2.gguf".into())] };
+        let ini = preset_ini(&[a, b, a2]);
+        assert!(ini.contains("version = 1\n"));
+        assert!(ini.contains("[b]\nmodel = /m/b.gguf\n"));
+        assert!(ini.contains("[a]\nmodel = /m/a2.gguf\n"), "the later entry with the same id wins:\n{ini}");
+        assert!(!ini.contains("/m/a.gguf"));
+        assert_eq!(ini.matches("[a]").count(), 1);
+    }
+
+    #[test]
+    fn router_command_line() {
+        let a = router_args("/h/llamacpp-router.ini", 9931, Some(&help(ALL)));
+        assert_eq!(a, vec!["--models-preset", "/h/llamacpp-router.ini", "--host", "127.0.0.1", "--port", "9931"]);
+        let mut h = help(ALL);
+        h.flags.insert("--models-memory-margin".into());
+        assert!(router_args("/p", 9932, Some(&h)).ends_with(&["--models-memory-margin".to_string(), "1024".to_string()]));
+    }
+
+    #[test]
+    fn model_list() {
+        let body = r#"{"data":[
+            {"id":"qwen-32k","status":{"value":"loaded","args":[]},"source":"preset","context_length":40960},
+            {"id":"b","status":{"value":"unloaded","failed":true,"exit_code":1}},
+            {"id":"c","status":{"value":"loading"}},
+            {"id":"d","status":{"value":"sleeping"}},
+            {"status":{"value":"loaded"}}
+        ]}"#;
+        let m = parse_models(body).unwrap();
+        assert_eq!(m.len(), 4);
+        assert_eq!(m[0].state, ModelState::Loaded);
+        assert_eq!(m[0].context_length, Some(40960));
+        assert_eq!(m[0].source.as_deref(), Some("preset"));
+        assert_eq!((m[1].state, m[1].exit_code), (ModelState::Failed, Some(1)));
+        assert_eq!(m[2].state, ModelState::Loading);
+        assert!(m[3].state.in_memory());
+        assert!(parse_models("nope").is_err());
+    }
+
+    #[test]
+    fn router_props_and_load_answers() {
+        assert!(is_router_props(r#"{"role":"router","max_instances":4,"model_path":"none"}"#));
+        assert!(!is_router_props(r#"{"model_path":"/m/a.gguf"}"#));
+        assert_eq!(load_answer(200, r#"{"success":true}"#), LoadAnswer::Loading);
+        assert_eq!(load_answer(400, r#"{"error":{"code":400,"message":"model is already running","type":"invalid_request_error"}}"#), LoadAnswer::AlreadyRunning);
+        assert_eq!(load_answer(404, r#"{"error":{"code":404,"message":"model is not found","type":"not_found_error"}}"#), LoadAnswer::NotFound);
+        assert!(matches!(load_answer(500, "boom"), LoadAnswer::Failed(m) if m.contains("500")));
+    }
+
+    #[test]
+    fn auto_context_is_pinned_in_the_router() {
+        assert_eq!(pinned_context(Some(262_144), true), 32_768);
+        assert_eq!(pinned_context(Some(16_384), false), 16_384, "a small model keeps its own context");
+        assert_eq!(pinned_context(Some(262_144), false), ROUTER_FALLBACK_CONTEXT, "32K does not fit");
+        assert_eq!(pinned_context(None, false), ROUTER_FALLBACK_CONTEXT);
+    }
+
+    #[test]
+    fn who_gets_its_own_server() {
+        let p = profile();
+        assert_eq!(own_server_reason(&p, false, true, true), None);
+        assert!(own_server_reason(&p, true, true, true).unwrap().contains("benchmarks"));
+        assert!(own_server_reason(&Profile { own_server: true, ..p.clone() }, false, true, true).unwrap().contains("own server"));
+        assert!(own_server_reason(&p, false, false, true).unwrap().contains("Settings"));
+        assert!(own_server_reason(&p, false, true, false).unwrap().contains("update llama.cpp"));
+        assert!(own_server_reason(&Profile { engine: EngineKind::LmStudio, ..p }, false, true, true).is_some());
+    }
+}

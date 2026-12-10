@@ -5,6 +5,7 @@ import EngineIcon from "../components/EngineIcon";
 import EngineStatusPanel from "../components/engines/EngineStatusPanel";
 import EngineUpdates from "../components/engines/EngineUpdates";
 import LlamaCppBuilds from "../components/engines/LlamaCppBuilds";
+import RouterPanel from "../components/engines/RouterPanel";
 import RunningNow, { CheckedAgo } from "../components/engines/RunningNow";
 import { cardRow, runningLine, runningRows, type RunningRow } from "../components/engines/running";
 import { libraryChoices, lmsChoice, type ModelOption } from "../components/engines/launchModels";
@@ -447,6 +448,7 @@ export default function Engines() {
         </Section>
       )}
 
+      <div id="llamacpp-router"><RouterPanel refreshKey={panelsKey} /></div>
       <div id="engine-status"><EngineStatusPanel refreshKey={panelsKey} /></div>
       <div id="engine-versions"><EngineUpdates onUpdate={(kind) => void handleInstall(kind)} /></div>
       <div id="engine-builds"><LlamaCppBuilds refreshKey={panelsKey} /></div>

@@ -152,7 +152,7 @@ describe("Benchmarks: start a model", () => {
     await userEvent.click(within(card).getByRole("button", { name: "Use port 9932" }));
     expect(await within(card).findByText(/--port 9932/)).toBeInTheDocument();
     await userEvent.click(within(card).getByRole("button", { name: /load in llama.cpp/i }));
-    expect(engineOpsApi.load).toHaveBeenLastCalledWith("llamacpp", gguf, 8192, { port: 9932 });
+    expect(engineOpsApi.load).toHaveBeenLastCalledWith("llamacpp", gguf, 8192, { port: 9932, ownServer: true });
   });
 
   it("can be opened on demand when a model is already ready", async () => {

@@ -44,6 +44,9 @@ use serde_json::Value;
 use super::probe::{self, ServerProps};
 use super::EngineKind;
 
+/// The note on a llama-server that runs in router mode.
+pub const ROUTER_NOTE: &str = "llama.cpp router: one URL, models load on demand";
+
 /// Paths fetched for every server that answers `/v1/models`, in the order of [`Responses`].
 pub const PROBE_PATHS: [&str; 13] = [
     "/api/v0/models",
@@ -303,7 +306,10 @@ pub fn identify(r: &Responses) -> Option<Identity> {
         } else {
             EngineKind::LlamaCpp
         };
-        return Some(Identity { kind, version, note: auth_note.map(str::to_string), context_length });
+        // A llama-server in router mode serves many models from one URL (`engines::router`).
+        let router = kind == EngineKind::LlamaCpp && ok(&r.props).is_some_and(super::router::is_router_props);
+        let note = auth_note.or(router.then_some(ROUTER_NOTE)).map(str::to_string);
+        return Some(Identity { kind, version, note, context_length });
     }
 
     // MLX-LM: a shape, plus Python's http.server fingerprints when present.
@@ -412,6 +418,16 @@ mod tests {
         assert_eq!(kind(&only_health), EngineKind::LlamaSwap);
         // A swap /api/version is not Ollama's.
         assert_ne!(kind(&only_health), EngineKind::Ollama);
+    }
+
+    #[test]
+    fn llamacpp_router_is_llamacpp_with_a_note() {
+        let mut r = base(9931, r#"{"data":[{"id":"qwen","owned_by":"llamacpp","status":{"value":"unloaded"}}]}"#);
+        r.props = ok(r#"{"role":"router","max_instances":4,"models_autoload":true,"model_alias":"llama-server","model_path":"none","default_generation_settings":{"params":{},"n_ctx":0},"build_info":"b12500-abc"}"#);
+        let i = identify(&r).unwrap();
+        assert_eq!(i.kind, EngineKind::LlamaCpp);
+        assert_eq!(i.note.as_deref(), Some(ROUTER_NOTE));
+        assert_eq!(i.context_length, None);
     }
 
     #[test]

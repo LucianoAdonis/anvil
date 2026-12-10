@@ -49,6 +49,7 @@ export default function SettingsPage() {
   const [shareResults, setShareResults] = useState(false);
   const [communityUrl, setCommunityUrl] = useState("");
   const [updateChecks, setUpdateChecks] = useState(true);
+  const [llamaRouter, setLlamaRouter] = useState(true);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const help = useHelp();
@@ -82,6 +83,7 @@ export default function SettingsPage() {
         setShareResults(!!settings.share_results);
         setCommunityUrl(settings.community_url || "");
         setUpdateChecks(settings.update_checks !== false);
+        setLlamaRouter(settings.llamacpp_router !== false);
         setShowAdvanced(!!settings.show_advanced);
         setVersion(appInfo.version);
         setHome(appInfo.home);
@@ -138,6 +140,7 @@ export default function SettingsPage() {
         share_results: shareResults,
         community_url: communityUrl,
         update_checks: updateChecks,
+        llamacpp_router: llamaRouter,
         show_advanced: showAdvanced,
         // The level and the guide save themselves; keep what is current, not the loaded copy.
         experience: experience.chosen ?? loaded?.experience ?? null,
@@ -198,6 +201,12 @@ export default function SettingsPage() {
               <textarea rows={2} value={buildFoldersStr} placeholder="~/src/llama.cpp" onChange={(e) => setBuildFoldersStr(e.target.value)} />
               <span className="field-hint">One per line: a folder with llama-server in it (or in bin or build/bin), or a folder with one build per subfolder. They show up under llama.cpp builds.</span>
             </label>
+            <Toggle
+              label="Run llama.cpp models in one router"
+              hint="Profiles and quick launches load into one llama-server, so every tool uses one URL and picks a profile by name. Off: each starts on a server of its own. Benchmarks always get their own."
+              checked={llamaRouter}
+              onChange={(e) => setLlamaRouter(e.target.checked)}
+            />
           </SettingsSection>
 
           <SettingsSection

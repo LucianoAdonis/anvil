@@ -37,8 +37,9 @@ The design behind most of this is the full plan in [local-llm-benchmarks/docs/PL
 - Hybrid-attention aware fit estimate (Qwen3.6-style models need far less KV than the current estimate says).
 - Model cards: license, context, quant comparison, "will it fit" for every quant in a repo.
 
-## v0.6: Benchmarks that answer real questions
+## v0.6: One llama.cpp router, then benchmarks that answer real questions
 
+- Router-first llama.cpp (in progress, [docs/LLAMACPP-ROUTER.md](docs/LLAMACPP-ROUTER.md)): one llama-server in router mode built from the llama.cpp profiles, one URL for every tool, models loaded and unloaded on demand from Anvil. Profiles can keep a server of their own; benchmarks always do.
 - Task benchmarks: the user's own prompts, timed end to end with an accuracy check against reviewed answers.
 - Thinking on/off pair runs as one click; parallel-slot sweeps (1, 2, 4, 8).
 - Noise-aware A/B view: before/after a settings or hardware change, with confidence ranges.

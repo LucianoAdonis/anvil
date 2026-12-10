@@ -18,7 +18,8 @@ pub fn is_embedding_id(id: &str) -> bool {
 
 /// OpenAI `GET /v1/models`: `{"data":[{"id":"..."}]}`.
 /// Every listed model is reported with `loaded: true` (an OpenAI server only lists what it serves)
-/// unless its `status.value` is `"unloaded"` (llama-swap and KoboldCpp report a status),
+/// unless its `status.value` is `"unloaded"`, `"loading"`, `"downloading"` or `"incomplete"`
+/// or it `failed` (llama-swap, KoboldCpp and the llama.cpp router report a status),
 /// `embedding` from `is_embedding_id`, and no quantization. Context comes from the first positive
 /// integer of `max_model_len` (vLLM, SGLang), `context_length`, `meta.n_ctx` (llama-swap), else
 /// none. Entries without a string `id` are skipped. Invalid JSON is `Err(Error::Parse)`.
@@ -29,7 +30,11 @@ pub fn parse_openai_models(body: &str) -> Result<Vec<EngineModel>> {
     let mut models = Vec::new();
     for item in data {
         if let Some(id) = item.get("id").and_then(|v| v.as_str()) {
-            let unloaded = item.pointer("/status/value").and_then(|v| v.as_str()) == Some("unloaded");
+            // llama-swap, KoboldCpp and the llama.cpp router report a status; a router model that
+            // is loading, downloading or failed is not in memory yet either.
+            let status = item.pointer("/status/value").and_then(|v| v.as_str());
+            let failed = item.pointer("/status/failed").and_then(|v| v.as_bool()).unwrap_or(false);
+            let unloaded = failed || matches!(status, Some("unloaded" | "loading" | "downloading" | "incomplete"));
             let context_length = [item.get("max_model_len"), item.get("context_length"), item.pointer("/meta/n_ctx")]
                 .into_iter()
                 .flatten()
@@ -372,6 +377,13 @@ mod tests {
         assert_eq!(local[0].context_length, None);
         let local = parse_openai_models(r#"{"object":"list","data":[{"id":"qwen3-8b","object":"model"},{"id":"text-embedding-ada-002","object":"model"}]}"#).unwrap();
         assert!(local[1].embedding);
+    }
+
+    #[test]
+    fn router_models_in_memory_only_once_loaded() {
+        let body = r#"{"data":[{"id":"a","status":{"value":"loaded"}},{"id":"b","status":{"value":"loading"}},{"id":"c","status":{"value":"unloaded","failed":true}},{"id":"d","status":{"value":"sleeping"}}]}"#;
+        let loaded: Vec<bool> = parse_openai_models(body).unwrap().iter().map(|m| m.loaded).collect();
+        assert_eq!(loaded, vec![true, false, false, true]);
     }
 
     #[test]
