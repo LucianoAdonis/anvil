@@ -698,7 +698,7 @@ pub fn quick_profile(state: &AppState, engine: EngineKind, model: Option<String>
 /// The memory budget quick launches are sized against, detected at most once a minute: the
 /// preview, the guard and the start all build the same profile, and hardware detection runs
 /// nvidia-smi or reads the registry.
-fn quick_launch_budget(share: Option<f64>) -> fit::MemoryBudget {
+pub(crate) fn quick_launch_budget(share: Option<f64>) -> fit::MemoryBudget {
     static CACHE: Mutex<Option<(std::time::Instant, Option<f64>, fit::MemoryBudget)>> = Mutex::new(None);
     let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((at, s, budget)) = cache.as_ref() {

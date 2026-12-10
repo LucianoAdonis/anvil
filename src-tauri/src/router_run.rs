@@ -62,6 +62,19 @@ fn model_path(state: &State<'_, AppState>, p: &Profile, files: &[anvil_core::lib
     files.iter().find(|f| f.file_name == p.model).map(|f| f.path.clone())
 }
 
+/// The profile as the router runs it: an Auto context is pinned (`router::pinned_context`) so
+/// the model leaves room for the others. The saved profile is not changed.
+fn as_routed(state: &AppState, p: &Profile, path: &str) -> Profile {
+    if p.context.is_some() {
+        return p.clone();
+    }
+    let file = Path::new(path);
+    let trained = anvil_core::library::gguf::read_gguf_header(file).ok().and_then(|i| i.context_length);
+    let share = state.store.settings().ok().and_then(|s| s.unified_gpu_share);
+    let fits = anvil_core::library::fit::quick_launch_context_for(file, &crate::commands::quick_launch_budget(share), p.parallel).is_some();
+    Profile { context: Some(router::pinned_context(trained, fits)), ..p.clone() }
+}
+
 /// The run key and router id of a profile.
 fn key_and_id(p: &Profile, path: &str) -> (String, String) {
     if is_quick_launch(&p.name) || p.name.contains("-quick-") {
@@ -97,7 +110,7 @@ fn write_presets(state: &State<'_, AppState>, help: Option<&HelpFlags>) -> Resul
             continue;
         };
         let (key, id) = key_and_id(&p, &path);
-        match router::entry_for(&p, &key, &id, &path, names, help) {
+        match router::entry_for(&as_routed(state, &p, &path), &key, &id, &path, names, help) {
             Ok(e) => entries.push(e),
             Err(reason) => skipped.push(Skipped { name: p.name.clone(), reason }),
         }
@@ -199,7 +212,9 @@ pub(crate) async fn try_start(app: &AppHandle, state: &State<'_, AppState>, prof
     let files = crate::commands::library_files(state, &settings);
     let path = model_path(state, profile, &files).ok_or_else(|| Error::Other(format!("{} was not found in the library", start_guard::short_model(&profile.model))))?;
     let (key, id) = key_and_id(profile, &path);
-    let entry = match router::entry_for(profile, &key, &id, &path, LlamaNames::from_help(help.as_ref()), help.as_ref()) {
+    let routed = as_routed(state, profile, &path);
+    let pinned = profile.context.is_none().then_some(routed.context).flatten();
+    let entry = match router::entry_for(&routed, &key, &id, &path, LlamaNames::from_help(help.as_ref()), help.as_ref()) {
         Ok(e) => e,
         Err(why) => return Ok(Routed::OwnServer(why)),
     };
@@ -220,7 +235,8 @@ pub(crate) async fn try_start(app: &AppHandle, state: &State<'_, AppState>, prof
     let before = models(&base, false).await.unwrap_or_default();
     let in_memory = before.iter().any(|m| m.id == id && m.state.in_memory());
     let port = start_guard::port_of(&base).unwrap_or(9931);
-    let tools = format!("Every tool uses {base}/v1 with model \"{id}\".");
+    let pinned_note = pinned.map(|c| format!(" Its context is Auto, so the router runs it at {c} tokens to leave room for other models; set a context in the profile to change that.")).unwrap_or_default();
+    let tools = format!("Every tool uses {base}/v1 with model \"{id}\".{pinned_note}");
     if in_memory {
         let note = format!("\"{id}\" is already loaded in the llama.cpp router on :{port}; nothing new was loaded. {tools}");
         let mut started = state.running.routed(app, &key, profile, &base, &id, Some(note));
@@ -255,7 +271,7 @@ pub(crate) async fn preview(state: &State<'_, AppState>, profile: &Profile) -> O
     let files = crate::commands::library_files(state, &settings);
     let path = model_path(state, profile, &files)?;
     let (key, id) = key_and_id(profile, &path);
-    router::entry_for(profile, &key, &id, &path, LlamaNames::from_help(help.as_ref()), help.as_ref()).ok()?;
+    router::entry_for(&as_routed(state, profile, &path), &key, &id, &path, LlamaNames::from_help(help.as_ref()), help.as_ref()).ok()?;
     Some(match running_base(state).await {
         Some(base) => {
             let port = start_guard::port_of(&base).unwrap_or(9931);

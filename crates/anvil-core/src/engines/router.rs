@@ -320,6 +320,31 @@ pub fn load_answer(status: u16, body: &str) -> LoadAnswer {
     }
 }
 
+/// Context a router model gets when its profile leaves it Auto, when 32K does not fit or the
+/// model is not known to allow 32K.
+pub const ROUTER_FALLBACK_CONTEXT: u64 = 8192;
+
+/// The context (per slot) a profile with Auto context is pinned to in the router. With no
+/// context set, a router child sizes itself to nearly all free GPU memory (`--fit`), and the
+/// next model loaded next to it fails at its first request: on L's Mac (2026-12-10) a 9B child
+/// took 231168 tokens beside a loaded 1.5B and every chat answered 500 "Compute error." (Metal
+/// out of memory) while the router kept listing it as loaded. llama.cpp's router README says the
+/// same: pin `-c` in a preset to leave room for other models.
+///
+/// `fits_32k` is `fit::quick_launch_context` saying 32K fits (and the model allows more);
+/// `trained` is the model's own context. 32K when it fits, else the model's own context when
+/// that is 32K or less, else `ROUTER_FALLBACK_CONTEXT`.
+pub fn pinned_context(trained: Option<u64>, fits_32k: bool) -> u64 {
+    const QUICK: u64 = crate::library::fit::QUICK_LAUNCH_CONTEXT;
+    if fits_32k {
+        return QUICK;
+    }
+    match trained {
+        Some(t) if t > 0 && t <= QUICK => t,
+        _ => ROUTER_FALLBACK_CONTEXT,
+    }
+}
+
 /// Why a llama.cpp start does not go through the router, or `None` when it does. `own_server`
 /// is the start's own request (benchmarks); `router_on` is the Settings switch.
 pub fn own_server_reason(p: &Profile, own_server: bool, router_on: bool, supported: bool) -> Option<String> {
@@ -501,6 +526,14 @@ mod tests {
         assert_eq!(load_answer(400, r#"{"error":{"code":400,"message":"model is already running","type":"invalid_request_error"}}"#), LoadAnswer::AlreadyRunning);
         assert_eq!(load_answer(404, r#"{"error":{"code":404,"message":"model is not found","type":"not_found_error"}}"#), LoadAnswer::NotFound);
         assert!(matches!(load_answer(500, "boom"), LoadAnswer::Failed(m) if m.contains("500")));
+    }
+
+    #[test]
+    fn auto_context_is_pinned_in_the_router() {
+        assert_eq!(pinned_context(Some(262_144), true), 32_768);
+        assert_eq!(pinned_context(Some(16_384), false), 16_384, "a small model keeps its own context");
+        assert_eq!(pinned_context(Some(262_144), false), ROUTER_FALLBACK_CONTEXT, "32K does not fit");
+        assert_eq!(pinned_context(None, false), ROUTER_FALLBACK_CONTEXT);
     }
 
     #[test]

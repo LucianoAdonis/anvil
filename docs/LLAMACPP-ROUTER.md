@@ -10,6 +10,8 @@ L chose this on 2026-12-10 ("Router by default"): profile starts and quick launc
 2. If Anvil runs no router yet, it starts `llama-server --models-preset <file> --host 127.0.0.1 --port 9931` (plus `--models-memory-margin 1024` when the build has it, so idle models unload before a new one runs out of memory). Otherwise it asks the router to read the file again (`GET /models?reload=1`).
 3. It asks the router to load the profile (`POST /models/load`). The profile shows up as a run on the Engines page; it is ready once the router lists it as loaded. Stop unloads it and the router keeps running.
 
+A profile whose context is Auto gets a fixed context in the router: 32K when that fits in GPU memory and the model allows more, else the model's own context when it is 32K or less, else 8192 tokens. Without it a router child sizes itself to nearly all free GPU memory and the next model loaded beside it fails (see the Mac check below). The saved profile keeps Auto; set a context in it to choose another size.
+
 Saving a llama.cpp profile while the router runs rewrites the file, so tools see the new name at once. A loaded model whose settings changed is unloaded by the router and loads again with the new settings on its next request.
 
 ## When a profile gets its own server
@@ -28,8 +30,20 @@ Engines page, "llama.cpp router": the URL with a copy button, Start and Stop, an
 
 Checked against llama.cpp master on 2026-12-10 (`tools/server/README.md`, `tools/server/server-models.cpp`, `common/preset.cpp`); see the header of `crates/anvil-core/src/engines/router.rs` for the details Anvil relies on.
 
+## Mac check (2026-12-10)
+
+On L's MacBook Air (M4, 24 GB), Homebrew llama.cpp b12359, with Anvil's preset file and router arguments for a 1.5B and a 9B model:
+
+- The build lists `--models-preset`, `--models-max`, `--models-memory-margin` and `--models-autoload`. `/props` answers `"role":"router"`, `max_instances` 4.
+- Every key Anvil writes was accepted (short keys such as `c`, `np`, `lv` included). The 1.5B child ran with the preset's `--ctx-size 8192 --parallel 1`.
+- Load answers `{"success":true}`; loading a loaded model answers 400 "model is already running"; an unknown id 404. Unloading an unloaded model answers 400 "model is not running". A chat request for an unloaded model loads it.
+- `GET /models?reload=1` after a preset change unloads the loaded model ("source updated or removed"); it loads again with the new settings.
+- Found: the 9B with Auto context took 231168 tokens beside the loaded 1.5B, and every request answered 500 "Compute error." (Metal out of memory) while `/models` kept saying "loaded". Fixed by pinning Auto contexts (above).
+- At start and after a reload the router briefly starts each model to measure its memory (the `memory` object in `/models`, which Anvil does not read yet).
+
 ## Not covered yet
 
-- Nothing here has run against a real llama-server yet. Before a release, run it on L's Mac: start two profiles, point one tool at the router URL, switch between them, Stop one, Stop the router.
+- The Anvil app itself was not driven on the Mac yet (the check used Anvil's preset and arguments with the real llama-server).
+- A router model that is "loaded" but answers 500 is not shown as failed; the router reports no failure for it.
 - The command previews (Run this model, the models drawer) still show the own-server command line for llama.cpp.
 - "What the engine applied" reads a single server's `/props` and log; it does not follow a model into the router yet.
