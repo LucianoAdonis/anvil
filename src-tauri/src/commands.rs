@@ -556,7 +556,9 @@ pub(crate) async fn stop_run(app: &AppHandle, state: &AppState, key: &str) -> Re
             said.push(format!("LM Studio's server{at} was running before Anvil used it, so it keeps running."));
         }
     } else {
-        said.push(if anvil_core::profiles::is_quick_launch(key) || key.contains("-quick-") {
+        said.push(if key == anvil_core::engines::router::ROUTER_KEY {
+            format!("Stopped the llama.cpp router{at}.")
+        } else if anvil_core::profiles::is_quick_launch(key) || key.contains("-quick-") {
             format!("Stopped {name}{at}.")
         } else {
             format!("Stopped profile \"{key}\" ({name}{at}).")

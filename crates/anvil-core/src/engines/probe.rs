@@ -35,10 +35,19 @@ pub fn parse_openai_models(body: &str) -> Result<Vec<EngineModel>> {
             let status = item.pointer("/status/value").and_then(|v| v.as_str());
             let failed = item.pointer("/status/failed").and_then(|v| v.as_bool()).unwrap_or(false);
             let unloaded = failed || matches!(status, Some("unloaded" | "loading" | "downloading" | "incomplete"));
-            let context_length = [item.get("max_model_len"), item.get("context_length"), item.pointer("/meta/n_ctx")]
-                .into_iter()
-                .flatten()
-                .find_map(|v| v.as_u64().filter(|n| *n > 0));
+            // A router model's child command line (`status.args`) holds the context it really
+            // runs with; the router's own `context_length` is the trained one.
+            let args: Vec<String> = item
+                .pointer("/status/args")
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+                .unwrap_or_default();
+            let context_length = super::router::args_context(&args).or_else(|| {
+                [item.get("max_model_len"), item.get("context_length"), item.pointer("/meta/n_ctx")]
+                    .into_iter()
+                    .flatten()
+                    .find_map(|v| v.as_u64().filter(|n| *n > 0))
+            });
             models.push(EngineModel {
                 id: id.to_string(),
                 loaded: !unloaded,

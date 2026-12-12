@@ -57,11 +57,13 @@ pub async fn sweep(state: &AppState) -> Result<Vec<EngineStatus>> {
     let urls = sweep_urls(state, &settings);
     let store = keys(state);
     let table: Vec<(String, String)> = store.list().into_iter().filter_map(|e| store.get(&e.endpoint).map(|k| (e.endpoint, k))).collect();
-    Ok(detect::detect_urls(&urls, move |url| {
+    let mut found = detect::detect_urls(&urls, move |url| {
         let n = anvil_core::secrets::normalize_endpoint(url);
         table.iter().find(|(e, _)| *e == n).map(|(_, k)| k.clone())
     })
-    .await)
+    .await;
+    crate::router_run::fix_contexts(state, &mut found);
+    Ok(found)
 }
 
 /// Local ports, Anvil's own runs and the extra endpoints from Settings, with keys.

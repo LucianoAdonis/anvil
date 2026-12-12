@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type RouterModelState, type RouterModelView, type RouterStatus } from "../../lib/api";
 import { errorText } from "../../lib/format";
+import { refreshEngines } from "../../lib/engineStatus";
 import { Badge, Button, Notice, Section, TableWrap, type Tone } from "../ui";
 
 // The llama.cpp router (0.6): one llama-server that serves every llama.cpp profile by name, so
@@ -56,7 +57,8 @@ export default function RouterPanel({ refreshKey = 0 }: { refreshKey?: number })
       setError(errorText(e));
     } finally {
       setBusy(null);
-      await load();
+      // Running now and the status bar read the same change at once, not on the next poll.
+      await Promise.all([load(), refreshEngines({ force: true }).catch(() => undefined)]);
     }
   }
 

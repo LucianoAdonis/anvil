@@ -30,6 +30,8 @@
 //!   models until a new one fits. Requests load their model on demand (`--models-autoload`,
 //!   on by default).
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -299,6 +301,43 @@ pub fn parse_models(body: &str) -> Result<Vec<RouterModel>> {
             })
         })
         .collect())
+}
+
+/// The `-c` / `--ctx-size` value in a command line (`--ctx-size=N` too), when positive.
+pub fn args_context(args: &[String]) -> Option<u64> {
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let v = match a.as_str() {
+            "-c" | "--ctx-size" => it.next().map(String::as_str),
+            _ => a.strip_prefix("--ctx-size="),
+        };
+        if let Some(n) = v.and_then(|v| v.trim().parse::<u64>().ok()).filter(|n| *n > 0) {
+            return Some(n);
+        }
+    }
+    None
+}
+
+/// The context each section of a preset file sets (`ctx-size`, `c` or `LLAMA_ARG_CTX_SIZE`), by
+/// model id. Anvil writes a context into every section it makes, so this is what the router runs
+/// each of them with.
+pub fn preset_contexts(ini: &str) -> BTreeMap<String, u64> {
+    let mut out = BTreeMap::new();
+    let mut section: Option<String> = None;
+    for line in ini.lines() {
+        let line = line.trim();
+        if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            section = Some(name.trim().to_string());
+            continue;
+        }
+        let (Some(id), Some((k, v))) = (&section, line.split_once('=')) else { continue };
+        if matches!(k.trim(), "ctx-size" | "c" | "LLAMA_ARG_CTX_SIZE") {
+            if let Some(n) = v.trim().parse::<u64>().ok().filter(|n| *n > 0) {
+                out.insert(id.clone(), n);
+            }
+        }
+    }
+    out
 }
 
 /// Whether a `/props` body is a router's (`"role": "router"`).
@@ -575,5 +614,20 @@ mod tests {
         assert!(own_server_reason(&p, false, false, true).unwrap().contains("Settings"));
         assert!(own_server_reason(&p, false, true, false).unwrap().contains("update llama.cpp"));
         assert!(own_server_reason(&Profile { engine: EngineKind::LmStudio, ..p }, false, true, true).is_some());
+    }
+
+    #[test]
+    fn contexts_from_args_and_presets() {
+        let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(args_context(&a(&["llama-server", "-m", "x.gguf", "--ctx-size", "32768"])), Some(32768));
+        assert_eq!(args_context(&a(&["-c", "8192", "--parallel", "1"])), Some(8192));
+        assert_eq!(args_context(&a(&["--ctx-size=4096"])), Some(4096));
+        assert_eq!(args_context(&a(&["-c", "0"])), None);
+        assert_eq!(args_context(&a(&[])), None);
+        let ini = "version = 1\n\n; Anvil run: small a\n[small-a]\nmodel = /m/a.gguf\nc = 8192\n\n[small-b]\nmodel = /m/b.gguf\nctx-size = 32768\n[c]\nmodel = x\n";
+        let m = preset_contexts(ini);
+        assert_eq!(m.get("small-a"), Some(&8192));
+        assert_eq!(m.get("small-b"), Some(&32768));
+        assert_eq!(m.get("c"), None);
     }
 }

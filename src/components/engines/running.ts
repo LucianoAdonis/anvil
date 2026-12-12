@@ -48,6 +48,9 @@ export function runningRows(snap: { runs: EngineRun[] | null; detected: EngineSt
   const rows: RunningRow[] = [];
   const known = new Set((snap.runs ?? []).map((r) => r.key));
   const mine: EngineRun[] = (snap.runs ? liveRuns(snap.runs).filter((r) => r.state !== "external") : []).slice();
+  // Runs the backend reported list their own models (a profile in the llama.cpp router shows only
+  // its model, not every model the router holds); starts it does not know yet show the server's.
+  const reported = new Set(mine.map((r) => r.key));
   // Starts the runs do not know yet (or no runs at all): their state from what answers there.
   for (const s of snap.started) {
     if (!s.profile || known.has(s.profile)) continue;
@@ -58,7 +61,11 @@ export function runningRows(snap: { runs: EngineRun[] | null; detected: EngineSt
     const i = r.state === "running" ? detected.findIndex((d, j) => !claimed.has(j) && sameEndpoint(d.base_url, r.base_url)) : -1;
     if (i >= 0) claimed.add(i);
     const d = i >= 0 ? detected[i] : null;
-    const models = d ? chatModels(d) : r.loaded_models.map((id) => ({ id, context: r.context ?? null }));
+    const server = r.state === "running" ? detected.find((x) => sameEndpoint(x.base_url, r.base_url)) ?? null : null;
+    const served = server ? chatModels(server) : [];
+    const models = reported.has(r.key)
+      ? r.loaded_models.map((id) => ({ id, context: served.find((m) => m.id === id)?.context ?? (r.loaded_models.length === 1 ? r.context ?? null : null) }))
+      : d ? chatModels(d) : [];
     rows.push({
       key: r.key,
       kind: r.engine,
@@ -69,7 +76,7 @@ export function runningRows(snap: { runs: EngineRun[] | null; detected: EngineSt
       pid: r.pid,
       version: r.version ?? d?.version ?? null,
       models,
-      context: r.context ?? models[0]?.context ?? null,
+      context: r.context ?? (models.length === 1 ? models[0].context : null),
       slots: r.slots ?? null,
       startedAt: r.started_at,
       canRestart: r.can_restart,

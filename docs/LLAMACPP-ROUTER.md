@@ -52,3 +52,26 @@ On L's MacBook Air (M4, 24 GB), Homebrew llama.cpp b12359, with Anvil's preset f
 - A router model that is "loaded" but answers 500 is not shown as failed; the router reports no failure for it.
 - The command previews (Run this model, the models drawer) still show the own-server command line for llama.cpp.
 - "What the engine applied" reads a single server's `/props` and log; it does not follow a model into the router yet.
+
+## App pass on the Mac (2026-12-12)
+
+The PR 40 build ran on a MacBook Air M4 (Homebrew llama.cpp b12359) with two profiles,
+`small-a` (1.5B, context 8192, 1 slot) and `small-b` (9B, Auto). All seven steps passed: the router
+panel, the profile preview and Start into the router, `/v1/models` and chats with both models
+(small-b pinned to 32768, no 500), "What the engine applied" for small-a (8192 / 1 slot), Stop of
+a routed run and Unload from the panel (router kept running), Stop router (port let go), and an
+own-server preview on Benchmarks.
+
+It found display bugs, fixed after the pass:
+
+- Running now listed every router model and the router's context on both the profile's row and the
+  router's row. A routed run now shows only its own model and context, the router row shows every
+  model and a context only when one model is loaded, and both rows say what they are.
+- Router models reported their trained context (262,144 for the 9B). Anvil now reads the context
+  from the child's `status.args` when the router gives it, and from its own preset file otherwise.
+- The status bar waited for the next 10 s poll after a router action; the panel now refreshes the
+  shared engine state at once.
+- Stop router said "Stopped profile llamacpp-router"; the start note showed the full model path.
+
+Profile names must match `[A-Za-z0-9._-]` (the editor refuses "small a"), so router ids and profile
+names are the same.

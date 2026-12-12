@@ -53,6 +53,23 @@ pub(crate) fn preset_path(state: &AppState) -> PathBuf {
     state.store.root.join(router::PRESET_FILE)
 }
 
+/// A router's models report their trained context; give the ones from Anvil's preset file the
+/// context the router runs them with, so Running now, the status bar and Optimize show that.
+pub(crate) fn fix_contexts(state: &AppState, detected: &mut [anvil_core::engines::EngineStatus]) {
+    if !detected.iter().any(start_guard::is_router_status) {
+        return;
+    }
+    let Ok(ini) = std::fs::read_to_string(preset_path(state)) else { return };
+    let contexts = router::preset_contexts(&ini);
+    for s in detected.iter_mut().filter(|s| start_guard::is_router_status(s)) {
+        for m in s.models.iter_mut() {
+            if let Some(c) = contexts.get(&m.id) {
+                m.context_length = Some(*c);
+            }
+        }
+    }
+}
+
 /// The model file a llama.cpp profile names: its path, or a library file by that name.
 fn model_path(state: &State<'_, AppState>, p: &Profile, files: &[anvil_core::library::scan::LibraryFile]) -> Option<String> {
     let _ = state;
