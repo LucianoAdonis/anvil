@@ -151,6 +151,28 @@ pub async fn stream_chat(client: &reqwest::Client, t: &Target, messages: &serde_
 }
 
 /// [`stream_chat`] with extra body fields merged last (see [`request_body`]).
+/// A send that failed before any response: connect errors and request errors that are not
+/// timeouts (a reused connection the server closed shows up as one).
+fn unsent(e: &reqwest::Error) -> bool {
+    e.is_connect() || (e.is_request() && !e.is_timeout())
+}
+
+/// The error with its causes ("error sending request ...: connection closed before message
+/// completed"), so a failed run says why instead of only which URL.
+pub fn error_chain(e: &dyn std::error::Error) -> String {
+    let mut out = e.to_string();
+    let mut src = e.source();
+    while let Some(s) = src {
+        let t = s.to_string();
+        if !out.contains(&t) {
+            out.push_str(": ");
+            out.push_str(&t);
+        }
+        src = s.source();
+    }
+    out
+}
+
 pub async fn stream_chat_with(client: &reqwest::Client, t: &Target, messages: &serde_json::Value, max_tokens: u32, extra: &serde_json::Value) -> Result<RequestTrace> {
     let body = request_body(t, messages, max_tokens, extra);
     let url = format!("{}/v1/chat/completions", t.base_url.trim_end_matches('/'));
@@ -162,8 +184,20 @@ pub async fn stream_chat_with(client: &reqwest::Client, t: &Target, messages: &s
         .as_array()
         .map(|a| a.iter().filter_map(|m| m.get("content").and_then(|c| c.as_str())).map(str::len).sum())
         .unwrap_or(0);
-    let started = Instant::now();
-    let resp = req.send().await?;
+    let retry = req.try_clone();
+    let mut started = Instant::now();
+    let resp = match req.send().await {
+        Ok(r) => r,
+        // The request never reached the server (refused, or a connection it had just closed):
+        // nothing was generated, so sending it once more cannot double-count anything.
+        Err(e) if unsent(&e) => {
+            let Some(again) = retry else { return Err(Error::Http(error_chain(&e))) };
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            started = Instant::now();
+            again.send().await.map_err(|e| Error::Http(error_chain(&e)))?
+        }
+        Err(e) => return Err(Error::Http(error_chain(&e))),
+    };
     if !resp.status().is_success() {
         let status = resp.status();
         let text = resp.text().await.unwrap_or_default();
@@ -662,6 +696,35 @@ fn sanitize_id(s: &str) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn error_chain_names_the_causes() {
+        #[derive(Debug)]
+        struct Outer(std::io::Error);
+        impl std::fmt::Display for Outer {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                write!(f, "error sending request")
+            }
+        }
+        impl std::error::Error for Outer {
+            fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+                Some(&self.0)
+            }
+        }
+        let inner = std::io::Error::new(std::io::ErrorKind::ConnectionReset, "connection reset by peer");
+        assert_eq!(error_chain(&Outer(inner)), "error sending request: connection reset by peer");
+    }
+
+    #[tokio::test]
+    async fn a_refused_request_is_sent_once_more_and_then_reported_with_its_cause() {
+        // Nothing listens on this port: both tries are refused.
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let t = Target { base_url: format!("http://127.0.0.1:{port}"), model: "m".into(), api_key: None, overrides: serde_json::json!({}) };
+        let started = Instant::now();
+        let err = stream_chat_with(&http_client().unwrap(), &t, &serde_json::json!([]), 1, &serde_json::json!({})).await.unwrap_err();
+        assert!(started.elapsed() >= Duration::from_millis(250), "it waited and tried again");
+        assert!(err.to_string().contains("error sending request") && err.to_string().matches(": ").count() >= 2, "{err}");
+    }
 
     #[test]
     fn a_long_prompt_answered_as_fast_as_a_short_one_is_flagged() {

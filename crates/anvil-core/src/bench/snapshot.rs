@@ -201,11 +201,21 @@ pub fn parse_llamacpp_props(v: &serde_json::Value) -> Option<EngineSnapshot> {
 }
 
 async fn get_json(client: &reqwest::Client, url: &str, api_key: Option<&str>) -> Option<serde_json::Value> {
-    let mut req = client.get(url).timeout(Duration::from_secs(3));
-    if let Some(k) = api_key {
-        req = req.bearer_auth(k);
-    }
-    let r = req.send().await.ok()?;
+    let send = || {
+        let mut req = client.get(url).timeout(Duration::from_secs(3));
+        if let Some(k) = api_key {
+            req = req.bearer_auth(k);
+        }
+        req.send()
+    };
+    // One more try when the first never got an answer (a refused or just-closed connection).
+    let r = match send().await {
+        Ok(r) => r,
+        Err(_) => {
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            send().await.ok()?
+        }
+    };
     if !r.status().is_success() {
         return None;
     }
