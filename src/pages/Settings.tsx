@@ -282,6 +282,7 @@ export default function SettingsPage() {
           </SettingsSection>
 
           <SettingsSection
+            id="settings-sharing"
             title="Community results"
             description="Sharing sends the model name, engine, suite, thinking state, the speed numbers and a hardware summary (CPU, GPU, RAM). Anvil never sends file paths, addresses, prompts or your install id in readable form."
           >

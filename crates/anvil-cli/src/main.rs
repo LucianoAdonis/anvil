@@ -38,6 +38,7 @@ USAGE:
   anvil run <quality|multi-agent|thinking-pair|parallel-sweep|suite> --url URL --model ID
             [--thinking off|on|default] [--suite S] [--levels 1,2,4] [--turns N] [--label L]
                                    Run any of the app's run types and save the result
+  anvil --version                  Print the version
   anvil build [--tier ID]          This PC's build tier, community-reported speeds and the
                                    biggest models it can run (JSON)
 
@@ -68,6 +69,10 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
     // `anvil bench --help` prints the help; it never runs the command.
     if args.iter().any(|a| a == "--help" || a == "-h") || args.first().is_some_and(|a| a == "help") {
         println!("{HELP}");
+        return Ok(());
+    }
+    if args.first().is_some_and(|a| a == "--version" || a == "-V" || a == "version") {
+        println!("anvil {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
     let store = Store::open(Store::default_root())?;
@@ -142,6 +147,9 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
         }
         Some("info") => {
             let path = args.get(1).ok_or_else(|| anvil_core::Error::Invalid("info needs a .gguf path".into()))?;
+            if !std::path::Path::new(path).is_file() {
+                return Err(anvil_core::Error::Invalid(format!("{path} is not a file")));
+            }
             let info = gguf::read_gguf_header(std::path::Path::new(path))?;
             println!("{}", serde_json::to_string_pretty(&serde_json::json!({
                 "name": info.name, "architecture": info.architecture, "layers": info.block_count,
@@ -259,7 +267,11 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
             println!("Saved {}", path.display());
         }
         Some("results") => {
-            for r in store.results()? {
+            let results = store.results()?;
+            if results.is_empty() {
+                println!("No saved results yet. Run `anvil bench` or a benchmark in the app.");
+            }
+            for r in results {
                 let decode = r.scenarios.iter().find(|s| s.id == "chat").map(|s| s.decode_tps.median).unwrap_or(0.0);
                 println!("{}  {:<10} {:<9} {:?}  chat decode {:.1} tok/s  {}", r.id, r.engine.display_name(), r.suite, r.validity, decode, r.model);
             }
@@ -340,7 +352,11 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
             }
         }
         Some("profiles") => {
-            for p in store.profiles()? {
+            let profiles = store.profiles()?;
+            if profiles.is_empty() {
+                println!("No profiles yet. Create one on the app's Profiles page.");
+            }
+            for p in profiles {
                 let auto = |v: Option<u64>| v.map(|n| n.to_string()).unwrap_or_else(|| "auto".into());
                 println!("{:<24} {:<10} {} (ctx {} x {}, thinking {:?})", p.name, p.engine.display_name(), p.model, auto(p.context), auto(p.parallel.map(u64::from)), p.thinking);
             }
@@ -394,7 +410,11 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 .ok_or_else(|| anvil_core::Error::Invalid("no build tier matches (or unknown --tier)".into()))?;
             println!("{}", serde_json::to_string_pretty(&view)?);
         }
-        _ => println!("{HELP}"),
+        None => println!("{HELP}"),
+        Some(other) => {
+            println!("{HELP}");
+            return Err(anvil_core::Error::Invalid(format!("unknown command: {other}")));
+        }
     }
     Ok(())
 }
