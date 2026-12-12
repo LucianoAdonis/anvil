@@ -436,6 +436,34 @@ pub struct LlamaCppAssets {
 /// Only names that start with `llama-` and end with `.zip` count as main builds.
 /// Returns `None` when no asset matches.
 pub fn choose_llamacpp_asset(assets: &[ReleaseAsset], os: Os, gpu: GpuVendor) -> Option<LlamaCppAssets> {
+    choose_llamacpp_asset_for(assets, os, gpu, None)
+}
+
+/// The newest CUDA major version an NVIDIA card can run, or `None` when nothing rules one out.
+/// CUDA 13 needs an R580 or newer driver and dropped Maxwell, Pascal and Volta cards (GTX 900 and
+/// 10 series, MX100 to MX300, TITAN X/Xp/V, Quadro M/P/GV, Tesla M/P/V), so those get CUDA 12.
+/// `driver` is nvidia-smi's `driver_version` (`566.36`); an unreadable one rules nothing out.
+pub fn cuda_major_limit(gpu_name: &str, driver: Option<&str>) -> Option<u32> {
+    let old_driver = driver
+        .and_then(|d| d.trim().split('.').next()?.parse::<u32>().ok())
+        .is_some_and(|major| major < 580);
+    let n = gpu_name.to_ascii_uppercase();
+    let has = |p: &str| n.contains(p);
+    let pre_turing = has("GTX 9")
+        || has("GTX 10")
+        || has("GT 10")
+        || has("GTX TITAN")
+        || has("TITAN X")
+        || has("TITAN V")
+        || ["MX1", "MX2", "MX3"].iter().any(|p| has(p))
+        || ["QUADRO M", "QUADRO P", "QUADRO GV", "TESLA M", "TESLA P", "TESLA V"].iter().any(|p| has(p));
+    (old_driver || pre_turing).then_some(12)
+}
+
+/// [`choose_llamacpp_asset`] for a card that cannot run every CUDA version: with
+/// `max_cuda_major` set, Windows + NVIDIA takes the newest CUDA build of at most that major
+/// version, and the Vulkan build when the release has none.
+pub fn choose_llamacpp_asset_for(assets: &[ReleaseAsset], os: Os, gpu: GpuVendor, max_cuda_major: Option<u32>) -> Option<LlamaCppAssets> {
     // Helper to parse CUDA version from a name like "...cuda-12.4-x64..."
     let parse_cuda_version = |name: &str| -> Option<Vec<u32>> {
         if let Some(start) = name.find("cuda-") {
@@ -481,7 +509,7 @@ pub fn choose_llamacpp_asset(assets: &[ReleaseAsset], os: Os, gpu: GpuVendor) ->
                 // Only Windows CUDA builds: releases also ship `-bin-ubuntu-cuda-<ver>-x64`,
                 // which parse to the same CUDA version and must never be picked here.
                 for asset in main_candidates.iter().filter(|a| a.name.contains("-bin-win-cuda-")) {
-                    if let Some(ver) = parse_cuda_version(&asset.name) {
+                    if let Some(ver) = parse_cuda_version(&asset.name).filter(|v| max_cuda_major.is_none_or(|m| v.first().is_some_and(|major| *major <= m))) {
                         match &best {
                             Some((_, current_ver)) => {
                                 // Compare lexicographically as numbers
@@ -510,6 +538,9 @@ pub fn choose_llamacpp_asset(assets: &[ReleaseAsset], os: Os, gpu: GpuVendor) ->
                         main: (*main_asset).clone(),
                         extra,
                     })
+                } else if max_cuda_major.is_some() {
+                    // No CUDA build this card can run: Vulkan works on every NVIDIA card.
+                    find("-win-vulkan-x64.zip")
                 } else {
                     None
                 }
@@ -951,6 +982,27 @@ mod tests {
         assert_eq!(pick.extra[0].name, "cudart-llama-bin-win-cuda-13.5-x64.zip");
         let only_ubuntu = vec![a("llama-b7200-bin-ubuntu-cuda-13.5-x64.tar.gz")];
         assert_eq!(choose_llamacpp_asset(&only_ubuntu, Os::Windows, GpuVendor::Nvidia), None);
+    }
+
+    #[test]
+    fn older_nvidia_cards_and_drivers_get_cuda_12() {
+        assert_eq!(cuda_major_limit("NVIDIA GeForce RTX 5090", Some("581.57")), None);
+        assert_eq!(cuda_major_limit("NVIDIA GeForce RTX 3060", Some("566.36")), Some(12), "driver before R580");
+        assert_eq!(cuda_major_limit("NVIDIA GeForce GTX 1080 Ti", Some("581.57")), Some(12), "Pascal");
+        assert_eq!(cuda_major_limit("NVIDIA GeForce GTX 970", None), Some(12), "Maxwell");
+        assert_eq!(cuda_major_limit("NVIDIA GeForce MX250", None), Some(12));
+        assert_eq!(cuda_major_limit("Quadro P4000", None), Some(12));
+        assert_eq!(cuda_major_limit("NVIDIA GeForce GTX 1660 SUPER", Some("581.57")), None, "Turing runs CUDA 13");
+        assert_eq!(cuda_major_limit("NVIDIA GeForce MX450", None), None, "Turing");
+        assert_eq!(cuda_major_limit("NVIDIA GeForce RTX 4070", Some("weird")), None);
+
+        let pick = choose_llamacpp_asset_for(&release(), Os::Windows, GpuVendor::Nvidia, Some(12)).unwrap();
+        assert_eq!(pick.main.name, "llama-b7100-bin-win-cuda-12.4-x64.zip");
+        assert_eq!(pick.extra[0].name, "cudart-llama-bin-win-cuda-12.4-x64.zip");
+        let no_12: Vec<_> = release().into_iter().filter(|x| !x.name.contains("cuda-12")).collect();
+        let pick = choose_llamacpp_asset_for(&no_12, Os::Windows, GpuVendor::Nvidia, Some(12)).unwrap();
+        assert_eq!(pick.main.name, "llama-b7100-bin-win-vulkan-x64.zip");
+        assert!(pick.extra.is_empty());
     }
 
     #[test]

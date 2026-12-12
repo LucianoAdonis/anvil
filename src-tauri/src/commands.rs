@@ -186,7 +186,14 @@ async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, cance
     progress("Reading the latest llama.cpp release".into());
     let release = install::latest_engine_release("ggml-org/llama.cpp").await?;
     let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
-    let pick = install::choose_llamacpp_asset(&release.assets, Os::current(), hw.primary_gpu_vendor())
+    // An NVIDIA card or driver too old for CUDA 13 gets the CUDA 12 build.
+    let cuda_limit = hw
+        .gpus
+        .iter()
+        .filter(|g| g.vendor == install::GpuVendor::Nvidia)
+        .max_by_key(|g| g.vram_total_mb)
+        .and_then(|g| install::cuda_major_limit(&g.name, g.driver.as_deref()));
+    let pick = install::choose_llamacpp_asset_for(&release.assets, Os::current(), hw.primary_gpu_vendor(), cuda_limit)
         .ok_or_else(|| Error::Other(format!("no llama.cpp build in {} matches this machine", release.tag)))?;
     // Side by side (#9): each build gets its own folder and the previous ones stay for rollback.
     let staging = anvil_core::engines::builds::staging_dir(&engines_dir, &release.tag)?;
