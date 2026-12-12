@@ -2934,7 +2934,7 @@ export const appuxApi = {
   tipsRestore: (id: string | null) => invoke<DismissedTip[]>("tips_restore", { id }),
   /** The commands model_load would run (LM Studio, Ollama, llama.cpp), shown before it runs. */
   /** `opts`: the port or Replace chosen after a refusal (llama.cpp and MLX-LM). */
-  loadPreview: (kind: EngineKind, model: string, context: number | null, opts: LoadOptions = {}) => invoke<string[]>("model_load_preview", { kind, model, context, port: opts.port ?? null, replace: opts.replace ?? null }),
+  loadPreview: (kind: EngineKind, model: string, context: number | null, opts: LoadOptions = {}) => invoke<string[]>("model_load_preview", { kind, model, context, port: opts.port ?? null, replace: opts.replace ?? null, ownServer: opts.ownServer ?? null }),
 };
 
 // ─── llama.cpp router (0.6): anvil-core engines::router, src-tauri router_run.rs ───

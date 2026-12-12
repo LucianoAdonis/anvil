@@ -671,7 +671,7 @@ pub async fn engine_preflight(state: State<'_, AppState>, req: PreflightRequest)
         profile.port = req.port;
     }
     if req.port.is_none() && !req.replace && !req.own_server {
-        if let Some(decision) = crate::router_run::preview(&state, &profile).await {
+        if let Some(decision) = crate::router_run::plan(&state, &profile).await.map(|p| p.decision) {
             let port = match &decision {
                 StartDecision::Start { port, .. } => *port,
                 StartDecision::Load { base_url, .. } => start_guard::port_of(base_url).unwrap_or(9931),
@@ -2196,7 +2196,13 @@ pub fn profile_command_preview(state: State<'_, AppState>, mut profile: Profile,
     // llama.cpp: flags spelled and checked the way the installed build's --help says, once it
     // has been read (in the background on first use, so the editor never waits for it).
     let help = (profile.engine == EngineKind::LlamaCpp).then(|| crate::llama_help::cached_or_warm(Path::new(&program))).flatten();
-    let command = profile.with_auto_mmproj(None).command_preview_with(&program, None, help.as_ref());
+    let mut command = profile.with_auto_mmproj(None).command_preview_with(&program, None, help.as_ref());
+    // A llama.cpp profile that runs in the router: the same flags, but as a preset of the router.
+    if profile.engine == EngineKind::LlamaCpp {
+        if let Some(id) = crate::router_run::editor_id(&state, &profile, help.as_ref()) {
+            command.load_note = Some(anvil_core::engines::router::editor_note(&id));
+        }
+    }
     ArgsPreview { parsed: profile.args.clone(), parse_error, command }
 }
 

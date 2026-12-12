@@ -255,9 +255,16 @@ pub(crate) async fn try_start(app: &AppHandle, state: &State<'_, AppState>, prof
     Ok(Routed::Started(state.running.routed(app, &key, profile, &base, &id, Some(note))))
 }
 
-/// What a start of `profile` would do in the router, for the preflight line: `None` when it
-/// gets a server of its own. Nothing is written or started.
-pub(crate) async fn preview(state: &State<'_, AppState>, profile: &Profile) -> Option<anvil_core::engines::start_guard::StartDecision> {
+/// What a start of `profile` would do in the router: the decision the preflight line shows and
+/// the steps previews show (the router's command line when it is not running yet, then the load).
+pub(crate) struct RouterPlan {
+    pub decision: anvil_core::engines::start_guard::StartDecision,
+    pub steps: Vec<String>,
+}
+
+/// The router plan for `profile`, or `None` when it gets a server of its own. Nothing is written
+/// or started.
+pub(crate) async fn plan(state: &State<'_, AppState>, profile: &Profile) -> Option<RouterPlan> {
     use anvil_core::engines::start_guard::StartDecision;
     if profile.engine != EngineKind::LlamaCpp || profile.model.trim().is_empty() {
         return None;
@@ -275,15 +282,32 @@ pub(crate) async fn preview(state: &State<'_, AppState>, profile: &Profile) -> O
     Some(match running_base(state).await {
         Some(base) => {
             let port = start_guard::port_of(&base).unwrap_or(9931);
-            StartDecision::Load { note: format!("Loads into the llama.cpp router on :{port} as \"{id}\"; every tool uses {base}/v1."), base_url: base, owner: Some(ROUTER_KEY.into()) }
+            let steps = router::load_steps(None, &base, &id);
+            RouterPlan { decision: StartDecision::Load { note: format!("Loads into the llama.cpp router on :{port} as \"{id}\"; every tool uses {base}/v1."), base_url: base, owner: Some(ROUTER_KEY.into()) }, steps }
         }
         None => {
             let preferred = start_guard::default_start_port(EngineKind::LlamaCpp);
             let port = if crate::engine_guard::port_takes_a_server(preferred) { preferred } else { start_guard::next_free_port(preferred + 1, 100, &[], crate::engine_guard::port_takes_a_server).unwrap_or(preferred) };
             let moved = if port == preferred { String::new() } else { format!(" (:{preferred} is taken)") };
-            StartDecision::Start { port, note: Some(format!("Starts the llama.cpp router on :{port}{moved} and loads \"{id}\" into it; every tool uses one URL.")) }
+            let args = router::router_args(&preset_path(state).to_string_lossy(), port, help.as_ref());
+            let steps = router::load_steps(Some((&exe.to_string_lossy(), &args)), &start_guard::local_url(port), &id);
+            RouterPlan { decision: StartDecision::Start { port, note: Some(format!("Starts the llama.cpp router on :{port}{moved} and loads \"{id}\" into it; every tool uses one URL.")) }, steps }
         }
     })
+}
+
+/// The router id a profile editor shows for `profile`, when it would run in the router (sync:
+/// the editor's live preview never waits). `help` is the cached help of the installed build.
+pub(crate) fn editor_id(state: &AppState, profile: &Profile, help: Option<&HelpFlags>) -> Option<String> {
+    let settings = state.store.settings().ok()?;
+    if router::own_server_reason(profile, false, settings.llamacpp_router, router::supports_router(help)).is_some() || profile.model.trim().is_empty() {
+        return None;
+    }
+    let path = profile.model.clone();
+    let (key, id) = key_and_id(profile, &path);
+    // Only what the preset file can hold: env and raw flags are checked without a model path.
+    router::entry_for(profile, &key, &id, if Path::new(&path).is_file() { &path } else { "model.gguf" }, LlamaNames::from_help(help), help).ok()?;
+    Some(id)
 }
 
 /// Unload `id` from the router at `base`.

@@ -48,7 +48,7 @@ pub fn tips_restore(state: State<'_, AppState>, id: Option<String>) -> Result<Ve
 /// the start guard would pick (or `port`, after "Use port N"; `replace`, after "Replace");
 /// nothing when the model is already served.
 #[tauri::command]
-pub async fn model_load_preview(state: State<'_, AppState>, kind: EngineKind, model: String, context: Option<u64>, port: Option<u16>, replace: Option<bool>) -> Result<Vec<String>> {
+pub async fn model_load_preview(state: State<'_, AppState>, kind: EngineKind, model: String, context: Option<u64>, port: Option<u16>, replace: Option<bool>, own_server: Option<bool>) -> Result<Vec<String>> {
     match kind {
         EngineKind::LmStudio | EngineKind::Ollama => model_ops::load_steps(kind, &model, context)
             .ok_or_else(|| Error::Invalid(format!("'{model}' is not a model name {} accepts", kind.display_name()))),
@@ -59,6 +59,12 @@ pub async fn model_load_preview(state: State<'_, AppState>, kind: EngineKind, mo
             let inst = install::find_installation(kind, &state.store.engines_dir());
             let exe = inst.path.ok_or_else(|| Error::Other(format!("{} is not installed", kind.display_name())))?;
             let mut profile = crate::commands::quick_profile(&state, kind, Some(model), port, context, None);
+            // llama.cpp into the router (what model_load does without a port or own_server).
+            if kind == EngineKind::LlamaCpp && port.is_none() && !own_server.unwrap_or(false) && !replace.unwrap_or(false) {
+                if let Some(plan) = crate::router_run::plan(&state, &profile).await {
+                    return Ok(plan.steps);
+                }
+            }
             let pf = crate::engine_guard::preflight(&state, &profile, replace.unwrap_or(kind == EngineKind::MlxLm)).await?;
             match pf.decision {
                 StartDecision::Start { port, .. } | StartDecision::Replace { port, .. } => {

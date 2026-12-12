@@ -661,6 +661,19 @@ pub async fn model_run_plan(state: State<'_, AppState>, target: RunTarget) -> Re
     let Some(mut plan) = model_ops::plan_run(&target, &installed, &lms, &ollama, &serve) else { return Ok(None) };
     if matches!(plan.engine, EngineKind::LlamaCpp | EngineKind::MlxLm) {
         let profile = crate::commands::quick_profile(&state, plan.engine, Some(plan.model.clone()), target.port, None, None);
+        // llama.cpp into the router: its steps and decision (what model_run does without a port).
+        if plan.engine == EngineKind::LlamaCpp && target.port.is_none() && !target.replace {
+            if let Some(rp) = crate::router_run::plan(&state, &profile).await {
+                plan.port = match &rp.decision {
+                    StartDecision::Start { port, .. } => Some(*port),
+                    StartDecision::Load { base_url, .. } => anvil_core::engines::start_guard::port_of(base_url),
+                    _ => None,
+                };
+                plan.steps = rp.steps;
+                plan.decision = Some(rp.decision);
+                return Ok(Some(plan));
+            }
+        }
         let pf = crate::engine_guard::preflight(&state, &profile, target.replace || plan.engine == EngineKind::MlxLm).await?;
         match &pf.decision {
             StartDecision::Start { port, .. } | StartDecision::Replace { port, .. } => {

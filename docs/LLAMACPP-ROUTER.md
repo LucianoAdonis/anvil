@@ -41,6 +41,11 @@ On L's MacBook Air (M4, 24 GB), Homebrew llama.cpp b12359, with Anvil's preset f
 - Found: the 9B with Auto context took 231168 tokens beside the loaded 1.5B, and every request answered 500 "Compute error." (Metal out of memory) while `/models` kept saying "loaded". Fixed by pinning Auto contexts (above).
 - At start and after a reload the router briefly starts each model to measure its memory (the `memory` object in `/models`, which Anvil does not read yet).
 
+## Previews and "What the engine applied"
+
+- Launch previews (Run this model, the models drawer, the Engines launch line) show the router's steps for a llama.cpp start that goes into the router: its command line when it is not running yet, then `POST /models/load`. Benchmarks preview their own server. The profile editor keeps the full flag line and says under it that the flags go into the router's preset file.
+- "What the engine applied" asks the model's own server through the router (`/props?model=<id>&autoload=false` and `/slots`), so it never loads a model to read it. The router's console is shared by every model, so the load log (and with it the memory comparison) is not read for router models.
+
 ## Not covered yet
 
 - The Anvil app itself was not driven on the Mac yet (the check used Anvil's preset and arguments with the real llama-server).

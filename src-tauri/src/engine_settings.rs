@@ -33,6 +33,15 @@ pub(crate) async fn get_json(client: &reqwest::Client, url: &str, key: Option<&s
     r.json::<Value>().await.ok()
 }
 
+/// `<base>/<path>?model=<id>&autoload=false`: a model's own endpoint through the llama.cpp
+/// router, without loading a model that is not loaded.
+fn router_url(base: &str, path: &str, id: &str) -> String {
+    match reqwest::Url::parse_with_params(&format!("{base}/{path}"), &[("model", id), ("autoload", "false")]) {
+        Ok(u) => u.to_string(),
+        Err(_) => format!("{base}/{path}"),
+    }
+}
+
 /// The GGUF a run serves: the `-m`/`--model` argument it was started with, else the profile's
 /// model when that is a file.
 fn served_file(record: Option<&ManagedRecord>, profile: Option<&Profile>) -> Option<String> {
@@ -107,14 +116,31 @@ pub async fn engine_effective(state: State<'_, AppState>, req: EffectiveRequest)
     let mut r = Reported::default();
     match req.engine {
         EngineKind::LlamaCpp | EngineKind::Llamafile | EngineKind::KoboldCpp => {
-            if let Some(v) = get_json(&client, &format!("{base}/props"), key).await {
-                effective::read_llama_props(&v, &mut r);
-            }
-            if let Some(v) = get_json(&client, &format!("{base}/slots"), key).await {
-                effective::read_llama_slots(&v, &mut r);
-            }
-            if let Some(rec) = &record {
-                effective::read_llama_log(&state.running.logs(&rec.key), &mut r);
+            let props = get_json(&client, &format!("{base}/props"), key).await;
+            let router = props.as_ref().is_some_and(|v| v.get("role").and_then(Value::as_str) == Some("router"));
+            if router {
+                // The llama.cpp router: ask the model's own server, through the router, without
+                // loading it (`autoload=false`). Its console is the router's, shared by every
+                // model, so the load log is not read.
+                let id = record.as_ref().and_then(|rec| rec.loaded.first().cloned()).or(req.model.clone());
+                if let Some(id) = id {
+                    if let Some(v) = get_json(&client, &router_url(&base, "props", &id), key).await {
+                        effective::read_llama_props(&v, &mut r);
+                    }
+                    if let Some(v) = get_json(&client, &router_url(&base, "slots", &id), key).await {
+                        effective::read_llama_slots(&v, &mut r);
+                    }
+                }
+            } else {
+                if let Some(v) = &props {
+                    effective::read_llama_props(v, &mut r);
+                }
+                if let Some(v) = get_json(&client, &format!("{base}/slots"), key).await {
+                    effective::read_llama_slots(&v, &mut r);
+                }
+                if let Some(rec) = &record {
+                    effective::read_llama_log(&state.running.logs(&rec.key), &mut r);
+                }
             }
         }
         EngineKind::Ollama => {
@@ -250,4 +276,14 @@ pub async fn lmstudio_reload(app: AppHandle, state: State<'_, AppState>, req: Re
         format!("Unloaded {} from LM Studio and loaded it again with this profile.", unloaded.join(", "))
     };
     crate::commands::lms_run(&app, &state, profile, port, false, None, Some(note), claim).await
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn router_urls_name_the_model_and_never_load_it() {
+        assert_eq!(router_url("http://127.0.0.1:9931", "props", "qwen-32k"), "http://127.0.0.1:9931/props?model=qwen-32k&autoload=false");
+        assert_eq!(router_url("http://127.0.0.1:9931", "slots", "ggml-org/gemma:Q4_K_M"), "http://127.0.0.1:9931/slots?model=ggml-org%2Fgemma%3AQ4_K_M&autoload=false");
+    }
 }

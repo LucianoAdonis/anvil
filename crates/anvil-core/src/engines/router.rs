@@ -218,6 +218,24 @@ pub fn router_args(preset_path: &str, port: u16, help: Option<&HelpFlags>) -> Ve
     args
 }
 
+/// The steps a load into the router runs, as previews show them: the router's own command line
+/// first when it is not running yet (`start`: program and its arguments), then the load request.
+pub fn load_steps(start: Option<(&str, &[String])>, base_url: &str, id: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some((program, args)) = start {
+        let line: Vec<String> = std::iter::once(program.to_string()).chain(args.iter().cloned()).map(|a| crate::profiles::quote_arg(&a)).collect();
+        out.push(line.join(" "));
+    }
+    out.push(format!("POST {}/models/load {}", base_url.trim_end_matches('/'), serde_json::json!({ "model": id })));
+    out
+}
+
+/// What the profile editor says under the command line of a llama.cpp profile that runs in the
+/// router: the flags go into the router's preset file as model `id`, without host and port.
+pub fn editor_note(id: &str) -> String {
+    format!("Runs in the llama.cpp router as model \"{id}\": these flags go into the router's preset file (host, port and the model path are the router's), and every tool reaches it at one URL.")
+}
+
 /// A model's state in the router.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -526,6 +544,18 @@ mod tests {
         assert_eq!(load_answer(400, r#"{"error":{"code":400,"message":"model is already running","type":"invalid_request_error"}}"#), LoadAnswer::AlreadyRunning);
         assert_eq!(load_answer(404, r#"{"error":{"code":404,"message":"model is not found","type":"not_found_error"}}"#), LoadAnswer::NotFound);
         assert!(matches!(load_answer(500, "boom"), LoadAnswer::Failed(m) if m.contains("500")));
+    }
+
+    #[test]
+    fn preview_steps() {
+        let args = router_args("/h/My Anvil/llamacpp-router.ini", 9931, None);
+        let steps = load_steps(Some(("/opt/homebrew/bin/llama-server", &args)), "http://127.0.0.1:9931/", "qwen-32k");
+        assert_eq!(steps.len(), 2);
+        assert!(steps[0].starts_with("/opt/homebrew/bin/llama-server --models-preset "));
+        assert!(steps[0].contains("\"/h/My Anvil/llamacpp-router.ini\"") || steps[0].contains("'/h/My Anvil/llamacpp-router.ini'"), "{}", steps[0]);
+        assert_eq!(steps[1], r#"POST http://127.0.0.1:9931/models/load {"model":"qwen-32k"}"#);
+        assert_eq!(load_steps(None, "http://127.0.0.1:9931", "a").len(), 1);
+        assert!(editor_note("a").contains("\"a\""));
     }
 
     #[test]

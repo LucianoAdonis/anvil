@@ -103,7 +103,7 @@ export default function StartModel({
     let cancelled = false;
     setPreviewError(null);
     Promise.resolve()
-      .then(() => (chose ? appuxApi.loadPreview(kind, model, ctxNum, choice) : appuxApi.loadPreview(kind, model, ctxNum)))
+      .then(() => (chose || kind === "llamacpp" ? appuxApi.loadPreview(kind, model, ctxNum, kind === "llamacpp" ? { ...choice, ownServer: true } : choice) : appuxApi.loadPreview(kind, model, ctxNum)))
       .then((s) => { if (!cancelled) { setSteps(s); setRefusal(null); } })
       .catch(async (e) => {
         const reason = errorText(e);
