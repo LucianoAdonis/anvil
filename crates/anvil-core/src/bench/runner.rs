@@ -115,6 +115,11 @@ pub(crate) fn http_client() -> Result<reqwest::Client> {
         .timeout(Duration::from_secs(900))
         .connect_timeout(Duration::from_secs(5))
         .no_proxy()
+        // A fresh connection for every request. llama-server closes a kept-alive connection
+        // after a few requests or seconds; reusing one it just closed failed with "error sending
+        // request" before the request reached it (4 of 10 requests of a quick suite against
+        // llama.cpp b12359 on a Mac, and the /props read). A local connect costs microseconds.
+        .pool_max_idle_per_host(0)
         .build()?)
 }
 
