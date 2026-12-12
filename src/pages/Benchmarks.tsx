@@ -745,7 +745,7 @@ export default function Benchmarks() {
         {showGuidance && shareInfo.available && !shareInfo.enabled && results.some((r) => r.validity !== "invalid") && (
           <Notice tone="info">
             <span>Sharing with the community is off, so results have no Share button. Settings lists what sharing sends.</span>{" "}
-            <Button size="sm" variant="ghost" icon="settings" onClick={() => goTo("settings")}>Open Settings</Button>
+            <Button size="sm" variant="ghost" icon="settings" onClick={() => goTo("settings", "sharing")}>Open Settings</Button>
           </Notice>
         )}
         {results.length === 0 ? (

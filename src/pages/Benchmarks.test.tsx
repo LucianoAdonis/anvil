@@ -1,3 +1,4 @@
+import { NavContext } from "../lib/nav";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent, act, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -57,6 +58,18 @@ describe("Benchmarks", () => {
     render(<Benchmarks />);
     expect(await screen.findByText(/Sharing with the community is off/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^share$/i })).not.toBeInTheDocument();
+  });
+
+  it("opens Settings at the sharing switch, not at the top", async () => {
+    vi.mocked(api.shareInfo).mockResolvedValueOnce({ available: true, enabled: false, community_url: "https://anvil-results.convex.site" });
+    const goTo = vi.fn();
+    render(
+      <NavContext.Provider value={goTo}>
+        <Benchmarks />
+      </NavContext.Provider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: /open settings/i }));
+    expect(goTo).toHaveBeenCalledWith("settings", "sharing");
   });
 
   it("shares the selected results at once", async () => {
