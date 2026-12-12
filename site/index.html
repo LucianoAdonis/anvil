@@ -15,15 +15,13 @@
   <meta property="og:description" content="Install engines, pick models that fit your PC, chat with tools, and measure everything. Free and open source." />
   <meta property="og:image" content="https://anvil.neorgon.com/screenshots/home-light.png" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#0e1115" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f3f3f1" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)" />
   <link rel="icon" href="favicon.ico" sizes="48x48" />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="manifest" href="site.webmanifest" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" />
+  <link rel="preload" href="fonts/D-DIN-Bold.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="styles.css" />
   <script>
     // Before first paint: the saved theme (if any) and a flag that turns on the scripted layout.
@@ -71,11 +69,8 @@
 
   <main id="main">
     <section class="hero" id="top">
-      <div class="hero-glow" aria-hidden="true"></div>
-      <canvas class="forge" id="forge" aria-hidden="true"></canvas>
       <div class="wrap hero-inner">
-        <p class="pill reveal"><span class="dot"></span>Free and open source, MIT license</p>
-        <h1 class="reveal" style="--d:1">Run local AI models<br class="br-wide" /> <span class="hot">without the guesswork.</span></h1>
+        <h1>Run local AI models <span class="hot">without the guesswork.</span></h1>
         <p class="lead reveal" style="--d:2">Anvil installs the engines, shows which models fit your PC, starts them with sensible settings, chats with tools, and measures how fast they really are. One desktop app, one model folder, no account.</p>
         <div class="cta reveal" style="--d:3">
           <a id="primary-download" class="btn primary" href="download/">
@@ -84,7 +79,8 @@
           </a>
           <a class="btn ghost" href="#tour">Take the tour</a>
         </div>
-        <p class="fine reveal" style="--d:3" id="primary-note">Windows 10 and 11, and macOS on Apple Silicon. Linux builds are planned.</p>
+        <p class="dl-next" id="dl-next" role="status" hidden></p>
+        <p class="fine reveal" style="--d:3" id="primary-note">Free and open source (MIT). Windows 10 and 11, and macOS 11 or later. Linux builds are planned.</p>
         <a class="hero-sim reveal" style="--d:3" href="simulator/"><span class="hero-sim-tag">New</span><span>How fast will a model run on your Mac or PC? <strong>Try the speed simulator</strong></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
 
         <figure class="window hero-shot reveal" style="--d:4">
@@ -308,7 +304,6 @@
       <div class="wrap">
         <div class="sim-teaser reveal">
           <div class="sim-teaser-copy">
-            <p class="eyebrow">Speed simulator</p>
             <h2 id="simulator-title">How fast will it run? Check before you download.</h2>
             <p>Expected tokens per second for popular model sizes on Macs from M1 to M5, PC builds from an RTX 3060 to two RTX 3090s, shared-memory PCs and CPU-only machines, with llama.cpp, LM Studio, Ollama, MLX and vLLM side by side. Measured where someone ran it, with the source linked; labelled estimates everywhere else.</p>
             <ul class="sim-teaser-facts" aria-label="What is in the simulator">
