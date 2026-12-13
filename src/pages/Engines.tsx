@@ -784,6 +784,7 @@ function PackageCard({ entry, presence, starting, now, run, runCount, busy, inst
             <Badge tone={presenceTone(presence)} dot title={presence.detail}>{presence.label}</Badge>
           ) : run && <Badge tone={run.state === "starting" ? "warn" : "ok"} dot>{run.state === "starting" ? "Starting" : "Running"}</Badge>}
           {!info.can_launch && <Badge>Detect and connect</Badge>}
+          {info.untested && <Badge tone="warn" title="Added from the project's docs and code; not yet checked against a real server in Anvil">Untested</Badge>}
           <Chip title="License">{info.license}</Chip>
           <span className="small subtle">{info.platforms.map((p) => PLATFORM_LABEL[p]).join(", ")}</span>
         </div>

@@ -110,6 +110,8 @@ fn more_plans(kind: EngineKind, os: Os) -> InstallPlan {
             Os::Macos => v(&["brew", "install", "--cask", "lemonade-server"]),
             Os::Linux => None,
         }, if os == Os::Linux { Some("sudo snap install lemonade-server") } else { None }),
+        // Read from the Basalt README and docs/platforms.md (v0.7.3, 2026-12-13); not yet run in Anvil.
+        Basalt => plan(kind, "Basalt runs only on NVIDIA Blackwell GPUs (RTX 50 series, DGX Spark) on Windows or Linux, with an R580 or newer driver and CUDA 13's cuBLAS. Anvil does not install it yet: unpack the archive from its latest release, run `uv sync` and `bin/basalt doctor` in its folder, download a .basalt pack, and start `bin/basalt serve --config basalt_config.json`; Anvil looks for it on port 8080.", "https://github.com/jesdga95/basalt/releases/latest", None, Some(if os == Os::Windows { "uv sync; .\\bin\\basalt.exe doctor; .\\bin\\basalt.exe serve --config basalt_config.json" } else { "uv sync && bin/basalt doctor && bin/basalt serve --config basalt_config.json" })),
         _ => plan(kind, "Any OpenAI-compatible server can be added by URL in Settings.", "https://platform.openai.com/docs/api-reference/chat", None, None),
     }
 }
@@ -336,7 +338,9 @@ fn known_locations(kind: EngineKind, engines_dir: &Path) -> Vec<PathBuf> {
         | EngineKind::TabbyApi
         | EngineKind::TextGen
         | EngineKind::Msty
-        | EngineKind::Lemonade => vec![],
+        | EngineKind::Lemonade
+        // Basalt is an unpacked release archive wherever the user put it; Anvil only connects to it.
+        | EngineKind::Basalt => vec![],
     }
 }
 
@@ -356,6 +360,7 @@ fn cli_name(kind: EngineKind) -> Option<&'static str> {
         EngineKind::Jan => Some("jan"),
         EngineKind::LocalAi => Some("local-ai"),
         EngineKind::Lemonade => Some("lemonade"),
+        EngineKind::Basalt => Some("basalt"),
         EngineKind::TabbyApi | EngineKind::TextGen | EngineKind::Gpt4All | EngineKind::Msty => None,
     }
 }

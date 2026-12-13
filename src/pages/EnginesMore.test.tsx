@@ -57,6 +57,18 @@ describe("Engines: more engines", () => {
     expect(within(vllm).queryByRole("button", { name: /launch/i })).not.toBeInTheDocument();
   });
 
+  it("marks Basalt untested, under Detect and connect, with no install or launch button", async () => {
+    render(<Engines />);
+    const section = (await screen.findByRole("heading", { name: "Detect and connect" })).closest("section") as HTMLElement;
+    const basalt = within(section).getByRole("article", { name: "Basalt" });
+    expect(within(basalt).getByText("Untested")).toHaveAttribute("title", expect.stringMatching(/not yet checked against a real server/));
+    expect(within(basalt).getByText(/Anvil looks for it on port 8080/)).toBeInTheDocument();
+    expect(within(basalt).queryByRole("button", { name: /install/i })).not.toBeInTheDocument();
+    expect(within(basalt).queryByRole("button", { name: /launch/i })).not.toBeInTheDocument();
+    // Engines Anvil has tested carry no such badge.
+    expect(within(await card("vLLM")).queryByText("Untested")).not.toBeInTheDocument();
+  });
+
   it("installs release-file engines through engine_install_release", async () => {
     render(<Engines />);
     await showCatalog();
