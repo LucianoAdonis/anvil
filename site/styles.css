@@ -151,6 +151,7 @@ svg.fill { fill: currentColor; stroke: none; }
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; min-width: 40px; padding: 0 10px; border: 1px solid transparent; border-radius: 3px; background: transparent; color: var(--text-2); font: 600 14px var(--sans); text-decoration: none; cursor: pointer; transition: color 0.2s, background-color 0.2s, border-color 0.2s; }
 .icon-btn:hover { color: var(--text); background: var(--surface-2); border-color: var(--line); }
 .icon-btn svg { width: 18px; height: 18px; }
+.icon-btn.lang { font: 700 15px/1 var(--din-label); letter-spacing: 0.08em; }
 
 /* Nav */
 .nav { position: sticky; top: 0; z-index: 40; height: var(--nav-h); background: color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter: saturate(160%) blur(14px); -webkit-backdrop-filter: saturate(160%) blur(14px); border-bottom: 1px solid transparent; transition: border-color 0.3s, box-shadow 0.3s, background-color 0.3s; }
@@ -520,3 +521,4 @@ a.sim-tag.measured::after, a.sim-tag.reported::after { content: ""; width: 5px; 
 /* Signing notes: <html data-windows-signing> picks which [data-signing-when] variant shows. */
 html:not([data-windows-signing="signpath"]) [data-signing-when="signpath"],
 html[data-windows-signing="signpath"] [data-signing-when="off"] { display: none; }
+html[lang="es"] .dl-card.current::after { content: "Tu sistema"; }

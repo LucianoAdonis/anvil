@@ -12,7 +12,12 @@ const MODELS = [
   { id: "inkling2mini", label: "Inkling 2 Mini" },
   { id: "70b", label: "70B" },
 ];
-const KIND = { measured: "Measured", reported: "Reported", estimate: "Est." };
+// The Spanish landing page (es/) sets lang="es" on <html>; the teaser follows it.
+const ES = (document.documentElement.lang || "").slice(0, 2) === "es";
+const L = ES
+  ? { kind: { measured: "Medido", reported: "Reportado", estimate: "Est." }, cpu: "Sin GPU, solo RAM del sistema", apple: (bw) => `Mac, memoria unificada de ${bw} GB/s`, apu: "PC con memoria compartida", pc: (gb) => `PC, ${gb} GB de VRAM`, nofit: "No cabe", source: "Fuente", one: "una solicitud", approx: "Aproximado: las estimaciones caen dentro de un ±30% para decode.", offload: " * parte del modelo en la RAM del sistema.", dataset: "Datos del", beats: "Tu propio benchmark vale más que cualquier tabla.", locale: "es-CL" }
+  : { kind: { measured: "Measured", reported: "Reported", estimate: "Est." }, cpu: "No GPU, system RAM only", apple: (bw) => `Mac, ${bw} GB/s unified memory`, apu: "Shared memory PC", pc: (gb) => `PC, ${gb} GB VRAM`, nofit: "Won't fit", source: "Source", one: "one request", approx: "Approximate: estimates land within about ±30% for decode.", offload: " * part of the model in system RAM.", dataset: "Dataset from", beats: "Your own benchmark beats any table.", locale: "en-GB" };
+const KIND = L.kind;
 
 const rowsEl = document.getElementById("sim-mini-rows");
 const tabsEl = document.getElementById("sim-mini-tabs");
@@ -34,10 +39,10 @@ function shortName(m) {
 }
 
 function memo(m) {
-  if (m.kind === "cpu") return "No GPU, system RAM only";
-  if (m.kind === "apple") return `Mac, ${m.bw_gbs} GB/s unified memory`;
-  if (m.kind === "apu") return "Shared memory PC";
-  return `PC, ${m.mem_gb} GB VRAM`;
+  if (m.kind === "cpu") return L.cpu;
+  if (m.kind === "apple") return L.apple(m.bw_gbs);
+  if (m.kind === "apu") return L.apu;
+  return L.pc(m.mem_gb);
 }
 
 let current = "a3b";
@@ -70,7 +75,7 @@ function render() {
     if (c.state !== "ok" || !c.decode) {
       it.fill.style.setProperty("--w", "0%");
       it.val.className = "sim-mini-val nofit";
-      it.val.textContent = "Won't fit";
+      it.val.textContent = L.nofit;
       it.val.title = c.note;
       continue;
     }
@@ -81,12 +86,13 @@ function render() {
     const extra = c.status === "offload" ? "*" : c.status === "raised" ? "†" : "";
     it.val.append(`${fmtRange(c.decode)}${extra} tok/s `);
     const tag = el("span", `sim-tag ${c.decode.kind}`, KIND[c.decode.kind] || c.decode.kind);
-    if (c.decode.source && c.decode.source.startsWith("https://")) tag.title = `Source: ${c.decode.source}`;
+    if (c.decode.source && c.decode.source.startsWith("https://")) tag.title = `${L.source}: ${c.decode.source}`;
     it.val.append(tag);
   }
-  sub.textContent = `${model.name} (${model.examples}), ${model.quant}, one request`;
+  sub.textContent = `${model.name} (${model.examples}), ${model.quant}, ${L.one}`;
   const offload = cells.some(({ c }) => c.status === "offload");
-  foot.textContent = `Approximate: estimates land within about ±30% for decode.${offload ? " * part of the model in system RAM." : ""} Dataset from ${new Date(`${SIM.updated}T12:00:00`).toLocaleDateString("en-GB", { year: "numeric", month: "long", day: "numeric" })}. Your own benchmark beats any table.`;
+  const day = new Date(`${SIM.updated}T12:00:00`).toLocaleDateString(L.locale, { year: "numeric", month: "long", day: "numeric" });
+  foot.textContent = `${L.approx}${offload ? L.offload : ""} ${L.dataset} ${day}. ${L.beats}`;
 }
 
 function tabs() {

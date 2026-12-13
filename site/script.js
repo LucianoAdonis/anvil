@@ -4,6 +4,37 @@
 (function () {
   var REPO = "LucianoAdonis/anvil";
   var root = document.documentElement;
+  // The Spanish page (es/index.html) sets lang="es" and data-base="../" so the shared script finds
+  // the screenshots one folder up and speaks Spanish in the strings it writes.
+  var BASE = root.getAttribute("data-base") || "";
+  var ES = (root.lang || "").slice(0, 2) === "es";
+  var T = ES ? {
+    closeMenu: "Cerrar menú", openMenu: "Abrir menú", play: "Reproducir el recorrido", pause: "Pausar el recorrido",
+    started: "<strong>La descarga empezó.</strong> ",
+    runWin: function (f) { return "Cuando termine, ejecuta <code>" + f + "</code>."; },
+    smartscreen: " El instalador todavía no tiene firma de código, así que Windows puede decir que protegió tu PC: elige <strong>Más información</strong> y luego <strong>Ejecutar de todas formas</strong>.",
+    mac: "Abre la imagen de disco y arrastra Anvil a Aplicaciones. Está firmada y notarizada por Apple, así que se abre como cualquier otra app.",
+    dlWin: "Descargar para Windows", dlMac: "Descargar para macOS", sendLink: "Envía el enlace a tu computador",
+    handheldNote: "Anvil es una app de escritorio para Windows 10 y 11 y macOS 11 o posterior. Gratis y de código abierto (MIT).",
+    shareText: "Anvil, una app de escritorio gratuita para correr modelos de IA locales",
+    copied: "<strong>Enlace copiado.</strong> ", openOn: "Abre <code>anvil.neorgon.com/download</code> en tu PC con Windows o en tu Mac y se descarga el instalador correcto.",
+    note: function (tag, mb) { return tag + ", " + mb + ". Gratis y de código abierto (MIT). Windows 10 y 11, y macOS 11 o posterior."; },
+    release: function (tag, date) { return "Última versión: " + tag + (date ? ", publicada el " + date : "") + ". Las notas de la versión están en GitHub."; },
+    locale: "es-CL",
+  } : {
+    closeMenu: "Close menu", openMenu: "Open menu", play: "Play the tour", pause: "Pause the tour",
+    started: "<strong>Your download has started.</strong> ",
+    runWin: function (f) { return "Run <code>" + f + "</code> when it finishes."; },
+    smartscreen: " The installer isn't code-signed yet, so Windows may say it protected your PC: choose <strong>More info</strong>, then <strong>Run anyway</strong>.",
+    mac: "Open the disk image and drag Anvil into Applications. It is signed and notarized by Apple, so it opens like any other app.",
+    dlWin: "Download for Windows", dlMac: "Download for macOS", sendLink: "Send the link to your computer",
+    handheldNote: "Anvil is a desktop app for Windows 10 and 11 and macOS 11 or later. Free and open source (MIT).",
+    shareText: "Anvil, a free desktop app for running local AI models",
+    copied: "<strong>Link copied.</strong> ", openOn: "Open <code>anvil.neorgon.com/download</code> on your Windows PC or Mac and the right installer starts.",
+    note: function (tag, mb) { return tag + ", " + mb + ". Free and open source (MIT). Windows 10 and 11, and macOS 11 or later."; },
+    release: function (tag, date) { return "Latest release: " + tag + (date ? ", published " + date : "") + ". Release notes are on GitHub."; },
+    locale: "en-GB",
+  };
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
@@ -16,7 +47,7 @@
   function syncShots() {
     var t = effectiveTheme();
     document.querySelectorAll("img.shot[data-shot]").forEach(function (img) {
-      var file = "screenshots/" + img.dataset.shot + "-" + t + ".png";
+      var file = BASE + "screenshots/" + img.dataset.shot + "-" + t + ".png";
       var src = img.parentElement && img.parentElement.querySelector("source");
       if (src) src.srcset = file;
       if (img.getAttribute("src") !== file) img.setAttribute("src", file);
@@ -34,6 +65,11 @@
   darkQuery.addEventListener && darkQuery.addEventListener("change", function () { if (!root.dataset.theme) syncShots(); });
   if (root.dataset.theme) syncShots();
 
+  // The EN/ES switch remembers the choice, so a Spanish browser isn't sent back to es/.
+  document.querySelectorAll("a.lang[hreflang]").forEach(function (a) {
+    a.addEventListener("click", function () { try { localStorage.setItem("anvil-lang", a.getAttribute("hreflang")); } catch (e) {} });
+  });
+
   // ---- Nav: shadow once scrolled, a menu on narrow screens, the current section highlighted. ----
   var nav = document.getElementById("nav");
   var menuBtn = document.getElementById("menu-btn");
@@ -43,7 +79,7 @@
   function setMenu(open) {
     nav.classList.toggle("open", open);
     menuBtn.setAttribute("aria-expanded", String(open));
-    menuBtn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    menuBtn.setAttribute("aria-label", open ? T.closeMenu : T.openMenu);
   }
   menuBtn.addEventListener("click", function () { setMenu(!nav.classList.contains("open")); });
   document.querySelectorAll(".nav-links a").forEach(function (a) { a.addEventListener("click", function () { setMenu(false); }); });
@@ -89,7 +125,7 @@
     tour.classList.toggle("playing", !userPaused);
     tour.classList.toggle("paused", userPaused || hover || focusIn || !onScreen || document.hidden);
     playBtn.setAttribute("aria-pressed", String(userPaused));
-    playBtn.setAttribute("aria-label", userPaused ? "Play the tour" : "Pause the tour");
+    playBtn.setAttribute("aria-label", userPaused ? T.play : T.pause);
   }
 
   function keepTabVisible(tab) {
@@ -168,7 +204,7 @@
   var reviewed = document.getElementById("docs-reviewed");
   if (reviewed) {
     var rd = new Date(reviewed.getAttribute("datetime") + "T12:00:00");
-    if (!isNaN(rd)) reviewed.textContent = rd.toLocaleDateString("en-GB", { year: "numeric", month: "long", day: "numeric" });
+    if (!isNaN(rd)) reviewed.textContent = rd.toLocaleDateString(T.locale, { year: "numeric", month: "long", day: "numeric" });
   }
   function openDocs() {
     if (!docs || typeof docs.showModal !== "function") return false;
@@ -232,10 +268,9 @@
   // What happens after the click: the download has started, and what the first launch will ask.
   function afterDownload(kind) {
     if (kind === "windows") {
-      say("<strong>Your download has started.</strong> Run <code>" + winFile + "</code> when it finishes." +
-        (signed ? "" : " The installer isn't code-signed yet, so Windows may say it protected your PC: choose <strong>More info</strong>, then <strong>Run anyway</strong>."));
+      say(T.started + T.runWin(winFile) + (signed ? "" : T.smartscreen));
     } else if (kind === "macos") {
-      say("<strong>Your download has started.</strong> Open the disk image and drag Anvil into Applications. It is signed and notarized by Apple, so it opens like any other app.");
+      say(T.started + T.mac);
     }
   }
   var card = document.querySelector('.dl-card[data-os="' + os + '"]');
@@ -248,28 +283,28 @@
   var STABLE = "https://github.com/" + REPO + "/releases/latest/download/";
   var SHORT = "https://anvil.neorgon.com/download/";
   if (os === "windows") {
-    primaryLabel.textContent = "Download for Windows";
+    primaryLabel.textContent = T.dlWin;
     primary.href = STABLE + "Anvil-windows-x64-setup.exe";
   } else if (os === "macos") {
-    primaryLabel.textContent = "Download for macOS";
+    primaryLabel.textContent = T.dlMac;
     primary.href = STABLE + "Anvil-macos-universal.dmg";
   } else if (handheld) {
-    primaryLabel.textContent = "Send the link to your computer";
+    primaryLabel.textContent = T.sendLink;
     var icon = primary.querySelector("svg path");
     if (icon) icon.setAttribute("d", "M12 15V4M8 8l4-4 4 4M5 13v7h14v-7");
-    if (note) note.textContent = "Anvil is a desktop app for Windows 10 and 11 and macOS 11 or later. Free and open source (MIT).";
+    if (note) note.textContent = T.handheldNote;
     primary.addEventListener("click", function (e) {
       e.preventDefault();
       var shared = navigator.share
-        ? navigator.share({ title: "Anvil", text: "Anvil, a free desktop app for running local AI models", url: SHORT })
+        ? navigator.share({ title: "Anvil", text: T.shareText, url: SHORT })
         : Promise.reject();
       shared.catch(function (err) {
         if (err && err.name === "AbortError") return; // they closed the share sheet
         var copied = navigator.clipboard ? navigator.clipboard.writeText(SHORT) : Promise.reject();
         copied.then(function () {
-          say("<strong>Link copied.</strong> Open <code>anvil.neorgon.com/download</code> on your Windows PC or Mac and the right installer starts.");
+          say(T.copied + T.openOn);
         }, function () {
-          say("Open <code>anvil.neorgon.com/download</code> on your Windows PC or Mac and the right installer starts.");
+          say(T.openOn);
         });
       });
     });
@@ -298,11 +333,10 @@
       if (best) {
         primary.href = best.browser_download_url;
         if (os === "windows") winFile = best.name;
-        if (note) note.textContent = rel.tag_name + ", " + size(best.size) + ". Free and open source (MIT). Windows 10 and 11, and macOS 11 or later.";
+        if (note) note.textContent = T.note(rel.tag_name, size(best.size));
       }
-      var date = rel.published_at ? new Date(rel.published_at).toLocaleDateString() : "";
-      document.getElementById("release-line").textContent =
-        "Latest release: " + rel.tag_name + (date ? ", published " + date : "") + ". Release notes are on GitHub.";
+      var date = rel.published_at ? new Date(rel.published_at).toLocaleDateString(T.locale) : "";
+      document.getElementById("release-line").textContent = T.release(rel.tag_name, date);
     })
     .catch(function () { /* keep the fixed-name direct links from the HTML */ });
 })();
