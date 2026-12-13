@@ -176,6 +176,28 @@ pub fn merge(records: &[ManagedRecord], detected: &[EngineStatus], logs: impl Fn
             _ => None,
         };
         let d = server.filter(|_| own);
+        // In the llama.cpp router a profile's run is one of its models, and the router's own run
+        // holds them all: each row says which it is and shows only what is its own.
+        let routed = r.pid.is_none() && r.engine == EngineKind::LlamaCpp && !r.loaded.is_empty();
+        let router = r.key == super::router::ROUTER_KEY;
+        let mut models = d.map(loaded).unwrap_or_default();
+        let mut context = d.and_then(loaded_context);
+        let mut note = note;
+        if routed {
+            models.retain(|m| r.loaded.contains(m));
+            context = d.and_then(|d| d.models.iter().find(|m| m.loaded && r.loaded.contains(&m.id)).and_then(|m| m.context_length));
+            if note.is_none() {
+                note = Some(format!("Model \"{}\" in the llama.cpp router on {port}", r.loaded.join(", ")));
+            }
+        } else if router {
+            // One context for several models would be one model's; show it only when it is the only one.
+            if models.len() != 1 {
+                context = None;
+            }
+            if note.is_none() {
+                note = Some("llama.cpp router: every tool uses this one URL".into());
+            }
+        }
         out.push(EngineRun {
             key: r.key.clone(),
             engine: r.engine,
@@ -186,12 +208,12 @@ pub fn merge(records: &[ManagedRecord], detected: &[EngineStatus], logs: impl Fn
             started_at: Some(r.started_at.clone()),
             command: r.command.clone(),
             last_lines,
-            loaded_models: d.map(loaded).unwrap_or_default(),
+            loaded_models: models,
             version: d.and_then(|d| d.version.clone()),
-            can_restart: r.profile.is_some(),
+            can_restart: r.profile.is_some() && !router,
             note,
-            context: d.and_then(loaded_context),
-            slots: r.profile.as_ref().filter(|_| r.pid.is_some()).and_then(|p| p.parallel),
+            context,
+            slots: r.profile.as_ref().filter(|_| (r.pid.is_some() && !router) || routed).and_then(|p| p.parallel),
         });
     }
     for (i, d) in detected.iter().enumerate() {
@@ -312,6 +334,34 @@ mod tests {
         assert_eq!(classify(&r, None), RunState::Stopped, "the router is gone");
         r.stopped_by_user = true;
         assert_eq!(classify(&r, Some(&router)), RunState::Stopped);
+    }
+
+    #[test]
+    fn router_rows_show_their_own_models_and_context() {
+        let url = "http://127.0.0.1:9931";
+        let router_rec = rec(crate::engines::router::ROUTER_KEY, url, true, None, false, "1");
+        let mut a = rec("small-a", url, false, None, false, "2");
+        a.pid = None;
+        a.loaded = vec!["small-a".into()];
+        let mut router = up(url, EngineKind::LlamaCpp);
+        router.models = vec![
+            EngineModel { id: "small-a".into(), loaded: true, context_length: Some(8192), ..Default::default() },
+            EngineModel { id: "small-b".into(), loaded: true, context_length: Some(32768), ..Default::default() },
+        ];
+        let runs = merge(&[router_rec.clone(), a], std::slice::from_ref(&router), |_| vec![], 5);
+        assert_eq!(runs.len(), 2, "no external row for the router's own server");
+        let run_a = runs.iter().find(|r| r.key == "small-a").unwrap();
+        assert_eq!(run_a.loaded_models, vec!["small-a".to_string()]);
+        assert_eq!(run_a.context, Some(8192));
+        assert!(run_a.note.as_deref().unwrap().contains("llama.cpp router on :9931"));
+        let r = runs.iter().find(|r| r.key == crate::engines::router::ROUTER_KEY).unwrap();
+        assert_eq!(r.loaded_models.len(), 2);
+        assert_eq!(r.context, None, "two models, no single context");
+        assert!(!r.can_restart);
+        // Only small-b left: the router row shows its context.
+        router.models.remove(0);
+        let runs = merge(&[router_rec], &[router], |_| vec![], 5);
+        assert_eq!(runs[0].context, Some(32768));
     }
 
     fn with_model(mut r: ManagedRecord, model: &str) -> ManagedRecord {

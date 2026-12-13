@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, defaultsApi, uxApi, type DefaultProfile, type DefaultsView, type EngineStatus, type LibraryFile, type OptimizeGoal, type Profile, type EngineKind, type StartedEngine } from "../lib/api";
 import { ENGINE_NAMES, autoValue, type AutoNumber, type GpuLayers } from "../lib/api";
 import { errorText } from "../lib/format";
+import { baseName } from "../lib/prompts";
 import { trackStarted } from "../lib/engineStatus";
 import { refusalAfter, type Refusal } from "../lib/startOutcome";
 import { RefusalNote, StartedNote } from "../components/engines/StartDecisionNote";
@@ -641,7 +642,7 @@ export default function Profiles() {
                   {startResult.engine === "ollama" ? (
                     <span>Ollama is running at <code className="mono">{startResult.url}</code>.{startResult.model ? <> It loads <strong>{startResult.model}</strong> on the first request.</> : null}</span>
                   ) : (
-                    <span>Running: <strong>{startResult.model || "no model"}</strong> loaded into {ENGINE_NAMES[startResult.engine]} at <code className="mono">{startResult.url}</code>.</span>
+                    <span>Running: <strong title={startResult.model || undefined}>{startResult.model ? baseName(startResult.model) : "no model"}</strong> loaded into {ENGINE_NAMES[startResult.engine]} at <code className="mono">{startResult.url}</code>.</span>
                   )}
                   <StartedNote started={startResult.started} inline />
                   {startResult.notApplied.length > 0 && (

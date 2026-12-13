@@ -30,6 +30,8 @@
 //!   models until a new one fits. Requests load their model on demand (`--models-autoload`,
 //!   on by default).
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -218,6 +220,24 @@ pub fn router_args(preset_path: &str, port: u16, help: Option<&HelpFlags>) -> Ve
     args
 }
 
+/// The steps a load into the router runs, as previews show them: the router's own command line
+/// first when it is not running yet (`start`: program and its arguments), then the load request.
+pub fn load_steps(start: Option<(&str, &[String])>, base_url: &str, id: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some((program, args)) = start {
+        let line: Vec<String> = std::iter::once(program.to_string()).chain(args.iter().cloned()).map(|a| crate::profiles::quote_arg(&a)).collect();
+        out.push(line.join(" "));
+    }
+    out.push(format!("POST {}/models/load {}", base_url.trim_end_matches('/'), serde_json::json!({ "model": id })));
+    out
+}
+
+/// What the profile editor says under the command line of a llama.cpp profile that runs in the
+/// router: the flags go into the router's preset file as model `id`, without host and port.
+pub fn editor_note(id: &str) -> String {
+    format!("Runs in the llama.cpp router as model \"{id}\": these flags go into the router's preset file (host, port and the model path are the router's), and every tool reaches it at one URL.")
+}
+
 /// A model's state in the router.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -281,6 +301,43 @@ pub fn parse_models(body: &str) -> Result<Vec<RouterModel>> {
             })
         })
         .collect())
+}
+
+/// The `-c` / `--ctx-size` value in a command line (`--ctx-size=N` too), when positive.
+pub fn args_context(args: &[String]) -> Option<u64> {
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let v = match a.as_str() {
+            "-c" | "--ctx-size" => it.next().map(String::as_str),
+            _ => a.strip_prefix("--ctx-size="),
+        };
+        if let Some(n) = v.and_then(|v| v.trim().parse::<u64>().ok()).filter(|n| *n > 0) {
+            return Some(n);
+        }
+    }
+    None
+}
+
+/// The context each section of a preset file sets (`ctx-size`, `c` or `LLAMA_ARG_CTX_SIZE`), by
+/// model id. Anvil writes a context into every section it makes, so this is what the router runs
+/// each of them with.
+pub fn preset_contexts(ini: &str) -> BTreeMap<String, u64> {
+    let mut out = BTreeMap::new();
+    let mut section: Option<String> = None;
+    for line in ini.lines() {
+        let line = line.trim();
+        if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            section = Some(name.trim().to_string());
+            continue;
+        }
+        let (Some(id), Some((k, v))) = (&section, line.split_once('=')) else { continue };
+        if matches!(k.trim(), "ctx-size" | "c" | "LLAMA_ARG_CTX_SIZE") {
+            if let Some(n) = v.trim().parse::<u64>().ok().filter(|n| *n > 0) {
+                out.insert(id.clone(), n);
+            }
+        }
+    }
+    out
 }
 
 /// Whether a `/props` body is a router's (`"role": "router"`).
@@ -529,6 +586,18 @@ mod tests {
     }
 
     #[test]
+    fn preview_steps() {
+        let args = router_args("/h/My Anvil/llamacpp-router.ini", 9931, None);
+        let steps = load_steps(Some(("/opt/homebrew/bin/llama-server", &args)), "http://127.0.0.1:9931/", "qwen-32k");
+        assert_eq!(steps.len(), 2);
+        assert!(steps[0].starts_with("/opt/homebrew/bin/llama-server --models-preset "));
+        assert!(steps[0].contains("\"/h/My Anvil/llamacpp-router.ini\"") || steps[0].contains("'/h/My Anvil/llamacpp-router.ini'"), "{}", steps[0]);
+        assert_eq!(steps[1], r#"POST http://127.0.0.1:9931/models/load {"model":"qwen-32k"}"#);
+        assert_eq!(load_steps(None, "http://127.0.0.1:9931", "a").len(), 1);
+        assert!(editor_note("a").contains("\"a\""));
+    }
+
+    #[test]
     fn auto_context_is_pinned_in_the_router() {
         assert_eq!(pinned_context(Some(262_144), true), 32_768);
         assert_eq!(pinned_context(Some(16_384), false), 16_384, "a small model keeps its own context");
@@ -545,5 +614,20 @@ mod tests {
         assert!(own_server_reason(&p, false, false, true).unwrap().contains("Settings"));
         assert!(own_server_reason(&p, false, true, false).unwrap().contains("update llama.cpp"));
         assert!(own_server_reason(&Profile { engine: EngineKind::LmStudio, ..p }, false, true, true).is_some());
+    }
+
+    #[test]
+    fn contexts_from_args_and_presets() {
+        let a = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(args_context(&a(&["llama-server", "-m", "x.gguf", "--ctx-size", "32768"])), Some(32768));
+        assert_eq!(args_context(&a(&["-c", "8192", "--parallel", "1"])), Some(8192));
+        assert_eq!(args_context(&a(&["--ctx-size=4096"])), Some(4096));
+        assert_eq!(args_context(&a(&["-c", "0"])), None);
+        assert_eq!(args_context(&a(&[])), None);
+        let ini = "version = 1\n\n; Anvil run: small a\n[small-a]\nmodel = /m/a.gguf\nc = 8192\n\n[small-b]\nmodel = /m/b.gguf\nctx-size = 32768\n[c]\nmodel = x\n";
+        let m = preset_contexts(ini);
+        assert_eq!(m.get("small-a"), Some(&8192));
+        assert_eq!(m.get("small-b"), Some(&32768));
+        assert_eq!(m.get("c"), None);
     }
 }

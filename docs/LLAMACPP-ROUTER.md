@@ -41,9 +41,37 @@ On L's MacBook Air (M4, 24 GB), Homebrew llama.cpp b12359, with Anvil's preset f
 - Found: the 9B with Auto context took 231168 tokens beside the loaded 1.5B, and every request answered 500 "Compute error." (Metal out of memory) while `/models` kept saying "loaded". Fixed by pinning Auto contexts (above).
 - At start and after a reload the router briefly starts each model to measure its memory (the `memory` object in `/models`, which Anvil does not read yet).
 
+## Previews and "What the engine applied"
+
+- Launch previews (Run this model, the models drawer, the Engines launch line) show the router's steps for a llama.cpp start that goes into the router: its command line when it is not running yet, then `POST /models/load`. Benchmarks preview their own server. The profile editor keeps the full flag line and says under it that the flags go into the router's preset file.
+- "What the engine applied" asks the model's own server through the router (`/props?model=<id>&autoload=false` and `/slots`), so it never loads a model to read it. The router's console is shared by every model, so the load log (and with it the memory comparison) is not read for router models.
+
 ## Not covered yet
 
 - The Anvil app itself was not driven on the Mac yet (the check used Anvil's preset and arguments with the real llama-server).
 - A router model that is "loaded" but answers 500 is not shown as failed; the router reports no failure for it.
 - The command previews (Run this model, the models drawer) still show the own-server command line for llama.cpp.
 - "What the engine applied" reads a single server's `/props` and log; it does not follow a model into the router yet.
+
+## App pass on the Mac (2026-12-12)
+
+The PR 40 build ran on a MacBook Air M4 (Homebrew llama.cpp b12359) with two profiles,
+`small-a` (1.5B, context 8192, 1 slot) and `small-b` (9B, Auto). All seven steps passed: the router
+panel, the profile preview and Start into the router, `/v1/models` and chats with both models
+(small-b pinned to 32768, no 500), "What the engine applied" for small-a (8192 / 1 slot), Stop of
+a routed run and Unload from the panel (router kept running), Stop router (port let go), and an
+own-server preview on Benchmarks.
+
+It found display bugs, fixed after the pass:
+
+- Running now listed every router model and the router's context on both the profile's row and the
+  router's row. A routed run now shows only its own model and context, the router row shows every
+  model and a context only when one model is loaded, and both rows say what they are.
+- Router models reported their trained context (262,144 for the 9B). Anvil now reads the context
+  from the child's `status.args` when the router gives it, and from its own preset file otherwise.
+- The status bar waited for the next 10 s poll after a router action; the panel now refreshes the
+  shared engine state at once.
+- Stop router said "Stopped profile llamacpp-router"; the start note showed the full model path.
+
+Profile names must match `[A-Za-z0-9._-]` (the editor refuses "small a"), so router ids and profile
+names are the same.
