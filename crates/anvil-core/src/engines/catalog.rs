@@ -31,6 +31,10 @@ pub struct EngineInfo {
     /// For engines Anvil finds but does not start: how to get it answering.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connect_note: Option<String>,
+    /// Added from the project's docs and code but not yet checked against a real server in
+    /// Anvil. The card says so, and Anvil never recommends it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub untested: bool,
 }
 
 pub fn catalog() -> Vec<EngineInfo> {
@@ -50,6 +54,7 @@ pub fn catalog() -> Vec<EngineInfo> {
             can_launch: true,
             also_called: terms(&["LM Studio server", "llmster", "lms"]),
             connect_note: None,
+            untested: false,
         },
         EngineInfo {
             kind: EngineKind::LlamaCpp,
@@ -68,6 +73,7 @@ pub fn catalog() -> Vec<EngineInfo> {
             can_launch: true,
             also_called: terms(&["llama-server", "ggml"]),
             connect_note: None,
+            untested: false,
         },
         EngineInfo {
             kind: EngineKind::Ollama,
@@ -83,6 +89,7 @@ pub fn catalog() -> Vec<EngineInfo> {
             can_launch: true,
             also_called: terms(&["model runner"]),
             connect_note: None,
+            untested: false,
         },
         EngineInfo {
             kind: EngineKind::Strata,
@@ -98,6 +105,7 @@ pub fn catalog() -> Vec<EngineInfo> {
             can_launch: true,
             also_called: terms(&["strata serve"]),
             connect_note: None,
+            untested: false,
         },
     ]
     .into_iter()
@@ -138,6 +146,7 @@ fn entry(
         can_launch,
         also_called: terms(also_called),
         connect_note: connect_note.map(str::to_string),
+        untested: false,
     }
 }
 
@@ -209,6 +218,16 @@ fn more_engines() -> Vec<EngineInfo> {
             "https://msty.ai", "Proprietary (free to use)", &[Windows, Macos], false, false,
             &["Msty", "Msty Local AI"],
             Some("Detect and connect: start Msty Studio; Anvil finds its Local AI service on port 11964.")),
+        // From the Basalt README, docs/platforms.md and serve/handler.py (v0.7.3, read 2026-12-13).
+        // Not yet run against a real server in Anvil, hence `untested`.
+        EngineInfo {
+            untested: true,
+            ..entry(Basalt, "BA", "#44403c", "Fast server for NVIDIA RTX 50 (Blackwell) cards only; a Strata fork. Up next in Anvil.",
+                "Runs a curated set of models (Qwen4, Qwen3.8, DeepSeek-V4.1-Flash, Gemma 4 and others) from its own .basalt packs, with experts that do not fit in VRAM kept in system RAM, speculative drafting and up to 1M tokens of context. Speaks the OpenAI and Anthropic APIs. Needs an NVIDIA Blackwell GPU (RTX 50 series, DGX Spark) on Windows or Linux; no Mac, AMD or older NVIDIA cards. Anvil recognises a running server from Basalt's code but has not been tested with one yet; install and launch from Anvil come later.",
+                "https://github.com/jesdga95/basalt", "MIT", &[Windows, Linux], false, false,
+                &["basalt serve", "basaltllm", ".basalt packs"],
+                Some("Untested: start `basalt serve --config basalt_config.json` yourself on an RTX 50 card; Anvil looks for it on port 8080."))
+        },
     ]
 }
 

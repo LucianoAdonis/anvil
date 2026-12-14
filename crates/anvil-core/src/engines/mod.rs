@@ -59,6 +59,9 @@ pub enum EngineKind {
     Lemonade,
     /// MLX-LM (ml-explore/mlx-lm): `mlx_lm.server` on Apple Silicon.
     MlxLm,
+    /// Basalt (jesdga95/basalt): a Strata fork for NVIDIA Blackwell GPUs only (RTX 50, DGX
+    /// Spark). Detect and connect; not yet tested against a real server in Anvil.
+    Basalt,
 }
 
 impl EngineKind {
@@ -82,11 +85,12 @@ impl EngineKind {
             EngineKind::Msty => "Msty Studio",
             EngineKind::Lemonade => "Lemonade Server",
             EngineKind::MlxLm => "MLX-LM",
+            EngineKind::Basalt => "Basalt",
         }
     }
 
     /// Every kind, in catalog order (the four first-class engines first).
-    pub const ALL: [EngineKind; 18] = [
+    pub const ALL: [EngineKind; 19] = [
         EngineKind::LmStudio,
         EngineKind::LlamaCpp,
         EngineKind::Ollama,
@@ -104,6 +108,7 @@ impl EngineKind {
         EngineKind::Lemonade,
         EngineKind::Gpt4All,
         EngineKind::Msty,
+        EngineKind::Basalt,
         EngineKind::OpenAiCompatible,
     ];
 
@@ -133,6 +138,8 @@ impl EngineKind {
             // does not collide with llamafile, llama-swap, Strata or LocalAI. 8080 stays for
             // servers started by hand.
             EngineKind::MlxLm => &[mlx::DEFAULT_PORT, 8080],
+            // `server.port` in basalt_config.json; 8080 in its README and container image.
+            EngineKind::Basalt => &[8080],
         }
     }
 }

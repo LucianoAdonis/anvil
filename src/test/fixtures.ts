@@ -1614,6 +1614,13 @@ export const moreCatalog: CatalogEntry[] = [
     info: moreInfo("msty", "Msty Studio", "MS", "#6d28d9", "Desktop app whose Local AI service speaks Ollama's API.", "Proprietary (free to use)", ["windows", "macos"], false, false, ["Msty", "Msty Local AI"], "Detect and connect: start Msty Studio; Anvil finds its Local AI service on port 11964."),
     installation: missing("msty"), plan: morePlan("msty", {}), rank: null, reason: null,
   },
+  {
+    info: {
+      ...moreInfo("basalt", "Basalt", "BA", "#44403c", "Fast server for NVIDIA RTX 50 (Blackwell) cards only; a Strata fork. Up next in Anvil.", "MIT", ["windows", "linux"], false, false, ["basalt serve", "basaltllm", ".basalt packs"], "Untested: start `basalt serve --config basalt_config.json` yourself on an RTX 50 card; Anvil looks for it on port 8080."),
+      untested: true,
+    },
+    installation: missing("basalt"), plan: morePlan("basalt", { manual: "uv sync && bin/basalt doctor && bin/basalt serve --config basalt_config.json" }), rank: null, reason: null,
+  },
 ];
 
 /** Servers found on local ports, for the added engines. */

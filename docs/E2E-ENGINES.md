@@ -35,6 +35,7 @@ llama-server (a CUDA build) did its prompt processing on the GPU even at `-ngl 0
 | vLLM, SGLang | not tested | skipped: Linux or WSL2 only; Anvil shows a manual command | | | | | | |
 | MLX-LM | not tested | skipped: macOS only | | | | | | |
 | TabbyAPI, text-generation-webui, Msty | not tested | not installable by Anvil on Windows (git checkout, portable build, website) | | | | | | |
+| Basalt | not tested (added 2026-12-13 as an untested detect-and-connect engine; detection written from Basalt v0.7.3 source, never run against a real server) | not installable by Anvil yet (needs an RTX 50 / Blackwell GPU) | | | | | | |
 | llama.cpp, LM Studio, Strata | already installed before this run | not reinstalled; their servers belonged to another job and were left alone | | | | | | |
 
 Uninstall notes are in the last section.

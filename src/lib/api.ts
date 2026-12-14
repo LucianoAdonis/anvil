@@ -8,7 +8,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 export type EngineKind =
   | "strata" | "lmstudio" | "llamacpp" | "ollama" | "openai"
   | "koboldcpp" | "llamafile" | "llamaswap" | "mlxlm" | "vllm" | "sglang" | "tabbyapi" | "textgen"
-  | "jan" | "localai" | "lemonade" | "gpt4all" | "msty";
+  | "jan" | "localai" | "lemonade" | "gpt4all" | "msty" | "basalt";
 
 export const ENGINE_NAMES: Record<EngineKind, string> = {
   strata: "Strata",
@@ -29,6 +29,7 @@ export const ENGINE_NAMES: Record<EngineKind, string> = {
   lemonade: "Lemonade Server",
   gpt4all: "GPT4All",
   msty: "Msty Studio",
+  basalt: "Basalt",
 };
 
 export interface EngineModel {
@@ -149,6 +150,8 @@ export interface EngineInfo {
   also_called?: string[];
   /** For engines Anvil finds but does not start: how to get it answering. */
   connect_note?: string | null;
+  /** Added from the project's docs and code but not yet checked against a real server. */
+  untested?: boolean;
 }
 
 export interface CatalogEntry {

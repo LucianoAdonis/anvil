@@ -57,7 +57,7 @@ export function quantOf(fileName: string): string | null {
 }
 
 /** Engine ids, as used in a quick launch's internal run name (`lmstudio-quick`). */
-const QUICK_ENGINE_IDS = ["strata", "lmstudio", "llamacpp", "ollama", "openai", "koboldcpp", "llamafile", "llamaswap", "mlxlm", "vllm", "sglang", "tabbyapi", "textgen", "jan", "localai", "lemonade", "gpt4all", "msty"];
+const QUICK_ENGINE_IDS = ["strata", "lmstudio", "llamacpp", "ollama", "openai", "koboldcpp", "llamafile", "llamaswap", "mlxlm", "vllm", "sglang", "tabbyapi", "textgen", "jan", "localai", "lemonade", "gpt4all", "msty", "basalt"];
 
 export const QUICK_LAUNCH_LABEL = "Quick launch (default settings)";
 

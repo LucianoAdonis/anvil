@@ -2,6 +2,12 @@
 //! [`PROBE_PATHS`] at once (short timeouts), puts the answers in a [`Responses`], and
 //! [`identify`] decides which engine it is. Order matters because engines imitate each other:
 //!
+//! - Basalt (jesdga95/basalt, a Strata fork) is checked before everything else: it answers
+//!   KoboldCpp's `/api/extra/version` (`{"result":"KoboldCpp","version":"1.122.1-basalt-raw"}`)
+//!   and llama.cpp's `/props`, but `/health` says `"service": "basalt"`, `/props` has
+//!   `build_info: "basalt <version>"` and a `basalt` object, and models are `owned_by: "basalt"`.
+//!   Source: serve/handler.py, handler_pages.py and startup.py at v0.7.3, read 2026-12-13. Not
+//!   yet checked against a running server.
 //! - KoboldCpp answers llama.cpp's `/props` and Ollama's `/api/version`, `/api/tags` and
 //!   `/api/ps` (its `/api/version` says `0.7.0`, "ollama compatible, NOT the kcpp version"), so it
 //!   is checked first, by `/api/extra/version` (`{"result":"KoboldCpp","version":"1.125.1",...}`).
@@ -195,6 +201,35 @@ pub fn worth_identifying(models: &Reply) -> bool {
 
 /// Decide which engine answered. `None` when `/v1/models` got no answer at all (nothing
 /// listens). Never panics on unexpected bodies.
+/// Basalt, by `/health` `service`, `/props` `build_info` or its `basalt` object, or `owned_by`.
+/// Version from `/props` (`basalt.version`, else `build_info` after "basalt "); the version in
+/// its KoboldCpp imitation is not Basalt's and is never used.
+fn basalt(r: &Responses, owner: Option<&str>, auth_note: Option<&str>) -> Option<Identity> {
+    let health = json(&r.health);
+    let props = json(&r.props);
+    let by_health = health.as_ref().and_then(|v| str_at(v, &["service"])).is_some_and(|s| s.eq_ignore_ascii_case("basalt"));
+    let build = props.as_ref().and_then(|v| str_at(v, &["build_info"]));
+    let by_props = build.is_some_and(|b| b.to_ascii_lowercase().starts_with("basalt")) || props.as_ref().is_some_and(|v| v.get("basalt").is_some_and(Value::is_object));
+    if !(by_health || by_props || owner == Some("basalt")) {
+        return None;
+    }
+    let version = props
+        .as_ref()
+        .and_then(|v| str_at(v, &["basalt", "version"]).map(str::to_string))
+        .or_else(|| build.and_then(|b| b.split_once(' ')).map(|(_, v)| v.trim().to_string()))
+        .filter(|v| !v.is_empty());
+    let context_length = props
+        .as_ref()
+        .and_then(|v| v.pointer("/default_generation_settings/n_ctx"))
+        .or_else(|| health.as_ref().and_then(|v| v.get("max_context")))
+        .and_then(Value::as_u64)
+        .filter(|c| *c > 0);
+    let note = auth_note.unwrap_or("Basalt support in Anvil is untested");
+    let mut i = id(EngineKind::Basalt, version, Some(note));
+    i.context_length = context_length;
+    Some(i)
+}
+
 pub fn identify(r: &Responses) -> Option<Identity> {
     let models = r.models.as_ref()?;
     let auth = matches!(models.status, 401 | 403);
@@ -202,7 +237,12 @@ pub fn identify(r: &Responses) -> Option<Identity> {
     let (owner, created, none_owned) = if models.status == 200 { first_owner(&models.body) } else { (None, None, false) };
     let owner = owner.as_deref();
 
-    // KoboldCpp first: it imitates llama.cpp's /props and Ollama's /api/*.
+    // Basalt first: it imitates KoboldCpp's /api/extra/version and llama.cpp's /props.
+    if let Some(i) = basalt(r, owner, auth_note) {
+        return Some(i);
+    }
+
+    // KoboldCpp next: it imitates llama.cpp's /props and Ollama's /api/*.
     // Its /props carries the context it was started with (`n_ctx`), like llama-server's.
     let kobold_ctx = || probe::parse_server_props(ok(&r.props), None).and_then(|p| p.context_length);
     if let Some(v) = json(&r.kobold_version).filter(|v| str_at(v, &["result"]).is_some_and(|s| s.eq_ignore_ascii_case("koboldcpp"))) {
@@ -382,6 +422,43 @@ mod tests {
     #[test]
     fn nothing_listening_is_none() {
         assert_eq!(identify(&Responses::default()), None);
+    }
+
+    const BASALT_HEALTH: &str = include_str!("../../tests/fixtures/engines/basalt_health.json");
+    const BASALT_PROPS: &str = include_str!("../../tests/fixtures/engines/basalt_props.json");
+    const BASALT_MODELS: &str = include_str!("../../tests/fixtures/engines/basalt_v1_models.json");
+    const BASALT_KOBOLD: &str = include_str!("../../tests/fixtures/engines/basalt_api_extra_version.json");
+
+    #[test]
+    fn basalt_beats_its_koboldcpp_and_llamacpp_imitations() {
+        let mut r = base(8080, BASALT_MODELS);
+        r.kobold_version = ok(BASALT_KOBOLD);
+        r.props = ok(BASALT_PROPS);
+        r.health = ok(BASALT_HEALTH);
+        let i = identify(&r).unwrap();
+        assert_eq!(i.kind, EngineKind::Basalt);
+        assert_eq!(i.version.as_deref(), Some("0.7.3"));
+        assert_eq!(i.context_length, Some(32768));
+        assert!(i.note.as_deref().unwrap().contains("untested"));
+        // Any one of its marks is enough.
+        let mut only_health = base(8080, LLAMA_MODELS);
+        only_health.kobold_version = ok(BASALT_KOBOLD);
+        only_health.health = ok(BASALT_HEALTH);
+        assert_eq!(kind(&only_health), EngineKind::Basalt);
+        let mut only_props = base(8080, LLAMA_MODELS);
+        only_props.props = ok(BASALT_PROPS);
+        assert_eq!(kind(&only_props), EngineKind::Basalt);
+        let mut only_owner = base(8080, BASALT_MODELS);
+        only_owner.kobold_version = ok(BASALT_KOBOLD);
+        assert_eq!(kind(&only_owner), EngineKind::Basalt);
+        // Real KoboldCpp and llama.cpp stay what they are.
+        let mut kobold = base(5001, KOBOLD_MODELS);
+        kobold.kobold_version = ok(KOBOLD_VERSION);
+        kobold.props = ok(KOBOLD_PROPS);
+        assert_eq!(kind(&kobold), EngineKind::KoboldCpp);
+        let mut llama = base(8080, LLAMA_MODELS);
+        llama.props = ok(LLAMA_PROPS);
+        assert_eq!(kind(&llama), EngineKind::LlamaCpp);
     }
 
     #[test]

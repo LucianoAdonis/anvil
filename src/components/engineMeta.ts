@@ -19,6 +19,7 @@ const META: Record<string, { monogram: string; color: string }> = {
   lemonade: { monogram: "LE", color: "#ca8a04" },
   gpt4all: { monogram: "G4", color: "#059669" },
   msty: { monogram: "MS", color: "#6d28d9" },
+  basalt: { monogram: "BA", color: "#44403c" },
 };
 
 const BY_NAME: Record<string, string> = {
