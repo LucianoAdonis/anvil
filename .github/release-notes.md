@@ -16,18 +16,13 @@ That is all most people need. The other files:
 
 ## New in this release
 
-0.6 runs llama.cpp through one router: every tool talks to one URL, and Anvil loads and unloads models on demand.
+0.6.1 is a small update on top of 0.6.0.
 
-- **One llama.cpp router**: profile starts and quick launches load into a single `llama-server` in router mode (`http://127.0.0.1:9931/v1`, or the next free port). Tools pick a profile by its name as the model, the router starts a model when a request names it, and idle models unload to make room. Stop unloads a profile and leaves the router running.
-- **Router panel**: the Engines page shows the router's URL with a copy button, Start and Stop, and every model it knows (your profiles, quick launches and llama.cpp's own download cache) with Load and Unload. Running rows say whether they are the router or a model inside it, with that model's own context.
-- **Contexts that leave room**: a profile with Auto context gets a fixed context in the router (32K when it fits in GPU memory), so a second model can load beside the first instead of failing for lack of memory. The saved profile keeps Auto.
-- **When a profile gets its own server**: turn on Own server on the Profiles page, or turn the router off in Settings. Benchmarks always start their own server, so other loaded models never change the numbers. A profile the router cannot hold (process environment variables, a flag your build does not list) gets its own server, and the start says why.
-- **Previews and read-back follow the router**: launch previews show the router's steps (its command, then the load request), and "What the engine applied" reads the model's own settings through the router without loading it.
-- **Includes 0.5.2**: benchmarks that no longer lose requests, the CUDA 12 llama.cpp build for older NVIDIA cards, and the command-line fixes.
+- **Basalt, detect and connect**: Anvil now recognises a running [Basalt](https://github.com/jesdga95/basalt) server (a Strata fork for NVIDIA Blackwell GPUs only) and lists it under Detect and connect with an Untested badge. Anvil never recommends it and does not install or launch it yet. Before this, a Basalt server was reported as KoboldCpp.
 
-The router needs a llama.cpp build with router mode (its `--help` lists `--models-preset`); with an older build every profile runs on its own server as before. The router was checked in the app on a Mac (Apple Silicon, Homebrew llama.cpp); it has not been tried on Windows yet, so please report anything odd there. Details: docs/LLAMACPP-ROUTER.md.
+Detection was written from Basalt's source and has not been tried against a real server yet, so please report what you see if you run one.
 
-0.5.2 and 0.5.1 notes: [0.5.2](https://github.com/LucianoAdonis/anvil/releases/tag/v0.5.2), [0.5.1](https://github.com/LucianoAdonis/anvil/releases/tag/v0.5.1). Copies of 0.4.x cannot update by themselves (the update key changed), so install once from the download links.
+0.6.0 brought one llama.cpp router for every profile: see the [0.6.0 notes](https://github.com/LucianoAdonis/anvil/releases/tag/v0.6.0). Older notes: [0.5.2](https://github.com/LucianoAdonis/anvil/releases/tag/v0.5.2), [0.5.1](https://github.com/LucianoAdonis/anvil/releases/tag/v0.5.1). Copies of 0.4.x cannot update by themselves (the update key changed), so install once from the download links.
 
 ## Before you install
 
