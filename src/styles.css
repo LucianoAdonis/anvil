@@ -1728,7 +1728,7 @@ label.btn.file-button { display: inline-flex; flex-direction: row; align-items: 
 .sim-decode sup { color: var(--warn); font-weight: 700; cursor: help; }
 .sim-prefill { white-space: nowrap; margin: 2px 0 4px; }
 /* Provenance by line, never by colour: green and yellow belong to the timing marks. */
-.sim-tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 0 5px; border-radius: var(--radius-sm); border: 1px solid var(--rule); color: var(--text-2); background: transparent; text-decoration: none; line-height: 1.5; }
+.sim-tag { display: inline-block; white-space: nowrap; font-size: 12px; font-weight: 600; padding: 0 5px; border-radius: var(--radius-sm); border: 1px solid var(--rule); color: var(--text-2); background: transparent; text-decoration: none; line-height: 1.5; }
 .sim-tag.estimate { border-style: dashed; }
 .sim-tag.measured { color: var(--text); border-color: var(--line-strong); }
 .sim-tag.reported { border-style: dotted; border-color: var(--line-strong); }
