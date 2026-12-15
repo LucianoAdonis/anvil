@@ -1,0 +1,10 @@
+{
+  // Type-checks the tests too (the app's tsconfig.json leaves them out of the build). Run by
+  // `pnpm typecheck`.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
+  },
+  "include": ["src"],
+  "exclude": []
+}
