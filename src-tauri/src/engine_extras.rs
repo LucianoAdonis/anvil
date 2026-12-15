@@ -298,7 +298,29 @@ struct PullDone {
     value: Option<String>,
 }
 
+/// Pull progress at most about 4 times a second per job (an Ollama pull sends a line per chunk,
+/// `lms get` redraws constantly); the final event always goes out, and `job://done` follows.
 fn emit_pull(app: &AppHandle, job: u64, engine: EngineKind, model: &str, p: &PullProgress) {
+    static LAST: std::sync::Mutex<Vec<(u64, std::time::Instant, String)>> = std::sync::Mutex::new(Vec::new());
+    if let Ok(mut last) = LAST.lock() {
+        let now = std::time::Instant::now();
+        let prev = last.iter().position(|(j, _, _)| *j == job);
+        if p.done {
+            if let Some(i) = prev {
+                last.remove(i);
+            }
+        } else {
+            if let Some(i) = prev {
+                let (_, at, _) = &last[i];
+                if now.duration_since(*at) < Duration::from_millis(250) {
+                    return;
+                }
+                last.remove(i);
+            }
+            last.retain(|(_, at, _)| now.duration_since(*at) < Duration::from_secs(3600));
+            last.push((job, now, p.status.clone()));
+        }
+    }
     let _ = app.emit(
         "job://progress",
         PullEvent { job, kind: "download", data: PullData { kind: "pull", engine, model: model.into(), status: p.status.clone(), downloaded: p.downloaded, total: p.total } },

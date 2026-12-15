@@ -1278,11 +1278,20 @@ pub fn chat_send(app: AppHandle, state: State<'_, AppState>, req: ChatRequest) -
     let endpoint_key = crate::engine_extras::key_for(&state, &req.base_url);
     tauri::async_runtime::spawn(async move {
         let app2 = app.clone();
+        // Chunks are coalesced (about 25 events a second at most), and the rest is sent before done.
+        let batch = std::sync::Arc::new(std::sync::Mutex::new(anvil_core::delta_batch::DeltaBatch::default()));
+        let batch2 = batch.clone();
         let r = anvil_core::chat::stream_chat_keyed(&req.base_url, endpoint_key.as_deref(), &req.model, &req.messages, &overrides, req.max_tokens.unwrap_or(4096), &cancel, move |c, r| {
-            let _ = app2.emit("chat://delta", ChatDelta { job, content: c.to_string(), reasoning: r.to_string() });
+            let out = batch2.lock().ok().and_then(|mut b| b.push(c, r, std::time::Instant::now()));
+            if let Some((content, reasoning)) = out {
+                let _ = app2.emit("chat://delta", ChatDelta { job, content, reasoning });
+            }
         })
         .await
         .and_then(|stats| Ok(Some(serde_json::to_string(&stats)?)));
+        if let Some((content, reasoning)) = batch.lock().ok().and_then(|mut b| b.take()) {
+            let _ = app.emit("chat://delta", ChatDelta { job, content, reasoning });
+        }
         jobs.finish(job);
         emit_done(&app, job, "chat", r);
     });
@@ -2498,11 +2507,20 @@ pub fn chat_stream(app: AppHandle, state: State<'_, AppState>, req: ChatStreamRe
     let endpoint_key = crate::engine_extras::key_for(&state, &req.base_url);
     tauri::async_runtime::spawn(async move {
         let app2 = app.clone();
+        // Chunks are coalesced (about 25 events a second at most), and the rest is sent before done.
+        let batch = std::sync::Arc::new(std::sync::Mutex::new(anvil_core::delta_batch::DeltaBatch::default()));
+        let batch2 = batch.clone();
         let r = anvil_core::chat::stream_chat_keyed(&req.base_url, endpoint_key.as_deref(), &req.model, &req.messages, &overrides, req.max_tokens.unwrap_or(4096), &cancel, move |c, r| {
-            let _ = app2.emit("chat://delta", ChatDelta { job, content: c.to_string(), reasoning: r.to_string() });
+            let out = batch2.lock().ok().and_then(|mut b| b.push(c, r, std::time::Instant::now()));
+            if let Some((content, reasoning)) = out {
+                let _ = app2.emit("chat://delta", ChatDelta { job, content, reasoning });
+            }
         })
         .await
         .and_then(|stats| Ok(Some(serde_json::to_string(&stats)?)));
+        if let Some((content, reasoning)) = batch.lock().ok().and_then(|mut b| b.take()) {
+            let _ = app.emit("chat://delta", ChatDelta { job, content, reasoning });
+        }
         jobs.finish(job);
         emit_done(&app, job, "chat", r);
     });
