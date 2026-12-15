@@ -182,6 +182,28 @@ pub fn problems(setting: &ServerSetting, entry: Option<&ServerEntry>) -> Vec<Str
     out
 }
 
+/// Folders whose files must never reach a model unasked: keys, cloud credentials, app tokens.
+const SECRET_DIRS: [&str; 5] = [".ssh", ".aws", ".gnupg", ".config", ".kube"];
+
+/// Risks that do not block a setting, as sentences: an allowed folder that is the home folder (or
+/// holds it), or that holds key and credential folders. Read-only file tools run without asking
+/// on a local endpoint, so the model could read those files.
+pub fn warnings(setting: &ServerSetting, home: Option<&Path>) -> Vec<String> {
+    let mut out = vec![];
+    for d in &setting.dirs {
+        let p = Path::new(d);
+        if home.is_some_and(|h| h.starts_with(p)) {
+            out.push(format!("{d} holds your whole home folder, with keys and passwords in it; allow only the folders the model needs."));
+            continue;
+        }
+        let found: Vec<&str> = SECRET_DIRS.iter().copied().filter(|s| p.join(s).is_dir()).collect();
+        if !found.is_empty() {
+            out.push(format!("{d} contains {}, where keys and credentials live; allow a folder without them.", found.join(", ")));
+        }
+    }
+    out
+}
+
 /// Resolve one setting into a command to run.
 pub fn launch_spec(setting: &ServerSetting, catalog: &Catalog) -> Result<LaunchSpec> {
     let entry = catalog.servers.iter().find(|s| s.id == setting.id);
@@ -264,6 +286,21 @@ mod tests {
 
     fn cat() -> Catalog {
         catalog::bundled()
+    }
+
+    #[test]
+    fn warns_about_home_and_key_folders() {
+        let d = tempfile::tempdir().unwrap();
+        let home = d.path().join("me");
+        std::fs::create_dir_all(home.join(".ssh")).unwrap();
+        std::fs::create_dir_all(home.join("notes")).unwrap();
+        let s = |dir: &Path| ServerSetting { id: "filesystem".into(), dirs: vec![dir.display().to_string()], ..Default::default() };
+        assert!(warnings(&s(&home), Some(&home))[0].contains("whole home folder"));
+        assert!(warnings(&s(d.path()), Some(&home))[0].contains("whole home folder"), "a parent of home holds it too");
+        assert!(warnings(&s(&home.join("notes")), Some(&home)).is_empty());
+        let other = d.path().join("other");
+        std::fs::create_dir_all(other.join(".aws")).unwrap();
+        assert!(warnings(&s(&other), Some(&home))[0].contains(".aws"));
     }
 
     #[test]

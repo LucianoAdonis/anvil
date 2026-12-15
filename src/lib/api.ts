@@ -2714,6 +2714,8 @@ export interface ToolsView {
   config: ToolsConfig;
   home: string;
   problems: Record<string, string[]>;
+  /** Risks that do not block a server, such as an allowed folder that holds keys. */
+  warnings?: Record<string, string[]>;
 }
 
 export interface ToolPrereq {

@@ -257,6 +257,7 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 use tauri::Manager;
                 app.state::<AppState>().running.stop_all();
+                tauri::async_runtime::block_on(tools_run::close_pooled());
             }
         });
 }

@@ -15,8 +15,10 @@ export const NETWORK_CALLS: NetworkCall[] = [
   { host: "github.com/LucianoAdonis/anvil", when: "Anvil update check at start-up and every 6 hours. Turn it off in Settings; the manual check still works.", sends: "A request for the public, signed latest.json." },
   { host: "raw.githubusercontent.com", when: "Only when you press Refresh in Discover.", sends: "A request for the public model lists (data/models.json, data/specialized.json)." },
   { host: "Community endpoint (Convex)", when: "Reading: when you open the Community page. Sending: only when sharing is on and you press Share on a result.", sends: "Model, engine, suite, thinking state, speed numbers and a hardware summary. Never paths, prompts or addresses." },
-  { host: "Official installers (winget, Homebrew)", when: "Only when you install Ollama or LM Studio, after Anvil shows the command.", sends: "Whatever that installer sends; Anvil runs it as shown." },  { host: "npm registry, PyPI, Docker registries", when: "When you press Install or Test on a tool, or a chat starts one, the first time.", sends: "Requests for that tool's package, by npx, uvx or docker." },
+  { host: "Official installers (winget, Homebrew)", when: "Only when you install Ollama or LM Studio, after Anvil shows the command.", sends: "Whatever that installer sends; Anvil runs it as shown." },
+  { host: "npm registry, PyPI, Docker registries", when: "When you press Install or Test on a tool, or a chat starts one, the first time.", sends: "Requests for that tool's package at the version the catalog pins, by npx, uvx or docker." },
   { host: "What an MCP server reaches", when: "Only for tools you enable and use. Each one is marked local, internet or cloud on the Tools page.", sends: "What the tool call holds, for example a search query or a URL. Calls that leave the PC wait for your Allow in Chat." },
+  { host: "The model's endpoint, in a chat with tools", when: "Every tool result goes back to the model that asked for it.", sends: "The result, for example the text of a file a tool read. Local read-only tools run without asking only when the endpoint is on this PC; with any other endpoint every call waits for your Allow." },
 ];
 
 export interface OutsideWrite {
