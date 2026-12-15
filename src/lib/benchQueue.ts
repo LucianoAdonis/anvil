@@ -65,6 +65,8 @@ const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 let unlisten: (() => void) | null = null;
 let seq = 0;
+// A run left "running" by a reload: find out whether it still runs.
+if (state.items.some((i) => i.state === "running")) void Promise.resolve().then(reattach);
 
 function load(): QueueState {
   try {
@@ -72,11 +74,12 @@ function load(): QueueState {
     if (!raw) return EMPTY;
     const saved = JSON.parse(raw) as Partial<QueueState>;
     const items = Array.isArray(saved.items) ? saved.items : [];
-    // A run that was going when Anvil closed did not finish here: it goes back to pending.
+    // A run that was going may still be going (the window reloaded, the backend kept running):
+    // `reattach` asks the backend. Without a job id it cannot be followed: back to pending.
     return {
       ...EMPTY,
       cooldownSec: typeof saved.cooldownSec === "number" ? saved.cooldownSec : DEFAULT_COOLDOWN_SEC,
-      items: items.map((i) => (i.state === "running" ? { ...i, state: "pending" as const, job: null, note: "Interrupted when Anvil closed" } : i)),
+      items: items.map((i) => (i.state === "running" && i.job == null ? { ...i, state: "pending" as const, note: "Interrupted when Anvil closed" } : i)),
     };
   } catch {
     return EMPTY;
@@ -104,6 +107,27 @@ function patchItem(id: string, patch: Partial<QueueItem>) {
 function clearTimer() {
   if (timer) clearTimeout(timer);
   timer = null;
+}
+
+/** After a load: follow a run that is still going in the backend (a webview reload), or put it
+ *  back to pending when it is not (Anvil was closed). Called once at start-up. */
+export async function reattach(): Promise<void> {
+  const running = state.items.find((i) => i.state === "running");
+  if (!running) return;
+  let active: number | null = null;
+  try {
+    active = (await api.benchActive?.()) ?? null;
+  } catch {
+    active = null;
+  }
+  const still = state.items.find((i) => i.id === running.id && i.state === "running");
+  if (!still) return;
+  if (active != null && active === still.job) {
+    await listen();
+    set({ phase: "running", currentJob: active });
+  } else {
+    patchItem(still.id, { state: "pending", job: null, note: "Interrupted when Anvil closed" });
+  }
 }
 
 export function getQueue(): QueueState {
@@ -299,9 +323,24 @@ async function runNext(): Promise<void> {
       set({ currentJob: job });
       return; // onDone picks up from here
     } catch (e) {
-      patchItem(item.id, { state: "failed", note: errorText(e) });
+      const why = errorText(e);
+      if (/already running/i.test(why)) {
+        // Another benchmark holds the runner: stop here instead of failing every item in turn.
+        patchItem(item.id, { state: "pending", note: "Waiting: another benchmark was running. Start the queue again when it ends." });
+        set({ phase: "idle", currentJob: null });
+        return;
+      }
+      patchItem(item.id, { state: "failed", note: why });
     }
   }
+}
+
+/** Tests only: read the saved queue again, as a reload does. */
+export function _reloadForTests() {
+  clearTimer();
+  unlisten?.();
+  unlisten = null;
+  state = load();
 }
 
 /** Tests only: forget everything. */
