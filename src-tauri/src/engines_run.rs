@@ -29,6 +29,8 @@ use tauri::{AppHandle, Emitter};
 const STOP_GRACE: Duration = Duration::from_secs(5);
 
 const MAX_LINES: usize = 2000;
+/// Largest an engine's log file grows before it starts over (a router logs every request).
+const MAX_LOG_FILE_BYTES: u64 = 20 << 20;
 
 type Logs = Arc<Mutex<BTreeMap<String, VecDeque<String>>>>;
 type LogFiles = Arc<Mutex<BTreeMap<String, std::fs::File>>>;
@@ -250,6 +252,13 @@ impl RunningEngines {
         }
         if let Some(f) = files.lock().unwrap().get_mut(key) {
             let _ = writeln!(f, "{line}");
+            // A long-lived server (the router) logs every request: keep the file bounded.
+            if f.metadata().map(|m| m.len() > MAX_LOG_FILE_BYTES).unwrap_or(false) {
+                use std::io::Seek;
+                if f.set_len(0).is_ok() && f.seek(std::io::SeekFrom::Start(0)).is_ok() {
+                    let _ = writeln!(f, "[log passed {} MB; earlier lines were dropped]", MAX_LOG_FILE_BYTES >> 20);
+                }
+            }
         }
         let _ = app.emit("engine://log", LogLine { profile: key.to_string(), line });
     }
