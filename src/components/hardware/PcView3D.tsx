@@ -6,7 +6,6 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { PMREMGenerator } from "three";
-import type { Mesh, MeshStandardMaterial } from "three";
 import type { PartKind, PcPart } from "./pcParts";
 
 interface Look {
@@ -47,8 +46,10 @@ function Studio() {
   return null;
 }
 
+/** Orbit controls for an on-demand canvas: a frame is drawn only while the view moves (dragging,
+ *  then the damping settling), not 60 times a second on the GPU the models run on. */
 function Controls() {
-  const { camera, gl } = useThree();
+  const { camera, gl, invalidate } = useThree();
   const ref = useRef<OrbitControls | null>(null);
   useEffect(() => {
     const c = new OrbitControls(camera, gl.domElement);
@@ -56,29 +57,29 @@ function Controls() {
     c.minDistance = camera.position.length() * 0.4;
     c.maxDistance = camera.position.length() * 2.2;
     c.target.set(0, 0, 0);
+    const onChange = () => invalidate();
+    c.addEventListener("change", onChange);
     ref.current = c;
     return () => {
+      c.removeEventListener("change", onChange);
       c.dispose();
       ref.current = null;
     };
-  }, [camera, gl]);
-  useFrame(() => ref.current?.update());
+  }, [camera, gl, invalidate]);
+  // While damping settles, update() reports a change and asks for the next frame.
+  useFrame(() => {
+    if (ref.current?.update()) invalidate();
+  });
   return null;
 }
 
 function Part({ part, dark, hovered, onHover }: { part: PcPart; dark: boolean; hovered: boolean; onHover: (id: string | null) => void }) {
-  const mesh = useRef<Mesh>(null);
   const l = look(part.kind, dark);
   const interactive = part.kind !== "case" && part.kind !== "board";
-  useFrame(({ clock }) => {
-    const m = mesh.current?.material as MeshStandardMaterial | undefined;
-    if (!m) return;
-    const glow = part.flagged ? 0.12 + 0.08 * Math.sin(clock.elapsedTime * 2.2) : 0;
-    m.emissiveIntensity = hovered ? 0.3 : glow;
-  });
+  // A steady glow on flagged parts (no animation: the canvas draws only on demand).
+  const glow = hovered ? 0.3 : part.flagged ? 0.16 : 0;
   return (
     <mesh
-      ref={mesh}
       position={part.position}
       onPointerOver={interactive ? (e) => { e.stopPropagation(); onHover(part.id); } : undefined}
       onPointerOut={interactive ? () => onHover(null) : undefined}
@@ -91,7 +92,7 @@ function Part({ part, dark, hovered, onHover }: { part: PcPart; dark: boolean; h
         transparent={l.opacity != null}
         opacity={l.opacity ?? 1}
         emissive={part.flagged ? "#f5a524" : "#5b8def"}
-        emissiveIntensity={0}
+        emissiveIntensity={glow}
       />
     </mesh>
   );
@@ -105,7 +106,7 @@ export default function PcView3D({ parts, dark }: { parts: PcPart[]; dark: boole
   const camera = useMemo(() => ({ position: [extent * 1.65, extent * 0.95, extent * 2.7] as [number, number, number], fov: 40 }), [extent]);
   return (
     <div className="pc-view-3d" style={{ position: "relative", height: 380, borderRadius: 12, overflow: "hidden" }}>
-      <Canvas camera={camera} dpr={[1, 2]} aria-label="3D view of this PC">
+      <Canvas camera={camera} dpr={[1, 2]} frameloop="demand" aria-label="3D view of this PC">
         <color attach="background" args={[dark ? "#0f1216" : "#f6f7f9"]} />
         <Studio />
         <hemisphereLight args={["#ffffff", dark ? "#1a1d22" : "#c7ccd3", 0.5]} />
