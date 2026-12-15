@@ -1,6 +1,7 @@
 // How the Chat page shows things: titles (never a file path), model names, avatars, hard line
 // breaks for your own messages, and the layout choices it remembers. Pure functions, tested in
 // chatView.test.ts. The Rust side has the same title rules (anvil-core chats::display_title).
+import { inkOn } from "./ink";
 import { isQuickLaunch, QUICK_LAUNCH_LABEL } from "./format";
 import type { ChatAvatar, ChatAvatars } from "./api";
 
@@ -66,13 +67,10 @@ export function resolveAvatars(app: ChatAvatars | null | undefined, chat: ChatAv
   return { user: pick("user"), assistant: pick("assistant") };
 }
 
-/** Black or white text, whichever reads better on a #rrggbb background. */
+/** Black or white text, whichever reads better on a #rrggbb background: the app's one contrast
+ *  helper (ink.ts), so avatars and engine tiles use the same near-black. */
 export function textOn(hex: string): string {
-  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
-  if (!m) return "#ffffff";
-  const [r, g, b] = m.slice(1).map((x) => parseInt(x, 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return lum > 0.4 ? "#15191e" : "#ffffff";
+  return inkOn(hex);
 }
 
 // ---- Layout choices the Chat page remembers (localStorage, per PC) ----

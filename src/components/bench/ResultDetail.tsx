@@ -261,7 +261,7 @@ export default function ResultDetail({ result: r, results, markdown }: { result:
   return (
     <article className="result-detail" aria-label={`Result ${r.id}`}>
       <header className="row">
-        <h2 className="mono" style={{ fontSize: 14 }}>{r.id}</h2>
+        <h2 className="mono">{r.id}</h2>
         <Chip>{runType}</Chip>
         {r.source === "llmbench" && <Badge>imported from llmbench</Badge>}
         <Badge tone={r.validity === "valid" ? "ok" : r.validity === "noisy" ? "warn" : "bad"} dot>{r.validity}</Badge>
