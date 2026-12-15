@@ -357,7 +357,61 @@ pub async fn fetch_text(repo: &str, path: &str, token: Option<&str>) -> Result<S
 
 /// Download URL of a file in a repo's main branch.
 pub fn resolve_url(repo: &str, path: &str) -> String {
-    format!("{HF}/{repo}/resolve/main/{path}")
+    resolve_url_at(repo, None, path)
+}
+
+/// Download URL of a file at a commit (`None`: the main branch). A download pinned to the commit
+/// it started from cannot mix two uploads of the same file when it resumes.
+pub fn resolve_url_at(repo: &str, revision: Option<&str>, path: &str) -> String {
+    format!("{HF}/{repo}/resolve/{}/{path}", revision.unwrap_or("main"))
+}
+
+/// The commit id in `GET /api/models/<repo>/revision/main` (`"sha"`).
+pub fn parse_revision_sha(body: &str) -> Option<String> {
+    let v: serde_json::Value = serde_json::from_str(body).ok()?;
+    v["sha"].as_str().filter(|s| !s.is_empty() && s.chars().all(|c| c.is_ascii_hexdigit())).map(str::to_string)
+}
+
+/// The full length in a `Content-Range` header: `bytes 0-99/1000` and `bytes */1000` give 1000;
+/// an unknown length (`/*`) or anything else gives `None`.
+pub fn content_range_total(header: &str) -> Option<u64> {
+    let (unit, rest) = header.trim().split_once(' ')?;
+    if !unit.eq_ignore_ascii_case("bytes") {
+        return None;
+    }
+    rest.rsplit_once('/')?.1.trim().parse().ok()
+}
+
+/// The error for a refused Hugging Face request. 401 and 403 usually mean a gated repo, so the
+/// message says what to do instead of only the status.
+pub fn http_error(url: &str, status: reqwest::StatusCode) -> Error {
+    if matches!(status.as_u16(), 401 | 403) {
+        return Error::Http(format!(
+            "Hugging Face refused {url} ({status}): the repo is probably gated. Accept its license on huggingface.co; Anvil does not sign in to Hugging Face yet, so download it there or pick another repo."
+        ));
+    }
+    Error::Http(format!("{url} returned {status}"))
+}
+
+/// The commit `main` points at now, and the listing entry of `path` at that commit (its LFS
+/// SHA-256 and size), from the revision and tree APIs. The entry is `None` when the path is not
+/// listed.
+pub async fn file_at_main(repo: &str, path: &str, token: Option<&str>) -> Result<(String, Option<HfFile>)> {
+    let c = client(token)?;
+    let url = format!("{HF}/api/models/{repo}/revision/main");
+    let resp = c.get(&url).send().await?;
+    if !resp.status().is_success() {
+        return Err(http_error(&url, resp.status()));
+    }
+    let sha = parse_revision_sha(&resp.text().await?).ok_or_else(|| Error::Parse(format!("{repo}: no commit id in the revision")))?;
+    let dir = path.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
+    let url = if dir.is_empty() { format!("{HF}/api/models/{repo}/tree/{sha}") } else { format!("{HF}/api/models/{repo}/tree/{sha}/{dir}") };
+    let resp = c.get(&url).send().await?;
+    if !resp.status().is_success() {
+        return Err(http_error(&url, resp.status()));
+    }
+    let file = parse_tree_all(&resp.text().await?)?.into_iter().find(|f| f.path == path);
+    Ok((sha, file))
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -366,27 +420,59 @@ pub struct DownloadProgress {
     pub total: u64,
 }
 
-/// Download `repo/path` to `dest`, resuming from `dest.part`. Verifies SHA-256 when `sha256` is
-/// given (a resumed download re-hashes the part already on disk first). Calls `progress` at most
-/// every 4 MiB. `cancel` is checked between chunks.
+/// Download `repo/path` (at `revision`, else main) to `dest`, resuming from `dest.part`.
+/// Verifies SHA-256 when `sha256` is given (a resumed download re-hashes the part already on disk
+/// first). Calls `progress` at most every 4 MiB. `cancel` is checked between chunks.
+///
+/// A 416 answer to a resume is accepted only when its `Content-Range: bytes */N` says the file is
+/// exactly as long as the part already on disk; otherwise the part is deleted and the download
+/// starts over (its body, an error page, is never written into the file).
+#[allow(clippy::too_many_arguments)]
 pub async fn download(
     repo: &str,
     path: &str,
+    revision: Option<&str>,
     dest: &Path,
     sha256: Option<&str>,
     token: Option<&str>,
     cancel: &std::sync::atomic::AtomicBool,
     mut progress: impl FnMut(DownloadProgress),
 ) -> Result<()> {
-    use std::sync::atomic::Ordering;
-    let url = resolve_url(repo, path);
-    let part = dest.with_extension(format!(
-        "{}.part",
-        dest.extension().and_then(|e| e.to_str()).unwrap_or("bin")
-    ));
+    let url = resolve_url_at(repo, revision, path);
+    // The queue's own name for it, so a cancel finds and deletes it.
+    let part = crate::downloads::part_path(dest);
     if let Some(parent) = dest.parent() {
         tokio::fs::create_dir_all(parent).await?;
     }
+    for attempt in 0..2 {
+        match download_once(&url, path, &part, sha256, token, cancel, &mut progress).await? {
+            Some(()) => {
+                tokio::fs::rename(&part, dest).await?;
+                return Ok(());
+            }
+            None if attempt == 0 => {
+                tokio::fs::remove_file(&part).await.ok();
+            }
+            None => break,
+        }
+    }
+    Err(Error::Http(format!("{url}: the server refused the resume twice; try again later")))
+}
+
+/// One attempt of `download`: `Ok(None)` when the part on disk does not match the file (a 416
+/// for another length) and must be deleted before trying again.
+async fn download_once(
+    url: &str,
+    path: &str,
+    part: &Path,
+    sha256: Option<&str>,
+    token: Option<&str>,
+    cancel: &std::sync::atomic::AtomicBool,
+    progress: &mut impl FnMut(DownloadProgress),
+) -> Result<Option<()>> {
+    use std::sync::atomic::Ordering;
+    let url = url.to_string();
+    let part = part.to_path_buf();
     let mut hasher = Sha256::new();
     let mut have = 0u64;
     if part.exists() {
@@ -409,9 +495,21 @@ pub async fn download(
     let resp = req.send().await?;
     let status = resp.status();
     if status.as_u16() == 416 {
-        // The part file is already complete.
+        // Complete only when the server says the file is exactly what we have.
+        let full = resp.headers().get(reqwest::header::CONTENT_RANGE).and_then(|v| v.to_str().ok()).and_then(content_range_total);
+        if have == 0 || full != Some(have) {
+            return Ok(None);
+        }
+        progress(DownloadProgress { downloaded: have, total: have });
+        if let Some(expected) = sha256 {
+            let got = format!("{:x}", hasher.finalize());
+            if !got.eq_ignore_ascii_case(expected) {
+                return Ok(None);
+            }
+        }
+        return Ok(Some(()));
     } else if !status.is_success() {
-        return Err(Error::Http(format!("{url} returned {status}")));
+        return Err(http_error(&url, status));
     }
     if have > 0 && status.as_u16() == 200 {
         // Server ignored the range: start over.
@@ -419,7 +517,13 @@ pub async fn download(
         hasher = Sha256::new();
         tokio::fs::remove_file(&part).await.ok();
     }
-    let total = resp.content_length().map(|l| l + have).unwrap_or(0);
+    let total = resp
+        .headers()
+        .get(reqwest::header::CONTENT_RANGE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(content_range_total)
+        .or_else(|| resp.content_length().map(|l| l + have))
+        .unwrap_or(0);
     let mut file = tokio::fs::OpenOptions::new().create(true).append(true).open(&part).await?;
     let mut stream = resp.bytes_stream();
     let mut since = 0u64;
@@ -439,8 +543,12 @@ pub async fn download(
         }
     }
     file.flush().await?;
+    file.sync_data().await?;
     drop(file);
     progress(DownloadProgress { downloaded: have, total: total.max(have) });
+    if total > 0 && have != total {
+        return Err(Error::Http(format!("{url}: the server sent {have} of {total} bytes; resume to continue")));
+    }
     if let Some(expected) = sha256 {
         let got = format!("{:x}", hasher.finalize());
         if !got.eq_ignore_ascii_case(expected) {
@@ -448,13 +556,26 @@ pub async fn download(
             return Err(Error::Invalid(format!("checksum mismatch for {path}: expected {expected}, got {got}")));
         }
     }
-    tokio::fs::rename(&part, dest).await?;
-    Ok(())
+    Ok(Some(()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn content_range_revision_and_refusals() {
+        assert_eq!(content_range_total("bytes 0-99/1000"), Some(1000));
+        assert_eq!(content_range_total("bytes */5"), Some(5));
+        assert_eq!(content_range_total("bytes 0-99/*"), None);
+        assert_eq!(content_range_total("items 0-1/2"), None);
+        assert_eq!(parse_revision_sha(r#"{"id":"u/r","sha":"0123abcd"}"#).as_deref(), Some("0123abcd"));
+        assert_eq!(parse_revision_sha(r#"{"sha":"../x"}"#), None);
+        assert_eq!(resolve_url_at("u/r", Some("abc"), "a.gguf"), "https://huggingface.co/u/r/resolve/abc/a.gguf");
+        assert_eq!(resolve_url("u/r", "a.gguf"), "https://huggingface.co/u/r/resolve/main/a.gguf");
+        assert!(http_error("x", reqwest::StatusCode::UNAUTHORIZED).to_string().contains("gated"));
+        assert!(!http_error("x", reqwest::StatusCode::NOT_FOUND).to_string().contains("gated"));
+    }
 
     #[test]
     fn search_results() {
