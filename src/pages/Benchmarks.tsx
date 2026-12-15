@@ -768,6 +768,15 @@ export default function Benchmarks() {
             {chartResults.length > 0 && maxDecodeTps > 0 && (
               <Card>
                 <CardHeader title="Chat decode speed" actions={<span className="small subtle">Median tok/s, higher is faster</span>} />
+                {/* The caution hatch noisy bars are filled with (styles.css .bar-noisy). */}
+                <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true" focusable="false">
+                  <defs>
+                    <pattern id="hatch-noisy" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                      <rect width="3" height="6" fill="var(--text)" />
+                      <rect x="3" width="3" height="6" fill="var(--text)" opacity="0.35" />
+                    </pattern>
+                  </defs>
+                </svg>
                 <div className="stack" style={{ gap: 10 }}>
                   {chartResults.map((r) => {
                     const median = r.scenarios.find((sc) => sc.id === "chat")?.decode_tps.median ?? 0;
@@ -791,7 +800,7 @@ export default function Benchmarks() {
                 <div className="legend" style={{ marginTop: 14 }}>
                   {anyMarked && <TimingKey />}
                   <span><i style={{ background: "var(--text-2)" }} />{anyMarked ? "No race (one run, or unlike runs)" : "Valid run"}</span>
-                  <span><i style={{ background: "var(--text-3)" }} />Noisy run</span>
+                  <span><i className="swatch-hatch" />Noisy run</span>
                   <span><i className="outline" />Invalid run</span>
                 </div>
               </Card>

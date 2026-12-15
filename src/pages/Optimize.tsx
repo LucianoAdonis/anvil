@@ -8,14 +8,13 @@ import {
   optimizeApi,
   type EngineKind,
   type EngineStatus,
-  type Evidence,
   type HardwareInfo,
   type LibraryFile,
   type OptimizeGoal,
   type Recommendation,
 } from "../lib/api";
 import { bytes, errorText } from "../lib/format";
-import { Badge, Button, Card, CardHeader, EmptyState, Icon, Notice, PageHeader, SegmentedControl, Section, Select, Skeleton, Stat, TableWrap, TextInput, useToast, type Tone } from "../components/ui";
+import { Button, Card, CardHeader, EmptyState, EvidenceTag, Icon, Notice, PageHeader, SegmentedControl, Section, Select, Skeleton, Stat, TableWrap, TextInput, useToast } from "../components/ui";
 import PromptBuilder, { CopyButton } from "./OptimizePrompts";
 import { HelpTip } from "../components/help/HelpTip";
 import { Tip } from "../components/Tip";
@@ -26,17 +25,8 @@ import { parseOptimizeIntent, selectProfileIntent, useGoTo, type OptimizePrefill
 
 type Tab = "optimizer" | "prompts";
 
-export const EVIDENCE: Record<Evidence, { label: string; tone: Tone; title: string }> = {
-  measured: { label: "Measured", tone: "ok", title: "Measured on the Anvil author's RTX 5090 PC (2026-11-28 and 2026-11-30), not on this PC; the reason gives the date and run count" },
-  estimate: { label: "Estimate", tone: "accent", title: "Computed from the GGUF header and your hardware" },
-  rule_of_thumb: { label: "Rule of thumb", tone: "warn", title: "Common practice, not measured on the author's PC" },
-  engine_default: { label: "Default", tone: "neutral", title: "The engine's own default, kept on purpose" },
-};
-
-export function EvidenceBadge({ evidence }: { evidence: Evidence }) {
-  const e = EVIDENCE[evidence];
-  return <Badge tone={e.tone} title={e.title}>{e.label}</Badge>;
-}
+/** Kept for callers that import it from here; the tag lives in the UI kit (Provenance). */
+export const EvidenceBadge = EvidenceTag;
 
 const GOALS = Object.keys(GOAL_LABELS) as OptimizeGoal[];
 const ENGINES: EngineKind[] = ["lmstudio", "llamacpp", "ollama", "strata"];
@@ -260,7 +250,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
         {!rec && busy && <Skeleton height={220} />}
         {rec && (
           <>
-            <div className="grid-tiles" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
+            <div className="grid-tiles">
               <Stat label="Parallel slots" value={rec.slots} hint={isExpert ? undefined : rec.slots === 1 ? "one request at a time" : `${rec.slots} requests at once`} />
               <Stat label="Context per slot" value={ctxLabel(rec.context_per_slot)} hint={`${ctxLabel(rec.total_context)} in total`} />
               <Stat label="KV cache" value={rec.kv_cache} hint={rec.kv_per_slot_bytes != null ? `${bytes(rec.kv_per_slot_bytes)} per slot` : "no header to size it"} />
