@@ -340,7 +340,9 @@ fn known_locations(kind: EngineKind, engines_dir: &Path) -> Vec<PathBuf> {
         | EngineKind::Msty
         | EngineKind::Lemonade
         // Basalt is an unpacked release archive wherever the user put it; Anvil only connects to it.
-        | EngineKind::Basalt => vec![],
+        | EngineKind::Basalt
+        | EngineKind::MistralRs
+        | EngineKind::DockerModelRunner => vec![],
     }
 }
 
@@ -361,6 +363,8 @@ fn cli_name(kind: EngineKind) -> Option<&'static str> {
         EngineKind::LocalAi => Some("local-ai"),
         EngineKind::Lemonade => Some("lemonade"),
         EngineKind::Basalt => Some("basalt"),
+        EngineKind::MistralRs => Some("mistralrs"),
+        EngineKind::DockerModelRunner => Some("docker"),
         EngineKind::TabbyApi | EngineKind::TextGen | EngineKind::Gpt4All | EngineKind::Msty => None,
     }
 }

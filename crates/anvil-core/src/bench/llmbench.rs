@@ -61,6 +61,8 @@ pub fn engine_from_runtime(name: &str) -> EngineKind {
         "lemonade" => EngineKind::Lemonade,
         "mlxlm" | "mlx-lm" | "mlx_lm" => EngineKind::MlxLm,
         "basalt" => EngineKind::Basalt,
+        "mistralrs" | "mistral.rs" => EngineKind::MistralRs,
+        "dmr" | "docker-model-runner" => EngineKind::DockerModelRunner,
         _ => EngineKind::OpenAiCompatible,
     }
 }
@@ -86,6 +88,8 @@ fn runtime_name(k: EngineKind) -> &'static str {
         EngineKind::Lemonade => "lemonade",
         EngineKind::MlxLm => "mlxlm",
         EngineKind::Basalt => "basalt",
+        EngineKind::MistralRs => "mistralrs",
+        EngineKind::DockerModelRunner => "dmr",
     }
 }
 

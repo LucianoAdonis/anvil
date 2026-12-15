@@ -52,6 +52,8 @@ pub fn release_repo(kind: EngineKind) -> Option<&'static str> {
         EngineKind::TextGen => Some("oobabooga/textgen"),
         EngineKind::Gpt4All => Some("nomic-ai/gpt4all"),
         EngineKind::Basalt => Some("jesdga95/basalt"),
+        EngineKind::MistralRs => Some("EricLBuehler/mistral.rs"),
+        EngineKind::DockerModelRunner => Some("docker/model-runner"),
         // TabbyAPI publishes no releases; Msty is not on GitHub.
         EngineKind::LmStudio | EngineKind::OpenAiCompatible | EngineKind::TabbyApi | EngineKind::Msty => None,
     }

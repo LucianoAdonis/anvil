@@ -10,7 +10,7 @@
  *  (share.rs `convex_accepts_every_engine_kind`) fails when the app gains a kind missing here. */
 export const ENGINES = [
   "lmstudio", "llamacpp", "ollama", "strata", "koboldcpp", "llamafile", "llamaswap", "mlxlm", "vllm", "sglang",
-  "tabbyapi", "textgen", "jan", "localai", "lemonade", "gpt4all", "msty", "basalt", "openai",
+  "tabbyapi", "textgen", "jan", "localai", "lemonade", "gpt4all", "msty", "basalt", "mistralrs", "dmr", "openai",
 ] as const;
 export const SUITES = ["quick", "standard", "deep"] as const;
 export const THINKING = ["off", "on", "default"] as const;

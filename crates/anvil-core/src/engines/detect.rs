@@ -89,6 +89,7 @@ pub async fn probe_url(client: &reqwest::Client, base_url: &str, api_key: Option
     let probes = futures_util::future::join_all(urls.iter().map(|u| get(client, u, api_key, Some(PROBE_TIMEOUT)))).await;
     let r = Responses::from_probes(port_of(&base), models, probes);
     let Some(who) = identify::identify(&r) else { return Ok(None) };
+    let who = identify::by_address(&base, who);
 
     let mut list = match who.kind {
         EngineKind::LmStudio => ok_body(&r.lmstudio_models).and_then(|b| probe::parse_lmstudio_models(b).ok()).unwrap_or_default(),
@@ -103,6 +104,15 @@ pub async fn probe_url(client: &reqwest::Client, base_url: &str, api_key: Option
         EngineKind::MlxLm => ok_body(&r.models).map(probe::parse_mlx_models).unwrap_or_default(),
         _ => ok_body(&r.models).and_then(|b| probe::parse_openai_models(b).ok()).unwrap_or_default(),
     };
+    if who.kind == EngineKind::KoboldCpp && identify::kobold_router(&r) {
+        for m in list.iter_mut().skip(1) {
+            m.loaded = false;
+        }
+    }
+    // mistral.rs lists a synthetic "default" alias ahead of the real model.
+    if who.kind == EngineKind::MistralRs && list.len() > 1 {
+        list.retain(|m| m.id != "default");
+    }
     if let Some(ctx) = who.context_length {
         for m in list.iter_mut() {
             m.context_length.get_or_insert(ctx);

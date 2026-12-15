@@ -895,6 +895,7 @@ fn managed_flags(engine: EngineKind) -> &'static [(&'static [&'static str], &'st
             (&["--port"], "port"),
             (&["--max-tokens"], "context"),
             (&["--decode-concurrency"], "parallel"),
+            (&["--prefill-step-size"], "batch"),
             (&["--kv-bits"], "KV cache"),
             (&["--chat-template-args"], "thinking"),
             (&["--temp"], "temperature"),

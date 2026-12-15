@@ -63,6 +63,14 @@ pub enum EngineKind {
     /// Basalt (jesdga95/basalt): a Strata fork for NVIDIA Blackwell GPUs only (RTX 50, DGX
     /// Spark). Detect and connect; not yet tested against a real server in Anvil.
     Basalt,
+    /// mistral.rs (EricLBuehler/mistral.rs): Rust engine for GGUF and safetensors, `mistralrs
+    /// serve`, on LM Studio's port 1234 by default. Detect and connect.
+    #[serde(rename = "mistralrs")]
+    MistralRs,
+    /// Docker Model Runner (docker/model-runner): Docker Desktop's model server (llama.cpp, vLLM
+    /// or SGLang inside), OpenAI API under `/engines/v1` on port 12434. Detect and connect.
+    #[serde(rename = "dmr")]
+    DockerModelRunner,
 }
 
 impl EngineKind {
@@ -87,11 +95,13 @@ impl EngineKind {
             EngineKind::Lemonade => "Lemonade Server",
             EngineKind::MlxLm => "MLX-LM",
             EngineKind::Basalt => "Basalt",
+            EngineKind::MistralRs => "mistral.rs",
+            EngineKind::DockerModelRunner => "Docker Model Runner",
         }
     }
 
     /// Every kind, in catalog order (the four first-class engines first).
-    pub const ALL: [EngineKind; 19] = [
+    pub const ALL: [EngineKind; 21] = [
         EngineKind::LmStudio,
         EngineKind::LlamaCpp,
         EngineKind::Ollama,
@@ -110,6 +120,8 @@ impl EngineKind {
         EngineKind::Gpt4All,
         EngineKind::Msty,
         EngineKind::Basalt,
+        EngineKind::MistralRs,
+        EngineKind::DockerModelRunner,
         EngineKind::OpenAiCompatible,
     ];
 
@@ -141,6 +153,11 @@ impl EngineKind {
             EngineKind::MlxLm => &[mlx::DEFAULT_PORT, 8080],
             // `server.port` in basalt_config.json; 8080 in its README and container image.
             EngineKind::Basalt => &[8080],
+            // `mistralrs serve` defaults to 1234 (its README: "open http://localhost:1234/ui").
+            EngineKind::MistralRs => &[1234],
+            // `dmr serve` and Docker Desktop's TCP host access: 12434, with the API under
+            // /engines, so the sweep probes http://127.0.0.1:12434/engines instead of the port.
+            EngineKind::DockerModelRunner => &[],
         }
     }
 }

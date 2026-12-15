@@ -45,6 +45,8 @@ pub async fn detect_keyed(state: &AppState, ports: &[u16]) -> Vec<EngineStatus> 
 fn sweep_urls(state: &AppState, settings: &anvil_core::store::Settings) -> Vec<String> {
     let mut urls: Vec<String> = settings.ports.iter().map(|p| format!("http://127.0.0.1:{p}")).collect();
     urls.push(crate::engine_guard::ollama_env_base());
+    // Docker Model Runner serves its OpenAI API under /engines on 12434.
+    urls.push("http://127.0.0.1:12434/engines".into());
     urls.extend(state.running.records().into_iter().filter(|r| r.is_live()).map(|r| r.base_url));
     urls.extend(settings.extra_endpoints.iter().cloned());
     urls
@@ -63,6 +65,16 @@ pub async fn sweep(state: &AppState) -> Result<Vec<EngineStatus>> {
     })
     .await;
     crate::router_run::fix_contexts(state, &mut found);
+    // A server Anvil started is the engine Anvil started: llamafile and llama.cpp answer alike,
+    // and the build-number heuristic that tells them apart cannot be re-checked (08-12).
+    let live = state.running.records();
+    for s in found.iter_mut() {
+        if let Some(r) = live.iter().find(|r| r.is_live() && r.pid.is_some() && anvil_core::engines::runstate::same_endpoint(&r.base_url, &s.base_url)) {
+            if r.engine != s.kind && anvil_core::engines::start_guard::same_engine(r.engine, s.kind) {
+                s.kind = r.engine;
+            }
+        }
+    }
     Ok(found)
 }
 
@@ -193,6 +205,20 @@ fn port_text(url: &str) -> String {
     anvil_core::engines::start_guard::port_of(url).map(|p| format!(":{p}")).unwrap_or_else(|| url.to_string())
 }
 
+/// The llama-swap server that answers (its models as detection read them).
+async fn llamaswap(state: &AppState) -> Result<EngineStatus> {
+    sweep(state).await?.into_iter().find(|s| s.running && s.kind == EngineKind::LlamaSwap).ok_or_else(|| Error::Other("llama-swap is not running: start it on its card first".into()))
+}
+
+/// A request to llama-swap with its stored key, if any.
+fn llamaswap_req(state: &AppState, method: reqwest::Method, url: &str, base: &str) -> reqwest::RequestBuilder {
+    let r = http().request(method, url);
+    match key_for(state, base) {
+        Some(k) => r.bearer_auth(k),
+        None => r,
+    }
+}
+
 fn http() -> reqwest::Client {
     reqwest::Client::builder().no_proxy().connect_timeout(Duration::from_millis(800)).build().expect("reqwest client")
 }
@@ -256,7 +282,7 @@ async fn llamacpp_models(state: &State<'_, AppState>) -> Result<Vec<EngineLocalM
 /// Which engines support pull/load/unload from Anvil.
 #[tauri::command]
 pub fn model_ops_support() -> Vec<ModelOpsSupport> {
-    [EngineKind::LmStudio, EngineKind::Ollama, EngineKind::LlamaCpp, EngineKind::MlxLm].into_iter().filter_map(model_ops::support).collect()
+    [EngineKind::LmStudio, EngineKind::Ollama, EngineKind::LlamaCpp, EngineKind::MlxLm, EngineKind::LlamaSwap].into_iter().filter_map(model_ops::support).collect()
 }
 
 /// Models an engine has on disk, with what is loaded.
@@ -267,6 +293,7 @@ pub async fn engine_local_models(state: State<'_, AppState>, kind: EngineKind) -
         EngineKind::Ollama => ollama_models(&state).await,
         EngineKind::LlamaCpp => llamacpp_models(&state).await,
         EngineKind::MlxLm => crate::mlx_run::local_models(&state).await,
+        EngineKind::LlamaSwap => Ok(model_ops::llamaswap_local(&llamaswap(&state).await?.models)),
         _ => Err(Error::Invalid(format!("Anvil cannot list {}'s models yet", kind.display_name()))),
     }
 }
@@ -573,6 +600,21 @@ pub async fn model_load(app: AppHandle, state: State<'_, AppState>, kind: Engine
             };
             Ok(outcome(kind, &model, started, message))
         }
+        EngineKind::LlamaSwap => {
+            let server = llamaswap(&state).await?;
+            let base = server.base_url.clone();
+            let at = port_text(&base);
+            if server.models.iter().any(|m| m.loaded && m.id == model) {
+                let note = format!("{model} is already running in llama-swap on {at}; nothing new was loaded.");
+                return Ok(ModelActionOutcome { engine: kind, model: model.clone(), base_url: Some(base), message: note.clone(), command: String::new(), reused: true, note: Some(note), key: None });
+            }
+            let url = model_ops::llamaswap_load_url(&base, &model);
+            let r = llamaswap_req(&state, reqwest::Method::GET, &url, &base).timeout(Duration::from_secs(900)).send().await.map_err(|_| Error::Other(format!("llama-swap stopped answering on {at}")))?;
+            if !r.status().is_success() {
+                return Err(Error::Http(format!("llama-swap answered {}: {}", r.status(), r.text().await.unwrap_or_default().chars().take(200).collect::<String>())));
+            }
+            Ok(ModelActionOutcome { engine: kind, model: model.clone(), base_url: Some(base), message: format!("{model} is running in llama-swap on {at}"), command: format!("GET {url}"), reused: false, note: None, key: None })
+        }
         _ => Err(Error::Invalid(format!("Anvil cannot load models into {} yet", kind.display_name()))),
     }
 }
@@ -622,6 +664,12 @@ pub async fn model_unload(app: AppHandle, state: State<'_, AppState>, kind: Engi
             };
             let out = crate::commands::stop_run(&app, &state, &rec.key).await?;
             Ok(done(out.message, &format!("stop {server}")))
+        }
+        EngineKind::LlamaSwap => {
+            let base = llamaswap(&state).await?.base_url;
+            let url = model_ops::llamaswap_unload_url(&base, &model);
+            llamaswap_req(&state, reqwest::Method::POST, &url, &base).timeout(Duration::from_secs(60)).send().await?.error_for_status()?;
+            Ok(done(format!("{model} is stopped in llama-swap; it starts again on its next request"), &format!("POST {url}")))
         }
         _ => Err(Error::Invalid(format!("Anvil cannot unload models from {} yet", kind.display_name()))),
     }

@@ -16,6 +16,35 @@ pub fn is_embedding_id(id: &str) -> bool {
         || lower.contains("nomic")
 }
 
+/// Whether a model entry is an embedding (or rerank) model: from its `capabilities` list when the
+/// server sends one (Ollama's `/api/tags`, LM Studio's `/api/v0/models`), else by its id
+/// ([`is_embedding_id`]).
+pub fn is_embedding_entry(item: &serde_json::Value, id: &str) -> bool {
+    match item.get("capabilities").and_then(|c| c.as_array()) {
+        Some(caps) if !caps.is_empty() => {
+            let has = |c: &str| caps.iter().any(|x| x.as_str() == Some(c));
+            has("embedding") && !has("completion")
+        }
+        _ => is_embedding_id(id),
+    }
+}
+
+/// Ollama `GET /api/ps`: the loaded models by `name` and by `model`, each with its context when
+/// reported (older Ollama and Msty's bundled one send none).
+pub fn ollama_running(ps_body: Option<&str>) -> std::collections::HashMap<String, Option<u64>> {
+    let mut out = std::collections::HashMap::new();
+    let ps: serde_json::Value = ps_body.and_then(|p| serde_json::from_str(p).ok()).unwrap_or_default();
+    for pm in ps.get("models").and_then(|v| v.as_array()).into_iter().flatten() {
+        let ctx = pm.get("context_length").and_then(|v| v.as_u64()).filter(|c| *c > 0);
+        for k in ["name", "model"] {
+            if let Some(n) = pm.get(k).and_then(|v| v.as_str()).filter(|n| !n.is_empty()) {
+                out.insert(n.to_string(), ctx);
+            }
+        }
+    }
+    out
+}
+
 /// OpenAI `GET /v1/models`: `{"data":[{"id":"..."}]}`.
 /// Every listed model is reported with `loaded: true` (an OpenAI server only lists what it serves)
 /// unless its `status.value` is `"unloaded"`, `"loading"`, `"downloading"` or `"incomplete"`
@@ -110,7 +139,7 @@ pub fn parse_lmstudio_models(body: &str) -> Result<Vec<EngineModel>> {
         let quantization = item.get("quantization").and_then(|v| v.as_str()).map(String::from);
         
         let model_type = item.get("type").and_then(|v| v.as_str()).unwrap_or("");
-        let embedding = model_type == "embeddings" || model_type == "embedding" || is_embedding_id(&id);
+        let embedding = model_type == "embeddings" || model_type == "embedding" || is_embedding_entry(item, &id);
         
         models.push(EngineModel {
             id,
@@ -141,18 +170,8 @@ pub fn parse_ollama_models(tags_body: &str, ps_body: Option<&str>) -> Result<Vec
     let tags_value: serde_json::Value = serde_json::from_str(tags_body).map_err(|e| Error::Parse(e.to_string()))?;
     let models_data = tags_value.get("models").and_then(|v| v.as_array()).ok_or_else(|| Error::Parse("missing models in tags".into()))?;
     
-    // Build a lookup for ps data: name -> context_length
-    let mut ps_lookup = std::collections::HashMap::new();
-    if let Some(ps_str) = ps_body {
-        let ps_value: serde_json::Value = serde_json::from_str(ps_str).map_err(|e| Error::Parse(e.to_string()))?;
-        if let Some(ps_models) = ps_value.get("models").and_then(|v| v.as_array()) {
-            for pm in ps_models {
-                if let (Some(name), Some(cl)) = (pm.get("name").and_then(|v| v.as_str()), pm.get("context_length").and_then(|v| v.as_u64())) {
-                    ps_lookup.insert(name.to_string(), cl);
-                }
-            }
-        }
-    }
+    // Loaded models by name or model, with the context when /api/ps reports one.
+    let ps_lookup = ollama_running(ps_body);
     
     let mut result = Vec::new();
     for model in models_data {
@@ -161,12 +180,10 @@ pub fn parse_ollama_models(tags_body: &str, ps_body: Option<&str>) -> Result<Vec
             None => continue,
         };
         
-        let loaded = ps_lookup.contains_key(&name);
-        let context_length = if loaded {
-            ps_lookup.get(&name).copied()
-        } else {
-            None
-        };
+        let model_field = model.get("model").and_then(|v| v.as_str()).unwrap_or("");
+        let run = ps_lookup.get(&name).or_else(|| ps_lookup.get(model_field));
+        let loaded = run.is_some();
+        let context_length = run.copied().flatten();
         
         let quantization = model
             .get("details")
@@ -175,7 +192,7 @@ pub fn parse_ollama_models(tags_body: &str, ps_body: Option<&str>) -> Result<Vec
             .and_then(|v| v.as_str())
             .map(String::from);
             
-        let embedding = is_embedding_id(&name);
+        let embedding = is_embedding_entry(model, &name);
         // Ollama cloud models carry `remote_host`/`remote_model` and run on Ollama's servers.
         let has = |k: &str| model.get(k).and_then(|v| v.as_str()).is_some_and(|s| !s.is_empty());
         let remote = has("remote_host") || has("remote_model") || super::is_cloud_tag(&name);
@@ -446,6 +463,15 @@ mod tests {
         let cloud = r#"{"models":[{"name":"gpt-oss:120b-cloud","remote_model":"gpt-oss:120b","remote_host":"https://ollama.com:443","details":{}},{"name":"kimi-k2:1t-cloud","details":{}}]}"#;
         let m = parse_ollama_models(cloud, None).unwrap();
         assert!(m.iter().all(|x| x.remote));
+        // An Ollama whose /api/ps has no context_length (older builds, Msty's bundled one) still
+        // reports what is loaded, matched by name or model.
+        let ps_old = r#"{"models":[{"name":"x","model":"qwen3:8b"}]}"#;
+        let m = parse_ollama_models(tags, Some(ps_old)).unwrap();
+        assert!(m[0].loaded && m[0].context_length.is_none());
+        // Embedding by the capabilities Ollama reports, not just the name.
+        let caps = r#"{"models":[{"name":"all-minilm:latest","capabilities":["embedding"]},{"name":"nomic-ai-chat","capabilities":["completion"]},{"name":"granite-embedding","details":{}}]}"#;
+        let m = parse_ollama_models(caps, None).unwrap();
+        assert!(m[0].embedding && !m[1].embedding && m[2].embedding);
     }
 
     #[test]

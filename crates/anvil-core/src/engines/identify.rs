@@ -54,7 +54,7 @@ use super::EngineKind;
 pub const ROUTER_NOTE: &str = "llama.cpp router: one URL, models load on demand";
 
 /// Paths fetched for every server that answers `/v1/models`, in the order of [`Responses`].
-pub const PROBE_PATHS: [&str; 13] = [
+pub const PROBE_PATHS: [&str; 14] = [
     "/api/v0/models",
     "/api/version",
     "/props",
@@ -68,6 +68,7 @@ pub const PROBE_PATHS: [&str; 13] = [
     "/.well-known/localai.json",
     "/v1/health",
     "/api/v1/health",
+    "/v1/system/info",
 ];
 
 /// One HTTP answer.
@@ -109,6 +110,8 @@ pub struct Responses {
     pub localai: Option<Reply>,
     pub v1_health: Option<Reply>,
     pub api_v1_health: Option<Reply>,
+    /// mistral.rs: `/v1/system/info`.
+    pub system_info: Option<Reply>,
 }
 
 impl Responses {
@@ -132,6 +135,7 @@ impl Responses {
             localai: next(),
             v1_health: next(),
             api_v1_health: next(),
+            system_info: next(),
         }
     }
 }
@@ -199,6 +203,29 @@ pub fn worth_identifying(models: &Reply) -> bool {
     !(models.status == 200 && (body.starts_with('<') || body.get(..9).is_some_and(|h| h.eq_ignore_ascii_case("<!doctype"))))
 }
 
+/// Correct an identity by the address it was found at: Docker Model Runner serves llama.cpp (or
+/// vLLM, SGLang) under `/engines`, so what answers there is Docker Model Runner whatever its
+/// replies look like.
+pub fn by_address(base_url: &str, who: Identity) -> Identity {
+    let path = base_url.trim_end_matches('/').trim_end_matches("/v1");
+    if path.ends_with("/engines") || path.contains("/engines/") {
+        let inner = (who.kind != EngineKind::OpenAiCompatible).then(|| who.kind.display_name());
+        let note = match inner {
+            Some(k) => format!("Docker Model Runner ({k} inside)"),
+            None => "Docker Model Runner".to_string(),
+        };
+        return Identity { kind: EngineKind::DockerModelRunner, note: Some(who.note.filter(|n| n.contains("API key")).unwrap_or(note)), ..who };
+    }
+    who
+}
+
+/// KoboldCpp in admin router mode (`/api/extra/version` says `"router": true`): its `/v1/models`
+/// lists every `.kcpps` config as loaded, but only the first is the model it serves
+/// (koboldcpp.py, read 2026-12-15).
+pub fn kobold_router(r: &Responses) -> bool {
+    json(&r.kobold_version).is_some_and(|v| v.get("router").and_then(Value::as_bool) == Some(true))
+}
+
 /// Decide which engine answered. `None` when `/v1/models` got no answer at all (nothing
 /// listens). Never panics on unexpected bodies.
 /// Basalt, by `/health` `service`, `/props` `build_info` or its `basalt` object, or `owned_by`.
@@ -246,7 +273,9 @@ pub fn identify(r: &Responses) -> Option<Identity> {
     // Its /props carries the context it was started with (`n_ctx`), like llama-server's.
     let kobold_ctx = || probe::parse_server_props(ok(&r.props), None).and_then(|p| p.context_length);
     if let Some(v) = json(&r.kobold_version).filter(|v| str_at(v, &["result"]).is_some_and(|s| s.eq_ignore_ascii_case("koboldcpp"))) {
-        let mut i = id(EngineKind::KoboldCpp, str_at(&v, &["version"]).map(str::to_string), auth_note);
+        let protected = v.get("protected").and_then(Value::as_bool) == Some(true);
+        let note = if protected { Some("KoboldCpp is password-protected: add its password as this server's API key") } else if kobold_router(r) { Some("KoboldCpp router mode: it lists every config; the first is the one loaded") } else { auth_note };
+        let mut i = id(EngineKind::KoboldCpp, str_at(&v, &["version"]).map(str::to_string), note);
         i.context_length = kobold_ctx();
         return Some(i);
     }
@@ -269,6 +298,14 @@ pub fn identify(r: &Responses) -> Option<Identity> {
         if (body.contains("\"state\"") || body.contains("compatibility_type")) && probe::parse_lmstudio_models(body).is_ok() {
             return Some(id(EngineKind::LmStudio, None, None));
         }
+    }
+
+    // mistral.rs: `/v1/system/info`, or its model list (`owned_by: "local"`) with a plain `OK`
+    // health (mistralrs-server-core handlers.rs, read 2026-12-15; not yet checked against a
+    // running server). It defaults to LM Studio's port 1234, so it comes right after LM Studio.
+    let plain_ok = ok(&r.health).is_some_and(|b| b.trim() == "OK");
+    if json(&r.system_info).is_some() || (owner == Some("local") && plain_ok) {
+        return Some(id(EngineKind::MistralRs, None, Some(auth_note.unwrap_or("mistral.rs support in Anvil is untested"))));
     }
 
     // llama-swap
@@ -370,7 +407,20 @@ pub fn identify(r: &Responses) -> Option<Identity> {
         }
     }
 
+    // MLX-LM whose generation thread died answers /health with 503 {"status":"unavailable"}
+    // (mlx_lm/server.py `is_healthy`, read 2026-12-15).
+    let mlx_down = r.health.as_ref().is_some_and(|h| {
+        h.status == 503
+            && h.server.as_deref().is_some_and(|s| s.contains("Python/"))
+            && serde_json::from_str::<Value>(&h.body).ok().is_some_and(|v| str_at(&v, &["status"]) == Some("unavailable"))
+    });
+    if mlx_down {
+        return Some(id(EngineKind::MlxLm, None, Some("MLX-LM's generation stopped; restart the server")));
+    }
+
     let hint = match r.port {
+        Some(1234) | Some(1235) => Some("port 1234 is LM Studio's server (with API tokens on, add the token) and mistral.rs's default"),
+        Some(12434) => Some("port 12434 is Docker Model Runner's; its API is under /engines (add http://127.0.0.1:12434/engines)"),
         Some(1337) | Some(6767) => Some("port 1337 is Jan's Local API Server; 6767 is `jan serve`"),
         Some(4891) => Some("port 4891 is GPT4All's server; switch it on in GPT4All's settings"),
         Some(5000) => Some("port 5000 is TabbyAPI's and text-generation-webui's default"),
@@ -417,6 +467,33 @@ mod tests {
     }
     fn kind(r: &Responses) -> EngineKind {
         identify(r).unwrap().kind
+    }
+
+    #[test]
+    fn mistral_rs_dmr_and_a_stopped_mlx() {
+        // mistral.rs on LM Studio's port: no /api/v0/models, owned_by "local", plain OK health.
+        let mut r = base(1234, r#"{"object":"list","data":[{"id":"default","object":"model","created":1,"owned_by":"local"},{"id":"Qwen/Qwen3-4B","object":"model","created":1,"owned_by":"local"}]}"#);
+        r.health = ok("OK");
+        assert_eq!(kind(&r), EngineKind::MistralRs);
+        let mut r = base(1234, r#"{"data":[]}"#);
+        r.system_info = ok(r#"{"version":"0.8.0"}"#);
+        assert_eq!(kind(&r), EngineKind::MistralRs);
+        // A key-protected server on 1234 says what usually listens there.
+        let r = Responses { port: Some(1234), models: Some(Reply::new(401, "")), ..Default::default() };
+        assert_eq!(kind(&r), EngineKind::OpenAiCompatible);
+        // Docker Model Runner: llama.cpp under /engines.
+        let mut r = base(12434, LLAMA_MODELS);
+        r.props = ok(LLAMA_PROPS);
+        let who = by_address("http://127.0.0.1:12434/engines", identify(&r).unwrap());
+        assert_eq!(who.kind, EngineKind::DockerModelRunner);
+        assert!(who.note.unwrap().contains("llama.cpp inside"));
+        assert_eq!(by_address("http://127.0.0.1:9931", identify(&r).unwrap()).kind, EngineKind::LlamaCpp);
+        // MLX-LM whose generation thread died.
+        let mut r = base(8090, r#"{"object":"list","data":[]}"#);
+        r.health = Some(Reply::new(503, r#"{"status":"unavailable"}"#).with_server("BaseHTTP/0.6 Python/3.12.4"));
+        let who = identify(&r).unwrap();
+        assert_eq!(who.kind, EngineKind::MlxLm);
+        assert!(who.note.unwrap().contains("restart"));
     }
 
     #[test]

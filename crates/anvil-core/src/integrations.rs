@@ -483,6 +483,8 @@ fn engine_slug(e: EngineKind) -> &'static str {
         EngineKind::Lemonade => "lemonade",
         EngineKind::MlxLm => "mlxlm",
         EngineKind::Basalt => "basalt",
+        EngineKind::MistralRs => "mistralrs",
+        EngineKind::DockerModelRunner => "dmr",
     }
 }
 

@@ -8,7 +8,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 export type EngineKind =
   | "strata" | "lmstudio" | "llamacpp" | "ollama" | "openai"
   | "koboldcpp" | "llamafile" | "llamaswap" | "mlxlm" | "vllm" | "sglang" | "tabbyapi" | "textgen"
-  | "jan" | "localai" | "lemonade" | "gpt4all" | "msty" | "basalt";
+  | "jan" | "localai" | "lemonade" | "gpt4all" | "msty" | "basalt" | "mistralrs" | "dmr";
 
 export const ENGINE_NAMES: Record<EngineKind, string> = {
   strata: "Strata",
@@ -30,6 +30,8 @@ export const ENGINE_NAMES: Record<EngineKind, string> = {
   gpt4all: "GPT4All",
   msty: "Msty Studio",
   basalt: "Basalt",
+  mistralrs: "mistral.rs",
+  dmr: "Docker Model Runner",
 };
 
 export interface EngineModel {
@@ -40,6 +42,10 @@ export interface EngineModel {
   embedding: boolean;
   /** Served from someone else's servers (Ollama cloud, Jan remote): never benchmarked. */
   remote?: boolean;
+  /** Per-model status when the server reports one (llama.cpp router: loaded, loading, unloaded, failed, ...). */
+  status?: string;
+  /** Exit code of a failed model's child process. */
+  exit_code?: number;
 }
 
 export interface EngineStatus {
