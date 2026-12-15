@@ -353,6 +353,10 @@ export interface LibraryFile {
   model_size?: number;
   /** Parts of a split model found on disk (1 when not split). */
   shards?: number;
+  /** Parts the split model's name says it has; more than `shards`: incomplete, cannot load. */
+  shards_expected?: number;
+  /** Other paths of this same file (hard links), listed once. */
+  also_at?: string[];
 }
 
 /** Bytes of the whole model a library file stands for (split parts summed). */
