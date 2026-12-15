@@ -14,7 +14,7 @@ export const MOD = IS_MAC ? "Cmd" : "Ctrl";
 
 /** Pages reachable with Ctrl+1 to Ctrl+9, in sidebar order. */
 export const NUMBERED_PAGES = ["home", "dashboard", "chat", "engines", "models", "discover", "builds", "profiles", "benchmarks"] as const;
-const PAGE_LABEL: Record<string, string> = { builds: "Your build" };
+const PAGE_LABEL: Record<string, string> = { builds: "What runs on my PC" };
 
 export const SHORTCUTS: Shortcut[] = [
   { id: "palette", keys: [MOD, "K"], label: "Command palette: jump to a page, run an action, look up a term", group: "General" },

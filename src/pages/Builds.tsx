@@ -184,7 +184,7 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
   return (
     <div className="page">
       <PageHeader
-        title="Your build"
+        title="What runs on my PC"
         description={showGuidance ? "What people with hardware like yours run, how fast it goes, and the biggest model you can push to." : undefined}
         actions={
           <label className="inline">
@@ -222,7 +222,7 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
             </div>
           </Card>
 
-          <Tip id="builds:note" title="How Your build reads these numbers" generic>{view.note}</Tip>
+          <Tip id="builds:note" title="How this page reads these numbers" generic>{view.note}</Tip>
 
           <Section title="Push your limits" hint="Ranked by the Artificial Analysis index; unscored models by size">
             <div className="grid-cards">

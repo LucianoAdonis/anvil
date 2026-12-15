@@ -234,6 +234,18 @@ td.fig { white-space: nowrap; }
   font: 700 12px/1 var(--din); font-variant-numeric: tabular-nums;
   color: var(--text); border: 1px solid var(--line-strong);
 }
+/* Newcomer rail: Discover hangs under Models; the other pages wait behind More. */
+.nav-item.nav-sub { padding-left: 24px; height: 28px; font-size: 12px; }
+.nav-more { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+.nav-more-toggle { color: var(--text-3); }
+/* Skip link: first stop for Tab, visible only while focused. */
+.skip-link {
+  position: fixed; left: 8px; top: -48px; z-index: 100; padding: 8px 12px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--radius);
+}
+.skip-link:focus { top: 8px; }
+/* Headings take focus after a keyboard page change (App.tsx); the page itself is the cue. */
+h1[tabindex="-1"]:focus, main[tabindex="-1"]:focus { outline: none; }
 .sidebar-foot { padding: 8px 12px 12px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sidebar-foot .update-ready { flex-basis: 100%; }
 .sidebar-foot .version { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
@@ -1557,7 +1569,7 @@ kbd {
   .nav-group { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
   .nav-group:first-child { border-top: 0; padding-top: 0; }
   .nav-group-label { display: none; }
-  .nav-item { justify-content: center; padding: 0; height: 36px; }
+  .nav-item, .nav-item.nav-sub { justify-content: center; padding: 0; height: 36px; }
   .nav-item .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
   .nav-count { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 11px; background: var(--rail); }
   .sidebar-foot { flex-direction: column; padding: 8px 4px 12px; gap: 8px; }
