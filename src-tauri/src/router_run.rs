@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use anvil_core::engines::flags::{HelpFlags, LlamaNames};
 use anvil_core::engines::router::{self, LoadAnswer, ModelState, RouterEntry, RouterModel, ROUTER_KEY};
 use anvil_core::engines::{detect, install, start_guard, EngineKind};
-use anvil_core::profiles::{is_quick_launch, Profile};
+use anvil_core::profiles::{is_quick_run_key, Profile};
 use anvil_core::{Error, Result};
 use serde::Serialize;
 use tauri::{AppHandle, State};
@@ -38,6 +38,27 @@ fn extras() -> &'static Mutex<BTreeMap<String, RouterEntry>> {
 
 fn client() -> reqwest::Client {
     detect::loopback_client(Duration::from_secs(10))
+}
+
+/// The API key Anvil keeps for the router at `base` (Settings: require a key), if any.
+fn router_key(state: &AppState, base: &str) -> Option<String> {
+    crate::engine_extras::key_for(state, base)
+}
+
+/// A request to the router, with its key when it has one.
+fn req(state: &AppState, method: reqwest::Method, url: String, base: &str) -> reqwest::RequestBuilder {
+    let r = client().request(method, url);
+    match router_key(state, base) {
+        Some(k) => r.bearer_auth(k),
+        None => r,
+    }
+}
+
+/// Serialises writes of the preset file with the router's reload of it, so the router never
+/// reads a file another writer is halfway through.
+fn preset_lock() -> &'static tokio::sync::Mutex<()> {
+    static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    &LOCK
 }
 
 fn llama_exe(state: &AppState) -> Option<PathBuf> {
@@ -71,8 +92,7 @@ pub(crate) fn fix_contexts(state: &AppState, detected: &mut [anvil_core::engines
 }
 
 /// The model file a llama.cpp profile names: its path, or a library file by that name.
-fn model_path(state: &State<'_, AppState>, p: &Profile, files: &[anvil_core::library::scan::LibraryFile]) -> Option<String> {
-    let _ = state;
+fn model_path(p: &Profile, files: &[anvil_core::library::scan::LibraryFile]) -> Option<String> {
     if Path::new(&p.model).is_file() {
         return Some(p.model.clone());
     }
@@ -81,20 +101,20 @@ fn model_path(state: &State<'_, AppState>, p: &Profile, files: &[anvil_core::lib
 
 /// The profile as the router runs it: an Auto context is pinned (`router::pinned_context`) so
 /// the model leaves room for the others. The saved profile is not changed.
-fn as_routed(state: &AppState, p: &Profile, path: &str) -> Profile {
+fn as_routed(store: &anvil_core::store::Store, p: &Profile, path: &str) -> Profile {
     if p.context.is_some() {
         return p.clone();
     }
     let file = Path::new(path);
     let trained = anvil_core::library::gguf::read_gguf_header(file).ok().and_then(|i| i.context_length);
-    let share = state.store.settings().ok().and_then(|s| s.unified_gpu_share);
+    let share = store.settings().ok().and_then(|s| s.unified_gpu_share);
     let fits = anvil_core::library::fit::quick_launch_context_for(file, &crate::commands::quick_launch_budget(share), p.parallel).is_some();
     Profile { context: Some(router::pinned_context(trained, fits)), ..p.clone() }
 }
 
 /// The run key and router id of a profile.
 fn key_and_id(p: &Profile, path: &str) -> (String, String) {
-    if is_quick_launch(&p.name) || p.name.contains("-quick-") {
+    if is_quick_run_key(&p.name) {
         let id = router::quick_id(path);
         (router::quick_key(&id), id)
     } else {
@@ -109,50 +129,115 @@ pub struct Skipped {
     pub reason: String,
 }
 
-/// Write the preset file from the saved llama.cpp profiles and this session's extras. Returns
-/// the entries written and the saved profiles left out.
-fn write_presets(state: &State<'_, AppState>, help: Option<&HelpFlags>) -> Result<(Vec<RouterEntry>, Vec<Skipped>)> {
+/// The preset entries from the saved llama.cpp profiles and this session's extras, every
+/// router name unique (`router::dedupe`), the global `[*]` options, and the saved profiles left
+/// out. Reads the library and GGUF headers: call it from a blocking thread.
+fn compute_presets(store: &anvil_core::store::Store, help: Option<&HelpFlags>) -> Result<(Vec<RouterEntry>, Vec<(String, String)>, Vec<Skipped>)> {
     let names = LlamaNames::from_help(help);
-    let settings = state.store.settings()?;
-    let files = crate::commands::library_files(state, &settings);
+    let settings = store.settings()?;
+    let files = crate::commands::library_files_in(store, &settings);
     let mut entries = Vec::new();
     let mut skipped = Vec::new();
-    for p in state.store.profiles().unwrap_or_default().into_iter().filter(|p| p.engine == EngineKind::LlamaCpp) {
+    for p in store.profiles().unwrap_or_default().into_iter().filter(|p| p.engine == EngineKind::LlamaCpp) {
         if p.own_server {
             skipped.push(Skipped { name: p.name.clone(), reason: "it asks for its own server".into() });
             continue;
         }
-        let Some(path) = model_path(state, &p, &files) else {
+        let Some(path) = model_path(&p, &files) else {
             skipped.push(Skipped { name: p.name.clone(), reason: "its model file was not found".into() });
             continue;
         };
         let (key, id) = key_and_id(&p, &path);
-        match router::entry_for(&as_routed(state, &p, &path), &key, &id, &path, names, help) {
+        match router::entry_for(&as_routed(store, &p, &path), &key, &id, &path, names, help) {
             Ok(e) => entries.push(e),
             Err(reason) => skipped.push(Skipped { name: p.name.clone(), reason }),
         }
     }
     entries.extend(extras().lock().unwrap().values().cloned());
+    let (entries, clashes) = router::dedupe(entries);
+    skipped.extend(clashes.into_iter().map(|(name, reason)| Skipped { name, reason }));
+    let hw = anvil_core::hardware::detect_cached();
+    let unified = anvil_core::library::fit::memory_budget(&hw, settings.unified_gpu_share).unified;
+    let global = settings.llamacpp_router_options.global_options(help, router::default_cache_ram(unified, hw.ram_total_bytes / (1024 * 1024)));
+    Ok((entries, global, skipped))
+}
+
+/// `compute_presets` off the async runtime.
+async fn presets(state: &AppState, help: Option<&HelpFlags>) -> Result<(Vec<RouterEntry>, Vec<(String, String)>, Vec<Skipped>)> {
+    let store = state.store.clone();
+    let help = help.cloned();
+    tokio::task::spawn_blocking(move || compute_presets(&store, help.as_ref())).await.map_err(|e| Error::Other(e.to_string()))?
+}
+
+/// Write the preset file (when its content changed: through a temporary file renamed over it,
+/// so a reader never sees half of it) and, when `reload` names a running router and the file
+/// changed, have that router read it again, all under `preset_lock`. Returns the entries
+/// written and the saved profiles left out.
+async fn write_presets(state: &AppState, help: Option<&HelpFlags>, reload: Option<&str>) -> Result<(Vec<RouterEntry>, Vec<Skipped>)> {
+    let (entries, global, skipped) = presets(state, help).await?;
+    let text = router::preset_ini_with(&entries, &global);
+    let _w = preset_lock().lock().await;
     let path = preset_path(state);
-    std::fs::write(&path, router::preset_ini(&entries))?;
+    if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+        let tmp = path.with_extension("ini.tmp");
+        std::fs::write(&tmp, &text)?;
+        std::fs::rename(&tmp, &path)?;
+        if let Some(base) = reload {
+            let _ = models(state, base, true).await;
+        }
+    }
     Ok((entries, skipped))
 }
 
-async fn healthy(base: &str) -> bool {
-    matches!(client().get(format!("{base}/health")).timeout(Duration::from_secs(2)).send().await, Ok(r) if r.status().is_success())
+/// Whether a llama.cpp router answers at `base`: `/props` says `"role": "router"` (any 200 from
+/// `/health` could be another server that took the port).
+async fn is_router_at(state: &AppState, base: &str) -> bool {
+    match req(state, reqwest::Method::GET, format!("{base}/props"), base).timeout(Duration::from_secs(2)).send().await {
+        Ok(r) if r.status().is_success() => router::is_router_props(&r.text().await.unwrap_or_default()),
+        _ => false,
+    }
 }
 
 /// The router's base URL when Anvil runs one and it answers.
 pub(crate) async fn running_base(state: &AppState) -> Option<String> {
     let rec = state.running.live_record(ROUTER_KEY)?;
-    healthy(&rec.base_url).await.then_some(rec.base_url)
+    is_router_at(state, &rec.base_url).await.then_some(rec.base_url)
 }
 
 /// `GET /models` of the router, `reload` reading the preset file again first.
-async fn models(base: &str, reload: bool) -> Result<Vec<RouterModel>> {
+async fn models(state: &AppState, base: &str, reload: bool) -> Result<Vec<RouterModel>> {
     let url = if reload { format!("{base}/models?reload=1") } else { format!("{base}/models") };
-    let body = client().get(url).send().await?.error_for_status()?.text().await?;
+    let body = req(state, reqwest::Method::GET, url, base).send().await?.error_for_status()?.text().await?;
     router::parse_models(&body)
+}
+
+/// The router's API key for `base` (Settings: require a key): the stored one, or a new one
+/// stored now. `None` when no key is wanted.
+fn ensure_key(state: &AppState, base: &str, want: bool) -> Result<Option<String>> {
+    if !want {
+        return Ok(None);
+    }
+    if let Some(k) = router_key(state, base) {
+        return Ok(Some(k));
+    }
+    let key = format!("anvil-{}", uuid::Uuid::new_v4().simple());
+    anvil_core::secrets::KeyStore::open(&state.store.root).set(base, &key)?;
+    Ok(Some(key))
+}
+
+/// The port the router takes: the one from Settings or 9931, else (unless Settings says strict)
+/// the next free one. Ports of Anvil's own live runs count as taken even before their server
+/// binds. `Err` says why there is none.
+fn router_port(state: &AppState, rs: &router::RouterSettings) -> std::result::Result<u16, String> {
+    let preferred = rs.port.unwrap_or_else(|| start_guard::default_start_port(EngineKind::LlamaCpp));
+    let taken: Vec<u16> = state.running.records().iter().filter(|r| r.is_live()).filter_map(|r| start_guard::port_of(&r.base_url)).collect();
+    if !taken.contains(&preferred) && crate::engine_guard::port_takes_a_server(preferred) {
+        return Ok(preferred);
+    }
+    if rs.strict_port {
+        return Err(format!(":{preferred} is taken, and Settings keeps the llama.cpp router on that port; stop what uses it, or let the router move"));
+    }
+    start_guard::next_free_port(preferred + 1, 100, &taken, crate::engine_guard::port_takes_a_server).ok_or_else(|| "no free port for the llama.cpp router".to_string())
 }
 
 /// Start the router unless Anvil already runs one; its base URL. Writes the preset file first.
@@ -162,41 +247,58 @@ pub(crate) async fn ensure_router(app: &AppHandle, state: &State<'_, AppState>) 
     if !router::supports_router(help.as_ref()) {
         return Err(Error::Other("this llama.cpp build has no router mode (--models-preset); update llama.cpp on the Engines page".into()));
     }
+    let rs = state.store.settings()?.llamacpp_router_options;
+    let problems = rs.validate(help.as_ref());
+    if !problems.is_empty() {
+        return Err(Error::Invalid(format!("the llama.cpp router settings need a fix: {}", problems.join("; "))));
+    }
     let turn = state.running.start_lock.lock().await;
-    write_presets(state, help.as_ref())?;
     if let Some(rec) = state.running.live_record(ROUTER_KEY) {
         drop(turn);
-        if wait_healthy(&rec.base_url, ROUTER_READY).await {
-            let _ = models(&rec.base_url, true).await;
+        write_presets(state, help.as_ref(), Some(&rec.base_url)).await?;
+        if wait_ready(state, &rec.base_url, ROUTER_READY).await {
             return Ok(rec.base_url);
         }
         return Err(Error::Other(format!("the llama.cpp router Anvil started on {} does not answer; stop it and start again", rec.base_url)));
     }
-    let preferred = start_guard::default_start_port(EngineKind::LlamaCpp);
-    let port = if crate::engine_guard::port_takes_a_server(preferred) {
-        preferred
-    } else {
-        start_guard::next_free_port(preferred + 1, 100, &[], crate::engine_guard::port_takes_a_server).ok_or_else(|| Error::Other("no free port for the llama.cpp router".into()))?
-    };
-    let args = router::router_args(&preset_path(state).to_string_lossy(), port, help.as_ref());
+    write_presets(state, help.as_ref(), None).await?;
+    // A router Anvil did not start (an earlier Anvil that was killed before 0.7 kept its runs,
+    // or `llama service`) on the preferred port: a second one beside it would load every model
+    // twice.
+    let preferred = rs.port.unwrap_or_else(|| start_guard::default_start_port(EngineKind::LlamaCpp));
+    let preferred_url = start_guard::local_url(preferred);
+    if is_router_at(state, &preferred_url).await {
+        return Err(Error::Other(format!(
+            "a llama.cpp router Anvil did not start already runs on :{preferred} (left from an earlier session, or llama.cpp's own service). Stop it (or add {preferred_url} as a server in Settings and switch Anvil's router off), so models are not loaded twice."
+        )));
+    }
+    let port = router_port(state, &rs).map_err(Error::Other)?;
+    let base = start_guard::local_url(port);
+    let key = ensure_key(state, &base, rs.api_key)?;
+    let args = router::router_args(&preset_path(state).to_string_lossy(), port, help.as_ref(), &rs);
     let (app2, running, exe2) = (app.clone(), state.running.clone(), exe.to_string_lossy().to_string());
-    let started = tokio::task::spawn_blocking(move || running.start_router(&app2, &exe2, args, port)).await.map_err(|e| Error::Other(e.to_string()))??;
+    let started = tokio::task::spawn_blocking(move || running.start_router(&app2, &exe2, args, port, key)).await.map_err(|e| Error::Other(e.to_string()))??;
     drop(turn);
-    if !wait_healthy(&started.base_url, ROUTER_READY).await {
+    if !wait_ready(state, &started.base_url, ROUTER_READY).await {
         let lines = state.running.logs(ROUTER_KEY);
         let hint = anvil_core::engines::runstate::crash_hint(&lines).map(|h| format!(" {h}")).unwrap_or_default();
+        if state.running.live_record(ROUTER_KEY).is_none() {
+            return Err(Error::Other(format!("the llama.cpp router exited right after it started.{hint} Its console has the details.")));
+        }
         return Err(Error::Other(format!("the llama.cpp router did not answer within {} seconds.{hint} Its console has the details.", ROUTER_READY.as_secs())));
     }
     Ok(started.base_url)
 }
 
-async fn wait_healthy(base: &str, within: Duration) -> bool {
+/// Wait until the router at `base` answers as a router; false after `within`, or at once when
+/// Anvil's router process has exited (a bad preset key, a broken build).
+async fn wait_ready(state: &AppState, base: &str, within: Duration) -> bool {
     let until = Instant::now() + within;
     loop {
-        if healthy(base).await {
+        if is_router_at(state, base).await {
             return true;
         }
-        if Instant::now() >= until {
+        if Instant::now() >= until || state.running.live_record(ROUTER_KEY).is_none() {
             return false;
         }
         tokio::time::sleep(Duration::from_millis(300)).await;
@@ -227,9 +329,9 @@ pub(crate) async fn try_start(app: &AppHandle, state: &State<'_, AppState>, prof
         return Ok(Routed::OwnServer(if chosen { String::new() } else { why }));
     }
     let files = crate::commands::library_files(state, &settings);
-    let path = model_path(state, profile, &files).ok_or_else(|| Error::Other(format!("{} was not found in the library", start_guard::short_model(&profile.model))))?;
+    let path = model_path(profile, &files).ok_or_else(|| Error::Other(format!("{} was not found in the library", start_guard::short_model(&profile.model))))?;
     let (key, id) = key_and_id(profile, &path);
-    let routed = as_routed(state, profile, &path);
+    let routed = as_routed(&state.store, profile, &path);
     let pinned = profile.context.is_none().then_some(routed.context).flatten();
     let entry = match router::entry_for(&routed, &key, &id, &path, LlamaNames::from_help(help.as_ref()), help.as_ref()) {
         Ok(e) => e,
@@ -255,7 +357,7 @@ pub(crate) async fn try_start(app: &AppHandle, state: &State<'_, AppState>, prof
         }
     }
     let base = ensure_router(app, state).await?;
-    let before = models(&base, false).await.unwrap_or_default();
+    let before = models(state, &base, false).await.unwrap_or_default();
     let in_memory = before.iter().any(|m| m.id == id && m.state.in_memory());
     let port = start_guard::port_of(&base).unwrap_or(9931);
     let pinned_note = pinned.map(|c| format!(" Its context is Auto, so the router runs it at {c} tokens to leave room for other models; set a context in the profile to change that.")).unwrap_or_default();
@@ -266,7 +368,7 @@ pub(crate) async fn try_start(app: &AppHandle, state: &State<'_, AppState>, prof
         started.reused = true;
         return Ok(Routed::Started(started));
     }
-    let r = client().post(format!("{base}/models/load")).json(&serde_json::json!({ "model": id })).send().await?;
+    let r = req(state, reqwest::Method::POST, format!("{base}/models/load"), &base).json(&serde_json::json!({ "model": id })).send().await?;
     let status = r.status().as_u16();
     let body = r.text().await.unwrap_or_default();
     let note = match router::load_answer(status, &body) {
@@ -299,9 +401,9 @@ pub(crate) async fn plan(state: &State<'_, AppState>, profile: &Profile) -> Opti
         return None;
     }
     let files = crate::commands::library_files(state, &settings);
-    let path = model_path(state, profile, &files)?;
+    let path = model_path(profile, &files)?;
     let (key, id) = key_and_id(profile, &path);
-    router::entry_for(&as_routed(state, profile, &path), &key, &id, &path, LlamaNames::from_help(help.as_ref()), help.as_ref()).ok()?;
+    router::entry_for(&as_routed(&state.store, profile, &path), &key, &id, &path, LlamaNames::from_help(help.as_ref()), help.as_ref()).ok()?;
     Some(match running_base(state).await {
         Some(base) => {
             let port = start_guard::port_of(&base).unwrap_or(9931);
@@ -309,10 +411,11 @@ pub(crate) async fn plan(state: &State<'_, AppState>, profile: &Profile) -> Opti
             RouterPlan { decision: StartDecision::Load { note: format!("Loads into the llama.cpp router on :{port} as \"{id}\"; every tool uses {base}/v1."), base_url: base, owner: Some(ROUTER_KEY.into()) }, steps }
         }
         None => {
-            let preferred = start_guard::default_start_port(EngineKind::LlamaCpp);
-            let port = if crate::engine_guard::port_takes_a_server(preferred) { preferred } else { start_guard::next_free_port(preferred + 1, 100, &[], crate::engine_guard::port_takes_a_server).unwrap_or(preferred) };
+            let rs = settings.llamacpp_router_options.clone();
+            let preferred = rs.port.unwrap_or_else(|| start_guard::default_start_port(EngineKind::LlamaCpp));
+            let port = router_port(state, &rs).unwrap_or(preferred);
             let moved = if port == preferred { String::new() } else { format!(" (:{preferred} is taken)") };
-            let args = router::router_args(&preset_path(state).to_string_lossy(), port, help.as_ref());
+            let args = router::router_args(&preset_path(state).to_string_lossy(), port, help.as_ref(), &rs);
             let steps = router::load_steps(Some((&exe.to_string_lossy(), &args)), &start_guard::local_url(port), &id);
             RouterPlan { decision: StartDecision::Start { port, note: Some(format!("Starts the llama.cpp router on :{port}{moved} and loads \"{id}\" into it; every tool uses one URL.")) }, steps }
         }
@@ -334,8 +437,8 @@ pub(crate) fn editor_id(state: &AppState, profile: &Profile, help: Option<&HelpF
 }
 
 /// Unload `id` from the router at `base`.
-pub(crate) async fn unload(base: &str, id: &str) -> Result<()> {
-    let r = client().post(format!("{base}/models/unload")).json(&serde_json::json!({ "model": id })).send().await?;
+pub(crate) async fn unload(state: &AppState, base: &str, id: &str) -> Result<()> {
+    let r = req(state, reqwest::Method::POST, format!("{base}/models/unload"), base).json(&serde_json::json!({ "model": id })).send().await?;
     if r.status().is_success() {
         return Ok(());
     }
@@ -348,6 +451,13 @@ pub(crate) async fn unload(base: &str, id: &str) -> Result<()> {
     Err(Error::Other(format!("the router answered {status}: {}", body.chars().take(200).collect::<String>())))
 }
 
+/// Drop this session's unsaved entry of profile `name` (an unsaved start), so the saved profile,
+/// or its removal, is what the router gets next.
+pub(crate) fn forget_unsaved(name: &str) {
+    let id = router::model_id(name);
+    extras().lock().unwrap().retain(|k, e| !(k == &id && e.key == name));
+}
+
 /// After a saved profile changed: when the router runs, write the preset file again and have
 /// it read it, so tools see the profile by name (a loaded model whose settings changed is
 /// unloaded by the router and loads again with them on its next request).
@@ -355,9 +465,7 @@ pub(crate) async fn refresh(state: &State<'_, AppState>) {
     let Some(base) = running_base(state).await else { return };
     let Some(exe) = llama_exe(state) else { return };
     let help = help_of(&exe).await;
-    if write_presets(state, help.as_ref()).is_ok() {
-        let _ = models(&base, true).await;
-    }
+    let _ = write_presets(state, help.as_ref(), Some(&base)).await;
 }
 
 /// One model in the router panel.
@@ -423,10 +531,16 @@ pub async fn router_status(state: State<'_, AppState>) -> Result<RouterStatus> {
         None => None,
     };
     let supported = router::supports_router(help.as_ref());
-    let (entries, skipped) = if supported { write_presets(&state, help.as_ref())? } else { (vec![], vec![]) };
+    // Read only: the panel polls every 2 s, and the file is written by starts and saves.
+    let (entries, skipped) = if supported {
+        let (e, _, s) = presets(&state, help.as_ref()).await?;
+        (e, s)
+    } else {
+        (vec![], vec![])
+    };
     let base = running_base(&state).await;
     let listed = match &base {
-        Some(b) => models(b, false).await.ok(),
+        Some(b) => models(&state, b, false).await.ok(),
         None => None,
     };
     Ok(RouterStatus {
@@ -471,7 +585,7 @@ pub async fn router_load(app: AppHandle, state: State<'_, AppState>, id: String)
         }
     }
     let base = ensure_router(&app, &state).await?;
-    let r = client().post(format!("{base}/models/load")).json(&serde_json::json!({ "model": id })).send().await?;
+    let r = req(&state, reqwest::Method::POST, format!("{base}/models/load"), &base).json(&serde_json::json!({ "model": id })).send().await?;
     let status = r.status().as_u16();
     let body = r.text().await.unwrap_or_default();
     match router::load_answer(status, &body) {
@@ -486,7 +600,7 @@ pub async fn router_load(app: AppHandle, state: State<'_, AppState>, id: String)
 #[tauri::command]
 pub async fn router_unload(state: State<'_, AppState>, id: String) -> Result<String> {
     let base = running_base(&state).await.ok_or_else(|| Error::Other("the llama.cpp router is not running".into()))?;
-    unload(&base, &id).await?;
+    unload(&state, &base, &id).await?;
     for r in state.running.records().into_iter().filter(|r| r.is_live() && r.pid.is_none() && r.engine == EngineKind::LlamaCpp && r.loaded.iter().any(|l| l == &id)) {
         let _ = state.running.stop(&r.key);
     }

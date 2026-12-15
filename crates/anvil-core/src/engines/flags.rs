@@ -35,6 +35,14 @@ pub struct HelpFlags {
     /// The build's `-lv` levels include "4: trace": its default level hides the load details.
     #[serde(default)]
     pub trace_level: bool,
+    /// The spellings of each option that has more than one, as the help lists them together
+    /// (`-c`, `--ctx-size`): one option, whichever spelling a profile uses.
+    #[serde(default)]
+    pub groups: Vec<Vec<String>>,
+    /// The values the build lists for `-ctk` ("allowed values: f32, f16, ..."), empty when the
+    /// help has no such line.
+    #[serde(default)]
+    pub cache_types: Vec<String>,
 }
 
 impl HelpFlags {
@@ -53,6 +61,15 @@ impl HelpFlags {
             let removed = lower.contains("the argument has been removed");
             if names.iter().any(|n| n == "-lv" || n == "--log-verbosity") && lower.contains("4: trace") {
                 out.trace_level = true;
+            }
+            if names.iter().any(|n| n == "-ctk" || n == "--cache-type-k") {
+                if let Some((_, rest)) = desc.split_once("allowed values:") {
+                    let list = rest.split('(').next().unwrap_or("");
+                    out.cache_types = list.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty() && !t.contains(' ')).collect();
+                }
+            }
+            if names.len() > 1 {
+                out.groups.push(names.clone());
             }
             let advice = desc
                 .split_once("removed.")
@@ -95,6 +112,11 @@ impl HelpFlags {
     pub fn accepts(&self, flag: &str) -> bool {
         let f = flag.split('=').next().unwrap_or(flag);
         self.flags.contains(f) && !self.removed.contains_key(f)
+    }
+
+    /// The spellings `flag` shares one option with, itself included, when the help lists them.
+    pub fn same_option(&self, flag: &str) -> Option<&[String]> {
+        self.groups.iter().find(|g| g.iter().any(|n| n == flag)).map(Vec::as_slice)
     }
 }
 
@@ -261,6 +283,17 @@ mod tests {
         );
         assert!(old.accepts("-lv") && !old.trace_level);
         assert!(!LlamaNames::from_help(Some(&old)).trace_log);
+    }
+
+    #[test]
+    fn spellings_of_one_option_and_cache_types() {
+        let h = HelpFlags::parse(HELP);
+        let g = h.same_option("--n-gpu-layers").unwrap();
+        assert!(g.iter().any(|n| n == "-ngl") && g.iter().any(|n| n == "--gpu-layers"));
+        assert!(h.same_option("-ctk").unwrap().iter().any(|n| n == "--cache-type-k"));
+        assert!(h.same_option("--made-up").is_none());
+        assert!(h.cache_types.iter().any(|t| t == "q8_0") && h.cache_types.iter().any(|t| t == "iq4_nl"), "{:?}", h.cache_types);
+        assert!(!h.cache_types.iter().any(|t| t.contains("default")));
     }
 
     #[test]

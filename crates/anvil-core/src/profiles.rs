@@ -371,6 +371,9 @@ impl Profile {
             errors.push("name is required".into());
         } else if !self.name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.') {
             errors.push("name may only contain letters, digits, '-', '_' and '.'".into());
+        } else if is_quick_run_key(&self.name) && !is_quick_launch(&self.name) {
+            // `<engine>-quick` itself is the quick launch's own profile.
+            errors.push("names that start with '<engine>-quick-' are kept for quick launches".into());
         }
 
         if self.model.trim().is_empty() {
@@ -1209,6 +1212,14 @@ pub fn is_quick_launch(name: &str) -> bool {
     name.strip_suffix(QUICK_SUFFIX).is_some_and(|id| serde_json::from_value::<EngineKind>(serde_json::Value::String(id.to_string())).is_ok())
 }
 
+/// Whether a run key is a quick launch's: `<engine id>-quick`, or `<engine id>-quick-<model>`
+/// (one per model, as the llama.cpp router and LM Studio key them). Saved profiles cannot have
+/// such a name (`Profile::validate`), so a profile with "-quick-" elsewhere in its name stays a
+/// profile.
+pub fn is_quick_run_key(key: &str) -> bool {
+    is_quick_launch(key) || key.split_once(&format!("{QUICK_SUFFIX}-")).is_some_and(|(id, rest)| !rest.is_empty() && is_quick_launch(&format!("{id}{QUICK_SUFFIX}")))
+}
+
 /// The profile a quick launch runs: Auto sizing (each engine's own defaults), thinking left to
 /// the engine and the model (no `--reasoning-budget 0`, no template switch), nothing else set.
 /// `context` and `parallel` stay Auto unless given.
@@ -1565,6 +1576,12 @@ repeat_penalty = 1.1
         assert_eq!(quick_launch_name("lmstudio"), "lmstudio-quick");
         assert!(is_quick_launch("lmstudio-quick") && is_quick_launch("llamacpp-quick"));
         assert!(!is_quick_launch("my-quick") && !is_quick_launch("lmstudio") && !is_quick_launch("qwen36-lmstudio"));
+        assert!(is_quick_run_key("llamacpp-quick-Qwen3-8B") && is_quick_run_key("llamacpp-quick"));
+        assert!(!is_quick_run_key("my-quick-test") && !is_quick_run_key("llamacpp-quick-"), "only an engine's own quick prefix");
+        let p = Profile { name: "llamacpp-quick-x".into(), model: "m.gguf".into(), ..Profile::default() };
+        assert!(p.validate().iter().any(|e| e.contains("quick")));
+        let p = Profile { name: "my-quick-test".into(), model: "m.gguf".into(), ..Profile::default() };
+        assert!(p.validate().is_empty());
         let mut q = Profile::from_toml(FULL).unwrap();
         q.name = quick_launch_name("lmstudio");
         let a = q.lms_load_args();

@@ -614,7 +614,7 @@ pub async fn model_unload(app: AppHandle, state: State<'_, AppState>, kind: Engi
                 // A model in Anvil's router that a tool loaded on demand: unload it there.
                 if kind == EngineKind::LlamaCpp {
                     if let Some(base) = crate::router_run::running_base(&state).await {
-                        crate::router_run::unload(&base, &model).await?;
+                        crate::router_run::unload(&state, &base, &model).await?;
                         return Ok(done(format!("\"{model}\" is unloaded from the llama.cpp router; the router keeps running"), &format!("POST {base}/models/unload")));
                     }
                 }

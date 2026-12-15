@@ -347,7 +347,7 @@ pub struct StartOpts {
 
 /// A run key as people read it, for messages.
 fn run_label(key: &str) -> String {
-    if anvil_core::profiles::is_quick_launch(key) || key.contains("-quick-") { "This quick launch".into() } else { format!("Profile \"{key}\"") }
+    if anvil_core::profiles::is_quick_run_key(key) { "This quick launch".into() } else { format!("Profile \"{key}\"") }
 }
 
 /// Start `profile` through the start guard (`crate::engine_guard`, decision table in
@@ -515,7 +515,7 @@ pub(crate) async fn stop_run(app: &AppHandle, state: &AppState, key: &str) -> Re
     if rec.engine == EngineKind::LlamaCpp && rec.pid.is_none() {
         // A profile loaded into the llama.cpp router: unload it, the router keeps running.
         for id in &rec.loaded {
-            match crate::router_run::unload(&rec.base_url, id).await {
+            match crate::router_run::unload(state, &rec.base_url, id).await {
                 Ok(()) => said.push(format!("Unloaded \"{id}\" from the llama.cpp router{at}; the router keeps running.")),
                 Err(e) => said.push(format!("\"{id}\" could not be unloaded from the llama.cpp router{at} ({e}).")),
             }
@@ -565,7 +565,7 @@ pub(crate) async fn stop_run(app: &AppHandle, state: &AppState, key: &str) -> Re
     } else {
         said.push(if key == anvil_core::engines::router::ROUTER_KEY {
             format!("Stopped the llama.cpp router{at}.")
-        } else if anvil_core::profiles::is_quick_launch(key) || key.contains("-quick-") {
+        } else if anvil_core::profiles::is_quick_run_key(key) {
             format!("Stopped {name}{at}.")
         } else {
             format!("Stopped profile \"{key}\" ({name}{at}).")
@@ -803,7 +803,12 @@ pub fn engines_started(state: State<'_, AppState>) -> Vec<StartedEngine> {
 }
 
 pub(crate) fn library_files(state: &State<'_, AppState>, settings: &Settings) -> Vec<scan::LibraryFile> {
-    let mut dirs = scan::default_model_dirs(&state.store.models_dir());
+    library_files_in(&state.store, settings)
+}
+
+/// `library_files` for a store (from a blocking thread).
+pub(crate) fn library_files_in(store: &anvil_core::store::Store, settings: &Settings) -> Vec<scan::LibraryFile> {
+    let mut dirs = scan::default_model_dirs(&store.models_dir());
     dirs.extend(settings.model_dirs.iter().map(PathBuf::from).filter(|p| p.is_dir()));
     dirs.sort();
     dirs.dedup();
@@ -904,14 +909,23 @@ pub fn profiles_list(state: State<'_, AppState>) -> Result<Vec<Profile>> {
 pub async fn profile_save(state: State<'_, AppState>, profile: Profile) -> Result<()> {
     state.store.save_profile(&profile)?;
     if profile.engine == EngineKind::LlamaCpp {
+        // An unsaved start of this profile no longer wins over what was just saved.
+        crate::router_run::forget_unsaved(&profile.name);
         crate::router_run::refresh(&state).await;
     }
     Ok(())
 }
 
 #[tauri::command]
-pub fn profile_delete(state: State<'_, AppState>, name: String) -> Result<()> {
-    state.store.delete_profile(&name)
+pub async fn profile_delete(app: AppHandle, state: State<'_, AppState>, name: String) -> Result<()> {
+    state.store.delete_profile(&name)?;
+    // Its model in the llama.cpp router goes with it (the preset section is removed below).
+    crate::router_run::forget_unsaved(&name);
+    if state.running.live_record(&name).is_some_and(|r| r.is_routed()) {
+        let _ = stop_run(&app, &state, &name).await;
+    }
+    crate::router_run::refresh(&state).await;
+    Ok(())
 }
 
 #[tauri::command]

@@ -306,6 +306,22 @@ pub fn dedupe_apfs(disks: Vec<Disk>) -> Vec<Disk> {
     disks.iter().filter(|d| !dup(d)).cloned().collect()
 }
 
+/// `detect()`, read at most once a minute: for code that runs often (the router panel) and only
+/// needs the memory and GPUs, which do not change while Anvil runs.
+pub fn detect_cached() -> HardwareInfo {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static CACHE: Mutex<Option<(Instant, HardwareInfo)>> = Mutex::new(None);
+    if let Some((at, hw)) = CACHE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        if at.elapsed() < Duration::from_secs(60) {
+            return hw.clone();
+        }
+    }
+    let hw = detect();
+    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), hw.clone()));
+    hw
+}
+
 /// Read the machine. Takes about a second (CPU usage needs two samples; nvidia-smi starts up).
 pub fn detect() -> HardwareInfo {
     use sysinfo::System;

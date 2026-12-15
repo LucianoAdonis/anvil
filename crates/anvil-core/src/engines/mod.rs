@@ -13,6 +13,7 @@ pub mod probe;
 pub mod presence;
 pub mod model_ops;
 pub mod router;
+pub mod leftovers;
 pub mod runstate;
 pub mod start_guard;
 pub mod mlx;
@@ -158,6 +159,14 @@ pub struct EngineModel {
     /// benchmarked or shared as this PC's speed.
     #[serde(default)]
     pub remote: bool,
+    /// What a server with per-model status reports (the llama.cpp router, llama-swap,
+    /// KoboldCpp): `loaded`, `loading`, `unloaded`, `sleeping`, ..., or `failed` when its child
+    /// exited with an error. `None` when the server reports no status.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// The exit code of a `failed` model's child.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
 }
 
 /// Call `f` with each line of `r`, decoding bytes that are not UTF-8 as U+FFFD. An engine's log

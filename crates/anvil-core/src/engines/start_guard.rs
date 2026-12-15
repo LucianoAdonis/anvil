@@ -297,6 +297,8 @@ pub fn record_served(r: &ManagedRecord, server: &EngineStatus) -> bool {
     }
     match record_models(r) {
         None => true,
+        // Router ids are exact: `qwen` and `Qwen` are two models there.
+        Some(ids) if r.is_routed() => loaded_chat(server).iter().any(|id| ids.iter().any(|w| w == id)),
         Some(ids) => loaded_chat(server).iter().any(|id| ids.iter().any(|w| same_model(server.kind, id, w))),
     }
 }
@@ -454,7 +456,13 @@ pub fn decide(req: &StartRequest, obs: &Observed<'_>, is_free: &dyn Fn(u16) -> b
             let state = if answering || r.pid.is_none() { "is already running" } else { "is already starting" };
             return StartDecision::Reuse { base_url: r.base_url.clone(), owner: Some(r.key.clone()), note: format!("{} {state} on :{rport} (started by Anvil); nothing new was started.", run_label_start(&r.key, name)) };
         }
-        let target = req.port.unwrap_or(rport);
+        // A profile in the llama.cpp router shares the router's port: its own server goes next to
+        // the router, never onto the port the router keeps.
+        let target = match req.port {
+            Some(p) => p,
+            None if is_router_record(r) => next_free(rport + 1).unwrap_or(rport + 1),
+            None => rport,
+        };
         if req.replace {
             return StartDecision::Replace { stop: r.key.clone(), port: target, note: format!("Stopping {} on :{rport} and starting it again with the new settings on :{target}.", run_label(&r.key, name)) };
         }
@@ -662,7 +670,7 @@ fn engine_id(kind: EngineKind) -> String {
 /// A run key as people read it in the middle of a sentence: a profile name in quotes, or "a
 /// quick launch of X".
 fn run_label(key: &str, engine_name: &str) -> String {
-    if crate::profiles::is_quick_launch(key) || key.contains("-quick-") {
+    if crate::profiles::is_quick_run_key(key) {
         format!("a quick launch of {engine_name}")
     } else {
         format!("profile \"{key}\"")
@@ -830,6 +838,23 @@ mod tests {
             StartDecision::Refuse { can_replace, suggested_port, .. } => {
                 assert!(!can_replace, "Replace would stop the router and every model in it");
                 assert_eq!(suggested_port, Some(9932));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn replace_of_a_routed_profile_starts_next_to_the_router() {
+        let (s, recs) = router_on_9931(&["qwen"]);
+        let mut r = req(EngineKind::LlamaCpp, "qwen", None, Some(GGUF));
+        let mut own = profile("qwen", EngineKind::LlamaCpp, GGUF, None);
+        own.own_server = true;
+        r.settings = Some(own);
+        r.replace = true;
+        match run(&r, &[s], &recs) {
+            StartDecision::Replace { stop, port, note } => {
+                assert_eq!(stop, "qwen");
+                assert_eq!(port, 9932, "never the router's own port: {note}");
             }
             other => panic!("{other:?}"),
         }

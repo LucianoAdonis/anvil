@@ -49,6 +49,14 @@ pub fn run() {
         .setup(move |app| {
             // Resume the download queue left by the last session (#12).
             downloads.pump(app.handle());
+            // Engines a crash or force quit of the last session left running: take them back.
+            {
+                use tauri::Manager;
+                let taken = app.state::<AppState>().running.adopt_leftovers();
+                if !taken.is_empty() {
+                    log::info!("took back {} engine run(s) left by the last session: {}", taken.len(), taken.join(", "));
+                }
+            }
             log::info!(
                 "Anvil {} starting on {} {}",
                 app.package_info().version,

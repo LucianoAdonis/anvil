@@ -56,6 +56,8 @@ pub fn parse_openai_models(body: &str) -> Result<Vec<EngineModel>> {
                 embedding: is_embedding_id(id),
                 // Jan lists its cloud providers' models with `owned_by: "remote"`.
                 remote: item.get("owned_by").and_then(|v| v.as_str()) == Some("remote") || super::is_cloud_tag(id),
+                status: if failed { Some("failed".into()) } else { status.map(str::to_string) },
+                exit_code: item.pointer("/status/exit_code").and_then(|v| v.as_i64()).map(|c| c as i32),
             });
         }
     }
@@ -117,6 +119,7 @@ pub fn parse_lmstudio_models(body: &str) -> Result<Vec<EngineModel>> {
             quantization,
             embedding,
             remote: false,
+            ..Default::default()
         });
     }
     Ok(models)
@@ -184,6 +187,7 @@ pub fn parse_ollama_models(tags_body: &str, ps_body: Option<&str>) -> Result<Vec
             quantization,
             embedding,
             remote,
+            ..Default::default()
         });
     }
     Ok(result)

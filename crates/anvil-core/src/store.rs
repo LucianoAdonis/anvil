@@ -74,6 +74,9 @@ pub struct Settings {
     /// tool, `engines::router`). On by default; off starts each on a server of its own.
     #[serde(default = "default_true")]
     pub llamacpp_router: bool,
+    /// The router's own options: port, host, API key, models at once, extra flags.
+    #[serde(default)]
+    pub llamacpp_router_options: crate::engines::router::RouterSettings,
     /// Open every editor with its advanced options showing.
     #[serde(default)]
     pub show_advanced: bool,
@@ -217,6 +220,7 @@ impl Default for Settings {
             experience: None,
             update_checks: true,
             llamacpp_router: true,
+            llamacpp_router_options: Default::default(),
             show_advanced: false,
             hidden_defaults: vec![],
             dismissed_tips: vec![],
