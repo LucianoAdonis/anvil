@@ -8,7 +8,7 @@ import { chatDecode, markClass, markLabel, slotsOf, timings } from "../lib/timin
 import { modelIntent, useGoTo } from "../lib/nav";
 import { tokensText } from "../components/bench/context";
 import { ThinkingCell } from "../components/bench/Thinking";
-import { TimingKey } from "../components/bench/TimingKey";
+import { MarkNote, TimingKey } from "../components/bench/TimingKey";
 import { ToBest } from "../components/bench/ToBest";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
@@ -212,7 +212,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
                       </td>
                       <td className="num fig">{m?.context_length ? tokensText(m.context_length) : m ? <Unknown why="The server does not report its context length" /> : null}</td>
                       <td className="num fig">{slots ?? (m ? <Unknown why="Started outside Anvil, so its parallel slots are not known" /> : null)}</td>
-                      <td className={`num fig fig-lead ${markClass(t)}`} title={markLabel(t)}>{decode != null ? tps(decode) : m ? <Unknown why="No benchmark of this model on this engine yet" /> : null}</td>
+                      <td className={`num fig fig-lead ${markClass(t)}`} title={markLabel(t)}>{decode != null ? <><span>{tps(decode)}</span><MarkNote t={t} /></> : m ? <Unknown why="No benchmark of this model on this engine yet" /> : null}</td>
                       <td className="num fig"><ToBest t={t} /></td>
                       <td>
                         {m ? <Badge tone="ok">Model loaded</Badge> : <Badge tone="warn" title="The server answers but has no model in memory">Server on, no model</Badge>}
@@ -293,7 +293,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
                       </td>
                       <td><ThinkingCell r={r} /></td>
                       <td className="num fig">{slots ?? <Unknown why="Not recorded with this result" />}</td>
-                      <td className={`num fig fig-lead ${markClass(t)}`} title={markLabel(t)}>{decode != null ? tps(decode) : ""}</td>
+                      <td className={`num fig fig-lead ${markClass(t)}`} title={markLabel(t)}>{decode != null ? <><span>{tps(decode)}</span><MarkNote t={t} /></> : ""}</td>
                       <td><Badge tone={VERDICT_TONE[r.validity] ?? "neutral"} title={r.validity_notes.join("; ") || undefined}>{r.validity}</Badge></td>
                       <td className="num fig subtle">{date(r.created_at)}</td>
                     </tr>

@@ -33,4 +33,11 @@ describe("usePacedText", () => {
     expect(result.current.text).toBe("hello world");
     expect(result.current.revealing).toBe(false);
   });
+
+  it("shows the reply as it arrives when the system asks for reduced motion", () => {
+    const mm = vi.spyOn(window, "matchMedia").mockImplementation((q: string) => ({ matches: q.includes("reduce"), media: q, onchange: null, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false }) as MediaQueryList);
+    const { result } = renderHook(() => usePacedText("hello world", 5, 4, false));
+    expect(result.current.text).toBe("hello world");
+    mm.mockRestore();
+  });
 });

@@ -26,7 +26,7 @@ import { takeIntent } from "../lib/intents";
 import { useExperience } from "../lib/experience";
 import QueueCard from "../components/bench/QueueCard";
 import { ToBest } from "../components/bench/ToBest";
-import { TimingKey } from "../components/bench/TimingKey";
+import { MarkNote, TimingKey } from "../components/bench/TimingKey";
 import { addToQueue, getQueue, isQueueActive, useBenchQueue } from "../lib/benchQueue";
 
 const VERDICT_TONE: Record<string, Tone> = { valid: "ok", noisy: "warn", invalid: "bad" };
@@ -792,7 +792,7 @@ export default function Benchmarks() {
                           <rect className="track" x="0" y="0" width="100%" height="14" />
                           <rect data-testid="decode-bar" className={`bar-${t?.mark ?? r.validity}`} x="0" y="0" width={`${pctWidth}%`} height="14" />
                         </svg>
-                        <div className={`fig small ${markClass(t)}${posted.has(r.id) ? " posted" : ""}`} style={{ textAlign: "right" }} title={markLabel(t)}>{tps(median)}</div>
+                        <div className={`fig small ${markClass(t)}${posted.has(r.id) ? " posted" : ""}`} style={{ textAlign: "right" }} title={markLabel(t)}><span>{tps(median)}</span><MarkNote t={t} /></div>
                       </div>
                     );
                   })}
@@ -884,6 +884,7 @@ export default function Benchmarks() {
                           title={[markLabel(t), spreadTitle(chatScenario?.decode_tps), chatScenario ? `${outputText(chatScenario)} tokens out` : null].filter(Boolean).join(". ") || undefined}
                         >
                           <span className={posted.has(r.id) ? "posted" : undefined}>{tps(decodeTpsMedian)}</span>
+                          <MarkNote t={t} />
                         </td>
                         <td className="num fig"><ToBest t={t} posted={posted.has(r.id)} /></td>
                         <td className="num">{r.quality ? pct(r.quality.accuracy) : ""}</td>

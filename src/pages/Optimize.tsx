@@ -313,7 +313,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
                       <span className="spacer" />
                       <CopyButton text={rec.launch.join("\n")} />
                     </div>
-                    <pre className="console">{rec.launch.join("\n")}</pre>
+                    <pre className="console" tabIndex={0} role="region" aria-label="Launch command">{rec.launch.join("\n")}</pre>
                   </>
                 )}
                 <div className="card-foot">
@@ -363,7 +363,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
                         <span className="spacer" />
                         <CopyButton text={f.content} />
                       </div>
-                      <pre className="console">{f.content}</pre>
+                      <pre className="console" tabIndex={0} role="region" aria-label={`Contents of ${f.path_hint}`}>{f.content}</pre>
                     </div>
                   ))}
                 </div>
