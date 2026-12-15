@@ -11,44 +11,97 @@ use anvil_core::hardware;
 use anvil_core::library::{fit, gguf, scan};
 use anvil_core::store::Store;
 
+mod args;
+use args::Cmd;
+
 const HELP: &str = "anvil: manage local LLM engines and models, and benchmark them
 
 USAGE:
-  anvil hw                         Show CPU, memory, GPUs and disks
+  anvil hw [--json]                Show CPU, memory, GPUs and disks
   anvil storage [--read DISK] [--write DISK [--yes]] [--json]
                                    Drives, PCIe links, CPU or chipset lanes, and where to keep models;
                                    --read times a model file on DISK (read-only), --write writes
                                    and deletes a 1 GiB temporary file (--yes needed on a hard drive)
-  anvil engines                    Find running engines on local ports
-  anvil installed                  Show which engines are installed, and how to install the rest
-  anvil models                     List GGUF files in the library and engine folders
-  anvil info <file.gguf> [--context N] [--kv q8_0]
+  anvil engines [--json]           Find running engines on local ports
+  anvil installed [--json]         Show which engines are installed, and how to install the rest
+  anvil models [--json]            List GGUF files in the library and engine folders
+  anvil info <file.gguf> [--context N] [--kv TYPE]
                                    Read a GGUF header and estimate whether it fits
-                                   (default 32768 tokens, f16 cache)
-  anvil suites                     List the standard benchmark suites
+                                   (defaults: 32768 tokens, f16 KV cache)
+  anvil suites [--json]            List the standard benchmark suites
   anvil bench [--url URL] [--model ID] [--suite quick|standard|deep] [--thinking off|on|default]
-              [--profile NAME]     Run a suite and save the result (suite and thinking
-                                   default to Settings; a profile brings its own)
-  anvil results                    List saved results
+              [--profile NAME] [--json]
+                                   Run a suite and save the result. Suite and thinking default to
+                                   the app's Settings. A llama.cpp profile without its own server
+                                   is measured through the running router under its router id
+                                   (the app benchmarks on a dedicated server instead; pass --url
+                                   and --model to measure one you started)
+  anvil results [--json]           List saved results
   anvil report <id> [--vs <id>]    Print a result (or a comparison) as Markdown
-  anvil preflight                  Show running programs that would skew a benchmark
-  anvil profiles                   List profiles
+  anvil preflight [--json]         Show running programs that would skew a benchmark
+  anvil profiles [--json]          List profiles
+  anvil profiles show <name> [--toml|--cmd|--json]
+                                   One profile: its settings, router id, port and command line;
+                                   --toml prints the profile file, --cmd only the command line
   anvil share <id> [--url URL] [--yes]
                                    Share a result with the community server (opt-in)
-  anvil community [--model ID] [--url URL]
+  anvil community [--model ID] [--url URL] [--json]
                                    List results others shared
-  anvil run <quality|multi-agent|thinking-pair|parallel-sweep|suite> --url URL --model ID
-            [--thinking off|on|default] [--suite S] [--levels 1,2,4] [--turns N] [--label L]
+  anvil run <quality|multi-agent|thinking-pair|parallel-sweep|suite> (--url URL --model ID | --profile NAME)
+            [--thinking off|on|default] [--suite S] [--levels 1,2,4] [--turns N] [--label L] [--json]
                                    Run any of the app's run types and save the result
-                                   (thinking defaults to off)
+                                   (thinking defaults to off, unlike bench)
   anvil build [--tier ID]          This PC's build tier, community-reported speeds and the
                                    biggest models it can run (JSON)
   anvil --version                  Print the version
 
+Flags take a value as `--flag value` or `--flag=value`; an unknown flag is an error.
 Files live in ~/Anvil (set ANVIL_HOME to move them, or put portable.flag next to the program).";
 
-fn flag(args: &[String], name: &str) -> Option<String> {
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned())
+fn invalid(m: impl Into<String>) -> anvil_core::Error {
+    anvil_core::Error::Invalid(m.into())
+}
+
+fn print_json(v: &impl serde::Serialize) -> anvil_core::Result<()> {
+    println!("{}", serde_json::to_string_pretty(v)?);
+    Ok(())
+}
+
+/// The engine at `url`: one the port scan found at the same endpoint (`localhost` and
+/// `127.0.0.1`, a trailing `/v1` or `/` all match), else whatever answers there.
+async fn engine_at(found: &[anvil_core::engines::EngineStatus], url: &str) -> Option<anvil_core::engines::EngineStatus> {
+    match found.iter().find(|e| anvil_core::engines::runstate::same_endpoint(&e.base_url, url)).cloned() {
+        Some(e) => Some(e),
+        None => detect::probe_url(&detect::client(std::time::Duration::from_secs(3)), url, None).await.ok().flatten(),
+    }
+}
+
+/// Where a profile is served when the CLI measures it: the llama.cpp router for a llama.cpp
+/// profile without its own server (router switched on), under the profile's router id;
+/// otherwise the profile's own port. Err when the router should serve it but does not list it.
+pub(crate) fn profile_target(
+    p: &anvil_core::profiles::Profile,
+    router_on: bool,
+    found: &[anvil_core::engines::EngineStatus],
+) -> Result<(Option<String>, Option<String>, bool), String> {
+    use anvil_core::engines::router;
+    if p.engine == EngineKind::LlamaCpp && !p.own_server && router_on {
+        let id = router::model_id(&p.name);
+        return match found.iter().find(|e| e.kind == EngineKind::LlamaCpp && e.models.iter().any(|m| m.id == id)) {
+            Some(e) => Ok((Some(e.base_url.clone()), Some(id), true)),
+            None => Err(format!(
+                "profile {} runs in the llama.cpp router as {id}, and no running router lists it. Start the router from the app (Profiles, Load), or start a server of your own and pass --url and --model",
+                p.name
+            )),
+        };
+    }
+    let model = (p.engine == EngineKind::LmStudio).then(|| p.name.clone());
+    Ok((p.port.map(|port| format!("http://127.0.0.1:{port}")), model, false))
+}
+
+/// Thinking request fields when no profile decides them (the same as the app's).
+fn thinking_overrides(t: &str) -> serde_json::Value {
+    anvil_core::bench::modes::with_thinking(&serde_json::json!({}), t)
 }
 
 fn gb(b: u64) -> String {
@@ -78,11 +131,24 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
         println!("anvil {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
+    let c = match args::parse(args) {
+        Ok(c) => c,
+        Err(e) => {
+            if e.starts_with("unknown command") {
+                println!("{HELP}");
+            }
+            return Err(invalid(e));
+        }
+    };
+    let json = c.has("json");
     let store = Store::open(Store::default_root())?;
     anvil_core::engines::builds::set_build_folders(&store.settings().unwrap_or_default().llamacpp_build_folders);
-    match args.first().map(String::as_str) {
+    match (!c.name.is_empty()).then_some(c.name.as_str()) {
         Some("hw") => {
             let h = tokio::task::spawn_blocking(hardware::detect).await.unwrap();
+            if json {
+                return print_json(&h);
+            }
             println!("OS     {} {}", h.os, h.os_version.clone().unwrap_or_default());
             println!("CPU    {} ({} cores, {} threads)", h.cpu_brand, h.cpu_cores, h.cpu_threads);
             println!("RAM    {} total, {} available", gb(h.ram_total_bytes), gb(h.ram_available_bytes));
@@ -99,10 +165,13 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 println!("Disk   {} {} {} ({} free)", d.mount, d.kind, gb(d.total_bytes), gb(d.available_bytes));
             }
         }
-        Some("storage") => storage_cmd(&store, args).await?,
+        Some("storage") => storage_cmd(&store, &c).await?,
         Some("engines") => {
             let settings = store.settings()?;
             let found = detect::detect_local(&settings.ports, None).await;
+            if json {
+                return print_json(&found);
+            }
             if found.is_empty() {
                 println!("No engine is answering on ports {:?}.", settings.ports);
             }
@@ -125,6 +194,14 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
             }
         }
         Some("installed") => {
+            if json {
+                let all: Vec<_> = EngineKind::ALL
+                    .into_iter()
+                    .filter(|k| *k != EngineKind::OpenAiCompatible)
+                    .map(|k| serde_json::json!({"engine": k, "installation": install::find_installation(k, &store.engines_dir()), "official_url": install::install_plan(k, Os::current()).official_url}))
+                    .collect();
+                return print_json(&all);
+            }
             for k in EngineKind::ALL.into_iter().filter(|k| *k != EngineKind::OpenAiCompatible) {
                 let i = install::find_installation(k, &store.engines_dir());
                 let p = install::install_plan(k, Os::current());
@@ -137,6 +214,10 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
         Some("models") => {
             let mut dirs = scan::default_model_dirs(&store.models_dir());
             dirs.extend(store.settings()?.model_dirs.iter().map(std::path::PathBuf::from));
+            if json {
+                let files: Vec<_> = dirs.iter().flat_map(|d| scan::scan_dir(d)).filter(|f| !f.mmproj && !f.extra_shard).collect();
+                return print_json(&files);
+            }
             for d in dirs {
                 let files: Vec<_> = scan::scan_dir(&d).into_iter().filter(|f| !f.mmproj && !f.extra_shard).collect();
                 if files.is_empty() {
@@ -149,7 +230,7 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
             }
         }
         Some("info") => {
-            let path = args.get(1).ok_or_else(|| anvil_core::Error::Invalid("info needs a .gguf path".into()))?;
+            let path = c.arg(0).ok_or_else(|| invalid("info needs a .gguf path"))?;
             if !std::path::Path::new(path).is_file() {
                 return Err(anvil_core::Error::Invalid(format!("{path} is not a file")));
             }
@@ -158,8 +239,11 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 "name": info.name, "architecture": info.architecture, "layers": info.block_count,
                 "trained_context": info.context_length, "kv_heads": info.head_count_kv, "experts": info.expert_count,
             })).unwrap());
-            let context: u64 = flag(args, "--context").and_then(|s| s.parse().ok()).unwrap_or(32768);
-            let kv = flag(args, "--kv").unwrap_or_else(|| "f16".into());
+            let context: u64 = match c.get("context") {
+                Some(s) => s.parse().map_err(|_| invalid(format!("--context must be a number of tokens, not {s}")))?,
+                None => 32768,
+            };
+            let kv = c.get("kv").unwrap_or_else(|| "f16".into());
             let h = tokio::task::spawn_blocking(hardware::detect).await.unwrap();
             let budget = fit::memory_budget(&h, store.settings()?.unified_gpu_share);
             let size = scan::model_bytes(std::path::Path::new(path))?;
@@ -184,6 +268,9 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
             }
         }
         Some("suites") => {
+            if json {
+                return print_json(&suite::suites());
+            }
             for s in suite::suites() {
                 println!("{:<9} {}", s.id, s.description);
                 for sc in &s.scenarios {
@@ -192,51 +279,42 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
             }
         }
         Some("bench") => {
-            let profile = match flag(args, "--profile") {
-                Some(name) => Some(
-                    store
-                        .profiles()?
-                        .into_iter()
-                        .find(|p| p.name == name)
-                        .ok_or_else(|| anvil_core::Error::Invalid(format!("no profile named {name}")))?,
-                ),
+            let profile = match c.get("profile") {
+                Some(name) => Some(store.profiles()?.into_iter().find(|p| p.name == name).ok_or_else(|| invalid(format!("no profile named {name}")))?),
                 None => None,
             };
             let settings = store.settings()?;
             let found = detect::detect_local(&settings.ports, None).await;
-            let url = flag(args, "--url").or_else(|| profile.as_ref().and_then(|p| p.port.map(|port| format!("http://127.0.0.1:{port}"))));
+            // A routed llama.cpp profile is served by the router under its router id, never by
+            // whichever model happens to be loaded first.
+            let (profile_url, profile_model, routed) = match (&profile, c.get("url")) {
+                (Some(p), None) => profile_target(p, settings.llamacpp_router, &found).map_err(invalid)?,
+                _ => (None, None, false),
+            };
+            let url = c.get("url").or(profile_url);
             let engine = match &url {
                 // A server on a port the settings do not probe is still identified, so the
                 // result names its engine and version instead of "OpenAI-compatible server".
-                Some(u) => match found.iter().find(|e| anvil_core::engines::runstate::same_endpoint(&e.base_url, u)).cloned() {
-                    Some(e) => Some(e),
-                    None => detect::probe_url(&detect::client(std::time::Duration::from_secs(3)), u, None).await.ok().flatten(),
-                },
+                Some(u) => engine_at(&found, u).await,
                 None => found.first().cloned(),
             };
-            let base_url = url.or_else(|| engine.as_ref().map(|e| e.base_url.clone())).ok_or_else(|| {
-                anvil_core::Error::Invalid("no running engine found; start one or pass --url".into())
-            })?;
-            let model = flag(args, "--model")
-                .or_else(|| profile.as_ref().map(|p| p.name.clone()).filter(|_| profile.as_ref().is_some_and(|p| p.engine == EngineKind::LmStudio)))
+            let base_url = url.or_else(|| engine.as_ref().map(|e| e.base_url.clone())).ok_or_else(|| invalid("no running engine found; start one or pass --url"))?;
+            let model = c
+                .get("model")
+                .or(profile_model)
                 .or_else(|| {
                     let e = engine.as_ref()?;
                     let chat: Vec<_> = e.models.iter().filter(|m| !m.embedding).collect();
                     chat.iter().find(|m| m.loaded).or(chat.first()).map(|m| m.id.clone())
                 })
-                .ok_or_else(|| anvil_core::Error::Invalid("pass --model (the server lists none)".into()))?;
-            let suite_id = flag(args, "--suite").unwrap_or_else(|| settings.default_suite.clone());
-            let suite = suite::suite(&suite_id).ok_or_else(|| anvil_core::Error::Invalid(format!("unknown suite {suite_id}")))?;
+                .ok_or_else(|| invalid("pass --model (the server lists none)"))?;
+            let suite_id = c.get("suite").unwrap_or_else(|| settings.default_suite.clone());
+            let suite = suite::suite(&suite_id).ok_or_else(|| invalid(format!("unknown suite {suite_id}")))?;
             let (overrides, thinking) = match &profile {
                 Some(p) => (p.request_overrides(), format!("{:?}", p.thinking).to_lowercase()),
                 None => {
-                    let t = flag(args, "--thinking").unwrap_or_else(|| settings.default_thinking.clone());
-                    let v = match t.as_str() {
-                        "off" => serde_json::json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false}}),
-                        "on" => serde_json::json!({"chat_template_kwargs":{"enable_thinking":true}}),
-                        _ => serde_json::json!({}),
-                    };
-                    (v, t)
+                    let t = c.get("thinking").unwrap_or_else(|| settings.default_thinking.clone());
+                    (thinking_overrides(&t), t)
                 }
             };
             println!("Benchmarking {model} at {base_url}, suite {suite_id}, thinking {thinking}");
@@ -264,13 +342,31 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 Progress::Request { done, total, error: Some(e), .. } => println!("      {done}/{total}: error {e}"),
                 _ => {}
             });
-            let result = runner::run(cfg, Arc::new(AtomicBool::new(false)), on_progress).await?;
+            let mut result = runner::run(cfg, Arc::new(AtomicBool::new(false)), on_progress).await?;
+            if routed {
+                result.validity_notes.push("measured through the shared llama.cpp router, not a dedicated server: other models loaded there can change the numbers".into());
+            }
             let path = store.save_result(&result)?;
+            if json {
+                return print_json(&result);
+            }
             println!("\n{}", report::to_markdown(&result));
             println!("Saved {}", path.display());
         }
         Some("results") => {
             let results = store.results()?;
+            if json {
+                let rows: Vec<_> = results
+                    .iter()
+                    .map(|r| serde_json::json!({
+                        "id": r.id, "created_at": r.created_at, "engine": r.engine, "engine_version": r.engine_version, "model": r.model,
+                        "suite": r.suite, "run_type": r.run_type, "thinking": r.effective_thinking(), "validity": r.validity,
+                        "chat_decode_tps": r.scenarios.iter().find(|s| s.id == "chat").map(|s| s.decode_tps.median),
+                        "accuracy": r.quality.as_ref().map(|q| q.accuracy), "shared": r.shared.is_some(),
+                    }))
+                    .collect();
+                return print_json(&rows);
+            }
             if results.is_empty() {
                 println!("No saved results yet. Run `anvil bench` or a benchmark in the app.");
             }
@@ -280,21 +376,21 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
             }
         }
         Some("report") => {
-            let id = args.get(1).ok_or_else(|| anvil_core::Error::Invalid("report needs a result id".into()))?;
+            let id = c.arg(0).ok_or_else(|| invalid("report needs a result id"))?;
             let all = store.results()?;
             let find = |x: &str| all.iter().find(|r| r.id == x).ok_or_else(|| anvil_core::Error::Invalid(format!("no result {x}")));
-            match flag(args, "--vs") {
+            match c.get("vs") {
                 Some(b) => println!("{}", report::compare_markdown(find(id)?, find(&b)?)),
                 None => println!("{}", report::to_markdown(find(id)?)),
             }
         }
         Some("share") => {
-            let id = args.get(1).ok_or_else(|| anvil_core::Error::Invalid("share needs a result id".into()))?;
+            let id = c.arg(0).ok_or_else(|| invalid("share needs a result id"))?.to_string();
             let key = anvil_core::share::SUBMIT_KEY.ok_or_else(|| {
                 anvil_core::Error::Other("this build cannot share results (no submit key); official releases can".into())
             })?;
             let mut settings = store.settings()?;
-            if !settings.share_results && !args.iter().any(|a| a == "--yes") {
+            if !settings.share_results && !c.has("yes") {
                 return Err(anvil_core::Error::Invalid(
                     "sharing is off; turn it on in the app's Settings, or pass --yes to share this one result".into(),
                 ));
@@ -311,16 +407,20 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
             let result = store
                 .results()?
                 .into_iter()
-                .find(|r| &r.id == id)
+                .find(|r| r.id == id)
                 .ok_or_else(|| anvil_core::Error::Invalid(format!("no result {id}")))?;
             let sub = anvil_core::share::build_submission(&result, &install_id)?;
-            let url = flag(args, "--url").unwrap_or(settings.community_url);
+            let url = c.get("url").unwrap_or(settings.community_url);
             let out = anvil_core::share::submit(&url, &sub, key).await?;
             println!("{} ({})", out.status, url);
         }
         Some("community") => {
-            let url = flag(args, "--url").unwrap_or(store.settings()?.community_url);
-            for r in anvil_core::share::community(&url, flag(args, "--model").as_deref(), 50).await? {
+            let url = c.get("url").unwrap_or(store.settings()?.community_url);
+            let rows = anvil_core::share::community(&url, c.get("model").as_deref(), 50).await?;
+            if json {
+                return print_json(&rows);
+            }
+            for r in rows {
                 // v2 rows add a run type, observed thinking, quality accuracy and agent throughput.
                 let measure = match r["runType"].as_str().unwrap_or("suite") {
                     "quality" => r["qualityAccuracy"].as_f64().map(|a| format!("quality {:>5.1}%", a * 100.0)),
@@ -341,6 +441,9 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
         }
         Some("preflight") => {
             let r = tokio::task::spawn_blocking(|| anvil_core::preflight::check(&[])).await.unwrap();
+            if json {
+                return print_json(&r);
+            }
             println!("{}", r.summary);
             for f in &r.findings {
                 println!(
@@ -354,8 +457,19 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 );
             }
         }
+        Some("profiles") if c.arg(0) == Some("show") => {
+            let name = c.arg(1).ok_or_else(|| invalid("profiles show needs a profile name"))?;
+            let p = store.profiles()?.into_iter().find(|p| p.name == name).ok_or_else(|| invalid(format!("no profile named {name}")))?;
+            profile_show(&store, &p, &c)?;
+        }
         Some("profiles") => {
+            if let Some(other) = c.arg(0) {
+                return Err(invalid(format!("profiles: unknown subcommand {other} (try `profiles show <name>`)")));
+            }
             let profiles = store.profiles()?;
+            if json {
+                return print_json(&profiles);
+            }
             if profiles.is_empty() {
                 println!("No profiles yet. Create one on the app's Profiles page.");
             }
@@ -366,18 +480,31 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
         }
         Some("run") => {
             // Any run type the app offers (quality, multi-agent, thinking-pair, parallel-sweep, suite).
-            let run_type = args.get(1).cloned().ok_or_else(|| anvil_core::Error::Invalid("run needs a run type".into()))?;
-            let url = flag(args, "--url").ok_or_else(|| anvil_core::Error::Invalid("run needs --url".into()))?;
-            let model = flag(args, "--model").ok_or_else(|| anvil_core::Error::Invalid("run needs --model".into()))?;
+            let run_type = c.arg(0).map(String::from).ok_or_else(|| invalid("run needs a run type"))?;
             let settings = store.settings()?;
             let found = detect::detect_local(&settings.ports, None).await;
-            // Same lookup as `bench`: localhost vs 127.0.0.1 or a trailing /v1 still match, and a
-            // port the settings do not probe is asked directly.
-            let engine = match found.iter().find(|e| anvil_core::engines::runstate::same_endpoint(&e.base_url, &url)).cloned() {
-                Some(e) => Some(e),
-                None => detect::probe_url(&detect::client(std::time::Duration::from_secs(3)), &url, None).await.ok().flatten(),
+            let profile = match c.get("profile") {
+                Some(name) => Some(store.profiles()?.into_iter().find(|p| p.name == name).ok_or_else(|| invalid(format!("no profile named {name}")))?),
+                None => None,
             };
-            let levels = flag(args, "--levels").map(|s| s.split(',').filter_map(|x| x.trim().parse().ok()).collect::<Vec<u32>>());
+            let (profile_url, profile_model) = match (&profile, c.get("url")) {
+                (Some(p), None) => {
+                    let (u, m, _) = profile_target(p, settings.llamacpp_router, &found).map_err(invalid)?;
+                    (u, m)
+                }
+                _ => (None, None),
+            };
+            let url = c.get("url").or(profile_url).ok_or_else(|| invalid("run needs --url (or a --profile with a port)"))?;
+            let model = c.get("model").or(profile_model).ok_or_else(|| invalid("run needs --model"))?;
+            let engine = engine_at(&found, &url).await;
+            let levels = match c.get("levels") {
+                Some(s) => Some(s.split(',').map(|x| x.trim().parse::<u32>().map_err(|_| invalid(format!("--levels takes numbers like 1,2,4, not {s}")))).collect::<Result<Vec<u32>, _>>()?),
+                None => None,
+            };
+            let agent_turns = match c.get("turns") {
+                Some(t) => Some(t.parse().map_err(|_| invalid(format!("--turns must be a number, not {t}")))?),
+                None => None,
+            };
             let req = anvil_core::bench::modes::TypedRequest {
                 run_type: run_type.clone(),
                 base_url: url,
@@ -385,12 +512,13 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 api_key: None,
                 engine: engine.as_ref().map(|e| e.kind).unwrap_or(EngineKind::OpenAiCompatible),
                 engine_version: engine.as_ref().and_then(|e| e.version.clone()),
-                profile: None,
-                thinking: Some(flag(args, "--thinking").unwrap_or_else(|| "off".into())),
-                suite: flag(args, "--suite"),
+                // A profile decides thinking itself; without one, thinking is off unless asked.
+                thinking: if profile.is_some() { c.get("thinking") } else { Some(c.get("thinking").unwrap_or_else(|| "off".into())) },
+                profile,
+                suite: c.get("suite"),
                 levels,
-                agent_turns: flag(args, "--turns").and_then(|t| t.parse().ok()),
-                label: flag(args, "--label"),
+                agent_turns,
+                label: c.get("label"),
                 gpu_sampling: Some(true),
             };
             println!("Running {run_type} on {} at {}", req.model, req.base_url);
@@ -404,30 +532,66 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 }
                 _ => {}
             });
-            for result in anvil_core::bench::modes::run_typed(req, hw, Arc::new(AtomicBool::new(false)), on_progress).await? {
-                let path = store.save_result(&result)?;
-                println!("\n{}", report::to_markdown(&result));
-                println!("Saved {}", path.display());
+            let results = anvil_core::bench::modes::run_typed(req, hw, Arc::new(AtomicBool::new(false)), on_progress).await?;
+            for result in &results {
+                let path = store.save_result(result)?;
+                if !json {
+                    println!("\n{}", report::to_markdown(result));
+                    println!("Saved {}", path.display());
+                }
+            }
+            if json {
+                return print_json(&results);
             }
         }
         Some("build") => {
             // "Your build: what to expect" as JSON: tier, plan, upgrade (docs/BUILDS.md).
             use anvil_core::library::{builds, hub};
             let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| anvil_core::Error::Other(e.to_string()))?;
-            let view = builds::view(&hub::load(&store.root), &builds::bundled(), &hw, flag(args, "--tier").as_deref())
+            let view = builds::view(&hub::load(&store.root), &builds::bundled(), &hw, c.get("tier").as_deref())
                 .ok_or_else(|| anvil_core::Error::Invalid("no build tier matches (or unknown --tier)".into()))?;
             println!("{}", serde_json::to_string_pretty(&view)?);
         }
         None => println!("{HELP}"),
-        Some(other) => {
-            println!("{HELP}");
-            return Err(anvil_core::Error::Invalid(format!("unknown command: {other}")));
-        }
+        Some(other) => return Err(invalid(format!("unknown command: {other}"))),
     }
     Ok(())
 }
 
-async fn storage_cmd(store: &Store, args: &[String]) -> anvil_core::Result<()> {
+/// `anvil profiles show <name>`: the profile's settings, where it is served and its command.
+fn profile_show(store: &Store, p: &anvil_core::profiles::Profile, c: &Cmd) -> anvil_core::Result<()> {
+    use anvil_core::engines::router;
+    if c.has("toml") {
+        print!("{}", p.to_toml()?);
+        return Ok(());
+    }
+    let program = install::find_installation(p.engine, &store.engines_dir()).path.unwrap_or_else(|| anvil_core::profiles::default_program(p.engine).to_string());
+    let preview = p.command_preview(&program, None);
+    if c.has("cmd") {
+        println!("{}", preview.line);
+        return Ok(());
+    }
+    let routed = p.engine == EngineKind::LlamaCpp && !p.own_server && store.settings()?.llamacpp_router;
+    let router_id = routed.then(|| router::model_id(&p.name));
+    if c.has("json") {
+        return print_json(&serde_json::json!({"profile": p, "router_id": router_id, "command": preview}));
+    }
+    let auto = |v: Option<u64>| v.map(|n| n.to_string()).unwrap_or_else(|| "auto".into());
+    println!("{} ({})", p.name, p.engine.display_name());
+    println!("  model     {}", p.model);
+    println!("  context   {}  slots {}  thinking {:?}", auto(p.context), auto(p.parallel.map(u64::from)), p.thinking);
+    match &router_id {
+        Some(id) => println!("  served    in the llama.cpp router as {id}"),
+        None => println!("  served    on its own server{}", p.port.map(|n| format!(", port {n}")).unwrap_or_default()),
+    }
+    println!("  command   {}", preview.line);
+    for w in &preview.warnings {
+        println!("  note      {w}");
+    }
+    Ok(())
+}
+
+async fn storage_cmd(store: &Store, c: &Cmd) -> anvil_core::Result<()> {
     use anvil_core::storage::{self, service, speed};
     let settings = store.settings()?;
     let mut dirs = scan::default_model_dirs(&store.models_dir());
@@ -438,14 +602,14 @@ async fn storage_cmd(store: &Store, args: &[String]) -> anvil_core::Result<()> {
     let drives = tokio::task::spawn_blocking(storage::detect).await.unwrap();
     let hist_path = store.root.join("storage-speed.json");
     let mut hist = speed::load_history(&hist_path);
-    for (flag_name, kind) in [("--read", speed::SpeedKind::Read), ("--write", speed::SpeedKind::Write)] {
-        if let Some(id) = flag(args, flag_name) {
+    for (flag_name, kind) in [("read", speed::SpeedKind::Read), ("write", speed::SpeedKind::Write)] {
+        if let Some(id) = c.get(flag_name) {
             let d = drives
                 .iter()
                 .find(|d| d.id == id || d.volumes.iter().any(|v| storage::same_mount(&v.mount, &id) || v.mount.trim_end_matches(['\\', ':']).eq_ignore_ascii_case(id.trim_end_matches(':'))))
                 .ok_or_else(|| anvil_core::Error::Invalid(format!("no drive {id}")))?
                 .clone();
-            let (f, home, yes) = (files.clone(), store.root.clone(), args.iter().any(|a| a == "--yes"));
+            let (f, home, yes) = (files.clone(), store.root.clone(), c.has("yes"));
             let results = tokio::task::spawn_blocking(move || service::speed_test(&d, kind, &f, &home, yes)).await.unwrap()?;
             for r in results {
                 println!("{:<6} {:?} {:.0} MB/s ({} in {:.2} s, {}, cache {})", r.mount, r.kind, r.mb_per_s, gb(r.bytes), r.seconds, r.source, if r.cache_bypassed { "bypassed" } else { "NOT bypassed" });
@@ -457,9 +621,8 @@ async fn storage_cmd(store: &Store, args: &[String]) -> anvil_core::Result<()> {
     let hw = tokio::task::spawn_blocking(hardware::detect).await.unwrap();
     let (vram, ram) = hw.fit_budget();
     let view = service::overview(drives, hist, &store.models_dir(), &files, vram, ram);
-    if args.iter().any(|a| a == "--json") {
-        println!("{}", serde_json::to_string_pretty(&view)?);
-        return Ok(());
+    if c.has("json") {
+        return print_json(&view);
     }
     for d in &view.drives {
         let mounts: Vec<&str> = d.volumes.iter().map(|v| v.mount.as_str()).collect();
@@ -478,4 +641,53 @@ async fn storage_cmd(store: &Store, args: &[String]) -> anvil_core::Result<()> {
         println!("[{:?}] {}\n       {}", a.level, a.title, a.detail);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use anvil_core::engines::{EngineModel, EngineStatus};
+    use anvil_core::profiles::Profile;
+
+    fn engine(kind: EngineKind, url: &str, ids: &[&str]) -> EngineStatus {
+        EngineStatus {
+            kind,
+            base_url: url.into(),
+            running: true,
+            version: None,
+            models: ids.iter().map(|id| EngineModel { id: (*id).into(), loaded: true, context_length: None, quantization: None, embedding: false, remote: false }).collect(),
+            note: None,
+        }
+    }
+
+    fn profile(toml: &str) -> Profile {
+        Profile::from_toml(toml).unwrap()
+    }
+
+    #[test]
+    fn a_routed_profile_is_measured_under_its_router_id_never_the_first_loaded_model() {
+        let p = profile("name='Qwen 3: 32K'\nengine='llamacpp'\nmodel='q.gguf'\n");
+        let id = anvil_core::engines::router::model_id(&p.name);
+        // The router serves another profile first; the CLI still picks this one.
+        let found = [engine(EngineKind::LmStudio, "http://127.0.0.1:1234", &["other"]), engine(EngineKind::LlamaCpp, "http://127.0.0.1:9931", &["gemma-4k", &id])];
+        assert_eq!(profile_target(&p, true, &found), Ok((Some("http://127.0.0.1:9931".into()), Some(id.clone()), true)));
+        // No router lists it: a clear error, not a run of some other model.
+        let err = profile_target(&p, true, &found[..1]).unwrap_err();
+        assert!(err.contains(&id) && err.contains("--url"), "{err}");
+        // Router off, or a profile with its own server: its own port.
+        let own = profile("name='q'\nengine='llamacpp'\nmodel='q.gguf'\nport=8085\nown_server=true\n");
+        assert_eq!(profile_target(&own, true, &found), Ok((Some("http://127.0.0.1:8085".into()), None, false)));
+        assert_eq!(profile_target(&p, false, &found), Ok((None, None, false)));
+        // LM Studio profiles name their model by the profile name, as before.
+        let lm = profile("name='qwen-lm'\nengine='lmstudio'\nmodel='qwen'\n");
+        assert_eq!(profile_target(&lm, true, &found).unwrap().1.as_deref(), Some("qwen-lm"));
+    }
+
+    #[test]
+    fn no_profile_thinking_matches_the_app() {
+        for t in ["off", "on", "default"] {
+            assert_eq!(thinking_overrides(t), anvil_core::bench::modes::with_thinking(&serde_json::json!({}), t));
+        }
+        assert_eq!(thinking_overrides("off")["chat_template_kwargs"]["enable_thinking"], false);
+    }
 }

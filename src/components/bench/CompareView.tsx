@@ -54,6 +54,7 @@ export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }
               </tbody>
             </table>
           )}
+          {c.quality?.within_noise && <p className="muted">The accuracy difference is within noise: the two 95% intervals overlap.</p>}
           {c.agents.length > 0 && (
             <>
               <LineChart
@@ -95,7 +96,7 @@ export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }
           )}
           {c.rows.length > 0 && c.agents.length === 0 && (
             <table>
-              <thead><tr><th>Scenario</th><th className="num">Decode A</th><th className="num">Decode B</th><th className="num">Change</th><th className="num">TTFT A</th><th className="num">TTFT B</th></tr></thead>
+              <thead><tr><th>Scenario</th><th>Read for</th><th className="num">A</th><th className="num">B</th><th className="num">Change</th><th className="num">Decode A</th><th className="num">Decode B</th><th className="num">TTFT A</th><th className="num">TTFT B</th></tr></thead>
               <tbody>
                 {c.rows.map((r) => (
                   <tr key={r.scenario}>
@@ -108,9 +109,12 @@ export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }
                         </>
                       )}
                     </td>
+                    <td>{r.metric || "decode speed"}</td>
+                    <td className="num mono">{tps(r.a_primary ?? r.a_decode)}</td>
+                    <td className="num mono">{tps(r.b_primary ?? r.b_decode)}</td>
+                    <td className="num mono">{r.change_pct == null ? (r.ended_early ? "not compared" : r.within_noise ? "within noise" : "n/a") : `${r.change_pct >= 0 ? "+" : ""}${r.change_pct.toFixed(0)}%`}</td>
                     <td className="num mono">{tps(r.a_decode)}</td>
                     <td className="num mono">{tps(r.b_decode)}</td>
-                    <td className="num mono">{r.change_pct == null ? (r.ended_early ? "not compared" : "n/a") : `${r.change_pct >= 0 ? "+" : ""}${r.change_pct.toFixed(0)}%`}</td>
                     <td className="num mono">{seconds(r.a_ttft)}</td>
                     <td className="num mono">{seconds(r.b_ttft)}</td>
                   </tr>

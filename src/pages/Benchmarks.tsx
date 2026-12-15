@@ -25,6 +25,7 @@ import { parseModelIntent, useGoTo, type ModelPick } from "../lib/nav";
 import { takeIntent } from "../lib/intents";
 import { useExperience } from "../lib/experience";
 import QueueCard from "../components/bench/QueueCard";
+import ShareDialog, { canShare, sharePreviewSkipped } from "../components/bench/ShareDialog";
 import { ToBest } from "../components/bench/ToBest";
 import { TimingKey } from "../components/bench/TimingKey";
 import { addToQueue, getQueue, isQueueActive, useBenchQueue } from "../lib/benchQueue";
@@ -419,38 +420,44 @@ export default function Benchmarks() {
     }
   };
 
-  const handleShare = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    try {
-      const outcome = await api.resultShare(id);
-      setShareStatuses((prev) => {
-        const next = new Map(prev);
-        next.set(id, outcome.status === "duplicate" ? "Already shared" : "Shared");
-        return next;
-      });
-    } catch (err: unknown) {
-      setShareStatuses((prev) => {
-        const next = new Map(prev);
-        next.set(id, errorText(err));
-        return next;
-      });
-    }
-  };
-
-  // Results that can go to the community: not invalid, not imported, not shared in this session.
-  const shareable = (r: BenchResult) => r.validity !== "invalid" && r.source !== "llmbench" && !shareStatuses.has(r.id);
-  const checkedShareable = results.filter((r) => checkedIds.has(r.id) && shareable(r));
-
-  const handleShareSelected = async () => {
-    for (const r of checkedShareable) {
+  // Sharing always goes through the dialog (the exact payload, the public name, a count for
+  // several), unless the user chose to skip the preview for this session.
+  const [sharing, setSharing] = useState<BenchResult[] | null>(null);
+  const loadResults = () => api.resultsList().then(setResults).catch(() => {});
+  const sendShares = async (list: BenchResult[], model: string | null) => {
+    for (const r of list) {
       try {
-        const outcome = await api.resultShare(r.id);
-        setShareStatuses((prev) => new Map(prev).set(r.id, outcome.status === "duplicate" ? "Already shared" : "Shared"));
+        const outcome = await api.resultShare(r.id, list.length === 1 ? model : null);
+        setShareStatuses((prev) => new Map(prev).set(r.id, outcome.status === "duplicate" ? "Already shared" : outcome.status === "queued" ? "Shared (waiting for review)" : "Shared"));
       } catch (err: unknown) {
         setShareStatuses((prev) => new Map(prev).set(r.id, errorText(err)));
       }
     }
+    void loadResults();
   };
+
+  const handleShare = (r: BenchResult, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (sharePreviewSkipped()) void sendShares([r], null);
+    else setSharing([r]);
+  };
+
+  const handleWithdraw = async (r: BenchResult, e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      await api.resultWithdraw(r.id);
+      setShareStatuses((prev) => new Map(prev).set(r.id, "Withdrawn"));
+    } catch (err: unknown) {
+      setShareStatuses((prev) => new Map(prev).set(r.id, errorText(err)));
+    }
+    void loadResults();
+  };
+
+  // Results that can go to the community: see canShare; not shared in this session either.
+  const shareable = (r: BenchResult) => canShare(r) && !shareStatuses.has(r.id);
+  const checkedShareable = results.filter((r) => checkedIds.has(r.id) && shareable(r));
+
+  const handleShareSelected = () => setSharing(checkedShareable);
 
   const toggleCheck = (id: string) => {
     setCheckedIds((prev) => {
@@ -732,7 +739,7 @@ export default function Benchmarks() {
               }))}
             />
             {shareInfo.available && shareInfo.enabled && checkedShareable.length > 0 && (
-              <Button icon="share" onClick={() => void handleShareSelected()} title="Send the selected results to the community list">
+              <Button icon="share" onClick={handleShareSelected} title="Review, then send the selected results to the community list">
                 {`Share ${checkedShareable.length} selected`}
               </Button>
             )}
@@ -812,7 +819,8 @@ export default function Benchmarks() {
                     const t = marks.get(r.id);
                     const slots = slotsOf(r);
                     const shareStatus = shareStatuses.get(r.id);
-                    const showShare = shareInfo.available && shareInfo.enabled && r.validity !== "invalid" && !shareStatus;
+                    const showShare = shareInfo.available && shareInfo.enabled && shareable(r);
+                    const shareFailed = !!shareStatus && !["Shared", "Already shared", "Withdrawn", "Shared (waiting for review)"].includes(shareStatus);
                     const meta = engineMeta(r.engine);
                     return (
                       <tr
@@ -879,13 +887,24 @@ export default function Benchmarks() {
                         <td className="actions">
                           <div className="row">
                             {showShare && (
-                              <Button size="sm" icon="share" onClick={(e) => handleShare(r.id, e)}>
+                              <Button size="sm" icon="share" onClick={(e) => handleShare(r, e)}>
                                 Share
                               </Button>
                             )}
-                            {shareStatus && (
-                              <span className="small" style={{ color: shareStatus === "Shared" ? "var(--ok)" : shareStatus === "Already shared" ? "var(--text-2)" : "var(--bad)" }}>
-                                {shareStatus}
+                            {r.shared && (
+                              <>
+                                <Badge tone="ok" title={`Shared ${r.shared.at.slice(0, 16).replace("T", " ")} as ${r.shared.model}`}>Shared</Badge>
+                                {shareInfo.available && (
+                                  <Button size="sm" variant="ghost" onClick={(e) => void handleWithdraw(r, e)} title="Take this result off the community list">
+                                    Withdraw
+                                  </Button>
+                                )}
+                              </>
+                            )}
+                            {shareStatus && !r.shared && (
+                              // Errors stay in the tooltip, so a long server message never widens the table.
+                              <span className="small" title={shareFailed ? shareStatus : undefined} style={{ color: shareFailed ? "var(--bad)" : shareStatus === "Shared" ? "var(--ok)" : "var(--text-2)" }}>
+                                {shareFailed ? "Share failed" : shareStatus}
                               </span>
                             )}
                             <Button
@@ -910,6 +929,18 @@ export default function Benchmarks() {
           </div>
         )}
       </Section>
+
+      {sharing && sharing.length > 0 && (
+        <ShareDialog
+          results={sharing}
+          onClose={() => setSharing(null)}
+          onShare={(model) => {
+            const list = sharing;
+            setSharing(null);
+            void sendShares(list, model);
+          }}
+        />
+      )}
 
       {selectedResult && (
         <Drawer title="Result" subtitle={selectedResult.model} width={820} onClose={() => { setSelectedResultId(null); setMarkdownContent(null); }}>

@@ -112,6 +112,8 @@ export interface Submission {
   settings_not_verified: boolean;
   /** Extra (0.6.2): which settings differed ("slots", "context", ...). */
   settings_mismatch: string[];
+  /** Server-computed plausibility flags (see plausibilityFlags). */
+  flags: string[];
 }
 
 export type Validation = { ok: true; value: Submission } | { ok: false; errors: string[] };
@@ -176,6 +178,10 @@ export function validateSubmission(body: unknown, now: number): Validation {
   const str = (path: string, value: unknown, min?: number, max?: number, pattern?: RegExp): string | undefined => {
     if (typeof value !== "string") {
       err(path, "must be a string");
+      return undefined;
+    }
+    if (HIDDEN_CHARS.test(value)) {
+      err(path, "must not contain control or text-direction characters");
       return undefined;
     }
     if (min !== undefined && value.length < min) {
@@ -331,6 +337,10 @@ export function validateSubmission(body: unknown, now: number): Validation {
       err("model", "must be a string of 1 to 200 characters");
     } else if (isPath) {
       err("model", "must be a model name, not a path");
+    } else if (HIDDEN_CHARS.test(obj.model)) {
+      err("model", "must not contain control or text-direction characters");
+    } else if (obj.model.includes("://")) {
+      err("model", "must be a model name, not a link");
     } else {
       model = obj.model;
     }
@@ -360,6 +370,7 @@ export function validateSubmission(body: unknown, now: number): Validation {
       let gpuOk = true;
       for (let i = 0; i < hw.gpus.length; i++) {
         const g = str(`hardware.gpus[${i}]`, hw.gpus[i], 1, 120);
+        if (g !== undefined && g.includes("://")) err(`hardware.gpus[${i}]`, "must be a GPU name, not a link");
         if (g === undefined) {
           gpuOk = false;
         } else {
@@ -516,6 +527,8 @@ export function validateSubmission(body: unknown, now: number): Validation {
   }
   if (settings_mismatch.length > 0) settings_not_verified = true;
 
+  const flags = scenarios ? plausibilityFlags(scenarios, validity === "valid") : [];
+
   // If there are errors, return them
   if (errors.length > 0) {
     return { ok: false, errors };
@@ -546,9 +559,29 @@ export function validateSubmission(body: unknown, now: number): Validation {
     kv_type,
     settings_not_verified,
     settings_mismatch,
+    flags,
   };
 
   return { ok: true, value };
+}
+
+/** Control characters, and format characters such as right-to-left overrides. */
+const HIDDEN_CHARS = /[\p{Cc}\p{Cf}]/u;
+
+/**
+ * Numbers that are allowed but do not add up, stored as flags (never refused, so a borderline
+ * honest row still arrives): a total throughput above what its requests could produce, a time to
+ * first token shorter than reading the prompt at the stated prefill speed allows, and a "valid"
+ * scenario with fewer than 3 runs.
+ */
+export function plausibilityFlags(scenarios: SharedScenario[], valid: boolean): string[] {
+  const out: string[] = [];
+  for (const s of scenarios) {
+    if (s.decode_tps > 0 && s.aggregate_tps > s.concurrency * s.decode_tps * 1.2) out.push(`aggregate_implausible:${s.id}`);
+    if (s.prompt_tokens > 0 && s.prefill_tps > 0 && s.ttft_s > 0 && s.ttft_s < (s.prompt_tokens / s.prefill_tps) * 0.5) out.push(`ttft_implausible:${s.id}`);
+    if (valid && s.n < 3) out.push(`few_runs:${s.id}`);
+  }
+  return out.slice(0, 20);
 }
 
 type Err = (path: string, msg: string) => undefined;

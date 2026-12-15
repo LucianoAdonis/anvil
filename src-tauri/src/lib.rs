@@ -122,6 +122,8 @@ pub fn run() {
             commands::settings_save,
             commands::share_info,
             commands::result_share,
+            commands::result_share_preview,
+            commands::result_withdraw,
             commands::community_results,
             // Feature 2: Engine version checking
             // Feature 3: Multi-engine dashboard health monitoring

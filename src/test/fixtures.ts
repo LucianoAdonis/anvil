@@ -2042,3 +2042,26 @@ export const chatSuggestions = ["Show me the numbers for a 128K context", "Does 
 
 /** The port each engine starts on when nothing names one (anvil-core `start_guard::default_start_port`). */
 export const defaultStartPort: Record<string, number> = { llamacpp: 9931, lmstudio: 1234, ollama: 11434, koboldcpp: 5001, mlxlm: 8090, strata: 8080, llamafile: 8080, llamaswap: 8080 };
+
+/** What `result_share_preview` returns for a result (anvil-core `share::Submission`). */
+export const sharePreview: import("../lib/api").ShareSubmission = {
+  schema: "anvil-share/2",
+  install_id: "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+  result_id: "20261128-120000-qwen3.6-35b-a3b",
+  created_at: "2026-11-28T12:00:00Z",
+  anvil_version: "0.6.1",
+  engine: "lmstudio",
+  engine_version: "0.3.30",
+  model: "qwen3.6-35b-a3b",
+  suite: "quick",
+  thinking: "off",
+  context: 32768,
+  parallel: 2,
+  hardware: { os: "Windows", cpu: "AMD Ryzen 9 9950X3D", ram_gb: 128, gpus: ["NVIDIA GeForce RTX 5090"], vram_gb: 32 },
+  validity: "valid",
+  scenarios: [{ id: "chat", concurrency: 1, prompt_tokens: 64, max_tokens: 256, n: 5, ttft_s: 0.08, prefill_tps: 900, decode_tps: 212.4, decode_cv: 0.01, aggregate_tps: 205, errors: 0, output_tokens: 256 }],
+  run_type: "suite",
+  thinking_observed: "off",
+  quant: "Q4_K_M",
+  kv_type: null,
+};

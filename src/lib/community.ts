@@ -72,6 +72,10 @@ export interface CommunityRow {
   note: string;
   /** The engine contradicted the profile the run was started with: shown, never ranked. */
   unverified?: boolean;
+  /** KV cache type as the engine reported it (community rows), or null. */
+  kvType?: string | null;
+  /** The server found numbers that do not add up (see convex/validate.ts plausibilityFlags). */
+  flags?: string[];
 }
 
 const strip = (s: string) => s.replace(/^NVIDIA\s+/i, "").replace(/^GeForce\s+/i, "").replace(/^AMD\s+/i, "").trim();
@@ -206,8 +210,11 @@ export function fromCommunity(r: CommunityResult): CommunityRow {
     note: [
       r.quality ? `${r.quality.passed} of ${r.quality.questions} right` : "",
       r.settingsNotVerified ? `Settings not verified${r.settingsMismatch?.length ? ` (${r.settingsMismatch.join(", ")} differed)` : ""}: not ranked` : "",
+      r.flags?.length ? `Numbers flagged by the server: ${r.flags.join(", ")}` : "",
     ].filter(Boolean).join(". "),
     unverified: r.settingsNotVerified === true,
+    kvType: r.kvType ?? null,
+    flags: r.flags ?? [],
   };
 }
 
@@ -401,13 +408,23 @@ export interface Group {
   rows: CommunityRow[];
 }
 
-/** What makes two rows comparable: model and quant, engine, run and thinking. Published reports
+/** What makes two rows comparable: model and quant, engine, run, thinking, KV cache type and
+ *  slots (a q8_0 cache or 4 slots change the speed as much as an engine does). Published reports
  *  used their own tests, rows with an unknown thinking state could be either, and a run whose
  *  engine contradicted its profile measured something else, so each of those stands alone. */
 export function likeKey(r: CommunityRow): string {
   const thinking = effectiveThinking(r);
   if (r.run === "report" || thinking === "unknown" || r.unverified) return `alone:${r.key}`;
-  return [r.modelKey, r.engine, r.run, thinking].join("|");
+  return [r.modelKey, r.engine, r.run, thinking, (r.kvType ?? "").toLowerCase(), r.parallel ?? ""].join("|");
+}
+
+/** Rows whose value is more than 3 times the group's median: marked "outlier" and left out of
+ *  the chart's scale, so one forged or broken row cannot squash every honest bar. */
+export function outliers(values: (number | null)[]): boolean[] {
+  const v = values.filter((x): x is number => x != null && x > 0).sort((a, b) => a - b);
+  if (v.length < 3) return values.map(() => false);
+  const mid = v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+  return values.map((x) => x != null && mid > 0 && x > 3 * mid);
 }
 
 const runText = (r: CommunityRow) => (r.source === "community" ? runLabel(r.run) : r.runLabel);
@@ -457,6 +474,8 @@ export function groupRows(rows: CommunityRow[], by: GroupKey, sort: SortKey): Gr
   }
   const groups = [...map.values()];
   if (by !== "like") return orderGroups(groups, sort);
+  // Inside a ranked group, noisy rows rank below every valid one (the sort keeps its order).
+  for (const g of groups) g.rows = [...g.rows.filter((r) => r.verdict !== "noisy"), ...g.rows.filter((r) => r.verdict === "noisy")];
   const ranked = orderGroups(groups.filter((g) => g.rows.length > 1), sort);
   const alone = groups.filter((g) => g.rows.length === 1).flatMap((g) => g.rows);
   if (alone.length === 0) return ranked;

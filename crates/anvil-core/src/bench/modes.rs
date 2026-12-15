@@ -26,7 +26,7 @@ pub fn run_types() -> Vec<RunType> {
     let t = |id: &str, name: &str, d: &str| RunType { id: id.into(), name: name.into(), description: d.into() };
     vec![
         t("suite", "Speed suite", "The chosen suite once, with the chosen thinking state."),
-        t("thinking-pair", "Thinking off and on", "The same suite twice, thinking off then on, shown as a pair: what thinking costs on this engine, never an engine race."),
+        t("thinking-pair", "Thinking off and on", "The same suite twice, thinking off then on, shown as a pair: decode and prefill speed with thinking off and on (both halves share the same output caps, so it is not the time to an answer; run the quality check for that). Never an engine race."),
         t("parallel-sweep", "Parallel sweep", "Short requests 1, 2, 4 and 8 at a time: how total throughput grows with concurrency."),
         t("quality", "Quality check", "Anvil's own 41 exact-answer questions, scored automatically: accuracy next to time. Not a substitute for published indices."),
         t("multi-agent", "Multi-agent", "1, 2, 4 and 8 simulated coding agents with growing histories at once: throughput, latency p50/p95, fairness, cache reuse."),

@@ -199,3 +199,35 @@ describe("like for like", () => {
     }
   });
 });
+
+import { likeKey as likeKeyOf, outliers, groupRows as groupOf } from "./community";
+
+describe("data quality in like-for-like groups", () => {
+  const base = community[0];
+
+  it("keeps KV cache type and slots apart", () => {
+    const a = fromCommunity({ ...base, _id: "a", kvType: "f16", parallel: 1 });
+    const b = fromCommunity({ ...base, _id: "b", kvType: "q8_0", parallel: 1 });
+    const c = fromCommunity({ ...base, _id: "c", kvType: "f16", parallel: 4 });
+    const d = fromCommunity({ ...base, _id: "d", kvType: "F16", parallel: 1 });
+    expect(new Set([likeKeyOf(a), likeKeyOf(b), likeKeyOf(c)]).size).toBe(3);
+    expect(likeKeyOf(a)).toBe(likeKeyOf(d));
+  });
+
+  it("ranks noisy rows below valid ones", () => {
+    const fast = fromCommunity({ ...base, _id: "n", validity: "noisy", chatDecodeTps: 500 });
+    const slow = fromCommunity({ ...base, _id: "v", validity: "valid", chatDecodeTps: 100 });
+    const g = groupOf([fast, slow], "like", "decode")[0];
+    expect(g.rows.map((r) => r.key)).toEqual(["c:v", "c:n"]);
+  });
+
+  it("marks values more than 3 times the median as outliers", () => {
+    expect(outliers([100, 110, 4900, null, 95])).toEqual([false, false, true, false, false]);
+    expect(outliers([100, 4900])).toEqual([false, false]);
+  });
+
+  it("carries the server's plausibility flags into the note", () => {
+    const r = fromCommunity({ ...base, _id: "f", flags: ["aggregate_implausible:parallel-2"] });
+    expect(r.note).toContain("aggregate_implausible:parallel-2");
+  });
+});

@@ -274,3 +274,55 @@ describe("validateSubmission, anvil-share/2", () => {
     expect(r.ok && "items" in r.value).toBe(false);
   });
 });
+
+// The share contract: anvil-core writes one submission per engine and run type
+// (share.rs `share_contract_fixtures_are_current`); every one must pass this validator.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+describe("submissions the app builds", () => {
+  // vitest runs from the repository root.
+  const path = resolve(process.cwd(), "crates/anvil-core/tests/fixtures/share/submissions.json");
+  const subs = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>[];
+
+  it("cover every engine and run type", () => {
+    expect(new Set(subs.map((s) => s.engine)).size).toBeGreaterThanOrEqual(19);
+    expect(new Set(subs.map((s) => s.run_type))).toEqual(new Set(["suite", "thinking-pair", "parallel-sweep", "quality", "multi-agent"]));
+  });
+
+  it.each(subs.map((s) => [`${s.engine} ${s.run_type} ${s.result_id}`, s] as const))("accepts %s", (_name, sub) => {
+    const now = Date.parse(String(sub.created_at)) + 60 * 60 * 1000;
+    const r = validateSubmission(sub, now);
+    expect(r.ok ? [] : r.errors).toEqual([]);
+  });
+
+  it("keeps the unverified flag the app sends", () => {
+    const sub = subs.find((s) => s.settings_not_verified === true)!;
+    const r = validateSubmission(sub, Date.parse(String(sub.created_at)) + 1000);
+    expect(r.ok && r.value.settings_not_verified).toBe(true);
+  });
+});
+
+describe("free text and plausibility", () => {
+  it("refuses control and text-direction characters and links in names", () => {
+    expect(errorsOf({ ...good(), model: "qwen‮gnp.exe" })).toContain("model: must not contain control or text-direction characters");
+    expect(errorsOf({ ...good(), model: "https://spam.example/buy" })).toContain("model: must be a model name, not a link");
+    const hw = good().hardware as Record<string, unknown>;
+    expect(errorsOf({ ...good(), hardware: { ...hw, cpu: "Ryzen\u0007" } })[0]).toMatch(/hardware.cpu: must not contain/);
+    expect(errorsOf({ ...good(), hardware: { ...hw, gpus: ["http://x.example"] } })).toContain("hardware.gpus[0]: must be a GPU name, not a link");
+    expect(errorsOf({ ...good(), hardware: { ...hw, cpu: "Intel(R) Core(TM) i9-14900K @ 3.20GHz" } })).toEqual([]);
+  });
+
+  it("flags numbers that do not add up without refusing them", () => {
+    const body = good();
+    const sc = body.scenarios as Record<string, number | string>[];
+    // 2 requests at 173 tok/s cannot make 4900 tok/s together; 1000 tokens at 900 tok/s take > 0.5 s.
+    sc[1] = { ...sc[1], aggregate_tps: 4900 };
+    sc[0] = { ...sc[0], prompt_tokens: 4096, prefill_tps: 900, ttft_s: 0.1, n: 2 };
+    const r = validateSubmission(body, NOW);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.value.flags).toEqual(["ttft_implausible:chat", "few_runs:chat", "aggregate_implausible:parallel-2"]);
+    const clean = validateSubmission(good(), NOW);
+    expect(clean.ok && clean.value.flags).toEqual([]);
+  });
+});
