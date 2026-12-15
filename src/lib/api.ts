@@ -977,6 +977,10 @@ export interface QualityReport {
   questions: number;
   passed: number;
   accuracy: number;
+  /** Wilson 95% interval around accuracy, and accuracy over the answered questions. */
+  accuracy_low?: number;
+  accuracy_high?: number;
+  answered_accuracy?: number;
   by_category: Record<string, { passed: number; total: number }>;
   total_s: number;
   mean_latency_s: number;
@@ -1113,7 +1117,7 @@ export interface Comparison {
   refused: string[];
   warnings: string[];
   rows: CompareRow[];
-  quality: { a_accuracy: number; b_accuracy: number; a_total_s: number; b_total_s: number } | null;
+  quality: { a_accuracy: number; b_accuracy: number; within_noise?: boolean; a_total_s: number; b_total_s: number } | null;
   agents: { agents: number; a_tps: number; b_tps: number; a_p95_s: number; b_p95_s: number; a_wall_s: number; b_wall_s: number }[];
 }
 
@@ -1222,6 +1226,12 @@ export interface Scenario {
 export interface CompareRow {
   /** Either side ended early: its decode is for a shorter run and is not compared. */
   ended_early?: boolean;
+  /** The number the scenario is read for ("decode speed", "prefill speed", "total throughput"). */
+  metric?: string;
+  a_primary?: number;
+  b_primary?: number;
+  /** The change is within the runs' own spread; change_pct is then null. */
+  within_noise?: boolean;
 }
 
 export interface CommunityResult {

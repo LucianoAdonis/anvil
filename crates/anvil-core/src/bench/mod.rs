@@ -64,6 +64,9 @@ pub struct ScenarioResult {
     /// characters per token). Empty in older results.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub prompt_sizing: String,
+    /// One unmeasured request of the same shape went first (long prompts only).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub warmed: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]

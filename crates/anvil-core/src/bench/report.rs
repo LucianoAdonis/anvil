@@ -154,6 +154,17 @@ pub struct CompareRow {
     /// A fixed-length scenario ended early on either side: lengths differ, so no change is given.
     #[serde(default)]
     pub ended_early: bool,
+    /// The number the scenario is read for ("decode speed", "prefill speed", "total
+    /// throughput"; see `runner::primary`), its medians, and whether the change between them is
+    /// within the runs' own spread (then `change_pct` is None).
+    #[serde(default)]
+    pub metric: String,
+    #[serde(default)]
+    pub a_primary: f64,
+    #[serde(default)]
+    pub b_primary: f64,
+    #[serde(default)]
+    pub within_noise: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -179,6 +190,9 @@ pub struct Comparison {
 pub struct QualityCompare {
     pub a_accuracy: f64,
     pub b_accuracy: f64,
+    /// The two 95% intervals overlap: the accuracy difference is within sampling noise.
+    #[serde(default)]
+    pub within_noise: bool,
     pub a_total_s: f64,
     pub b_total_s: f64,
 }
@@ -251,6 +265,20 @@ pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
             ));
         }
     }
+    for r in [a, b] {
+        if r.validity != Validity::Valid {
+            c.warnings.push(format!("{} is {}: read its numbers with its notes", r.id, format!("{:?}", r.validity).to_lowercase()));
+        }
+    }
+    if let (Some(ha), Some(hb)) = (&a.hardware, &b.hardware) {
+        if ha.gpus != hb.gpus || ha.cpu != hb.cpu {
+            c.warnings.push("different hardware: this compares machines as well as engines".into());
+        }
+    }
+    let samplers = |r: &BenchResult| r.profile.as_ref().map(|p| (p.temperature, p.top_k, p.top_p, p.min_p)).unwrap_or_default();
+    if samplers(a) != samplers(b) {
+        c.warnings.push("different sampler settings (temperature, top_k, top_p or min_p): sampling changes decode speed and answers".into());
+    }
     c.comparable = c.refused.is_empty();
     if !c.comparable {
         return c;
@@ -261,22 +289,45 @@ pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
             if early {
                 c.warnings.push(format!("{} ended early in {}: its lengths differ, so it is not compared as a full-length run", sa.id, if sa.ended_early > 0 { &a.id } else { &b.id }));
             }
+            if sa.prompt_tokens_target >= 1024 {
+                if !sa.prompt_sizing.is_empty() && !sb.prompt_sizing.is_empty() && sa.prompt_sizing != sb.prompt_sizing {
+                    c.warnings.push(format!("{}: prompts were sized differently ({} vs {})", sa.id, sa.prompt_sizing, sb.prompt_sizing));
+                }
+                let (pa, pb) = (sa.prompt_tokens.median, sb.prompt_tokens.median);
+                if pa > 0.0 && pb > 0.0 && (pa - pb).abs() / pa.max(pb) > 0.05 {
+                    c.warnings.push(format!("{}: the prompts differ in length ({pa:.0} vs {pb:.0} tokens as each server counted them), so time to first token is not comparable", sa.id));
+                }
+            }
+            let (oa, ob) = (sa.output_tokens.median, sb.output_tokens.median);
+            if !early && oa > 0.0 && ob > 0.0 && (oa - ob).abs() / oa.max(ob) > 0.20 {
+                c.warnings.push(format!("{}: the answers differ in length ({oa:.0} vs {ob:.0} tokens), so decode speeds are over different runs", sa.id));
+            }
+            let (metric, pa) = super::runner::primary(sa);
+            let (_, pb) = super::runner::primary(sb);
+            let raw = if early { None } else { change(pa.median, pb.median) };
+            let noise = 2.0 * pa.cv.max(pb.cv) * 100.0;
+            let within_noise = raw.is_some_and(|x| noise > 0.0 && x.abs() < noise);
             c.rows.push(CompareRow {
                 scenario: sa.id.clone(),
                 concurrency: sa.concurrency,
                 a_decode: sa.decode_tps.median,
                 b_decode: sb.decode_tps.median,
-                change_pct: if early { None } else { change(sa.decode_tps.median, sb.decode_tps.median) },
+                change_pct: if within_noise { None } else { raw },
                 a_ttft: sa.ttft_s.median,
                 b_ttft: sb.ttft_s.median,
                 a_aggregate: sa.aggregate_tps,
                 b_aggregate: sb.aggregate_tps,
                 ended_early: early,
+                metric: metric.into(),
+                a_primary: pa.median,
+                b_primary: pb.median,
+                within_noise,
             });
         }
     }
     if let (Some(qa), Some(qb)) = (&a.quality, &b.quality) {
-        c.quality = Some(QualityCompare { a_accuracy: qa.accuracy, b_accuracy: qb.accuracy, a_total_s: qa.total_s, b_total_s: qb.total_s });
+        let overlap = qa.accuracy_high > 0.0 && qb.accuracy_high > 0.0 && qa.accuracy_low <= qb.accuracy_high && qb.accuracy_low <= qa.accuracy_high;
+        c.quality = Some(QualityCompare { a_accuracy: qa.accuracy, b_accuracy: qb.accuracy, within_noise: overlap, a_total_s: qa.total_s, b_total_s: qb.total_s });
     }
     if let (Some(aa), Some(ab)) = (&a.agents, &b.agents) {
         for la in &aa.levels {
@@ -312,16 +363,33 @@ pub fn compare_markdown(a: &BenchResult, b: &BenchResult) -> String {
     for w in &c.warnings {
         s.push_str(&format!("> **Warning:** {w}\n\n"));
     }
-    s.push_str("| Scenario | Decode A | Decode B | Change | TTFT A | TTFT B |\n|---|---:|---:|---:|---:|---:|\n");
+    s.push_str("| Scenario | Read for | A | B | Change | Decode A | Decode B | TTFT A | TTFT B |\n|---|---|---:|---:|---:|---:|---:|---:|---:|\n");
     for r in &c.rows {
         s.push_str(&format!(
-            "| {} | {} | {} | {} | {:.2} | {:.2} |\n",
+            "| {} | {} | {} | {} | {} | {} | {} | {:.2} | {:.2} |\n",
             r.scenario,
+            r.metric,
+            f1(r.a_primary),
+            f1(r.b_primary),
+            if r.ended_early {
+                "ended early".to_string()
+            } else if r.within_noise {
+                "within noise".to_string()
+            } else {
+                r.change_pct.map(|x| format!("{x:+.0}%")).unwrap_or_else(|| "n/a".into())
+            },
             f1(r.a_decode),
             f1(r.b_decode),
-            if r.ended_early { "ended early".to_string() } else { r.change_pct.map(|x| format!("{x:+.0}%")).unwrap_or_else(|| "n/a".into()) },
             r.a_ttft,
             r.b_ttft
+        ));
+    }
+    if let Some(q) = &c.quality {
+        s.push_str(&format!(
+            "\nQuality accuracy: {:.0}% vs {:.0}%{}\n",
+            q.a_accuracy * 100.0,
+            q.b_accuracy * 100.0,
+            if q.within_noise { " (difference within noise: the 95% intervals overlap)" } else { "" }
         ));
     }
     s
@@ -409,7 +477,7 @@ mod tests {
         assert!(c.rows[0].ended_early && c.rows[0].change_pct.is_none());
         assert!(c.warnings.iter().any(|w| w.contains("ended early in b")));
         assert!(c.warnings.iter().any(|w| w.contains("settings not verified in b") && w.contains("slots: profile 4, engine 1")));
-        assert!(compare_markdown(&a, &b).contains("| chat | 200.0 | 100.0 | ended early |"));
+        assert!(compare_markdown(&a, &b).contains("| chat | decode speed | 200.0 | 100.0 | ended early |"), "{}", compare_markdown(&a, &b));
     }
 
     #[test]
@@ -492,6 +560,48 @@ mod tests {
         let c = compare(&a, &b);
         assert_eq!(c.agents.iter().map(|r| r.agents).collect::<Vec<_>>(), [1, 4]);
         assert_eq!(c.agents[1].b_tps, 300.0);
+    }
+
+    #[test]
+    fn compare_reads_each_scenario_for_its_own_number_and_warns_on_shape_differences() {
+        let st = |median: f64, cv: f64| Stats { n: 5, median, mean: median, cv, ..Default::default() };
+        let pre = |prefill: f64, prompt: f64, sizing: &str, cv: f64| ScenarioResult {
+            id: "prefill-4k".into(),
+            concurrency: 1,
+            prompt_tokens_target: 4096,
+            max_tokens: 128,
+            prefill_tps: st(prefill, cv),
+            decode_tps: st(50.0, 0.0),
+            prompt_tokens: st(prompt, 0.0),
+            output_tokens: st(128.0, 0.0),
+            prompt_sizing: sizing.into(),
+            ..Default::default()
+        };
+        let mut a = result("a", "off", 1.0);
+        let mut b = result("b", "off", 1.0);
+        a.scenarios = vec![pre(1000.0, 4096.0, "tokenize", 0.01)];
+        b.scenarios = vec![pre(1500.0, 3100.0, "estimate", 0.01)];
+        let c = compare(&a, &b);
+        let r = &c.rows[0];
+        assert_eq!((r.metric.as_str(), r.a_primary, r.b_primary), ("prefill speed", 1000.0, 1500.0));
+        assert_eq!(r.change_pct.map(|x| x.round()), Some(50.0));
+        assert!(c.warnings.iter().any(|w| w.contains("sized differently")), "{:?}", c.warnings);
+        assert!(c.warnings.iter().any(|w| w.contains("differ in length (4096 vs 3100")), "{:?}", c.warnings);
+        // A 5% change between runs that each vary by 10% is noise.
+        a.scenarios = vec![pre(1000.0, 4096.0, "tokenize", 0.10)];
+        b.scenarios = vec![pre(1050.0, 4096.0, "tokenize", 0.05)];
+        let c = compare(&a, &b);
+        assert!(c.rows[0].within_noise && c.rows[0].change_pct.is_none());
+        assert!(compare_markdown(&a, &b).contains("within noise"));
+        // Short answers on one side and a noisy result are said.
+        let mut chat_b = result("b", "off", 100.0);
+        chat_b.scenarios[0].output_tokens = st(60.0, 0.0);
+        chat_b.validity = Validity::Noisy;
+        let mut chat_a = result("a", "off", 100.0);
+        chat_a.scenarios[0].output_tokens = st(256.0, 0.0);
+        let c = compare(&chat_a, &chat_b);
+        assert!(c.warnings.iter().any(|w| w.contains("answers differ in length")), "{:?}", c.warnings);
+        assert!(c.warnings.iter().any(|w| w.contains("b is noisy")), "{:?}", c.warnings);
     }
 
     #[test]

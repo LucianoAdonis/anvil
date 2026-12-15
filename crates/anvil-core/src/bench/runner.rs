@@ -102,12 +102,63 @@ pub struct Target {
     pub api_key: Option<String>,
     /// Merged into every request body.
     pub overrides: serde_json::Value,
+    /// A hosted OpenAI-style API (not a local engine): llama.cpp-only fields are left out and
+    /// `max_completion_tokens` replaces `max_tokens` (see [`hosted_body`]).
+    pub hosted: bool,
 }
 
 impl RunConfig {
     pub fn target(&self) -> Target {
-        Target { base_url: self.base_url.clone(), model: self.model.clone(), api_key: self.api_key.clone(), overrides: self.overrides.clone() }
+        Target {
+            base_url: self.base_url.clone(),
+            model: self.model.clone(),
+            api_key: self.api_key.clone(),
+            overrides: self.overrides.clone(),
+            hosted: is_hosted(self.engine, &self.base_url),
+        }
     }
+}
+
+/// A server that only says it speaks the OpenAI API and lives outside this machine and network:
+/// a hosted API such as a frontier model's, not a local engine.
+pub fn is_hosted(engine: EngineKind, base_url: &str) -> bool {
+    engine == EngineKind::OpenAiCompatible && endpoint_class(base_url).starts_with("remote")
+}
+
+/// The body a hosted API accepts. OpenAI's reasoning models reject `max_tokens` (they take
+/// `max_completion_tokens`), and the API refuses unknown fields such as `chat_template_kwargs`.
+/// Thinking off sends nothing there (`reasoning_effort: "none"` is not a value every model takes);
+/// an explicit effort the user chose is kept.
+pub fn hosted_body(mut body: serde_json::Value) -> serde_json::Value {
+    if let Some(o) = body.as_object_mut() {
+        o.remove("chat_template_kwargs");
+        if o.get("reasoning_effort").and_then(|v| v.as_str()) == Some("none") {
+            o.remove("reasoning_effort");
+        }
+        if let Some(n) = o.remove("max_tokens") {
+            o.insert("max_completion_tokens".into(), n);
+        }
+        for k in ["top_k", "min_p", "ignore_eos", "cache_prompt"] {
+            o.remove(k);
+        }
+    }
+    body
+}
+
+/// When a hosted API answered 400 naming a parameter of the body it does not take (a reasoning
+/// model and `temperature`), the body without it, to send once more. None when nothing to drop.
+pub fn without_rejected(body: &serde_json::Value, error: &str) -> Option<serde_json::Value> {
+    let o = body.as_object()?;
+    let lower = error.to_ascii_lowercase();
+    let drop: Vec<&String> = o.keys().filter(|k| !matches!(k.as_str(), "model" | "messages" | "stream")).filter(|k| lower.contains(&format!("'{k}'")) || lower.contains(&format!("\"{k}\"")) || lower.contains(&format!("`{k}`"))).collect();
+    if drop.is_empty() {
+        return None;
+    }
+    let mut b = body.clone();
+    for k in drop {
+        b.as_object_mut()?.remove(k);
+    }
+    Some(b)
 }
 
 pub(crate) fn http_client() -> Result<reqwest::Client> {
@@ -142,7 +193,7 @@ pub fn request_body(t: &Target, messages: &serde_json::Value, max_tokens: u32, e
     });
     merge(&mut body, &t.overrides);
     merge(&mut body, extra);
-    body
+    if t.hosted { hosted_body(body) } else { body }
 }
 
 /// Send one streamed chat request and time it. Detects thinking text on the way.
@@ -198,10 +249,28 @@ pub async fn stream_chat_with(client: &reqwest::Client, t: &Target, messages: &s
         }
         Err(e) => return Err(Error::Http(error_chain(&e))),
     };
+    let mut resp = resp;
     if !resp.status().is_success() {
         let status = resp.status();
         let text = resp.text().await.unwrap_or_default();
-        return Err(Error::Http(format!("HTTP {status}: {}", text.chars().take(300).collect::<String>())));
+        // A hosted API that refuses one parameter (a reasoning model and `temperature`) gets the
+        // request once more without it; nothing was generated, so nothing is counted twice.
+        match without_rejected(&body, &text).filter(|_| t.hosted && status == reqwest::StatusCode::BAD_REQUEST) {
+            Some(b) => {
+                let mut again = client.post(&url).json(&b);
+                if let Some(k) = &t.api_key {
+                    again = again.bearer_auth(k);
+                }
+                started = Instant::now();
+                resp = again.send().await.map_err(|e| Error::Http(error_chain(&e)))?;
+                if !resp.status().is_success() {
+                    let status = resp.status();
+                    let text = resp.text().await.unwrap_or_default();
+                    return Err(Error::Http(format!("HTTP {status}: {}", text.chars().take(300).collect::<String>())));
+                }
+            }
+            None => return Err(Error::Http(format!("HTTP {status}: {}", text.chars().take(300).collect::<String>()))),
+        }
     }
     let mut trace = RequestTrace { prompt_tokens_estimate: (prompt_chars / 4) as u64, ..Default::default() };
     let mut scanner = super::thinking::ThinkScanner::default();
@@ -218,6 +287,9 @@ pub async fn stream_chat_with(client: &reqwest::Client, t: &Target, messages: &s
                     let chars = c.content_chars + c.reasoning_chars;
                     if chars > 0 && trace.first_token_s.is_none() {
                         trace.first_token_s = Some(now);
+                    }
+                    if chars > 0 {
+                        trace.text_chunks += 1;
                     }
                     trace.streamed_chars += chars;
                     trace.reasoning_chars += c.reasoning_chars;
@@ -319,15 +391,29 @@ pub async fn chat_once(
     });
     merge(&mut body, &t.overrides);
     merge(&mut body, extra);
-    let url = format!("{}/v1/chat/completions", t.base_url.trim_end_matches('/'));
-    let mut req = client.post(&url).json(&body);
-    if let Some(k) = &t.api_key {
-        req = req.bearer_auth(k);
+    if t.hosted {
+        body = hosted_body(body);
     }
-    let started = Instant::now();
-    let resp = req.send().await?;
-    let status = resp.status();
-    let text = resp.text().await?;
+    let url = format!("{}/v1/chat/completions", t.base_url.trim_end_matches('/'));
+    let send = |body: &serde_json::Value| {
+        let mut req = client.post(&url).json(body);
+        if let Some(k) = &t.api_key {
+            req = req.bearer_auth(k);
+        }
+        req
+    };
+    let mut started = Instant::now();
+    let mut resp = send(&body).send().await?;
+    let mut status = resp.status();
+    let mut text = resp.text().await?;
+    if t.hosted && status == reqwest::StatusCode::BAD_REQUEST {
+        if let Some(b) = without_rejected(&body, &text) {
+            started = Instant::now();
+            resp = send(&b).send().await?;
+            status = resp.status();
+            text = resp.text().await?;
+        }
+    }
     let latency = started.elapsed().as_secs_f64();
     if !status.is_success() {
         return Err(Error::Http(format!("HTTP {status}: {}", text.chars().take(300).collect::<String>())));
@@ -421,6 +507,15 @@ pub(crate) async fn run_scenario_sized(
     // A fresh tag at the very start of every prompt: the fixed salts sent the same text on every
     // run, so a repeat run read prefill from the engine's prompt cache (45k tok/s instead of 7k).
     let run_tag = uuid::Uuid::new_v4().simple().to_string()[..10].to_string();
+    // The first request of a long prompt is the first batch that large (kernel setup, graph
+    // capture, KV allocation): with 3 rounds it alone could mark the scenario noisy. One
+    // unmeasured request of the same shape, under its own tag, goes first.
+    let warmed = cfg.warmup && sc.prompt_tokens >= WARM_EACH_FROM && !cancel.load(Ordering::Relaxed);
+    if warmed {
+        let text = suite::prompt_sized(sc.prompt_tokens, salt_base + 999, sizing.chars_per_token);
+        let warm_tag = uuid::Uuid::new_v4().simple().to_string()[..10].to_string();
+        let _ = one_request(client, cfg, &format!("[{warm_tag}] {text}"), 8, &serde_json::json!({})).await;
+    }
     for round in 0..sc.repeats {
         if cancel.load(Ordering::Relaxed) {
             errors.push("cancelled".into());
@@ -478,9 +573,20 @@ pub(crate) async fn run_scenario_sized(
         ended_early: requests.iter().filter(|m| m.ended_early).count() as u32,
         ignore_eos: extra.get("ignore_eos").is_some(),
         prompt_sizing: if sc.fixed_output { Sizing::ESTIMATE.label().into() } else { sizing.label().into() },
+        warmed,
         requests,
         errors,
     }
+}
+
+/// Scenarios with prompts at least this long get their own unmeasured request first.
+pub const WARM_EACH_FROM: u32 = 8192;
+
+/// One unmeasured short request: loads a model that loads on first use (Ollama, LM Studio JIT,
+/// the llama.cpp router) and sets up first-use kernels, so the first measured request does not
+/// carry them. Its prompt shares no prefix with any test prompt, so it seeds no cache.
+pub async fn warm_up(client: &reqwest::Client, cfg: &RunConfig) -> Result<()> {
+    one_request(client, cfg, &suite::prompt(32, 0), 16, &serde_json::json!({})).await.map(|_| ())
 }
 
 /// The number a scenario is read for and its spread across runs: total throughput per round
@@ -546,6 +652,44 @@ pub fn assess(scenarios: &[ScenarioResult], thinking: &str) -> (Validity, Vec<St
         if s.requests.iter().any(|r| r.token_source == "estimate") {
             notes.push(format!("{}: the server reported no token counts; tokens estimated from characters", s.id));
         }
+        let mut flag = |note: String, notes: &mut Vec<String>| {
+            notes.push(note);
+            if validity == Validity::Valid {
+                validity = Validity::Noisy;
+            }
+        };
+        // A long prompt the server counted as much shorter was cut (Ollama truncates to num_ctx
+        // without an error) or did not fit: prefill numbers are then for a shorter prompt.
+        // Estimated sizing (4 characters a token) can be off by a quarter, so it gets more room.
+        let counted = s.requests.iter().all(|r| r.token_source == "usage");
+        let floor = if s.prompt_sizing == "tokenize" { 0.8 } else { 0.6 };
+        if s.prompt_tokens_target >= 1024 && counted && s.prompt_tokens.n > 0 && s.prompt_tokens.median < floor * s.prompt_tokens_target as f64 {
+            flag(
+                format!(
+                    "{}: the server counted {:.0} of {} prompt tokens: the prompt was cut or the context is too small; prefill numbers are for a shorter prompt",
+                    s.id, s.prompt_tokens.median, s.prompt_tokens_target
+                ),
+                &mut notes,
+            );
+        }
+        // A single request whose prompt mostly came from the cache did not measure prefill.
+        if s.concurrency == 1 {
+            let shares: Vec<f64> = s.requests.iter().filter(|r| r.prompt_tokens > 0).filter_map(|r| r.cached_tokens.map(|c| c as f64 / r.prompt_tokens as f64)).collect();
+            if !shares.is_empty() && metrics::percentile(&shares, 50.0) > 0.10 {
+                flag(format!("{}: the server took {:.0}% of the prompt from its cache", s.id, 100.0 * metrics::percentile(&shares, 50.0)), &mut notes);
+            }
+        }
+        // Decode speed over answers far shorter than asked for is not comparable across models.
+        if s.concurrency == 1 && !s.id.starts_with("long-output") && s.prompt_tokens_target < 1024 && s.output_tokens.n > 0 && s.output_tokens.median < 0.5 * s.max_tokens as f64 {
+            notes.push(format!(
+                "{}: answers were short (median {:.0} of up to {} tokens), so its decode speed is over short runs",
+                s.id, s.output_tokens.median, s.max_tokens
+            ));
+        }
+        let buffered = s.requests.iter().filter(|r| r.buffered).count();
+        if buffered > 0 {
+            notes.push(format!("{}: {} of {} replies arrived in one piece (the server buffered them), so they give no decode speed", s.id, buffered, s.requests.len()));
+        }
     }
     // Reading a much longer prompt can never be faster: when it is, the engine served the prompt
     // from a cache and prefill numbers mean nothing.
@@ -593,7 +737,7 @@ pub async fn run_with(cfg: RunConfig, opts: RunOptions, cancel: Arc<AtomicBool>,
     let sampler = start_gpu(opts.gpu_sampling, &on_progress);
     if cfg.warmup {
         on_progress(Progress::Warmup);
-        if let Err(e) = one_request(&client, &cfg, &suite::prompt(32, 0), 16, &serde_json::json!({})).await {
+        if let Err(e) = warm_up(&client, &cfg).await {
             finish_gpu(sampler);
             return Err(Error::Http(format!("warm-up request failed: {e}")));
         }
@@ -719,7 +863,7 @@ pub(crate) mod tests {
     async fn a_refused_request_is_sent_once_more_and_then_reported_with_its_cause() {
         // Nothing listens on this port: both tries are refused.
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let t = Target { base_url: format!("http://127.0.0.1:{port}"), model: "m".into(), api_key: None, overrides: serde_json::json!({}) };
+        let t = Target { base_url: format!("http://127.0.0.1:{port}"), model: "m".into(), api_key: None, overrides: serde_json::json!({}), hosted: false };
         let started = Instant::now();
         let err = stream_chat_with(&http_client().unwrap(), &t, &serde_json::json!([]), 1, &serde_json::json!({})).await.unwrap_err();
         assert!(started.elapsed() >= Duration::from_millis(250), "it waited and tried again");
@@ -746,6 +890,45 @@ pub(crate) mod tests {
         assert!(notes.iter().any(|n| n.contains("prefill-4k") && n.contains("prompt cache")), "{notes:?}");
         let (_, notes) = assess(&[sc("chat", 64, 0.09), sc("prefill-4k", 4096, 0.6)], "off");
         assert!(!notes.iter().any(|n| n.contains("prompt cache")), "{notes:?}");
+    }
+
+    #[test]
+    fn hosted_apis_get_a_body_they_accept() {
+        assert!(is_hosted(EngineKind::OpenAiCompatible, "https://api.openai.com"));
+        assert!(!is_hosted(EngineKind::OpenAiCompatible, "http://127.0.0.1:8000"), "a local unnamed server keeps llama.cpp fields");
+        assert!(!is_hosted(EngineKind::LlamaCpp, "https://gpu.example.com"));
+        let mut c = cfg("https://api.openai.com", "off", tiny_suite());
+        c.engine = EngineKind::OpenAiCompatible;
+        let b = request_body(&c.target(), &serde_json::json!([]), 256, &serde_json::json!({}));
+        assert!(b.get("chat_template_kwargs").is_none() && b.get("reasoning_effort").is_none() && b.get("max_tokens").is_none(), "{b}");
+        assert_eq!(b["max_completion_tokens"], 256);
+        let mut on = c.clone();
+        on.overrides = serde_json::json!({"reasoning_effort": "high"});
+        assert_eq!(request_body(&on.target(), &serde_json::json!([]), 9, &serde_json::json!({}))["reasoning_effort"], "high", "a chosen effort is kept");
+        // A 400 naming a parameter drops it for one more try; anything else is not retried.
+        let err = r#"{"error":{"message":"Unsupported value: 'temperature' does not support 0.0 with this model.","param":"temperature"}}"#;
+        let again = without_rejected(&b, err).unwrap();
+        assert!(again.get("temperature").is_none() && again.get("messages").is_some());
+        assert!(without_rejected(&b, "rate limited").is_none());
+    }
+
+    #[tokio::test]
+    async fn a_hosted_400_on_one_parameter_is_retried_without_it() {
+        use std::sync::atomic::AtomicUsize;
+        let calls = Arc::new(AtomicUsize::new(0));
+        let n = calls.clone();
+        let url = testserver::serve(move |b| {
+            n.fetch_add(1, Ordering::SeqCst);
+            if b.get("temperature").is_some() {
+                (400, "application/json", r#"{"error":{"message":"Unsupported parameter: 'temperature'"}}"#.into())
+            } else {
+                (200, "application/json", testserver::reply("42", None, 3))
+            }
+        });
+        let t = Target { base_url: url, model: "m".into(), api_key: None, overrides: serde_json::json!({}), hosted: true };
+        let r = chat_once(&http_client().unwrap(), &t, &serde_json::json!([]), 10, &serde_json::json!({})).await.unwrap();
+        assert_eq!(r.answer, "42");
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
     }
 
     #[test]
@@ -935,6 +1118,40 @@ pub(crate) mod tests {
         // Steady numbers with enough runs: no note at all.
         let (v, notes) = assess(&[base("chat", 1, 64)], "off");
         assert_eq!((v, notes.len()), (Validity::Valid, 0), "{notes:?}");
+    }
+
+    #[test]
+    fn cut_prompts_cached_prompts_and_short_answers_are_said() {
+        let st = |median: f64| metrics::Stats { n: 5, median, mean: median, ..Default::default() };
+        let req = |prompt: u64, cached: Option<u64>| RequestMetrics { output_tokens: 128, prompt_tokens: prompt, cached_tokens: cached, token_source: "usage".into(), ..Default::default() };
+        let pre = |counted: f64, sizing: &str| ScenarioResult {
+            id: "prefill-16k".into(),
+            concurrency: 1,
+            prompt_tokens_target: 16384,
+            max_tokens: 128,
+            requests: vec![req(counted as u64, None)],
+            prompt_tokens: st(counted),
+            prompt_sizing: sizing.into(),
+            ..Default::default()
+        };
+        // Ollama cut a 16K prompt to its 4K context.
+        let (v, notes) = assess(&[pre(4096.0, "estimate")], "off");
+        assert_eq!(v, Validity::Noisy);
+        assert!(notes.iter().any(|n| n.contains("counted 4096 of 16384 prompt tokens")), "{notes:?}");
+        // Estimated sizing a quarter off is not a cut prompt; measured sizing is held closer.
+        assert!(!assess(&[pre(12500.0, "estimate")], "off").1.iter().any(|n| n.contains("was cut")));
+        assert!(assess(&[pre(12500.0, "tokenize")], "off").1.iter().any(|n| n.contains("was cut")));
+        // Most of the prompt from the cache: prefill was not measured.
+        let mut cached = pre(16384.0, "tokenize");
+        cached.requests = vec![req(16384, Some(16000))];
+        let (v, notes) = assess(&[cached], "off");
+        assert_eq!(v, Validity::Noisy);
+        assert!(notes.iter().any(|n| n.contains("% of the prompt from its cache")), "{notes:?}");
+        // Short chat answers are said, without changing validity.
+        let chat = ScenarioResult { id: "chat".into(), concurrency: 1, prompt_tokens_target: 64, max_tokens: 256, requests: vec![req(64, None)], output_tokens: st(90.0), ..Default::default() };
+        let (v, notes) = assess(&[chat], "off");
+        assert_eq!(v, Validity::Valid);
+        assert!(notes.iter().any(|n| n.contains("answers were short (median 90 of up to 256")), "{notes:?}");
     }
 
     #[test]

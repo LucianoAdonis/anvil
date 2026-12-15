@@ -4,8 +4,9 @@
 //! thousand tokens (tool descriptions and a repository map), then turns that alternate short
 //! tool-call replies (JSON, under 100 tokens) with occasional long ones (a patch). The history
 //! grows every turn. The assistant turns in the history are the script's, not the model's, so
-//! every engine sees byte-identical prompts for a given seed, and a prompt cache can reuse each
-//! agent's prefix from one turn to the next.
+//! every engine sees the same prompts for a given seed, and a prompt cache can reuse each agent's
+//! prefix from one turn to the next. Each level's system prompt starts with a fresh session tag,
+//! so a level never reads the prompts of an earlier level (or an earlier run) from the cache.
 //!
 //! Measured per level (1, 2, 4, 8 agents by default): total output tokens per second, per-turn
 //! latency p50/p95, time to finish the whole scenario, fairness (slowest agent's total time over
@@ -234,6 +235,9 @@ pub struct AgentLevel {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct MultiAgentReport {
     pub config: Option<AgentConfig>,
+    /// The session tag that started each level's system prompt, in level order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub session_tags: Vec<String>,
     pub levels: Vec<AgentLevel>,
     pub notes: Vec<String>,
 }
@@ -350,6 +354,12 @@ fn level_scenario(l: &AgentLevel, requests: Vec<RequestMetrics>, max_tokens: u32
     }
 }
 
+/// The system prompt of one level: a fresh tag first, so no level (or repeat run) replays the
+/// exact prompts of another from the cache, while every turn of the level keeps one prefix.
+pub fn level_system(system: &str, tag: &str, agents: u32) -> String {
+    format!("[session {tag}-L{agents}] {system}")
+}
+
 /// Run every level. `cfg.suite` is ignored.
 pub async fn run(
     cfg: RunConfig,
@@ -363,13 +373,24 @@ pub async fn run(
     let target = cfg.target();
     let system = system_prompt(agents.system_tokens, agents.seed);
     let sampler = runner::start_gpu(opts.gpu_sampling, &on_progress);
+    if cfg.warmup {
+        on_progress(Progress::Warmup);
+        if let Err(e) = runner::warm_up(&client, &cfg).await {
+            runner::finish_gpu(sampler);
+            return Err(crate::Error::Http(format!("warm-up request failed: {e}")));
+        }
+    }
     let mut levels = Vec::new();
     let mut scenarios = Vec::new();
+    let mut session_tags = Vec::new();
     for (li, &n) in agents.levels.iter().enumerate() {
         if cancel.load(Ordering::Relaxed) {
             break;
         }
         on_progress(Progress::Phase { index: li, total: agents.levels.len(), label: format!("{n} agents") });
+        let tag = uuid::Uuid::new_v4().simple().to_string()[..8].to_string();
+        let system = level_system(&system, &tag, n);
+        session_tags.push(tag);
         let level_start = Instant::now();
         let futs = (0..n).map(|a| {
             let (client, target, system, cancel, on_progress) = (&client, &target, &system, &cancel, &on_progress);
@@ -445,7 +466,7 @@ pub async fn run(
     }
     r.gpu = gpu;
     r.scenarios = scenarios;
-    r.agents = Some(MultiAgentReport { config: Some(agents), levels, notes });
+    r.agents = Some(MultiAgentReport { config: Some(agents), session_tags, levels, notes });
     r.observe_thinking();
     Ok(r)
 }
@@ -557,12 +578,60 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn levels_never_replay_each_others_prompts() {
+        use std::sync::Mutex;
+        let seen: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+        let log = seen.clone();
+        let url = testserver::serve(move |body| {
+            if body["messages"].is_array() {
+                log.lock().unwrap().push(body["messages"].clone());
+            }
+            (200, "text/event-stream", testserver::sse("", &["{", "}"], 2, 5))
+        });
+        let mut cfg = crate::bench::runner::tests::cfg(&url, "off", crate::bench::suite::suite("quick").unwrap());
+        cfg.warmup = false;
+        let ac = AgentConfig { levels: vec![1, 2], turns: 2, system_tokens: 200, seed: 3, turn_timeout_s: 30 };
+        let r = run(cfg, ac, RunOptions::default(), Arc::new(AtomicBool::new(false)), Arc::new(|_| {})).await.unwrap();
+        let bodies = seen.lock().unwrap().clone();
+        assert_eq!(bodies.len(), 2 + 4);
+        let (l1, l2) = bodies.split_at(2);
+        let system = |m: &Value| m[0]["content"].as_str().unwrap().to_string();
+        // Agent 0 runs the same script at both levels, but the system prompt (the first thing in
+        // every request) differs, so no level-2 request is a prefix match of a level-1 one.
+        for b in l2 {
+            assert!(l1.iter().all(|a| a != b && system(a) != system(b)));
+        }
+        // Within a level every turn keeps one system prompt, so the agent's own prefix is reused.
+        assert_eq!(system(&l1[0]), system(&l1[1]));
+        assert_eq!(r.agents.as_ref().unwrap().session_tags.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn warm_up_goes_first_and_is_not_measured() {
+        use std::sync::atomic::AtomicUsize;
+        let calls = Arc::new(AtomicUsize::new(0));
+        let n = calls.clone();
+        let url = testserver::serve(move |b| {
+            if b["messages"].is_array() {
+                n.fetch_add(1, Ordering::SeqCst);
+            }
+            (200, "text/event-stream", testserver::sse("", &["{", "}"], 2, 5))
+        });
+        let cfg = crate::bench::runner::tests::cfg(&url, "off", crate::bench::suite::suite("quick").unwrap());
+        let ac = AgentConfig { levels: vec![1], turns: 2, system_tokens: 200, seed: 3, turn_timeout_s: 30 };
+        let r = run(cfg, ac, RunOptions::default(), Arc::new(AtomicBool::new(false)), Arc::new(|_| {})).await.unwrap();
+        assert_eq!(calls.load(Ordering::SeqCst), 3, "one warm-up and two turns");
+        assert_eq!(r.agents.as_ref().unwrap().levels[0].turns.len(), 2);
+    }
+
+    #[tokio::test]
     async fn slow_turns_time_out() {
         let url = testserver::serve(|_| {
             std::thread::sleep(Duration::from_millis(1500));
             (200, "text/event-stream", testserver::sse("", &["x"], 1, 5))
         });
-        let cfg = crate::bench::runner::tests::cfg(&url, "off", crate::bench::suite::suite("quick").unwrap());
+        let mut cfg = crate::bench::runner::tests::cfg(&url, "off", crate::bench::suite::suite("quick").unwrap());
+        cfg.warmup = false;
         let ac = AgentConfig { levels: vec![2], turns: 1, system_tokens: 200, seed: 1, turn_timeout_s: 1 };
         let r = run(cfg, ac, RunOptions::default(), Arc::new(AtomicBool::new(false)), Arc::new(|_| {})).await.unwrap();
         assert_eq!(r.agents.as_ref().unwrap().levels[0].timeouts, 2);

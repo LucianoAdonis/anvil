@@ -30,6 +30,10 @@ pub struct RequestTrace {
     /// Prompt tokens the server says came from its cache (usage or llama.cpp `cache_n`).
     #[serde(default)]
     pub cached_tokens: Option<u64>,
+    /// Chunks that carried content or reasoning text. 0 means not counted (older traces); 1 means
+    /// the server buffered the whole reply and sent it at once, so there is no decode timing.
+    #[serde(default)]
+    pub text_chunks: u32,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -38,7 +42,8 @@ pub struct RequestMetrics {
     pub e2e_s: f64,
     pub prompt_tokens: u64,
     pub output_tokens: u64,
-    /// prompt_tokens / ttft_s (client-side prefill speed; includes network and queueing).
+    /// Prompt tokens the server did not take from its cache, over ttft_s (client-side prefill
+    /// speed; includes network and queueing). The whole prompt when no cache count is reported.
     pub prefill_tps: f64,
     /// (output_tokens - 1) / (e2e_s - ttft_s): tokens after the first, over the time after it.
     pub decode_tps: f64,
@@ -61,16 +66,21 @@ pub struct RequestMetrics {
     /// runner, which knows the target).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ended_early: bool,
+    /// The whole reply arrived in one chunk: the server buffered it, so `decode_tps` is 0.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub buffered: bool,
 }
 
 /// Compute metrics for one request.
 /// - `ttft_s` = `first_token_s`, or `end_s` when no token arrived.
-/// - `prompt_tokens` = usage value, else `prompt_tokens_estimate`.
+/// - `prompt_tokens` = usage value, else `prompt_tokens_estimate` (also when usage has no
+///   prompt count).
 /// - `output_tokens` = usage `completion_tokens`, else `ceil(streamed_chars / 4)`.
 /// - `token_source` = "usage" when `completion_tokens` is Some, else "estimate".
-/// - `prefill_tps` = prompt_tokens / ttft_s (0.0 when ttft_s <= 0).
-/// - `decode_tps` = (output_tokens - 1) / (e2e_s - ttft_s); 0.0 when output_tokens < 2 or the
-///   denominator <= 0.
+/// - `prefill_tps` = (prompt_tokens - cached_tokens) / ttft_s, the tokens the server actually
+///   read (0.0 when ttft_s <= 0). Cached is usage `cached_tokens`, else llama.cpp `cache_n`.
+/// - `decode_tps` = (output_tokens - 1) / (e2e_s - ttft_s); 0.0 when output_tokens < 2, the
+///   denominator <= 0, or the reply came in one chunk (`buffered`).
 /// - engine speeds: prompt_n / (prompt_ms / 1000) and predicted_n / (predicted_ms / 1000), each
 ///   `None` when its ms is <= 0 or timings is absent.
 pub fn request_metrics(t: &RequestTrace) -> RequestMetrics {
@@ -78,7 +88,7 @@ pub fn request_metrics(t: &RequestTrace) -> RequestMetrics {
     
     let (prompt_tokens, output_tokens, token_source) = match t.completion_tokens {
         Some(completion) => {
-            let prompt = t.prompt_tokens.unwrap_or(0);
+            let prompt = t.prompt_tokens.unwrap_or(t.prompt_tokens_estimate);
             (prompt, completion, "usage".to_string())
         }
         None => {
@@ -92,14 +102,17 @@ pub fn request_metrics(t: &RequestTrace) -> RequestMetrics {
         }
     };
 
+    let cached_tokens = t.cached_tokens.or(t.timings.as_ref().and_then(|x| x.cache_n));
+    let read_tokens = prompt_tokens.saturating_sub(cached_tokens.unwrap_or(0));
     let prefill_tps = if ttft_s > 0.0 {
-        prompt_tokens as f64 / ttft_s
+        read_tokens as f64 / ttft_s
     } else {
         0.0
     };
 
+    let buffered = t.text_chunks == 1 && output_tokens >= 2;
     let decode_duration = t.end_s - ttft_s;
-    let decode_tps = if output_tokens < 2 || decode_duration <= 0.0 {
+    let decode_tps = if output_tokens < 2 || decode_duration <= 0.0 || buffered {
         0.0
     } else {
         (output_tokens as f64 - 1.0) / decode_duration
@@ -141,8 +154,9 @@ pub fn request_metrics(t: &RequestTrace) -> RequestMetrics {
         }),
         reasoning_tokens: t.reasoning_tokens,
         reasoning_chars: (t.reasoning_chars + t.think_tag_chars) as u64,
-        cached_tokens: t.cached_tokens.or(t.timings.as_ref().and_then(|x| x.cache_n)),
+        cached_tokens,
         ended_early: false,
+        buffered,
     }
 }
 
@@ -246,13 +260,47 @@ mod tests {
         assert!(close(m.e2e_s, 2.5));
         assert_eq!(m.prompt_tokens, 1000);
         assert_eq!(m.output_tokens, 201);
-        assert!(close(m.prefill_tps, 2000.0));
+        // 600 of the 1000 prompt tokens came from the cache: 400 read in 0.5 s.
+        assert!(close(m.prefill_tps, 800.0));
         assert!(close(m.decode_tps, 100.0));
         assert!(close(m.engine_prefill_tps.unwrap(), 4000.0));
         assert!(close(m.engine_decode_tps.unwrap(), 200.0));
         assert_eq!(m.token_source, "usage");
         assert!(m.thinking_signals.is_empty());
         assert_eq!(m.cached_tokens, Some(600));
+    }
+
+    #[test]
+    fn usage_cached_tokens_win_over_cache_n_and_no_cache_reads_the_whole_prompt() {
+        let base = RequestTrace { first_token_s: Some(0.5), end_s: 1.5, prompt_tokens: Some(1000), completion_tokens: Some(11), ..Default::default() };
+        assert!(close(request_metrics(&base).prefill_tps, 2000.0));
+        let cached = RequestTrace { cached_tokens: Some(900), ..base.clone() };
+        assert!(close(request_metrics(&cached).prefill_tps, 200.0));
+        // A count above the prompt (a server quirk) gives 0, never a negative speed.
+        let over = RequestTrace { cached_tokens: Some(5000), ..base };
+        assert_eq!(request_metrics(&over).prefill_tps, 0.0);
+    }
+
+    #[test]
+    fn usage_without_prompt_tokens_falls_back_to_the_estimate() {
+        let t = RequestTrace { first_token_s: Some(0.5), end_s: 1.5, prompt_tokens: None, completion_tokens: Some(11), prompt_tokens_estimate: 300, ..Default::default() };
+        let m = request_metrics(&t);
+        assert_eq!(m.prompt_tokens, 300);
+        assert!(close(m.prefill_tps, 600.0));
+        assert_eq!(m.token_source, "usage");
+    }
+
+    #[test]
+    fn a_reply_sent_in_one_chunk_has_no_decode_speed() {
+        // The server buffered 200 tokens and sent them at once: e2e - ttft is a few microseconds.
+        let t = RequestTrace { first_token_s: Some(1.0), end_s: 1.000_01, completion_tokens: Some(200), prompt_tokens: Some(50), text_chunks: 1, ..Default::default() };
+        let m = request_metrics(&t);
+        assert_eq!(m.decode_tps, 0.0);
+        assert!(m.buffered);
+        let streamed = RequestTrace { end_s: 3.0, text_chunks: 200, ..t };
+        let m = request_metrics(&streamed);
+        assert!(!m.buffered);
+        assert!(close(m.decode_tps, 99.5));
     }
 
     #[test]

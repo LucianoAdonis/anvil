@@ -47,7 +47,8 @@ pub fn questions() -> Vec<Question> {
 }
 
 fn numbers(text: &str) -> Vec<f64> {
-    let cleaned: String = text.chars().filter(|c| *c != ',').collect();
+    // U+2212 (the typographic minus) reads as '-'.
+    let cleaned: String = text.chars().filter(|c| *c != ',').map(|c| if c == '\u{2212}' { '-' } else { c }).collect();
     let mut out = Vec::new();
     let mut cur = String::new();
     let flush = |cur: &mut String, out: &mut Vec<f64>| {
@@ -102,8 +103,13 @@ pub fn score(check: &Value, answer: &str) -> std::result::Result<(), String> {
     match check["kind"].as_str().unwrap_or("") {
         "number" => {
             let want = check["value"].as_f64().ok_or("bad check")?;
-            match numbers(a).last() {
-                Some(got) if (got - want).abs() < 1e-6 => Ok(()),
+            let all = numbers(a);
+            // The answer is the first number ("215 (14 x 36 = 504, ...)"), the last ("... so 215"),
+            // or the one on a line that says it is the answer.
+            let answer_line = a.lines().find(|l| l.trim_start().trim_start_matches(['*', '#', ' ']).to_ascii_lowercase().starts_with("answer")).map(numbers).unwrap_or_default();
+            let hit = all.first().into_iter().chain(all.last()).chain(answer_line.first()).any(|got| (got - want).abs() < 1e-6);
+            match all.last() {
+                _ if hit => Ok(()),
                 Some(got) => Err(format!("answered {got}, expected {want}")),
                 None => Err("no number in the answer".into()),
             }
@@ -219,6 +225,14 @@ pub struct QualityReport {
     pub passed: u32,
     /// passed / questions (0..1).
     pub accuracy: f64,
+    /// Wilson 95% interval around `accuracy`: one question of about 40 moves it 2.5 points.
+    #[serde(default)]
+    pub accuracy_low: f64,
+    #[serde(default)]
+    pub accuracy_high: f64,
+    /// passed / questions that got an answer (requests that failed left out).
+    #[serde(default)]
+    pub answered_accuracy: f64,
     pub by_category: BTreeMap<String, CategoryScore>,
     /// Wall time for all questions, one at a time.
     pub total_s: f64,
@@ -240,7 +254,13 @@ pub fn summarize(items: Vec<QualityItem>, total_s: f64) -> QualityReport {
     let n = items.len() as u32;
     let passed = items.iter().filter(|i| i.passed).count() as u32;
     let output_tokens = items.iter().filter_map(|i| i.output_tokens).sum();
+    let errors = items.iter().filter(|i| i.problem.as_deref().is_some_and(|p| p.starts_with("request failed"))).count() as u32;
+    let (accuracy_low, accuracy_high) = wilson(passed, n);
+    let answered = n - errors;
     QualityReport {
+        accuracy_low,
+        accuracy_high,
+        answered_accuracy: if answered > 0 { passed as f64 / answered as f64 } else { 0.0 },
         version: QUALITY_VERSION.into(),
         disclaimer: DISCLAIMER.into(),
         questions: n,
@@ -251,10 +271,25 @@ pub fn summarize(items: Vec<QualityItem>, total_s: f64) -> QualityReport {
         mean_latency_s: if n > 0 { items.iter().map(|i| i.latency_s).sum::<f64>() / n as f64 } else { 0.0 },
         output_tokens,
         output_tps: if total_s > 0.0 { output_tokens as f64 / total_s } else { 0.0 },
-        errors: items.iter().filter(|i| i.problem.as_deref().is_some_and(|p| p.starts_with("request failed"))).count() as u32,
+        errors,
         items,
     }
 }
+
+/// Wilson score interval at 95% for `passed` of `n` (0..1 each); (0, 0) when n is 0.
+pub fn wilson(passed: u32, n: u32) -> (f64, f64) {
+    if n == 0 {
+        return (0.0, 0.0);
+    }
+    let (z, n, p) = (1.96f64, n as f64, passed as f64 / n as f64);
+    let denom = 1.0 + z * z / n;
+    let centre = (p + z * z / (2.0 * n)) / denom;
+    let half = z * ((p * (1.0 - p) / n) + z * z / (4.0 * n * n)).sqrt() / denom;
+    ((centre - half).max(0.0), (centre + half).min(1.0))
+}
+
+/// Sampler fields a profile may set; quality runs drop them so every answer is the greedy one.
+const SAMPLERS: &[&str] = &["temperature", "top_k", "top_p", "min_p", "typical_p", "repeat_penalty", "presence_penalty", "frequency_penalty", "seed"];
 
 /// Output cap: thinking needs room to finish before it answers.
 pub fn max_tokens_for(thinking: &str) -> u32 {
@@ -264,10 +299,21 @@ pub fn max_tokens_for(thinking: &str) -> u32 {
 /// Ask every question once, in order, and score the answers. `cfg.suite` is ignored.
 pub async fn run(cfg: RunConfig, opts: RunOptions, cancel: Arc<AtomicBool>, on_progress: Arc<dyn Fn(Progress) + Send + Sync>) -> Result<BenchResult> {
     let client = runner::http_client()?;
-    let target = cfg.target();
+    let mut target = cfg.target();
+    // Accuracy is read at temperature 0: a profile's samplers would make it differ run to run.
+    if let Some(o) = target.overrides.as_object_mut() {
+        for k in SAMPLERS {
+            o.remove(*k);
+        }
+    }
     let qs = questions();
     let total = qs.len() as u32;
     let sampler = runner::start_gpu(opts.gpu_sampling, &on_progress);
+    if cfg.warmup {
+        on_progress(Progress::Warmup);
+        // Not fatal: a failing warm-up shows again as failed questions, with their errors.
+        let _ = runner::warm_up(&client, &cfg).await;
+    }
     let started = std::time::Instant::now();
     let mut items = Vec::new();
     let max_tokens = max_tokens_for(&cfg.thinking);
@@ -316,8 +362,14 @@ pub async fn run(cfg: RunConfig, opts: RunOptions, cancel: Arc<AtomicBool>, on_p
     r.suite = QUALITY_VERSION.into();
     r.validity_notes.push(DISCLAIMER.into());
     if report.errors > 0 {
-        r.validity_notes.push(format!("{} of {} questions failed as requests", report.errors, report.questions));
-        r.validity = if report.errors == report.questions { Validity::Invalid } else { Validity::Noisy };
+        r.validity_notes.push(format!(
+            "{} of {} questions failed as requests; accuracy over the answered ones is {:.0}%",
+            report.errors,
+            report.questions,
+            report.answered_accuracy * 100.0
+        ));
+        // More than one in ten failing is a broken run, not a low score.
+        r.validity = if report.errors as f64 > 0.1 * report.questions as f64 { Validity::Invalid } else { Validity::Noisy };
     }
     if cancel.load(Ordering::Relaxed) {
         r.validity = Validity::Invalid;
@@ -352,6 +404,15 @@ mod tests {
     }
 
     #[test]
+    fn accuracy_comes_with_its_interval() {
+        let (lo, hi) = wilson(33, 41);
+        assert!((lo - 0.66).abs() < 0.01 && (hi - 0.90).abs() < 0.01, "{lo} {hi}");
+        assert_eq!(wilson(0, 0), (0.0, 0.0));
+        let (lo, hi) = wilson(41, 41);
+        assert!(lo > 0.9 && hi == 1.0);
+    }
+
+    #[test]
     fn every_reference_answer_passes() {
         for q in questions() {
             assert_eq!(score(&q.check, &q.reference), Ok(()), "{}", q.id);
@@ -372,6 +433,10 @@ mod tests {
         assert!(score(&num, "**1375**").is_ok());
         assert!(score(&json!({"kind": "number", "value": 22.1}), "22.10 litres.").is_ok());
         assert!(score(&json!({"kind": "number", "value": -3}), "-3").is_ok());
+        assert!(score(&json!({"kind": "number", "value": -3}), "\u{2212}3").is_ok(), "typographic minus");
+        assert!(score(&json!({"kind": "number", "value": 215}), "215 (14 x 36 = 504, 504 - 289)").is_ok(), "answer first, working after");
+        assert!(score(&json!({"kind": "number", "value": 215}), "Working: 14 x 36 = 504\nAnswer: 215 apples, since 504 - 289").is_ok());
+        assert!(score(&json!({"kind": "number", "value": 215}), "14 x 36 = 504, 504 - 280 = 224").is_err());
         let exact = json!({"kind": "exact", "value": "[5, 6, 9]"});
         assert!(score(&exact, "```\n[5, 6, 9]\n```").is_ok());
         assert!(score(&exact, "`[5, 6, 9]`").is_ok());

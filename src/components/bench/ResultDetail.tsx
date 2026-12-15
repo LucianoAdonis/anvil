@@ -88,6 +88,7 @@ function Quality({ r }: { r: BenchResult }) {
       <div className="row">
         <span className="big">{pct(q.accuracy)}</span>
         <span>{q.passed} of {q.questions} correct</span>
+        {q.accuracy_high ? <span className="muted" title="Wilson 95% interval: with about 40 questions, one answer moves accuracy by 2.5 points">95% interval {pct(q.accuracy_low ?? 0)} to {pct(q.accuracy_high)}</span> : null}
         <span className="muted">{seconds(q.total_s)} in all, {seconds(q.mean_latency_s)} per question, {tps(q.output_tps)} tok/s</span>
       </div>
       <p className="muted">{q.disclaimer}</p>

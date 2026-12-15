@@ -655,7 +655,7 @@ mod tests {
         let mut sc = scenario("agents-1", 8, 0);
         sc.prompt_tokens_target = 0;
         r.scenarios = vec![sc];
-        r.agents = Some(MultiAgentReport { config: Some(AgentConfig { levels: vec![1, 2, 4], turns: 8, ..Default::default() }), levels: vec![level(1, 50.0), level(2, 69.0), level(4, 75.0), level(8, 0.0)], notes: vec![] });
+        r.agents = Some(MultiAgentReport { config: Some(AgentConfig { levels: vec![1, 2, 4], turns: 8, ..Default::default() }), levels: vec![level(1, 50.0), level(2, 69.0), level(4, 75.0), level(8, 0.0)], notes: vec![], ..Default::default() });
         r
     }
 
