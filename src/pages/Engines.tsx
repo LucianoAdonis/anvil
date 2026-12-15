@@ -147,7 +147,7 @@ export default function Engines() {
     setConsoleOpen(true);
     api.engineLogs(key).then((lines) => {
       if (consoleProfile.current === key) setConsoleLines(lines);
-    }).catch(() => {});
+    }).catch(() => { /* ignore: the console shows "Waiting for output" */ });
   }
 
   /** Start from the Launch dialog. The start guard decides in Rust; `opts` are "Use port N" and
@@ -582,7 +582,7 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, refusal, l
     setInfo(null);
     if (!LIBRARY_MODEL.includes(kind) || !model) return;
     let cancelled = false;
-    Promise.resolve().then(() => api.ggufInfo(model)).then((i) => { if (!cancelled && i) setInfo(i); }).catch(() => {});
+    Promise.resolve().then(() => api.ggufInfo(model)).then((i) => { if (!cancelled && i) setInfo(i); }).catch(() => { /* ignore: the size estimate is optional */ });
     return () => { cancelled = true; };
   }, [kind, model]);
 

@@ -226,7 +226,7 @@ export async function stopQueue(): Promise<void> {
   set({ phase: "idle", startAt: null, cooldownUntil: null, currentJob: null });
   if (running) {
     patchItem(running.id, { state: "cancelled", note: "Stopped" });
-    if (running.job != null) await api.jobCancel(running.job).catch(() => {});
+    if (running.job != null) await api.jobCancel(running.job).catch(() => { /* ignore: the run may have ended already */ });
   }
 }
 
@@ -316,7 +316,7 @@ async function runNext(): Promise<void> {
             });
       if (state.phase !== "running") {
         // Stopped while the run was being started.
-        await api.jobCancel(job).catch(() => {});
+        await api.jobCancel(job).catch(() => { /* ignore: the run may have ended already */ });
         return;
       }
       patchItem(item.id, { job });

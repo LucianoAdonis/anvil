@@ -476,7 +476,7 @@ function subscribeClock(l: () => void): () => void {
   };
 }
 
-const noSubscribe = () => () => {};
+const noSubscribe = () => () => { /* nothing to unsubscribe */ };
 const readClock = () => clockNow;
 
 /** The current time from the shared clock, ticking every second while `on`. */
