@@ -844,6 +844,11 @@ export const api = {
   diagnosticsBundle: () => invoke<DiagnosticsBundle>("diagnostics_bundle"),
   /** A line for anvil.log from the UI (render errors, unhandled rejections). */
   logFrontend: (level: "error" | "warn" | "info", message: string) => invoke<void>("log_frontend", { level, message }),
+  /** Show a file (a log, a crash note, a moved-aside settings file) in the system file manager. */
+  revealPath: async (path: string) => {
+    const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
+    await revealItemInDir(path);
+  },
   hardware: () => invoke<HardwareInfo>("hardware"),
   hardwareAdvice: () => invoke<HardwareAdvice>("hardware_advice"),
   enginesDetect: () => invoke<EngineStatus[]>("engines_detect"),

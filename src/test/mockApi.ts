@@ -43,6 +43,7 @@ export function mockApi() {
     diagnosticsInfo: vi.fn().mockResolvedValue({ logs_dir: "C:\\Users\\me\\Anvil\\logs", log_file: "C:\\Users\\me\\Anvil\\logs\\anvil.log", recent_crashes: [], problems: [] }),
     diagnosticsBundle: vi.fn().mockResolvedValue({ path: "C:\\Users\\me\\Anvil\\exports\\anvil-diagnostics-20261215-100000.md", text: "# Anvil diagnostics" }),
     logFrontend: vi.fn().mockResolvedValue(undefined),
+    revealPath: vi.fn().mockResolvedValue(undefined),
     resultDelete: vi.fn().mockResolvedValue(undefined),
     resultMarkdown: vi.fn().mockResolvedValue("# Anvil benchmark: qwen3.6-35b-a3b\n\n| chat | 1 |"),
     settingsGet: vi.fn().mockResolvedValue(f.settings),
