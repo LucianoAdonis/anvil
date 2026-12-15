@@ -371,10 +371,10 @@ export default function Engines() {
       {detectError && <Notice tone="error">{detectError}</Notice>}
       {catalogError && <Notice tone="error">{catalogError}</Notice>}
       {engines.timedOut.map((t) => (
-        <Notice key={t.kind} tone={t.crashed ? "error" : "warn"}>
+        <Notice key={t.id} tone={t.crashed ? "error" : "warn"}>
           {t.message}{" "}
           <button type="button" className="link-button" onClick={() => (t.key ? openLogs(t.key, t.kind) : setConsoleOpen(true))}>Open console</button>{" "}
-          <button type="button" className="link-button" onClick={() => dismissTimeout(t.kind)}>Dismiss</button>
+          <button type="button" className="link-button" onClick={() => dismissTimeout(t.id)}>Dismiss</button>
         </Notice>
       ))}
       <StartedNote started={startNote} />

@@ -133,6 +133,7 @@ pub fn run() {
             commands::bench_run,
             commands::bench_active,
             commands::results_list,
+            commands::results_summaries,
             commands::result_delete,
             commands::result_markdown,
             commands::settings_get,

@@ -170,7 +170,7 @@ pub async fn diagnostics_bundle(state: State<'_, AppState>) -> Result<Diagnostic
         "App",
         format!("Anvil {} on {} {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH),
     )];
-    let hw = tokio::task::spawn_blocking(anvil_core::hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    let hw = tokio::task::spawn_blocking(anvil_core::hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))?;
     let gpus: Vec<String> = hw.gpus.iter().map(|g| serde_json::to_string(g).unwrap_or_default()).collect();
     sections.push(Section::text(
         "Hardware",

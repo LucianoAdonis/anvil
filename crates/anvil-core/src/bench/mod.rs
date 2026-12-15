@@ -140,6 +140,19 @@ fn default_run_type() -> String {
     "suite".into()
 }
 
+impl BenchResult {
+    /// The result without its bulk (per-request metrics, the GPU timeline, the engine snapshot),
+    /// for lists: the headline numbers, validity, thinking state and profile stay.
+    pub fn slim(mut self) -> BenchResult {
+        for s in self.scenarios.iter_mut() {
+            s.requests = Vec::new();
+        }
+        self.gpu = None;
+        self.engine_state = None;
+        self
+    }
+}
+
 impl Default for BenchResult {
     fn default() -> Self {
         BenchResult {

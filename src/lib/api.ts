@@ -1,9 +1,17 @@
 // Typed wrappers around the Tauri commands in src-tauri/src/commands.rs.
 // Pages import from here only, so tests can mock this one module.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke as rawInvoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { relaunch } from "@tauri-apps/plugin-process";
+
+/** Every command goes through here: a failed one is written to anvil.log with its name. */
+function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  return rawInvoke<T>(cmd, args).catch((e: unknown) => {
+    if (cmd !== "log_frontend") void rawInvoke("log_frontend", { level: "warn", message: `command ${cmd} failed: ${typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e)}` }).catch(() => { /* ignore: logging is best effort */ });
+    throw e;
+  });
+}
 
 export type EngineKind =
   | "strata" | "lmstudio" | "llamacpp" | "ollama" | "openai"
@@ -807,8 +815,35 @@ export interface JobDoneEvent {
   value: string | null;
 }
 
+/** A store file that could not be read: skipped, or (settings.json, downloads.json) moved aside and reset. */
+export interface StoreProblem {
+  area: string;
+  file: string;
+  error: string;
+  moved_to?: string;
+}
+
+export interface DiagnosticsInfo {
+  logs_dir: string;
+  log_file: string;
+  /** Crash notes written since the previous start, newest first. */
+  recent_crashes: string[];
+  problems: StoreProblem[];
+}
+
+export interface DiagnosticsBundle {
+  path: string;
+  text: string;
+}
+
 export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
+  /** Logs folder, crash notes since the last start and store files that could not be read. */
+  diagnosticsInfo: () => invoke<DiagnosticsInfo>("diagnostics_info"),
+  /** Write exports/anvil-diagnostics-<time>.md (redacted) and return its path and text. */
+  diagnosticsBundle: () => invoke<DiagnosticsBundle>("diagnostics_bundle"),
+  /** A line for anvil.log from the UI (render errors, unhandled rejections). */
+  logFrontend: (level: "error" | "warn" | "info", message: string) => invoke<void>("log_frontend", { level, message }),
   hardware: () => invoke<HardwareInfo>("hardware"),
   hardwareAdvice: () => invoke<HardwareAdvice>("hardware_advice"),
   enginesDetect: () => invoke<EngineStatus[]>("engines_detect"),
@@ -847,6 +882,8 @@ export const api = {
   /** The benchmark job running now (to follow it again after leaving the page), or null. */
   benchActive: () => invoke<number | null>("bench_active"),
   resultsList: () => invoke<BenchResult[]>("results_list"),
+  /** Every result without per-request metrics or the GPU timeline, for lists (Home). */
+  resultsSummaries: () => invoke<BenchResult[]>("results_summaries"),
   resultDelete: (id: string) => invoke<void>("result_delete", { id }),
   resultMarkdown: (id: string, compareTo: string | null) =>
     invoke<string>("result_markdown", { id, compareTo }),

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import type { PageId } from "../App";
-import { api, autoValue, type HardwareInfo, type BenchResult, type Profile, type StartedEngine, ENGINE_NAMES } from "../lib/api";
+import { api, autoValue, type BenchResult, type Profile, ENGINE_NAMES } from "../lib/api";
 import { useEngineStatus } from "../lib/engineStatus";
 import { errorText, modelName, tps } from "../lib/format";
 import { gib, gibFromMb, rigParts } from "../lib/rig";
@@ -28,9 +28,10 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
   const goTo = useGoTo();
   const engines = shared.detected ?? [];
   const enginesLoaded = shared.detected !== null;
-  const [hardware, setHardware] = useState<HardwareInfo | null>(null);
+  // Hardware and started engines come from the shared store (no second detection).
+  const hardware = shared.hardware;
+  const started = shared.started;
   const [results, setResults] = useState<BenchResult[] | null>(null);
-  const [started, setStarted] = useState<StartedEngine[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,9 +39,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
     let cancelled = false;
     const keep = <T,>(set: (v: T) => void) => (v: T) => { if (!cancelled) set(v); };
     Promise.allSettled([
-      api.hardware().then(keep(setHardware)),
-      api.resultsList().then(keep(setResults)),
-      api.enginesStarted().then(keep(setStarted)),
+      api.resultsSummaries().then(keep(setResults)),
       api.profilesList().then(keep(setProfiles)),
     ]).then((all) => {
       const failed = all.find((r): r is PromiseRejectedResult => r.status === "rejected");

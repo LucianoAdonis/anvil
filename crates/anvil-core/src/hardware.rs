@@ -347,6 +347,43 @@ pub fn detect() -> HardwareInfo {
     }
 }
 
+/// How long the slow facts (CPU, GPU names and totals, OS, disks) are reused before a full
+/// detection runs again.
+const STATIC_FACTS_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(600);
+static CACHED: std::sync::Mutex<Option<(std::time::Instant, HardwareInfo)>> = std::sync::Mutex::new(None);
+
+/// [`detect`], with the slow facts reused for up to ten minutes. Memory in use is read fresh
+/// every time (cheap), and so are the NVIDIA numbers (one nvidia-smi call) when there is an
+/// NVIDIA GPU. The status bar, fit estimates and profile edits call this instead of `detect`.
+pub fn detect_cached() -> HardwareInfo {
+    let cached = CACHED.lock().ok().and_then(|c| c.as_ref().filter(|(at, _)| at.elapsed() < STATIC_FACTS_MAX_AGE).map(|(_, h)| h.clone()));
+    let Some(mut hw) = cached else {
+        let hw = detect();
+        if let Ok(mut c) = CACHED.lock() {
+            *c = Some((std::time::Instant::now(), hw.clone()));
+        }
+        return hw;
+    };
+    let mut sys = sysinfo::System::new();
+    sys.refresh_memory();
+    hw.ram_total_bytes = sys.total_memory();
+    hw.ram_available_bytes = sys.available_memory();
+    if hw.gpus.iter().any(|g| g.vendor == GpuVendor::Nvidia) {
+        let fresh = nvidia_gpus();
+        if !fresh.is_empty() {
+            hw.gpus = fresh;
+        }
+    }
+    hw
+}
+
+/// Run a full detection on the next [`detect_cached`] (the Hardware page's refresh, a new GPU).
+pub fn forget_cached() {
+    if let Ok(mut c) = CACHED.lock() {
+        *c = None;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

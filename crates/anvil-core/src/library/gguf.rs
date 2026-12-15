@@ -253,9 +253,39 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// Headers read recently, keyed by path, size and modification time (a changed file is read
+/// again). Profile edits, fit estimates and router starts read the same few files over and over.
+type HeaderKey = (std::path::PathBuf, u64, Option<std::time::SystemTime>);
+static HEADER_CACHE: std::sync::Mutex<Vec<(HeaderKey, GgufInfo)>> = std::sync::Mutex::new(Vec::new());
+const HEADER_CACHE_MAX: usize = 64;
+
+/// Read a GGUF file's header from disk, from a small cache when the file has not changed.
+pub fn read_gguf_header(path: &Path) -> Result<GgufInfo> {
+    let meta = std::fs::metadata(path).map_err(|e| Error::io_at(path, e))?;
+    let key: HeaderKey = (path.to_path_buf(), meta.len(), meta.modified().ok());
+    if let Ok(mut c) = HEADER_CACHE.lock() {
+        if let Some(i) = c.iter().position(|(k, _)| *k == key) {
+            // Most recently used goes last.
+            let hit = c.remove(i);
+            let info = hit.1.clone();
+            c.push(hit);
+            return Ok(info);
+        }
+    }
+    let info = read_gguf_header_uncached(path)?;
+    if let Ok(mut c) = HEADER_CACHE.lock() {
+        c.retain(|(k, _)| k.0 != key.0);
+        if c.len() >= HEADER_CACHE_MAX {
+            c.remove(0);
+        }
+        c.push((key, info.clone()));
+    }
+    Ok(info)
+}
+
 /// Read a GGUF file's header from disk. Reads the first 8 MiB, and retries with 64 MiB and then
 /// 512 MiB when the metadata does not fit (large tokenizer vocabularies).
-pub fn read_gguf_header(path: &Path) -> Result<GgufInfo> {
+fn read_gguf_header_uncached(path: &Path) -> Result<GgufInfo> {
     let mut last = Error::Parse("empty file".into());
     for limit in [8u64 << 20, 64 << 20, 512 << 20] {
         let mut buf = Vec::new();
@@ -493,5 +523,20 @@ mod tests {
         bytes.extend(vec![0u8; 4096]);
         std::fs::write(&p, &bytes).unwrap();
         assert_eq!(read_gguf_header(&p).unwrap().block_count, Some(48));
+    }
+
+    #[test]
+    fn cached_headers_are_read_again_when_the_file_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("c.gguf");
+        let mut bytes = qwen_like();
+        bytes.extend(vec![0u8; 4096]);
+        std::fs::write(&p, &bytes).unwrap();
+        assert_eq!(read_gguf_header(&p).unwrap().block_count, Some(48));
+        // Same file: from the cache.
+        assert_eq!(read_gguf_header(&p).unwrap().block_count, Some(48));
+        // A different size is a different file: read again (and now it does not parse).
+        std::fs::write(&p, b"nope").unwrap();
+        assert!(read_gguf_header(&p).is_err());
     }
 }
