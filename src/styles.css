@@ -1839,3 +1839,7 @@ td.fig-lead { font-size: 15px; }
 .preflight-later[open] > summary { margin-bottom: 8px; }
 .sim-tag .source-swatch { display: inline-block; width: 8px; height: 8px; margin-right: 4px; border-radius: 1px; vertical-align: 0; }
 .sim-tag.default { border-color: transparent; padding-left: 0; }
+/* A name in a strip of figures (Hardware's CPU and OS): plain sans, not the figure face. */
+.stat-value.stat-text { font: 600 15px/1.3 var(--sans); letter-spacing: 0; overflow-wrap: anywhere; }
+/* The 3D PC (src/components/hardware/PcView3D.tsx): the Broken Corner radius like every panel. */
+.pc-view-3d { position: relative; height: 380px; border-radius: var(--radius-lg); overflow: hidden; }

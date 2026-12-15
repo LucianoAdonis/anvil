@@ -81,11 +81,11 @@ export default function Hardware() {
       {info && !error && (
         <>
           <div className="grid-tiles">
-            <Stat label="CPU" value={<span style={{ fontSize: 15 }}>{info.cpu_brand}</span>} hint={`${info.cpu_cores} cores, ${info.cpu_threads} threads`} />
+            <Stat label="CPU" text value={info.cpu_brand} hint={`${info.cpu_cores} cores, ${info.cpu_threads} threads`} />
             <Stat label="Memory" value={gib(info.ram_total_bytes)} unit="GiB" hint={`${gib(info.ram_available_bytes)} GiB available`}>
               <ProgressBar label="Memory in use" value={info.ram_total_bytes - info.ram_available_bytes} max={info.ram_total_bytes} />
             </Stat>
-            <Stat label="Operating system" value={info.os} hint={info.os_version ?? undefined} />
+            <Stat label="Operating system" text value={info.os} hint={info.os_version ?? undefined} />
           </div>
 
           <Section title="GPUs" hint={info.gpus.length ? undefined : "None detected"}>
@@ -108,9 +108,9 @@ export default function Hardware() {
                       </div>
                       <div className="stack" style={{ gap: 6 }}>
                         <div className="row" style={{ justifyContent: "space-between" }}>
-                          <span className="small" style={{ fontWeight: 600 }}>VRAM</span>
-                          <span className="small muted num">
-                            {gpu.vram_used_mb != null ? `${gpu.vram_used_mb} MiB used of ${gpu.vram_total_mb} MiB` : `${gpu.vram_total_mb} MiB`}
+                          <span className="list-label">VRAM</span>
+                          <span className="small muted">
+                            {gpu.vram_used_mb != null ? <><span className="fig">{(gpu.vram_used_mb / 1024).toFixed(1)}</span> GiB used of <span className="fig">{(gpu.vram_total_mb / 1024).toFixed(1)}</span> GiB</> : <><span className="fig">{(gpu.vram_total_mb / 1024).toFixed(1)}</span> GiB</>}
                           </span>
                         </div>
                         <ProgressBar label={`${gpu.name} memory in use`} value={usedPct} size="lg" tone={usedPct != null && usedPct > 0.9 ? "warn" : undefined} />

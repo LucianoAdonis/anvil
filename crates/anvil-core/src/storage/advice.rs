@@ -146,8 +146,10 @@ fn secs(s: f64) -> String {
     if s >= 90.0 { format!("{:.1} min", s / 60.0) } else if s >= 10.0 { format!("{s:.0} s") } else { format!("{s:.1} s") }
 }
 
+/// Binary units, as the app shows every size and free space (format.ts `bytes`), so a drive's
+/// notice and its row on the Storage page read the same number.
 fn gb(b: u64) -> String {
-    format!("{:.1} GB", b as f64 / 1e9)
+    format!("{:.1} GiB", b as f64 / (1u64 << 30) as f64)
 }
 
 pub fn advise(input: &AdviceInput) -> StorageAdvice {

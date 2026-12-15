@@ -61,7 +61,7 @@ function MemoryTable({ advice }: { advice: HardwareAdvice }) {
       <TableWrap>
       <table className="small" aria-label="Memory modules">
         <thead>
-          <tr><th>Slot</th><th>Size</th><th>Type</th><th>Running at</th><th>Rated</th><th>Part</th></tr>
+          <tr><th>Slot</th><th className="num">Size</th><th>Type</th><th className="num">Running at</th><th className="num">Rated</th><th>Part</th></tr>
         </thead>
         <tbody>
           {d.memory.map((m, i) => (
