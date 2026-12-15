@@ -2360,12 +2360,13 @@ pub fn chat_avatars_save(state: State<'_, AppState>, avatars: chats_core::Avatar
 /// (`chats::clean_model_title`); an answer with nothing usable is an error, so the UI keeps the
 /// title it has.
 #[tauri::command]
-pub async fn chat_title(base_url: String, model: String, first_user: String, first_reply: String) -> Result<String> {
+pub async fn chat_title(state: State<'_, AppState>, base_url: String, model: String, first_user: String, first_reply: String) -> Result<String> {
+    let endpoint_key = crate::engine_extras::key_for(&state, &base_url);
     let messages = chats_core::title_request(&first_user, &first_reply);
     let overrides = serde_json::json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false},"temperature":0.2});
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let mut text = String::new();
-    anvil_core::chat::stream_chat(&base_url, &model, &messages, &overrides, 48, &cancel, |c, _| text.push_str(c)).await?;
+    anvil_core::chat::stream_chat_keyed(&base_url, endpoint_key.as_deref(), &model, &messages, &overrides, 48, &cancel, |c, _| text.push_str(c)).await?;
     chats_core::clean_model_title(&text).ok_or_else(|| Error::Invalid("the model did not suggest a usable title".into()))
 }
 
@@ -2473,9 +2474,11 @@ pub fn chat_stream(app: AppHandle, state: State<'_, AppState>, req: ChatStreamRe
             o.insert("top_p".into(), serde_json::json!(p));
         }
     }
+    // The endpoint's API key (Settings), as suggestions and tool runs send it.
+    let endpoint_key = crate::engine_extras::key_for(&state, &req.base_url);
     tauri::async_runtime::spawn(async move {
         let app2 = app.clone();
-        let r = anvil_core::chat::stream_chat(&req.base_url, &req.model, &req.messages, &overrides, req.max_tokens.unwrap_or(4096), &cancel, move |c, r| {
+        let r = anvil_core::chat::stream_chat_keyed(&req.base_url, endpoint_key.as_deref(), &req.model, &req.messages, &overrides, req.max_tokens.unwrap_or(4096), &cancel, move |c, r| {
             let _ = app2.emit("chat://delta", ChatDelta { job, content: c.to_string(), reasoning: r.to_string() });
         })
         .await

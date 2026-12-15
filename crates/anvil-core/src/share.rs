@@ -743,4 +743,18 @@ mod tests {
         let out = submit(&url, &build_submission(&agent_result(), "x").unwrap(), "k").await.unwrap();
         assert_eq!(out.schema.as_deref(), Some("anvil-share/2"));
     }
+
+    #[test]
+    fn convex_accepts_every_engine_kind() {
+        // The community server rejects an engine name its list lacks (422), so every kind the
+        // app can benchmark must be in convex/validate.ts ENGINES.
+        let validate = include_str!("../../../convex/validate.ts");
+        let start = validate.find("export const ENGINES = [").expect("ENGINES list");
+        let list = &validate[start..start + validate[start..].find("] as const").expect("end of ENGINES")];
+        for k in EngineKind::ALL {
+            let name = serde_json::to_value(k).unwrap();
+            let quoted = format!("\"{}\"", name.as_str().unwrap());
+            assert!(list.contains(&quoted), "convex/validate.ts ENGINES lacks {quoted}");
+        }
+    }
 }

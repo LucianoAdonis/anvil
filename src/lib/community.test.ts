@@ -173,6 +173,14 @@ describe("like for like", () => {
     }
   });
 
+  it("never ranks a run whose settings were not verified", () => {
+    const off = fromCommunity({ ...k1, _id: "k9", settingsNotVerified: true, settingsMismatch: ["slots"], chatDecodeTps: 999 });
+    expect(off.unverified).toBe(true);
+    expect(likeKey(off)).toBe("alone:c:k9");
+    expect(off.note).toContain("Settings not verified (slots differed)");
+    expect(fromCommunity(k1).unverified).toBe(false);
+  });
+
   it("never ranks published reports or an unknown thinking state", () => {
     const report = builds.find((r) => r.source === "reported")!;
     expect(likeKey(report)).toBe(`alone:${report.key}`);

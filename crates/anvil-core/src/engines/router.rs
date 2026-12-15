@@ -340,6 +340,16 @@ pub fn preset_contexts(ini: &str) -> BTreeMap<String, u64> {
     out
 }
 
+/// `<base>/<path>?model=<id>&autoload=false`: one model's own endpoint through the router,
+/// without loading it when it is not loaded.
+pub fn model_url(base: &str, path: &str, id: &str) -> String {
+    let base = base.trim_end_matches('/');
+    match reqwest::Url::parse_with_params(&format!("{base}/{path}"), &[("model", id), ("autoload", "false")]) {
+        Ok(u) => u.to_string(),
+        Err(_) => format!("{base}/{path}"),
+    }
+}
+
 /// Whether a `/props` body is a router's (`"role": "router"`).
 pub fn is_router_props(body: &str) -> bool {
     serde_json::from_str::<Value>(body).ok().and_then(|v| v.get("role").and_then(Value::as_str).map(|r| r == "router")).unwrap_or(false)

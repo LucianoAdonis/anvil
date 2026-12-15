@@ -403,7 +403,13 @@ pub async fn tool_support(base_url: &str, engine: &str, model: &str) -> ToolSupp
             match engine {
                 "lmstudio" => get(client.get(format!("{base}/api/v0/models/{model}"))).await.and_then(|b| parse_lmstudio_tools(&b)),
                 "ollama" => get(client.post(format!("{base}/api/show")).json(&json!({ "model": model }))).await.and_then(|b| parse_ollama_tools(&b)),
-                "llamacpp" | "llamafile" => get(client.get(format!("{base}/props"))).await.and_then(|b| parse_llamacpp_tools(&b)),
+                "llamacpp" | "llamafile" => match get(client.get(format!("{base}/props"))).await {
+                    // A llama.cpp router: ask about this model without loading it.
+                    Some(b) if crate::engines::router::is_router_props(&b) => {
+                        get(client.get(crate::engines::router::model_url(base, "props", model))).await.and_then(|b| parse_llamacpp_tools(&b))
+                    }
+                    b => b.and_then(|b| parse_llamacpp_tools(&b)),
+                },
                 "llamaswap" => get(client.get(format!("{base}/upstream/{model}/props"))).await.and_then(|b| parse_llamacpp_tools(&b)),
                 _ => None,
             }

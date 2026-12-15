@@ -49,10 +49,38 @@ describe("validateSubmission", () => {
     expect(errorsOf("x")).toEqual(["body: must be a JSON object"]);
   });
 
+  it("accepts every engine the app can benchmark", () => {
+    for (const engine of ["mlxlm", "koboldcpp", "vllm", "basalt", "llamaswap"]) {
+      const b = good();
+      b.engine = engine;
+      expect(errorsOf(b)).toEqual([]);
+    }
+  });
+
+  it("keeps the settings-not-verified mark and scenario output lengths", () => {
+    const b = good();
+    b.settings_mismatch = ["slots", "context"];
+    (b.scenarios as Record<string, unknown>[])[0].output_tokens = 212.5;
+    (b.scenarios as Record<string, unknown>[])[0].ended_early = 2;
+    const r = validateSubmission(b, NOW);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.value.settings_not_verified).toBe(true);
+      expect(r.value.settings_mismatch).toEqual(["slots", "context"]);
+      expect(r.value.scenarios[0].output_tokens).toBe(212.5);
+      expect(r.value.scenarios[0].ended_early).toBe(2);
+    }
+    const plain = validateSubmission(good(), NOW);
+    expect(plain.ok && plain.value.settings_not_verified).toBe(false);
+    const bad = good();
+    bad.settings_not_verified = "yes";
+    expect(errorsOf(bad).some((e) => e.startsWith("settings_not_verified:"))).toBe(true);
+  });
+
   it("collects several problems with their paths", () => {
     const b = good();
     b.schema = "anvil-share/9";
-    b.engine = "vllm";
+    b.engine = "not-an-engine";
     b.model = "";
     const errs = errorsOf(b);
     expect(errs.some((e) => e.startsWith("schema:"))).toBe(true);

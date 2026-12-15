@@ -694,7 +694,12 @@ export interface CommunityResult {
     decode_cv: number;
     aggregate_tps: number;
     errors: number;
+    output_tokens?: number;
+    ended_early?: number;
   }[];
+  /** 0.6.2: the engine contradicted the run's profile (absent on older rows). */
+  settingsNotVerified?: boolean;
+  settingsMismatch?: string[];
   // anvil-share/2 (absent on results shared in the v1 format: read them as a speed suite)
   schemaVersion?: number;
   runType?: string;

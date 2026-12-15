@@ -13,6 +13,8 @@ const scenario = v.object({
   decode_cv: v.number(),
   aggregate_tps: v.number(),
   errors: v.number(),
+  output_tokens: v.optional(v.number()),
+  ended_early: v.optional(v.number()),
 });
 
 // anvil-share/2 summaries. Optional on the table so rows stored from v1 still validate.
@@ -86,6 +88,9 @@ export default defineSchema({
     peakAgentTps: v.optional(v.union(v.number(), v.null())), // best multi-agent total tok/s
     quant: v.optional(v.union(v.string(), v.null())), // as the engine reported it at run start
     kvType: v.optional(v.union(v.string(), v.null())),
+    // 0.6.2: the engine contradicted the run's profile; never ranked against other rows.
+    settingsNotVerified: v.optional(v.boolean()),
+    settingsMismatch: v.optional(v.array(v.string())),
   })
     .index("by_received", ["receivedAt"])
     .index("by_model", ["modelKey", "receivedAt"])

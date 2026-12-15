@@ -83,9 +83,14 @@ pub fn parse_lmstudio_caps(body: &str) -> Option<ModelCaps> {
 }
 
 /// llama.cpp `GET /props`: `modalities.vision` (newer builds) and `default_generation_settings.n_ctx`.
+/// A router's own `/props` (`"role": "router"`) describes no model, and its `n_ctx` of 0 is a
+/// placeholder, so it gives `None`; ask `/props?model=<id>` instead (`engines::router::model_url`).
 pub fn parse_llamacpp_props(body: &str) -> Option<ModelCaps> {
     let v: serde_json::Value = serde_json::from_str(body).ok()?;
-    let ctx = v["default_generation_settings"]["n_ctx"].as_u64().or_else(|| v["n_ctx"].as_u64());
+    if v["role"].as_str() == Some("router") {
+        return None;
+    }
+    let ctx = v["default_generation_settings"]["n_ctx"].as_u64().or_else(|| v["n_ctx"].as_u64()).filter(|n| *n > 0);
     let vision = v["modalities"]["vision"].as_bool();
     if ctx.is_none() && vision.is_none() {
         return None;
@@ -127,7 +132,13 @@ pub async fn model_caps(base_url: &str, engine: &str, model: &str) -> ModelCaps 
     let found = match engine {
         "lmstudio" => get_text(client.get(format!("{base}/api/v0/models/{model}"))).await.and_then(|b| parse_lmstudio_caps(&b)),
         "ollama" => get_text(client.post(format!("{base}/api/show")).json(&serde_json::json!({ "model": model }))).await.and_then(|b| parse_ollama_show(&b)),
-        "llamacpp" | "llamafile" | "koboldcpp" => get_text(client.get(format!("{base}/props"))).await.and_then(|b| parse_llamacpp_props(&b)),
+        "llamacpp" | "llamafile" | "koboldcpp" => match get_text(client.get(format!("{base}/props"))).await {
+            // A llama.cpp router: ask about this model without loading it.
+            Some(b) if crate::engines::router::is_router_props(&b) => {
+                get_text(client.get(crate::engines::router::model_url(base, "props", model))).await.and_then(|b| parse_llamacpp_props(&b))
+            }
+            b => b.and_then(|b| parse_llamacpp_props(&b)),
+        },
         "llamaswap" => get_text(client.get(format!("{base}/upstream/{model}/props"))).await.and_then(|b| parse_llamacpp_props(&b)),
         _ => None,
     };
@@ -340,6 +351,11 @@ mod tests {
         let old = parse_llamacpp_props(r#"{"default_generation_settings":{"n_ctx":8192}}"#).unwrap();
         assert_eq!(old.vision, None);
         assert!(parse_llamacpp_props("{}").is_none());
+        // A llama.cpp router's own /props: n_ctx 0 is a placeholder, never a context of 0.
+        let router = r#"{"role":"router","max_instances":4,"models_autoload":true,"model_alias":"llama-server","model_path":"none","default_generation_settings":{"params":{},"n_ctx":0},"build_info":"b12500-abc"}"#;
+        assert!(parse_llamacpp_props(router).is_none());
+        let zero = parse_llamacpp_props(r#"{"default_generation_settings":{"n_ctx":0},"modalities":{"vision":true}}"#).unwrap();
+        assert_eq!((zero.vision, zero.context_length), (Some(true), None));
 
         let show = parse_ollama_show(r#"{"capabilities":["completion","vision"],"model_info":{"gemma3.context_length":131072}}"#).unwrap();
         assert_eq!((show.vision, show.context_length), (Some(true), Some(131072)));

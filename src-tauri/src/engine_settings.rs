@@ -33,13 +33,9 @@ pub(crate) async fn get_json(client: &reqwest::Client, url: &str, key: Option<&s
     r.json::<Value>().await.ok()
 }
 
-/// `<base>/<path>?model=<id>&autoload=false`: a model's own endpoint through the llama.cpp
-/// router, without loading a model that is not loaded.
+/// A model's own endpoint through the llama.cpp router, without loading it.
 fn router_url(base: &str, path: &str, id: &str) -> String {
-    match reqwest::Url::parse_with_params(&format!("{base}/{path}"), &[("model", id), ("autoload", "false")]) {
-        Ok(u) => u.to_string(),
-        Err(_) => format!("{base}/{path}"),
-    }
+    anvil_core::engines::router::model_url(base, path, id)
 }
 
 /// The GGUF a run serves: the `-m`/`--model` argument it was started with, else the profile's

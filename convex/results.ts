@@ -64,6 +64,8 @@ export const insert = internalMutation({
       peakAgentTps: s.agents ? Math.max(...(s.agents.levels as { aggregate_tps: number }[]).map((l) => l.aggregate_tps)) : null,
       quant: s.quant ?? null,
       kvType: s.kv_type ?? null,
+      settingsNotVerified: s.settings_not_verified,
+      settingsMismatch: s.settings_mismatch,
     });
     return { status: "stored" as const, id };
   },

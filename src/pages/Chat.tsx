@@ -23,7 +23,7 @@ import { ChatSettingsPanel, ModelOptions } from "../components/chat/ChatSettings
 import { Composer } from "../components/chat/Composer";
 import { LibraryPanel, type LibraryTab } from "../components/chat/LibraryPanel";
 import { MessageView } from "../components/chat/MessageView";
-import { LoadModel, StartEngine } from "../components/chat/StartEngine";
+import { LoadModel, StartEngine, loadsOnDemand } from "../components/chat/StartEngine";
 import { ChatToolsCard, chatToolServers, type EnabledServer } from "../components/tools/ChatToolsCard";
 
 const STARTERS = [
@@ -33,7 +33,6 @@ const STARTERS = [
 ];
 
 const SIDE_KEY = "anvil.chat.side";
-const ON_DEMAND = new Set(["ollama", "llamaswap"]);
 
 function blankChat(folderId: string | null): SavedChat {
   return { id: newId(), title: "New chat", folder_id: folderId, pinned: false, created_at: "", updated_at: "", settings: {}, messages: [] };
@@ -267,10 +266,11 @@ export default function Chat({ onNavigate, active = true }: {
   const engineUrl = eff.engine_url && engines.some((e) => e.base_url === eff.engine_url) ? eff.engine_url : engines[0]?.base_url ?? "";
   const currentEngine = engines.find((e) => e.base_url === engineUrl) ?? null;
   const loaded = useMemo(() => (currentEngine?.models ?? []).filter((m) => m.loaded && !m.embedding), [currentEngine]);
-  const onDemand = useMemo(() => (currentEngine && ON_DEMAND.has(currentEngine.kind) ? currentEngine.models.filter((m) => !m.loaded && !m.embedding) : []), [currentEngine]);
+  const onDemand = useMemo(() => (currentEngine && loadsOnDemand(currentEngine) ? currentEngine.models.filter((m) => !m.loaded && !m.embedding) : []), [currentEngine]);
   const model = eff.model && [...loaded, ...onDemand].some((m) => m.id === eff.model) ? eff.model : loaded[0]?.id ?? "";
   const memories = activeMemories(library.memories, chat.folder_id);
-  const context = caps?.context_length ?? loaded.find((m) => m.id === model)?.context_length ?? null;
+  // A context of 0 is a placeholder (a llama.cpp router before the model loads), never a limit.
+  const context = caps?.context_length || [...loaded, ...onDemand].find((m) => m.id === model)?.context_length || null;
   const busy = job !== null;
   const streamingHere = job !== null && job.chatId === chat.id;
 

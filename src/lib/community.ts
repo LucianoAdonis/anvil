@@ -70,6 +70,8 @@ export interface CommunityRow {
   date: string;
   sourceUrl: string | null;
   note: string;
+  /** The engine contradicted the profile the run was started with: shown, never ranked. */
+  unverified?: boolean;
 }
 
 const strip = (s: string) => s.replace(/^NVIDIA\s+/i, "").replace(/^GeForce\s+/i, "").replace(/^AMD\s+/i, "").trim();
@@ -201,7 +203,11 @@ export function fromCommunity(r: CommunityResult): CommunityRow {
     verdict: r.validity === "valid" ? "valid" : "noisy",
     date: r.createdAt,
     sourceUrl: null,
-    note: r.quality ? `${r.quality.passed} of ${r.quality.questions} right` : "",
+    note: [
+      r.quality ? `${r.quality.passed} of ${r.quality.questions} right` : "",
+      r.settingsNotVerified ? `Settings not verified${r.settingsMismatch?.length ? ` (${r.settingsMismatch.join(", ")} differed)` : ""}: not ranked` : "",
+    ].filter(Boolean).join(". "),
+    unverified: r.settingsNotVerified === true,
   };
 }
 
@@ -396,11 +402,11 @@ export interface Group {
 }
 
 /** What makes two rows comparable: model and quant, engine, run and thinking. Published reports
- *  used their own tests and rows with an unknown thinking state could be either, so each of those
- *  stands alone. */
+ *  used their own tests, rows with an unknown thinking state could be either, and a run whose
+ *  engine contradicted its profile measured something else, so each of those stands alone. */
 export function likeKey(r: CommunityRow): string {
   const thinking = effectiveThinking(r);
-  if (r.run === "report" || thinking === "unknown") return `alone:${r.key}`;
+  if (r.run === "report" || thinking === "unknown" || r.unverified) return `alone:${r.key}`;
   return [r.modelKey, r.engine, r.run, thinking].join("|");
 }
 
@@ -408,7 +414,7 @@ const runText = (r: CommunityRow) => (r.source === "community" ? runLabel(r.run)
 
 export const UNMATCHED_LABEL = "Nothing to compare with";
 export const UNMATCHED_HINT =
-  "No other row has the same model, quant, engine, run and thinking state, so these are not ranked. Published reports used their own tests and always stand alone.";
+  "No other row has the same model, quant, engine, run and thinking state, so these are not ranked. Published reports used their own tests, and runs whose settings were not verified measured something else, so they always stand alone.";
 
 function orderGroups(groups: Group[], sort: SortKey): Group[] {
   if (sort === "model") return groups.sort((a, b) => a.label.localeCompare(b.label));
