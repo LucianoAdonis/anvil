@@ -10,11 +10,19 @@ export default function TipsButton() {
   const { isExpert } = useExperience();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
+    // Focus goes into the popover, and Escape brings it back to the button.
+    pop.current?.focus();
     const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      trigger.current?.focus();
+    };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
@@ -28,6 +36,7 @@ export default function TipsButton() {
   return (
     <span className="tips-anchor" ref={ref}>
       <button
+        ref={trigger}
         type="button"
         className="tips-button"
         aria-haspopup="dialog"
@@ -40,7 +49,7 @@ export default function TipsButton() {
         {hidden > 0 && <span className="num">{hidden}</span>}
       </button>
       {open && (
-        <div className="tips-pop" role="dialog" aria-label="Tips">
+        <div className="tips-pop" role="dialog" aria-label="Tips" ref={pop} tabIndex={-1}>
           <div className="tips-pop-head">
             <strong>Tips</strong>
             {hidden > 0 && <button type="button" className="link-button small" onClick={() => tips.restore(null)}>Restore all</button>}

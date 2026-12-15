@@ -26,6 +26,7 @@ describe("MLX-LM engine card", () => {
 
   it("shows what Anvil checked on this Mac and the per-user command before installing", async () => {
     vi.mocked(api.engineCatalog).mockResolvedValue([...f.catalog, f.mlxCatalogMacMissing]);
+    vi.mocked(api.appInfo).mockResolvedValue({ version: "0.1.0", home: "/Users/me/Anvil", os: "macos" });
     render(<Engines />);
     await showCatalog();
     const c = await card("MLX-LM");
@@ -40,7 +41,10 @@ describe("MLX-LM engine card", () => {
   it("explains why there is no install on a PC", async () => {
     const pc = { ...f.mlxCatalogMacMissing, plan: { ...f.mlxCatalogMacMissing.plan, command: null, notes: [], summary: "MLX-LM serves models on Apple Silicon Macs (M1 or later). Anvil does not install it on Windows; use llama.cpp, Ollama or LM Studio here." } };
     vi.mocked(api.engineCatalog).mockResolvedValue([...f.catalog, pc]);
+    vi.mocked(api.appInfo).mockResolvedValue({ version: "0.1.0", home: "C:/Users/me/Anvil", os: "windows" });
     render(<Engines />);
+    // On Windows the Mac-only engine waits behind "other systems".
+    await userEvent.click(await screen.findByRole("button", { name: /engines? for other systems/i }));
     await showCatalog();
     const c = await card("MLX-LM");
     expect(within(c).getByText(/Anvil does not install it on Windows/)).toBeInTheDocument();

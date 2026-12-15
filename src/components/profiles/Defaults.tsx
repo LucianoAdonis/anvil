@@ -1,3 +1,4 @@
+import { num } from "../../lib/format";
 import { useMemo, useState } from "react";
 import {
   ENGINE_NAMES,
@@ -22,7 +23,7 @@ import { StartedNote } from "../engines/StartDecisionNote";
 export function shortContext(value: AutoNumber | null | undefined): string {
   const n = autoValue(value);
   if (n == null) return "Auto";
-  return n >= 1024 && n % 1024 === 0 ? `${n / 1024}K` : n.toLocaleString("en-US");
+  return n >= 1024 && n % 1024 === 0 ? `${n / 1024}K` : num(n);
 }
 
 /** Model ids to offer for an engine: what its running server lists, then library files. */

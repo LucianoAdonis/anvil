@@ -6,7 +6,7 @@ import DownloadsPanel from "../components/library/DownloadsPanel";
 import AdoptFolders from "../components/library/AdoptFolders";
 import MlxLibrary from "../components/library/MlxLibrary";
 import type { DownloadItem, HfModelInfo, FitEstimate, GgufInfo, LibraryFile, SuggestedEntry, HfModel, HfFile, FitLabel } from "../lib/api";
-import { bytes, errorText, pct, quantOf } from "../lib/format";
+import { bytes, errorText, pct, quantOf, date, num } from "../lib/format";
 import { Tip } from "../components/Tip";
 import { tipSlug } from "../lib/tips";
 import { useExperience } from "../lib/experience";
@@ -16,6 +16,8 @@ import RunModelButton from "../components/engines/RunModelButton";
 import DownloadConfirm from "../components/library/DownloadConfirm";
 import { budgetOf, diskFor, downloadWarning, missingParts, projectorOf, quantOptions, type Budget, type DownloadWarning, type RepoQuant } from "../components/library/downloadCheck";
 import type { Disk } from "../lib/api";
+import { INTENT_EVENT, takeIntent } from "../lib/intents";
+import { useGoTo } from "../lib/nav";
 
 type Tab = "library" | "downloads" | "storage";
 
@@ -128,6 +130,22 @@ export default function Models() {
   // Fast clicks and context edits: only the latest request may fill the panel.
   const selectSeq = useRef(0);
   const fitSeq = useRef(0);
+
+  // `select:<path>` (a finished download's "Run it" toast): open that file, where Run loads it.
+  const goTo = useGoTo();
+  const selectRef = useRef<(path: string) => void>(() => {});
+  useEffect(() => {
+    const go = () => {
+      const intent = takeIntent("models");
+      if (!intent?.startsWith("select:")) return;
+      setActiveTab("library");
+      api.libraryScan().then(setFiles).catch(() => {});
+      selectRef.current(intent.slice("select:".length));
+    };
+    go();
+    window.addEventListener(INTENT_EVENT, go);
+    return () => window.removeEventListener(INTENT_EVENT, go);
+  }, []);
 
   const handleSelectFile = async (path: string) => {
     const seq = ++selectSeq.current;
@@ -269,6 +287,7 @@ export default function Models() {
   const filteredFiles = files.filter((f) => !f.mmproj && !f.extra_shard);
   const selectedFile = files.find((f) => f.path === selectedPath) ?? null;
   const quantFilter = downloadFilterQuant.trim().toLowerCase();
+  selectRef.current = (path) => void handleSelectFile(path);
   const repoQuants = quantOptions(hfFiles, budget);
   // One row per whole model: a split model's parts download together.
   const shownQuants = repoQuants.filter((q) => !quantFilter || `${q.label} ${q.key}`.toLowerCase().includes(quantFilter));
@@ -338,9 +357,14 @@ export default function Models() {
                 <EmptyState
                   icon="models"
                   title="No models in your library"
-                  action={<Button icon="download" onClick={() => setActiveTab("downloads")}>Find a model</Button>}
+                  action={
+                    <>
+                      <Button variant="primary" icon="sparkles" onClick={() => goTo("discover")}>Find a model</Button>
+                      <Button icon="search" onClick={() => setActiveTab("downloads")}>Search Hugging Face</Button>
+                    </>
+                  }
                 >
-                  Download a GGUF from Hugging Face on the Downloads tab to get started.
+                  Discover lists models that fit this PC, with one-click downloads. Downloads land here.
                 </EmptyState>
               ) : (
                 <div className="model-list">
@@ -403,7 +427,7 @@ export default function Models() {
                         <div className="kv-grid">
                           <div className="kv"><div className="k">Architecture</div><div className="v">{ggufInfo.architecture ?? "unknown"}</div></div>
                           <div className="kv"><div className="k">Layers</div><div className="v">{ggufInfo.block_count ?? "n/a"}</div></div>
-                          <div className="kv"><div className="k">Trained context</div><div className="v">{ggufInfo.context_length != null ? `${ggufInfo.context_length.toLocaleString("en-US")} tokens` : "n/a"}</div></div>
+                          <div className="kv"><div className="k">Trained context</div><div className="v">{ggufInfo.context_length != null ? `${num(ggufInfo.context_length)} tokens` : "n/a"}</div></div>
                           <div className="kv"><div className="k">KV heads</div><div className="v">{ggufInfo.head_count_kv ?? "n/a"}</div></div>
                           <div className="kv"><div className="k">Experts</div><div className="v">{ggufInfo.expert_count ?? "none"}</div></div>
                           <div className="kv"><div className="k">Name</div><div className="v" title={ggufInfo.name ?? undefined}>{ggufInfo.name ?? "n/a"}</div></div>
@@ -418,7 +442,7 @@ export default function Models() {
                             {hfInfo.gated && <> <Badge tone="warn">Gated</Badge></>}
                           </p>
                           <p className="muted" style={{ marginTop: 4 }}>
-                            License {hfInfo.license ?? "not stated"} · {hfInfo.downloads.toLocaleString("en-US")} downloads · {hfInfo.likes} likes
+                            License {hfInfo.license ?? "not stated"} · {num(hfInfo.downloads)} downloads · {hfInfo.likes} likes
                           </p>
                           {hfInfo.base_model && <p className="muted" style={{ marginTop: 2 }}>Base model: {hfInfo.base_model}</p>}
                         </div>
@@ -503,6 +527,7 @@ export default function Models() {
             <div className="section-head">
               <h2>Suggested models</h2>
               <span className="hint">Picked for this PC's GPU</span>
+              <div className="actions"><Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => goTo("discover")}>More on Discover</Button></div>
             </div>
             {suggestedError && <Notice tone="error">{suggestedError}</Notice>}
             {!suggestedError && suggestedModels.length === 0 && (
@@ -615,9 +640,9 @@ export default function Models() {
                   >
                     <span className="repo-id">{m.id}</span>
                     <span className="hf-stats">
-                      <span><Icon name="download" size={13} />{m.downloads.toLocaleString("en-US")}</span>
-                      <span><Icon name="heart" size={13} />{m.likes.toLocaleString("en-US")}</span>
-                      {m.last_modified && <span><Icon name="clock" size={13} />{m.last_modified.slice(0, 10)}</span>}
+                      <span><Icon name="download" size={13} />{num(m.downloads)}</span>
+                      <span><Icon name="heart" size={13} />{num(m.likes)}</span>
+                      {m.last_modified && <span><Icon name="clock" size={13} />{date(m.last_modified)}</span>}
                     </span>
                   </button>
                 ))}

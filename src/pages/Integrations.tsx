@@ -1,3 +1,4 @@
+import { tokensText } from "../components/bench/context";
 import { useEffect, useMemo, useState } from "react";
 import {
   api,
@@ -537,7 +538,7 @@ export default function Integrations() {
               <Chip>{ENGINE_NAMES[engineKind]}</Chip>
               <Chip>{baseUrl}</Chip>
               <Chip>{model}</Chip>
-              <Chip>{context > 0 ? `${context.toLocaleString("en-US")} ctx` : "no context"}</Chip>
+              <Chip>{context > 0 ? `${tokensText(context)} ctx` : "no context"}</Chip>
               <Chip>thinking {thinking}</Chip>
               <span className="spacer" />
               <button type="button" className="link-button small" onClick={() => setOpen(false)}>Change</button>

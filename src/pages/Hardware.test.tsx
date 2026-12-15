@@ -22,7 +22,7 @@ describe("Hardware", () => {
     // Memory is shown in GiB, the one unit the app uses for files, VRAM and RAM.
     expect(screen.getByText("Memory", { selector: ".stat-top" }).closest(".stat")).toHaveTextContent(/128 GiB/);
     expect(screen.getByRole("heading", { name: "NVIDIA GeForce RTX 5090" })).toBeInTheDocument();
-    expect(screen.getByText(/32607 MiB/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "NVIDIA GeForce RTX 5090" }).closest(".card")).toHaveTextContent(/2\.0 GiB used of 31\.8 GiB/);
     expect(screen.getByText(/621\.01/)).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Storage" })).toBeInTheDocument();
   });

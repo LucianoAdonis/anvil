@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { api, benchApi, ENGINE_NAMES } from "../lib/api";
 import type { EngineStatus, Suite, Profile, BenchResult, BenchProgress, BenchProgressExtra, JobDoneEvent, JobProgressEvent, RunTypeInfo } from "../lib/api";
-import { tps, errorText, modelName } from "../lib/format";
+import { tps, errorText, modelName, dateTime } from "../lib/format";
 import { markClass, markLabel, slotsOf, timings } from "../lib/timing";
 import { usePosted } from "../lib/usePosted";
 import CapabilityTable from "../components/bench/CapabilityTable";
@@ -28,7 +28,7 @@ import { useExperience } from "../lib/experience";
 import QueueCard from "../components/bench/QueueCard";
 import ShareDialog, { canShare, sharePreviewSkipped } from "../components/bench/ShareDialog";
 import { ToBest } from "../components/bench/ToBest";
-import { TimingKey } from "../components/bench/TimingKey";
+import { MarkNote, TimingKey } from "../components/bench/TimingKey";
 import { addToQueue, getQueue, isQueueActive, useBenchQueue } from "../lib/benchQueue";
 
 const VERDICT_TONE: Record<string, Tone> = { valid: "ok", noisy: "warn", invalid: "bad" };
@@ -478,7 +478,8 @@ export default function Benchmarks() {
 
       {error && <Notice tone="error">{error}</Notice>}
 
-      <Preflight tested={testedKinds} />
+      {/* With nothing to benchmark yet, loading a model is the step: the checklist waits below it. */}
+      {!noModelReady && <Preflight tested={testedKinds} />}
 
       {readyMessage && <Notice tone="success">{readyMessage}</Notice>}
 
@@ -498,6 +499,13 @@ export default function Benchmarks() {
           onGoEngines={() => goTo("engines")}
           onClose={noModelReady ? undefined : () => setStartOpen(false)}
         />
+      )}
+
+      {noModelReady && (
+        <details className="preflight-later">
+          <summary>Before you run: programs to close first</summary>
+          <Preflight tested={testedKinds} />
+        </details>
       )}
 
       <div className="split">
@@ -595,7 +603,7 @@ export default function Benchmarks() {
               <p className="small muted">{selectedModel} is not loaded yet; the engine loads it with its own default context, which may be smaller than the {tokensText(ctxCheck.needed)} this suite needs.</p>
             )}
             <div className="row">
-              <Button type="submit" variant="primary" icon="play" disabled={running || queueActive || (!hosted && (!selectedEngineUrl || !selectedModel))}>
+              <Button type="submit" variant="primary" icon="play" disabled={running || queueActive || (!hosted && (!selectedEngineUrl || !selectedModel))} aria-describedby={!running && !queueActive && !hosted && (!selectedEngineUrl || !selectedModel) ? "run-blocked" : undefined}>
                 Run
               </Button>
               <Button
@@ -610,6 +618,9 @@ export default function Benchmarks() {
                 <Button variant="danger" icon="stop" onClick={handleCancel}>
                   Cancel
                 </Button>
+              )}
+              {!running && !queueActive && !hosted && (!selectedEngineUrl || !selectedModel) && (
+                <span id="run-blocked" className="small muted">{!selectedEngineUrl ? "Load a model first: no engine is ready." : "Choose a model first."}</span>
               )}
             </div>
           </form>
@@ -741,6 +752,15 @@ export default function Benchmarks() {
             {chartResults.length > 0 && maxDecodeTps > 0 && (
               <Card>
                 <CardHeader title="Chat decode speed" actions={<span className="small subtle">Median tok/s, higher is faster</span>} />
+                {/* The caution hatch noisy bars are filled with (styles.css .bar-noisy). */}
+                <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true" focusable="false">
+                  <defs>
+                    <pattern id="hatch-noisy" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                      <rect width="3" height="6" fill="var(--text)" />
+                      <rect x="3" width="3" height="6" fill="var(--text)" opacity="0.35" />
+                    </pattern>
+                  </defs>
+                </svg>
                 <div className="stack" style={{ gap: 10 }}>
                   {chartResults.map((r) => {
                     const median = r.scenarios.find((sc) => sc.id === "chat")?.decode_tps.median ?? 0;
@@ -756,7 +776,7 @@ export default function Benchmarks() {
                           <rect className="track" x="0" y="0" width="100%" height="14" />
                           <rect data-testid="decode-bar" className={`bar-${t?.mark ?? r.validity}`} x="0" y="0" width={`${pctWidth}%`} height="14" />
                         </svg>
-                        <div className={`fig small ${markClass(t)}${posted.has(r.id) ? " posted" : ""}`} style={{ textAlign: "right" }} title={markLabel(t)}>{tps(median)}</div>
+                        <div className={`fig small ${markClass(t)}${posted.has(r.id) ? " posted" : ""}`} style={{ textAlign: "right" }} title={markLabel(t)}><span>{tps(median)}</span><MarkNote t={t} /></div>
                       </div>
                     );
                   })}
@@ -764,7 +784,7 @@ export default function Benchmarks() {
                 <div className="legend" style={{ marginTop: 14 }}>
                   {anyMarked && <TimingKey />}
                   <span><i style={{ background: "var(--text-2)" }} />{anyMarked ? "No race (one run, or unlike runs)" : "Valid run"}</span>
-                  <span><i style={{ background: "var(--text-3)" }} />Noisy run</span>
+                  <span><i className="swatch-hatch" />Noisy run</span>
                   <span><i className="outline" />Invalid run</span>
                 </div>
               </Card>
@@ -826,7 +846,7 @@ export default function Benchmarks() {
                         </td>
                         <td style={{ maxWidth: 0, width: "26%" }}>
                           <div className="cell-main truncate" title={r.model}>{r.model}</div>
-                          <div className="cell-sub truncate" title={r.id}>{r.created_at.slice(0, 16).replace("T", " ")} · <span className="mono">{r.id}</span></div>
+                          <div className="cell-sub truncate" title={r.id}>{dateTime(r.created_at)} · <span className="mono">{r.id}</span></div>
                         </td>
                         <td>
                           <div className="cell-flex" style={{ whiteSpace: "nowrap" }}>
@@ -849,6 +869,7 @@ export default function Benchmarks() {
                           title={[markLabel(t), spreadTitle(chatScenario?.decode_tps), chatScenario ? `${outputText(chatScenario)} tokens out` : null].filter(Boolean).join(". ") || undefined}
                         >
                           <span className={posted.has(r.id) ? "posted" : undefined}>{tps(decodeTpsMedian)}</span>
+                          <MarkNote t={t} />
                         </td>
                         <td className="num fig"><ToBest t={t} posted={posted.has(r.id)} /></td>
                         <td className="num">{r.quality ? pct(r.quality.accuracy) : ""}</td>

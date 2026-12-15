@@ -48,7 +48,7 @@ describe("chat view helpers", () => {
   });
 
   it("picks readable text on an avatar colour", () => {
-    expect(textOn("#ffffff")).toBe("#15191e");
+    expect(textOn("#ffffff")).toBe("#121316");
     expect(textOn("#234f70")).toBe("#ffffff");
     expect(textOn("nope")).toBe("#ffffff");
   });

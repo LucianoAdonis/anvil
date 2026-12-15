@@ -4,6 +4,7 @@ import { errorText } from "../../lib/format";
 import { followOutcome, outcomeLine, refusalAfter, refusalOf, withConsoleHint, type Refusal } from "../../lib/startOutcome";
 import { DecisionNote, RefusalNote } from "./StartDecisionNote";
 import { Button, Modal, Notice } from "../ui";
+import { modelIntent, useGoTo } from "../../lib/nav";
 
 /** Engines whose Run goes through the start guard, so a refused one can offer another port. */
 const GUARDED: EngineKind[] = ["llamacpp", "mlxlm", "lmstudio"];
@@ -16,7 +17,8 @@ function sentence(t: string): string {
 /** One click from a model to a loaded model: Anvil picks an installed engine that can serve it,
  * shows what it will run and what the start guard decided (start on which port, already served,
  * or refused with a free port), and runs it on confirmation. */
-export default function RunModelButton({ target, label, size = "sm" }: { target: RunTarget; label: string; size?: "sm" | "md" }) {
+export default function RunModelButton({ target, label, size = "sm", variant }: { target: RunTarget; label: string; size?: "sm" | "md"; variant?: "primary" | "secondary" }) {
+  const goTo = useGoTo();
   const [open, setOpen] = useState(false);
   const [plan, setPlan] = useState<RunPlan | null | undefined>(undefined);
   // The target as planned: with the port or Replace chosen after a refusal.
@@ -68,14 +70,19 @@ export default function RunModelButton({ target, label, size = "sm" }: { target:
 
   return (
     <>
-      <Button size={size} icon="play" onClick={() => void start()} aria-label={`Run ${label}`} title="Load this model in an installed engine">Run</Button>
+      <Button size={size} variant={variant} icon="play" onClick={() => void start()} aria-label={`Run ${label}`} title="Load this model in an installed engine">Run</Button>
       {open && (
         <Modal title={`Run ${label}`} onClose={() => setOpen(false)} width={560}>
           <div className="stack">
             {error && <Notice tone="error">{error}</Notice>}
             {plan === undefined && !error && <p className="muted small">Choosing an engine...</p>}
             {plan === null && !error && (
-              <Notice tone="warn">No installed engine can run this model yet. Install llama.cpp (any GGUF file), LM Studio or Ollama on the Engines page; an MLX folder needs MLX-LM on an Apple Silicon Mac.</Notice>
+              <Notice tone="warn">
+                No installed engine can run this model yet. Install llama.cpp (any GGUF file), LM Studio or Ollama on the Engines page; an MLX folder needs MLX-LM on an Apple Silicon Mac.
+                <div className="row" style={{ marginTop: 8 }}>
+                  <Button size="sm" icon="engine" onClick={() => { setOpen(false); goTo("engines"); }}>Open Engines</Button>
+                </div>
+              </Notice>
             )}
             {plan && !outcome && (
               <>
@@ -95,13 +102,20 @@ export default function RunModelButton({ target, label, size = "sm" }: { target:
             {outcome && said && (
               <Notice tone={said.tone}>
                 {sentence(said.text)}
-                {outcome.base_url ? ` Chat with it or benchmark it at ${outcome.base_url}.` : ""}
+                {outcome.base_url ? ` It answers at ${outcome.base_url}.` : ""}
                 {said.detail && <> <span className="small">{said.detail}</span></>}
               </Notice>
             )}
             {after && <Notice tone="error">{withConsoleHint(after)}</Notice>}
             <div className="row" style={{ justifyContent: "flex-end" }}>
-              <Button onClick={() => setOpen(false)}>{outcome ? "Close" : "Cancel"}</Button>
+              <Button variant={outcome?.base_url ? "ghost" : "secondary"} onClick={() => setOpen(false)}>{outcome ? "Close" : "Cancel"}</Button>
+              {/* The next step after a load: chat with it or measure it, with this engine and model chosen. */}
+              {outcome?.base_url && said?.tone !== "error" && (
+                <>
+                  <Button icon="benchmarks" onClick={() => { setOpen(false); goTo("benchmarks", modelIntent({ engine_url: outcome.base_url!, model: outcome.model })); }}>Quick benchmark</Button>
+                  <Button variant="primary" icon="chat" onClick={() => { setOpen(false); goTo("chat", modelIntent({ engine_url: outcome.base_url!, model: outcome.model })); }}>Chat with it</Button>
+                </>
+              )}
               {plan && !outcome && plan.steps.length > 0 && !refusedPlan && (
                 <Button variant="primary" icon="play" loading={busy} onClick={() => void run()}>Run with {ENGINE_NAMES[plan.engine]}</Button>
               )}

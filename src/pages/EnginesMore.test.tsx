@@ -15,6 +15,12 @@ import Engines from "./Engines";
 
 const card = async (name: string) => (await screen.findByRole("article", { name })) as HTMLElement;
 /** The install catalog starts collapsed; open it. */
+// Detect and connect starts collapsed, and engines for other systems (vLLM, SGLang on Linux)
+// are behind their own toggle: open both to see every card.
+const showAll = async () => {
+  await userEvent.click(await screen.findByRole("button", { name: /engines? for other systems/i }));
+  await userEvent.click(await screen.findByRole("button", { name: /show \d+ engines to connect/i }));
+};
 const showCatalog = async () => userEvent.click(await screen.findByRole("button", { name: /show \d+ engines to install/i }));
 
 function withInstalled(kinds: string[]) {
@@ -39,6 +45,7 @@ describe("Engines: more engines", () => {
 
   it("shows each new engine's also-called terms", async () => {
     render(<Engines />);
+    await showAll();
     expect(within(await card("text-generation-webui")).getByText(/oobabooga, ooba, TextGen, loader/)).toBeInTheDocument();
     expect(within(await card("KoboldCpp")).getByText(/Also called/)).toBeInTheDocument();
     expect(within(await card("vLLM")).getByText(/inference server/)).toBeInTheDocument();
@@ -46,6 +53,7 @@ describe("Engines: more engines", () => {
 
   it("puts engines Anvil cannot start under Detect and connect, with the note and the manual command", async () => {
     render(<Engines />);
+    await showAll();
     const section = (await screen.findByRole("heading", { name: "Detect and connect" })).closest("section") as HTMLElement;
     const names = within(section).getAllByRole("article").map((a) => a.getAttribute("aria-label"));
     expect(names).toEqual(expect.arrayContaining(["vLLM", "SGLang", "TabbyAPI", "text-generation-webui", "Jan", "LocalAI", "Lemonade Server", "GPT4All", "Msty Studio"]));
@@ -59,6 +67,7 @@ describe("Engines: more engines", () => {
 
   it("marks Basalt untested, under Detect and connect, with no install or launch button", async () => {
     render(<Engines />);
+    await showAll();
     const section = (await screen.findByRole("heading", { name: "Detect and connect" })).closest("section") as HTMLElement;
     const basalt = within(section).getByRole("article", { name: "Basalt" });
     expect(within(basalt).getByText("Untested")).toHaveAttribute("title", expect.stringMatching(/not yet checked against a real server/));
@@ -71,6 +80,7 @@ describe("Engines: more engines", () => {
 
   it("installs release-file engines through engine_install_release", async () => {
     render(<Engines />);
+    await showAll();
     await showCatalog();
     await userEvent.click(within(await card("llamafile")).getByRole("button", { name: /install llamafile/i }));
     expect(engineMoreApi.installRelease).toHaveBeenCalledWith("llamafile");
@@ -117,5 +127,18 @@ describe("Engines: more engines", () => {
     const kobold = await within(table).findByRole("row", { name: "KoboldCpp on :5001" });
     expect(within(kobold).getByText(":5001")).toHaveAttribute("title", "http://127.0.0.1:5001");
     expect(within(kobold).getByText("koboldcpp/Qwen3-8B-Q4_K_M")).toBeInTheDocument();
+  });
+
+  it("hides engines that cannot run on this OS, and keeps Detect and connect closed while nothing runs", async () => {
+    vi.mocked(api.enginesDetect).mockResolvedValue([]);
+    render(<Engines />);
+    const connect = (await screen.findByRole("heading", { name: "Detect and connect" })).closest("section") as HTMLElement;
+    expect(within(connect).queryAllByRole("article")).toHaveLength(0);
+    await userEvent.click(within(connect).getByRole("button", { name: /show \d+ engines to connect/i }));
+    const names = within(connect).getAllByRole("article").map((a) => a.getAttribute("aria-label"));
+    // The fixture PC runs Windows: vLLM and SGLang (Linux only) wait behind "other systems".
+    expect(names).not.toContain("vLLM");
+    await userEvent.click(screen.getByRole("button", { name: /engines? for other systems/i }));
+    expect(within(connect).getByRole("article", { name: "vLLM" })).toBeInTheDocument();
   });
 });

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, type DownloadItem, type DownloadState } from "../../lib/api";
 import { bytes, errorText } from "../../lib/format";
 import { Badge, Button, Card, CardHeader, Icon, Notice, ProgressBar, type Tone } from "../ui";
+import RunModelButton from "../engines/RunModelButton";
 
 const TONE: Record<DownloadState, Tone> = {
   queued: "neutral",
@@ -115,6 +116,10 @@ export default function DownloadsPanel({ onDone }: { onDone?: (item: DownloadIte
                   <div className="row" style={{ flexWrap: "nowrap", gap: 4 }}>
                     {live && (
                       <Button size="sm" variant="ghost" icon="stop" aria-label={`Pause ${name}`} title="Pause" onClick={() => void act(() => api.downloadPause(i.id))} />
+                    )}
+                    {/* The next step after a download: load it. */}
+                    {i.state === "done" && /\.gguf$/i.test(name) && (
+                      <RunModelButton target={{ path: i.dest, file_name: name, name: null }} label={name} />
                     )}
                     {(i.state === "paused" || i.state === "failed") && (
                       <Button size="sm" icon="play" aria-label={`Resume ${name}`} onClick={() => void act(() => api.downloadResume(i.id))}>Resume</Button>

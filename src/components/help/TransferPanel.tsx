@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { uxApi, type BundleFormat, type ExportOutcome, type ImportOutcome, type ImportPlan, type ImportStatus } from "../../lib/api";
-import { errorText } from "../../lib/format";
+import { errorText, date } from "../../lib/format";
 import { Badge, Button, Notice, TableWrap, Toggle, type Tone } from "../ui";
 
 const STATUS: Record<ImportStatus, { label: string; tone: Tone }> = {
@@ -109,7 +109,7 @@ export function TransferPanel({ onImported }: { onImported?: () => void }) {
       {plan && (
         <div className="stack">
           <p className="small muted">
-            {fileName}{plan.anvil_version && `, made by Anvil ${plan.anvil_version}`}{plan.exported_at && ` on ${plan.exported_at.slice(0, 10)}`}.
+            {fileName}{plan.anvil_version && `, made by Anvil ${plan.anvil_version}`}{plan.exported_at && ` on ${date(plan.exported_at)}`}.
           </p>
           <TableWrap>
             <table>

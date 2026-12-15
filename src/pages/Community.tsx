@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, type BuildTier, type CommunityResult } from "../lib/api";
-import { tps, errorText } from "../lib/format";
+import { tps, errorText, date } from "../lib/format";
 import buildsData from "../../data/builds.json";
 import {
   applyFilters,
@@ -32,11 +32,13 @@ import {
 } from "../lib/community";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
-import { Badge, Button, Card, EmptyState, Notice, PageHeader, Select, Skeleton, TableWrap, TextInput, type Tone } from "../components/ui";
+import { Badge, Button, Card, EmptyState, Notice, PageHeader, Provenance, Select, Skeleton, TableWrap, TextInput, type ProvenanceKind, type Tone } from "../components/ui";
 
 // Sources are categories, so they take series colours; green and yellow stay with the timing marks.
 const SOURCE_COLOR: Record<Source, string> = { community: "var(--series-1)", reported: "var(--series-3)", reference: "var(--series-2)" };
-const SOURCE_TONE: Record<Source, Tone> = { community: "accent", reported: "neutral", reference: "ok" };
+// Sources are provenance, not states: a tag whose border says how it was measured, with the series
+// swatch the chart and its key use, so the key and the row match.
+const SOURCE_KIND: Record<Source, ProvenanceKind> = { community: "measured", reported: "reported", reference: "measured" };
 const VERDICT_TONE: Record<string, Tone> = { valid: "ok", noisy: "warn", measured: "ok", verified: "neutral", snippet: "warn" };
 const CHART_ROWS = 8;
 
@@ -125,7 +127,7 @@ function RowDetails({ r }: { r: CommunityRow }) {
   if (r.source === "community") {
     items.push(["Context and slots", r.context == null && r.parallel == null ? "not shared" : `${r.context ?? "?"} tokens, ${r.parallel ?? "?"} slot${r.parallel === 1 ? "" : "s"}`]);
   }
-  items.push(["Date", r.date.slice(0, 10)]);
+  items.push(["Date", date(r.date)]);
   if (r.note) items.push(["Note", r.note]);
   if (r.sourceUrl) {
     items.push(["Source", <a href={r.sourceUrl} target="_blank" rel="noreferrer">{r.sourceUrl}</a>]);
@@ -200,7 +202,7 @@ function RowsTable({ group, sort, alike }: { group: Group; sort: SortKey; alike:
                   <td className="num"><ResultCell r={r} sort={sort} /></td>
                   <td>
                     <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
-                      <Badge tone={SOURCE_TONE[r.source]}>{SOURCE_NAMES[r.source]}</Badge>
+                      <Provenance kind={SOURCE_KIND[r.source]}><i className="source-swatch" style={{ background: SOURCE_COLOR[r.source] }} aria-hidden="true" />{SOURCE_NAMES[r.source]}</Provenance>
                       <Badge tone={VERDICT_TONE[r.verdict]}>{VERDICT_NAMES[r.verdict]}</Badge>
                     </div>
                     {r.sourceUrl && (

@@ -14,17 +14,20 @@ export const MOD = IS_MAC ? "Cmd" : "Ctrl";
 
 /** Pages reachable with Ctrl+1 to Ctrl+9, in sidebar order. */
 export const NUMBERED_PAGES = ["home", "dashboard", "chat", "engines", "models", "discover", "builds", "profiles", "benchmarks"] as const;
-const PAGE_LABEL: Record<string, string> = { builds: "Your build" };
+const PAGE_LABEL: Record<string, string> = { builds: "What runs on my PC" };
 
 export const SHORTCUTS: Shortcut[] = [
   { id: "palette", keys: [MOD, "K"], label: "Command palette: jump to a page, run an action, look up a term", group: "General" },
   { id: "shortcuts", keys: ["?"], label: "Show this list", group: "General" },
   { id: "glossary", keys: ["F1"], label: "Open the glossary", group: "General" },
   { id: "theme", keys: [MOD, "Shift", "L"], label: "Switch theme (system, light, dark)", group: "General" },
+  { id: "toast", keys: ["F6"], label: "Jump to the newest notification's button (Undo, Run it)", group: "General" },
   { id: "settings", keys: [MOD, ","], label: "Settings", group: "Go to" },
   ...NUMBERED_PAGES.map((p, i) => ({ id: `page-${p}`, keys: [MOD, String(i + 1)], label: PAGE_LABEL[p] ?? p[0].toUpperCase() + p.slice(1), group: "Go to" as const })),
   { id: "escape", keys: ["Esc"], label: "Close a dialog, panel or popover", group: "Editing" },
   { id: "save", keys: ["Enter"], label: "Save the form you are in (Profiles, Settings)", group: "Editing" },
+  { id: "profile-save", keys: [MOD, "S"], label: "Save the open profile (anywhere in the editor)", group: "Editing" },
+  { id: "profile-start", keys: [MOD, "Enter"], label: "Start the open profile", group: "Editing" },
   { id: "chat-new", keys: [MOD, "Shift", "O"], label: "New chat", group: "Chat" },
   { id: "chat-search", keys: [MOD, "Shift", "F"], label: "Search chats", group: "Chat" },
   { id: "chat-regenerate", keys: [MOD, "Shift", "G"], label: "Regenerate the last reply", group: "Chat" },

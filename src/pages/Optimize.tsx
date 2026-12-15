@@ -8,14 +8,13 @@ import {
   optimizeApi,
   type EngineKind,
   type EngineStatus,
-  type Evidence,
   type HardwareInfo,
   type LibraryFile,
   type OptimizeGoal,
   type Recommendation,
 } from "../lib/api";
 import { bytes, errorText } from "../lib/format";
-import { Badge, Button, Card, CardHeader, EmptyState, Icon, Notice, PageHeader, SegmentedControl, Section, Select, Skeleton, Stat, TableWrap, TextInput, useToast, type Tone } from "../components/ui";
+import { Button, Card, CardHeader, EmptyState, EvidenceTag, Icon, Notice, PageHeader, SegmentedControl, Section, Select, Skeleton, Stat, TableWrap, TextInput, useToast } from "../components/ui";
 import PromptBuilder, { CopyButton } from "./OptimizePrompts";
 import { HelpTip } from "../components/help/HelpTip";
 import { Tip } from "../components/Tip";
@@ -26,17 +25,8 @@ import { parseOptimizeIntent, selectProfileIntent, useGoTo, type OptimizePrefill
 
 type Tab = "optimizer" | "prompts";
 
-export const EVIDENCE: Record<Evidence, { label: string; tone: Tone; title: string }> = {
-  measured: { label: "Measured", tone: "ok", title: "Measured on the Anvil author's RTX 5090 PC (2026-11-28 and 2026-11-30), not on this PC; the reason gives the date and run count" },
-  estimate: { label: "Estimate", tone: "accent", title: "Computed from the GGUF header and your hardware" },
-  rule_of_thumb: { label: "Rule of thumb", tone: "warn", title: "Common practice, not measured on the author's PC" },
-  engine_default: { label: "Default", tone: "neutral", title: "The engine's own default, kept on purpose" },
-};
-
-export function EvidenceBadge({ evidence }: { evidence: Evidence }) {
-  const e = EVIDENCE[evidence];
-  return <Badge tone={e.tone} title={e.title}>{e.label}</Badge>;
-}
+/** Kept for callers that import it from here; the tag lives in the UI kit (Provenance). */
+export const EvidenceBadge = EvidenceTag;
 
 const GOALS = Object.keys(GOAL_LABELS) as OptimizeGoal[];
 const ENGINES: EngineKind[] = ["lmstudio", "llamacpp", "ollama", "strata"];
@@ -214,7 +204,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
           <Select label="Goal" value={goal} onChange={(e) => setGoal(e.target.value as OptimizeGoal)}>
             {GOALS.map((g) => <option key={g} value={g}>{GOAL_LABELS[g]}</option>)}
           </Select>
-          <Select label={<span>Engine <HelpTip term="engine" /></span>} value={engine} onChange={(e) => setEngine(e.target.value as EngineKind)} hint={running ? `Running at ${running.base_url}` : "Not running: recommendations still work"}>
+          <Select label="Engine" help={<HelpTip term="engine" />} value={engine} onChange={(e) => setEngine(e.target.value as EngineKind)} hint={running ? `Running at ${running.base_url}` : "Not running: recommendations still work"}>
             {ENGINES.map((k) => <option key={k} value={k}>{ENGINE_NAMES[k]}</option>)}
           </Select>
           <Select label="Model" value={model} onChange={(e) => setModel(e.target.value)} hint="What the engine lists; client configs use this id">
@@ -225,7 +215,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
               <option key={f.path} value={f.file_name.replace(/\.gguf$/i, "")}>{f.file_name} (library)</option>
             ))}
           </Select>
-          <Select label={<span>Model file <HelpTip term="gguf" /></span>} value={modelPath} onChange={(e) => setModelPath(e.target.value)} hint="Its header drives the memory estimate">
+          <Select label="Model file" help={<HelpTip term="gguf" />} value={modelPath} onChange={(e) => setModelPath(e.target.value)} hint="Its header drives the memory estimate">
             <option value="">No file (no estimate)</option>
             {files.map((f) => <option key={f.path} value={f.path}>{f.file_name} ({bytes(modelBytes(f))})</option>)}
           </Select>
@@ -239,11 +229,11 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
               onChange={(e) => setAgents(Math.min(16, Math.max(1, Number(e.target.value) || 1)))}
             />
           )}
-          <Select label={<span>Context per slot <HelpTip term="context" /></span>} value={context ?? ""} onChange={(e) => setContext(e.target.value ? Number(e.target.value) : null)}>
+          <Select label="Context per slot" help={<HelpTip term="context" />} value={context ?? ""} onChange={(e) => setContext(e.target.value ? Number(e.target.value) : null)}>
             <option value="">Recommended for the goal</option>
             {CONTEXTS.map((c) => <option key={c} value={c}>{ctxLabel(c)}</option>)}
           </Select>
-          <Select label={<span>Draft model <HelpTip term="speculative" /></span>} value={draft} onChange={(e) => setDraft(e.target.value)} hint="Optional, for speculative decoding on llama.cpp">
+          <Select label="Draft model" help={<HelpTip term="speculative" />} value={draft} onChange={(e) => setDraft(e.target.value)} hint="Optional, for speculative decoding on llama.cpp">
             <option value="">None</option>
             {files.map((f) => <option key={f.path} value={f.path}>{f.file_name}</option>)}
           </Select>
@@ -260,7 +250,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
         {!rec && busy && <Skeleton height={220} />}
         {rec && (
           <>
-            <div className="grid-tiles" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))" }}>
+            <div className="grid-tiles">
               <Stat label="Parallel slots" value={rec.slots} hint={isExpert ? undefined : rec.slots === 1 ? "one request at a time" : `${rec.slots} requests at once`} />
               <Stat label="Context per slot" value={ctxLabel(rec.context_per_slot)} hint={`${ctxLabel(rec.total_context)} in total`} />
               <Stat label="KV cache" value={rec.kv_cache} hint={rec.kv_per_slot_bytes != null ? `${bytes(rec.kv_per_slot_bytes)} per slot` : "no header to size it"} />
@@ -323,7 +313,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
                       <span className="spacer" />
                       <CopyButton text={rec.launch.join("\n")} />
                     </div>
-                    <pre className="console">{rec.launch.join("\n")}</pre>
+                    <pre className="console" tabIndex={0} role="region" aria-label="Launch command">{rec.launch.join("\n")}</pre>
                   </>
                 )}
                 <div className="card-foot">
@@ -373,7 +363,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
                         <span className="spacer" />
                         <CopyButton text={f.content} />
                       </div>
-                      <pre className="console">{f.content}</pre>
+                      <pre className="console" tabIndex={0} role="region" aria-label={`Contents of ${f.path_hint}`}>{f.content}</pre>
                     </div>
                   ))}
                 </div>

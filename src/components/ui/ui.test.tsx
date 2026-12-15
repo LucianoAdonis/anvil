@@ -28,13 +28,14 @@ describe("UI kit", () => {
     svgs.forEach((s) => expect(s).toHaveAttribute("aria-hidden", "true"));
   });
 
-  it("Button: variants, icon-only names, loading disables", async () => {
+  it("Button: variants, icon-only names, loading ignores presses but keeps focus", async () => {
     const onClick = vi.fn();
+    const onSave = vi.fn();
     render(
       <>
         <Button variant="primary" icon="play" onClick={onClick}>Launch</Button>
         <Button icon="refresh" aria-label="Refresh list" />
-        <Button loading>Saving</Button>
+        <Button loading onClick={onSave}>Saving</Button>
       </>,
     );
     const launch = screen.getByRole("button", { name: "Launch" });
@@ -43,7 +44,11 @@ describe("UI kit", () => {
     await userEvent.click(launch);
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Refresh list" })).toHaveClass("btn-icon");
-    expect(screen.getByRole("button", { name: "Saving" })).toBeDisabled();
+    const saving = screen.getByRole("button", { name: "Saving" });
+    expect(saving).not.toBeDisabled();
+    expect(saving).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(saving);
+    expect(onSave).not.toHaveBeenCalled();
   });
 
   it("Badge maps tone to a pill class", () => {
@@ -131,6 +136,35 @@ describe("UI kit", () => {
     await userEvent.keyboard("{Enter}");
     expect(onSelect).toHaveBeenCalled();
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    // Focus goes back to the trigger, not to the page.
+    expect(trigger).toHaveFocus();
+  });
+
+  it("Field names its control by the label alone; the hint and help are separate", () => {
+    render(<Select label="Engine" help={<button type="button" aria-label="What is Engine?">?</button>} hint="Running at http://127.0.0.1:1235" value="a" onChange={() => {}}><option value="a">A</option></Select>);
+    const select = screen.getByRole("combobox", { name: "Engine" });
+    expect(select).toHaveAccessibleDescription("Running at http://127.0.0.1:1235");
+    render(<Toggle label="Share results" hint="Opt in" checked={false} onChange={() => {}} />);
+    expect(screen.getByRole("switch", { name: "Share results" })).toHaveAccessibleDescription("Opt in");
+  });
+
+  it("A toast with a button stays 20 s and pauses while hovered", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    function Demo() {
+      const notify = useToast();
+      return <Button onClick={() => notify({ title: "Chat deleted", action: { label: "Undo", onClick: () => {} }, duration: 8000 })}>Go</Button>;
+    }
+    render(<ToastProvider><Demo /></ToastProvider>);
+    await userEvent.click(screen.getByRole("button", { name: "Go" }));
+    act(() => { vi.advanceTimersByTime(10000); });
+    expect(screen.getByText("Chat deleted")).toBeInTheDocument();
+    await userEvent.hover(screen.getByText("Chat deleted"));
+    act(() => { vi.advanceTimersByTime(30000); });
+    expect(screen.getByText("Chat deleted")).toBeInTheDocument();
+    await userEvent.unhover(screen.getByText("Chat deleted"));
+    act(() => { vi.advanceTimersByTime(21000); });
+    expect(screen.queryByText("Chat deleted")).not.toBeInTheDocument();
+    vi.useRealTimers();
   });
 
   it("Toasts appear, can be dismissed, and expire", async () => {

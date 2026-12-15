@@ -1,24 +1,18 @@
 // The upgrade advisor on the Hardware page (issue #19): each rule that applies, with what Anvil
 // saw, what to do, the expected effect, and the measurement or reference behind it.
-import type { Evidence, HardwareAdvice, UpgradeSuggestion } from "../../lib/api";
-import { Badge, Card, CardHeader, Icon, Notice, Skeleton, TableWrap, type IconName, type Tone } from "../ui";
+import type { HardwareAdvice, UpgradeSuggestion } from "../../lib/api";
+import { Badge, Card, CardHeader, EvidenceTag, Icon, Notice, Skeleton, TableWrap, type IconName, type Tone } from "../ui";
 import { ForNewcomers, useExperience } from "../../lib/experience";
-
-const EVIDENCE: Record<Evidence, { label: string; tone: Tone; title: string }> = {
-  measured: { label: "Measured", tone: "ok", title: "Measured on the Anvil author's RTX 5090 PC, not on this PC; the source gives the date" },
-  estimate: { label: "Estimate", tone: "accent", title: "Computed from your hardware and model sizes" },
-  rule_of_thumb: { label: "Rule of thumb", tone: "warn", title: "Common practice, not measured on the author's PC" },
-  engine_default: { label: "Engine default", tone: "neutral", title: "The engine's own default" },
-};
 
 /** Memory sizes in binary GB, as modules are sold (a 32 GB stick, not 34.4 GB). */
 const gib = (b: number) => `${Math.round(b / 1024 ** 3)} GB`;
 const modelGb = (b: number) => `${(b / 1e9).toFixed(1)} GB`;
 
+// Advice levels are one shape (outlined tags); the one that asks for action is the accent tag.
 const LEVEL: Record<UpgradeSuggestion["level"], { label: string; tone: Tone }> = {
-  warn: { label: "Worth fixing", tone: "warn" },
-  info: { label: "Good to know", tone: "accent" },
-  good: { label: "All good", tone: "ok" },
+  warn: { label: "Worth fixing", tone: "accent" },
+  info: { label: "Good to know", tone: "neutral" },
+  good: { label: "All good", tone: "neutral" },
 };
 
 const PART_ICON: Record<UpgradeSuggestion["part"], IconName> = { gpu: "hardware", memory: "memory", power: "zap", driver: "refresh" };
@@ -26,7 +20,6 @@ const PART_ICON: Record<UpgradeSuggestion["part"], IconName> = { gpu: "hardware"
 function SuggestionCard({ s }: { s: UpgradeSuggestion }) {
   // Experts get the evidence unfolded: data over advice.
   const { isExpert } = useExperience();
-  const ev = EVIDENCE[s.evidence];
   return (
     <li className={`advice-item advice-${s.level}`} aria-label={s.title}>
       <div className="row" style={{ gap: 8, alignItems: "flex-start" }}>
@@ -34,8 +27,8 @@ function SuggestionCard({ s }: { s: UpgradeSuggestion }) {
         <div className="stack" style={{ gap: 6, flex: 1, minWidth: 0 }}>
           <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
             <strong>{s.title}</strong>
-            <Badge tone={LEVEL[s.level].tone} dot>{LEVEL[s.level].label}</Badge>
-            <Badge tone={ev.tone} title={ev.title}>{ev.label}</Badge>
+            <Badge tone={LEVEL[s.level].tone}>{LEVEL[s.level].label}</Badge>
+            <EvidenceTag evidence={s.evidence} />
             <span className="small subtle">{s.confidence} confidence</span>
           </div>
           <p className="small" style={{ margin: 0 }}>{s.observed}</p>
@@ -68,7 +61,7 @@ function MemoryTable({ advice }: { advice: HardwareAdvice }) {
       <TableWrap>
       <table className="small" aria-label="Memory modules">
         <thead>
-          <tr><th>Slot</th><th>Size</th><th>Type</th><th>Running at</th><th>Rated</th><th>Part</th></tr>
+          <tr><th>Slot</th><th className="num">Size</th><th>Type</th><th className="num">Running at</th><th className="num">Rated</th><th>Part</th></tr>
         </thead>
         <tbody>
           {d.memory.map((m, i) => (

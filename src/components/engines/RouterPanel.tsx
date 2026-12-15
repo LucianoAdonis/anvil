@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type RouterModelState, type RouterModelView, type RouterStatus } from "../../lib/api";
+import { api, chatApi, type RouterModelState, type RouterModelView, type RouterStatus } from "../../lib/api";
 import { errorText } from "../../lib/format";
 import { refreshEngines } from "../../lib/engineStatus";
 import { Badge, Button, Notice, Section, TableWrap, type Tone } from "../ui";
@@ -105,6 +105,13 @@ export default function RouterPanel({ refreshKey = 0 }: { refreshKey?: number })
             <Button size="sm" icon="play" loading={busy === "start"} disabled={busy !== null} onClick={() => void act("start", async () => `The llama.cpp router answers on ${await api.routerStart()}/v1`)}>Start router</Button>
           )}
         </div>
+        {status.preset_path && (
+          <p className="small subtle row" style={{ gap: 6, alignItems: "center" }}>
+            <span>Preset file (Anvil rewrites it on every load):</span>
+            <code className="mono truncate" title={status.preset_path}>{status.preset_path}</code>
+            <Button size="sm" variant="ghost" icon="folder" onClick={() => void chatApi.revealFile(status.preset_path).catch((e) => setError(errorText(e)))}>Show preset file</Button>
+          </p>
+        )}
         {status.models.length === 0 ? (
           <p className="muted small">No llama.cpp profiles yet. Save one on the Profiles page, or quick launch a model file, and it shows up here by name.</p>
         ) : (

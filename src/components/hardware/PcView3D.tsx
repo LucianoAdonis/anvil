@@ -15,18 +15,47 @@ interface Look {
   opacity?: number;
 }
 
-function look(kind: PartKind, dark: boolean): Look {
+/** The app's palette, read from the CSS tokens (styles.css), so the PC sits on the same warm
+ *  graphite and paper as everything else, in both themes. Metals stay neutral greys. */
+export interface Palette {
+  ground: string;
+  shell: string;
+  board: string;
+  dim: string;
+  part: string;
+  ink: string;
+  bad: string;
+}
+
+function token(name: string, fallback: string): string {
+  if (typeof document === "undefined") return fallback;
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+}
+
+export function readPalette(dark: boolean): Palette {
+  return {
+    ground: token("--sunken", dark ? "#181a1d" : "#ededea"),
+    shell: token("--surface-2", dark ? "#24262a" : "#f7f6f3"),
+    board: token("--rail", "#151619"),
+    dim: token("--text-3", "#6c6a65"),
+    part: token("--text-2", "#4f4e4a"),
+    ink: token("--text", dark ? "#e6e3dd" : "#141518"),
+    bad: token("--bad", "#c22f22"),
+  };
+}
+
+function look(kind: PartKind, c: Palette): Look {
   switch (kind) {
-    case "case": return { color: dark ? "#1b1f26" : "#eef0f3", metalness: 0.1, roughness: 0.8 };
-    case "board": return { color: dark ? "#20262e" : "#2b3138", metalness: 0.2, roughness: 0.7 };
-    case "cpu": return { color: "#b9bec6", metalness: 1, roughness: 0.4 };
-    case "soc": return { color: "#c9ccd1", metalness: 1, roughness: 0.35 };
-    case "ram": return { color: "#8a9099", metalness: 0.9, roughness: 0.45 };
-    case "ram_empty": return { color: "#7d8fa3", metalness: 0, roughness: 1, opacity: 0.18 };
-    case "gpu": return { color: "#a7adb5", metalness: 1, roughness: 0.38 };
-    case "m2": return { color: "#3a4048", metalness: 0.6, roughness: 0.5 };
-    case "sata": return { color: "#5a6068", metalness: 0.7, roughness: 0.5 };
-    case "psu": return { color: dark ? "#2a2f36" : "#d9dce1", metalness: 0.3, roughness: 0.6 };
+    case "case": return { color: c.shell, metalness: 0.1, roughness: 0.8 };
+    case "board": return { color: c.board, metalness: 0.2, roughness: 0.7 };
+    case "cpu": return { color: "#bebbb5", metalness: 1, roughness: 0.4 };
+    case "soc": return { color: "#cac7c1", metalness: 1, roughness: 0.35 };
+    case "ram": return { color: "#8e8b85", metalness: 0.9, roughness: 0.45 };
+    case "ram_empty": return { color: c.dim, metalness: 0, roughness: 1, opacity: 0.18 };
+    case "gpu": return { color: "#aba8a2", metalness: 1, roughness: 0.38 };
+    case "m2": return { color: c.part, metalness: 0.6, roughness: 0.5 };
+    case "sata": return { color: c.dim, metalness: 0.7, roughness: 0.5 };
+    case "psu": return { color: c.shell, metalness: 0.3, roughness: 0.6 };
   }
 }
 
@@ -73,11 +102,11 @@ function Controls() {
   return null;
 }
 
-function Part({ part, dark, hovered, onHover }: { part: PcPart; dark: boolean; hovered: boolean; onHover: (id: string | null) => void }) {
-  const l = look(part.kind, dark);
+function Part({ part, palette, hovered, onHover }: { part: PcPart; palette: Palette; hovered: boolean; onHover: (id: string | null) => void }) {
+  const l = look(part.kind, palette);
   const interactive = part.kind !== "case" && part.kind !== "board";
   // A steady glow on flagged parts (no animation: the canvas draws only on demand).
-  const glow = hovered ? 0.3 : part.flagged ? 0.16 : 0;
+  const glow = hovered ? 0.15 : part.flagged ? 0.16 : 0;
   return (
     <mesh
       position={part.position}
@@ -91,7 +120,8 @@ function Part({ part, dark, hovered, onHover }: { part: PcPart; dark: boolean; h
         roughness={l.roughness}
         transparent={l.opacity != null}
         opacity={l.opacity ?? 1}
-        emissive={part.flagged ? "#f5a524" : "#5b8def"}
+        // A flagged part glows in the problem colour; hover lifts a part in ink, never a blue glow.
+        emissive={part.flagged ? palette.bad : palette.ink}
         emissiveIntensity={glow}
       />
     </mesh>
@@ -103,16 +133,17 @@ export default function PcView3D({ parts, dark }: { parts: PcPart[]; dark: boole
   const hovered = useMemo(() => parts.find((p) => p.id === hover) ?? null, [parts, hover]);
   // Frame the model: a Mac's logic board is far smaller than an ATX case.
   const extent = useMemo(() => Math.max(10, ...parts.map((p) => Math.max(Math.abs(p.position[0]) + p.size[0] / 2, Math.abs(p.position[1]) + p.size[1] / 2))), [parts]);
+  const palette = useMemo(() => readPalette(dark), [dark]);
   const camera = useMemo(() => ({ position: [extent * 1.65, extent * 0.95, extent * 2.7] as [number, number, number], fov: 40 }), [extent]);
   return (
-    <div className="pc-view-3d" style={{ position: "relative", height: 380, borderRadius: 12, overflow: "hidden" }}>
-      <Canvas camera={camera} dpr={[1, 2]} frameloop="demand" aria-label="3D view of this PC">
-        <color attach="background" args={[dark ? "#0f1216" : "#f6f7f9"]} />
+    <div className="pc-view-3d" role="img" aria-label="3D view of this PC">
+      <Canvas camera={camera} dpr={[1, 2]} frameloop="demand">
+        <color attach="background" args={[palette.ground]} />
         <Studio />
-        <hemisphereLight args={["#ffffff", dark ? "#1a1d22" : "#c7ccd3", 0.5]} />
+        <hemisphereLight args={["#ffffff", palette.ground, 0.5]} />
         <directionalLight position={[30, 40, 50]} intensity={1.2} />
         <directionalLight position={[-40, 10, -20]} intensity={0.4} />
-        {parts.map((p) => <Part key={p.id} part={p} dark={dark} hovered={hover === p.id} onHover={setHover} />)}
+        {parts.map((p) => <Part key={p.id} part={p} palette={palette} hovered={hover === p.id} onHover={setHover} />)}
         <Controls />
       </Canvas>
       <div className="pc-view-label small" aria-live="polite" style={{ position: "absolute", left: 12, bottom: 10, pointerEvents: "none" }}>

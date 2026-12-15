@@ -6,7 +6,7 @@
 // effective::lmstudio_not_applied).
 import { useEffect, useState, type ReactNode } from "react";
 import { autoValue, type AutoNumber, type EngineKind, type GpuLayers, type Profile } from "../../lib/api";
-import { Badge, Toggle } from "../ui";
+import { Badge, Field, Toggle } from "../ui";
 
 export type TypedField =
   | "cpu_moe" | "mlock" | "no_mmap" | "fit_target" | "mmproj"
@@ -52,8 +52,7 @@ export function AutoNumberField({ label, help, value, onChange, autoHint }: {
 }) {
   const n = autoValue(value);
   return (
-    <label>
-      <span>{label} {help}</span>
+    <Field label={label} help={help} hint={n == null ? autoHint : "Empty is Auto"}>
       <input
         type="text"
         inputMode="numeric"
@@ -61,8 +60,7 @@ export function AutoNumberField({ label, help, value, onChange, autoHint }: {
         placeholder="Auto"
         onChange={(ev) => onChange(num(ev.target.value, 1) ?? "auto")}
       />
-      <span className="field-hint">{n == null ? autoHint : "Empty is Auto"}</span>
-    </label>
+    </Field>
   );
 }
 
@@ -124,11 +122,9 @@ function TextField({ label, field, profile, onChange, placeholder, hint }: {
   hint?: string;
 }) {
   return (
-    <label>
-      <span>{label} <NotApplied engine={profile.engine} field={field} /></span>
+    <Field label={label} help={<NotApplied engine={profile.engine} field={field} />} hint={hint}>
       <input type="text" value={profile[field] ?? ""} placeholder={placeholder} onChange={(ev) => onChange(field, ev.target.value.trim() === "" ? null : ev.target.value)} />
-      {hint && <span className="field-hint">{hint}</span>}
-    </label>
+    </Field>
   );
 }
 

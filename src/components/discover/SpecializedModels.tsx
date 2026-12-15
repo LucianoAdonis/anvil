@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import type { DownloadItem, FitLabel, SpecializedEntry, SpecializedFilter, SpecializedModel, SpecializedView } from "../../lib/api";
-import { bytes, errorText } from "../../lib/format";
+import { bytes, errorText, num } from "../../lib/format";
 import { Badge, Button, Chip, EmptyState, Icon, Notice, SegmentedControl, SkeletonCards, type Tone } from "../ui";
 
 const FIT_TEXT: Record<FitLabel, { tone: Tone; text: string }> = {
@@ -113,8 +113,8 @@ function SpecializedCard({ entry, state, onDownload }: {
 
       <div className="hub-foot">
         <p className="small subtle">
-          {pop.hf_downloads_30d != null ? `${pop.hf_downloads_30d.toLocaleString("en-US")} downloads in 30 days` : "Download count not published"}
-          {pop.likes != null ? `, ${pop.likes.toLocaleString("en-US")} likes` : ""}{" "}
+          {pop.hf_downloads_30d != null ? `${num(pop.hf_downloads_30d)} downloads in 30 days` : "Download count not published"}
+          {pop.likes != null ? `, ${num(pop.likes)} likes` : ""}{" "}
           (<a href={pop.source_url} target="_blank" rel="noreferrer">Hugging Face, as of {pop.as_of}</a>)
         </p>
         {m.links.length > 0 && (

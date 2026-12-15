@@ -1,15 +1,16 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./styles.css";
 import { api, type AppInfo, type DiagnosticsInfo } from "./lib/api";
+import { refreshEngines } from "./lib/engineStatus";
 import { chooseTheme, getTheme, nextTheme, parseTheme, setTheme, THEME_CHOICES, useTheme, type ThemeChoice } from "./lib/theme";
-import { Icon, Menu, Notice, Skeleton, ToastProvider, type IconName } from "./components/ui";
+import { Icon, Menu, Notice, Skeleton, ToastProvider, useToast, type IconName } from "./components/ui";
 import { BrandMark } from "./components/ui";
 import StatusBar, { useShellStatus } from "./components/StatusBar";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { useEngineSlice } from "./lib/engineStatus";
 import { errorText } from "./lib/format";
 import { TipsProvider } from "./lib/tips";
-import { ExperienceProvider } from "./lib/experience";
+import { ExperienceProvider, useExperience } from "./lib/experience";
 import { UpdateButton, UpdatesProvider } from "./lib/updates";
 import Home from "./pages/Home";
 import Engines from "./pages/Engines";
@@ -66,8 +67,9 @@ export const NAV: { label: string | null; items: NavItem[] }[] = [
       { id: "engines", label: "Engines", icon: "engine" },
       { id: "models", label: "Models", icon: "models" },
       { id: "discover", label: "Discover", icon: "sparkles" },
-      { id: "builds", label: "Your build", icon: "gauge" },
+      { id: "builds", label: "What runs on my PC", icon: "gauge" },
       { id: "profiles", label: "Profiles", icon: "profiles" },
+      { id: "optimize", label: "Optimize", icon: "zap" },
     ],
   },
   {
@@ -86,10 +88,19 @@ export const NAV: { label: string | null; items: NavItem[] }[] = [
       { id: "hardware", label: "Hardware", icon: "hardware" },
       { id: "glossary", label: "Glossary", icon: "info" },
       { id: "settings", label: "Settings", icon: "settings" },
-      { id: "optimize", label: "Optimize", icon: "zap" },
     ],
   },
 ];
+
+/** "New to local models": the pages of the first ten minutes, in this order. Discover sits under
+ * Models (where a model comes from); every other page waits in a collapsed More group. */
+export const NEWCOMER_PAGES: PageId[] = ["home", "chat", "engines", "models", "discover", "benchmarks", "settings"];
+const NAV_SUB: Partial<Record<PageId, true>> = { discover: true };
+const MORE_KEY = "anvil.nav.more";
+
+export function pageLabel(id: PageId): string {
+  return NAV.flatMap((g) => g.items).find((i) => i.id === id)?.label ?? id;
+}
 
 // Extra words the command palette matches for each page.
 const PAGE_WORDS: Partial<Record<PageId, string>> = {
@@ -98,7 +109,7 @@ const PAGE_WORDS: Partial<Record<PageId, string>> = {
   discover: "hugging face search download new models",
   profiles: "launch config arguments flags env",
   benchmarks: "speed test tokens per second",
-  builds: "hardware what to expect",
+  builds: "your build hardware what to expect tier which models run on this pc",
   integrations: "tools claude code continue cline opencode",
   tools: "mcp servers web search fetch browser playwright filesystem git memory skills agent tool calls",
   glossary: "help terms explain learn",
@@ -178,8 +189,8 @@ function PageLoading() {
 
 /** The status bar, subscribed to the shared engine state itself, so a poll re-renders it and
  *  not the whole shell (with the open page and Chat). */
-function ShellStatusBar({ version, onOpenEngines }: { version: string | null; onOpenEngines: () => void }) {
-  const status = useShellStatus();
+function ShellStatusBar({ version, onOpenEngines, onJobNext }: { version: string | null; onOpenEngines: () => void; onJobNext: (page: string, intent?: string) => void }) {
+  const status = useShellStatus(onJobNext);
   return (
     <StatusBar
       engines={status.engines}
@@ -246,6 +257,32 @@ function Shell() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [diag, setDiag] = useState<DiagnosticsInfo | null>(null);
+  const goToRef = useRef<(p: PageId, intent?: string) => void>(() => {});
+  const notify = useToast();
+  const { level } = useExperience();
+  const simpleNav = level === "new";
+  const [moreOpen, setMoreOpen] = useState(() => {
+    try {
+      return window.localStorage.getItem(MORE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleMore = () => setMoreOpen((o) => {
+    try {
+      window.localStorage.setItem(MORE_KEY, o ? "0" : "1");
+    } catch {
+      // Storage can be off; the group just starts collapsed.
+    }
+    return !o;
+  });
+  // A page change from the keyboard or the palette moves focus to the new page's heading, so a
+  // screen reader says where it landed; a click on the nav keeps focus on the nav.
+  const focusHeading = useRef(false);
+  const openPage = (p: PageId) => {
+    focusHeading.current = true;
+    setPage(p);
+  };
   const mainRef = useRef<HTMLElement>(null);
   const [palette, setPalette] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
@@ -288,9 +325,17 @@ function Shell() {
       });
   }, [openGuide]);
 
-  // Each page starts at the top.
+  // Each page starts at the top, with its name in the window title.
   useEffect(() => {
     mainRef.current?.scrollTo?.({ top: 0 });
+    document.title = `${pageLabel(page)} · Anvil`;
+    if (!focusHeading.current) return;
+    focusHeading.current = false;
+    const t = window.setTimeout(() => {
+      const h = Array.from(mainRef.current?.querySelectorAll<HTMLElement>("h1") ?? []).find((el) => !el.closest("[hidden]"));
+      h?.focus();
+    }, 0);
+    return () => window.clearTimeout(t);
   }, [page]);
 
   // Stable context values, so their consumers do not re-render with every shell render.
@@ -308,8 +353,10 @@ function Shell() {
     if (intent) setIntent(p, intent);
     setPage(p);
   }, []);
+  goToRef.current = goTo;
   const nav = useCallback((p: string, intent?: string) => goTo(p as PageId, intent), [goTo]);
   const openEngines = useCallback(() => setPage("engines"), []);
+  const jobNext = useCallback((p: string, intent?: string) => goToRef.current(p as PageId, intent), []);
 
   // Global shortcuts (src/lib/shortcuts.ts). Only Ctrl+K works while one of our dialogs is open.
   useEffect(() => {
@@ -324,13 +371,50 @@ function Shell() {
       if (document.querySelector(".overlay, .drawer-layer")) return;
       e.preventDefault();
       if (action.type === "shortcuts") setShortcuts(true);
-      else if (action.type === "glossary") setPage("glossary");
+      else if (action.type === "glossary") openPage("glossary");
       else if (action.type === "theme") void chooseTheme(nextTheme(getTheme()));
-      else if (action.type === "page") setPage(action.page as PageId);
+      else if (action.type === "page") openPage(action.page as PageId);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // Profiles, runs and router models as palette entries: Start, Edit, Stop, Load and Unload.
+  // Read each time the palette opens, so the list matches what is saved and running now.
+  const [paletteLive, setPaletteLive] = useState<PaletteItem[]>([]);
+  useEffect(() => {
+    if (!palette) return;
+    let live = true;
+    const done = (title: string, text?: string) => {
+      notify({ title, text, tone: "ok" });
+      void refreshEngines({ force: true });
+    };
+    const failed = (title: string) => (e: unknown) => notify({ title, text: errorText(e), tone: "bad" });
+    Promise.allSettled([api.profilesList(), api.engineRuns(), api.routerStatus()]).then(([profiles, runs, router]) => {
+      if (!live) return;
+      const items: PaletteItem[] = [];
+      for (const p of profiles.status === "fulfilled" ? profiles.value ?? [] : []) {
+        items.push(
+          { id: `profile-start-${p.name}`, label: `Start ${p.name}`, group: "Profiles", icon: "play", keywords: `profile run launch ${p.model} ${p.engine}`, run: () => goTo("profiles", `start:${p.name}`) },
+          { id: `profile-edit-${p.name}`, label: `Edit ${p.name}`, group: "Profiles", icon: "pencil", keywords: `profile open change ${p.model} ${p.engine}`, run: () => goTo("profiles", `select:${p.name}`) },
+        );
+      }
+      for (const r of runs.status === "fulfilled" ? runs.value ?? [] : []) {
+        if (r.state !== "running" && r.state !== "starting") continue;
+        items.push({ id: `run-stop-${r.key}`, label: `Stop ${r.key}`, group: "Profiles", icon: "stop", keywords: `stop end kill running ${r.engine} ${r.loaded_models.join(" ")}`, run: () => void api.engineStop(r.key).then((o) => done(o?.message ?? `Stopped ${r.key}`)).catch(failed(`Could not stop ${r.key}`)) });
+      }
+      const rs = router.status === "fulfilled" ? router.value : null;
+      if (rs?.running) {
+        for (const m of rs.models) {
+          if (m.state === "loaded") items.push({ id: `router-unload-${m.id}`, label: `Router: unload ${m.id}`, group: "Profiles", icon: "stop", keywords: "llama.cpp router model free memory", run: () => void api.routerUnload(m.id).then((t) => done(`Unloaded ${m.id}`, t)).catch(failed(`Could not unload ${m.id}`)) });
+          else if (m.state === "unloaded" || m.state === "sleeping") items.push({ id: `router-load-${m.id}`, label: `Router: load ${m.id}`, group: "Profiles", icon: "play", keywords: "llama.cpp router model", run: () => void api.routerLoad(m.id).then((t) => done(`Loaded ${m.id}`, t)).catch(failed(`Could not load ${m.id}`)) });
+        }
+      }
+      setPaletteLive(items);
+    });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [palette]);
 
   const paletteItems: PaletteItem[] = [
     ...NAV.flatMap((g) => g.items).map((item) => {
@@ -342,7 +426,7 @@ function Shell() {
         icon: item.icon,
         keywords: `go to open ${item.id} ${PAGE_WORDS[item.id] ?? ""}`,
         keys: n >= 0 ? [MOD, String(n + 1)] : item.id === "settings" ? [MOD, ","] : undefined,
-        run: () => setPage(item.id),
+        run: () => openPage(item.id),
       };
     }),
     { id: "act-new-profile", label: "New profile", group: "Actions", icon: "plus", keywords: "create profile launch config engine", run: () => goTo("profiles", "new") },
@@ -361,7 +445,8 @@ function Shell() {
     { id: "act-privacy", label: "What Anvil changes on your PC", group: "Actions", icon: "folder", keywords: "privacy telemetry network files uninstall disk", run: () => goTo("settings", "privacy") },
     { id: "act-diagnostics", label: "Open logs folder or create a diagnostics file", group: "Actions", icon: "folder", keywords: "logs crash debug bug report support diagnostics", run: () => goTo("settings", "diagnostics") },
     { id: "act-updates", label: "Check for Anvil updates", group: "Actions", icon: "refresh", keywords: "version upgrade", run: () => goTo("settings", "updates") },
-    { id: "act-bench", label: "Run a benchmark", group: "Actions", icon: "benchmarks", keywords: "speed test tokens per second", run: () => setPage("benchmarks") },
+    { id: "act-bench", label: "Run a benchmark", group: "Actions", icon: "benchmarks", keywords: "speed test tokens per second", run: () => openPage("benchmarks") },
+    ...paletteLive,
     ...GLOSSARY.map((e) => ({
       id: `term-${e.id}`,
       label: e.term,
@@ -373,10 +458,35 @@ function Shell() {
     })),
   ];
 
+  const navButton = (item: NavItem) => (
+    <button
+      key={item.id}
+      type="button"
+      className={`nav-item${simpleNav && NAV_SUB[item.id] ? " nav-sub" : ""}`}
+      title={item.label}
+      aria-current={page === item.id ? "page" : undefined}
+      onClick={() => setPage(item.id)}
+    >
+      <Icon name={item.icon} size={17} />
+      <span className="nav-label">{item.label}</span>
+      {item.id === "engines" && <RunningCount />}
+    </button>
+  );
+
   return (
     <HelpContext.Provider value={help}>
     <NavContext.Provider value={nav}>
     <div className="shell">
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          mainRef.current?.focus();
+        }}
+      >
+        Skip to content
+      </a>
       <aside className="sidebar">
         <div className="brand">
           <BrandMark size={28} />
@@ -391,25 +501,28 @@ function Shell() {
           <span className="kbd-row" aria-hidden="true"><kbd>{MOD}</kbd><kbd>K</kbd></span>
         </button>
         <nav className="nav" aria-label="Sections">
-          {NAV.map((group, gi) => (
+          {(simpleNav
+            ? [{ label: null, items: NEWCOMER_PAGES.map((id) => NAV.flatMap((g) => g.items).find((i) => i.id === id)!) }]
+            : NAV
+          ).map((group, gi) => (
             <div className="nav-group" key={group.label ?? gi}>
               {group.label && <div className="nav-group-label" aria-hidden="true">{group.label}</div>}
-              {group.items.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="nav-item"
-                  title={item.label}
-                  aria-current={page === item.id ? "page" : undefined}
-                  onClick={() => setPage(item.id)}
-                >
-                  <Icon name={item.icon} size={17} />
-                  <span className="nav-label">{item.label}</span>
-                  {item.id === "engines" && <RunningCount />}
-                </button>
-              ))}
+              {group.items.map((item) => navButton(item))}
             </div>
           ))}
+          {simpleNav && (() => {
+            const rest = NAV.flatMap((g) => g.items).filter((i) => !NEWCOMER_PAGES.includes(i.id));
+            const open = moreOpen || rest.some((i) => i.id === page);
+            return (
+              <div className="nav-group nav-more">
+                <button type="button" className="nav-item nav-more-toggle" aria-expanded={open} aria-controls="nav-more-list" title="More pages" onClick={toggleMore}>
+                  <Icon name={open ? "chevronDown" : "chevronRight"} size={17} />
+                  <span className="nav-label">More</span>
+                </button>
+                {open && <div id="nav-more-list">{rest.map((item) => navButton(item))}</div>}
+              </div>
+            );
+          })()}
         </nav>
         <div className="sidebar-foot">
           <UpdateButton />
@@ -419,7 +532,7 @@ function Shell() {
         </div>
       </aside>
       <div className="workspace">
-        <main className="content" ref={mainRef} id="main">
+        <main className="content" ref={mainRef} id="main" tabIndex={-1}>
           {guidePaused && !onboarding ? (
             <GuideResume onResume={() => openGuide(guidePaused)} onEnd={() => setGuidePaused(null)} />
           ) : !onboarding && <ExperiencePrompt />}
@@ -435,7 +548,7 @@ function Shell() {
             </ErrorBoundary>
           )}
         </main>
-        <ShellStatusBar version={info ? `v${info.version}` : null} onOpenEngines={openEngines} />
+        <ShellStatusBar version={info ? `v${info.version}` : null} onOpenEngines={openEngines} onJobNext={jobNext} />
       </div>
       {palette && <CommandPalette items={paletteItems} onClose={() => setPalette(false)} />}
       {shortcuts && <ShortcutsSheet onClose={() => setShortcuts(false)} />}

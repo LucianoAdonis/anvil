@@ -235,6 +235,8 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "settings_save": settings = { ...(args?.settings as Settings) }; return null;
     case "share_info": return { available: true, enabled: true, community_url: settings.community_url };
     case "result_share": return { status: "stored", id: "k9" };
+    case "result_share_preview": return { ...f.sharePreview, result_id: String(args?.id ?? f.sharePreview.result_id) };
+    case "result_withdraw": return "withdrawn";
     case "community_results": return f.community;
     case "engine_health": return health;
     case "check_for_updates": return null;
@@ -455,6 +457,8 @@ export function installBrowserPreview() {
   // Experience levels (src/lib/experience.tsx): #level=new, #level=some or #level=expert; #level=ask
   // shows the one-time question an install from before levels gets. Expert turns advanced options
   // on, as choosing it in the app does.
+  // #fresh: a first run (nothing installed, no library, results, profiles or chats; guide not done).
+  if (window.location.hash.includes("fresh")) settings = { ...settings, onboarded: false, experience: null };
   const level = window.location.hash.match(/level=(new|some|expert|ask)/)?.[1];
   if (level) {
     settings = { ...settings, onboarded: true, experience: level === "ask" ? null : (level as Settings["experience"]) };
@@ -652,7 +656,31 @@ export function previewAnswer(cmd: string, args: Record<string, unknown> | undef
   return handleAll(cmd, args);
 }
 
-function handleAll(cmd: string, args: Record<string, unknown> | undefined) {
+const FRESH = typeof window !== "undefined" && window.location.hash.includes("fresh");
+function handleAll(cmd: string, args: Record<string, unknown> | undefined): unknown {
+  if (FRESH) {
+    const notInstalled = (i: any) => ({ ...i, installation: { ...i.installation, installed: false, path: null } });
+    switch (cmd) {
+      case "engines_detect": return [];
+      case "engines_installed": return f.installed.map(notInstalled);
+      case "engine_catalog": return (handleAll0(cmd, args) as any[]).map(notInstalled);
+      case "engines_presence": return { engines: [], summary: "" };
+      case "results_list": return [];
+      case "library_scan": return [];
+      case "profiles_list": return profiles.filter(() => false);
+      case "engine_health": return [];
+      case "engines_started": return [];
+      case "chats_list": return [];
+      case "engine_local_models": return [];
+      case "suggested_models": return f.suggested.map((e) => ({ ...e, downloaded: false }));
+      case "llamacpp_builds": return [];
+      case "engine_runs": return [];
+      case "engine_check_update": return [];
+    }
+  }
+  return handleAll0(cmd, args);
+}
+function handleAll0(cmd: string, args: Record<string, unknown> | undefined) {
   const rt = handleRouter(cmd, args);
   if (rt !== NOT_HANDLED) return rt;
   if (previewMac) {
