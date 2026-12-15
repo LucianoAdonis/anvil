@@ -350,14 +350,8 @@ pub fn agent_run(app: AppHandle, state: State<'_, AppState>, req: AgentRequest) 
     let job = r.next.fetch_add(1, Ordering::Relaxed);
     let cancel = Arc::new(AtomicBool::new(false));
     r.cancels.lock().unwrap_or_else(|e| e.into_inner()).insert(job, cancel.clone());
-    // No `reasoning_effort: none` here: on LM Studio it stopped models from calling tools at all
-    // (0 of 3 calls, the model invented the answer, against 3 of 3 without it). The template
-    // switch alone turns thinking off where the model supports it.
-    let mut overrides = match req.thinking.as_str() {
-        "off" => serde_json::json!({"chat_template_kwargs":{"enable_thinking":false}}),
-        "on" => serde_json::json!({"chat_template_kwargs":{"enable_thinking":true}}),
-        _ => serde_json::json!({}),
-    };
+    // Without `reasoning_effort: none`: it stopped LM Studio models calling tools.
+    let mut overrides = anvil_core::chat::thinking_overrides(&req.thinking, true);
     if let (Some(t), Some(o)) = (req.temperature, overrides.as_object_mut()) {
         o.insert("temperature".into(), serde_json::json!(t));
     }

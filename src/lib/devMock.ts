@@ -58,10 +58,6 @@ const versions: EngineVersionInfo[] = [
   { kind: "ollama", name: "Ollama", installed_version: null, latest_version: "0.12.3", update_available: false, release_url: "https://ollama.com/download" },
 ];
 
-const REPLY =
-  "KV cache quantization stores the attention keys and values at lower precision, usually q8_0 or q4_0.\n\n" +
-  "At q8_0 the quality loss is hard to measure and the cache takes about half the memory of f16, so you can fit a longer context in the same VRAM.";
-
 let nextJob = 100;
 let profiles: Profile[] = [...f.profiles];
 let settings: Settings = { ...f.settings };
@@ -74,20 +70,6 @@ function previewPort(url: string): string {
 
 function later(ms: number, fn: () => void) {
   window.setTimeout(fn, ms);
-}
-
-function simulateChat(job: number) {
-  const words = REPLY.split(/(?<= )/);
-  let i = 0;
-  const tick = () => {
-    if (i < words.length) {
-      void emit("chat://delta", { job, content: words[i++], reasoning: "" });
-      later(28, tick);
-    } else {
-      void emit("job://done", { job, kind: "chat", ok: true, message: "done", value: JSON.stringify({ ttft_s: 0.08, seconds: 1.4, completion_tokens: 78, tokens_per_s: 214.6, finish_reason: "stop" }) });
-    }
-  };
-  later(250, tick);
 }
 
 function simulateBench(job: number) {
@@ -262,11 +244,6 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "community_results": return f.community;
     case "engine_check_update": return versions;
     case "engine_health": return health;
-    case "chat_send": {
-      const job = nextJob++;
-      simulateChat(job);
-      return job;
-    }
     case "check_for_updates": return null;
     case "install_update": return null;
     case "jobs_active": return 0;

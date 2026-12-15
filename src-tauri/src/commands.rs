@@ -953,12 +953,7 @@ pub fn bench_run(app: AppHandle, state: State<'_, AppState>, req: BenchRequest) 
         Some(p) => (p.request_overrides(), format!("{:?}", p.thinking).to_lowercase()),
         None => {
             let t = req.thinking.clone().unwrap_or_else(|| "off".into());
-            let v = match t.as_str() {
-                "off" => serde_json::json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false}}),
-                "on" => serde_json::json!({"chat_template_kwargs":{"enable_thinking":true}}),
-                _ => serde_json::json!({}),
-            };
-            (v, t)
+            (anvil_core::chat::thinking_overrides(&t, false), t)
         }
     };
     let endpoint_key = crate::engine_extras::key_for(&state, &req.base_url);
@@ -1236,46 +1231,11 @@ pub async fn engine_health(state: State<'_, AppState>) -> Result<Vec<EngineHealt
     Ok(results)
 }
 
-#[derive(Deserialize)]
-pub struct ChatRequest {
-    pub base_url: String,
-    pub model: String,
-    pub messages: Vec<anvil_core::chat::ChatMessage>,
-    /// "off", "on" or "default".
-    pub thinking: String,
-    pub max_tokens: Option<u32>,
-}
-
 #[derive(Serialize, Clone)]
 struct ChatDelta {
     job: u64,
     content: String,
     reasoning: String,
-}
-
-/// Stream a chat reply. Text arrives as `chat://delta` events; `job://done` carries the stats as
-/// JSON in `value`.
-#[tauri::command]
-pub fn chat_send(app: AppHandle, state: State<'_, AppState>, req: ChatRequest) -> Result<u64> {
-    let (job, cancel) = state.jobs.start();
-    let jobs = state.jobs.clone();
-    let overrides = match req.thinking.as_str() {
-        "off" => serde_json::json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false}}),
-        "on" => serde_json::json!({"chat_template_kwargs":{"enable_thinking":true}}),
-        _ => serde_json::json!({}),
-    };
-    let endpoint_key = crate::engine_extras::key_for(&state, &req.base_url);
-    tauri::async_runtime::spawn(async move {
-        let app2 = app.clone();
-        let r = anvil_core::chat::stream_chat_keyed(&req.base_url, endpoint_key.as_deref(), &req.model, &req.messages, &overrides, req.max_tokens.unwrap_or(4096), &cancel, move |c, r| {
-            let _ = app2.emit("chat://delta", ChatDelta { job, content: c.to_string(), reasoning: r.to_string() });
-        })
-        .await
-        .and_then(|stats| Ok(Some(serde_json::to_string(&stats)?)));
-        jobs.finish(job);
-        emit_done(&app, job, "chat", r);
-    });
-    Ok(job)
 }
 
 /// Models stored more than once across the library and engine folders.
@@ -2372,7 +2332,8 @@ pub fn chat_avatars_save(state: State<'_, AppState>, avatars: chats_core::Avatar
 pub async fn chat_title(state: State<'_, AppState>, base_url: String, model: String, first_user: String, first_reply: String) -> Result<String> {
     let endpoint_key = crate::engine_extras::key_for(&state, &base_url);
     let messages = chats_core::title_request(&first_user, &first_reply);
-    let overrides = serde_json::json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false},"temperature":0.2});
+    let mut overrides = anvil_core::chat::thinking_overrides("off", false);
+    overrides["temperature"] = serde_json::json!(0.2);
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let mut text = String::new();
     anvil_core::chat::stream_chat_keyed(&base_url, endpoint_key.as_deref(), &model, &messages, &overrides, 48, &cancel, |c, _| text.push_str(c)).await?;
@@ -2452,7 +2413,7 @@ pub struct ChatStreamRequest {
     pub top_p: Option<f64>,
 }
 
-/// `chat_send` with images, text attachments and temperature. Same events: `chat://delta`, then
+/// Stream a chat reply with images, text attachments and temperature. Same events: `chat://delta`, then
 /// `job://done` with the stats as JSON.
 #[tauri::command]
 pub fn chat_stream(app: AppHandle, state: State<'_, AppState>, req: ChatStreamRequest) -> Result<u64> {
@@ -2470,11 +2431,7 @@ pub fn chat_stream(app: AppHandle, state: State<'_, AppState>, req: ChatStreamRe
     }
     let (job, cancel) = state.jobs.start();
     let jobs = state.jobs.clone();
-    let mut overrides = match req.thinking.as_str() {
-        "off" => serde_json::json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false}}),
-        "on" => serde_json::json!({"chat_template_kwargs":{"enable_thinking":true}}),
-        _ => serde_json::json!({}),
-    };
+    let mut overrides = anvil_core::chat::thinking_overrides(&req.thinking, false);
     if let (Some(t), Some(o)) = (req.temperature, overrides.as_object_mut()) {
         o.insert("temperature".into(), serde_json::json!(t));
     }

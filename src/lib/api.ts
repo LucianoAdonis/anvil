@@ -216,14 +216,6 @@ export interface ChatMessage {
   content: string;
 }
 
-export interface ChatRequest {
-  base_url: string;
-  model: string;
-  messages: ChatMessage[];
-  thinking: Thinking;
-  max_tokens: number | null;
-}
-
 export interface ChatDelta {
   job: number;
   content: string;
@@ -829,7 +821,6 @@ export const api = {
   libraryDedupe: (keep: string, duplicate: string) => invoke<LinkMode>("library_dedupe", { keep, duplicate }),
   libraryLinkAll: () => invoke<LinkOutcome[]>("library_link_all"),
   hfModelInfo: (repo: string) => invoke<HfModelInfo>("hf_model_info", { repo }),
-  chatSend: (req: ChatRequest) => invoke<number>("chat_send", { req }),
   onChatDelta: (cb: (e: ChatDelta) => void): Promise<UnlistenFn> =>
     listen<ChatDelta>("chat://delta", (e) => cb(e.payload)),
   enginesStarted: () => invoke<StartedEngine[]>("engines_started"),

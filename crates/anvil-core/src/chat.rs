@@ -41,6 +41,19 @@ pub struct ImageUrl {
     pub url: String,
 }
 
+/// The request fields for a thinking choice ("off", "on", anything else: leave it to the model
+/// and server). Off sends `chat_template_kwargs.enable_thinking: false` and, unless
+/// `keep_tool_calls`, `reasoning_effort: "none"`: on LM Studio that field stopped models calling
+/// tools at all (0 of 3 calls, against 3 of 3 without it), so tool runs leave it out.
+pub fn thinking_overrides(thinking: &str, keep_tool_calls: bool) -> serde_json::Value {
+    match thinking {
+        "off" if keep_tool_calls => serde_json::json!({"chat_template_kwargs": {"enable_thinking": false}}),
+        "off" => serde_json::json!({"reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": false}}),
+        "on" => serde_json::json!({"chat_template_kwargs": {"enable_thinking": true}}),
+        _ => serde_json::json!({}),
+    }
+}
+
 /// Images go to the engine embedded in the request, never as links it would fetch.
 pub fn check_local_images(messages: &[ChatMessage]) -> Result<()> {
     for m in messages {
@@ -296,6 +309,14 @@ pub async fn stream_chat_keyed(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn thinking_fields() {
+        assert_eq!(thinking_overrides("off", false), serde_json::json!({"reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": false}}));
+        assert_eq!(thinking_overrides("off", true), serde_json::json!({"chat_template_kwargs": {"enable_thinking": false}}));
+        assert_eq!(thinking_overrides("on", false), serde_json::json!({"chat_template_kwargs": {"enable_thinking": true}}));
+        assert_eq!(thinking_overrides("default", false), serde_json::json!({}));
+    }
 
     #[test]
     fn deltas() {

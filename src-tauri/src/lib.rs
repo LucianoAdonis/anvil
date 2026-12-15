@@ -87,7 +87,6 @@ pub fn run() {
             commands::strata_models,
             commands::engine_catalog,
             commands::suggested_models,
-            commands::chat_send,
             commands::library_duplicates,
             commands::library_dedupe,
             commands::library_link_all,

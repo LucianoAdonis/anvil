@@ -83,11 +83,12 @@ impl Endpoint {
     /// Fields to merge into an OpenAI chat request for the chosen thinking state (same as
     /// `Profile::request_overrides`, without temperature).
     pub fn thinking_body(&self) -> Value {
-        match self.thinking {
-            Thinking::Off => json!({"reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": false}}),
-            Thinking::On => json!({"chat_template_kwargs": {"enable_thinking": true}}),
-            Thinking::Default => json!({}),
-        }
+        let t = match self.thinking {
+            Thinking::Off => "off",
+            Thinking::On => "on",
+            Thinking::Default => "default",
+        };
+        crate::chat::thinking_overrides(t, false)
     }
 
     fn engine_name(&self) -> &'static str {
