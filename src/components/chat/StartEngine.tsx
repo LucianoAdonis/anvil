@@ -3,7 +3,9 @@
 // guard like every other start: a server that already serves it is used (and said so), a refusal
 // offers "Use port N" and "Replace", and a start is ready only when Anvil's own run is.
 import { useEffect, useState } from "react";
-import { api, ENGINE_NAMES, type EngineModel, type EngineStatus, type Profile, type StartedEngine } from "../../lib/api";
+import { api, ENGINE_NAMES, type EngineModel, type EngineStatus, type LibraryFile, type Profile, type StartedEngine } from "../../lib/api";
+import RunModelButton from "../engines/RunModelButton";
+import { useGoTo } from "../../lib/nav";
 import { errorText, isQuickLaunch } from "../../lib/format";
 import { getEngineSnapshot, trackStarted } from "../../lib/engineStatus";
 import { readyModel, refusalAfter, withConsoleHint, type Refusal } from "../../lib/startOutcome";
@@ -42,9 +44,13 @@ export function StartEngine({ onStarted, onOpenEngines }: { onStarted: () => Pro
   const [error, setError] = useState<string | null>(null);
   const [refused, setRefused] = useState<{ profile: Profile; refusal: Refusal } | null>(null);
   const [started, setStarted] = useState<StartedEngine | null>(null);
+  // Without profiles (a newcomer has none), the library's files: Run loads one in an installed engine.
+  const [files, setFiles] = useState<LibraryFile[] | null>(null);
+  const goTo = useGoTo();
 
   useEffect(() => {
     api.profilesList().then(setProfiles).catch(() => setProfiles([]));
+    api.libraryScan().then((l) => setFiles((l ?? []).filter((f) => !f.mmproj && !f.extra_shard))).catch(() => setFiles([]));
   }, []);
 
   const start = async (p: Profile, opts: { port?: number; replace?: boolean } = {}) => {
@@ -72,7 +78,13 @@ export function StartEngine({ onStarted, onOpenEngines }: { onStarted: () => Pro
     <div className="chat-start" role="region" aria-label="Start an engine">
       <span className="empty-icon"><Icon name="engine" size={22} /></span>
       <p className="empty-title">No engine is running</p>
-      <p className="muted">Start one of your profiles and Chat picks it up as soon as it answers.</p>
+      <p className="muted">
+        {profiles && profiles.length > 0
+          ? "Start one of your profiles and Chat picks it up as soon as it answers."
+          : files && files.length > 0
+            ? "Run a model from your library and Chat picks it up as soon as it answers."
+            : "Download a model, then Run loads it here."}
+      </p>
       {error && <Notice tone="error">{error}</Notice>}
       <StartedNote started={started} />
       {refused && (
@@ -95,10 +107,29 @@ export function StartEngine({ onStarted, onOpenEngines }: { onStarted: () => Pro
             </li>
           ))}
         </ul>
-      ) : (
-        <p className="small muted">You have no profiles yet.</p>
+      ) : null}
+      {profiles !== null && files !== null && files.length > 0 && (
+        <>
+          {profiles.length > 0 && <p className="small muted">Or run a file from your library:</p>}
+          <ul className="start-list" aria-label="Models in your library">
+            {files.slice(0, 6).map((f) => (
+              <li key={f.path}>
+                <span className="start-name">
+                  <strong className="truncate">{f.file_name}</strong>
+                  {f.repo && <span className="small muted truncate">{f.repo}</span>}
+                </span>
+                <RunModelButton variant={profiles.length === 0 ? "primary" : "secondary"} target={{ path: f.path, file_name: f.file_name, name: null }} label={f.file_name} />
+              </li>
+            ))}
+          </ul>
+        </>
       )}
-      {onOpenEngines && <Button icon="engine" onClick={onOpenEngines}>Open Engines</Button>}
+      <div className="row">
+        {profiles !== null && files !== null && profiles.length === 0 && files.length === 0 && (
+          <Button variant="primary" icon="sparkles" onClick={() => goTo("discover")}>Find a model</Button>
+        )}
+        {onOpenEngines && <Button icon="engine" onClick={onOpenEngines}>Open Engines</Button>}
+      </div>
     </div>
   );
 }
