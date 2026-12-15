@@ -70,6 +70,24 @@ export function messageTokens(m: Pick<StoredMessage, "content" | "attachments">)
   return estimateTokens(messageText(m)) + m.attachments.filter((a) => a.kind === "image").length * IMAGE_TOKENS + 4;
 }
 
+/** Tool results of replies older than the newest one with tools are cut to this many characters. */
+export const OLD_RESULT_CHARS = 300;
+
+/** A reply's stored tool turns as they are sent again: tool results cut short when `shorten`. */
+export function replayTurns(turns: unknown[], shorten: boolean): RichMessage[] {
+  return turns.map((t) => {
+    const m = t as { role?: string; content?: unknown };
+    if (shorten && m.role === "tool" && typeof m.content === "string" && m.content.length > OLD_RESULT_CHARS) {
+      return { ...m, content: `${m.content.slice(0, OLD_RESULT_CHARS)} [earlier result shortened]` } as unknown as RichMessage;
+    }
+    return t as RichMessage;
+  });
+}
+
+function turnsTokens(turns: RichMessage[]): number {
+  return turns.reduce((n, t) => n + estimateTokens(JSON.stringify(t)) + 4, 0);
+}
+
 /** A stored message as the engine gets it: plain text, or content parts when it has images. */
 export function toRich(m: StoredMessage): RichMessage {
   const text = messageText(m);
@@ -99,11 +117,18 @@ export interface RequestPlan {
  * messages; a known `context` drops the oldest until the prompt plus `max_tokens` fits.
  * The newest message is always sent.
  */
-export function planRequest(conversation: StoredMessage[], s: EffectiveSettings, memories: ChatMemory[], context: number | null): RequestPlan {
+export function planRequest(conversation: StoredMessage[], s: EffectiveSettings, memories: ChatMemory[], context: number | null, opts: { toolTurns?: boolean } = {}): RequestPlan {
   const usable = conversation.filter((m) => m.role === "user" || (!m.error && m.content.trim() !== ""));
   const system = composeSystemPrompt(s.system_prompt, s.use_memories ? memories : []);
   const systemTokens = system ? estimateTokens(system) + 4 : 0;
-  const costs = usable.map(messageTokens);
+  // For a tool run, replies made with tools are sent with their tool turns, so the model still
+  // has what its tools returned; only the newest such reply keeps its results whole.
+  let newestWithTurns = -1;
+  if (opts.toolTurns) usable.forEach((m, i) => { if (m.role === "assistant" && (m.tool_turns?.length ?? 0) > 0) newestWithTurns = i; });
+  const sent: (RichMessage[] | null)[] = usable.map((m, i) =>
+    opts.toolTurns && m.role === "assistant" && (m.tool_turns?.length ?? 0) > 0 ? replayTurns(m.tool_turns ?? [], i !== newestWithTurns) : null,
+  );
+  const costs = usable.map((m, i) => { const t = sent[i]; return t ? turnsTokens(t) : messageTokens(m); });
   const conversationTokens = systemTokens + costs.reduce((a, b) => a + b, 0);
 
   let start = 0;
@@ -122,7 +147,7 @@ export function planRequest(conversation: StoredMessage[], s: EffectiveSettings,
   const kept = usable.slice(start);
   const messages: RichMessage[] = [];
   if (system) messages.push({ role: "system", content: system });
-  messages.push(...kept.map(toRich));
+  kept.forEach((m, i) => { const t = sent[start + i]; if (t) messages.push(...t); else messages.push(toRich(m)); });
   return {
     messages,
     promptTokens: systemTokens + used,

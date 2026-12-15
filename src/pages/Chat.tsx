@@ -55,7 +55,7 @@ function parseStats(value: string | null): ChatStats | null {
     const p = JSON.parse(value ?? "null");
     if (p && typeof p === "object") {
       const num = (x: unknown) => (typeof x === "number" ? x : null);
-      return { ttft_s: num(p.ttft_s), seconds: num(p.seconds) ?? 0, completion_tokens: num(p.completion_tokens), tokens_per_s: num(p.tokens_per_s), finish_reason: typeof p.finish_reason === "string" ? p.finish_reason : null };
+      return { ttft_s: num(p.ttft_s), seconds: num(p.seconds) ?? 0, completion_tokens: num(p.completion_tokens), tokens_per_s: num(p.tokens_per_s), finish_reason: typeof p.finish_reason === "string" ? p.finish_reason : null, ...(typeof p.moved_to_reasoning === "number" ? { moved_to_reasoning: p.moved_to_reasoning } : {}) };
     }
   } catch { /* not JSON stats */ }
   return null;
@@ -417,7 +417,14 @@ export default function Chat({ onNavigate, active = true }: {
     if (e.kind !== "chat" || !j || j.kind === "tools") return;
     if (j.id === null) { earlyChatRef.current.push({ done: e }); return; }
     if (j.id !== e.job) return;
-    finish(e.ok ? { stats: parseStats(e.value) } : { error: e.message });
+    const stats = e.ok ? parseStats(e.value) : null;
+    // The start of the answer was thinking (a lone </think> came later): move it over.
+    const moved = stats?.moved_to_reasoning ?? 0;
+    if (moved > 0) {
+      const chars = Array.from(bufRef.current.content);
+      bufRef.current = { content: chars.slice(moved).join(""), reasoning: chars.slice(0, moved).join("") + bufRef.current.reasoning };
+    }
+    finish(e.ok ? { stats } : { error: e.message });
   };
 
   // A step of a tool run: the model's text of that step, or a tool call, decision or result.
@@ -445,7 +452,7 @@ export default function Chat({ onNavigate, active = true }: {
       const answer = d.outcome.answer || bufRef.current.content;
       bufRef.current = { ...bufRef.current, content: answer };
       const note = d.outcome.reason === "max_steps" ? `Stopped after ${d.outcome.steps} steps (the tool step limit) before a final answer.` : null;
-      finish({ tool_calls: calls, error: note });
+      finish({ tool_calls: calls, error: note, ...(d.outcome.turns?.length ? { tool_turns: d.outcome.turns } : {}) });
     } else {
       finish({ tool_calls: calls, error: d.message });
     }
@@ -465,7 +472,8 @@ export default function Chat({ onNavigate, active = true }: {
     if (!engineUrl || !model || jobRef.current) return;
     const baseFolder = library.folders.find((f) => f.id === base.folder_id) ?? null;
     const s = effectiveSettings(base.settings, baseFolder?.settings);
-    const p = planRequest(base.messages, s, activeMemories(library.memories, base.folder_id), context);
+    const servers = chatToolServers(base.settings.tools, toolServers, skills);
+    const p = planRequest(base.messages, s, activeMemories(library.memories, base.folder_id), context, { toolTurns: servers.length > 0 });
     if (p.overflow) {
       setSendError("This message is longer than the model's context allows with the current max tokens. Lower the max tokens in the chat settings or shorten the message.");
       setCurrent(base);
@@ -483,7 +491,6 @@ export default function Chat({ onNavigate, active = true }: {
     setCurrent(next);
     persist(next);
     bufRef.current = { content: "", reasoning: "" };
-    const servers = chatToolServers(base.settings.tools, toolServers, skills);
     if (servers.length > 0) {
       const t = base.settings.tools as ChatTools;
       const running: RunningJob = { id: null, chatId: next.id, msgId: reply.id, kind: "tools" };
@@ -501,6 +508,8 @@ export default function Chat({ onNavigate, active = true }: {
         max_tokens: s.max_tokens,
         temperature: s.temperature,
         max_steps: t.max_steps ?? null,
+        context_tokens: context,
+        chat_id: next.id,
       })
         .then((id) => {
           if (jobRef.current !== running) { void toolsApi.agentCancel(id).catch(() => {}); return; }

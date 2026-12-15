@@ -228,6 +228,8 @@ export interface ChatStats {
   completion_tokens: number | null;
   tokens_per_s: number | null;
   finish_reason: string | null;
+  /** Characters at the start of the answer that were thinking (a lone </think> came later). */
+  moved_to_reasoning?: number | null;
 }
 
 export interface DuplicateGroup {
@@ -2385,6 +2387,8 @@ export interface StoredMessage {
   created_at: string;
   /** Tool loop events of this reply (ToolCalls shows them). */
   tool_calls?: LoopEvent[];
+  /** The tool loop's own turns (calls, results, answer), sent again on later tool runs. */
+  tool_turns?: unknown[];
   /** Replies the model suggested the user could send next. */
   suggestions?: string[];
   /** The reading pace this reply was shown at (tokens per second). */
@@ -2846,6 +2850,8 @@ export interface LoopOutcome {
   answer: string;
   steps: number;
   reason: "answered" | "max_steps" | "cancelled";
+  /** What this run added: tool-call turns, results and the answer (OpenAI messages). */
+  turns?: unknown[];
 }
 
 export interface ToolsDone {
@@ -2866,6 +2872,10 @@ export interface AgentRequest {
   max_tokens: number | null;
   temperature: number | null;
   max_steps: number | null;
+  /** The model's context in tokens: tool results and history are trimmed to fit it. */
+  context_tokens?: number | null;
+  /** The chat's id: its MCP servers keep running between messages. */
+  chat_id?: string | null;
 }
 
 /** A chat's tool choice (ChatSettings.tools). */

@@ -235,6 +235,11 @@ pub struct LoopOutcome {
     pub answer: String,
     pub steps: u32,
     pub reason: StopReason,
+    /// The messages this run added: the model's tool-call turns, the tool results (already cut
+    /// to size) and the final answer. A chat stores them with the reply and sends them again on
+    /// the next message, so the model still knows what its tools returned.
+    #[serde(default)]
+    pub turns: Vec<Value>,
 }
 
 fn cut(text: &str, max: usize) -> String {
@@ -273,16 +278,17 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
     };
     let budget = opts.context_tokens.map(|ctx| ctx.saturating_sub(opts.reply_tokens).saturating_sub(tool_tokens));
     let mut step = 0u32;
-    let finish = |messages: Vec<Value>, answer: String, steps: u32, reason: StopReason, on_event: &mut dyn FnMut(LoopEvent)| {
+    let mut turns: Vec<Value> = vec![];
+    let finish = |messages: Vec<Value>, turns: Vec<Value>, answer: String, steps: u32, reason: StopReason, on_event: &mut dyn FnMut(LoopEvent)| {
         on_event(LoopEvent::Finished { steps, reason });
-        Ok(LoopOutcome { messages, answer, steps, reason })
+        Ok(LoopOutcome { messages, answer, steps, reason, turns })
     };
     loop {
         if cancel.load(Ordering::Relaxed) {
-            return finish(messages, String::new(), step, StopReason::Cancelled, &mut on_event);
+            return finish(messages, std::mem::take(&mut turns), String::new(), step, StopReason::Cancelled, &mut on_event);
         }
         if step >= opts.max_steps {
-            return finish(messages, String::new(), step, StopReason::MaxSteps, &mut on_event);
+            return finish(messages, std::mem::take(&mut turns), String::new(), step, StopReason::MaxSteps, &mut on_event);
         }
         step += 1;
         if let Some(b) = budget {
@@ -298,7 +304,7 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
             }
         }
         let Some(reply) = reply else {
-            return finish(messages, String::new(), step, StopReason::Cancelled, &mut on_event);
+            return finish(messages, std::mem::take(&mut turns), String::new(), step, StopReason::Cancelled, &mut on_event);
         };
         let reply = reply?;
         let (content, inline_think) = crate::chat::split_think(reply["content"].as_str().unwrap_or(""));
@@ -309,9 +315,10 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
         if !calls.is_empty() {
             assistant["tool_calls"] = Value::Array(calls.clone());
         }
+        turns.push(assistant.clone());
         messages.push(assistant);
         if calls.is_empty() {
-            return finish(messages, content, step, StopReason::Answered, &mut on_event);
+            return finish(messages, std::mem::take(&mut turns), content, step, StopReason::Answered, &mut on_event);
         }
         for (i, call) in calls.iter().enumerate() {
             let id = call["id"].as_str().map(str::to_string).unwrap_or_else(|| format!("call_{step}_{i}"));
@@ -370,7 +377,9 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
                 on_event(LoopEvent::Result { id: id.clone(), ok: false, text: text.clone(), seconds: 0.0 });
                 text
             };
-            messages.push(json!({"role": "tool", "tool_call_id": id, "content": reply_text}));
+            let result = json!({"role": "tool", "tool_call_id": id, "content": reply_text});
+            turns.push(result.clone());
+            messages.push(result);
         }
     }
 }
@@ -675,6 +684,10 @@ mod tests {
         let out = run_loop(&backend, &runner, &approver, &bindings, vec![json!({"role": "user", "content": "add"})], &LoopOptions::default(), &AtomicBool::new(false), |e| events.push(e)).await.unwrap();
         assert_eq!(out.answer, "The sum is 42.");
         assert_eq!(out.reason, StopReason::Answered);
+        // The new turns: the call, two results, the answer.
+        assert_eq!(out.turns.len(), 4);
+        assert_eq!(out.turns[1]["content"], "42");
+        assert_eq!(out.turns[3]["content"], "The sum is 42.");
         assert_eq!(out.steps, 2);
         // add is read-only and local: no question. write_note writes: asked.
         assert_eq!(*approver.1.lock().unwrap(), vec!["write_note"]);

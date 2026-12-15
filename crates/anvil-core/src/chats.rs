@@ -331,6 +331,10 @@ pub struct StoredMessage {
     /// Tool calls made while writing this reply (the tool loop's events), shown inline.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tool_calls: Vec<serde_json::Value>,
+    /// The tool loop's own turns for this reply (`LoopOutcome::turns`: calls, results, answer),
+    /// sent again with later messages so the model keeps what its tools returned.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tool_turns: Vec<serde_json::Value>,
     /// Replies the model suggested the user could send next (`chat_suggest`), shown as chips.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub suggestions: Vec<String>,
@@ -971,7 +975,7 @@ mod tests {
     const LATER: &str = "2026-11-30T11:00:00.000Z";
 
     fn msg(role: &str, text: &str) -> StoredMessage {
-        StoredMessage { id: new_id(), role: role.into(), content: text.into(), reasoning: String::new(), attachments: vec![], model: None, stats: None, error: None, created_at: NOW.into(), tool_calls: vec![], suggestions: vec![], pace: None }
+        StoredMessage { id: new_id(), role: role.into(), content: text.into(), reasoning: String::new(), attachments: vec![], model: None, stats: None, error: None, created_at: NOW.into(), tool_calls: vec![], tool_turns: vec![], suggestions: vec![], pace: None }
     }
 
     fn chat(id: &str, title: &str, msgs: Vec<StoredMessage>) -> Chat {
