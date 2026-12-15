@@ -1272,6 +1272,8 @@ export interface CommunityResult {
   /** v2: quant as the engine reported it (or read from the file name); null when unknown. */
   quant?: string | null;
   kvType?: string | null;
+  /** Server plausibility flags ("aggregate_implausible:parallel-4", "few_runs:chat"). */
+  flags?: string[];
 }
 
 // Integrations and presets (crates/anvil-core/src/integrations.rs, presets.rs).

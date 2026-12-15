@@ -92,8 +92,11 @@ export default defineSchema({
     // 0.6.2: the engine contradicted the run's profile; never ranked against other rows.
     settingsNotVerified: v.optional(v.boolean()),
     settingsMismatch: v.optional(v.array(v.string())),
+    // Numbers that do not add up (validate.ts plausibilityFlags); shown, never refused.
+    flags: v.optional(v.array(v.string())),
   })
     .index("by_received", ["receivedAt"])
+    .index("by_status_received", ["status", "receivedAt"])
     .index("by_model", ["modelKey", "receivedAt"])
     .index("by_install_result", ["installHash", "resultId"]),
 

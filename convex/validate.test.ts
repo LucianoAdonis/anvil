@@ -302,3 +302,27 @@ describe("submissions the app builds", () => {
     expect(r.ok && r.value.settings_not_verified).toBe(true);
   });
 });
+
+describe("free text and plausibility", () => {
+  it("refuses control and text-direction characters and links in names", () => {
+    expect(errorsOf({ ...good(), model: "qwen‮gnp.exe" })).toContain("model: must not contain control or text-direction characters");
+    expect(errorsOf({ ...good(), model: "https://spam.example/buy" })).toContain("model: must be a model name, not a link");
+    const hw = good().hardware as Record<string, unknown>;
+    expect(errorsOf({ ...good(), hardware: { ...hw, cpu: "Ryzen\u0007" } })[0]).toMatch(/hardware.cpu: must not contain/);
+    expect(errorsOf({ ...good(), hardware: { ...hw, gpus: ["http://x.example"] } })).toContain("hardware.gpus[0]: must be a GPU name, not a link");
+    expect(errorsOf({ ...good(), hardware: { ...hw, cpu: "Intel(R) Core(TM) i9-14900K @ 3.20GHz" } })).toEqual([]);
+  });
+
+  it("flags numbers that do not add up without refusing them", () => {
+    const body = good();
+    const sc = body.scenarios as Record<string, number | string>[];
+    // 2 requests at 173 tok/s cannot make 4900 tok/s together; 1000 tokens at 900 tok/s take > 0.5 s.
+    sc[1] = { ...sc[1], aggregate_tps: 4900 };
+    sc[0] = { ...sc[0], prompt_tokens: 4096, prefill_tps: 900, ttft_s: 0.1, n: 2 };
+    const r = validateSubmission(body, NOW);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.value.flags).toEqual(["ttft_implausible:chat", "few_runs:chat", "aggregate_implausible:parallel-2"]);
+    const clean = validateSubmission(good(), NOW);
+    expect(clean.ok && clean.value.flags).toEqual([]);
+  });
+});

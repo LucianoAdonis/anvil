@@ -25,6 +25,7 @@ import {
   type CommunityRow,
   type Filters,
   type Group,
+  outliers,
   type GroupKey,
   type SortKey,
   type Source,
@@ -46,21 +47,23 @@ const BUILD_ROWS: CommunityRow[] = fromBuilds((buildsData as unknown as { tiers:
 function GroupChart({ group, sort }: { group: Group; sort: SortKey }) {
   const key: SortKey = sort === "date" || sort === "model" ? "decode" : sort;
   const rows = group.rows.filter((r) => metric(r, key) != null).slice(0, CHART_ROWS);
-  const max = Math.max(0, ...rows.map((r) => metric(r, key) ?? 0));
+  const odd = outliers(rows.map((r) => metric(r, key)));
+  const max = Math.max(0, ...rows.filter((_, i) => !odd[i]).map((r) => metric(r, key) ?? 0));
   if (rows.length < 2 || max <= 0) return null;
   return (
     <table className="bars" aria-label={`${SORT_NAMES[key]} in ${group.label}`}>
       <tbody>
-        {rows.map((r) => {
+        {rows.map((r, i) => {
           const v = metric(r, key) ?? 0;
           return (
             <tr key={r.key}>
-              <td className="mono" style={{ width: "34%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 0 }} title={`${r.model} · ${r.gpu} · ${r.engineLabel}`}>
+              <td className="mono" style={{ width: "34%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 0 }} title={`${r.model} · ${r.gpu} · ${r.engineLabel}${odd[i] ? " · more than 3 times the group's median, left out of the scale" : ""}`}>
                 {r.model} <span className="subtle">{r.gpu}</span>
+                {odd[i] && <span className="subtle"> (outlier)</span>}
               </td>
               <td>
                 <div className="bar">
-                  <span data-testid="chart-bar" data-source={r.source} style={{ width: `${(v / max) * 100}%`, background: SOURCE_COLOR[r.source] }} />
+                  <span data-testid="chart-bar" data-source={r.source} style={{ width: `${Math.min(1, v / max) * 100}%`, background: SOURCE_COLOR[r.source] }} />
                 </div>
               </td>
               <td className="num mono" style={{ width: 90 }}>

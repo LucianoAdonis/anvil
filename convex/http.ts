@@ -7,7 +7,7 @@
 //   GET  /v1/health    liveness
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
-import { api, internal } from "./_generated/api";
+import { internal } from "./_generated/api";
 import { validateSubmission } from "./validate";
 import { freshTimestamp, verify } from "./signature";
 import { parseFilters } from "./filters";
@@ -107,7 +107,7 @@ http.route({
     const model = url.searchParams.get("model") ?? undefined;
     const limit = Number(url.searchParams.get("limit") ?? "50");
     const filters = parseFilters((n) => url.searchParams.get(n));
-    const rows = await ctx.runQuery(api.results.recent, { model, limit: Number.isFinite(limit) ? limit : 50, ...filters });
+    const rows = await ctx.runQuery(internal.results.recent, { model, limit: Number.isFinite(limit) ? limit : 50, ...filters });
     return json(200, { results: rows });
   }),
 });

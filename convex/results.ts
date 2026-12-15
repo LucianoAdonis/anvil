@@ -1,4 +1,4 @@
-import { internalMutation, query } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 import { v } from "convex/values";
 import { hasFilters, matchesFilters, type ResultFilters } from "./filters";
 import { LIMITS, step } from "./limits";
@@ -65,6 +65,7 @@ export const insert = internalMutation({
       kvType: s.kv_type ?? null,
       settingsNotVerified: s.settings_not_verified,
       settingsMismatch: s.settings_mismatch,
+      flags: s.flags?.length ? s.flags : undefined,
     });
     return { status: overGlobal ? ("queued" as const) : ("stored" as const), id };
   },
@@ -90,8 +91,9 @@ function publicView(r: any) {
   return rest;
 }
 
-/** Most recent visible results, optionally for one model and narrowed by the filters in filters.ts. */
-export const recent = query({
+/** Most recent visible results, optionally for one model and narrowed by the filters in filters.ts.
+ *  Internal: only the HTTP GET (http.ts) calls it, so it cannot be queried directly. */
+export const recent = internalQuery({
   args: {
     model: v.optional(v.string()),
     limit: v.optional(v.number()),
@@ -114,7 +116,8 @@ export const recent = query({
           .withIndex("by_model", (q) => q.eq("modelKey", model.toLowerCase()))
           .order("desc")
           .take(scan)
-      : await ctx.db.query("results").withIndex("by_received").order("desc").take(scan);
+      : // Visible rows only, newest first: hidden, pending and withdrawn rows never use up the scan.
+        await ctx.db.query("results").withIndex("by_status_received", (q) => q.eq("status", "visible")).order("desc").take(scan);
     return rows
       .filter((r) => r.status === "visible" && matchesFilters(r, f))
       .slice(0, n)
