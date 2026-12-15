@@ -15,10 +15,12 @@
   <link rel="alternate" hreflang="x-default" href="https://anvil.neorgon.com/" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://anvil.neorgon.com/es/" />
-  <meta property="og:locale" content="es_419" />
   <meta property="og:title" content="Anvil: corre modelos de IA locales sin adivinar" />
   <meta property="og:description" content="Instala motores, elige modelos que caben en tu PC, conversa con herramientas y mídelo todo. Gratis y de código abierto." />
+  <meta property="og:site_name" content="Anvil" />
+  <meta property="og:locale" content="es_419" />
   <meta property="og:image" content="https://anvil.neorgon.com/screenshots/home-light.png" />
+  <meta property="og:image:alt" content="Pantalla de inicio de Anvil con este equipo, los motores en marcha y los últimos resultados de benchmark" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="theme-color" content="#f3f3f1" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)" />
@@ -105,7 +107,7 @@
         </figure>
 
         <ul class="stats" aria-label="Anvil en números">
-          <li class="reveal"><strong>16</strong><span>motores compatibles</span></li>
+          <li class="reveal"><strong>18</strong><span>motores compatibles</span></li>
           <li class="reveal" style="--d:1"><strong>35</strong><span>modelos seleccionados en el catálogo</span></li>
           <li class="reveal" style="--d:2"><strong>22</strong><span>servidores MCP, con fuente</span></li>
           <li class="reveal" style="--d:3"><strong>0</strong><span>cuentas o telemetría</span></li>
@@ -169,6 +171,7 @@
               <p>Instala, actualiza, inicia y detén motores desde tarjetas con una consola en vivo. Cada motor lista los modelos que puede cargar, y Anvil muestra el comando exacto antes de ejecutar cualquier cosa.</p>
               <ul class="ticks">
                 <li>Versiones oficiales para tu GPU, con checksums verificados</li>
+                <li>Una sola URL de llama.cpp para todas tus herramientas: los perfiles se cargan a pedido en un router</li>
                 <li>Perfiles para contexto, slots en paralelo, capas en GPU y caché KV</li>
                 <li>Nunca cambia la configuración propia de un motor sin preguntarte</li>
               </ul>
@@ -207,7 +210,7 @@
               <h3>Herramientas MCP, instaladas y probadas</h3>
               <p>Un catálogo con fuentes de 22 servidores MCP para búsqueda web, navegadores, archivos, git, memoria, bases de datos y documentación, cada uno con su nivel de privacidad y su licencia. Instala y prueba uno viendo antes el comando.</p>
               <ul class="ticks">
-                <li>Un solo tools.json, escrito en LM Studio, Claude Code, OpenCode, Continue, Cline y Zed</li>
+                <li>Un solo tools.json, escrito como configuración MCP en LM Studio, Claude Code, OpenCode, Continue, Cline y Zed</li>
                 <li>Skills reutilizables como archivos Markdown simples</li>
                 <li>Solo para tu usuario: nunca global, nunca con permisos de administrador</li>
               </ul>
@@ -277,7 +280,7 @@
           <div class="card feat reveal" style="--d:2">
             <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span>
             <h3>Úsalo desde tus herramientas</h3>
-            <p>Configuraciones listas para Claude Code, OpenCode, Continue, Aider, Cline, Zed y Open WebUI.</p>
+            <p>Configuraciones de conexión listas (endpoint y modelo) para Claude Code, OpenCode, Continue, Aider, Cline, Zed y Open WebUI.</p>
           </div>
           <div class="card feat reveal">
             <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span>
@@ -321,9 +324,9 @@
             <p>Tokens por segundo esperados para tamaños de modelo populares en Macs de M1 a M5, PCs desde una RTX 3060 hasta dos RTX 3090, PCs con memoria compartida y equipos solo con CPU, con llama.cpp, LM Studio, Ollama, MLX y vLLM lado a lado. Medido donde alguien lo corrió, con la fuente enlazada; en el resto, estimaciones marcadas como tales.</p>
             <ul class="sim-teaser-facts" aria-label="Qué trae el simulador">
               <li><strong data-sim-count="machines">74</strong>equipos</li>
-              <li><strong data-sim-count="models">7</strong>tamaños de modelo</li>
+              <li><strong data-sim-count="models">14</strong>modelos</li>
               <li><strong data-sim-count="engines">5</strong>motores</li>
-              <li><strong data-sim-count="measured">52</strong>celdas medidas</li>
+              <li><strong data-sim-count="measured">56</strong>celdas medidas</li>
             </ul>
             <div class="cta">
               <a class="btn primary" href="../simulator/">Abrir el simulador de velocidad</a>
@@ -348,7 +351,7 @@
       <div class="wrap">
         <header class="section-head reveal">
           <h2 id="engines-title">Funciona con los motores que ya usas</h2>
-          <p class="section-lead">Un motor (también llamado runtime, backend o servidor de inferencia) es el programa que corre el modelo. Anvil instala e inicia algunos por su cuenta y se conecta al resto, y cada forma de instalación está <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/E2E-ENGINES.md">probada de punta a punta en Windows</a> (en inglés).</p>
+          <p class="section-lead">Un motor (también llamado runtime, backend o servidor de inferencia) es el programa que corre el modelo. Anvil instala e inicia algunos por su cuenta y se conecta al resto. La instalación, el inicio y el benchmark están <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/E2E-ENGINES.md">probados de punta a punta en Windows</a> (en inglés) para KoboldCpp, llamafile, llama-swap, Ollama, LocalAI y Jan.</p>
         </header>
         <ul class="engine-list">
           <li class="reveal"><span class="logo"><img src="../engines/llamacpp.svg" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">llama.cpp</span></li>
@@ -367,6 +370,8 @@
           <li class="reveal" style="--d:1"><span class="logo"><img src="../engines/jan.png" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">Jan</span></li>
           <li class="reveal" style="--d:2"><span class="logo"><img src="../engines/gpt4all.svg" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">GPT4All</span></li>
           <li class="reveal" style="--d:3"><span class="logo"><img src="../engines/textgen.png" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">text-generation-webui</span></li>
+          <li class="reveal"><span class="logo mono" style="--c:#7c3aed">MS</span><span class="engine-name">Msty Studio</span></li>
+          <li class="reveal" style="--d:1"><span class="logo mono" style="--c:#57534e">BA</span><span class="engine-name">Basalt (sin probar)</span></li>
         </ul>
         <p class="fine logo-note reveal">Los logos son marcas de sus dueños y aparecen solo para identificar el software. Anvil no está afiliado a estos proyectos ni cuenta con su respaldo. Fuentes: <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/ENGINE-LOGOS.md">origen de los logos</a>.</p>
       </div>
@@ -414,7 +419,7 @@
             <h3>Windows</h3>
             <p class="muted">Windows 10 y 11, de 64 bits. Se instala para tu usuario, sin permisos de administrador.</p>
             <a class="btn primary" data-asset="windows-setup" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-windows-x64-setup.exe">Instalador (.exe)</a>
-            <a class="link" data-asset="windows-msi" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-windows-x64.msi">Paquete MSI</a>
+            <a class="link" data-asset="windows-msi" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-windows-x64.msi">Paquete MSI (para todo el equipo, pide administrador)</a>
             <a class="link" data-asset="windows-cli" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/anvil-cli-windows-x64.exe">Herramienta de línea de comandos</a>
           </div>
           <div class="card dl-card reveal" style="--d:1" data-os="macos">
@@ -422,12 +427,12 @@
             <h3>macOS</h3>
             <p class="muted">macOS 11 o posterior. Hecho para Apple Silicon; también corre en Macs con Intel, sin MLX.</p>
             <a class="btn primary" data-asset="mac-dmg" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-macos-universal.dmg">Imagen de disco (.dmg)</a>
-            <a class="link" data-asset="mac-cli" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/anvil-cli-macos-arm64.zip">Herramienta de línea de comandos</a>
+            <a class="link" data-asset="mac-cli" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/anvil-cli-macos-arm64.zip">Herramienta de línea de comandos (Apple Silicon)</a>
           </div>
           <div class="card dl-card reveal" style="--d:2" data-os="source">
             <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg></span>
             <h3>Compila desde el código</h3>
-            <p class="muted">Rust, Node y pnpm. Funciona en Windows, macOS y Linux.</p>
+            <p class="muted">Rust, Node y pnpm. Funciona en Windows y macOS; en Linux compila en CI, pero no está probado.</p>
             <pre><code>git clone https://github.com/LucianoAdonis/anvil
 cd anvil
 pnpm install
@@ -534,6 +539,10 @@ pnpm tauri dev</code></pre>
         <section class="docs-group">
           <h3>Usar Anvil</h3>
           <ul>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/LLAMACPP-ROUTER.md"><strong>Router de llama.cpp</strong><span>Una URL para todas tus herramientas: cómo se cargan los perfiles a pedido.</span></a></li>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/MLX.md"><strong>Mac: MLX</strong><span>MLX-LM en Apple Silicon: instalación, modelos y el servidor.</span></a></li>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/MACOS.md"><strong>Mac: el límite de memoria de la GPU</strong><span>Firma, notarización y cuánta memoria puede usar la GPU.</span></a></li>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/HARDWARE.md"><strong>Hardware y almacenamiento</strong><span>La vista del hardware, consejos de mejora y dónde guardar los modelos.</span></a></li>
             <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/CHAT.md"><strong>Chat</strong><span>Carpetas, memorias, adjuntos, atajos y dónde se guardan los chats.</span></a></li>
             <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/TOOLS.md"><strong>Herramientas y MCP</strong><span>El catálogo, el ciclo de herramientas y sus reglas de seguridad, configuraciones de clientes.</span></a></li>
             <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/MODEL-HUB.md"><strong>Catálogo de modelos</strong><span>De dónde sale cada tamaño, licencia y puntaje.</span></a></li>
@@ -550,11 +559,12 @@ pnpm tauri dev</code></pre>
             <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/MULTI-AGENT.md"><strong>Prueba multiagente</strong><span>Cómo Anvil simula varios agentes de código compartiendo un motor.</span></a></li>
             <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/COMMUNITY.md"><strong>Resultados de la comunidad</strong><span>Qué envía la opción de compartir y cómo se comparan los resultados.</span></a></li>
             <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/E2E-ENGINES.md"><strong>Motores, de punta a punta</strong><span>Cada motor instalado, iniciado, medido y detenido en Windows.</span></a></li>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/E2E-ENGINES-MAC.md"><strong>Motores en un Mac</strong><span>Cada forma de iniciar un motor, revisada en un MacBook Air M4.</span></a></li>
           </ul>
         </section>
       </div>
       <footer class="docs-foot">
-        <span class="muted">Lista revisada el <time id="docs-reviewed" datetime="2026-11-30">30 November 2026</time>.</span>
+        <span class="muted">Lista revisada el <time id="docs-reviewed" datetime="2026-12-15">15 de diciembre de 2026</time>.</span>
         <a href="https://github.com/LucianoAdonis/anvil/tree/main/docs">Todos los documentos en GitHub</a>
       </footer>
     </div>

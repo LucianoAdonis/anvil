@@ -16,7 +16,10 @@
   <meta property="og:url" content="https://anvil.neorgon.com/" />
   <meta property="og:title" content="Anvil: run local AI models without the guesswork" />
   <meta property="og:description" content="Install engines, pick models that fit your PC, chat with tools, and measure everything. Free and open source." />
+  <meta property="og:site_name" content="Anvil" />
+  <meta property="og:locale" content="en_US" />
   <meta property="og:image" content="https://anvil.neorgon.com/screenshots/home-light.png" />
+  <meta property="og:image:alt" content="Anvil home screen with this machine, running engines and the latest benchmark results" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="theme-color" content="#f3f3f1" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)" />
@@ -103,7 +106,7 @@
         </figure>
 
         <ul class="stats" aria-label="Anvil in numbers">
-          <li class="reveal"><strong>16</strong><span>engines supported</span></li>
+          <li class="reveal"><strong>18</strong><span>engines supported</span></li>
           <li class="reveal" style="--d:1"><strong>35</strong><span>curated models in the hub</span></li>
           <li class="reveal" style="--d:2"><strong>22</strong><span>MCP tool servers, sourced</span></li>
           <li class="reveal" style="--d:3"><strong>0</strong><span>accounts or telemetry</span></li>
@@ -167,6 +170,7 @@
               <p>Install, update, launch and stop engines from package cards with a live console. Each engine lists the models it can load, and Anvil shows the exact command before it runs anything.</p>
               <ul class="ticks">
                 <li>Official builds for your GPU, checksums verified</li>
+                <li>One llama.cpp URL for every tool: profiles load on demand in a router</li>
                 <li>Profiles for context, parallel slots, GPU layers and KV cache</li>
                 <li>Never changes an engine's own settings without asking</li>
               </ul>
@@ -205,7 +209,7 @@
               <h3>MCP tools, installed and tested</h3>
               <p>A sourced catalog of 22 MCP servers for web search, browsers, files, git, memory, databases and docs, each with its privacy class and license. Install and test one with the command shown first.</p>
               <ul class="ticks">
-                <li>One tools.json, written into LM Studio, Claude Code, OpenCode, Continue, Cline and Zed</li>
+                <li>One tools.json, written as MCP config into LM Studio, Claude Code, OpenCode, Continue, Cline and Zed</li>
                 <li>Reusable skills as plain Markdown files</li>
                 <li>User scope only: never global, never elevated</li>
               </ul>
@@ -275,7 +279,7 @@
           <div class="card feat reveal" style="--d:2">
             <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span>
             <h3>Use it from your tools</h3>
-            <p>Ready configs for Claude Code, OpenCode, Continue, Aider, Cline, Zed and Open WebUI.</p>
+            <p>Ready connection configs (endpoint and model) for Claude Code, OpenCode, Continue, Aider, Cline, Zed and Open WebUI.</p>
           </div>
           <div class="card feat reveal">
             <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span>
@@ -319,9 +323,9 @@
             <p>Expected tokens per second for popular model sizes on Macs from M1 to M5, PC builds from an RTX 3060 to two RTX 3090s, shared-memory PCs and CPU-only machines, with llama.cpp, LM Studio, Ollama, MLX and vLLM side by side. Measured where someone ran it, with the source linked; labelled estimates everywhere else.</p>
             <ul class="sim-teaser-facts" aria-label="What is in the simulator">
               <li><strong data-sim-count="machines">74</strong>machines</li>
-              <li><strong data-sim-count="models">7</strong>model sizes</li>
+              <li><strong data-sim-count="models">14</strong>models</li>
               <li><strong data-sim-count="engines">5</strong>engines</li>
-              <li><strong data-sim-count="measured">52</strong>measured cells</li>
+              <li><strong data-sim-count="measured">56</strong>measured cells</li>
             </ul>
             <div class="cta">
               <a class="btn primary" href="simulator/">Open the speed simulator</a>
@@ -346,7 +350,7 @@
       <div class="wrap">
         <header class="section-head reveal">
           <h2 id="engines-title">Works with the engines you already use</h2>
-          <p class="section-lead">An engine (also called a runtime, backend or inference server) is the program that runs the model. Anvil installs and starts some itself and connects to the rest, and each install path is <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/E2E-ENGINES.md">tested end to end on Windows</a>.</p>
+          <p class="section-lead">An engine (also called a runtime, backend or inference server) is the program that runs the model. Anvil installs and starts some itself and connects to the rest. Install, launch and benchmark are <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/E2E-ENGINES.md">checked end to end on Windows</a> for KoboldCpp, llamafile, llama-swap, Ollama, LocalAI and Jan.</p>
         </header>
         <ul class="engine-list">
           <li class="reveal"><span class="logo"><img src="engines/llamacpp.svg" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">llama.cpp</span></li>
@@ -365,6 +369,8 @@
           <li class="reveal" style="--d:1"><span class="logo"><img src="engines/jan.png" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">Jan</span></li>
           <li class="reveal" style="--d:2"><span class="logo"><img src="engines/gpt4all.svg" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">GPT4All</span></li>
           <li class="reveal" style="--d:3"><span class="logo"><img src="engines/textgen.png" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">text-generation-webui</span></li>
+          <li class="reveal"><span class="logo mono" style="--c:#7c3aed">MS</span><span class="engine-name">Msty Studio</span></li>
+          <li class="reveal" style="--d:1"><span class="logo mono" style="--c:#57534e">BA</span><span class="engine-name">Basalt (untested)</span></li>
         </ul>
         <p class="fine logo-note reveal">Logos are trademarks of their owners and appear only to identify the software. Anvil is not affiliated with or endorsed by these projects. Sources: <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/ENGINE-LOGOS.md">engine logo provenance</a>.</p>
       </div>
@@ -412,7 +418,7 @@
             <h3>Windows</h3>
             <p class="muted">Windows 10 and 11, 64-bit. Installs for your user, no admin needed.</p>
             <a class="btn primary" data-asset="windows-setup" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-windows-x64-setup.exe">Installer (.exe)</a>
-            <a class="link" data-asset="windows-msi" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-windows-x64.msi">MSI package</a>
+            <a class="link" data-asset="windows-msi" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-windows-x64.msi">MSI package (per machine, needs admin)</a>
             <a class="link" data-asset="windows-cli" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/anvil-cli-windows-x64.exe">Command-line tool</a>
           </div>
           <div class="card dl-card reveal" style="--d:1" data-os="macos">
@@ -420,12 +426,12 @@
             <h3>macOS</h3>
             <p class="muted">macOS 11 or later. Made for Apple Silicon; Intel Macs run it too, without MLX.</p>
             <a class="btn primary" data-asset="mac-dmg" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-macos-universal.dmg">Disk image (.dmg)</a>
-            <a class="link" data-asset="mac-cli" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/anvil-cli-macos-arm64.zip">Command-line tool</a>
+            <a class="link" data-asset="mac-cli" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/anvil-cli-macos-arm64.zip">Command-line tool (Apple Silicon)</a>
           </div>
           <div class="card dl-card reveal" style="--d:2" data-os="source">
             <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg></span>
             <h3>Build from source</h3>
-            <p class="muted">Rust, Node and pnpm. Works on Windows, macOS and Linux.</p>
+            <p class="muted">Rust, Node and pnpm. Works on Windows and macOS; Linux compiles in CI but is untested.</p>
             <pre><code>git clone https://github.com/LucianoAdonis/anvil
 cd anvil
 pnpm install
@@ -532,6 +538,10 @@ pnpm tauri dev</code></pre>
         <section class="docs-group">
           <h3>Using Anvil</h3>
           <ul>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/LLAMACPP-ROUTER.md"><strong>llama.cpp router</strong><span>One URL for every tool: how profiles load on demand.</span></a></li>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/MLX.md"><strong>Mac: MLX</strong><span>MLX-LM on Apple Silicon: install, models and the server.</span></a></li>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/MACOS.md"><strong>Mac: the GPU memory limit</strong><span>Signing, notarization and how much memory the GPU may use.</span></a></li>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/HARDWARE.md"><strong>Hardware and storage</strong><span>The hardware view, upgrade advice and where to keep models.</span></a></li>
             <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/CHAT.md"><strong>Chat</strong><span>Folders, memories, attachments, shortcuts and where chats are stored.</span></a></li>
             <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/TOOLS.md"><strong>Tools and MCP</strong><span>The catalog, the tool loop and its safety rules, client configs.</span></a></li>
             <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/MODEL-HUB.md"><strong>Model hub</strong><span>Where every size, license and score comes from.</span></a></li>
@@ -548,11 +558,12 @@ pnpm tauri dev</code></pre>
             <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/MULTI-AGENT.md"><strong>Multi-agent test</strong><span>How Anvil simulates several coding agents sharing one engine.</span></a></li>
             <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/COMMUNITY.md"><strong>Community results</strong><span>What sharing sends, and how results are compared.</span></a></li>
             <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/E2E-ENGINES.md"><strong>Engines, end to end</strong><span>Each engine installed, launched, benchmarked and stopped on Windows.</span></a></li>
+            <li><a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/E2E-ENGINES-MAC.md"><strong>Engines on a Mac</strong><span>Every start path checked on a MacBook Air M4.</span></a></li>
           </ul>
         </section>
       </div>
       <footer class="docs-foot">
-        <span class="muted">List reviewed <time id="docs-reviewed" datetime="2026-11-30">30 November 2026</time>.</span>
+        <span class="muted">List reviewed <time id="docs-reviewed" datetime="2026-12-15">15 December 2026</time>.</span>
         <a href="https://github.com/LucianoAdonis/anvil/tree/main/docs">All documents on GitHub</a>
       </footer>
     </div>

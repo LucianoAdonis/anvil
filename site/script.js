@@ -19,7 +19,7 @@
     shareText: "Anvil, una app de escritorio gratuita para correr modelos de IA locales",
     copied: "<strong>Enlace copiado.</strong> ", openOn: "Abre <code>anvil.neorgon.com/download</code> en tu PC con Windows o en tu Mac y se descarga el instalador correcto.",
     note: function (tag, mb) { return tag + ", " + mb + ". Gratis y de código abierto (MIT). Windows 10 y 11, y macOS 11 o posterior."; },
-    release: function (tag, date) { return "Última versión: " + tag + (date ? ", publicada el " + date : "") + ". Las notas de la versión están en GitHub."; },
+    release: function (tag, date) { return ["Última versión: " + tag + (date ? ", publicada el " + date : "") + ". Las notas de la versión están ", "en GitHub", "."]; },
     locale: "es-CL",
   } : {
     closeMenu: "Close menu", openMenu: "Open menu", play: "Play the tour", pause: "Pause the tour",
@@ -32,7 +32,7 @@
     shareText: "Anvil, a free desktop app for running local AI models",
     copied: "<strong>Link copied.</strong> ", openOn: "Open <code>anvil.neorgon.com/download</code> on your Windows PC or Mac and the right installer starts.",
     note: function (tag, mb) { return tag + ", " + mb + ". Free and open source (MIT). Windows 10 and 11, and macOS 11 or later."; },
-    release: function (tag, date) { return "Latest release: " + tag + (date ? ", published " + date : "") + ". Release notes are on GitHub."; },
+    release: function (tag, date) { return ["Latest release: " + tag + (date ? ", published " + date : "") + ". Release notes are ", "on GitHub", "."]; },
     locale: "en-GB",
   };
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -336,7 +336,12 @@
         if (note) note.textContent = T.note(rel.tag_name, size(best.size));
       }
       var date = rel.published_at ? new Date(rel.published_at).toLocaleDateString(T.locale) : "";
-      document.getElementById("release-line").textContent = T.release(rel.tag_name, date);
+      // Text, then the link to the notes (kept as a link, unlike plain textContent).
+      var parts = T.release(rel.tag_name, date);
+      var notes = document.createElement("a");
+      notes.href = rel.html_url || "https://github.com/LucianoAdonis/anvil/releases/latest";
+      notes.textContent = parts[1];
+      document.getElementById("release-line").replaceChildren(document.createTextNode(parts[0]), notes, document.createTextNode(parts[2]));
     })
     .catch(function () { /* keep the fixed-name direct links from the HTML */ });
 })();
