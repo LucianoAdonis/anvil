@@ -379,7 +379,10 @@ fn claude_code(ep: &Endpoint) -> Integration {
         env("ANTHROPIC_DEFAULT_OPUS_MODEL", m.clone()),
         env("ANTHROPIC_DEFAULT_SONNET_MODEL", m.clone()),
         env("ANTHROPIC_DEFAULT_HAIKU_MODEL", m.clone()),
+        env("ANTHROPIC_DEFAULT_FABLE_MODEL", m.clone()),
         env("CLAUDE_CODE_SUBAGENT_MODEL", m.clone()),
+        // A model named in an agent definition otherwise wins over CLAUDE_CODE_SUBAGENT_MODEL.
+        env("CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "1"),
         env("CLAUDE_CODE_MAX_CONTEXT_TOKENS", ep.context().to_string()),
         env("CLAUDE_CODE_MAX_OUTPUT_TOKENS", ep.max_output().to_string()),
         env("CLAUDE_CODE_ATTRIBUTION_HEADER", "0"),
@@ -388,7 +391,7 @@ fn claude_code(ep: &Endpoint) -> Integration {
     ];
     let small = ep.context() < 65_536;
     if small {
-        vars.push(env("CLAUDE_CODE_SIMPLE", "1"));
+        vars.push(env("CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT", "1"));
     }
     let block: serde_json::Map<String, Value> = vars.iter().map(|v| (v.name.clone(), Value::String(v.value.clone()))).collect();
     let settings = json!({ "env": block });
@@ -406,7 +409,11 @@ fn claude_code(ep: &Endpoint) -> Integration {
         s("CLAUDE_CODE_MAX_CONTEXT_TOKENS matters: Claude Code does not know a local model's window, assumes a large one and then never compacts in time."),
         format!(
             "Claude Code sends a long system prompt with many tools. Load the model with at least 32K context per request; LM Studio's guide recommends more than 25K and Ollama's 64K or more.{}",
-            if small { " At this context CLAUDE_CODE_SIMPLE=1 keeps the prompt small (3 tools instead of about 20), as in Strata's tested setup." } else { "" }
+            if small {
+                " At this context CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT=1 sends a shorter system prompt and keeps the tools, hooks, MCP servers and CLAUDE.md. For a very small context, claude --bare (or CLAUDE_CODE_SIMPLE=1) also drops CLAUDE.md, hooks, skills, subagents, project MCP servers and background tasks, so the model loses the repository's context."
+            } else {
+                ""
+            }
         ),
         s("Anthropic does not support routing Claude Code to non-Claude models through a gateway. It works, but quality depends on how well the model calls tools."),
         s("Qwen chat templates can stop a long session with \"System message must be at the beginning\": Claude Code adds system messages mid-conversation. Fix: use a template that merges every system message into the first one (Anvil can make one from the model file; see Tolerant template)."),
@@ -662,6 +669,14 @@ fn roo(ep: &Endpoint) -> Integration {
     }
 }
 
+/// Where Zed keeps its user settings: `%APPDATA%\Zed` on Windows, `~/.config/zed` elsewhere.
+pub fn zed_settings_hint(os: crate::tools::clients::TargetOs) -> &'static str {
+    match os {
+        crate::tools::clients::TargetOs::Windows => "~/AppData/Roaming/Zed/settings.json",
+        _ => "~/.config/zed/settings.json",
+    }
+}
+
 fn zed(ep: &Endpoint) -> Integration {
     let (cfg, key_var) = match ep.engine {
         EngineKind::Ollama => (
@@ -690,7 +705,7 @@ fn zed(ep: &Endpoint) -> Integration {
     let mut notes = vec![
         s("Zed keeps API keys out of settings.json: give the key in the Agent panel's settings or as the environment variable below."),
         s("max_tokens is the context window; max_output_tokens is the longest answer."),
-        s("Settings file: Zed > Settings > Open Settings (zed: open settings). Saving merges this into it."),
+        s("Settings file: Zed > Settings > Open Settings (zed: open settings). Saving merges this into it; a file with comments (Zed starts one with them) is left alone, so copy the block in by hand."),
     ];
     if ep.engine == EngineKind::Ollama {
         notes.push(s("Zed sends num_ctx to Ollama; without context_window it uses 4096."));
@@ -699,7 +714,7 @@ fn zed(ep: &Endpoint) -> Integration {
     Integration {
         tool: Tool::Zed,
         title: format!("Zed on {}", ep.engine_name()),
-        files: vec![GeneratedFile { path_hint: s("~/.config/zed/settings.json"), language: s("json"), content: pretty(&cfg), merge: true }],
+        files: vec![GeneratedFile { path_hint: s(zed_settings_hint(crate::tools::clients::TargetOs::current())), language: s("json"), content: pretty(&cfg), merge: true }],
         env: vars,
         notes,
         run: None,
@@ -1029,10 +1044,63 @@ pub fn backup_path(path: &Path) -> PathBuf {
         .expect("a free backup name")
 }
 
+/// JSON with comments (JSONC, as Zed and OpenCode write it) as plain JSON: `//` and `/* */`
+/// comments and trailing commas removed, strings left alone. Also says whether there were
+/// comments, which a rewrite would lose.
+pub fn strip_jsonc(text: &str) -> (String, bool) {
+    let b = text.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(b.len());
+    let mut comments = false;
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'"' => {
+                let start = i;
+                i += 1;
+                while i < b.len() && b[i] != b'"' {
+                    i += if b[i] == b'\\' { 2 } else { 1 };
+                }
+                i = (i + 1).min(b.len());
+                out.extend_from_slice(&b[start..i]);
+            }
+            b'/' if b.get(i + 1) == Some(&b'/') => {
+                comments = true;
+                while i < b.len() && b[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            b'/' if b.get(i + 1) == Some(&b'*') => {
+                comments = true;
+                i += 2;
+                while i < b.len() && !(b[i] == b'*' && b.get(i + 1) == Some(&b'/')) {
+                    i += 1;
+                }
+                i = (i + 2).min(b.len());
+            }
+            b'}' | b']' => {
+                // A trailing comma before the closing bracket.
+                let end = out.iter().rposition(|c| !c.is_ascii_whitespace());
+                if let Some(e) = end.filter(|e| out[*e] == b',') {
+                    out.remove(e);
+                }
+                out.push(b[i]);
+                i += 1;
+            }
+            c => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    (String::from_utf8_lossy(&out).into_owned(), comments)
+}
+
 /// Write `file` to exactly `path` (which the user chose).
 /// - The folder must already exist; nothing is created outside it.
 /// - A mergeable JSON file is merged into the existing JSON object (existing keys the new content
-///   does not mention are kept). An existing file that is not a JSON object is left alone (error).
+///   does not mention are kept). An existing file that is not a JSON object is left alone (error),
+///   and so is one with comments (JSONC), since rewriting it would drop them: the user copies the
+///   block in by hand. Trailing commas are accepted.
 /// - When the result equals what is on disk, nothing is written (`unchanged`).
 /// - Otherwise an existing file is copied to a backup first, then replaced.
 pub fn write_config(path: &Path, file: &GeneratedFile) -> Result<WriteOutcome> {
@@ -1055,8 +1123,15 @@ pub fn write_config(path: &Path, file: &GeneratedFile) -> Result<WriteOutcome> {
     let mut content = file.content.clone();
     if let (true, Some(old)) = (file.merge && file.language == "json", existing.as_deref()) {
         if !old.trim().is_empty() {
-            let mut base: Value = serde_json::from_str(old)
+            let (plain, comments) = strip_jsonc(old);
+            let mut base: Value = serde_json::from_str(&plain)
                 .map_err(|e| Error::Invalid(format!("{} is not valid JSON ({e}); it was not changed", path.display())))?;
+            if comments {
+                return Err(Error::Invalid(format!(
+                    "{} has comments, which saving would remove, so it was not changed. Copy the block above into it by hand.",
+                    path.display()
+                )));
+            }
             if !base.is_object() {
                 return Err(Error::Invalid(format!("{} does not hold a JSON object; it was not changed", path.display())));
             }
@@ -1234,7 +1309,9 @@ mod tests {
         assert_eq!(env_of(&r, "CLAUDE_CODE_MAX_OUTPUT_TOKENS"), Some("8192"));
         assert_eq!(env_of(&r, "CLAUDE_CODE_ATTRIBUTION_HEADER"), Some("0"));
         assert_eq!(env_of(&r, "ANTHROPIC_SMALL_FAST_MODEL"), None, "deprecated");
-        assert_eq!(env_of(&r, "CLAUDE_CODE_SIMPLE"), None, "64K is enough for the full prompt");
+        assert_eq!(env_of(&r, "ANTHROPIC_DEFAULT_FABLE_MODEL"), Some("qwen3.6-35b-a3b"));
+        assert_eq!(env_of(&r, "CLAUDE_CODE_SUBAGENT_MODEL_FORCE"), Some("1"));
+        assert_eq!(env_of(&r, "CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT"), None, "64K is enough for the full prompt");
         let settings: Value = serde_json::from_str(&file(&r, "json")).unwrap();
         assert_eq!(settings["env"]["ANTHROPIC_BASE_URL"], "http://127.0.0.1:1234");
         assert!(settings["env"].as_object().unwrap().values().all(Value::is_string), "env values are strings");
@@ -1247,7 +1324,8 @@ mod tests {
         small.context = Some(32_768);
         small.engine = EngineKind::Strata;
         let r = render(Tool::ClaudeCode, &small);
-        assert_eq!(env_of(&r, "CLAUDE_CODE_SIMPLE"), Some("1"));
+        assert_eq!(env_of(&r, "CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT"), Some("1"));
+        assert_eq!(env_of(&r, "CLAUDE_CODE_SIMPLE"), None, "bare mode drops CLAUDE.md, hooks and MCP");
         assert!(r.notes.iter().any(|n| n.contains("anthropic_thinking")));
     }
 
@@ -1452,6 +1530,27 @@ mod tests {
 
         assert!(write_config(&dir.path().join("missing/x.json"), &genf).is_err(), "no folders are created");
         assert!(write_config(dir.path(), &genf).is_err(), "a folder is not a file");
+    }
+
+    #[test]
+    fn jsonc_is_read_but_a_file_with_comments_is_not_rewritten() {
+        let (plain, comments) = strip_jsonc("// Zed settings\n{\n  \"a\": \"http://x//y\", /* c */ \"b\": [1, 2,],\n}\n");
+        assert!(comments);
+        let v: Value = serde_json::from_str(&plain).unwrap();
+        assert_eq!(v, json!({"a": "http://x//y", "b": [1, 2]}), "slashes inside strings stay");
+        assert_eq!(strip_jsonc("{\"a\": \"q\\\"//\"}").1, false, "an escaped quote does not end the string");
+
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("settings.json");
+        let genf = GeneratedFile { path_hint: "x".into(), language: "json".into(), content: "{\"env\": {\"A\": \"1\"}}".into(), merge: true };
+        std::fs::write(&p, "{\"theme\": \"dark\",}").unwrap();
+        assert!(write_config(&p, &genf).unwrap().merged, "a trailing comma is fine");
+        let with_comments = "// Zed settings\n{\"theme\": \"dark\"}\n";
+        std::fs::write(&p, with_comments).unwrap();
+        let e = write_config(&p, &genf).unwrap_err().to_string();
+        assert!(e.contains("has comments"), "{e}");
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), with_comments);
+        assert_eq!(zed_settings_hint(crate::tools::clients::TargetOs::Windows), "~/AppData/Roaming/Zed/settings.json");
     }
 
     #[test]

@@ -283,7 +283,7 @@ pub fn render(client: McpClient, specs: &[LaunchSpec], opts: RenderOptions) -> C
                 servers.insert(s.id.clone(), json!({ "command": command, "args": args, "env": env_json(&env) }));
             }
             notes.push("Zed asks before each tool call by default (agent.tool_permissions.default is confirm).".into());
-            vec![GeneratedFile { path_hint: "~/.config/zed/settings.json".into(), language: "json".into(), content: pretty(&json!({ "context_servers": servers })), merge: true }]
+            vec![GeneratedFile { path_hint: crate::integrations::zed_settings_hint(opts.os).into(), language: "json".into(), content: pretty(&json!({ "context_servers": servers })), merge: true }]
         }
     };
     if has_secrets(specs) && !opts.include_secrets && matches!(client, McpClient::LmStudio | McpClient::Cline | McpClient::Zed) {
@@ -403,7 +403,8 @@ mod tests {
         let c = render(McpClient::Zed, &[spec("time", "uvx", &["mcp-server-time"])], LINUX);
         let v = json_of(&c);
         assert_eq!(v["context_servers"]["time"]["command"], "uvx");
-        assert!(v["context_servers"]["time"].get("source").is_none());
+        assert!(v["context_servers"]["time"].get("source").is_none());        assert_eq!(c.files[0].path_hint, "~/.config/zed/settings.json");
+        assert_eq!(render(McpClient::Zed, &[spec("time", "uvx", &["mcp-server-time"])], WIN).files[0].path_hint, "~/AppData/Roaming/Zed/settings.json");
     }
 
     #[test]
