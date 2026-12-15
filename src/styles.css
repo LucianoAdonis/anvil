@@ -354,9 +354,10 @@ h1[tabindex="-1"]:focus, main[tabindex="-1"]:focus { outline: none; }
 }
 .grid-cards > .card.selected, .tools-grid > .card.selected { border-color: var(--line); }
 .grid-cards > .card.interactive:hover, .tool-tiles > .card.interactive:hover { background: var(--accent-soft); border-color: var(--line); }
-.grid-cards .btn-primary, .tools-grid .btn-primary { color: var(--text); background: transparent; border-color: var(--line-strong); }
-.grid-cards .btn-primary:hover, .tools-grid .btn-primary:hover { background: var(--accent-soft); border-color: var(--text-2); }
-.grid-cards .btn-primary:disabled:hover, .tools-grid .btn-primary:disabled:hover { background: transparent; border-color: var(--line-strong); }
+/* Rows and tables too (One Primary Rule); `.btn-keep` marks the one recommended action that stays filled. */
+.grid-cards .btn-primary:not(.btn-keep), .tools-grid .btn-primary, table .btn-primary, .list-row .btn-primary, .drawer .btn-primary:not([type="submit"]) { color: var(--text); background: transparent; border-color: var(--line-strong); }
+.grid-cards .btn-primary:not(.btn-keep):hover, .tools-grid .btn-primary:hover, table .btn-primary:hover, .list-row .btn-primary:hover, .drawer .btn-primary:not([type="submit"]):hover { background: var(--accent-soft); border-color: var(--text-2); }
+.grid-cards .btn-primary:not(.btn-keep):disabled:hover, .tools-grid .btn-primary:disabled:hover, table .btn-primary:disabled:hover { background: transparent; border-color: var(--line-strong); }
 .grid-cards > .card .card-foot { border-top: 0; padding-top: 0; }
 .grid-cards > .skeleton-card { padding: 16px 0; border-bottom: 1px solid var(--line); }
 

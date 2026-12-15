@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { api, engineMoreApi, ENGINE_NAMES, type DownloadItem, type EngineKind, type SuggestedEntry } from "../../lib/api";
 import { bytes, errorText, pct } from "../../lib/format";
 import { refreshEngines } from "../../lib/engineStatus";
-import { Button, type ButtonVariant } from "../ui";
+import { pickFirstModel } from "../../lib/recommend";
+import { Button, EmptyState, type ButtonVariant } from "../ui";
 
 /** Install an engine the way the Engines card does: a release file (KoboldCpp, llamafile,
  *  llama-swap) or the managed installer. Returns the job id. */
@@ -95,4 +96,33 @@ export function downloadLine(i: DownloadItem): string {
   const name = i.path.split("/").pop() ?? i.path;
   const verb = i.state === "paused" ? "Paused" : i.state === "queued" ? "Waiting to download" : "Downloading";
   return i.total > 0 ? `${verb} ${name}, ${pct(i.downloaded / i.total)} of ${bytes(i.total)}` : `${verb} ${name}`;
+}
+
+/** Where a model picker would be empty: the first model that fits (one click to queue it), a way
+ *  to Discover, or the download already running. Used by the Launch dialog on Engines. */
+export function NoModelYet({ onBrowse }: { onBrowse: () => void }) {
+  const downloads = useDownloads();
+  const [suggested, setSuggested] = useState<SuggestedEntry[] | null>(null);
+  const [queued, setQueued] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api.suggestedModels().then((s) => setSuggested(s ?? [])).catch(() => setSuggested([]));
+  }, []);
+  const pending = activeDownload(downloads);
+  const first = suggested ? pickFirstModel(suggested) : null;
+  return (
+    <EmptyState title="No GGUF files in your library yet" compact action={
+      <>
+        {!pending && first && !first.downloaded && !queued && (
+          <Button size="sm" icon="download" onClick={() => void queueFirstModel(first).then(() => setQueued(true)).catch((e) => setError(errorText(e)))}>
+            Download {first.model.name} ({bytes(first.model.bytes)})
+          </Button>
+        )}
+        <Button size="sm" variant="ghost" icon="sparkles" onClick={onBrowse}>Browse models</Button>
+      </>
+    }>
+      {pending ? `${downloadLine(pending)}. Launch can use it when it finishes.` : queued ? "Added to downloads. Launch can use it when it finishes." : "Launch needs a model file. Download one that fits this PC, or pick another on Discover."}
+      {error && <span className="small" role="alert" style={{ display: "block", color: "var(--bad)" }}>{error}</span>}
+    </EmptyState>
+  );
 }
