@@ -497,7 +497,7 @@ impl Profile {
     /// (`--cpu-moe` or `--n-cpu-moe`, `--batch-size`, `--ubatch-size`, `--threads`,
     /// `--threads-batch`, `--load-mode` or `--mlock`/`--no-mmap`, `--fit-target`,
     /// `--tensor-split`, `--main-gpu`, `--mmproj`, the draft model and its limits), `--jinja`,
-    /// `--reasoning-budget 0` when thinking is Off, the samplers (`--temp`, `--top-k`, `--top-p`,
+    /// `--reasoning off` when thinking is Off (`--reasoning-budget 0` on builds without it), the samplers (`--temp`, `--top-k`, `--top-p`,
     /// `--min-p`, `--repeat-penalty`), then each `[extra]` entry in key order and the raw args.
     /// Unset fields add nothing.
     pub fn llama_server_args_with(&self, model_path: &str, names: LlamaNames) -> Vec<String> {
@@ -578,7 +578,9 @@ impl Profile {
         }
         push(&["--jinja"]);
         if matches!(self.thinking, Thinking::Off) {
-            push(&["--reasoning-budget", "0"]);
+            // `--reasoning off` leaves a client free to ask for thinking per request; builds
+            // without it get the old `--reasoning-budget 0`.
+            push(if names.reasoning_switch { &["--reasoning", "off"] } else { &["--reasoning-budget", "0"] });
         }
         args.extend(self.sampler_args("--temp"));
         args.extend(self.extra_args());
@@ -812,7 +814,7 @@ fn managed_flags(engine: EngineKind) -> &'static [(&'static [&'static str], &'st
             (&["--spec-draft-model", "-md", "--model-draft"], "draft model"),
             (&["--spec-draft-n-max", "--draft", "--draft-n", "--draft-max"], "draft max"),
             (&["--spec-draft-n-min", "--draft-min", "--draft-n-min"], "draft min"),
-            (&["--reasoning-budget"], "thinking"),
+            (&["-rea", "--reasoning", "--reasoning-budget"], "thinking"),
             (&["--temp", "--temperature"], "temperature"),
             (&["--top-k"], "top_k"),
             (&["--top-p"], "top_p"),
@@ -1445,7 +1447,7 @@ repeat_penalty = 1.1
             p.llama_server_args("/m.gguf"),
             vec![
                 "-m", "/m.gguf", "-c", "131072", "-np", "4", "-ngl", "all", "--host", "127.0.0.1", "--port", "1235", "-lv", "4",
-                "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--jinja", "--reasoning-budget", "0", "--temp", "0",
+                "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--jinja", "--reasoning", "off", "--temp", "0",
                 "--top-k", "20", "--chat-template", "chatml", "--mlock",
             ]
         );
@@ -1461,7 +1463,10 @@ repeat_penalty = 1.1
     fn auto_emits_no_flag_so_llama_cpp_fits_it() {
         let auto = Profile { name: "a".into(), model: "m.gguf".into(), ..Profile::default() };
         let a = auto.llama_server_args("/m.gguf");
-        assert_eq!(a, vec!["-m", "/m.gguf", "--host", "127.0.0.1", "--port", "8080", "-lv", "4", "--jinja", "--reasoning-budget", "0"]);
+        assert_eq!(a, vec!["-m", "/m.gguf", "--host", "127.0.0.1", "--port", "8080", "-lv", "4", "--jinja", "--reasoning", "off"]);
+        // Builds without --reasoning (and llamafile) keep --reasoning-budget 0.
+        let legacy = auto.llama_server_args_with("/m.gguf", LlamaNames::LEGACY);
+        assert!(legacy.windows(2).any(|w| w == ["--reasoning-budget", "0"]), "{legacy:?}");
         // Context set, slots Auto: the context is the shared pool (one request can use it all).
         let mut c = auto.clone();
         c.context = Some(32768);

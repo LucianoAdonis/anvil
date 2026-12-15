@@ -154,21 +154,26 @@ pub struct LlamaNames {
     /// `--fit` chose. Per request that adds about 25 lines to the console.
     #[serde(default)]
     pub trace_log: bool,
+    /// Thinking Off as `--reasoning off` (the template default, which a client can still turn on
+    /// per request with `chat_template_kwargs.enable_thinking`) instead of `--reasoning-budget 0`,
+    /// which no client can undo. Matters in the router, where every tool shares one preset.
+    #[serde(default)]
+    pub reasoning_switch: bool,
 }
 
 impl LlamaNames {
     /// Current llama.cpp (checked against master on 2026-12-06, and b12359 on a Mac). Used when no
     /// help was read.
-    pub const CURRENT: LlamaNames = LlamaNames { load_mode: true, spec_draft: true, trace_log: true };
+    pub const CURRENT: LlamaNames = LlamaNames { load_mode: true, spec_draft: true, trace_log: true, reasoning_switch: true };
     /// Builds before both renames, and llamafile, which documents (and still translates) the
     /// old spellings.
-    pub const LEGACY: LlamaNames = LlamaNames { load_mode: false, spec_draft: false, trace_log: false };
+    pub const LEGACY: LlamaNames = LlamaNames { load_mode: false, spec_draft: false, trace_log: false, reasoning_switch: false };
 
     /// The spellings a build takes, from its help; the current ones when the help is empty.
     pub fn from_help(help: Option<&HelpFlags>) -> LlamaNames {
         match help.filter(|h| !h.is_empty()) {
             None => LlamaNames::CURRENT,
-            Some(h) => LlamaNames { load_mode: h.accepts("--load-mode"), spec_draft: h.accepts("--spec-draft-n-max"), trace_log: h.trace_level && h.accepts("-lv") },
+            Some(h) => LlamaNames { load_mode: h.accepts("--load-mode"), spec_draft: h.accepts("--spec-draft-n-max"), trace_log: h.trace_level && h.accepts("-lv"), reasoning_switch: h.accepts("--reasoning") },
         }
     }
 }

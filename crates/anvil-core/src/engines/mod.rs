@@ -160,6 +160,25 @@ pub struct EngineModel {
     pub remote: bool,
 }
 
+/// Call `f` with each line of `r`, decoding bytes that are not UTF-8 as U+FFFD. An engine's log
+/// can hold raw token bytes (llama.cpp at `-lv 4`) or a cut emoji: `BufRead::lines` stops at the
+/// first such line, which silences the console and leaves the child blocked on a full pipe.
+pub fn for_each_line_lossy<R: std::io::BufRead>(mut r: R, mut f: impl FnMut(String)) {
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        match r.read_until(b'\n', &mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {
+                while matches!(buf.last(), Some(b'\n' | b'\r')) {
+                    buf.pop();
+                }
+                f(String::from_utf8_lossy(&buf).into_owned());
+            }
+        }
+    }
+}
+
 /// A model tag that names a hosted model: Ollama cloud tags end in `-cloud` or `:cloud`
 /// (`gpt-oss:120b-cloud`, `qwen3-coder:480b-cloud`).
 pub fn is_cloud_tag(id: &str) -> bool {
@@ -178,4 +197,23 @@ pub struct EngineStatus {
     pub models: Vec<EngineModel>,
     /// Set when the server answered but needs something (for example an API key).
     pub note: Option<String>,
+}
+
+#[cfg(test)]
+mod line_tests {
+    #[test]
+    fn engine_log_lines_survive_bytes_that_are_not_utf8() {
+        let raw: &[u8] = b"load ok\r\ntoken \xF0\x9F\x98 cut\nafter\nlast";
+        let mut lines = vec![];
+        super::for_each_line_lossy(raw, |l| lines.push(l));
+        assert_eq!(lines, vec!["load ok", "token \u{FFFD} cut", "after", "last"]);
+    }
+
+    #[test]
+    fn cloud_tags() {
+        assert!(super::is_cloud_tag("gpt-oss:120b-cloud"));
+        assert!(super::is_cloud_tag("Qwen3-Coder:CLOUD"));
+        assert!(!super::is_cloud_tag("qwen3:8b"));
+        assert!(!super::is_cloud_tag("cloudy-model:7b"));
+    }
 }

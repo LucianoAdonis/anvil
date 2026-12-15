@@ -77,7 +77,7 @@ export function previewCommand(profile: Profile, argsText: string | null): ArgsP
       if (profile.draft_min != null) args.push("--spec-draft-n-min", String(profile.draft_min));
     }
     args.push("--jinja");
-    if (profile.thinking === "off") args.push("--reasoning-budget", "0");
+    if (profile.thinking === "off") args.push("--reasoning", "off");
     if (profile.temperature != null) args.push("--temp", String(profile.temperature));
     args.push(...parsed);
   } else if (profile.engine === "lmstudio") {
@@ -105,7 +105,7 @@ export function previewCommand(profile: Profile, argsText: string | null): ArgsP
     args = ["serve", "--profile", profile.model, "--host", "127.0.0.1", "--port", String(profile.port ?? 8080)];
   }
   const warnings: string[] = [];
-  const managed = ["-m", "-c", "-np", "-ngl", "--host", "--port", "-fa", "-ctk", "-ctv", "--reasoning-budget", "--temp", "--parallel", "--ctx-size", "--context-length"];
+  const managed = ["-m", "-c", "-np", "-ngl", "--host", "--port", "-fa", "-ctk", "-ctv", "--reasoning", "-rea", "--reasoning-budget", "--temp", "--parallel", "--ctx-size", "--context-length"];
   for (const a of parsed) {
     const flag = a.split("=")[0];
     if (managed.includes(flag)) warnings.push(`${flag} is already set from a profile field; the engine will likely use the last value`);

@@ -460,7 +460,7 @@ mod tests {
         }
     }
 
-    const ALL: &[&str] = &["-m", "-c", "-np", "-ngl", "--host", "--port", "-lv", "-fa", "-ctk", "-ctv", "--jinja", "--reasoning-budget", "--temp", "--models-preset", "--no-mmap", "--top-k"];
+    const ALL: &[&str] = &["-m", "-c", "-np", "-ngl", "--host", "--port", "-lv", "-fa", "-ctk", "-ctv", "--jinja", "--reasoning", "--reasoning-budget", "--temp", "--models-preset", "--no-mmap", "--top-k"];
 
     #[test]
     fn router_support_comes_from_the_help() {
@@ -493,13 +493,16 @@ mod tests {
     fn a_profile_becomes_a_preset_without_host_port_or_model_flags() {
         let e = entry_for(&profile(), "qwen 32k", "qwen-32k", "/models/Qwen3-8B-Q4_K_M.gguf", LlamaNames::CURRENT, Some(&help(ALL))).unwrap();
         let keys: Vec<&str> = e.options.iter().map(|(k, _)| k.as_str()).collect();
-        assert_eq!(keys, vec!["model", "c", "np", "ngl", "lv", "fa", "ctk", "ctv", "jinja", "reasoning-budget", "temp"]);
+        assert_eq!(keys, vec!["model", "c", "np", "ngl", "lv", "fa", "ctk", "ctv", "jinja", "reasoning", "temp"]);
         let get = |k: &str| e.options.iter().find(|(x, _)| x == k).map(|(_, v)| v.as_str());
         assert_eq!(get("model"), Some("/models/Qwen3-8B-Q4_K_M.gguf"));
         assert_eq!(get("c"), Some("65536"), "the total context: 32768 per slot times 2 slots");
         assert_eq!(get("ngl"), Some("all"));
-        assert_eq!(get("reasoning-budget"), Some("0"));
+        assert_eq!(get("reasoning"), Some("off"), "a template default that clients can still turn on");
         assert_eq!(get("jinja"), Some("true"));
+        // A build without --reasoning keeps the old budget switch.
+        let old = entry_for(&profile(), "q", "q", "/m/a.gguf", LlamaNames { reasoning_switch: false, ..LlamaNames::CURRENT }, None).unwrap();
+        assert!(old.options.contains(&("reasoning-budget".into(), "0".into())));
     }
 
     #[test]

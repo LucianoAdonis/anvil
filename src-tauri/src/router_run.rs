@@ -238,6 +238,12 @@ pub(crate) async fn try_start(app: &AppHandle, state: &State<'_, AppState>, prof
     if state.running.is_starting(&key) {
         return Err(Error::Other(format!("{id} is already loading; wait for it")));
     }
+    // A live server of its own under the same key: loading into the router would drop Anvil's
+    // handle on that process and leave it running with its model and port (orphaned).
+    if let Some(live) = state.running.live_record(&key).filter(|r| r.pid.is_some()) {
+        let port = start_guard::port_of(&live.base_url).map(|p| format!(" on :{p}")).unwrap_or_default();
+        return Err(Error::Invalid(format!("{} runs on a server of its own{port}. Stop it first; the next Start loads it into the router.", profile.name)));
+    }
     let _claim = state.running.claim(std::slice::from_ref(&key))?;
     {
         let saved = state.store.profiles().unwrap_or_default().into_iter().find(|p| p.name == profile.name);

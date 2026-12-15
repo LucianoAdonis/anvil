@@ -10,7 +10,7 @@
 //! closes, with the engines in it, when Anvil exits or crashes.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -315,9 +315,9 @@ impl RunningEngines {
             let app = app.clone();
             let key = key.to_string();
             std::thread::spawn(move || {
-                for line in BufReader::new(stream).lines().map_while(|l| l.ok()) {
-                    Self::push_log(&logs, &files, &app, &key, line);
-                }
+                // Lossy: one line of raw token bytes must not end the reader (and block the engine
+                // on a full pipe).
+                anvil_core::engines::for_each_line_lossy(BufReader::new(stream), |line| Self::push_log(&logs, &files, &app, &key, line));
                 Self::push_log(&logs, &files, &app, &key, "[process ended]".into());
             });
         }
@@ -520,7 +520,13 @@ impl RunningEngines {
         let started = StartedEngine { profile: key.to_string(), engine: EngineKind::LlamaCpp, base_url: base_url.to_string(), pid: None, command: command.clone(), not_applied: vec![], reused: false, note, differs: vec![] };
         let mut record = Self::record(key, EngineKind::LlamaCpp, base_url, None, command, profile);
         record.loaded = vec![id.to_string()];
-        self.tracked.lock().unwrap().insert(key.to_string(), Tracked { child: None, started: started.clone(), record });
+        let mut tracked = self.tracked.lock().unwrap();
+        // Never drop the handle of a live process (router_run::try_start refuses that case first).
+        if tracked.get(key).is_some_and(|t| t.child.is_some()) {
+            log::warn!("router load of {key} left the record of its own live server in place");
+            return started;
+        }
+        tracked.insert(key.to_string(), Tracked { child: None, started: started.clone(), record });
         started
     }
 
