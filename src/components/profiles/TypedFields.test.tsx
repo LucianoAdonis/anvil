@@ -34,9 +34,9 @@ describe("typed profile fields", () => {
     const { unmount } = render(<PerformanceFields profile={base} onChange={() => {}} isExpert />);
     expect(screen.queryByText("not applied")).not.toBeInTheDocument();
     unmount();
-    // LM Studio takes the batch (eval batch size of a REST load) and nothing else here.
+    // LM Studio takes the batch (eval batch size of a REST load) and nothing else here (the three llama.cpp-only fields included).
     render(<PerformanceFields profile={{ ...base, engine: "lmstudio" }} onChange={() => {}} isExpert />);
-    expect(screen.getAllByText("not applied").length).toBe(13);
+    expect(screen.getAllByText("not applied").length).toBe(16);
     expect(screen.getByText("Batch").parentElement).not.toHaveTextContent("not applied");
     expect(engineTakes("ollama", "batch")).toBe(false);
     expect(engineTakes("llamacpp", "draft_model")).toBe(true);

@@ -15,9 +15,13 @@
 //!   flags the build's `--help` lists.
 //! - Values are not quoted: a value runs to the end of the line or to the first `;` or `#`, and
 //!   surrounding blanks are dropped. A value with `;`, `#` or a line break cannot be written.
-//! - The router sets `host`, `port` and `alias` of each child itself and drops API key, SSL and
-//!   `models-*` keys from presets. A section name with `:` has its tag rewritten, so ids here
-//!   never contain one.
+//! - The router sets `host` and `port` of each child itself and drops API key, SSL and
+//!   `models-*` keys from presets. `alias = a,b` in a section adds routing names (checked
+//!   against llama.cpp master on 2026-12-15: server-models.cpp reads it, and a name or alias
+//!   that two sections share makes the load fail). A section name with `:` has its tag
+//!   rewritten, so ids here never contain one.
+//! - Keys are kept in a sorted map per section and every spelling maps to one option, so two
+//!   spellings of one option would not keep command-line order: Anvil writes one key per option.
 //! - `GET /models` lists every model with `status.value` (`unloaded`, `loading`, `loaded`,
 //!   `sleeping`, `downloading`, `incomplete`) plus `failed` and `exit_code` after a crash;
 //!   `?reload=1` reads the preset file again (a running model whose preset changed is
@@ -204,6 +208,9 @@ pub fn entry_for(p: &Profile, key: &str, id: &str, model_path: &str, names: Llam
         return Err(format!("it sets {f}, which is the router's (set the router's host and API key in Settings)"));
     }
     let spawned = p.with_auto_mmproj(Some(model_path));
+    // No `-lv 4` in presets: it exists so Anvil can read a server's load log, and router models
+    // share one console Anvil does not read (it logs every token at that level).
+    let names = LlamaNames { trace_log: false, ..names };
     let args = spawned.llama_server_args_with(model_path, names);
     let pairs = args_to_options(&args)?;
     let help = help.filter(|h| !h.is_empty());
@@ -722,7 +729,7 @@ mod tests {
     fn a_profile_becomes_a_preset_without_host_port_or_model_flags() {
         let e = entry_for(&profile(), "qwen 32k", "qwen-32k", "/models/Qwen3-8B-Q4_K_M.gguf", LlamaNames::CURRENT, Some(&help(ALL))).unwrap();
         let keys: Vec<&str> = e.options.iter().map(|(k, _)| k.as_str()).collect();
-        assert_eq!(keys, vec!["model", "c", "np", "ngl", "lv", "fa", "ctk", "ctv", "jinja", "reasoning", "temp"]);
+        assert_eq!(keys, vec!["model", "c", "np", "ngl", "fa", "ctk", "ctv", "jinja", "reasoning", "temp"]);
         let get = |k: &str| e.options.iter().find(|(x, _)| x == k).map(|(_, v)| v.as_str());
         assert_eq!(get("model"), Some("/models/Qwen3-8B-Q4_K_M.gguf"));
         assert_eq!(get("c"), Some("65536"), "the total context: 32768 per slot times 2 slots");
@@ -739,7 +746,7 @@ mod tests {
         let p = Profile { name: "auto".into(), model: "/m/a.gguf".into(), mmproj: Some("off".into()), thinking: Thinking::Default, ..Profile::default() };
         let e = entry_for(&p, "auto", "auto", "/m/a.gguf", LlamaNames::CURRENT, None).unwrap();
         let keys: Vec<&str> = e.options.iter().map(|(k, _)| k.as_str()).collect();
-        assert_eq!(keys, vec!["model", "lv", "jinja"]);
+        assert_eq!(keys, vec!["model", "jinja"], "no trace log level in the router");
     }
 
     #[test]

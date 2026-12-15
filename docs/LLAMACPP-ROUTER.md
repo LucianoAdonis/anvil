@@ -6,8 +6,8 @@ L chose this on 2026-12-10 ("Router by default"): profile starts and quick launc
 
 ## What happens on a start
 
-1. Anvil writes `<Anvil home>/llamacpp-router.ini`: one section per saved llama.cpp profile, named after the profile (`qwen 32k` becomes `qwen-32k`), plus what was started this session without a saved profile (quick launches use the model file's name without `.gguf`). Each section holds the same flags the profile's own server would get, without host, port and alias, which the router sets.
-2. If Anvil runs no router yet, it starts `llama-server --models-preset <file> --host 127.0.0.1 --port 9931` (plus `--models-memory-margin 1024` when the build has it, so idle models unload before a new one runs out of memory). Otherwise it asks the router to read the file again (`GET /models?reload=1`).
+1. Anvil writes `<Anvil home>/llamacpp-router.ini`: one section per saved llama.cpp profile, named after the profile (`qwen 32k` becomes `qwen-32k`), plus what was started this session without a saved profile (quick launches use the model file's name without `.gguf`). Each section holds the same flags the profile's own server would get, without host and port, which the router sets. An `--alias` is kept (`alias = a,b`): the router answers to those names too. Two spellings of one option (`-ngl` and `--n-gpu-layers`) become one key with the last value, as on a command line. Router names must be unique: a profile or quick launch whose name or alias another one already has is left out, and the router panel says which.
+2. If Anvil runs no router yet, it starts `llama-server --models-preset <file> --host 127.0.0.1 --port 9931` (plus `--models-memory-margin 1024` when the build has it, so idle models unload before a new one runs out of memory, and the options from Settings). Otherwise it asks the router to read the file again (`GET /models?reload=1`), only when the file changed. The file is written through a temporary file and renamed over the old one, under a lock, so the router never reads half of it. If a llama.cpp router Anvil did not start already answers on the port (from a session that was killed, or llama.cpp's own service), Anvil says so instead of starting a second one beside it.
 3. It asks the router to load the profile (`POST /models/load`). The profile shows up as a run on the Engines page; it is ready once the router lists it as loaded. Stop unloads it and the router keeps running.
 
 A profile whose context is Auto gets a fixed context in the router: 32K when that fits in GPU memory and the model allows more, else the model's own context when it is 32K or less, else 8192 tokens. Without it a router child sizes itself to nearly all free GPU memory and the next model loaded beside it fails (see the Mac check below). The saved profile keeps Auto; set a context in it to choose another size.
@@ -20,7 +20,15 @@ Saving a llama.cpp profile while the router runs rewrites the file, so tools see
 - A benchmark starts the model ("Start a model" on the Benchmarks page).
 - **Run llama.cpp models in one router** is off in Settings.
 - The installed llama.cpp has no router mode (its `--help` does not list `--models-preset`).
-- The profile holds something a preset cannot: environment variables other than `LLAMA_ARG_*` (they apply to a whole process), a raw flag the build does not list (one unknown key makes llama.cpp reject the whole preset file), or a value with `;` or `#` in it. The start says why, and the router panel lists these profiles.
+- The profile holds something a preset cannot: environment variables other than `LLAMA_ARG_*` (they apply to a whole process), a raw flag the build does not list (one unknown key makes llama.cpp reject the whole preset file), a value with `;` or `#` in it, or a raw `--host`, `--api-key`, `--api-key-file` or `--ssl-*` (those are the router's; set its host and API key in Settings). The start says why, and the router panel lists these profiles.
+
+## Router settings
+
+Settings, under "Run llama.cpp models in one router" (shown for experts, or with advanced options on): the router's port (9931 by default), whether it must keep that port or may move to the next free one, how many models stay loaded at once (`--models-max`, llama.cpp's default is 4), its host (`0.0.0.0` serves the network and then needs an API key), an API key (Anvil makes one, keeps it in its key store for the router's address and passes it as `LLAMA_ARG_API_KEY`), idle sleep and prompt cache RAM for every model (a `[*]` section in the preset file), and extra router flags, checked against the build's help when the router starts. With no prompt cache RAM set, unified-memory machines with 32 GB or less get 2048 MiB per model instead of llama.cpp's 8192.
+
+## Runs, failures and leftovers
+
+A profile in the router is a run with no process: Running once the router lists it loaded, Starting while it loads, Crashed when its child failed (with the exit code), Stopped with a note when the router unloaded it (idle, least recently used, memory margin, a preset reload) or no longer lists it, and Crashed or Stopped when the router itself exits. Anvil keeps its live runs in `<Anvil home>/run/engines.json`; after a crash or force quit, the next start takes back the router and own servers that still run (same pid and process start time), so they are listed, Stop reaches them, and no second router is started.
 
 ## The router panel
 
@@ -43,15 +51,14 @@ On L's MacBook Air (M4, 24 GB), Homebrew llama.cpp b12359, with Anvil's preset f
 
 ## Previews and "What the engine applied"
 
-- Launch previews (Run this model, the models drawer, the Engines launch line) show the router's steps for a llama.cpp start that goes into the router: its command line when it is not running yet, then `POST /models/load`. Benchmarks preview their own server. The profile editor keeps the full flag line and says under it that the flags go into the router's preset file.
+- Launch previews (Run this model, the models drawer, the Engines launch line) show the router's steps for a llama.cpp start that goes into the router: its command line when it is not running yet, then `POST /models/load`. Benchmarks preview their own server. The profile editor shows the profile's section of the preset file and the load request, and says under it that the flags go into the router's preset file.
 - "What the engine applied" asks the model's own server through the router (`/props?model=<id>&autoload=false` and `/slots`), so it never loads a model to read it. The router's console is shared by every model, so the load log (and with it the memory comparison) is not read for router models.
 
 ## Not covered yet
 
 - The Anvil app itself was not driven on the Mac yet (the check used Anvil's preset and arguments with the real llama-server).
 - A router model that is "loaded" but answers 500 is not shown as failed; the router reports no failure for it.
-- The command previews (Run this model, the models drawer) still show the own-server command line for llama.cpp.
-- "What the engine applied" reads a single server's `/props` and log; it does not follow a model into the router yet.
+- The router's per-model log socket (`--service-sock`, `/service/logs?model=`) and the `memory` object of `/models` are not read yet, so router models get no load log or memory comparison.
 
 ## App pass on the Mac (2026-12-12)
 
