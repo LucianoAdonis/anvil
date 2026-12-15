@@ -179,12 +179,12 @@ pub fn engines_installed(state: State<'_, AppState>) -> Vec<EngineInstall> {
         .collect()
 }
 
-async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, cancel: Arc<AtomicBool>) -> Result<Option<String>> {
+async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, channel: install::LlamaCppChannel, cancel: Arc<AtomicBool>) -> Result<Option<String>> {
     let progress = |msg: String| {
         let _ = app.emit("job://progress", JobProgress { job, kind: "install", data: msg });
     };
-    progress("Reading the latest llama.cpp release".into());
-    let release = install::latest_engine_release("ggml-org/llama.cpp").await?;
+    progress(format!("Reading the latest {} llama.cpp release", if channel == install::LlamaCppChannel::Nightly { "nightly" } else { "stable" }));
+    let releases = install::llamacpp_releases(channel).await?;
     let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
     // An NVIDIA card or driver too old for CUDA 13 gets the CUDA 12 build.
     let cuda_limit = hw
@@ -193,8 +193,11 @@ async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, cance
         .filter(|g| g.vendor == install::GpuVendor::Nvidia)
         .max_by_key(|g| g.vram_total_mb)
         .and_then(|g| install::cuda_major_limit(&g.name, g.driver.as_deref()));
-    let pick = install::choose_llamacpp_asset_for(&release.assets, Os::current(), hw.primary_gpu_vendor(), cuda_limit)
-        .ok_or_else(|| Error::Other(format!("no llama.cpp build in {} matches this machine", release.tag)))?;
+    let arch = std::env::consts::ARCH;
+    let (release, pick) = install::first_installable(&releases, Os::current(), hw.primary_gpu_vendor(), arch, cuda_limit).ok_or_else(|| {
+        let tag = releases.first().map(|r| r.tag.as_str()).unwrap_or("the latest release");
+        Error::Other(install::no_llamacpp_build_message(tag, Os::current(), arch))
+    })?;
     // Side by side (#9): each build gets its own folder and the previous ones stay for rollback.
     let staging = anvil_core::engines::builds::staging_dir(&engines_dir, &release.tag)?;
     let _ = std::fs::remove_dir_all(&staging);
@@ -216,22 +219,36 @@ async fn download_llamacpp_into(
     progress: &impl Fn(String),
 ) -> Result<()> {
     let client = reqwest::Client::builder().user_agent("anvil-app").build()?;
-    for asset in std::iter::once(&pick.main).chain(pick.extra.iter()) {
+    let mut extras = Vec::new();
+    for (i, asset) in std::iter::once(&pick.main).chain(pick.extra.iter()).enumerate() {
         if cancel.load(Ordering::Relaxed) {
             return Err(Error::Other("cancelled".into()));
         }
         progress(format!("Downloading {} ({:.0} MB)", asset.name, asset.size as f64 / 1e6));
         let bytes = client.get(&asset.url).send().await?.error_for_status()?.bytes().await?;
+        // Size and GitHub's SHA-256 digest; a file with no digest is refused.
+        for line in install::verify_asset(asset, &bytes, None)? {
+            progress(line);
+        }
         let zip_path = staging.join(&asset.name);
         std::fs::write(&zip_path, &bytes)?;
         progress(format!("Extracting {}", asset.name));
-        install::extract_archive(&zip_path, &staging)?;
+        // The CUDA runtime archives unpack on their own and their files go next to the server.
+        let dest = if i == 0 { staging.to_path_buf() } else { staging.join(format!("extra-{i}")) };
+        install::extract_archive(&zip_path, &dest)?;
         std::fs::remove_file(&zip_path)?;
+        if i > 0 {
+            extras.push(dest);
+        }
     }
     // The server sits at the top of the Windows zips but inside a folder in the macOS/Linux
     // tarballs; that folder becomes engines/llamacpp/<tag>, next to the earlier builds (#9).
     let bin_dir = install::find_binary_dir(staging, "llama-server")
         .ok_or_else(|| Error::Other(format!("llama-server not found in the {tag} archive")))?;
+    // The Linux CUDA builds load libcudart and libcublas from their own folder ($ORIGIN rpath).
+    for dir in extras {
+        install::move_files_flat(&dir, &bin_dir)?;
+    }
     anvil_core::engines::builds::finish_install(engines_dir, &bin_dir, tag)?;
     Ok(())
 }
@@ -281,9 +298,10 @@ pub fn engine_install(app: AppHandle, state: State<'_, AppState>, kind: EngineKi
     let (job, cancel) = state.jobs.start();
     let jobs = state.jobs.clone();
     let engines_dir = state.store.engines_dir();
+    let channel = state.store.settings().map(|s| s.llamacpp_channel).unwrap_or_default();
     tauri::async_runtime::spawn(async move {
         let r = if kind == EngineKind::LlamaCpp {
-            install_llamacpp(&app, job, engines_dir, cancel).await
+            install_llamacpp(&app, job, engines_dir, channel, cancel).await
         } else if kind == EngineKind::MlxLm {
             // Per user with uv, pipx, Homebrew or pip --user; Update runs the matching upgrade.
             crate::mlx_run::install(&app, job, engines_dir).await
@@ -1073,18 +1091,6 @@ pub async fn community_results(
     anvil_core::share::community_filtered(&url, model.as_deref(), 200, &filters).await
 }
 
-// ─── Engine version checking (Feature 2: Engine Version Management) ───
-
-#[derive(Serialize, Clone)]
-pub struct EngineVersionInfo {
-    pub kind: String,
-    pub name: String,
-    pub installed_version: Option<String>,
-    pub latest_version: Option<String>,
-    pub update_available: bool,
-    pub release_url: String,
-}
-
 /// Look up an engine's display name from the catalog.
 fn engine_name(kind: EngineKind) -> String {
     anvil_core::engines::catalog::catalog()
@@ -1092,59 +1098,6 @@ fn engine_name(kind: EngineKind) -> String {
         .find(|e| e.kind == kind)
         .map(|e| e.name)
         .unwrap_or_else(|| kind.display_name().to_string())
-}
-
-/// Check the latest GitHub release tag for each engine and compare against installed version.
-#[tauri::command]
-pub async fn engine_check_update(state: State<'_, AppState>) -> Result<Vec<EngineVersionInfo>> {
-    let dir = state.store.engines_dir();
-    let releases = [
-        ("llamacpp", EngineKind::LlamaCpp, "ggml-org/llama.cpp"),
-        ("strata", EngineKind::Strata, "Niko1221/Strata"),
-        // LM Studio and Ollama don't have simple GitHub release tags we can check.
-    ];
-
-    let mut results = Vec::new();
-
-    for (kind_str, kind, repo) in releases {
-        let name = engine_name(kind);
-        let installation = install::find_installation(kind, &dir);
-        // llama.cpp builds sit side by side now (engines/llamacpp/<tag>); the active one is the
-        // installed version. ANVIL_VERSION is the older single-folder layout.
-        let active = (kind == EngineKind::LlamaCpp)
-            .then(|| builds::list_builds(&dir, &builds::build_folders()).into_iter().find(|b| b.active).map(|b| b.tag))
-            .flatten();
-        let installed_version = active.or_else(|| if installation.path.is_some() {
-            std::fs::read_to_string(dir.join(kind_str).join("ANVIL_VERSION")).ok().map(|v| v.trim().to_string())
-        } else { None });
-
-        // Fetch latest release tag (blocking call inside spawn_blocking).
-        let latest_version = match tokio::task::spawn_blocking(move || install::latest_engine_release(repo))
-            .await
-            .map_err(|e| Error::Other(e.to_string()))?
-            .await  // await the inner future
-            .map_err(|e| Error::Other(e.to_string()))
-        {
-            Ok(release) => Some(release.tag),
-            Err(_) => None,
-        };
-
-        let update_available = match (&installed_version, &latest_version) {
-            (Some(installed), Some(latest)) => installed != latest,
-            _ => false,
-        };
-
-        results.push(EngineVersionInfo {
-            kind: kind_str.to_string(),
-            name,
-            installed_version,
-            latest_version,
-            update_available,
-            release_url: install::install_plan(kind, Os::current()).official_url,
-        });
-    }
-
-    Ok(results)
 }
 
 // ─── Engine health monitoring (Feature 3: Multi-engine Dashboard) ───
@@ -1478,15 +1431,21 @@ pub(crate) fn run_version(exe: &str, args: &[&str], timeout: std::time::Duration
 #[tauri::command]
 pub async fn engine_updates(state: State<'_, AppState>) -> Result<Vec<UpdateCheck>> {
     let dir = state.store.engines_dir();
+    // llama.cpp: Stable compares with the build the newest stable release names, not with
+    // every nightly (several a day).
+    let channel = state.store.settings().map(|s| s.llamacpp_channel).unwrap_or_default();
     let kinds = versions::UPDATE_KINDS;
     let checks = kinds.into_iter().map(|kind| {
         let dir = dir.clone();
         async move {
             let inst = install::find_installation(kind, &dir);
             let path = inst.path.clone();
+            // An external build is listed under its folder name ("llama.cpp"), not a build tag:
+            // its --version says which build it is.
             let active_tag = (kind == EngineKind::LlamaCpp)
                 .then(|| builds::list_builds(&dir, &builds::build_folders()).into_iter().find(|b| b.active).map(|b| b.tag))
-                .flatten();
+                .flatten()
+                .filter(|t| install::is_build_tag(t));
             let installed = match (active_tag, path) {
                 (Some(tag), _) => Some(tag),
                 // mlx_lm.server has no --version: ask the Python of its own environment.
@@ -1509,7 +1468,7 @@ pub async fn engine_updates(state: State<'_, AppState>) -> Result<Vec<UpdateChec
                 },
                 // latest_engine_release: llama.cpp's "latest" release is a v1.x tag, not a
                 // build, so a build 1,500 versions old read "newer than the latest release".
-                Some(repo) => match install::latest_engine_release(repo).await {
+                Some(repo) => match install::latest_engine_release(repo, channel).await {
                     Ok(r) => (Some(r.tag), format!("github.com/{repo} releases"), if r.notes_url.is_empty() { plan.official_url.clone() } else { r.notes_url }),
                     Err(e) => (None, format!("could not read github.com/{repo}: {e}"), plan.official_url.clone()),
                 },

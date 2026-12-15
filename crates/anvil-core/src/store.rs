@@ -74,6 +74,9 @@ pub struct Settings {
     /// tool, `engines::router`). On by default; off starts each on a server of its own.
     #[serde(default = "default_true")]
     pub llamacpp_router: bool,
+    /// Which llama.cpp builds Install and Update offer: stable releases (default) or nightlies.
+    #[serde(default)]
+    pub llamacpp_channel: crate::engines::install::LlamaCppChannel,
     /// Open every editor with its advanced options showing.
     #[serde(default)]
     pub show_advanced: bool,
@@ -217,6 +220,7 @@ impl Default for Settings {
             experience: None,
             update_checks: true,
             llamacpp_router: true,
+            llamacpp_channel: Default::default(),
             show_advanced: false,
             hidden_defaults: vec![],
             dismissed_tips: vec![],

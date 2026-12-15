@@ -8,7 +8,7 @@ import * as f from "../test/fixtures";
 import specializedData from "../../data/specialized.json";
 import { previewCommand } from "./previewCommand";
 import { autoValue, totalContext, type SpecializedFilter } from "./api";
-import type { CatalogEntry, DownloadItem, EngineHealthInfo, EngineVersionInfo, Profile, Settings, StartedEngine } from "./api";
+import type { CatalogEntry, DownloadItem, EngineHealthInfo, Profile, Settings, StartedEngine } from "./api";
 import type { OptimizeRequest, PromptLibrary, Recommendation, SavedPrompt } from "./api";
 import type { ChatFolder, ChatLibrary, ChatMemory, SavedChat } from "./api";
 import type { ChatDefaults, ChatPreset, ChatPresetView } from "./api";
@@ -50,12 +50,6 @@ const health: EngineHealthInfo[] = [
   { kind: "lmstudio", name: "LM Studio", base_url: "http://127.0.0.1:1235", running: true, version: "0.3.31", response_time_ms: 12, model_loaded: "qwen3.6-35b-a3b", context_length: 131072 },
   { kind: "llamacpp", name: "llama.cpp", base_url: "http://127.0.0.1:8080", running: true, version: "b11541", response_time_ms: 4, model_loaded: "local-coder", context_length: 65536 },
   { kind: "ollama", name: "Ollama", base_url: "http://127.0.0.1:11434", running: false, version: null, response_time_ms: null, model_loaded: null, context_length: null },
-];
-
-const versions: EngineVersionInfo[] = [
-  { kind: "llamacpp", name: "llama.cpp", installed_version: "b11540", latest_version: "b11541", update_available: true, release_url: "https://github.com/ggml-org/llama.cpp/releases/latest" },
-  { kind: "lmstudio", name: "LM Studio", installed_version: "0.3.31", latest_version: "0.3.31", update_available: false, release_url: "https://lmstudio.ai/download" },
-  { kind: "ollama", name: "Ollama", installed_version: null, latest_version: "0.12.3", update_available: false, release_url: "https://ollama.com/download" },
 ];
 
 const REPLY =
@@ -260,7 +254,6 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "share_info": return { available: true, enabled: true, community_url: settings.community_url };
     case "result_share": return { status: "stored", id: "k9" };
     case "community_results": return f.community;
-    case "engine_check_update": return versions;
     case "engine_health": return health;
     case "chat_send": {
       const job = nextJob++;

@@ -739,17 +739,6 @@ export interface CommunityResult {
   peakAgentTps?: number | null;
 }
 
-// ─── Engine Version Management (Feature 2) ───
-
-export interface EngineVersionInfo {
-  kind: string;
-  name: string;
-  installed_version: string | null;
-  latest_version: string | null;
-  update_available: boolean;
-  release_url: string;
-}
-
 // ─── Multi-engine Dashboard (Feature 3) ───
 
 export interface EngineHealthInfo {
@@ -858,7 +847,6 @@ export const api = {
   communityResults: (model: string | null, filters?: Record<string, string>) =>
     invoke<CommunityResult[]>("community_results", { model, filters: filters ?? null }),
   // Feature 2: Engine version checking
-  engineCheckUpdate: () => invoke<EngineVersionInfo[]>("engine_check_update"),
   // Feature 3: Multi-engine dashboard health monitoring
   engineHealth: () => invoke<EngineHealthInfo[]>("engine_health"),
   checkForUpdates: () => invoke<UpdateInfo | null>("check_for_updates"),
@@ -2990,4 +2978,6 @@ export interface Profile {
 export interface Settings {
   /** llama.cpp profiles and quick launches load into one router (default on). */
   llamacpp_router?: boolean;
+  /** Which llama.cpp builds Install and Update offer (default stable). */
+  llamacpp_channel?: "stable" | "nightly";
 }

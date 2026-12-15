@@ -50,6 +50,7 @@ export default function SettingsPage() {
   const [communityUrl, setCommunityUrl] = useState("");
   const [updateChecks, setUpdateChecks] = useState(true);
   const [llamaRouter, setLlamaRouter] = useState(true);
+  const [llamaChannel, setLlamaChannel] = useState<"stable" | "nightly">("stable");
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const help = useHelp();
@@ -84,6 +85,7 @@ export default function SettingsPage() {
         setCommunityUrl(settings.community_url || "");
         setUpdateChecks(settings.update_checks !== false);
         setLlamaRouter(settings.llamacpp_router !== false);
+        setLlamaChannel(settings.llamacpp_channel === "nightly" ? "nightly" : "stable");
         setShowAdvanced(!!settings.show_advanced);
         setVersion(appInfo.version);
         setHome(appInfo.home);
@@ -141,6 +143,7 @@ export default function SettingsPage() {
         community_url: communityUrl,
         update_checks: updateChecks,
         llamacpp_router: llamaRouter,
+        llamacpp_channel: llamaChannel,
         show_advanced: showAdvanced,
         // The level and the guide save themselves; keep what is current, not the loaded copy.
         experience: experience.chosen ?? loaded?.experience ?? null,
@@ -207,6 +210,14 @@ export default function SettingsPage() {
               checked={llamaRouter}
               onChange={(e) => setLlamaRouter(e.target.checked)}
             />
+            <label>
+              llama.cpp builds
+              <select value={llamaChannel} onChange={(e) => setLlamaChannel(e.target.value === "nightly" ? "nightly" : "stable")}>
+                <option value="stable">Stable releases</option>
+                <option value="nightly">Nightly builds</option>
+              </select>
+              <span className="field-hint">What Install and Update offer. Stable follows llama.cpp's checked releases (every few weeks); nightly follows every build (several a day).</span>
+            </label>
           </SettingsSection>
 
           <SettingsSection
