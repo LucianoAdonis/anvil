@@ -1104,10 +1104,7 @@ impl Profile {
 /// server from loading. Among several, one named for the model wins, then F16, BF16, Q8_0, F32.
 pub fn matching_mmproj(model_file: &str, siblings: &[String]) -> Option<String> {
     let base = model_base(model_file);
-    let is_mmproj = |n: &str| {
-        let l = n.to_ascii_lowercase();
-        l.starts_with("mmproj") && l.ends_with(".gguf")
-    };
+    let is_mmproj = |n: &str| crate::library::scan::is_projector_name(n);
     if base.is_empty() {
         return None;
     }

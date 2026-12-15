@@ -182,7 +182,9 @@ pub fn adopt(source: &Path, target: &Path, mode: AdoptMode, confirmed: bool) -> 
     }
     match mode {
         AdoptMode::Link => {
-            std::fs::hard_link(source, target).map_err(|e| Error::Other(format!("could not hard-link (different drive?): {e}")))?;
+            // Link the file a symlink points to, not the symlink (a relative one would break).
+            let real = std::fs::canonicalize(source)?;
+            std::fs::hard_link(&real, target).map_err(|e| Error::Other(format!("could not hard-link (different drive?): {e}")))?;
             if !is_same_file(source, target) {
                 // We created `target` a moment ago; it is only a link, the data stays in `source`.
                 let _ = std::fs::remove_file(target);
@@ -193,6 +195,9 @@ pub fn adopt(source: &Path, target: &Path, mode: AdoptMode, confirmed: bool) -> 
         AdoptMode::MoveAndLinkBack => {
             if !confirmed {
                 return Err(Error::Invalid("moving a file needs the user's confirmation".into()));
+            }
+            if std::fs::symlink_metadata(source).is_ok_and(|m| m.file_type().is_symlink()) {
+                return Err(Error::Invalid(format!("{} is a link to another file; adopt it with Link instead", source.display())));
             }
             if !same_drive(source, target.parent().unwrap_or(target)) {
                 return Err(Error::Invalid("the library is on another drive; moving would copy the file".into()));
@@ -279,6 +284,7 @@ mod tests {
             extra_shard: false,
             model_size: 0,
             shards: 1,
+            ..Default::default()
         }
     }
 
@@ -300,6 +306,7 @@ mod tests {
             extra_shard: false,
             model_size: 0,
             shards: 1,
+            ..Default::default()
         };
         assert_eq!(target_for(&f, lib), lib.join("unsloth").join("Q").join("q.gguf"));
         let loose = LibraryFile { repo: None, path: "/home/me/.lmstudio/models/loose.gguf".into(), file_name: "loose.gguf".into(), ..f.clone() };

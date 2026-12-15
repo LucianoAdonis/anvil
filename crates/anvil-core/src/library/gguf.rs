@@ -60,6 +60,28 @@ pub struct GgufInfo {
     /// `<arch>.ssm.*`: the recurrent-state shape of hybrid and state-space models.
     #[serde(default)]
     pub ssm: Option<SsmShape>,
+    /// `<arch>.attention.sliding_window`: tokens a sliding-window (SWA) layer attends to.
+    #[serde(default)]
+    pub sliding_window: Option<u64>,
+    /// `<arch>.attention.sliding_window_pattern` as an integer n (layer `i` is a window layer
+    /// unless `i % n == n - 1`, llama.cpp's `set_swa_pattern`).
+    #[serde(default)]
+    pub sliding_window_pattern: Option<u64>,
+    /// `<arch>.attention.sliding_window_pattern` as a per-layer array (true: a window layer).
+    #[serde(default)]
+    pub sliding_window_layers: Option<Vec<bool>>,
+    /// `<arch>.attention.key_length_swa` / `value_length_swa` (Gemma 4: window layers have
+    /// their own head size).
+    #[serde(default)]
+    pub key_length_swa: Option<u64>,
+    #[serde(default)]
+    pub value_length_swa: Option<u64>,
+    /// `<arch>.attention.shared_kv_layers`: the last n layers reuse an earlier layer's cache.
+    #[serde(default)]
+    pub shared_kv_layers: Option<u64>,
+    /// Vocabulary size: `<arch>.vocab_size`, or the length of `tokenizer.ggml.tokens`.
+    #[serde(default)]
+    pub vocab_size: Option<u64>,
     /// Every scalar metadata value as text (`true`, `42`, `0.5`, strings as-is). Arrays appear as
     /// `"[array of N]"`. Keys starting with `tokenizer.ggml.` are left out (they are huge).
     pub metadata: BTreeMap<String, String>,
@@ -121,6 +143,19 @@ pub fn parse_gguf_header(bytes: &[u8]) -> Result<GgufInfo> {
             info.head_count_kv_per_layer = Some(ints.iter().map(|i| u64::try_from(*i).unwrap_or(0)).collect());
         }
         info.full_attention_interval = num("full_attention_interval");
+        info.sliding_window = num("attention.sliding_window");
+        match values.get(&format!("{arch}.attention.sliding_window_pattern")) {
+            Some(Value::Array(_, ints)) => info.sliding_window_layers = Some(ints.iter().map(|i| *i != 0).collect()),
+            Some(v) => info.sliding_window_pattern = v.as_u64(),
+            None => {}
+        }
+        info.key_length_swa = num("attention.key_length_swa");
+        info.value_length_swa = num("attention.value_length_swa");
+        info.shared_kv_layers = num("attention.shared_kv_layers");
+        info.vocab_size = num("vocab_size").or(match values.get("tokenizer.ggml.tokens") {
+            Some(Value::Array(n, _)) => Some(*n),
+            _ => None,
+        });
         if let (Some(state_size), Some(inner_size)) = (num("ssm.state_size"), num("ssm.inner_size")) {
             info.ssm = Some(SsmShape {
                 conv_kernel: num("ssm.conv_kernel").unwrap_or(0),
@@ -243,6 +278,8 @@ impl<'a> Reader<'a> {
                 for _ in 0..count {
                     match self.value_at(elem, depth + 1)? {
                         Value::Int(i) if ints.len() < 4096 => ints.push(i),
+                        // Per-layer flags (`sliding_window_pattern`) are bool arrays.
+                        Value::Bool(b) if ints.len() < 4096 => ints.push(i128::from(b)),
                         _ => {}
                     }
                 }
@@ -444,6 +481,34 @@ mod tests {
         assert_eq!(info.ssm, Some(SsmShape { conv_kernel: 4, state_size: 128, inner_size: 4096, group_count: 16 }));
         let plain = parse_gguf_header(&qwen_like()).unwrap();
         assert_eq!((plain.full_attention_interval, plain.ssm), (None, None));
+    }
+
+    #[test]
+    fn sliding_window_keys_and_vocabulary() {
+        // Gemma 4 style: a per-layer bool pattern, its own head size for window layers.
+        let mut w = W::new(3, 1, 7);
+        w.kv_str("general.architecture", "gemma4");
+        w.kv_u32("gemma4.attention.sliding_window", 1024);
+        w.key("gemma4.attention.sliding_window_pattern", 9);
+        w.0.extend(7u32.to_le_bytes());
+        w.0.extend(3u64.to_le_bytes());
+        w.0.extend([1u8, 1, 0]);
+        w.kv_u32("gemma4.attention.key_length_swa", 256);
+        w.kv_u32("gemma4.attention.value_length_swa", 256);
+        w.kv_u32("gemma4.attention.shared_kv_layers", 2);
+        w.kv_arr_str("tokenizer.ggml.tokens", &["a", "b", "c"]);
+        let info = parse_gguf_header(&w.0).unwrap();
+        assert_eq!(info.sliding_window, Some(1024));
+        assert_eq!(info.sliding_window_layers, Some(vec![true, true, false]));
+        assert_eq!(info.sliding_window_pattern, None);
+        assert_eq!((info.key_length_swa, info.value_length_swa, info.shared_kv_layers), (Some(256), Some(256), Some(2)));
+        assert_eq!(info.vocab_size, Some(3));
+        // An integer pattern (Gemma 3 files may carry one).
+        let mut w = W::new(3, 1, 2);
+        w.kv_str("general.architecture", "gemma3");
+        w.kv_u32("gemma3.attention.sliding_window_pattern", 6);
+        let info = parse_gguf_header(&w.0).unwrap();
+        assert_eq!((info.sliding_window_pattern, info.sliding_window_layers), (Some(6), None));
     }
 
     #[test]

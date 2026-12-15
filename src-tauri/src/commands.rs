@@ -816,7 +816,13 @@ pub(crate) fn library_files(state: &State<'_, AppState>, settings: &Settings) ->
 #[tauri::command]
 pub async fn library_scan(state: State<'_, AppState>) -> Result<Vec<scan::LibraryFile>> {
     let settings = state.store.settings()?;
-    Ok(library_files(&state, &settings))
+    let files = library_files(&state, &settings);
+    // One row per file on disk: a model hard-linked into LM Studio is listed once, with the
+    // other path in `also_at`, so the list and its total do not count it twice.
+    let preferred = [state.store.models_dir()];
+    Ok(tokio::task::spawn_blocking(move || scan::dedupe_links(files, &preferred, anvil_core::library::adopt::is_same_file))
+        .await
+        .map_err(|e| Error::Other(e.to_string()))?)
 }
 
 #[tauri::command]
@@ -829,13 +835,16 @@ pub async fn gguf_info(path: String) -> Result<gguf::GgufInfo> {
 #[tauri::command]
 pub async fn fit_estimate(state: State<'_, AppState>, path: String, context: u64, cache_type: String) -> Result<Option<fit::FitEstimate>> {
     let share = state.store.settings()?.unified_gpu_share;
+    // Used GPU memory belongs to other programs only while no engine of Anvil's holds a model.
+    let count_used_vram = state.running.list().is_empty();
     tokio::task::spawn_blocking(move || {
         let p = Path::new(&path);
         let info = gguf::read_gguf_header(p)?;
         let size = scan::model_bytes(p)?;
-        // Hybrid attention and unified memory are handled in anvil-core (issues #6, #11).
-        let budget = fit::memory_budget(&hardware::detect(), share);
-        Ok(fit::input_for_budget(&info, size, context, &cache_type, &budget, 1).map(|i| fit::estimate(&i)))
+        // The vision projector Anvil loads beside it (`Profile::with_auto_mmproj`) counts too.
+        let mmproj = anvil_core::profiles::mmproj_beside(&path).and_then(|m| std::fs::metadata(m).ok()).map_or(0, |m| m.len());
+        // Hybrid attention, sliding windows, unified memory and several GPUs: see anvil-core's fit.rs.
+        Ok(fit::library_estimate(&info, size, mmproj, context, &cache_type, &hardware::detect(), share, count_used_vram))
     })
     .await
     .map_err(|e| Error::Other(e.to_string()))?
@@ -862,7 +871,7 @@ pub fn model_expose(path: String, engine: EngineKind, allow_copy: bool) -> Resul
             let mut extra: Vec<PathBuf> = scan::model_parts(&src).into_iter().filter(|p| p != &src).collect();
             if let Some(dir) = src.parent() {
                 extra.extend(std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| {
-                    p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).is_some_and(|n| n.starts_with("mmproj") && n.ends_with(".gguf"))
+                    p.file_name().is_some_and(|n| scan::is_projector_name(&n.to_string_lossy()))
                 }));
             }
             for part in extra {
