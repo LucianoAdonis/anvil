@@ -209,6 +209,9 @@ pub fn build_submission(r: &BenchResult, install_id: &str) -> Result<Submission>
         return Err(Error::Invalid("only valid or noisy results can be shared".to_string()));
     }
 
+    if crate::engines::is_cloud_tag(&r.model) {
+        return Err(Error::Invalid("this model runs on a hosted service (a cloud tag), not on this PC, so its numbers are not shared".to_string()));
+    }
     let hardware = r.hardware.as_ref().ok_or_else(|| Error::Invalid("the result has no hardware summary".to_string()))?;
     let run_type = if r.run_type.is_empty() { "suite".to_string() } else { r.run_type.clone() };
     if !SHARE_RUN_TYPES.contains(&run_type.as_str()) {

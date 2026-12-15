@@ -38,6 +38,8 @@ export interface EngineModel {
   context_length: number | null;
   quantization: string | null;
   embedding: boolean;
+  /** Served from someone else's servers (Ollama cloud, Jan remote): never benchmarked. */
+  remote?: boolean;
 }
 
 export interface EngineStatus {

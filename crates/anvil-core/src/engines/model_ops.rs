@@ -688,7 +688,7 @@ mod tests {
     #[test]
     fn lms_already_loaded_matches_keys_copies_and_publishers() {
         use super::super::{EngineModel, EngineStatus};
-        let m = |id: &str, loaded: bool, embedding: bool| EngineModel { id: id.into(), loaded, context_length: None, quantization: None, embedding };
+        let m = |id: &str, loaded: bool, embedding: bool| EngineModel { id: id.into(), loaded, context_length: None, quantization: None, embedding, remote: false };
         let st = EngineStatus {
             kind: EngineKind::LmStudio,
             base_url: "http://127.0.0.1:1234".into(),

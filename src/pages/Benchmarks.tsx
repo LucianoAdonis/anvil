@@ -19,7 +19,7 @@ import { EXPORT_LABEL, exportResults, type ResultExportFormat } from "../compone
 import { HelpTip } from "../components/help/HelpTip";
 import StartModel from "../components/bench/StartModel";
 import { publishDetected, useEngineStatus } from "../lib/engineStatus";
-import { nothingReady } from "../components/bench/startLogic";
+import { benchable, nothingReady } from "../components/bench/startLogic";
 import { checkContext, loadContextFor, scenarioContext, suiteContext, tokensText } from "../components/bench/context";
 import { parseModelIntent, useGoTo, type ModelPick } from "../lib/nav";
 import { takeIntent } from "../lib/intents";
@@ -101,9 +101,9 @@ export default function Benchmarks() {
         const picked = pick ? engs.find((e) => e.base_url === pick.engine_url) : undefined;
         if (picked && pick) {
           setSelectedEngineUrl(picked.base_url);
-          if (picked.models.some((m) => m.id === pick.model && !m.embedding)) setSelectedModel(pick.model);
+          if (picked.models.some((m) => m.id === pick.model && benchable(m))) setSelectedModel(pick.model);
         } else if (engs.length > 0 && !selectedEngineUrl) {
-          setSelectedEngineUrl((engs.find((e) => e.models.some((m) => !m.embedding)) ?? engs[0]).base_url);
+          setSelectedEngineUrl((engs.find((e) => e.models.some(benchable)) ?? engs[0]).base_url);
         }
       } catch (e: unknown) {
         if (!cancelled) setError(errorText(e));
@@ -138,12 +138,12 @@ export default function Benchmarks() {
   const applyEngines = (engs: EngineStatus[]) => {
     setEngines(engs);
     setSelectedEngineUrl((cur) =>
-      engs.some((e) => e.base_url === cur) ? cur : (engs.find((e) => e.models.some((m) => !m.embedding)) ?? engs[0])?.base_url ?? "",
+      engs.some((e) => e.base_url === cur) ? cur : (engs.find((e) => e.models.some(benchable)) ?? engs[0])?.base_url ?? "",
     );
   };
 
   const currentEngine = engines.find((e) => e.base_url === selectedEngineUrl);
-  const nonEmbeddingModels = currentEngine?.models.filter((m) => !m.embedding) ?? [];
+  const nonEmbeddingModels = currentEngine?.models.filter(benchable) ?? [];
   const noModelReady = enginesLoaded && nothingReady(engines);
 
   useEffect(() => {

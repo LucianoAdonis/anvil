@@ -154,6 +154,17 @@ pub struct EngineModel {
     pub quantization: Option<String>,
     /// True for embedding and rerank models (never offered for chat benchmarks).
     pub embedding: bool,
+    /// Served from someone else's servers (Ollama cloud models, Jan's remote providers): never
+    /// benchmarked or shared as this PC's speed.
+    #[serde(default)]
+    pub remote: bool,
+}
+
+/// A model tag that names a hosted model: Ollama cloud tags end in `-cloud` or `:cloud`
+/// (`gpt-oss:120b-cloud`, `qwen3-coder:480b-cloud`).
+pub fn is_cloud_tag(id: &str) -> bool {
+    let id = id.trim().to_ascii_lowercase();
+    id.ends_with("-cloud") || id.ends_with(":cloud")
 }
 
 /// What a probe of one base URL found.

@@ -54,6 +54,8 @@ pub fn parse_openai_models(body: &str) -> Result<Vec<EngineModel>> {
                 context_length,
                 quantization: None,
                 embedding: is_embedding_id(id),
+                // Jan lists its cloud providers' models with `owned_by: "remote"`.
+                remote: item.get("owned_by").and_then(|v| v.as_str()) == Some("remote") || super::is_cloud_tag(id),
             });
         }
     }
@@ -114,6 +116,7 @@ pub fn parse_lmstudio_models(body: &str) -> Result<Vec<EngineModel>> {
             context_length,
             quantization,
             embedding,
+            remote: false,
         });
     }
     Ok(models)
@@ -170,13 +173,17 @@ pub fn parse_ollama_models(tags_body: &str, ps_body: Option<&str>) -> Result<Vec
             .map(String::from);
             
         let embedding = is_embedding_id(&name);
-        
+        // Ollama cloud models carry `remote_host`/`remote_model` and run on Ollama's servers.
+        let has = |k: &str| model.get(k).and_then(|v| v.as_str()).is_some_and(|s| !s.is_empty());
+        let remote = has("remote_host") || has("remote_model") || super::is_cloud_tag(&name);
+
         result.push(EngineModel {
             id: name,
             loaded,
             context_length,
             quantization,
             embedding,
+            remote,
         });
     }
     Ok(result)
@@ -430,6 +437,11 @@ mod tests {
         let m = parse_ollama_models(tags, None).unwrap();
         assert!(!m[0].loaded);
         assert_eq!(m[0].context_length, None);
+        assert!(!m[0].remote && !m[1].remote);
+        // Cloud models run on Ollama's servers: marked remote by remote_host or by the tag.
+        let cloud = r#"{"models":[{"name":"gpt-oss:120b-cloud","remote_model":"gpt-oss:120b","remote_host":"https://ollama.com:443","details":{}},{"name":"kimi-k2:1t-cloud","details":{}}]}"#;
+        let m = parse_ollama_models(cloud, None).unwrap();
+        assert!(m.iter().all(|x| x.remote));
     }
 
     #[test]

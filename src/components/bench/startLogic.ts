@@ -9,9 +9,20 @@ export const START_KINDS: EngineKind[] = ["lmstudio", "ollama", "llamacpp"];
 export const LOAD_TIMEOUT_MS = 15 * 60_000;
 export const POLL_MS = 2000;
 
+/** Ollama cloud tags (`gpt-oss:120b-cloud`) name a hosted model (anvil-core engines::is_cloud_tag). */
+export function isCloudTag(id: string): boolean {
+  const s = id.trim().toLowerCase();
+  return s.endsWith("-cloud") || s.endsWith(":cloud");
+}
+
+/** A chat model that runs on this PC: not embedding, not served from a cloud. */
+export function benchable(m: { id: string; embedding: boolean; remote?: boolean }): boolean {
+  return !m.embedding && !m.remote && !isCloudTag(m.id);
+}
+
 /** True when no running engine lists a chat model, so there is nothing to benchmark. */
 export function nothingReady(engines: EngineStatus[]): boolean {
-  return !engines.some((e) => e.models.some((m) => !m.embedding));
+  return !engines.some((e) => e.models.some(benchable));
 }
 
 /** `http://localhost:8080/` and `http://127.0.0.1:8080` are the same server. */
@@ -50,7 +61,7 @@ function fileStem(id: string): string {
 export function findReady(engines: EngineStatus[], kind: EngineKind, wanted: string, launchedUrl: string | null): ReadyModel | null {
   for (const e of engines) {
     if (e.kind !== kind && !(kind === "llamacpp" && launchedUrl && sameServer(e.base_url, launchedUrl))) continue;
-    const chat = e.models.filter((m) => !m.embedding);
+    const chat = e.models.filter(benchable);
     if (kind === "llamacpp") {
       if (launchedUrl ? !sameServer(e.base_url, launchedUrl) || !e.running : e.kind !== "llamacpp") continue;
       const file = fileStem(wanted);
