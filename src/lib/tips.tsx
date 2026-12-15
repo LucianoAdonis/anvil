@@ -9,6 +9,8 @@
 // about this machine (storage) and about a config (Optimize) shows at every level.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { appuxApi, type DismissedTip } from "./api";
+import { useToast } from "../components/ui/Toast";
+import { errorText } from "./format";
 
 export interface TipEntry {
   id: string;
@@ -36,13 +38,14 @@ export function tipSlug(text: string): string {
 export function TipsProvider({ children }: { children: ReactNode }) {
   const [dismissed, setDismissed] = useState<DismissedTip[]>([]);
   const [current, setCurrent] = useState<TipEntry[]>([]);
+  const notify = useToast();
 
   useEffect(() => {
     let cancelled = false;
     Promise.resolve()
       .then(() => appuxApi.tipsDismissed())
       .then((d) => { if (!cancelled && Array.isArray(d)) setDismissed(d); })
-      .catch(() => {});
+      .catch(() => { /* ignore: every tip shows; the failure is in anvil.log */ });
     return () => { cancelled = true; };
   }, []);
 
@@ -52,16 +55,16 @@ export function TipsProvider({ children }: { children: ReactNode }) {
     Promise.resolve()
       .then(() => appuxApi.tipDismiss(id, title))
       .then((d) => { if (Array.isArray(d)) setDismissed(d); })
-      .catch(() => {});
-  }, []);
+      .catch((e) => notify({ title: "Could not save that the tip was dismissed", text: `It may show again next time. ${errorText(e)}`, tone: "bad" }));
+  }, [notify]);
 
   const restore = useCallback((id: string | null) => {
     setDismissed((d) => (id == null ? [] : d.filter((t) => t.id !== id)));
     Promise.resolve()
       .then(() => appuxApi.tipsRestore(id))
       .then((d) => { if (Array.isArray(d)) setDismissed(d); })
-      .catch(() => {});
-  }, []);
+      .catch((e) => notify({ title: "Could not bring the tip back", text: errorText(e), tone: "bad" }));
+  }, [notify]);
 
   const register = useCallback((tip: TipEntry) => {
     setCurrent((c) => [...c.filter((t) => t.id !== tip.id), tip]);

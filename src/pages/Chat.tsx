@@ -8,7 +8,7 @@ import {
 } from "../lib/api";
 import { applyPreset, effectiveExtras, mergeSuggestions, parseSuggestionValue, presetFromSettings, textOnly } from "../lib/chatPresets";
 import { ReplySuggestions } from "../components/chat/ReplySuggestions";
-import { publishDetected, useEngineStatus } from "../lib/engineStatus";
+import { refreshEngines, useEngineStatus } from "../lib/engineStatus";
 import { currentPreset, PresetPicker, PresetsModal, ReadingCard, SetupCard } from "../components/chat/ChatPresets";
 import { activeMemories, effectiveSettings, newId, planRequest, titleFrom } from "../lib/chatPrompt";
 import { displayTitle, focusMode, headerControls, lastChat, looksLikePath, modelLabel, resolveAvatars, type HeaderControls } from "../lib/chatView";
@@ -166,7 +166,8 @@ export default function Chat({ onNavigate, active = true }: {
   }, []);
 
   const refreshList = useCallback((q?: string) => {
-    chatApi.list((q ?? queryRef.current).trim() || null).then(setSummaries).catch(() => {});
+    // A failed list must not read as "all chats gone": say it.
+    chatApi.list((q ?? queryRef.current).trim() || null).then(setSummaries).catch((e) => setSendError(`Could not load the chat list: ${errorText(e)}`));
   }, []);
 
   /** Store a chat; the stored dates and title flow back into the open chat without touching its messages. */
@@ -185,10 +186,11 @@ export default function Chat({ onNavigate, active = true }: {
   }, [refreshList, setCurrent]);
 
   const detect = useCallback(async (): Promise<EngineStatus[]> => {
+    // Through the shared store: one sweep for every view, not a second one of Chat's own.
     try {
-      const list = await api.enginesDetect();
-      publishDetected(list);
-      const running = list.filter((e) => e.running);
+      const snap = await refreshEngines({ force: true });
+      if (snap.error && !snap.detected?.length) throw snap.error;
+      const running = (snap.detected ?? []).filter((e) => e.running);
       setEngines(running);
       setDetectError(null);
       return running;
@@ -330,7 +332,7 @@ export default function Chat({ onNavigate, active = true }: {
       setCurrent(next);
       if (next.created_at) persist(next, true);
     } else {
-      chatApi.get(chatId).then((c) => chatApi.save(apply(c))).catch(() => {});
+      chatApi.get(chatId).then((c) => chatApi.save(apply(c))).catch((e) => setSendError(`Could not save the suggested replies of another chat: ${errorText(e)}`));
     }
   }, [persist, setCurrent]);
 
@@ -368,7 +370,12 @@ export default function Chat({ onNavigate, active = true }: {
       // Suggested replies are asked after the reply, never instead of it.
       if (!patch.error && patch.stats?.finish_reason !== "cancelled" && buf.content.trim()) afterReplyRef.current(next, j.msgId);
     } else {
-      chatApi.get(j.chatId).then((c) => persist(apply(c))).catch(() => {});
+      // The reply finished in a chat that is not open: save it there, trying once more before
+      // saying so (a lost reply must never be silent).
+      const saveThere = () => chatApi.get(j.chatId).then((c) => persist(apply(c)));
+      saveThere()
+        .catch(() => new Promise((r) => setTimeout(r, 1000)).then(saveThere))
+        .catch((e) => setSendError(`A reply in another chat could not be saved: ${errorText(e)}`));
     }
   }, [persist, setCurrent]);
 
