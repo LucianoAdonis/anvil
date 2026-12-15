@@ -16,6 +16,8 @@ import RunModelButton from "../components/engines/RunModelButton";
 import DownloadConfirm from "../components/library/DownloadConfirm";
 import { budgetOf, diskFor, downloadWarning, quantFor, quantOptions, type Budget, type DownloadWarning, type RepoQuant } from "../components/library/downloadCheck";
 import type { Disk } from "../lib/api";
+import { INTENT_EVENT, takeIntent } from "../lib/intents";
+import { useGoTo } from "../lib/nav";
 
 type DownloadJob = { job: number; repo: string; file: string; downloaded: number; total: number | null };
 type Tab = "library" | "downloads" | "storage";
@@ -135,6 +137,22 @@ export default function Models() {
   }, []);
 
   const [hfInfo, setHfInfo] = useState<HfModelInfo | null>(null);
+
+  // `select:<path>` (a finished download's "Run it" toast): open that file, where Run loads it.
+  const goTo = useGoTo();
+  const selectRef = useRef<(path: string) => void>(() => {});
+  useEffect(() => {
+    const go = () => {
+      const intent = takeIntent("models");
+      if (!intent?.startsWith("select:")) return;
+      setActiveTab("library");
+      api.libraryScan().then(setFiles).catch(() => {});
+      selectRef.current(intent.slice("select:".length));
+    };
+    go();
+    window.addEventListener(INTENT_EVENT, go);
+    return () => window.removeEventListener(INTENT_EVENT, go);
+  }, []);
 
   const handleSelectFile = async (path: string) => {
     setSelectedPath(path);
@@ -262,6 +280,7 @@ export default function Models() {
   const filteredFiles = files.filter((f) => !f.mmproj && !f.extra_shard);
   const selectedFile = files.find((f) => f.path === selectedPath) ?? null;
   const quantFilter = downloadFilterQuant.trim().toLowerCase();
+  selectRef.current = (path) => void handleSelectFile(path);
   const repoQuants = quantOptions(hfFiles, budget);
   const ggufFiles = hfFiles
     .filter((f) => f.path.endsWith(".gguf"))
@@ -311,9 +330,14 @@ export default function Models() {
                 <EmptyState
                   icon="models"
                   title="No models in your library"
-                  action={<Button icon="download" onClick={() => setActiveTab("downloads")}>Find a model</Button>}
+                  action={
+                    <>
+                      <Button variant="primary" icon="sparkles" onClick={() => goTo("discover")}>Find a model</Button>
+                      <Button icon="search" onClick={() => setActiveTab("downloads")}>Search Hugging Face</Button>
+                    </>
+                  }
                 >
-                  Download a GGUF from Hugging Face on the Downloads tab to get started.
+                  Discover lists models that fit this PC, with one-click downloads. Downloads land here.
                 </EmptyState>
               ) : (
                 <div className="model-list">
@@ -458,6 +482,7 @@ export default function Models() {
             <div className="section-head">
               <h2>Suggested models</h2>
               <span className="hint">Picked for this PC's GPU</span>
+              <div className="actions"><Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => goTo("discover")}>More on Discover</Button></div>
             </div>
             {suggestedError && <Notice tone="error">{suggestedError}</Notice>}
             {!suggestedError && suggestedModels.length === 0 && (

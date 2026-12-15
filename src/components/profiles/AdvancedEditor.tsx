@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { uxApi, type ArgsPreview, type Profile } from "../../lib/api";
 import { errorText } from "../../lib/format";
 import { HelpTip } from "../help/HelpTip";
-import { Badge, Button, Notice } from "../ui";
+import { Badge, Button, Field, Menu, Notice } from "../ui";
 
 export interface KvRow {
   key: string;
@@ -10,6 +10,20 @@ export interface KvRow {
 }
 
 /** `[extra]` values from text: true/false become booleans, numbers become numbers, the rest stays text. */
+/** The command line with its environment in front, for a shell: `K=v line` (bash, zsh, fish 3)
+ * or, for PowerShell, `$env:K="v"; line`. A copied line without the environment would run on the
+ * wrong GPU for a profile that sets CUDA_VISIBLE_DEVICES. */
+export function shellLine(env: [string, string][], line: string, shell: "posix" | "powershell"): string {
+  if (!env.length) return line;
+  if (shell === "powershell") {
+    return `${env.map(([k, v]) => `$env:${k}="${v.replace(/[`"$]/g, (c) => `\`${c}`)}"`).join("; ")}; ${line}`;
+  }
+  const q = (v: string) => (/^[\w@%+=:,./-]*$/.test(v) ? v : `'${v.replace(/'/g, `'\\''`)}'`);
+  return `${env.map(([k, v]) => `${k}=${q(v)}`).join(" ")} ${line}`;
+}
+
+const ON_WINDOWS = typeof navigator !== "undefined" && /windows/i.test(navigator.userAgent);
+
 export function parseExtraValue(v: string): unknown {
   const t = v.trim();
   if (t === "true") return true;
@@ -87,10 +101,10 @@ export function AdvancedEditor({ profile, argsText, onArgsText, extraRows, onExt
 
   const envPrefix = preview?.command.env.map(([k, v]) => `${k}=${v}`) ?? [];
 
-  async function copy() {
+  async function copy(shell: "posix" | "powershell" = ON_WINDOWS ? "powershell" : "posix") {
     if (!preview) return;
     try {
-      await navigator.clipboard.writeText(preview.command.line);
+      await navigator.clipboard.writeText(shellLine(preview.command.env, preview.command.line, shell));
       setCopied(true);
     } catch {
       // Clipboard can be unavailable; the line stays selectable.
@@ -101,8 +115,7 @@ export function AdvancedEditor({ profile, argsText, onArgsText, extraRows, onExt
     <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}>
       <legend className="fieldset-title">Advanced</legend>
 
-      <label>
-        <span>Raw arguments <HelpTip term="raw-args" /></span>
+      <Field label="Raw arguments" help={<HelpTip term="raw-args" />} hint="Added last, exactly as written. Quote values with spaces. Ollama and Strata ignore them; use environment variables there.">
         <textarea
           className="args-box"
           rows={2}
@@ -111,8 +124,7 @@ export function AdvancedEditor({ profile, argsText, onArgsText, extraRows, onExt
           placeholder='--alias "my model" --top-k 40'
           onChange={(e) => onArgsText(e.target.value)}
         />
-        <span className="field-hint">Added last, exactly as written. Quote values with spaces. Ollama and Strata ignore them; use environment variables there.</span>
-      </label>
+      </Field>
 
       <div className="field">
         <span>Extra flags <HelpTip title="Extra flags">One flag per row, saved in the profile's [extra] table. A name without a leading dash gets --. Value true adds the flag alone; false leaves it out.</HelpTip></span>
@@ -129,7 +141,16 @@ export function AdvancedEditor({ profile, argsText, onArgsText, extraRows, onExt
           <span>Command preview</span>
           {preview?.command.vision && <Badge tone="accent" title={`Vision projector: ${preview.command.vision}`}>vision on</Badge>}
           <span className="spacer" />
-          <Button size="sm" variant="ghost" icon={copied ? "check" : "copy"} onClick={() => void copy()} disabled={!preview}>{copied ? "Copied" : "Copy"}</Button>
+          <Button size="sm" variant="ghost" icon={copied ? "check" : "copy"} onClick={() => void copy()} disabled={!preview} title={envPrefix.length ? `Copies the environment too, for ${ON_WINDOWS ? "PowerShell" : "a POSIX shell"}` : undefined}>{copied ? "Copied" : "Copy"}</Button>
+          {envPrefix.length > 0 && preview && (
+            <Menu
+              label="Copy for another shell"
+              items={[
+                { label: "Copy for bash, zsh or fish", onSelect: () => void copy("posix") },
+                { label: "Copy for PowerShell", onSelect: () => void copy("powershell") },
+              ]}
+            />
+          )}
         </div>
         <pre className="cmd-preview" aria-label="Command preview" aria-live="polite">
           {preview ? (
