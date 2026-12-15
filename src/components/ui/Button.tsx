@@ -10,7 +10,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   icon?: IconName;
   /** Trailing icon, after the label. */
   iconEnd?: IconName;
-  /** Shows a spinner in place of the icon and disables the button. */
+  /** Shows a spinner in place of the icon and ignores presses. It stays focusable (aria-disabled,
+   *  not disabled), so keyboard and screen-reader focus is not dropped to the page. */
   loading?: boolean;
   block?: boolean;
   children?: ReactNode;
@@ -18,7 +19,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 /** The one button. An icon-only button must pass `aria-label`. */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = "secondary", size = "md", icon, iconEnd, loading = false, block = false, className, children, type = "button", disabled, ...rest },
+  { variant = "secondary", size = "md", icon, iconEnd, loading = false, block = false, className, children, type = "button", disabled, onClick, ...rest },
   ref,
 ) {
   const iconOnly = children == null || children === false;
@@ -34,7 +35,22 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     .join(" ");
   const iconSize = size === "sm" ? 14 : 16;
   return (
-    <button ref={ref} type={type} className={cls} disabled={disabled || loading} aria-busy={loading || undefined} {...rest}>
+    <button
+      ref={ref}
+      type={type}
+      className={cls}
+      disabled={disabled}
+      aria-disabled={loading || undefined}
+      aria-busy={loading || undefined}
+      onClick={(e) => {
+        if (loading) {
+          e.preventDefault();
+          return;
+        }
+        onClick?.(e);
+      }}
+      {...rest}
+    >
       {loading ? <Icon name="refresh" size={iconSize} className="spin" /> : icon ? <Icon name={icon} size={iconSize} /> : null}
       {iconOnly ? null : <span className="btn-label">{children}</span>}
       {iconEnd && <Icon name={iconEnd} size={iconSize} />}

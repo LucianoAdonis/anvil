@@ -206,7 +206,7 @@ describe("Engines: lifecycle", () => {
     const c = await card("Ollama");
     await userEvent.click(within(c).getByRole("button", { name: /install ollama/i }));
     const busy = await within(c).findByRole("button", { name: /installing ollama/i });
-    expect(busy).toBeDisabled();
+    expect(busy).toHaveAttribute("aria-disabled", "true");
     progress({ job: 7, kind: "install", data: "Running: winget install --id Ollama.Ollama -e" });
     expect(await within(c).findByText("Running: winget install --id Ollama.Ollama -e", { selector: "span" })).toBeInTheDocument();
     await userEvent.click(busy);
