@@ -494,7 +494,8 @@ export default function Benchmarks() {
 
       {error && <Notice tone="error">{error}</Notice>}
 
-      <Preflight tested={testedKinds} />
+      {/* With nothing to benchmark yet, loading a model is the step: the checklist waits below it. */}
+      {!noModelReady && <Preflight tested={testedKinds} />}
 
       {readyMessage && <Notice tone="success">{readyMessage}</Notice>}
 
@@ -514,6 +515,13 @@ export default function Benchmarks() {
           onGoEngines={() => goTo("engines")}
           onClose={noModelReady ? undefined : () => setStartOpen(false)}
         />
+      )}
+
+      {noModelReady && (
+        <details className="preflight-later">
+          <summary>Before you run: programs to close first</summary>
+          <Preflight tested={testedKinds} />
+        </details>
       )}
 
       <div className="split">
@@ -611,7 +619,7 @@ export default function Benchmarks() {
               <p className="small muted">{selectedModel} is not loaded yet; the engine loads it with its own default context, which may be smaller than the {tokensText(ctxCheck.needed)} this suite needs.</p>
             )}
             <div className="row">
-              <Button type="submit" variant="primary" icon="play" disabled={running || queueActive || (!hosted && (!selectedEngineUrl || !selectedModel))}>
+              <Button type="submit" variant="primary" icon="play" disabled={running || queueActive || (!hosted && (!selectedEngineUrl || !selectedModel))} aria-describedby={!running && !queueActive && !hosted && (!selectedEngineUrl || !selectedModel) ? "run-blocked" : undefined}>
                 Run
               </Button>
               <Button
@@ -626,6 +634,9 @@ export default function Benchmarks() {
                 <Button variant="danger" icon="stop" onClick={handleCancel}>
                   Cancel
                 </Button>
+              )}
+              {!running && !queueActive && !hosted && (!selectedEngineUrl || !selectedModel) && (
+                <span id="run-blocked" className="small muted">{!selectedEngineUrl ? "Load a model first: no engine is ready." : "Choose a model first."}</span>
               )}
             </div>
           </form>

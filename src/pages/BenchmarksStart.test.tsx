@@ -163,4 +163,15 @@ describe("Benchmarks: start a model", () => {
     await userEvent.click(screen.getByRole("button", { name: /close start a model/i }));
     expect(screen.queryByRole("generic", { name: "Start a model" })).not.toBeInTheDocument();
   });
+
+  it("puts Start a model above the close-programs checklist and says why Run is off", async () => {
+    vi.mocked(api.enginesDetect).mockResolvedValue([idleLms]);
+    vi.mocked(engineOpsApi.localModels).mockResolvedValue(f.lmsLocalModels);
+    const { container } = render(<Benchmarks />);
+    const start = await screen.findByRole("generic", { name: "Start a model" });
+    const later = container.querySelector("details.preflight-later");
+    expect(later).not.toBeNull();
+    expect(start.compareDocumentPosition(later!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^run$/i })).toHaveAccessibleDescription(/load a model first|choose a model first/i);
+  });
 });
