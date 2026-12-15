@@ -28,6 +28,23 @@ pub struct ToolBinding {
     pub network: Network,
     /// The user allowed this tool to run without asking.
     pub allowed: bool,
+    /// The tool's own read-only hint may skip approval: only for catalog servers. The MCP spec
+    /// says never to decide on hints from an untrusted server, and a custom one is untrusted.
+    #[serde(default = "yes")]
+    pub trust_hints: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// Whether a chat endpoint is on this PC (`localhost`, `127.0.0.0/8`, `::1`). Tool results go to
+/// the model's endpoint, so with any other one every call waits for approval.
+pub fn is_loopback_url(url: &str) -> bool {
+    let Ok(u) = reqwest::Url::parse(url) else { return false };
+    let Some(host) = u.host_str() else { return false };
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
 fn clean(s: &str) -> String {
@@ -46,20 +63,21 @@ pub fn bind(servers: &[(String, Risk, Network, Vec<String>, Vec<McpTool>)]) -> V
                 name = name.chars().take(64 - suffix.len()).collect::<String>() + &suffix;
                 n += 1;
             }
-            out.push(ToolBinding { function: name, server: server.clone(), tool: t.clone(), risk: *risk, network: *network, allowed: allowed.contains(&t.name) });
+            out.push(ToolBinding { function: name, server: server.clone(), tool: t.clone(), risk: *risk, network: *network, allowed: allowed.contains(&t.name), trust_hints: true });
         }
     }
     out
 }
 
 /// Whether a call must wait for the user. Runs without asking only when the user allowed the
-/// tool, or when it stays on the PC and only reads: a local server whose tool says it is read-only,
-/// or a local read-only server whose tool does not say it writes.
+/// tool, or when it stays on the PC and only reads: a local catalog server whose tool says it is
+/// read-only, or a local read-only catalog server whose tool does not say it writes. Servers that
+/// run code, and custom servers (whose hints nobody checked), always ask.
 pub fn needs_approval(b: &ToolBinding) -> bool {
     if b.allowed {
         return false;
     }
-    if b.network != Network::Local {
+    if b.network != Network::Local || b.risk == Risk::Execute || !b.trust_hints {
         return true;
     }
     let h = &b.tool.hints;
@@ -141,12 +159,73 @@ pub struct LoopOptions {
     pub max_steps: u32,
     /// Longest tool result fed back to the model (characters); the rest is cut with a note.
     pub max_result_chars: usize,
+    /// Every call waits for approval unless the user allowed the tool: set when the model's
+    /// endpoint is not on this PC, since tool results go to it (`is_loopback_url`).
+    #[serde(default)]
+    pub approve_all: bool,
+    /// The model's context in tokens, when known: tool results are cut to about a quarter of it,
+    /// and the oldest results (then the oldest messages) are dropped before a step that would
+    /// not fit with the tool descriptions and `reply_tokens`.
+    #[serde(default)]
+    pub context_tokens: Option<u64>,
+    /// Tokens kept free for the model's reply (its max tokens).
+    #[serde(default)]
+    pub reply_tokens: u64,
 }
 
 impl Default for LoopOptions {
     fn default() -> Self {
-        LoopOptions { max_steps: 8, max_result_chars: 16_000 }
+        LoopOptions { max_steps: 8, max_result_chars: 16_000, approve_all: false, context_tokens: None, reply_tokens: 0 }
     }
+}
+
+/// About four characters per token: a planning estimate, not the engine's tokenizer (the Chat
+/// page uses the same rule).
+pub fn estimate_tokens(v: &Value) -> u64 {
+    let chars = match v {
+        Value::String(s) => s.chars().count(),
+        other => other.to_string().chars().count(),
+    };
+    (chars as u64).div_ceil(4) + 4
+}
+
+/// What a tool result is replaced with when it no longer fits.
+pub const DROPPED_RESULT: &str = "[result dropped to fit the context]";
+
+/// Make `messages` fit in `budget` tokens: first replace the oldest tool results (all but the
+/// newest) with `DROPPED_RESULT`, then drop the oldest messages after the system prompt, never
+/// the last one. Returns how many results and messages it removed.
+pub fn fit_messages(messages: &mut Vec<Value>, budget: u64) -> (usize, usize) {
+    let total = |m: &[Value]| m.iter().map(estimate_tokens).sum::<u64>();
+    let mut results = 0;
+    let tool_idx: Vec<usize> = messages.iter().enumerate().filter(|(_, m)| m["role"] == "tool").map(|(i, _)| i).collect();
+    for i in tool_idx.iter().take(tool_idx.len().saturating_sub(1)) {
+        if total(messages) <= budget {
+            break;
+        }
+        if messages[*i]["content"] != DROPPED_RESULT {
+            messages[*i]["content"] = json!(DROPPED_RESULT);
+            results += 1;
+        }
+    }
+    let mut dropped = 0;
+    let first = usize::from(messages.first().is_some_and(|m| m["role"] == "system"));
+    while total(messages) > budget && messages.len() > first + 1 {
+        messages.remove(first);
+        dropped += 1;
+        // A tool result without the call before it, or an assistant first, confuses templates.
+        while messages.len() > first + 1 && messages[first]["role"] != "user" {
+            messages.remove(first);
+            dropped += 1;
+        }
+    }
+    (results, dropped)
+}
+
+/// An engine error that says the prompt did not fit (llama-server, LM Studio, Ollama, vLLM).
+pub fn is_context_error(e: &Error) -> bool {
+    let m = e.to_string().to_lowercase();
+    m.contains("context") && (m.contains("exceed") || m.contains("too long") || m.contains("length") || m.contains("size") || m.contains("overflow"))
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -156,6 +235,11 @@ pub struct LoopOutcome {
     pub answer: String,
     pub steps: u32,
     pub reason: StopReason,
+    /// The messages this run added: the model's tool-call turns, the tool results (already cut
+    /// to size) and the final answer. A chat stores them with the reply and sends them again on
+    /// the next message, so the model still knows what its tools returned.
+    #[serde(default)]
+    pub turns: Vec<Value>,
 }
 
 fn cut(text: &str, max: usize) -> String {
@@ -164,6 +248,14 @@ fn cut(text: &str, max: usize) -> String {
     }
     let kept: String = text.chars().take(max).collect();
     format!("{kept}\n[cut: the result was longer than {max} characters]")
+}
+
+/// One model call, or `None` when Stop is pressed first (the request is dropped).
+async fn complete_or_cancel<B: ChatBackend>(backend: &B, messages: &[Value], tools: &[Value], cancel: &AtomicBool) -> Option<Result<Value>> {
+    tokio::select! {
+        r = backend.complete(messages, tools) => Some(r),
+        _ = crate::chat::cancelled(cancel) => None,
+    }
 }
 
 /// Run the loop. `messages` is the conversation so far (OpenAI format, ending with the user turn).
@@ -178,31 +270,55 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
     mut on_event: impl FnMut(LoopEvent),
 ) -> Result<LoopOutcome> {
     let tools = openai_tools(bindings);
+    let tool_tokens = tools.iter().map(estimate_tokens).sum::<u64>();
+    // About a quarter of the context per result (4 characters a token).
+    let max_result_chars = match opts.context_tokens {
+        Some(ctx) => opts.max_result_chars.min((ctx as usize).max(2000)),
+        None => opts.max_result_chars,
+    };
+    let budget = opts.context_tokens.map(|ctx| ctx.saturating_sub(opts.reply_tokens).saturating_sub(tool_tokens));
     let mut step = 0u32;
-    let finish = |messages: Vec<Value>, answer: String, steps: u32, reason: StopReason, on_event: &mut dyn FnMut(LoopEvent)| {
+    let mut turns: Vec<Value> = vec![];
+    let finish = |messages: Vec<Value>, turns: Vec<Value>, answer: String, steps: u32, reason: StopReason, on_event: &mut dyn FnMut(LoopEvent)| {
         on_event(LoopEvent::Finished { steps, reason });
-        Ok(LoopOutcome { messages, answer, steps, reason })
+        Ok(LoopOutcome { messages, answer, steps, reason, turns })
     };
     loop {
         if cancel.load(Ordering::Relaxed) {
-            return finish(messages, String::new(), step, StopReason::Cancelled, &mut on_event);
+            return finish(messages, std::mem::take(&mut turns), String::new(), step, StopReason::Cancelled, &mut on_event);
         }
         if step >= opts.max_steps {
-            return finish(messages, String::new(), step, StopReason::MaxSteps, &mut on_event);
+            return finish(messages, std::mem::take(&mut turns), String::new(), step, StopReason::MaxSteps, &mut on_event);
         }
         step += 1;
-        let reply = backend.complete(&messages, &tools).await?;
-        let content = reply["content"].as_str().unwrap_or("").to_string();
-        let reasoning = reply["reasoning_content"].as_str().or_else(|| reply["reasoning"].as_str()).unwrap_or("").to_string();
+        if let Some(b) = budget {
+            fit_messages(&mut messages, b);
+        }
+        // Stop also ends a model call in progress (dropping the request closes the connection).
+        let mut reply = complete_or_cancel(backend, &messages, &tools, cancel).await;
+        // The prompt did not fit after all: drop more and try once again.
+        if let (Some(Err(e)), Some(b)) = (&reply, budget) {
+            if is_context_error(e) {
+                fit_messages(&mut messages, b / 2);
+                reply = complete_or_cancel(backend, &messages, &tools, cancel).await;
+            }
+        }
+        let Some(reply) = reply else {
+            return finish(messages, std::mem::take(&mut turns), String::new(), step, StopReason::Cancelled, &mut on_event);
+        };
+        let reply = reply?;
+        let (content, inline_think) = crate::chat::split_think(reply["content"].as_str().unwrap_or(""));
+        let reasoning = reply["reasoning_content"].as_str().or_else(|| reply["reasoning"].as_str()).unwrap_or("").to_string() + &inline_think;
         let calls: Vec<Value> = reply["tool_calls"].as_array().cloned().unwrap_or_default();
         on_event(LoopEvent::Assistant { step, content: content.clone(), reasoning });
         let mut assistant = json!({"role": "assistant", "content": content});
         if !calls.is_empty() {
             assistant["tool_calls"] = Value::Array(calls.clone());
         }
+        turns.push(assistant.clone());
         messages.push(assistant);
         if calls.is_empty() {
-            return finish(messages, content, step, StopReason::Answered, &mut on_event);
+            return finish(messages, std::mem::take(&mut turns), content, step, StopReason::Answered, &mut on_event);
         }
         for (i, call) in calls.iter().enumerate() {
             let id = call["id"].as_str().map(str::to_string).unwrap_or_else(|| format!("call_{step}_{i}"));
@@ -225,7 +341,7 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
                     arguments: parsed.clone().unwrap_or_else(|_| raw_args.clone()),
                     risk: b.risk,
                     network: b.network,
-                    needs_approval: needs_approval(b),
+                    needs_approval: needs_approval(b) || (opts.approve_all && !b.allowed),
                 };
                 on_event(LoopEvent::Call { call: view.clone() });
                 match parsed {
@@ -243,8 +359,12 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
                             text
                         } else {
                             let started = std::time::Instant::now();
-                            let (ok, text) = match runner.run(&b.server, &b.tool.name, args).await {
-                                Ok(out) => (!out.is_error, cut(&out.text, opts.max_result_chars)),
+                            let run = tokio::select! {
+                                r = runner.run(&b.server, &b.tool.name, args) => r,
+                                _ = crate::chat::cancelled(cancel) => Err(Error::Other("stopped by the user".into())),
+                            };
+                            let (ok, text) = match run {
+                                Ok(out) => (!out.is_error, cut(&out.text, max_result_chars)),
                                 Err(e) => (false, format!("The tool failed: {e}")),
                             };
                             on_event(LoopEvent::Result { id: id.clone(), ok, text: text.clone(), seconds: started.elapsed().as_secs_f64() });
@@ -257,7 +377,9 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
                 on_event(LoopEvent::Result { id: id.clone(), ok: false, text: text.clone(), seconds: 0.0 });
                 text
             };
-            messages.push(json!({"role": "tool", "tool_call_id": id, "content": reply_text}));
+            let result = json!({"role": "tool", "tool_call_id": id, "content": reply_text});
+            turns.push(result.clone());
+            messages.push(result);
         }
     }
 }
@@ -275,7 +397,8 @@ pub struct OpenAiBackend {
 
 impl OpenAiBackend {
     pub fn new(base_url: &str, model: &str, api_key: Option<String>, overrides: Value, max_tokens: u32) -> Result<Self> {
-        let client = reqwest::Client::builder().timeout(Duration::from_secs(1800)).no_proxy().build()?;
+        // An idle limit, not a total one: a long answer is never cut, a dead server is.
+        let client = reqwest::Client::builder().read_timeout(Duration::from_secs(1800)).no_proxy().build()?;
         Ok(OpenAiBackend { base_url: base_url.trim_end_matches('/').trim_end_matches("/v1").to_string(), model: model.into(), api_key, overrides, max_tokens, client })
     }
 }
@@ -457,6 +580,25 @@ mod tests {
         let mut b = binding("fetch", tool("fetch", ToolHints::default()), Risk::Browse, Network::Internet);
         b.allowed = true;
         assert!(!needs_approval(&b));
+        // A code-running server asks even when its tool says it only reads.
+        let ro = ToolHints { read_only: Some(true), ..Default::default() };
+        assert!(needs_approval(&binding("llm-sandbox", tool("list", ro.clone()), Risk::Execute, Network::Local)));
+        // A custom server's hints are not trusted, even marked Local and Read.
+        let mut custom = binding("mine", tool("read", ro), Risk::Read, Network::Local);
+        custom.trust_hints = false;
+        assert!(needs_approval(&custom));
+        custom.allowed = true;
+        assert!(!needs_approval(&custom));
+    }
+
+    #[test]
+    fn loopback_endpoints() {
+        for u in ["http://127.0.0.1:1234/v1", "http://localhost:8080", "http://[::1]:9931", "http://127.0.0.2"] {
+            assert!(is_loopback_url(u), "{u}");
+        }
+        for u in ["https://api.example.com/v1", "http://192.168.1.20:1234", "http://localhost.evil.com", "not a url"] {
+            assert!(!is_loopback_url(u), "{u}");
+        }
     }
 
     #[test]
@@ -542,6 +684,10 @@ mod tests {
         let out = run_loop(&backend, &runner, &approver, &bindings, vec![json!({"role": "user", "content": "add"})], &LoopOptions::default(), &AtomicBool::new(false), |e| events.push(e)).await.unwrap();
         assert_eq!(out.answer, "The sum is 42.");
         assert_eq!(out.reason, StopReason::Answered);
+        // The new turns: the call, two results, the answer.
+        assert_eq!(out.turns.len(), 4);
+        assert_eq!(out.turns[1]["content"], "42");
+        assert_eq!(out.turns[3]["content"], "The sum is 42.");
         assert_eq!(out.steps, 2);
         // add is read-only and local: no question. write_note writes: asked.
         assert_eq!(*approver.1.lock().unwrap(), vec!["write_note"]);
@@ -578,7 +724,7 @@ mod tests {
         ]);
         let approver = Always(true, Mutex::new(vec![]));
         let runner = SessionRunner { sessions: &sessions, timeout: Duration::from_secs(5) };
-        let opts = LoopOptions { max_steps: 2, max_result_chars: 100 };
+        let opts = LoopOptions { max_steps: 2, max_result_chars: 100, ..Default::default() };
         let out = run_loop(&backend, &runner, &approver, &bindings, vec![], &opts, &AtomicBool::new(false), |_| {}).await.unwrap();
         let tools: Vec<&str> = out.messages.iter().filter(|m| m["role"] == "tool").map(|m| m["content"].as_str().unwrap()).collect();
         assert!(tools[0].contains("not valid JSON"));
@@ -597,6 +743,97 @@ mod tests {
         let out = run_loop(&backend, &runner, &approver, &[], vec![], &LoopOptions::default(), &AtomicBool::new(true), |_| {}).await.unwrap();
         assert_eq!(out.reason, StopReason::Cancelled);
         assert_eq!(out.steps, 0);
+    }
+
+    #[tokio::test]
+    async fn a_remote_endpoint_asks_for_every_call() {
+        let (sessions, bindings) = mock_sessions().await;
+        let backend = Scripted::new(vec![json!({"content": "", "tool_calls": [call("c1", "calc__add", "{\"a\": 1, \"b\": 2}")]}), json!({"content": "3"})]);
+        let approver = Always(true, Mutex::new(vec![]));
+        let runner = SessionRunner { sessions: &sessions, timeout: Duration::from_secs(5) };
+        let opts = LoopOptions { approve_all: true, ..Default::default() };
+        run_loop(&backend, &runner, &approver, &bindings, vec![], &opts, &AtomicBool::new(false), |_| {}).await.unwrap();
+        assert_eq!(*approver.1.lock().unwrap(), vec!["add"], "even a local read-only tool asks");
+        sessions.close_all().await;
+    }
+
+    #[test]
+    fn old_tool_results_and_messages_make_room() {
+        let big = "x".repeat(4000);
+        let mut m = vec![
+            json!({"role": "system", "content": "sys"}),
+            json!({"role": "user", "content": "read a"}),
+            json!({"role": "assistant", "content": "", "tool_calls": []}),
+            json!({"role": "tool", "tool_call_id": "1", "content": big}),
+            json!({"role": "tool", "tool_call_id": "2", "content": big}),
+        ];
+        let (results, dropped) = fit_messages(&mut m, 1500);
+        assert_eq!((results, dropped), (1, 0));
+        assert_eq!(m[3]["content"], DROPPED_RESULT);
+        assert_eq!(m[4]["content"], big.as_str(), "the newest result stays");
+        // Still too big: old messages go, the system prompt and the last message stay.
+        let (_, dropped) = fit_messages(&mut m, 500);
+        assert!(dropped >= 3, "{dropped}");
+        assert_eq!(m[0]["role"], "system");
+        assert_eq!(m.last().unwrap()["tool_call_id"], "2");
+        assert!(is_context_error(&Error::Http("HTTP 400: the request exceeds the available context size".into())));
+        assert!(!is_context_error(&Error::Http("HTTP 500: boom".into())));
+    }
+
+    /// A model that never answers, like a long prefill.
+    struct Never;
+    impl ChatBackend for Never {
+        fn complete(&self, _m: &[Value], _t: &[Value]) -> impl Future<Output = Result<Value>> + Send {
+            std::future::pending()
+        }
+    }
+
+    #[tokio::test]
+    async fn stop_ends_a_model_call_in_progress() {
+        let cancel = std::sync::Arc::new(AtomicBool::new(false));
+        let c2 = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            c2.store(true, Ordering::Relaxed);
+        });
+        let sessions = Sessions::default();
+        let runner = SessionRunner { sessions: &sessions, timeout: Duration::from_secs(1) };
+        let out = tokio::time::timeout(Duration::from_secs(5), run_loop(&Never, &runner, &Always(true, Mutex::new(vec![])), &[], vec![], &LoopOptions::default(), &cancel, |_| {}))
+            .await
+            .expect("Stop ends the wait")
+            .unwrap();
+        assert_eq!(out.reason, StopReason::Cancelled);
+    }
+
+    /// Refuses the first request as too long for the context, then answers.
+    struct TooLongOnce(Mutex<Vec<usize>>);
+    impl ChatBackend for TooLongOnce {
+        fn complete(&self, m: &[Value], _t: &[Value]) -> impl Future<Output = Result<Value>> + Send {
+            let mut seen = self.0.lock().unwrap();
+            seen.push(m.len());
+            let first = seen.len() == 1;
+            async move {
+                if first {
+                    Err(Error::Http("HTTP 400: request (9000 tokens) exceeds the available context size (8192 tokens)".into()))
+                } else {
+                    Ok(json!({"content": "<think>short</think>fine"}))
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_context_error_trims_and_retries_once() {
+        let sessions = Sessions::default();
+        let runner = SessionRunner { sessions: &sessions, timeout: Duration::from_secs(1) };
+        let backend = TooLongOnce(Mutex::new(vec![]));
+        let history = vec![json!({"role": "user", "content": "x".repeat(4000)}), json!({"role": "assistant", "content": "y".repeat(4000)}), json!({"role": "user", "content": "now"})];
+        let opts = LoopOptions { context_tokens: Some(4000), reply_tokens: 500, ..Default::default() };
+        let out = run_loop(&backend, &runner, &Always(true, Mutex::new(vec![])), &[], history, &opts, &AtomicBool::new(false), |_| {}).await.unwrap();
+        assert_eq!(out.answer, "fine", "inline thinking is split off");
+        let seen = backend.0.lock().unwrap();
+        assert_eq!(seen.len(), 2);
+        assert!(seen[1] < seen[0], "the retry sent fewer messages: {seen:?}");
     }
 
     #[test]

@@ -39,12 +39,16 @@ pub struct ToolsView {
     pub home: String,
     /// Problems per configured server id (empty when it can start).
     pub problems: HashMap<String, Vec<String>>,
+    /// Risks that do not block a server (an allowed folder holding keys), per server id.
+    pub warnings: HashMap<String, Vec<String>>,
 }
 
 fn view(state: &State<'_, AppState>, cfg: ToolsConfig) -> ToolsView {
     let catalog = catalog::bundled();
     let problems = cfg.servers.iter().map(|s| (s.id.clone(), config::problems(s, catalog.servers.iter().find(|e| e.id == s.id)))).collect();
-    ToolsView { catalog, config: cfg, home: state.store.root.display().to_string(), problems }
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(std::path::PathBuf::from);
+    let warnings = cfg.servers.iter().map(|s| (s.id.clone(), config::warnings(s, home.as_deref()))).filter(|(_, w)| !w.is_empty()).collect();
+    ToolsView { catalog, config: cfg, home: state.store.root.display().to_string(), problems, warnings }
 }
 
 /// The catalog, the user's setup and what keeps each server from starting.
@@ -65,6 +69,8 @@ pub fn tools_setting_save(state: State<'_, AppState>, setting: ServerSetting) ->
     }
     cfg.upsert(setting);
     config::save(&path, &cfg)?;
+    // Chats start their servers again with the new settings.
+    tauri::async_runtime::spawn(close_pooled());
     Ok(view(&state, cfg))
 }
 
@@ -75,6 +81,8 @@ pub fn tools_setting_remove(state: State<'_, AppState>, id: String) -> Result<To
     let mut cfg = config::load(&path)?;
     cfg.servers.retain(|s| s.id != id);
     config::save(&path, &cfg)?;
+    // Chats start their servers again with the new settings.
+    tauri::async_runtime::spawn(close_pooled());
     Ok(view(&state, cfg))
 }
 
@@ -278,6 +286,54 @@ pub struct AgentRequest {
     pub max_tokens: Option<u32>,
     pub temperature: Option<f64>,
     pub max_steps: Option<u32>,
+    /// The model's context in tokens, when known: results and history are trimmed to fit it.
+    #[serde(default)]
+    pub context_tokens: Option<u64>,
+    /// The chat this run belongs to: its MCP servers stay running between messages (and keep
+    /// their state, such as an open browser) until the chat is idle for `POOL_IDLE`.
+    #[serde(default)]
+    pub chat_id: Option<String>,
+}
+
+/// MCP servers kept running per chat between messages.
+struct Pooled {
+    /// The launch specs they were started from: other servers or settings start fresh ones.
+    key: String,
+    sessions: Sessions,
+    bound: Vec<(String, catalog::Risk, catalog::Network, Vec<String>, Vec<mcp::McpTool>)>,
+    last_used: std::time::Instant,
+}
+
+/// How long a chat's servers stay up without a message.
+const POOL_IDLE: Duration = Duration::from_secs(600);
+
+fn pool() -> &'static Mutex<HashMap<String, Pooled>> {
+    static POOL: OnceLock<Mutex<HashMap<String, Pooled>>> = OnceLock::new();
+    POOL.get_or_init(|| {
+        // Close servers of chats left idle, once a minute.
+        tauri::async_runtime::spawn(async {
+            loop {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+                let idle: Vec<Pooled> = {
+                    let mut p = pool().lock().unwrap_or_else(|e| e.into_inner());
+                    let ids: Vec<String> = p.iter().filter(|(_, e)| e.last_used.elapsed() >= POOL_IDLE).map(|(k, _)| k.clone()).collect();
+                    ids.iter().filter_map(|k| p.remove(k)).collect()
+                };
+                for e in idle {
+                    e.sessions.close_all().await;
+                }
+            }
+        });
+        Mutex::new(HashMap::new())
+    })
+}
+
+/// Stop every pooled MCP server (on exit, or when tools.json changes).
+pub async fn close_pooled() {
+    let all: Vec<Pooled> = pool().lock().unwrap_or_else(|e| e.into_inner()).drain().map(|(_, v)| v).collect();
+    for e in all {
+        e.sessions.close_all().await;
+    }
 }
 
 #[derive(Serialize, Clone)]
@@ -340,6 +396,10 @@ pub fn agent_run(app: AppHandle, state: State<'_, AppState>, req: AgentRequest) 
     let cfg = load_config(&state)?;
     let catalog = catalog::bundled();
     let mut specs = vec![];
+    // Servers not in the catalog: their tools' read-only hints are not trusted (15-7).
+    let custom: Vec<String> = req.servers.iter().filter(|id| !catalog.servers.iter().any(|e| &e.id == *id)).cloned().collect();
+    // Tool results go to the model's endpoint: off this PC, every call waits for approval.
+    let remote = !agent::is_loopback_url(&req.base_url);
     for id in &req.servers {
         let setting = cfg.get(id).filter(|s| s.enabled).ok_or_else(|| Error::Invalid(format!("{id} is not enabled on the Tools page")))?;
         specs.push(config::launch_spec(setting, &catalog)?);
@@ -350,14 +410,8 @@ pub fn agent_run(app: AppHandle, state: State<'_, AppState>, req: AgentRequest) 
     let job = r.next.fetch_add(1, Ordering::Relaxed);
     let cancel = Arc::new(AtomicBool::new(false));
     r.cancels.lock().unwrap_or_else(|e| e.into_inner()).insert(job, cancel.clone());
-    // No `reasoning_effort: none` here: on LM Studio it stopped models from calling tools at all
-    // (0 of 3 calls, the model invented the answer, against 3 of 3 without it). The template
-    // switch alone turns thinking off where the model supports it.
-    let mut overrides = match req.thinking.as_str() {
-        "off" => serde_json::json!({"chat_template_kwargs":{"enable_thinking":false}}),
-        "on" => serde_json::json!({"chat_template_kwargs":{"enable_thinking":true}}),
-        _ => serde_json::json!({}),
-    };
+    // Without `reasoning_effort: none`: it stopped LM Studio models calling tools.
+    let mut overrides = anvil_core::chat::thinking_overrides(&req.thinking, true);
     if let (Some(t), Some(o)) = (req.temperature, overrides.as_object_mut()) {
         o.insert("temperature".into(), serde_json::json!(t));
     }
@@ -365,37 +419,90 @@ pub fn agent_run(app: AppHandle, state: State<'_, AppState>, req: AgentRequest) 
         let status = |text: String| {
             let _ = app.emit("tools://event", ToolsEvent { job, event: None, status: Some(text) });
         };
-        let result: Result<LoopOutcome> = async {
-            let mut sessions = Sessions::default();
-            let mut bound = vec![];
-            for spec in &specs {
-                status(format!("Starting {}: {}", spec.name, spec.display_line()));
-                let session = match McpSession::spawn(spec, Duration::from_secs(120)).await {
-                    Ok(s) => s,
-                    Err(e) => {
-                        sessions.close_all().await;
-                        return Err(e);
+        let key = serde_json::to_string(&specs).unwrap_or_default();
+        let chat_id = req.chat_id.clone();
+        let result: Result<(LoopOutcome, Option<Pooled>)> = async {
+            // The chat's servers from its last message, when they were started the same way.
+            let reused = chat_id.as_ref().and_then(|id| pool().lock().unwrap_or_else(|e| e.into_inner()).remove(id));
+            let (sessions, bound) = match reused {
+                Some(p) if p.key == key => (p.sessions, p.bound),
+                other => {
+                    if let Some(old) = other {
+                        old.sessions.close_all().await;
                     }
-                };
-                let tools = session.list_tools().await?;
-                bound.push((spec.id.clone(), spec.risk, spec.network, spec.auto_approve.clone(), tools));
-                sessions.by_id.insert(spec.id.clone(), session);
+                    let mut sessions = Sessions::default();
+                    let mut bound = vec![];
+                    for spec in &specs {
+                        status(format!("Starting {}: {}", spec.name, spec.display_line()));
+                        let started = match McpSession::spawn(spec, Duration::from_secs(120)).await {
+                            Ok(s) => s.list_tools().await.map(|t| (s, t)),
+                            Err(e) => Err(e),
+                        };
+                        match started {
+                            Ok((session, tools)) => {
+                                bound.push((spec.id.clone(), spec.risk, spec.network, spec.auto_approve.clone(), tools));
+                                sessions.by_id.insert(spec.id.clone(), session);
+                            }
+                            Err(e) => {
+                                sessions.close_all().await;
+                                return Err(e);
+                            }
+                        }
+                    }
+                    (sessions, bound)
+                }
+            };
+            let mut bindings = agent::bind(&bound);
+            for b in bindings.iter_mut() {
+                b.trust_hints = !custom.contains(&b.server);
             }
-            let bindings = agent::bind(&bound);
-            status(format!("{} tools ready", bindings.len()));
+            // Tool descriptions take context too; say how much, and when they crowd out the chat.
+            let tool_tokens: u64 = agent::openai_tools(&bindings).iter().map(agent::estimate_tokens).sum();
+            let mut line = format!("{} tools ready (about {} tokens of tool descriptions)", bindings.len(), tool_tokens);
+            if let Some(ctx) = req.context_tokens.filter(|c| tool_tokens + u64::from(req.max_tokens.unwrap_or(4096)) > c / 2) {
+                line.push_str(&format!(". They fill much of the {ctx}-token context; turn off servers this chat does not need"));
+            }
+            if remote {
+                line.push_str(". The model's endpoint is not on this PC, so every call waits for your Allow");
+            }
+            status(line);
             let backend = OpenAiBackend::new(&req.base_url, &req.model, api_key.clone(), overrides, req.max_tokens.unwrap_or(4096))?;
             let runner = SessionRunner { sessions: &sessions, timeout: Duration::from_secs(300) };
             let approver = UiApprover { job, app: app.clone() };
-            let opts = LoopOptions { max_steps: req.max_steps.unwrap_or(8).clamp(1, 30), ..Default::default() };
+            let opts = LoopOptions {
+                max_steps: req.max_steps.unwrap_or(8).clamp(1, 30),
+                approve_all: remote,
+                context_tokens: req.context_tokens.filter(|c| *c > 0),
+                reply_tokens: u64::from(req.max_tokens.unwrap_or(4096)),
+                ..Default::default()
+            };
             let app2 = app.clone();
             let out = agent::run_loop(&backend, &runner, &approver, &bindings, req.messages, &opts, &cancel, move |e| {
                 let _ = app2.emit("tools://event", ToolsEvent { job, event: Some(e), status: None });
             })
             .await;
-            sessions.close_all().await;
-            out
+            drop(runner);
+            match (out, chat_id.is_some()) {
+                (Ok(o), true) => Ok((o, Some(Pooled { key: key.clone(), sessions, bound, last_used: std::time::Instant::now() }))),
+                (out, _) => {
+                    sessions.close_all().await;
+                    out.map(|o| (o, None))
+                }
+            }
         }
         .await;
+        let result = match result {
+            Ok((outcome, pooled)) => {
+                if let (Some(p), Some(id)) = (pooled, chat_id.clone()) {
+                    let replaced = pool().lock().unwrap_or_else(|e| e.into_inner()).insert(id, p);
+                    if let Some(old) = replaced {
+                        old.sessions.close_all().await;
+                    }
+                }
+                Ok(outcome)
+            }
+            Err(e) => Err(e),
+        };
         r.cancels.lock().unwrap_or_else(|e| e.into_inner()).remove(&job);
         r.approvals.lock().unwrap_or_else(|e| e.into_inner()).retain(|(j, _), _| *j != job);
         let done = match result {

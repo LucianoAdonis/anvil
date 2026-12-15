@@ -5,7 +5,7 @@ import FitDetails from "../components/library/FitDetails";
 import DownloadsPanel from "../components/library/DownloadsPanel";
 import AdoptFolders from "../components/library/AdoptFolders";
 import MlxLibrary from "../components/library/MlxLibrary";
-import type { HfModelInfo, FitEstimate, GgufInfo, JobDoneEvent, JobProgressEvent, LibraryFile, SuggestedEntry, HfModel, HfFile, FitLabel } from "../lib/api";
+import type { DownloadItem, HfModelInfo, FitEstimate, GgufInfo, LibraryFile, SuggestedEntry, HfModel, HfFile, FitLabel } from "../lib/api";
 import { bytes, errorText, pct, quantOf } from "../lib/format";
 import { Tip } from "../components/Tip";
 import { tipSlug } from "../lib/tips";
@@ -14,10 +14,9 @@ import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, Progre
 import { HelpTip } from "../components/help/HelpTip";
 import RunModelButton from "../components/engines/RunModelButton";
 import DownloadConfirm from "../components/library/DownloadConfirm";
-import { budgetOf, diskFor, downloadWarning, quantFor, quantOptions, type Budget, type DownloadWarning, type RepoQuant } from "../components/library/downloadCheck";
+import { budgetOf, diskFor, downloadWarning, missingParts, projectorOf, quantOptions, type Budget, type DownloadWarning, type RepoQuant } from "../components/library/downloadCheck";
 import type { Disk } from "../lib/api";
 
-type DownloadJob = { job: number; repo: string; file: string; downloaded: number; total: number | null };
 type Tab = "library" | "downloads" | "storage";
 
 const FIT: Record<FitLabel, { tone: Tone; text: string }> = {
@@ -40,6 +39,7 @@ export default function Models() {
   const [context, setContext] = useState(32768);
   const [kvCache, setKvCache] = useState("f16");
   const [exposeResult, setExposeResult] = useState<string | null>(null);
+  const [partsNote, setPartsNote] = useState<string | null>(null);
 
   // Hugging Face state
   const [hfQuery, setHfQuery] = useState("");
@@ -48,12 +48,13 @@ export default function Models() {
   const [selectedRepo, setSelectedRepo] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
 
-  // Download progress: several jobs at once. Total is null until the backend reports it.
-  const [downloadJobs, setDownloadJobs] = useState<DownloadJob[]>([]);
+  // Unfinished downloads in the persisted queue, as `repo/path`: the "Downloading" badges follow
+  // the queue, so they clear when a download finishes, fails or is cancelled.
+  const [inFlight, setInFlight] = useState<Set<string>>(new Set());
   const [downloadError, setDownloadError] = useState<string | null>(null);
-  // Ref mirror so the job-done listener (registered once) can read current jobs.
-  const downloadJobsRef = useRef<DownloadJob[]>([]);
-  useEffect(() => { downloadJobsRef.current = downloadJobs; }, [downloadJobs]);
+  // Download the repository's vision projector with a model (on by default).
+  const [includeVision, setIncludeVision] = useState(true);
+  const [repoGated, setRepoGated] = useState(false);
 
   const [suggestedModels, setSuggestedModels] = useState<SuggestedEntry[]>([]);
   const [suggestedError, setSuggestedError] = useState<string | null>(null);
@@ -90,41 +91,29 @@ export default function Models() {
     api.libraryScan().then(setFiles).catch((e) => console.error(e)).finally(() => setFilesLoaded(true));
   }, []);
 
-  // Subscribe to job progress/done once
+  // Follow the download queue: in-flight files, and a library rescan when one finishes.
   useEffect(() => {
-    let unsubProgress: (() => void) | null = null;
-    let unsubDone: (() => void) | null = null;
+    let unlisten: (() => void) | null = null;
     let disposed = false;
-
-    api.onJobProgress((e: JobProgressEvent<{ downloaded?: number; total?: number }>) => {
-      if (e.kind === "download" && e.data.downloaded !== undefined) {
-        setDownloadJobs((prev) => {
-          const existing = prev.find((j) => j.job === e.job);
-          if (existing) {
-            return prev.map((j) => j.job === e.job ? { ...j, downloaded: e.data.downloaded!, total: e.data.total ?? j.total } : j);
-          }
-          // New job; repo/file stay empty until a later progress or done event fills them in.
-          return [...prev, { job: e.job, repo: "", file: "", downloaded: e.data.downloaded!, total: e.data.total ?? null }];
-        });
+    const states = new Map<string, string>();
+    const apply = (items: DownloadItem[]) => {
+      let finished = false;
+      for (const i of items) {
+        const before = states.get(i.id);
+        if (i.state === "done" && before !== undefined && before !== "done") finished = true;
+        states.set(i.id, i.state);
       }
-    }).then((fn) => { if (disposed) fn(); else unsubProgress = fn; });
-
-    api.onJobDone((e: JobDoneEvent) => {
-      if (e.kind === "download" && e.ok) {
-        setDownloadJobs((prev) => prev.filter((j) => j.job !== e.job));
-        // Rescan library after finished download
-        api.libraryScan().then(setFiles).catch(() => {});
-      } else if (e.kind === "download" && !e.ok) {
-        setDownloadJobs((prev) => prev.filter((j) => j.job !== e.job));
-        const failed = downloadJobsRef.current.find((j) => j.job === e.job);
-        setDownloadError(`Download failed${failed?.file ? ` (${failed.file})` : ""}: ${e.message || "unknown error"}`);
-      }
-    }).then((fn) => { if (disposed) fn(); else unsubDone = fn; });
-
+      setInFlight(new Set(items.filter((i) => i.state === "queued" || i.state === "running" || i.state === "paused").map((i) => `${i.repo}/${i.path}`)));
+      if (finished) api.libraryScan().then(setFiles).catch(() => {});
+    };
+    api.downloadsList().then((l) => { if (!disposed) apply(l); }).catch(() => {});
+    api
+      .onDownloads(apply)
+      .then((fn) => { if (disposed) fn(); else unlisten = fn; })
+      .catch(() => {});
     return () => {
       disposed = true;
-      unsubProgress?.();
-      unsubDone?.();
+      unlisten?.();
     };
   }, []);
 
@@ -136,19 +125,25 @@ export default function Models() {
 
   const [hfInfo, setHfInfo] = useState<HfModelInfo | null>(null);
 
+  // Fast clicks and context edits: only the latest request may fill the panel.
+  const selectSeq = useRef(0);
+  const fitSeq = useRef(0);
+
   const handleSelectFile = async (path: string) => {
+    const seq = ++selectSeq.current;
     setSelectedPath(path);
     setHfInfo(null);
     const repo = files.find((f) => f.path === path)?.repo;
     if (repo) {
-      api.hfModelInfo(repo).then(setHfInfo).catch(() => setHfInfo(null));
+      api.hfModelInfo(repo).then((i) => { if (selectSeq.current === seq) setHfInfo(i); }).catch(() => setHfInfo(null));
     }
     setGgufInfo(null);
     setFitEstimate(null);
     setExposeResult(null);
+    setPartsNote(null);
     try {
       const info = await api.ggufInfo(path);
-      setGgufInfo(info);
+      if (selectSeq.current === seq) setGgufInfo(info);
     } catch (e) {
       console.error(e);
     }
@@ -156,9 +151,10 @@ export default function Models() {
 
   const handleFitEstimateChange = async () => {
     if (!selectedPath) return;
+    const seq = ++fitSeq.current;
     try {
       const est = await api.fitEstimate(selectedPath, context, kvCache);
-      setFitEstimate(est ?? null);
+      if (fitSeq.current === seq) setFitEstimate(est ?? null);
     } catch (e) {
       console.error(e);
     }
@@ -195,6 +191,9 @@ export default function Models() {
 
   const handleHfModelClick = async (id: string, repo: string) => {
     setSelectedRepo(repo);
+    setRepoGated(false);
+    // Gated repos refuse downloads without a Hugging Face sign-in, which Anvil does not have.
+    api.hfModelInfo(id).then((i) => setRepoGated(!!i?.gated)).catch(() => {});
     try {
       const repoFiles = await api.hfFiles(id);
       setHfFiles(repoFiles);
@@ -203,28 +202,38 @@ export default function Models() {
     }
   };
 
-  const handleDownload = async (repo: string, fileOrPath: HfFile | string, knownSize?: number) => {
-    const path = typeof fileOrPath === "string" ? fileOrPath : fileOrPath.path;
-    const sha256 = typeof fileOrPath === "string" ? null : fileOrPath.sha256;
-    const size = typeof fileOrPath === "string" ? (knownSize ?? null) : fileOrPath.size;
+  const handleDownload = async (repo: string, file: HfFile, optional = false) => {
+    const { path, sha256, size } = file;
     setDownloadError(null);
     try {
       // Queued downloads persist, resume after a restart and check disk space first (#12).
       await api.downloadEnqueue({ repo, path, sha256, size });
-      setDownloadJobs((prev) => [...prev, { job: 0, repo, file: path, downloaded: 0, total: size }]);
+      setInFlight((prev) => new Set(prev).add(`${repo}/${path}`));
     } catch (e) {
+      // A projector or part already in the library or the queue is fine.
+      if (optional && /already in the (library|download queue)/.test(errorText(e))) return;
       setDownloadError(`Could not start download of ${path}: ${errorText(e)}`);
     }
+  };
+
+  /** Every file of a model (all split parts), then the repository's vision projector when
+   *  "Include vision" is on (read from Hugging Face when the caller has no file list). */
+  const downloadModel = async (repo: string, files: HfFile[], repoFiles?: HfFile[]) => {
+    for (const f of files) await handleDownload(repo, f);
+    if (!includeVision) return;
+    const list = repoFiles ?? (await api.hfFiles(repo).catch(() => [] as HfFile[]));
+    const proj = projectorOf(list ?? []);
+    if (proj) await handleDownload(repo, proj, true);
   };
 
   /** Download, or first ask when the model spills to RAM, cannot run here, or does not fit on the
    *  disk. Without a list of the repository's quants (a suggested model), the list is read from
    *  Hugging Face to offer a smaller one. */
-  const askDownload = (d: { repo: string; file: HfFile; name: string; bytes: number; fit: FitLabel | null; quants?: RepoQuant[] }) => {
+  const askDownload = (d: { repo: string; files: HfFile[]; name: string; bytes: number; fit: FitLabel | null; quants?: RepoQuant[]; repoFiles?: HfFile[] }) => {
     const check = (quants: RepoQuant[]) => downloadWarning({ name: d.name, bytes: d.bytes, fit: d.fit, budget, disk, others: quants });
     const first = check(d.quants ?? []);
     if (!first) {
-      void handleDownload(d.repo, d.file);
+      void downloadModel(d.repo, d.files, d.repoFiles);
       return;
     }
     const seq = ++askSeq.current;
@@ -234,14 +243,12 @@ export default function Models() {
         warning,
         go: () => {
           setConfirm(null);
-          void handleDownload(d.repo, d.file);
+          void downloadModel(d.repo, d.files, d.repoFiles);
         },
         smaller: smaller
           ? () => {
               setConfirm(null);
-              void (async () => {
-                for (const f of smaller.files) await handleDownload(d.repo, f);
-              })();
+              void downloadModel(d.repo, smaller.files, d.repoFiles);
             }
           : undefined,
       });
@@ -263,10 +270,30 @@ export default function Models() {
   const selectedFile = files.find((f) => f.path === selectedPath) ?? null;
   const quantFilter = downloadFilterQuant.trim().toLowerCase();
   const repoQuants = quantOptions(hfFiles, budget);
-  const ggufFiles = hfFiles
-    .filter((f) => f.path.endsWith(".gguf"))
-    .filter((f) => !quantFilter || (f.quant ?? f.path).toLowerCase().includes(quantFilter));
+  // One row per whole model: a split model's parts download together.
+  const shownQuants = repoQuants.filter((q) => !quantFilter || `${q.label} ${q.key}`.toLowerCase().includes(quantFilter));
+  const repoProjector = projectorOf(hfFiles);
   const totalSize = filteredFiles.reduce((n, f) => n + modelBytes(f), 0);
+  const incomplete = (f: LibraryFile | null) => !!f && !f.extra_shard && (f.shards ?? 1) < (f.shards_expected ?? 1);
+  const selectedIncomplete = incomplete(selectedFile);
+
+  /** Queue the parts of a split model that are missing on disk. */
+  const downloadMissingParts = async (f: LibraryFile) => {
+    if (!f.repo) return;
+    setDownloadError(null);
+    try {
+      const onDisk = files.filter((x) => x.repo === f.repo).map((x) => x.file_name);
+      const missing = missingParts(f.file_name, onDisk, await api.hfFiles(f.repo));
+      if (missing.length === 0) {
+        setPartsNote(`The missing parts are not listed in ${f.repo} any more.`);
+        return;
+      }
+      for (const m of missing) await handleDownload(f.repo, m, true);
+      setPartsNote(`Downloading ${missing.length} missing ${missing.length === 1 ? "part" : "parts"}; see the Downloads tab.`);
+    } catch (e) {
+      setPartsNote(errorText(e));
+    }
+  };
 
   return (
     <div className="page">
@@ -332,6 +359,7 @@ export default function Models() {
                           <span className="repo">{f.repo ?? f.root}</span>
                         </span>
                         {quant && <Chip accent>{quant}</Chip>}
+                        {incomplete(f) && <Badge tone="bad">Incomplete: {f.shards ?? 1} of {f.shards_expected} parts</Badge>}
                         <span className="size" title={f.shards && f.shards > 1 ? `${f.shards} parts` : undefined}>{bytes(modelBytes(f))}</span>
                       </button>
                     );
@@ -348,8 +376,25 @@ export default function Models() {
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div className="cell-main" style={{ overflowWrap: "anywhere" }}>{selectedFile?.file_name ?? selectedPath}</div>
                       <div className="small muted">{selectedFile ? `${bytes(modelBytes(selectedFile))} on disk${selectedFile.shards && selectedFile.shards > 1 ? ` in ${selectedFile.shards} parts` : ""}` : ""}</div>
+                      {selectedFile?.also_at && selectedFile.also_at.length > 0 && (
+                        <div className="small muted" style={{ overflowWrap: "anywhere" }} title={selectedFile.also_at.join("\n")}>
+                          Also at {selectedFile.also_at.join(", ")} (the same file, linked; it takes no extra space)
+                        </div>
+                      )}
                     </div>
                   </div>
+                  {selectedFile && selectedIncomplete && (
+                    <div className="card-section">
+                      <Notice tone="error">
+                        Only {selectedFile.shards ?? 1} of {selectedFile.shards_expected} parts of this model are on disk, so it cannot load.
+                        {selectedFile.repo ? " Download the missing parts to finish it." : " Download the missing parts from where this model came from."}
+                      </Notice>
+                      {selectedFile.repo && (
+                        <Button icon="download" style={{ marginTop: 8 }} onClick={() => void downloadMissingParts(selectedFile)}>Download the missing parts</Button>
+                      )}
+                      {partsNote && <p className="small muted" style={{ marginTop: 6 }}>{partsNote}</p>}
+                    </div>
+                  )}
 
                   {ggufInfo ? (
                     <>
@@ -403,7 +448,7 @@ export default function Models() {
                           ))}
                         </div>
 
-                        {fitEstimate && (
+                        {fitEstimate && !selectedIncomplete && (
                           <div className="verdict" style={{ marginTop: 12 }}>
                             <div className="row" style={{ justifyContent: "space-between" }}>
                               {fitEstimate.verdict === "fits_vram" && <Badge tone="ok" dot>Fits in VRAM</Badge>}
@@ -411,7 +456,7 @@ export default function Models() {
                                 <Badge tone="warn" dot>Needs partial offload ({pct(fitEstimate.gpu_fraction)} on GPU)</Badge>
                               )}
                               {fitEstimate.verdict === "does_not_fit" && <Badge tone="bad" dot>Does not fit</Badge>}
-                              <span className="small muted num">Total: {bytes(fitEstimate.total_bytes)}</span>
+                              <span className="small muted num" title="An estimate from the GGUF header and this PC's memory">Total: about {bytes(fitEstimate.total_bytes)} (estimate)</span>
                             </div>
                             <ProgressBar
                               label="Share of the model on the GPU"
@@ -433,7 +478,7 @@ export default function Models() {
                   )}
 
                   <div className="card-foot" style={{ flexWrap: "wrap" }}>
-                    <RunModelButton size="md" target={{ path: selectedPath, file_name: selectedFile?.file_name ?? null, name: null }} label={selectedFile?.file_name ?? selectedPath} />
+                    {!selectedIncomplete && <RunModelButton size="md" target={{ path: selectedPath, file_name: selectedFile?.file_name ?? null, name: null }} label={selectedFile?.file_name ?? selectedPath} />}
                     <Button icon="link" onClick={handleExpose}>Add to LM Studio</Button>
                     {exposeResult && (
                       <span className="small muted">
@@ -469,7 +514,7 @@ export default function Models() {
               <div className="grid-cards">
                 {suggestedModels.map((entry) => {
                   const fit = FIT[entry.fit];
-                  const downloading = downloadJobs.some((j) => j.file === entry.model.file);
+                  const downloading = inFlight.has(`${entry.model.repo}/${entry.model.file}`);
                   return (
                     // A row: name, size class and tier | why | quant, size and engines | fit | action.
                     <Card key={entry.model.id} className="model-card">
@@ -499,7 +544,7 @@ export default function Models() {
                             onClick={() =>
                               askDownload({
                                 repo: entry.model.repo,
-                                file: { path: entry.model.file, size: entry.model.bytes, sha256: null, quant: entry.model.quant },
+                                files: [{ path: entry.model.file, size: entry.model.bytes, sha256: null, quant: entry.model.quant }],
                                 name: `${entry.model.name} ${entry.model.quant}`,
                                 bytes: entry.model.bytes,
                                 fit: entry.fit,
@@ -583,8 +628,14 @@ export default function Models() {
           {selectedRepo && hfFiles.length > 0 && (
             <section>
               <div className="section-head">
-                <h2>Files in {selectedRepo}</h2>
+                <h2>Models in {selectedRepo}</h2>
                 <div className="actions">
+                  {repoProjector && (
+                    <label className="row small" style={{ gap: 6 }}>
+                      <input type="checkbox" checked={includeVision} onChange={(e) => setIncludeVision(e.target.checked)} />
+                      Include vision (+{bytes(repoProjector.size)})
+                    </label>
+                  )}
                   <input
                     type="text"
                     aria-label="Quant filter"
@@ -595,6 +646,11 @@ export default function Models() {
                   />
                 </div>
               </div>
+              {repoGated && (
+                <Notice tone="warn">
+                  This repository is gated: Hugging Face asks you to accept its license first, and Anvil does not sign in to Hugging Face yet, so downloads from it fail. Accept the license and download it on <a href={`https://huggingface.co/${selectedRepo}`} target="_blank" rel="noreferrer">huggingface.co</a>, then add its folder on the Storage tab.
+                </Notice>
+              )}
               <TableWrap>
                 <table>
                   <thead>
@@ -607,31 +663,35 @@ export default function Models() {
                     </tr>
                   </thead>
                   <tbody>
-                    {ggufFiles.map((f) => {
-                      const whole = quantFor(repoQuants, f.path);
-                      const fit = budget && whole ? FIT[whole.fit] : null;
+                    {shownQuants.map((q) => {
+                      const first = q.files[0];
+                      const fit = budget ? FIT[q.fit] : null;
+                      const downloading = q.files.some((f) => inFlight.has(`${selectedRepo}/${f.path}`));
                       return (
-                      <tr key={f.path}>
-                        <td title={f.path}>
+                      <tr key={q.key}>
+                        <td title={q.files.map((f) => f.path).join("\n")}>
                           <div className="cell-flex">
                             <Icon name="file" size={15} />
-                            <span className="truncate">{f.path}</span>
+                            <span className="truncate">{first.path}</span>
+                            {q.files.length > 1 && <Chip>{q.files.length} parts</Chip>}
                           </div>
                         </td>
-                        <td>{f.quant ? <Chip accent>{f.quant}</Chip> : <span className="muted">unknown</span>}</td>
-                        <td className="num">{bytes(f.size)}</td>
-                        <td title={whole && whole.files.length > 1 ? `${bytes(whole.bytes)} in ${whole.files.length} files` : undefined}>
+                        <td>{first.quant ? <Chip accent>{first.quant}</Chip> : <span className="muted">unknown</span>}</td>
+                        <td className="num">{bytes(q.bytes)}</td>
+                        <td>
                           {fit ? <Badge tone={fit.tone} dot>{fit.text}</Badge> : <span className="muted">unknown</span>}
                         </td>
                         <td className="actions">
-                          {downloadJobs.some((j) => j.file === f.path) ? (
+                          {downloading ? (
                             <Badge tone="accent" dot>Downloading</Badge>
+                          ) : repoGated ? (
+                            <span className="small muted">Gated</span>
                           ) : (
                             <Button
                               size="sm"
                               icon="download"
-                              aria-label={`Download ${f.path}`}
-                              onClick={() => askDownload({ repo: selectedRepo, file: f, name: f.path.split("/").pop() ?? f.path, bytes: whole?.bytes ?? f.size, fit: whole && budget ? whole.fit : null, quants: repoQuants })}
+                              aria-label={`Download ${first.path}`}
+                              onClick={() => askDownload({ repo: selectedRepo, files: q.files, name: first.path.split("/").pop() ?? first.path, bytes: q.bytes, fit: budget ? q.fit : null, quants: repoQuants, repoFiles: hfFiles })}
                             >
                               Download
                             </Button>
@@ -643,7 +703,7 @@ export default function Models() {
                   </tbody>
                 </table>
               </TableWrap>
-              {ggufFiles.length === 0 && (
+              {shownQuants.length === 0 && (
                 <p className="muted" style={{ marginTop: 10 }}>No GGUF files match. Clear the filter or try another repository.</p>
               )}
             </section>
@@ -661,7 +721,7 @@ export default function Models() {
                 </div>
               }
             >
-              Anvil lists GGUF repositories on Hugging Face and checks every file's SHA-256 after download.
+              Anvil lists GGUF repositories on Hugging Face and checks each file's SHA-256 after download when Hugging Face lists one (it does for model files).
             </EmptyState>
           )}
         </div>

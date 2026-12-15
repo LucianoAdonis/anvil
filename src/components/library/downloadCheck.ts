@@ -134,3 +134,32 @@ export function modelSizeOf(files: HfFile[], path: string): number {
   const base = path.replace(SHARD, "");
   return files.filter((f) => f.path.replace(SHARD, "") === base).reduce((n, f) => n + f.size, 0);
 }
+
+/** The vision projector to download with a model from this repository: F16, then BF16, Q8_0, F32,
+ *  then any other `mmproj` GGUF (the order Anvil prefers when it attaches one at launch). */
+export function projectorOf(files: HfFile[]): HfFile | null {
+  const proj = files.filter((f) => /mmproj/i.test(f.path) && f.path.toLowerCase().endsWith(".gguf"));
+  const rank = (p: string) => {
+    const l = p.toLowerCase();
+    if (l.includes("bf16")) return 1;
+    if (l.includes("f16")) return 0;
+    if (l.includes("q8")) return 2;
+    if (l.includes("f32")) return 3;
+    return 4;
+  };
+  return proj.sort((a, b) => rank(a.path) - rank(b.path) || a.path.length - b.path.length)[0] ?? null;
+}
+
+/** For the first part of a split model on disk, the repository files of the parts that are
+ *  missing (matched by file name, since the library keeps only the name). */
+export function missingParts(fileName: string, partsOnDisk: string[], repoFiles: HfFile[]): HfFile[] {
+  const m = SHARD.exec(fileName);
+  if (!m) return [];
+  const base = fileName.replace(SHARD, "").toLowerCase();
+  const have = new Set(partsOnDisk.map((n) => n.toLowerCase()));
+  return repoFiles.filter((f) => {
+    const name = (f.path.split("/").pop() ?? f.path);
+    const fm = SHARD.exec(name);
+    return fm != null && fm[2] === m[2] && name.replace(SHARD, "").toLowerCase() === base && !have.has(name.toLowerCase());
+  });
+}

@@ -126,6 +126,7 @@ impl Downloads {
             speed_bps: 0.0,
             eta_s: None,
             connections: 0,
+            revision: None,
         };
         self.queue.lock().unwrap().enqueue(item.clone())?;
         self.changed(app);
@@ -209,8 +210,35 @@ impl Downloads {
         }
     }
 
+    /// Pin a download to the commit `main` points at when it first starts, and take its SHA-256
+    /// and size from the Hugging Face listing when the caller had none (the bundled catalog has
+    /// no hashes, and publishers replace files). Offline or refused: the item is left as it was.
+    async fn pin(&self, item: &DownloadItem) -> DownloadItem {
+        if item.revision.is_some() {
+            return item.clone();
+        }
+        let Ok((commit, listed)) = hf::file_at_main(&item.repo, &item.path, None).await else { return item.clone() };
+        let mut q = self.queue.lock().unwrap();
+        let Some(i) = q.get_mut(&item.id) else { return item.clone() };
+        i.revision = Some(commit);
+        if let Some(f) = listed {
+            if i.sha256.is_none() {
+                i.sha256 = f.sha256.filter(|s| s.len() == 64);
+            }
+            if f.size > 0 && f.size != i.total {
+                i.total = f.size;
+            }
+        }
+        i.clone()
+    }
+
     async fn run(self: &Arc<Self>, app: &AppHandle, item: &DownloadItem, flag: Arc<AtomicBool>) -> Result<()> {
+        let item = &self.pin(item).await;
+        self.save();
         let dest = PathBuf::from(&item.dest);
+        if downloads::suspicious_partial(&dest, item.total, item.sha256.is_some()) {
+            downloads::remove_partial(&dest);
+        }
         let have = downloads::partial_bytes(&dest);
         self.space_for(&dest, item.total.saturating_sub(have), Some(&item.id))?;
         let started = Instant::now();
@@ -243,19 +271,34 @@ impl Downloads {
             }
             me.emit(&app2, false);
         };
-        let url = hf::resolve_url(&item.repo, &item.path);
-        if downloads::use_parallel(item.total) && !(downloads::part_path(&dest).exists() && !downloads::chunks_path(&dest).exists()) {
-            let total = item.total;
+        let url = hf::resolve_url_at(&item.repo, item.revision.as_deref(), &item.path);
+        let mut total = item.total;
+        // A second plan only after the server named the real size.
+        for _ in 0..2 {
+            if !downloads::use_parallel(total) || (downloads::part_path(&dest).exists() && !downloads::chunks_path(&dest).exists()) {
+                break;
+            }
             let cb = on_bytes.clone();
             let progress: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(move |done| cb(done, total, downloads::PARALLEL_CONNECTIONS));
             match downloads::download_chunked(&url, &dest, total, item.sha256.as_deref(), downloads::PARALLEL_CONNECTIONS, flag.clone(), progress).await {
                 Err(Error::Http(m)) if m == "no-range" => {
                     downloads::remove_partial(&dest);
+                    break;
+                }
+                Err(e) if downloads::size_changed(&e).is_some() && !flag.load(Ordering::Relaxed) => {
+                    // The listing was stale: plan again with the size the server gave.
+                    total = downloads::size_changed(&e).unwrap_or(total);
+                    downloads::remove_partial(&dest);
+                    if let Some(i) = self.queue.lock().unwrap().get_mut(&item.id) {
+                        i.total = total;
+                        i.downloaded = 0;
+                    }
+                    self.save();
                 }
                 other => return other,
             }
         }
-        hf::download(&item.repo, &item.path, &dest, item.sha256.as_deref(), None, &flag, move |p| on_bytes(p.downloaded, p.total, 1)).await
+        hf::download(&item.repo, &item.path, item.revision.as_deref(), &dest, item.sha256.as_deref(), None, &flag, move |p| on_bytes(p.downloaded, p.total, 1)).await
     }
 
     fn finish(self: &Arc<Self>, app: &AppHandle, item: &DownloadItem, r: Result<()>) {

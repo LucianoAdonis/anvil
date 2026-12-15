@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct LibraryFile {
     pub path: String,
     /// The folder this file was found under.
@@ -24,6 +24,41 @@ pub struct LibraryFile {
     /// Parts of a split model found on disk (1 when not split).
     #[serde(default)]
     pub shards: u32,
+    /// Parts the split model's name says it has (`-of-00003` -> 3; 1 when not split). Fewer
+    /// `shards` than this: an incomplete download that cannot load.
+    #[serde(default)]
+    pub shards_expected: u32,
+    /// Other paths of this same file (hard links, such as the copy LM Studio sees after "Add to
+    /// LM Studio"), listed once instead of as more rows (`dedupe_links`).
+    #[serde(default)]
+    pub also_at: Vec<String>,
+}
+
+impl LibraryFile {
+    /// A split model with parts missing on disk.
+    pub fn incomplete(&self) -> bool {
+        !self.extra_shard && self.shards < self.shards_expected
+    }
+}
+
+/// Collapse paths that are the same file on disk (hard links, or two roots reaching one folder)
+/// into one row: the first in `preferred` order keeps the row (pass the Anvil library first),
+/// the others go to its `also_at`. `same` decides whether two paths are one file.
+pub fn dedupe_links(files: Vec<LibraryFile>, preferred: &[PathBuf], same: impl Fn(&Path, &Path) -> bool) -> Vec<LibraryFile> {
+    let rank = |f: &LibraryFile| preferred.iter().position(|p| Path::new(&f.path).starts_with(p)).unwrap_or(preferred.len());
+    let mut sorted = files;
+    sorted.sort_by(|a, b| rank(a).cmp(&rank(b)).then_with(|| a.path.cmp(&b.path)));
+    let mut out: Vec<LibraryFile> = Vec::new();
+    for f in sorted {
+        // Only files of the same size can be one file; that keeps the comparison cheap.
+        if let Some(kept) = out.iter_mut().find(|k| k.size == f.size && k.file_name.eq_ignore_ascii_case(&f.file_name) && same(Path::new(&k.path), Path::new(&f.path))) {
+            kept.also_at.push(f.path);
+            continue;
+        }
+        out.push(f);
+    }
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out
 }
 
 /// Folders where engines keep GGUF files on this machine, that exist.
@@ -39,6 +74,13 @@ pub fn default_model_dirs(library_root: &Path) -> Vec<PathBuf> {
         v.push(PathBuf::from("C:\\ai\\models"));
     }
     v.into_iter().filter(|p| p.is_dir()).collect()
+}
+
+/// A vision projector rather than a model, by its file name: `mmproj` anywhere in it
+/// (`mmproj-F16.gguf`, `gemma-3-12b-mmproj-f16.gguf`, `model.mmproj-Q8_0.gguf`).
+pub fn is_projector_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".gguf") && lower.contains("mmproj")
 }
 
 /// `(index, total)` from a split part's name (`name-00002-of-00003.gguf` -> `(2, 3)`).
@@ -135,6 +177,7 @@ fn sum_split_models(files: &mut [LibraryFile]) {
     for (f, (bytes, n)) in files.iter_mut().zip(totals) {
         f.model_size = if f.extra_shard { f.size } else { bytes };
         f.shards = n;
+        f.shards_expected = shard_of(&f.file_name).map_or(1, |s| s.1.max(1));
     }
 }
 
@@ -168,12 +211,14 @@ fn walk(root: &Path, dir: &Path, depth: usize, out: &mut Vec<LibraryFile>) {
             path: path.display().to_string(),
             root: root.display().to_string(),
             repo,
-            mmproj: file_name.to_ascii_lowercase().starts_with("mmproj"),
+            mmproj: is_projector_name(&file_name),
             extra_shard: is_extra_shard(&file_name),
             file_name,
             size: meta.len(),
             model_size: meta.len(),
             shards: 1,
+            shards_expected: 1,
+            also_at: Vec::new(),
         });
     }
 }
@@ -223,6 +268,28 @@ mod tests {
     }
 
     #[test]
+    fn projectors_are_found_by_name_anywhere() {
+        assert!(is_projector_name("mmproj-F16.gguf"));
+        assert!(is_projector_name("gemma-3-12b-it-mmproj-f16.gguf"));
+        assert!(is_projector_name("Model.MMPROJ-Q8_0.gguf"));
+        assert!(!is_projector_name("Qwen3-8B-Q4_K_M.gguf"));
+        assert!(!is_projector_name("mmproj-notes.txt"));
+    }
+
+    #[test]
+    fn hard_linked_copies_are_one_row() {
+        let lib = PathBuf::from("/lib");
+        let lm = PathBuf::from("/lm");
+        let f = |path: &str| LibraryFile { path: path.into(), file_name: "a.gguf".into(), size: 5, ..Default::default() };
+        let files = vec![f("/lm/u/r/a.gguf"), f("/lib/u/r/a.gguf"), LibraryFile { size: 6, ..f("/lm/x/a.gguf") }];
+        let same = |a: &Path, b: &Path| a.ends_with("u/r/a.gguf") && b.ends_with("u/r/a.gguf");
+        let out = dedupe_links(files, &[lib, lm], same);
+        assert_eq!(out.len(), 2);
+        let kept = out.iter().find(|x| x.path == "/lib/u/r/a.gguf").unwrap();
+        assert_eq!(kept.also_at, vec!["/lm/u/r/a.gguf".to_string()]);
+    }
+
+    #[test]
     fn split_models_are_sized_from_every_part() {
         let d = tempfile::tempdir().unwrap();
         let repo = d.path().join("unsloth").join("Big-GGUF");
@@ -236,7 +303,10 @@ mod tests {
         let first = files.iter().find(|f| f.file_name == "Big-Q4_K_M-00001-of-00003.gguf").unwrap();
         assert_eq!((first.size, first.model_size, first.shards), (10, 910, 3));
         let q8 = files.iter().find(|f| f.file_name.starts_with("Big-Q8_0")).unwrap();
-        assert_eq!((q8.model_size, q8.shards), (7, 1), "a missing part is not invented");
+        assert_eq!((q8.model_size, q8.shards, q8.shards_expected), (7, 1, 2), "a missing part is not invented");
+        assert!(q8.incomplete());
+        assert!(!first.incomplete());
+        assert_eq!(first.shards_expected, 3);
         let first_path = Path::new(&first.path);
         assert_eq!(model_bytes(first_path).unwrap(), 910);
         assert_eq!(model_parts(first_path).len(), 3);

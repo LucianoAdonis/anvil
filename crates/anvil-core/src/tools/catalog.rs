@@ -101,6 +101,10 @@ pub struct ServerEntry {
     /// `{dirs}` expands to one argument per allowed folder, `{dir}` to the first folder and
     /// `{file}` to the chosen file.
     pub args: Vec<String>,
+    /// The package version an npx or uvx server is pinned to (`pkg@version` in `args`), bumped
+    /// when the catalog is checked again, so a new release never runs unreviewed.
+    #[serde(default)]
+    pub version: Option<String>,
     #[serde(default)]
     pub env: Vec<EnvSpec>,
     pub needs_api_key: bool,
@@ -147,6 +151,12 @@ fn validate(c: &Catalog) -> Result<()> {
         }
         if s.sources.is_empty() {
             return Err(Error::Invalid(format!("tools catalog: {} has no sources", s.id)));
+        }
+        if matches!(s.runtime, Runtime::Npx | Runtime::Uvx) {
+            let pinned = s.version.as_deref().is_some_and(|v| package(s).is_some_and(|p| p.ends_with(&format!("@{v}"))));
+            if !pinned {
+                return Err(Error::Invalid(format!("tools catalog: {} must pin its package to `version` (pkg@version)", s.id)));
+            }
         }
     }
     Ok(())
@@ -318,6 +328,16 @@ mod tests {
     }
 
     #[test]
+    fn npx_and_uvx_packages_are_pinned() {
+        let c = bundled();
+        assert!(!BUNDLED_JSON.contains("@latest"), "no unpinned @latest packages");
+        let mut unpinned = c.clone();
+        let fetch = unpinned.servers.iter_mut().find(|s| s.id == "fetch").unwrap();
+        fetch.args[0] = "mcp-server-fetch".into();
+        assert!(parse(&serde_json::to_string(&unpinned).unwrap()).is_err());
+    }
+
+    #[test]
     fn duplicate_ids_are_rejected() {
         let mut c = bundled();
         c.servers.push(c.servers[0].clone());
@@ -341,10 +361,12 @@ mod tests {
     fn install_commands_are_user_scope() {
         let c = bundled();
         let by = |id: &str| c.servers.iter().find(|s| s.id == id).unwrap().clone();
-        assert_eq!(install_command(&by("filesystem")).unwrap(), vec!["npm", "cache", "add", "@modelcontextprotocol/server-filesystem"]);
-        assert_eq!(install_command(&by("time")).unwrap(), vec!["uv", "tool", "install", "mcp-server-time"]);
+        let fs = by("filesystem");
+        assert_eq!(install_command(&fs).unwrap(), vec!["npm".to_string(), "cache".into(), "add".into(), format!("@modelcontextprotocol/server-filesystem@{}", fs.version.unwrap())]);
+        let time = by("time");
+        assert_eq!(install_command(&time).unwrap(), vec!["uv".to_string(), "tool".into(), "install".into(), format!("mcp-server-time@{}", time.version.unwrap())]);
         assert_eq!(install_command(&by("github")).unwrap(), vec!["docker", "pull", "ghcr.io/github/github-mcp-server"]);
-        assert_eq!(install_command(&by("playwright")).unwrap()[3], "@playwright/mcp@latest");
+        assert!(!install_command(&by("playwright")).unwrap()[3].ends_with("@latest"));
         for s in &c.servers {
             if let Some(cmd) = install_command(s) {
                 assert!(!cmd.iter().any(|a| a == "-g" || a == "--global" || a == "sudo"), "{} installs globally", s.id);

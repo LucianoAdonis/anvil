@@ -95,7 +95,6 @@ pub fn run() {
             commands::strata_models,
             commands::engine_catalog,
             commands::suggested_models,
-            commands::chat_send,
             commands::library_duplicates,
             commands::library_dedupe,
             commands::library_link_all,
@@ -267,6 +266,7 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 use tauri::Manager;
                 app.state::<AppState>().running.stop_all();
+                tauri::async_runtime::block_on(tools_run::close_pooled());
             }
         });
 }

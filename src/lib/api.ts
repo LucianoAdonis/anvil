@@ -222,14 +222,6 @@ export interface ChatMessage {
   content: string;
 }
 
-export interface ChatRequest {
-  base_url: string;
-  model: string;
-  messages: ChatMessage[];
-  thinking: Thinking;
-  max_tokens: number | null;
-}
-
 export interface ChatDelta {
   job: number;
   content: string;
@@ -242,6 +234,8 @@ export interface ChatStats {
   completion_tokens: number | null;
   tokens_per_s: number | null;
   finish_reason: string | null;
+  /** Characters at the start of the answer that were thinking (a lone </think> came later). */
+  moved_to_reasoning?: number | null;
 }
 
 export interface DuplicateGroup {
@@ -361,6 +355,10 @@ export interface LibraryFile {
   model_size?: number;
   /** Parts of a split model found on disk (1 when not split). */
   shards?: number;
+  /** Parts the split model's name says it has; more than `shards`: incomplete, cannot load. */
+  shards_expected?: number;
+  /** Other paths of this same file (hard links), listed once. */
+  also_at?: string[];
 }
 
 /** Bytes of the whole model a library file stands for (split parts summed). */
@@ -829,7 +827,6 @@ export const api = {
   libraryDedupe: (keep: string, duplicate: string) => invoke<LinkMode>("library_dedupe", { keep, duplicate }),
   libraryLinkAll: () => invoke<LinkOutcome[]>("library_link_all"),
   hfModelInfo: (repo: string) => invoke<HfModelInfo>("hf_model_info", { repo }),
-  chatSend: (req: ChatRequest) => invoke<number>("chat_send", { req }),
   onChatDelta: (cb: (e: ChatDelta) => void): Promise<UnlistenFn> =>
     listen<ChatDelta>("chat://delta", (e) => cb(e.payload)),
   enginesStarted: () => invoke<StartedEngine[]>("engines_started"),
@@ -2444,6 +2441,8 @@ export interface StoredMessage {
   created_at: string;
   /** Tool loop events of this reply (ToolCalls shows them). */
   tool_calls?: LoopEvent[];
+  /** The tool loop's own turns (calls, results, answer), sent again on later tool runs. */
+  tool_turns?: unknown[];
   /** Replies the model suggested the user could send next. */
   suggestions?: string[];
   /** The reading pace this reply was shown at (tokens per second). */
@@ -2773,6 +2772,8 @@ export interface ToolsView {
   config: ToolsConfig;
   home: string;
   problems: Record<string, string[]>;
+  /** Risks that do not block a server, such as an allowed folder that holds keys. */
+  warnings?: Record<string, string[]>;
 }
 
 export interface ToolPrereq {
@@ -2903,6 +2904,8 @@ export interface LoopOutcome {
   answer: string;
   steps: number;
   reason: "answered" | "max_steps" | "cancelled";
+  /** What this run added: tool-call turns, results and the answer (OpenAI messages). */
+  turns?: unknown[];
 }
 
 export interface ToolsDone {
@@ -2923,6 +2926,10 @@ export interface AgentRequest {
   max_tokens: number | null;
   temperature: number | null;
   max_steps: number | null;
+  /** The model's context in tokens: tool results and history are trimmed to fit it. */
+  context_tokens?: number | null;
+  /** The chat's id: its MCP servers keep running between messages. */
+  chat_id?: string | null;
 }
 
 /** A chat's tool choice (ChatSettings.tools). */

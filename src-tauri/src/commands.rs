@@ -846,7 +846,13 @@ pub(crate) fn library_files_in(store: &anvil_core::store::Store, settings: &Sett
 #[tauri::command]
 pub async fn library_scan(state: State<'_, AppState>) -> Result<Vec<scan::LibraryFile>> {
     let settings = state.store.settings()?;
-    Ok(library_files(&state, &settings))
+    let files = library_files(&state, &settings);
+    // One row per file on disk: a model hard-linked into LM Studio is listed once, with the
+    // other path in `also_at`, so the list and its total do not count it twice.
+    let preferred = [state.store.models_dir()];
+    Ok(tokio::task::spawn_blocking(move || scan::dedupe_links(files, &preferred, anvil_core::library::adopt::is_same_file))
+        .await
+        .map_err(|e| Error::Other(e.to_string()))?)
 }
 
 #[tauri::command]
@@ -859,13 +865,16 @@ pub async fn gguf_info(path: String) -> Result<gguf::GgufInfo> {
 #[tauri::command]
 pub async fn fit_estimate(state: State<'_, AppState>, path: String, context: u64, cache_type: String) -> Result<Option<fit::FitEstimate>> {
     let share = state.store.settings()?.unified_gpu_share;
+    // Used GPU memory belongs to other programs only while no engine of Anvil's holds a model.
+    let count_used_vram = state.running.list().is_empty();
     tokio::task::spawn_blocking(move || {
         let p = Path::new(&path);
         let info = gguf::read_gguf_header(p)?;
         let size = scan::model_bytes(p)?;
-        // Hybrid attention and unified memory are handled in anvil-core (issues #6, #11).
-        let budget = fit::memory_budget(&hardware::detect(), share);
-        Ok(fit::input_for_budget(&info, size, context, &cache_type, &budget, 1).map(|i| fit::estimate(&i)))
+        // The vision projector Anvil loads beside it (`Profile::with_auto_mmproj`) counts too.
+        let mmproj = anvil_core::profiles::mmproj_beside(&path).and_then(|m| std::fs::metadata(m).ok()).map_or(0, |m| m.len());
+        // Hybrid attention, sliding windows, unified memory and several GPUs: see anvil-core's fit.rs.
+        Ok(fit::library_estimate(&info, size, mmproj, context, &cache_type, &hardware::detect(), share, count_used_vram))
     })
     .await
     .map_err(|e| Error::Other(e.to_string()))?
@@ -892,7 +901,7 @@ pub fn model_expose(path: String, engine: EngineKind, allow_copy: bool) -> Resul
             let mut extra: Vec<PathBuf> = scan::model_parts(&src).into_iter().filter(|p| p != &src).collect();
             if let Some(dir) = src.parent() {
                 extra.extend(std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| {
-                    p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).is_some_and(|n| n.starts_with("mmproj") && n.ends_with(".gguf"))
+                    p.file_name().is_some_and(|n| scan::is_projector_name(&n.to_string_lossy()))
                 }));
             }
             for part in extra {
@@ -983,7 +992,7 @@ pub fn bench_run(app: AppHandle, state: State<'_, AppState>, req: BenchRequest) 
         Some(p) => (p.request_overrides(), format!("{:?}", p.thinking).to_lowercase()),
         None => {
             let t = req.thinking.clone().unwrap_or_else(|| "off".into());
-            (anvil_core::bench::modes::with_thinking(&serde_json::json!({}), &t), t)
+            (anvil_core::chat::thinking_overrides(&t, false), t)
         }
     };
     let endpoint_key = crate::engine_extras::key_for(&state, &req.base_url);
@@ -1232,46 +1241,11 @@ pub async fn engine_health(state: State<'_, AppState>) -> Result<Vec<EngineHealt
     Ok(results)
 }
 
-#[derive(Deserialize)]
-pub struct ChatRequest {
-    pub base_url: String,
-    pub model: String,
-    pub messages: Vec<anvil_core::chat::ChatMessage>,
-    /// "off", "on" or "default".
-    pub thinking: String,
-    pub max_tokens: Option<u32>,
-}
-
 #[derive(Serialize, Clone)]
 struct ChatDelta {
     job: u64,
     content: String,
     reasoning: String,
-}
-
-/// Stream a chat reply. Text arrives as `chat://delta` events; `job://done` carries the stats as
-/// JSON in `value`.
-#[tauri::command]
-pub fn chat_send(app: AppHandle, state: State<'_, AppState>, req: ChatRequest) -> Result<u64> {
-    let (job, cancel) = state.jobs.start();
-    let jobs = state.jobs.clone();
-    let overrides = match req.thinking.as_str() {
-        "off" => serde_json::json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false}}),
-        "on" => serde_json::json!({"chat_template_kwargs":{"enable_thinking":true}}),
-        _ => serde_json::json!({}),
-    };
-    let endpoint_key = crate::engine_extras::key_for(&state, &req.base_url);
-    tauri::async_runtime::spawn(async move {
-        let app2 = app.clone();
-        let r = anvil_core::chat::stream_chat_keyed(&req.base_url, endpoint_key.as_deref(), &req.model, &req.messages, &overrides, req.max_tokens.unwrap_or(4096), &cancel, move |c, r| {
-            let _ = app2.emit("chat://delta", ChatDelta { job, content: c.to_string(), reasoning: r.to_string() });
-        })
-        .await
-        .and_then(|stats| Ok(Some(serde_json::to_string(&stats)?)));
-        jobs.finish(job);
-        emit_done(&app, job, "chat", r);
-    });
-    Ok(job)
 }
 
 /// Models stored more than once across the library and engine folders.
@@ -2377,7 +2351,8 @@ pub fn chat_avatars_save(state: State<'_, AppState>, avatars: chats_core::Avatar
 pub async fn chat_title(state: State<'_, AppState>, base_url: String, model: String, first_user: String, first_reply: String) -> Result<String> {
     let endpoint_key = crate::engine_extras::key_for(&state, &base_url);
     let messages = chats_core::title_request(&first_user, &first_reply);
-    let overrides = serde_json::json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false},"temperature":0.2});
+    let mut overrides = anvil_core::chat::thinking_overrides("off", false);
+    overrides["temperature"] = serde_json::json!(0.2);
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let mut text = String::new();
     anvil_core::chat::stream_chat_keyed(&base_url, endpoint_key.as_deref(), &model, &messages, &overrides, 48, &cancel, |c, _| text.push_str(c)).await?;
@@ -2457,7 +2432,7 @@ pub struct ChatStreamRequest {
     pub top_p: Option<f64>,
 }
 
-/// `chat_send` with images, text attachments and temperature. Same events: `chat://delta`, then
+/// Stream a chat reply with images, text attachments and temperature. Same events: `chat://delta`, then
 /// `job://done` with the stats as JSON.
 #[tauri::command]
 pub fn chat_stream(app: AppHandle, state: State<'_, AppState>, req: ChatStreamRequest) -> Result<u64> {
@@ -2475,11 +2450,7 @@ pub fn chat_stream(app: AppHandle, state: State<'_, AppState>, req: ChatStreamRe
     }
     let (job, cancel) = state.jobs.start();
     let jobs = state.jobs.clone();
-    let mut overrides = match req.thinking.as_str() {
-        "off" => serde_json::json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false}}),
-        "on" => serde_json::json!({"chat_template_kwargs":{"enable_thinking":true}}),
-        _ => serde_json::json!({}),
-    };
+    let mut overrides = anvil_core::chat::thinking_overrides(&req.thinking, false);
     if let (Some(t), Some(o)) = (req.temperature, overrides.as_object_mut()) {
         o.insert("temperature".into(), serde_json::json!(t));
     }

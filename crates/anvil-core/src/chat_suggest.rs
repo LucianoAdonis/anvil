@@ -90,11 +90,8 @@ pub fn schema(count: usize) -> serde_json::Value {
 
 /// Request fields: thinking off, a little variety, and (when `structured`) the JSON schema.
 pub fn overrides(structured: bool, count: usize) -> serde_json::Value {
-    let mut o = serde_json::json!({
-        "reasoning_effort": "none",
-        "chat_template_kwargs": {"enable_thinking": false},
-        "temperature": 0.7,
-    });
+    let mut o = crate::chat::thinking_overrides("off", false);
+    o["temperature"] = serde_json::json!(0.7);
     if structured {
         o["response_format"] = serde_json::json!({
             "type": "json_schema",

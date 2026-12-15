@@ -130,14 +130,18 @@ describe("Discover", () => {
     await userEvent.click(within(qwen).getByRole("button", { name: "Download Qwen3.8 27B Q8_0" }));
     dialog = await screen.findByRole("dialog", { name: "Runs partly on the CPU" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Download UD-Q4_K_XL instead" }));
-    await waitFor(() => expect(api.downloadEnqueue).toHaveBeenCalledTimes(1));
+    // The model, then its vision projector ("Include vision" is on by default).
+    await waitFor(() => expect(api.downloadEnqueue).toHaveBeenCalledTimes(2));
     expect(api.downloadEnqueue).toHaveBeenCalledWith(expect.objectContaining({ path: "Qwen3.8-27B-UD-Q4_K_XL.gguf" }));
+    expect(api.downloadEnqueue).toHaveBeenCalledWith(expect.objectContaining({ path: "mmproj-F16.gguf" }));
   });
 
   it("downloads a quant that fits at once, and asks when the drive is short of space", async () => {
     vi.mocked(api.downloadEnqueue).mockImplementation(async (req) => ({ ...f.downloadItems[0], id: "q1", repo: req.repo, path: req.path, state: "queued" }));
     const { unmount } = render(<Discover />);
     const qwen = await card("Qwen3.8 27B");
+    // Without vision: the model file only.
+    await userEvent.click(within(qwen).getByLabelText(/include vision/i));
     await userEvent.click(within(qwen).getByRole("button", { name: "Download Qwen3.8 27B UD-Q4_K_XL" }));
     await waitFor(() => expect(api.downloadEnqueue).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

@@ -52,7 +52,6 @@ export function mockApi() {
     onJobProgress: vi.fn().mockResolvedValue(() => {}),
     onJobDone: vi.fn().mockResolvedValue(() => {}),
     onEngineLog: vi.fn().mockResolvedValue(() => {}),
-    chatSend: vi.fn().mockResolvedValue(21),
     libraryDuplicates: vi.fn().mockResolvedValue([
       { file_name: "Qwen3.6-UD-Q4_K_XL.gguf", size: 22_100_000_000, paths: ["C:/Users/me/.lmstudio/models/u/Q/Qwen3.6-UD-Q4_K_XL.gguf", "C:/ai/models/u/Q/Qwen3.6-UD-Q4_K_XL.gguf"], wasted_bytes: 22_100_000_000 },
       { file_name: "small.gguf", size: 2_000_000_000, paths: ["C:/a/small.gguf", "C:/b/small.gguf", "D:/c/small.gguf"], wasted_bytes: 4_000_000_000 },

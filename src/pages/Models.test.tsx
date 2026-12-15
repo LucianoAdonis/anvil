@@ -40,6 +40,7 @@ describe("Models", () => {
   });
 
   it("searches Hugging Face and downloads a file", async () => {
+    vi.mocked(api.downloadsList).mockResolvedValueOnce([]);
     render(<Models />);
     // Click the Downloads tab first
     await userEvent.click(screen.getByRole("button", { name: "Downloads" }));
@@ -91,6 +92,7 @@ describe("Models", () => {
 
   it("asks when the file is larger than the free disk", async () => {
     vi.mocked(api.hardware).mockResolvedValueOnce({ ...f.hardware, disks: [{ ...f.hardware.disks[0], available_bytes: 6_000_000_000 }] });
+    vi.mocked(api.downloadsList).mockResolvedValueOnce([]);
     render(<Models />);
     await waitFor(() => expect(api.appInfo).toHaveBeenCalled());
     await userEvent.click(await screen.findByRole("button", { name: /download qwen3\.5 9b/i }));
@@ -100,6 +102,7 @@ describe("Models", () => {
   });
 
   it("suggests starter models with size, fit and a download button", async () => {
+    vi.mocked(api.downloadsList).mockResolvedValueOnce([]);
     render(<Models />);
     expect(await screen.findByRole("heading", { name: /suggested models/i })).toBeInTheDocument();
     expect(api.suggestedModels).toHaveBeenCalled();
@@ -112,6 +115,40 @@ describe("Models", () => {
     await userEvent.click(screen.getByRole("button", { name: /download qwen3\.5 9b/i }));
     expect(api.downloadEnqueue).toHaveBeenCalledWith({ repo: "unsloth/Qwen3.5-9B-GGUF", path: "Qwen3.5-9B-Q4_K_M.gguf", sha256: null, size: 5_680_522_464 });
     expect(screen.queryByRole("button", { name: /download qwen3\.6 35b a3b/i })).not.toBeInTheDocument();
+  });
+
+  it("marks files the download queue is still working on, and offers one row per split model", async () => {
+    vi.mocked(api.hfFiles).mockResolvedValueOnce([
+      ...f.hfFiles,
+      { path: "Q8/Big-Q8_0-00001-of-00002.gguf", size: 40_000_000_000, sha256: "a1", quant: "Q8_0" },
+      { path: "Q8/Big-Q8_0-00002-of-00002.gguf", size: 40_000_000_000, sha256: "a2", quant: "Q8_0" },
+      { path: "mmproj-F16.gguf", size: 900_000_000, sha256: "p1", quant: null },
+    ]);
+    render(<Models />);
+    await userEvent.click(screen.getByRole("button", { name: "Downloads" }));
+    await userEvent.type(await screen.findByPlaceholderText(/search hugging face/i), "qwen3.6{Enter}");
+    await userEvent.click(await screen.findByText("unsloth/Qwen3.6-35B-A3B-GGUF"));
+    // The queue (fixtures) is downloading the UD-Q4_K_XL file.
+    expect(await screen.findByText("Downloading")).toBeInTheDocument();
+    expect(screen.getByText("2 parts")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Download Q8/Big-Q8_0-00002-of-00002.gguf" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/include vision/i)).toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Download Q8/Big-Q8_0-00001-of-00002.gguf" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Download anyway" }));
+    await waitFor(() => expect(api.downloadEnqueue).toHaveBeenCalledTimes(3));
+    expect(api.downloadEnqueue).toHaveBeenCalledWith({ repo: "unsloth/Qwen3.6-35B-A3B-GGUF", path: "Q8/Big-Q8_0-00002-of-00002.gguf", sha256: "a2", size: 40_000_000_000 });
+    expect(api.downloadEnqueue).toHaveBeenCalledWith({ repo: "unsloth/Qwen3.6-35B-A3B-GGUF", path: "mmproj-F16.gguf", sha256: "p1", size: 900_000_000 });
+  });
+
+  it("flags a split model with missing parts and hides Run for it", async () => {
+    vi.mocked(api.libraryScan).mockResolvedValueOnce([
+      { path: "C:/m/u/r/Big-Q4_K_M-00001-of-00003.gguf", root: "C:/m", repo: "u/r", file_name: "Big-Q4_K_M-00001-of-00003.gguf", size: 10, mmproj: false, extra_shard: false, shards: 1, shards_expected: 3, model_size: 10 },
+    ]);
+    render(<Models />);
+    expect(await screen.findByText("Incomplete: 1 of 3 parts")).toBeInTheDocument();
+    await userEvent.click(screen.getByText("Big-Q4_K_M-00001-of-00003.gguf"));
+    expect(await screen.findByRole("button", { name: "Download the missing parts" })).toBeInTheDocument();
+    expect(screen.getByText(/cannot load/)).toBeInTheDocument();
   });
 
   it("shows Hugging Face metadata for a library file from a known repo", async () => {

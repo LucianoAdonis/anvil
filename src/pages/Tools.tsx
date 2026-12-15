@@ -266,16 +266,18 @@ export default function Tools() {
               {showGuidance && <p className="small muted" style={{ margin: 0 }}>{g.description}</p>}
               <div className="tools-grid">
                 {servers.filter((s) => s.group === g.id).map((s) => (
-                  <ServerCard
-                    key={s.id}
-                    entry={s}
-                    setting={settingOf(s.id)}
-                    problems={view.problems[s.id] ?? []}
-                    onToggle={(on) => void toggle(s, on)}
-                    onConfigure={() => setDialog({ kind: "configure", entry: s })}
-                    onInstall={() => setDialog({ kind: "install", entry: s })}
-                    onTest={() => setDialog({ kind: "test", entry: s })}
-                  />
+                  <div key={s.id} className="stack" style={{ gap: 6 }}>
+                    <ServerCard
+                      entry={s}
+                      setting={settingOf(s.id)}
+                      problems={view.problems[s.id] ?? []}
+                      onToggle={(on) => void toggle(s, on)}
+                      onConfigure={() => setDialog({ kind: "configure", entry: s })}
+                      onInstall={() => setDialog({ kind: "install", entry: s })}
+                      onTest={() => setDialog({ kind: "test", entry: s })}
+                    />
+                    {(view.warnings?.[s.id] ?? []).map((w) => <Notice key={w} tone="warn">{w}</Notice>)}
+                  </div>
                 ))}
               </div>
             </div>
@@ -294,7 +296,7 @@ export default function Tools() {
         {skills ? <SkillsSection skills={skills.skills} broken={skills.broken} dir={skills.dir} enabled={enabled} onChange={loadSkills} /> : <Skeleton height={120} />}
       </Section>
 
-      <Section title="Try it" hint="Anvil's own tool loop: the model asks for tools, Anvil runs them through MCP. Calls that write, run code or leave this PC wait for your Allow.">
+      <Section title="Try it" hint="Anvil's own tool loop: the model asks for tools, Anvil runs them through MCP. Calls that write, run code or leave this PC wait for your Allow, and so does every call when the model's endpoint is not on this PC.">
         <TryTools enabled={enabled} />
       </Section>
 
