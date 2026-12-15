@@ -83,6 +83,7 @@ name = "anvil-cli"
 version = "0.6.1"
 dependencies = [
  "anvil-core",
+ "serde",
  "serde_json",
  "tauri-winres",
  "tokio",

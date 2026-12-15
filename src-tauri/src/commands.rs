@@ -944,12 +944,7 @@ pub fn bench_run(app: AppHandle, state: State<'_, AppState>, req: BenchRequest) 
         Some(p) => (p.request_overrides(), format!("{:?}", p.thinking).to_lowercase()),
         None => {
             let t = req.thinking.clone().unwrap_or_else(|| "off".into());
-            let v = match t.as_str() {
-                "off" => serde_json::json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false}}),
-                "on" => serde_json::json!({"chat_template_kwargs":{"enable_thinking":true}}),
-                _ => serde_json::json!({}),
-            };
-            (v, t)
+            (anvil_core::bench::modes::with_thinking(&serde_json::json!({}), &t), t)
         }
     };
     let endpoint_key = crate::engine_extras::key_for(&state, &req.base_url);
