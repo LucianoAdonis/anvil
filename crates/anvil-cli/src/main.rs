@@ -655,7 +655,7 @@ mod tests {
             base_url: url.into(),
             running: true,
             version: None,
-            models: ids.iter().map(|id| EngineModel { id: (*id).into(), loaded: true, context_length: None, quantization: None, embedding: false, remote: false }).collect(),
+            models: ids.iter().map(|id| EngineModel { id: (*id).into(), loaded: true, context_length: None, quantization: None, embedding: false, ..Default::default() }).collect(),
             note: None,
         }
     }

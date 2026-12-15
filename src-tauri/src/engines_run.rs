@@ -34,6 +34,8 @@ use tauri::{AppHandle, Emitter};
 const STOP_GRACE: Duration = Duration::from_secs(5);
 
 const MAX_LINES: usize = 2000;
+/// Largest an engine's log file grows before it starts over (a router logs every request).
+const MAX_LOG_FILE_BYTES: u64 = 20 << 20;
 
 type Logs = Arc<Mutex<BTreeMap<String, VecDeque<String>>>>;
 type LogFiles = Arc<Mutex<BTreeMap<String, std::fs::File>>>;
@@ -198,6 +200,7 @@ impl RunningEngines {
                 if let Ok(Some(status)) = child.try_wait() {
                     t.record.alive = false;
                     t.record.exit_code = status.code();
+                    log::warn!("engine {key} (pid {:?}) exited on its own with {status}", t.record.pid);
                     done.push(key.clone());
                 }
             } else if t.adopted() && !pid_alive(t.record.pid.unwrap_or(0)) {
@@ -339,6 +342,13 @@ impl RunningEngines {
         }
         if let Some(f) = files.lock().unwrap().get_mut(key) {
             let _ = writeln!(f, "{line}");
+            // A long-lived server (the router) logs every request: keep the file bounded.
+            if f.metadata().map(|m| m.len() > MAX_LOG_FILE_BYTES).unwrap_or(false) {
+                use std::io::Seek;
+                if f.set_len(0).is_ok() && f.seek(std::io::SeekFrom::Start(0)).is_ok() {
+                    let _ = writeln!(f, "[log passed {} MB; earlier lines were dropped]", MAX_LOG_FILE_BYTES >> 20);
+                }
+            }
         }
         let _ = app.emit("engine://log", LogLine { profile: key.to_string(), line });
     }
@@ -395,7 +405,12 @@ impl RunningEngines {
             use std::os::unix::process::CommandExt;
             cmd.process_group(0);
         }
-        let mut child = cmd.spawn().map_err(|e| Error::Other(format!("could not start {exe}: {e}")))?;
+        let mut child = cmd.spawn().map_err(|e| {
+            log::error!("could not start {key}: {exe}: {e}");
+            Error::Other(format!("could not start {exe}: {e}"))
+        })?;
+        log::info!("started {key} (pid {}) on {base_url}: {exe} {}", child.id(), mask_secrets(&args).join(" "));
+        anvil_core::engines::detect::forget_identities();
         #[cfg(windows)]
         if let Some(job) = &self.job {
             job.add(&child);
@@ -659,6 +674,8 @@ impl RunningEngines {
         if let Some(child) = t.child.as_mut() {
             let pid = child.id();
             t.record.exit_code = stop_child(child, STOP_GRACE);
+            log::info!("stopped {key} (pid {pid}), exit code {:?}", t.record.exit_code);
+            anvil_core::engines::detect::forget_identities();
             if t.record.engine == EngineKind::KoboldCpp {
                 remove_unpacked_copy(pid);
             }

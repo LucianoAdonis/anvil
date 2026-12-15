@@ -178,7 +178,10 @@ export function buildParts(hw: HardwareInfo, details: MachineDetails | null, dri
 export function webglAvailable(): boolean {
   try {
     const c = document.createElement("canvas");
-    return !!(c.getContext("webgl2") || c.getContext("webgl"));
+    const gl = (c.getContext("webgl2") || c.getContext("webgl")) as WebGLRenderingContext | null;
+    // Give the test context back at once: browsers cap the live WebGL contexts per page.
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return !!gl;
   } catch {
     return false;
   }

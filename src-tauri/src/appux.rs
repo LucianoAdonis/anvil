@@ -28,19 +28,16 @@ pub fn tips_dismissed(state: State<'_, AppState>) -> Result<Vec<DismissedTip>> {
 
 #[tauri::command]
 pub fn tip_dismiss(state: State<'_, AppState>, id: String, title: String) -> Result<Vec<DismissedTip>> {
-    let mut s = state.store.settings()?;
-    s.dismiss_tip(&id, &title);
-    state.store.save_settings(&s)?;
-    Ok(s.dismissed_tips)
+    Ok(state.store.update_settings(|s| s.dismiss_tip(&id, &title))?.dismissed_tips)
 }
 
 /// Bring one dismissed tip back, or all of them when `id` is `None`.
 #[tauri::command]
 pub fn tips_restore(state: State<'_, AppState>, id: Option<String>) -> Result<Vec<DismissedTip>> {
-    let mut s = state.store.settings()?;
-    s.restore_tips(id.as_deref());
-    state.store.save_settings(&s)?;
-    Ok(s.dismissed_tips)
+    Ok(state.store.update_settings(|s| {
+        s.restore_tips(id.as_deref());
+    })?
+    .dismissed_tips)
 }
 
 /// What `model_load` will run for this engine, model and context, without running it. For

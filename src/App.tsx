@@ -1,30 +1,36 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./styles.css";
-import { api, type AppInfo } from "./lib/api";
+import { api, type AppInfo, type DiagnosticsInfo } from "./lib/api";
 import { chooseTheme, getTheme, nextTheme, parseTheme, setTheme, THEME_CHOICES, useTheme, type ThemeChoice } from "./lib/theme";
-import { Icon, Menu, ToastProvider, type IconName } from "./components/ui";
+import { Icon, Menu, Notice, Skeleton, ToastProvider, type IconName } from "./components/ui";
 import { BrandMark } from "./components/ui";
 import StatusBar, { useShellStatus } from "./components/StatusBar";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { useEngineSlice } from "./lib/engineStatus";
+import { errorText } from "./lib/format";
 import { TipsProvider } from "./lib/tips";
 import { ExperienceProvider } from "./lib/experience";
 import { UpdateButton, UpdatesProvider } from "./lib/updates";
 import Home from "./pages/Home";
 import Engines from "./pages/Engines";
-import Models from "./pages/Models";
-import Profiles from "./pages/Profiles";
-import Benchmarks from "./pages/Benchmarks";
-import Hardware from "./pages/Hardware";
-import SettingsPage from "./pages/Settings";
-import Community from "./pages/Community";
-import Chat from "./pages/Chat";
-import Dashboard from "./pages/Dashboard";
-import Discover from "./pages/Discover";
-import Integrations from "./pages/Integrations";
-import Builds from "./pages/Builds";
-import Optimize from "./pages/Optimize";
-import Glossary from "./pages/Glossary";
-import Tools from "./pages/Tools";
-import Simulator from "./pages/Simulator";
+import ChatPage from "./pages/Chat";
+// Pages other than Home, Engines and Chat load on first visit (a smaller first chunk to parse).
+const Models = lazy(() => import("./pages/Models"));
+const Profiles = lazy(() => import("./pages/Profiles"));
+const Benchmarks = lazy(() => import("./pages/Benchmarks"));
+const Hardware = lazy(() => import("./pages/Hardware"));
+const SettingsPage = lazy(() => import("./pages/Settings"));
+const Community = lazy(() => import("./pages/Community"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Discover = lazy(() => import("./pages/Discover"));
+const Integrations = lazy(() => import("./pages/Integrations"));
+const Builds = lazy(() => import("./pages/Builds"));
+const Optimize = lazy(() => import("./pages/Optimize"));
+const Glossary = lazy(() => import("./pages/Glossary"));
+const Tools = lazy(() => import("./pages/Tools"));
+const Simulator = lazy(() => import("./pages/Simulator"));
+// Chat stays mounted on every page once opened: it re-renders only when its own props change.
+const Chat = memo(ChatPage);
 import { HelpContext, type HelpActions } from "./components/help/HelpContext";
 import { CommandPalette, type PaletteItem } from "./components/help/CommandPalette";
 import { ShortcutsSheet } from "./components/help/ShortcutsSheet";
@@ -160,10 +166,86 @@ function renderPage(page: PageId, navigate: (p: PageId) => void) {
   }
 }
 
+/** What a page shows while its code loads. */
+function PageLoading() {
+  return (
+    <div className="stack" role="status" aria-label="Loading page" style={{ padding: 16 }}>
+      <Skeleton width={220} height={28} />
+      <Skeleton height={120} />
+    </div>
+  );
+}
+
+/** The status bar, subscribed to the shared engine state itself, so a poll re-renders it and
+ *  not the whole shell (with the open page and Chat). */
+function ShellStatusBar({ version, onOpenEngines }: { version: string | null; onOpenEngines: () => void }) {
+  const status = useShellStatus();
+  return (
+    <StatusBar
+      engines={status.engines}
+      presence={status.presence}
+      starting={status.starting}
+      hardware={status.hardware}
+      jobs={status.jobs}
+      version={version}
+      preview={!!window.__ANVIL_PREVIEW__}
+      onOpenEngines={onOpenEngines}
+    />
+  );
+}
+
+/** The running count on the Engines nav item: re-renders only when the count changes. */
+function RunningCount() {
+  const n = useEngineSlice((s) => (s.detected ?? []).filter((e) => e.running).length);
+  return n > 0 ? <span className="nav-count" aria-label={`${n} running`}>{n}</span> : null;
+}
+
+/** Start-up notices: settings that could not be read, store files that were skipped or reset,
+ *  and a crash in the last session. Each can be dismissed. */
+function StartupNotices({ settingsError, info, onDismissSettings }: { settingsError: string | null; info: DiagnosticsInfo | null; onDismissSettings: () => void }) {
+  const [dismissed, setDismissed] = useState<string[]>([]);
+  const hide = (id: string) => setDismissed((d) => [...d, id]);
+  const problems = (info?.problems ?? []).filter((p) => !dismissed.includes(`p:${p.file}`));
+  const crash = info?.recent_crashes[0] ?? null;
+  const reveal = (path: string) => void api.revealPath(path).catch(() => { /* ignore: the path is shown */ });
+  if (!settingsError && problems.length === 0 && (!crash || dismissed.includes("crash"))) return null;
+  return (
+    <div className="stack" style={{ gap: 8, marginBottom: 12 }}>
+      {settingsError && (
+        <Notice tone="error">
+          Settings could not be loaded: {settingsError}{" "}
+          <button type="button" className="link-button" onClick={onDismissSettings}>Dismiss</button>
+        </Notice>
+      )}
+      {problems.map((p) => (
+        <Notice key={p.file} tone="warn">
+          {p.area === "settings" || p.area === "downloads"
+            ? <>{fileName(p.file)} could not be read and was reset ({p.error}).{p.moved_to ? <> The old file is at <code>{p.moved_to}</code>.</> : null}</>
+            : <>{fileName(p.file)} could not be read and is not listed: {p.error}</>}{" "}
+          <button type="button" className="link-button" onClick={() => reveal(p.moved_to ?? p.file)}>Show file</button>{" "}
+          <button type="button" className="link-button" onClick={() => hide(`p:${p.file}`)}>Dismiss</button>
+        </Notice>
+      ))}
+      {crash && !dismissed.includes("crash") && (
+        <Notice tone="warn">
+          Anvil closed unexpectedly last time. A crash note was saved; attaching it to an issue helps fix it.{" "}
+          <button type="button" className="link-button" onClick={() => reveal(crash)}>Show crash note</button>{" "}
+          <button type="button" className="link-button" onClick={() => hide("crash")}>Dismiss</button>
+        </Notice>
+      )}
+    </div>
+  );
+}
+
+function fileName(path: string): string {
+  return path.split(/[\\/]/).pop() || path;
+}
+
 function Shell() {
   const [page, setPage] = useState<PageId>(() => previewStart().page ?? "home");
   const [info, setInfo] = useState<AppInfo | null>(null);
-  const status = useShellStatus();
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  const [diag, setDiag] = useState<DiagnosticsInfo | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   const [palette, setPalette] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
@@ -171,11 +253,11 @@ function Shell() {
   // Where a paused guide picks up (a guide button opened a page), and where the open one started.
   const [guidePaused, setGuidePaused] = useState<GuidePoint | null>(null);
   const [guideStart, setGuideStart] = useState<GuidePoint | null>(null);
-  const openGuide = (at: GuidePoint | null = null) => {
+  const openGuide = useCallback((at: GuidePoint | null = null) => {
     setGuideStart(at);
     setGuidePaused(null);
     setOnboarding(true);
-  };
+  }, []);
   const [glossaryId, setGlossaryId] = useState<string | null>(null);
   // Chat is mounted the first time it is opened and then kept (hidden on other pages), so the
   // open chat, the draft and a reply being written survive moving around the app.
@@ -195,15 +277,24 @@ function Shell() {
         const preview = !!window.__ANVIL_PREVIEW__;
         if (preview ? window.location.hash.includes("onboarding") : !s.onboarded) openGuide();
       })
-      .catch(() => {});
-  }, []);
+      .catch((e) => setSettingsError(errorText(e)))
+      // A settings file that was reset, skipped profiles or results, a crash last time. Asked
+      // after settings, which is what finds a broken settings.json.
+      .finally(() => {
+        Promise.resolve()
+          .then(() => api.diagnosticsInfo())
+          .then((d) => { if (d) setDiag(d); })
+          .catch(() => { /* ignore: an older backend has no diagnostics_info */ });
+      });
+  }, [openGuide]);
 
   // Each page starts at the top.
   useEffect(() => {
     mainRef.current?.scrollTo?.({ top: 0 });
   }, [page]);
 
-  const help: HelpActions = {
+  // Stable context values, so their consumers do not re-render with every shell render.
+  const help: HelpActions = useMemo(() => ({
     openGlossary: (id?: string) => {
       if (id) setGlossaryId(id);
       else setPage("glossary");
@@ -211,12 +302,14 @@ function Shell() {
     openPalette: () => setPalette(true),
     openShortcuts: () => setShortcuts(true),
     openOnboarding: () => openGuide(),
-  };
+  }), [openGuide]);
 
-  function goTo(p: PageId, intent?: string) {
+  const goTo = useCallback((p: PageId, intent?: string) => {
     if (intent) setIntent(p, intent);
     setPage(p);
-  }
+  }, []);
+  const nav = useCallback((p: string, intent?: string) => goTo(p as PageId, intent), [goTo]);
+  const openEngines = useCallback(() => setPage("engines"), []);
 
   // Global shortcuts (src/lib/shortcuts.ts). Only Ctrl+K works while one of our dialogs is open.
   useEffect(() => {
@@ -266,6 +359,7 @@ function Shell() {
     })),
     { id: "act-export", label: "Export or import profiles and settings", group: "Actions", icon: "share", keywords: "backup transfer json toml", run: () => goTo("settings", "transfer") },
     { id: "act-privacy", label: "What Anvil changes on your PC", group: "Actions", icon: "folder", keywords: "privacy telemetry network files uninstall disk", run: () => goTo("settings", "privacy") },
+    { id: "act-diagnostics", label: "Open logs folder or create a diagnostics file", group: "Actions", icon: "folder", keywords: "logs crash debug bug report support diagnostics", run: () => goTo("settings", "diagnostics") },
     { id: "act-updates", label: "Check for Anvil updates", group: "Actions", icon: "refresh", keywords: "version upgrade", run: () => goTo("settings", "updates") },
     { id: "act-bench", label: "Run a benchmark", group: "Actions", icon: "benchmarks", keywords: "speed test tokens per second", run: () => setPage("benchmarks") },
     ...GLOSSARY.map((e) => ({
@@ -279,11 +373,9 @@ function Shell() {
     })),
   ];
 
-  const runningCount = (status.engines ?? []).filter((e) => e.running).length;
-
   return (
     <HelpContext.Provider value={help}>
-    <NavContext.Provider value={(p, intent) => goTo(p as PageId, intent)}>
+    <NavContext.Provider value={nav}>
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
@@ -313,9 +405,7 @@ function Shell() {
                 >
                   <Icon name={item.icon} size={17} />
                   <span className="nav-label">{item.label}</span>
-                  {item.id === "engines" && runningCount > 0 && (
-                    <span className="nav-count" aria-label={`${runningCount} running`}>{runningCount}</span>
-                  )}
+                  {item.id === "engines" && <RunningCount />}
                 </button>
               ))}
             </div>
@@ -333,19 +423,19 @@ function Shell() {
           {guidePaused && !onboarding ? (
             <GuideResume onResume={() => openGuide(guidePaused)} onEnd={() => setGuidePaused(null)} />
           ) : !onboarding && <ExperiencePrompt />}
-          {renderPage(page, setPage)}
-          {(chatMounted || page === "chat") && <Chat onNavigate={setPage} active={page === "chat"} />}
+          <StartupNotices settingsError={settingsError} info={diag} onDismissSettings={() => setSettingsError(null)} />
+          {/* One boundary per page (keyed, so another page starts clean) and one for Chat: an
+              error in one leaves the sidebar, the status bar and the others working. */}
+          <ErrorBoundary key={page} area={`the ${NAV.flatMap((g) => g.items).find((i) => i.id === page)?.label ?? page} page`}>
+            <Suspense fallback={<PageLoading />}>{renderPage(page, setPage)}</Suspense>
+          </ErrorBoundary>
+          {(chatMounted || page === "chat") && (
+            <ErrorBoundary area="Chat">
+              <Chat onNavigate={setPage} active={page === "chat"} />
+            </ErrorBoundary>
+          )}
         </main>
-        <StatusBar
-          engines={status.engines}
-          presence={status.presence}
-          starting={status.starting}
-          hardware={status.hardware}
-          jobs={status.jobs}
-          version={info ? `v${info.version}` : null}
-          preview={!!window.__ANVIL_PREVIEW__}
-          onOpenEngines={() => setPage("engines")}
-        />
+        <ShellStatusBar version={info ? `v${info.version}` : null} onOpenEngines={openEngines} />
       </div>
       {palette && <CommandPalette items={paletteItems} onClose={() => setPalette(false)} />}
       {shortcuts && <ShortcutsSheet onClose={() => setShortcuts(false)} />}

@@ -14,6 +14,7 @@
 //! ```
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
@@ -235,7 +236,28 @@ impl Default for Settings {
 #[derive(Clone, Debug)]
 pub struct Store {
     pub root: PathBuf,
+    /// Files that could not be read the last time they were listed, and a settings file that
+    /// was reset. Shared by clones, so every command sees the same list.
+    problems: Arc<Mutex<Vec<StoreProblem>>>,
 }
+
+/// A store file that could not be read: it was skipped (profiles, results, capabilities) or,
+/// for settings.json, moved aside and reset.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct StoreProblem {
+    /// "settings", "profiles", "results" or "capabilities".
+    pub area: String,
+    /// The file it is about.
+    pub file: String,
+    pub error: String,
+    /// Where the unreadable copy was moved (settings only).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moved_to: Option<String>,
+}
+
+/// Settings read-modify-write is serialized across the process, so two commands that save at
+/// once (a tip dismiss and a settings save) cannot lose each other's change.
+static SETTINGS_LOCK: Mutex<()> = Mutex::new(());
 
 impl Store {
     pub fn default_root() -> PathBuf {
@@ -249,7 +271,7 @@ impl Store {
     }
 
     pub fn open(root: impl Into<PathBuf>) -> Result<Store> {
-        let s = Store { root: root.into() };
+        let s = Store { root: root.into(), problems: Arc::default() };
         // A new Anvil home is owner-only on macOS and Linux (it holds tools.json with API keys
         // and the endpoint key file). An existing folder keeps the mode its owner chose.
         #[cfg(unix)]
@@ -258,9 +280,30 @@ impl Store {
             std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&s.root)?;
         }
         for d in [s.profiles_dir(), s.results_dir(), s.models_dir(), s.engines_dir(), s.logs_dir()] {
-            std::fs::create_dir_all(d)?;
+            std::fs::create_dir_all(&d).map_err(|e| Error::io_at(&d, e))?;
         }
         Ok(s)
+    }
+
+    /// Store files that could not be read (see [`StoreProblem`]).
+    pub fn problems(&self) -> Vec<StoreProblem> {
+        self.problems.lock().map(|p| p.clone()).unwrap_or_default()
+    }
+
+    /// Record a problem found outside the store (a download queue that was moved aside).
+    pub fn add_problem(&self, p: StoreProblem) {
+        if let Ok(mut all) = self.problems.lock() {
+            all.retain(|x| !(x.area == p.area && x.file == p.file));
+            all.push(p);
+        }
+    }
+
+    /// Replace the problems of one area with `found` (an area that reads cleanly again clears).
+    fn set_problems(&self, area: &str, found: Vec<StoreProblem>) {
+        if let Ok(mut p) = self.problems.lock() {
+            p.retain(|x| x.area != area);
+            p.extend(found);
+        }
     }
 
     pub fn profiles_dir(&self) -> PathBuf {
@@ -293,36 +336,104 @@ impl Store {
         self.root.join("settings.json")
     }
 
+    fn settings_backup_path(&self) -> PathBuf {
+        self.root.join("settings.json.bak")
+    }
+
+    /// The settings. A file that does not parse (an empty file after a power cut, a bad hand
+    /// edit) is moved aside to `settings.corrupt-<time>.json`, the last good copy
+    /// (`settings.json.bak`) or the defaults are used, and a [`StoreProblem`] tells the UI.
     pub fn settings(&self) -> Result<Settings> {
-        match std::fs::read_to_string(self.settings_path()) {
-            Ok(t) => {
-                let mut s: Settings = serde_json::from_str(strip_bom(&t))?;
-                s.ports = crate::engines::detect::upgrade_ports(&s.ports);
-                // 0.2 builds saved this placeholder before the real deployment existed.
-                if s.community_url.trim_end_matches('/') == "https://anvil-results.convex.site" {
-                    s.community_url = DEFAULT_COMMUNITY_URL.into();
-                }
-                Ok(s)
-            }
+        let path = self.settings_path();
+        match std::fs::read_to_string(&path) {
+            Ok(t) => match parse_settings(&t) {
+                Ok(s) => Ok(s),
+                Err(e) => Ok(self.recover_settings(&path, &e.to_string())),
+            },
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
-            Err(e) => Err(e.into()),
+            Err(e) => Err(Error::io_at(&path, e)),
         }
     }
 
+    fn recover_settings(&self, path: &Path, error: &str) -> Settings {
+        let _guard = SETTINGS_LOCK.lock();
+        let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+        let aside = self.root.join(format!("settings.corrupt-{stamp}.json"));
+        // Another command may have recovered (or saved) it in the meantime.
+        if let Ok(s) = std::fs::read_to_string(path).map_err(|_| ()).and_then(|t| parse_settings(&t).map_err(|_| ())) {
+            return s;
+        }
+        let moved = std::fs::rename(path, &aside).is_ok();
+        let backup = std::fs::read_to_string(self.settings_backup_path()).ok().and_then(|t| parse_settings(&t).ok());
+        let from_backup = backup.is_some();
+        let s = backup.unwrap_or_default();
+        log::error!(
+            "settings.json could not be read ({error}); moved to {}; using {}",
+            if moved { aside.display().to_string() } else { "nowhere (rename failed)".into() },
+            if from_backup { "settings.json.bak" } else { "the defaults" }
+        );
+        if let Ok(json) = serde_json::to_string_pretty(&s) {
+            let _ = write_atomic(path, json.as_bytes());
+        }
+        self.set_problems(
+            "settings",
+            vec![StoreProblem {
+                area: "settings".into(),
+                file: path.display().to_string(),
+                error: format!("{error}; {}", if from_backup { "restored the last good copy" } else { "reset to the defaults" }),
+                moved_to: moved.then(|| aside.display().to_string()),
+            }],
+        );
+        s
+    }
+
     pub fn save_settings(&self, s: &Settings) -> Result<()> {
-        write_atomic(&self.settings_path(), serde_json::to_string_pretty(s)?.as_bytes())
+        let _guard = SETTINGS_LOCK.lock();
+        self.write_settings(s)
+    }
+
+    /// Read, change and save the settings under one lock, so concurrent writers do not lose
+    /// each other's change. Returns the saved settings.
+    pub fn update_settings(&self, f: impl FnOnce(&mut Settings)) -> Result<Settings> {
+        let mut s = self.settings()?;
+        let _guard = SETTINGS_LOCK.lock();
+        // Re-read under the lock: `settings()` may have recovered a corrupt file, which takes
+        // the lock itself.
+        if let Ok(t) = std::fs::read_to_string(self.settings_path()) {
+            if let Ok(fresh) = parse_settings(&t) {
+                s = fresh;
+            }
+        }
+        f(&mut s);
+        self.write_settings(&s)?;
+        Ok(s)
+    }
+
+    fn write_settings(&self, s: &Settings) -> Result<()> {
+        let path = self.settings_path();
+        // Keep the previous good copy to fall back to (see `settings`).
+        if let Ok(t) = std::fs::read_to_string(&path) {
+            if parse_settings(&t).is_ok() {
+                let _ = write_atomic(&self.settings_backup_path(), t.as_bytes());
+            }
+        }
+        write_atomic(&path, serde_json::to_string_pretty(s)?.as_bytes())
     }
 
     pub fn profiles(&self) -> Result<Vec<Profile>> {
         let mut out = Vec::new();
-        for e in std::fs::read_dir(self.profiles_dir())?.flatten() {
+        let mut skipped = Vec::new();
+        let dir = self.profiles_dir();
+        for e in std::fs::read_dir(&dir).map_err(|e| Error::io_at(&dir, e))?.flatten() {
             let p = e.path();
             if p.extension().and_then(|x| x.to_str()) == Some("toml") {
-                if let Ok(prof) = std::fs::read_to_string(&p).map_err(Error::from).and_then(|t| Profile::from_toml(&t)) {
-                    out.push(prof);
+                match std::fs::read_to_string(&p).map_err(Error::from).and_then(|t| Profile::from_toml(&t)) {
+                    Ok(prof) => out.push(prof),
+                    Err(err) => skipped.push(skipped_file("profiles", &p, &err)),
                 }
             }
         }
+        self.set_problems("profiles", skipped);
         out.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(out)
     }
@@ -335,6 +446,26 @@ impl Store {
         // Windows and macOS file names ignore case: "Coder" would silently replace "coder".
         if let Some(other) = self.profiles()?.into_iter().find(|o| o.name != p.name && o.name.eq_ignore_ascii_case(&p.name)) {
             return Err(Error::Invalid(format!("a profile named \"{}\" already exists; pick another name or rename that one", other.name)));
+        }
+        // A file that does not parse is not in `profiles()`, but it still owns the name on disk.
+        let file = format!("{}.toml", p.name);
+        let dir = self.profiles_dir();
+        for e in std::fs::read_dir(&dir).map_err(|e| Error::io_at(&dir, e))?.flatten() {
+            let n = e.file_name().to_string_lossy().to_string();
+            if n.eq_ignore_ascii_case(&file) {
+                let readable = std::fs::read_to_string(e.path()).map_err(Error::from).and_then(|t| Profile::from_toml(&t));
+                match readable {
+                    Ok(o) if o.name == p.name => {}
+                    Ok(o) if !o.name.eq_ignore_ascii_case(&p.name) => {}
+                    Ok(o) => return Err(Error::Invalid(format!("a profile named \"{}\" already exists; pick another name or rename that one", o.name))),
+                    Err(err) => {
+                        return Err(Error::Invalid(format!(
+                            "{} exists but could not be read ({err}); fix or remove it first, or pick another name",
+                            e.path().display()
+                        )))
+                    }
+                }
+            }
         }
         write_atomic(&self.profiles_dir().join(format!("{}.toml", p.name)), p.to_toml()?.as_bytes())
     }
@@ -355,17 +486,22 @@ impl Store {
         Ok(p)
     }
 
-    /// All results, newest first. Files that do not parse as `anvil-result/1` are skipped.
+    /// All results, newest first. Files that do not parse as `anvil-result/1` are skipped and
+    /// listed in [`Store::problems`].
     pub fn results(&self) -> Result<Vec<BenchResult>> {
         let mut out: Vec<BenchResult> = Vec::new();
-        for e in std::fs::read_dir(self.results_dir())?.flatten() {
+        let mut skipped = Vec::new();
+        let dir = self.results_dir();
+        for e in std::fs::read_dir(&dir).map_err(|e| Error::io_at(&dir, e))?.flatten() {
             let p = e.path();
             if p.extension().and_then(|x| x.to_str()) == Some("json") {
-                if let Ok(r) = std::fs::read_to_string(&p).map_err(Error::from).and_then(|t| Ok(serde_json::from_str(strip_bom(&t))?)) {
-                    out.push(r);
+                match std::fs::read_to_string(&p).map_err(Error::from).and_then(|t| Ok(serde_json::from_str(strip_bom(&t))?)) {
+                    Ok(r) => out.push(r),
+                    Err(err) => skipped.push(skipped_file("results", &p, &err)),
                 }
             }
         }
+        self.set_problems("results", skipped);
         out.sort_by(|a, b| b.created_at.cmp(&a.created_at));
         Ok(out)
     }
@@ -385,7 +521,8 @@ impl Store {
 
     /// Save a capability probe, replacing the previous one for the same engine and model.
     pub fn save_capability(&self, r: &CapabilityReport) -> Result<PathBuf> {
-        std::fs::create_dir_all(self.capabilities_dir())?;
+        let dir = self.capabilities_dir();
+        std::fs::create_dir_all(&dir).map_err(|e| Error::io_at(&dir, e))?;
         let engine = r.engine.map(|e| serde_json::to_value(e).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default()).unwrap_or_else(|| "unknown".into());
         let name: String = format!("{engine}-{}", r.model)
             .chars()
@@ -398,21 +535,25 @@ impl Store {
         Ok(p)
     }
 
-    /// Every stored capability probe, newest first. Unreadable files are skipped.
+    /// Every stored capability probe, newest first. Unreadable files are skipped and listed in
+    /// [`Store::problems`].
     pub fn capabilities(&self) -> Result<Vec<CapabilityReport>> {
         let mut out: Vec<CapabilityReport> = Vec::new();
         let dir = self.capabilities_dir();
         if !dir.exists() {
             return Ok(out);
         }
-        for e in std::fs::read_dir(dir)?.flatten() {
+        let mut skipped = Vec::new();
+        for e in std::fs::read_dir(&dir).map_err(|e| Error::io_at(&dir, e))?.flatten() {
             let p = e.path();
             if p.extension().and_then(|x| x.to_str()) == Some("json") {
-                if let Ok(r) = std::fs::read_to_string(&p).map_err(Error::from).and_then(|t| Ok(serde_json::from_str(strip_bom(&t))?)) {
-                    out.push(r);
+                match std::fs::read_to_string(&p).map_err(Error::from).and_then(|t| Ok(serde_json::from_str(strip_bom(&t))?)) {
+                    Ok(r) => out.push(r),
+                    Err(err) => skipped.push(skipped_file("capabilities", &p, &err)),
                 }
             }
         }
+        self.set_problems("capabilities", skipped);
         out.sort_by(|a, b| b.created_at.cmp(&a.created_at));
         Ok(out)
     }
@@ -476,10 +617,41 @@ pub fn tail_lines(path: &Path, n: usize) -> Vec<String> {
     lines[lines.len().saturating_sub(n)..].iter().map(|s| s.to_string()).collect()
 }
 
+/// Parse settings.json text and apply the upgrades older files need.
+fn parse_settings(t: &str) -> Result<Settings> {
+    let mut s: Settings = serde_json::from_str(strip_bom(t))?;
+    s.ports = crate::engines::detect::upgrade_ports(&s.ports);
+    // 0.2 builds saved this placeholder before the real deployment existed.
+    if s.community_url.trim_end_matches('/') == "https://anvil-results.convex.site" {
+        s.community_url = DEFAULT_COMMUNITY_URL.into();
+    }
+    Ok(s)
+}
+
+fn skipped_file(area: &str, path: &Path, err: &Error) -> StoreProblem {
+    log::warn!("skipped {}: {err}", path.display());
+    StoreProblem { area: area.into(), file: path.display().to_string(), error: err.to_string(), moved_to: None }
+}
+
+/// Write a file so a crash or power cut leaves either the old or the new content: write a
+/// temporary file with a name of its own, flush it to disk, then rename it over the target.
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(&tmp, path)?;
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static N: AtomicU64 = AtomicU64::new(0);
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let tmp = path.with_file_name(format!(".{name}.{}-{}.tmp", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    let res = (|| {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&tmp, path)
+    })();
+    if let Err(e) = res {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(Error::Other(format!("could not write {}: {e}", path.display())));
+    }
     Ok(())
 }
 
@@ -690,5 +862,85 @@ mod tests {
         assert_eq!(all.len(), 2);
         assert_eq!(all[0].created_at, "2026-11-29T10:00:00Z");
         assert!(s.capabilities_dir().join("lmstudio-unsloth-Qwen3.6.json").exists());
+    }
+
+    #[test]
+    fn corrupt_settings_are_moved_aside_and_the_backup_is_used() {
+        let d = tempfile::tempdir().unwrap();
+        let s = Store::open(d.path()).unwrap();
+        // No backup yet: an empty file (power cut) resets to the defaults.
+        std::fs::write(d.path().join("settings.json"), "").unwrap();
+        assert_eq!(s.settings().unwrap(), Settings::default());
+        let probs = s.problems();
+        assert_eq!(probs.len(), 1);
+        assert_eq!(probs[0].area, "settings");
+        let aside = PathBuf::from(probs[0].moved_to.clone().unwrap());
+        assert!(aside.exists());
+        // The reset file now reads cleanly.
+        assert_eq!(s.settings().unwrap(), Settings::default());
+
+        // Two saves leave the first as settings.json.bak; a broken file then falls back to it.
+        let mut a = Settings::default();
+        a.theme = "light".into();
+        s.save_settings(&a).unwrap();
+        let mut b = a.clone();
+        b.theme = "dark".into();
+        s.save_settings(&b).unwrap();
+        std::fs::write(d.path().join("settings.json"), "{ not json").unwrap();
+        assert_eq!(s.settings().unwrap().theme, "light");
+        assert!(s.problems()[0].error.contains("last good copy"));
+        // No temporary files are left behind.
+        assert!(std::fs::read_dir(d.path()).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().ends_with(".tmp")));
+    }
+
+    #[test]
+    fn concurrent_settings_updates_keep_every_change() {
+        let d = tempfile::tempdir().unwrap();
+        let s = Store::open(d.path()).unwrap();
+        let hs: Vec<_> = (0..8)
+            .map(|i| {
+                let s = s.clone();
+                std::thread::spawn(move || {
+                    s.update_settings(|st| st.dismiss_tip(&format!("t{i}"), "x")).unwrap();
+                })
+            })
+            .collect();
+        for h in hs {
+            h.join().unwrap();
+        }
+        assert_eq!(s.settings().unwrap().dismissed_tips.len(), 8);
+    }
+
+    #[test]
+    fn unreadable_profiles_and_results_are_reported_and_keep_their_name() {
+        let d = tempfile::tempdir().unwrap();
+        let s = Store::open(d.path()).unwrap();
+        std::fs::write(s.profiles_dir().join("coder.toml"), "name='coder'\nengine='nope'\nmodel='x'\n").unwrap();
+        std::fs::write(s.results_dir().join("r1.json"), "{").unwrap();
+        assert!(s.profiles().unwrap().is_empty());
+        assert!(s.results().unwrap().is_empty());
+        let probs = s.problems();
+        assert_eq!(probs.len(), 2);
+        assert!(probs.iter().any(|p| p.area == "profiles" && p.file.ends_with("coder.toml")));
+        assert!(probs.iter().any(|p| p.area == "results" && p.file.ends_with("r1.json")));
+        // Saving "Coder" must not overwrite the unreadable coder.toml.
+        let p = Profile::from_toml("name='Coder'\nengine='ollama'\nmodel='qwen3:8b'\n").unwrap();
+        if cfg!(any(windows, target_os = "macos")) {
+            assert!(s.save_profile(&p).is_err());
+        }
+        let same = Profile::from_toml("name='coder'\nengine='ollama'\nmodel='qwen3:8b'\n").unwrap();
+        assert!(s.save_profile(&same).is_err());
+        // Fixing the file clears the problem.
+        std::fs::remove_file(s.profiles_dir().join("coder.toml")).unwrap();
+        s.profiles().unwrap();
+        assert!(s.problems().iter().all(|p| p.area != "profiles"));
+    }
+
+    #[test]
+    fn io_errors_name_the_path() {
+        let d = tempfile::tempdir().unwrap();
+        let target = d.path().join("missing-dir").join("f.json");
+        let e = write_atomic(&target, b"x").unwrap_err().to_string();
+        assert!(e.contains("f.json"), "{e}");
     }
 }

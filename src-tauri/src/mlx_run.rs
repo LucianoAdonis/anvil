@@ -171,7 +171,7 @@ async fn plan_download(state: &AppState, repo: &str) -> Result<(MlxDownloadPlan,
         .cloned()
         .collect();
     let bytes: u64 = files.iter().map(|f| f.size).sum();
-    let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    let hw = tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))?;
     let settings = state.store.settings()?;
     let budget = fit::memory_budget(&hw, settings.unified_gpu_share);
     let plan = MlxDownloadPlan {
@@ -227,7 +227,7 @@ pub struct MlxSuggestionEntry {
 /// The curated MLX downloads with fit for this Mac and what is already downloaded.
 #[tauri::command]
 pub async fn mlx_suggestions(state: State<'_, AppState>) -> Result<Vec<MlxSuggestionEntry>> {
-    let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    let hw = tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))?;
     let settings = state.store.settings()?;
     let budget = fit::memory_budget(&hw, settings.unified_gpu_share);
     let models_dir = state.store.models_dir();

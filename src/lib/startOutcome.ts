@@ -4,7 +4,7 @@
 // `engines::start_guard`, through `engine_preflight` and every start command); this module only
 // words it, and finds the "Use port N" and "Replace" choices after a refusal.
 import { api, type EngineKind, type ModelActionOutcome, type StartDecision, type StartedEngine, type StartPreflightRequest } from "./api";
-import { refreshEngines, trackStart, type StartResult } from "./engineStatus";
+import { refreshEngines, trackStartDetailed, type StartSettled } from "./engineStatus";
 import { runName } from "./format";
 
 export type NoteTone = "info" | "success" | "warn" | "error";
@@ -124,12 +124,12 @@ const SERVES_ONE: EngineKind[] = ["llamacpp", "koboldcpp", "llamafile", "mlxlm"]
  * start is a new server of Anvil's (llama.cpp, MLX-LM), follow that run until it is ready, crashes
  * or times out, so every view shows "Starting" meanwhile; otherwise refresh the shared state.
  */
-export function followOutcome(kind: EngineKind, o: Pick<ModelActionOutcome, "reused" | "key" | "base_url" | "model">): Promise<StartResult> {
+export function followOutcome(kind: EngineKind, o: Pick<ModelActionOutcome, "reused" | "key" | "base_url" | "model">): Promise<StartSettled> {
   if (o.reused || !o.key || !SERVES_ONE.includes(kind)) {
     void refreshEngines({ force: true });
-    return Promise.resolve("ready");
+    return Promise.resolve({ result: "ready" });
   }
-  return trackStart(kind, { key: o.key, baseUrl: o.base_url, wantModel: true, model: o.model });
+  return trackStartDetailed(kind, { key: o.key, baseUrl: o.base_url, wantModel: true, model: o.model }).done;
 }
 
 /** The model a start is ready with, for matching what its server reports: the file or folder for

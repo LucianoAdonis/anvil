@@ -52,7 +52,6 @@ const health: EngineHealthInfo[] = [
   { kind: "ollama", name: "Ollama", base_url: "http://127.0.0.1:11434", running: false, version: null, response_time_ms: null, model_loaded: null, context_length: null },
 ];
 
-
 let nextJob = 100;
 let profiles: Profile[] = [...f.profiles];
 let settings: Settings = { ...f.settings };
@@ -245,7 +244,16 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "llamacpp_set_active": return { ...f.llamacppBuilds.find((b) => b.id === args?.id), active: true };
     case "llamacpp_remove_build": return null;
     case "engine_updates": return f.updates;
-    case "engine_runs": return f.engineRuns;
+    // The fixture runs plus every start made in the preview, running with its model, so a start
+    // is ready on the next poll instead of reading as "not running".
+    case "engine_runs": return [
+      ...f.engineRuns.filter((r) => !started.some((s) => s.profile === r.key)),
+      ...started.map((s) => ({
+        key: s.profile, engine: s.engine, base_url: s.base_url, state: "running" as const, pid: s.pid ?? null, exit_code: null,
+        started_at: new Date().toISOString(), command: s.command, last_lines: ["server is listening"], loaded_models: [s.profile],
+        version: null, can_restart: true, note: null,
+      })),
+    ];
     case "engine_effective": return (args?.req as { key?: string | null } | undefined)?.key ? f.appliedLlama : f.appliedExternal;
     case "lmstudio_loaded": {
       // The preview's LM Studio holds the model with a 32K context.
@@ -611,7 +619,42 @@ function handleMlx(cmd: string, args: Record<string, unknown> | undefined): unkn
   }
 }
 
+// The llama.cpp router (0.6): the fixture, with load, unload, start and stop changing it.
+let router = { ...f.routerStatus, models: f.routerStatus.models.map((m) => ({ ...m })) };
+
+function handleRouter(cmd: string, args: Record<string, unknown> | undefined): unknown {
+  const id = String(args?.id ?? "");
+  switch (cmd) {
+    case "router_status": return router;
+    case "router_start":
+      router = { ...router, running: true };
+      return router.base_url;
+    case "router_stop":
+      router = { ...router, running: false, models: router.models.map((m) => (m.state === "loaded" ? { ...m, state: "unloaded" as const } : m)) };
+      return { stopped: true, message: "Stopped the llama.cpp router on :9931." };
+    case "router_load":
+      router = { ...router, running: true, models: router.models.map((m) => (m.id === id ? { ...m, state: "loaded" as const, exit_code: null } : m)) };
+      return `Loaded ${id} into the llama.cpp router.`;
+    case "router_unload":
+      router = { ...router, models: router.models.map((m) => (m.id === id ? { ...m, state: "unloaded" as const } : m)) };
+      return `Unloaded ${id}.`;
+    // Diagnostics and logging (Settings > About, the error boundaries).
+    case "diagnostics_info": return { logs_dir: "C:\\Users\\you\\Anvil\\logs", log_file: "C:\\Users\\you\\Anvil\\logs\\anvil.log", recent_crashes: [], problems: [] };
+    case "diagnostics_bundle": return { path: "C:\\Users\\you\\Anvil\\exports\\anvil-diagnostics-preview.md", text: "# Anvil diagnostics\n\n## App\n\nAnvil 0.6.1 (browser preview)\n" };
+    case "log_frontend": return null;
+    case "results_summaries": return handle("results_list", undefined);
+    default: return NOT_HANDLED;
+  }
+}
+
+/** Every command the preview answers, for tests (`devMock.test.ts`). */
+export function previewAnswer(cmd: string, args: Record<string, unknown> | undefined): unknown {
+  return handleAll(cmd, args);
+}
+
 function handleAll(cmd: string, args: Record<string, unknown> | undefined) {
+  const rt = handleRouter(cmd, args);
+  if (rt !== NOT_HANDLED) return rt;
   if (previewMac) {
     const m = handleMac(cmd, args);
     if (m !== NOT_HANDLED) return m;

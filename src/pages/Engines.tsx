@@ -20,6 +20,8 @@ import { presenceTone } from "../components/engines/presence";
 import { dismissTimeout, isStarting, refreshEngines, startingLabel, trackStarted, useClock, useEngineStatus, type StartingEngine } from "../lib/engineStatus";
 import { decisionPort, refusalAfter, type Refusal } from "../lib/startOutcome";
 import { scrollToAnchor, takeJump } from "../lib/jump";
+import { useLineBuffer } from "../lib/lineBuffer";
+import { useTauriEvent } from "../lib/useTauriEvent";
 
 /** `port: null` lets the start guard use the engine's default port, or the next free one. */
 type LaunchFormState = { kind: EngineKind; model: string; port: number | null };
@@ -83,13 +85,16 @@ export default function Engines() {
   const detectError = actionError ?? engines.error;
   const setDetectError = setActionError;
   const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [log, setLog] = useState("");
+  // Install progress: the last line of each install job (not every progress event appended).
+  const [installLines, setInstallLines] = useState<Record<number, string>>({});
+  const log = Object.values(installLines).join("\n");
   const [doneMsg, setDoneMsg] = useState<string | null>(null);
   /** What the last Stop did, in plain words. */
   const [stopMsg, setStopMsg] = useState<{ ok: boolean; text: string } | null>(null);
   /** The last start's answer: reused (nothing was started) or its note. */
   const [startNote, setStartNote] = useState<StartedEngine | null>(null);
-  const [consoleLog, setConsoleLog] = useState<string | null>(null);
+  // The followed run's console: the last 2,000 lines, appended once per frame.
+  const [consoleLog, pushConsoleLine, setConsoleLines] = useLineBuffer();
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [consoleTitle, setConsoleTitle] = useState("Console");
   const consoleProfile = useRef<string | null>(null);
@@ -138,11 +143,11 @@ export default function Engines() {
   function openLogs(key: string, kind: EngineKind) {
     consoleProfile.current = key;
     setConsoleTitle(`${ENGINE_NAMES[kind]} console`);
-    setConsoleLog(null);
+    setConsoleLines(null);
     setConsoleOpen(true);
     api.engineLogs(key).then((lines) => {
-      if (consoleProfile.current === key) setConsoleLog(lines.join("\n"));
-    }).catch(() => {});
+      if (consoleProfile.current === key) setConsoleLines(lines);
+    }).catch(() => { /* ignore: the console shows "Waiting for output" */ });
   }
 
   /** Start from the Launch dialog. The start guard decides in Rust; `opts` are "Use port N" and
@@ -233,13 +238,8 @@ export default function Engines() {
   }
 
   // Live engine output for the console of the run it follows.
-  useEffect(() => {
-    let unsub: (() => void) | undefined;
-    let disposed = false;
-    api.onEngineLog((e) => {
-      if (e.profile === consoleProfile.current) setConsoleLog((prev) => (prev ? `${prev}\n${e.line}` : e.line));
-    }).then((fn) => { if (disposed) fn(); else unsub = fn; }).catch(() => {});
-    return () => { disposed = true; unsub?.(); };
+  useTauriEvent(api.onEngineLog, (e) => {
+    if (e.profile === consoleProfile.current) pushConsoleLine(e.line);
   }, []);
 
   // Install progress and completion.
@@ -253,7 +253,7 @@ export default function Engines() {
         const p = await api.onJobProgress((e) => {
           if (e.kind !== "install") return;
           const dataStr = typeof e.data === "string" ? e.data : JSON.stringify(e.data);
-          setLog((prev) => (prev ? `${prev}\n${dataStr}` : dataStr));
+          setInstallLines((m) => (m[e.job] === dataStr ? m : { ...m, [e.job]: dataStr }));
           const kind = installJobs.current.get(e.job);
           if (kind) setInstalling((m) => (kind in m ? { ...m, [kind]: dataStr } : m));
         });
@@ -288,7 +288,7 @@ export default function Engines() {
     // One install per engine at a time: a second press while it runs does nothing.
     if (installing[kind] !== undefined) return;
     setInstalling((m) => ({ ...m, [kind]: "Starting the installer" }));
-    setLog("");
+    setInstallLines({});
     setDoneMsg(null);
     setConsoleTitle(`Installing ${ENGINE_NAMES[kind]}`);
     setConsoleOpen(true);
@@ -371,10 +371,10 @@ export default function Engines() {
       {detectError && <Notice tone="error">{detectError}</Notice>}
       {catalogError && <Notice tone="error">{catalogError}</Notice>}
       {engines.timedOut.map((t) => (
-        <Notice key={t.kind} tone={t.crashed ? "error" : "warn"}>
+        <Notice key={t.id} tone={t.crashed ? "error" : "warn"}>
           {t.message}{" "}
           <button type="button" className="link-button" onClick={() => (t.key ? openLogs(t.key, t.kind) : setConsoleOpen(true))}>Open console</button>{" "}
-          <button type="button" className="link-button" onClick={() => dismissTimeout(t.kind)}>Dismiss</button>
+          <button type="button" className="link-button" onClick={() => dismissTimeout(t.id)}>Dismiss</button>
         </Notice>
       ))}
       <StartedNote started={startNote} />
@@ -582,7 +582,7 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, refusal, l
     setInfo(null);
     if (!LIBRARY_MODEL.includes(kind) || !model) return;
     let cancelled = false;
-    Promise.resolve().then(() => api.ggufInfo(model)).then((i) => { if (!cancelled && i) setInfo(i); }).catch(() => {});
+    Promise.resolve().then(() => api.ggufInfo(model)).then((i) => { if (!cancelled && i) setInfo(i); }).catch(() => { /* ignore: the size estimate is optional */ });
     return () => { cancelled = true; };
   }, [kind, model]);
 

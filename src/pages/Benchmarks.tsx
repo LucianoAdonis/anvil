@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { api, benchApi, ENGINE_NAMES } from "../lib/api";
-import type { EngineStatus, Suite, Profile, BenchResult, BenchProgress, BenchProgressExtra, JobDoneEvent, RunTypeInfo } from "../lib/api";
+import type { EngineStatus, Suite, Profile, BenchResult, BenchProgress, BenchProgressExtra, JobDoneEvent, JobProgressEvent, RunTypeInfo } from "../lib/api";
 import { tps, errorText, modelName } from "../lib/format";
 import { markClass, markLabel, slotsOf, timings } from "../lib/timing";
 import { usePosted } from "../lib/usePosted";
@@ -19,6 +19,7 @@ import { EXPORT_LABEL, exportResults, type ResultExportFormat } from "../compone
 import { HelpTip } from "../components/help/HelpTip";
 import StartModel from "../components/bench/StartModel";
 import { publishDetected, useEngineStatus } from "../lib/engineStatus";
+import { useTauriEvent } from "../lib/useTauriEvent";
 import { benchable, nothingReady } from "../components/bench/startLogic";
 import { checkContext, loadContextFor, scenarioContext, suiteContext, tokensText } from "../components/bench/context";
 import { parseModelIntent, useGoTo, type ModelPick } from "../lib/nav";
@@ -155,14 +156,8 @@ export default function Benchmarks() {
     }
   }, [nonEmbeddingModels, selectedModel]);
 
-  // With nothing to benchmark, look for engines again every 10 seconds (one may be starting).
-  useEffect(() => {
-    if (!noModelReady || running) return;
-    const id = setInterval(() => {
-      api.enginesDetect().then((engs) => { publishDetected(engs); applyEngines(engs); }).catch(() => {});
-    }, 10_000);
-    return () => clearInterval(id);
-  }, [noModelReady, running]); // eslint-disable-line react-hooks/exhaustive-deps
+  // With nothing to benchmark, the shared poll (kept running by the status bar) brings an engine
+  // that starts; the effect below applies it. No second sweep of our own.
 
   // An engine started or stopped elsewhere (Engines, the Dashboard, the status bar's poll) shows
   // up here too: the shared engine state is the same answer every view reads.
@@ -189,58 +184,40 @@ export default function Benchmarks() {
     }
   };
 
-  // Subscribe/unsubscribe job listeners once on first run
-  useEffect(() => {
-    if (!running || jobId === null) return;
-
-    let unsubProgress: (() => void) | undefined;
-    let unsubDone: (() => void) | undefined;
-
-    async function subscribe() {
-      try {
-        unsubProgress = await api.onJobProgress((e) => {
-          if (e.job !== jobId) return;
-          const data = e.data as BenchProgress | BenchProgressExtra;
-          if (data.type === "gpu") {
-            setLive((prev) => ({ ...prev, gpu: [...prev.gpu.slice(-119), data.sample] }));
-            return;
-          }
-          if (data.type === "phase") {
-            setLive((prev) => ({ ...prev, phase: data.label, fraction: 0 }));
-          }
-          const fraction = progressFraction(data);
-          if (fraction != null) setLive((prev) => ({ ...prev, fraction }));
-          const line = progressLine(data);
-          if (line) setLogLines((prev) => [...prev, line]);
-        });
-        unsubDone = await api.onJobDone((e: JobDoneEvent) => {
-          if (e.job === jobId && e.kind === "bench") {
-            setRunning(false);
-            setLogLines((prev) => [...prev, e.message]);
-            setDoneMessage(e.message);
-            setCapRefresh((n) => n + 1);
-            // Reload results and open the first new one.
-            api.resultsList().then((res) => {
-              setResults(res);
-              const first = e.value?.split(",")[0];
-              // Queued runs do not pop a report open between runs; the queue has an Open button.
-              const fromQueue = getQueue().items.some((i) => i.job === e.job);
-              if (e.ok && first && !fromQueue && res.some((r) => r.id === first)) openResult(first);
-            }).catch(() => {});
-          }
-        });
-      } catch (e: unknown) {
-        console.error("Failed to subscribe", e);
-      }
+  // Follow the running job's progress and end. useTauriEvent unsubscribes even when the page is
+  // left before `listen` resolved (listeners used to pile up, one per run).
+  const following = running && jobId !== null;
+  useTauriEvent(following ? api.onJobProgress<unknown> : null, (e: JobProgressEvent<unknown>) => {
+    if (e.job !== jobId) return;
+    const data = e.data as BenchProgress | BenchProgressExtra;
+    if (data.type === "gpu") {
+      setLive((prev) => ({ ...prev, gpu: [...prev.gpu.slice(-119), data.sample] }));
+      return;
     }
-
-    subscribe();
-
-    return () => {
-      unsubProgress?.();
-      unsubDone?.();
-    };
-  }, [running, jobId]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (data.type === "phase") {
+      setLive((prev) => ({ ...prev, phase: data.label, fraction: 0 }));
+    }
+    const fraction = progressFraction(data);
+    if (fraction != null) setLive((prev) => ({ ...prev, fraction }));
+    const line = progressLine(data);
+    if (line) setLogLines((prev) => [...prev, line]);
+  }, [following, jobId]);
+  useTauriEvent(following ? api.onJobDone : null, (e: JobDoneEvent) => {
+    if (e.job === jobId && e.kind === "bench") {
+      setRunning(false);
+      setLogLines((prev) => [...prev, e.message]);
+      setDoneMessage(e.message);
+      setCapRefresh((n) => n + 1);
+      // Reload results and open the first new one.
+      api.resultsList().then((res) => {
+        setResults(res);
+        const first = e.value?.split(",")[0];
+        // Queued runs do not pop a report open between runs; the queue has an Open button.
+        const fromQueue = getQueue().items.some((i) => i.job === e.job);
+        if (e.ok && first && !fromQueue && res.some((r) => r.id === first)) openResult(first);
+      }).catch(() => {});
+    }
+  }, [following, jobId]);
 
   // A run keeps going when you leave the page: follow it again on return instead of offering
   // a second, overlapping run.

@@ -11,6 +11,7 @@ import { HelpTip } from "../components/help/HelpTip";
 import { useHelp } from "../components/help/HelpContext";
 import { TransferPanel } from "../components/help/TransferPanel";
 import { WhatAnvilChanges } from "../components/help/WhatAnvilChanges";
+import { DiagnosticsPanel } from "../components/help/DiagnosticsPanel";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { MOD } from "../lib/shortcuts";
 
@@ -328,9 +329,8 @@ export default function SettingsPage() {
               <dd className="num">Anvil v{version}</dd>
               <dt>Data folder</dt>
               <dd className="mono">Files are kept in {home}</dd>
-              <dt>Logs</dt>
-              <dd className="mono">Logs and crash notes: {home ? `${home}/logs` : ""}</dd>
             </dl>
+            <DiagnosticsPanel />
             <div className="row">
               <Button
                 icon="refresh"

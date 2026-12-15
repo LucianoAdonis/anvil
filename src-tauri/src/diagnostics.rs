@@ -7,7 +7,16 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use std::sync::OnceLock;
+
+use anvil_core::diagnostics::{self as diag, Section};
+use anvil_core::store::StoreProblem;
+use anvil_core::{Error, Result};
+use serde::Serialize;
+use tauri::State;
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
+
+use crate::AppState;
 
 pub const LOG_FILE_STEM: &str = "anvil";
 const MAX_LOG_BYTES: u128 = 5 * 1024 * 1024;
@@ -79,12 +88,172 @@ pub fn install_panic_hook(home: &Path) {
         let note = crash_note(env!("CARGO_PKG_VERSION"), &now.to_rfc3339(), &message, location.as_deref(), &backtrace);
         log::error!("panic: {message} at {}", location.as_deref().unwrap_or("unknown"));
         let _ = std::fs::create_dir_all(&dir);
-        let path = dir.join(format!("crash-{}.txt", now.format("%Y%m%d-%H%M%S")));
-        if let Ok(mut f) = std::fs::File::create(&path) {
-            let _ = f.write_all(note.as_bytes());
+        let name = format!("crash-{}.txt", now.format("%Y%m%d-%H%M%S"));
+        // When logs/ cannot be written (a read-only or locked Anvil folder), use the temp folder.
+        let written = std::fs::File::create(dir.join(&name)).and_then(|mut f| f.write_all(note.as_bytes())).is_ok();
+        if !written {
+            let alt = std::env::temp_dir().join(format!("anvil-{name}"));
+            if let Ok(mut f) = std::fs::File::create(&alt) {
+                let _ = f.write_all(note.as_bytes());
+            }
         }
         default_hook(info);
     }));
+}
+
+/// Crash notes written since the previous start, found once at start-up (see `note_start`).
+static CRASHES_SINCE_LAST_START: OnceLock<Vec<String>> = OnceLock::new();
+
+/// Record this start (`logs/last-start`) and remember the crash notes written after the
+/// previous one, so the UI can say "Anvil closed unexpectedly last time".
+pub fn note_start(home: &Path) {
+    let dir = logs_dir(home);
+    let marker = dir.join("last-start");
+    let since = std::fs::metadata(&marker).and_then(|m| m.modified()).ok();
+    let crashes = match since {
+        Some(t) => diag::crashes_since(&dir, t).into_iter().map(|p| p.display().to_string()).collect(),
+        None => vec![],
+    };
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(&marker, chrono::Local::now().to_rfc3339());
+    let _ = CRASHES_SINCE_LAST_START.set(crashes);
+}
+
+#[derive(Serialize)]
+pub struct DiagnosticsInfo {
+    /// The logs folder and the app log in it (native separators).
+    logs_dir: String,
+    log_file: String,
+    /// Crash notes written since the previous start, newest first.
+    recent_crashes: Vec<String>,
+    /// Store files that could not be read (a reset settings.json, skipped profiles or results).
+    problems: Vec<StoreProblem>,
+}
+
+#[tauri::command]
+pub fn diagnostics_info(state: State<'_, AppState>) -> DiagnosticsInfo {
+    let dir = state.store.logs_dir();
+    DiagnosticsInfo {
+        log_file: dir.join(format!("{LOG_FILE_STEM}.log")).display().to_string(),
+        logs_dir: dir.display().to_string(),
+        recent_crashes: CRASHES_SINCE_LAST_START.get().cloned().unwrap_or_default(),
+        problems: state.store.problems(),
+    }
+}
+
+/// A line from the UI (render errors, unhandled rejections, failed commands) for anvil.log.
+#[tauri::command]
+pub fn log_frontend(level: String, message: String) {
+    let message: String = message.chars().take(4000).collect();
+    match level.as_str() {
+        "error" => log::error!(target: "ui", "{message}"),
+        "warn" => log::warn!(target: "ui", "{message}"),
+        _ => log::info!(target: "ui", "{message}"),
+    }
+}
+
+#[derive(Serialize)]
+pub struct DiagnosticsBundle {
+    /// The file written under `<home>/exports`.
+    path: String,
+    /// The same Markdown, for the clipboard.
+    text: String,
+}
+
+/// Write `exports/anvil-diagnostics-<time>.md`: version, machine, engines, settings, run
+/// records, log tails and recent crash notes, with the home folder, install id and remote hosts
+/// removed.
+#[tauri::command]
+pub async fn diagnostics_bundle(state: State<'_, AppState>) -> Result<DiagnosticsBundle> {
+    let store = state.store.clone();
+    let mut sections = vec![Section::text(
+        "App",
+        format!("Anvil {} on {} {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH),
+    )];
+    let hw = tokio::task::spawn_blocking(anvil_core::hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))?;
+    let gpus: Vec<String> = hw.gpus.iter().map(|g| serde_json::to_string(g).unwrap_or_default()).collect();
+    sections.push(Section::text(
+        "Hardware",
+        format!(
+            "- OS: {} {}\n- CPU: {} ({} cores, {} threads)\n- RAM: {:.1} GB ({:.1} GB free)\n- GPUs: {}",
+            hw.os,
+            hw.os_version.clone().unwrap_or_default(),
+            hw.cpu_brand,
+            hw.cpu_cores,
+            hw.cpu_threads,
+            hw.ram_total_bytes as f64 / 1e9,
+            hw.ram_available_bytes as f64 / 1e9,
+            if gpus.is_empty() { "none detected".into() } else { gpus.join("; ") }
+        ),
+    ));
+    let detected = crate::engine_extras::sweep(&state).await.unwrap_or_default();
+    let engines: Vec<String> = detected
+        .iter()
+        .map(|e| {
+            format!(
+                "- {:?} {} at {}{}{}",
+                e.kind,
+                e.version.clone().unwrap_or_else(|| "(version unknown)".into()),
+                diag::hide_remote_host(&e.base_url),
+                if e.running { "" } else { " (not running)" },
+                e.note.as_ref().map(|n| format!(": {n}")).unwrap_or_default()
+            )
+        })
+        .collect();
+    sections.push(Section::text("Engines", engines.join("\n")));
+    let active = anvil_core::engines::builds::active_server(&store.engines_dir(), &anvil_core::engines::builds::build_folders());
+    sections.push(Section::text("llama.cpp build", active.map(|p| p.display().to_string()).unwrap_or_else(|| "none active".into())));
+    let settings = store.settings().unwrap_or_default();
+    sections.push(Section::code("Settings", serde_json::to_string_pretty(&diag::settings_for_report(&settings)).unwrap_or_default()));
+    let problems = store.problems();
+    if !problems.is_empty() {
+        let lines: Vec<String> = problems.iter().map(|p| format!("- {}: {}", p.file, p.error)).collect();
+        sections.push(Section::text("Unreadable files", lines.join("\n")));
+    }
+    let runs = crate::commands::runs_from(&state, &detected);
+    let runs: Vec<serde_json::Value> = runs
+        .iter()
+        .map(|r| {
+            serde_json::json!({
+                "key": r.key, "engine": r.engine, "base_url": diag::hide_remote_host(&r.base_url), "state": r.state,
+                "pid": r.pid, "exit_code": r.exit_code, "started_at": r.started_at, "command": r.command,
+                "note": r.note, "loaded_models": r.loaded_models, "version": r.version,
+            })
+        })
+        .collect();
+    sections.push(Section::code("Engine runs", serde_json::to_string_pretty(&runs).unwrap_or_default()));
+    let logs = store.logs_dir();
+    sections.push(Section::code("anvil.log (last 200 lines)", anvil_core::store::tail_lines(&logs.join(format!("{LOG_FILE_STEM}.log")), 200).join("\n")));
+    let mut engine_logs: Vec<PathBuf> = std::fs::read_dir(&logs)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            let n = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            n.ends_with(".log") && !n.starts_with(LOG_FILE_STEM)
+        })
+        .collect();
+    engine_logs.sort();
+    for p in engine_logs.iter().take(12) {
+        let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        sections.push(Section::code(format!("{name} (last 60 lines)"), anvil_core::store::tail_lines(p, 60).join("\n")));
+    }
+    for p in diag::crash_notes(&logs).iter().take(3) {
+        let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        sections.push(Section::code(format!("Crash note {name}"), std::fs::read_to_string(p).unwrap_or_default()));
+    }
+    let text = diag::report_markdown(&sections, dirs_home().as_deref());
+    let dir = store.root.join("exports");
+    std::fs::create_dir_all(&dir).map_err(|e| Error::io_at(&dir, e))?;
+    let path = dir.join(format!("anvil-diagnostics-{}.md", chrono::Local::now().format("%Y%m%d-%H%M%S")));
+    std::fs::write(&path, &text).map_err(|e| Error::io_at(&path, e))?;
+    log::info!("wrote diagnostics file {}", path.display());
+    Ok(DiagnosticsBundle { path: path.display().to_string(), text })
+}
+
+fn dirs_home() -> Option<PathBuf> {
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from).filter(|p| !p.as_os_str().is_empty())
 }
 
 #[cfg(test)]

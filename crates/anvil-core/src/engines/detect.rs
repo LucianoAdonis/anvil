@@ -39,6 +39,17 @@ pub fn loopback_client(timeout: Duration) -> reqwest::Client {
     reqwest::Client::builder().timeout(timeout).connect_timeout(LOOPBACK_CONNECT).no_proxy().build().expect("reqwest client")
 }
 
+/// The sweep's two clients (loopback and network), built once and shared, so each poll reuses
+/// their connection pools instead of building new ones.
+fn shared_clients() -> (reqwest::Client, reqwest::Client) {
+    // Tests run each on a runtime of its own; a pool kept across runtimes breaks there.
+    if cfg!(test) {
+        return (loopback_client(Duration::from_secs(3)), client(Duration::from_secs(3)));
+    }
+    static CLIENTS: std::sync::OnceLock<(reqwest::Client, reqwest::Client)> = std::sync::OnceLock::new();
+    CLIENTS.get_or_init(|| (loopback_client(Duration::from_secs(3)), client(Duration::from_secs(3)))).clone()
+}
+
 /// Whether a base URL points at this machine (`127.0.0.1`, `localhost`, `[::1]`).
 pub fn is_loopback(url: &str) -> bool {
     let host = url.split("://").nth(1).unwrap_or(url).split(['/', '?']).next().unwrap_or("");
@@ -85,10 +96,24 @@ pub async fn probe_url(client: &reqwest::Client, base_url: &str, api_key: Option
         Some(m) if !identify::worth_identifying(m) => return Ok(None),
         Some(_) => {}
     }
-    let urls: Vec<String> = PROBE_PATHS.iter().map(|p| format!("{base}{p}")).collect();
-    let probes = futures_util::future::join_all(urls.iter().map(|u| get(client, u, api_key, Some(PROBE_TIMEOUT)))).await;
-    let r = Responses::from_probes(port_of(&base), models, probes);
-    let Some(who) = identify::identify(&r) else { return Ok(None) };
+    // The same server with the same model list as a moment ago: reuse who it is, and skip the
+    // 13 identifying requests (every poll used to send them to a server busy with a benchmark).
+    let fingerprint = models.as_ref().map(fingerprint_of).unwrap_or_default();
+    let (who, r) = match cached_identity(&base, &fingerprint) {
+        Some(who) => {
+            // LM Studio's loaded state is only in its own list; fetch that one path.
+            let lms = if who.kind == EngineKind::LmStudio { get(client, &format!("{base}/api/v0/models"), api_key, Some(PROBE_TIMEOUT)).await } else { None };
+            (who, Responses { port: port_of(&base), models, lmstudio_models: lms, ..Default::default() })
+        }
+        None => {
+            let urls: Vec<String> = PROBE_PATHS.iter().map(|p| format!("{base}{p}")).collect();
+            let probes = futures_util::future::join_all(urls.iter().map(|u| get(client, u, api_key, Some(PROBE_TIMEOUT)))).await;
+            let r = Responses::from_probes(port_of(&base), models, probes);
+            let Some(who) = identify::identify(&r) else { return Ok(None) };
+            remember_identity(&base, fingerprint, &who);
+            (who, r)
+        }
+    };
     let who = identify::by_address(&base, who);
 
     let mut list = match who.kind {
@@ -121,6 +146,41 @@ pub async fn probe_url(client: &reqwest::Client, base_url: &str, api_key: Option
     Ok(Some(EngineStatus { kind: who.kind, base_url: base, running: true, version: who.version, models: list, note: who.note }))
 }
 
+/// How long an identity is reused while the server's model list stays the same.
+const IDENTITY_TTL: Duration = Duration::from_secs(120);
+
+type IdentityEntry = (String, String, std::time::Instant, identify::Identity);
+static IDENTITIES: std::sync::Mutex<Vec<IdentityEntry>> = std::sync::Mutex::new(Vec::new());
+
+/// What identifies "the same answer" of `/v1/models`: status, `Server` header and body.
+fn fingerprint_of(r: &Reply) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    r.status.hash(&mut h);
+    r.server.hash(&mut h);
+    r.body.hash(&mut h);
+    format!("{:x}", h.finish())
+}
+
+fn cached_identity(base: &str, fingerprint: &str) -> Option<identify::Identity> {
+    let list = IDENTITIES.lock().ok()?;
+    list.iter().find(|(b, f, at, _)| b == base && f == fingerprint && at.elapsed() < IDENTITY_TTL).map(|(_, _, _, who)| who.clone())
+}
+
+fn remember_identity(base: &str, fingerprint: String, who: &identify::Identity) {
+    if let Ok(mut list) = IDENTITIES.lock() {
+        list.retain(|(b, _, at, _)| b != base && at.elapsed() < IDENTITY_TTL);
+        list.push((base.to_string(), fingerprint, std::time::Instant::now(), who.clone()));
+    }
+}
+
+/// Forget every cached identity (an engine was started, stopped or replaced on a port).
+pub fn forget_identities() {
+    if let Ok(mut list) = IDENTITIES.lock() {
+        list.clear();
+    }
+}
+
 /// The ports to probe for a saved settings list: a list equal to an earlier default (saved
 /// before more engines were known) becomes the current default; any list the user edited is
 /// kept as it is.
@@ -134,7 +194,7 @@ pub fn upgrade_ports(saved: &[u16]) -> Vec<u16> {
 
 /// Probe `127.0.0.1` on each port concurrently and return what answered, in port order.
 pub async fn detect_local(ports: &[u16], api_key: Option<&str>) -> Vec<EngineStatus> {
-    let client = loopback_client(Duration::from_secs(3));
+    let client = shared_clients().0;
     let futures = ports.iter().map(|p| {
         let client = client.clone();
         let url = format!("http://127.0.0.1:{p}");
@@ -155,8 +215,7 @@ pub async fn detect_local_keyed(ports: &[u16], key_for: impl Fn(&str) -> Option<
 /// return what answered. Loopback addresses get the short connect timeout; others (extra
 /// endpoints on the network) the usual one.
 pub async fn detect_urls(urls: &[String], key_for: impl Fn(&str) -> Option<String>) -> Vec<EngineStatus> {
-    let local = loopback_client(Duration::from_secs(3));
-    let remote = client(Duration::from_secs(3));
+    let (local, remote) = shared_clients();
     let mut seen: Vec<String> = Vec::new();
     let mut futures = Vec::new();
     for url in urls {
@@ -192,6 +251,25 @@ mod tests {
                 assert!(DEFAULT_PORTS.contains(p), "{k:?} port {p} is probed by default");
             }
         }
+    }
+
+    #[test]
+    fn identities_are_reused_only_for_the_same_model_list() {
+        let reply = |body: &str| Reply { status: 200, body: body.into(), server: None };
+        let who = identify::Identity { kind: EngineKind::LlamaCpp, version: Some("b1".into()), note: None, context_length: Some(4096) };
+        let base = "http://127.0.0.1:65001";
+        let a = fingerprint_of(&reply(r#"{"data":[{"id":"a"}]}"#));
+        let b = fingerprint_of(&reply(r#"{"data":[{"id":"b"}]}"#));
+        assert_ne!(a, b);
+        assert!(cached_identity(base, &a).is_none());
+        remember_identity(base, a.clone(), &who);
+        assert_eq!(cached_identity(base, &a), Some(who.clone()));
+        // Another model loaded: identify again.
+        assert!(cached_identity(base, &b).is_none());
+        remember_identity(base, b.clone(), &who);
+        assert!(cached_identity(base, &a).is_none(), "one entry per server");
+        forget_identities();
+        assert!(cached_identity(base, &b).is_none());
     }
 
     #[test]

@@ -42,6 +42,7 @@ jobs:
         # release.yml checks the tag against them, this keeps them from drifting in between.
         run: node scripts/check-version.mjs
       - run: pnpm typecheck
+      - run: pnpm lint
       - run: pnpm test
       - name: Release scripts (latest.json builder, SignPath configurations, version check)
         run: node --test scripts/updater-manifest.test.mjs scripts/signpath-config.test.mjs scripts/check-version.test.mjs

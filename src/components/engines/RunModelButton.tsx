@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { engineOpsApi, ENGINE_NAMES, type EngineKind, type ModelActionOutcome, type RunPlan, type RunTarget } from "../../lib/api";
 import { errorText } from "../../lib/format";
-import { getEngineSnapshot } from "../../lib/engineStatus";
 import { followOutcome, outcomeLine, refusalAfter, refusalOf, withConsoleHint, type Refusal } from "../../lib/startOutcome";
 import { DecisionNote, RefusalNote } from "./StartDecisionNote";
 import { Button, Modal, Notice } from "../ui";
@@ -48,8 +47,8 @@ export default function RunModelButton({ target, label, size = "sm" }: { target:
       setOutcome(out);
       // A server of Anvil's that is starting: say so here if it stops before it is ready.
       void followOutcome(out.engine, out).then((r) => {
-        if (!alive.current || (r !== "crashed" && r !== "timeout")) return;
-        setAfter(getEngineSnapshot().timedOut.find((t) => t.kind === out.engine)?.message ?? `${ENGINE_NAMES[out.engine]} stopped before it was ready.`);
+        if (!alive.current || (r.result !== "crashed" && r.result !== "timeout")) return;
+        setAfter(r.message ?? `${ENGINE_NAMES[out.engine]} stopped before it was ready.`);
       });
     } catch (e) {
       const reason = errorText(e);

@@ -18,6 +18,8 @@
 // sees a flash of beginner content); settings stay the source of truth.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, type Experience, type Settings } from "./api";
+import { useToast } from "../components/ui/Toast";
+import { errorText } from "./format";
 
 export type { Experience };
 
@@ -126,6 +128,7 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState<{ chosen: Experience | null; onboarded: boolean } | null>(null);
   const [failed, setFailed] = useState(false);
   const [deferred, setDeferred] = useState(false);
+  const notify = useToast();
 
   useEffect(() => {
     let cancelled = false;
@@ -150,10 +153,11 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
     writeCache(level);
     try {
       await saveExperience({ experience: level });
-    } catch {
-      // It still applies for this session.
+    } catch (e) {
+      // It still applies for this session; say it was not kept.
+      notify({ title: "Could not save the experience level", text: `It applies until Anvil closes. ${errorText(e)}`, tone: "bad" });
     }
-  }, []);
+  }, [notify]);
 
   const finishGuide = useCallback(async (level?: Experience | null) => {
     setDeferred(true);
@@ -161,10 +165,11 @@ export function ExperienceProvider({ children }: { children: ReactNode }) {
     if (level) writeCache(level);
     try {
       await saveExperience(level ? { experience: level, onboarded: true } : { onboarded: true });
-    } catch {
-      // Closing still works; the guide may show again next time.
+    } catch (e) {
+      // Closing still works; the guide may show again next time, and this says why.
+      notify({ title: "Could not save that the guide was finished", text: `It may open again next time. ${errorText(e)}`, tone: "bad" });
     }
-  }, []);
+  }, [notify]);
 
   const deferAsk = useCallback(() => setDeferred(true), []);
 

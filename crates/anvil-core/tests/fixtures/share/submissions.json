@@ -741,6 +741,88 @@
     "anvil_version": "0.1.0",
     "context": 32768,
     "created_at": "2026-11-28T17:54:30Z",
+    "engine": "mistralrs",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-mistralrs",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "dmr",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-dmr",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
     "engine": "openai",
     "engine_version": "b11541",
     "hardware": {

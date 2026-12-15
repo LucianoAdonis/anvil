@@ -30,4 +30,5 @@ codegen-units = 1
 lto = true
 opt-level = 3
 panic = "abort"
-strip = true
+# Keep function names so crash-note backtraces can be read (14-5).
+strip = "debuginfo"

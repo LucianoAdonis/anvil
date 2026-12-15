@@ -266,10 +266,7 @@ pub const UNIFIED_GPU_SHARE: f64 = 0.75;
 /// RAM; otherwise the largest GPU's VRAM and all of RAM (`HardwareInfo::fit_budget`).
 pub fn memory_budget(hw: &HardwareInfo, share: Option<f64>) -> MemoryBudget {
     let (vram, ram) = hw.fit_budget();
-    // llama.cpp splits layers across GPUs by default (`-sm layer`), so cards of the main vendor
-    // add up (cards under 4 GiB, usually integrated, are left out).
-    let counted = counted_gpus(hw);
-    let vram = if counted.len() > 1 { counted.iter().map(|g| g.vram_total_mb).sum::<u64>() * (1 << 20) } else { vram };
+    // Several cards of the main vendor already add up in `fit_budget` (llama.cpp's `-sm layer`).
     // Apple Silicon, and machines whose only GPU is integrated (AMD APUs, Intel iGPUs).
     if hw.unified_memory() {
         let vram = match share {
@@ -285,7 +282,7 @@ pub fn memory_budget(hw: &HardwareInfo, share: Option<f64>) -> MemoryBudget {
 /// The discrete GPUs a model can be split across: those of the main vendor with at least 4 GiB.
 /// Empty for unified memory (Apple). One card when only one qualifies.
 pub fn counted_gpus(hw: &HardwareInfo) -> Vec<&crate::hardware::Gpu> {
-    if hw.gpus.iter().any(|g| g.vendor == GpuVendor::Apple) {
+    if hw.unified_memory() {
         return Vec::new();
     }
     let vendor = hw.primary_gpu_vendor();
@@ -975,6 +972,7 @@ mod tests {
                 driver: None,
                 utilization_pct: None,
                 temperature_c: None,
+                unified: false,
             })
             .collect();
         h
@@ -983,7 +981,7 @@ mod tests {
     #[test]
     fn two_cards_add_up_and_small_igpus_do_not() {
         let two = pc(&[(GpuVendor::Nvidia, 24, None), (GpuVendor::Nvidia, 24, None)]);
-        assert_eq!(memory_budget(&two, None).vram_bytes, 48 * GIB);
+        assert_eq!(memory_budget(&two, None).vram_bytes, 47 * GIB, "1 GiB per extra card is left for its buffers");
         let with_igpu = pc(&[(GpuVendor::Nvidia, 24, None), (GpuVendor::Intel, 2, None)]);
         assert_eq!(memory_budget(&with_igpu, None).vram_bytes, 24 * GIB);
         assert_eq!(counted_gpus(&with_igpu).len(), 1);
@@ -994,14 +992,14 @@ mod tests {
         let info = long_context_model();
         let hw = pc(&[(GpuVendor::Nvidia, 24, Some(4 * 1024)), (GpuVendor::Nvidia, 24, Some(0))]);
         let e = library_estimate(&info, 20 * GIB, GIB, 32_768, "f16", &hw, None, true).unwrap();
-        assert_eq!(e.vram_bytes, 44 * GIB);
+        assert_eq!(e.vram_bytes, 43 * GIB);
         assert_eq!(e.total_bytes, 21 * GIB + 3 * GIB + GIB);
         assert!(e.notes.iter().any(|n| n.contains("across 2 GPUs")), "{:?}", e.notes);
         assert!(e.notes.iter().any(|n| n.contains("4.0 GiB of GPU memory is in use")), "{:?}", e.notes);
         assert!(e.notes.iter().any(|n| n.contains("Vision projector")), "{:?}", e.notes);
         // While Anvil's own engine holds memory, used memory is not taken off.
         let e = library_estimate(&info, 20 * GIB, 0, 32_768, "f16", &hw, None, false).unwrap();
-        assert_eq!(e.vram_bytes, 48 * GIB);
+        assert_eq!(e.vram_bytes, 47 * GIB);
         assert!(!e.notes.iter().any(|n| n.contains("Vision")));
     }
 

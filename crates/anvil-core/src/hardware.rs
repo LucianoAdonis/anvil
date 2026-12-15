@@ -374,22 +374,6 @@ pub fn dedupe_apfs(disks: Vec<Disk>) -> Vec<Disk> {
     disks.iter().filter(|d| !dup(d)).cloned().collect()
 }
 
-/// `detect()`, read at most once a minute: for code that runs often (the router panel) and only
-/// needs the memory and GPUs, which do not change while Anvil runs.
-pub fn detect_cached() -> HardwareInfo {
-    use std::sync::Mutex;
-    use std::time::{Duration, Instant};
-    static CACHE: Mutex<Option<(Instant, HardwareInfo)>> = Mutex::new(None);
-    if let Some((at, hw)) = CACHE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-        if at.elapsed() < Duration::from_secs(60) {
-            return hw.clone();
-        }
-    }
-    let hw = detect();
-    *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), hw.clone()));
-    hw
-}
-
 /// Read the machine. Takes about a second (CPU usage needs two samples; nvidia-smi starts up).
 pub fn detect() -> HardwareInfo {
     use sysinfo::System;
@@ -437,6 +421,43 @@ pub fn detect() -> HardwareInfo {
         ram_available_bytes: sys.available_memory(),
         gpus,
         disks,
+    }
+}
+
+/// How long the slow facts (CPU, GPU names and totals, OS, disks) are reused before a full
+/// detection runs again.
+const STATIC_FACTS_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(600);
+static CACHED: std::sync::Mutex<Option<(std::time::Instant, HardwareInfo)>> = std::sync::Mutex::new(None);
+
+/// [`detect`], with the slow facts reused for up to ten minutes. Memory in use is read fresh
+/// every time (cheap), and so are the NVIDIA numbers (one nvidia-smi call) when there is an
+/// NVIDIA GPU. The status bar, fit estimates and profile edits call this instead of `detect`.
+pub fn detect_cached() -> HardwareInfo {
+    let cached = CACHED.lock().ok().and_then(|c| c.as_ref().filter(|(at, _)| at.elapsed() < STATIC_FACTS_MAX_AGE).map(|(_, h)| h.clone()));
+    let Some(mut hw) = cached else {
+        let hw = detect();
+        if let Ok(mut c) = CACHED.lock() {
+            *c = Some((std::time::Instant::now(), hw.clone()));
+        }
+        return hw;
+    };
+    let mut sys = sysinfo::System::new();
+    sys.refresh_memory();
+    hw.ram_total_bytes = sys.total_memory();
+    hw.ram_available_bytes = sys.available_memory();
+    if hw.gpus.iter().any(|g| g.vendor == GpuVendor::Nvidia) {
+        let fresh = nvidia_gpus();
+        if !fresh.is_empty() {
+            hw.gpus = fresh;
+        }
+    }
+    hw
+}
+
+/// Run a full detection on the next [`detect_cached`] (the Hardware page's refresh, a new GPU).
+pub fn forget_cached() {
+    if let Ok(mut c) = CACHED.lock() {
+        *c = None;
     }
 }
 

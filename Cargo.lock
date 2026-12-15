@@ -99,6 +99,7 @@ dependencies = [
  "futures-util",
  "hmac",
  "keyring",
+ "log",
  "reqwest 0.12.28",
  "rmcp",
  "same-file",

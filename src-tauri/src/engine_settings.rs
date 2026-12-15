@@ -68,7 +68,7 @@ fn estimate_for(share: Option<f64>, file: &str, profile: Option<&Profile>, r: &R
         .or_else(|| profile.and_then(|p| p.total_context()))?;
     let kv = r.kv_k.clone().or_else(|| profile.and_then(|p| p.kv_cache.clone())).unwrap_or_else(|| "f16".into());
     let slots = r.slots.or_else(|| profile.and_then(|p| p.parallel)).unwrap_or(1);
-    let budget = fit::memory_budget(&hardware::detect(), share);
+    let budget = fit::memory_budget(&hardware::detect_cached(), share);
     let input = fit::input_for_budget(&info, size, context, &kv, &budget, slots as u64)?;
     Some(Estimate { total_bytes: fit::estimate(&input).total_bytes })
 }
