@@ -1831,3 +1831,17 @@ td.fig-lead { font-size: 15px; }
    (src/components/bench/logic.ts resultMarks), so the table needs more room before the model column
    drops under about 160px. */
 .results-table { min-width: 1240px; }
+/* Home: "Get started" on a machine that is not set up yet (src/components/help/GettingStarted.tsx).
+   Ruled rows like a results sheet; the current step carries the one primary button. */
+.getting-started { margin: 8px 0 24px; }
+.gs-steps { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line-strong); }
+.gs-step { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--text-3); }
+.gs-step.current, .gs-step.done { color: var(--text); }
+.gs-mark {
+  flex: none; width: 22px; height: 22px; display: inline-grid; place-items: center; border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong); font: 700 12px/1 var(--din); font-variant-numeric: tabular-nums;
+}
+.gs-step.done .gs-mark { background: var(--text); color: var(--bg); border-color: var(--text); }
+.gs-step.current .gs-mark { border-color: var(--text); }
+.gs-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gs-action { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }

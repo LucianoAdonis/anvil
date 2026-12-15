@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import type { PageId } from "../App";
-import { api, autoValue, type HardwareInfo, type BenchResult, type Profile, type StartedEngine, ENGINE_NAMES } from "../lib/api";
+import { api, autoValue, type EngineInstall, type HardwareInfo, type BenchResult, type Profile, type StartedEngine, ENGINE_NAMES } from "../lib/api";
 import { useEngineStatus } from "../lib/engineStatus";
 import { errorText, modelName, tps, date } from "../lib/format";
 import { gib, gibFromMb, rigParts } from "../lib/rig";
@@ -12,6 +12,9 @@ import { TimingKey } from "../components/bench/TimingKey";
 import { ToBest } from "../components/bench/ToBest";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
+import { GettingStarted, engineReady } from "../components/help/GettingStarted";
+import { useExperience } from "../lib/experience";
+import { recommendEngine } from "../lib/recommend";
 import { Badge, Button, Chip, EmptyState, Notice, PageHeader, ProgressBar, Section, Skeleton, Stat, TableWrap, type Tone } from "../components/ui";
 
 const VERDICT_TONE: Record<string, Tone> = { valid: "ok", noisy: "warn", invalid: "bad" };
@@ -33,6 +36,12 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
   const [started, setStarted] = useState<StartedEngine[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [installs, setInstalls] = useState<EngineInstall[] | null>(null);
+  const { level, ready: levelReady } = useExperience();
+  // While "Get started" shows, its current step holds the page's one primary button.
+  const [guiding, setGuiding] = useState(false);
+  const loadInstalls = () => api.enginesInstalled().then((l) => setInstalls(l ?? [])).catch(() => setInstalls([]));
+  useEffect(() => { void loadInstalls(); }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -67,6 +76,10 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
   });
 
   const rig = hardware ? rigParts(hardware) : null;
+  // The header's main button is the next thing this machine needs, not always a benchmark.
+  const hasEngine = installs ? engineReady(installs, engines) : true;
+  const hasModel = rows.some((r) => r.m);
+  const advice = hardware && installs ? recommendEngine(hardware, installs, engines) : null;
   // The triad's key sits once, beside the first table that carries a mark.
   const runningMarked = rows.some(({ last }) => !!(last && marks.get(last.id)?.mark));
   const latestMarked = (results ?? []).slice(0, LATEST).some((r) => !!marks.get(r.id)?.mark);
@@ -89,13 +102,28 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
         }
         actions={
           <>
-            <Button icon="engine" onClick={() => onNavigate("engines")}>Manage engines</Button>
-            <Button variant="primary" icon="benchmarks" onClick={() => onNavigate("benchmarks")}>Run a benchmark</Button>
+            {!enginesLoaded || (hasEngine && hasModel) ? (
+              <>
+                <Button icon="engine" onClick={() => onNavigate("engines")}>Manage engines</Button>
+                <Button variant={guiding ? "secondary" : "primary"} icon="benchmarks" onClick={() => onNavigate("benchmarks")}>Run a benchmark</Button>
+              </>
+            ) : !hasEngine ? (
+              <Button variant={guiding ? "secondary" : "primary"} icon="engine" onClick={() => onNavigate("engines")}>Install an engine</Button>
+            ) : (
+              <>
+                <Button icon="engine" onClick={() => onNavigate("engines")}>Manage engines</Button>
+                <Button variant={guiding ? "secondary" : "primary"} icon="play" onClick={() => onNavigate("models")}>Run a model</Button>
+              </>
+            )}
           </>
         }
       />
 
       {error && <Notice tone="error">{error}</Notice>}
+
+      {levelReady && level !== "expert" && enginesLoaded && results !== null && (
+        <GettingStarted hardware={hardware} engines={engines} installs={installs} onInstalled={() => void loadInstalls()} resultsCount={results.length} onActive={setGuiding} />
+      )}
 
       <div className="grid-tiles" role="group" aria-label="Memory and GPU">
         <Stat
@@ -205,7 +233,11 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
           </TableWrap>
         ) : (
           <EmptyState icon="engine" title="No engine is running" compact action={<Button size="sm" icon="play" onClick={() => onNavigate("engines")}>Open Engines</Button>}>
-            Start LM Studio, llama.cpp, Ollama or Strata to chat and benchmark.
+            {advice
+              ? advice.present
+                ? `Launch ${ENGINE_NAMES[advice.kind]} to chat and benchmark.`
+                : `Install ${ENGINE_NAMES[advice.kind]}${gpu ? ` (recommended for your ${gpu.name})` : " (recommended for this PC)"} to chat and benchmark.`
+              : "Launch an engine to chat and benchmark."}
           </EmptyState>
         )}
       </Section>

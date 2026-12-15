@@ -2,7 +2,7 @@
 // model fits. Pure functions over the hardware, engine and suggestion data the app already has.
 import type { EngineInstall, EngineKind, EngineStatus, HardwareInfo, SuggestedEntry } from "./api";
 
-const GB = 1024 ** 3;
+const GIB = 1024 ** 3;
 
 export interface MachineSummary {
   gpuName: string | null;
@@ -17,16 +17,16 @@ export interface MachineSummary {
 export function summarizeMachine(hw: HardwareInfo): MachineSummary {
   const gpus = [...hw.gpus].sort((a, b) => b.vram_total_mb - a.vram_total_mb);
   const gpu = gpus.find((g) => g.vendor !== "none") ?? null;
-  const ramGb = hw.ram_total_bytes / GB;
+  const ramGb = hw.ram_total_bytes / GIB;
   const unified = gpu?.vendor === "apple";
   const vramGb = unified ? ramGb * 0.75 : (gpu?.vram_total_mb ?? 0) / 1024;
   let verdict: string;
   if (!gpu || vramGb < 3) verdict = "No usable GPU memory found. Small models (1B to 4B) run on the CPU, slowly but fine for trying things.";
-  else if (vramGb < 7) verdict = `${vramGb.toFixed(0)} GB of GPU memory: good for 3B to 8B models at Q4.`;
-  else if (vramGb < 13) verdict = `${vramGb.toFixed(0)} GB of GPU memory: 8B to 14B models run fully on the GPU.`;
-  else if (vramGb < 20) verdict = `${vramGb.toFixed(0)} GB of GPU memory: 14B models comfortably, and MoE models like 30B-A3B with some offload.`;
-  else if (vramGb < 40) verdict = `${vramGb.toFixed(0)} GB of GPU memory: 27B to 35B models at Q4 with a long context.`;
-  else verdict = `${vramGb.toFixed(0)} GB of GPU memory: 70B-class models at Q4, or large MoE models.`;
+  else if (vramGb < 7) verdict = `${vramGb.toFixed(0)} GiB of GPU memory: good for 3B to 8B models at Q4.`;
+  else if (vramGb < 13) verdict = `${vramGb.toFixed(0)} GiB of GPU memory: 8B to 14B models run fully on the GPU.`;
+  else if (vramGb < 20) verdict = `${vramGb.toFixed(0)} GiB of GPU memory: 14B models comfortably, and MoE models like 30B-A3B with some offload.`;
+  else if (vramGb < 40) verdict = `${vramGb.toFixed(0)} GiB of GPU memory: 27B to 35B models at Q4 with a long context.`;
+  else verdict = `${vramGb.toFixed(0)} GiB of GPU memory: 70B-class models at Q4, or large MoE models.`;
   return { gpuName: gpu?.name ?? null, vendor: gpu?.vendor ?? "none", vramGb, ramGb, unified, verdict };
 }
 
