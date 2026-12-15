@@ -122,6 +122,13 @@ export function TransferPanel({ onImported }: { onImported?: () => void }) {
                     <td>
                       <Badge tone={STATUS[p.status].tone}>{STATUS[p.status].label}</Badge>
                       {p.problems.length > 0 && <div className="small muted">{p.problems.join("; ")}</div>}
+                      {((p.args?.length ?? 0) > 0 || (p.env?.length ?? 0) > 0) && (
+                        <div className="small">
+                          {p.runs_changed && <Badge tone="warn">Check before importing</Badge>}{" "}
+                          {(p.args?.length ?? 0) > 0 && <>Extra arguments: <span className="mono">{p.args!.join(" ")}</span>. </>}
+                          {(p.env?.length ?? 0) > 0 && <>Sets environment: <span className="mono">{p.env!.join(", ")}</span>.</>}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}

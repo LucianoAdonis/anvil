@@ -1821,7 +1821,7 @@ pub struct HubRefreshInfo {
 #[tauri::command]
 pub async fn hub_refresh(state: State<'_, AppState>) -> Result<HubRefreshInfo> {
     use anvil_core::library::hub;
-    hub::refresh(&state.store.root, hub::REMOTE_URL).await?;
+    hub::refresh(&state.store.root, &hub::release_data_url("models.json").await?).await?;
     // Report what the app will actually use: an older remote file never beats newer bundled data.
     let active = hub::load(&state.store.root);
     Ok(HubRefreshInfo { version: active.version, updated: active.updated, models: active.models.len() })
@@ -1982,7 +1982,7 @@ pub struct SpecializedRefreshInfo {
 #[tauri::command]
 pub async fn specialized_refresh(state: State<'_, AppState>) -> Result<SpecializedRefreshInfo> {
     use anvil_core::library::specialized;
-    specialized::refresh(&state.store.root, specialized::REMOTE_URL).await?;
+    specialized::refresh(&state.store.root, &anvil_core::library::hub::release_data_url("specialized.json").await?).await?;
     let active = specialized::load(&state.store.root);
     Ok(SpecializedRefreshInfo { version: active.version, updated: active.updated, models: active.models.len() })
 }

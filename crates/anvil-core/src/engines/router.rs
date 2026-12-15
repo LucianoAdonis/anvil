@@ -104,6 +104,12 @@ fn ini_safe(v: &str) -> bool {
     !v.contains([';', '#', '\n', '\r']) && v.trim() == v
 }
 
+/// A preset key: letters, digits, `-` and `_`, starting with a letter or digit. Anything else
+/// (a newline, `[`, `=`) could write extra lines or sections into the preset file.
+fn ini_key_safe(k: &str) -> bool {
+    k.starts_with(|c: char| c.is_ascii_alphanumeric()) && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
 /// Command-line arguments as preset keys, in order: `--flag value` becomes `flag = value`,
 /// `--flag=value` the same, and a flag with no value after it `flag = true`. A bare value with
 /// no flag before it is an error (the preset has no place for it).
@@ -172,12 +178,18 @@ pub fn entry_for(p: &Profile, key: &str, id: &str, model_path: &str, names: Llam
                 });
             }
         }
+        if !ini_key_safe(&k) {
+            return Err(format!("the flag {flag:?} is not a plain option name, which the router's preset file cannot hold"));
+        }
         if !ini_safe(&v) {
             return Err(format!("the value of {flag} has a ; or # in it, which the router's preset file cannot hold"));
         }
         options.push((k, v));
     }
     for (k, v) in &p.env {
+        if !ini_key_safe(k) {
+            return Err(format!("the environment variable name {k:?} is not a plain option name"));
+        }
         if !ini_safe(v) {
             return Err(format!("the value of {k} has a ; or # in it, which the router's preset file cannot hold"));
         }
@@ -524,6 +536,12 @@ mod tests {
         p.env.insert("LLAMA_ARG_CACHE_RAM".into(), "0".into());
         let e = entry_for(&p, "k", "k", "/m/a.gguf", LlamaNames::CURRENT, None).unwrap();
         assert!(e.options.contains(&("LLAMA_ARG_CACHE_RAM".into(), "0".into())));
+
+        let mut p = profile();
+        p.args = vec!["--x.y".into(), "1".into()];
+        let why = entry_for(&p, "k", "k", "/m/a.gguf", LlamaNames::CURRENT, None).unwrap_err();
+        assert!(why.contains("plain option name"), "{why}");
+        assert!(ini_key_safe("n-gpu-layers") && ini_key_safe("LLAMA_ARG_X") && !ini_key_safe("x\n[y]") && !ini_key_safe("-a"));
 
         let mut p = profile();
         p.args = vec!["--made-up".into()];

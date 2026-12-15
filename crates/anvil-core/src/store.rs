@@ -246,6 +246,13 @@ impl Store {
 
     pub fn open(root: impl Into<PathBuf>) -> Result<Store> {
         let s = Store { root: root.into() };
+        // A new Anvil home is owner-only on macOS and Linux (it holds tools.json with API keys
+        // and the endpoint key file). An existing folder keeps the mode its owner chose.
+        #[cfg(unix)]
+        if !s.root.exists() {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&s.root)?;
+        }
         for d in [s.profiles_dir(), s.results_dir(), s.models_dir(), s.engines_dir(), s.logs_dir()] {
             std::fs::create_dir_all(d)?;
         }
@@ -474,6 +481,16 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    #[test]
+    fn a_new_home_is_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let root = d.path().join("Anvil");
+        super::Store::open(&root).unwrap();
+        assert_eq!(std::fs::metadata(&root).unwrap().permissions().mode() & 0o777, 0o700);
+    }
+
     #[test]
     fn tips_are_dismissed_once_and_restored() {
         let mut s = Settings::default();

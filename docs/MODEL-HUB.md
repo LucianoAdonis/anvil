@@ -124,7 +124,8 @@ Split GGUFs list every shard in `files`, in order; `bytes` is their sum. Fit lab
 
 - **Load**: the app reads `<Anvil home>/hub/models.json` when it parses and its `updated` is newer
   than the bundled copy, else the bundled data.
-- **Refresh**: `hub_refresh` downloads `https://raw.githubusercontent.com/LucianoAdonis/anvil/main/data/models.json`,
+- **Refresh**: `hub_refresh` downloads `data/models.json` as it is in the newest Anvil release tag
+  (`https://raw.githubusercontent.com/LucianoAdonis/anvil/<tag>/data/models.json`, never `main`),
   validates it (schema, unique ids, non-empty quants) and only then replaces the cache.
 - **Fit**: each quant gets the same label as Suggested models (`catalog::fit_label`: file plus 20%
   in VRAM is Fits, file within VRAM is Tight, file within VRAM plus 70% of RAM is Offload).

@@ -14,8 +14,23 @@ use crate::{Error, Result};
 
 /// The dataset shipped with this build.
 pub const BUNDLED_JSON: &str = include_str!("../../../../data/models.json");
-/// Where `refresh` fetches the latest dataset from (the same file on `main`).
-pub const REMOTE_URL: &str = "https://raw.githubusercontent.com/LucianoAdonis/anvil/main/data/models.json";
+/// The repo whose releases carry the model lists.
+pub const DATA_REPO: &str = "LucianoAdonis/anvil";
+
+/// `data/<file>` as it is in the release `tag` (not on `main`, so an unreleased merge never
+/// reaches installed apps).
+pub fn data_url(tag: &str, file: &str) -> String {
+    format!("https://raw.githubusercontent.com/{DATA_REPO}/{tag}/data/{file}")
+}
+
+/// [`data_url`] at the newest Anvil release (read from github.com's `releases/latest` redirect,
+/// which needs no API call).
+pub async fn release_data_url(file: &str) -> Result<String> {
+    let client = reqwest::Client::builder().user_agent("anvil-app").build()?;
+    let resp = client.get(format!("https://github.com/{DATA_REPO}/releases/latest")).send().await?.error_for_status()?;
+    let tag = crate::engines::install::tag_from_release_url(resp.url().as_str()).ok_or_else(|| Error::Other(format!("{DATA_REPO} has no latest release")))?;
+    Ok(data_url(&tag, file))
+}
 /// Highest `schema` this build understands. A newer file is rejected rather than misread.
 pub const SCHEMA: u32 = 1;
 /// Frontier model used for "X% of ..." when the caller does not pick one.
@@ -215,7 +230,7 @@ pub fn store_refreshed(home: &Path, body: &str) -> Result<HubData> {
     Ok(data)
 }
 
-/// Fetch `url` (normally `REMOTE_URL`) and cache it. The cache is only replaced by a valid file.
+/// Fetch `url` (normally `release_data_url("models.json")`) and cache it. The cache is only replaced by a valid file.
 pub async fn refresh(home: &Path, url: &str) -> Result<HubData> {
     let resp = reqwest::Client::builder()
         .user_agent(concat!("anvil/", env!("CARGO_PKG_VERSION")))

@@ -116,9 +116,10 @@ pub fn load(path: &Path) -> Result<ToolsConfig> {
     }
 }
 
+/// Written owner-only (0600 on macOS and Linux): server settings hold API keys.
 pub fn save(path: &Path, cfg: &ToolsConfig) -> Result<()> {
     let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_string_pretty(cfg)? + "\n")?;
+    crate::secrets::write_private(&tmp, (serde_json::to_string_pretty(cfg)? + "\n").as_bytes())?;
     std::fs::rename(&tmp, path)?;
     Ok(())
 }
@@ -339,4 +340,17 @@ mod tests {
         assert_eq!(ok.len(), 1);
         assert_eq!(bad[0].0, "filesystem");
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_config_file_is_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("tools.json");
+        std::fs::write(&path, "{}").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        save(&path, &ToolsConfig::default()).unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+
 }

@@ -2059,6 +2059,12 @@ export interface ImportItem {
   engine: string;
   status: ImportStatus;
   problems: string[];
+  /** Environment variable names the profile sets (values left out). */
+  env?: string[];
+  /** Raw arguments added to the engine command line. */
+  args?: string[];
+  /** The environment or raw arguments are new here or differ from the local profile. */
+  runs_changed?: boolean;
 }
 
 export interface ImportPlan {
