@@ -1816,9 +1816,9 @@ td.fig-lead { font-size: 15px; }
 /* The glossary drawer opens from a ? inside dialogs too: keep it above them. */
 .glossary-layer { position: fixed; z-index: 70; }
 /* Benchmarks results: the verdict column can also carry "settings not verified" and "ended early"
-   (src/components/bench/logic.ts resultMarks), so the table needs more room before the model column
-   drops under about 160px. */
-.results-table { min-width: 1240px; }
+   (src/components/bench/logic.ts resultMarks). The model column shrinks first, so at the default
+   1280px window the verdict stays in view; the table scrolls only below that. */
+.results-table { min-width: 1000px; }
 /* Home: "Get started" on a machine that is not set up yet (src/components/help/GettingStarted.tsx).
    Ruled rows like a results sheet; the current step carries the one primary button. */
 .getting-started { margin: 8px 0 24px; }
@@ -1843,3 +1843,12 @@ td.fig-lead { font-size: 15px; }
 .stat-value.stat-text { font: 600 15px/1.3 var(--sans); letter-spacing: 0; overflow-wrap: anywhere; }
 /* The 3D PC (src/components/hardware/PcView3D.tsx): the Broken Corner radius like every panel. */
 .pc-view-3d { position: relative; height: 380px; border-radius: var(--radius-lg); overflow: hidden; }
+/* Engines, Running now: the engine name never wraps, uptime stays on one line, and below 1180px
+   Stop, Restart and Logs fold to icon buttons (their names stay for screen readers). */
+.running-now td:first-child { min-width: 160px; white-space: nowrap; }
+.running-now td:first-child .truncate { max-width: 140px; }
+.running-now td:nth-last-child(2) { white-space: nowrap; }
+@media (max-width: 1180px) {
+  .running-actions .btn { width: var(--btn-h); padding: 0; }
+  .running-actions .btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+}
