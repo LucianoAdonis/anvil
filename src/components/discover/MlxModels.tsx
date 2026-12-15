@@ -131,7 +131,7 @@ export default function MlxModels({ mlxInstalled }: { mlxInstalled: boolean }) {
                   <>
                     <Badge tone="ok">Downloaded</Badge>
                     {mlxInstalled && (
-                      <Button size="sm" variant="primary" icon="play" loading={busy === s.repo} disabled={busy !== null} aria-label={`Start ${s.repo}`} onClick={() => void start(path, s.repo)}>Start</Button>
+                      <Button size="sm" icon="play" loading={busy === s.repo} disabled={busy !== null} aria-label={`Start ${s.repo}`} onClick={() => void start(path, s.repo)}>Start</Button>
                     )}
                   </>
                 ) : queued.has(s.repo) ? (

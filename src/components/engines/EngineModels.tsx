@@ -188,7 +188,7 @@ export default function EngineModels({ kind, onClose, onChanged }: { kind: Engin
                 {m.loaded ? (
                   <Button size="sm" variant="danger" icon="stop" loading={busy === m.id} disabled={busy !== null} onClick={() => void act(m, "unload")}>{unloadLabel}</Button>
                 ) : (
-                  <Button size="sm" variant="primary" icon="play" loading={busy === m.id} disabled={busy !== null} onClick={() => void act(m, "load")}>{loadLabel}</Button>
+                  <Button size="sm" icon="play" loading={busy === m.id} disabled={busy !== null} onClick={() => void act(m, "load")}>{loadLabel}</Button>
                 )}
               </li>
             ))}

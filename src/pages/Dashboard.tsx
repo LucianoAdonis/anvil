@@ -365,7 +365,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
                               <Button size="sm" icon="download" onClick={() => go("engines", "engine-packages")} aria-label={`Install ${v.name}`}>Install</Button>
                             )}
                             {onNavigate && v.state === "update_available" && (
-                              <Button size="sm" variant="primary" icon="download" onClick={() => go("engines", "engine-versions")} aria-label={`Update ${v.name}`}>Update</Button>
+                              <Button size="sm" icon="download" onClick={() => go("engines", "engine-versions")} aria-label={`Update ${v.name}`}>Update</Button>
                             )}
                             {(v.state === "update_available" || v.state === "unknown") && (
                               <a href={v.releaseUrl} target="_blank" rel="noreferrer">Release page</a>
