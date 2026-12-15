@@ -91,11 +91,16 @@ fn more_plans(kind: EngineKind, os: Os) -> InstallPlan {
             Os::Macos => v(&["brew", "install", "--cask", "jan"]),
             Os::Linux => None,
         }, None),
-        LocalAi => plan(kind, "Install LocalAI with its official script (per user on Windows, into %LOCALAPPDATA%\\LocalAI). Start it with `local-ai run --address 127.0.0.1:8080` (plain `local-ai run` listens on every network interface); Anvil finds it on port 8080. On Windows its gallery's llama-cpp backend had no Windows build on 2026-11-30; `local-ai backends install localai@windows-llama-cpp-development` worked.", "https://localai.io/installation/", match os {
-            Os::Windows => v(&["powershell", "-NoProfile", "-Command", "irm https://localai.io/install.ps1 | iex"]),
+        // The official Windows and Linux installers are scripts fetched and run in one step, with
+        // no checksum Anvil could check first, so Anvil shows the command and the user runs it.
+        LocalAi => plan(kind, "Install LocalAI with its official script (per user on Windows, into %LOCALAPPDATA%\\LocalAI). Anvil does not run downloaded scripts it cannot check: read the script at the link first if you like, then run the command yourself. Start it with `local-ai run --address 127.0.0.1:8080` (plain `local-ai run` listens on every network interface); Anvil finds it on port 8080. On Windows its gallery's llama-cpp backend had no Windows build on 2026-11-30; `local-ai backends install localai@windows-llama-cpp-development` worked.", "https://localai.io/installation/", match os {
             Os::Macos => v(&["brew", "install", "localai"]),
-            Os::Linux => v(&["sh", "-c", "curl -sSL https://localai.io/install.sh | sh"]),
-        }, None),
+            _ => None,
+        }, match os {
+            Os::Windows => Some("irm https://localai.io/install.ps1 | iex"),
+            Os::Linux => Some("curl -sSL https://localai.io/install.sh | sh"),
+            Os::Macos => None,
+        }),
         Gpt4All => plan(kind, "Install GPT4All, then switch on Settings, Application, Advanced, Enable Local API Server; Anvil finds it on port 4891. Its last release was 3.10.0 in February 2025.", "https://www.nomic.ai/gpt4all", match os {
             Os::Windows => winget("nomic.gpt4all", &[]),
             Os::Macos => v(&["brew", "install", "--cask", "gpt4all"]),
@@ -417,35 +422,20 @@ pub struct Release {
     pub assets: Vec<ReleaseAsset>,
 }
 
-/// The llama.cpp zip(s) to install: the build itself, plus runtime zips it needs
-/// (the matching `cudart-...` zip for a CUDA build on Windows).
+/// The llama.cpp archive(s) to install: the build itself, plus runtime archives it needs
+/// (the matching `cudart-...` archive for a CUDA build on Windows and Linux).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct LlamaCppAssets {
     pub main: ReleaseAsset,
     pub extra: Vec<ReleaseAsset>,
 }
 
-/// Pick the llama.cpp release zip for this OS and GPU. Asset names look like
-/// `llama-b7100-bin-win-cuda-12.4-x64.zip`, `llama-b7100-bin-win-cuda-13.1-x64.zip`,
-/// `cudart-llama-bin-win-cuda-12.4-x64.zip`, `llama-b7100-bin-win-vulkan-x64.zip`,
-/// `llama-b7100-bin-win-cpu-x64.zip`, `llama-b7100-bin-win-cpu-arm64.zip`,
-/// `llama-b7100-bin-win-hip-radeon-x64.zip`, `llama-b7100-bin-win-sycl-x64.zip`,
-/// `llama-b7100-bin-macos-arm64.zip`, `llama-b7100-bin-macos-x64.zip`,
-/// `llama-b7100-bin-ubuntu-x64.zip`, `llama-b7100-bin-ubuntu-vulkan-x64.zip`.
-///
-/// Rules (x64 assumed except macOS, where `apple` GPU means arm64):
-/// - Windows + Nvidia: the `llama-*-bin-win-cuda-<ver>-x64.zip` with the highest CUDA version
-///   (compare versions numerically: 13.1 > 12.10 > 12.4), plus `cudart-llama-bin-win-cuda-<same ver>-x64.zip`
-///   in `extra` when present.
-/// - Windows + Amd or Intel: `win-vulkan-x64`.
-/// - Windows + None: `win-cpu-x64`.
-/// - macOS + Apple: `macos-arm64`; macOS otherwise: `macos-x64`.
-/// - Linux + Nvidia/Amd/Intel: `ubuntu-vulkan-x64`; Linux + None: `ubuntu-x64`.
-///
-/// Only names that start with `llama-` and end with `.zip` count as main builds.
-/// Returns `None` when no asset matches.
+/// Pick the llama.cpp release archive for this OS, GPU and CPU (`std::env::consts::ARCH`).
+/// [`choose_llamacpp_asset_for`] with no CUDA limit; `arch` is `aarch64` for an Apple GPU and
+/// `x86_64` otherwise (the tests' shorthand).
 pub fn choose_llamacpp_asset(assets: &[ReleaseAsset], os: Os, gpu: GpuVendor) -> Option<LlamaCppAssets> {
-    choose_llamacpp_asset_for(assets, os, gpu, None)
+    let arch = if gpu == GpuVendor::Apple { "aarch64" } else { "x86_64" };
+    choose_llamacpp_asset_for(assets, os, gpu, arch, None)
 }
 
 /// The newest CUDA major version an NVIDIA card can run, or `None` when nothing rules one out.
@@ -469,117 +459,92 @@ pub fn cuda_major_limit(gpu_name: &str, driver: Option<&str>) -> Option<u32> {
     (old_driver || pre_turing).then_some(12)
 }
 
-/// [`choose_llamacpp_asset`] for a card that cannot run every CUDA version: with
-/// `max_cuda_major` set, Windows + NVIDIA takes the newest CUDA build of at most that major
-/// version, and the Vulkan build when the release has none.
-pub fn choose_llamacpp_asset_for(assets: &[ReleaseAsset], os: Os, gpu: GpuVendor, max_cuda_major: Option<u32>) -> Option<LlamaCppAssets> {
-    // Helper to parse CUDA version from a name like "...cuda-12.4-x64..."
-    let parse_cuda_version = |name: &str| -> Option<Vec<u32>> {
-        if let Some(start) = name.find("cuda-") {
-            let rest = &name[start + 5..];
-            if let Some(end) = rest.find("-x64") {
-                let ver_str = &rest[..end];
-                return Some(
-                    ver_str
-                        .split('.')
-                        .filter_map(|s| s.parse::<u32>().ok())
-                        .collect(),
-                );
-            }
-        }
-        None
-    };
+/// The CUDA version in a name like `llama-b1-bin-win-cuda-12.4-x64.zip` (`[12, 4]`).
+fn cuda_version_in(name: &str) -> Option<Vec<u32>> {
+    let rest = &name[name.find("-cuda-")? + 6..];
+    let ver = rest.split('-').next()?;
+    let parts: Vec<u32> = ver.split('.').map(|s| s.parse::<u32>().ok()).collect::<Option<_>>()?;
+    (!parts.is_empty()).then_some(parts)
+}
 
-    // Main candidates: "llama-...-bin-..." archives. Windows builds are .zip; macOS and Linux
-    // moved from .zip to .tar.gz in 2026. A ".zip" suffix below also accepts the .tar.gz twin.
+/// Pick the llama.cpp release archive(s) for this machine. Asset names (llama.cpp b13329,
+/// `.github/workflows/release-publish.yml`) look like `llama-<tag>-bin-<os>-<backend>-<arch>`:
+/// `win-cpu-{x64,arm64}.zip`, `win-vulkan-{x64,arm64}.zip`, `win-cuda-<ver>-{x64,arm64}.zip`
+/// with `cudart-llama-bin-win-cuda-<ver>-<arch>.zip`, `win-rocm-10.0-x64.zip`, `win-sycl-x64.zip`,
+/// `win-opencl-adreno-arm64.zip`, `macos-arm64.tar.gz`, `ubuntu-{x64,arm64}.tar.gz`,
+/// `ubuntu-vulkan-{x64,arm64}.tar.gz`, `ubuntu-cuda-<ver>-{x64,arm64}.tar.gz` with
+/// `cudart-llama-<tag>-bin-ubuntu-cuda-<ver>-<arch>.tar.gz`, `ubuntu-rocm-10.0-x64.tar.gz`.
+///
+/// Rules (`arch` is `x86_64` or `aarch64`, mapped to `x64` / `arm64`):
+/// - NVIDIA on Windows or Linux: the CUDA build for this OS and arch with the highest CUDA
+///   version (numerically: 13.5 > 12.10 > 12.4) of at most `max_cuda_major`, plus its `cudart`
+///   archive in `extra` when listed; else the Vulkan build.
+/// - AMD or Intel GPU: Vulkan (ROCm stays opt-in by hand).
+/// - No GPU: the CPU build (`win-cpu-<arch>`, `ubuntu-<arch>`).
+/// - macOS: `macos-arm64` on Apple Silicon. Intel Macs get nothing (llama.cpp publishes no
+///   Intel Mac build any more; see [`no_llamacpp_build_message`]).
+///
+/// Only names that start with `llama-`, contain `-bin-` and end with `.zip` or `.tar.gz` count
+/// as main builds. Returns `None` when no asset matches.
+pub fn choose_llamacpp_asset_for(assets: &[ReleaseAsset], os: Os, gpu: GpuVendor, arch: &str, max_cuda_major: Option<u32>) -> Option<LlamaCppAssets> {
+    let a = if super::release_install::is_arm(arch) { "arm64" } else { "x64" };
     let main_candidates: Vec<&ReleaseAsset> = assets
         .iter()
-        .filter(|a| a.name.starts_with("llama-") && a.name.contains("-bin-") && is_archive(&a.name))
+        .filter(|x| x.name.starts_with("llama-") && x.name.contains("-bin-") && is_archive(&x.name))
         .collect();
-    let find = |suffix: &str| {
-        let stem = suffix.trim_end_matches(".zip");
+    // `-bin-<stem>.zip` or `-bin-<stem>.tar.gz`: Windows builds are zips, macOS and Linux moved
+    // to tarballs in 2026.
+    let find = |stem: &str| {
         main_candidates
             .iter()
-            .find(|a| a.name.ends_with(suffix) || a.name.ends_with(&format!("{stem}.tar.gz")))
-            .map(|a| LlamaCppAssets { main: (*a).clone(), extra: vec![] })
+            .find(|x| x.name.ends_with(&format!("-bin-{stem}.zip")) || x.name.ends_with(&format!("-bin-{stem}.tar.gz")))
+            .map(|x| LlamaCppAssets { main: (*x).clone(), extra: vec![] })
     };
-
-    // Filter extra candidates (cudart zips)
-    let cudart_candidates: Vec<&ReleaseAsset> = assets
-        .iter()
-        .filter(|a| a.name.starts_with("cudart-llama-bin-win-cuda-") && a.name.ends_with("-x64.zip"))
-        .collect();
-
-    match os {
-        Os::Windows => match gpu {
-            GpuVendor::Nvidia => {
-                // Find best CUDA version among main candidates
-                let mut best: Option<(&ReleaseAsset, Vec<u32>)> = None;
-                // Only Windows CUDA builds: releases also ship `-bin-ubuntu-cuda-<ver>-x64`,
-                // which parse to the same CUDA version and must never be picked here.
-                for asset in main_candidates.iter().filter(|a| a.name.contains("-bin-win-cuda-")) {
-                    if let Some(ver) = parse_cuda_version(&asset.name).filter(|v| max_cuda_major.is_none_or(|m| v.first().is_some_and(|major| *major <= m))) {
-                        match &best {
-                            Some((_, current_ver)) => {
-                                // Compare lexicographically as numbers
-                                if ver > *current_ver {
-                                    best = Some((asset, ver));
-                                }
-                            }
-                            None => {
-                                best = Some((asset, ver));
-                            }
-                        }
-                    }
-                }
-
-                if let Some((main_asset, cuda_ver)) = best {
-                    // Find matching cudart extra asset
-                    let cuda_ver_str = cuda_ver.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(".");
-                    let expected_cudart_name = format!("cudart-llama-bin-win-cuda-{cuda_ver_str}-x64.zip");
-                    let extra: Vec<ReleaseAsset> = cudart_candidates
-                        .iter()
-                        .filter(|a| a.name == expected_cudart_name)
-                        .map(|a| (**a).clone())
-                        .collect();
-
-                    Some(LlamaCppAssets {
-                        main: (*main_asset).clone(),
-                        extra,
-                    })
-                } else if max_cuda_major.is_some() {
-                    // No CUDA build this card can run: Vulkan works on every NVIDIA card.
-                    find("-win-vulkan-x64.zip")
-                } else {
-                    None
-                }
+    let os_s = match os {
+        Os::Windows => "win",
+        Os::Linux => "ubuntu",
+        Os::Macos => return if a == "arm64" { find("macos-arm64") } else { None },
+    };
+    let cuda = || {
+        // Only this OS's CUDA builds: releases ship `-bin-ubuntu-cuda-<ver>-x64` next to
+        // `-bin-win-cuda-<ver>-x64`, which parse to the same version.
+        let best = main_candidates
+            .iter()
+            .filter(|x| x.name.contains(&format!("-bin-{os_s}-cuda-")) && x.name.contains(&format!("-{a}.")))
+            .filter_map(|x| cuda_version_in(&x.name).map(|v| (*x, v)))
+            .filter(|(_, v)| max_cuda_major.is_none_or(|m| v[0] <= m))
+            .max_by(|l, r| l.1.cmp(&r.1))?;
+        let ver = best.1.iter().map(u32::to_string).collect::<Vec<_>>().join(".");
+        // Windows: `cudart-llama-bin-win-cuda-13.5-x64.zip`; Linux carries the tag:
+        // `cudart-llama-b13329-bin-ubuntu-cuda-13.5-x64.tar.gz`.
+        let tail = format!("bin-{os_s}-cuda-{ver}-{a}.");
+        let extra = assets
+            .iter()
+            .filter(|x| x.name.starts_with("cudart-llama-") && x.name.contains(&tail) && is_archive(&x.name))
+            .take(1)
+            .cloned()
+            .collect();
+        Some(LlamaCppAssets { main: best.0.clone(), extra })
+    };
+    match gpu {
+        GpuVendor::Nvidia => cuda().or_else(|| find(&format!("{os_s}-vulkan-{a}"))),
+        GpuVendor::Amd | GpuVendor::Intel => find(&format!("{os_s}-vulkan-{a}")),
+        GpuVendor::None | GpuVendor::Apple => {
+            if os == Os::Windows {
+                find(&format!("win-cpu-{a}"))
+            } else {
+                find(&format!("ubuntu-{a}"))
             }
-            GpuVendor::Amd | GpuVendor::Intel => {
-                find("-win-vulkan-x64.zip")
-            }
-            GpuVendor::None => {
-                find("-win-cpu-x64.zip")
-            }
-            _ => None, // Apple GPU on Windows not specified in rules
-        },
-        Os::Macos => match gpu {
-            GpuVendor::Apple => {
-                find("-macos-arm64.zip")
-            }
-            _ => {
-                find("-macos-x64.zip")
-            }
-        },
-        Os::Linux => match gpu {
-            GpuVendor::Nvidia | GpuVendor::Amd | GpuVendor::Intel => {
-                find("-ubuntu-vulkan-x64.zip")
-            }
-            GpuVendor::None => {
-                find("-ubuntu-x64.zip")
-            }
-            _ => None,
-        },
+        }
     }
+}
+
+/// Why no llama.cpp build fits this machine, for the install error.
+pub fn no_llamacpp_build_message(tag: &str, os: Os, arch: &str) -> String {
+    if os == Os::Macos && !super::release_install::is_arm(arch) {
+        return "llama.cpp publishes no Intel Mac build: install it with Homebrew (`brew install llama.cpp`) and Anvil will find it".into();
+    }
+    format!("no llama.cpp build in {tag} matches this machine ({os:?}, {arch})")
 }
 
 /// Fetch the latest release of a GitHub repo (`owner/name`). When the API refuses (its limit is
@@ -639,6 +604,37 @@ pub fn sha256_of_digest(digest: &str) -> Option<String> {
     (hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit())).then(|| hex.to_ascii_lowercase())
 }
 
+/// Check a downloaded release file before it is written anywhere: its size against what the
+/// release lists (when it lists one), its SHA-256 against GitHub's per-file digest and against
+/// the project's own sums file (`sums`, the text of `SHA256SUMS.txt` or `*_checksums.txt`) when
+/// either exists. Fails closed: a file with neither a digest nor a sums entry is refused, since
+/// Anvil runs what it installs. Returns one line per check that passed, for the job log.
+pub fn verify_asset(asset: &ReleaseAsset, bytes: &[u8], sums: Option<(&str, &str)>) -> Result<Vec<String>> {
+    use sha2::{Digest, Sha256};
+    if asset.size > 0 && bytes.len() as u64 != asset.size {
+        return Err(Error::Invalid(format!("{} is {} bytes; the release lists {}", asset.name, bytes.len(), asset.size)));
+    }
+    let got = format!("{:x}", Sha256::digest(bytes));
+    let mut passed = Vec::new();
+    if let Some(expected) = asset.digest.as_deref().and_then(sha256_of_digest) {
+        if got != expected {
+            return Err(Error::Invalid(format!("{} checksum mismatch: GitHub lists {expected}, got {got}", asset.name)));
+        }
+        passed.push(format!("SHA-256 matches the digest GitHub lists for {}", asset.name));
+    }
+    if let Some((sums_name, text)) = sums {
+        let expected = checksum_for(text, &asset.name).ok_or_else(|| Error::Other(format!("{} is not listed in {sums_name}", asset.name)))?;
+        if got != expected {
+            return Err(Error::Invalid(format!("{} checksum mismatch: {sums_name} lists {expected}, got {got}", asset.name)));
+        }
+        passed.push(format!("SHA-256 matches {sums_name}"));
+    }
+    if passed.is_empty() {
+        return Err(Error::Invalid(format!("{} has no published checksum; Anvil will not install an unverified binary", asset.name)));
+    }
+    Ok(passed)
+}
+
 /// A token for GitHub's API from `GITHUB_TOKEN` or `GH_TOKEN`, when set (raises the limit from
 /// 60 to 5,000 requests an hour). Read-only use; it is never stored.
 fn github_token() -> Option<String> {
@@ -659,15 +655,90 @@ pub fn github_refusal(url: &str, status: u16, remaining: Option<&str>, reset: Op
     format!("{url} returned {status}")
 }
 
-/// The newest release to install for an engine. llama.cpp publishes every build (`b12859`) as a
-/// prerelease and its "latest" release is not a build at all (2026-11: `v1.1.0`, holding only
-/// `nightly-tag.txt`), so for it the newest `b<number>` release with assets wins.
-pub async fn latest_engine_release(repo: &str) -> Result<Release> {
-    if repo != "ggml-org/llama.cpp" {
+/// Which llama.cpp builds Anvil offers. Upstream makes a stable release (`v1.x`, after its API
+/// and ABI checks) every few weeks; it holds only `nightly-tag.txt`, which names the `b<number>`
+/// release with the binaries. Nightlies (`b<number>`, prereleases) come out several times a day.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum LlamaCppChannel {
+    #[default]
+    Stable,
+    Nightly,
+}
+
+pub const LLAMACPP_REPO: &str = "ggml-org/llama.cpp";
+
+/// `b13329` and the like: a llama.cpp build tag.
+pub fn is_build_tag(tag: &str) -> bool {
+    tag.len() > 1 && tag.starts_with('b') && tag[1..].chars().all(|c| c.is_ascii_digit())
+}
+
+/// The build tag a stable release's `nightly-tag.txt` names (its first build tag word).
+pub fn parse_nightly_tag(text: &str) -> Option<String> {
+    text.split_whitespace().find(|w| is_build_tag(w)).map(str::to_string)
+}
+
+/// The newest release to install for an engine. For llama.cpp, see [`llamacpp_releases`].
+pub async fn latest_engine_release(repo: &str, channel: LlamaCppChannel) -> Result<Release> {
+    if repo != LLAMACPP_REPO {
         return latest_github_release(repo).await;
     }
-    let list = github_get(&format!("https://api.github.com/repos/{repo}/releases?per_page=20")).await?;
-    pick_build_release(&list).ok_or_else(|| Error::Other(format!("no b<number> release with files in {repo}")))
+    llamacpp_releases(channel).await?.into_iter().next().ok_or_else(|| Error::Other(format!("no b<number> release with files in {repo}")))
+}
+
+/// llama.cpp releases to install from, best first. Stable: the build the newest stable release
+/// names (read through github.com's pages when the API is rate limited). Nightly: every
+/// `b<number>` release with files from the newest 20, newest first, so an install can skip a
+/// release whose files are still uploading; on a rate limit it falls back to the stable build.
+pub async fn llamacpp_releases(channel: LlamaCppChannel) -> Result<Vec<Release>> {
+    if channel == LlamaCppChannel::Nightly {
+        match github_get(&format!("https://api.github.com/repos/{LLAMACPP_REPO}/releases?per_page=20")).await {
+            Ok(list) => {
+                let builds = build_releases(&list);
+                if !builds.is_empty() {
+                    return Ok(builds);
+                }
+            }
+            Err(Error::Http(msg)) if msg.contains("rate limit") => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(vec![llamacpp_stable_build().await?])
+}
+
+/// The `b<number>` release the newest stable llama.cpp release points at.
+async fn llamacpp_stable_build() -> Result<Release> {
+    let stable = latest_github_release(LLAMACPP_REPO).await?;
+    if is_build_tag(&stable.tag) {
+        return Ok(stable);
+    }
+    let file = stable
+        .assets
+        .iter()
+        .find(|a| a.name == "nightly-tag.txt")
+        .ok_or_else(|| Error::Other(format!("llama.cpp {} has no nightly-tag.txt", stable.tag)))?;
+    let client = reqwest::Client::builder().user_agent("anvil-app").build()?;
+    let text = client.get(&file.url).send().await?.error_for_status()?.text().await?;
+    let tag = parse_nightly_tag(&text).ok_or_else(|| Error::Other(format!("llama.cpp {}'s nightly-tag.txt names no build", stable.tag)))?;
+    release_by_tag(LLAMACPP_REPO, &tag).await
+}
+
+/// One release by tag, from the API or, when it is rate limited, from the tag's asset page.
+pub async fn release_by_tag(repo: &str, tag: &str) -> Result<Release> {
+    match github_get(&format!("https://api.github.com/repos/{repo}/releases/tags/{tag}")).await {
+        Ok(v) => Ok(release_from_json(&v)),
+        Err(Error::Http(msg)) if msg.contains("rate limit") => {
+            let client = reqwest::Client::builder().user_agent("anvil-app").build()?;
+            let html = client.get(format!("https://github.com/{repo}/releases/expanded_assets/{tag}")).send().await?.error_for_status()?.text().await?;
+            Ok(Release {
+                assets: parse_expanded_assets(&html, repo, tag),
+                notes_url: format!("https://github.com/{repo}/releases/tag/{tag}"),
+                published_at: None,
+                tag: tag.to_string(),
+            })
+        }
+        Err(e) => Err(e),
+    }
 }
 
 async fn github_get(url: &str) -> Result<serde_json::Value> {
@@ -710,15 +781,28 @@ pub fn release_from_json(v: &serde_json::Value) -> Release {
     }
 }
 
-/// From a GitHub release list (newest first), the first non-draft `b<number>` release with assets.
-pub fn pick_build_release(list: &serde_json::Value) -> Option<Release> {
-    list.as_array()?
-        .iter()
-        .filter(|v| !v["draft"].as_bool().unwrap_or(false))
-        .map(release_from_json)
-        .find(|r| {
-            r.tag.len() > 1 && r.tag.starts_with('b') && r.tag[1..].chars().all(|c| c.is_ascii_digit()) && !r.assets.is_empty()
+/// From a GitHub release list (newest first), every non-draft `b<number>` release with assets.
+pub fn build_releases(list: &serde_json::Value) -> Vec<Release> {
+    list.as_array()
+        .map(|l| {
+            l.iter()
+                .filter(|v| !v["draft"].as_bool().unwrap_or(false))
+                .map(release_from_json)
+                .filter(|r| is_build_tag(&r.tag) && !r.assets.is_empty())
+                .collect()
         })
+        .unwrap_or_default()
+}
+
+/// The first of [`build_releases`].
+pub fn pick_build_release(list: &serde_json::Value) -> Option<Release> {
+    build_releases(list).into_iter().next()
+}
+
+/// The first release in `releases` with a build for this machine, and that build. Upstream
+/// creates a release before it uploads the binaries, so the newest one can be half empty.
+pub fn first_installable(releases: &[Release], os: Os, gpu: GpuVendor, arch: &str, max_cuda_major: Option<u32>) -> Option<(Release, LlamaCppAssets)> {
+    releases.iter().find_map(|r| choose_llamacpp_asset_for(&r.assets, os, gpu, arch, max_cuda_major).map(|p| (r.clone(), p)))
 }
 
 /// The SHA-256 for `file` in a `SHA256SUMS.txt` body (`<hex>  <name>` or `<hex> *<name>` lines).
@@ -802,6 +886,32 @@ pub fn find_binary_dir(root: &Path, exe: &str) -> Option<PathBuf> {
     }
     let names = vec![exe.to_string(), format!("{exe}.exe")];
     walk(root, &names, 3)
+}
+
+/// Move every file under `from` (any depth; links stay links) straight into `to`, then remove
+/// `from`. The CUDA runtime archives hold the libraries in a top folder of their own, and the
+/// llama.cpp builds load them from the server's folder only.
+pub fn move_files_flat(from: &Path, to: &Path) -> Result<usize> {
+    fn walk(dir: &Path, to: &Path, count: &mut usize) -> Result<()> {
+        for e in std::fs::read_dir(dir)? {
+            let e = e?;
+            let path = e.path();
+            let ft = e.file_type()?;
+            if ft.is_dir() {
+                walk(&path, to, count)?;
+            } else {
+                let target = to.join(e.file_name());
+                let _ = std::fs::remove_file(&target);
+                std::fs::rename(&path, &target)?;
+                *count += 1;
+            }
+        }
+        Ok(())
+    }
+    let mut count = 0;
+    walk(from, to, &mut count)?;
+    let _ = std::fs::remove_dir_all(from);
+    Ok(count)
 }
 
 /// Extract a zip into `dest` (created if missing). Rejects entries that would escape `dest`.
@@ -888,7 +998,7 @@ mod tests {
         .collect();
         let name = |os, gpu| choose_llamacpp_asset(&r, os, gpu).map(|p| p.main.name);
         assert_eq!(name(Os::Macos, GpuVendor::Apple).as_deref(), Some("llama-b12859-bin-macos-arm64.tar.gz"));
-        assert_eq!(name(Os::Macos, GpuVendor::None).as_deref(), Some("llama-b12859-bin-macos-x64.tar.gz"));
+        assert_eq!(name(Os::Macos, GpuVendor::None), None, "no Intel Mac builds any more");
         assert_eq!(name(Os::Linux, GpuVendor::None).as_deref(), Some("llama-b12859-bin-ubuntu-x64.tar.gz"));
         assert_eq!(name(Os::Linux, GpuVendor::Nvidia).as_deref(), Some("llama-b12859-bin-ubuntu-vulkan-x64.tar.gz"));
         assert_eq!(name(Os::Windows, GpuVendor::None).as_deref(), Some("llama-b12859-bin-win-cpu-x64.zip"));
@@ -945,22 +1055,35 @@ mod tests {
         ReleaseAsset { name: name.into(), url: format!("https://example.invalid/{name}"), size: 1, digest: None }
     }
 
+    /// The archive names of llama.cpp b13329 (2026-12-15), as `release-publish.yml` lists them.
     fn release() -> Vec<ReleaseAsset> {
         [
             "cudart-llama-bin-win-cuda-12.4-x64.zip",
-            "cudart-llama-bin-win-cuda-13.1-x64.zip",
-            "llama-b7100-bin-macos-arm64.zip",
-            "llama-b7100-bin-macos-x64.zip",
-            "llama-b7100-bin-ubuntu-vulkan-x64.zip",
-            "llama-b7100-bin-ubuntu-x64.zip",
-            "llama-b7100-bin-win-cpu-arm64.zip",
-            "llama-b7100-bin-win-cpu-x64.zip",
-            "llama-b7100-bin-win-cuda-12.4-x64.zip",
-            "llama-b7100-bin-win-cuda-13.1-x64.zip",
-            "llama-b7100-bin-win-hip-radeon-x64.zip",
-            "llama-b7100-bin-win-sycl-x64.zip",
-            "llama-b7100-bin-win-vulkan-x64.zip",
-            "llama-b7100-xcframework.zip.sha256",
+            "cudart-llama-bin-win-cuda-13.5-x64.zip",
+            "cudart-llama-bin-win-cuda-13.5-arm64.zip",
+            "cudart-llama-b13329-bin-ubuntu-cuda-12.8-x64.tar.gz",
+            "cudart-llama-b13329-bin-ubuntu-cuda-13.5-x64.tar.gz",
+            "cudart-llama-b13329-bin-ubuntu-cuda-13.5-arm64.tar.gz",
+            "llama-b13329-bin-macos-arm64.tar.gz",
+            "llama-b13329-bin-ubuntu-arm64.tar.gz",
+            "llama-b13329-bin-ubuntu-cuda-12.8-x64.tar.gz",
+            "llama-b13329-bin-ubuntu-cuda-13.5-arm64.tar.gz",
+            "llama-b13329-bin-ubuntu-cuda-13.5-x64.tar.gz",
+            "llama-b13329-bin-ubuntu-rocm-10.0-x64.tar.gz",
+            "llama-b13329-bin-ubuntu-vulkan-arm64.tar.gz",
+            "llama-b13329-bin-ubuntu-vulkan-x64.tar.gz",
+            "llama-b13329-bin-ubuntu-x64.tar.gz",
+            "llama-b13329-bin-win-cpu-arm64.zip",
+            "llama-b13329-bin-win-cpu-x64.zip",
+            "llama-b13329-bin-win-cuda-12.4-x64.zip",
+            "llama-b13329-bin-win-cuda-13.5-arm64.zip",
+            "llama-b13329-bin-win-cuda-13.5-x64.zip",
+            "llama-b13329-bin-win-opencl-adreno-arm64.zip",
+            "llama-b13329-bin-win-rocm-10.0-x64.zip",
+            "llama-b13329-bin-win-sycl-x64.zip",
+            "llama-b13329-bin-win-vulkan-arm64.zip",
+            "llama-b13329-bin-win-vulkan-x64.zip",
+            "llama-b13329-xcframework.zip",
         ]
         .iter()
         .map(|n| a(n))
@@ -970,9 +1093,9 @@ mod tests {
     #[test]
     fn windows_nvidia_takes_newest_cuda_and_its_runtime() {
         let pick = choose_llamacpp_asset(&release(), Os::Windows, GpuVendor::Nvidia).unwrap();
-        assert_eq!(pick.main.name, "llama-b7100-bin-win-cuda-13.1-x64.zip");
+        assert_eq!(pick.main.name, "llama-b13329-bin-win-cuda-13.5-x64.zip");
         assert_eq!(pick.extra.len(), 1);
-        assert_eq!(pick.extra[0].name, "cudart-llama-bin-win-cuda-13.1-x64.zip");
+        assert_eq!(pick.extra[0].name, "cudart-llama-bin-win-cuda-13.5-x64.zip");
     }
 
     #[test]
@@ -1005,12 +1128,15 @@ mod tests {
         assert_eq!(cuda_major_limit("NVIDIA GeForce MX450", None), None, "Turing");
         assert_eq!(cuda_major_limit("NVIDIA GeForce RTX 4070", Some("weird")), None);
 
-        let pick = choose_llamacpp_asset_for(&release(), Os::Windows, GpuVendor::Nvidia, Some(12)).unwrap();
-        assert_eq!(pick.main.name, "llama-b7100-bin-win-cuda-12.4-x64.zip");
+        let pick = choose_llamacpp_asset_for(&release(), Os::Windows, GpuVendor::Nvidia, "x86_64", Some(12)).unwrap();
+        assert_eq!(pick.main.name, "llama-b13329-bin-win-cuda-12.4-x64.zip");
         assert_eq!(pick.extra[0].name, "cudart-llama-bin-win-cuda-12.4-x64.zip");
+        let pick = choose_llamacpp_asset_for(&release(), Os::Linux, GpuVendor::Nvidia, "x86_64", Some(12)).unwrap();
+        assert_eq!(pick.main.name, "llama-b13329-bin-ubuntu-cuda-12.8-x64.tar.gz");
+        assert_eq!(pick.extra[0].name, "cudart-llama-b13329-bin-ubuntu-cuda-12.8-x64.tar.gz");
         let no_12: Vec<_> = release().into_iter().filter(|x| !x.name.contains("cuda-12")).collect();
-        let pick = choose_llamacpp_asset_for(&no_12, Os::Windows, GpuVendor::Nvidia, Some(12)).unwrap();
-        assert_eq!(pick.main.name, "llama-b7100-bin-win-vulkan-x64.zip");
+        let pick = choose_llamacpp_asset_for(&no_12, Os::Windows, GpuVendor::Nvidia, "x86_64", Some(12)).unwrap();
+        assert_eq!(pick.main.name, "llama-b13329-bin-win-vulkan-x64.zip");
         assert!(pick.extra.is_empty());
     }
 
@@ -1029,13 +1155,105 @@ mod tests {
     fn other_platforms() {
         let r = release();
         let name = |os, gpu| choose_llamacpp_asset(&r, os, gpu).map(|p| p.main.name);
-        assert_eq!(name(Os::Windows, GpuVendor::Amd).as_deref(), Some("llama-b7100-bin-win-vulkan-x64.zip"));
-        assert_eq!(name(Os::Windows, GpuVendor::Intel).as_deref(), Some("llama-b7100-bin-win-vulkan-x64.zip"));
-        assert_eq!(name(Os::Windows, GpuVendor::None).as_deref(), Some("llama-b7100-bin-win-cpu-x64.zip"));
-        assert_eq!(name(Os::Macos, GpuVendor::Apple).as_deref(), Some("llama-b7100-bin-macos-arm64.zip"));
-        assert_eq!(name(Os::Macos, GpuVendor::None).as_deref(), Some("llama-b7100-bin-macos-x64.zip"));
-        assert_eq!(name(Os::Linux, GpuVendor::Nvidia).as_deref(), Some("llama-b7100-bin-ubuntu-vulkan-x64.zip"));
-        assert_eq!(name(Os::Linux, GpuVendor::None).as_deref(), Some("llama-b7100-bin-ubuntu-x64.zip"));
+        assert_eq!(name(Os::Windows, GpuVendor::Amd).as_deref(), Some("llama-b13329-bin-win-vulkan-x64.zip"));
+        assert_eq!(name(Os::Windows, GpuVendor::Intel).as_deref(), Some("llama-b13329-bin-win-vulkan-x64.zip"));
+        assert_eq!(name(Os::Windows, GpuVendor::None).as_deref(), Some("llama-b13329-bin-win-cpu-x64.zip"));
+        assert_eq!(name(Os::Macos, GpuVendor::Apple).as_deref(), Some("llama-b13329-bin-macos-arm64.tar.gz"));
+        assert_eq!(name(Os::Macos, GpuVendor::None), None, "no Intel Mac build");
+        assert_eq!(name(Os::Linux, GpuVendor::Amd).as_deref(), Some("llama-b13329-bin-ubuntu-vulkan-x64.tar.gz"));
+        assert_eq!(name(Os::Linux, GpuVendor::None).as_deref(), Some("llama-b13329-bin-ubuntu-x64.tar.gz"));
+        assert!(no_llamacpp_build_message("b1", Os::Macos, "x86_64").contains("brew install llama.cpp"));
+        assert!(no_llamacpp_build_message("b1", Os::Linux, "x86_64").contains("b1"));
+    }
+
+    #[test]
+    fn linux_nvidia_takes_cuda_and_its_runtime() {
+        let pick = choose_llamacpp_asset(&release(), Os::Linux, GpuVendor::Nvidia).unwrap();
+        assert_eq!(pick.main.name, "llama-b13329-bin-ubuntu-cuda-13.5-x64.tar.gz");
+        assert_eq!(pick.extra.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), ["cudart-llama-b13329-bin-ubuntu-cuda-13.5-x64.tar.gz"]);
+        // An older release without Linux CUDA builds: Vulkan.
+        let old: Vec<_> = release().into_iter().filter(|x| !x.name.contains("ubuntu-cuda")).collect();
+        assert_eq!(choose_llamacpp_asset(&old, Os::Linux, GpuVendor::Nvidia).unwrap().main.name, "llama-b13329-bin-ubuntu-vulkan-x64.tar.gz");
+    }
+
+    #[test]
+    fn arm_machines_get_arm_builds() {
+        let r = release();
+        let pick = |os, gpu| choose_llamacpp_asset_for(&r, os, gpu, "aarch64", None).unwrap();
+        // DGX Spark / GB10, Jetson, Grace.
+        let spark = pick(Os::Linux, GpuVendor::Nvidia);
+        assert_eq!(spark.main.name, "llama-b13329-bin-ubuntu-cuda-13.5-arm64.tar.gz");
+        assert_eq!(spark.extra[0].name, "cudart-llama-b13329-bin-ubuntu-cuda-13.5-arm64.tar.gz");
+        assert_eq!(pick(Os::Linux, GpuVendor::None).main.name, "llama-b13329-bin-ubuntu-arm64.tar.gz");
+        assert_eq!(pick(Os::Linux, GpuVendor::Amd).main.name, "llama-b13329-bin-ubuntu-vulkan-arm64.tar.gz");
+        // Snapdragon Windows laptops.
+        assert_eq!(pick(Os::Windows, GpuVendor::None).main.name, "llama-b13329-bin-win-cpu-arm64.zip");
+        assert_eq!(pick(Os::Windows, GpuVendor::Intel).main.name, "llama-b13329-bin-win-vulkan-arm64.zip");
+        let nv = pick(Os::Windows, GpuVendor::Nvidia);
+        assert_eq!(nv.main.name, "llama-b13329-bin-win-cuda-13.5-arm64.zip");
+        assert_eq!(nv.extra[0].name, "cudart-llama-bin-win-cuda-13.5-arm64.zip");
+        assert_eq!(pick(Os::Macos, GpuVendor::Apple).main.name, "llama-b13329-bin-macos-arm64.tar.gz");
+    }
+
+    #[test]
+    fn windows_nvidia_falls_back_to_vulkan() {
+        let no_cuda: Vec<_> = release().into_iter().filter(|x| !x.name.contains("cuda")).collect();
+        assert_eq!(choose_llamacpp_asset(&no_cuda, Os::Windows, GpuVendor::Nvidia).unwrap().main.name, "llama-b13329-bin-win-vulkan-x64.zip");
+    }
+
+    #[test]
+    fn verify_asset_checks_size_and_digest_and_fails_closed() {
+        use sha2::{Digest, Sha256};
+        let body = b"llama";
+        let hex = format!("{:x}", Sha256::digest(body));
+        let mut asset = ReleaseAsset { name: "x.zip".into(), url: "u".into(), size: 5, digest: Some(format!("sha256:{hex}")) };
+        assert_eq!(verify_asset(&asset, body, None).unwrap(), ["SHA-256 matches the digest GitHub lists for x.zip"]);
+        assert!(verify_asset(&asset, b"llamas", None).unwrap_err().to_string().contains("bytes"));
+        asset.size = 0;
+        assert!(verify_asset(&asset, b"other", None).unwrap_err().to_string().contains("mismatch"));
+        let sums = format!("{hex}  x.zip\n");
+        assert_eq!(verify_asset(&asset, body, Some(("SUMS", &sums))).unwrap().len(), 2);
+        asset.digest = None;
+        assert_eq!(verify_asset(&asset, body, Some(("SUMS", &sums))).unwrap(), ["SHA-256 matches SUMS"]);
+        assert!(verify_asset(&asset, body, Some(("SUMS", "")))  .is_err(), "not listed");
+        let e = verify_asset(&asset, body, None).unwrap_err().to_string();
+        assert!(e.contains("no published checksum"), "{e}");
+    }
+
+    #[test]
+    fn stable_channel_reads_the_build_tag() {
+        assert_eq!(parse_nightly_tag("b13329\n").as_deref(), Some("b13329"));
+        assert_eq!(parse_nightly_tag("tag: b12 extra").as_deref(), Some("b12"));
+        assert_eq!(parse_nightly_tag("v1.1.1"), None);
+        assert!(is_build_tag("b1") && !is_build_tag("b") && !is_build_tag("v1.0") && !is_build_tag("llama.cpp"));
+        assert_eq!(serde_json::to_string(&LlamaCppChannel::default()).unwrap(), "\"stable\"");
+    }
+
+    #[test]
+    fn install_skips_a_release_whose_files_are_still_uploading() {
+        let list = serde_json::json!([
+            {"tag_name": "b13330", "assets": [{"name": "llama-b13330-bin-macos-arm64.tar.gz", "browser_download_url": "u", "size": 1}]},
+            {"tag_name": "b13329", "assets": [{"name": "llama-b13329-bin-win-cpu-x64.zip", "browser_download_url": "u", "size": 1}]}
+        ]);
+        let rs = build_releases(&list);
+        assert_eq!(rs.len(), 2);
+        let (r, pick) = first_installable(&rs, Os::Windows, GpuVendor::None, "x86_64", None).unwrap();
+        assert_eq!((r.tag.as_str(), pick.main.name.as_str()), ("b13329", "llama-b13329-bin-win-cpu-x64.zip"));
+        assert!(first_installable(&rs, Os::Linux, GpuVendor::None, "x86_64", None).is_none());
+    }
+
+    #[test]
+    fn runtime_files_move_next_to_the_server() {
+        let d = tempfile::tempdir().unwrap();
+        let from = d.path().join("extra-1");
+        std::fs::create_dir_all(from.join("cudart-b1").join("lib")).unwrap();
+        std::fs::write(from.join("cudart-b1").join("libcudart.so.13"), b"a").unwrap();
+        std::fs::write(from.join("cudart-b1").join("lib").join("libcublas.so.13"), b"b").unwrap();
+        let to = d.path().join("bin");
+        std::fs::create_dir_all(&to).unwrap();
+        assert_eq!(move_files_flat(&from, &to).unwrap(), 2);
+        assert!(to.join("libcudart.so.13").is_file() && to.join("libcublas.so.13").is_file());
+        assert!(!from.exists());
     }
 
     #[test]
@@ -1135,6 +1353,11 @@ ffff *install.sh
         assert!(install_plan(EngineKind::MlxLm, Os::Macos).summary.contains("Apple Silicon"));
         assert!(install_plan(EngineKind::MlxLm, Os::Windows).command.is_none());
         assert!(install_plan(EngineKind::Msty, Os::Windows).command.is_none(), "the winget package is the old 1.x app");
+        // Remote install scripts are shown, never piped into a shell by Anvil.
+        for os in [Os::Windows, Os::Linux] {
+            let p = install_plan(EngineKind::LocalAi, os);
+            assert!(p.command.is_none() && p.manual.unwrap().contains("localai.io/install"));
+        }
     }
 
     #[test]

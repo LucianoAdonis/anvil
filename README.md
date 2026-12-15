@@ -94,7 +94,26 @@ cargo run -p anvil-cli --release -- engines
 cargo run -p anvil-cli --release -- bench --suite quick
 ```
 
-`anvil` with no arguments prints every command (`hw`, `engines`, `installed`, `models`, `info`, `suites`, `bench`, `results`, `report`, `profiles`).
+`anvil` with no arguments (or `anvil --help`) prints every command with its options.
+
+### Linux (builds in CI, not released or tested yet)
+
+The desktop app compiles on Ubuntu 22.04 and later in CI. Besides Rust, Node and pnpm it needs WebKitGTK and friends:
+
+```bash
+sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+pnpm install && pnpm tauri dev
+```
+
+## CLI
+
+Every release ships the `anvil` command-line tool next to the app: `anvil-cli-windows-x64.exe` (rename it to `anvil.exe`) and a zip for macOS. On a Mac, unzip it and run it from Terminal:
+
+```bash
+unzip anvil-cli-macos-*.zip && ./anvil hw
+```
+
+`anvil` with no arguments lists every command: hardware and storage (`hw`, `storage`), engines (`engines`, `installed`, `preflight`), models (`models`, `info`), benchmarks (`suites`, `bench`, `run`, `results`, `report`), `profiles`, community results (`share`, `community`), `build` and `--version`. From source: `cargo run -p anvil-cli --release -- <command>`.
 
 ### Preview the UI in a browser
 

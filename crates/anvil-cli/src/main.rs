@@ -24,9 +24,11 @@ USAGE:
   anvil models                     List GGUF files in the library and engine folders
   anvil info <file.gguf> [--context N] [--kv q8_0]
                                    Read a GGUF header and estimate whether it fits
+                                   (default 32768 tokens, f16 cache)
   anvil suites                     List the standard benchmark suites
   anvil bench [--url URL] [--model ID] [--suite quick|standard|deep] [--thinking off|on|default]
-              [--profile NAME]     Run a suite and save the result
+              [--profile NAME]     Run a suite and save the result (suite and thinking
+                                   default to Settings; a profile brings its own)
   anvil results                    List saved results
   anvil report <id> [--vs <id>]    Print a result (or a comparison) as Markdown
   anvil preflight                  Show running programs that would skew a benchmark
@@ -38,9 +40,10 @@ USAGE:
   anvil run <quality|multi-agent|thinking-pair|parallel-sweep|suite> --url URL --model ID
             [--thinking off|on|default] [--suite S] [--levels 1,2,4] [--turns N] [--label L]
                                    Run any of the app's run types and save the result
-  anvil --version                  Print the version
+                                   (thinking defaults to off)
   anvil build [--tier ID]          This PC's build tier, community-reported speeds and the
                                    biggest models it can run (JSON)
+  anvil --version                  Print the version
 
 Files live in ~/Anvil (set ANVIL_HOME to move them, or put portable.flag next to the program).";
 
@@ -368,7 +371,12 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
             let model = flag(args, "--model").ok_or_else(|| anvil_core::Error::Invalid("run needs --model".into()))?;
             let settings = store.settings()?;
             let found = detect::detect_local(&settings.ports, None).await;
-            let engine = found.iter().find(|e| e.base_url == url.trim_end_matches('/')).cloned();
+            // Same lookup as `bench`: localhost vs 127.0.0.1 or a trailing /v1 still match, and a
+            // port the settings do not probe is asked directly.
+            let engine = match found.iter().find(|e| anvil_core::engines::runstate::same_endpoint(&e.base_url, &url)).cloned() {
+                Some(e) => Some(e),
+                None => detect::probe_url(&detect::client(std::time::Duration::from_secs(3)), &url, None).await.ok().flatten(),
+            };
             let levels = flag(args, "--levels").map(|s| s.split(',').filter_map(|x| x.trim().parse().ok()).collect::<Vec<u32>>());
             let req = anvil_core::bench::modes::TypedRequest {
                 run_type: run_type.clone(),

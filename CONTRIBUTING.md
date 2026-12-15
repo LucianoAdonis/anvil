@@ -31,6 +31,12 @@ pnpm typecheck
 
 Agent-written code is welcome under the same rules; see [AGENTS.md](AGENTS.md) for how this repo uses a local model.
 
+## Cutting a release (owner)
+
+1. Bump the version in `src-tauri/tauri.conf.json`, `package.json` and the `[workspace.package]` of `Cargo.toml` to the same `x.y.z`, run `cargo check` so `Cargo.lock` follows, and mention `x.y.z` in `.github/release-notes.md`. `node scripts/check-version.mjs` checks the three files (CI runs it on every pull request).
+2. Merge, wait for CI on `main`, then push the tag `vx.y.z`. A tag with a hyphen (`v0.7.0-rc.1`) is a prerelease; its files may carry `0.7.0-rc.1` or the plain `0.7.0`.
+3. `release.yml` runs CI again on the tagged commit and refuses a tag that does not match the version (`check-version.mjs --tag`), before it builds anything. If a later step fails, "Re-run all jobs" picks up the draft release it already made (not on the SignPath path: push a new tag there, see [docs/SIGNING.md](docs/SIGNING.md)).
+
 ## Benchmark results
 
 Measurements and engine write-ups go to [local-llm-benchmarks](https://github.com/LucianoAdonis/local-llm-benchmarks), not here.

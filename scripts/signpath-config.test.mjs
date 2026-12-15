@@ -75,8 +75,8 @@ test("installers: the paths are Tauri's bundle names, and the updater manifest a
   const msi = withVersion(elements(configs.installers, "msi-file")[0].path);
   assert.equal(nsis, `${conf.productName}_${conf.version}_x64-setup.exe`);
   assert.equal(msi, `${conf.productName}_${conf.version}_x64_en-US.msi`);
-  assert.deepEqual(classify(nsis), { keys: ["windows-x86_64"], rank: 2 });
-  assert.deepEqual(classify(msi), { keys: ["windows-x86_64"], rank: 1 });
+  assert.deepEqual(classify(nsis), { keys: ["windows-x86_64"], rank: 2, kind: "nsis" });
+  assert.deepEqual(classify(msi), { keys: ["windows-x86_64"], rank: 1, kind: "msi" });
   assert.equal(elements(configs.installers, "msi-file")[0].subject, conf.productName);
 });
 

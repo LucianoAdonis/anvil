@@ -1,0 +1,12 @@
+# Changes to workflows, release and signing scripts, the updater and app security settings wait
+# for the owner's review (with "Require review from Code Owners" on main).
+/.github/ @LucianoAdonis
+/scripts/updater-manifest.mjs @LucianoAdonis
+/scripts/check-version.mjs @LucianoAdonis
+/scripts/sign-windows.ps1 @LucianoAdonis
+/scripts/setup-artifact-signing.ps1 @LucianoAdonis
+/scripts/assert-authenticode.ps1 @LucianoAdonis
+/.signpath/ @LucianoAdonis
+/src-tauri/tauri*.json @LucianoAdonis
+/src-tauri/capabilities/ @LucianoAdonis
+/deny.toml @LucianoAdonis

@@ -15,7 +15,8 @@
 //!
 //! Downloads come over HTTPS from GitHub, their size must match what the release lists, each
 //! file is checked against the SHA-256 digest GitHub records for it (when listed), and
-//! llama-swap's archive is also checked against its own SHA-256 sums file.
+//! llama-swap's archive is also checked against its own SHA-256 sums file. A file with neither
+//! is refused (`install::verify_asset`).
 
 use std::path::{Path, PathBuf};
 
@@ -108,7 +109,6 @@ pub fn checksum_asset(assets: &[ReleaseAsset]) -> Option<ReleaseAsset> {
 /// Download, check and place the engine. `progress` gets one line per step. Returns the
 /// release tag.
 pub async fn install_release(engines_dir: &Path, kind: EngineKind, os: Os, gpu: GpuVendor, arch: &str, progress: impl Fn(String)) -> Result<String> {
-    use sha2::{Digest, Sha256};
     let src = release_source(kind).ok_or_else(|| Error::Invalid(format!("{} is not installed from a release file", kind.display_name())))?;
     progress(format!("Reading the latest {} release from github.com/{}", kind.display_name(), src.repo));
     let release = install::latest_github_release(src.repo).await?;
@@ -117,26 +117,14 @@ pub async fn install_release(engines_dir: &Path, kind: EngineKind, os: Os, gpu: 
     let client = reqwest::Client::builder().user_agent("anvil-app").build()?;
     progress(format!("Downloading {} ({:.0} MB)", asset.name, asset.size as f64 / 1e6));
     let bytes = client.get(&asset.url).send().await?.error_for_status()?.bytes().await?;
-    if asset.size > 0 && bytes.len() as u64 != asset.size {
-        return Err(Error::Invalid(format!("{} is {} bytes; the release lists {}", asset.name, bytes.len(), asset.size)));
-    }
     // GitHub records a SHA-256 for every release file (2025 on), so KoboldCpp and llamafile,
-    // which publish no checksum file, are checked too.
-    if let Some(expected) = asset.digest.as_deref().and_then(install::sha256_of_digest) {
-        let got = format!("{:x}", Sha256::digest(&bytes));
-        if got != expected {
-            return Err(Error::Invalid(format!("{} checksum mismatch: GitHub lists {expected}, got {got}", asset.name)));
-        }
-        progress(format!("SHA-256 matches the digest GitHub lists for {}", asset.name));
-    }
-    if let Some(sums) = checksum_asset(&release.assets) {
-        let text = client.get(&sums.url).send().await?.error_for_status()?.text().await?;
-        let expected = install::checksum_for(&text, &asset.name).ok_or_else(|| Error::Other(format!("{} is not listed in {}", asset.name, sums.name)))?;
-        let got = format!("{:x}", Sha256::digest(&bytes));
-        if got != expected {
-            return Err(Error::Invalid(format!("{} checksum mismatch: expected {expected}, got {got}", asset.name)));
-        }
-        progress(format!("SHA-256 matches {}", sums.name));
+    // which publish no checksum file, are checked too. A file with no checksum at all is refused.
+    let sums = match checksum_asset(&release.assets) {
+        Some(sums) => Some((sums.name.clone(), client.get(&sums.url).send().await?.error_for_status()?.text().await?)),
+        None => None,
+    };
+    for line in install::verify_asset(&asset, &bytes, sums.as_ref().map(|(n, t)| (n.as_str(), t.as_str())))? {
+        progress(line);
     }
     let folder = engines_dir.join(src.folder);
     std::fs::create_dir_all(&folder)?;

@@ -25,6 +25,8 @@ OUT = ROOT / "site" / "es" / "index.html"
 # (English, Spanish). Order matters only where one string contains another: longer first.
 TEXT: list[tuple[str, str]] = [
     # Head
+    ('content="Anvil home screen with this machine, running engines and the latest benchmark results"',
+     'content="Pantalla de inicio de Anvil con este equipo, los motores en marcha y los últimos resultados de benchmark"'),
     ("<title>Anvil: run local AI models without the guesswork</title>",
      "<title>Anvil: corre modelos de IA locales sin adivinar</title>"),
     ('content="Anvil is a free, open-source desktop app that installs local AI engines, finds models that fit your PC, benchmarks them, and chats with tools. No account, no telemetry."',
@@ -98,6 +100,7 @@ TEXT: list[tuple[str, str]] = [
     ("Install, update, launch and stop engines from package cards with a live console. Each engine lists the models it can load, and Anvil shows the exact command before it runs anything.",
      "Instala, actualiza, inicia y detén motores desde tarjetas con una consola en vivo. Cada motor lista los modelos que puede cargar, y Anvil muestra el comando exacto antes de ejecutar cualquier cosa."),
     ("<li>Official builds for your GPU, checksums verified</li>", "<li>Versiones oficiales para tu GPU, con checksums verificados</li>"),
+    ("<li>One llama.cpp URL for every tool: profiles load on demand in a router</li>", "<li>Una sola URL de llama.cpp para todas tus herramientas: los perfiles se cargan a pedido en un router</li>"),
     ("<li>Profiles for context, parallel slots, GPU layers and KV cache</li>", "<li>Perfiles para contexto, slots en paralelo, capas en GPU y caché KV</li>"),
     ("<li>Never changes an engine's own settings without asking</li>", "<li>Nunca cambia la configuración propia de un motor sin preguntarte</li>"),
     ('alt="Engines page listing installed engines and the models each one can load"', 'alt="Página de motores con los motores instalados y los modelos que puede cargar cada uno"'),
@@ -118,7 +121,7 @@ TEXT: list[tuple[str, str]] = [
     ("<h3>MCP tools, installed and tested</h3>", "<h3>Herramientas MCP, instaladas y probadas</h3>"),
     ("A sourced catalog of 22 MCP servers for web search, browsers, files, git, memory, databases and docs, each with its privacy class and license. Install and test one with the command shown first.",
      "Un catálogo con fuentes de 22 servidores MCP para búsqueda web, navegadores, archivos, git, memoria, bases de datos y documentación, cada uno con su nivel de privacidad y su licencia. Instala y prueba uno viendo antes el comando."),
-    ("<li>One tools.json, written into LM Studio, Claude Code, OpenCode, Continue, Cline and Zed</li>", "<li>Un solo tools.json, escrito en LM Studio, Claude Code, OpenCode, Continue, Cline y Zed</li>"),
+    ("<li>One tools.json, written as MCP config into LM Studio, Claude Code, OpenCode, Continue, Cline and Zed</li>", "<li>Un solo tools.json, escrito como configuración MCP en LM Studio, Claude Code, OpenCode, Continue, Cline y Zed</li>"),
     ("<li>Reusable skills as plain Markdown files</li>", "<li>Skills reutilizables como archivos Markdown simples</li>"),
     ("<li>User scope only: never global, never elevated</li>", "<li>Solo para tu usuario: nunca global, nunca con permisos de administrador</li>"),
     ('alt="Tools page with the MCP server catalog and prerequisites"', 'alt="Página de herramientas con el catálogo de servidores MCP y sus requisitos"'),
@@ -152,8 +155,8 @@ TEXT: list[tuple[str, str]] = [
     ("What your hardware can run, how fast each drive is, and where your models should live.",
      "Qué puede correr tu hardware, qué tan rápido es cada disco y dónde conviene guardar tus modelos."),
     ("<h3>Use it from your tools</h3>", "<h3>Úsalo desde tus herramientas</h3>"),
-    ("Ready configs for Claude Code, OpenCode, Continue, Aider, Cline, Zed and Open WebUI.",
-     "Configuraciones listas para Claude Code, OpenCode, Continue, Aider, Cline, Zed y Open WebUI."),
+    ("Ready connection configs (endpoint and model) for Claude Code, OpenCode, Continue, Aider, Cline, Zed and Open WebUI.",
+     "Configuraciones de conexión listas (endpoint y modelo) para Claude Code, OpenCode, Continue, Aider, Cline, Zed y Open WebUI."),
     ("<h3>Optimizer</h3>", "<h3>Optimizador</h3>"),
     ("Settings for several agents on one model, coding assistants or batch jobs, each labelled measured, estimate or rule of thumb.",
      "Ajustes para varios agentes sobre un mismo modelo, asistentes de código o trabajos por lote, cada uno marcado como medido, estimado o regla práctica."),
@@ -178,7 +181,7 @@ TEXT: list[tuple[str, str]] = [
      "Tokens por segundo esperados para tamaños de modelo populares en Macs de M1 a M5, PCs desde una RTX 3060 hasta dos RTX 3090, PCs con memoria compartida y equipos solo con CPU, con llama.cpp, LM Studio, Ollama, MLX y vLLM lado a lado. Medido donde alguien lo corrió, con la fuente enlazada; en el resto, estimaciones marcadas como tales."),
     ('aria-label="What is in the simulator"', 'aria-label="Qué trae el simulador"'),
     ('</strong>machines</li>', '</strong>equipos</li>'),
-    ('</strong>model sizes</li>', '</strong>tamaños de modelo</li>'),
+    ('</strong>models</li>', '</strong>modelos</li>'),
     ('</strong>engines</li>', '</strong>motores</li>'),
     ('</strong>measured cells</li>', '</strong>celdas medidas</li>'),
     ('href="simulator/">Open the speed simulator</a>', 'href="simulator/">Abrir el simulador de velocidad</a>'),
@@ -191,8 +194,9 @@ TEXT: list[tuple[str, str]] = [
      "Aproximado: las estimaciones caen dentro de un ±30% para decode. Tu propio benchmark vale más que cualquier tabla."),
     # Engines
     ("Works with the engines you already use", "Funciona con los motores que ya usas"),
-    ('An engine (also called a runtime, backend or inference server) is the program that runs the model. Anvil installs and starts some itself and connects to the rest, and each install path is <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/E2E-ENGINES.md">tested end to end on Windows</a>.',
-     'Un motor (también llamado runtime, backend o servidor de inferencia) es el programa que corre el modelo. Anvil instala e inicia algunos por su cuenta y se conecta al resto, y cada forma de instalación está <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/E2E-ENGINES.md">probada de punta a punta en Windows</a> (en inglés).'),
+    ('An engine (also called a runtime, backend or inference server) is the program that runs the model. Anvil installs and starts some itself and connects to the rest. Install, launch and benchmark are <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/E2E-ENGINES.md">checked end to end on Windows</a> for KoboldCpp, llamafile, llama-swap, Ollama, LocalAI and Jan.',
+     'Un motor (también llamado runtime, backend o servidor de inferencia) es el programa que corre el modelo. Anvil instala e inicia algunos por su cuenta y se conecta al resto. La instalación, el inicio y el benchmark están <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/E2E-ENGINES.md">probados de punta a punta en Windows</a> (en inglés) para KoboldCpp, llamafile, llama-swap, Ollama, LocalAI y Jan.'),
+    ('<span class="engine-name">Basalt (untested)</span>', '<span class="engine-name">Basalt (sin probar)</span>'),
     ('Logos are trademarks of their owners and appear only to identify the software. Anvil is not affiliated with or endorsed by these projects. Sources: <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/ENGINE-LOGOS.md">engine logo provenance</a>.',
      'Los logos son marcas de sus dueños y aparecen solo para identificar el software. Anvil no está afiliado a estos proyectos ni cuenta con su respaldo. Fuentes: <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/ENGINE-LOGOS.md">origen de los logos</a>.'),
     # Privacy
@@ -217,12 +221,13 @@ TEXT: list[tuple[str, str]] = [
      'Cada botón descarga el instalador directamente. Las notas de la versión están <a href="https://github.com/LucianoAdonis/anvil/releases/latest">en GitHub</a>.'),
     ("Windows 10 and 11, 64-bit. Installs for your user, no admin needed.", "Windows 10 y 11, de 64 bits. Se instala para tu usuario, sin permisos de administrador."),
     (">Installer (.exe)</a>", ">Instalador (.exe)</a>"),
-    (">MSI package</a>", ">Paquete MSI</a>"),
+    (">MSI package (per machine, needs admin)</a>", ">Paquete MSI (para todo el equipo, pide administrador)</a>"),
+    (">Command-line tool (Apple Silicon)</a>", ">Herramienta de línea de comandos (Apple Silicon)</a>"),
     (">Command-line tool</a>", ">Herramienta de línea de comandos</a>"),
     ("macOS 11 or later. Made for Apple Silicon; Intel Macs run it too, without MLX.", "macOS 11 o posterior. Hecho para Apple Silicon; también corre en Macs con Intel, sin MLX."),
     (">Disk image (.dmg)</a>", ">Imagen de disco (.dmg)</a>"),
     ("<h3>Build from source</h3>", "<h3>Compila desde el código</h3>"),
-    ("Rust, Node and pnpm. Works on Windows, macOS and Linux.", "Rust, Node y pnpm. Funciona en Windows, macOS y Linux."),
+    ("Rust, Node and pnpm. Works on Windows and macOS; Linux compiles in CI but is untested.", "Rust, Node y pnpm. Funciona en Windows y macOS; en Linux compila en CI, pero no está probado."),
     (">Build instructions</a>", ">Instrucciones de compilación</a>"),
     ('The macOS app is signed and notarized by Apple, so it opens like any other app. The Windows installer is not code-signed yet, so SmartScreen warns the first time: choose "More info", then "Run anyway". Signed Windows builds are coming through the SignPath Foundation program: see the <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">code signing policy</a>.',
      'La app para macOS está firmada y notarizada por Apple, así que se abre como cualquier otra app. El instalador de Windows todavía no tiene firma de código, así que SmartScreen te avisa la primera vez: elige "Más información" y luego "Ejecutar de todas formas". Las versiones firmadas para Windows vienen a través del programa SignPath Foundation: revisa la <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">política de firma de código</a>.'),
@@ -275,6 +280,10 @@ TEXT: list[tuple[str, str]] = [
     ("<strong>Getting started</strong><span>Install, first run and the main screens.</span>", "<strong>Primeros pasos</strong><span>Instalación, primer inicio y las pantallas principales.</span>"),
     ("<strong>What Anvil changes on your PC</strong><span>Every folder it writes, every network call, how to uninstall.</span>", "<strong>Qué cambia Anvil en tu PC</strong><span>Cada carpeta que escribe, cada conexión de red, cómo desinstalarlo.</span>"),
     ("<h3>Using Anvil</h3>", "<h3>Usar Anvil</h3>"),
+    ("<strong>llama.cpp router</strong><span>One URL for every tool: how profiles load on demand.</span>", "<strong>Router de llama.cpp</strong><span>Una URL para todas tus herramientas: cómo se cargan los perfiles a pedido.</span>"),
+    ("<strong>Mac: MLX</strong><span>MLX-LM on Apple Silicon: install, models and the server.</span>", "<strong>Mac: MLX</strong><span>MLX-LM en Apple Silicon: instalación, modelos y el servidor.</span>"),
+    ("<strong>Mac: the GPU memory limit</strong><span>Signing, notarization and how much memory the GPU may use.</span>", "<strong>Mac: el límite de memoria de la GPU</strong><span>Firma, notarización y cuánta memoria puede usar la GPU.</span>"),
+    ("<strong>Hardware and storage</strong><span>The hardware view, upgrade advice and where to keep models.</span>", "<strong>Hardware y almacenamiento</strong><span>La vista del hardware, consejos de mejora y dónde guardar los modelos.</span>"),
     ("<span>Folders, memories, attachments, shortcuts and where chats are stored.</span>", "<span>Carpetas, memorias, adjuntos, atajos y dónde se guardan los chats.</span>"),
     ("<strong>Tools and MCP</strong><span>The catalog, the tool loop and its safety rules, client configs.</span>", "<strong>Herramientas y MCP</strong><span>El catálogo, el ciclo de herramientas y sus reglas de seguridad, configuraciones de clientes.</span>"),
     ("<strong>Model hub</strong><span>Where every size, license and score comes from.</span>", "<strong>Catálogo de modelos</strong><span>De dónde sale cada tamaño, licencia y puntaje.</span>"),
@@ -287,6 +296,8 @@ TEXT: list[tuple[str, str]] = [
     ("<strong>Multi-agent test</strong><span>How Anvil simulates several coding agents sharing one engine.</span>", "<strong>Prueba multiagente</strong><span>Cómo Anvil simula varios agentes de código compartiendo un motor.</span>"),
     ("<strong>Community results</strong><span>What sharing sends, and how results are compared.</span>", "<strong>Resultados de la comunidad</strong><span>Qué envía la opción de compartir y cómo se comparan los resultados.</span>"),
     ("<strong>Engines, end to end</strong><span>Each engine installed, launched, benchmarked and stopped on Windows.</span>", "<strong>Motores, de punta a punta</strong><span>Cada motor instalado, iniciado, medido y detenido en Windows.</span>"),
+    ("<strong>Engines on a Mac</strong><span>Every start path checked on a MacBook Air M4.</span>", "<strong>Motores en un Mac</strong><span>Cada forma de iniciar un motor, revisada en un MacBook Air M4.</span>"),
+    (">15 December 2026</time>", ">15 de diciembre de 2026</time>"),
     ('List reviewed <time id="docs-reviewed"', 'Lista revisada el <time id="docs-reviewed"'),
     ('>All documents on GitHub</a>', '>Todos los documentos en GitHub</a>'),
 ]
@@ -310,7 +321,8 @@ def build(html: str) -> str:
     # The Spanish page's own identity.
     html = html.replace('<html lang="en" data-windows-signing=', '<html lang="es" data-base="../" data-windows-signing=')
     html = html.replace('<link rel="canonical" href="https://anvil.neorgon.com/" />', '<link rel="canonical" href="https://anvil.neorgon.com/es/" />')
-    html = html.replace('<meta property="og:url" content="https://anvil.neorgon.com/" />', '<meta property="og:url" content="https://anvil.neorgon.com/es/" />\n  <meta property="og:locale" content="es_419" />')
+    html = html.replace('<meta property="og:url" content="https://anvil.neorgon.com/" />', '<meta property="og:url" content="https://anvil.neorgon.com/es/" />')
+    html = html.replace('<meta property="og:locale" content="en_US" />', '<meta property="og:locale" content="es_419" />')
     banner = "<!-- Generated from site/index.html by scripts/site-es.py. Edit the English page and the script, not this file. -->\n"
     return html.replace("<!doctype html>\n", "<!doctype html>\n" + banner, 1)
 

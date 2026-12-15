@@ -5,9 +5,9 @@
 // `.sig` files, so parallel jobs never race to edit one latest.json. Asset names are the ones
 // tauri-action uploads, or the fixed names the release workflow renames them to first
 // (Anvil-windows-x64-setup.exe, Anvil-windows-x64.msi, updater-macos-universal.app.tar.gz):
-//   Anvil_<v>_x64-setup.exe(.sig)          windows-x86_64 (NSIS, preferred)
-//   Anvil_<v>_x64_en-US.msi(.sig)          windows-x86_64 fallback when there is no NSIS
-//   Anvil_<v>_universal.app.tar.gz(.sig)   darwin-aarch64 and darwin-x86_64
+//   Anvil_<v>_x64-setup.exe(.sig)          windows-x86_64 (NSIS, preferred) and windows-x86_64-nsis
+//   Anvil_<v>_x64_en-US.msi(.sig)          windows-x86_64-msi (and windows-x86_64 when there is no NSIS)
+//   Anvil_<v>_universal.app.tar.gz(.sig)   darwin-aarch64 and darwin-x86_64 (and their -app keys)
 //   Anvil_<v>_aarch64.app.tar.gz(.sig)     darwin-aarch64
 //   Anvil_<v>_x64.app.tar.gz(.sig)         darwin-x86_64
 //   Anvil_<v>_amd64.AppImage(.sig)         linux-x86_64
@@ -21,17 +21,37 @@ import { pathToFileURL } from "node:url";
 
 const ARCH = { x64: "x86_64", amd64: "x86_64", x86_64: "x86_64", aarch64: "aarch64", arm64: "aarch64", x86: "i686", i686: "i686" };
 
-/** Which updater platform keys a bundle serves, and how strongly (higher wins). */
+/** Which updater platform keys a bundle serves, and how strongly (higher wins). `kind` is the
+ *  installer type: the updater first looks for `<os>-<arch>-<kind>` (the type the running copy
+ *  was installed with), then for the plain `<os>-<arch>` key. */
 export function classify(name) {
   let m;
-  if ((m = name.match(/[_-](x64|arm64|x86)-setup\.exe$/))) return { keys: [`windows-${ARCH[m[1]]}`], rank: 2 };
-  if ((m = name.match(/[_-](x64|arm64|x86)(?:_[A-Za-z-]+)?\.msi$/))) return { keys: [`windows-${ARCH[m[1]]}`], rank: 1 };
+  if ((m = name.match(/[_-](x64|arm64|x86)-setup\.exe$/))) return { keys: [`windows-${ARCH[m[1]]}`], rank: 2, kind: "nsis" };
+  if ((m = name.match(/[_-](x64|arm64|x86)(?:_[A-Za-z-]+)?\.msi$/))) return { keys: [`windows-${ARCH[m[1]]}`], rank: 1, kind: "msi" };
   if ((m = name.match(/[_-](universal|aarch64|x64)\.app\.tar\.gz$/))) {
     // An arch-specific build beats the universal one for its own arch.
-    return m[1] === "universal" ? { keys: ["darwin-aarch64", "darwin-x86_64"], rank: 1 } : { keys: [`darwin-${ARCH[m[1]]}`], rank: 2 };
+    return m[1] === "universal" ? { keys: ["darwin-aarch64", "darwin-x86_64"], rank: 1, kind: "app" } : { keys: [`darwin-${ARCH[m[1]]}`], rank: 2, kind: "app" };
   }
-  if ((m = name.match(/_(amd64|aarch64)\.AppImage$/))) return { keys: [`linux-${ARCH[m[1]]}`], rank: 2 };
+  if ((m = name.match(/_(amd64|aarch64)\.AppImage$/))) return { keys: [`linux-${ARCH[m[1]]}`], rank: 2, kind: "appimage" };
   return null;
+}
+
+/** The `version:` a Tauri `.sig` binds in its trusted comment (`tauri build` and
+ *  `tauri signer sign --app-version` write it), or null when it has none. */
+export function signedVersion(tauriBase64) {
+  const text = Buffer.from(tauriBase64.trim(), "base64").toString("utf8");
+  const comment = text.split(/\r?\n/).find((l) => l.startsWith("trusted comment:"));
+  const m = comment?.match(/(?:^|[\s\t])version:(\S+)/);
+  return m ? m[1] : null;
+}
+
+/** Throw when a signature binds another version than the release (or none): with
+ *  `requireSignedVersion` the app rejects those, and a feed whose version is not the signed one
+ *  means the tag and the app version disagree. */
+export function checkVersions(sigs, version) {
+  const want = version.replace(/^v/, "");
+  const wrong = sigs.map((s) => ({ name: s.name, got: signedVersion(s.signature) })).filter((s) => s.got !== want);
+  if (wrong.length) throw new Error(`signatures do not bind version ${want}: ${wrong.map((s) => `${s.name} (${s.got ?? "no version"})`).join(", ")}. Bump tauri.conf.json, Cargo.toml and package.json to the tag's version.`);
 }
 
 /** `sigs`: [{ name: bundle file name (without .sig), signature: .sig file content }]. */
@@ -41,6 +61,15 @@ export function buildManifest({ version, repo, tag, notes = "", pubDate = new Da
   for (const { name, signature } of sigs) {
     const c = classify(name);
     if (!c) continue;
+    // Installer-specific keys, so an MSI install updates through the MSI (not into a second,
+    // per-user NSIS copy) and vice versa.
+    for (const key of c.keys) {
+      const specific = `${key}-${c.kind}`;
+      if ((rank[specific] ?? 0) < c.rank) {
+        rank[specific] = c.rank;
+        platforms[specific] = { signature: signature.trim(), url: `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}` };
+      }
+    }
     for (const key of c.keys) {
       if ((rank[key] ?? 0) >= c.rank) continue;
       rank[key] = c.rank;
@@ -93,6 +122,9 @@ function main() {
     const id = checkSignatures(sigs, conf.plugins.updater.pubkey);
     console.log(`signatures match the app's updater key ${id}`);
   }
+  // Prerelease tags (v0.7.0-rc.1) may carry the plain version in the app (WiX takes no text
+  // prerelease), and the updater never offers them, so only final tags must match exactly.
+  if (!(a.version ?? a.tag).includes("-")) checkVersions(sigs, a.version ?? a.tag);
   const manifest = buildManifest({
     version: a.version ?? a.tag,
     repo: a.repo,

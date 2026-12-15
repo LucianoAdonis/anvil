@@ -467,7 +467,14 @@ impl Profile {
         for key in self.env.keys() {
             if !valid_env_name(key) {
                 errors.push(format!("environment variable name '{key}' may only contain letters, digits and '_', and must not start with a digit"));
+            } else if loader_env_var(key) {
+                errors.push(format!("environment variable '{key}' changes which code the engine loads, so Anvil does not set it from a profile"));
             }
+        }
+        if let Some(host) = network_host(&self.args) {
+            errors.push(format!(
+                "--host {host} would make the server listen on the network without a key; add --api-key or --api-key-file to the raw arguments to allow it"
+            ));
         }
         let texts = self.draft_model.iter().chain(self.mmproj.iter()).chain(self.tensor_split.iter());
         if self.env.values().chain(self.args.iter()).chain(texts).any(|v| v.contains('\0')) {
@@ -740,6 +747,45 @@ pub fn parse_tensor_split(text: &str) -> Option<Vec<f64>> {
 }
 
 /// Environment variable names Anvil accepts: ASCII letters, digits and `_`, not starting with a digit.
+/// Variables that make a process load other code (a library, an interpreter start-up file or
+/// module path). A shared profile could otherwise run code inside the engine. Compared without
+/// case, as Windows does.
+pub fn loader_env_var(name: &str) -> bool {
+    let n = name.to_ascii_uppercase();
+    n == "PATH"
+        || n.starts_with("LD_")
+        || n.starts_with("DYLD_")
+        || n.starts_with("PYTHON")
+        || n.starts_with("PERL5")
+        || n.starts_with("PERLLIB")
+        || n.starts_with("RUBY")
+        || n.starts_with("NODE_")
+        || n.ends_with("_PRELOAD")
+        || n == "BASH_ENV"
+        || n == "ENV"
+}
+
+/// The value of a raw `--host` that is not a loopback address, when the raw arguments carry no
+/// `--api-key` / `--api-key-file` (a later `--host` wins over the `127.0.0.1` Anvil writes).
+pub fn network_host(args: &[String]) -> Option<String> {
+    let mut host = None;
+    let mut keyed = false;
+    let mut it = args.iter().peekable();
+    while let Some(a) = it.next() {
+        if a == "--api-key" || a == "--api-key-file" || a.starts_with("--api-key=") || a.starts_with("--api-key-file=") {
+            keyed = true;
+        } else if let Some(v) = a.strip_prefix("--host=") {
+            host = Some(v.to_string());
+        } else if a == "--host" {
+            host = it.peek().map(|v| v.to_string());
+        }
+    }
+    let host = host?;
+    let h = host.trim().trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase();
+    let loopback = h == "localhost" || h == "::1" || h.starts_with("127.") || h.ends_with(".sock");
+    (!loopback && !keyed).then_some(host)
+}
+
 pub fn valid_env_name(name: &str) -> bool {
     !name.is_empty() && !name.starts_with(|c: char| c.is_ascii_digit()) && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
@@ -1785,6 +1831,28 @@ repeat_penalty = 1.1
         p.env.clear();
         p.args = vec!["a\0b".into()];
         assert_eq!(p.validate(), vec!["arguments and environment values must not contain a NUL character"]);
+    }
+
+    #[test]
+    fn imported_profiles_cannot_load_code_or_open_the_server_to_the_network() {
+        let mut p = llama();
+        for k in ["LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "Path", "PYTHONPATH", "NODE_OPTIONS", "LD_LIBRARY_PATH"] {
+            p.env.clear();
+            p.env.insert(k.into(), "/x".into());
+            let problems = p.validate();
+            assert!(problems.iter().any(|e| e.contains(k) && e.contains("loads")), "{k}: {problems:?}");
+        }
+        p.env.clear();
+        p.env.insert("CUDA_VISIBLE_DEVICES".into(), "0".into());
+        assert!(p.validate().is_empty());
+        for args in [vec!["--host", "0.0.0.0"], vec!["--host=192.168.1.5"]] {
+            p.args = args.iter().map(|s| s.to_string()).collect();
+            assert!(p.validate().iter().any(|e| e.contains("network")), "{args:?}");
+        }
+        for args in [vec!["--host", "127.0.0.1"], vec!["--host", "localhost"], vec!["--host", "0.0.0.0", "--api-key", "k"], vec![]] {
+            p.args = args.iter().map(|s| s.to_string()).collect();
+            assert!(p.validate().is_empty(), "{args:?}");
+        }
     }
 
     #[test]

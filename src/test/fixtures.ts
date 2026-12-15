@@ -1689,7 +1689,7 @@ export const importPlan: import("../lib/api").ImportPlan = {
   anvil_version: "0.3.0",
   profiles: [
     { name: "qwen36-lmstudio", engine: "LM Studio", status: "changed", problems: [] },
-    { name: "coder-llamacpp", engine: "llama.cpp", status: "new", problems: [] },
+    { name: "coder-llamacpp", engine: "llama.cpp", status: "new", problems: [], env: ["CUDA_VISIBLE_DEVICES"], args: ["--no-warmup"], runs_changed: true },
     { name: "broken", engine: "Ollama", status: "invalid", problems: ["parallel must be between 1 and 64"] },
   ],
   has_settings: true,

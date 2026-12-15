@@ -403,6 +403,11 @@ impl RunningEngines {
         self.open_log(key);
         let header = format!("$ {} {}", exe, mask_secrets(&args).join(" "));
         Self::push_log(&self.logs, &self.files, app, key, header);
+        // The profile's environment, names only (values can be keys).
+        if !profile.env.is_empty() {
+            let names: Vec<String> = profile.env.keys().map(|k| format!("{k}=***")).collect();
+            Self::push_log(&self.logs, &self.files, app, key, format!("env: {}", names.join(" ")));
+        }
         for stream in [child.stdout.take().map(|s| Box::new(s) as Box<dyn std::io::Read + Send>), child.stderr.take().map(|s| Box::new(s) as Box<dyn std::io::Read + Send>)]
             .into_iter()
             .flatten()

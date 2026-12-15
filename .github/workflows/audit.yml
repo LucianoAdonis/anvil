@@ -1,0 +1,35 @@
+name: audit
+# Known security advisories for the Rust and npm dependencies (RustSec through cargo-deny, and
+# `pnpm audit` for what ships in the app). Runs weekly and when a lockfile changes; a failing
+# scheduled run emails the repo owner, which is the reminder to update the affected crates.
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+  push:
+    branches: [main]
+    paths: ["Cargo.lock", "pnpm-lock.yaml", "deny.toml", ".github/workflows/audit.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: cargo-deny advisories
+        run: |
+          curl -sSfL -o deny.tgz https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz
+          echo "f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c  deny.tgz" | sha256sum -c -
+          tar xzf deny.tgz --strip-components=1 -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/cargo-deny" --locked check advisories sources
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: pnpm audit --prod

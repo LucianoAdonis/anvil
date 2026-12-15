@@ -1,6 +1,6 @@
 # Anvil on macOS: build, sign, notarize, verify
 
-Status: written 2026-11-30 against Tauri 2 and Apple's docs of that date. The release workflow (`.github/workflows/release.yml`) signs and notarizes the macOS app on its own once the `APPLE_*` secrets below exist; without them it ships an ad-hoc signed, unnotarized build and says so in the run log. Nothing here has run on a real Mac yet: section 5 is the checklist for that first session (issue #7).
+Status: written 2026-11-30 against Tauri 2 and Apple's docs of that date. The release workflow (`.github/workflows/release.yml`) signs and notarizes the macOS app on its own once the `APPLE_*` secrets below exist; without them it ships an ad-hoc signed, unnotarized build and says so in the run log. Since then the app ran on a MacBook Air M4 (engine paths checked 2026-12-05, issue #7), and the 0.6.1 DMG and macOS CLI carry a Developer ID Application signature. Section 5 is the checklist for checking a release on a Mac.
 
 ## 1. Build and run it on your Mac
 
@@ -88,7 +88,7 @@ spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg
 lipo -archs "$app"/Contents/MacOS/*                                   # x86_64 arm64
 ```
 
-Then the real test: download the DMG from the GitHub release in Safari, open it, drag Anvil to Applications and launch it. There must be no "cannot be opened" or "unidentified developer" dialog. An unsigned build instead needs right-click > Open, or `xattr -dr com.apple.quarantine /Applications/Anvil.app`.
+Then the real test: download the DMG from the GitHub release in Safari, open it, drag Anvil to Applications and launch it. There must be no "cannot be opened" or "unidentified developer" dialog. An unnotarized build instead has to be allowed once: on macOS 15 or later open it, then System Settings > Privacy & Security > Open Anyway (on macOS 14 and earlier, right-click > Open), or run `xattr -dr com.apple.quarantine /Applications/Anvil.app`.
 
 Updates: installed copies fetch `latest.json` from the newest non-prerelease GitHub release and replace the app from `Anvil_<version>_universal.app.tar.gz`. To test, install version N, publish N+1, start N, and wait for "Update ready" in the sidebar (or Settings > About > Check for updates).
 
