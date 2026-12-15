@@ -290,6 +290,15 @@ pub fn preset_ini_with(entries: &[RouterEntry], global: &[(String, String)]) -> 
     out
 }
 
+/// One entry as the preset file holds it (`[id]` and its keys), for the editor's preview.
+pub fn section_text(e: &RouterEntry) -> String {
+    let mut out = format!("[{}]", e.id);
+    for (k, v) in &e.options {
+        out.push_str(&format!("\n{k} = {v}"));
+    }
+    out
+}
+
 /// The names a preset entry answers to: its id and its aliases.
 pub fn entry_names(e: &RouterEntry) -> Vec<String> {
     let mut out = vec![e.id.clone()];
@@ -897,6 +906,8 @@ mod tests {
         assert_eq!(steps[1], r#"POST http://127.0.0.1:9931/models/load {"model":"qwen-32k"}"#);
         assert_eq!(load_steps(None, "http://127.0.0.1:9931", "a").len(), 1);
         assert!(editor_note("a").contains("\"a\""));
+        let e = RouterEntry { id: "a".into(), key: "A".into(), options: vec![("model".into(), "/m/a.gguf".into()), ("c".into(), "8192".into())] };
+        assert_eq!(section_text(&e), "[a]\nmodel = /m/a.gguf\nc = 8192");
     }
 
     #[test]

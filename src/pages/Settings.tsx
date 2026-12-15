@@ -3,6 +3,7 @@ import type { Experience, Settings as SettingsType } from "../lib/api";
 import { api } from "../lib/api";
 import { errorText } from "../lib/format";
 import { EXPERIENCE_CHOICES, useExperience } from "../lib/experience";
+import { RouterOptions } from "../components/engines/RouterOptions";
 import { chooseTheme, getTheme, THEME_CHOICES, useTheme, type ThemeChoice } from "../lib/theme";
 import { useUpdates } from "../lib/updates";
 import { Badge, Button, Card, Notice, PageHeader, SegmentedControl, Toggle } from "../components/ui";
@@ -50,6 +51,7 @@ export default function SettingsPage() {
   const [communityUrl, setCommunityUrl] = useState("");
   const [updateChecks, setUpdateChecks] = useState(true);
   const [llamaRouter, setLlamaRouter] = useState(true);
+  const [routerOpts, setRouterOpts] = useState<NonNullable<SettingsType["llamacpp_router_options"]>>({});
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const help = useHelp();
@@ -84,6 +86,7 @@ export default function SettingsPage() {
         setCommunityUrl(settings.community_url || "");
         setUpdateChecks(settings.update_checks !== false);
         setLlamaRouter(settings.llamacpp_router !== false);
+        setRouterOpts(settings.llamacpp_router_options ?? {});
         setShowAdvanced(!!settings.show_advanced);
         setVersion(appInfo.version);
         setHome(appInfo.home);
@@ -141,6 +144,7 @@ export default function SettingsPage() {
         community_url: communityUrl,
         update_checks: updateChecks,
         llamacpp_router: llamaRouter,
+        llamacpp_router_options: routerOpts,
         show_advanced: showAdvanced,
         // The level and the guide save themselves; keep what is current, not the loaded copy.
         experience: experience.chosen ?? loaded?.experience ?? null,
@@ -207,6 +211,7 @@ export default function SettingsPage() {
               checked={llamaRouter}
               onChange={(e) => setLlamaRouter(e.target.checked)}
             />
+            {llamaRouter && (experience.level === "expert" || showAdvanced) && <RouterOptions value={routerOpts} onChange={setRouterOpts} />}
           </SettingsSection>
 
           <SettingsSection

@@ -256,6 +256,9 @@ async fn install_strata(app: &AppHandle, job: u64, engines_dir: PathBuf) -> Resu
             c.arg(&script2);
             c
         };
+        // No console window flashing up for the length of the install (07-9).
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000);
         cmd.output()
     })
     .await
@@ -295,7 +298,11 @@ pub fn engine_install(app: AppHandle, state: State<'_, AppState>, kind: EngineKi
                 Some(cmd) => {
                     let _ = app.emit("job://progress", JobProgress { job, kind: "install", data: format!("Running: {}", cmd.join(" ")) });
                     tokio::task::spawn_blocking(move || {
-                        let out = std::process::Command::new(&cmd[0]).args(&cmd[1..]).output()?;
+                        let mut c = std::process::Command::new(&cmd[0]);
+                        c.args(&cmd[1..]);
+                        #[cfg(windows)]
+                        std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000);
+                        let out = c.output()?;
                         if out.status.success() {
                             Ok(None)
                         } else {
@@ -2222,8 +2229,11 @@ pub fn profile_command_preview(state: State<'_, AppState>, mut profile: Profile,
     let mut command = profile.with_auto_mmproj(None).command_preview_with(&program, None, help.as_ref());
     // A llama.cpp profile that runs in the router: the same flags, but as a preset of the router.
     if profile.engine == EngineKind::LlamaCpp {
-        if let Some(id) = crate::router_run::editor_id(&state, &profile, help.as_ref()) {
-            command.load_note = Some(anvil_core::engines::router::editor_note(&id));
+        if let Some((entry, base)) = crate::router_run::editor_entry(&state, &profile, help.as_ref()) {
+            command.load_note = Some(anvil_core::engines::router::editor_note(&entry.id));
+            // What really runs: the preset section, then the load request (not a llama-server line).
+            let steps = anvil_core::engines::router::load_steps(None, &base, &entry.id);
+            command.line = format!("{}\n\n{}", anvil_core::engines::router::section_text(&entry), steps.join("\n"));
         }
     }
     ArgsPreview { parsed: profile.args.clone(), parse_error, command }

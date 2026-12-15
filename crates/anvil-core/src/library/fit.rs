@@ -15,7 +15,6 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::gguf::GgufInfo;
-use crate::engines::install::GpuVendor;
 use crate::hardware::HardwareInfo;
 
 pub const GIB: u64 = 1 << 30;
@@ -175,7 +174,8 @@ pub const UNIFIED_GPU_SHARE: f64 = 0.75;
 /// RAM; otherwise the largest GPU's VRAM and all of RAM (`HardwareInfo::fit_budget`).
 pub fn memory_budget(hw: &HardwareInfo, share: Option<f64>) -> MemoryBudget {
     let (vram, ram) = hw.fit_budget();
-    if hw.gpus.iter().any(|g| g.vendor == GpuVendor::Apple) {
+    // Apple Silicon, and machines whose only GPU is integrated (AMD APUs, Intel iGPUs).
+    if hw.unified_memory() {
         let vram = match share {
             Some(s) => (hw.ram_total_bytes as f64 * s.clamp(0.1, 1.0)) as u64,
             None => vram.min(hw.ram_total_bytes),
@@ -194,6 +194,7 @@ pub fn kv_bytes_per_element(cache_type: &str) -> Option<f64> {
     match lower.as_str() {
         "f32" => Some(4.0),
         "f16" | "fp16" | "bf16" => Some(2.0),
+        "f8_e4m3" => Some(1.0),
         "q8_0" => Some(34.0 / 32.0),
         "q5_1" => Some(24.0 / 32.0),
         "q5_0" => Some(22.0 / 32.0),
@@ -368,6 +369,7 @@ pub fn quick_launch_context_for(path: &Path, budget: &MemoryBudget, parallel: Op
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engines::install::GpuVendor;
 
     fn base() -> FitInput {
         FitInput {
@@ -582,6 +584,7 @@ mod tests {
                 driver: None,
                 utilization_pct: None,
                 temperature_c: None,
+                unified: false,
             }],
             disks: vec![],
         }

@@ -286,12 +286,15 @@ pub fn parse_pmset(batt: &str, settings: &str) -> Power {
     Power { plan: None, plan_name: None, on_battery, low_power_mode }
 }
 
-/// Prints one JSON object for `parse_windows`.
+/// Prints one JSON object for `parse_windows`, as UTF-8: `powercfg` is read first in the console's
+/// own code page, then the output is switched to UTF-8 so board makers and localized plan names
+/// ("Höchstleistung", "高性能") arrive intact.
 pub const WINDOWS_SCRIPT: &str = r#"$ErrorActionPreference = 'SilentlyContinue'
 $m = @(Get-CimInstance Win32_PhysicalMemory | ForEach-Object { [pscustomobject]@{ slot = $_.DeviceLocator; bank = $_.BankLabel; bytes = [uint64]$_.Capacity; rated = $_.Speed; configured = $_.ConfiguredClockSpeed; type = $_.SMBIOSMemoryType; maker = $_.Manufacturer; part = $_.PartNumber } })
 $a = Get-CimInstance Win32_PhysicalMemoryArray | Where-Object { $_.Use -eq 3 } | Select-Object -First 1
 $b = Get-CimInstance Win32_BaseBoard | Select-Object -First 1
 $p = (powercfg /getactivescheme) -join ' '
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
 $bat = @(Get-CimInstance Win32_Battery)
 [pscustomobject]@{ modules = $m; slots = $a.MemoryDevices; max_kb = $a.MaxCapacityEx; board_maker = $b.Manufacturer; board = $b.Product; power = $p; battery = ($bat.Count -gt 0); battery_status = ($bat | Select-Object -First 1).BatteryStatus } | ConvertTo-Json -Depth 4 -Compress
 "#;

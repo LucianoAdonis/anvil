@@ -12,9 +12,12 @@ export type TypedField =
   | "cpu_moe" | "mlock" | "no_mmap" | "fit_target" | "mmproj"
   | "batch" | "ubatch" | "threads" | "threads_batch"
   | "tensor_split" | "main_gpu"
-  | "draft_model" | "draft_max" | "draft_min";
+  | "draft_model" | "draft_max" | "draft_min"
+  | "spec_type" | "moe_cache_mib" | "cache_ram_mib";
 
-const ALL: TypedField[] = ["cpu_moe", "mlock", "no_mmap", "fit_target", "mmproj", "batch", "ubatch", "threads", "threads_batch", "tensor_split", "main_gpu", "draft_model", "draft_max", "draft_min"];
+const ALL: TypedField[] = ["cpu_moe", "mlock", "no_mmap", "fit_target", "mmproj", "batch", "ubatch", "threads", "threads_batch", "tensor_split", "main_gpu", "draft_model", "draft_max", "draft_min", "spec_type", "moe_cache_mib", "cache_ram_mib"];
+/** llama.cpp-only fields: other engines have no such option. */
+const LLAMA_ONLY: TypedField[] = ["spec_type", "moe_cache_mib", "cache_ram_mib"];
 
 /** The typed fields each engine takes from Anvil. LM Studio takes the batch as the eval batch
  * size of a REST load; Ollama and Strata take none of them (Modelfile, run config). Engines not
@@ -27,6 +30,7 @@ const TAKES: Partial<Record<EngineKind, TypedField[]>> = {
 };
 
 export function engineTakes(engine: EngineKind, field: TypedField): boolean {
+  if (LLAMA_ONLY.includes(field)) return engine === "llamacpp";
   return (TAKES[engine] ?? ALL).includes(field);
 }
 
@@ -96,7 +100,7 @@ function NotApplied({ engine, field }: { engine: EngineKind; field: TypedField }
 
 function NumberField({ label, field, profile, onChange, placeholder = "engine default", min = 0 }: {
   label: string;
-  field: "fit_target" | "batch" | "ubatch" | "threads" | "threads_batch" | "main_gpu" | "draft_max" | "draft_min";
+  field: "fit_target" | "batch" | "ubatch" | "threads" | "threads_batch" | "main_gpu" | "draft_max" | "draft_min" | "moe_cache_mib" | "cache_ram_mib";
   profile: Profile;
   onChange: (field: string, value: unknown) => void;
   placeholder?: string;
@@ -113,7 +117,7 @@ function NumberField({ label, field, profile, onChange, placeholder = "engine de
 
 function TextField({ label, field, profile, onChange, placeholder, hint }: {
   label: string;
-  field: "tensor_split" | "mmproj" | "draft_model";
+  field: "tensor_split" | "mmproj" | "draft_model" | "spec_type";
   profile: Profile;
   onChange: (field: string, value: unknown) => void;
   placeholder: string;
@@ -156,7 +160,7 @@ export function PerformanceFields({ profile, onChange, isExpert }: { profile: Pr
   const moe = profile.cpu_moe;
   return (
     <div className="stack" style={{ gap: 10 }}>
-      <Group title="Memory" fields={["cpu_moe", "mlock", "no_mmap", "fit_target", "mmproj"]} profile={profile} isExpert={isExpert}>
+      <Group title="Memory" fields={["cpu_moe", "mlock", "no_mmap", "fit_target", "mmproj", "moe_cache_mib", "cache_ram_mib"]} profile={profile} isExpert={isExpert}>
         <label>
           <span>MoE experts on CPU <NotApplied engine={profile.engine} field="cpu_moe" /></span>
           <select
@@ -177,6 +181,8 @@ export function PerformanceFields({ profile, onChange, isExpert }: { profile: Pr
           )}
         </label>
         <NumberField label="Fit target (MiB free per GPU)" field="fit_target" profile={profile} onChange={onChange} placeholder="llama.cpp default" />
+        <NumberField label="MoE expert cache (MiB of GPU)" field="moe_cache_mib" profile={profile} onChange={onChange} placeholder="off" />
+        <NumberField label="Prompt cache RAM (MiB)" field="cache_ram_mib" profile={profile} onChange={onChange} placeholder="llama.cpp default (8192)" />
         <TextField label="Vision projector" field="mmproj" profile={profile} onChange={onChange} placeholder="Auto" hint="Auto uses a matching mmproj file beside the model; off turns vision off" />
         <div className="field">
           <Toggle label={<>Lock the model in RAM <NotApplied engine={profile.engine} field="mlock" /></>} checked={!!profile.mlock} onChange={(ev) => onChange("mlock", ev.target.checked)} />
@@ -195,7 +201,8 @@ export function PerformanceFields({ profile, onChange, isExpert }: { profile: Pr
         <TextField label="Tensor split" field="tensor_split" profile={profile} onChange={onChange} placeholder="3,1" hint="Share of the model per GPU" />
         <NumberField label="Main GPU" field="main_gpu" profile={profile} onChange={onChange} placeholder="0" />
       </Group>
-      <Group title="Speculative" fields={["draft_model", "draft_max", "draft_min"]} profile={profile} isExpert={isExpert}>
+      <Group title="Speculative" fields={["draft_model", "draft_max", "draft_min", "spec_type"]} profile={profile} isExpert={isExpert}>
+        <TextField label="Speculative type" field="spec_type" profile={profile} onChange={onChange} placeholder="from the draft model" hint="ngram-mod needs no draft model; draft-mtp uses the model's own MTP head" />
         <TextField label="Draft model" field="draft_model" profile={profile} onChange={onChange} placeholder="a small GGUF of the same family" />
         <NumberField label="Draft max" field="draft_max" profile={profile} onChange={onChange} min={1} />
         <NumberField label="Draft min" field="draft_min" profile={profile} onChange={onChange} />
@@ -207,7 +214,7 @@ export function PerformanceFields({ profile, onChange, isExpert }: { profile: Pr
 /** The typed fields of `p` that are set, for saving (unset ones are left out of the file). */
 export function typedValues(p: Profile): Partial<Profile> {
   const out: Partial<Profile> = {};
-  const keys = ["cpu_moe", "experts", "batch", "ubatch", "threads", "threads_batch", "fit_target", "tensor_split", "main_gpu", "mmproj", "draft_model", "draft_max", "draft_min", "kv_cache_v", "top_k", "top_p", "min_p", "repeat_penalty"] as const;
+  const keys = ["cpu_moe", "experts", "batch", "ubatch", "threads", "threads_batch", "fit_target", "tensor_split", "main_gpu", "mmproj", "draft_model", "draft_max", "draft_min", "spec_type", "moe_cache_mib", "cache_ram_mib", "kv_cache_v", "top_k", "top_p", "min_p", "repeat_penalty"] as const;
   for (const k of keys) {
     const v = p[k];
     if (v != null && v !== "") (out as Record<string, unknown>)[k] = v;

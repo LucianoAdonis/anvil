@@ -56,7 +56,7 @@ export function previewCommand(profile: Profile, argsText: string | null): ArgsP
     if (slots != null) args.push("-np", String(slots));
     const gpu = profile.gpu_layers ?? "auto";
     if (gpu !== "auto") args.push("-ngl", gpu === "max" ? "all" : gpu === "off" ? "0" : String(gpu));
-    args.push("--host", "127.0.0.1", "--port", String(profile.port ?? 8080));
+    args.push("--host", "127.0.0.1", "--port", String(profile.port ?? 9931));
     if (profile.flash_attention != null) args.push("-fa", profile.flash_attention ? "on" : "off");
     if (profile.kv_cache) args.push("-ctk", profile.kv_cache);
     if (profile.kv_cache_v ?? profile.kv_cache) args.push("-ctv", (profile.kv_cache_v ?? profile.kv_cache) as string);
@@ -76,6 +76,9 @@ export function previewCommand(profile: Profile, argsText: string | null): ArgsP
       if (profile.draft_max != null) args.push("--spec-draft-n-max", String(profile.draft_max));
       if (profile.draft_min != null) args.push("--spec-draft-n-min", String(profile.draft_min));
     }
+    if (profile.spec_type?.trim()) args.push("--spec-type", profile.spec_type.trim());
+    if (profile.moe_cache_mib != null) args.push("--moe-cache-mib", String(profile.moe_cache_mib));
+    if (profile.cache_ram_mib != null) args.push("--cache-ram", String(profile.cache_ram_mib));
     args.push("--jinja");
     if (profile.thinking === "off") args.push("--reasoning", "off");
     if (profile.temperature != null) args.push("--temp", String(profile.temperature));

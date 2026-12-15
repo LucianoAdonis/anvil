@@ -181,7 +181,9 @@ pub fn parse_gpu_memory(csv: &str) -> Vec<(u32, u64)> {
 #[cfg(windows)]
 fn gpu_memory_by_pid() -> Vec<(u32, u64)> {
     use std::os::windows::process::CommandExt;
-    let script = r#"(Get-Counter '\GPU Process Memory(*)\Dedicated Usage' -ErrorAction SilentlyContinue).CounterSamples | ForEach-Object { if ($_.InstanceName -match 'pid_(\d+)') { "$($Matches[1]),$($_.CookedValue)" } }"#;
+    // The WMI class of the performance counter: its name is not translated, while Get-Counter's
+    // counter paths are (`\GPU-Prozessspeicher(*)\...` on a German Windows).
+    let script = r#"Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory -ErrorAction SilentlyContinue | ForEach-Object { if ($_.Name -match 'pid_(\d+)') { "$($Matches[1]),$($_.DedicatedUsage)" } }"#;
     std::process::Command::new("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .creation_flags(0x0800_0000)

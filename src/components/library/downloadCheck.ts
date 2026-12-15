@@ -12,11 +12,15 @@ export interface Budget {
   unified: boolean;
 }
 
-/** Like HardwareInfo::fit_budget in anvil-core: the largest GPU's VRAM, and RAM (less the GPU's
- *  share on Apple Silicon). Without the unified-share setting, which only the backend reads. */
+/** Like HardwareInfo::fit_budget in anvil-core: the largest GPU's VRAM, or the sum of several
+ *  discrete cards of one vendor (4 GB or more each, less 1 GiB per extra card), and RAM (less the
+ *  GPU's share on unified memory). Without the unified-share setting, which only the backend reads. */
 export function budgetOf(hw: HardwareInfo): Budget {
-  const vram = Math.max(0, ...hw.gpus.map((g) => g.vram_total_mb)) * 1024 * 1024;
-  const unified = hw.gpus.some((g) => g.vendor === "apple");
+  const primary = hw.gpus.reduce<HardwareInfo["gpus"][number] | null>((a, g) => (a == null || g.vram_total_mb > a.vram_total_mb ? g : a), null)?.vendor;
+  const split = hw.gpus.filter((g) => !g.unified && g.vendor === primary && g.vendor !== "apple" && g.vram_total_mb >= 4096);
+  const vramMb = split.length > 1 ? split.reduce((s, g) => s + g.vram_total_mb, 0) - 1024 * (split.length - 1) : Math.max(0, ...hw.gpus.map((g) => g.vram_total_mb));
+  const vram = vramMb * 1024 * 1024;
+  const unified = hw.gpus.some((g) => g.vendor === "apple") || (hw.gpus.length > 0 && hw.gpus.every((g) => g.unified));
   return { vramBytes: vram, ramBytes: unified ? Math.max(0, hw.ram_total_bytes - vram) : hw.ram_total_bytes, unified };
 }
 

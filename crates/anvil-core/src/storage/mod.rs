@@ -180,6 +180,10 @@ pub fn from_volumes() -> Vec<Drive> {
     sysinfo::Disks::new_with_refreshed_list()
         .iter()
         .filter(|d| d.total_space() > 0)
+        // macOS: `/System/Volumes/*` (Data, VM, Preboot) are parts of the startup disk mounted
+        // at `/`; listing them showed one SSD twice and pointed the write test at a root-owned
+        // folder (`hardware::dedupe_apfs` does the same for the Hardware page).
+        .filter(|d| !d.mount_point().starts_with("/System/Volumes"))
         .enumerate()
         .map(|(i, d)| {
             let mount = d.mount_point().display().to_string();

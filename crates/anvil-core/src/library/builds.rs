@@ -652,7 +652,7 @@ mod tests {
     use crate::library::hub;
 
     fn gpu(name: &str, vendor: GpuVendor, mb: u64) -> Gpu {
-        Gpu { name: name.into(), vendor, vram_total_mb: mb, vram_used_mb: None, driver: None, utilization_pct: None, temperature_c: None }
+        Gpu { name: name.into(), vendor, vram_total_mb: mb, vram_used_mb: None, driver: None, utilization_pct: None, temperature_c: None, unified: false }
     }
 
     fn machine(cpu: &str, ram_gib: u64, gpus: Vec<Gpu>) -> HardwareInfo {

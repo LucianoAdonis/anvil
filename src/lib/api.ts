@@ -272,6 +272,8 @@ export interface Gpu {
   driver: string | null;
   utilization_pct: number | null;
   temperature_c: number | null;
+  /** Integrated GPU that uses system RAM (Apple, AMD APUs, Intel iGPUs). */
+  unified?: boolean;
 }
 
 export interface Disk {
@@ -466,6 +468,12 @@ export interface Profile {
   draft_model?: string | null;
   draft_max?: number | null;
   draft_min?: number | null;
+  /** llama.cpp --spec-type (ngram-mod, draft-mtp, ...). */
+  spec_type?: string | null;
+  /** llama.cpp --moe-cache-mib: GPU cache for experts kept on the CPU. */
+  moe_cache_mib?: number | null;
+  /** llama.cpp --cache-ram: MiB of host RAM for prompt caches. */
+  cache_ram_mib?: number | null;
   /** A different type for the V cache. */
   kv_cache_v?: string | null;
   top_k?: number | null;
@@ -2990,4 +2998,26 @@ export interface Profile {
 export interface Settings {
   /** llama.cpp profiles and quick launches load into one router (default on). */
   llamacpp_router?: boolean;
+  /** The router's own options (anvil-core router::RouterSettings). */
+  llamacpp_router_options?: RouterSettings;
+}
+
+/** Router-wide options. Empty fields keep llama.cpp's and Anvil's defaults. */
+export interface RouterSettings {
+  /** Port instead of 9931. */
+  port?: number | null;
+  /** Fail when the port is taken instead of moving to the next free one. */
+  strict_port?: boolean;
+  /** --models-max: models loaded at once (llama.cpp default 4). */
+  models_max?: number | null;
+  /** --host; 127.0.0.1 when unset. Serving the network needs api_key. */
+  host?: string | null;
+  /** Require an API key (Anvil makes one and keeps it in its key store). */
+  api_key?: boolean;
+  /** sleep-idle-seconds for every model. */
+  sleep_idle_seconds?: number | null;
+  /** cache-ram (MiB) for every model. */
+  cache_ram_mib?: number | null;
+  /** More router flags. */
+  extra_args?: string[];
 }

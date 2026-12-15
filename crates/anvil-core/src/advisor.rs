@@ -362,7 +362,7 @@ mod tests {
     use crate::machine::{MemoryModule, Power};
 
     fn gpu(name: &str, vendor: GpuVendor, total: u64, used: Option<u64>, driver: Option<&str>) -> Gpu {
-        Gpu { name: name.into(), vendor, vram_total_mb: total, vram_used_mb: used, driver: driver.map(String::from), utilization_pct: None, temperature_c: None }
+        Gpu { name: name.into(), vendor, vram_total_mb: total, vram_used_mb: used, driver: driver.map(String::from), utilization_pct: None, temperature_c: None, unified: false }
     }
 
     fn pc(gpus: Vec<Gpu>, ram_gb: u64) -> HardwareInfo {

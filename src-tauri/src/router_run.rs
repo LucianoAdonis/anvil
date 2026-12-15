@@ -422,9 +422,10 @@ pub(crate) async fn plan(state: &State<'_, AppState>, profile: &Profile) -> Opti
     })
 }
 
-/// The router id a profile editor shows for `profile`, when it would run in the router (sync:
-/// the editor's live preview never waits). `help` is the cached help of the installed build.
-pub(crate) fn editor_id(state: &AppState, profile: &Profile, help: Option<&HelpFlags>) -> Option<String> {
+/// The router entry a profile editor shows for `profile`, when it would run in the router
+/// (sync: the editor's live preview never waits), and the router's base URL as a start would
+/// use it. `help` is the cached help of the installed build.
+pub(crate) fn editor_entry(state: &AppState, profile: &Profile, help: Option<&HelpFlags>) -> Option<(RouterEntry, String)> {
     let settings = state.store.settings().ok()?;
     if router::own_server_reason(profile, false, settings.llamacpp_router, router::supports_router(help)).is_some() || profile.model.trim().is_empty() {
         return None;
@@ -432,8 +433,11 @@ pub(crate) fn editor_id(state: &AppState, profile: &Profile, help: Option<&HelpF
     let path = profile.model.clone();
     let (key, id) = key_and_id(profile, &path);
     // Only what the preset file can hold: env and raw flags are checked without a model path.
-    router::entry_for(profile, &key, &id, if Path::new(&path).is_file() { &path } else { "model.gguf" }, LlamaNames::from_help(help), help).ok()?;
-    Some(id)
+    let entry = router::entry_for(profile, &key, &id, if Path::new(&path).is_file() { &path } else { "model.gguf" }, LlamaNames::from_help(help), help).ok()?;
+    let base = state.running.live_record(ROUTER_KEY).map(|r| r.base_url).unwrap_or_else(|| {
+        start_guard::local_url(settings.llamacpp_router_options.port.unwrap_or_else(|| start_guard::default_start_port(EngineKind::LlamaCpp)))
+    });
+    Some((entry, base))
 }
 
 /// Unload `id` from the router at `base`.

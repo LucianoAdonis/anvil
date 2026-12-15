@@ -13,6 +13,10 @@ pub struct Gpu {
     pub driver: Option<String>,
     pub utilization_pct: Option<u32>,
     pub temperature_c: Option<u32>,
+    /// The GPU uses system RAM (Apple Silicon, AMD APUs such as Strix Halo, Intel integrated
+    /// graphics): its memory is carved out of RAM, not added to it.
+    #[serde(default)]
+    pub unified: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -61,11 +65,33 @@ impl HardwareInfo {
     /// Memory a model can use, as (GPU bytes, RAM bytes left for CPU offload). On unified memory
     /// (Apple Silicon) the GPU budget is carved out of RAM, so only the remainder is offload room;
     /// counting both would promise the same gigabytes twice.
+    ///
+    /// Several discrete GPUs of one vendor (4 GB or more each) count together, as llama.cpp
+    /// splits the layers across them, less 1 GiB for each card after the first (its own
+    /// buffers). Otherwise the largest GPU counts.
     pub fn fit_budget(&self) -> (u64, u64) {
-        let vram = self.gpus.iter().map(|g| g.vram_total_mb).max().unwrap_or(0) * (1 << 20);
-        let unified = self.gpus.iter().any(|g| g.vendor == GpuVendor::Apple);
+        let gpus = self.split_gpus();
+        let vram_mb = if gpus.len() > 1 {
+            gpus.iter().map(|g| g.vram_total_mb).sum::<u64>().saturating_sub(1024 * (gpus.len() as u64 - 1))
+        } else {
+            self.gpus.iter().map(|g| g.vram_total_mb).max().unwrap_or(0)
+        };
+        let vram = vram_mb * (1 << 20);
+        let unified = self.unified_memory();
         let ram = if unified { self.ram_total_bytes.saturating_sub(vram) } else { self.ram_total_bytes };
         (vram, ram)
+    }
+
+    /// The discrete GPUs a model is split across: the primary vendor's, 4 GB or more, not
+    /// integrated.
+    pub fn split_gpus(&self) -> Vec<&Gpu> {
+        let primary = self.primary_gpu_vendor();
+        self.gpus.iter().filter(|g| !g.unified && g.vendor == primary && g.vendor != GpuVendor::Apple && g.vram_total_mb >= 4096).collect()
+    }
+
+    /// The GPU a model runs on shares system RAM: an Apple GPU, or only integrated GPUs.
+    pub fn unified_memory(&self) -> bool {
+        self.gpus.iter().any(|g| g.vendor == GpuVendor::Apple) || (!self.gpus.is_empty() && self.gpus.iter().all(|g| g.unified))
     }
 
     pub fn primary_gpu_vendor(&self) -> GpuVendor {
@@ -78,6 +104,29 @@ impl HardwareInfo {
 /// value instead when it can (`gpu_limit::current_budget_mb`).
 pub fn apple_gpu_budget_mb(total_mb: u64) -> u64 {
     crate::gpu_limit::estimated_default_mb(total_mb)
+}
+
+/// Whether a GPU (by vendor and name) is integrated and uses system RAM: AMD "Radeon(TM)
+/// Graphics" and the Radeon 8060S/890M/780M style APU names (not "RX" cards), Intel UHD, Iris
+/// and the "Arc(TM) Graphics" of Core Ultra chips (not Arc A/B cards), and Apple.
+pub fn integrated_by_name(vendor: GpuVendor, name: &str) -> bool {
+    let n = name.to_lowercase().replace("(tm)", "").replace("(r)", "");
+    let words: Vec<&str> = n.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    match vendor {
+        GpuVendor::Apple => true,
+        GpuVendor::Amd => {
+            if words.contains(&"rx") || words.contains(&"pro") || words.contains(&"instinct") {
+                return false;
+            }
+            let apu_model = words.iter().any(|w| (w.ends_with('m') || w.ends_with('s')) && w.len() >= 4 && w[..w.len() - 1].chars().all(|c| c.is_ascii_digit()));
+            apu_model || n.trim().ends_with("radeon graphics") || words.windows(2).any(|p| p == ["radeon", "graphics"])
+        }
+        GpuVendor::Intel => {
+            let arc_card = words.windows(2).any(|p| p[0] == "arc" && p[1].len() >= 2 && (p[1].starts_with('a') || p[1].starts_with('b')) && p[1][1..].chars().all(|c| c.is_ascii_digit()));
+            !arc_card && (words.contains(&"uhd") || words.contains(&"iris") || words.contains(&"graphics") || words.contains(&"hd"))
+        }
+        _ => false,
+    }
 }
 
 /// Vendor from a GPU name, case-insensitive: "nvidia", "geforce", "rtx", "quadro", "tesla" ->
@@ -148,6 +197,7 @@ pub fn parse_nvidia_smi(csv: &str) -> Vec<Gpu> {
             driver,
             utilization_pct,
             temperature_c,
+            unified: false,
         });
     }
     gpus
@@ -162,7 +212,17 @@ fn parse_nvidia_value<T: std::str::FromStr>(s: Option<&str>) -> Option<T> {
 }
 
 fn nvidia_gpus() -> Vec<Gpu> {
-    let mut cmd = std::process::Command::new("nvidia-smi");
+    let gpus = nvidia_smi_at("nvidia-smi");
+    // WSL puts nvidia-smi outside PATH.
+    #[cfg(target_os = "linux")]
+    if gpus.is_empty() && std::path::Path::new("/usr/lib/wsl/lib/nvidia-smi").is_file() {
+        return nvidia_smi_at("/usr/lib/wsl/lib/nvidia-smi");
+    }
+    gpus
+}
+
+fn nvidia_smi_at(program: &str) -> Vec<Gpu> {
+    let mut cmd = std::process::Command::new(program);
     cmd.args([
         "--query-gpu=name,memory.total,memory.used,driver_version,utilization.gpu,temperature.gpu",
         "--format=csv,noheader,nounits",
@@ -190,7 +250,8 @@ pub fn parse_windows_display_registry(out: &str) -> Vec<Gpu> {
         if let Some(n) = name.take() {
             let vendor = vendor_from_name(&n);
             if vendor != GpuVendor::None && !gpus.iter().any(|g: &Gpu| g.name == n) {
-                gpus.push(Gpu { name: n, vendor, vram_total_mb: mem.unwrap_or(0) >> 20, vram_used_mb: None, driver: None, utilization_pct: None, temperature_c: None });
+                let unified = integrated_by_name(vendor, &n);
+                gpus.push(Gpu { name: n, vendor, vram_total_mb: mem.unwrap_or(0) >> 20, vram_used_mb: None, driver: None, utilization_pct: None, temperature_c: None, unified });
             }
         }
         *mem = None;
@@ -232,8 +293,11 @@ pub fn parse_windows_display_registry(out: &str) -> Vec<Gpu> {
 }
 
 /// A Linux DRM card as read from `/sys/class/drm/cardN/device`: PCI vendor id (`0x1002` AMD,
-/// `0x8086` Intel, `0x10de` Nvidia) and, for AMD, `mem_info_vram_total` in bytes.
-pub fn gpu_from_drm(vendor_id: &str, vram_bytes: Option<u64>, product: Option<&str>) -> Option<Gpu> {
+/// `0x8086` Intel, `0x10de` Nvidia) and, for AMD, `mem_info_vram_total` and
+/// `mem_info_gtt_total` in bytes. An AMD card whose VRAM is a small carve-out (4 GB or less)
+/// below its GTT is an APU (Strix Halo, Ryzen): llama.cpp's Vulkan and ROCm backends use the
+/// GTT too, so its memory is both.
+pub fn gpu_from_drm(vendor_id: &str, vram_bytes: Option<u64>, gtt_bytes: Option<u64>, product: Option<&str>) -> Option<Gpu> {
     let (vendor, label) = match vendor_id.trim() {
         "0x1002" => (GpuVendor::Amd, "AMD GPU"),
         "0x8086" => (GpuVendor::Intel, "Intel GPU"),
@@ -241,7 +305,10 @@ pub fn gpu_from_drm(vendor_id: &str, vram_bytes: Option<u64>, product: Option<&s
         _ => return None,
     };
     let name = product.map(str::trim).filter(|p| !p.is_empty()).unwrap_or(label).to_string();
-    Some(Gpu { name, vendor, vram_total_mb: vram_bytes.unwrap_or(0) >> 20, vram_used_mb: None, driver: None, utilization_pct: None, temperature_c: None })
+    let vram = vram_bytes.unwrap_or(0);
+    let apu = vendor == GpuVendor::Amd && gtt_bytes.is_some_and(|g| g > vram) && vram <= 4 << 30;
+    let total = if apu { vram + gtt_bytes.unwrap_or(0) } else { vram };
+    Some(Gpu { name, vendor, vram_total_mb: total >> 20, vram_used_mb: None, driver: None, utilization_pct: None, temperature_c: None, unified: apu })
 }
 
 /// AMD and Intel GPUs (and Nvidia without nvidia-smi). nvidia-smi only sees Nvidia cards, so
@@ -268,8 +335,9 @@ fn other_gpus() -> Vec<Gpu> {
             let dev = std::path::Path::new("/sys/class/drm").join(&card).join("device");
             let Ok(vendor) = std::fs::read_to_string(dev.join("vendor")) else { continue };
             let vram = std::fs::read_to_string(dev.join("mem_info_vram_total")).ok().and_then(|v| v.trim().parse().ok());
+            let gtt = std::fs::read_to_string(dev.join("mem_info_gtt_total")).ok().and_then(|v| v.trim().parse().ok());
             let product = std::fs::read_to_string(dev.join("product_name")).ok();
-            if let Some(g) = gpu_from_drm(&vendor, vram, product.as_deref()) {
+            if let Some(g) = gpu_from_drm(&vendor, vram, gtt, product.as_deref()) {
                 gpus.push(g);
             }
         }
@@ -347,9 +415,18 @@ pub fn detect() -> HardwareInfo {
             driver: None,
             utilization_pct: None,
             temperature_c: None,
+            unified: true,
         });
     }
     gpus.retain(|g| !g.name.is_empty());
+    // Windows reports an integrated GPU's carve-out only; the driver also lets it use shared
+    // system memory up to half the RAM (the Windows default), which llama.cpp uses.
+    let half_ram_mb = sys.total_memory() / (1 << 20) / 2;
+    for g in gpus.iter_mut().filter(|g| g.unified && g.vendor != GpuVendor::Apple && g.vram_total_mb < half_ram_mb) {
+        if cfg!(windows) {
+            g.vram_total_mb += half_ram_mb;
+        }
+    }
     HardwareInfo {
         os: System::name().unwrap_or_else(|| std::env::consts::OS.to_string()),
         os_version: System::os_version(),
@@ -385,9 +462,37 @@ mod tests {
             cpu_threads: 16,
             ram_total_bytes: ram_gb << 30,
             ram_available_bytes: 0,
-            gpus: vec![Gpu { name: "g".into(), vendor, vram_total_mb: vram_mb, vram_used_mb: None, driver: None, utilization_pct: None, temperature_c: None }],
+            gpus: vec![Gpu { name: "g".into(), vendor, vram_total_mb: vram_mb, vram_used_mb: None, driver: None, utilization_pct: None, temperature_c: None, unified: false }],
             disks: vec![],
         }
+    }
+
+    #[test]
+    fn integrated_gpus_by_name() {
+        for (v, n) in [(GpuVendor::Amd, "AMD Radeon(TM) Graphics"), (GpuVendor::Amd, "AMD Radeon 8060S Graphics"), (GpuVendor::Amd, "AMD Radeon 890M"), (GpuVendor::Intel, "Intel(R) UHD Graphics 770"), (GpuVendor::Intel, "Intel(R) Arc(TM) Graphics"), (GpuVendor::Intel, "Intel(R) Iris(R) Xe Graphics")] {
+            assert!(integrated_by_name(v, n), "{n}");
+        }
+        for (v, n) in [(GpuVendor::Amd, "AMD Radeon RX 7900 XTX"), (GpuVendor::Amd, "AMD Radeon RX 7600M XT"), (GpuVendor::Amd, "AMD Radeon PRO W7900"), (GpuVendor::Intel, "Intel(R) Arc(TM) A770 Graphics"), (GpuVendor::Intel, "Intel Arc B580"), (GpuVendor::Nvidia, "NVIDIA GeForce RTX 4090")] {
+            assert!(!integrated_by_name(v, n), "{n}");
+        }
+    }
+
+    #[test]
+    fn several_gpus_of_one_vendor_count_together() {
+        let card = |name: &str, vendor, mb, unified| Gpu { name: name.into(), vendor, vram_total_mb: mb, vram_used_mb: None, driver: None, utilization_pct: None, temperature_c: None, unified };
+        let mut two = machine(GpuVendor::Nvidia, 24 * 1024, 64);
+        two.gpus.push(card("3090 b", GpuVendor::Nvidia, 24 * 1024, false));
+        assert_eq!(two.fit_budget().0, (47u64 * 1024) << 20, "48 GB less 1 GiB for the second card");
+        // An iGPU next to the card does not add to it, nor does a small card.
+        let mut mixed = machine(GpuVendor::Nvidia, 24 * 1024, 64);
+        mixed.gpus.push(card("UHD", GpuVendor::Intel, 2048, true));
+        assert_eq!(mixed.fit_budget().0, 24u64 << 30);
+        assert!(!mixed.unified_memory());
+        // A Strix Halo box: unified, its pool carved out of RAM.
+        let mut apu = machine(GpuVendor::Amd, 96 * 1024, 128);
+        apu.gpus[0].unified = true;
+        assert!(apu.unified_memory());
+        assert_eq!(apu.fit_budget(), (96u64 << 30, 32u64 << 30));
     }
 
     #[test]
@@ -433,10 +538,14 @@ mod tests {
 
     #[test]
     fn linux_drm_cards() {
-        let amd = gpu_from_drm("0x1002\n", Some(16 << 30), None).unwrap();
+        let amd = gpu_from_drm("0x1002\n", Some(16 << 30), Some(32 << 30), None).unwrap();
+        assert!(!amd.unified, "16 GB of its own VRAM: a discrete card");
+        let apu = gpu_from_drm("0x1002", Some(512 << 20), Some(96 << 30), Some("AMD Radeon Graphics")).unwrap();
+        assert!(apu.unified);
+        assert_eq!(apu.vram_total_mb, 96 * 1024 + 512, "carve-out plus GTT");
         assert_eq!((amd.vendor, amd.vram_total_mb, amd.name.as_str()), (GpuVendor::Amd, 16 * 1024, "AMD GPU"));
-        assert_eq!(gpu_from_drm("0x8086", None, Some("Arc A770\n")).unwrap().name, "Arc A770");
-        assert!(gpu_from_drm("0x1af4", None, None).is_none());
+        assert_eq!(gpu_from_drm("0x8086", None, None, Some("Arc A770\n")).unwrap().name, "Arc A770");
+        assert!(gpu_from_drm("0x1af4", None, None, None).is_none());
     }
 
     #[test]
@@ -479,6 +588,7 @@ mod tests {
                 driver: None,
                 utilization_pct: None,
                 temperature_c: None,
+                unified: false,
             }],
             disks: vec![],
         };

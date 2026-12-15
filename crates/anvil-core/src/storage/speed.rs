@@ -118,11 +118,32 @@ fn open_uncached_read(path: &Path) -> Result<(std::fs::File, bool)> {
     o.read(true);
     let bypass = uncached_flags(&mut o, false);
     match o.open(path) {
-        Ok(f) => Ok((f, bypass)),
+        Ok(f) => {
+            let bypass = bypass || no_cache_after_open(&f);
+            Ok((f, bypass))
+        }
         // Some filesystems (tmpfs) refuse uncached I/O: read normally and say so.
         Err(_) if bypass => Ok((std::fs::File::open(path)?, false)),
         Err(e) => Err(e.into()),
     }
+}
+
+/// macOS has no open flag for uncached I/O: `fcntl(F_NOCACHE, 1)` on the open file instead, so a
+/// model that was just loaded is not "read" from the page cache. False elsewhere.
+#[allow(unused_variables)]
+fn no_cache_after_open(f: &std::fs::File) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::io::AsRawFd;
+        const F_NOCACHE: i32 = 48;
+        unsafe extern "C" {
+            fn fcntl(fd: i32, cmd: i32, ...) -> i32;
+        }
+        // SAFETY: fcntl on a file descriptor this File owns; F_NOCACHE takes an int.
+        return unsafe { fcntl(f.as_raw_fd(), F_NOCACHE, 1i32) } != -1;
+    }
+    #[allow(unreachable_code)]
+    false
 }
 
 #[allow(unused_variables)]
@@ -214,7 +235,10 @@ pub fn write_test(dir: &Path, bytes: u64, free_bytes: u64) -> Result<((u64, f64,
     o.write(true).create_new(true);
     let mut bypass = uncached_flags(&mut o, true);
     let mut f = match o.open(&file) {
-        Ok(f) => f,
+        Ok(f) => {
+            bypass = bypass || no_cache_after_open(&f);
+            f
+        }
         Err(_) if bypass => {
             bypass = false;
             std::fs::OpenOptions::new().write(true).create_new(true).open(&file)?
