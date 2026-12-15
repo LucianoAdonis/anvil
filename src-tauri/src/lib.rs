@@ -35,12 +35,33 @@ pub fn run() {
     }
     let home = Store::default_root();
     diagnostics::install_panic_hook(&home);
-    let store = Store::open(home.clone()).expect("cannot create the Anvil folder");
+    let store = match Store::open(home.clone()) {
+        Ok(s) => s,
+        Err(e) => panic!(
+            "cannot create the Anvil folder {} ({e}). Check that it is writable, or set ANVIL_HOME to another folder (or put portable.flag next to the app for portable mode).",
+            home.display()
+        ),
+    };
+    diagnostics::note_start(&home);
     // The llama.cpp build folders from Settings decide which builds exist and which is active.
     anvil_core::engines::builds::set_build_folders(&store.settings().unwrap_or_default().llamacpp_build_folders);
     let log_dir = store.logs_dir();
+    // A download queue that does not parse is moved aside (not silently emptied and overwritten).
+    let queue_path = store.downloads_path();
+    if let Err(e) = anvil_core::downloads::DownloadQueue::load(&queue_path) {
+        let aside = store.root.join(format!("downloads.corrupt-{}.json", chrono::Local::now().format("%Y%m%d-%H%M%S")));
+        let moved = std::fs::rename(&queue_path, &aside).is_ok();
+        log::error!("downloads.json could not be read ({e}); moved to {}", aside.display());
+        store.add_problem(anvil_core::store::StoreProblem {
+            area: "downloads".into(),
+            file: queue_path.display().to_string(),
+            error: format!("{e}; the download queue was reset"),
+            moved_to: moved.then(|| aside.display().to_string()),
+        });
+    }
     let downloads = Arc::new(downloads_run::Downloads::open(store.downloads_path(), store.models_dir()));
     let downloads_state = downloads.clone();
+    let early_store = store.clone();
     tauri::Builder::default()
         .plugin(diagnostics::log_plugin(&home))
         .plugin(tauri_plugin_opener::init())
@@ -55,6 +76,10 @@ pub fn run() {
                 std::env::consts::OS,
                 std::env::consts::ARCH
             );
+            // Problems found before the log plugin existed (a reset settings or download queue).
+            for p in early_store.problems() {
+                log::error!("{} could not be read: {}{}", p.file, p.error, p.moved_to.as_ref().map(|m| format!(" (moved to {m})")).unwrap_or_default());
+            }
             Ok(())
         })
         .manage(updates::PendingUpdate::default())
@@ -250,6 +275,9 @@ pub fn run() {
             appux::tips_dismissed,
             appux::tip_dismiss,
             appux::tips_restore,
+            diagnostics::diagnostics_info,
+            diagnostics::diagnostics_bundle,
+            diagnostics::log_frontend,
             appux::model_load_preview,
         ])
         .build(tauri::generate_context!())

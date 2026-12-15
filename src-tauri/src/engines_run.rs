@@ -171,6 +171,7 @@ impl RunningEngines {
                 if let Ok(Some(status)) = child.try_wait() {
                     t.record.alive = false;
                     t.record.exit_code = status.code();
+                    log::warn!("engine {key} (pid {:?}) exited on its own with {status}", t.record.pid);
                     done.push(key.clone());
                 }
             }
@@ -298,7 +299,11 @@ impl RunningEngines {
             use std::os::unix::process::CommandExt;
             cmd.process_group(0);
         }
-        let mut child = cmd.spawn().map_err(|e| Error::Other(format!("could not start {exe}: {e}")))?;
+        let mut child = cmd.spawn().map_err(|e| {
+            log::error!("could not start {key}: {exe}: {e}");
+            Error::Other(format!("could not start {exe}: {e}"))
+        })?;
+        log::info!("started {key} (pid {}) on {base_url}: {exe} {}", child.id(), mask_secrets(&args).join(" "));
         #[cfg(windows)]
         if let Some(job) = &self.job {
             job.add(&child);
@@ -540,6 +545,7 @@ impl RunningEngines {
         if let Some(child) = t.child.as_mut() {
             let pid = child.id();
             t.record.exit_code = stop_child(child, STOP_GRACE);
+            log::info!("stopped {key} (pid {pid}), exit code {:?}", t.record.exit_code);
             if t.record.engine == EngineKind::KoboldCpp {
                 remove_unpacked_copy(pid);
             }

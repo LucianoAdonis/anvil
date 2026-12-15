@@ -94,20 +94,20 @@ pub async fn engines_presence(state: State<'_, AppState>) -> Result<PresenceView
 
 // ─── API keys per endpoint ───
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn endpoint_keys(state: State<'_, AppState>) -> Vec<KeyEntry> {
     keys(&state).list()
 }
 
 /// Store a key for an endpoint. The key is never returned, logged or written to settings.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn endpoint_key_set(state: State<'_, AppState>, endpoint: String, key: String) -> Result<KeyEntry> {
     let e = keys(&state).set(&endpoint, &key)?;
     log::info!("stored an API key for {} in the {:?} store", e.endpoint, e.backend);
     Ok(e)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn endpoint_key_clear(state: State<'_, AppState>, endpoint: String) -> Result<()> {
     keys(&state).clear(&endpoint)?;
     log::info!("cleared the API key for {}", anvil_core::secrets::normalize_endpoint(&endpoint));

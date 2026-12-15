@@ -157,21 +157,7 @@ fn unsent(e: &reqwest::Error) -> bool {
     e.is_connect() || (e.is_request() && !e.is_timeout())
 }
 
-/// The error with its causes ("error sending request ...: connection closed before message
-/// completed"), so a failed run says why instead of only which URL.
-pub fn error_chain(e: &dyn std::error::Error) -> String {
-    let mut out = e.to_string();
-    let mut src = e.source();
-    while let Some(s) = src {
-        let t = s.to_string();
-        if !out.contains(&t) {
-            out.push_str(": ");
-            out.push_str(&t);
-        }
-        src = s.source();
-    }
-    out
-}
+pub use crate::error::error_chain;
 
 pub async fn stream_chat_with(client: &reqwest::Client, t: &Target, messages: &serde_json::Value, max_tokens: u32, extra: &serde_json::Value) -> Result<RequestTrace> {
     let body = request_body(t, messages, max_tokens, extra);

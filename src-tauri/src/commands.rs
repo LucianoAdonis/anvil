@@ -170,7 +170,7 @@ pub struct EngineInstall {
     plan: InstallPlan,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn engines_installed(state: State<'_, AppState>) -> Vec<EngineInstall> {
     let dir = state.store.engines_dir();
     [EngineKind::LmStudio, EngineKind::LlamaCpp, EngineKind::Ollama, EngineKind::Strata]
@@ -842,7 +842,7 @@ pub async fn fit_estimate(state: State<'_, AppState>, path: String, context: u64
 }
 
 /// Make a library file visible to an engine that reads a models folder (LM Studio).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn model_expose(path: String, engine: EngineKind, allow_copy: bool) -> Result<link::LinkMode> {
     let src = PathBuf::from(&path);
     let file = src.file_name().ok_or_else(|| Error::Invalid("not a file path".into()))?;
@@ -895,7 +895,7 @@ pub async fn hf_files(repo: String) -> Result<Vec<hf::HfFile>> {
 }
 
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn profiles_list(state: State<'_, AppState>) -> Result<Vec<Profile>> {
     state.store.profiles()
 }
@@ -985,7 +985,7 @@ pub fn bench_run(app: AppHandle, state: State<'_, AppState>, req: BenchRequest) 
     Ok(job)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn results_list(state: State<'_, AppState>) -> Result<Vec<BenchResult>> {
     state.store.results()
 }
@@ -996,7 +996,7 @@ pub fn result_delete(state: State<'_, AppState>, id: String) -> Result<()> {
 }
 
 /// Markdown for one result, or a comparison when `compare_to` is given.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn result_markdown(state: State<'_, AppState>, id: String, compare_to: Option<String>) -> Result<String> {
     let all = state.store.results()?;
     let find = |x: &str| all.iter().find(|r| r.id == x).cloned().ok_or_else(|| Error::Invalid(format!("no result {x}")));
@@ -1046,9 +1046,10 @@ pub async fn result_share(state: State<'_, AppState>, id: String) -> Result<anvi
         Some(i) => i,
         None => {
             let i = anvil_core::share::new_install_id();
-            settings.install_id = Some(i.clone());
-            state.store.save_settings(&settings)?;
-            i
+            settings = state.store.update_settings(|s| {
+                s.install_id.get_or_insert(i);
+            })?;
+            settings.install_id.clone().unwrap_or_default()
         }
     };
     let result = state
@@ -1424,7 +1425,7 @@ use anvil_core::engines::runstate::{self, EngineRun};
 use anvil_core::engines::versions::{self, UpdateCheck};
 
 /// Every llama.cpp build: Anvil's own (side by side under the engines folder) and external ones.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn llamacpp_builds(state: State<'_, AppState>) -> Vec<LlamaCppBuild> {
     builds::list_builds(&state.store.engines_dir(), &builds::build_folders())
 }
@@ -1553,7 +1554,7 @@ pub async fn engine_runs(state: State<'_, AppState>) -> Result<Vec<EngineRun>> {
     Ok(runs_from(&state, &found))
 }
 
-fn runs_from(state: &AppState, found: &[EngineStatus]) -> Vec<EngineRun> {
+pub(crate) fn runs_from(state: &AppState, found: &[EngineStatus]) -> Vec<EngineRun> {
     let records = state.running.records();
     let running = state.running.clone();
     runstate::merge(&records, found, |k| running.logs(k), 20)
@@ -1604,7 +1605,7 @@ pub fn downloads_list(state: State<'_, AppState>) -> Vec<DownloadItem> {
 
 /// Queue a Hugging Face file. Refused when the drive would be left with less than 2 GB free
 /// after every queued download on it finishes.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn download_enqueue(app: AppHandle, state: State<'_, AppState>, req: EnqueueRequest) -> Result<DownloadItem> {
     state.downloads.enqueue(&app, req)
 }
@@ -2223,7 +2224,7 @@ pub struct ExportOutcome {
 }
 
 /// Write profiles (all, or the named ones) and optionally settings to `<home>/exports/`.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn bundle_export(state: State<'_, AppState>, format: BundleFormat, include_settings: bool, names: Option<Vec<String>>) -> Result<ExportOutcome> {
     let now = chrono::Utc::now();
     let bundle = transfer::build(&state.store, include_settings, names.as_deref(), &now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))?;
@@ -2237,7 +2238,7 @@ pub fn bundle_preview(state: State<'_, AppState>, text: String) -> Result<Import
     transfer::plan(&state.store, &transfer::parse(&text)?)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn bundle_import(state: State<'_, AppState>, text: String, options: ImportOptions) -> Result<ImportOutcome> {
     transfer::apply(&state.store, &transfer::parse(&text)?, options)
 }
