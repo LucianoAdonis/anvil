@@ -105,10 +105,10 @@ pub fn parse_tree_all(body: &str) -> Result<Vec<HfFile>> {
 /// Look at the file name only (after the last `/`), drop `.gguf` and a trailing shard suffix like
 /// `-00001-of-00003`, then find the last match of one of these, case-insensitive, bounded by `-`,
 /// `_`, `.` or the ends of the name:
-/// `UD-` optionally followed by one of the labels below (keep the `UD-` prefix),
+/// `UD-` followed by one of the labels below (keep the `UD-` prefix),
 /// `IQ1_S IQ1_M IQ2_XXS IQ2_XS IQ2_S IQ2_M IQ3_XXS IQ3_XS IQ3_S IQ3_M IQ4_XS IQ4_NL`,
 /// `Q2_K Q2_K_L Q2_K_XL Q3_K_S Q3_K_M Q3_K_L Q3_K_XL Q4_0 Q4_1 Q4_K_S Q4_K_M Q4_K_L Q4_K_XL Q5_0 Q5_1
-/// Q5_K_S Q5_K_M Q5_K_L Q5_K_XL Q6_K Q6_K_L Q6_K_XL Q8_0 Q8_K_XL MXFP4 BF16 F16 F32`.
+/// Q5_K_S Q5_K_M Q5_K_L Q5_K_XL Q6_K Q6_K_L Q6_K_XL Q8_0 Q8_K_XL MXFP4 BF16 F16 F32 TQ1_0 TQ2_0`.
 /// Prefer the longest label at a position (Q4_K_XL over Q4_K).
 pub fn gguf_quant(path: &str) -> Option<String> {
     // Extract filename after last '/'
@@ -162,7 +162,6 @@ pub fn gguf_quant(path: &str) -> Option<String> {
     }
 
     // Labels: UD-prefixed first, then base labels
-    let ud_labels = ["UD-Q4_K_XL", "UD-Q4_K_M", "UD-Q8_0"];
     let base_labels = [
         "IQ1_S", "IQ1_M", "IQ2_XXS", "IQ2_XS", "IQ2_S", "IQ2_M",
         "IQ3_XXS", "IQ3_XS", "IQ3_S", "IQ3_M", "IQ4_XS", "IQ4_NL",
@@ -170,8 +169,10 @@ pub fn gguf_quant(path: &str) -> Option<String> {
         "Q4_0", "Q4_1", "Q4_K_S", "Q4_K_M", "Q4_K_L", "Q4_K_XL",
         "Q5_0", "Q5_1", "Q5_K_S", "Q5_K_M", "Q5_K_L", "Q5_K_XL",
         "Q6_K", "Q6_K_L", "Q6_K_XL", "Q8_0", "Q8_K_XL",
-        "MXFP4", "BF16", "F16", "F32"
+        "MXFP4", "BF16", "F16", "F32", "TQ1_0", "TQ2_0",
     ];
+    // Unsloth's dynamic quants: `UD-` before any label (UD-Q2_K_XL, UD-IQ1_M, ...).
+    let ud_labels: Vec<String> = base_labels.iter().map(|l| format!("UD-{l}")).collect();
 
     // For each label, compute its token representation (split on '-', '_', '.')
     let mut all_labels: Vec<(String, Vec<String>)> = Vec::new();
@@ -202,8 +203,8 @@ pub fn gguf_quant(path: &str) -> Option<String> {
         return None;
     }
 
-    // Sort by end position ascending (last match wins), then by label length descending (longest preferred)
-    matches.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.len().cmp(&a.1.len())));
+    // The last match wins (the one ending furthest right), then the longest label there.
+    matches.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.len().cmp(&a.1.len())));
 
     Some(matches.first().unwrap().1.to_uppercase())
 }
@@ -646,5 +647,9 @@ mod tests {
         assert_eq!(q("model-Q4_K.gguf"), None);
         assert_eq!(q("model.gguf"), None);
         assert_eq!(q("SQ4_K_MX.gguf"), None, "must be bounded");
+        assert_eq!(q("GLM-4.6-UD-Q2_K_XL-00001-of-00003.gguf").as_deref(), Some("UD-Q2_K_XL"));
+        assert_eq!(q("Kimi-K2-UD-IQ1_M.gguf").as_deref(), Some("UD-IQ1_M"));
+        assert_eq!(q("model-TQ1_0.gguf").as_deref(), Some("TQ1_0"));
+        assert_eq!(q("Model-F16-Q4_K_M.gguf").as_deref(), Some("Q4_K_M"), "the last label wins");
     }
 }
