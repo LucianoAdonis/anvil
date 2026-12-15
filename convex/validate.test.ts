@@ -274,3 +274,31 @@ describe("validateSubmission, anvil-share/2", () => {
     expect(r.ok && "items" in r.value).toBe(false);
   });
 });
+
+// The share contract: anvil-core writes one submission per engine and run type
+// (share.rs `share_contract_fixtures_are_current`); every one must pass this validator.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+describe("submissions the app builds", () => {
+  // vitest runs from the repository root.
+  const path = resolve(process.cwd(), "crates/anvil-core/tests/fixtures/share/submissions.json");
+  const subs = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>[];
+
+  it("cover every engine and run type", () => {
+    expect(new Set(subs.map((s) => s.engine)).size).toBeGreaterThanOrEqual(19);
+    expect(new Set(subs.map((s) => s.run_type))).toEqual(new Set(["suite", "thinking-pair", "parallel-sweep", "quality", "multi-agent"]));
+  });
+
+  it.each(subs.map((s) => [`${s.engine} ${s.run_type} ${s.result_id}`, s] as const))("accepts %s", (_name, sub) => {
+    const now = Date.parse(String(sub.created_at)) + 60 * 60 * 1000;
+    const r = validateSubmission(sub, now);
+    expect(r.ok ? [] : r.errors).toEqual([]);
+  });
+
+  it("keeps the unverified flag the app sends", () => {
+    const sub = subs.find((s) => s.settings_not_verified === true)!;
+    const r = validateSubmission(sub, Date.parse(String(sub.created_at)) + 1000);
+    expect(r.ok && r.value.settings_not_verified).toBe(true);
+  });
+});

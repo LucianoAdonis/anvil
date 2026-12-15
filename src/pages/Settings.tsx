@@ -284,7 +284,7 @@ export default function SettingsPage() {
           <SettingsSection
             id="settings-sharing"
             title="Community results"
-            description="Sharing sends the model name, engine, suite, thinking state, the speed numbers and a hardware summary (CPU, GPU, RAM). Anvil never sends file paths, addresses, prompts or your install id in readable form."
+            description="Each share sends the model name (you can rename it first), the engine and its version, the run type and suite, the thinking state, context, slots, quant and KV cache type, the speed, quality or multi-agent numbers, any settings that did not match the profile, a hardware summary (OS, CPU, RAM, GPUs, VRAM), the result's id and time, the Anvil version, and a random install id that the server keeps only as a hash. Anvil never sends file paths, server addresses, prompts or answers. Share shows the exact payload before anything is sent, and a shared result can be withdrawn."
           >
             <Toggle
               label="Share results (opt-in)"

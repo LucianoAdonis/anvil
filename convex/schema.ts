@@ -77,7 +77,8 @@ export default defineSchema({
     validity: v.string(),
     scenarios: v.array(scenario),
     chatDecodeTps: v.union(v.number(), v.null()), // denormalized for sorting
-    status: v.union(v.literal("visible"), v.literal("hidden")),
+    // "pending": stored past the global breaker, shown once released; "withdrawn": by its submitter.
+    status: v.union(v.literal("visible"), v.literal("hidden"), v.literal("pending"), v.literal("withdrawn")),
     // anvil-share/2 (absent on rows stored from v1: read them as schemaVersion 1, runType "suite")
     schemaVersion: v.optional(v.number()),
     runType: v.optional(v.string()),
@@ -96,7 +97,14 @@ export default defineSchema({
     .index("by_model", ["modelKey", "receivedAt"])
     .index("by_install_result", ["installHash", "resultId"]),
 
-  // Fixed-window submission counters: `key` is "install:<hash>" or "global".
+  // Installs a moderator blocked (results.hideByInstall): their submissions are refused.
+  blockedInstalls: defineTable({
+    installHash: v.string(),
+    reason: v.union(v.string(), v.null()),
+    at: v.number(),
+  }).index("by_install", ["installHash"]),
+
+  // Fixed-window submission counters: `key` is "ip:<hash>", "install:<hash>" or "global".
   rateLimits: defineTable({
     key: v.string(),
     windowStart: v.number(),

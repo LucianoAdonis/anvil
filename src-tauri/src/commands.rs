@@ -1033,32 +1033,68 @@ pub fn share_info(state: State<'_, AppState>) -> Result<ShareInfo> {
     Ok(ShareInfo { available: anvil_core::share::SUBMIT_KEY.is_some(), enabled: s.share_results, community_url: s.community_url })
 }
 
-/// Share one saved result. Requires the setting to be on and a build with a submit key.
+/// The install id for sharing, made and saved on first use.
+fn share_install_id(state: &AppState, settings: &mut anvil_core::store::Settings) -> Result<String> {
+    if let Some(i) = settings.install_id.clone() {
+        return Ok(i);
+    }
+    let i = anvil_core::share::new_install_id();
+    settings.install_id = Some(i.clone());
+    state.store.save_settings(settings)?;
+    Ok(i)
+}
+
+fn saved_result(state: &AppState, id: &str) -> Result<anvil_core::bench::BenchResult> {
+    state.store.results()?.into_iter().find(|r| r.id == id).ok_or_else(|| Error::Invalid(format!("no result {id}")))
+}
+
+/// Exactly what Share would send for a saved result, without sending it (the share dialog).
+/// `model` is the public model name the user chose instead of the recorded one.
 #[tauri::command]
-pub async fn result_share(state: State<'_, AppState>, id: String) -> Result<anvil_core::share::SubmitOutcome> {
+pub fn result_share_preview(state: State<'_, AppState>, id: String, model: Option<String>) -> Result<anvil_core::share::Submission> {
+    let mut settings = state.store.settings()?;
+    let install_id = share_install_id(&state, &mut settings)?;
+    let sub = anvil_core::share::build_submission(&saved_result(&state, &id)?, &install_id)?;
+    match model {
+        Some(m) => anvil_core::share::with_model_name(sub, &m),
+        None => Ok(sub),
+    }
+}
+
+/// Share one saved result. Requires the setting to be on and a build with a submit key. The
+/// result remembers that it was shared, so the Shared badge and Withdraw survive a restart.
+#[tauri::command]
+pub async fn result_share(state: State<'_, AppState>, id: String, model: Option<String>) -> Result<anvil_core::share::SubmitOutcome> {
     let key = anvil_core::share::SUBMIT_KEY
         .ok_or_else(|| Error::Other("this build cannot share results (no submit key); official releases can".into()))?;
     let mut settings = state.store.settings()?;
     if !settings.share_results {
         return Err(Error::Invalid("turn on result sharing in Settings first".into()));
     }
-    let install_id = match settings.install_id.clone() {
-        Some(i) => i,
-        None => {
-            let i = anvil_core::share::new_install_id();
-            settings.install_id = Some(i.clone());
-            state.store.save_settings(&settings)?;
-            i
-        }
-    };
-    let result = state
-        .store
-        .results()?
-        .into_iter()
-        .find(|r| r.id == id)
-        .ok_or_else(|| Error::Invalid(format!("no result {id}")))?;
-    let sub = anvil_core::share::build_submission(&result, &install_id)?;
-    anvil_core::share::submit(&settings.community_url, &sub, key).await
+    let install_id = share_install_id(&state, &mut settings)?;
+    let mut result = saved_result(&state, &id)?;
+    let mut sub = anvil_core::share::build_submission(&result, &install_id)?;
+    if let Some(m) = model {
+        sub = anvil_core::share::with_model_name(sub, &m)?;
+    }
+    let out = anvil_core::share::submit(&settings.community_url, &sub, key).await?;
+    result.shared = Some(anvil_core::share::ShareRecord { at: chrono::Utc::now().to_rfc3339(), server_id: out.id.clone(), model: sub.model.clone() });
+    state.store.save_result(&result)?;
+    Ok(out)
+}
+
+/// Withdraw a shared result: the server hides it, and the result forgets it was shared.
+#[tauri::command]
+pub async fn result_withdraw(state: State<'_, AppState>, id: String) -> Result<String> {
+    let key = anvil_core::share::SUBMIT_KEY
+        .ok_or_else(|| Error::Other("this build cannot reach the community server (no submit key); official releases can".into()))?;
+    let settings = state.store.settings()?;
+    let install_id = settings.install_id.clone().ok_or_else(|| Error::Invalid("this install has not shared anything".into()))?;
+    let mut result = saved_result(&state, &id)?;
+    let status = anvil_core::share::withdraw(&settings.community_url, &install_id, &id, key).await?;
+    result.shared = None;
+    state.store.save_result(&result)?;
+    Ok(status)
 }
 
 #[tauri::command]

@@ -137,6 +137,9 @@ pub struct BenchResult {
     /// Each setting that differed, profile against engine.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settings_mismatch: Vec<snapshot::SettingMismatch>,
+    /// Set when this result was shared with the community (and cleared when withdrawn).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared: Option<crate::share::ShareRecord>,
 }
 
 fn default_run_type() -> String {
@@ -174,6 +177,7 @@ impl Default for BenchResult {
             engine_state: None,
             settings_not_verified: false,
             settings_mismatch: Vec::new(),
+            shared: None,
         }
     }
 }

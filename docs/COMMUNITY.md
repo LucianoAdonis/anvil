@@ -22,9 +22,10 @@ A Convex deployment (`convex/` in this repo), live at `https://dashing-emu-340.c
 |---|---|
 | `POST /v1/results` | Submit. Needs `X-Anvil-Timestamp` (Unix seconds, within 5 minutes) and `X-Anvil-Signature` (hex HMAC-SHA256 of `timestamp.body`). |
 | `GET /v1/results?model=&limit=` | Recent visible results, newest first (max 200). |
+| `DELETE /v1/results/<result_id>` | Withdraw one of your own results. Signed like POST; the body is `{"install_id", "result_id"}`, and the install id's hash must match the row's. The row is marked `withdrawn` and no longer listed. |
 | `GET /v1/health` | Liveness. |
 
-Server-side protection, in order: body size limit (64 KB), timestamp freshness, signature, strict validation (`convex/validate.ts`: types, ranges, plausibility such as decode speed under 5,000 tok/s, no paths, unique scenario ids, timestamps not in the future), duplicate detection per install and result id, rate limits (20 per install per hour, 2,000 per hour overall), and moderation (`results:setStatus` hides a result; run it from the Convex dashboard).
+Server-side protection, in order: body size limit (64 KB), timestamp freshness, signature, strict validation (`convex/validate.ts`: types, ranges, plausibility such as decode speed under 5,000 tok/s, no paths, unique scenario ids, timestamps not in the future), duplicate detection per install and result id, rate limits (60 per client address per hour, read from the proxy headers and stored only as a hash, then 20 per install per hour; both refuse with 429), a soft global breaker (past 2,000 per hour new rows are stored as `pending` and answered 202 `queued`, so a flood never locks honest users out; `results:releasePending` shows them), and moderation (`results:setStatus` hides one result, `results:hideByInstall` hides every result of one install hash and refuses its future submissions; run them from the Convex dashboard).
 
 ## "Only from the app": what that can and cannot mean
 

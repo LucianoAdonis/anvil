@@ -661,7 +661,8 @@ export interface ShareInfo {
 }
 
 export interface SubmitOutcome {
-  status: "stored" | "duplicate";
+  /** "queued": stored, shown once the server's moderators release it (its hourly limit was hit). */
+  status: "stored" | "duplicate" | "queued";
   id: string | null;
   /** The format the server took: "anvil-share/2", or "anvil-share/1" from a server without v2. */
   schema?: string | null;
@@ -853,7 +854,11 @@ export const api = {
   settingsGet: () => invoke<Settings>("settings_get"),
   settingsSave: (settings: Settings) => invoke<void>("settings_save", { settings }),
   shareInfo: () => invoke<ShareInfo>("share_info"),
-  resultShare: (id: string) => invoke<SubmitOutcome>("result_share", { id }),
+  resultShare: (id: string, model?: string | null) => invoke<SubmitOutcome>("result_share", { id, model: model ?? null }),
+  /** Exactly what Share would send, without sending it. */
+  resultSharePreview: (id: string, model?: string | null) => invoke<ShareSubmission>("result_share_preview", { id, model: model ?? null }),
+  /** Withdraw a shared result: "withdrawn", or "not_found" when the server never had it. */
+  resultWithdraw: (id: string) => invoke<string>("result_withdraw", { id }),
   /** `filters` are hints for servers that filter (convex/filters.ts); older ones ignore them. */
   communityResults: (model: string | null, filters?: Record<string, string>) =>
     invoke<CommunityResult[]>("community_results", { model, filters: filters ?? null }),
@@ -1196,7 +1201,36 @@ export interface SettingMismatch {
   engine: string;
 }
 
+/** The payload sent to the community server (anvil-core `share::Submission`). */
+export interface ShareSubmission {
+  schema: string;
+  install_id: string;
+  result_id: string;
+  created_at: string;
+  anvil_version: string;
+  engine: string;
+  engine_version: string | null;
+  model: string;
+  suite: string;
+  thinking: string;
+  context: number | null;
+  parallel: number | null;
+  hardware: { os: string; cpu: string; ram_gb: number; gpus: string[]; vram_gb: number };
+  validity: string;
+  scenarios: { id: string; concurrency: number; prompt_tokens: number; max_tokens: number; n: number; ttft_s: number; prefill_tps: number; decode_tps: number; decode_cv: number; aggregate_tps: number; errors: number; output_tokens?: number; ended_early?: number }[];
+  run_type?: string | null;
+  thinking_observed?: string | null;
+  quality?: { questions: number; passed: number; accuracy: number } | null;
+  agents?: { turns: number; levels: { agents: number; aggregate_tps: number }[] } | null;
+  quant?: string | null;
+  kv_type?: string | null;
+  settings_not_verified?: boolean;
+  settings_mismatch?: string[];
+}
+
 export interface BenchResultExtras {
+  /** Set while this result is shared with the community. */
+  shared?: { at: string; server_id?: string | null; model: string } | null;
   engine_state?: ResultEngineState | null;
   /** The engine contradicted the profile: shown as "settings not verified". */
   settings_not_verified?: boolean;
