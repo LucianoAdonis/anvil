@@ -1,7 +1,7 @@
 name: smoke
 run-name: smoke ${{ inputs.tag }}
 # Installs a release's macOS and Windows builds on clean runners and checks that they launch and stay
-# up. Started by the Smithy harness for each release candidate (candidate.yml), or by hand.
+# up. Started by hand (Actions > smoke > Run workflow) for a release candidate tag.
 # Repository variables (optional): REQUIRE_MAC_NOTARIZED and REQUIRE_WINDOWS_SIGNED set to "true"
 # make a missing signature fail the run instead of warning.
 on:
@@ -15,6 +15,7 @@ permissions:
 jobs:
   macos:
     runs-on: macos-latest
+    timeout-minutes: 20
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ inputs.tag }}
@@ -47,6 +48,7 @@ jobs:
           echo "Launched and stayed up."
   windows:
     runs-on: windows-latest
+    timeout-minutes: 20
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ inputs.tag }}
@@ -64,10 +66,16 @@ jobs:
       - name: Launch and stay up for 30 seconds
         shell: pwsh
         run: |
-          $before = Get-Date
-          $exe = Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter *.exe -ErrorAction SilentlyContinue |
-            Where-Object { $_.LastWriteTime -gt $before.AddMinutes(-10) -and $_.Name -notmatch 'uninstall' } |
-            Sort-Object Length -Descending | Select-Object -First 1
+          # The NSIS per-user install goes to %LOCALAPPDATA%\<productName>\<binary>.exe. The search
+          # below is only a fallback, since it can pick up another program's fresh exe.
+          $exe = Get-Item (Join-Path $env:LOCALAPPDATA 'Anvil\anvil-app.exe') -ErrorAction SilentlyContinue
+          if (-not $exe) {
+            $before = Get-Date
+            $exe = Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter *.exe -ErrorAction SilentlyContinue |
+              Where-Object { $_.LastWriteTime -gt $before.AddMinutes(-10) -and $_.Name -notmatch 'uninstall' } |
+              Sort-Object Length -Descending | Select-Object -First 1
+            if ($exe) { "::warning::Anvil was not at %LOCALAPPDATA%\Anvil\anvil-app.exe; using $($exe.FullName)" }
+          }
           if (-not $exe) { Write-Error "Could not find the installed app."; exit 1 }
           "Starting $($exe.FullName)"
           $p = Start-Process $exe.FullName -PassThru

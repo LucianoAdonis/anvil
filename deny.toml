@@ -1,0 +1,15 @@
+# cargo-deny (https://embarkstudios.github.io/cargo-deny/), run by .github/workflows/ci.yml and
+# audit.yml. Licenses are not checked yet.
+
+[graph]
+all-features = false
+
+[advisories]
+# RustSec advisories for Cargo.lock; yanked crates warn.
+yanked = "warn"
+
+[sources]
+# Crates only from crates.io; no git dependencies or other registries.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

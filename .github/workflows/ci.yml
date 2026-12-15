@@ -1,10 +1,17 @@
 name: ci
+# Every action is pinned to a commit (its version in the comment); .github/dependabot.yml
+# proposes updates. The release workflow calls this one (workflow_call), so a tag only ships a
+# commit that passes it.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   core:
     name: core (${{ matrix.os }})
@@ -13,41 +20,92 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo test -p anvil-core -p anvil-cli
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test -p anvil-core -p anvil-cli --locked
   ui:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: One version in tauri.conf.json, package.json and Cargo.toml
+        # The updater feed takes its version from the tag and the installers from these files;
+        # release.yml checks the tag against them, this keeps them from drifting in between.
+        run: node scripts/check-version.mjs
       - run: pnpm typecheck
       - run: pnpm test
-      - name: Release scripts (latest.json builder, SignPath configurations)
-        run: node --test scripts/updater-manifest.test.mjs scripts/signpath-config.test.mjs
+      - name: Release scripts (latest.json builder, SignPath configurations, version check)
+        run: node --test scripts/updater-manifest.test.mjs scripts/signpath-config.test.mjs scripts/check-version.test.mjs
   app:
     name: desktop app (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        include:
+          # Windows builds only: a Tauri test binary has no app manifest there and cannot start.
+          - os: windows-latest
+            cargo: build
+          - os: macos-latest
+            cargo: test
+          # Linux is not released yet; this keeps src-tauri compiling there (WebKitGTK).
+          - os: ubuntu-22.04
+            cargo: test
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Linux system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - run: cargo build -p anvil-app
+      - run: cargo ${{ matrix.cargo }} -p anvil-app --locked
+  lint:
+    # Clippy at its default levels (deny-by-default lints fail the job, the ~150 style warnings
+    # do not yet). rustfmt is not checked until the code base gets its one-time `cargo fmt`.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Linux system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: mkdir -p dist
+      - run: cargo clippy --workspace --all-targets --locked
+  supply-chain:
+    # Crates only from crates.io (deny.toml). Known advisories are listed but do not fail pull
+    # requests yet: the weekly audit workflow fails on them so they get fixed in one place.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: cargo-deny
+        run: |
+          curl -sSfL -o deny.tgz https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz
+          echo "f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c  deny.tgz" | sha256sum -c -
+          tar xzf deny.tgz --strip-components=1 -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/cargo-deny" --locked check sources
+          "$RUNNER_TEMP/cargo-deny" --locked check advisories || echo "::warning::cargo-deny lists security advisories for Cargo.lock (see the log; the weekly audit run fails on them)."

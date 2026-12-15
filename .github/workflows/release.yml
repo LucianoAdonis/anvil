@@ -20,6 +20,11 @@ name: release
 #             APPLE_API_ISSUER + APPLE_API_KEY + APPLE_API_PRIVATE_KEY or
 #             APPLE_ID + APPLE_PASSWORD + APPLE_TEAM_ID for notarization (docs/MACOS.md)
 # A tag with a hyphen (v0.4.0-beta.1) becomes a prerelease, which the updater never offers.
+#
+# Before anything is built, the tagged commit must pass ci.yml (called below) and the tag must
+# match the version in tauri.conf.json, package.json and Cargo.toml (scripts/check-version.mjs).
+# Re-running a failed run reuses the draft release it made. Third-party actions are pinned to
+# commits; the updater key reaches only the steps that sign (step env, never $GITHUB_ENV).
 on:
   push:
     tags: ["v*"]
@@ -30,20 +35,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify:
+    # The same checks as a pull request: tests on every OS, the UI, the app build.
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
   create-release:
+    needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       id: ${{ steps.create.outputs.id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: The tag matches the app version
+        # latest.json takes its version from the tag and the installers theirs from these files;
+        # a mismatch would make installed copies update to the same version in a loop.
+        run: node scripts/check-version.mjs --tag "$GITHUB_REF_NAME"
       - id: create
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          pre=""
-          case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft $pre \
-            --title "Anvil $GITHUB_REF_NAME" --notes-file .github/release-notes.md
+          # A re-run finds the draft this tag already made and goes on with it.
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            pre=""
+            case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft $pre \
+              --title "Anvil $GITHUB_REF_NAME" --notes-file .github/release-notes.md
+          fi
           echo "id=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json databaseId --jq .databaseId)" >> "$GITHUB_OUTPUT"
 
   build:
@@ -70,36 +90,40 @@ jobs:
             args: --target universal-apple-darwin
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
             cli: anvil
-            asset: anvil-cli-macos-arm64.zip
+            # One universal binary (Apple Silicon and Intel), also uploaded under the old
+            # arm64 name so existing links keep working.
+            asset: anvil-cli-macos-universal.zip
     runs-on: ${{ matrix.os }}
+    # SignPath waits up to an hour for each approval; notarization has its own 30-minute limit.
+    timeout-minutes: 180
     env:
-      # Compiled into the app and CLI so they can share results (see docs/COMMUNITY.md).
-      ANVIL_SUBMIT_KEY: ${{ secrets.ANVIL_SUBMIT_KEY }}
-      # Mirrored here only so steps can test whether they are set.
+      # Mirrored here only so steps can test whether they are set. ANVIL_SUBMIT_KEY (compiled
+      # into the app and CLI so they can share results, docs/COMMUNITY.md) is set only on the
+      # steps that compile.
       HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
       HAS_SIGNPATH: ${{ secrets.SIGNPATH_API_TOKEN != '' && vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_PROJECT_SLUG != '' && vars.SIGNPATH_SIGNING_POLICY_SLUG != '' }}
       HAS_AZURE: ${{ secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_TENANT_ID != '' && secrets.AZURE_SUBSCRIPTION_ID != '' && vars.ARTIFACT_SIGNING_ENDPOINT != '' && vars.ARTIFACT_SIGNING_ACCOUNT != '' && vars.ARTIFACT_SIGNING_PROFILE != '' }}
       HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # A fixed compiler for releases (the CI jobs follow stable). A cold build, no cache: a
+      # cache saved under a tag is never restored by the next tag anyway.
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch, toolchain pinned below
         with:
+          toolchain: "1.97.0"
           targets: ${{ matrix.rust-targets }}
-      - uses: Swatinem/rust-cache@v2
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
 
-      # Updater artifacts (.sig files) need the private key at build time.
+      # Updater artifacts (.sig files) need the private key at build time. The key itself is
+      # passed only to the signing steps (tauri-action and the SignPath sign step).
       - name: Updater signing key
         id: updater
         shell: bash
-        env:
-          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           if [ "$HAS_UPDATER_KEY" != "true" ]; then
             # A final release (v1.2.3, no "-rc"/"-beta") without the key ships no latest.json, so
@@ -115,10 +139,6 @@ jobs:
             echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not set: no updater artifacts, so installed apps will not see this release."
             exit 0
           fi
-          {
-            echo "TAURI_SIGNING_PRIVATE_KEY<<ANVIL_EOF"; echo "$KEY"; echo "ANVIL_EOF"
-            echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD<<ANVIL_EOF"; echo "$KEY_PASSWORD"; echo "ANVIL_EOF"
-          } >> "$GITHUB_ENV"
           echo "args=--config src-tauri/tauri.updater.conf.json" >> "$GITHUB_OUTPUT"
 
       # Windows: pick one signer (see the header). SignPath signs after the build, in two rounds
@@ -154,14 +174,14 @@ jobs:
           fi
       - name: Azure login (OIDC)
         if: runner.os == 'Windows' && env.WIN_SIGNER == 'azure'
-        uses: azure/login@v2
+        uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6 # v2.3.1
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: .NET 8 runtime for the signing dlib
         if: runner.os == 'Windows' && env.WIN_SIGNER == 'azure'
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: 8.0.x
       - name: SignTool and the Artifact Signing dlib
@@ -213,14 +233,17 @@ jobs:
             echo "::warning::No notarization credentials: the app is signed but not notarized, so Gatekeeper will still warn."
           fi
 
-      - uses: tauri-apps/tauri-action@v1
+      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
         # With SignPath the Windows app is built and packed by the SignPath steps below instead.
         if: runner.os != 'Windows' || env.WIN_SIGNER != 'signpath'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ANVIL_SUBMIT_KEY: ${{ secrets.ANVIL_SUBMIT_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           releaseId: ${{ needs.create-release.outputs.id }}
-          args: ${{ matrix.args }} ${{ steps.updater.outputs.args }} ${{ steps.winsign.outputs.args }}
+          args: ${{ matrix.args }} ${{ steps.updater.outputs.args }} ${{ steps.winsign.outputs.args }} -- --locked
           # The publish job writes one latest.json from every platform's .sig, so parallel
           # jobs never race on it.
           uploadUpdaterJson: false
@@ -240,6 +263,8 @@ jobs:
         id: sp-build
         if: env.WIN_SIGNER == 'signpath'
         shell: bash
+        env:
+          ANVIL_SUBMIT_KEY: ${{ secrets.ANVIL_SUBMIT_KEY }}
         run: |
           version=$(node -p "require('./src-tauri/tauri.conf.json').version")
           cargo_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
@@ -249,14 +274,14 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           # No bundling yet: the exe is signed exactly as built.
-          pnpm tauri build --no-bundle
-          cargo build -p anvil-cli --release
+          pnpm tauri build --no-bundle -- --locked
+          cargo build -p anvil-cli --release --locked
           mkdir -p signpath/unsigned-binaries
           cp target/release/anvil-app.exe target/release/anvil.exe signpath/unsigned-binaries/
       - name: "SignPath: upload the unsigned binaries"
         id: sp-up1
         if: env.WIN_SIGNER == 'signpath'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-binaries-unsigned
           path: signpath/unsigned-binaries/
@@ -295,7 +320,7 @@ jobs:
       - name: "SignPath: upload the unsigned installers"
         id: sp-up2
         if: env.WIN_SIGNER == 'signpath'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows-installers-unsigned
           path: signpath/unsigned-installers/
@@ -321,6 +346,8 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           VERSION: ${{ steps.sp-build.outputs.version }}
           REQUEST_1: ${{ steps.sp-sign1.outputs.signing-request-web-url }}
           REQUEST_2: ${{ steps.sp-sign2.outputs.signing-request-web-url }}
@@ -344,9 +371,24 @@ jobs:
             echo "- Round 2, installers: $REQUEST_2"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - run: cargo build -p anvil-cli --release
-        # On the SignPath path the CLI is already built, signed and copied back here.
+      - name: Build the CLI
+        # On the SignPath path the CLI is already built, signed and copied back here. On macOS
+        # both architectures are built and joined into one universal binary.
         if: runner.os != 'Windows' || env.WIN_SIGNER != 'signpath'
+        shell: bash
+        env:
+          ANVIL_SUBMIT_KEY: ${{ secrets.ANVIL_SUBMIT_KEY }}
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            cargo build -p anvil-cli --release --locked --target aarch64-apple-darwin
+            cargo build -p anvil-cli --release --locked --target x86_64-apple-darwin
+            mkdir -p target/release
+            lipo -create -output "target/release/${{ matrix.cli }}" \
+              "target/aarch64-apple-darwin/release/${{ matrix.cli }}" "target/x86_64-apple-darwin/release/${{ matrix.cli }}"
+            lipo -info "target/release/${{ matrix.cli }}"
+          else
+            cargo build -p anvil-cli --release --locked
+          fi
       - name: Sign the CLI (Windows)
         if: runner.os == 'Windows' && env.WIN_SIGNER == 'azure'
         shell: pwsh
@@ -378,9 +420,9 @@ jobs:
           codesign --verify --strict --verbose=2 "$bin"
           ditto -c -k "$bin" "$RUNNER_TEMP/notarize.zip"
           if [ -n "$APPLE_API_KEY_PATH" ]; then
-            xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait
+            xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait --timeout 30m
           elif [ -n "$APPLE_ID" ]; then
-            xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+            xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait --timeout 30m
           else
             echo "::warning::No notarization credentials: the macOS CLI is signed but not notarized."
           fi
@@ -394,6 +436,9 @@ jobs:
             # Inside the zip the tool is just "anvil"; unzipping keeps it executable.
             mkdir -p cli-zip && cp "target/release/${{ matrix.cli }}" cli-zip/anvil
             (cd cli-zip && ditto -c -k anvil "../${{ matrix.asset }}")
+            # The same zip under the name releases before 0.6.2 used (site and notes links).
+            cp "${{ matrix.asset }}" anvil-cli-macos-arm64.zip
+            gh release upload "$GITHUB_REF_NAME" anvil-cli-macos-arm64.zip --clobber
           else
             cp "target/release/${{ matrix.cli }}" "${{ matrix.asset }}"
           fi
@@ -402,9 +447,10 @@ jobs:
   publish:
     needs: [create-release, build]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - name: Plain download names

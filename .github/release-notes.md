@@ -11,7 +11,7 @@ That is all most people need. The other files:
 |---|---|
 | `Anvil-windows-x64.msi` | The same Windows app as an MSI package, for IT-managed installs |
 | `anvil-cli-windows-x64.exe` | The `anvil` command-line tool for Windows (no window; run it from a terminal) |
-| `anvil-cli-macos-arm64.zip` | The `anvil` command-line tool for Apple Silicon Macs. Unzip it, then run `./anvil` in Terminal. It is not the app |
+| `anvil-cli-macos-universal.zip` | The `anvil` command-line tool for Macs (Apple Silicon and Intel; the same file is also named `anvil-cli-macos-arm64.zip` for older links). Unzip it, then run `./anvil` in Terminal. It is not the app |
 | `updater-*`, `*.sig`, `latest.json` | Used by the in-app updater; no need to download them |
 
 ## New in this release
