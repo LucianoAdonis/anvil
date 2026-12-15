@@ -1,5 +1,7 @@
 // "Running now" on the Engines page: one compact row per server that answers, Anvil's own runs
 // first (engine, build, port, PID, model, context, slots, uptime; Stop, Restart, Logs).
+import { num as fmtNum } from "../../lib/format";
+import { tokensText } from "../bench/context";
 import { ENGINE_NAMES, type EngineKind } from "../../lib/api";
 import { modelName } from "../../lib/format";
 import { checkedAgo, useClock } from "../../lib/engineStatus";
@@ -20,7 +22,7 @@ function Uptime({ startedAt }: { startedAt: string | null }) {
 }
 
 function num(n: number | null | undefined): string | null {
-  return n == null ? null : n.toLocaleString("en-US");
+  return n == null ? null : fmtNum(n);
 }
 
 export default function RunningNow({ rows, busyKey, onStop, onRestart, onLogs, onCreateProfile, onOptimize, canOptimize }: {
@@ -88,8 +90,8 @@ export default function RunningNow({ rows, busyKey, onStop, onRestart, onLogs, o
                     ))}
                   </div>
                 </td>
-                <td className="num">{num(r.context) ?? <span className="subtle">n/a</span>}</td>
-                <td className="num">{num(r.slots) ?? <span className="subtle">n/a</span>}</td>
+                <td className="num fig">{r.context != null ? tokensText(r.context) : <span className="subtle">n/a</span>}</td>
+                <td className="num fig">{num(r.slots) ?? <span className="subtle">n/a</span>}</td>
                 <td className="num"><Uptime startedAt={r.startedAt} /></td>
                 <td>
                   {r.mine && (

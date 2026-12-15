@@ -79,3 +79,36 @@ export function modelName(id: string): string {
 export function runName(key: string): string {
   return isQuickLaunch(key) ? QUICK_LAUNCH_LABEL : key;
 }
+
+// Dates and numbers in the user's locale and time zone. Timestamps are stored as UTC RFC 3339;
+// slicing the string showed the UTC day, a day late in the evening west of Greenwich.
+
+/** The locale for display: the app's language, else the system's. */
+export function locale(): string | undefined {
+  return typeof navigator !== "undefined" ? navigator.language || undefined : undefined;
+}
+
+function parsed(iso: string | null | undefined): Date | null {
+  if (!iso) return null;
+  // A date-only string ("2026-12-01") is a calendar day, not UTC midnight: keep the day.
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T00:00:00`) : new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** "Dec 15, 2026" in the local zone and locale; the input as it is when it does not parse. */
+export function date(iso: string | null | undefined, loc = locale()): string {
+  const d = parsed(iso);
+  return d ? new Intl.DateTimeFormat(loc, { dateStyle: "medium" }).format(d) : (iso ?? "");
+}
+
+/** "Dec 15, 2026, 10:30 PM" in the local zone and locale. */
+export function dateTime(iso: string | null | undefined, loc = locale()): string {
+  const d = parsed(iso);
+  return d ? new Intl.DateTimeFormat(loc, { dateStyle: "medium", timeStyle: "short" }).format(d) : (iso ?? "");
+}
+
+/** A count with the locale's grouping ("32,768" or "32.768"). */
+export function num(n: number | null | undefined, loc = locale(), digits?: number): string {
+  if (n == null || !Number.isFinite(n)) return "n/a";
+  return new Intl.NumberFormat(loc, digits == null ? undefined : { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
+}

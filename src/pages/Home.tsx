@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import type { PageId } from "../App";
 import { api, autoValue, type HardwareInfo, type BenchResult, type Profile, type StartedEngine, ENGINE_NAMES } from "../lib/api";
 import { useEngineStatus } from "../lib/engineStatus";
-import { errorText, modelName, tps } from "../lib/format";
+import { errorText, modelName, tps, date } from "../lib/format";
 import { gib, gibFromMb, rigParts } from "../lib/rig";
 import { chatDecode, markClass, markLabel, slotsOf, timings } from "../lib/timing";
 import { modelIntent, useGoTo } from "../lib/nav";
@@ -263,7 +263,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
                       <td className="num fig">{slots ?? <Unknown why="Not recorded with this result" />}</td>
                       <td className={`num fig fig-lead ${markClass(t)}`} title={markLabel(t)}>{decode != null ? tps(decode) : ""}</td>
                       <td><Badge tone={VERDICT_TONE[r.validity] ?? "neutral"} title={r.validity_notes.join("; ") || undefined}>{r.validity}</Badge></td>
-                      <td className="num fig subtle">{r.created_at.slice(0, 10)}</td>
+                      <td className="num fig subtle">{date(r.created_at)}</td>
                     </tr>
                   );
                 })}

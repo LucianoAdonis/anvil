@@ -1,3 +1,4 @@
+import { tokensText } from "../components/bench/context";
 import { useEffect, useState } from "react";
 import type { PageId } from "../App";
 import { api, ENGINE_NAMES, modelBytes, type EnginePresence, type EngineStatus, type EngineVersionInfo, type LibraryFile, type StartedEngine, type UpdateCheck } from "../lib/api";
@@ -262,7 +263,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
                           {c.models.map((m) => (
                             <div key={m.id} style={{ display: "contents" }}>
                               <dt>Model</dt>
-                              <dd className="truncate" title={m.id}>{modelName(m.id)}{m.context_length ? <span className="small subtle num"> · {m.context_length.toLocaleString("en-US")} ctx</span> : null}</dd>
+                              <dd className="truncate" title={m.id}>{modelName(m.id)}{m.context_length ? <span className="small subtle num"> · {tokensText(m.context_length)} ctx</span> : null}</dd>
                             </div>
                           ))}
                           {c.models.length === 0 && (
@@ -318,7 +319,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
                 <div key={`${m.baseUrl}-${m.id}`} className="row" style={{ gap: 8 }}>
                   <EngineIcon {...engineMeta(m.kind)} size={22} name={m.engine} />
                   <Chip accent title={m.id}>{modelName(m.id)}</Chip>
-                  <span className="small subtle">{m.engine}{m.baseUrl ? ` · ${m.baseUrl}` : ""}{m.context_length ? ` · ${m.context_length.toLocaleString("en-US")} ctx` : ""}</span>
+                  <span className="small subtle">{m.engine}{m.baseUrl ? ` · ${m.baseUrl}` : ""}{m.context_length ? ` · ${tokensText(m.context_length)} ctx` : ""}</span>
                 </div>
               ))}
             </div>

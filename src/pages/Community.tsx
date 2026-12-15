@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, type BuildTier, type CommunityResult } from "../lib/api";
-import { tps, errorText } from "../lib/format";
+import { tps, errorText, date } from "../lib/format";
 import buildsData from "../../data/builds.json";
 import {
   applyFilters,
@@ -122,7 +122,7 @@ function RowDetails({ r }: { r: CommunityRow }) {
   if (r.source === "community") {
     items.push(["Context and slots", r.context == null && r.parallel == null ? "not shared" : `${r.context ?? "?"} tokens, ${r.parallel ?? "?"} slot${r.parallel === 1 ? "" : "s"}`]);
   }
-  items.push(["Date", r.date.slice(0, 10)]);
+  items.push(["Date", date(r.date)]);
   if (r.note) items.push(["Note", r.note]);
   if (r.sourceUrl) {
     items.push(["Source", <a href={r.sourceUrl} target="_blank" rel="noreferrer">{r.sourceUrl}</a>]);

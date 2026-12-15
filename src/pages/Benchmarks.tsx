@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { api, benchApi, ENGINE_NAMES } from "../lib/api";
 import type { EngineStatus, Suite, Profile, BenchResult, BenchProgress, BenchProgressExtra, JobDoneEvent, RunTypeInfo } from "../lib/api";
-import { tps, errorText, modelName } from "../lib/format";
+import { tps, errorText, modelName, dateTime } from "../lib/format";
 import { markClass, markLabel, slotsOf, timings } from "../lib/timing";
 import { usePosted } from "../lib/usePosted";
 import CapabilityTable from "../components/bench/CapabilityTable";
@@ -841,7 +841,7 @@ export default function Benchmarks() {
                         </td>
                         <td style={{ maxWidth: 0, width: "26%" }}>
                           <div className="cell-main truncate" title={r.model}>{r.model}</div>
-                          <div className="cell-sub truncate" title={r.id}>{r.created_at.slice(0, 16).replace("T", " ")} · <span className="mono">{r.id}</span></div>
+                          <div className="cell-sub truncate" title={r.id}>{dateTime(r.created_at)} · <span className="mono">{r.id}</span></div>
                         </td>
                         <td>
                           <div className="cell-flex" style={{ whiteSpace: "nowrap" }}>

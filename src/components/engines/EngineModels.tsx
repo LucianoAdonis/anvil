@@ -1,3 +1,4 @@
+import { tokensText } from "../bench/context";
 import { useEffect, useRef, useState } from "react";
 import { api, engineOpsApi, ENGINE_NAMES, type EngineKind, type EngineLocalModel, type LoadOptions } from "../../lib/api";
 import { errorText } from "../../lib/format";
@@ -179,7 +180,7 @@ export default function EngineModels({ kind, onClose, onChanged }: { kind: Engin
                   <div className="row small subtle" style={{ gap: 6 }}>
                     {m.quantization && <Chip>{m.quantization}</Chip>}
                     {m.size_bytes != null && <span className="num">{gb(m.size_bytes)}</span>}
-                    {m.loaded && m.context_length && <span className="num">{m.context_length.toLocaleString("en-US")} ctx</span>}
+                    {m.loaded && m.context_length && <span className="num">{tokensText(m.context_length)} ctx</span>}
                     {!STARTS_SERVER.includes(kind) && m.id !== m.name && <span className="mono truncate">{m.id}</span>}
                   </div>
                 </div>

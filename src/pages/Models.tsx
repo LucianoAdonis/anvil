@@ -6,7 +6,7 @@ import DownloadsPanel from "../components/library/DownloadsPanel";
 import AdoptFolders from "../components/library/AdoptFolders";
 import MlxLibrary from "../components/library/MlxLibrary";
 import type { HfModelInfo, FitEstimate, GgufInfo, JobDoneEvent, JobProgressEvent, LibraryFile, SuggestedEntry, HfModel, HfFile, FitLabel } from "../lib/api";
-import { bytes, errorText, pct, quantOf } from "../lib/format";
+import { bytes, errorText, pct, quantOf, date, num } from "../lib/format";
 import { Tip } from "../components/Tip";
 import { tipSlug } from "../lib/tips";
 import { useExperience } from "../lib/experience";
@@ -382,7 +382,7 @@ export default function Models() {
                         <div className="kv-grid">
                           <div className="kv"><div className="k">Architecture</div><div className="v">{ggufInfo.architecture ?? "unknown"}</div></div>
                           <div className="kv"><div className="k">Layers</div><div className="v">{ggufInfo.block_count ?? "n/a"}</div></div>
-                          <div className="kv"><div className="k">Trained context</div><div className="v">{ggufInfo.context_length != null ? `${ggufInfo.context_length.toLocaleString("en-US")} tokens` : "n/a"}</div></div>
+                          <div className="kv"><div className="k">Trained context</div><div className="v">{ggufInfo.context_length != null ? `${num(ggufInfo.context_length)} tokens` : "n/a"}</div></div>
                           <div className="kv"><div className="k">KV heads</div><div className="v">{ggufInfo.head_count_kv ?? "n/a"}</div></div>
                           <div className="kv"><div className="k">Experts</div><div className="v">{ggufInfo.expert_count ?? "none"}</div></div>
                           <div className="kv"><div className="k">Name</div><div className="v" title={ggufInfo.name ?? undefined}>{ggufInfo.name ?? "n/a"}</div></div>
@@ -397,7 +397,7 @@ export default function Models() {
                             {hfInfo.gated && <> <Badge tone="warn">Gated</Badge></>}
                           </p>
                           <p className="muted" style={{ marginTop: 4 }}>
-                            License {hfInfo.license ?? "not stated"} · {hfInfo.downloads.toLocaleString("en-US")} downloads · {hfInfo.likes} likes
+                            License {hfInfo.license ?? "not stated"} · {num(hfInfo.downloads)} downloads · {hfInfo.likes} likes
                           </p>
                           {hfInfo.base_model && <p className="muted" style={{ marginTop: 2 }}>Base model: {hfInfo.base_model}</p>}
                         </div>
@@ -595,9 +595,9 @@ export default function Models() {
                   >
                     <span className="repo-id">{m.id}</span>
                     <span className="hf-stats">
-                      <span><Icon name="download" size={13} />{m.downloads.toLocaleString("en-US")}</span>
-                      <span><Icon name="heart" size={13} />{m.likes.toLocaleString("en-US")}</span>
-                      {m.last_modified && <span><Icon name="clock" size={13} />{m.last_modified.slice(0, 10)}</span>}
+                      <span><Icon name="download" size={13} />{num(m.downloads)}</span>
+                      <span><Icon name="heart" size={13} />{num(m.likes)}</span>
+                      {m.last_modified && <span><Icon name="clock" size={13} />{date(m.last_modified)}</span>}
                     </span>
                   </button>
                 ))}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, engineMoreApi, engineOpsApi, type CatalogEntry, type EngineKind, type EngineLocalModel, type EnginePresence, type GgufInfo, type StartedEngine, type StartPreflight, type Thinking, ENGINE_NAMES } from "../lib/api";
-import { errorText } from "../lib/format";
+import { errorText, num } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
 import EngineStatusPanel from "../components/engines/EngineStatusPanel";
 import EngineUpdates from "../components/engines/EngineUpdates";
@@ -672,7 +672,7 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, refusal, l
       )}
       {info && (info.context_length || info.architecture) && (
         <p className="small subtle" title="From the GGUF file's header">
-          {[info.architecture, info.context_length ? `trained context ${info.context_length.toLocaleString("en-US")} tokens` : null].filter(Boolean).join(", ")}
+          {[info.architecture, info.context_length ? `trained context ${num(info.context_length)} tokens` : null].filter(Boolean).join(", ")}
         </p>
       )}
       {pickModel && !hasModels && modelsLoaded && (

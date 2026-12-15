@@ -6,6 +6,7 @@
 // the install id and anything that looks like an API key or bearer token. Endpoints and full model
 // paths are never put in to begin with (results carry only the endpoint class; paths become file names).
 
+import { num } from "./format";
 import {
   ENGINE_NAMES,
   autoValue,
@@ -315,7 +316,7 @@ export function storageOptions(view: StorageView): FieldOption[] {
     const link = d.link?.current_gen ? `, PCIe ${d.link.current_gen} x${d.link.current_width ?? "?"}` : "";
     const lanes = d.attachment === "unknown" ? "" : `, likely ${d.attachment} lanes`;
     const reads = view.speeds.filter((s) => s.drive_id === d.id && s.kind === "read").map((s) => s.mb_per_s);
-    const speed = reads.length ? `, measured read ${Math.round(Math.max(...reads)).toLocaleString("en-US")} MB/s` : "";
+    const speed = reads.length ? `, measured read ${num(Math.round(Math.max(...reads)))} MB/s` : "";
     const holds = libMount && d.volumes.some((v) => v.mount.toUpperCase() === libMount) ? " (the model library is here)" : "";
     const media = d.media === "unknown" ? "drive" : d.media.toUpperCase();
     const text = `${d.model}: ${BUS[d.bus] ?? d.bus} ${media}${link}${lanes}, ${mounts}${speed}${holds}`;

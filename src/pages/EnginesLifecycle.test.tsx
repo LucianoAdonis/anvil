@@ -87,7 +87,7 @@ describe("Engines: lifecycle", () => {
     // The running table has the same run first, with its context, slots and PID.
     const row = within(screen.getByRole("table", { name: "Running engines" })).getByRole("row", { name: "llama.cpp on :9931" });
     expect(row).toHaveTextContent("5150");
-    expect(row).toHaveTextContent("8,192");
+    expect(row).toHaveTextContent("8K");
 
     await userEvent.click(within(c).getByRole("button", { name: /^logs/i }));
     expect(api.engineLogs).toHaveBeenCalledWith("llamacpp-quick");
@@ -185,8 +185,8 @@ describe("Engines: lifecycle", () => {
     const labels = Array.from(select.options).map((o) => o.textContent);
     expect(labels).toEqual([
       "Start the server only",
-      "Qwen3.6 35B A3B (qwen3.6-35b-a3b), Q4_K_M, 20.6 GiB, 262,144 ctx",
-      "Gemma 3 4B (gemma-3-4b), Q4_K_M, 2.8 GiB, 131,072 ctx",
+      "Qwen3.6 35B A3B (qwen3.6-35b-a3b), Q4_K_M, 20.6 GiB, 256K ctx",
+      "Gemma 3 4B (gemma-3-4b), Q4_K_M, 2.8 GiB, 128K ctx",
       "Type a model key",
     ]);
     await userEvent.selectOptions(select, "Type a model key");
