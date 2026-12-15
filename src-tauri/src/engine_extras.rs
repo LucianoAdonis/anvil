@@ -23,15 +23,38 @@ fn keys(state: &AppState) -> KeyStore {
     KeyStore::open(&state.store.root)
 }
 
+/// Every stored (endpoint, key), read from the OS store once and kept in memory until a key is
+/// set or cleared: the sweep runs every few seconds and the keychain is slow (and on macOS can
+/// prompt).
+static KEY_TABLE: std::sync::Mutex<Option<Vec<(String, String)>>> = std::sync::Mutex::new(None);
+
+fn key_table(state: &AppState) -> Vec<(String, String)> {
+    if let Some(t) = KEY_TABLE.lock().ok().and_then(|t| t.clone()) {
+        return t;
+    }
+    let store = keys(state);
+    let table: Vec<(String, String)> = store.list().into_iter().filter_map(|e| store.get(&e.endpoint).map(|k| (e.endpoint, k))).collect();
+    if let Ok(mut t) = KEY_TABLE.lock() {
+        *t = Some(table.clone());
+    }
+    table
+}
+
+fn forget_key_table() {
+    if let Ok(mut t) = KEY_TABLE.lock() {
+        *t = None;
+    }
+}
+
 /// The stored key for an endpoint, if any.
 pub fn key_for(state: &AppState, url: &str) -> Option<String> {
-    keys(state).get(url)
+    let n = anvil_core::secrets::normalize_endpoint(url);
+    key_table(state).into_iter().find(|(e, _)| *e == n).map(|(_, k)| k)
 }
 
 /// Probe the local ports, each with its stored key.
 pub async fn detect_keyed(state: &AppState, ports: &[u16]) -> Vec<EngineStatus> {
-    let store = keys(state);
-    let table: Vec<(String, String)> = store.list().into_iter().filter_map(|e| store.get(&e.endpoint).map(|k| (e.endpoint, k))).collect();
+    let table = key_table(state);
     detect::detect_local_keyed(ports, move |url| {
         let n = anvil_core::secrets::normalize_endpoint(url);
         table.iter().find(|(e, _)| *e == n).map(|(_, k)| k.clone())
@@ -55,8 +78,7 @@ fn sweep_urls(state: &AppState, settings: &anvil_core::store::Settings) -> Vec<S
 pub async fn sweep(state: &AppState) -> Result<Vec<EngineStatus>> {
     let settings = state.store.settings()?;
     let urls = sweep_urls(state, &settings);
-    let store = keys(state);
-    let table: Vec<(String, String)> = store.list().into_iter().filter_map(|e| store.get(&e.endpoint).map(|k| (e.endpoint, k))).collect();
+    let table = key_table(state);
     let mut found = detect::detect_urls(&urls, move |url| {
         let n = anvil_core::secrets::normalize_endpoint(url);
         table.iter().find(|(e, _)| *e == n).map(|(_, k)| k.clone())
@@ -102,14 +124,18 @@ pub fn endpoint_keys(state: State<'_, AppState>) -> Vec<KeyEntry> {
 /// Store a key for an endpoint. The key is never returned, logged or written to settings.
 #[tauri::command(async)]
 pub fn endpoint_key_set(state: State<'_, AppState>, endpoint: String, key: String) -> Result<KeyEntry> {
-    let e = keys(&state).set(&endpoint, &key)?;
+    let e = keys(&state).set(&endpoint, &key);
+    forget_key_table();
+    let e = e?;
     log::info!("stored an API key for {} in the {:?} store", e.endpoint, e.backend);
     Ok(e)
 }
 
 #[tauri::command(async)]
 pub fn endpoint_key_clear(state: State<'_, AppState>, endpoint: String) -> Result<()> {
-    keys(&state).clear(&endpoint)?;
+    let r = keys(&state).clear(&endpoint);
+    forget_key_table();
+    r?;
     log::info!("cleared the API key for {}", anvil_core::secrets::normalize_endpoint(&endpoint));
     Ok(())
 }

@@ -304,6 +304,7 @@ impl RunningEngines {
             Error::Other(format!("could not start {exe}: {e}"))
         })?;
         log::info!("started {key} (pid {}) on {base_url}: {exe} {}", child.id(), mask_secrets(&args).join(" "));
+        anvil_core::engines::detect::forget_identities();
         #[cfg(windows)]
         if let Some(job) = &self.job {
             job.add(&child);
@@ -546,6 +547,7 @@ impl RunningEngines {
             let pid = child.id();
             t.record.exit_code = stop_child(child, STOP_GRACE);
             log::info!("stopped {key} (pid {pid}), exit code {:?}", t.record.exit_code);
+            anvil_core::engines::detect::forget_identities();
             if t.record.engine == EngineKind::KoboldCpp {
                 remove_unpacked_copy(pid);
             }
