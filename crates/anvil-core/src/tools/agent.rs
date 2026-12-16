@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use super::catalog::{Network, Risk};
+use super::loadout::{self, SkillOffer};
 use super::mcp::{McpTool, Sessions, ToolOutput};
 use crate::{Error, Result};
 
@@ -202,11 +203,18 @@ pub struct LoopOptions {
     /// Tokens kept free for the model's reply (its max tokens).
     #[serde(default)]
     pub reply_tokens: u64,
+    /// With more than `loadout::LOADOUT_THRESHOLD` tools, send only the ones the step needs
+    /// and let the model load more (`loadout`).
+    #[serde(default = "yes")]
+    pub loadout: bool,
+    /// Skills the model may load by name during the run (`anvil__use_skill`).
+    #[serde(default)]
+    pub skills: Vec<SkillOffer>,
 }
 
 impl Default for LoopOptions {
     fn default() -> Self {
-        LoopOptions { max_steps: 8, max_result_chars: 16_000, approve_all: false, context_tokens: None, reply_tokens: 0 }
+        LoopOptions { max_steps: 8, max_result_chars: 16_000, approve_all: false, context_tokens: None, reply_tokens: 0, loadout: true, skills: vec![] }
     }
 }
 
@@ -274,6 +282,10 @@ pub struct LoopOutcome {
     /// Estimated tokens of the tool descriptions sent with every step.
     #[serde(default)]
     pub tool_tokens: u64,
+    /// Tool descriptions sent on the first step when every tool would have been sent in full.
+    /// Larger than `tool_tokens` when a loadout or the skill list saved tokens.
+    #[serde(default)]
+    pub full_tool_tokens: u64,
 }
 
 fn cut(text: &str, max: usize) -> String {
@@ -293,6 +305,26 @@ async fn complete_or_cancel<B: ChatBackend>(backend: &B, messages: &[Value], too
 }
 
 /// Run the loop. `messages` is the conversation so far (OpenAI format, ending with the user turn).
+/// What the first step of a run will send, for the status line.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct LoadoutPreview {
+    /// Tools sent with their full descriptions.
+    pub tools_in_full: usize,
+    pub sent_tokens: u64,
+    /// Every tool in full, and every offered skill's whole procedure.
+    pub full_tokens: u64,
+}
+
+pub fn loadout_preview(bindings: &[ToolBinding], messages: &[Value], use_loadout: bool, skills: &[SkillOffer]) -> LoadoutPreview {
+    let active = loadout::initial_loadout(bindings, &loadout::last_user_text(messages), use_loadout);
+    let tokens_of = |t: &[Value]| t.iter().map(estimate_tokens).sum::<u64>();
+    LoadoutPreview {
+        tools_in_full: active.as_ref().map_or(bindings.len(), |a| a.len()),
+        sent_tokens: tokens_of(&loadout::step_tools(bindings, active.as_ref(), skills)),
+        full_tokens: tokens_of(&openai_tools(bindings)) + skills.iter().map(|s| (s.prompt.chars().count() as u64).div_ceil(4)).sum::<u64>(),
+    }
+}
+
 pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
     backend: &B,
     runner: &T,
@@ -303,19 +335,20 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
     cancel: &AtomicBool,
     mut on_event: impl FnMut(LoopEvent),
 ) -> Result<LoopOutcome> {
-    let tools = openai_tools(bindings);
-    let tool_tokens = tools.iter().map(estimate_tokens).sum::<u64>();
+    let mut active = loadout::initial_loadout(bindings, &loadout::last_user_text(&messages), opts.loadout);
+    let tokens_of = |t: &[Value]| t.iter().map(estimate_tokens).sum::<u64>();
+    let preview = loadout_preview(bindings, &messages, opts.loadout, &opts.skills);
+    let (tool_tokens, full_tool_tokens) = (preview.sent_tokens, preview.full_tokens);
     // About a quarter of the context per result (4 characters a token).
     let max_result_chars = match opts.context_tokens {
         Some(ctx) => opts.max_result_chars.min((ctx as usize).max(2000)),
         None => opts.max_result_chars,
     };
-    let budget = opts.context_tokens.map(|ctx| ctx.saturating_sub(opts.reply_tokens).saturating_sub(tool_tokens));
     let mut step = 0u32;
     let mut turns: Vec<Value> = vec![];
     let finish = |messages: Vec<Value>, turns: Vec<Value>, answer: String, steps: u32, reason: StopReason, on_event: &mut dyn FnMut(LoopEvent)| {
         on_event(LoopEvent::Finished { steps, reason });
-        Ok(LoopOutcome { messages, answer, steps, reason, turns, tool_tokens })
+        Ok(LoopOutcome { messages, answer, steps, reason, turns, tool_tokens, full_tool_tokens })
     };
     loop {
         if cancel.load(Ordering::Relaxed) {
@@ -325,6 +358,8 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
             return finish(messages, std::mem::take(&mut turns), String::new(), step, StopReason::MaxSteps, &mut on_event);
         }
         step += 1;
+        let tools = loadout::step_tools(bindings, active.as_ref(), &opts.skills);
+        let budget = opts.context_tokens.map(|ctx| ctx.saturating_sub(opts.reply_tokens).saturating_sub(tokens_of(&tools)));
         if let Some(b) = budget {
             fit_messages(&mut messages, b);
         }
@@ -360,7 +395,29 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
             let raw_args = &call["function"]["arguments"];
             let reply_text = if cancel.load(Ordering::Relaxed) {
                 "Cancelled by the user before this call ran.".to_string()
+            } else if function == loadout::FIND_TOOLS || function == loadout::USE_SKILL {
+                // Anvil's own tools: they only change what the model sees, so they never ask.
+                let args = match raw_args {
+                    Value::String(s) => serde_json::from_str(s).unwrap_or_else(|_| json!({"names": s})),
+                    other => other.clone(),
+                };
+                let view = CallView { id: id.clone(), step, server: "anvil".into(), tool: function.trim_start_matches("anvil__").into(), arguments: args.clone(), risk: Risk::Read, network: Network::Local, needs_approval: false };
+                on_event(LoopEvent::Call { call: view });
+                on_event(LoopEvent::Decision { id: id.clone(), approved: true, automatic: true });
+                let text = if function == loadout::USE_SKILL {
+                    loadout::skill_text(&opts.skills, &args)
+                } else if let Some(set) = active.as_mut() {
+                    loadout::load_tools(bindings, set, &args)
+                } else {
+                    "Every tool is already available; call it directly.".to_string()
+                };
+                on_event(LoopEvent::Result { id: id.clone(), ok: true, text: text.clone(), seconds: 0.0 });
+                text
             } else if let Some(b) = bindings.iter().find(|b| b.function == function) {
+                // A tool the model knew without loading it first: keep it for the next steps.
+                if let Some(set) = active.as_mut() {
+                    set.insert(b.function.clone());
+                }
                 let parsed: std::result::Result<Value, String> = match raw_args {
                     Value::String(s) if s.trim().is_empty() => Ok(json!({})),
                     Value::String(s) => serde_json::from_str(s).map_err(|e| e.to_string()),
@@ -694,17 +751,20 @@ mod tests {
     struct Scripted {
         replies: Mutex<Vec<Value>>,
         seen: Mutex<Vec<Vec<Value>>>,
+        /// Tool names sent on each step.
+        tools: Mutex<Vec<Vec<String>>>,
     }
 
     impl Scripted {
         fn new(replies: Vec<Value>) -> Self {
-            Scripted { replies: Mutex::new(replies.into_iter().rev().collect()), seen: Mutex::new(vec![]) }
+            Scripted { replies: Mutex::new(replies.into_iter().rev().collect()), seen: Mutex::new(vec![]), tools: Mutex::new(vec![]) }
         }
     }
 
     impl ChatBackend for Scripted {
-        fn complete(&self, messages: &[Value], _tools: &[Value]) -> impl Future<Output = Result<Value>> + Send {
+        fn complete(&self, messages: &[Value], tools: &[Value]) -> impl Future<Output = Result<Value>> + Send {
             self.seen.lock().unwrap().push(messages.to_vec());
+            self.tools.lock().unwrap().push(tools.iter().map(|t| t["function"]["name"].as_str().unwrap_or("").to_string()).collect());
             let r = self.replies.lock().unwrap().pop().unwrap_or_else(|| json!({"content": "done"}));
             async move { Ok(r) }
         }
@@ -764,6 +824,73 @@ mod tests {
         assert!(events.iter().any(|e| matches!(e, LoopEvent::Decision { id, approved: true, automatic: true } if id == "c1")));
         assert!(matches!(events.last(), Some(LoopEvent::Finished { reason: StopReason::Answered, .. })));
         sessions.close_all().await;
+    }
+
+    /// Answers every call with "ran <tool>".
+    struct Echo;
+    impl ToolRunner for Echo {
+        fn run(&self, _server: &str, tool: &str, _arguments: Value) -> impl Future<Output = Result<ToolOutput>> + Send {
+            let text = format!("ran {tool}");
+            async move { Ok(ToolOutput { text, is_error: false, content: json!([]), structured: None }) }
+        }
+    }
+
+    fn fake_bindings(n: usize) -> Vec<ToolBinding> {
+        let mut tools: Vec<McpTool> = vec![McpTool { name: "git_log".into(), title: None, description: Some("Show the commit log of a repository.".into()), input_schema: json!({"type": "object"}), hints: ToolHints { read_only: Some(true), destructive: None, idempotent: None, open_world: Some(false) } }];
+        for i in 1..n {
+            tools.push(McpTool { name: format!("tool_{i}"), title: None, description: Some(format!("Unrelated thing {i}.")), input_schema: json!({"type": "object"}), hints: ToolHints { read_only: Some(true), destructive: None, idempotent: None, open_world: Some(false) } });
+        }
+        bind(&[("srv".into(), Risk::Read, Network::Local, vec![], tools)])
+    }
+
+    #[tokio::test]
+    async fn a_large_tool_list_starts_small_and_loads_on_request() {
+        let bindings = fake_bindings(20);
+        let backend = Scripted::new(vec![
+            json!({"content": "", "tool_calls": [call("c1", loadout::FIND_TOOLS, "{\"names\": [\"tool_7\"]}")]}),
+            json!({"content": "", "tool_calls": [call("c2", "srv__tool_7", "{}"), call("c3", "srv__tool_9", "{}")]}),
+            json!({"content": "Done."}),
+        ]);
+        let approver = Always(true, Mutex::new(vec![]));
+        let mut events = vec![];
+        let msgs = vec![json!({"role": "user", "content": "show the commit log"})];
+        let out = run_loop(&backend, &Echo, &approver, &bindings, msgs, &LoopOptions::default(), &AtomicBool::new(false), |e| events.push(e)).await.unwrap();
+        assert_eq!(out.answer, "Done.");
+        let sent = backend.tools.lock().unwrap().clone();
+        assert_eq!(sent[0], vec!["srv__git_log".to_string(), loadout::FIND_TOOLS.to_string()]);
+        assert!(sent[1].contains(&"srv__tool_7".to_string()));
+        // tool_9 was never loaded but exists: it runs, and stays for the next step.
+        assert!(sent[2].contains(&"srv__tool_9".to_string()));
+        let results: Vec<&str> = out.messages.iter().filter(|m| m["role"] == "tool").map(|m| m["content"].as_str().unwrap()).collect();
+        assert_eq!(results, vec!["Loaded: srv__tool_7. Call them now.", "ran tool_7", "ran tool_9"]);
+        assert!(out.tool_tokens * 2 < out.full_tool_tokens, "{} vs {}", out.tool_tokens, out.full_tool_tokens);
+        // Anvil's own tool never asks.
+        assert!(events.iter().any(|e| matches!(e, LoopEvent::Decision { id, automatic: true, .. } if id == "c1")));
+        // Off: every tool, every step.
+        let backend = Scripted::new(vec![json!({"content": "ok"})]);
+        let opts = LoopOptions { loadout: false, ..Default::default() };
+        run_loop(&backend, &Echo, &approver, &bindings, vec![], &opts, &AtomicBool::new(false), |_| {}).await.unwrap();
+        assert_eq!(backend.tools.lock().unwrap()[0].len(), 20);
+    }
+
+    #[tokio::test]
+    async fn skills_arrive_only_when_asked_for() {
+        let bindings = fake_bindings(2);
+        let skill = loadout::SkillOffer { id: "log".into(), name: "Summarize history".into(), description: "Read the log and summarize it.".into(), prompt: "1. Call git_log.\n2. Summarize.".into() };
+        let backend = Scripted::new(vec![json!({"content": "", "tool_calls": [call("c1", loadout::USE_SKILL, "{\"name\": \"Summarize history\"}")]}), json!({"content": "Summary."})]);
+        let approver = Always(true, Mutex::new(vec![]));
+        let opts = LoopOptions { skills: vec![skill], ..Default::default() };
+        let out = run_loop(&backend, &Echo, &approver, &bindings, vec![json!({"role": "user", "content": "x"})], &opts, &AtomicBool::new(false), |_| {}).await.unwrap();
+        let first = &backend.seen.lock().unwrap()[0];
+        assert!(!first.iter().any(|m| m.to_string().contains("Call git_log")), "the procedure is not in the prompt");
+        let t = out.messages.iter().find(|m| m["role"] == "tool").unwrap();
+        assert!(t["content"].as_str().unwrap().starts_with("Skill: Summarize history\n1. Call git_log."));
+        assert!(approver.1.lock().unwrap().is_empty());
+        // Every tool was already there: asking for more changes nothing.
+        let backend = Scripted::new(vec![json!({"content": "", "tool_calls": [call("c1", loadout::FIND_TOOLS, "{\"names\": [\"x\"]}")]}), json!({"content": "ok"})]);
+        let out = run_loop(&backend, &Echo, &approver, &bindings, vec![], &LoopOptions::default(), &AtomicBool::new(false), |_| {}).await.unwrap();
+        assert_eq!(backend.tools.lock().unwrap()[1].len(), 2);
+        assert!(out.messages.iter().any(|m| m["content"] == "Every tool is already available; call it directly."));
     }
 
     #[tokio::test]

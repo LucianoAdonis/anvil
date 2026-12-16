@@ -24,7 +24,7 @@ import { Composer } from "../components/chat/Composer";
 import { LibraryPanel, type LibraryTab } from "../components/chat/LibraryPanel";
 import { MessageView } from "../components/chat/MessageView";
 import { LoadModel, StartEngine, loadsOnDemand } from "../components/chat/StartEngine";
-import { ChatToolsCard, chatToolServers, type EnabledServer } from "../components/tools/ChatToolsCard";
+import { ChatToolsCard, chatToolServers, skillOffers, type EnabledServer } from "../components/tools/ChatToolsCard";
 
 const STARTERS = [
   "Explain KV cache quantization in two sentences.",
@@ -369,7 +369,8 @@ export default function Chat({ onNavigate, active = true }: {
     const buf = bufRef.current;
     if (j.context && patch.stats !== null) {
       const tools = patch.stats?.context?.tools;
-      patch = { ...patch, stats: { ...(patch.stats ?? NO_STATS), context: { ...j.context, ...(tools ? { tools } : {}) } } };
+      const toolsFull = patch.stats?.context?.tools_full;
+      patch = { ...patch, stats: { ...(patch.stats ?? NO_STATS), context: { ...j.context, ...(tools ? { tools } : {}), ...(toolsFull ? { tools_full: toolsFull } : {}) } } };
     }
     const apply = (c: SavedChat): SavedChat => ({ ...c, messages: c.messages.map((m) => (m.id === j.msgId ? { ...m, content: buf.content, reasoning: buf.reasoning, ...patch } : m)) });
     if (chatRef.current.id === j.chatId) {
@@ -469,7 +470,8 @@ export default function Chat({ onNavigate, active = true }: {
       bufRef.current = { ...bufRef.current, content: answer };
       const note = d.outcome.reason === "max_steps" ? `Stopped after ${d.outcome.steps} steps (the tool step limit) before a final answer.` : null;
       const tools = d.outcome.tool_tokens ?? 0;
-      finish({ tool_calls: calls, error: note, ...(d.outcome.turns?.length ? { tool_turns: d.outcome.turns } : {}), ...(tools > 0 && jobRef.current?.context ? { stats: { ...NO_STATS, context: { ...jobRef.current.context, tools } } } : {}) });
+      const full = d.outcome.full_tool_tokens ?? 0;
+      finish({ tool_calls: calls, error: note, ...(d.outcome.turns?.length ? { tool_turns: d.outcome.turns } : {}), ...(tools > 0 && jobRef.current?.context ? { stats: { ...NO_STATS, context: { ...jobRef.current.context, tools, ...(full > tools ? { tools_full: full } : {}) } } } : {}) });
     } else {
       finish({ tool_calls: calls, error: d.message });
     }
@@ -527,6 +529,8 @@ export default function Chat({ onNavigate, active = true }: {
         max_steps: t.max_steps ?? null,
         context_tokens: context,
         chat_id: next.id,
+        loadout: t.loadout ?? null,
+        skills: skillOffers(t, servers, skills),
       })
         .then((id) => {
           if (jobRef.current !== running) { void toolsApi.agentCancel(id).catch(() => {}); return; }

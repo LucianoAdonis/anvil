@@ -296,6 +296,13 @@ pub struct ChatTools {
     pub skill: Option<String>,
     /// Model turns per reply before Anvil stops the loop.
     pub max_steps: Option<u32>,
+    /// With many tools, send only the ones a step needs (`tools::loadout`). Absent: on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loadout: Option<bool>,
+    /// Offer the other skills this chat's servers can run, loaded by name only when the model
+    /// asks for one. Absent: on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skills_on_demand: Option<bool>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

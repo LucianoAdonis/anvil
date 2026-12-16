@@ -1,6 +1,6 @@
 // The Tools card in Chat's settings panel: turn tools on for this chat, pick which enabled MCP
 // servers it may call and optionally a skill. Says plainly when the model does not call tools.
-import type { ChatTools, Skill, ToolNetwork, ToolSupport } from "../../lib/api";
+import type { ChatTools, Skill, SkillOffer, ToolNetwork, ToolSupport } from "../../lib/api";
 import { Card, CardHeader, Icon, Toggle } from "../ui";
 import { missingTools, skillServers } from "./Skills";
 
@@ -18,6 +18,17 @@ export function chatToolServers(tools: ChatTools | null | undefined, enabled: En
   const skill = skills.find((s) => s.id === tools.skill);
   if (skill) for (const s of skillServers(skill, ids)) if (!out.includes(s)) out.push(s);
   return out;
+}
+
+/**
+ * Skills the model may load during a run: every skill the run's servers can carry out, except
+ * the one already in the system prompt. Empty when the chat turned this off.
+ */
+export function skillOffers(tools: ChatTools | null | undefined, servers: string[], skills: Skill[]): SkillOffer[] {
+  if (!tools?.enabled || tools.skills_on_demand === false || servers.length === 0) return [];
+  return skills
+    .filter((s) => s.id !== tools.skill && s.tools.length > 0 && missingTools(s, servers).length === 0)
+    .map((s) => ({ id: s.id, name: s.name, description: s.description, prompt: s.prompt }));
 }
 
 export function ChatToolsCard({ tools, enabled, skills, support, onChange, onOpenTools }: {
@@ -71,6 +82,18 @@ export function ChatToolsCard({ tools, enabled, skills, support, onChange, onOpe
               </select>
               <span className="field-hint">{skill ? skill.description : "Adds a ready-made procedure to the system prompt."}</span>
             </label>
+            <Toggle
+              label="Send only the tools each step needs"
+              hint="With more than 12 tools the model gets the few that match your message in full and loads others by name. Saves context and helps small models pick the right tool."
+              checked={t.loadout !== false}
+              onChange={(e) => onChange({ ...t, loadout: e.target.checked })}
+            />
+            <Toggle
+              label="Load other skills when needed"
+              hint="The model sees each skill's name and one line, and reads its steps only when it picks one."
+              checked={t.skills_on_demand !== false}
+              onChange={(e) => onChange({ ...t, skills_on_demand: e.target.checked })}
+            />
             {missing.length > 0 && <p className="small warn-text"><Icon name="alert" size={12} /> {skill?.name} needs {missing.map((m) => m.split("|").join(" or ")).join(", ")}; enable it on the Tools page.</p>}
             <p className="small muted" style={{ margin: 0 }}>{using.length > 0 ? `This chat will start: ${using.join(", ")}.` : "No server picked: replies come without tools."}</p>
             {support && support.supported !== true && (

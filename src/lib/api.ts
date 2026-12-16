@@ -250,6 +250,8 @@ export interface ContextBreakdown {
   dropped: number;
   /** Tool descriptions sent with every step of a tool run. */
   tools?: number;
+  /** What the tool descriptions and offered skills would have cost sent in full. */
+  tools_full?: number;
 }
 
 export interface ChatStats {
@@ -2974,6 +2976,8 @@ export interface LoopOutcome {
   turns?: unknown[];
   /** Estimated tokens of the tool descriptions sent with every step. */
   tool_tokens?: number;
+  /** Tool descriptions (and offered skills) as they would have been sent in full. */
+  full_tool_tokens?: number;
 }
 
 export interface ToolsDone {
@@ -2998,6 +3002,18 @@ export interface AgentRequest {
   context_tokens?: number | null;
   /** The chat's id: its MCP servers keep running between messages. */
   chat_id?: string | null;
+  /** With many tools, send only the ones a step needs (absent: on). */
+  loadout?: boolean | null;
+  /** Skills the model may load by name during the run. */
+  skills?: SkillOffer[];
+}
+
+/** A skill offered to a tool run, sent to the model only when it asks for it. */
+export interface SkillOffer {
+  id: string;
+  name: string;
+  description: string;
+  prompt: string;
 }
 
 /** A chat's tool choice (ChatSettings.tools). */
@@ -3006,6 +3022,10 @@ export interface ChatTools {
   servers: string[];
   skill: string | null;
   max_steps?: number | null;
+  /** With many tools, send only the ones a step needs (absent: on). */
+  loadout?: boolean | null;
+  /** Offer the other skills this chat's servers can run, loaded only when asked for (absent: on). */
+  skills_on_demand?: boolean | null;
 }
 
 export const toolsApi = {

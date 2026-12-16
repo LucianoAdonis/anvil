@@ -172,6 +172,7 @@ export function ContextLine({ stats }: { stats: ChatStats }) {
       {c && (
         <ul aria-label="What filled the context">
           {parts.map(([label, v]) => <li key={label}><span>{label}</span> <span>about {n(v)}</span></li>)}
+          {c.tools_full && c.tools && c.tools_full > c.tools ? <li><span>Saved by loading tools and skills on request</span> <span>about {n(c.tools_full - c.tools)}</span></li> : null}
           {c.dropped > 0 && <li><span>Left out to fit</span> <span>{c.dropped} older message{c.dropped === 1 ? "" : "s"}</span></li>}
         </ul>
       )}
