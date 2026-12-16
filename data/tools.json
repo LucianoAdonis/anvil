@@ -1,6 +1,6 @@
 {
   "schema": "anvil-tools/1",
-  "checked": "2026-11-30",
+  "checked": "2026-12-15",
   "groups": [
     {
       "id": "web",
@@ -67,8 +67,9 @@
       "command": "npx",
       "args": [
         "-y",
-        "mcp-searxng"
+        "mcp-searxng@2.13.0"
       ],
+      "version": "2.13.0",
       "env": [
         {
           "name": "SEARXNG_URL",
@@ -120,8 +121,9 @@
       "runtime": "uvx",
       "command": "uvx",
       "args": [
-        "mcp-server-fetch"
+        "mcp-server-fetch@2026.12.11"
       ],
+      "version": "2026.12.11",
       "env": [
         {
           "name": "PYTHONIOENCODING",
@@ -166,8 +168,9 @@
       "runtime": "uvx",
       "command": "uvx",
       "args": [
-        "duckduckgo-mcp-server"
+        "duckduckgo-mcp-server@0.7.0"
       ],
+      "version": "0.7.0",
       "env": [
         {
           "name": "DDG_SAFE_SEARCH",
@@ -212,10 +215,11 @@
       "command": "npx",
       "args": [
         "-y",
-        "@brave/brave-search-mcp-server",
+        "@brave/brave-search-mcp-server@2.2.0",
         "--transport",
         "stdio"
       ],
+      "version": "2.2.0",
       "env": [
         {
           "name": "BRAVE_API_KEY",
@@ -252,8 +256,9 @@
       "command": "npx",
       "args": [
         "-y",
-        "tavily-mcp@latest"
+        "tavily-mcp@0.2.22"
       ],
+      "version": "0.2.22",
       "env": [
         {
           "name": "TAVILY_API_KEY",
@@ -288,8 +293,9 @@
       "runtime": "npx",
       "command": "npx",
       "args": [
-        "@playwright/mcp@latest"
+        "@playwright/mcp@0.0.87"
       ],
+      "version": "0.0.87",
       "env": [],
       "needs_api_key": false,
       "network": "internet",
@@ -320,8 +326,9 @@
       "command": "npx",
       "args": [
         "-y",
-        "chrome-devtools-mcp@latest"
+        "chrome-devtools-mcp@1.16.0"
       ],
+      "version": "1.16.0",
       "env": [
         {
           "name": "CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS",
@@ -367,13 +374,14 @@
       "command": "npx",
       "args": [
         "-y",
-        "@modelcontextprotocol/server-filesystem",
+        "@modelcontextprotocol/server-filesystem@2.4.3",
         "{dirs}"
       ],
+      "version": "2.4.3",
       "env": [],
       "needs_api_key": false,
       "network": "local",
-      "privacy": "Nothing leaves the PC. File contents go only to the client that called the tool.",
+      "privacy": "The server itself sends nothing anywhere. File contents go to the client that called the tool, and from there to its model: with a model on another machine or a cloud API, they leave the PC.",
       "risk": "write",
       "self_hostable": true,
       "status": "maintained",
@@ -435,10 +443,11 @@
       "runtime": "uvx",
       "command": "uvx",
       "args": [
-        "mcp-server-git",
+        "mcp-server-git@2026.12.11",
         "--repository",
         "{dir}"
       ],
+      "version": "2026.12.11",
       "env": [],
       "needs_api_key": false,
       "network": "local",
@@ -512,8 +521,9 @@
       "command": "npx",
       "args": [
         "-y",
-        "@modelcontextprotocol/server-memory"
+        "@modelcontextprotocol/server-memory@2.2.3"
       ],
+      "version": "2.2.3",
       "env": [
         {
           "name": "MEMORY_FILE_PATH",
@@ -549,8 +559,9 @@
       "runtime": "uvx",
       "command": "uvx",
       "args": [
-        "mcp-server-qdrant"
+        "mcp-server-qdrant@0.8.1"
       ],
+      "version": "0.8.1",
       "env": [
         {
           "name": "QDRANT_LOCAL_PATH",
@@ -623,8 +634,9 @@
       "command": "npx",
       "args": [
         "-y",
-        "@modelcontextprotocol/server-sequential-thinking"
+        "@modelcontextprotocol/server-sequential-thinking@2.2.1"
       ],
+      "version": "2.2.1",
       "env": [
         {
           "name": "DISABLE_THOUGHT_LOGGING",
@@ -669,9 +681,10 @@
       "runtime": "uvx",
       "command": "uvx",
       "args": [
-        "mcp-sqlite",
+        "mcp-sqlite@0.3.2",
         "{file}"
       ],
+      "version": "0.3.2",
       "env": [],
       "needs_api_key": false,
       "network": "local",
@@ -700,12 +713,13 @@
       "runtime": "uvx",
       "command": "uvx",
       "args": [
-        "mcp-server-motherduck",
+        "mcp-server-motherduck@1.1.1",
         "--db-path",
         ":memory:",
         "--read-write",
         "--allow-switch-databases"
       ],
+      "version": "1.1.1",
       "env": [
         {
           "name": "motherduck_token",
@@ -742,9 +756,10 @@
       "runtime": "uvx",
       "command": "uvx",
       "args": [
-        "postgres-mcp",
+        "postgres-mcp@0.3.0",
         "--access-mode=restricted"
       ],
+      "version": "0.3.0",
       "env": [
         {
           "name": "DATABASE_URI",
@@ -785,8 +800,9 @@
       "command": "npx",
       "args": [
         "-y",
-        "@upstash/context7-mcp"
+        "@upstash/context7-mcp@4.9.9"
       ],
+      "version": "4.9.9",
       "env": [
         {
           "name": "CONTEXT7_API_KEY",
@@ -824,8 +840,9 @@
       "command": "npx",
       "args": [
         "-y",
-        "node-code-sandbox-mcp"
+        "node-code-sandbox-mcp@1.3.0"
       ],
+      "version": "1.3.0",
       "env": [
         {
           "name": "FILES_DIR",
@@ -930,8 +947,9 @@
       "runtime": "uvx",
       "command": "uvx",
       "args": [
-        "mcp-server-time"
+        "mcp-server-time@2026.12.5"
       ],
+      "version": "2026.12.5",
       "env": [],
       "needs_api_key": false,
       "network": "local",
@@ -960,8 +978,9 @@
       "command": "npx",
       "args": [
         "-y",
-        "@modelcontextprotocol/server-everything"
+        "@modelcontextprotocol/server-everything@2.4.1"
       ],
+      "version": "2.4.1",
       "env": [],
       "needs_api_key": false,
       "network": "local",

@@ -1,40 +1,39 @@
-import { internalMutation, query } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 import { v } from "convex/values";
 import { hasFilters, matchesFilters, type ResultFilters } from "./filters";
+import { LIMITS, step } from "./limits";
 
-export const LIMITS = {
-  windowMs: 60 * 60 * 1000,
-  perInstall: 20, // results per install per hour
-  global: 2000, // results per hour across everyone (circuit breaker)
-};
+export { LIMITS };
 
 async function bump(ctx: any, key: string, max: number, now: number): Promise<boolean> {
   const row = await ctx.db
     .query("rateLimits")
     .withIndex("by_key", (q: any) => q.eq("key", key))
     .unique();
-  if (!row || now - row.windowStart >= LIMITS.windowMs) {
-    if (row) await ctx.db.patch(row._id, { windowStart: now, count: 1 });
-    else await ctx.db.insert("rateLimits", { key, windowStart: now, count: 1 });
-    return true;
-  }
-  if (row.count >= max) return false;
-  await ctx.db.patch(row._id, { count: row.count + 1 });
+  const r = step(row, max, now);
+  if (!r.ok) return false;
+  if (row) await ctx.db.patch(row._id, r.next);
+  else await ctx.db.insert("rateLimits", { key, ...r.next });
   return true;
 }
 
 /** Called only by the HTTP endpoint after signature and validation checks. */
 export const insert = internalMutation({
-  args: { installHash: v.string(), submission: v.any() },
-  handler: async (ctx, { installHash, submission: s }) => {
+  args: { installHash: v.string(), ipHash: v.optional(v.string()), submission: v.any() },
+  handler: async (ctx, { installHash, ipHash, submission: s }) => {
     const now = Date.now();
     const existing = await ctx.db
       .query("results")
       .withIndex("by_install_result", (q) => q.eq("installHash", installHash).eq("resultId", s.result_id))
       .unique();
     if (existing) return { status: "duplicate" as const, id: existing._id };
-    if (!(await bump(ctx, "global", LIMITS.global, now))) return { status: "rate_limited" as const };
+    const blocked = await ctx.db.query("blockedInstalls").withIndex("by_install", (q) => q.eq("installHash", installHash)).first();
+    if (blocked) return { status: "rate_limited" as const };
+    // Per address first: rotating install ids does not get around it (see limits.ts).
+    if (ipHash && !(await bump(ctx, `ip:${ipHash}`, LIMITS.perIp, now))) return { status: "rate_limited" as const };
     if (!(await bump(ctx, `install:${installHash}`, LIMITS.perInstall, now))) return { status: "rate_limited" as const };
+    // The global breaker is soft: past it, rows wait as "pending" instead of refusing everyone.
+    const overGlobal = !(await bump(ctx, "global", LIMITS.global, now));
     const chat = (s.scenarios as { id: string; decode_tps: number }[]).find((x) => x.id === "chat");
     const id = await ctx.db.insert("results", {
       installHash,
@@ -54,7 +53,7 @@ export const insert = internalMutation({
       validity: s.validity,
       scenarios: s.scenarios,
       chatDecodeTps: chat ? chat.decode_tps : null,
-      status: "visible",
+      status: overGlobal ? "pending" : "visible",
       schemaVersion: s.schema === "anvil-share/2" ? 2 : 1,
       runType: s.run_type ?? "suite",
       thinkingObserved: s.thinking_observed ?? null,
@@ -64,8 +63,25 @@ export const insert = internalMutation({
       peakAgentTps: s.agents ? Math.max(...(s.agents.levels as { aggregate_tps: number }[]).map((l) => l.aggregate_tps)) : null,
       quant: s.quant ?? null,
       kvType: s.kv_type ?? null,
+      settingsNotVerified: s.settings_not_verified,
+      settingsMismatch: s.settings_mismatch,
+      flags: s.flags?.length ? s.flags : undefined,
     });
-    return { status: "stored" as const, id };
+    return { status: overGlobal ? ("queued" as const) : ("stored" as const), id };
+  },
+});
+
+/** The submitter withdraws one of their own results (signed DELETE in http.ts). */
+export const withdraw = internalMutation({
+  args: { installHash: v.string(), resultId: v.string() },
+  handler: async (ctx, { installHash, resultId }) => {
+    const row = await ctx.db
+      .query("results")
+      .withIndex("by_install_result", (q) => q.eq("installHash", installHash).eq("resultId", resultId))
+      .unique();
+    if (!row) return { status: "not_found" as const };
+    if (row.status !== "withdrawn") await ctx.db.patch(row._id, { status: "withdrawn" });
+    return { status: "withdrawn" as const };
   },
 });
 
@@ -75,8 +91,9 @@ function publicView(r: any) {
   return rest;
 }
 
-/** Most recent visible results, optionally for one model and narrowed by the filters in filters.ts. */
-export const recent = query({
+/** Most recent visible results, optionally for one model and narrowed by the filters in filters.ts.
+ *  Internal: only the HTTP GET (http.ts) calls it, so it cannot be queried directly. */
+export const recent = internalQuery({
   args: {
     model: v.optional(v.string()),
     limit: v.optional(v.number()),
@@ -99,7 +116,8 @@ export const recent = query({
           .withIndex("by_model", (q) => q.eq("modelKey", model.toLowerCase()))
           .order("desc")
           .take(scan)
-      : await ctx.db.query("results").withIndex("by_received").order("desc").take(scan);
+      : // Visible rows only, newest first: hidden, pending and withdrawn rows never use up the scan.
+        await ctx.db.query("results").withIndex("by_status_received", (q) => q.eq("status", "visible")).order("desc").take(scan);
     return rows
       .filter((r) => r.status === "visible" && matchesFilters(r, f))
       .slice(0, n)
@@ -109,8 +127,30 @@ export const recent = query({
 
 /** Moderation: hide or restore a result. Internal only (run from the Convex dashboard or CLI). */
 export const setStatus = internalMutation({
-  args: { id: v.id("results"), status: v.union(v.literal("visible"), v.literal("hidden")) },
+  args: { id: v.id("results"), status: v.union(v.literal("visible"), v.literal("hidden"), v.literal("pending")) },
   handler: async (ctx, { id, status }) => {
     await ctx.db.patch(id, { status });
+  },
+});
+
+/** Moderation: hide every result of one install and refuse its future submissions. */
+export const hideByInstall = internalMutation({
+  args: { installHash: v.string(), reason: v.optional(v.string()) },
+  handler: async (ctx, { installHash, reason }) => {
+    const rows = await ctx.db.query("results").withIndex("by_install_result", (q) => q.eq("installHash", installHash)).collect();
+    for (const r of rows) if (r.status === "visible" || r.status === "pending") await ctx.db.patch(r._id, { status: "hidden" });
+    const blocked = await ctx.db.query("blockedInstalls").withIndex("by_install", (q) => q.eq("installHash", installHash)).first();
+    if (!blocked) await ctx.db.insert("blockedInstalls", { installHash, reason: reason ?? null, at: Date.now() });
+    return { hidden: rows.length };
+  },
+});
+
+/** Moderation: show the rows the global breaker held back. */
+export const releasePending = internalMutation({
+  args: { limit: v.optional(v.number()) },
+  handler: async (ctx, { limit }) => {
+    const rows = await ctx.db.query("results").withIndex("by_received").order("desc").filter((q) => q.eq(q.field("status"), "pending")).take(Math.min(limit ?? 500, 2000));
+    for (const r of rows) await ctx.db.patch(r._id, { status: "visible" });
+    return { released: rows.length };
   },
 });

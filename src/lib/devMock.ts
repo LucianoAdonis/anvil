@@ -8,7 +8,7 @@ import * as f from "../test/fixtures";
 import specializedData from "../../data/specialized.json";
 import { previewCommand } from "./previewCommand";
 import { autoValue, totalContext, type SpecializedFilter } from "./api";
-import type { CatalogEntry, DownloadItem, EngineHealthInfo, EngineVersionInfo, Profile, Settings, StartedEngine } from "./api";
+import type { CatalogEntry, DownloadItem, EngineHealthInfo, Profile, Settings, StartedEngine } from "./api";
 import type { OptimizeRequest, PromptLibrary, Recommendation, SavedPrompt } from "./api";
 import type { ChatFolder, ChatLibrary, ChatMemory, SavedChat } from "./api";
 import type { ChatDefaults, ChatPreset, ChatPresetView } from "./api";
@@ -52,16 +52,6 @@ const health: EngineHealthInfo[] = [
   { kind: "ollama", name: "Ollama", base_url: "http://127.0.0.1:11434", running: false, version: null, response_time_ms: null, model_loaded: null, context_length: null },
 ];
 
-const versions: EngineVersionInfo[] = [
-  { kind: "llamacpp", name: "llama.cpp", installed_version: "b11540", latest_version: "b11541", update_available: true, release_url: "https://github.com/ggml-org/llama.cpp/releases/latest" },
-  { kind: "lmstudio", name: "LM Studio", installed_version: "0.3.31", latest_version: "0.3.31", update_available: false, release_url: "https://lmstudio.ai/download" },
-  { kind: "ollama", name: "Ollama", installed_version: null, latest_version: "0.12.3", update_available: false, release_url: "https://ollama.com/download" },
-];
-
-const REPLY =
-  "KV cache quantization stores the attention keys and values at lower precision, usually q8_0 or q4_0.\n\n" +
-  "At q8_0 the quality loss is hard to measure and the cache takes about half the memory of f16, so you can fit a longer context in the same VRAM.";
-
 let nextJob = 100;
 let profiles: Profile[] = [...f.profiles];
 let settings: Settings = { ...f.settings };
@@ -74,20 +64,6 @@ function previewPort(url: string): string {
 
 function later(ms: number, fn: () => void) {
   window.setTimeout(fn, ms);
-}
-
-function simulateChat(job: number) {
-  const words = REPLY.split(/(?<= )/);
-  let i = 0;
-  const tick = () => {
-    if (i < words.length) {
-      void emit("chat://delta", { job, content: words[i++], reasoning: "" });
-      later(28, tick);
-    } else {
-      void emit("job://done", { job, kind: "chat", ok: true, message: "done", value: JSON.stringify({ ttft_s: 0.08, seconds: 1.4, completion_tokens: 78, tokens_per_s: 214.6, finish_reason: "stop" }) });
-    }
-  };
-  later(250, tick);
 }
 
 function simulateBench(job: number) {
@@ -259,14 +235,10 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "settings_save": settings = { ...(args?.settings as Settings) }; return null;
     case "share_info": return { available: true, enabled: true, community_url: settings.community_url };
     case "result_share": return { status: "stored", id: "k9" };
+    case "result_share_preview": return { ...f.sharePreview, result_id: String(args?.id ?? f.sharePreview.result_id) };
+    case "result_withdraw": return "withdrawn";
     case "community_results": return f.community;
-    case "engine_check_update": return versions;
     case "engine_health": return health;
-    case "chat_send": {
-      const job = nextJob++;
-      simulateChat(job);
-      return job;
-    }
     case "check_for_updates": return null;
     case "install_update": return null;
     case "jobs_active": return 0;
@@ -274,7 +246,16 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "llamacpp_set_active": return { ...f.llamacppBuilds.find((b) => b.id === args?.id), active: true };
     case "llamacpp_remove_build": return null;
     case "engine_updates": return f.updates;
-    case "engine_runs": return f.engineRuns;
+    // The fixture runs plus every start made in the preview, running with its model, so a start
+    // is ready on the next poll instead of reading as "not running".
+    case "engine_runs": return [
+      ...f.engineRuns.filter((r) => !started.some((s) => s.profile === r.key)),
+      ...started.map((s) => ({
+        key: s.profile, engine: s.engine, base_url: s.base_url, state: "running" as const, pid: s.pid ?? null, exit_code: null,
+        started_at: new Date().toISOString(), command: s.command, last_lines: ["server is listening"], loaded_models: [s.profile],
+        version: null, can_restart: true, note: null,
+      })),
+    ];
     case "engine_effective": return (args?.req as { key?: string | null } | undefined)?.key ? f.appliedLlama : f.appliedExternal;
     case "lmstudio_loaded": {
       // The preview's LM Studio holds the model with a 32K context.
@@ -476,6 +457,8 @@ export function installBrowserPreview() {
   // Experience levels (src/lib/experience.tsx): #level=new, #level=some or #level=expert; #level=ask
   // shows the one-time question an install from before levels gets. Expert turns advanced options
   // on, as choosing it in the app does.
+  // #fresh: a first run (nothing installed, no library, results, profiles or chats; guide not done).
+  if (window.location.hash.includes("fresh")) settings = { ...settings, onboarded: false, experience: null };
   const level = window.location.hash.match(/level=(new|some|expert|ask)/)?.[1];
   if (level) {
     settings = { ...settings, onboarded: true, experience: level === "ask" ? null : (level as Settings["experience"]) };
@@ -640,7 +623,66 @@ function handleMlx(cmd: string, args: Record<string, unknown> | undefined): unkn
   }
 }
 
-function handleAll(cmd: string, args: Record<string, unknown> | undefined) {
+// The llama.cpp router (0.6): the fixture, with load, unload, start and stop changing it.
+let router = { ...f.routerStatus, models: f.routerStatus.models.map((m) => ({ ...m })) };
+
+function handleRouter(cmd: string, args: Record<string, unknown> | undefined): unknown {
+  const id = String(args?.id ?? "");
+  switch (cmd) {
+    case "router_status": return router;
+    case "router_start":
+      router = { ...router, running: true };
+      return router.base_url;
+    case "router_stop":
+      router = { ...router, running: false, models: router.models.map((m) => (m.state === "loaded" ? { ...m, state: "unloaded" as const } : m)) };
+      return { stopped: true, message: "Stopped the llama.cpp router on :9931." };
+    case "router_load":
+      router = { ...router, running: true, models: router.models.map((m) => (m.id === id ? { ...m, state: "loaded" as const, exit_code: null } : m)) };
+      return `Loaded ${id} into the llama.cpp router.`;
+    case "router_unload":
+      router = { ...router, models: router.models.map((m) => (m.id === id ? { ...m, state: "unloaded" as const } : m)) };
+      return `Unloaded ${id}.`;
+    // Diagnostics and logging (Settings > About, the error boundaries).
+    case "diagnostics_info": return { logs_dir: "C:\\Users\\you\\Anvil\\logs", log_file: "C:\\Users\\you\\Anvil\\logs\\anvil.log", recent_crashes: [], problems: [] };
+    case "diagnostics_bundle": return { path: "C:\\Users\\you\\Anvil\\exports\\anvil-diagnostics-preview.md", text: "# Anvil diagnostics\n\n## App\n\nAnvil 0.6.1 (browser preview)\n" };
+    case "log_frontend": return null;
+    case "results_summaries": return handle("results_list", undefined);
+    default: return NOT_HANDLED;
+  }
+}
+
+/** Every command the preview answers, for tests (`devMock.test.ts`). */
+export function previewAnswer(cmd: string, args: Record<string, unknown> | undefined): unknown {
+  return handleAll(cmd, args);
+}
+
+const FRESH = typeof window !== "undefined" && window.location.hash.includes("fresh");
+function handleAll(cmd: string, args: Record<string, unknown> | undefined): unknown {
+  if (FRESH) {
+    const notInstalled = (i: any) => ({ ...i, installation: { ...i.installation, installed: false, path: null } });
+    switch (cmd) {
+      case "engines_detect": return [];
+      case "engines_installed": return f.installed.map(notInstalled);
+      case "engine_catalog": return (handleAll0(cmd, args) as any[]).map(notInstalled);
+      case "engines_presence": return { engines: [], summary: "" };
+      case "results_list": return [];
+      case "library_scan": return [];
+      case "profiles_list": return profiles.filter(() => false);
+      case "engine_health": return [];
+      case "engines_started": return [];
+      case "chats_list": return [];
+      case "engine_local_models": return [];
+      case "suggested_models": return f.suggested.map((e) => ({ ...e, downloaded: false }));
+      case "llamacpp_builds": return [];
+      case "engine_runs": return [];
+      case "engine_check_update": return [];
+    }
+  }
+  return handleAll0(cmd, args);
+}
+function handleAll0(cmd: string, args: Record<string, unknown> | undefined) {
+  const rt = handleRouter(cmd, args);
+  if (rt !== NOT_HANDLED) return rt;
   if (previewMac) {
     const m = handleMac(cmd, args);
     if (m !== NOT_HANDLED) return m;

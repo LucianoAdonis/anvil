@@ -41,6 +41,8 @@ describe("DownloadsPanel", () => {
     expect(api.downloadCancel).toHaveBeenCalledWith("d1");
     await userEvent.click(within(await card("done.gguf")).getByRole("button", { name: /remove done\.gguf from the list/i }));
     expect(api.downloadRemove).toHaveBeenCalledWith("d4");
+    // A finished file offers the next step: Run loads it.
+    expect(within(await card("done.gguf")).getByRole("button", { name: "Run done.gguf" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /clear finished/i }));
     expect(api.downloadsClearFinished).toHaveBeenCalled();
   });

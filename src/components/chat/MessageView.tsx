@@ -65,14 +65,14 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
   const footer = (
     <>
       {paced.revealing && (
-        <div className="pace-row" role="status">
+        <div className="pace-row">
           <Icon name="clock" size={12} />
           <span>Shown at {pace} tok/s{paced.behind > 0 ? `, the model is ${paced.behind} tokens ahead` : ""}</span>
           <button type="button" className="link-button" onClick={() => onShowAll?.(m.id)}>Show all</button>
         </div>
       )}
       {holding && (
-        <div className="pace-row" role="status">
+        <div className="pace-row">
           <Icon name="clock" size={12} />
           <span>{streaming ? "Writing the whole reply before showing it" : "The rest arrives in a moment"}</span>
           <button type="button" className="link-button" onClick={() => onShowAll?.(m.id)}>Show all</button>
@@ -93,7 +93,8 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
     </>
   );
   return (
-    <div className={`msg ${m.role}`}>
+    // aria-busy while the reply is written or revealed: the log announces the finished reply once.
+    <div className={`msg ${m.role}`} aria-busy={!user && (streaming || paced.revealing || holding) ? true : undefined}>
       <AvatarView avatar={avatar} role={m.role} />
       <div className="msg-body">
         <div className="bubble">

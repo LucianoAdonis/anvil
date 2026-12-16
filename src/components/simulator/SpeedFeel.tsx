@@ -1,5 +1,6 @@
 // "What does tok/s feel like?": turns a decode and a prefill speed into waits a person knows,
 // with sliders. Bands and examples come from data/simulator.json (feel). docs/SIMULATOR.md.
+import { num } from "../../lib/format";
 import { useEffect, useRef, useState } from "react";
 import { SIM, feelBand, feelTone, fmtDuration, fmtTps, secondsFor } from "../../lib/simulator";
 import { Badge, Button } from "../ui";
@@ -110,7 +111,7 @@ export function SpeedFeel({ decode: initialDecode = 30, prefill: initialPrefill 
             {SIM.feel.replies.map((r) => (
               <tr key={r.tokens}>
                 <td>{r.label}</td>
-                <td className="num">{r.tokens.toLocaleString("en-US")}</td>
+                <td className="num">{num(r.tokens)}</td>
                 <td className="num">{fmtDuration(secondsFor(r.tokens, decode))}</td>
               </tr>
             ))}

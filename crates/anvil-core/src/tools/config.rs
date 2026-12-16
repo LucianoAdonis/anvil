@@ -116,9 +116,10 @@ pub fn load(path: &Path) -> Result<ToolsConfig> {
     }
 }
 
+/// Written owner-only (0600 on macOS and Linux): server settings hold API keys.
 pub fn save(path: &Path, cfg: &ToolsConfig) -> Result<()> {
     let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_string_pretty(cfg)? + "\n")?;
+    crate::secrets::write_private(&tmp, (serde_json::to_string_pretty(cfg)? + "\n").as_bytes())?;
     std::fs::rename(&tmp, path)?;
     Ok(())
 }
@@ -178,6 +179,28 @@ pub fn problems(setting: &ServerSetting, entry: Option<&ServerEntry>) -> Vec<Str
             }
         }
         (None, None) => out.push(format!("{} is not in the catalog and has no command.", setting.id)),
+    }
+    out
+}
+
+/// Folders whose files must never reach a model unasked: keys, cloud credentials, app tokens.
+const SECRET_DIRS: [&str; 5] = [".ssh", ".aws", ".gnupg", ".config", ".kube"];
+
+/// Risks that do not block a setting, as sentences: an allowed folder that is the home folder (or
+/// holds it), or that holds key and credential folders. Read-only file tools run without asking
+/// on a local endpoint, so the model could read those files.
+pub fn warnings(setting: &ServerSetting, home: Option<&Path>) -> Vec<String> {
+    let mut out = vec![];
+    for d in &setting.dirs {
+        let p = Path::new(d);
+        if home.is_some_and(|h| h.starts_with(p)) {
+            out.push(format!("{d} holds your whole home folder, with keys and passwords in it; allow only the folders the model needs."));
+            continue;
+        }
+        let found: Vec<&str> = SECRET_DIRS.iter().copied().filter(|s| p.join(s).is_dir()).collect();
+        if !found.is_empty() {
+            out.push(format!("{d} contains {}, where keys and credentials live; allow a folder without them.", found.join(", ")));
+        }
     }
     out
 }
@@ -267,6 +290,21 @@ mod tests {
     }
 
     #[test]
+    fn warns_about_home_and_key_folders() {
+        let d = tempfile::tempdir().unwrap();
+        let home = d.path().join("me");
+        std::fs::create_dir_all(home.join(".ssh")).unwrap();
+        std::fs::create_dir_all(home.join("notes")).unwrap();
+        let s = |dir: &Path| ServerSetting { id: "filesystem".into(), dirs: vec![dir.display().to_string()], ..Default::default() };
+        assert!(warnings(&s(&home), Some(&home))[0].contains("whole home folder"));
+        assert!(warnings(&s(d.path()), Some(&home))[0].contains("whole home folder"), "a parent of home holds it too");
+        assert!(warnings(&s(&home.join("notes")), Some(&home)).is_empty());
+        let other = d.path().join("other");
+        std::fs::create_dir_all(other.join(".aws")).unwrap();
+        assert!(warnings(&s(&other), Some(&home))[0].contains(".aws"));
+    }
+
+    #[test]
     fn missing_file_is_empty_and_round_trips() {
         let d = tempfile::tempdir().unwrap();
         let p = path(d.path());
@@ -339,4 +377,17 @@ mod tests {
         assert_eq!(ok.len(), 1);
         assert_eq!(bad[0].0, "filesystem");
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_config_file_is_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("tools.json");
+        std::fs::write(&path, "{}").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        save(&path, &ToolsConfig::default()).unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+
 }

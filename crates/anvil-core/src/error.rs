@@ -15,8 +15,34 @@ pub enum Error {
 }
 
 impl From<reqwest::Error> for Error {
+    /// Keeps the causes: reqwest's own message only names the URL, the reason ("connection
+    /// refused", "timed out", a TLS error) is in its sources.
     fn from(e: reqwest::Error) -> Self {
-        Error::Http(e.to_string())
+        Error::Http(error_chain(&e))
+    }
+}
+
+/// The error with its causes ("error sending request ...: connection refused"), so a failure
+/// says why instead of only which URL.
+pub fn error_chain(e: &dyn std::error::Error) -> String {
+    let mut out = e.to_string();
+    let mut src = e.source();
+    while let Some(s) = src {
+        let t = s.to_string();
+        if !out.contains(&t) {
+            out.push_str(": ");
+            out.push_str(&t);
+        }
+        src = s.source();
+    }
+    out
+}
+
+impl Error {
+    /// An io error that names the file it was about (a bare `?` on a fs call only says "Access
+    /// is denied").
+    pub fn io_at(path: &std::path::Path, e: std::io::Error) -> Error {
+        Error::Other(format!("could not use {}: {e}", path.display()))
     }
 }
 

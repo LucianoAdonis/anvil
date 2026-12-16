@@ -142,12 +142,23 @@ gh run watch --repo LucianoAdonis/anvil (gh run list --repo LucianoAdonis/anvil 
 - [ ] In `site/index.html`, change `data-windows-signing="off"` to `data-windows-signing="signpath"` on the `<html>` tag: the download note and the SmartScreen answer switch to the signed wording.
 - [ ] In the README's "Releases and signing", drop "that is not active yet, so today's Windows builds are unsigned".
 
+## Repository settings the workflows rely on
+
+No file can enforce these; set them once in GitHub (Settings) and keep them:
+
+- [ ] Every signing secret (`TAURI_SIGNING_PRIVATE_KEY` and its password, `APPLE_*`, `SIGNPATH_API_TOKEN`, `AZURE_*`, `ANVIL_SUBMIT_KEY`) lives only in the `release` environment, not at repository level.
+- [ ] The `release` environment allows deployments only from tags matching `v*`, with the owner as required reviewer.
+- [ ] A tag ruleset lets only the owner create, move or delete `v*` tags.
+- [ ] Branch protection on `main` requires CI and "Require review from Code Owners" (`.github/CODEOWNERS` lists `.github/`, the release and signing scripts and `src-tauri/tauri*.json`).
+- [ ] The Claude GitHub App (used by `claude-fix.yml`) has no `workflows` permission, so it cannot change `.github/workflows/`.
+
 ## Troubleshooting
 
 | Symptom | Likely cause |
 |---|---|
 | Run log: "Windows code signing is not configured" | One of `SIGNPATH_API_TOKEN` (in the `release` environment or the repo), `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG` is missing or misspelled. |
 | The signing step times out | Nobody approved within `SIGNPATH_WAIT_SECONDS` (default 3600). Delete the draft release and push a new tag. |
+| `create-release` fails: "tag ... does not match version" | The version files were not bumped to the tag (see "Cutting a release" in CONTRIBUTING.md). Delete the tag, bump, tag again. |
 | SignPath rejects the request: origin verification failed | The run is a re-run, a job ran on a self-hosted runner, the token's user is not allowed to submit to that policy, or the project is not linked to GitHub.com. |
 | SignPath rejects the request: the artifact does not match the configuration | The configuration in SignPath differs from the repo copy, or the build produced other file names. `node --test scripts/signpath-config.test.mjs` checks the repo copies against the build. |
 | ProductVersion / product name restriction fails | `tauri.conf.json` and `Cargo.toml` versions differ, or the CLI lost its `build.rs`. |

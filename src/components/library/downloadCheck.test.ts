@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { hardware, hardwareMac } from "../../test/fixtures";
 import type { Disk, HfFile } from "../../lib/api";
-import { budgetOf, diskFor, downloadWarning, fitLabel, modelSizeOf, quantFor, quantOptions } from "./downloadCheck";
+import { budgetOf, diskFor, downloadWarning, fitLabel, missingParts, modelSizeOf, projectorOf, quantFor, quantOptions } from "./downloadCheck";
 
 const GIB = 1024 ** 3;
 const pc = budgetOf(hardware);
@@ -77,5 +77,14 @@ describe("download check", () => {
     expect(quantFor(q, "Q4/m-Q4_K_M-00002-of-00002.gguf")?.label).toBe("Q4_K_M");
     // Listed second part first: still summed and keyed by the first part.
     expect(quantOptions([files[1], files[0]], pc)[0].key).toBe("Q4/m-Q4_K_M-00001-of-00002.gguf");
+  });
+
+  it("picks the F16 projector and finds missing split parts", () => {
+    const file = (path: string): HfFile => ({ path, size: 1, sha256: null, quant: null });
+    expect(projectorOf([file("a-Q4_K_M.gguf"), file("mmproj-F32.gguf"), file("mmproj-F16.gguf"), file("mmproj-BF16.gguf")])?.path).toBe("mmproj-F16.gguf");
+    expect(projectorOf([file("a-Q4_K_M.gguf")])).toBeNull();
+    const repo = [file("Q4/Big-Q4_K_M-00001-of-00003.gguf"), file("Q4/Big-Q4_K_M-00002-of-00003.gguf"), file("Q4/Big-Q4_K_M-00003-of-00003.gguf"), file("Big-Q8_0-00002-of-00002.gguf")];
+    expect(missingParts("Big-Q4_K_M-00001-of-00003.gguf", ["Big-Q4_K_M-00001-of-00003.gguf", "Big-Q4_K_M-00003-of-00003.gguf"], repo).map((f) => f.path)).toEqual(["Q4/Big-Q4_K_M-00002-of-00003.gguf"]);
+    expect(missingParts("plain.gguf", [], repo)).toEqual([]);
   });
 });

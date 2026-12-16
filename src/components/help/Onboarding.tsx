@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, ENGINE_NAMES, type EngineInstall, type EngineStatus, type HardwareInfo, type SuggestedEntry } from "../../lib/api";
+import { api, ENGINE_NAMES, type EngineInstall, type EngineStatus, type HardwareInfo, type LibraryFile, type SuggestedEntry } from "../../lib/api";
+import RunModelButton from "../engines/RunModelButton";
+import { activeDownload, downloadLine, InstallEngineButton, queueFirstModel, useDownloads } from "./firstSteps";
 import { EXPERIENCE_CHOICES, useExperience, type Experience } from "../../lib/experience";
 import { bytes as formatBytes, errorText, modelName } from "../../lib/format";
 import { glossaryEntry } from "../../lib/glossary";
@@ -56,10 +58,14 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
   const [queued, setQueued] = useState<string | null>(null);
   /** A glossary entry opened from a ? in the guide, shown inside it (a drawer would open behind). */
   const [term, setTerm] = useState<string | null>(null);
+  const [library, setLibrary] = useState<LibraryFile[]>([]);
+  const downloads = useDownloads();
+  const readInstalls = () => api.enginesInstalled().then(setInstalls).catch(() => {});
 
   useEffect(() => {
     api.hardware().then(setHw).catch((e) => setError(errorText(e)));
-    api.enginesInstalled().then(setInstalls).catch(() => {});
+    api.libraryScan().then((l) => setLibrary(l ?? [])).catch(() => {});
+    void readInstalls();
     api.enginesDetect().then(setRunning).catch(() => {});
     api.suggestedModels().then(setSuggested).catch(() => setSuggested([]));
   }, []);
@@ -92,7 +98,7 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
 
   async function queueDownload(entry: SuggestedEntry) {
     try {
-      await api.downloadEnqueue({ repo: entry.model.repo, path: entry.model.file, sha256: null, size: entry.model.bytes });
+      await queueFirstModel(entry);
       setQueued(entry.model.name);
     } catch (e) {
       setError(errorText(e));
@@ -132,9 +138,9 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
   const machineList = machine && hw && (
     <dl className="dl">
       <dt>GPU {newcomer && <HelpTip term="vram" />}</dt>
-      <dd>{machine.gpuName ?? "None found"}{machine.vramGb > 0 && <>, {machine.vramGb.toFixed(1)} GB {machine.unified ? "usable (shared with the system)" : "VRAM"}</>}</dd>
+      <dd>{machine.gpuName ?? "None found"}{machine.vramGb > 0 && <>, {machine.vramGb.toFixed(1)} GiB {machine.unified ? "usable (shared with the system)" : "VRAM"}</>}</dd>
       <dt>RAM</dt>
-      <dd>{machine.ramGb.toFixed(0)} GB</dd>
+      <dd>{machine.ramGb.toFixed(0)} GiB</dd>
       <dt>CPU</dt>
       <dd>{hw.cpu_brand} ({hw.cpu_cores} cores)</dd>
       {!newcomer && (
@@ -154,10 +160,17 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
       </div>
       <p className="small">{engine.reason}</p>
       <div className="row">
-        <Button icon="engine" onClick={() => void pause("engines")}>Open Engines</Button>
+        {/* The guide does the step itself: the button says what it installs and from where. */}
+        {!engine.present && <InstallEngineButton kind={engine.kind} onDone={() => void readInstalls()} />}
+        <Button variant={engine.present ? "secondary" : "ghost"} icon="engine" onClick={() => void pause("engines")}>Open Engines</Button>
       </div>
     </div>
   );
+
+  // "Try it" with nothing loaded: load the first model here, or say where its download is.
+  const firstFile = (first && library.find((f) => f.file_name === first.model.file.split("/").pop())) ?? library[0] ?? null;
+  const pending = activeDownload(downloads);
+  const engineHere = installs.some((i) => i.installation.installed) || running.some((e) => e.running);
 
   const tryIt = live ? (
     <div className="recommend-card">
@@ -170,10 +183,25 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
         <Button icon="benchmarks" onClick={() => void finish("benchmarks")}>Run the quick benchmark</Button>
       </div>
     </div>
+  ) : firstFile && engineHere ? (
+    <div className="recommend-card">
+      <div className="row">
+        <strong>{firstFile.file_name}</strong>
+        <Badge tone="ok">In your library</Badge>
+      </div>
+      <p className="small">Run loads it in {engine?.present ? ENGINE_NAMES[engine.kind] : "an installed engine"}; then chat with it or run the quick benchmark.</p>
+      <div className="row">
+        <RunModelButton size="md" variant="primary" target={{ path: firstFile.path, file_name: firstFile.file_name, name: null }} label={firstFile.file_name} />
+      </div>
+    </div>
   ) : (
     <Notice>
-      No model is loaded yet. Load one from Engines or Profiles, then chat with it or run the quick benchmark.{" "}
-      <button type="button" className="link-button" onClick={() => void pause("engines")}>Open Engines</button>
+      {pending
+        ? `${downloadLine(pending)}. When it finishes, the "Run it" button on its notice loads it.`
+        : !engineHere
+          ? "No model is loaded yet. Install an engine and download a model first; then Run loads it."
+          : "No model is loaded yet. Download the first model the guide suggests, then Run loads it."}{" "}
+      {!engineHere && <button type="button" className="link-button" onClick={() => void pause("engines")}>Open Engines</button>}
     </Notice>
   );
 

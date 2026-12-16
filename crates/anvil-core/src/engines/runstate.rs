@@ -54,7 +54,14 @@ impl ManagedRecord {
     /// Anvil still holds this run: its process is alive, or (LM Studio, no process of Anvil's)
     /// it was not stopped.
     pub fn is_live(&self) -> bool {
-        self.alive || (self.pid.is_none() && !self.stopped_by_user)
+        // A run with no process ends when it is stopped, or (a model in the llama.cpp router)
+        // when the router it was in exits (`exit_code` set then).
+        self.alive || (self.pid.is_none() && !self.stopped_by_user && self.exit_code.is_none())
+    }
+
+    /// A profile loaded into the llama.cpp router (no process of its own; `loaded` holds its id).
+    pub fn is_routed(&self) -> bool {
+        self.pid.is_none() && self.engine == EngineKind::LlamaCpp && !self.loaded.is_empty() && self.key != super::router::ROUTER_KEY
     }
 }
 
@@ -98,12 +105,12 @@ pub fn same_endpoint(a: &str, b: &str) -> bool {
 pub fn classify(r: &ManagedRecord, server: Option<&EngineStatus>) -> RunState {
     let served = server.is_some_and(|s| super::start_guard::record_served(r, s));
     if r.pid.is_none() {
-        // A profile loaded into the llama.cpp router waits for the router to report it loaded.
-        let routed = r.engine == EngineKind::LlamaCpp && !r.loaded.is_empty();
+        if r.is_routed() {
+            return routed_state(r, server);
+        }
         return match (served, r.stopped_by_user) {
             (_, true) => RunState::Stopped,
             (true, false) => RunState::Running,
-            (false, false) if routed && server.is_some_and(|s| s.running) => RunState::Starting,
             (false, false) => RunState::Stopped,
         };
     }
@@ -114,6 +121,55 @@ pub fn classify(r: &ManagedRecord, server: Option<&EngineStatus>) -> RunState {
         RunState::Stopped
     } else {
         RunState::Crashed
+    }
+}
+
+/// The router's own entry for a routed run's model (ids compare exactly: the router does).
+fn routed_model<'a>(r: &ManagedRecord, server: Option<&'a EngineStatus>) -> Option<&'a super::EngineModel> {
+    server.filter(|s| s.running)?.models.iter().find(|m| r.loaded.contains(&m.id))
+}
+
+/// A profile in the llama.cpp router: Running once the router reports it loaded, Starting while
+/// it loads, Crashed when its child failed (or the router exited under it), Stopped when the
+/// router unloaded it (idle, LRU, memory margin, a preset reload) or no longer lists it.
+fn routed_state(r: &ManagedRecord, server: Option<&EngineStatus>) -> RunState {
+    if r.stopped_by_user {
+        return RunState::Stopped;
+    }
+    if let Some(code) = r.exit_code {
+        return if code == 0 { RunState::Stopped } else { RunState::Crashed };
+    }
+    let Some(s) = server.filter(|s| s.running) else { return RunState::Stopped };
+    match routed_model(r, Some(s)) {
+        Some(m) if m.status.as_deref() == Some("failed") => RunState::Crashed,
+        Some(m) if m.loaded => RunState::Running,
+        Some(m) if matches!(m.status.as_deref(), Some("unloaded")) => RunState::Stopped,
+        Some(_) => RunState::Starting,
+        // The router answers without listing it: the router of another session, or a preset
+        // reload removed it. A router that lists nothing yet (still reading its presets) waits.
+        None if s.models.is_empty() => RunState::Starting,
+        None => RunState::Stopped,
+    }
+}
+
+/// Why a routed run is not running, for its row (`None` when it runs or loads).
+fn routed_note(r: &ManagedRecord, server: Option<&EngineStatus>, state: RunState, port: &str) -> Option<String> {
+    let id = r.loaded.join(", ");
+    match state {
+        RunState::Crashed if r.exit_code.is_some() => Some(format!("The llama.cpp router on {port} exited (code {}), and \"{id}\" with it.", r.exit_code.unwrap_or(-1))),
+        RunState::Crashed => {
+            let code = routed_model(r, server).and_then(|m| m.exit_code).map(|c| format!(" (exit code {c})")).unwrap_or_default();
+            Some(format!("\"{id}\" failed to load in the llama.cpp router{code}; the router's console has the reason."))
+        }
+        RunState::Stopped if r.stopped_by_user => None,
+        RunState::Stopped if r.exit_code.is_some() => Some(format!("The llama.cpp router on {port} stopped, and \"{id}\" with it.")),
+        RunState::Stopped => Some(match routed_model(r, server) {
+            Some(_) => format!("\"{id}\" was unloaded by the llama.cpp router (idle, least recently used, or to free memory); it loads again on the next request."),
+            None if server.is_some_and(|s| s.running) => format!("The llama.cpp router on {port} no longer lists \"{id}\"."),
+            None => format!("The llama.cpp router on {port} is not answering."),
+        }),
+        RunState::Starting => Some(format!("Loading \"{id}\" in the llama.cpp router on {port}.")),
+        _ => None,
     }
 }
 
@@ -178,8 +234,9 @@ pub fn merge(records: &[ManagedRecord], detected: &[EngineStatus], logs: impl Fn
         let d = server.filter(|_| own);
         // In the llama.cpp router a profile's run is one of its models, and the router's own run
         // holds them all: each row says which it is and shows only what is its own.
-        let routed = r.pid.is_none() && r.engine == EngineKind::LlamaCpp && !r.loaded.is_empty();
+        let routed = r.is_routed();
         let router = r.key == super::router::ROUTER_KEY;
+        let note = if routed && state != RunState::Running { routed_note(r, server, state, &port) } else { note };
         let mut models = d.map(loaded).unwrap_or_default();
         let mut context = d.and_then(loaded_context);
         let mut note = note;
@@ -334,6 +391,36 @@ mod tests {
         assert_eq!(classify(&r, None), RunState::Stopped, "the router is gone");
         r.stopped_by_user = true;
         assert_eq!(classify(&r, Some(&router)), RunState::Stopped);
+    }
+
+    #[test]
+    fn a_routed_run_leaves_starting_when_the_router_fails_unloads_or_exits() {
+        let url = "http://127.0.0.1:9931";
+        let mut r = rec("qwen 32k", url, false, None, false, "1");
+        r.pid = None;
+        r.loaded = vec!["qwen-32k".into()];
+        let mut router = up(url, EngineKind::LlamaCpp);
+        let m = |status: &str, code: Option<i32>| EngineModel { id: "qwen-32k".into(), loaded: false, status: Some(status.into()), exit_code: code, ..Default::default() };
+        router.models = vec![m("failed", Some(1))];
+        assert_eq!(classify(&r, Some(&router)), RunState::Crashed);
+        let run = &merge(&[r.clone()], &[router.clone()], |_| vec![], 5)[0];
+        assert!(run.note.as_deref().unwrap().contains("exit code 1"), "{:?}", run.note);
+        router.models = vec![m("unloaded", None)];
+        assert_eq!(classify(&r, Some(&router)), RunState::Stopped);
+        let run = &merge(&[r.clone()], &[router.clone()], |_| vec![], 5)[0];
+        assert!(run.note.as_deref().unwrap().contains("unloaded by the llama.cpp router"), "{:?}", run.note);
+        assert!(r.is_live(), "it loads again on the next request");
+        router.models = vec![m("loading", None)];
+        assert_eq!(classify(&r, Some(&router)), RunState::Starting);
+        router.models = vec![EngineModel { id: "Qwen-32k".into(), loaded: true, ..Default::default() }];
+        assert_eq!(classify(&r, Some(&router)), RunState::Stopped, "another id: router ids compare exactly");
+        assert!(!crate::engines::start_guard::record_served(&r, &router));
+        // The router exited under it.
+        r.exit_code = Some(-1);
+        assert!(!r.is_live());
+        assert_eq!(classify(&r, Some(&router)), RunState::Crashed);
+        let run = &merge(&[r.clone()], &[], |_| vec![], 5)[0];
+        assert!(run.note.as_deref().unwrap().contains("router on :9931 exited"), "{:?}", run.note);
     }
 
     #[test]

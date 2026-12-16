@@ -209,6 +209,9 @@ pub fn build_submission(r: &BenchResult, install_id: &str) -> Result<Submission>
         return Err(Error::Invalid("only valid or noisy results can be shared".to_string()));
     }
 
+    if crate::engines::is_cloud_tag(&r.model) {
+        return Err(Error::Invalid("this model runs on a hosted service (a cloud tag), not on this PC, so its numbers are not shared".to_string()));
+    }
     let hardware = r.hardware.as_ref().ok_or_else(|| Error::Invalid("the result has no hardware summary".to_string()))?;
     let run_type = if r.run_type.is_empty() { "suite".to_string() } else { r.run_type.clone() };
     if !SHARE_RUN_TYPES.contains(&run_type.as_str()) {
@@ -333,6 +336,78 @@ pub fn build_submission(r: &BenchResult, install_id: &str) -> Result<Submission>
         settings_not_verified: r.settings_not_verified,
         settings_mismatch: r.settings_mismatch.iter().map(|m| m.setting.clone()).collect(),
     })
+}
+
+/// What the app remembers about a result it shared, stored with the result so the Shared badge
+/// and Withdraw survive a restart.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct ShareRecord {
+    /// When the server accepted it (RFC 3339).
+    pub at: String,
+    /// The server's row id, when it gave one.
+    #[serde(default)]
+    pub server_id: Option<String>,
+    /// The public model name that was sent (the user may rename it before sharing).
+    #[serde(default)]
+    pub model: String,
+}
+
+/// The submission with the public model name the user chose in the share dialog. Paths are cut
+/// to the file name, as for the default name; an empty or over-long name is refused.
+pub fn with_model_name(mut sub: Submission, name: &str) -> Result<Submission> {
+    let name = public_model_id(name.trim());
+    if name.is_empty() || name.chars().count() > 200 {
+        return Err(Error::Invalid("the public model name must be 1 to 200 characters".into()));
+    }
+    if name.chars().any(|c| c.is_control()) {
+        return Err(Error::Invalid("the public model name has control characters".into()));
+    }
+    sub.model = name;
+    Ok(sub)
+}
+
+/// The signed body of a withdrawal: the install id proves it is the submitter's own row (the
+/// server matches its hash) and the result id names the row.
+pub fn withdraw_body(install_id: &str, result_id: &str) -> String {
+    serde_json::json!({"schema": "anvil-withdraw/1", "install_id": install_id, "result_id": result_id}).to_string()
+}
+
+/// Withdraw a shared result: a signed `DELETE /v1/results/<result_id>`. The server hides the row
+/// ("withdrawn"), or says it never had it ("not_found", also a success for the app).
+pub async fn withdraw(base_url: &str, install_id: &str, result_id: &str, key: &str) -> Result<String> {
+    let body = withdraw_body(install_id, result_id);
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| Error::Other(e.to_string()))?
+        .as_secs()
+        .to_string();
+    let sig = sign(key, &ts, &body);
+    let url = format!("{}/v1/results/{}", base_url.trim_end_matches('/'), urlencode(result_id));
+    let resp = reqwest::Client::builder()
+        .user_agent(concat!("anvil/", env!("CARGO_PKG_VERSION")))
+        .build()?
+        .delete(&url)
+        .header("Content-Type", "application/json")
+        .header("X-Anvil-Timestamp", &ts)
+        .header("X-Anvil-Signature", sig)
+        .body(body)
+        .send()
+        .await?;
+    let status = resp.status();
+    let text = resp.text().await.unwrap_or_default();
+    if status.as_u16() == 404 {
+        return Ok("not_found".into());
+    }
+    if !status.is_success() {
+        return Err(Error::Http(http_error(status.as_u16(), &text).to_string().replacen("sharing failed", "withdrawing failed", 1)));
+    }
+    Ok(serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| v["status"].as_str().map(String::from)).unwrap_or_else(|| "withdrawn".into()))
+}
+
+fn urlencode(s: &str) -> String {
+    s.bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect()
 }
 
 /// Hex HMAC-SHA256 of `"{timestamp}.{body}"`. Must match `convex/signature.ts`.
@@ -652,8 +727,56 @@ mod tests {
         let mut sc = scenario("agents-1", 8, 0);
         sc.prompt_tokens_target = 0;
         r.scenarios = vec![sc];
-        r.agents = Some(MultiAgentReport { config: Some(AgentConfig { levels: vec![1, 2, 4], turns: 8, ..Default::default() }), levels: vec![level(1, 50.0), level(2, 69.0), level(4, 75.0), level(8, 0.0)], notes: vec![] });
+        r.agents = Some(MultiAgentReport { config: Some(AgentConfig { levels: vec![1, 2, 4], turns: 8, ..Default::default() }), levels: vec![level(1, 50.0), level(2, 69.0), level(4, 75.0), level(8, 0.0)], notes: vec![], ..Default::default() });
         r
+    }
+
+    #[test]
+    fn the_user_can_rename_the_public_model_but_not_to_a_path() {
+        let s = build_submission(&result(), "x").unwrap();
+        assert_eq!(with_model_name(s.clone(), "  qwen3.6-35b  ").unwrap().model, "qwen3.6-35b");
+        assert_eq!(with_model_name(s.clone(), "C:\\Users\\me\\private.gguf").unwrap().model, "private.gguf");
+        assert!(with_model_name(s.clone(), "  ").is_err());
+        assert!(with_model_name(s, "a\u{7}b").is_err());
+        let b: serde_json::Value = serde_json::from_str(&withdraw_body("id-1", "r/1")).unwrap();
+        assert_eq!((b["install_id"].as_str(), b["result_id"].as_str()), (Some("id-1"), Some("r/1")));
+        assert_eq!(urlencode("20261128-q.gguf/x"), "20261128-q.gguf%2Fx");
+    }
+
+    /// The share contract with the server: one submission per engine and per run type, written
+    /// to `tests/fixtures/share/submissions.json`, which `convex/validate.test.ts` validates. A new
+    /// engine or field changes the file here; regenerate it with
+    /// `ANVIL_WRITE_SHARE_FIXTURES=1 cargo test -p anvil-core share_contract`, and the server's
+    /// test then says whether the server takes it.
+    #[test]
+    fn share_contract_fixtures_are_current() {
+        let id = "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e";
+        let mut subs = Vec::new();
+        for e in EngineKind::ALL {
+            let mut r = result();
+            r.engine = e;
+            r.id = format!("20261128-175430-q-{}", serde_json::to_value(e).unwrap().as_str().unwrap());
+            subs.push(serde_json::to_value(build_submission(&r, id).unwrap()).unwrap());
+        }
+        let mut pair = result();
+        pair.run_type = "thinking-pair".into();
+        let mut sweep = result();
+        sweep.run_type = "parallel-sweep".into();
+        sweep.suite = "parallel-sweep".into();
+        let mut unverified = result();
+        unverified.engine_state = Some(reported(Some(32768), Some(1)));
+        unverified.check_engine_state();
+        for r in [quality_result(), agent_result(), pair, sweep, unverified] {
+            subs.push(serde_json::to_value(build_submission(&r, id).unwrap()).unwrap());
+        }
+        let text = serde_json::to_string_pretty(&serde_json::Value::Array(subs)).unwrap() + "\n";
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/share/submissions.json");
+        if std::env::var("ANVIL_WRITE_SHARE_FIXTURES").is_ok() {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, &text).unwrap();
+        }
+        let on_disk = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
+        assert_eq!(on_disk, text, "the share fixtures are stale: run with ANVIL_WRITE_SHARE_FIXTURES=1 and commit {}", path.display());
     }
 
     #[test]
@@ -742,5 +865,19 @@ mod tests {
         });
         let out = submit(&url, &build_submission(&agent_result(), "x").unwrap(), "k").await.unwrap();
         assert_eq!(out.schema.as_deref(), Some("anvil-share/2"));
+    }
+
+    #[test]
+    fn convex_accepts_every_engine_kind() {
+        // The community server rejects an engine name its list lacks (422), so every kind the
+        // app can benchmark must be in convex/validate.ts ENGINES.
+        let validate = include_str!("../../../convex/validate.ts");
+        let start = validate.find("export const ENGINES = [").expect("ENGINES list");
+        let list = &validate[start..start + validate[start..].find("] as const").expect("end of ENGINES")];
+        for k in EngineKind::ALL {
+            let name = serde_json::to_value(k).unwrap();
+            let quoted = format!("\"{}\"", name.as_str().unwrap());
+            assert!(list.contains(&quoted), "convex/validate.ts ENGINES lacks {quoted}");
+        }
     }
 }

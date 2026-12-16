@@ -1,0 +1,52 @@
+// Every command the UI invokes must have an answer in the browser preview (src/lib/devMock.ts),
+// so a new command cannot ship that leaves a blank or broken page in the preview and screenshots.
+import { describe, it, expect, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+// Simulated jobs emit events; there is no event bridge in this test.
+vi.mock("@tauri-apps/api/event", async (orig) => ({ ...(await orig<typeof import("@tauri-apps/api/event")>()), emit: vi.fn(() => Promise.resolve()) }));
+vi.mock("@tauri-apps/api/mocks", () => ({ mockIPC: vi.fn() }));
+
+import { previewAnswer } from "./devMock";
+
+/** Command names invoked from api.ts (`invoke<...>("name"` and `invoke("name"`). */
+function invokedCommands(): string[] {
+  const src = readFileSync(join(__dirname, "api.ts"), "utf8");
+  const names = new Set<string>();
+  for (const m of src.matchAll(/\binvoke(?:<[^(]*?>)?\(\s*"([a-z0-9_]+)"/g)) names.add(m[1]);
+  return [...names].sort();
+}
+
+describe("browser preview", () => {
+  it("answers every command api.ts invokes", () => {
+    vi.useFakeTimers();
+    const cmds = invokedCommands();
+    expect(cmds.length).toBeGreaterThan(150);
+    const missing: string[] = [];
+    for (const cmd of cmds) {
+      try {
+        previewAnswer(cmd, {});
+      } catch (e) {
+        if (/not available in the browser preview/.test(String(e instanceof Error ? e.message : e))) missing.push(cmd);
+      }
+    }
+    vi.useRealTimers();
+    expect(missing).toEqual([]);
+  });
+
+  it("models the router: load and unload change it", () => {
+    previewAnswer("router_load", { id: "gemma-fast" });
+    const st = previewAnswer("router_status", undefined) as { models: { id: string; state: string }[] };
+    expect(st.models.find((m) => m.id === "gemma-fast")?.state).toBe("loaded");
+    previewAnswer("router_unload", { id: "gemma-fast" });
+    const after = previewAnswer("router_status", undefined) as { models: { id: string; state: string }[] };
+    expect(after.models.find((m) => m.id === "gemma-fast")?.state).toBe("unloaded");
+  });
+
+  it("reports a run for every start, so a preview start is ready on the next poll", () => {
+    const s = previewAnswer("engine_launch", { req: { engine: "llamacpp", port: 9931, model: "gemma" } }) as { profile: string };
+    const runs = previewAnswer("engine_runs", undefined) as { key: string; state: string }[];
+    expect(runs.find((r) => r.key === s.profile)?.state).toBe("running");
+  });
+});

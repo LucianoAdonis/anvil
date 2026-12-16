@@ -24,7 +24,7 @@ describe("Home", () => {
     expect((await screen.findAllByText("212.4")).length).toBe(2);
     expect(screen.getAllByRole("columnheader", { name: "To best" })).toHaveLength(1);
     expect(api.enginesDetect).toHaveBeenCalled();
-    expect(api.resultsList).toHaveBeenCalled();
+    expect(api.resultsSummaries).toHaveBeenCalled();
     expect(api.hardware).toHaveBeenCalled();
   });
 

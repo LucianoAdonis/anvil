@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { initTheme } from "./lib/theme";
+import { ErrorBoundary, installGlobalErrorLogging } from "./components/ErrorBoundary";
 
 // Paint the saved theme before anything renders.
 initTheme();
@@ -12,9 +13,12 @@ async function start() {
     const { installBrowserPreview } = await import("./lib/devMock");
     installBrowserPreview();
   }
+  installGlobalErrorLogging();
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
-      <App />
+      <ErrorBoundary area="Anvil" root>
+        <App />
+      </ErrorBoundary>
     </React.StrictMode>,
   );
 }

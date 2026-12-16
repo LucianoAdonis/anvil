@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { benchApi, ENGINE_NAMES } from "../../lib/api";
 import type { CapabilityReport, ProbeRequest } from "../../lib/api";
-import { errorText, tps } from "../../lib/format";
+import { errorText, tps, date } from "../../lib/format";
 import { Badge, Button, CardHeader, Icon, Notice, TableWrap } from "../ui";
 
 export default function CapabilityTable({ probe, running, onStart, refreshKey }: {
@@ -67,7 +67,7 @@ export default function CapabilityTable({ probe, running, onStart, refreshKey }:
                 <td>
                   <Badge tone={r.thinking.honoured ? "ok" : "bad"} dot>{r.thinking.honoured ? "honoured" : "ignored"}</Badge>
                 </td>
-                <td className="num fig subtle">{r.created_at.slice(0, 10)}</td>
+                <td className="num fig subtle">{date(r.created_at)}</td>
               </tr>
             ))}
           </tbody>

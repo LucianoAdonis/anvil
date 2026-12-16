@@ -14,8 +14,6 @@ use crate::{Error, Result};
 
 /// The dataset shipped with this build.
 pub const BUNDLED_JSON: &str = include_str!("../../../../data/specialized.json");
-/// Where `refresh` fetches the latest dataset from (the same file on `main`).
-pub const REMOTE_URL: &str = "https://raw.githubusercontent.com/LucianoAdonis/anvil/main/data/specialized.json";
 /// Highest `schema` this build understands.
 pub const SCHEMA: u32 = 1;
 /// Valid `license.commercial` values.
@@ -201,7 +199,7 @@ pub fn store_refreshed(home: &Path, body: &str) -> Result<SpecializedData> {
     Ok(data)
 }
 
-/// Fetch `url` (normally `REMOTE_URL`) and cache it. The cache is only replaced by a valid file.
+/// Fetch `url` (normally `hub::release_data_url("specialized.json")`) and cache it. The cache is only replaced by a valid file.
 pub async fn refresh(home: &Path, url: &str) -> Result<SpecializedData> {
     let resp = reqwest::Client::builder()
         .user_agent(concat!("anvil/", env!("CARGO_PKG_VERSION")))

@@ -119,11 +119,36 @@ fn resolve_program(command: &str) -> std::path::PathBuf {
     crate::engines::install::which(command).unwrap_or_else(|| std::path::PathBuf::from(command))
 }
 
+/// Environment variables an MCP server inherits from Anvil: what Node, Python, uv, Docker and a
+/// browser need to start (paths, home and temp folders, locale, display, proxies and their
+/// certificates, package-manager settings), and nothing else. Names compare case-insensitively
+/// (Windows).
+pub fn inherited_env(vars: impl IntoIterator<Item = (String, String)>) -> Vec<(String, String)> {
+    const NAMES: &[&str] = &[
+        "PATH", "PATHEXT", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA",
+        "PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432", "COMMONPROGRAMFILES", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR",
+        "COMSPEC", "TEMP", "TMP", "TMPDIR", "USER", "USERNAME", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "TERM", "TZ",
+        "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY",
+        "DBUS_SESSION_BUS_ADDRESS", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "NODE_EXTRA_CA_CERTS",
+        "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "NVM_DIR", "NVM_BIN", "VOLTA_HOME", "PNPM_HOME",
+        "PLAYWRIGHT_BROWSERS_PATH", "DOCKER_HOST", "DOCKER_CONFIG", "DOCKER_CONTEXT",
+    ];
+    const PREFIXES: &[&str] = &["LC_", "XDG_", "NPM_CONFIG_", "UV_", "PYTHON"];
+    vars.into_iter()
+        .filter(|(k, _)| {
+            let up = k.to_ascii_uppercase();
+            NAMES.contains(&up.as_str()) || PREFIXES.iter().any(|p| up.starts_with(p))
+        })
+        .collect()
+}
+
 impl McpSession {
     /// Start `spec` as a child process and connect to it over stdio.
     pub async fn spawn(spec: &LaunchSpec, timeout: Duration) -> Result<McpSession> {
         let mut cmd = tokio::process::Command::new(resolve_program(&spec.command));
-        cmd.args(&spec.args).envs(&spec.env).kill_on_drop(true);
+        // Only the variables a runtime needs, never the rest of Anvil's environment (API keys and
+        // tokens of other tools); the server's own variables come from its setting.
+        cmd.args(&spec.args).env_clear().envs(inherited_env(std::env::vars())).envs(&spec.env).kill_on_drop(true);
         #[cfg(windows)]
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         let (transport, stderr_pipe) = TokioChildProcess::builder(cmd)
@@ -369,6 +394,14 @@ pub(crate) mod tests {
         let (stream, handle) = mock_server(modern);
         let (r, w) = tokio::io::split(stream);
         (McpSession::connect(r, w).await.unwrap(), handle)
+    }
+
+    #[test]
+    fn servers_inherit_only_what_runtimes_need() {
+        let vars = [("PATH", "/bin"), ("Path", "C:/x"), ("HOME", "/home/me"), ("SystemRoot", "C:/Windows"), ("OPENAI_API_KEY", "sk-1"), ("GITHUB_TOKEN", "t"), ("LC_ALL", "C"), ("HTTPS_PROXY", "http://p")]
+            .map(|(k, v)| (k.to_string(), v.to_string()));
+        let kept: Vec<String> = inherited_env(vars).into_iter().map(|(k, _)| k).collect();
+        assert_eq!(kept, vec!["PATH", "Path", "HOME", "SystemRoot", "LC_ALL", "HTTPS_PROXY"]);
     }
 
     #[tokio::test]

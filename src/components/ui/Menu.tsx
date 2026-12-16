@@ -64,26 +64,48 @@ export function Menu({ label, items, icon = "more", trigger, buttonLabel, size =
     function onDown(e: MouseEvent) {
       if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false);
     }
+    // Tabbing out of the menu closes it too, not only a click outside.
+    function onFocusOut(e: FocusEvent) {
+      const to = e.relatedTarget as Node | null;
+      if (to && wrap.current && !wrap.current.contains(to)) setOpen(false);
+    }
+    const el = wrap.current;
     document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
+    el?.addEventListener("focusout", onFocusOut);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      el?.removeEventListener("focusout", onFocusOut);
+    };
   }, [open]);
+
+  /** Back to the trigger, so the next Tab continues from the menu instead of the top of the page. */
+  function focusTrigger() {
+    const t = button.current ?? wrap.current?.querySelector<HTMLElement>("button, [tabindex]");
+    t?.focus();
+  }
 
   function onKeyDown(e: React.KeyboardEvent) {
     if (e.key === "Escape") {
       setOpen(false);
-      button.current?.focus();
+      focusTrigger();
       return;
     }
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    if (!open || !["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
     e.preventDefault();
     const nodes = Array.from(wrap.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []);
     const i = nodes.indexOf(document.activeElement as HTMLElement);
-    const next = e.key === "ArrowDown" ? (i + 1) % nodes.length : (i - 1 + nodes.length) % nodes.length;
+    const next =
+      e.key === "Home" ? 0
+      : e.key === "End" ? nodes.length - 1
+      : e.key === "ArrowDown" ? (i + 1) % nodes.length
+      : (i - 1 + nodes.length) % nodes.length;
     nodes[next]?.focus();
   }
 
   function choose(item: MenuEntry) {
     setOpen(false);
+    // Focus the trigger first; an action that moves focus itself (a dialog) still wins.
+    focusTrigger();
     item.onSelect?.();
   }
 
@@ -110,7 +132,7 @@ export function Menu({ label, items, icon = "more", trigger, buttonLabel, size =
         <div ref={menu} className={`menu${side === "above" ? " above" : ""}`} role="menu" id={menuId} aria-label={label}>
           {items.map((item) =>
             item.href ? (
-              <a key={item.label} role="menuitem" className={`menu-item${item.danger ? " danger" : ""}`} href={item.href} target="_blank" rel="noreferrer" onClick={() => setOpen(false)}>
+              <a key={item.label} role="menuitem" className={`menu-item${item.danger ? " danger" : ""}`} href={item.href} target="_blank" rel="noreferrer" onClick={() => { setOpen(false); focusTrigger(); }}>
                 {item.icon && <Icon name={item.icon} size={15} />}
                 {item.label}
               </a>

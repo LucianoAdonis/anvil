@@ -54,6 +54,28 @@ pub fn bus_from(name: &str, real_path: &str) -> Bus {
     }
 }
 
+/// The block devices under a volume's device: itself (`nvme0n1p2`), or for LUKS and LVM
+/// (`/dev/mapper/root`, `/dev/dm-0`) the partitions beneath, through `/sys/block/dm-N/slaves`
+/// (two levels: LVM on LUKS).
+#[cfg(target_os = "linux")]
+fn backing_devices(dev: &str) -> Vec<String> {
+    let real = std::fs::canonicalize(dev).map(|p| p.display().to_string()).unwrap_or_else(|_| dev.to_string());
+    let name = real.trim_start_matches("/dev/").to_string();
+    let mut out = vec![name.clone()];
+    let mut todo = vec![name];
+    for _ in 0..3 {
+        let mut next = Vec::new();
+        for n in todo.iter().filter(|n| n.starts_with("dm-")) {
+            if let Ok(rd) = std::fs::read_dir(format!("/sys/block/{n}/slaves")) {
+                next.extend(rd.flatten().map(|e| e.file_name().to_string_lossy().to_string()));
+            }
+        }
+        out.extend(next.iter().cloned());
+        todo = next;
+    }
+    out
+}
+
 #[cfg(target_os = "linux")]
 pub fn detect() -> Vec<Drive> {
     use std::fs;
@@ -107,7 +129,7 @@ pub fn detect() -> Vec<Drive> {
         };
         let volumes = disks
             .iter()
-            .filter(|d| d.name().to_string_lossy().trim_start_matches("/dev/").starts_with(&name))
+            .filter(|d| backing_devices(&d.name().to_string_lossy()).iter().any(|dev| dev.starts_with(&name)))
             .map(|d| Volume { mount: d.mount_point().display().to_string(), label: None, total_bytes: d.total_space(), free_bytes: d.available_space() })
             .collect();
         out.push(Drive {

@@ -3,6 +3,7 @@ import type { Experience, Settings as SettingsType } from "../lib/api";
 import { api } from "../lib/api";
 import { errorText } from "../lib/format";
 import { EXPERIENCE_CHOICES, useExperience } from "../lib/experience";
+import { RouterOptions } from "../components/engines/RouterOptions";
 import { chooseTheme, getTheme, THEME_CHOICES, useTheme, type ThemeChoice } from "../lib/theme";
 import { useUpdates } from "../lib/updates";
 import { Badge, Button, Card, Notice, PageHeader, SegmentedControl, Toggle } from "../components/ui";
@@ -10,6 +11,7 @@ import { HelpTip } from "../components/help/HelpTip";
 import { useHelp } from "../components/help/HelpContext";
 import { TransferPanel } from "../components/help/TransferPanel";
 import { WhatAnvilChanges } from "../components/help/WhatAnvilChanges";
+import { DiagnosticsPanel } from "../components/help/DiagnosticsPanel";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { MOD } from "../lib/shortcuts";
 
@@ -50,6 +52,8 @@ export default function SettingsPage() {
   const [communityUrl, setCommunityUrl] = useState("");
   const [updateChecks, setUpdateChecks] = useState(true);
   const [llamaRouter, setLlamaRouter] = useState(true);
+  const [routerOpts, setRouterOpts] = useState<NonNullable<SettingsType["llamacpp_router_options"]>>({});
+  const [llamaChannel, setLlamaChannel] = useState<"stable" | "nightly">("stable");
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const help = useHelp();
@@ -84,6 +88,8 @@ export default function SettingsPage() {
         setCommunityUrl(settings.community_url || "");
         setUpdateChecks(settings.update_checks !== false);
         setLlamaRouter(settings.llamacpp_router !== false);
+        setRouterOpts(settings.llamacpp_router_options ?? {});
+        setLlamaChannel(settings.llamacpp_channel === "nightly" ? "nightly" : "stable");
         setShowAdvanced(!!settings.show_advanced);
         setVersion(appInfo.version);
         setHome(appInfo.home);
@@ -141,6 +147,8 @@ export default function SettingsPage() {
         community_url: communityUrl,
         update_checks: updateChecks,
         llamacpp_router: llamaRouter,
+        llamacpp_router_options: routerOpts,
+        llamacpp_channel: llamaChannel,
         show_advanced: showAdvanced,
         // The level and the guide save themselves; keep what is current, not the loaded copy.
         experience: experience.chosen ?? loaded?.experience ?? null,
@@ -207,6 +215,15 @@ export default function SettingsPage() {
               checked={llamaRouter}
               onChange={(e) => setLlamaRouter(e.target.checked)}
             />
+            {llamaRouter && (experience.level === "expert" || showAdvanced) && <RouterOptions value={routerOpts} onChange={setRouterOpts} />}
+            <label>
+              llama.cpp builds
+              <select value={llamaChannel} onChange={(e) => setLlamaChannel(e.target.value === "nightly" ? "nightly" : "stable")}>
+                <option value="stable">Stable releases</option>
+                <option value="nightly">Nightly builds</option>
+              </select>
+              <span className="field-hint">What Install and Update offer. Stable follows llama.cpp's checked releases (every few weeks); nightly follows every build (several a day).</span>
+            </label>
           </SettingsSection>
 
           <SettingsSection
@@ -284,7 +301,7 @@ export default function SettingsPage() {
           <SettingsSection
             id="settings-sharing"
             title="Community results"
-            description="Sharing sends the model name, engine, suite, thinking state, the speed numbers and a hardware summary (CPU, GPU, RAM). Anvil never sends file paths, addresses, prompts or your install id in readable form."
+            description="Each share sends the model name (you can rename it first), the engine and its version, the run type and suite, the thinking state, context, slots, quant and KV cache type, the speed, quality or multi-agent numbers, any settings that did not match the profile, a hardware summary (OS, CPU, RAM, GPUs, VRAM), the result's id and time, the Anvil version, and a random install id that the server keeps only as a hash. Anvil never sends file paths, server addresses, prompts or answers. Share shows the exact payload before anything is sent, and a shared result can be withdrawn."
           >
             <Toggle
               label="Share results (opt-in)"
@@ -312,9 +329,8 @@ export default function SettingsPage() {
               <dd className="num">Anvil v{version}</dd>
               <dt>Data folder</dt>
               <dd className="mono">Files are kept in {home}</dd>
-              <dt>Logs</dt>
-              <dd className="mono">Logs and crash notes: {home ? `${home}/logs` : ""}</dd>
             </dl>
+            <DiagnosticsPanel />
             <div className="row">
               <Button
                 icon="refresh"

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { api, ENGINE_NAMES, type EngineStatus, type HardwareInfo, type JobDoneEvent, type JobProgressEvent, type PresenceView } from "../lib/api";
+import { useEffect, useRef, useState } from "react";
+import { api, ENGINE_NAMES, type DownloadItem, type DownloadState, type EngineStatus, type HardwareInfo, type JobDoneEvent, type JobProgressEvent, type PresenceView } from "../lib/api";
 import { refreshEngines, useEngineStatus, type StartingEngine } from "../lib/engineStatus";
 import { ProgressBar, useToast } from "./ui";
 import TipsButton from "./TipsButton";
@@ -20,9 +20,19 @@ const DONE_TITLES: Record<JobDoneEvent["kind"], [string, string]> = {
   suggest: ["", ""],
 };
 
+/** Where a finished job's toast button leads: the shell's goTo (page, one-shot intent). */
+export type JobNext = (page: string, intent?: string) => void;
+
+function fileName(path: string): string {
+  return path.split(/[\\/]/).pop() ?? path;
+}
+
 /** Live machine state for the shell: running engines and GPU memory (both from the shared engine
- * state, the same poll the Dashboard and Engines use; no timer of its own) and background jobs. */
-export function useShellStatus() {
+ * state, the same poll the Dashboard and Engines use; no timer of its own) and background jobs.
+ * A finished install or download toast carries the next step (Open Engines, Run it). */
+export function useShellStatus(next?: JobNext) {
+  const nextRef = useRef(next);
+  nextRef.current = next;
   const shared = useEngineStatus();
   const engines = shared.detected;
   const presence = shared.presence;
@@ -49,10 +59,38 @@ export function useShellStatus() {
       setJobs((list) => list.filter((j) => j.job !== e.job));
       if (e.kind === "chat" || e.kind === "suggest") return;
       const [okTitle, badTitle] = DONE_TITLES[e.kind];
-      notify({ title: e.ok ? okTitle : badTitle, text: e.message || undefined, tone: e.ok ? "ok" : "bad" });
+      const go = nextRef.current;
+      const action =
+        !go ? undefined
+        : e.kind === "install" ? { label: e.ok ? "Open Engines" : "See why", onClick: () => go("engines") }
+        // An engine pull (Ollama): the model is in the engine, so the next step is a chat.
+        : e.kind === "download" && e.ok ? { label: "Open Chat", onClick: () => go("chat") }
+        : e.kind === "bench" && e.ok ? { label: "See the result", onClick: () => go("benchmarks") }
+        : undefined;
+      notify({ title: e.ok ? okTitle : badTitle, text: e.message || undefined, tone: e.ok ? "ok" : "bad", action });
       if (e.kind === "install") void refreshEngines({ force: true });
     }).then((fn) => { if (disposed) fn(); else offDone = fn; }).catch(() => {});
-    return () => { disposed = true; offProgress?.(); offDone?.(); };
+    // The Hugging Face queue: a file that finishes gets a toast whose button selects it on Models,
+    // where Run loads it.
+    const seen = new Map<string, DownloadState>();
+    let offQueue: (() => void) | undefined;
+    const onQueue = (items: DownloadItem[]) => {
+      for (const i of items) {
+        const before = seen.get(i.id);
+        seen.set(i.id, i.state);
+        if (i.state !== "done" || before === undefined || before === "done") continue;
+        const go = nextRef.current;
+        notify({
+          title: "Download finished",
+          text: fileName(i.path),
+          tone: "ok",
+          action: go ? { label: "Run it", onClick: () => go("models", `select:${i.dest}`) } : undefined,
+        });
+      }
+    };
+    api.downloadsList().then(onQueue).catch(() => {});
+    api.onDownloads(onQueue).then((fn) => { if (disposed) fn(); else offQueue = fn; }).catch(() => {});
+    return () => { disposed = true; offProgress?.(); offDone?.(); offQueue?.(); };
   }, [notify]);
 
   return { engines, hardware, jobs, presence, starting: shared.starting };
@@ -81,6 +119,14 @@ export default function StatusBar({ engines, hardware, jobs, version, preview, o
   const gpu = hardware?.gpus[0] ?? null;
   const ramUsed = hardware ? hardware.ram_total_bytes - hardware.ram_available_bytes : 0;
   const firstJob = jobs[0];
+  // Screen readers hear a job start (and the toast when it ends), not every percent of it.
+  const [said, setSaid] = useState("");
+  const known = useRef<Set<number>>(new Set());
+  useEffect(() => {
+    const fresh = jobs.filter((j) => !known.current.has(j.job));
+    known.current = new Set(jobs.map((j) => j.job));
+    if (fresh.length) setSaid(`${JOB_LABEL[fresh[0].kind]} started`);
+  }, [jobs]);
 
   return (
     <footer className="statusbar" aria-label="Status">
@@ -122,7 +168,8 @@ export default function StatusBar({ engines, hardware, jobs, version, preview, o
           <span className="num">{gib(ramUsed)} / {gib(hardware.ram_total_bytes)} GiB</span>
         </span>
       )}
-      <span className="status-item status-jobs" aria-live="polite" title={firstJob ? undefined : "No active jobs"}>
+      <span className="sr-only" role="status">{said}</span>
+      <span className="status-item status-jobs" title={firstJob ? undefined : "No active jobs"}>
         <span className={`dot${jobs.length ? " busy" : ""}`} aria-hidden="true" />
         {firstJob ? (
           <>

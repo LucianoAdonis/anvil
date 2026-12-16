@@ -1,7 +1,7 @@
 // Run with: node --test scripts/updater-manifest.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildManifest, checkSignatures, classify, keyId } from "./updater-manifest.mjs";
+import { buildManifest, checkSignatures, checkVersions, classify, keyId, signedVersion } from "./updater-manifest.mjs";
 import { readFileSync } from "node:fs";
 
 const base = { version: "v0.4.0", repo: "LucianoAdonis/anvil", tag: "v0.4.0", pubDate: "2026-12-01T00:00:00.000Z" };
@@ -80,4 +80,33 @@ test("refuses signatures made by another key than the app trusts", () => {
   const other = { name: "Anvil-windows-x64-setup.exe", signature: wrap("signature from tauri secret key", blob("344BAE49FE51FFB8", 64)) };
   assert.equal(checkSignatures([good], pub), "E084710D1A89AEF3");
   assert.throws(() => checkSignatures([good, other], pub), /344BAE49FE51FFB8/);
+});
+
+test("writes installer-specific keys so an MSI install updates through the MSI", () => {
+  const m = buildManifest({
+    ...base,
+    sigs: [
+      { name: "Anvil-windows-x64.msi", signature: "MSI" },
+      { name: "Anvil-windows-x64-setup.exe", signature: "NSIS" },
+      { name: "updater-macos-universal.app.tar.gz", signature: "MAC" },
+    ],
+  });
+  assert.equal(m.platforms["windows-x86_64"].signature, "NSIS");
+  assert.equal(m.platforms["windows-x86_64-nsis"].signature, "NSIS");
+  assert.equal(m.platforms["windows-x86_64-msi"].signature, "MSI");
+  assert.match(m.platforms["windows-x86_64-msi"].url, /Anvil-windows-x64\.msi$/);
+  assert.equal(m.platforms["darwin-aarch64-app"].signature, "MAC");
+  assert.equal(m.platforms["darwin-x86_64-app"].signature, "MAC");
+});
+
+// A .sig as `tauri build` writes it: minisign text with the version in the trusted comment.
+const sig = (version) =>
+  Buffer.from(`untrusted comment: signature from tauri secret key\nRUQ=\ntrusted comment: timestamp:1765000000\tfile:Anvil_${version}_x64-setup.exe${version ? `\tversion:${version}` : ""}\nAAAA\n`).toString("base64");
+
+test("refuses signatures that bind another version than the tag", () => {
+  assert.equal(signedVersion(sig("0.6.1")), "0.6.1");
+  assert.equal(signedVersion(sig("")), null);
+  checkVersions([{ name: "a", signature: sig("0.6.2") }], "v0.6.2");
+  assert.throws(() => checkVersions([{ name: "a", signature: sig("0.6.1") }], "v0.6.2"), /0\.6\.1/);
+  assert.throws(() => checkVersions([{ name: "a", signature: sig("") }], "v0.6.2"), /no version/);
 });

@@ -79,6 +79,8 @@ export default function Discover() {
   const [view, setView] = useState<HubView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Models whose vision projector the user chose to leave out (included by default).
+  const [noVision, setNoVision] = useState<Set<string>>(new Set());
   const [refreshing, setRefreshing] = useState(false);
 
   const [query, setQuery] = useState("");
@@ -180,8 +182,11 @@ export default function Discover() {
     const key = `${entry.model.id}/${label}`;
     try {
       const ids: string[] = [];
-      for (const f of quant.files) {
+      // The vision projector goes with the model, so Anvil can attach it at launch.
+      const proj = entry.model.gguf.mmproj && !noVision.has(entry.model.id) ? [entry.model.gguf.mmproj] : [];
+      for (const f of [...quant.files, ...proj]) {
         try {
+          // The SHA-256 is read from Hugging Face's listing when the download starts.
           ids.push((await api.downloadEnqueue({ repo: entry.model.gguf.repo, path: f.path, sha256: null, size: f.bytes })).id);
         } catch (e) {
           // A part already in the library or the queue is fine; anything else stops here.
@@ -354,8 +359,24 @@ export default function Discover() {
                     {m.ollama && <>ollama: {m.ollama} </>}
                     {m.lmstudio && <>lm studio: {m.lmstudio} </>}
                     {m.mlx && m.mlx.length > 0 && <>mlx: {m.mlx.map((b) => b.label).join(", ")} </>}
-                    {m.gguf.mmproj && <>vision needs {m.gguf.mmproj.path} ({bytes(m.gguf.mmproj.bytes)})</>}
                   </p>
+                  {m.gguf.mmproj && (
+                    <label className="row small" style={{ gap: 6 }} title={m.gguf.mmproj.path}>
+                      <input
+                        type="checkbox"
+                        checked={!noVision.has(m.id)}
+                        onChange={(e) =>
+                          setNoVision((prev) => {
+                            const next = new Set(prev);
+                            if (e.target.checked) next.delete(m.id);
+                            else next.add(m.id);
+                            return next;
+                          })
+                        }
+                      />
+                      Include vision (+{bytes(m.gguf.mmproj.bytes)})
+                    </label>
+                  )}
                   <p className="small subtle">
                     Settings: temperature {m.settings.temperature ?? "default"}, context {contextText(m.settings.context)}, thinking{" "}
                     {m.settings.thinking === "none" ? "not supported" : m.settings.thinking === "always" ? "always on" : `${m.settings.thinking_default} by default`}.

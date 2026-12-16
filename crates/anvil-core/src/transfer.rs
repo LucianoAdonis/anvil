@@ -129,6 +129,16 @@ pub struct ImportItem {
     pub engine: String,
     pub status: ImportStatus,
     pub problems: Vec<String>,
+    /// Environment variable names the profile sets for the engine process (values left out).
+    #[serde(default)]
+    pub env: Vec<String>,
+    /// Raw arguments the profile adds to the engine command line, as written.
+    #[serde(default)]
+    pub args: Vec<String>,
+    /// The environment or raw arguments are new here or differ from the profile of the same
+    /// name, so the user should read them before importing.
+    #[serde(default)]
+    pub runs_changed: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -148,17 +158,30 @@ pub fn plan(store: &Store, bundle: &Bundle) -> Result<ImportPlan> {
         .profiles
         .iter()
         .map(|p| {
-            let problems = p.validate();
+            let problems = p.imported().validate();
+            let here = current.iter().find(|c| c.name == p.name);
             let status = if !problems.is_empty() {
                 ImportStatus::Invalid
             } else {
-                match current.iter().find(|c| c.name == p.name) {
+                match here {
                     None => ImportStatus::New,
                     Some(c) if c == p => ImportStatus::Same,
                     Some(_) => ImportStatus::Changed,
                 }
             };
-            ImportItem { name: p.name.clone(), engine: p.engine.display_name().into(), status, problems }
+            let runs_changed = match here {
+                Some(c) => c.env != p.env || c.args != p.args,
+                None => !p.env.is_empty() || !p.args.is_empty(),
+            };
+            ImportItem {
+                name: p.name.clone(),
+                engine: p.engine.display_name().into(),
+                status,
+                problems,
+                env: p.env.keys().cloned().collect(),
+                args: p.args.clone(),
+                runs_changed,
+            }
         })
         .collect();
     let settings_changes = match &bundle.settings {
@@ -209,11 +232,11 @@ pub fn apply(store: &Store, bundle: &Bundle, opts: ImportOptions) -> Result<Impo
     for (item, p) in plan.profiles.iter().zip(&bundle.profiles) {
         match item.status {
             ImportStatus::New => {
-                store.save_profile(p)?;
+                store.save_profile(&p.imported())?;
                 out.added.push(p.name.clone());
             }
             ImportStatus::Changed if opts.overwrite => {
-                store.save_profile(p)?;
+                store.save_profile(&p.imported())?;
                 out.replaced.push(p.name.clone());
             }
             _ => out.skipped.push(p.name.clone()),
@@ -268,6 +291,22 @@ mod tests {
         p.extra.insert("--top-k".into(), toml::Value::Integer(20));
         p.env.insert("CUDA_VISIBLE_DEVICES".into(), "0".into());
         p
+    }
+
+    #[test]
+    fn an_import_never_brings_the_loader_env_opt_in() {
+        let (_d, s) = store();
+        let mut risky = profile("risky");
+        risky.env.insert("LD_LIBRARY_PATH".into(), "/tmp/x".into());
+        risky.allow_loader_env = true;
+        let mut opted = profile("opted");
+        opted.allow_loader_env = true;
+        let bundle = Bundle { schema: SCHEMA.into(), exported_at: "t".into(), anvil_version: "0.6.2".into(), settings: None, profiles: vec![risky, opted] };
+        let p = plan(&s, &bundle).unwrap();
+        assert_eq!(p.profiles.iter().map(|i| i.status).collect::<Vec<_>>(), vec![ImportStatus::Invalid, ImportStatus::New]);
+        apply(&s, &bundle, ImportOptions { overwrite: true, settings: false }).unwrap();
+        let saved = s.profiles().unwrap();
+        assert_eq!(saved.iter().map(|p| (p.name.as_str(), p.allow_loader_env)).collect::<Vec<_>>(), vec![("opted", false)]);
     }
 
     #[test]
@@ -337,6 +376,10 @@ mod tests {
         let statuses: Vec<_> = p.profiles.iter().map(|i| (i.name.as_str(), i.status)).collect();
         assert_eq!(statuses, vec![("same", ImportStatus::Same), ("changed", ImportStatus::Changed), ("new", ImportStatus::New), ("bad", ImportStatus::Invalid)]);
         assert_eq!(p.settings_changes, vec!["theme"], "local-only fields are not listed");
+        // What each profile runs is shown: env names (no values) and raw args.
+        let new = p.profiles.iter().find(|i| i.name == "new").unwrap();
+        assert_eq!((new.env.clone(), new.args.clone(), new.runs_changed), (vec!["CUDA_VISIBLE_DEVICES".to_string()], vec!["--mlock".to_string()], true));
+        assert!(!p.profiles.iter().find(|i| i.name == "changed").unwrap().runs_changed, "same env and args as here");
         // Planning changed nothing.
         assert_eq!(s.profiles().unwrap().len(), 2);
 

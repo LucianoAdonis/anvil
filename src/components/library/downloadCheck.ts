@@ -12,11 +12,15 @@ export interface Budget {
   unified: boolean;
 }
 
-/** Like HardwareInfo::fit_budget in anvil-core: the largest GPU's VRAM, and RAM (less the GPU's
- *  share on Apple Silicon). Without the unified-share setting, which only the backend reads. */
+/** Like HardwareInfo::fit_budget in anvil-core: the largest GPU's VRAM, or the sum of several
+ *  discrete cards of one vendor (4 GB or more each, less 1 GiB per extra card), and RAM (less the
+ *  GPU's share on unified memory). Without the unified-share setting, which only the backend reads. */
 export function budgetOf(hw: HardwareInfo): Budget {
-  const vram = Math.max(0, ...hw.gpus.map((g) => g.vram_total_mb)) * 1024 * 1024;
-  const unified = hw.gpus.some((g) => g.vendor === "apple");
+  const primary = hw.gpus.reduce<HardwareInfo["gpus"][number] | null>((a, g) => (a == null || g.vram_total_mb > a.vram_total_mb ? g : a), null)?.vendor;
+  const split = hw.gpus.filter((g) => !g.unified && g.vendor === primary && g.vendor !== "apple" && g.vram_total_mb >= 4096);
+  const vramMb = split.length > 1 ? split.reduce((s, g) => s + g.vram_total_mb, 0) - 1024 * (split.length - 1) : Math.max(0, ...hw.gpus.map((g) => g.vram_total_mb));
+  const vram = vramMb * 1024 * 1024;
+  const unified = hw.gpus.some((g) => g.vendor === "apple") || (hw.gpus.length > 0 && hw.gpus.every((g) => g.unified));
   return { vramBytes: vram, ramBytes: unified ? Math.max(0, hw.ram_total_bytes - vram) : hw.ram_total_bytes, unified };
 }
 
@@ -129,4 +133,33 @@ export function quantFor(quants: RepoQuant[], path: string): RepoQuant | null {
 export function modelSizeOf(files: HfFile[], path: string): number {
   const base = path.replace(SHARD, "");
   return files.filter((f) => f.path.replace(SHARD, "") === base).reduce((n, f) => n + f.size, 0);
+}
+
+/** The vision projector to download with a model from this repository: F16, then BF16, Q8_0, F32,
+ *  then any other `mmproj` GGUF (the order Anvil prefers when it attaches one at launch). */
+export function projectorOf(files: HfFile[]): HfFile | null {
+  const proj = files.filter((f) => /mmproj/i.test(f.path) && f.path.toLowerCase().endsWith(".gguf"));
+  const rank = (p: string) => {
+    const l = p.toLowerCase();
+    if (l.includes("bf16")) return 1;
+    if (l.includes("f16")) return 0;
+    if (l.includes("q8")) return 2;
+    if (l.includes("f32")) return 3;
+    return 4;
+  };
+  return proj.sort((a, b) => rank(a.path) - rank(b.path) || a.path.length - b.path.length)[0] ?? null;
+}
+
+/** For the first part of a split model on disk, the repository files of the parts that are
+ *  missing (matched by file name, since the library keeps only the name). */
+export function missingParts(fileName: string, partsOnDisk: string[], repoFiles: HfFile[]): HfFile[] {
+  const m = SHARD.exec(fileName);
+  if (!m) return [];
+  const base = fileName.replace(SHARD, "").toLowerCase();
+  const have = new Set(partsOnDisk.map((n) => n.toLowerCase()));
+  return repoFiles.filter((f) => {
+    const name = (f.path.split("/").pop() ?? f.path);
+    const fm = SHARD.exec(name);
+    return fm != null && fm[2] === m[2] && name.replace(SHARD, "").toLowerCase() === base && !have.has(name.toLowerCase());
+  });
 }

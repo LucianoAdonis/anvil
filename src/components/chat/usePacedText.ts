@@ -5,7 +5,13 @@ import { nextReveal, revealText, tokensBehind } from "../../lib/chatPace";
 
 const TICK_MS = 50;
 
-export function usePacedText(text: string, tps: number, cpt: number, finished: boolean, onDone?: () => void, onTick?: () => void) {
+/** Reduced motion: no typewriter, the reply shows as it arrives. */
+function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+}
+
+export function usePacedText(text: string, pace: number, cpt: number, finished: boolean, onDone?: () => void, onTick?: () => void) {
+  const tps = prefersReducedMotion() ? 0 : pace;
   const [shown, setShown] = useState(() => (tps > 0 ? 0 : text.length));
   const shownRef = useRef(shown);
   const lenRef = useRef(text.length);

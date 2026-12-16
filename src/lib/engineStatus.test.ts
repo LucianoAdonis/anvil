@@ -7,7 +7,7 @@ vi.mock("./api", async (orig) => {
 
 import { api, engineOpsApi, type EngineRun, type EngineStatus } from "./api";
 import { renderHook } from "@testing-library/react";
-import { checkedAgo, engineReady, getEngineSnapshot, isStarting, liveRuns, publishDetected, refreshEngines, resetEngineStatus, startingLabel, startOutcome, trackStart, trackStarted, useEngineStatus } from "./engineStatus";
+import { checkedAgo, engineReady, getEngineSnapshot, isStarting, liveRuns, publishDetected, refreshEngines, resetEngineStatus, startingLabel, startOutcome, trackStart, trackStartDetailed, trackStarted, useEngineSlice, useEngineStatus } from "./engineStatus";
 
 const up = (models: { id: string; loaded: boolean }[] = []): EngineStatus => ({
   kind: "lmstudio", base_url: "http://127.0.0.1:1234", running: true, version: null, note: null,
@@ -23,7 +23,7 @@ describe("engine status store", () => {
   });
 
   it("knows when a starting engine is ready, by port, with or without a model", () => {
-    const s = { kind: "lmstudio" as const, baseUrl: "http://127.0.0.1:1234", wantModel: false };
+    const s = { id: "s1", kind: "lmstudio" as const, baseUrl: "http://127.0.0.1:1234", wantModel: false };
     expect(engineReady({ presence: null, detected: [] }, s)).toBe(false);
     expect(engineReady({ presence: null, detected: [up()] }, s)).toBe(true);
     expect(engineReady({ presence: null, detected: [up()] }, { ...s, baseUrl: "http://127.0.0.1:1235" })).toBe(false);
@@ -87,7 +87,7 @@ describe("engine status store", () => {
       key: "llamacpp-quick", engine: "llamacpp", base_url: "http://127.0.0.1:9931", state, pid: 4242, exit_code: null, started_at: "2026-12-06T10:00:00Z",
       command: [], last_lines: [], loaded_models: [], version: null, can_restart: true, note: null, ...extra,
     });
-    const s = { kind: "llamacpp" as const, key: "llamacpp-quick", baseUrl: "http://127.0.0.1:9931", wantModel: true, model: "C:/m/gemma-3-4b-Q4_K_M.gguf", since: 0, deadline: 1_000_000 };
+    const s = { id: "s1", kind: "llamacpp" as const, key: "llamacpp-quick", baseUrl: "http://127.0.0.1:9931", wantModel: true, model: "C:/m/gemma-3-4b-Q4_K_M.gguf", since: 0, deadline: 1_000_000 };
     // Somebody else's llama-server answers on 9931 with a model: not this start being ready.
     const other: EngineStatus = { kind: "llamacpp", base_url: "http://127.0.0.1:9931", running: true, version: null, note: null, models: [{ id: "C:/x/qwen.gguf", loaded: true, context_length: null, quantization: null, embedding: false }] };
     const crashed = run("crashed", { exit_code: 1, note: "Out of GPU memory: lower the context, the KV cache type or the GPU layers." });
@@ -128,6 +128,40 @@ describe("engine status store", () => {
     const reused = trackStarted({ engine: "llamacpp", profile: "", base_url: "http://127.0.0.1:9931", reused: true, pid: null });
     expect(isStarting("llamacpp")).toBe(false);
     await expect(reused).resolves.toBe("ready");
+  });
+
+  it("tracks two loads into one router apart, each with its own outcome and message", async () => {
+    const run = (key: string, state: EngineRun["state"], note: string | null = null): EngineRun => ({
+      key, engine: "llamacpp", base_url: "http://127.0.0.1:9931", state, pid: 1, exit_code: state === "crashed" ? 1 : null, started_at: "2026-12-06T10:00:00Z",
+      command: [], last_lines: [], loaded_models: [], version: null, can_restart: true, note,
+    });
+    vi.mocked(api.enginesSnapshot).mockResolvedValue({ detected: [], presence: { engines: [], summary: "" }, started: [], runs: [run("router:a", "starting"), run("router:b", "starting")] });
+    const a = trackStartDetailed("llamacpp", { key: "router:a", model: "a.gguf", wantModel: true });
+    const b = trackStartDetailed("llamacpp", { key: "router:b", model: "b.gguf", wantModel: true });
+    expect(a.id).not.toBe(b.id);
+    await vi.waitFor(() => expect(getEngineSnapshot().starting).toHaveLength(2));
+    // a crashes, b loads: each start gets its own answer.
+    vi.mocked(api.enginesSnapshot).mockResolvedValue({ detected: [], presence: { engines: [], summary: "" }, started: [], runs: [run("router:a", "crashed", "Out of GPU memory"), run("router:b", "running")] });
+    await refreshEngines({ force: true });
+    await expect(a.done).resolves.toMatchObject({ result: "crashed", message: expect.stringMatching(/Out of GPU memory/) });
+    await expect(b.done).resolves.toEqual({ result: "ready" });
+    expect(getEngineSnapshot().timedOut.map((t) => t.id)).toEqual([a.id]);
+  });
+
+  it("keeps the same objects when a poll brings the same answer, so slices do not change", async () => {
+    vi.mocked(api.enginesSnapshot).mockResolvedValue({ detected: [up()], presence: { engines: [], summary: "" }, started: [], runs: [] });
+    await refreshEngines();
+    const first = getEngineSnapshot().detected;
+    vi.mocked(api.enginesSnapshot).mockResolvedValue({ detected: [up()], presence: { engines: [], summary: "" }, started: [], runs: [] });
+    await refreshEngines({ force: true });
+    expect(getEngineSnapshot().detected).toBe(first);
+    let renders = 0;
+    const h = renderHook(() => { renders += 1; return useEngineSlice((s) => s.detected); });
+    const before = renders;
+    await refreshEngines({ force: true });
+    expect(renders).toBe(before);
+    expect(h.result.current).toBe(first);
+    h.unmount();
   });
 
   it("puts Anvil's live runs first and external servers last", () => {

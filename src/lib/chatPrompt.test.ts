@@ -41,6 +41,28 @@ describe("chat prompt", () => {
     expect(toRich(msg("assistant", "Hi"))).toEqual({ role: "assistant", content: "Hi" });
   });
 
+  it("replays a tool reply's turns on tool runs, shortening older results", () => {
+    const big = "r".repeat(1000);
+    const turns = (id: string, answer: string) => [
+      { role: "assistant", content: "", tool_calls: [{ id, type: "function", function: { name: "fs__read", arguments: "{}" } }] },
+      { role: "tool", tool_call_id: id, content: big },
+      { role: "assistant", content: answer },
+    ];
+    const conv = [
+      msg("user", "Read a"), msg("assistant", "A says x", { tool_turns: turns("c1", "A says x") }),
+      msg("user", "Read b"), msg("assistant", "B says y", { tool_turns: turns("c2", "B says y") }),
+      msg("user", "Compare them"),
+    ];
+    const plain = planRequest(conv, effectiveSettings({}), [], null);
+    expect(plain.messages).toHaveLength(5);
+    const tools = planRequest(conv, effectiveSettings({}), [], null, { toolTurns: true });
+    expect(tools.messages).toHaveLength(9);
+    const results = tools.messages.filter((m) => (m.role as string) === "tool") as unknown as { content: string }[];
+    expect(results[0].content).toMatch(/earlier result shortened\]$/);
+    expect(results[1].content).toBe(big);
+    expect(tools.promptTokens).toBeGreaterThan(plain.promptTokens);
+  });
+
   it("sends everything when it fits, skipping failed replies", () => {
     const conv = [msg("user", "One"), msg("assistant", "", { error: "HTTP 500" }), msg("user", "Two")];
     const p = planRequest(conv, effectiveSettings({ system_prompt: "Sys" }), [], 8192);

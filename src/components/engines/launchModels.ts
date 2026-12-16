@@ -1,4 +1,5 @@
 // The model choices of the Launch dialog. Pure.
+import { tokensText } from "../bench/context";
 import { modelBytes, type EngineLocalModel, type LibraryFile } from "../../lib/api";
 import { bytes, quantOf } from "../../lib/format";
 
@@ -36,7 +37,7 @@ export function lmsChoice(m: EngineLocalModel): string {
   const facts = [
     m.quantization,
     m.size_bytes ? bytes(m.size_bytes) : null,
-    m.context_length ? `${m.context_length.toLocaleString("en-US")} ctx` : null,
+    m.context_length ? `${tokensText(m.context_length)} ctx` : null,
   ].filter(Boolean).join(", ");
   const name = m.name && m.name !== m.id ? `${m.name} (${m.id})` : m.id;
   return `${name}${facts ? `, ${facts}` : ""}${m.loaded ? ", loaded" : ""}`;

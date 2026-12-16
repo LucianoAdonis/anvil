@@ -44,8 +44,54 @@ pub fn support(kind: EngineKind) -> Option<ModelOpsSupport> {
         EngineKind::Ollama => ModelOpsSupport { kind, can_pull: true, can_load: true, pull_hint: "A tag from ollama.com/library, for example qwen3:4b".into() },
         EngineKind::LlamaCpp => ModelOpsSupport { kind, can_pull: false, can_load: true, pull_hint: "Download GGUF files on the Discover page; they appear here".into() },
         EngineKind::MlxLm => ModelOpsSupport { kind, can_pull: true, can_load: true, pull_hint: "A Hugging Face MLX repo, for example mlx-community/Qwen3-1.7B-4bit".into() },
+        EngineKind::LlamaSwap => ModelOpsSupport { kind, can_pull: false, can_load: true, pull_hint: "Models come from llama-swap's config file".into() },
         _ => return None,
     })
+}
+
+/// llama-swap's models (its `/v1/models`, as detection read it) as the models drawer lists them.
+pub fn llamaswap_local(models: &[super::EngineModel]) -> Vec<EngineLocalModel> {
+    let mut out: Vec<EngineLocalModel> = models
+        .iter()
+        .map(|m| EngineLocalModel {
+            id: m.id.clone(),
+            name: m.id.clone(),
+            size_bytes: None,
+            loaded: m.loaded,
+            loaded_as: m.loaded.then(|| m.id.clone()),
+            quantization: None,
+            context_length: m.context_length,
+            file_name: None,
+            embedding: m.embedding,
+        })
+        .collect();
+    out.sort_by(|a, b| b.loaded.cmp(&a.loaded).then(a.name.cmp(&b.name)));
+    out
+}
+
+/// `<base>/<segments...>` with each segment escaped (llama-swap model ids can hold `/` or `:`).
+fn url_with(base: &str, segments: &[&str]) -> String {
+    let base = base.trim_end_matches('/').trim_end_matches("/v1");
+    match reqwest::Url::parse(base) {
+        Ok(mut u) => {
+            if let Ok(mut p) = u.path_segments_mut() {
+                p.pop_if_empty().extend(segments);
+            }
+            u.to_string()
+        }
+        Err(_) => format!("{base}/{}", segments.join("/")),
+    }
+}
+
+/// llama-swap: a request through `/upstream/<id>/health` starts that model's server and answers
+/// once it is up (llama-swap README, read 2026-12-15).
+pub fn llamaswap_load_url(base: &str, id: &str) -> String {
+    url_with(base, &["upstream", id, "health"])
+}
+
+/// llama-swap: `POST /api/models/unload/<id>` stops that model's server.
+pub fn llamaswap_unload_url(base: &str, id: &str) -> String {
+    url_with(base, &["api", "models", "unload", id])
 }
 
 fn val_str(v: &serde_json::Value, k: &str) -> Option<String> {
@@ -98,7 +144,7 @@ pub fn parse_ollama_local(tags_json: &str, ps_json: Option<&str>) -> Result<Vec<
             loaded_as: run.map(|_| name.clone()),
             quantization: m.pointer("/details/quantization_level").and_then(|q| q.as_str()).map(str::to_string),
             context_length: run.and_then(|r| r.get("context_length").and_then(|c| c.as_u64())),
-            embedding: name.contains("embed"),
+            embedding: super::probe::is_embedding_entry(m, &name),
             file_name: None,
             name,
         });
@@ -686,9 +732,19 @@ mod tests {
     }
 
     #[test]
+    fn llama_swap_ops() {
+        assert!(support(EngineKind::LlamaSwap).is_some_and(|s| s.can_load && !s.can_pull));
+        assert_eq!(llamaswap_load_url("http://127.0.0.1:8080/v1", "qwen3:8b"), "http://127.0.0.1:8080/upstream/qwen3:8b/health");
+        assert_eq!(llamaswap_unload_url("http://127.0.0.1:8080/", "org/model"), "http://127.0.0.1:8080/api/models/unload/org%2Fmodel");
+        let m = |id: &str, loaded: bool| super::super::EngineModel { id: id.into(), loaded, ..Default::default() };
+        let l = llamaswap_local(&[m("b", false), m("a", true)]);
+        assert_eq!((l[0].id.as_str(), l[0].loaded, l[0].loaded_as.as_deref()), ("a", true, Some("a")));
+    }
+
+    #[test]
     fn lms_already_loaded_matches_keys_copies_and_publishers() {
         use super::super::{EngineModel, EngineStatus};
-        let m = |id: &str, loaded: bool, embedding: bool| EngineModel { id: id.into(), loaded, context_length: None, quantization: None, embedding };
+        let m = |id: &str, loaded: bool, embedding: bool| EngineModel { id: id.into(), loaded, context_length: None, quantization: None, embedding, remote: false, ..Default::default() };
         let st = EngineStatus {
             kind: EngineKind::LmStudio,
             base_url: "http://127.0.0.1:1234".into(),

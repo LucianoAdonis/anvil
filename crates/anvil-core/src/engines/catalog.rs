@@ -95,10 +95,12 @@ pub fn catalog() -> Vec<EngineInfo> {
             kind: EngineKind::Strata,
             name: "Strata".into(),
             tagline: "Tuned engine with its own model packs and run configs.".into(),
-            description: "Serves models it has set up itself (run configs from `strata launch`). Fast single-request decode on NVIDIA; check JSON output yourself, since it does not constrain it to a schema.".into(),
+            // Hardware and platforms from the Strata README and its 0.2.31 release assets
+            // (Linux AppImage and install.sh), read 2026-12-15.
+            description: "Serves models it has set up itself (run configs from `strata launch`). Fast single-request decode on NVIDIA, with builds for AMD Radeon RX 7000/9000 (HIP), Apple Silicon and, on Linux, Intel Arc, Strix Halo and DGX Spark; check JSON output yourself, since it does not constrain it to a schema.".into(),
             website: "https://github.com/Niko1221/Strata".into(),
             license: "See the project".into(),
-            platforms: vec![Os::Windows, Os::Macos],
+            platforms: vec![Os::Windows, Os::Macos, Os::Linux],
             monogram: "ST".into(),
             color: "#b45309".into(),
             can_install: true,
@@ -222,11 +224,31 @@ fn more_engines() -> Vec<EngineInfo> {
         // Not yet run against a real server in Anvil, hence `untested`.
         EngineInfo {
             untested: true,
-            ..entry(Basalt, "BA", "#44403c", "Fast server for NVIDIA RTX 50 (Blackwell) cards only; a Strata fork. Up next in Anvil.",
-                "Runs a curated set of models (Qwen4, Qwen3.8, DeepSeek-V4.1-Flash, Gemma 4 and others) from its own .basalt packs, with experts that do not fit in VRAM kept in system RAM, speculative drafting and up to 1M tokens of context. Speaks the OpenAI and Anthropic APIs. Needs an NVIDIA Blackwell GPU (RTX 50 series, DGX Spark) on Windows or Linux; no Mac, AMD or older NVIDIA cards. Anvil recognises a running server from Basalt's code but has not been tested with one yet; install and launch from Anvil come later.",
+            ..entry(Basalt, "BA", "#44403c", "Fast server for NVIDIA RTX 50 (Blackwell) cards only; a Strata fork.",
+                "Runs a curated set of models (Qwen4, Qwen3.8, DeepSeek-V4.1-Flash, Gemma 4 and others) from its own .basalt packs, with experts that do not fit in VRAM kept in system RAM, speculative drafting and up to 1M tokens of context. Speaks the OpenAI and Anthropic APIs. Needs an NVIDIA Blackwell GPU (RTX 50 series, DGX Spark) on Windows or Linux; no Mac, AMD or older NVIDIA cards. Anvil recognises a running server from Basalt's code but has not been tested with one yet.",
                 "https://github.com/jesdga95/basalt", "MIT", &[Windows, Linux], false, false,
                 &["basalt serve", "basaltllm", ".basalt packs"],
                 Some("Untested: start `basalt serve --config basalt_config.json` yourself on an RTX 50 card; Anvil looks for it on port 8080."))
+        },
+        // From the mistral.rs README and mistralrs-server-core handlers.rs, read 2026-12-15. Not
+        // yet run against a real server in Anvil.
+        EngineInfo {
+            untested: true,
+            ..entry(MistralRs, "MR", "#c2410c", "Rust engine for GGUF and safetensors models, with in-place quantization.",
+                "Serves GGUF and Hugging Face safetensors models with in-situ quantization (ISQ), paged attention on CUDA and Metal, vision models and the OpenAI and Anthropic APIs. Its server listens on port 1234 by default, the same as LM Studio: run one of them on another port.",
+                "https://github.com/EricLBuehler/mistral.rs", "MIT", &all, false, false,
+                &["mistralrs serve", "mistralrs-server", "ISQ"],
+                Some("Detect and connect: start `mistralrs serve` yourself (port 1234 by default, LM Studio's port too); Anvil finds it there."))
+        },
+        // From the docker/model-runner README, read 2026-12-15. Not yet run against a real
+        // server in Anvil.
+        EngineInfo {
+            untested: true,
+            ..entry(DockerModelRunner, "DM", "#0284c7", "Docker Desktop's model server: llama.cpp, vLLM or SGLang inside, one API.",
+                "Pulls models from Docker Hub and Hugging Face as OCI artifacts and serves them with llama.cpp (or vLLM and SGLang) behind an OpenAI-compatible API under /engines/v1. Comes with Docker Desktop; `dmr serve` runs it on its own.",
+                "https://github.com/docker/model-runner", "Apache-2.0", &all, false, false,
+                &["DMR", "docker model", "dmr serve"],
+                Some("Detect and connect: in Docker Desktop, Settings, AI, enable host-side TCP support (port 12434), or run `dmr serve`; Anvil looks for http://127.0.0.1:12434/engines."))
         },
     ]
 }
@@ -295,8 +317,9 @@ pub fn recommend(os: Os, gpu: GpuVendor) -> Vec<Recommendation> {
                     EngineKind::LlamaCpp => (90, "Vulkan build runs on AMD and Intel GPUs.".into()),
                     EngineKind::LmStudio => (80, "Vulkan runtime with a model browser.".into()),
                     EngineKind::Ollama => (50, "Simplest setup; GPU support varies by card.".into()),
-                    EngineKind::Strata => (20, "Built for NVIDIA GPUs.".into()),
-                    EngineKind::Lemonade => (85, "AMD's own local server, built for Radeon GPUs and Ryzen AI.".into()),
+                    EngineKind::Strata => (20, "HIP build for Radeon RX 7000/9000 and Strix Halo; check that your model is supported.".into()),
+                    // Below LM Studio until Anvil can pull, load and unload in it (08-9).
+                    EngineKind::Lemonade => (75, "AMD's own local server, built for Radeon GPUs and Ryzen AI. Anvil connects to it; models are managed in Lemonade.".into()),
                     _ => continue,
                 },
                 GpuVendor::None => match info.kind {
@@ -387,14 +410,16 @@ mod tests {
         let r = recommend(Os::Macos, GpuVendor::Apple);
         assert_eq!(r[1].kind, EngineKind::MlxLm);
         let r = recommend(Os::Linux, GpuVendor::Amd);
-        assert_eq!(r[1].kind, EngineKind::Lemonade);
+        assert_eq!(r[2].kind, EngineKind::Lemonade, "below LM Studio until Anvil manages its models");
         assert!(recommend(Os::Windows, GpuVendor::Nvidia).iter().all(|x| x.kind != EngineKind::Lemonade));
     }
 
     #[test]
     fn linux_leaves_out_engines_without_linux_builds() {
         let r = recommend(Os::Linux, GpuVendor::Nvidia);
-        assert!(r.iter().all(|x| x.kind != EngineKind::Strata));
-        assert_eq!(r.len(), 3);
+        assert!(r.iter().any(|x| x.kind == EngineKind::Strata), "Strata ships a Linux build");
+        assert_eq!(r.len(), 4);
+        let r = recommend(Os::Linux, GpuVendor::Amd);
+        assert!(r.iter().find(|x| x.kind == EngineKind::Strata).unwrap().reason.contains("HIP"));
     }
 }

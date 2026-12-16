@@ -41,6 +41,19 @@ pub struct ImageUrl {
     pub url: String,
 }
 
+/// The request fields for a thinking choice ("off", "on", anything else: leave it to the model
+/// and server). Off sends `chat_template_kwargs.enable_thinking: false` and, unless
+/// `keep_tool_calls`, `reasoning_effort: "none"`: on LM Studio that field stopped models calling
+/// tools at all (0 of 3 calls, against 3 of 3 without it), so tool runs leave it out.
+pub fn thinking_overrides(thinking: &str, keep_tool_calls: bool) -> serde_json::Value {
+    match thinking {
+        "off" if keep_tool_calls => serde_json::json!({"chat_template_kwargs": {"enable_thinking": false}}),
+        "off" => serde_json::json!({"reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": false}}),
+        "on" => serde_json::json!({"chat_template_kwargs": {"enable_thinking": true}}),
+        _ => serde_json::json!({}),
+    }
+}
+
 /// Images go to the engine embedded in the request, never as links it would fetch.
 pub fn check_local_images(messages: &[ChatMessage]) -> Result<()> {
     for m in messages {
@@ -83,9 +96,14 @@ pub fn parse_lmstudio_caps(body: &str) -> Option<ModelCaps> {
 }
 
 /// llama.cpp `GET /props`: `modalities.vision` (newer builds) and `default_generation_settings.n_ctx`.
+/// A router's own `/props` (`"role": "router"`) describes no model, and its `n_ctx` of 0 is a
+/// placeholder, so it gives `None`; ask `/props?model=<id>` instead (`engines::router::model_url`).
 pub fn parse_llamacpp_props(body: &str) -> Option<ModelCaps> {
     let v: serde_json::Value = serde_json::from_str(body).ok()?;
-    let ctx = v["default_generation_settings"]["n_ctx"].as_u64().or_else(|| v["n_ctx"].as_u64());
+    if v["role"].as_str() == Some("router") {
+        return None;
+    }
+    let ctx = v["default_generation_settings"]["n_ctx"].as_u64().or_else(|| v["n_ctx"].as_u64()).filter(|n| *n > 0);
     let vision = v["modalities"]["vision"].as_bool();
     if ctx.is_none() && vision.is_none() {
         return None;
@@ -127,7 +145,13 @@ pub async fn model_caps(base_url: &str, engine: &str, model: &str) -> ModelCaps 
     let found = match engine {
         "lmstudio" => get_text(client.get(format!("{base}/api/v0/models/{model}"))).await.and_then(|b| parse_lmstudio_caps(&b)),
         "ollama" => get_text(client.post(format!("{base}/api/show")).json(&serde_json::json!({ "model": model }))).await.and_then(|b| parse_ollama_show(&b)),
-        "llamacpp" | "llamafile" | "koboldcpp" => get_text(client.get(format!("{base}/props"))).await.and_then(|b| parse_llamacpp_props(&b)),
+        "llamacpp" | "llamafile" | "koboldcpp" => match get_text(client.get(format!("{base}/props"))).await {
+            // A llama.cpp router: ask about this model without loading it.
+            Some(b) if crate::engines::router::is_router_props(&b) => {
+                get_text(client.get(crate::engines::router::model_url(base, "props", model))).await.and_then(|b| parse_llamacpp_props(&b))
+            }
+            b => b.and_then(|b| parse_llamacpp_props(&b)),
+        },
         "llamaswap" => get_text(client.get(format!("{base}/upstream/{model}/props"))).await.and_then(|b| parse_llamacpp_props(&b)),
         _ => None,
     };
@@ -166,6 +190,126 @@ pub struct ChatStats {
     /// completion tokens (reported, else chars / 4) over the time after the first token.
     pub tokens_per_s: Option<f64>,
     pub finish_reason: Option<String>,
+    /// Characters at the start of the streamed answer that turned out to be thinking (a lone
+    /// `</think>` came later: the template opened the block in the prompt). The UI moves them
+    /// from the answer to the reasoning when the reply ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moved_to_reasoning: Option<usize>,
+}
+
+const THINK_OPEN: &str = "<think>";
+const THINK_CLOSE: &str = "</think>";
+
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+enum ThinkState {
+    #[default]
+    Start,
+    Inside,
+    Done,
+}
+
+/// Splits a `<think>` block out of answer text as it streams, for engines that put thinking in
+/// `content` (llama-server with `--reasoning-format none`, LM Studio without separate reasoning,
+/// templates that open the block in the prompt and only stream `</think>`). Only the first block
+/// counts, and an opening tag only before any answer text, so a reply that talks about the tags
+/// later is left alone. Tags split across pieces are held back until the next piece.
+#[derive(Debug, Default, Clone)]
+pub struct ThinkSplitter {
+    state: ThinkState,
+    pending: String,
+    answer_started: bool,
+    emitted_answer: usize,
+    /// Answer characters already handed out that were thinking (see `ChatStats::moved_to_reasoning`).
+    pub moved_to_reasoning: usize,
+}
+
+/// Length of the longest suffix of `s` that is a proper prefix of `tag`.
+fn partial_suffix(s: &str, tag: &str) -> usize {
+    (1..tag.len()).rev().find(|n| s.len() >= *n && s.is_char_boundary(s.len() - n) && tag.starts_with(&s[s.len() - n..])).unwrap_or(0)
+}
+
+impl ThinkSplitter {
+    /// The (answer, thinking) text in this piece.
+    pub fn feed(&mut self, text: &str) -> (String, String) {
+        let buf = std::mem::take(&mut self.pending) + text;
+        let mut rest: &str = &buf;
+        let (mut answer, mut think) = (String::new(), String::new());
+        loop {
+            match self.state {
+                ThinkState::Done => {
+                    answer.push_str(rest);
+                    break;
+                }
+                ThinkState::Inside => {
+                    if let Some(i) = rest.find(THINK_CLOSE) {
+                        think.push_str(&rest[..i]);
+                        rest = &rest[i + THINK_CLOSE.len()..];
+                        self.state = ThinkState::Done;
+                        continue;
+                    }
+                    let keep = partial_suffix(rest, THINK_CLOSE);
+                    think.push_str(&rest[..rest.len() - keep]);
+                    self.pending = rest[rest.len() - keep..].to_string();
+                    break;
+                }
+                ThinkState::Start => {
+                    let open = rest.find(THINK_OPEN);
+                    let close = rest.find(THINK_CLOSE);
+                    if let Some(c) = close.filter(|c| open.is_none_or(|o| *c < o)) {
+                        // A lone closing tag: everything before it was thinking.
+                        think.push_str(&answer);
+                        think.push_str(&rest[..c]);
+                        answer.clear();
+                        self.moved_to_reasoning = self.emitted_answer;
+                        rest = &rest[c + THINK_CLOSE.len()..];
+                        self.state = ThinkState::Done;
+                        continue;
+                    }
+                    if let Some(o) = open {
+                        let before = &rest[..o];
+                        if !self.answer_started && answer.trim().is_empty() && before.trim().is_empty() {
+                            answer.push_str(before);
+                            rest = &rest[o + THINK_OPEN.len()..];
+                            self.state = ThinkState::Inside;
+                        } else {
+                            self.state = ThinkState::Done;
+                        }
+                        continue;
+                    }
+                    let keep = partial_suffix(rest, THINK_OPEN).max(partial_suffix(rest, THINK_CLOSE));
+                    answer.push_str(&rest[..rest.len() - keep]);
+                    self.pending = rest[rest.len() - keep..].to_string();
+                    break;
+                }
+            }
+        }
+        self.answer_started |= !answer.trim().is_empty();
+        self.emitted_answer += answer.chars().count();
+        (answer, think)
+    }
+
+    /// Text held back as a possible tag, at the end of the stream.
+    pub fn finish(&mut self) -> (String, String) {
+        let p = std::mem::take(&mut self.pending);
+        if self.state == ThinkState::Inside { (String::new(), p) } else { (p, String::new()) }
+    }
+}
+
+/// A whole reply split into (answer, thinking) by the same rules as `ThinkSplitter`.
+pub fn split_think(text: &str) -> (String, String) {
+    let mut s = ThinkSplitter::default();
+    let (mut a, mut t) = s.feed(text);
+    let (a2, t2) = s.finish();
+    a.push_str(&a2);
+    t.push_str(&t2);
+    (a, t)
+}
+
+/// Wait until `cancel` is set (checked every 200 ms).
+pub async fn cancelled(cancel: &AtomicBool) {
+    while !cancel.load(Ordering::Relaxed) {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
 }
 
 /// The answer text and the reasoning text in one streamed line, if any.
@@ -219,13 +363,19 @@ pub async fn stream_chat_keyed(
             b.insert(k.clone(), v.clone());
         }
     }
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(1800)).no_proxy().build()?;
+    // An idle limit, not a total one: a long answer is never cut, a dead server is.
+    let client = reqwest::Client::builder().read_timeout(Duration::from_secs(1800)).no_proxy().build()?;
     let started = Instant::now();
     let mut req = client.post(format!("{}/v1/chat/completions", base_url.trim_end_matches('/'))).json(&body);
     if let Some(k) = api_key.filter(|k| !k.is_empty()) {
         req = req.bearer_auth(k);
     }
-    let resp = req.send().await?;
+    // Stop works during the prompt's prefill too: dropping the request closes the connection,
+    // which llama-server and LM Studio treat as a cancel.
+    let resp = tokio::select! {
+        r = req.send() => r?,
+        _ = cancelled(cancel) => return Ok(ChatStats { finish_reason: Some("cancelled".into()), seconds: started.elapsed().as_secs_f64(), ..Default::default() }),
+    };
     if !resp.status().is_success() {
         let status = resp.status();
         let text = resp.text().await.unwrap_or_default();
@@ -237,11 +387,17 @@ pub async fn stream_chat_keyed(
     let mut chars = 0usize;
     let mut buf: Vec<u8> = Vec::new();
     let mut stream = resp.bytes_stream();
-    'outer: while let Some(chunk) = stream.next().await {
+    let mut splitter = ThinkSplitter::default();
+    'outer: loop {
+        let next = tokio::select! {
+            n = stream.next() => n,
+            _ = cancelled(cancel) => None,
+        };
         if cancel.load(Ordering::Relaxed) {
             stats.finish_reason = Some("cancelled".into());
             break;
         }
+        let Some(chunk) = next else { break };
         buf.extend_from_slice(&chunk?);
         while let Some(pos) = buf.iter().position(|&b| b == b'\n') {
             let raw: Vec<u8> = buf.drain(..=pos).collect();
@@ -254,7 +410,10 @@ pub async fn stream_chat_keyed(
                     stats.ttft_s = Some(started.elapsed().as_secs_f64());
                 }
                 chars += c.chars().count() + r.chars().count();
-                on_delta(&c, &r);
+                let (answer, think) = splitter.feed(&c);
+                if !answer.is_empty() || !think.is_empty() || !r.is_empty() {
+                    on_delta(&answer, &(r + &think));
+                }
             }
             if let Some(data) = line.trim_end_matches('\r').strip_prefix("data:") {
                 if let Ok(v) = serde_json::from_str::<serde_json::Value>(data.trim_start()) {
@@ -271,6 +430,11 @@ pub async fn stream_chat_keyed(
             }
         }
     }
+    let (answer, think) = splitter.finish();
+    if !answer.is_empty() || !think.is_empty() {
+        on_delta(&answer, &think);
+    }
+    stats.moved_to_reasoning = (splitter.moved_to_reasoning > 0).then_some(splitter.moved_to_reasoning);
     stats.seconds = started.elapsed().as_secs_f64();
     if let Some(t) = stats.ttft_s {
         let tokens = stats.completion_tokens.map(|n| n as f64).unwrap_or(chars as f64 / 4.0);
@@ -285,6 +449,42 @@ pub async fn stream_chat_keyed(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn thinking_fields() {
+        assert_eq!(thinking_overrides("off", false), serde_json::json!({"reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": false}}));
+        assert_eq!(thinking_overrides("off", true), serde_json::json!({"chat_template_kwargs": {"enable_thinking": false}}));
+        assert_eq!(thinking_overrides("on", false), serde_json::json!({"chat_template_kwargs": {"enable_thinking": true}}));
+        assert_eq!(thinking_overrides("default", false), serde_json::json!({}));
+    }
+
+    fn pieces(parts: &[&str]) -> (String, String, usize) {
+        let mut s = ThinkSplitter::default();
+        let (mut a, mut t) = (String::new(), String::new());
+        for p in parts {
+            let (x, y) = s.feed(p);
+            a += &x;
+            t += &y;
+        }
+        let (x, y) = s.finish();
+        (a + &x, t + &y, s.moved_to_reasoning)
+    }
+
+    #[test]
+    fn think_blocks_in_content_become_reasoning() {
+        // Tags split across pieces.
+        assert_eq!(pieces(&["<thi", "nk>Let me ", "see.</th", "ink>\n\nIt is 4."]), ("\n\nIt is 4.".into(), "Let me see.".into(), 0));
+        // No tags at all, and a lone '<' that turns out not to be a tag.
+        assert_eq!(pieces(&["a <", "b"]), ("a <b".into(), String::new(), 0));
+        // A lone closing tag: the template opened the block; what streamed before was thinking.
+        assert_eq!(pieces(&["hmm, ", "ok</think>Answer"]), ("hmm, Answer".into(), "ok".into(), 5));
+        // A tag after the answer started is text, and only the first block counts.
+        assert_eq!(pieces(&["Use <think> tags"]), ("Use <think> tags".into(), String::new(), 0));
+        assert_eq!(pieces(&["<think>a</think>b <think>c</think>"]), ("b <think>c</think>".into(), "a".into(), 0));
+        // Cut off while thinking.
+        assert_eq!(pieces(&["<think>still going"]), (String::new(), "still going".into(), 0));
+        assert_eq!(split_think("<think>x</think>y"), ("y".into(), "x".into()));
+    }
 
     #[test]
     fn deltas() {
@@ -340,6 +540,11 @@ mod tests {
         let old = parse_llamacpp_props(r#"{"default_generation_settings":{"n_ctx":8192}}"#).unwrap();
         assert_eq!(old.vision, None);
         assert!(parse_llamacpp_props("{}").is_none());
+        // A llama.cpp router's own /props: n_ctx 0 is a placeholder, never a context of 0.
+        let router = r#"{"role":"router","max_instances":4,"models_autoload":true,"model_alias":"llama-server","model_path":"none","default_generation_settings":{"params":{},"n_ctx":0},"build_info":"b12500-abc"}"#;
+        assert!(parse_llamacpp_props(router).is_none());
+        let zero = parse_llamacpp_props(r#"{"default_generation_settings":{"n_ctx":0},"modalities":{"vision":true}}"#).unwrap();
+        assert_eq!((zero.vision, zero.context_length), (Some(true), None));
 
         let show = parse_ollama_show(r#"{"capabilities":["completion","vision"],"model_info":{"gemma3.context_length":131072}}"#).unwrap();
         assert_eq!((show.vision, show.context_length), (Some(true), Some(131072)));

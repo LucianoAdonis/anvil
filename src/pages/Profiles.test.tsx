@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../lib/api", async (orig) => {
@@ -10,6 +10,9 @@ vi.mock("../lib/api", async (orig) => {
 import { api, uxApi } from "../lib/api";
 import * as f from "../test/fixtures";
 import Profiles from "./Profiles";
+import { ExperienceProvider } from "../lib/experience";
+import { setIntent } from "../lib/intents";
+import { act } from "@testing-library/react";
 
 describe("Profiles", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -122,9 +125,51 @@ describe("Profiles", () => {
     const name = screen.getByLabelText(/^name/i) as HTMLInputElement;
     await userEvent.clear(name);
     await userEvent.type(name, "qwen36-renamed");
-    await userEvent.click(screen.getByRole("button", { name: /^save$/i }));
+    // A changed name offers Rename or Save as copy.
+    await userEvent.click(screen.getByRole("button", { name: /^rename$/i }));
     await waitFor(() => expect(api.profileSave).toHaveBeenCalledWith(expect.objectContaining({ name: "qwen36-renamed" })));
     await waitFor(() => expect(api.profileDelete).toHaveBeenCalledWith("qwen36-lmstudio"));
   });
-});
 
+  it("saves a renamed profile as a copy and keeps the original", async () => {
+    vi.mocked(api.profileValidate).mockReset().mockResolvedValue([]);
+    render(<Profiles />);
+    await userEvent.click(await screen.findByText("qwen36-lmstudio"));
+    const name = screen.getByLabelText(/^name/i) as HTMLInputElement;
+    await userEvent.clear(name);
+    await userEvent.type(name, "qwen36-b");
+    await userEvent.click(screen.getByRole("button", { name: /save as copy/i }));
+    await waitFor(() => expect(api.profileSave).toHaveBeenCalledWith(expect.objectContaining({ name: "qwen36-b" })));
+    expect(api.profileDelete).not.toHaveBeenCalled();
+  });
+
+  it("duplicates a profile under a free name, and Ctrl+S saves from anywhere in the editor", async () => {
+    vi.mocked(api.profileValidate).mockReset().mockResolvedValue([]);
+    render(<Profiles />);
+    await userEvent.click(await screen.findByText("qwen36-lmstudio"));
+    await userEvent.click(screen.getByRole("button", { name: /^duplicate$/i }));
+    expect((screen.getByLabelText(/^name/i) as HTMLInputElement).value).toBe("qwen36-lmstudio-2");
+    fireEvent.keyDown(screen.getByLabelText(/^temperature/i), { key: "s", ctrlKey: true });
+    await waitFor(() => expect(api.profileSave).toHaveBeenCalledWith(expect.objectContaining({ name: "qwen36-lmstudio-2" })));
+    expect(api.profileDelete).not.toHaveBeenCalled();
+  });
+
+  it("marks the field a validation problem is about", async () => {
+    vi.mocked(api.profileValidate).mockReset().mockResolvedValue(["model is required"]);
+    render(<Profiles />);
+    await screen.findByText("qwen36-lmstudio");
+    await userEvent.click(screen.getByRole("button", { name: /new profile/i }));
+    await userEvent.click(screen.getByRole("button", { name: /^save/i }));
+    const model = await screen.findByRole("textbox", { name: "Model" });
+    await waitFor(() => expect(model).toHaveAttribute("aria-invalid", "true"));
+    expect(model).toHaveAccessibleDescription("model is required");
+  });
+
+  it("opens Advanced for an expert when a profile is opened from the palette (no stale closure)", async () => {
+    vi.mocked(api.settingsGet).mockResolvedValue({ ...f.settings, onboarded: true, experience: "expert", show_advanced: false });
+    render(<ExperienceProvider><Profiles /></ExperienceProvider>);
+    await screen.findByText("qwen36-lmstudio");
+    act(() => setIntent("profiles", "new"));
+    expect(await screen.findByRole("switch", { name: "Show advanced options" })).toBeChecked();
+  });
+});

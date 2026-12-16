@@ -41,7 +41,7 @@ export function McpClientConfig({ client, heading = true }: { client: McpClientI
       {cfg.commands.length > 0 && (
         <div className="stack">
           <span className="small muted">Or add them with the app's own command:</span>
-          <pre className="console">{cfg.commands.join("\n")}</pre>
+          <pre className="console" tabIndex={0} role="region" aria-label="Commands">{cfg.commands.join("\n")}</pre>
         </div>
       )}
       {cfg.files.map((f, i) => (

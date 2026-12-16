@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { api, benchApi, ENGINE_NAMES } from "../lib/api";
-import type { EngineStatus, Suite, Profile, BenchResult, BenchProgress, BenchProgressExtra, JobDoneEvent, RunTypeInfo } from "../lib/api";
-import { tps, errorText, modelName } from "../lib/format";
+import type { EngineStatus, Suite, Profile, BenchResult, BenchProgress, BenchProgressExtra, JobDoneEvent, JobProgressEvent, RunTypeInfo } from "../lib/api";
+import { tps, errorText, modelName, dateTime } from "../lib/format";
 import { markClass, markLabel, slotsOf, timings } from "../lib/timing";
 import { usePosted } from "../lib/usePosted";
 import CapabilityTable from "../components/bench/CapabilityTable";
@@ -19,14 +19,16 @@ import { EXPORT_LABEL, exportResults, type ResultExportFormat } from "../compone
 import { HelpTip } from "../components/help/HelpTip";
 import StartModel from "../components/bench/StartModel";
 import { publishDetected, useEngineStatus } from "../lib/engineStatus";
-import { nothingReady } from "../components/bench/startLogic";
+import { useTauriEvent } from "../lib/useTauriEvent";
+import { benchable, nothingReady } from "../components/bench/startLogic";
 import { checkContext, loadContextFor, scenarioContext, suiteContext, tokensText } from "../components/bench/context";
 import { parseModelIntent, useGoTo, type ModelPick } from "../lib/nav";
 import { takeIntent } from "../lib/intents";
 import { useExperience } from "../lib/experience";
 import QueueCard from "../components/bench/QueueCard";
+import ShareDialog, { canShare, sharePreviewSkipped } from "../components/bench/ShareDialog";
 import { ToBest } from "../components/bench/ToBest";
-import { TimingKey } from "../components/bench/TimingKey";
+import { MarkNote, TimingKey } from "../components/bench/TimingKey";
 import { addToQueue, getQueue, isQueueActive, useBenchQueue } from "../lib/benchQueue";
 
 const VERDICT_TONE: Record<string, Tone> = { valid: "ok", noisy: "warn", invalid: "bad" };
@@ -101,9 +103,9 @@ export default function Benchmarks() {
         const picked = pick ? engs.find((e) => e.base_url === pick.engine_url) : undefined;
         if (picked && pick) {
           setSelectedEngineUrl(picked.base_url);
-          if (picked.models.some((m) => m.id === pick.model && !m.embedding)) setSelectedModel(pick.model);
+          if (picked.models.some((m) => m.id === pick.model && benchable(m))) setSelectedModel(pick.model);
         } else if (engs.length > 0 && !selectedEngineUrl) {
-          setSelectedEngineUrl((engs.find((e) => e.models.some((m) => !m.embedding)) ?? engs[0]).base_url);
+          setSelectedEngineUrl((engs.find((e) => e.models.some(benchable)) ?? engs[0]).base_url);
         }
       } catch (e: unknown) {
         if (!cancelled) setError(errorText(e));
@@ -138,12 +140,12 @@ export default function Benchmarks() {
   const applyEngines = (engs: EngineStatus[]) => {
     setEngines(engs);
     setSelectedEngineUrl((cur) =>
-      engs.some((e) => e.base_url === cur) ? cur : (engs.find((e) => e.models.some((m) => !m.embedding)) ?? engs[0])?.base_url ?? "",
+      engs.some((e) => e.base_url === cur) ? cur : (engs.find((e) => e.models.some(benchable)) ?? engs[0])?.base_url ?? "",
     );
   };
 
   const currentEngine = engines.find((e) => e.base_url === selectedEngineUrl);
-  const nonEmbeddingModels = currentEngine?.models.filter((m) => !m.embedding) ?? [];
+  const nonEmbeddingModels = currentEngine?.models.filter(benchable) ?? [];
   const noModelReady = enginesLoaded && nothingReady(engines);
 
   useEffect(() => {
@@ -154,14 +156,8 @@ export default function Benchmarks() {
     }
   }, [nonEmbeddingModels, selectedModel]);
 
-  // With nothing to benchmark, look for engines again every 10 seconds (one may be starting).
-  useEffect(() => {
-    if (!noModelReady || running) return;
-    const id = setInterval(() => {
-      api.enginesDetect().then((engs) => { publishDetected(engs); applyEngines(engs); }).catch(() => {});
-    }, 10_000);
-    return () => clearInterval(id);
-  }, [noModelReady, running]); // eslint-disable-line react-hooks/exhaustive-deps
+  // With nothing to benchmark, the shared poll (kept running by the status bar) brings an engine
+  // that starts; the effect below applies it. No second sweep of our own.
 
   // An engine started or stopped elsewhere (Engines, the Dashboard, the status bar's poll) shows
   // up here too: the shared engine state is the same answer every view reads.
@@ -188,58 +184,40 @@ export default function Benchmarks() {
     }
   };
 
-  // Subscribe/unsubscribe job listeners once on first run
-  useEffect(() => {
-    if (!running || jobId === null) return;
-
-    let unsubProgress: (() => void) | undefined;
-    let unsubDone: (() => void) | undefined;
-
-    async function subscribe() {
-      try {
-        unsubProgress = await api.onJobProgress((e) => {
-          if (e.job !== jobId) return;
-          const data = e.data as BenchProgress | BenchProgressExtra;
-          if (data.type === "gpu") {
-            setLive((prev) => ({ ...prev, gpu: [...prev.gpu.slice(-119), data.sample] }));
-            return;
-          }
-          if (data.type === "phase") {
-            setLive((prev) => ({ ...prev, phase: data.label, fraction: 0 }));
-          }
-          const fraction = progressFraction(data);
-          if (fraction != null) setLive((prev) => ({ ...prev, fraction }));
-          const line = progressLine(data);
-          if (line) setLogLines((prev) => [...prev, line]);
-        });
-        unsubDone = await api.onJobDone((e: JobDoneEvent) => {
-          if (e.job === jobId && e.kind === "bench") {
-            setRunning(false);
-            setLogLines((prev) => [...prev, e.message]);
-            setDoneMessage(e.message);
-            setCapRefresh((n) => n + 1);
-            // Reload results and open the first new one.
-            api.resultsList().then((res) => {
-              setResults(res);
-              const first = e.value?.split(",")[0];
-              // Queued runs do not pop a report open between runs; the queue has an Open button.
-              const fromQueue = getQueue().items.some((i) => i.job === e.job);
-              if (e.ok && first && !fromQueue && res.some((r) => r.id === first)) openResult(first);
-            }).catch(() => {});
-          }
-        });
-      } catch (e: unknown) {
-        console.error("Failed to subscribe", e);
-      }
+  // Follow the running job's progress and end. useTauriEvent unsubscribes even when the page is
+  // left before `listen` resolved (listeners used to pile up, one per run).
+  const following = running && jobId !== null;
+  useTauriEvent(following ? api.onJobProgress<unknown> : null, (e: JobProgressEvent<unknown>) => {
+    if (e.job !== jobId) return;
+    const data = e.data as BenchProgress | BenchProgressExtra;
+    if (data.type === "gpu") {
+      setLive((prev) => ({ ...prev, gpu: [...prev.gpu.slice(-119), data.sample] }));
+      return;
     }
-
-    subscribe();
-
-    return () => {
-      unsubProgress?.();
-      unsubDone?.();
-    };
-  }, [running, jobId]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (data.type === "phase") {
+      setLive((prev) => ({ ...prev, phase: data.label, fraction: 0 }));
+    }
+    const fraction = progressFraction(data);
+    if (fraction != null) setLive((prev) => ({ ...prev, fraction }));
+    const line = progressLine(data);
+    if (line) setLogLines((prev) => [...prev, line]);
+  }, [following, jobId]);
+  useTauriEvent(following ? api.onJobDone : null, (e: JobDoneEvent) => {
+    if (e.job === jobId && e.kind === "bench") {
+      setRunning(false);
+      setLogLines((prev) => [...prev, e.message]);
+      setDoneMessage(e.message);
+      setCapRefresh((n) => n + 1);
+      // Reload results and open the first new one.
+      api.resultsList().then((res) => {
+        setResults(res);
+        const first = e.value?.split(",")[0];
+        // Queued runs do not pop a report open between runs; the queue has an Open button.
+        const fromQueue = getQueue().items.some((i) => i.job === e.job);
+        if (e.ok && first && !fromQueue && res.some((r) => r.id === first)) openResult(first);
+      }).catch(() => {});
+    }
+  }, [following, jobId]);
 
   // A run keeps going when you leave the page: follow it again on return instead of offering
   // a second, overlapping run.
@@ -419,38 +397,44 @@ export default function Benchmarks() {
     }
   };
 
-  const handleShare = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    try {
-      const outcome = await api.resultShare(id);
-      setShareStatuses((prev) => {
-        const next = new Map(prev);
-        next.set(id, outcome.status === "duplicate" ? "Already shared" : "Shared");
-        return next;
-      });
-    } catch (err: unknown) {
-      setShareStatuses((prev) => {
-        const next = new Map(prev);
-        next.set(id, errorText(err));
-        return next;
-      });
-    }
-  };
-
-  // Results that can go to the community: not invalid, not imported, not shared in this session.
-  const shareable = (r: BenchResult) => r.validity !== "invalid" && r.source !== "llmbench" && !shareStatuses.has(r.id);
-  const checkedShareable = results.filter((r) => checkedIds.has(r.id) && shareable(r));
-
-  const handleShareSelected = async () => {
-    for (const r of checkedShareable) {
+  // Sharing always goes through the dialog (the exact payload, the public name, a count for
+  // several), unless the user chose to skip the preview for this session.
+  const [sharing, setSharing] = useState<BenchResult[] | null>(null);
+  const loadResults = () => api.resultsList().then(setResults).catch(() => {});
+  const sendShares = async (list: BenchResult[], model: string | null) => {
+    for (const r of list) {
       try {
-        const outcome = await api.resultShare(r.id);
-        setShareStatuses((prev) => new Map(prev).set(r.id, outcome.status === "duplicate" ? "Already shared" : "Shared"));
+        const outcome = await api.resultShare(r.id, list.length === 1 ? model : null);
+        setShareStatuses((prev) => new Map(prev).set(r.id, outcome.status === "duplicate" ? "Already shared" : outcome.status === "queued" ? "Shared (waiting for review)" : "Shared"));
       } catch (err: unknown) {
         setShareStatuses((prev) => new Map(prev).set(r.id, errorText(err)));
       }
     }
+    void loadResults();
   };
+
+  const handleShare = (r: BenchResult, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (sharePreviewSkipped()) void sendShares([r], null);
+    else setSharing([r]);
+  };
+
+  const handleWithdraw = async (r: BenchResult, e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      await api.resultWithdraw(r.id);
+      setShareStatuses((prev) => new Map(prev).set(r.id, "Withdrawn"));
+    } catch (err: unknown) {
+      setShareStatuses((prev) => new Map(prev).set(r.id, errorText(err)));
+    }
+    void loadResults();
+  };
+
+  // Results that can go to the community: see canShare; not shared in this session either.
+  const shareable = (r: BenchResult) => canShare(r) && !shareStatuses.has(r.id);
+  const checkedShareable = results.filter((r) => checkedIds.has(r.id) && shareable(r));
+
+  const handleShareSelected = () => setSharing(checkedShareable);
 
   const toggleCheck = (id: string) => {
     setCheckedIds((prev) => {
@@ -494,7 +478,8 @@ export default function Benchmarks() {
 
       {error && <Notice tone="error">{error}</Notice>}
 
-      <Preflight tested={testedKinds} />
+      {/* With nothing to benchmark yet, loading a model is the step: the checklist waits below it. */}
+      {!noModelReady && <Preflight tested={testedKinds} />}
 
       {readyMessage && <Notice tone="success">{readyMessage}</Notice>}
 
@@ -514,6 +499,13 @@ export default function Benchmarks() {
           onGoEngines={() => goTo("engines")}
           onClose={noModelReady ? undefined : () => setStartOpen(false)}
         />
+      )}
+
+      {noModelReady && (
+        <details className="preflight-later">
+          <summary>Before you run: programs to close first</summary>
+          <Preflight tested={testedKinds} />
+        </details>
       )}
 
       <div className="split">
@@ -611,7 +603,7 @@ export default function Benchmarks() {
               <p className="small muted">{selectedModel} is not loaded yet; the engine loads it with its own default context, which may be smaller than the {tokensText(ctxCheck.needed)} this suite needs.</p>
             )}
             <div className="row">
-              <Button type="submit" variant="primary" icon="play" disabled={running || queueActive || (!hosted && (!selectedEngineUrl || !selectedModel))}>
+              <Button type="submit" variant="primary" icon="play" disabled={running || queueActive || (!hosted && (!selectedEngineUrl || !selectedModel))} aria-describedby={!running && !queueActive && !hosted && (!selectedEngineUrl || !selectedModel) ? "run-blocked" : undefined}>
                 Run
               </Button>
               <Button
@@ -626,6 +618,9 @@ export default function Benchmarks() {
                 <Button variant="danger" icon="stop" onClick={handleCancel}>
                   Cancel
                 </Button>
+              )}
+              {!running && !queueActive && !hosted && (!selectedEngineUrl || !selectedModel) && (
+                <span id="run-blocked" className="small muted">{!selectedEngineUrl ? "Load a model first: no engine is ready." : "Choose a model first."}</span>
               )}
             </div>
           </form>
@@ -732,7 +727,7 @@ export default function Benchmarks() {
               }))}
             />
             {shareInfo.available && shareInfo.enabled && checkedShareable.length > 0 && (
-              <Button icon="share" onClick={() => void handleShareSelected()} title="Send the selected results to the community list">
+              <Button icon="share" onClick={handleShareSelected} title="Review, then send the selected results to the community list">
                 {`Share ${checkedShareable.length} selected`}
               </Button>
             )}
@@ -757,6 +752,15 @@ export default function Benchmarks() {
             {chartResults.length > 0 && maxDecodeTps > 0 && (
               <Card>
                 <CardHeader title="Chat decode speed" actions={<span className="small subtle">Median tok/s, higher is faster</span>} />
+                {/* The caution hatch noisy bars are filled with (styles.css .bar-noisy). */}
+                <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true" focusable="false">
+                  <defs>
+                    <pattern id="hatch-noisy" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                      <rect width="3" height="6" fill="var(--text)" />
+                      <rect x="3" width="3" height="6" fill="var(--text)" opacity="0.35" />
+                    </pattern>
+                  </defs>
+                </svg>
                 <div className="stack" style={{ gap: 10 }}>
                   {chartResults.map((r) => {
                     const median = r.scenarios.find((sc) => sc.id === "chat")?.decode_tps.median ?? 0;
@@ -772,7 +776,7 @@ export default function Benchmarks() {
                           <rect className="track" x="0" y="0" width="100%" height="14" />
                           <rect data-testid="decode-bar" className={`bar-${t?.mark ?? r.validity}`} x="0" y="0" width={`${pctWidth}%`} height="14" />
                         </svg>
-                        <div className={`fig small ${markClass(t)}${posted.has(r.id) ? " posted" : ""}`} style={{ textAlign: "right" }} title={markLabel(t)}>{tps(median)}</div>
+                        <div className={`fig small ${markClass(t)}${posted.has(r.id) ? " posted" : ""}`} style={{ textAlign: "right" }} title={markLabel(t)}><span>{tps(median)}</span><MarkNote t={t} /></div>
                       </div>
                     );
                   })}
@@ -780,7 +784,7 @@ export default function Benchmarks() {
                 <div className="legend" style={{ marginTop: 14 }}>
                   {anyMarked && <TimingKey />}
                   <span><i style={{ background: "var(--text-2)" }} />{anyMarked ? "No race (one run, or unlike runs)" : "Valid run"}</span>
-                  <span><i style={{ background: "var(--text-3)" }} />Noisy run</span>
+                  <span><i className="swatch-hatch" />Noisy run</span>
                   <span><i className="outline" />Invalid run</span>
                 </div>
               </Card>
@@ -812,7 +816,8 @@ export default function Benchmarks() {
                     const t = marks.get(r.id);
                     const slots = slotsOf(r);
                     const shareStatus = shareStatuses.get(r.id);
-                    const showShare = shareInfo.available && shareInfo.enabled && r.validity !== "invalid" && !shareStatus;
+                    const showShare = shareInfo.available && shareInfo.enabled && shareable(r);
+                    const shareFailed = !!shareStatus && !["Shared", "Already shared", "Withdrawn", "Shared (waiting for review)"].includes(shareStatus);
                     const meta = engineMeta(r.engine);
                     return (
                       <tr
@@ -841,7 +846,7 @@ export default function Benchmarks() {
                         </td>
                         <td style={{ maxWidth: 0, width: "26%" }}>
                           <div className="cell-main truncate" title={r.model}>{r.model}</div>
-                          <div className="cell-sub truncate" title={r.id}>{r.created_at.slice(0, 16).replace("T", " ")} · <span className="mono">{r.id}</span></div>
+                          <div className="cell-sub truncate" title={r.id}>{dateTime(r.created_at)} · <span className="mono">{r.id}</span></div>
                         </td>
                         <td>
                           <div className="cell-flex" style={{ whiteSpace: "nowrap" }}>
@@ -864,6 +869,7 @@ export default function Benchmarks() {
                           title={[markLabel(t), spreadTitle(chatScenario?.decode_tps), chatScenario ? `${outputText(chatScenario)} tokens out` : null].filter(Boolean).join(". ") || undefined}
                         >
                           <span className={posted.has(r.id) ? "posted" : undefined}>{tps(decodeTpsMedian)}</span>
+                          <MarkNote t={t} />
                         </td>
                         <td className="num fig"><ToBest t={t} posted={posted.has(r.id)} /></td>
                         <td className="num">{r.quality ? pct(r.quality.accuracy) : ""}</td>
@@ -879,13 +885,24 @@ export default function Benchmarks() {
                         <td className="actions">
                           <div className="row">
                             {showShare && (
-                              <Button size="sm" icon="share" onClick={(e) => handleShare(r.id, e)}>
+                              <Button size="sm" icon="share" onClick={(e) => handleShare(r, e)}>
                                 Share
                               </Button>
                             )}
-                            {shareStatus && (
-                              <span className="small" style={{ color: shareStatus === "Shared" ? "var(--ok)" : shareStatus === "Already shared" ? "var(--text-2)" : "var(--bad)" }}>
-                                {shareStatus}
+                            {r.shared && (
+                              <>
+                                <Badge tone="ok" title={`Shared ${r.shared.at.slice(0, 16).replace("T", " ")} as ${r.shared.model}`}>Shared</Badge>
+                                {shareInfo.available && (
+                                  <Button size="sm" variant="ghost" onClick={(e) => void handleWithdraw(r, e)} title="Take this result off the community list">
+                                    Withdraw
+                                  </Button>
+                                )}
+                              </>
+                            )}
+                            {shareStatus && !r.shared && (
+                              // Errors stay in the tooltip, so a long server message never widens the table.
+                              <span className="small" title={shareFailed ? shareStatus : undefined} style={{ color: shareFailed ? "var(--bad)" : shareStatus === "Shared" ? "var(--ok)" : "var(--text-2)" }}>
+                                {shareFailed ? "Share failed" : shareStatus}
                               </span>
                             )}
                             <Button
@@ -910,6 +927,18 @@ export default function Benchmarks() {
           </div>
         )}
       </Section>
+
+      {sharing && sharing.length > 0 && (
+        <ShareDialog
+          results={sharing}
+          onClose={() => setSharing(null)}
+          onShare={(model) => {
+            const list = sharing;
+            setSharing(null);
+            void sendShares(list, model);
+          }}
+        />
+      )}
 
       {selectedResult && (
         <Drawer title="Result" subtitle={selectedResult.model} width={820} onClose={() => { setSelectedResultId(null); setMarkdownContent(null); }}>

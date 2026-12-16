@@ -60,6 +60,28 @@ pub struct GgufInfo {
     /// `<arch>.ssm.*`: the recurrent-state shape of hybrid and state-space models.
     #[serde(default)]
     pub ssm: Option<SsmShape>,
+    /// `<arch>.attention.sliding_window`: tokens a sliding-window (SWA) layer attends to.
+    #[serde(default)]
+    pub sliding_window: Option<u64>,
+    /// `<arch>.attention.sliding_window_pattern` as an integer n (layer `i` is a window layer
+    /// unless `i % n == n - 1`, llama.cpp's `set_swa_pattern`).
+    #[serde(default)]
+    pub sliding_window_pattern: Option<u64>,
+    /// `<arch>.attention.sliding_window_pattern` as a per-layer array (true: a window layer).
+    #[serde(default)]
+    pub sliding_window_layers: Option<Vec<bool>>,
+    /// `<arch>.attention.key_length_swa` / `value_length_swa` (Gemma 4: window layers have
+    /// their own head size).
+    #[serde(default)]
+    pub key_length_swa: Option<u64>,
+    #[serde(default)]
+    pub value_length_swa: Option<u64>,
+    /// `<arch>.attention.shared_kv_layers`: the last n layers reuse an earlier layer's cache.
+    #[serde(default)]
+    pub shared_kv_layers: Option<u64>,
+    /// Vocabulary size: `<arch>.vocab_size`, or the length of `tokenizer.ggml.tokens`.
+    #[serde(default)]
+    pub vocab_size: Option<u64>,
     /// Every scalar metadata value as text (`true`, `42`, `0.5`, strings as-is). Arrays appear as
     /// `"[array of N]"`. Keys starting with `tokenizer.ggml.` are left out (they are huge).
     pub metadata: BTreeMap<String, String>,
@@ -121,6 +143,19 @@ pub fn parse_gguf_header(bytes: &[u8]) -> Result<GgufInfo> {
             info.head_count_kv_per_layer = Some(ints.iter().map(|i| u64::try_from(*i).unwrap_or(0)).collect());
         }
         info.full_attention_interval = num("full_attention_interval");
+        info.sliding_window = num("attention.sliding_window");
+        match values.get(&format!("{arch}.attention.sliding_window_pattern")) {
+            Some(Value::Array(_, ints)) => info.sliding_window_layers = Some(ints.iter().map(|i| *i != 0).collect()),
+            Some(v) => info.sliding_window_pattern = v.as_u64(),
+            None => {}
+        }
+        info.key_length_swa = num("attention.key_length_swa");
+        info.value_length_swa = num("attention.value_length_swa");
+        info.shared_kv_layers = num("attention.shared_kv_layers");
+        info.vocab_size = num("vocab_size").or(match values.get("tokenizer.ggml.tokens") {
+            Some(Value::Array(n, _)) => Some(*n),
+            _ => None,
+        });
         if let (Some(state_size), Some(inner_size)) = (num("ssm.state_size"), num("ssm.inner_size")) {
             info.ssm = Some(SsmShape {
                 conv_kernel: num("ssm.conv_kernel").unwrap_or(0),
@@ -243,6 +278,8 @@ impl<'a> Reader<'a> {
                 for _ in 0..count {
                     match self.value_at(elem, depth + 1)? {
                         Value::Int(i) if ints.len() < 4096 => ints.push(i),
+                        // Per-layer flags (`sliding_window_pattern`) are bool arrays.
+                        Value::Bool(b) if ints.len() < 4096 => ints.push(i128::from(b)),
                         _ => {}
                     }
                 }
@@ -253,9 +290,39 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// Headers read recently, keyed by path, size and modification time (a changed file is read
+/// again). Profile edits, fit estimates and router starts read the same few files over and over.
+type HeaderKey = (std::path::PathBuf, u64, Option<std::time::SystemTime>);
+static HEADER_CACHE: std::sync::Mutex<Vec<(HeaderKey, GgufInfo)>> = std::sync::Mutex::new(Vec::new());
+const HEADER_CACHE_MAX: usize = 64;
+
+/// Read a GGUF file's header from disk, from a small cache when the file has not changed.
+pub fn read_gguf_header(path: &Path) -> Result<GgufInfo> {
+    let meta = std::fs::metadata(path).map_err(|e| Error::io_at(path, e))?;
+    let key: HeaderKey = (path.to_path_buf(), meta.len(), meta.modified().ok());
+    if let Ok(mut c) = HEADER_CACHE.lock() {
+        if let Some(i) = c.iter().position(|(k, _)| *k == key) {
+            // Most recently used goes last.
+            let hit = c.remove(i);
+            let info = hit.1.clone();
+            c.push(hit);
+            return Ok(info);
+        }
+    }
+    let info = read_gguf_header_uncached(path)?;
+    if let Ok(mut c) = HEADER_CACHE.lock() {
+        c.retain(|(k, _)| k.0 != key.0);
+        if c.len() >= HEADER_CACHE_MAX {
+            c.remove(0);
+        }
+        c.push((key, info.clone()));
+    }
+    Ok(info)
+}
+
 /// Read a GGUF file's header from disk. Reads the first 8 MiB, and retries with 64 MiB and then
 /// 512 MiB when the metadata does not fit (large tokenizer vocabularies).
-pub fn read_gguf_header(path: &Path) -> Result<GgufInfo> {
+fn read_gguf_header_uncached(path: &Path) -> Result<GgufInfo> {
     let mut last = Error::Parse("empty file".into());
     for limit in [8u64 << 20, 64 << 20, 512 << 20] {
         let mut buf = Vec::new();
@@ -447,6 +514,34 @@ mod tests {
     }
 
     #[test]
+    fn sliding_window_keys_and_vocabulary() {
+        // Gemma 4 style: a per-layer bool pattern, its own head size for window layers.
+        let mut w = W::new(3, 1, 7);
+        w.kv_str("general.architecture", "gemma4");
+        w.kv_u32("gemma4.attention.sliding_window", 1024);
+        w.key("gemma4.attention.sliding_window_pattern", 9);
+        w.0.extend(7u32.to_le_bytes());
+        w.0.extend(3u64.to_le_bytes());
+        w.0.extend([1u8, 1, 0]);
+        w.kv_u32("gemma4.attention.key_length_swa", 256);
+        w.kv_u32("gemma4.attention.value_length_swa", 256);
+        w.kv_u32("gemma4.attention.shared_kv_layers", 2);
+        w.kv_arr_str("tokenizer.ggml.tokens", &["a", "b", "c"]);
+        let info = parse_gguf_header(&w.0).unwrap();
+        assert_eq!(info.sliding_window, Some(1024));
+        assert_eq!(info.sliding_window_layers, Some(vec![true, true, false]));
+        assert_eq!(info.sliding_window_pattern, None);
+        assert_eq!((info.key_length_swa, info.value_length_swa, info.shared_kv_layers), (Some(256), Some(256), Some(2)));
+        assert_eq!(info.vocab_size, Some(3));
+        // An integer pattern (Gemma 3 files may carry one).
+        let mut w = W::new(3, 1, 2);
+        w.kv_str("general.architecture", "gemma3");
+        w.kv_u32("gemma3.attention.sliding_window_pattern", 6);
+        let info = parse_gguf_header(&w.0).unwrap();
+        assert_eq!((info.sliding_window_pattern, info.sliding_window_layers), (Some(6), None));
+    }
+
+    #[test]
     fn per_layer_kv_heads_are_kept_in_order() {
         let mut w = W::new(3, 1, 2);
         w.kv_str("general.architecture", "jamba");
@@ -493,5 +588,20 @@ mod tests {
         bytes.extend(vec![0u8; 4096]);
         std::fs::write(&p, &bytes).unwrap();
         assert_eq!(read_gguf_header(&p).unwrap().block_count, Some(48));
+    }
+
+    #[test]
+    fn cached_headers_are_read_again_when_the_file_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("c.gguf");
+        let mut bytes = qwen_like();
+        bytes.extend(vec![0u8; 4096]);
+        std::fs::write(&p, &bytes).unwrap();
+        assert_eq!(read_gguf_header(&p).unwrap().block_count, Some(48));
+        // Same file: from the cache.
+        assert_eq!(read_gguf_header(&p).unwrap().block_count, Some(48));
+        // A different size is a different file: read again (and now it does not parse).
+        std::fs::write(&p, b"nope").unwrap();
+        assert!(read_gguf_header(&p).is_err());
     }
 }

@@ -8,7 +8,7 @@ import {
 } from "../lib/api";
 import { applyPreset, effectiveExtras, mergeSuggestions, parseSuggestionValue, presetFromSettings, textOnly } from "../lib/chatPresets";
 import { ReplySuggestions } from "../components/chat/ReplySuggestions";
-import { publishDetected, useEngineStatus } from "../lib/engineStatus";
+import { refreshEngines, useEngineStatus } from "../lib/engineStatus";
 import { currentPreset, PresetPicker, PresetsModal, ReadingCard, SetupCard } from "../components/chat/ChatPresets";
 import { activeMemories, effectiveSettings, newId, planRequest, titleFrom } from "../lib/chatPrompt";
 import { displayTitle, focusMode, headerControls, lastChat, looksLikePath, modelLabel, resolveAvatars, type HeaderControls } from "../lib/chatView";
@@ -23,7 +23,7 @@ import { ChatSettingsPanel, ModelOptions } from "../components/chat/ChatSettings
 import { Composer } from "../components/chat/Composer";
 import { LibraryPanel, type LibraryTab } from "../components/chat/LibraryPanel";
 import { MessageView } from "../components/chat/MessageView";
-import { LoadModel, StartEngine } from "../components/chat/StartEngine";
+import { LoadModel, StartEngine, loadsOnDemand } from "../components/chat/StartEngine";
 import { ChatToolsCard, chatToolServers, type EnabledServer } from "../components/tools/ChatToolsCard";
 
 const STARTERS = [
@@ -33,7 +33,6 @@ const STARTERS = [
 ];
 
 const SIDE_KEY = "anvil.chat.side";
-const ON_DEMAND = new Set(["ollama", "llamaswap"]);
 
 function blankChat(folderId: string | null): SavedChat {
   return { id: newId(), title: "New chat", folder_id: folderId, pinned: false, created_at: "", updated_at: "", settings: {}, messages: [] };
@@ -56,7 +55,7 @@ function parseStats(value: string | null): ChatStats | null {
     const p = JSON.parse(value ?? "null");
     if (p && typeof p === "object") {
       const num = (x: unknown) => (typeof x === "number" ? x : null);
-      return { ttft_s: num(p.ttft_s), seconds: num(p.seconds) ?? 0, completion_tokens: num(p.completion_tokens), tokens_per_s: num(p.tokens_per_s), finish_reason: typeof p.finish_reason === "string" ? p.finish_reason : null };
+      return { ttft_s: num(p.ttft_s), seconds: num(p.seconds) ?? 0, completion_tokens: num(p.completion_tokens), tokens_per_s: num(p.tokens_per_s), finish_reason: typeof p.finish_reason === "string" ? p.finish_reason : null, ...(typeof p.moved_to_reasoning === "number" ? { moved_to_reasoning: p.moved_to_reasoning } : {}) };
     }
   } catch { /* not JSON stats */ }
   return null;
@@ -167,7 +166,8 @@ export default function Chat({ onNavigate, active = true }: {
   }, []);
 
   const refreshList = useCallback((q?: string) => {
-    chatApi.list((q ?? queryRef.current).trim() || null).then(setSummaries).catch(() => {});
+    // A failed list must not read as "all chats gone": say it.
+    chatApi.list((q ?? queryRef.current).trim() || null).then(setSummaries).catch((e) => setSendError(`Could not load the chat list: ${errorText(e)}`));
   }, []);
 
   /** Store a chat; the stored dates and title flow back into the open chat without touching its messages. */
@@ -186,10 +186,11 @@ export default function Chat({ onNavigate, active = true }: {
   }, [refreshList, setCurrent]);
 
   const detect = useCallback(async (): Promise<EngineStatus[]> => {
+    // Through the shared store: one sweep for every view, not a second one of Chat's own.
     try {
-      const list = await api.enginesDetect();
-      publishDetected(list);
-      const running = list.filter((e) => e.running);
+      const snap = await refreshEngines({ force: true });
+      if (snap.error && !snap.detected?.length) throw snap.error;
+      const running = (snap.detected ?? []).filter((e) => e.running);
       setEngines(running);
       setDetectError(null);
       return running;
@@ -267,10 +268,11 @@ export default function Chat({ onNavigate, active = true }: {
   const engineUrl = eff.engine_url && engines.some((e) => e.base_url === eff.engine_url) ? eff.engine_url : engines[0]?.base_url ?? "";
   const currentEngine = engines.find((e) => e.base_url === engineUrl) ?? null;
   const loaded = useMemo(() => (currentEngine?.models ?? []).filter((m) => m.loaded && !m.embedding), [currentEngine]);
-  const onDemand = useMemo(() => (currentEngine && ON_DEMAND.has(currentEngine.kind) ? currentEngine.models.filter((m) => !m.loaded && !m.embedding) : []), [currentEngine]);
+  const onDemand = useMemo(() => (currentEngine && loadsOnDemand(currentEngine) ? currentEngine.models.filter((m) => !m.loaded && !m.embedding) : []), [currentEngine]);
   const model = eff.model && [...loaded, ...onDemand].some((m) => m.id === eff.model) ? eff.model : loaded[0]?.id ?? "";
   const memories = activeMemories(library.memories, chat.folder_id);
-  const context = caps?.context_length ?? loaded.find((m) => m.id === model)?.context_length ?? null;
+  // A context of 0 is a placeholder (a llama.cpp router before the model loads), never a limit.
+  const context = caps?.context_length || [...loaded, ...onDemand].find((m) => m.id === model)?.context_length || null;
   const busy = job !== null;
   const streamingHere = job !== null && job.chatId === chat.id;
 
@@ -330,7 +332,7 @@ export default function Chat({ onNavigate, active = true }: {
       setCurrent(next);
       if (next.created_at) persist(next, true);
     } else {
-      chatApi.get(chatId).then((c) => chatApi.save(apply(c))).catch(() => {});
+      chatApi.get(chatId).then((c) => chatApi.save(apply(c))).catch((e) => setSendError(`Could not save the suggested replies of another chat: ${errorText(e)}`));
     }
   }, [persist, setCurrent]);
 
@@ -368,7 +370,12 @@ export default function Chat({ onNavigate, active = true }: {
       // Suggested replies are asked after the reply, never instead of it.
       if (!patch.error && patch.stats?.finish_reason !== "cancelled" && buf.content.trim()) afterReplyRef.current(next, j.msgId);
     } else {
-      chatApi.get(j.chatId).then((c) => persist(apply(c))).catch(() => {});
+      // The reply finished in a chat that is not open: save it there, trying once more before
+      // saying so (a lost reply must never be silent).
+      const saveThere = () => chatApi.get(j.chatId).then((c) => persist(apply(c)));
+      saveThere()
+        .catch(() => new Promise((r) => setTimeout(r, 1000)).then(saveThere))
+        .catch((e) => setSendError(`A reply in another chat could not be saved: ${errorText(e)}`));
     }
   }, [persist, setCurrent]);
 
@@ -417,7 +424,14 @@ export default function Chat({ onNavigate, active = true }: {
     if (e.kind !== "chat" || !j || j.kind === "tools") return;
     if (j.id === null) { earlyChatRef.current.push({ done: e }); return; }
     if (j.id !== e.job) return;
-    finish(e.ok ? { stats: parseStats(e.value) } : { error: e.message });
+    const stats = e.ok ? parseStats(e.value) : null;
+    // The start of the answer was thinking (a lone </think> came later): move it over.
+    const moved = stats?.moved_to_reasoning ?? 0;
+    if (moved > 0) {
+      const chars = Array.from(bufRef.current.content);
+      bufRef.current = { content: chars.slice(moved).join(""), reasoning: chars.slice(0, moved).join("") + bufRef.current.reasoning };
+    }
+    finish(e.ok ? { stats } : { error: e.message });
   };
 
   // A step of a tool run: the model's text of that step, or a tool call, decision or result.
@@ -445,7 +459,7 @@ export default function Chat({ onNavigate, active = true }: {
       const answer = d.outcome.answer || bufRef.current.content;
       bufRef.current = { ...bufRef.current, content: answer };
       const note = d.outcome.reason === "max_steps" ? `Stopped after ${d.outcome.steps} steps (the tool step limit) before a final answer.` : null;
-      finish({ tool_calls: calls, error: note });
+      finish({ tool_calls: calls, error: note, ...(d.outcome.turns?.length ? { tool_turns: d.outcome.turns } : {}) });
     } else {
       finish({ tool_calls: calls, error: d.message });
     }
@@ -465,7 +479,8 @@ export default function Chat({ onNavigate, active = true }: {
     if (!engineUrl || !model || jobRef.current) return;
     const baseFolder = library.folders.find((f) => f.id === base.folder_id) ?? null;
     const s = effectiveSettings(base.settings, baseFolder?.settings);
-    const p = planRequest(base.messages, s, activeMemories(library.memories, base.folder_id), context);
+    const servers = chatToolServers(base.settings.tools, toolServers, skills);
+    const p = planRequest(base.messages, s, activeMemories(library.memories, base.folder_id), context, { toolTurns: servers.length > 0 });
     if (p.overflow) {
       setSendError("This message is longer than the model's context allows with the current max tokens. Lower the max tokens in the chat settings or shorten the message.");
       setCurrent(base);
@@ -483,7 +498,6 @@ export default function Chat({ onNavigate, active = true }: {
     setCurrent(next);
     persist(next);
     bufRef.current = { content: "", reasoning: "" };
-    const servers = chatToolServers(base.settings.tools, toolServers, skills);
     if (servers.length > 0) {
       const t = base.settings.tools as ChatTools;
       const running: RunningJob = { id: null, chatId: next.id, msgId: reply.id, kind: "tools" };
@@ -501,6 +515,8 @@ export default function Chat({ onNavigate, active = true }: {
         max_tokens: s.max_tokens,
         temperature: s.temperature,
         max_steps: t.max_steps ?? null,
+        context_tokens: context,
+        chat_id: next.id,
       })
         .then((id) => {
           if (jobRef.current !== running) { void toolsApi.agentCancel(id).catch(() => {}); return; }

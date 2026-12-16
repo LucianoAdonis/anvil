@@ -1,0 +1,1111 @@
+[
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "lmstudio",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-lmstudio",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "llamacpp",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-llamacpp",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "ollama",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-ollama",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "strata",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-strata",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "koboldcpp",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-koboldcpp",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "llamafile",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-llamafile",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "llamaswap",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-llamaswap",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "mlxlm",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-mlxlm",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "vllm",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-vllm",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "sglang",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-sglang",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "tabbyapi",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-tabbyapi",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "textgen",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-textgen",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "jan",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-jan",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "localai",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-localai",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "lemonade",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-lemonade",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "gpt4all",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-gpt4all",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "msty",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-msty",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "basalt",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-basalt",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "mistralrs",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-mistralrs",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "dmr",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-dmr",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "openai",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q-openai",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "llamacpp",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quality": {
+      "accuracy": 0.75,
+      "by_category": {
+        "arithmetic": {
+          "passed": 1,
+          "total": 2
+        },
+        "json": {
+          "passed": 2,
+          "total": 2
+        }
+      },
+      "errors": 0,
+      "mean_latency_s": 0.5,
+      "output_tokens": 40,
+      "output_tps": 20.0,
+      "passed": 3,
+      "questions": 4,
+      "total_s": 2.0,
+      "version": "anvil-quality/1"
+    },
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261130-152114-q-quality",
+    "run_type": "quality",
+    "scenarios": [],
+    "schema": "anvil-share/2",
+    "suite": "anvil-quality/1",
+    "thinking": "off",
+    "thinking_observed": "off",
+    "validity": "noisy"
+  },
+  {
+    "agents": {
+      "levels": [
+        {
+          "agents": 1,
+          "aggregate_tps": 50.0,
+          "cache_reuse_pct": 85.0,
+          "errors": 0,
+          "fairness": 1.1,
+          "latency_p50_s": 1.0,
+          "latency_p95_s": 3.0,
+          "output_tokens": 500,
+          "timeouts": 0,
+          "ttft_p50_s": 0.3,
+          "wall_s": 10.0
+        },
+        {
+          "agents": 2,
+          "aggregate_tps": 69.0,
+          "cache_reuse_pct": 85.0,
+          "errors": 0,
+          "fairness": 1.1,
+          "latency_p50_s": 1.0,
+          "latency_p95_s": 3.0,
+          "output_tokens": 690,
+          "timeouts": 0,
+          "ttft_p50_s": 0.3,
+          "wall_s": 10.0
+        },
+        {
+          "agents": 4,
+          "aggregate_tps": 75.0,
+          "cache_reuse_pct": 85.0,
+          "errors": 0,
+          "fairness": 1.1,
+          "latency_p50_s": 1.0,
+          "latency_p95_s": 3.0,
+          "output_tokens": 750,
+          "timeouts": 0,
+          "ttft_p50_s": 0.3,
+          "wall_s": 10.0
+        }
+      ],
+      "system_tokens": 3000,
+      "turns": 8
+    },
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "llamacpp",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261130-152357-q-multi-agent",
+    "run_type": "multi-agent",
+    "scenarios": [],
+    "schema": "anvil-share/2",
+    "suite": "multi-agent",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "llamacpp",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q",
+    "run_type": "thinking-pair",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "llamacpp",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 2,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q",
+    "run_type": "parallel-sweep",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "suite": "parallel-sweep",
+    "thinking": "off",
+    "validity": "noisy"
+  },
+  {
+    "anvil_version": "0.1.0",
+    "context": 32768,
+    "created_at": "2026-11-28T17:54:30Z",
+    "engine": "llamacpp",
+    "engine_version": "b11541",
+    "hardware": {
+      "cpu": "Ryzen",
+      "gpus": [
+        "RTX 5090"
+      ],
+      "os": "Windows",
+      "ram_gb": 128,
+      "vram_gb": 32
+    },
+    "install_id": "3f2b6c1e-8a4d-4f7b-9c2e-1d5a6b7c8d9e",
+    "model": "Qwen3.6-UD-Q4_K_XL.gguf",
+    "parallel": 1,
+    "quant": "UD-Q4_K_XL",
+    "result_id": "20261128-175430-q",
+    "run_type": "suite",
+    "scenarios": [
+      {
+        "aggregate_tps": 240.7,
+        "concurrency": 2,
+        "decode_cv": 0.05,
+        "decode_tps": 173.2,
+        "errors": 1,
+        "id": "chat",
+        "max_tokens": 256,
+        "n": 3,
+        "prefill_tps": 671.6,
+        "prompt_tokens": 64,
+        "ttft_s": 0.11
+      }
+    ],
+    "schema": "anvil-share/2",
+    "settings_mismatch": [
+      "slots"
+    ],
+    "settings_not_verified": true,
+    "suite": "quick",
+    "thinking": "off",
+    "validity": "noisy"
+  }
+]

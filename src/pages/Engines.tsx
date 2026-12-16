@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, engineMoreApi, engineOpsApi, type CatalogEntry, type EngineKind, type EngineLocalModel, type EnginePresence, type GgufInfo, type StartedEngine, type StartPreflight, type Thinking, ENGINE_NAMES } from "../lib/api";
-import { errorText } from "../lib/format";
+import { errorText, num } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
 import EngineStatusPanel from "../components/engines/EngineStatusPanel";
 import EngineUpdates from "../components/engines/EngineUpdates";
@@ -14,12 +14,15 @@ import { Badge, Button, Card, Chip, Drawer, EmptyState, Icon, Menu, Modal, Notic
 import { engineProfilesIntent, optimizeIntent, useGoTo } from "../lib/nav";
 import { HelpTip } from "../components/help/HelpTip";
 import { ForNewcomers, useExperience } from "../lib/experience";
+import { NoModelYet } from "../components/help/firstSteps";
 import EngineKeyDialog from "../components/engines/EngineKeyDialog";
 import EngineModels, { MODEL_OPS_KINDS } from "../components/engines/EngineModels";
 import { presenceTone } from "../components/engines/presence";
 import { dismissTimeout, isStarting, refreshEngines, startingLabel, trackStarted, useClock, useEngineStatus, type StartingEngine } from "../lib/engineStatus";
 import { decisionPort, refusalAfter, type Refusal } from "../lib/startOutcome";
 import { scrollToAnchor, takeJump } from "../lib/jump";
+import { useLineBuffer } from "../lib/lineBuffer";
+import { useTauriEvent } from "../lib/useTauriEvent";
 
 /** `port: null` lets the start guard use the engine's default port, or the next free one. */
 type LaunchFormState = { kind: EngineKind; model: string; port: number | null };
@@ -83,13 +86,16 @@ export default function Engines() {
   const detectError = actionError ?? engines.error;
   const setDetectError = setActionError;
   const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [log, setLog] = useState("");
+  // Install progress: the last line of each install job (not every progress event appended).
+  const [installLines, setInstallLines] = useState<Record<number, string>>({});
+  const log = Object.values(installLines).join("\n");
   const [doneMsg, setDoneMsg] = useState<string | null>(null);
   /** What the last Stop did, in plain words. */
   const [stopMsg, setStopMsg] = useState<{ ok: boolean; text: string } | null>(null);
   /** The last start's answer: reused (nothing was started) or its note. */
   const [startNote, setStartNote] = useState<StartedEngine | null>(null);
-  const [consoleLog, setConsoleLog] = useState<string | null>(null);
+  // The followed run's console: the last 2,000 lines, appended once per frame.
+  const [consoleLog, pushConsoleLine, setConsoleLines] = useLineBuffer();
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [consoleTitle, setConsoleTitle] = useState("Console");
   const consoleProfile = useRef<string | null>(null);
@@ -100,6 +106,12 @@ export default function Engines() {
   const installJobs = useRef(new Map<number, EngineKind>());
   const finishedJobs = useRef(new Set<number>());
   const [catalogOpen, setCatalogOpen] = useState(false);
+  // The host OS: the catalog shows engines for it, the rest behind "other systems".
+  const [hostOs, setHostOs] = useState<"windows" | "macos" | "linux" | null>(null);
+  useEffect(() => { api.appInfo().then((i) => setHostOs(i?.os ?? null)).catch(() => {}); }, []);
+  const [otherOs, setOtherOs] = useState(false);
+  const [connectOpen, setConnectOpen] = useState<boolean | null>(null);
+  const { level } = useExperience();
 
   // Bumped after installs and launches so the status, builds and versions panels reload.
   const [panelsKey, setPanelsKey] = useState(0);
@@ -138,11 +150,11 @@ export default function Engines() {
   function openLogs(key: string, kind: EngineKind) {
     consoleProfile.current = key;
     setConsoleTitle(`${ENGINE_NAMES[kind]} console`);
-    setConsoleLog(null);
+    setConsoleLines(null);
     setConsoleOpen(true);
     api.engineLogs(key).then((lines) => {
-      if (consoleProfile.current === key) setConsoleLog(lines.join("\n"));
-    }).catch(() => {});
+      if (consoleProfile.current === key) setConsoleLines(lines);
+    }).catch(() => { /* ignore: the console shows "Waiting for output" */ });
   }
 
   /** Start from the Launch dialog. The start guard decides in Rust; `opts` are "Use port N" and
@@ -233,13 +245,8 @@ export default function Engines() {
   }
 
   // Live engine output for the console of the run it follows.
-  useEffect(() => {
-    let unsub: (() => void) | undefined;
-    let disposed = false;
-    api.onEngineLog((e) => {
-      if (e.profile === consoleProfile.current) setConsoleLog((prev) => (prev ? `${prev}\n${e.line}` : e.line));
-    }).then((fn) => { if (disposed) fn(); else unsub = fn; }).catch(() => {});
-    return () => { disposed = true; unsub?.(); };
+  useTauriEvent(api.onEngineLog, (e) => {
+    if (e.profile === consoleProfile.current) pushConsoleLine(e.line);
   }, []);
 
   // Install progress and completion.
@@ -253,7 +260,7 @@ export default function Engines() {
         const p = await api.onJobProgress((e) => {
           if (e.kind !== "install") return;
           const dataStr = typeof e.data === "string" ? e.data : JSON.stringify(e.data);
-          setLog((prev) => (prev ? `${prev}\n${dataStr}` : dataStr));
+          setInstallLines((m) => (m[e.job] === dataStr ? m : { ...m, [e.job]: dataStr }));
           const kind = installJobs.current.get(e.job);
           if (kind) setInstalling((m) => (kind in m ? { ...m, [kind]: dataStr } : m));
         });
@@ -288,7 +295,7 @@ export default function Engines() {
     // One install per engine at a time: a second press while it runs does nothing.
     if (installing[kind] !== undefined) return;
     setInstalling((m) => ({ ...m, [kind]: "Starting the installer" }));
-    setLog("");
+    setInstallLines({});
     setDoneMsg(null);
     setConsoleTitle(`Installing ${ENGINE_NAMES[kind]}`);
     setConsoleOpen(true);
@@ -317,8 +324,15 @@ export default function Engines() {
   const launchable = sortedCatalog.filter((c) => c.info.can_launch);
   // Engines on this PC (installed, or answering) first; the rest is the install catalog.
   const here = launchable.filter((c) => c.installation.installed || cardRow(rows, c.info.kind) !== null);
-  const toInstall = launchable.filter((c) => !here.includes(c));
-  const connectOnly = sortedCatalog.filter((c) => !c.info.can_launch);
+  const forHere = (c: CatalogEntry) => otherOs || !hostOs || !c.info.platforms?.length || c.info.platforms.includes(hostOs);
+  const toInstallAll = launchable.filter((c) => !here.includes(c));
+  const connectAll = sortedCatalog.filter((c) => !c.info.can_launch && !here.includes(c));
+  const toInstall = toInstallAll.filter(forHere);
+  const connectOnly = connectAll.filter(forHere);
+  const otherCount = toInstallAll.length - toInstall.length + connectAll.length - connectOnly.length;
+  // Detect and connect is for people who already run a server: closed for newcomers and while
+  // nothing runs, open otherwise, and the user's choice wins.
+  const connectShown = connectOpen ?? (level !== "new" && rows.length > 0);
   // Collapsed by default; open when nothing is installed yet (it is the only way forward).
   const catalogShown = catalogOpen || (loaded && catalog.length > 0 && here.length === 0);
 
@@ -371,10 +385,10 @@ export default function Engines() {
       {detectError && <Notice tone="error">{detectError}</Notice>}
       {catalogError && <Notice tone="error">{catalogError}</Notice>}
       {engines.timedOut.map((t) => (
-        <Notice key={t.kind} tone={t.crashed ? "error" : "warn"}>
+        <Notice key={t.id} tone={t.crashed ? "error" : "warn"}>
           {t.message}{" "}
           <button type="button" className="link-button" onClick={() => (t.key ? openLogs(t.key, t.kind) : setConsoleOpen(true))}>Open console</button>{" "}
-          <button type="button" className="link-button" onClick={() => dismissTimeout(t.kind)}>Dismiss</button>
+          <button type="button" className="link-button" onClick={() => dismissTimeout(t.id)}>Dismiss</button>
         </Notice>
       ))}
       <StartedNote started={startNote} />
@@ -441,11 +455,34 @@ export default function Engines() {
       )}
 
       {connectOnly.length > 0 && (
-        <Section title="Detect and connect" hint="Start these yourself; Anvil finds them on their ports and points your tools at them">
-          <div className="grid-cards">
-            {connectOnly.map((entry) => cardFor(entry))}
-          </div>
+        <Section
+          title="Detect and connect"
+          hint="Start these yourself; Anvil finds them on their ports and points your tools at them"
+          actions={
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={connectShown ? "chevronDown" : "chevronRight"}
+              aria-expanded={connectShown}
+              aria-controls="engine-connect"
+              aria-label={connectShown ? "Hide the engines to connect" : `Show ${connectOnly.length} engines to connect`}
+              onClick={() => setConnectOpen(!connectShown)}
+            >
+              {connectShown ? "Hide" : `Show ${connectOnly.length}`}
+            </Button>
+          }
+        >
+          {connectShown && (
+            <div id="engine-connect" className="grid-cards">
+              {connectOnly.map((entry) => cardFor(entry))}
+            </div>
+          )}
         </Section>
+      )}
+      {hostOs && (otherCount > 0 || otherOs) && (
+        <button type="button" className="link-button small" aria-pressed={otherOs} onClick={() => setOtherOs(!otherOs)}>
+          {otherOs ? `Hide engines for other systems` : `Show ${otherCount} ${otherCount === 1 ? "engine" : "engines"} for other systems`}
+        </button>
       )}
 
       <div id="llamacpp-router"><RouterPanel refreshKey={panelsKey} /></div>
@@ -501,6 +538,7 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, refusal, l
   refusal: Refusal | null;
   launching: boolean;
 }) {
+  const goTo = useGoTo();
   const [modelOptions, setModelOptions] = useState<ModelOption[]>([]);
   const [textSuggestions, setTextSuggestions] = useState<{ id: string; name: string }[]>([]);
   /** LM Studio's own models (`lms ls`), offered in a list; null until read. */
@@ -582,7 +620,7 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, refusal, l
     setInfo(null);
     if (!LIBRARY_MODEL.includes(kind) || !model) return;
     let cancelled = false;
-    Promise.resolve().then(() => api.ggufInfo(model)).then((i) => { if (!cancelled && i) setInfo(i); }).catch(() => {});
+    Promise.resolve().then(() => api.ggufInfo(model)).then((i) => { if (!cancelled && i) setInfo(i); }).catch(() => { /* ignore: the size estimate is optional */ });
     return () => { cancelled = true; };
   }, [kind, model]);
 
@@ -672,16 +710,16 @@ function LaunchForm({ kind, form, setForm, onLaunch, onCancel, error, refusal, l
       )}
       {info && (info.context_length || info.architecture) && (
         <p className="small subtle" title="From the GGUF file's header">
-          {[info.architecture, info.context_length ? `trained context ${info.context_length.toLocaleString("en-US")} tokens` : null].filter(Boolean).join(", ")}
+          {[info.architecture, info.context_length ? `trained context ${num(info.context_length)} tokens` : null].filter(Boolean).join(", ")}
         </p>
       )}
-      {pickModel && !hasModels && modelsLoaded && (
+      {pickModel && !hasModels && modelsLoaded && (loadError || kind === "strata" ? (
         <p className="muted small">
-          {loadError ? `Could not load models: ${loadError}` : kind === "strata"
-            ? "No runnable Strata models found; check that Strata is installed and has a model configured."
-            : "No GGUF files found in your library."}
+          {loadError ? `Could not load models: ${loadError}` : "No runnable Strata models found; check that Strata is installed and has a model configured."}
         </p>
-      )}
+      ) : (
+        <NoModelYet onBrowse={() => { onCancel(); goTo("discover"); }} />
+      ))}
       {pickModel && hasModels && form.model === "" && (
         <p className="muted small">Select a model to continue.</p>
       )}
@@ -846,7 +884,7 @@ function PackageCard({ entry, presence, starting, now, run, runCount, busy, inst
 
       <div className="package-foot">
         {!installation.installed && info.can_install && (plan.command || plan.release || plan.managed) && (
-          <Button variant="primary" size="sm" icon="download" onClick={onInstall} loading={installing !== null} title={installing !== null ? `Installing ${ENGINE_NAMES[kind]}` : `Install ${ENGINE_NAMES[kind]}`}>
+          <Button variant={entry.rank === 1 ? "primary" : "secondary"} className={entry.rank === 1 ? "btn-keep" : undefined} size="sm" icon="download" onClick={onInstall} loading={installing !== null} title={installing !== null ? `Installing ${ENGINE_NAMES[kind]}` : `Install ${ENGINE_NAMES[kind]}`}>
             {installing !== null ? `Installing ${ENGINE_NAMES[kind]}` : `Install ${ENGINE_NAMES[kind]}`}
           </Button>
         )}
@@ -859,7 +897,7 @@ function PackageCard({ entry, presence, starting, now, run, runCount, busy, inst
             <Button size="sm" variant="ghost" icon="terminal" onClick={() => onLogs(run)} title={`${name} console`}>Logs</Button>
           </>
         ) : canLaunch && !run && !starting && (
-          <Button variant="primary" size="sm" icon="play" onClick={onLaunch} title={`Launch ${ENGINE_NAMES[kind]}`}>
+          <Button size="sm" icon="play" onClick={onLaunch} title={`Launch ${ENGINE_NAMES[kind]}`}>
             Launch {ENGINE_NAMES[kind]}
           </Button>
         )}

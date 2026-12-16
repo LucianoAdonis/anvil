@@ -73,12 +73,17 @@ describe("Benchmarks", () => {
   });
 
   it("shares the selected results at once", async () => {
+    // A result without a hardware summary cannot be shared; give both one.
+    vi.mocked(api.resultsList).mockResolvedValue(f.results.map((r) => ({ ...r, hardware: r.hardware ?? f.results[0].hardware })));
     render(<Benchmarks />);
     await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
     const boxes = screen.getAllByRole("checkbox");
     fireEvent.click(boxes[0]);
     fireEvent.click(boxes[1]);
     await userEvent.click(await screen.findByRole("button", { name: /share 2 selected/i }));
+    // Nothing leaves before the count is confirmed.
+    expect(api.resultShare).not.toHaveBeenCalled();
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /share 2 results/i }));
     await waitFor(() => expect(api.resultShare).toHaveBeenCalledTimes(2));
   });
 
@@ -172,8 +177,27 @@ describe("Benchmarks", () => {
     await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
     const share = await screen.findAllByRole("button", { name: /^share/i });
     await userEvent.click(share[0]);
-    expect(api.resultShare).toHaveBeenCalledWith("20261128-120000-qwen3.6-35b-a3b");
-    expect(await screen.findByText(/shared/i)).toBeInTheDocument();
+    // The dialog shows exactly what would be sent, and nothing is sent yet.
+    const dialog = await screen.findByRole("dialog");
+    expect(api.resultShare).not.toHaveBeenCalled();
+    expect(await within(dialog).findByText(/server keeps only a hash/)).toBeInTheDocument();
+    expect(within(dialog).getAllByText(/RTX 5090/).length).toBeGreaterThan(0);
+    // The public name can be changed before sending.
+    const name = within(dialog).getByLabelText(/public model name/i);
+    await userEvent.clear(name);
+    await userEvent.type(name, "my-model");
+    await userEvent.click(within(dialog).getByRole("button", { name: /^share$/i }));
+    await waitFor(() => expect(api.resultShare).toHaveBeenCalledWith("20261128-120000-qwen3.6-35b-a3b", "my-model"));
+    expect(await screen.findByText(/^shared$/i)).toBeInTheDocument();
+  });
+
+  it("shows a shared result as Shared and withdraws it", async () => {
+    vi.mocked(api.resultsList).mockResolvedValue(f.results.map((r, i) => (i === 0 ? { ...r, shared: { at: "2026-11-28T13:00:00Z", server_id: "k9", model: r.model } } : r)));
+    render(<Benchmarks />);
+    await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
+    expect(screen.getByText("Shared")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /withdraw/i }));
+    await waitFor(() => expect(api.resultWithdraw).toHaveBeenCalledWith("20261128-120000-qwen3.6-35b-a3b"));
   });
 
   it("hides sharing when it is off or unavailable", async () => {

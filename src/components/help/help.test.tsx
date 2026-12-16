@@ -215,6 +215,10 @@ describe("Settings panels", () => {
     expect(await screen.findByText("coder-llamacpp")).toBeInTheDocument();
     expect(screen.getByText(/differs from yours/i)).toBeInTheDocument();
     expect(screen.getByText(/invalid, skipped/i)).toBeInTheDocument();
+    // What a profile runs is shown before import: raw arguments and environment names.
+    expect(screen.getByText("--no-warmup")).toBeInTheDocument();
+    expect(screen.getByText("CUDA_VISIBLE_DEVICES")).toBeInTheDocument();
+    expect(screen.getByText(/check before importing/i)).toBeInTheDocument();
     expect(uxApi.importBundle).not.toHaveBeenCalled();
     await userEvent.click(screen.getByLabelText(/replace 1 profile/i));
     await userEvent.click(screen.getByRole("button", { name: /^import$/i }));

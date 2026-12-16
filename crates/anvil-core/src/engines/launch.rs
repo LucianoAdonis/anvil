@@ -27,8 +27,9 @@
 //! - llamafile 0.10.x, docs/cli_arguments.md (2026-12-06): llama-server's flags plus
 //!   `--server`; it documents the old spellings (`--mlock`, `--no-mmap`, `--draft-max`,
 //!   `--model-draft`) and translates them for its newer llama.cpp, so those are used.
-//! - MLX-LM, mlx_lm/server.py on main (2026-12-06): `--model`, `--host`, `--port` (default
-//!   8080; Anvil uses 8090), `--decode-concurrency`, `--kv-bits`, `--max-tokens` (default 512,
+//! - MLX-LM, mlx_lm/server.py on main (2026-12-06, re-read 2026-12-15): `--model`, `--host`,
+//!   `--port` (default 8080; Anvil uses 8090), `--decode-concurrency`, `--prefill-step-size`
+//!   (for the profile's batch), `--kv-bits`, `--max-tokens` (default 512,
 //!   the cap for a request that sends no `max_tokens`), `--temp`, `--top-p`, `--top-k`,
 //!   `--min-p`, `--draft-model`, `--num-draft-tokens`, `--chat-template-args` (JSON for the
 //!   tokenizer's `apply_chat_template`, e.g. `{"enable_thinking":false}`; a request's
@@ -347,6 +348,11 @@ pub fn launch_args(kind: EngineKind, p: &Profile, model: &str) -> Result<LaunchA
             if let Some(par) = p.parallel.filter(|n| *n > 1) {
                 out.args.extend([s("--decode-concurrency"), par.to_string()]);
             }
+            // The prompt is processed in steps of this many tokens: MLX-LM's nearest match to a
+            // batch size (`--prefill-step-size`, mlx_lm/server.py read 2026-12-15).
+            if let Some(b) = p.batch {
+                out.args.extend([s("--prefill-step-size"), b.to_string()]);
+            }
             if let Some(d) = p.draft() {
                 out.args.extend([s("--draft-model"), s(d)]);
                 if let Some(n) = p.draft_max {
@@ -375,7 +381,7 @@ pub fn launch_args(kind: EngineKind, p: &Profile, model: &str) -> Result<LaunchA
                 }
             }
             for (label, value) in performance_fields(p) {
-                if label == "draft model" {
+                if label == "draft model" || (label == "batch" && p.batch.is_some()) {
                     continue;
                 }
                 out.not_applied.push(format!("{label} {value} (MLX-LM has no flag for it)"));
@@ -675,12 +681,13 @@ mod tests {
         p.draft_model = Some("mlx-community/Qwen3-0.6B-4bit".into());
         p.draft_max = Some(4);
         p.threads = Some(8);
+        p.batch = Some(1024);
         let a = launch_args(EngineKind::MlxLm, &p, "m").unwrap();
         assert_eq!(
             a.args,
             vec![
                 "--model", "m", "--host", "127.0.0.1", "--port", "8090", "--max-tokens", "32768", "--top-p", "0.9", "--top-k", "40", "--min-p", "0.05",
-                "--draft-model", "mlx-community/Qwen3-0.6B-4bit", "--num-draft-tokens", "4",
+                "--prefill-step-size", "1024", "--draft-model", "mlx-community/Qwen3-0.6B-4bit", "--num-draft-tokens", "4",
             ]
         );
         // Repeat penalty has no server flag: it goes with each request as repetition_penalty.

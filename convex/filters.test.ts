@@ -19,7 +19,7 @@ describe("parseFilters", () => {
   it("keeps well-formed values and drops the rest", () => {
     const f = parseFilters(params("engine=llamacpp&suite=standard&run_type=quality&thinking=on&validity=noisy&gpu=RTX%205090&since=2026-11-01"));
     expect(f).toEqual({ engine: "llamacpp", suite: "standard", runType: "quality", thinking: "on", validity: "noisy", gpu: "rtx 5090", since: Date.parse("2026-11-01") });
-    const bad = parseFilters(params("engine=vllm&suite=Bad Suite&run_type=imported&thinking=maybe&validity=invalid&since=yesterday"));
+    const bad = parseFilters(params("engine=not-an-engine&suite=Bad Suite&run_type=imported&thinking=maybe&validity=invalid&since=yesterday"));
     expect(bad).toEqual({});
     expect(hasFilters(bad)).toBe(false);
     expect(hasFilters(parseFilters(params("model=x&limit=5")))).toBe(false);

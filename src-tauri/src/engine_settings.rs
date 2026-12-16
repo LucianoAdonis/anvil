@@ -33,13 +33,9 @@ pub(crate) async fn get_json(client: &reqwest::Client, url: &str, key: Option<&s
     r.json::<Value>().await.ok()
 }
 
-/// `<base>/<path>?model=<id>&autoload=false`: a model's own endpoint through the llama.cpp
-/// router, without loading a model that is not loaded.
+/// A model's own endpoint through the llama.cpp router, without loading it.
 fn router_url(base: &str, path: &str, id: &str) -> String {
-    match reqwest::Url::parse_with_params(&format!("{base}/{path}"), &[("model", id), ("autoload", "false")]) {
-        Ok(u) => u.to_string(),
-        Err(_) => format!("{base}/{path}"),
-    }
+    anvil_core::engines::router::model_url(base, path, id)
 }
 
 /// The GGUF a run serves: the `-m`/`--model` argument it was started with, else the profile's
@@ -72,7 +68,7 @@ fn estimate_for(share: Option<f64>, file: &str, profile: Option<&Profile>, r: &R
         .or_else(|| profile.and_then(|p| p.total_context()))?;
     let kv = r.kv_k.clone().or_else(|| profile.and_then(|p| p.kv_cache.clone())).unwrap_or_else(|| "f16".into());
     let slots = r.slots.or_else(|| profile.and_then(|p| p.parallel)).unwrap_or(1);
-    let budget = fit::memory_budget(&hardware::detect(), share);
+    let budget = fit::memory_budget(&hardware::detect_cached(), share);
     let input = fit::input_for_budget(&info, size, context, &kv, &budget, slots as u64)?;
     Some(Estimate { total_bytes: fit::estimate(&input).total_bytes })
 }

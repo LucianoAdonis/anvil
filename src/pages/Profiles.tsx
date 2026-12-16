@@ -8,9 +8,9 @@ import { refusalAfter, type Refusal } from "../lib/startOutcome";
 import { RefusalNote, StartedNote } from "../components/engines/StartDecisionNote";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
-import { Badge, Button, Card, EmptyState, Modal, Notice, PageHeader, Skeleton, Toggle } from "../components/ui";
+import { Badge, Button, Card, EmptyState, Field, Modal, Notice, PageHeader, Skeleton, Toggle } from "../components/ui";
 import { HelpTip } from "../components/help/HelpTip";
-import { AdvancedEditor, joinArgs, parseExtraValue, rowsFrom, type KvRow } from "../components/profiles/AdvancedEditor";
+import { AdvancedEditor, joinArgs, loaderEnvVar, parseExtraValue, rowsFrom, type KvRow } from "../components/profiles/AdvancedEditor";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { EffectPanel } from "../components/profiles/EffectPanel";
 import { LmStudioLoaded } from "../components/profiles/LmStudioLoaded";
@@ -19,6 +19,7 @@ import { DefaultDetail, DefaultsList, shortContext, type ApplyResult } from "../
 import { matchFile } from "./Optimize";
 import { optimizeIntent, useGoTo } from "../lib/nav";
 import { ForNewcomers, useExperience } from "../lib/experience";
+import { MOD } from "../lib/shortcuts";
 
 // Context, slots and GPU layers start at Auto: no flag, so the engine sizes them to the machine
 // and the engine panel shows what it picked. Thinking starts off (measured faster; see Thinking).
@@ -35,7 +36,17 @@ const DEFAULT_PROFILE: Omit<Profile, "name"> = {
   temperature: null,
 };
 
-const ENGINE_OPTIONS: EngineKind[] = ["lmstudio", "llamacpp", "ollama", "strata"];
+/** Every engine Anvil builds a start for: the native paths plus the ones that go through
+ * anvil-core's launch_args (KoboldCpp, llamafile, MLX-LM, llama-swap). */
+const ENGINE_OPTIONS: EngineKind[] = ["lmstudio", "llamacpp", "ollama", "strata", "koboldcpp", "llamafile", "mlxlm", "llamaswap"];
+
+/** Engines that load a GGUF file by path, so the Model box suggests the library's files. */
+const GGUF_ENGINES: EngineKind[] = ["llamacpp", "koboldcpp", "llamafile", "llamaswap"];
+
+/** The first validation problem about one field ("model is required"), from profileValidate. */
+function errorFor(errors: string[], field: string): number {
+  return errors.findIndex((e) => e.toLowerCase().startsWith(`${field} `));
+}
 
 /** What Auto means for each engine, under the Context and Parallel boxes. */
 const AUTO_CONTEXT_HINT: Partial<Record<EngineKind, string>> = {
@@ -93,6 +104,7 @@ function buildProfile(profile: Profile): Profile {
     ...(profile.args && profile.args.length ? { args: profile.args } : {}),
     ...(profile.env && Object.keys(profile.env).length ? { env: profile.env } : {}),
     ...(profile.engine === "llamacpp" && profile.own_server ? { own_server: true } : {}),
+    ...(profile.allow_loader_env ? { allow_loader_env: true } : {}),
   };
 }
 
@@ -144,6 +156,13 @@ export default function Profiles() {
   const [selectedDefault, setSelectedDefault] = useState<DefaultProfile | null>(null);
   const [engineFilter, setEngineFilter] = useState<EngineKind | "all">("all");
   const { showGuidance, isExpert } = useExperience();
+  // Read when a profile opens, also from the intent handler registered on the first render, so it
+  // must not be a stale closure: experts (or "show advanced by default") always get Advanced open.
+  const advancedOpenRef = useRef(false);
+  advancedOpenRef.current = advancedDefault || isExpert;
+  const [query, setQuery] = useState("");
+  // Start this profile once it is open (palette "Start <name>").
+  const startWhenOpen = useRef<string | null>(null);
   const [engines, setEngines] = useState<EngineStatus[]>([]);
   const [library, setLibrary] = useState<LibraryFile[]>([]);
   const [applyBusy, setApplyBusy] = useState(false);
@@ -274,19 +293,30 @@ export default function Profiles() {
       }).catch(() => {});
   }
 
-  // "New profile" from the command palette.
+  // "New profile", "Edit <name>" and "Start <name>" from the command palette, and links from
+  // other pages. The listener is registered once; it calls the latest handlers through a ref.
+  const onIntent = useRef<(intent: string | null) => void>(() => {});
+  onIntent.current = (intent) => {
+    if (intent === "new") handleNew();
+    else if (intent?.startsWith("select:")) openProfile(intent.slice("select:".length));
+    else if (intent?.startsWith("start:")) {
+      startWhenOpen.current = intent.slice("start:".length);
+      openProfile(startWhenOpen.current);
+    } else if (intent?.startsWith("engine:")) setEngineFilter(intent.slice("engine:".length) as EngineKind);
+  };
   useEffect(() => {
-    const go = () => {
-      const intent = takeIntent("profiles");
-      if (intent === "new") handleNew();
-      else if (intent?.startsWith("select:")) openProfile(intent.slice("select:".length));
-      else if (intent?.startsWith("engine:")) setEngineFilter(intent.slice("engine:".length) as EngineKind);
-    };
+    const go = () => onIntent.current(takeIntent("profiles"));
     go();
     window.addEventListener(INTENT_EVENT, go);
     return () => window.removeEventListener(INTENT_EVENT, go);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    if (editing && editingOriginal && startWhenOpen.current === editingOriginal) {
+      startWhenOpen.current = null;
+      void handleStart();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, editingOriginal]);
 
   function loadAdvanced(p: Profile | null) {
     setArgsText(joinArgs(p?.args));
@@ -294,7 +324,7 @@ export default function Profiles() {
     setExtraRows(rowsFrom(p?.extra));
     setEnvRows(rowsFrom(p?.env));
     const hasAdvanced = !!p && ((p.args?.length ?? 0) > 0 || Object.keys(p.extra ?? {}).length > 0 || Object.keys(p.env ?? {}).length > 0);
-    setAdvanced(advancedDefault || hasAdvanced);
+    setAdvanced(advancedOpenRef.current || hasAdvanced);
   }
 
   function handleNew() {
@@ -312,6 +342,18 @@ export default function Profiles() {
     setEditing({ ...profile });
     loadAdvanced(profile);
     setEditingOriginal(profile.name);
+    setErrors([]);
+    setStartResult(null);
+  }
+
+  /** A copy of the open profile under a free name, unsaved, to try one change against the original. */
+  function handleDuplicate() {
+    if (!editing) return;
+    const taken = new Set(profiles.map((p) => p.name.toLowerCase()));
+    let n = 2;
+    while (taken.has(`${editing.name}-${n}`.toLowerCase())) n++;
+    setEditing({ ...editing, name: `${editing.name}-${n}` });
+    setEditingOriginal(null);
     setErrors([]);
     setStartResult(null);
   }
@@ -352,14 +394,15 @@ export default function Profiles() {
     return profile;
   }
 
-  async function handleSave() {
+  /** `copy`: keep the original under its old name and save this one as a new profile. */
+  async function handleSave(opts: { copy?: boolean } = {}) {
     if (!editing) return;
     setSaving(true);
     try {
       const profile = await formProfile();
       if (!profile) return;
       const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-      const original = editingOriginal;
+      const original = opts.copy ? null : editingOriginal;
       const clash = profiles.find((p) => same(p.name, profile.name) && !(original && same(p.name, original)));
       if (clash && !window.confirm(`A profile named "${clash.name}" already exists. Replace it with this one?`)) return;
       if (clash && clash.name !== profile.name) await api.profileDelete(clash.name);
@@ -460,8 +503,26 @@ export default function Profiles() {
     const meta = engineMeta(e.engine);
     const fromDefault = defaults?.defaults.find((d) => d.id === e.name);
     const fromStatus = defaults?.status.find((x) => x.id === e.name);
+    const renaming = !!editingOriginal && editingOriginal !== e.name;
+    const engineChoices = ENGINE_OPTIONS.includes(e.engine) ? ENGINE_OPTIONS : [...ENGINE_OPTIONS, e.engine];
+    const invalid = (field: string) => {
+      const i = errorFor(errors, field);
+      return i < 0 ? {} : { "aria-invalid": true, "aria-describedby": `profile-error-${i}` };
+    };
+    // Ctrl+S saves and Ctrl+Enter starts from anywhere in the editor, the Advanced box included.
+    const onKeys = (ev: React.KeyboardEvent) => {
+      const mod = ev.ctrlKey || ev.metaKey;
+      if (!mod || ev.altKey) return;
+      if (ev.key.toLowerCase() === "s") {
+        ev.preventDefault();
+        if (!saving) void handleSave();
+      } else if (ev.key === "Enter" && exists && !renaming) {
+        ev.preventDefault();
+        void handleStart();
+      }
+    };
     return (
-      <Card className="profile-editor">
+      <Card className="profile-editor" onKeyDown={onKeys}>
         <div className="card-head">
           <EngineIcon {...meta} size={32} />
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -486,24 +547,26 @@ export default function Profiles() {
           <fieldset className="card-section" style={{ border: 0, padding: 0, margin: 0 }}>
             <legend className="fieldset-title">Identity</legend>
             <div className="form-3">
-              <label>
-                Name
-                <input type="text" value={e.name} onChange={(ev) => handleChange("name", ev.target.value)} />
-              </label>
-              <label>
-                <span>Engine <HelpTip term="engine" /></span>
+              <Field label="Name" hint={renaming ? `Save renames ${editingOriginal}; Save as copy keeps it.` : undefined}>
+                <input type="text" value={e.name} onChange={(ev) => handleChange("name", ev.target.value)} {...invalid("name")} />
+              </Field>
+              <Field label="Engine" help={<HelpTip term="engine" />}>
                 <select value={e.engine} onChange={(ev) => handleChange("engine", ev.target.value)}>
-                  {ENGINE_OPTIONS.map((k) => (
+                  {engineChoices.map((k) => (
                     <option key={k} value={k}>
                       {ENGINE_NAMES[k]}
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                <span>Model <HelpTip term="model" /></span>
-                <input type="text" value={e.model} placeholder="Model id or file" onChange={(ev) => handleChange("model", ev.target.value)} />
-              </label>
+              </Field>
+              <Field label="Model" help={<HelpTip term="model" />}>
+                <input type="text" value={e.model} placeholder="Model id or file" list={GGUF_ENGINES.includes(e.engine) ? "profile-model-files" : undefined} onChange={(ev) => handleChange("model", ev.target.value)} {...invalid("model")} />
+              </Field>
+              {GGUF_ENGINES.includes(e.engine) && (
+                <datalist id="profile-model-files">
+                  {library.filter((f) => /\.gguf$/i.test(f.file_name)).map((f) => <option key={f.path} value={f.path}>{f.file_name}</option>)}
+                </datalist>
+              )}
             </div>
           </fieldset>
 
@@ -525,8 +588,7 @@ export default function Profiles() {
                 autoHint={AUTO_SLOTS_HINT[e.engine] ?? "Auto: the engine's default"}
               />
               <GpuLayersField value={e.gpu_layers} onChange={(v) => handleChange("gpu_layers", v)} help={<HelpTip term="offload" />} />
-              <label>
-                <span>KV cache <HelpTip term="kv-cache-quant" /></span>
+              <Field label="KV cache" help={<HelpTip term="kv-cache-quant" />}>
                 <select value={e.kv_cache ?? ""} onChange={(ev) => handleChange("kv_cache", ev.target.value === "" ? null : ev.target.value)}>
                   {KV_CACHE_OPTIONS.map((opt) => (
                     <option key={opt == null ? "none" : opt} value={opt == null ? "" : opt}>
@@ -534,9 +596,8 @@ export default function Profiles() {
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                <span>Flash attention <HelpTip term="flash-attention" /></span>
+              </Field>
+              <Field label="Flash attention" help={<HelpTip term="flash-attention" />}>
                 <select value={e.flash_attention == null ? "" : String(e.flash_attention)} onChange={(ev) => handleChange("flash_attention", ev.target.value === "" ? null : ev.target.value === "true")}>
                   {FLASH_ATTENTION_OPTIONS.map((opt) => (
                     <option key={opt == null ? "default" : String(opt)} value={opt == null ? "" : String(opt)}>
@@ -544,11 +605,10 @@ export default function Profiles() {
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                <span>Port <HelpTip term="port" /></span>
-                <input type="number" value={e.port ?? ""} placeholder="engine default" onChange={(ev) => handleChange("port", ev.target.value === "" ? null : Number(ev.target.value))} />
-              </label>
+              </Field>
+              <Field label="Port" help={<HelpTip term="port" />}>
+                <input type="number" value={e.port ?? ""} placeholder="engine default" onChange={(ev) => handleChange("port", ev.target.value === "" ? null : Number(ev.target.value))} {...invalid("port")} />
+              </Field>
             </div>
             {e.engine === "llamacpp" && (
               <div style={{ marginTop: 12 }}>
@@ -570,8 +630,7 @@ export default function Profiles() {
           <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
             <legend className="fieldset-title">Generation</legend>
             <div className="form-3">
-              <label>
-                <span>Thinking <HelpTip term="thinking" /></span>
+              <Field label="Thinking" help={<HelpTip term="thinking" />}>
                 <select value={e.thinking} onChange={(ev) => handleChange("thinking", ev.target.value)}>
                   {THINKING_OPTIONS.map((opt) => (
                     <option key={opt} value={opt}>
@@ -579,11 +638,10 @@ export default function Profiles() {
                     </option>
                   ))}
                 </select>
-              </label>
-              <label>
-                <span>Temperature <HelpTip term="temperature" /></span>
-                <input type="number" step="0.1" value={e.temperature ?? ""} placeholder="engine default" onChange={(ev) => handleChange("temperature", ev.target.value === "" ? null : Number(ev.target.value))} />
-              </label>
+              </Field>
+              <Field label="Temperature" help={<HelpTip term="temperature" />}>
+                <input type="number" step="0.1" value={e.temperature ?? ""} placeholder="engine default" onChange={(ev) => handleChange("temperature", ev.target.value === "" ? null : Number(ev.target.value))} {...invalid("temperature")} />
+              </Field>
             </div>
           </fieldset>
         </form>
@@ -607,6 +665,16 @@ export default function Profiles() {
               envRows={envRows}
               onEnvRows={setEnvRows}
             />
+            {(e.allow_loader_env || envRows.some((r) => loaderEnvVar(r.key))) && (
+              <div style={{ marginTop: 12 }}>
+                <Toggle
+                  label="Allow PATH and library variables"
+                  hint="Lets this profile set PATH, LD_LIBRARY_PATH and similar variables, which change which programs and libraries the engine loads. Turn it on only for a build you trust. Imported profiles never keep it."
+                  checked={!!e.allow_loader_env}
+                  onChange={(ev) => handleChange("allow_loader_env", ev.target.checked)}
+                />
+              </div>
+            )}
           </div>
         )}
 
@@ -624,7 +692,7 @@ export default function Profiles() {
             <Notice tone="error">
               <ul>
                 {errors.map((err, i) => (
-                  <li key={i}>{err}</li>
+                  <li key={i} id={`profile-error-${i}`}>{err}</li>
                 ))}
               </ul>
             </Notice>
@@ -660,13 +728,17 @@ export default function Profiles() {
         )}
 
         <div className="card-foot wrap" style={{ marginTop: 20 }}>
-          <Button type="submit" form="profile-form" variant="primary" icon="check" loading={saving}>
-            Save
+          <Button type="submit" form="profile-form" variant="primary" icon="check" loading={saving} title={`Save (${MOD}+S)`}>
+            {renaming ? "Rename" : "Save"}
           </Button>
-          {exists && (
+          {renaming && (
+            <Button icon="copy" onClick={() => void handleSave({ copy: true })} title={`Keep ${editingOriginal} and save this as a new profile`}>Save as copy</Button>
+          )}
+          {exists && !renaming && (
             <>
-              <Button icon="play" onClick={() => void handleStart()}>Start</Button>
+              <Button icon="play" onClick={() => void handleStart()} title={`Start (${MOD}+Enter)`}>Start</Button>
               <Button icon="stop" onClick={handleStop}>Stop</Button>
+              <Button icon="copy" variant="ghost" onClick={handleDuplicate} title="A copy under a new name, to try one change against this profile">Duplicate</Button>
               <Button
                 icon="zap"
                 variant="ghost"
@@ -686,7 +758,8 @@ export default function Profiles() {
     );
   }
 
-  const shownProfiles = profiles.filter((p) => engineFilter === "all" || p.engine === engineFilter);
+  const q = query.trim().toLowerCase();
+  const shownProfiles = profiles.filter((p) => (engineFilter === "all" || p.engine === engineFilter) && (!q || p.name.toLowerCase().includes(q) || p.model.toLowerCase().includes(q)));
   const hiddenCount = defaults?.status.filter((x) => x.hidden).length ?? 0;
   const changedCopies = (defaults?.status ?? []).filter((x) => x.changed && x.copy).map((x) => x.copy as string);
 
@@ -716,10 +789,13 @@ export default function Profiles() {
         </label>
         <section aria-label="Saved profiles" className="stack" style={{ gap: 8 }}>
           <div className="side-head"><h2>Your profiles</h2>{loaded && <span className="small subtle num">{shownProfiles.length}</span>}</div>
+          {profiles.length > 3 && (
+            <input type="search" aria-label="Filter your profiles" placeholder="Filter by name or model" value={query} onChange={(ev) => setQuery(ev.target.value)} />
+          )}
           {!loaded ? (
             [0, 1].map((i) => <Skeleton key={i} height={64} />)
           ) : shownProfiles.length === 0 ? (
-            <EmptyState icon="profiles" title={profiles.length === 0 ? "No profiles of your own yet" : "None for this engine"} compact>
+            <EmptyState icon="profiles" title={profiles.length === 0 ? "No profiles of your own yet" : q ? "No profile matches" : "None for this engine"} compact>
               Apply or duplicate a built-in default below, create one with New profile, or save one from Optimize.
             </EmptyState>
           ) : (

@@ -6,8 +6,9 @@ name: claude-fix
 on:
   issues:
     types: [labeled]
+# Pushes and the pull request use the Claude GitHub App's token, not this one.
 permissions:
-  contents: write
+  contents: read
   pull-requests: write
   issues: write
   id-token: write
@@ -23,15 +24,15 @@ jobs:
       # request pushed with the workflow's own token would not start CI.
       - name: Checkout
         run: git clone -q "https://github.com/${{ github.repository }}.git" .
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      # No dependency caches: this job runs code an issue asked for, and a cache it saved on the
+      # default branch would be restored by every later run, release tags included.
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-          cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - run: pnpm install --frozen-lockfile
-      - uses: anthropics/claude-code-action@v1
+      - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           prompt: |
@@ -50,4 +51,4 @@ jobs:
             If you cannot reproduce or fix it with confidence, comment on the issue with what you found instead.
           claude_args: >-
             --max-turns 80
-            --allowedTools "Edit,Write,Read,Glob,Grep,Bash(pnpm:*),Bash(cargo:*),Bash(node:*),Bash(git:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh pr create:*),Bash(gh label create:*)"
+            --allowedTools "Edit,Write,Read,Glob,Grep,Bash(pnpm test:*),Bash(pnpm typecheck),Bash(pnpm exec vitest:*),Bash(cargo test:*),Bash(cargo check:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git add:*),Bash(git commit:*),Bash(git checkout -b claude/*),Bash(git push origin claude/*),Bash(git push -u origin claude/*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh pr create:*),Bash(gh label create:*)"

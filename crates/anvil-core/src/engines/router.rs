@@ -15,9 +15,13 @@
 //!   flags the build's `--help` lists.
 //! - Values are not quoted: a value runs to the end of the line or to the first `;` or `#`, and
 //!   surrounding blanks are dropped. A value with `;`, `#` or a line break cannot be written.
-//! - The router sets `host`, `port` and `alias` of each child itself and drops API key, SSL and
-//!   `models-*` keys from presets. A section name with `:` has its tag rewritten, so ids here
-//!   never contain one.
+//! - The router sets `host` and `port` of each child itself and drops API key, SSL and
+//!   `models-*` keys from presets. `alias = a,b` in a section adds routing names (checked
+//!   against llama.cpp master on 2026-12-15: server-models.cpp reads it, and a name or alias
+//!   that two sections share makes the load fail). A section name with `:` has its tag
+//!   rewritten, so ids here never contain one.
+//! - Keys are kept in a sorted map per section and every spelling maps to one option, so two
+//!   spellings of one option would not keep command-line order: Anvil writes one key per option.
 //! - `GET /models` lists every model with `status.value` (`unloaded`, `loading`, `loaded`,
 //!   `sleeping`, `downloading`, `incomplete`) plus `failed` and `exit_code` after a crash;
 //!   `?reload=1` reads the preset file again (a running model whose preset changed is
@@ -35,7 +39,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::flags::{looks_like_flag, HelpFlags, LlamaNames};
+use super::flags::{flags_in, looks_like_flag, HelpFlags, LlamaNames};
 use super::EngineKind;
 use crate::profiles::Profile;
 use crate::{Error, Result};
@@ -94,14 +98,64 @@ pub struct RouterEntry {
     pub options: Vec<(String, String)>,
 }
 
-/// Flags the router sets or refuses in a preset: the model is the section's own `model` key,
-/// host, port and alias are the router's, and keys are a router setting.
-const ROUTER_OWNED: &[&str] = &["-m", "--model", "--host", "--port", "-a", "--alias", "--api-key", "--api-key-file", "--ssl-key-file", "--ssl-cert-file"];
+/// Flags the router sets in a preset, dropped from it: the model is the section's own `model`
+/// key, and host and port are the router's.
+const ROUTER_OWNED: &[&str] = &["-m", "--model", "--host", "--port"];
+
+/// Flags of a profile's own that only a whole server can take (the router's host, API key and
+/// TLS are its own, set in Settings): such a profile gets a server of its own, with this reason.
+const SERVER_ONLY: &[&str] = &["--host", "--api-key", "--api-key-file", "--ssl-key-file", "--ssl-cert-file"];
+
+/// `-a` / `--alias`: extra names the router routes to the model (written as `alias = a,b`).
+const ALIAS: &[&str] = &["-a", "--alias"];
+
+/// Spellings of one llama-server option, for builds whose help was not read (checked against
+/// llama.cpp's `common/arg.cpp` on 2026-12-15). A preset keeps one key per option: the INI
+/// reader sorts keys by name, so two spellings of one option would not keep command-line order.
+const SAME_OPTION: &[&[&str]] = &[
+    &["-c", "--ctx-size"],
+    &["-np", "--parallel"],
+    &["-ngl", "--gpu-layers", "--n-gpu-layers"],
+    &["-lv", "--verbosity", "--log-verbosity"],
+    &["-fa", "--flash-attn"],
+    &["-ctk", "--cache-type-k"],
+    &["-ctv", "--cache-type-v"],
+    &["-cmoe", "--cpu-moe"],
+    &["-ncmoe", "--n-cpu-moe"],
+    &["-b", "--batch-size"],
+    &["-ub", "--ubatch-size"],
+    &["-t", "--threads"],
+    &["-tb", "--threads-batch"],
+    &["-lm", "--load-mode"],
+    &["-fitt", "--fit-target"],
+    &["-ts", "--tensor-split"],
+    &["-mg", "--main-gpu"],
+    &["-mm", "--mmproj"],
+    &["-md", "--model-draft", "--spec-draft-model"],
+    &["-rea", "--reasoning"],
+    &["--temp", "--temperature"],
+    &["-a", "--alias"],
+];
+
+/// A name for the option `flag` sets, the same for each of its spellings.
+fn option_of(flag: &str, help: Option<&HelpFlags>) -> String {
+    let group: Option<Vec<String>> = help.and_then(|h| h.same_option(flag)).map(<[String]>::to_vec).or_else(|| SAME_OPTION.iter().find(|g| g.contains(&flag)).map(|g| g.iter().map(|s| s.to_string()).collect()));
+    match group {
+        Some(g) => g.iter().filter(|n| n.starts_with("--")).min().cloned().unwrap_or_else(|| flag.to_string()),
+        None => flag.to_string(),
+    }
+}
 
 /// A value the INI reader keeps whole: no `;` or `#` (a comment starts there), no line break,
 /// and no blanks around it (they are dropped).
 fn ini_safe(v: &str) -> bool {
     !v.contains([';', '#', '\n', '\r']) && v.trim() == v
+}
+
+/// A preset key: letters, digits, `-` and `_`, starting with a letter or digit. Anything else
+/// (a newline, `[`, `=`) could write extra lines or sections into the preset file.
+fn ini_key_safe(k: &str) -> bool {
+    k.starts_with(|c: char| c.is_ascii_alphanumeric()) && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 /// Command-line arguments as preset keys, in order: `--flag value` becomes `flag = value`,
@@ -155,13 +209,28 @@ pub fn entry_for(p: &Profile, key: &str, id: &str, model_path: &str, names: Llam
     if !process_env.is_empty() {
         return Err(format!("its environment variables ({}) apply to a whole process", process_env.join(", ")));
     }
+    let raw: Vec<String> = flags_in(&p.args).into_iter().chain(p.extra.keys().map(|k| format!("--{}", k.trim_start_matches('-')))).collect();
+    if let Some(f) = raw.iter().find(|f| SERVER_ONLY.contains(&f.as_str())) {
+        return Err(format!("it sets {f}, which is the router's (set the router's host and API key in Settings)"));
+    }
     let spawned = p.with_auto_mmproj(Some(model_path));
+    // No `-lv 4` in presets: it exists so Anvil can read a server's load log, and router models
+    // share one console Anvil does not read (it logs every token at that level).
+    let names = LlamaNames { trace_log: false, ..names };
     let args = spawned.llama_server_args_with(model_path, names);
     let pairs = args_to_options(&args)?;
     let help = help.filter(|h| !h.is_empty());
     let mut options = vec![("model".to_string(), model_path.to_string())];
+    // Option name -> index in `options`: a later spelling of the same option replaces the value
+    // in place, the way the last one wins on a command line.
+    let mut at: BTreeMap<String, usize> = BTreeMap::new();
+    let mut aliases: Vec<String> = Vec::new();
     for (k, v, flag) in pairs {
         if ROUTER_OWNED.contains(&flag.as_str()) {
+            continue;
+        }
+        if ALIAS.contains(&flag.as_str()) {
+            aliases.extend(v.split(',').map(str::trim).filter(|a| !a.is_empty()).map(str::to_string));
             continue;
         }
         if let Some(h) = help {
@@ -172,12 +241,32 @@ pub fn entry_for(p: &Profile, key: &str, id: &str, model_path: &str, names: Llam
                 });
             }
         }
+        if !ini_key_safe(&k) {
+            return Err(format!("the flag {flag:?} is not a plain option name, which the router's preset file cannot hold"));
+        }
         if !ini_safe(&v) {
             return Err(format!("the value of {flag} has a ; or # in it, which the router's preset file cannot hold"));
         }
-        options.push((k, v));
+        let option = option_of(&flag, help);
+        match at.get(&option) {
+            Some(&i) => options[i].1 = v,
+            None => {
+                at.insert(option, options.len());
+                options.push((k, v));
+            }
+        }
+    }
+    if !aliases.is_empty() {
+        if aliases.iter().any(|a| !ini_safe(a) || a.contains(':')) {
+            return Err("its --alias has a character the router's preset file cannot hold".into());
+        }
+        aliases.dedup();
+        options.push(("alias".into(), aliases.join(",")));
     }
     for (k, v) in &p.env {
+        if !ini_key_safe(k) {
+            return Err(format!("the environment variable name {k:?} is not a plain option name"));
+        }
         if !ini_safe(v) {
             return Err(format!("the value of {k} has a ; or # in it, which the router's preset file cannot hold"));
         }
@@ -188,6 +277,11 @@ pub fn entry_for(p: &Profile, key: &str, id: &str, model_path: &str, names: Llam
 
 /// The preset file for `entries` (ids must be unique; a later entry with the same id wins).
 pub fn preset_ini(entries: &[RouterEntry]) -> String {
+    preset_ini_with(entries, &[])
+}
+
+/// The preset file, with `global` options in a `[*]` section that every model gets.
+pub fn preset_ini_with(entries: &[RouterEntry], global: &[(String, String)]) -> String {
     let mut seen = std::collections::BTreeMap::new();
     for (i, e) in entries.iter().enumerate() {
         seen.insert(e.id.clone(), i);
@@ -197,6 +291,12 @@ pub fn preset_ini(entries: &[RouterEntry]) -> String {
          ; starts a model in the router: change the profiles in Anvil instead.\n\
          version = 1\n",
     );
+    if !global.is_empty() {
+        out.push_str("\n; Every model (Settings, llama.cpp router)\n[*]\n");
+        for (k, v) in global {
+            out.push_str(&format!("{k} = {v}\n"));
+        }
+    }
     for (i, e) in entries.iter().enumerate() {
         if seen.get(&e.id) != Some(&i) {
             continue;
@@ -209,14 +309,162 @@ pub fn preset_ini(entries: &[RouterEntry]) -> String {
     out
 }
 
-/// The router's own command line (after the program): the preset file, loopback on `port`, and
-/// a 1 GiB free-memory margin per GPU when the build has `--models-memory-margin`, so a model
-/// loaded on demand unloads idle ones instead of failing for lack of memory.
-pub fn router_args(preset_path: &str, port: u16, help: Option<&HelpFlags>) -> Vec<String> {
-    let mut args: Vec<String> = vec!["--models-preset".into(), preset_path.into(), "--host".into(), "127.0.0.1".into(), "--port".into(), port.to_string()];
+/// One entry as the preset file holds it (`[id]` and its keys), for the editor's preview.
+pub fn section_text(e: &RouterEntry) -> String {
+    let mut out = format!("[{}]", e.id);
+    for (k, v) in &e.options {
+        out.push_str(&format!("\n{k} = {v}"));
+    }
+    out
+}
+
+/// The names a preset entry answers to: its id and its aliases.
+pub fn entry_names(e: &RouterEntry) -> Vec<String> {
+    let mut out = vec![e.id.clone()];
+    if let Some((_, a)) = e.options.iter().find(|(k, _)| k == "alias") {
+        out.extend(a.split(',').map(str::trim).filter(|x| !x.is_empty()).map(str::to_string));
+    }
+    out
+}
+
+/// Entries in write order with every router name unique, and the ones left out with why. A later
+/// entry of the same run (same key) replaces the earlier one (an unsaved start of a saved profile
+/// wins over the saved one); one of another run whose id or alias is taken is left out: the
+/// router refuses the whole file when two sections share a name, and a silent overwrite would
+/// load one profile's flags under another's name. Names compare exactly (the router does).
+pub fn dedupe(entries: Vec<RouterEntry>) -> (Vec<RouterEntry>, Vec<(String, String)>) {
+    let mut kept: Vec<RouterEntry> = Vec::new();
+    let mut left = Vec::new();
+    for e in entries {
+        if let Some(i) = kept.iter().position(|k| k.key == e.key) {
+            kept.remove(i);
+        }
+        let names = entry_names(&e);
+        let clash = kept.iter().find(|k| entry_names(k).iter().any(|n| names.contains(n)));
+        match clash {
+            Some(k) => {
+                let name = entry_names(k).into_iter().find(|n| names.contains(n)).unwrap_or_default();
+                left.push((e.key.clone(), format!("its router name \"{name}\" is already {}'s", k.key)));
+            }
+            None => kept.push(e),
+        }
+    }
+    (kept, left)
+}
+
+/// Router-wide options from Settings (`Settings::llamacpp_router_options`). All empty by
+/// default: loopback on 9931 or the next free port, llama.cpp's own model limit, no key.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct RouterSettings {
+    /// The port to use instead of 9931.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+    /// Fail when the port is taken instead of moving to the next free one (tools configured for
+    /// the port would silently reach nothing).
+    pub strict_port: bool,
+    /// `--models-max`: how many models stay loaded at once (llama.cpp's default is 4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub models_max: Option<u32>,
+    /// `--host`: `127.0.0.1` when unset; `0.0.0.0` serves the network (needs `api_key`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    /// Require an API key. Anvil makes one and keeps it in its key store for the router's
+    /// address (never in settings); tools send it as a Bearer token.
+    pub api_key: bool,
+    /// `sleep-idle-seconds` for every model: an idle model frees its memory and wakes on the
+    /// next request.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sleep_idle_seconds: Option<u32>,
+    /// `cache-ram` (MiB of host RAM for prompt caches) for every model; unset: Anvil's default
+    /// (`default_cache_ram`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cache_ram_mib: Option<u32>,
+    /// More router flags, as on a command line (checked against the build's help).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub extra_args: Vec<String>,
+}
+
+/// Flags of the router's command line that Anvil sets itself.
+const ROUTER_ARGS_OWNED: &[&str] = &["--models-preset", "--host", "--port", "--api-key", "--api-key-file", "--models-max", "-m", "--model"];
+
+impl RouterSettings {
+    /// The host the router listens on.
+    pub fn host(&self) -> &str {
+        self.host.as_deref().map(str::trim).filter(|h| !h.is_empty()).unwrap_or("127.0.0.1")
+    }
+
+    /// Whether the router can be reached from other machines.
+    pub fn serves_network(&self) -> bool {
+        !matches!(self.host(), "127.0.0.1" | "localhost" | "::1")
+    }
+
+    /// Problems, as sentences (empty: fine). `help`: the build's help, when read.
+    pub fn validate(&self, help: Option<&HelpFlags>) -> Vec<String> {
+        let mut out = Vec::new();
+        if self.port.is_some_and(|p| p < 1024) {
+            out.push("the router's port must be 1024 or higher".into());
+        }
+        if self.models_max == Some(0) {
+            out.push("models at once must be 1 or more".into());
+        }
+        if self.host().contains(char::is_whitespace) {
+            out.push("the router's host has a blank in it".into());
+        }
+        if self.serves_network() && !self.api_key {
+            out.push("a router that serves the network needs an API key".into());
+        }
+        let help = help.filter(|h| !h.is_empty());
+        for f in flags_in(&self.extra_args) {
+            if ROUTER_ARGS_OWNED.contains(&f.as_str()) {
+                out.push(format!("{f} is set by Anvil; use the router fields instead"));
+            } else if help.is_some_and(|h| !h.accepts(&f)) {
+                out.push(format!("this llama.cpp build does not take {f}"));
+            }
+        }
+        if self.extra_args.first().is_some_and(|a| !looks_like_flag(a)) {
+            out.push("extra router arguments must start with a flag".into());
+        }
+        out
+    }
+
+    /// The `[*]` section: options every model in the router gets. Only keys the build takes
+    /// (an unknown key fails the whole file). `default_cache_ram`: Anvil's default when the
+    /// user set none.
+    pub fn global_options(&self, help: Option<&HelpFlags>, default_cache_ram: Option<u32>) -> Vec<(String, String)> {
+        let takes = |f: &str| help.filter(|h| !h.is_empty()).is_some_and(|h| h.accepts(f));
+        let mut out = Vec::new();
+        if let Some(mib) = self.cache_ram_mib.or(default_cache_ram).filter(|_| takes("--cache-ram")) {
+            out.push(("cache-ram".to_string(), mib.to_string()));
+        }
+        if let Some(s) = self.sleep_idle_seconds.filter(|_| takes("--sleep-idle-seconds")) {
+            out.push(("sleep-idle-seconds".to_string(), s.to_string()));
+        }
+        out
+    }
+}
+
+/// The prompt cache each router model may keep in host RAM by default, in MiB. llama-server's
+/// own default is 8192 per server, and in the router every model has its own: with four models
+/// that is 32 GiB, on a unified-memory Mac the same memory the GPU uses. 2048 on unified-memory
+/// machines with 32 GB or less, else llama.cpp's default (`None`).
+pub fn default_cache_ram(unified_memory: bool, ram_mb: u64) -> Option<u32> {
+    (unified_memory && ram_mb > 0 && ram_mb <= 32 * 1024).then_some(2048)
+}
+
+/// The router's own command line (after the program): the preset file, the host and `port`,
+/// a 1 GiB free-memory margin per GPU when the build has `--models-memory-margin` (a model
+/// loaded on demand unloads idle ones instead of failing for lack of memory), and the options
+/// from Settings. The API key goes in the environment (`LLAMA_ARG_API_KEY`), not here.
+pub fn router_args(preset_path: &str, port: u16, help: Option<&HelpFlags>, rs: &RouterSettings) -> Vec<String> {
+    let mut args: Vec<String> = vec!["--models-preset".into(), preset_path.into(), "--host".into(), rs.host().into(), "--port".into(), port.to_string()];
     if help.is_some_and(|h| h.accepts("--models-memory-margin")) {
         args.extend(["--models-memory-margin".into(), MEMORY_MARGIN_MIB.to_string()]);
     }
+    if let Some(n) = rs.models_max.filter(|n| *n > 0) {
+        args.extend(["--models-max".into(), n.to_string()]);
+    }
+    args.extend(rs.extra_args.iter().cloned());
     args
 }
 
@@ -340,6 +588,16 @@ pub fn preset_contexts(ini: &str) -> BTreeMap<String, u64> {
     out
 }
 
+/// `<base>/<path>?model=<id>&autoload=false`: one model's own endpoint through the router,
+/// without loading it when it is not loaded.
+pub fn model_url(base: &str, path: &str, id: &str) -> String {
+    let base = base.trim_end_matches('/');
+    match reqwest::Url::parse_with_params(&format!("{base}/{path}"), &[("model", id), ("autoload", "false")]) {
+        Ok(u) => u.to_string(),
+        Err(_) => format!("{base}/{path}"),
+    }
+}
+
 /// Whether a `/props` body is a router's (`"role": "router"`).
 pub fn is_router_props(body: &str) -> bool {
     serde_json::from_str::<Value>(body).ok().and_then(|v| v.get("role").and_then(Value::as_str).map(|r| r == "router")).unwrap_or(false)
@@ -450,7 +708,7 @@ mod tests {
         }
     }
 
-    const ALL: &[&str] = &["-m", "-c", "-np", "-ngl", "--host", "--port", "-lv", "-fa", "-ctk", "-ctv", "--jinja", "--reasoning-budget", "--temp", "--models-preset", "--no-mmap", "--top-k"];
+    const ALL: &[&str] = &["-m", "-c", "-np", "-ngl", "--host", "--port", "-lv", "-fa", "-ctk", "-ctv", "--jinja", "--reasoning", "--reasoning-budget", "--temp", "--models-preset", "--no-mmap", "--top-k"];
 
     #[test]
     fn router_support_comes_from_the_help() {
@@ -483,13 +741,16 @@ mod tests {
     fn a_profile_becomes_a_preset_without_host_port_or_model_flags() {
         let e = entry_for(&profile(), "qwen 32k", "qwen-32k", "/models/Qwen3-8B-Q4_K_M.gguf", LlamaNames::CURRENT, Some(&help(ALL))).unwrap();
         let keys: Vec<&str> = e.options.iter().map(|(k, _)| k.as_str()).collect();
-        assert_eq!(keys, vec!["model", "c", "np", "ngl", "lv", "fa", "ctk", "ctv", "jinja", "reasoning-budget", "temp"]);
+        assert_eq!(keys, vec!["model", "c", "np", "ngl", "fa", "ctk", "ctv", "jinja", "reasoning", "temp"]);
         let get = |k: &str| e.options.iter().find(|(x, _)| x == k).map(|(_, v)| v.as_str());
         assert_eq!(get("model"), Some("/models/Qwen3-8B-Q4_K_M.gguf"));
         assert_eq!(get("c"), Some("65536"), "the total context: 32768 per slot times 2 slots");
         assert_eq!(get("ngl"), Some("all"));
-        assert_eq!(get("reasoning-budget"), Some("0"));
+        assert_eq!(get("reasoning"), Some("off"), "a template default that clients can still turn on");
         assert_eq!(get("jinja"), Some("true"));
+        // A build without --reasoning keeps the old budget switch.
+        let old = entry_for(&profile(), "q", "q", "/m/a.gguf", LlamaNames { reasoning_switch: false, ..LlamaNames::CURRENT }, None).unwrap();
+        assert!(old.options.contains(&("reasoning-budget".into(), "0".into())));
     }
 
     #[test]
@@ -497,7 +758,7 @@ mod tests {
         let p = Profile { name: "auto".into(), model: "/m/a.gguf".into(), mmproj: Some("off".into()), thinking: Thinking::Default, ..Profile::default() };
         let e = entry_for(&p, "auto", "auto", "/m/a.gguf", LlamaNames::CURRENT, None).unwrap();
         let keys: Vec<&str> = e.options.iter().map(|(k, _)| k.as_str()).collect();
-        assert_eq!(keys, vec!["model", "lv", "jinja"]);
+        assert_eq!(keys, vec!["model", "jinja"], "no trace log level in the router");
     }
 
     #[test]
@@ -513,6 +774,12 @@ mod tests {
         assert!(e.options.contains(&("LLAMA_ARG_CACHE_RAM".into(), "0".into())));
 
         let mut p = profile();
+        p.args = vec!["--x.y".into(), "1".into()];
+        let why = entry_for(&p, "k", "k", "/m/a.gguf", LlamaNames::CURRENT, None).unwrap_err();
+        assert!(why.contains("plain option name"), "{why}");
+        assert!(ini_key_safe("n-gpu-layers") && ini_key_safe("LLAMA_ARG_X") && !ini_key_safe("x\n[y]") && !ini_key_safe("-a"));
+
+        let mut p = profile();
         p.args = vec!["--made-up".into()];
         let why = entry_for(&p, "k", "k", "/m/a.gguf", LlamaNames::CURRENT, Some(&help(ALL))).unwrap_err();
         assert!(why.contains("--made-up"), "{why}");
@@ -526,11 +793,55 @@ mod tests {
     }
 
     #[test]
-    fn raw_alias_and_port_are_the_routers() {
+    fn raw_port_is_the_routers_and_an_alias_is_kept() {
         let mut p = profile();
-        p.args = vec!["--alias".into(), "mine".into(), "--port=9".into()];
+        p.args = vec!["--alias".into(), "mine,gpt-4o".into(), "--port=9".into(), "-a".into(), "other".into()];
         let e = entry_for(&p, "k", "k", "/m/a.gguf", LlamaNames::CURRENT, None).unwrap();
-        assert!(!e.options.iter().any(|(k, _)| k == "alias" || k == "port" || k == "host"));
+        assert!(!e.options.iter().any(|(k, _)| k == "port" || k == "host"));
+        assert!(e.options.contains(&("alias".into(), "mine,gpt-4o,other".into())));
+        assert_eq!(entry_names(&e), vec!["k", "mine", "gpt-4o", "other"]);
+    }
+
+    #[test]
+    fn raw_host_or_api_key_needs_its_own_server() {
+        for flag in ["--host", "--api-key", "--api-key-file", "--ssl-cert-file"] {
+            let mut p = profile();
+            p.args = vec![flag.into(), "x".into()];
+            let why = entry_for(&p, "k", "k", "/m/a.gguf", LlamaNames::CURRENT, None).unwrap_err();
+            assert!(why.contains(flag) && why.contains("Settings"), "{why}");
+        }
+    }
+
+    #[test]
+    fn two_spellings_of_one_option_keep_the_last_value() {
+        let mut p = profile();
+        p.args = vec!["--n-gpu-layers".into(), "30".into(), "--cache-type-k".into(), "f16".into()];
+        let e = entry_for(&p, "k", "k", "/m/a.gguf", LlamaNames::CURRENT, None).unwrap();
+        let ngl: Vec<&(String, String)> = e.options.iter().filter(|(k, _)| k == "ngl" || k == "n-gpu-layers" || k == "gpu-layers").collect();
+        assert_eq!(ngl, vec![&("ngl".to_string(), "30".to_string())], "one key, the raw value wins as on a command line");
+        let ctk: Vec<&(String, String)> = e.options.iter().filter(|(k, _)| k == "ctk" || k == "cache-type-k").collect();
+        assert_eq!(ctk, vec![&("ctk".to_string(), "f16".to_string())]);
+        // The same with the build's own help.
+        let h = HelpFlags { groups: vec![vec!["-ngl".into(), "--gpu-layers".into(), "--n-gpu-layers".into()]], ..help(&["-ngl", "--gpu-layers", "--n-gpu-layers", "-c", "-np", "-lv", "-fa", "-ctk", "--cache-type-k", "-ctv", "--jinja", "--reasoning", "--temp"]) };
+        let e = entry_for(&p, "k", "k", "/m/a.gguf", LlamaNames::CURRENT, Some(&h)).unwrap();
+        assert_eq!(e.options.iter().filter(|(k, _)| k.contains("gpu-layers") || k == "ngl").count(), 1);
+    }
+
+    #[test]
+    fn colliding_router_names_are_left_out() {
+        let e = |id: &str, key: &str, alias: Option<&str>| {
+            let mut options = vec![("model".to_string(), format!("/m/{key}.gguf"))];
+            if let Some(a) = alias {
+                options.push(("alias".into(), a.into()));
+            }
+            RouterEntry { id: id.into(), key: key.into(), options }
+        };
+        let (kept, left) = dedupe(vec![e("a", "A", None), e("b", "B", Some("x")), e("a", "llamacpp-quick-a", None), e("c", "C", Some("x")), e("A", "A2", None), e("a", "A", Some("y"))]);
+        let ids: Vec<(&str, &str)> = kept.iter().map(|k| (k.id.as_str(), k.key.as_str())).collect();
+        assert_eq!(ids, vec![("b", "B"), ("A", "A2"), ("a", "A")], "same key: the later entry wins; case differs: another name");
+        assert_eq!(left.len(), 2);
+        assert!(left[0].0 == "llamacpp-quick-a" && left[0].1.contains("\"a\"") && left[0].1.contains("A's"), "{left:?}");
+        assert!(left[1].0 == "C" && left[1].1.contains("\"x\""), "{left:?}");
     }
 
     #[test]
@@ -548,11 +859,36 @@ mod tests {
 
     #[test]
     fn router_command_line() {
-        let a = router_args("/h/llamacpp-router.ini", 9931, Some(&help(ALL)));
+        let none = RouterSettings::default();
+        let a = router_args("/h/llamacpp-router.ini", 9931, Some(&help(ALL)), &none);
         assert_eq!(a, vec!["--models-preset", "/h/llamacpp-router.ini", "--host", "127.0.0.1", "--port", "9931"]);
         let mut h = help(ALL);
         h.flags.insert("--models-memory-margin".into());
-        assert!(router_args("/p", 9932, Some(&h)).ends_with(&["--models-memory-margin".to_string(), "1024".to_string()]));
+        assert!(router_args("/p", 9932, Some(&h), &none).ends_with(&["--models-memory-margin".to_string(), "1024".to_string()]));
+        let rs = RouterSettings { models_max: Some(1), host: Some("0.0.0.0".into()), api_key: true, extra_args: vec!["--models-autoload".into()], ..Default::default() };
+        let a = router_args("/p", 9931, None, &rs);
+        assert_eq!(a, vec!["--models-preset", "/p", "--host", "0.0.0.0", "--port", "9931", "--models-max", "1", "--models-autoload"]);
+    }
+
+    #[test]
+    fn router_settings_are_checked() {
+        let h = help(&["--models-max", "--models-autoload", "--cache-ram", "--sleep-idle-seconds"]);
+        assert!(RouterSettings::default().validate(Some(&h)).is_empty());
+        let lan = RouterSettings { host: Some("0.0.0.0".into()), ..Default::default() };
+        assert!(lan.validate(None).iter().any(|e| e.contains("API key")));
+        let bad = RouterSettings { port: Some(80), models_max: Some(0), extra_args: vec!["--port".into(), "1".into(), "--made-up".into()], ..Default::default() };
+        let errs = bad.validate(Some(&h));
+        assert_eq!(errs.len(), 4, "{errs:?}");
+        // The [*] section: only keys the build takes.
+        let rs = RouterSettings { sleep_idle_seconds: Some(300), ..Default::default() };
+        assert_eq!(rs.global_options(Some(&h), Some(2048)), vec![("cache-ram".to_string(), "2048".to_string()), ("sleep-idle-seconds".to_string(), "300".to_string())]);
+        assert!(rs.global_options(None, Some(2048)).is_empty(), "no help, no keys the build may refuse");
+        let ini = preset_ini_with(&[], &rs.global_options(Some(&h), None));
+        assert!(ini.contains("[*]\nsleep-idle-seconds = 300\n"), "{ini}");
+        assert!(!preset_ini(&[]).contains("[*]"));
+        assert_eq!(default_cache_ram(true, 24 * 1024), Some(2048));
+        assert_eq!(default_cache_ram(true, 64 * 1024), None);
+        assert_eq!(default_cache_ram(false, 16 * 1024), None);
     }
 
     #[test]
@@ -587,7 +923,7 @@ mod tests {
 
     #[test]
     fn preview_steps() {
-        let args = router_args("/h/My Anvil/llamacpp-router.ini", 9931, None);
+        let args = router_args("/h/My Anvil/llamacpp-router.ini", 9931, None, &RouterSettings::default());
         let steps = load_steps(Some(("/opt/homebrew/bin/llama-server", &args)), "http://127.0.0.1:9931/", "qwen-32k");
         assert_eq!(steps.len(), 2);
         assert!(steps[0].starts_with("/opt/homebrew/bin/llama-server --models-preset "));
@@ -595,6 +931,8 @@ mod tests {
         assert_eq!(steps[1], r#"POST http://127.0.0.1:9931/models/load {"model":"qwen-32k"}"#);
         assert_eq!(load_steps(None, "http://127.0.0.1:9931", "a").len(), 1);
         assert!(editor_note("a").contains("\"a\""));
+        let e = RouterEntry { id: "a".into(), key: "A".into(), options: vec![("model".into(), "/m/a.gguf".into()), ("c".into(), "8192".into())] };
+        assert_eq!(section_text(&e), "[a]\nmodel = /m/a.gguf\nc = 8192");
     }
 
     #[test]

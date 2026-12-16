@@ -6,7 +6,12 @@
 // state, a quality check summary and multi-agent levels; version 1 bodies are still accepted
 // unchanged, so older apps keep working.
 
-export const ENGINES = ["strata", "lmstudio", "llamacpp", "ollama", "openai"] as const;
+/** Every engine kind the app knows (anvil-core `EngineKind::ALL`, serde names). A Rust test
+ *  (share.rs `convex_accepts_every_engine_kind`) fails when the app gains a kind missing here. */
+export const ENGINES = [
+  "lmstudio", "llamacpp", "ollama", "strata", "koboldcpp", "llamafile", "llamaswap", "mlxlm", "vllm", "sglang",
+  "tabbyapi", "textgen", "jan", "localai", "lemonade", "gpt4all", "msty", "basalt", "mistralrs", "dmr", "openai",
+] as const;
 export const SUITES = ["quick", "standard", "deep"] as const;
 export const THINKING = ["off", "on", "default"] as const;
 export const VALIDITY = ["valid", "noisy"] as const;
@@ -62,6 +67,10 @@ export interface SharedScenario {
   decode_cv: number;
   aggregate_tps: number;
   errors: number;
+  /** Extra (0.6.2): median output tokens per request; absent when not sent. */
+  output_tokens?: number;
+  /** Extra (0.6.2): requests that stopped under 80% of a fixed output target. */
+  ended_early?: number;
 }
 
 export interface SharedHardware {
@@ -98,6 +107,13 @@ export interface Submission {
   quant: string | null;
   /** v2, optional: KV cache type (f16, q8_0); null when unknown. */
   kv_type: string | null;
+  /** Extra (0.6.2): the engine contradicted the profile the run was started with. Such rows
+   *  are never ranked against others. */
+  settings_not_verified: boolean;
+  /** Extra (0.6.2): which settings differed ("slots", "context", ...). */
+  settings_mismatch: string[];
+  /** Server-computed plausibility flags (see plausibilityFlags). */
+  flags: string[];
 }
 
 export type Validation = { ok: true; value: Submission } | { ok: false; errors: string[] };
@@ -162,6 +178,10 @@ export function validateSubmission(body: unknown, now: number): Validation {
   const str = (path: string, value: unknown, min?: number, max?: number, pattern?: RegExp): string | undefined => {
     if (typeof value !== "string") {
       err(path, "must be a string");
+      return undefined;
+    }
+    if (HIDDEN_CHARS.test(value)) {
+      err(path, "must not contain control or text-direction characters");
       return undefined;
     }
     if (min !== undefined && value.length < min) {
@@ -317,6 +337,10 @@ export function validateSubmission(body: unknown, now: number): Validation {
       err("model", "must be a string of 1 to 200 characters");
     } else if (isPath) {
       err("model", "must be a model name, not a path");
+    } else if (HIDDEN_CHARS.test(obj.model)) {
+      err("model", "must not contain control or text-direction characters");
+    } else if (obj.model.includes("://")) {
+      err("model", "must be a model name, not a link");
     } else {
       model = obj.model;
     }
@@ -346,6 +370,7 @@ export function validateSubmission(body: unknown, now: number): Validation {
       let gpuOk = true;
       for (let i = 0; i < hw.gpus.length; i++) {
         const g = str(`hardware.gpus[${i}]`, hw.gpus[i], 1, 120);
+        if (g !== undefined && g.includes("://")) err(`hardware.gpus[${i}]`, "must be a GPU name, not a link");
         if (g === undefined) {
           gpuOk = false;
         } else {
@@ -407,6 +432,8 @@ export function validateSubmission(body: unknown, now: number): Validation {
       const decode_cv = num(`scenarios[${i}].decode_cv`, s.decode_cv, 0, 10);
       const aggregate_tps = num(`scenarios[${i}].aggregate_tps`, s.aggregate_tps, 0, 20000);
       const errors_count = num(`scenarios[${i}].errors`, s.errors, 0, 1000, true);
+      const output_tokens = s.output_tokens === undefined ? undefined : num(`scenarios[${i}].output_tokens`, s.output_tokens, 0, 65536);
+      const ended_early = s.ended_early === undefined ? undefined : num(`scenarios[${i}].ended_early`, s.ended_early, 0, 1000, true);
 
       if (id !== undefined && concurrency !== undefined && prompt_tokens !== undefined && 
           max_tokens !== undefined && n !== undefined && ttft_s !== undefined && 
@@ -425,7 +452,9 @@ export function validateSubmission(body: unknown, now: number): Validation {
           decode_tps,
           decode_cv,
           aggregate_tps,
-          errors: errors_count
+          errors: errors_count,
+          ...(output_tokens !== undefined ? { output_tokens } : {}),
+          ...(ended_early !== undefined ? { ended_early } : {}),
         });
         
         // Add to seenIds AFTER processing this scenario
@@ -482,6 +511,24 @@ export function validateSubmission(body: unknown, now: number): Validation {
     }
   }
 
+  // Extras (0.6.2, any version): whether the engine's settings matched the profile.
+  let settings_not_verified = false;
+  if (obj.settings_not_verified !== undefined) {
+    if (typeof obj.settings_not_verified === "boolean") settings_not_verified = obj.settings_not_verified;
+    else err("settings_not_verified", "must be a boolean");
+  }
+  const settings_mismatch: string[] = [];
+  if (obj.settings_mismatch !== undefined) {
+    if (!Array.isArray(obj.settings_mismatch) || obj.settings_mismatch.length > 10) err("settings_mismatch", "must be an array of at most 10 setting names");
+    else obj.settings_mismatch.forEach((m, i) => {
+      const name = str(`settings_mismatch[${i}]`, m, 1, 24, /^[a-z0-9_ -]+$/);
+      if (name !== undefined) settings_mismatch.push(name);
+    });
+  }
+  if (settings_mismatch.length > 0) settings_not_verified = true;
+
+  const flags = scenarios ? plausibilityFlags(scenarios, validity === "valid") : [];
+
   // If there are errors, return them
   if (errors.length > 0) {
     return { ok: false, errors };
@@ -510,9 +557,31 @@ export function validateSubmission(body: unknown, now: number): Validation {
     agents,
     quant,
     kv_type,
+    settings_not_verified,
+    settings_mismatch,
+    flags,
   };
 
   return { ok: true, value };
+}
+
+/** Control characters, and format characters such as right-to-left overrides. */
+const HIDDEN_CHARS = /[\p{Cc}\p{Cf}]/u;
+
+/**
+ * Numbers that are allowed but do not add up, stored as flags (never refused, so a borderline
+ * honest row still arrives): a total throughput above what its requests could produce, a time to
+ * first token shorter than reading the prompt at the stated prefill speed allows, and a "valid"
+ * scenario with fewer than 3 runs.
+ */
+export function plausibilityFlags(scenarios: SharedScenario[], valid: boolean): string[] {
+  const out: string[] = [];
+  for (const s of scenarios) {
+    if (s.decode_tps > 0 && s.aggregate_tps > s.concurrency * s.decode_tps * 1.2) out.push(`aggregate_implausible:${s.id}`);
+    if (s.prompt_tokens > 0 && s.prefill_tps > 0 && s.ttft_s > 0 && s.ttft_s < (s.prompt_tokens / s.prefill_tps) * 0.5) out.push(`ttft_implausible:${s.id}`);
+    if (valid && s.n < 3) out.push(`few_runs:${s.id}`);
+  }
+  return out.slice(0, 20);
 }
 
 type Err = (path: string, msg: string) => undefined;

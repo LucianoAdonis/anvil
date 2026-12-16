@@ -17,3 +17,4 @@ export { Notice } from "./Notice";
 export { Modal, Drawer } from "./Overlay";
 export { Menu, type MenuEntry } from "./Menu";
 export { ToastProvider, useToast, type ToastInput, type ToastTone } from "./Toast";
+export { Provenance, EvidenceTag, EVIDENCE, type ProvenanceKind } from "./Provenance";

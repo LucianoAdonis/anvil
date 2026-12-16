@@ -106,6 +106,42 @@ describe("benchmark queue", () => {
     expect(q.getQueue().items.map((i) => i.state)).toEqual(["cancelled", "pending"]);
   });
 
+  it("after a reload, follows a run the backend still has, and resets one it has not", async () => {
+    q.setCooldown(0);
+    q.addToQueue(lmstudio);
+    q.addToQueue(llamacpp);
+    await q.startQueue();
+    await flush();
+    expect(q.getQueue().items[0]).toMatchObject({ state: "running", job: 11 });
+    // The webview reloads while job 11 keeps running in Rust.
+    q._reloadForTests();
+    vi.mocked(api.benchActive).mockResolvedValue(11);
+    await q.reattach();
+    expect(q.getQueue()).toMatchObject({ phase: "running", currentJob: 11 });
+    done({ job: 11, kind: "bench", ok: true, message: "Saved", value: "r1" });
+    await flush();
+    expect(q.getQueue().items[0].state).toBe("done");
+    expect(benchApi.runTyped).toHaveBeenCalled();
+
+    // Anvil was closed instead: nothing runs, so the item goes back to pending.
+    q._reloadForTests();
+    vi.mocked(api.benchActive).mockResolvedValue(null);
+    await q.reattach();
+    expect(q.getQueue().items[1]).toMatchObject({ state: "pending", note: "Interrupted when Anvil closed" });
+  });
+
+  it("stops at a benchmark that is already running instead of failing every item", async () => {
+    q.setCooldown(0);
+    q.addToQueue(lmstudio);
+    q.addToQueue(lmstudio);
+    vi.mocked(api.benchRun).mockRejectedValue("a benchmark is already running; wait for it to finish or stop it first");
+    await q.startQueue();
+    await flush();
+    expect(q.getQueue().phase).toBe("idle");
+    expect(q.getQueue().items.map((i) => i.state)).toEqual(["pending", "pending"]);
+    expect(q.getQueue().items[0].note).toMatch(/another benchmark was running/);
+  });
+
   it("moves, removes and describes runs", () => {
     const a = q.addToQueue(lmstudio);
     const b = q.addToQueue(llamacpp);

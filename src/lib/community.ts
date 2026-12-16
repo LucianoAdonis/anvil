@@ -70,6 +70,12 @@ export interface CommunityRow {
   date: string;
   sourceUrl: string | null;
   note: string;
+  /** The engine contradicted the profile the run was started with: shown, never ranked. */
+  unverified?: boolean;
+  /** KV cache type as the engine reported it (community rows), or null. */
+  kvType?: string | null;
+  /** The server found numbers that do not add up (see convex/validate.ts plausibilityFlags). */
+  flags?: string[];
 }
 
 const strip = (s: string) => s.replace(/^NVIDIA\s+/i, "").replace(/^GeForce\s+/i, "").replace(/^AMD\s+/i, "").trim();
@@ -201,7 +207,14 @@ export function fromCommunity(r: CommunityResult): CommunityRow {
     verdict: r.validity === "valid" ? "valid" : "noisy",
     date: r.createdAt,
     sourceUrl: null,
-    note: r.quality ? `${r.quality.passed} of ${r.quality.questions} right` : "",
+    note: [
+      r.quality ? `${r.quality.passed} of ${r.quality.questions} right` : "",
+      r.settingsNotVerified ? `Settings not verified${r.settingsMismatch?.length ? ` (${r.settingsMismatch.join(", ")} differed)` : ""}: not ranked` : "",
+      r.flags?.length ? `Numbers flagged by the server: ${r.flags.join(", ")}` : "",
+    ].filter(Boolean).join(". "),
+    unverified: r.settingsNotVerified === true,
+    kvType: r.kvType ?? null,
+    flags: r.flags ?? [],
   };
 }
 
@@ -395,20 +408,30 @@ export interface Group {
   rows: CommunityRow[];
 }
 
-/** What makes two rows comparable: model and quant, engine, run and thinking. Published reports
- *  used their own tests and rows with an unknown thinking state could be either, so each of those
- *  stands alone. */
+/** What makes two rows comparable: model and quant, engine, run, thinking, KV cache type and
+ *  slots (a q8_0 cache or 4 slots change the speed as much as an engine does). Published reports
+ *  used their own tests, rows with an unknown thinking state could be either, and a run whose
+ *  engine contradicted its profile measured something else, so each of those stands alone. */
 export function likeKey(r: CommunityRow): string {
   const thinking = effectiveThinking(r);
-  if (r.run === "report" || thinking === "unknown") return `alone:${r.key}`;
-  return [r.modelKey, r.engine, r.run, thinking].join("|");
+  if (r.run === "report" || thinking === "unknown" || r.unverified) return `alone:${r.key}`;
+  return [r.modelKey, r.engine, r.run, thinking, (r.kvType ?? "").toLowerCase(), r.parallel ?? ""].join("|");
+}
+
+/** Rows whose value is more than 3 times the group's median: marked "outlier" and left out of
+ *  the chart's scale, so one forged or broken row cannot squash every honest bar. */
+export function outliers(values: (number | null)[]): boolean[] {
+  const v = values.filter((x): x is number => x != null && x > 0).sort((a, b) => a - b);
+  if (v.length < 3) return values.map(() => false);
+  const mid = v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+  return values.map((x) => x != null && mid > 0 && x > 3 * mid);
 }
 
 const runText = (r: CommunityRow) => (r.source === "community" ? runLabel(r.run) : r.runLabel);
 
 export const UNMATCHED_LABEL = "Nothing to compare with";
 export const UNMATCHED_HINT =
-  "No other row has the same model, quant, engine, run and thinking state, so these are not ranked. Published reports used their own tests and always stand alone.";
+  "No other row has the same model, quant, engine, run and thinking state, so these are not ranked. Published reports used their own tests, and runs whose settings were not verified measured something else, so they always stand alone.";
 
 function orderGroups(groups: Group[], sort: SortKey): Group[] {
   if (sort === "model") return groups.sort((a, b) => a.label.localeCompare(b.label));
@@ -451,6 +474,8 @@ export function groupRows(rows: CommunityRow[], by: GroupKey, sort: SortKey): Gr
   }
   const groups = [...map.values()];
   if (by !== "like") return orderGroups(groups, sort);
+  // Inside a ranked group, noisy rows rank below every valid one (the sort keeps its order).
+  for (const g of groups) g.rows = [...g.rows.filter((r) => r.verdict !== "noisy"), ...g.rows.filter((r) => r.verdict === "noisy")];
   const ranked = orderGroups(groups.filter((g) => g.rows.length > 1), sort);
   const alone = groups.filter((g) => g.rows.length === 1).flatMap((g) => g.rows);
   if (alone.length === 0) return ranked;

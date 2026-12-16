@@ -104,7 +104,8 @@ and `notes`.
 - **Load**: `<Anvil home>/hub/specialized.json` when it parses and its `updated` is newer than
   the bundled copy, else the bundled data.
 - **Refresh**: `specialized_refresh` downloads
-  `https://raw.githubusercontent.com/LucianoAdonis/anvil/main/data/specialized.json`, validates
+  `data/specialized.json` from the newest Anvil release tag
+  (`https://raw.githubusercontent.com/LucianoAdonis/anvil/<tag>/data/specialized.json`, never `main`), validates
   it and only then replaces the cache.
 - **Fit**: when `vram.gb` is known: within VRAM is Fits, within VRAM plus 20% is Tight, a model
   that runs on the CPU (`cpu_ok`) or fits in VRAM plus 70% of RAM is Offload, else Too big. When

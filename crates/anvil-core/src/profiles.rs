@@ -244,6 +244,17 @@ pub struct Profile {
     /// Fewest draft tokens worth checking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub draft_min: Option<u32>,
+    /// llama.cpp `--spec-type`: how it drafts, as the build's help lists (`ngram-mod` needs no
+    /// draft model; `draft-mtp` uses the model's own MTP head).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spec_type: Option<String>,
+    /// llama.cpp `--moe-cache-mib`: GPU memory for a cache of experts kept on the CPU (with
+    /// MoE on CPU).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moe_cache_mib: Option<u32>,
+    /// llama.cpp `--cache-ram`: MiB of host RAM for prompt caches (its default is 8192).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_ram_mib: Option<u32>,
     /// Free memory llama.cpp's `--fit` leaves on each GPU, in MiB (its default is 1024).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fit_target: Option<u32>,
@@ -277,6 +288,11 @@ pub struct Profile {
     /// llama.cpp router (`engines::router`), for example to keep it on a port of its own.
     #[serde(default, skip_serializing_if = "is_false")]
     pub own_server: bool,
+    /// Lets `env` set variables that change which code the engine loads (`PATH`,
+    /// `LD_LIBRARY_PATH`, ...; see [`loader_env_var`]), for a build that needs its own libraries.
+    /// Set only by the user in the editor: imports and presets clear it ([`Profile::imported`]).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub allow_loader_env: bool,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -310,6 +326,9 @@ impl Default for Profile {
             draft_model: None,
             draft_max: None,
             draft_min: None,
+            spec_type: None,
+            moe_cache_mib: None,
+            cache_ram_mib: None,
             fit_target: None,
             tensor_split: None,
             main_gpu: None,
@@ -322,11 +341,15 @@ impl Default for Profile {
             args: Vec::new(),
             env: BTreeMap::new(),
             own_server: false,
+            allow_loader_env: false,
         }
     }
 }
 
-pub const KV_CACHE_TYPES: &[&str] = &["f32", "f16", "bf16", "q8_0", "q5_1", "q5_0", "q4_1", "q4_0", "iq4_nl"];
+/// KV cache types current llama.cpp takes (`common/arg.cpp`, checked 2026-12-15). A build's own
+/// list comes from its `-ctk` help (`HelpFlags::cache_types`); the preview warns about a type the
+/// installed build does not list.
+pub const KV_CACHE_TYPES: &[&str] = &["f32", "f16", "bf16", "f8_e4m3", "q8_0", "q5_1", "q5_0", "q4_1", "q4_0", "iq4_nl"];
 
 /// Whether a KV cache type is quantized (needs flash attention for the V cache in llama.cpp).
 pub fn kv_is_quantized(kv: &str) -> bool {
@@ -364,6 +387,12 @@ impl Profile {
     /// - port, when set: not 0 -> "port must not be 0"
     /// - temperature, when set: 0.0..=2.0 -> "temperature must be between 0 and 2"
     /// - then the performance fields and samplers, each with its range in the sentence
+    /// This profile as it may come in from outside (an import, a preset): never with
+    /// `allow_loader_env`, which only the user turns on, in the editor.
+    pub fn imported(&self) -> Profile {
+        Profile { allow_loader_env: false, ..self.clone() }
+    }
+
     pub fn validate(&self) -> Vec<String> {
         let mut errors = Vec::new();
 
@@ -371,6 +400,13 @@ impl Profile {
             errors.push("name is required".into());
         } else if !self.name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.') {
             errors.push("name may only contain letters, digits, '-', '_' and '.'".into());
+        } else if is_windows_reserved(&self.name) {
+            errors.push(format!("'{}' is a device name on Windows and cannot be a file name; pick another name", self.name));
+        } else if self.name.ends_with('.') {
+            errors.push("name must not end with '.' (Windows drops it from file names)".into());
+        } else if is_quick_run_key(&self.name) && !is_quick_launch(&self.name) {
+            // `<engine>-quick` itself is the quick launch's own profile.
+            errors.push("names that start with '<engine>-quick-' are kept for quick launches".into());
         }
 
         if self.model.trim().is_empty() {
@@ -443,7 +479,16 @@ impl Profile {
         for key in self.env.keys() {
             if !valid_env_name(key) {
                 errors.push(format!("environment variable name '{key}' may only contain letters, digits and '_', and must not start with a digit"));
+            } else if loader_env_var(key) && !self.allow_loader_env {
+                errors.push(format!(
+                    "environment variable '{key}' changes which code the engine loads, so Anvil does not set it unless the profile allows it (Advanced: \"Allow PATH and library variables\")"
+                ));
             }
+        }
+        if let Some(host) = network_host(&self.args) {
+            errors.push(format!(
+                "--host {host} would make the server listen on the network without a key; add --api-key or --api-key-file to the raw arguments to allow it"
+            ));
         }
         let texts = self.draft_model.iter().chain(self.mmproj.iter()).chain(self.tensor_split.iter());
         if self.env.values().chain(self.args.iter()).chain(texts).any(|v| v.contains('\0')) {
@@ -492,12 +537,12 @@ impl Profile {
     /// Arguments for `llama-server`, spelled the way the build takes them (`names`), in order:
     /// `-m <model_path>`, `-c <total_context>` unless the context is Auto, `-np <parallel>`
     /// unless it is Auto, `-ngl <all|0|n>` unless GPU layers are Auto, `--host 127.0.0.1
-    /// --port <port or 8080>`, `-lv 4` for builds that print their load details only at that log
+    /// --port <port or the engine's default start port>`, `-lv 4` for builds that print their load details only at that log
     /// level (`LlamaNames::trace_log`), `-fa on|off`, `-ctk <k> -ctv <v>`, the performance fields
     /// (`--cpu-moe` or `--n-cpu-moe`, `--batch-size`, `--ubatch-size`, `--threads`,
     /// `--threads-batch`, `--load-mode` or `--mlock`/`--no-mmap`, `--fit-target`,
     /// `--tensor-split`, `--main-gpu`, `--mmproj`, the draft model and its limits), `--jinja`,
-    /// `--reasoning-budget 0` when thinking is Off, the samplers (`--temp`, `--top-k`, `--top-p`,
+    /// `--reasoning off` when thinking is Off (`--reasoning-budget 0` on builds without it), the samplers (`--temp`, `--top-k`, `--top-p`,
     /// `--min-p`, `--repeat-penalty`), then each `[extra]` entry in key order and the raw args.
     /// Unset fields add nothing.
     pub fn llama_server_args_with(&self, model_path: &str, names: LlamaNames) -> Vec<String> {
@@ -515,7 +560,10 @@ impl Profile {
             GpuLayers::Off => push(&["-ngl", "0"]),
             GpuLayers::Count(n) => push(&["-ngl", &n.to_string()]),
         }
-        push(&["--host", "127.0.0.1", "--port", &self.port.unwrap_or(8080).to_string()]);
+        // No port set: the one a start picks first (9931 for llama-server, the start guard moves
+        // on when it is taken), so the preview matches what runs.
+        let port = self.port.unwrap_or_else(|| crate::engines::start_guard::default_start_port(self.engine));
+        push(&["--host", "127.0.0.1", "--port", &port.to_string()]);
         if names.trace_log {
             // The level that prints what the load and --fit chose ("What the engine applied").
             push(&["-lv", "4"]);
@@ -576,9 +624,20 @@ impl Profile {
                 push(&[if names.spec_draft { "--spec-draft-n-min" } else { "--draft-min" }, &n.to_string()]);
             }
         }
+        if let Some(t) = self.spec_type.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+            push(&["--spec-type", t]);
+        }
+        if let Some(n) = self.moe_cache_mib {
+            push(&["--moe-cache-mib", &n.to_string()]);
+        }
+        if let Some(n) = self.cache_ram_mib {
+            push(&["--cache-ram", &n.to_string()]);
+        }
         push(&["--jinja"]);
         if matches!(self.thinking, Thinking::Off) {
-            push(&["--reasoning-budget", "0"]);
+            // `--reasoning off` leaves a client free to ask for thinking per request; builds
+            // without it get the old `--reasoning-budget 0`.
+            push(if names.reasoning_switch { &["--reasoning", "off"] } else { &["--reasoning-budget", "0"] });
         }
         args.extend(self.sampler_args("--temp"));
         args.extend(self.extra_args());
@@ -702,6 +761,45 @@ pub fn parse_tensor_split(text: &str) -> Option<Vec<f64>> {
 }
 
 /// Environment variable names Anvil accepts: ASCII letters, digits and `_`, not starting with a digit.
+/// Variables that make a process load other code (a library, an interpreter start-up file or
+/// module path). A shared profile could otherwise run code inside the engine. Compared without
+/// case, as Windows does.
+pub fn loader_env_var(name: &str) -> bool {
+    let n = name.to_ascii_uppercase();
+    n == "PATH"
+        || n.starts_with("LD_")
+        || n.starts_with("DYLD_")
+        || n.starts_with("PYTHON")
+        || n.starts_with("PERL5")
+        || n.starts_with("PERLLIB")
+        || n.starts_with("RUBY")
+        || n.starts_with("NODE_")
+        || n.ends_with("_PRELOAD")
+        || n == "BASH_ENV"
+        || n == "ENV"
+}
+
+/// The value of a raw `--host` that is not a loopback address, when the raw arguments carry no
+/// `--api-key` / `--api-key-file` (a later `--host` wins over the `127.0.0.1` Anvil writes).
+pub fn network_host(args: &[String]) -> Option<String> {
+    let mut host = None;
+    let mut keyed = false;
+    let mut it = args.iter().peekable();
+    while let Some(a) = it.next() {
+        if a == "--api-key" || a == "--api-key-file" || a.starts_with("--api-key=") || a.starts_with("--api-key-file=") {
+            keyed = true;
+        } else if let Some(v) = a.strip_prefix("--host=") {
+            host = Some(v.to_string());
+        } else if a == "--host" {
+            host = it.peek().map(|v| v.to_string());
+        }
+    }
+    let host = host?;
+    let h = host.trim().trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase();
+    let loopback = h == "localhost" || h == "::1" || h.starts_with("127.") || h.ends_with(".sock");
+    (!loopback && !keyed).then_some(host)
+}
+
 pub fn valid_env_name(name: &str) -> bool {
     !name.is_empty() && !name.starts_with(|c: char| c.is_ascii_digit()) && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
@@ -812,12 +910,15 @@ fn managed_flags(engine: EngineKind) -> &'static [(&'static [&'static str], &'st
             (&["--spec-draft-model", "-md", "--model-draft"], "draft model"),
             (&["--spec-draft-n-max", "--draft", "--draft-n", "--draft-max"], "draft max"),
             (&["--spec-draft-n-min", "--draft-min", "--draft-n-min"], "draft min"),
-            (&["--reasoning-budget"], "thinking"),
+            (&["-rea", "--reasoning", "--reasoning-budget"], "thinking"),
             (&["--temp", "--temperature"], "temperature"),
             (&["--top-k"], "top_k"),
             (&["--top-p"], "top_p"),
             (&["--min-p"], "min_p"),
             (&["--repeat-penalty"], "repeat penalty"),
+            (&["--spec-type"], "speculative type"),
+            (&["--moe-cache-mib"], "MoE cache"),
+            (&["--cache-ram"], "prompt cache RAM"),
         ],
         EngineKind::LmStudio => &[
             (&["-c", "--context-length"], "context"),
@@ -854,6 +955,7 @@ fn managed_flags(engine: EngineKind) -> &'static [(&'static [&'static str], &'st
             (&["--port"], "port"),
             (&["--max-tokens"], "context"),
             (&["--decode-concurrency"], "parallel"),
+            (&["--prefill-step-size"], "batch"),
             (&["--kv-bits"], "KV cache"),
             (&["--chat-template-args"], "thinking"),
             (&["--temp"], "temperature"),
@@ -1031,6 +1133,20 @@ impl Profile {
                 }
             }
         }
+        if let Some(h) = help.filter(|h| !h.cache_types.is_empty() && matches!(self.engine, EngineKind::LlamaCpp)) {
+            for kv in [self.kv_cache.as_deref(), self.kv_v()].into_iter().flatten() {
+                if !h.cache_types.iter().any(|t| t.eq_ignore_ascii_case(kv)) {
+                    warnings.push(format!("KV cache type {kv} is not one this llama-server build lists ({}); it would refuse to start", h.cache_types.join(", ")));
+                }
+            }
+        }
+        if let Some(h) = help.filter(|_| matches!(self.engine, EngineKind::LlamaCpp)) {
+            for (flag, set) in [("--spec-type", self.spec_type.is_some()), ("--moe-cache-mib", self.moe_cache_mib.is_some()), ("--cache-ram", self.cache_ram_mib.is_some())] {
+                if set && !h.accepts(flag) {
+                    warnings.push(format!("{flag} is not a flag this llama-server build knows; update llama.cpp or clear the field"));
+                }
+            }
+        }
         let quantized_v = self.kv_v().filter(|v| kv_is_quantized(v));
         if let (Some(v), Some(false)) = (quantized_v, self.flash_attention) {
             match self.engine {
@@ -1102,10 +1218,7 @@ impl Profile {
 /// server from loading. Among several, one named for the model wins, then F16, BF16, Q8_0, F32.
 pub fn matching_mmproj(model_file: &str, siblings: &[String]) -> Option<String> {
     let base = model_base(model_file);
-    let is_mmproj = |n: &str| {
-        let l = n.to_ascii_lowercase();
-        l.starts_with("mmproj") && l.ends_with(".gguf")
-    };
+    let is_mmproj = |n: &str| crate::library::scan::is_projector_name(n);
     if base.is_empty() {
         return None;
     }
@@ -1205,6 +1318,22 @@ pub fn quick_launch_name(engine_id: &str) -> String {
 /// Whether a run or profile name is a quick launch's internal name (`<engine id>-quick`).
 pub fn is_quick_launch(name: &str) -> bool {
     name.strip_suffix(QUICK_SUFFIX).is_some_and(|id| serde_json::from_value::<EngineKind>(serde_json::Value::String(id.to_string())).is_ok())
+}
+
+/// Windows device names (`CON`, `NUL`, `COM1`, ...), which cannot be file names there, with or
+/// without an extension (`nul.toml` is the device too).
+pub fn is_windows_reserved(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem[3..].chars().all(|c| c.is_ascii_digit() && c != '0'))
+}
+
+/// Whether a run key is a quick launch's: `<engine id>-quick`, or `<engine id>-quick-<model>`
+/// (one per model, as the llama.cpp router and LM Studio key them). Saved profiles cannot have
+/// such a name (`Profile::validate`), so a profile with "-quick-" elsewhere in its name stays a
+/// profile.
+pub fn is_quick_run_key(key: &str) -> bool {
+    is_quick_launch(key) || key.split_once(&format!("{QUICK_SUFFIX}-")).is_some_and(|(id, rest)| !rest.is_empty() && is_quick_launch(&format!("{id}{QUICK_SUFFIX}")))
 }
 
 /// The profile a quick launch runs: Auto sizing (each engine's own defaults), thinking left to
@@ -1437,7 +1566,7 @@ repeat_penalty = 1.1
         let p = llama();
         assert_eq!(
             p.llama_server_args("C:/models/q.gguf"),
-            vec!["-m", "C:/models/q.gguf", "-c", "32768", "-np", "2", "-ngl", "40", "--host", "127.0.0.1", "--port", "8080", "-lv", "4", "--jinja"]
+            vec!["-m", "C:/models/q.gguf", "-c", "32768", "-np", "2", "-ngl", "40", "--host", "127.0.0.1", "--port", "9931", "-lv", "4", "--jinja"]
         );
         let mut p = Profile::from_toml(FULL).unwrap();
         p.engine = EngineKind::LlamaCpp;
@@ -1445,7 +1574,7 @@ repeat_penalty = 1.1
             p.llama_server_args("/m.gguf"),
             vec![
                 "-m", "/m.gguf", "-c", "131072", "-np", "4", "-ngl", "all", "--host", "127.0.0.1", "--port", "1235", "-lv", "4",
-                "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--jinja", "--reasoning-budget", "0", "--temp", "0",
+                "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--jinja", "--reasoning", "off", "--temp", "0",
                 "--top-k", "20", "--chat-template", "chatml", "--mlock",
             ]
         );
@@ -1461,7 +1590,10 @@ repeat_penalty = 1.1
     fn auto_emits_no_flag_so_llama_cpp_fits_it() {
         let auto = Profile { name: "a".into(), model: "m.gguf".into(), ..Profile::default() };
         let a = auto.llama_server_args("/m.gguf");
-        assert_eq!(a, vec!["-m", "/m.gguf", "--host", "127.0.0.1", "--port", "8080", "-lv", "4", "--jinja", "--reasoning-budget", "0"]);
+        assert_eq!(a, vec!["-m", "/m.gguf", "--host", "127.0.0.1", "--port", "9931", "-lv", "4", "--jinja", "--reasoning", "off"]);
+        // Builds without --reasoning (and llamafile) keep --reasoning-budget 0.
+        let legacy = auto.llama_server_args_with("/m.gguf", LlamaNames::LEGACY);
+        assert!(legacy.windows(2).any(|w| w == ["--reasoning-budget", "0"]), "{legacy:?}");
         // Context set, slots Auto: the context is the shared pool (one request can use it all).
         let mut c = auto.clone();
         c.context = Some(32768);
@@ -1560,6 +1692,20 @@ repeat_penalty = 1.1
         assert_eq!(quick_launch_name("lmstudio"), "lmstudio-quick");
         assert!(is_quick_launch("lmstudio-quick") && is_quick_launch("llamacpp-quick"));
         assert!(!is_quick_launch("my-quick") && !is_quick_launch("lmstudio") && !is_quick_launch("qwen36-lmstudio"));
+        assert!(is_quick_run_key("llamacpp-quick-Qwen3-8B") && is_quick_run_key("llamacpp-quick"));
+        assert!(!is_quick_run_key("my-quick-test") && !is_quick_run_key("llamacpp-quick-"), "only an engine's own quick prefix");
+        let p = Profile { name: "llamacpp-quick-x".into(), model: "m.gguf".into(), ..Profile::default() };
+        assert!(p.validate().iter().any(|e| e.contains("quick")));
+        let p = Profile { name: "my-quick-test".into(), model: "m.gguf".into(), ..Profile::default() };
+        assert!(p.validate().is_empty());
+        for bad in ["CON", "nul", "Com1", "lpt9.x", "trailing."] {
+            let p = Profile { name: bad.into(), model: "m.gguf".into(), ..Profile::default() };
+            assert!(!p.validate().is_empty(), "{bad}");
+        }
+        for ok in ["console", "COM10", "com0", "null"] {
+            let p = Profile { name: ok.into(), model: "m.gguf".into(), ..Profile::default() };
+            assert!(p.validate().is_empty(), "{ok}");
+        }
         let mut q = Profile::from_toml(FULL).unwrap();
         q.name = quick_launch_name("lmstudio");
         let a = q.lms_load_args();
@@ -1658,6 +1804,22 @@ repeat_penalty = 1.1
     }
 
     #[test]
+    fn spec_type_moe_cache_cache_ram_and_f8_kv() {
+        let p = Profile { name: "p".into(), model: "/m.gguf".into(), spec_type: Some("ngram-mod".into()), moe_cache_mib: Some(2048), cache_ram_mib: Some(1024), kv_cache: Some("f8_e4m3".into()), thinking: Thinking::Default, ..Profile::default() };
+        assert!(p.validate().is_empty(), "{:?}", p.validate());
+        let a = p.llama_server_args_with("/m.gguf", LlamaNames::CURRENT);
+        for pair in [["--spec-type", "ngram-mod"], ["--moe-cache-mib", "2048"], ["--cache-ram", "1024"], ["-ctk", "f8_e4m3"]] {
+            assert!(a.windows(2).any(|w| w[0] == pair[0] && w[1] == pair[1]), "{pair:?} in {a:?}");
+        }
+        // A build whose -ctk help does not list the type, and that has no --spec-type.
+        let help = HelpFlags { flags: ["-m", "-ctk", "-ctv", "--jinja", "--cache-ram", "--moe-cache-mib"].iter().map(|s| s.to_string()).collect(), cache_types: vec!["f16".into(), "q8_0".into()], ..Default::default() };
+        let w = p.command_preview_with("llama-server", Some("/m.gguf"), Some(&help)).warnings;
+        assert!(w.iter().any(|x| x.contains("f8_e4m3") && x.contains("does not") || x.contains("f8_e4m3 is not")), "{w:?}");
+        assert!(w.iter().any(|x| x.starts_with("--spec-type")), "{w:?}");
+        assert_eq!(crate::library::fit::kv_bytes_per_element("f8_e4m3"), Some(1.0));
+    }
+
+    #[test]
     fn an_empty_extra_value_is_a_bare_switch() {
         let mut p = llama();
         p.extra.insert("--no-warmup".into(), toml::Value::String(String::new()));
@@ -1680,6 +1842,38 @@ repeat_penalty = 1.1
         p.env.clear();
         p.args = vec!["a\0b".into()];
         assert_eq!(p.validate(), vec!["arguments and environment values must not contain a NUL character"]);
+    }
+
+    #[test]
+    fn imported_profiles_cannot_load_code_or_open_the_server_to_the_network() {
+        let mut p = llama();
+        for k in ["LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "Path", "PYTHONPATH", "NODE_OPTIONS", "LD_LIBRARY_PATH"] {
+            p.env.clear();
+            p.env.insert(k.into(), "/x".into());
+            let problems = p.validate();
+            assert!(problems.iter().any(|e| e.contains(k) && e.contains("loads")), "{k}: {problems:?}");
+        }
+        // The user can allow them on a profile of their own; an import never carries that.
+        p.env.clear();
+        p.env.insert("LD_LIBRARY_PATH".into(), "/opt/cuda/lib64".into());
+        p.env.insert("PATH".into(), "/opt/llama/bin".into());
+        p.allow_loader_env = true;
+        assert!(p.validate().is_empty(), "{:?}", p.validate());
+        assert!(p.imported().validate().iter().any(|e| e.contains("LD_LIBRARY_PATH")));
+        let round = Profile::from_toml(&p.to_toml().unwrap()).unwrap();
+        assert!(round.allow_loader_env);
+        p.allow_loader_env = false;
+        p.env.clear();
+        p.env.insert("CUDA_VISIBLE_DEVICES".into(), "0".into());
+        assert!(p.validate().is_empty());
+        for args in [vec!["--host", "0.0.0.0"], vec!["--host=192.168.1.5"]] {
+            p.args = args.iter().map(|s| s.to_string()).collect();
+            assert!(p.validate().iter().any(|e| e.contains("network")), "{args:?}");
+        }
+        for args in [vec!["--host", "127.0.0.1"], vec!["--host", "localhost"], vec!["--host", "0.0.0.0", "--api-key", "k"], vec![]] {
+            p.args = args.iter().map(|s| s.to_string()).collect();
+            assert!(p.validate().is_empty(), "{args:?}");
+        }
     }
 
     #[test]
@@ -1757,6 +1951,8 @@ repeat_penalty = 1.1
         p.mmproj = Some("/m/mmproj-F16.gguf".into());
         p.draft_model = Some("/m/draft.gguf".into());
         (p.draft_max, p.draft_min) = (Some(8), Some(1));
+        p.spec_type = Some("ngram-mod".into());
+        (p.moe_cache_mib, p.cache_ram_mib) = (Some(1024), Some(2048));
         p.thinking = Thinking::Off;
         p.temperature = Some(0.7);
         (p.top_k, p.top_p, p.min_p, p.repeat_penalty) = (Some(40), Some(0.9), Some(0.05), Some(1.1));

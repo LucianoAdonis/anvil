@@ -29,7 +29,6 @@ describe("Dashboard", () => {
     vi.mocked(api.enginesDetect).mockResolvedValueOnce([
       { kind: "lmstudio", base_url: "http://127.0.0.1:1235", running: true, version: null, note: null, models: [{ id: "qwen3.6-35b-a3b", loaded: true, context_length: 131072, quantization: null, embedding: false }] },
     ]);
-    vi.mocked(api.engineCheckUpdate).mockResolvedValueOnce([]);
 
     render(<Dashboard />);
     expect(await screen.findByRole("article", { name: /lm studio dashboard/i })).toBeInTheDocument();
@@ -39,13 +38,14 @@ describe("Dashboard", () => {
 
   it("shows update available badge when version differs", async () => {
     vi.mocked(api.enginesDetect).mockResolvedValueOnce([]);
-    vi.mocked(api.engineCheckUpdate).mockResolvedValueOnce([
+    vi.mocked(api.engineUpdates).mockResolvedValueOnce([
       {
         kind: "llamacpp",
         name: "llama.cpp",
-        installed_version: "b11540",
-        latest_version: "b11541",
-        update_available: true,
+        installed: "b11540",
+        latest: "b11541",
+        state: "update_available",
+        source: "github.com/ggml-org/llama.cpp releases",
         release_url: "https://github.com/ggml-org/llama.cpp/releases/latest",
       },
     ]);
@@ -56,13 +56,14 @@ describe("Dashboard", () => {
 
   it("shows a version summary table when versions are fetched", async () => {
     vi.mocked(api.enginesDetect).mockResolvedValueOnce([]);
-    vi.mocked(api.engineCheckUpdate).mockResolvedValueOnce([
+    vi.mocked(api.engineUpdates).mockResolvedValueOnce([
       {
         kind: "llamacpp",
         name: "llama.cpp",
-        installed_version: "b11540",
-        latest_version: "b11541",
-        update_available: true,
+        installed: "b11540",
+        latest: "b11541",
+        state: "update_available",
+        source: "github.com/ggml-org/llama.cpp releases",
         release_url: "https://github.com/ggml-org/llama.cpp/releases/latest",
       },
     ]);
@@ -73,7 +74,6 @@ describe("Dashboard", () => {
 
   it("shows error when detection fails", async () => {
     vi.mocked(api.enginesDetect).mockRejectedValueOnce("connection refused");
-    vi.mocked(api.engineCheckUpdate).mockResolvedValueOnce([]);
 
     render(<Dashboard />);
     expect(await screen.findByText(/connection refused/i)).toBeInTheDocument();

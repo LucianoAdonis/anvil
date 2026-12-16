@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../lib/api", async (orig) => {
@@ -18,6 +18,16 @@ describe("Settings", () => {
     expect(await screen.findByDisplayValue("1234, 1235, 8080, 8081, 11434, 9931")).toBeInTheDocument();
     expect(screen.getByDisplayValue("D:/models")).toBeInTheDocument();
     expect(await screen.findByText(/kept in C:\/Users\/me\/Anvil/)).toBeInTheDocument();
+  });
+
+  it("opens the logs folder and writes a diagnostics file", async () => {
+    render(<SettingsPage />);
+    expect(await screen.findByText(/Logs and crash notes: C:\\Users\\me\\Anvil\\logs/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Open logs folder" }));
+    expect(api.revealPath).toHaveBeenCalledWith("C:\\Users\\me\\Anvil\\logs\\anvil.log");
+    await userEvent.click(screen.getByRole("button", { name: "Create diagnostics file" }));
+    expect(api.diagnosticsBundle).toHaveBeenCalled();
+    expect(await screen.findByText(/anvil-diagnostics-20261215-100000\.md/)).toBeInTheDocument();
   });
 
   it("saves edited ports, folders and endpoints", async () => {

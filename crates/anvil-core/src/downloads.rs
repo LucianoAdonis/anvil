@@ -58,6 +58,10 @@ pub struct DownloadItem {
     /// Parallel connections in use (1 for a single stream).
     #[serde(default)]
     pub connections: u32,
+    /// The repo commit the download is pinned to (set when it first starts), so a resume after
+    /// a re-upload cannot mix two versions in one file.
+    #[serde(default)]
+    pub revision: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -379,6 +383,26 @@ impl ChunkMap {
     }
 }
 
+const SIZE_CHANGED: &str = "size-changed:";
+
+/// The real length from a `download_chunked` error that found the file has another size.
+pub fn size_changed(e: &Error) -> Option<u64> {
+    match e {
+        Error::Http(m) => m.strip_prefix(SIZE_CHANGED)?.parse().ok(),
+        _ => None,
+    }
+}
+
+/// A partial file with no chunk map that is as big as the whole file: either a finished single
+/// stream or a parallel download's preallocated file (zeros) whose map was never written.
+/// Without a checksum to tell them apart, it must start over.
+pub fn suspicious_partial(dest: &Path, total: u64, has_sha256: bool) -> bool {
+    if has_sha256 || total == 0 || chunks_path(dest).exists() {
+        return false;
+    }
+    std::fs::metadata(part_path(dest)).is_ok_and(|m| m.len() >= total)
+}
+
 /// Should this file use parallel connections?
 pub fn use_parallel(total: u64) -> bool {
     total >= PARALLEL_THRESHOLD
@@ -389,7 +413,9 @@ pub fn use_parallel(total: u64) -> bool {
 /// progress in the chunk map so a pause or a restart resumes every range where it stopped.
 /// Verifies SHA-256 at the end when given. `cancel` stops all ranges (the partial file stays).
 /// Returns `Err(Error::Http("no-range"))` when the server ignores ranges, so the caller can
-/// fall back to one stream.
+/// fall back to one stream, and `Err(Error::Http("size-changed:N"))` (see `size_changed`) when
+/// the file's real length in `Content-Range` is not `total`, so the caller can plan again with N
+/// instead of writing a truncated or padded file.
 pub async fn download_chunked(
     url: &str,
     dest: &Path,
@@ -423,6 +449,8 @@ pub async fn download_chunked(
     progress(done_counter.load(Ordering::Relaxed));
 
     let n = shared.lock().unwrap().chunks.len();
+    // Set when one range finds the file has another size: the others stop too.
+    let stop_ranges = Arc::new(AtomicBool::new(false));
     let tasks = (0..n).map(|i| {
         let client = client.clone();
         let shared = shared.clone();
@@ -432,6 +460,7 @@ pub async fn download_chunked(
         let part = part.clone();
         let map_path = map_path.clone();
         let url = url.to_string();
+        let cancel_others = stop_ranges.clone();
         async move {
             let Some(range) = shared.lock().unwrap().range_header(i) else { return Ok(()) };
             let resp = client.get(&url).header(reqwest::header::RANGE, range).send().await?;
@@ -439,7 +468,12 @@ pub async fn download_chunked(
                 return Err(Error::Http("no-range".into()));
             }
             if resp.status().as_u16() != 206 {
-                return Err(Error::Http(format!("{url} returned {}", resp.status())));
+                return Err(crate::hf::http_error(&url, resp.status()));
+            }
+            let full = resp.headers().get(reqwest::header::CONTENT_RANGE).and_then(|v| v.to_str().ok()).and_then(crate::hf::content_range_total);
+            if let Some(n) = full.filter(|n| *n != total) {
+                cancel_others.store(true, Ordering::Relaxed);
+                return Err(Error::Http(format!("{SIZE_CHANGED}{n}")));
             }
             let offset = {
                 let m = shared.lock().unwrap();
@@ -450,7 +484,7 @@ pub async fn download_chunked(
             let mut stream = resp.bytes_stream();
             let mut since_save = 0u64;
             while let Some(bytes) = stream.next().await {
-                if cancel.load(Ordering::Relaxed) {
+                if cancel.load(Ordering::Relaxed) || cancel_others.load(Ordering::Relaxed) {
                     break;
                 }
                 let bytes = bytes?;
@@ -468,6 +502,9 @@ pub async fn download_chunked(
                 if since_save >= 64 << 20 {
                     since_save = 0;
                     file.flush().await?;
+                    // On disk before the map says so: a power cut must not leave the map
+                    // counting bytes that are still zeros.
+                    file.sync_data().await?;
                     let snapshot = serde_json::to_string(&*shared.lock().unwrap())?;
                     crate::store::write_atomic(&map_path, snapshot.as_bytes())?;
                 }
@@ -476,6 +513,7 @@ pub async fn download_chunked(
                 }
             }
             file.flush().await?;
+            file.sync_data().await?;
             Ok::<(), Error>(())
         }
     });
@@ -485,7 +523,12 @@ pub async fn download_chunked(
     if cancel.load(Ordering::Relaxed) {
         return Err(Error::Other("download paused".into()));
     }
-    if let Some(e) = results.into_iter().find_map(|r| r.err()) {
+    let mut errors: Vec<Error> = results.into_iter().filter_map(|r| r.err()).collect();
+    // A size change explains the other ranges' errors: report it first.
+    if let Some(pos) = errors.iter().position(|e| size_changed(e).is_some()) {
+        return Err(errors.swap_remove(pos));
+    }
+    if let Some(e) = errors.into_iter().next() {
         return Err(e);
     }
     if !shared.lock().unwrap().complete() {
@@ -526,7 +569,23 @@ mod tests {
             speed_bps: 0.0,
             eta_s: None,
             connections: 0,
+            revision: None,
         }
+    }
+
+    #[test]
+    fn size_changes_and_suspicious_partials() {
+        assert_eq!(size_changed(&Error::Http("size-changed:1234".into())), Some(1234));
+        assert_eq!(size_changed(&Error::Http("no-range".into())), None);
+        let d = tempfile::tempdir().unwrap();
+        let dest = d.path().join("m.gguf");
+        assert!(!suspicious_partial(&dest, 10, false), "no part file");
+        std::fs::write(part_path(&dest), vec![0u8; 10]).unwrap();
+        assert!(suspicious_partial(&dest, 10, false));
+        assert!(!suspicious_partial(&dest, 10, true), "the checksum will tell");
+        assert!(!suspicious_partial(&dest, 11, false), "a single stream stopped part way");
+        std::fs::write(chunks_path(&dest), "{}").unwrap();
+        assert!(!suspicious_partial(&dest, 10, false), "a chunk map knows what is written");
     }
 
     #[test]

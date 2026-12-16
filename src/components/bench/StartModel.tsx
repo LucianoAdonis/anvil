@@ -6,7 +6,7 @@ import { outcomeLine, refusalAfter, withConsoleHint, type Refusal } from "../../
 import { RefusalNote } from "../engines/StartDecisionNote";
 import { Button, Card, CardHeader, Icon, Notice, ProgressBar } from "../ui";
 import { tokensText } from "./context";
-import { crashedRun, elapsedText, findReady, LOAD_TIMEOUT_MS, POLL_MS, START_KINDS, stillStarting, type ReadyModel } from "./startLogic";
+import { benchable, crashedRun, elapsedText, findReady, LOAD_TIMEOUT_MS, POLL_MS, START_KINDS, stillStarting, type ReadyModel } from "./startLogic";
 
 /** `launchedUrl` and `key`: the server Anvil started for this load and its run (none when the
  * model was already served); `note`: what the start guard said about it. */
@@ -79,7 +79,7 @@ export default function StartModel({
     engineOpsApi.localModels(kind)
       .then((list) => {
         if (!alive.current) return;
-        const chat = list.filter((m) => !m.embedding);
+        const chat = list.filter(benchable);
         setModels(chat);
         setModel(chat[0]?.id ?? "");
       })

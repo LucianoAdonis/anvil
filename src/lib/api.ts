@@ -1,14 +1,22 @@
 // Typed wrappers around the Tauri commands in src-tauri/src/commands.rs.
 // Pages import from here only, so tests can mock this one module.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke as rawInvoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { relaunch } from "@tauri-apps/plugin-process";
+
+/** Every command goes through here: a failed one is written to anvil.log with its name. */
+function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  return rawInvoke<T>(cmd, args).catch((e: unknown) => {
+    if (cmd !== "log_frontend") void rawInvoke("log_frontend", { level: "warn", message: `command ${cmd} failed: ${typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e)}` }).catch(() => { /* ignore: logging is best effort */ });
+    throw e;
+  });
+}
 
 export type EngineKind =
   | "strata" | "lmstudio" | "llamacpp" | "ollama" | "openai"
   | "koboldcpp" | "llamafile" | "llamaswap" | "mlxlm" | "vllm" | "sglang" | "tabbyapi" | "textgen"
-  | "jan" | "localai" | "lemonade" | "gpt4all" | "msty" | "basalt";
+  | "jan" | "localai" | "lemonade" | "gpt4all" | "msty" | "basalt" | "mistralrs" | "dmr";
 
 export const ENGINE_NAMES: Record<EngineKind, string> = {
   strata: "Strata",
@@ -30,6 +38,8 @@ export const ENGINE_NAMES: Record<EngineKind, string> = {
   gpt4all: "GPT4All",
   msty: "Msty Studio",
   basalt: "Basalt",
+  mistralrs: "mistral.rs",
+  dmr: "Docker Model Runner",
 };
 
 export interface EngineModel {
@@ -38,6 +48,12 @@ export interface EngineModel {
   context_length: number | null;
   quantization: string | null;
   embedding: boolean;
+  /** Served from someone else's servers (Ollama cloud, Jan remote): never benchmarked. */
+  remote?: boolean;
+  /** Per-model status when the server reports one (llama.cpp router: loaded, loading, unloaded, failed, ...). */
+  status?: string;
+  /** Exit code of a failed model's child process. */
+  exit_code?: number;
 }
 
 export interface EngineStatus {
@@ -214,14 +230,6 @@ export interface ChatMessage {
   content: string;
 }
 
-export interface ChatRequest {
-  base_url: string;
-  model: string;
-  messages: ChatMessage[];
-  thinking: Thinking;
-  max_tokens: number | null;
-}
-
 export interface ChatDelta {
   job: number;
   content: string;
@@ -234,6 +242,8 @@ export interface ChatStats {
   completion_tokens: number | null;
   tokens_per_s: number | null;
   finish_reason: string | null;
+  /** Characters at the start of the answer that were thinking (a lone </think> came later). */
+  moved_to_reasoning?: number | null;
 }
 
 export interface DuplicateGroup {
@@ -270,6 +280,8 @@ export interface Gpu {
   driver: string | null;
   utilization_pct: number | null;
   temperature_c: number | null;
+  /** Integrated GPU that uses system RAM (Apple, AMD APUs, Intel iGPUs). */
+  unified?: boolean;
 }
 
 export interface Disk {
@@ -351,6 +363,10 @@ export interface LibraryFile {
   model_size?: number;
   /** Parts of a split model found on disk (1 when not split). */
   shards?: number;
+  /** Parts the split model's name says it has; more than `shards`: incomplete, cannot load. */
+  shards_expected?: number;
+  /** Other paths of this same file (hard links), listed once. */
+  also_at?: string[];
 }
 
 /** Bytes of the whole model a library file stands for (split parts summed). */
@@ -464,6 +480,12 @@ export interface Profile {
   draft_model?: string | null;
   draft_max?: number | null;
   draft_min?: number | null;
+  /** llama.cpp --spec-type (ngram-mod, draft-mtp, ...). */
+  spec_type?: string | null;
+  /** llama.cpp --moe-cache-mib: GPU cache for experts kept on the CPU. */
+  moe_cache_mib?: number | null;
+  /** llama.cpp --cache-ram: MiB of host RAM for prompt caches. */
+  cache_ram_mib?: number | null;
   /** A different type for the V cache. */
   kv_cache_v?: string | null;
   top_k?: number | null;
@@ -659,7 +681,8 @@ export interface ShareInfo {
 }
 
 export interface SubmitOutcome {
-  status: "stored" | "duplicate";
+  /** "queued": stored, shown once the server's moderators release it (its hourly limit was hit). */
+  status: "stored" | "duplicate" | "queued";
   id: string | null;
   /** The format the server took: "anvil-share/2", or "anvil-share/1" from a server without v2. */
   schema?: string | null;
@@ -694,7 +717,12 @@ export interface CommunityResult {
     decode_cv: number;
     aggregate_tps: number;
     errors: number;
+    output_tokens?: number;
+    ended_early?: number;
   }[];
+  /** 0.6.2: the engine contradicted the run's profile (absent on older rows). */
+  settingsNotVerified?: boolean;
+  settingsMismatch?: string[];
   // anvil-share/2 (absent on results shared in the v1 format: read them as a speed suite)
   schemaVersion?: number;
   runType?: string;
@@ -730,17 +758,6 @@ export interface CommunityResult {
   } | null;
   qualityAccuracy?: number | null;
   peakAgentTps?: number | null;
-}
-
-// ─── Engine Version Management (Feature 2) ───
-
-export interface EngineVersionInfo {
-  kind: string;
-  name: string;
-  installed_version: string | null;
-  latest_version: string | null;
-  update_available: boolean;
-  release_url: string;
 }
 
 // ─── Multi-engine Dashboard (Feature 3) ───
@@ -800,8 +817,40 @@ export interface JobDoneEvent {
   value: string | null;
 }
 
+/** A store file that could not be read: skipped, or (settings.json, downloads.json) moved aside and reset. */
+export interface StoreProblem {
+  area: string;
+  file: string;
+  error: string;
+  moved_to?: string;
+}
+
+export interface DiagnosticsInfo {
+  logs_dir: string;
+  log_file: string;
+  /** Crash notes written since the previous start, newest first. */
+  recent_crashes: string[];
+  problems: StoreProblem[];
+}
+
+export interface DiagnosticsBundle {
+  path: string;
+  text: string;
+}
+
 export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
+  /** Logs folder, crash notes since the last start and store files that could not be read. */
+  diagnosticsInfo: () => invoke<DiagnosticsInfo>("diagnostics_info"),
+  /** Write exports/anvil-diagnostics-<time>.md (redacted) and return its path and text. */
+  diagnosticsBundle: () => invoke<DiagnosticsBundle>("diagnostics_bundle"),
+  /** A line for anvil.log from the UI (render errors, unhandled rejections). */
+  logFrontend: (level: "error" | "warn" | "info", message: string) => invoke<void>("log_frontend", { level, message }),
+  /** Show a file (a log, a crash note, a moved-aside settings file) in the system file manager. */
+  revealPath: async (path: string) => {
+    const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
+    await revealItemInDir(path);
+  },
   hardware: () => invoke<HardwareInfo>("hardware"),
   hardwareAdvice: () => invoke<HardwareAdvice>("hardware_advice"),
   enginesDetect: () => invoke<EngineStatus[]>("engines_detect"),
@@ -818,7 +867,6 @@ export const api = {
   libraryDedupe: (keep: string, duplicate: string) => invoke<LinkMode>("library_dedupe", { keep, duplicate }),
   libraryLinkAll: () => invoke<LinkOutcome[]>("library_link_all"),
   hfModelInfo: (repo: string) => invoke<HfModelInfo>("hf_model_info", { repo }),
-  chatSend: (req: ChatRequest) => invoke<number>("chat_send", { req }),
   onChatDelta: (cb: (e: ChatDelta) => void): Promise<UnlistenFn> =>
     listen<ChatDelta>("chat://delta", (e) => cb(e.payload)),
   enginesStarted: () => invoke<StartedEngine[]>("engines_started"),
@@ -840,18 +888,23 @@ export const api = {
   /** The benchmark job running now (to follow it again after leaving the page), or null. */
   benchActive: () => invoke<number | null>("bench_active"),
   resultsList: () => invoke<BenchResult[]>("results_list"),
+  /** Every result without per-request metrics or the GPU timeline, for lists (Home). */
+  resultsSummaries: () => invoke<BenchResult[]>("results_summaries"),
   resultDelete: (id: string) => invoke<void>("result_delete", { id }),
   resultMarkdown: (id: string, compareTo: string | null) =>
     invoke<string>("result_markdown", { id, compareTo }),
   settingsGet: () => invoke<Settings>("settings_get"),
   settingsSave: (settings: Settings) => invoke<void>("settings_save", { settings }),
   shareInfo: () => invoke<ShareInfo>("share_info"),
-  resultShare: (id: string) => invoke<SubmitOutcome>("result_share", { id }),
+  resultShare: (id: string, model?: string | null) => invoke<SubmitOutcome>("result_share", { id, model: model ?? null }),
+  /** Exactly what Share would send, without sending it. */
+  resultSharePreview: (id: string, model?: string | null) => invoke<ShareSubmission>("result_share_preview", { id, model: model ?? null }),
+  /** Withdraw a shared result: "withdrawn", or "not_found" when the server never had it. */
+  resultWithdraw: (id: string) => invoke<string>("result_withdraw", { id }),
   /** `filters` are hints for servers that filter (convex/filters.ts); older ones ignore them. */
   communityResults: (model: string | null, filters?: Record<string, string>) =>
     invoke<CommunityResult[]>("community_results", { model, filters: filters ?? null }),
   // Feature 2: Engine version checking
-  engineCheckUpdate: () => invoke<EngineVersionInfo[]>("engine_check_update"),
   // Feature 3: Multi-engine dashboard health monitoring
   engineHealth: () => invoke<EngineHealthInfo[]>("engine_health"),
   checkForUpdates: () => invoke<UpdateInfo | null>("check_for_updates"),
@@ -970,6 +1023,10 @@ export interface QualityReport {
   questions: number;
   passed: number;
   accuracy: number;
+  /** Wilson 95% interval around accuracy, and accuracy over the answered questions. */
+  accuracy_low?: number;
+  accuracy_high?: number;
+  answered_accuracy?: number;
   by_category: Record<string, { passed: number; total: number }>;
   total_s: number;
   mean_latency_s: number;
@@ -1106,7 +1163,7 @@ export interface Comparison {
   refused: string[];
   warnings: string[];
   rows: CompareRow[];
-  quality: { a_accuracy: number; b_accuracy: number; a_total_s: number; b_total_s: number } | null;
+  quality: { a_accuracy: number; b_accuracy: number; within_noise?: boolean; a_total_s: number; b_total_s: number } | null;
   agents: { agents: number; a_tps: number; b_tps: number; a_p95_s: number; b_p95_s: number; a_wall_s: number; b_wall_s: number }[];
 }
 
@@ -1185,7 +1242,36 @@ export interface SettingMismatch {
   engine: string;
 }
 
+/** The payload sent to the community server (anvil-core `share::Submission`). */
+export interface ShareSubmission {
+  schema: string;
+  install_id: string;
+  result_id: string;
+  created_at: string;
+  anvil_version: string;
+  engine: string;
+  engine_version: string | null;
+  model: string;
+  suite: string;
+  thinking: string;
+  context: number | null;
+  parallel: number | null;
+  hardware: { os: string; cpu: string; ram_gb: number; gpus: string[]; vram_gb: number };
+  validity: string;
+  scenarios: { id: string; concurrency: number; prompt_tokens: number; max_tokens: number; n: number; ttft_s: number; prefill_tps: number; decode_tps: number; decode_cv: number; aggregate_tps: number; errors: number; output_tokens?: number; ended_early?: number }[];
+  run_type?: string | null;
+  thinking_observed?: string | null;
+  quality?: { questions: number; passed: number; accuracy: number } | null;
+  agents?: { turns: number; levels: { agents: number; aggregate_tps: number }[] } | null;
+  quant?: string | null;
+  kv_type?: string | null;
+  settings_not_verified?: boolean;
+  settings_mismatch?: string[];
+}
+
 export interface BenchResultExtras {
+  /** Set while this result is shared with the community. */
+  shared?: { at: string; server_id?: string | null; model: string } | null;
   engine_state?: ResultEngineState | null;
   /** The engine contradicted the profile: shown as "settings not verified". */
   settings_not_verified?: boolean;
@@ -1215,12 +1301,20 @@ export interface Scenario {
 export interface CompareRow {
   /** Either side ended early: its decode is for a shorter run and is not compared. */
   ended_early?: boolean;
+  /** The number the scenario is read for ("decode speed", "prefill speed", "total throughput"). */
+  metric?: string;
+  a_primary?: number;
+  b_primary?: number;
+  /** The change is within the runs' own spread; change_pct is then null. */
+  within_noise?: boolean;
 }
 
 export interface CommunityResult {
   /** v2: quant as the engine reported it (or read from the file name); null when unknown. */
   quant?: string | null;
   kvType?: string | null;
+  /** Server plausibility flags ("aggregate_implausible:parallel-4", "few_runs:chat"). */
+  flags?: string[];
 }
 
 // Integrations and presets (crates/anvil-core/src/integrations.rs, presets.rs).
@@ -2064,6 +2158,12 @@ export interface ImportItem {
   engine: string;
   status: ImportStatus;
   problems: string[];
+  /** Environment variable names the profile sets (values left out). */
+  env?: string[];
+  /** Raw arguments added to the engine command line. */
+  args?: string[];
+  /** The environment or raw arguments are new here or differ from the local profile. */
+  runs_changed?: boolean;
 }
 
 export interface ImportPlan {
@@ -2383,6 +2483,8 @@ export interface StoredMessage {
   created_at: string;
   /** Tool loop events of this reply (ToolCalls shows them). */
   tool_calls?: LoopEvent[];
+  /** The tool loop's own turns (calls, results, answer), sent again on later tool runs. */
+  tool_turns?: unknown[];
   /** Replies the model suggested the user could send next. */
   suggestions?: string[];
   /** The reading pace this reply was shown at (tokens per second). */
@@ -2712,6 +2814,8 @@ export interface ToolsView {
   config: ToolsConfig;
   home: string;
   problems: Record<string, string[]>;
+  /** Risks that do not block a server, such as an allowed folder that holds keys. */
+  warnings?: Record<string, string[]>;
 }
 
 export interface ToolPrereq {
@@ -2842,6 +2946,8 @@ export interface LoopOutcome {
   answer: string;
   steps: number;
   reason: "answered" | "max_steps" | "cancelled";
+  /** What this run added: tool-call turns, results and the answer (OpenAI messages). */
+  turns?: unknown[];
 }
 
 export interface ToolsDone {
@@ -2862,6 +2968,10 @@ export interface AgentRequest {
   max_tokens: number | null;
   temperature: number | null;
   max_steps: number | null;
+  /** The model's context in tokens: tool results and history are trimmed to fit it. */
+  context_tokens?: number | null;
+  /** The chat's id: its MCP servers keep running between messages. */
+  chat_id?: string | null;
 }
 
 /** A chat's tool choice (ChatSettings.tools). */
@@ -2978,9 +3088,36 @@ export interface RouterStatus {
 export interface Profile {
   /** llama.cpp: start on a server of its own instead of in the router. */
   own_server?: boolean;
+  /** Lets `env` set PATH, LD_LIBRARY_PATH and other variables that change which code the
+   *  engine loads. Only the user turns it on; an import clears it. */
+  allow_loader_env?: boolean;
 }
 
 export interface Settings {
   /** llama.cpp profiles and quick launches load into one router (default on). */
   llamacpp_router?: boolean;
+  /** The router's own options (anvil-core router::RouterSettings). */
+  llamacpp_router_options?: RouterSettings;
+  /** Which llama.cpp builds Install and Update offer (default stable). */
+  llamacpp_channel?: "stable" | "nightly";
+}
+
+/** Router-wide options. Empty fields keep llama.cpp's and Anvil's defaults. */
+export interface RouterSettings {
+  /** Port instead of 9931. */
+  port?: number | null;
+  /** Fail when the port is taken instead of moving to the next free one. */
+  strict_port?: boolean;
+  /** --models-max: models loaded at once (llama.cpp default 4). */
+  models_max?: number | null;
+  /** --host; 127.0.0.1 when unset. Serving the network needs api_key. */
+  host?: string | null;
+  /** Require an API key (Anvil makes one and keeps it in its key store). */
+  api_key?: boolean;
+  /** sleep-idle-seconds for every model. */
+  sleep_idle_seconds?: number | null;
+  /** cache-ram (MiB) for every model. */
+  cache_ram_mib?: number | null;
+  /** More router flags. */
+  extra_args?: string[];
 }

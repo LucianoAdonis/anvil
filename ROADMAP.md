@@ -1,10 +1,10 @@
 # Roadmap
 
-Status on 2026-11-28: v0.1 runs on Windows (installer, desktop app, CLI). Each milestone below has a GitHub milestone with the same name; issues carry area labels (`engine`, `models`, `benchmarks`, `profiles`, `ui`, `cli`, `hardware`, `packaging`) and `local-model` when the task suits the local-model loop in [AGENTS.md](AGENTS.md).
+Status on 2026-12-15: v0.6.1 runs on Windows and macOS (installers, desktop app, CLI, auto-update); the desktop app compiles on Linux in CI but is not released there. Milestones marked shipped may still have open items; their GitHub milestones and each release's notes say what landed. Each milestone below has a GitHub milestone with the same name; issues carry area labels (`engine`, `models`, `benchmarks`, `profiles`, `ui`, `cli`, `hardware`, `packaging`) and `local-model` when the task suits the local-model loop in [AGENTS.md](AGENTS.md).
 
 The design behind most of this is the full plan in [local-llm-benchmarks/docs/PLAN.md](https://github.com/LucianoAdonis/local-llm-benchmarks/blob/main/docs/PLAN.md).
 
-## v0.2: Community results and better defaults (in progress)
+## v0.2: Community results and better defaults (shipped)
 
 - Opt-in result sharing to a public Convex endpoint: signed submissions, server-side validation, rate limits, moderation (see [docs/COMMUNITY.md](docs/COMMUNITY.md)).
 - Community page: shared results, filter by model, sorted by decode speed, thinking state always shown.
@@ -13,7 +13,7 @@ The design behind most of this is the full plan in [local-llm-benchmarks/docs/PL
 - Decode-speed chart on the Benchmarks page.
 - CLI: `anvil share <id>` and default suite from settings.
 
-## v0.3: macOS and releases
+## v0.3: macOS and releases (shipped)
 
 - Build, sign and notarize the macOS app (Developer ID); the CI already compiles it.
 - Unified-memory fit estimate on Apple Silicon (GPU can wire about 75% of RAM by default, not all of it).
@@ -21,7 +21,7 @@ The design behind most of this is the full plan in [local-llm-benchmarks/docs/PL
 - `release.yml` with tauri-action: Windows NSIS/MSI signing through SignPath Foundation, wired and waiting for the application ([docs/SIGNING.md](docs/SIGNING.md); Azure Artifact Signing kept as an alternative, [docs/WINDOWS-SIGNING.md](docs/WINDOWS-SIGNING.md)), macOS DMG, draft GitHub Release, updater feed.
 - Auto-update (Tauri updater plugin, signed `latest.json`).
 
-## v0.4: Engines, managed end to end
+## v0.4: Engines, managed end to end (shipped)
 
 - Start, stop and restart from profiles for every engine, with logs in the app.
 - LM Studio headless (`lms daemon`), llama.cpp side-by-side versions and rollback, Ollama Modelfile import.
@@ -29,7 +29,7 @@ The design behind most of this is the full plan in [local-llm-benchmarks/docs/PL
 - Engine capability table filled by measurement: schema enforcement, parallel gain, thinking switch honoured.
 - Detect engines on other machines by URL, with API keys kept in the OS keychain.
 
-## v0.5: Model library
+## v0.5: Model library (shipped)
 
 - One shared library with hard links into each engine; adopt existing engine folders without copying.
 - Download queue with resume, parallel chunks for large files, and disk-space checks.
@@ -39,12 +39,12 @@ The design behind most of this is the full plan in [local-llm-benchmarks/docs/PL
 
 ## v0.6: One llama.cpp router, then benchmarks that answer real questions
 
-- Router-first llama.cpp (in progress, [docs/LLAMACPP-ROUTER.md](docs/LLAMACPP-ROUTER.md)): one llama-server in router mode built from the llama.cpp profiles, one URL for every tool, models loaded and unloaded on demand from Anvil. Profiles can keep a server of their own; benchmarks always do.
-- Task benchmarks: the user's own prompts, timed end to end with an accuracy check against reviewed answers.
-- Thinking on/off pair runs as one click; parallel-slot sweeps (1, 2, 4, 8).
-- Noise-aware A/B view: before/after a settings or hardware change, with confidence ranges.
-- Import results from `llmbench` (local-llm-benchmarks) and export to its format.
-- Live GPU sampling during runs (VRAM, utilization, temperature, shared-memory spill).
+- Router-first llama.cpp (shipped in 0.6.0, [docs/LLAMACPP-ROUTER.md](docs/LLAMACPP-ROUTER.md)): one llama-server in router mode built from the llama.cpp profiles, one URL for every tool, models loaded and unloaded on demand from Anvil. Profiles can keep a server of their own; benchmarks always do.
+- Still open: task benchmarks: the user's own prompts, timed end to end with an accuracy check against reviewed answers.
+- Shipped: thinking on/off pair runs as one click; parallel-slot sweeps (1, 2, 4, 8).
+- Still open: a noise-aware A/B view: before/after a settings or hardware change, with confidence ranges.
+- Shipped: import results from `llmbench` (local-llm-benchmarks) and export to its format.
+- Shipped: live GPU sampling during runs (VRAM, utilization, temperature, shared-memory spill).
 
 ## v0.7: Hardware view and upgrade advice
 
@@ -55,12 +55,12 @@ The design behind most of this is the full plan in [local-llm-benchmarks/docs/PL
 ## Later
 
 - Community leaderboards per GPU and model on a small website reading the same Convex data.
-- Linux packages (AppImage, deb) once someone tests them.
-- Translations (Spanish first); strings are kept in components today, so they need extracting.
-- Accessibility pass and keyboard shortcuts.
+- Linux packages (AppImage, deb) once someone tests them; the app already compiles on Linux in CI.
+- Translations of the app (the website is in Spanish already); strings are kept in components today, so they need extracting.
+- Accessibility pass (keyboard shortcuts and the command palette shipped).
 - Chat: audio generation (text to speech, and speech in) with local models.
 - Chat: a small desktop widget for quick questions to the running engine, outside the main window.
 
 ## Not planned
 
-A chat UI (engines ship their own), fine-tuning, cloud model providers, and bundling engines or models (Anvil always downloads from the official source).
+Fine-tuning, cloud model providers, and bundling engines or models (Anvil always downloads from the official source).

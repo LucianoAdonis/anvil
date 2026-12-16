@@ -38,35 +38,66 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(() => notify, [notify]);
+  const region = useRef<HTMLDivElement>(null);
+  // F6 jumps to the newest toast's button (Undo, Run it), so a keyboard user reaches it in time.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "F6" || !items.length) return;
+      const buttons = region.current?.querySelectorAll<HTMLElement>(".toast:last-child button");
+      if (!buttons?.length) return;
+      e.preventDefault();
+      buttons[0].focus();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [items.length]);
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="toasts" role="region" aria-label="Notifications" aria-live="polite">
+      <div className="toasts" role="region" aria-label="Notifications (F6)" aria-live="polite" ref={region}>
         {items.map((t) => (
-          <ToastView key={t.id} toast={t} onClose={() => dismiss(t.id)} />
+          <ToastView key={t.id} toast={t} onClose={dismiss} />
         ))}
       </div>
     </ToastContext.Provider>
   );
 }
 
-function ToastView({ toast, onClose }: { toast: ToastItem; onClose: () => void }) {
-  const { tone = "info", duration = 6000 } = toast;
+/** A toast with a button stays at least this long (WCAG 2.2.1: time to reach it by keyboard). */
+export const ACTION_TOAST_MS = 20000;
+
+function ToastView({ toast, onClose: dismiss }: { toast: ToastItem; onClose: (id: number) => void }) {
+  const { tone = "info" } = toast;
+  const duration = toast.action && toast.duration !== 0 ? Math.max(toast.duration ?? 0, ACTION_TOAST_MS) : (toast.duration ?? 6000);
+  const id = toast.id;
+  const onClose = useCallback(() => dismiss(id), [dismiss, id]);
+  // The timer pauses while the toast is hovered or holds focus.
+  const [held, setHeld] = useState({ hover: false, focus: false });
+  const paused = held.hover || held.focus;
   useEffect(() => {
-    if (!duration) return;
-    const id = setTimeout(onClose, duration);
-    return () => clearTimeout(id);
-  }, [duration, onClose]);
+    if (!duration || paused) return;
+    const t = setTimeout(onClose, duration);
+    return () => clearTimeout(t);
+  }, [duration, onClose, paused]);
   const icon = tone === "ok" ? "check" : tone === "bad" || tone === "warn" ? "alert" : "info";
   return (
-    <div className={`toast ${tone}`} role={tone === "bad" ? "alert" : "status"}>
+    <div
+      className={`toast ${tone}`}
+      role={tone === "bad" ? "alert" : "status"}
+      onMouseEnter={() => setHeld((h) => ({ ...h, hover: true }))}
+      onMouseLeave={() => setHeld((h) => ({ ...h, hover: false }))}
+      onFocus={() => setHeld((h) => ({ ...h, focus: true }))}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHeld((h) => ({ ...h, focus: false }));
+      }}
+    >
       <Icon name={icon} size={17} />
       <div className="toast-body">
         <div className="toast-title">{toast.title}</div>
         {toast.text && <div className="toast-text">{toast.text}</div>}
       </div>
       {toast.action && (
-        <Button size="sm" onClick={() => { toast.action!.onClick(); onClose(); }}>{toast.action.label}</Button>
+        <Button size="sm" title="F6 jumps here" onClick={() => { toast.action!.onClick(); onClose(); }}>{toast.action.label}</Button>
       )}
       <Button variant="ghost" size="sm" icon="x" aria-label="Dismiss notification" onClick={onClose} />
     </div>

@@ -1,5 +1,7 @@
 // "Running now" on the Engines page: one compact row per server that answers, Anvil's own runs
 // first (engine, build, port, PID, model, context, slots, uptime; Stop, Restart, Logs).
+import { num as fmtNum } from "../../lib/format";
+import { tokensText } from "../bench/context";
 import { ENGINE_NAMES, type EngineKind } from "../../lib/api";
 import { modelName } from "../../lib/format";
 import { checkedAgo, useClock } from "../../lib/engineStatus";
@@ -20,7 +22,7 @@ function Uptime({ startedAt }: { startedAt: string | null }) {
 }
 
 function num(n: number | null | undefined): string | null {
-  return n == null ? null : n.toLocaleString("en-US");
+  return n == null ? null : fmtNum(n);
 }
 
 export default function RunningNow({ rows, busyKey, onStop, onRestart, onLogs, onCreateProfile, onOptimize, canOptimize }: {
@@ -40,7 +42,7 @@ export default function RunningNow({ rows, busyKey, onStop, onRestart, onLogs, o
   }
   return (
     <TableWrap>
-      <table aria-label="Running engines">
+      <table className="running-now" aria-label="Running engines">
         <thead>
           <tr>
             <th>Engine</th>
@@ -66,7 +68,7 @@ export default function RunningNow({ rows, busyKey, onStop, onRestart, onLogs, o
                     <EngineIcon monogram={meta.monogram} color={meta.color} size={24} kind={r.kind} name={name} />
                     <div className="stack" style={{ gap: 2, minWidth: 0 }}>
                       <span className="cell-main">{name}</span>
-                      {r.state === "starting" ? <Badge tone="warn" dot>starting</Badge> : !r.mine && <span className="small subtle">started outside Anvil</span>}
+                      {r.state === "starting" ? <Badge tone="warn" dot>starting</Badge> : !r.mine && <span className="small subtle truncate" title="Started outside Anvil">started outside Anvil</span>}
                       {r.note && <span className="small muted">{r.note}</span>}
                     </div>
                   </div>
@@ -88,12 +90,12 @@ export default function RunningNow({ rows, busyKey, onStop, onRestart, onLogs, o
                     ))}
                   </div>
                 </td>
-                <td className="num">{num(r.context) ?? <span className="subtle">n/a</span>}</td>
-                <td className="num">{num(r.slots) ?? <span className="subtle">n/a</span>}</td>
+                <td className="num fig">{r.context != null ? tokensText(r.context) : <span className="subtle">n/a</span>}</td>
+                <td className="num fig">{num(r.slots) ?? <span className="subtle">n/a</span>}</td>
                 <td className="num"><Uptime startedAt={r.startedAt} /></td>
                 <td>
                   {r.mine && (
-                    <div className="row" style={{ gap: 6, flexWrap: "nowrap", justifyContent: "flex-end" }}>
+                    <div className="row running-actions" style={{ gap: 6, flexWrap: "nowrap", justifyContent: "flex-end" }}>
                       <Button size="sm" variant="danger" icon="stop" disabled={busyKey !== null} loading={busy} onClick={() => onStop(r)} aria-label={`Stop ${name} on :${r.port ?? "?"}`}>Stop</Button>
                       {r.canRestart && (
                         <Button size="sm" icon="refresh" disabled={busyKey !== null} onClick={() => onRestart(r)} aria-label={`Restart ${name} on :${r.port ?? "?"}`}>Restart</Button>

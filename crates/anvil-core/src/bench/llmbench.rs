@@ -61,6 +61,8 @@ pub fn engine_from_runtime(name: &str) -> EngineKind {
         "lemonade" => EngineKind::Lemonade,
         "mlxlm" | "mlx-lm" | "mlx_lm" => EngineKind::MlxLm,
         "basalt" => EngineKind::Basalt,
+        "mistralrs" | "mistral.rs" => EngineKind::MistralRs,
+        "dmr" | "docker-model-runner" => EngineKind::DockerModelRunner,
         _ => EngineKind::OpenAiCompatible,
     }
 }
@@ -86,6 +88,8 @@ fn runtime_name(k: EngineKind) -> &'static str {
         EngineKind::Lemonade => "lemonade",
         EngineKind::MlxLm => "mlxlm",
         EngineKind::Basalt => "basalt",
+        EngineKind::MistralRs => "mistralrs",
+        EngineKind::DockerModelRunner => "dmr",
     }
 }
 
@@ -124,6 +128,7 @@ fn request_from_run(run: &Value) -> RequestMetrics {
         reasoning_chars: 0,
         cached_tokens: run["cached_tokens"].as_u64(),
         ended_early: strings(&run["flags"]).iter().any(|x| x == "ended_early"),
+        buffered: false,
     }
 }
 
@@ -331,11 +336,13 @@ pub fn export(r: &BenchResult) -> Value {
                         "wall_s": m.e2e_s,
                         "reasoning_seen": m.thinking_signals.iter().any(|x| x == thinking::SIGNAL_REASONING_FIELD),
                         "inline_think": m.thinking_signals.iter().any(|x| x == thinking::SIGNAL_THINK_TAGS),
-                        "hidden_tokens": 0,
-                        "decode_tok_s": m.engine_decode_tps.unwrap_or(m.decode_tps),
-                        "decode_source": if m.engine_decode_tps.is_some() { "engine" } else { "client" },
-                        "prefill_tok_s": m.engine_prefill_tps.unwrap_or(m.prefill_tps),
-                        "prefill_source": if m.engine_prefill_tps.is_some() { "engine" } else { "client" },
+                        // Tokens counted beyond what was shown, when that signal fired.
+                        "hidden_tokens": if m.thinking_signals.iter().any(|x| x == thinking::SIGNAL_HIDDEN_TOKENS) { m.output_tokens.saturating_sub(m.reasoning_chars.div_ceil(4)) } else { 0 },
+                        // Client figures here as in the summary; the engine's are their own fields.
+                        "decode_tok_s": m.decode_tps,
+                        "decode_source": "client",
+                        "prefill_tok_s": m.prefill_tps,
+                        "prefill_source": "client",
                         "client_decode_tok_s": m.decode_tps,
                         "client_prefill_tok_s": m.prefill_tps,
                         "engine_decode_tok_s": m.engine_decode_tps,
@@ -392,7 +399,7 @@ pub fn export(r: &BenchResult) -> Value {
         "created_utc": r.created_at,
         "label": r.label.clone().unwrap_or_else(|| format!("anvil {} {}", r.run_type, r.id)),
         "suite": r.suite,
-        "aborted": false,
+        "aborted": r.validity_notes.iter().any(|n| n.contains("cancelled")),
         "system": {
             "platform": hw.map(|h| h.os.clone()).unwrap_or_default(),
             "os": hw.map(|h| h.os.clone()).unwrap_or_default(),
@@ -511,6 +518,25 @@ mod tests {
         assert_eq!(back.thinking, "off");
         let p = back.scenarios.iter().find(|s| s.id == "parallel-4").unwrap();
         assert!((p.aggregate_tps - 383.229).abs() < 0.01);
+    }
+
+    #[test]
+    fn export_states_hidden_tokens_cancellation_and_one_speed_source() {
+        let mut r = import(&fixture("lmstudio-thinking-default.json")).unwrap();
+        let s = &mut r.scenarios[0];
+        s.requests[0].thinking_signals = vec![thinking::SIGNAL_HIDDEN_TOKENS.to_string()];
+        s.requests[0].output_tokens = 300;
+        s.requests[0].reasoning_chars = 40;
+        s.requests[0].engine_decode_tps = Some(999.0);
+        s.requests[0].decode_tps = 100.0;
+        r.validity_notes.push("the run was cancelled before it finished".into());
+        let doc = export(&r);
+        let run = &doc["scenarios"][0]["runs"][0];
+        assert_eq!(run["hidden_tokens"], 290);
+        assert_eq!((run["decode_tok_s"].as_f64(), run["decode_source"].as_str()), (Some(100.0), Some("client")));
+        assert_eq!(run["engine_decode_tok_s"], 999.0);
+        assert_eq!(doc["aborted"], true);
+        assert_eq!(export(&import(&fixture("lmstudio-thinking-default.json")).unwrap())["aborted"], false);
     }
 
     /// Writes an export for checking with llmbench itself:

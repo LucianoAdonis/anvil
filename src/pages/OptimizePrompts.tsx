@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, buildsApi, optimizeApi, storageApi, type PromptLibrary } from "../lib/api";
-import { errorText } from "../lib/format";
+import { errorText, date } from "../lib/format";
 import {
   FIELDS,
   TEMPLATES,
@@ -311,7 +311,7 @@ export default function PromptBuilder() {
                   <Icon name="file" size={15} />
                   <strong>{s.name}</strong>
                   <Badge>{TEMPLATES.find((t) => t.id === s.template)?.title ?? s.template}</Badge>
-                  <span className="small subtle">{s.created_at.slice(0, 10)}</span>
+                  <span className="small subtle">{date(s.created_at)}</span>
                   <span className="spacer" />
                   <CopyButton text={s.markdown} />
                   <Button size="sm" variant="ghost" icon="trash" aria-label={`Delete ${s.name}`} onClick={() => void remove(s.id)} />

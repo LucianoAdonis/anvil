@@ -155,9 +155,14 @@ pub fn dedupe_into_links(keep: &Path, duplicate: &Path) -> Result<LinkMode> {
     if sha256_file(keep)? != sha256_file(duplicate)? {
         return Err(Error::Invalid("the files have the same name and size but different contents".into()));
     }
+    if super::adopt::is_same_file(keep, duplicate) {
+        return Ok(LinkMode::Existing);
+    }
+    // Link the real file when `keep` is a symlink (a relative one would break beside `duplicate`).
+    let keep = std::fs::canonicalize(keep)?;
     let aside = duplicate.with_extension("anvil-dedupe");
     std::fs::rename(duplicate, &aside)?;
-    match std::fs::hard_link(keep, duplicate) {
+    match std::fs::hard_link(&keep, duplicate) {
         Ok(()) => {
             std::fs::remove_file(&aside)?;
             Ok(LinkMode::HardLink)
@@ -191,6 +196,7 @@ mod tests {
             extra_shard: false,
             model_size: size,
             shards: 1,
+            ..Default::default()
         }
     }
 

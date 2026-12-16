@@ -6,6 +6,9 @@
 //!   LFM2 mark the layers without one by a zero in a per-layer `head_count_kv` array. The other
 //!   layers hold a fixed-size recurrent state per sequence instead of a cache that grows with
 //!   the context.
+//! - Sliding-window attention (`window_layout`): Gemma 2/3/3n/4, gpt-oss, Cohere 2 and Llama 4
+//!   keep only about `window * slots + ubatch` tokens in their window layers (llama.cpp's SWA
+//!   cache, unless `--swa-full`), so only the global layers grow with the context.
 //! - Unified memory (`memory_budget`): on Apple Silicon the GPU shares system RAM, and macOS
 //!   lets it wire only about 75% of it by default, so counting all of RAM as VRAM overstates
 //!   what fits.
@@ -15,16 +18,30 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::gguf::GgufInfo;
-use crate::engines::install::GpuVendor;
 use crate::hardware::HardwareInfo;
 
 pub const GIB: u64 = 1 << 30;
 
-/// The flat allowance every estimate adds for compute buffers, the GPU runtime and similar.
-/// llama.cpp's real compute buffers grow with the model and the context (about 0.2 GiB for a
-/// 1.5B model at 32K, 4.8 GiB for Qwen3.5-9B at 231K on a Mac), so the "applied" panel names
-/// the gap when it matters.
+/// The flat allowance an estimate adds for compute buffers, the GPU runtime and similar when the
+/// header does not give the model's width or vocabulary (see `overhead_bytes`).
 pub const OVERHEAD_BYTES: u64 = GIB;
+
+/// Tokens llama.cpp processes per step by default (`-ub 512`).
+pub const DEFAULT_UBATCH: u64 = 512;
+
+/// Compute buffers and runtime for a model at a context (total across slots). llama.cpp's real
+/// compute buffers grow with the model and the context (about 0.2 GiB for a 1.5B model at 32K,
+/// 4.8 GiB for Qwen3.5-9B at 231K on a Mac), so this is a rough rule fitted to those points:
+/// 384 MiB of runtime, the logits buffer (`vocab * ubatch * 4` bytes) and 4 bytes per embedding
+/// value per context token. Without the embedding length and vocabulary it is `OVERHEAD_BYTES`.
+pub fn overhead_bytes(info: &GgufInfo, context: u64) -> u64 {
+    if info.embedding_length.is_none() && info.vocab_size.is_none() {
+        return OVERHEAD_BYTES;
+    }
+    let logits = info.vocab_size.unwrap_or(0).saturating_mul(DEFAULT_UBATCH * 4);
+    let activations = context.saturating_mul(info.embedding_length.unwrap_or(0)).saturating_mul(4);
+    (384u64 << 20).saturating_add(logits).saturating_add(activations)
+}
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct FitInput {
@@ -58,6 +75,19 @@ pub struct FitInput {
     /// The GPU shares system memory (Apple Silicon); `vram_bytes` is then the GPU's share of it.
     #[serde(default)]
     pub unified_memory: bool,
+    /// Sliding-window layers: the sum of `heads * (key_length + value_length)` over them. Their
+    /// cache holds `min(context, swa_tokens)` tokens; `kv_head_layers` then counts only the
+    /// global layers.
+    #[serde(default)]
+    pub swa_kv_elements_per_token: u64,
+    /// Tokens a window layer keeps (`window * slots + ubatch`, padded to 256 like llama.cpp).
+    #[serde(default)]
+    pub swa_tokens: u64,
+    /// Window layers and the window, for the note.
+    #[serde(default)]
+    pub swa_layers: u64,
+    #[serde(default)]
+    pub swa_window: u64,
 }
 
 fn one() -> u64 {
@@ -154,6 +184,67 @@ pub fn attention_layout(info: &GgufInfo) -> Option<AttentionLayout> {
     })
 }
 
+/// Sliding-window attention as llama.cpp applies it: the window and, per layer, whether it is a
+/// window layer. `None` for models without one.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct WindowLayout {
+    pub window: u64,
+    pub swa: Vec<bool>,
+    /// Layers from this index on reuse an earlier layer's cache (Gemma 3n and 4) and keep none.
+    pub kv_from: u64,
+}
+
+/// llama.cpp's per-architecture rules (`src/models/<arch>.cpp`, checked 2026-12-15): the window
+/// from `attention.sliding_window` (Gemma 2 defaults to 4096, Llama 4 to an 8192 chunk), the
+/// pattern from `attention.sliding_window_pattern` (an array, or n: every n-th layer is global)
+/// or the architecture's default (gemma2 2, gemma3 6, gemma3n 5, cohere2 4, gpt-oss 2, llama4 4;
+/// gemma4 always stores the array). Gemma 3 without a window key, and Llama 4 with a zero one,
+/// use full attention. Another architecture counts only when it states both keys.
+pub fn window_layout(info: &GgufInfo) -> Option<WindowLayout> {
+    let total = info.block_count?;
+    let arch = info.architecture.as_deref().unwrap_or("");
+    let default_pattern = match arch {
+        "gemma2" | "gpt-oss" => Some(2),
+        "gemma3" => info.sliding_window.filter(|w| *w > 0).map(|_| 6),
+        "gemma3n" => Some(5),
+        "cohere2" | "llama4" => Some(4),
+        _ => None,
+    };
+    let window = match (arch, info.sliding_window) {
+        ("llama4", Some(0)) => return None,
+        (_, Some(w)) => w,
+        ("gemma2", None) => 4096,
+        ("llama4", None) => 8192,
+        _ => return None,
+    };
+    if window == 0 {
+        return None;
+    }
+    let swa: Vec<bool> = match (&info.sliding_window_layers, info.sliding_window_pattern.or(default_pattern)) {
+        (Some(layers), _) if !layers.is_empty() => (0..total).map(|i| layers.get(i as usize).copied().unwrap_or(false)).collect(),
+        (_, Some(n)) => (0..total).map(|i| n == 0 || i % n < n - 1).collect(),
+        _ => return None,
+    };
+    let shared = match arch {
+        "gemma3n" => total.saturating_sub(20),
+        _ => info.shared_kv_layers.unwrap_or(0),
+    };
+    Some(WindowLayout { window, swa, kv_from: total.saturating_sub(shared) })
+}
+
+/// KV heads per layer (0: no KV cache), following the same rules as `attention_layout`.
+fn heads_per_layer(info: &GgufInfo) -> Option<Vec<u64>> {
+    let total = info.block_count?;
+    match (&info.head_count_kv_per_layer, info.full_attention_interval) {
+        (Some(per_layer), _) if !per_layer.is_empty() => Some((0..total).map(|i| per_layer.get(i as usize).copied().unwrap_or(0)).collect()),
+        (_, Some(n)) if n > 1 => {
+            let heads = info.head_count_kv?;
+            Some((0..total).map(|i| if (i + 1) % n == 0 { heads } else { 0 }).collect())
+        }
+        _ => Some(vec![info.head_count_kv?; total as usize]),
+    }
+}
+
 /// How much memory the GPU can use, and how much RAM is left for offloaded layers.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct MemoryBudget {
@@ -175,7 +266,9 @@ pub const UNIFIED_GPU_SHARE: f64 = 0.75;
 /// RAM; otherwise the largest GPU's VRAM and all of RAM (`HardwareInfo::fit_budget`).
 pub fn memory_budget(hw: &HardwareInfo, share: Option<f64>) -> MemoryBudget {
     let (vram, ram) = hw.fit_budget();
-    if hw.gpus.iter().any(|g| g.vendor == GpuVendor::Apple) {
+    // Several cards of the main vendor already add up in `fit_budget` (llama.cpp's `-sm layer`).
+    // Apple Silicon, and machines whose only GPU is integrated (AMD APUs, Intel iGPUs).
+    if hw.unified_memory() {
         let vram = match share {
             Some(s) => (hw.ram_total_bytes as f64 * s.clamp(0.1, 1.0)) as u64,
             None => vram.min(hw.ram_total_bytes),
@@ -186,6 +279,20 @@ pub fn memory_budget(hw: &HardwareInfo, share: Option<f64>) -> MemoryBudget {
     MemoryBudget { vram_bytes: vram, ram_bytes: ram, unified: false, gpu_share: 1.0 }
 }
 
+/// The discrete GPUs a model can be split across: those of the main vendor with at least 4 GiB.
+/// Empty for unified memory (Apple). One card when only one qualifies.
+pub fn counted_gpus(hw: &HardwareInfo) -> Vec<&crate::hardware::Gpu> {
+    if hw.unified_memory() {
+        return Vec::new();
+    }
+    let vendor = hw.primary_gpu_vendor();
+    let cards: Vec<_> = hw.gpus.iter().filter(|g| g.vendor == vendor && g.vram_total_mb >= 4096).collect();
+    if cards.len() > 1 {
+        return cards;
+    }
+    hw.gpus.iter().max_by_key(|g| g.vram_total_mb).into_iter().collect()
+}
+
 /// Bytes per element for a llama.cpp KV cache type (case-insensitive):
 /// f32 4; f16, fp16, bf16 2; q8_0 34/32; q5_1 24/32; q5_0 22/32; q4_1 20/32; q4_0 and iq4_nl 18/32.
 /// Unknown types return `None`.
@@ -194,6 +301,7 @@ pub fn kv_bytes_per_element(cache_type: &str) -> Option<f64> {
     match lower.as_str() {
         "f32" => Some(4.0),
         "f16" | "fp16" | "bf16" => Some(2.0),
+        "f8_e4m3" => Some(1.0),
         "q8_0" => Some(34.0 / 32.0),
         "q5_1" => Some(24.0 / 32.0),
         "q5_0" => Some(22.0 / 32.0),
@@ -211,8 +319,10 @@ pub fn kv_bytes_per_element(cache_type: &str) -> Option<f64> {
 /// A zero total gives FitsVram with fraction 1.0.
 pub fn estimate(input: &FitInput) -> FitEstimate {
     let head_layers = input.kv_head_layers.unwrap_or(input.block_count * input.head_count_kv);
-    let kv_cache_bytes_f64 =
-        input.context as f64 * head_layers as f64 * (input.key_length + input.value_length) as f64 * input.kv_bytes_per_element;
+    let swa_tokens = input.context.min(input.swa_tokens);
+    let kv_cache_bytes_f64 = (input.context as f64 * head_layers as f64 * (input.key_length + input.value_length) as f64
+        + swa_tokens as f64 * input.swa_kv_elements_per_token as f64)
+        * input.kv_bytes_per_element;
     let kv_cache_bytes = kv_cache_bytes_f64.ceil() as u64;
     let recurrent_state_bytes = input.recurrent_state_bytes.saturating_mul(input.slots.max(1));
 
@@ -228,6 +338,12 @@ pub fn estimate(input: &FitInput) -> FitEstimate {
             "Hybrid attention: only {kv_layers} of {} layers keep a KV cache; the others hold a fixed state of {} per slot.",
             input.block_count,
             size_text(input.recurrent_state_bytes)
+        ));
+    }
+    if input.swa_layers > 0 {
+        notes.push(format!(
+            "Sliding window: {} of {} layers keep only the last {} tokens per slot, so their cache does not grow with the context.",
+            input.swa_layers, input.block_count, input.swa_window
         ));
     }
     if input.unified_memory {
@@ -287,7 +403,8 @@ pub fn input_from_gguf(
 /// Build a `FitInput` from a GGUF header. `key_length` and `value_length` default to
 /// `embedding_length / head_count` when the header lacks them. Returns `None` when `block_count`,
 /// `head_count_kv`, or both the explicit lengths and the embedding/head pair are missing, or when
-/// `cache_type` is unknown. Overhead is 1 GiB. The attention layout (`attention_layout`) sets the
+/// `cache_type` is unknown. Overhead comes from `overhead_bytes`; sliding-window layers from
+/// `window_layout`. The attention layout (`attention_layout`) sets the
 /// KV layers and the recurrent state of hybrid models.
 pub fn input_for_budget(
     info: &GgufInfo,
@@ -313,6 +430,30 @@ pub fn input_for_budget(
         }
     };
     let hybrid = layout.source != "uniform";
+    let slots = slots.max(1);
+
+    // Sliding-window models: only the global layers grow with the context.
+    let mut kv_head_layers = hybrid.then_some(layout.kv_head_layers);
+    let (mut swa_elems, mut swa_tokens, mut swa_layers, mut swa_window) = (0, 0, 0, 0);
+    if let (Some(w), Some(heads)) = (window_layout(info), heads_per_layer(info)) {
+        let k_swa = info.key_length_swa.unwrap_or(key_length);
+        let v_swa = info.value_length_swa.unwrap_or(value_length);
+        let mut global = 0;
+        for (i, h) in heads.iter().enumerate() {
+            if i as u64 >= w.kv_from || *h == 0 {
+                continue;
+            }
+            if w.swa[i] {
+                swa_layers += 1;
+                swa_elems += h * (k_swa + v_swa);
+            } else {
+                global += h;
+            }
+        }
+        kv_head_layers = Some(global);
+        swa_window = w.window;
+        swa_tokens = (w.window * slots + DEFAULT_UBATCH).div_ceil(256) * 256;
+    }
 
     Some(FitInput {
         weights_bytes,
@@ -324,13 +465,51 @@ pub fn input_for_budget(
         kv_bytes_per_element: kv_bpe,
         vram_bytes: budget.vram_bytes,
         ram_bytes: budget.ram_bytes,
-        overhead_bytes: OVERHEAD_BYTES,
+        overhead_bytes: overhead_bytes(info, context),
         kv_layers: hybrid.then_some(layout.kv_layers),
-        kv_head_layers: hybrid.then_some(layout.kv_head_layers),
+        kv_head_layers,
         recurrent_state_bytes: layout.recurrent_state_bytes,
-        slots: slots.max(1),
+        slots,
         unified_memory: budget.unified,
+        swa_kv_elements_per_token: swa_elems,
+        swa_tokens,
+        swa_layers,
+        swa_window,
     })
+}
+
+/// The library's "will it fit" estimate for a GGUF at a context: llama-server's automatic slots
+/// (`LLAMA_AUTO_SLOTS`), the GPUs llama.cpp would split it across (`counted_gpus`), and
+/// `extra_bytes` for a vision projector loaded beside it. With `count_used_vram` (no engine of
+/// Anvil's is holding memory now) the GPU memory other programs use is taken off the budget.
+pub fn library_estimate(
+    info: &GgufInfo,
+    weights_bytes: u64,
+    extra_bytes: u64,
+    context: u64,
+    cache_type: &str,
+    hw: &HardwareInfo,
+    share: Option<f64>,
+    count_used_vram: bool,
+) -> Option<FitEstimate> {
+    let mut budget = memory_budget(hw, share);
+    let gpus = counted_gpus(hw);
+    let used: u64 = gpus.iter().filter_map(|g| g.vram_used_mb).sum::<u64>() * (1 << 20);
+    let used = if count_used_vram && !budget.unified { used.min(budget.vram_bytes) } else { 0 };
+    budget.vram_bytes -= used;
+    let input = input_for_budget(info, weights_bytes.saturating_add(extra_bytes), context, cache_type, &budget, LLAMA_AUTO_SLOTS)?;
+    let mut e = estimate(&input);
+    if gpus.len() > 1 {
+        e.notes.push(format!("Measured across {} GPUs: llama.cpp splits the layers between them.", gpus.len()));
+    }
+    if used >= 256 << 20 {
+        e.notes.push(format!("{} of GPU memory is in use by other programs and is not counted.", size_text(used)));
+    }
+    if extra_bytes > 0 {
+        e.notes.push(format!("Vision projector counted ({}).", size_text(extra_bytes)));
+    }
+    e.notes.push("An estimate: compute buffers are approximated from the model's width, vocabulary and context.".into());
+    Some(e)
 }
 
 /// Context a llama.cpp quick launch starts with when it fits (L's 0.5.1 decision): room for
@@ -368,6 +547,7 @@ pub fn quick_launch_context_for(path: &Path, budget: &MemoryBudget, parallel: Op
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engines::install::GpuVendor;
 
     fn base() -> FitInput {
         FitInput {
@@ -386,6 +566,10 @@ mod tests {
             recurrent_state_bytes: 0,
             slots: 1,
             unified_memory: false,
+            swa_kv_elements_per_token: 0,
+            swa_tokens: 0,
+            swa_layers: 0,
+            swa_window: 0,
         }
     }
 
@@ -447,7 +631,8 @@ mod tests {
         let i = input_from_gguf(&info, 20 * GIB, 8192, "q8_0", 32 * GIB, 64 * GIB).unwrap();
         assert_eq!(i.key_length, 128);
         assert_eq!(i.value_length, 128);
-        assert_eq!(i.overhead_bytes, GIB);
+        // 384 MiB + 8192 tokens * 4096 * 4 bytes (no vocabulary in this header).
+        assert_eq!(i.overhead_bytes, (384 << 20) + 8192 * 4096 * 4);
         assert_eq!(i.kv_bytes_per_element, 34.0 / 32.0);
         assert!(input_from_gguf(&info, 1, 1, "nope", 1, 1).is_none());
         let missing = GgufInfo { block_count: Some(1), ..Default::default() };
@@ -512,7 +697,7 @@ mod tests {
         // 262144 tokens * 10 layers * 2 heads * 512 * 2 bytes = 5 GiB (the naive formula says 20).
         assert_eq!(e.kv_cache_bytes, 5 * GIB);
         assert_eq!(e.recurrent_state_bytes, 30 * 548_864 * 4);
-        assert_eq!(e.total_bytes, 21 * GIB + 5 * GIB + 30 * 548_864 * 4 + GIB);
+        assert_eq!(e.total_bytes, 21 * GIB + 5 * GIB + 30 * 548_864 * 4 + overhead_bytes(&info, 262_144));
         assert_eq!(e.verdict, Verdict::FitsVram);
         assert!(e.notes[0].contains("10 of 40 layers"), "{:?}", e.notes);
         let mut naive = i.clone();
@@ -582,6 +767,7 @@ mod tests {
                 driver: None,
                 utilization_pct: None,
                 temperature_c: None,
+                unified: false,
             }],
             disks: vec![],
         }
@@ -687,6 +873,134 @@ mod tests {
         assert_eq!(quick_launch_context_for(&d.path().join("missing.gguf"), &gpu(8), None), None);
         std::fs::write(&file, b"not a model").unwrap();
         assert_eq!(quick_launch_context_for(&file, &gpu(8), None), None);
+    }
+
+    /// Gemma 3 27B as llama.cpp reads it: 62 layers, 16 KV heads of 128+128, a 1024-token
+    /// window in 5 of every 6 layers.
+    fn gemma3_27b() -> GgufInfo {
+        GgufInfo {
+            architecture: Some("gemma3".into()),
+            block_count: Some(62),
+            head_count_kv: Some(16),
+            key_length: Some(128),
+            value_length: Some(128),
+            context_length: Some(131_072),
+            sliding_window: Some(1024),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn sliding_window_layers_keep_only_the_window() {
+        let w = window_layout(&gemma3_27b()).unwrap();
+        assert_eq!(w.window, 1024);
+        assert_eq!(w.swa.iter().filter(|s| !**s).count(), 10, "layers 5, 11, ..., 59 are global");
+        let i = input_from_gguf(&gemma3_27b(), 16 * GIB, 131_072, "f16", 32 * GIB, 64 * GIB).unwrap();
+        let e = estimate(&i);
+        // 10 global layers: 131072 * 10 * 16 * 256 * 2 = 10 GiB (the naive formula said 62 GiB).
+        // 52 window layers: (1024 + 512) tokens * 52 * 16 * 256 * 2.
+        assert_eq!(e.kv_cache_bytes, 10 * GIB + 1536 * 52 * 16 * 256 * 2);
+        assert!(e.notes.iter().any(|n| n.contains("52 of 62 layers keep only the last 1024 tokens")), "{:?}", e.notes);
+        // Four slots keep four windows.
+        let budget = gpu(32);
+        let four = input_for_budget(&gemma3_27b(), GIB, 131_072, "f16", &budget, 4).unwrap();
+        assert_eq!(four.swa_tokens, 4608);
+        // Gemma 3 without a window key, and unknown architectures, use full attention.
+        let plain = GgufInfo { sliding_window: None, ..gemma3_27b() };
+        assert!(window_layout(&plain).is_none());
+        let other = GgufInfo { architecture: Some("llama".into()), ..gemma3_27b() };
+        assert!(window_layout(&other).is_none());
+    }
+
+    #[test]
+    fn gpt_oss_and_gemma4_windows() {
+        // gpt-oss-20b: 24 layers, every other one a 128-token window, 8 KV heads of 64+64.
+        let oss = GgufInfo {
+            architecture: Some("gpt-oss".into()),
+            block_count: Some(24),
+            head_count_kv: Some(8),
+            key_length: Some(64),
+            value_length: Some(64),
+            sliding_window: Some(128),
+            ..Default::default()
+        };
+        let i = input_from_gguf(&oss, 12 * GIB, 131_072, "f16", 24 * GIB, 64 * GIB).unwrap();
+        assert_eq!(i.swa_layers, 12);
+        assert_eq!(estimate(&i).kv_cache_bytes, 131_072 * 12 * 8 * 128 * 2 + 768 * 12 * 8 * 128 * 2);
+        // Gemma 4: a per-layer pattern, wider window heads, two layers sharing an earlier cache.
+        let g4 = GgufInfo {
+            architecture: Some("gemma4".into()),
+            block_count: Some(6),
+            head_count_kv: Some(4),
+            key_length: Some(512),
+            value_length: Some(512),
+            key_length_swa: Some(256),
+            value_length_swa: Some(256),
+            sliding_window: Some(512),
+            sliding_window_layers: Some(vec![true, true, false, true, true, false]),
+            shared_kv_layers: Some(2),
+            ..Default::default()
+        };
+        let i = input_from_gguf(&g4, 0, 8192, "f16", GIB, GIB).unwrap();
+        // Layers 0..4 keep a cache: 0, 1, 3 window, 2 global.
+        assert_eq!((i.swa_layers, i.kv_head_layers), (3, Some(4)));
+        assert_eq!(estimate(&i).kv_cache_bytes, 8192 * 4 * 1024 * 2 + 1024 * 3 * 4 * 512 * 2);
+        // Gemma 4 without its pattern array cannot be laid out.
+        assert!(window_layout(&GgufInfo { sliding_window_layers: None, ..g4 }).is_none());
+    }
+
+    #[test]
+    fn overhead_grows_with_context_and_vocabulary() {
+        let none = GgufInfo::default();
+        assert_eq!(overhead_bytes(&none, 1 << 20), OVERHEAD_BYTES);
+        let qwen9b = GgufInfo { embedding_length: Some(4096), vocab_size: Some(248_320), ..Default::default() };
+        let at_231k = overhead_bytes(&qwen9b, 231_000) as f64 / GIB as f64;
+        assert!((4.0..5.5).contains(&at_231k), "{at_231k}");
+        let small = GgufInfo { embedding_length: Some(1536), vocab_size: Some(151_936), ..Default::default() };
+        assert!(overhead_bytes(&small, 32_768) < GIB);
+    }
+
+    fn pc(gpus: &[(GpuVendor, u64, Option<u64>)]) -> HardwareInfo {
+        let mut h = mac(64);
+        h.gpus = gpus
+            .iter()
+            .map(|(vendor, gib, used)| crate::hardware::Gpu {
+                name: "GPU".into(),
+                vendor: *vendor,
+                vram_total_mb: gib * 1024,
+                vram_used_mb: *used,
+                driver: None,
+                utilization_pct: None,
+                temperature_c: None,
+                unified: false,
+            })
+            .collect();
+        h
+    }
+
+    #[test]
+    fn two_cards_add_up_and_small_igpus_do_not() {
+        let two = pc(&[(GpuVendor::Nvidia, 24, None), (GpuVendor::Nvidia, 24, None)]);
+        assert_eq!(memory_budget(&two, None).vram_bytes, 47 * GIB, "1 GiB per extra card is left for its buffers");
+        let with_igpu = pc(&[(GpuVendor::Nvidia, 24, None), (GpuVendor::Intel, 2, None)]);
+        assert_eq!(memory_budget(&with_igpu, None).vram_bytes, 24 * GIB);
+        assert_eq!(counted_gpus(&with_igpu).len(), 1);
+    }
+
+    #[test]
+    fn library_estimate_counts_used_memory_projector_and_slots() {
+        let info = long_context_model();
+        let hw = pc(&[(GpuVendor::Nvidia, 24, Some(4 * 1024)), (GpuVendor::Nvidia, 24, Some(0))]);
+        let e = library_estimate(&info, 20 * GIB, GIB, 32_768, "f16", &hw, None, true).unwrap();
+        assert_eq!(e.vram_bytes, 43 * GIB);
+        assert_eq!(e.total_bytes, 21 * GIB + 3 * GIB + GIB);
+        assert!(e.notes.iter().any(|n| n.contains("across 2 GPUs")), "{:?}", e.notes);
+        assert!(e.notes.iter().any(|n| n.contains("4.0 GiB of GPU memory is in use")), "{:?}", e.notes);
+        assert!(e.notes.iter().any(|n| n.contains("Vision projector")), "{:?}", e.notes);
+        // While Anvil's own engine holds memory, used memory is not taken off.
+        let e = library_estimate(&info, 20 * GIB, 0, 32_768, "f16", &hw, None, false).unwrap();
+        assert_eq!(e.vram_bytes, 47 * GIB);
+        assert!(!e.notes.iter().any(|n| n.contains("Vision")));
     }
 
     #[test]

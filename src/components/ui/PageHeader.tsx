@@ -5,7 +5,7 @@ export function PageHeader({ title, description, actions }: { title: ReactNode; 
   return (
     <header className="page-header">
       <div className="titles">
-        <h1>{title}</h1>
+        <h1 tabIndex={-1}>{title}</h1>
         {description && <p className="description">{description}</p>}
       </div>
       {actions && <div className="actions">{actions}</div>}

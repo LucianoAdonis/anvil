@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../lib/api", async (orig) => {
@@ -10,6 +10,7 @@ vi.mock("../lib/api", async (orig) => {
 import { api, appuxApi, engineOpsApi, type EngineStatus, type Suite } from "../lib/api";
 import * as f from "../test/fixtures";
 import Benchmarks from "./Benchmarks";
+import { STARTING_POLL_MS } from "../lib/engineStatus";
 
 const quick: Suite = {
   id: "quick",
@@ -81,8 +82,11 @@ describe("Benchmarks: start a model", () => {
 
     // The load returns, the next poll sees the model loaded, and the page selects it.
     vi.mocked(api.enginesDetect).mockResolvedValue([{ ...idleLms, models: [{ id: "qwen3.6-35b-a3b", loaded: true, context_length: 8192, quantization: null, embedding: false }] }]);
+    // Fake time from here: the next poll comes at once instead of after a real 1.5 s.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     resolveLoad({ engine: "lmstudio", model: "qwen3.6-35b-a3b", base_url: "http://127.0.0.1:1234", message: "loaded", command: "lms load" });
-    expect(await screen.findByText(/qwen3.6-35b-a3b is ready in LM Studio and selected below/, {}, { timeout: 4000 })).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(STARTING_POLL_MS * 2));
+    expect(await screen.findByText(/qwen3.6-35b-a3b is ready in LM Studio and selected below/)).toBeInTheDocument();
     expect(screen.queryByRole("generic", { name: "Start a model" })).not.toBeInTheDocument();
     expect((screen.getByLabelText(/^model/i) as HTMLSelectElement).value).toBe("qwen3.6-35b-a3b");
   });
@@ -109,8 +113,10 @@ describe("Benchmarks: start a model", () => {
     await userEvent.click(await screen.findByRole("button", { name: /load a model/i }));
     const card = screen.getByRole("generic", { name: "Start a model" });
     await waitFor(() => expect(within(card).getByRole("button", { name: /load in lm studio/i })).toBeEnabled());
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     await userEvent.click(within(card).getByRole("button", { name: /load in lm studio/i }));
-    const ready = await screen.findByText(/qwen3.6-35b-a3b is ready in LM Studio and selected below/, {}, { timeout: 4000 });
+    await act(() => vi.advanceTimersByTimeAsync(STARTING_POLL_MS * 2));
+    const ready = await screen.findByText(/qwen3.6-35b-a3b is ready in LM Studio and selected below/);
     expect(ready).toHaveTextContent("nothing new was loaded");
   });
 
@@ -162,5 +168,16 @@ describe("Benchmarks: start a model", () => {
     expect(screen.getByRole("generic", { name: "Start a model" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /close start a model/i }));
     expect(screen.queryByRole("generic", { name: "Start a model" })).not.toBeInTheDocument();
+  });
+
+  it("puts Start a model above the close-programs checklist and says why Run is off", async () => {
+    vi.mocked(api.enginesDetect).mockResolvedValue([idleLms]);
+    vi.mocked(engineOpsApi.localModels).mockResolvedValue(f.lmsLocalModels);
+    const { container } = render(<Benchmarks />);
+    const start = await screen.findByRole("generic", { name: "Start a model" });
+    const later = container.querySelector("details.preflight-later");
+    expect(later).not.toBeNull();
+    expect(start.compareDocumentPosition(later!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^run$/i })).toHaveAccessibleDescription(/load a model first|choose a model first/i);
   });
 });

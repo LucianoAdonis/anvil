@@ -126,7 +126,7 @@ pub fn app_info(state: State<'_, AppState>) -> AppInfo {
 
 #[tauri::command]
 pub async fn hardware() -> Result<HardwareInfo> {
-    tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))
+    tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))
 }
 
 #[derive(Serialize)]
@@ -141,8 +141,8 @@ pub struct HardwareAdvice {
 #[tauri::command]
 pub async fn hardware_advice(state: State<'_, AppState>) -> Result<HardwareAdvice> {
     let settings = state.store.settings()?;
-    let files = library_files(&state, &settings);
-    let (hw, details) = tokio::task::spawn_blocking(|| (hardware::detect(), anvil_core::machine::detect()))
+    let files = library_files_async(&state, &settings).await;
+    let (hw, details) = tokio::task::spawn_blocking(|| (hardware::detect_cached(), anvil_core::machine::detect()))
         .await
         .map_err(|e| Error::Other(e.to_string()))?;
     let budget = fit::memory_budget(&hw, settings.unified_gpu_share);
@@ -170,7 +170,7 @@ pub struct EngineInstall {
     plan: InstallPlan,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn engines_installed(state: State<'_, AppState>) -> Vec<EngineInstall> {
     let dir = state.store.engines_dir();
     [EngineKind::LmStudio, EngineKind::LlamaCpp, EngineKind::Ollama, EngineKind::Strata]
@@ -179,13 +179,13 @@ pub fn engines_installed(state: State<'_, AppState>) -> Vec<EngineInstall> {
         .collect()
 }
 
-async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, cancel: Arc<AtomicBool>) -> Result<Option<String>> {
+async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, channel: install::LlamaCppChannel, cancel: Arc<AtomicBool>) -> Result<Option<String>> {
     let progress = |msg: String| {
         let _ = app.emit("job://progress", JobProgress { job, kind: "install", data: msg });
     };
-    progress("Reading the latest llama.cpp release".into());
-    let release = install::latest_engine_release("ggml-org/llama.cpp").await?;
-    let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    progress(format!("Reading the latest {} llama.cpp release", if channel == install::LlamaCppChannel::Nightly { "nightly" } else { "stable" }));
+    let releases = install::llamacpp_releases(channel).await?;
+    let hw = tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))?;
     // An NVIDIA card or driver too old for CUDA 13 gets the CUDA 12 build.
     let cuda_limit = hw
         .gpus
@@ -193,8 +193,11 @@ async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, cance
         .filter(|g| g.vendor == install::GpuVendor::Nvidia)
         .max_by_key(|g| g.vram_total_mb)
         .and_then(|g| install::cuda_major_limit(&g.name, g.driver.as_deref()));
-    let pick = install::choose_llamacpp_asset_for(&release.assets, Os::current(), hw.primary_gpu_vendor(), cuda_limit)
-        .ok_or_else(|| Error::Other(format!("no llama.cpp build in {} matches this machine", release.tag)))?;
+    let arch = std::env::consts::ARCH;
+    let (release, pick) = install::first_installable(&releases, Os::current(), hw.primary_gpu_vendor(), arch, cuda_limit).ok_or_else(|| {
+        let tag = releases.first().map(|r| r.tag.as_str()).unwrap_or("the latest release");
+        Error::Other(install::no_llamacpp_build_message(tag, Os::current(), arch))
+    })?;
     // Side by side (#9): each build gets its own folder and the previous ones stay for rollback.
     let staging = anvil_core::engines::builds::staging_dir(&engines_dir, &release.tag)?;
     let _ = std::fs::remove_dir_all(&staging);
@@ -216,22 +219,36 @@ async fn download_llamacpp_into(
     progress: &impl Fn(String),
 ) -> Result<()> {
     let client = reqwest::Client::builder().user_agent("anvil-app").build()?;
-    for asset in std::iter::once(&pick.main).chain(pick.extra.iter()) {
+    let mut extras = Vec::new();
+    for (i, asset) in std::iter::once(&pick.main).chain(pick.extra.iter()).enumerate() {
         if cancel.load(Ordering::Relaxed) {
             return Err(Error::Other("cancelled".into()));
         }
         progress(format!("Downloading {} ({:.0} MB)", asset.name, asset.size as f64 / 1e6));
         let bytes = client.get(&asset.url).send().await?.error_for_status()?.bytes().await?;
+        // Size and GitHub's SHA-256 digest; a file with no digest is refused.
+        for line in install::verify_asset(asset, &bytes, None)? {
+            progress(line);
+        }
         let zip_path = staging.join(&asset.name);
         std::fs::write(&zip_path, &bytes)?;
         progress(format!("Extracting {}", asset.name));
-        install::extract_archive(&zip_path, &staging)?;
+        // The CUDA runtime archives unpack on their own and their files go next to the server.
+        let dest = if i == 0 { staging.to_path_buf() } else { staging.join(format!("extra-{i}")) };
+        install::extract_archive(&zip_path, &dest)?;
         std::fs::remove_file(&zip_path)?;
+        if i > 0 {
+            extras.push(dest);
+        }
     }
     // The server sits at the top of the Windows zips but inside a folder in the macOS/Linux
     // tarballs; that folder becomes engines/llamacpp/<tag>, next to the earlier builds (#9).
     let bin_dir = install::find_binary_dir(staging, "llama-server")
         .ok_or_else(|| Error::Other(format!("llama-server not found in the {tag} archive")))?;
+    // The Linux CUDA builds load libcudart and libcublas from their own folder ($ORIGIN rpath).
+    for dir in extras {
+        install::move_files_flat(&dir, &bin_dir)?;
+    }
     anvil_core::engines::builds::finish_install(engines_dir, &bin_dir, tag)?;
     Ok(())
 }
@@ -256,6 +273,9 @@ async fn install_strata(app: &AppHandle, job: u64, engines_dir: PathBuf) -> Resu
             c.arg(&script2);
             c
         };
+        // No console window flashing up for the length of the install (07-9).
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000);
         cmd.output()
     })
     .await
@@ -281,9 +301,10 @@ pub fn engine_install(app: AppHandle, state: State<'_, AppState>, kind: EngineKi
     let (job, cancel) = state.jobs.start();
     let jobs = state.jobs.clone();
     let engines_dir = state.store.engines_dir();
+    let channel = state.store.settings().map(|s| s.llamacpp_channel).unwrap_or_default();
     tauri::async_runtime::spawn(async move {
         let r = if kind == EngineKind::LlamaCpp {
-            install_llamacpp(&app, job, engines_dir, cancel).await
+            install_llamacpp(&app, job, engines_dir, channel, cancel).await
         } else if kind == EngineKind::MlxLm {
             // Per user with uv, pipx, Homebrew or pip --user; Update runs the matching upgrade.
             crate::mlx_run::install(&app, job, engines_dir).await
@@ -295,7 +316,11 @@ pub fn engine_install(app: AppHandle, state: State<'_, AppState>, kind: EngineKi
                 Some(cmd) => {
                     let _ = app.emit("job://progress", JobProgress { job, kind: "install", data: format!("Running: {}", cmd.join(" ")) });
                     tokio::task::spawn_blocking(move || {
-                        let out = std::process::Command::new(&cmd[0]).args(&cmd[1..]).output()?;
+                        let mut c = std::process::Command::new(&cmd[0]);
+                        c.args(&cmd[1..]);
+                        #[cfg(windows)]
+                        std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000);
+                        let out = c.output()?;
                         if out.status.success() {
                             Ok(None)
                         } else {
@@ -347,7 +372,7 @@ pub struct StartOpts {
 
 /// A run key as people read it, for messages.
 fn run_label(key: &str) -> String {
-    if anvil_core::profiles::is_quick_launch(key) || key.contains("-quick-") { "This quick launch".into() } else { format!("Profile \"{key}\"") }
+    if anvil_core::profiles::is_quick_run_key(key) { "This quick launch".into() } else { format!("Profile \"{key}\"") }
 }
 
 /// Start `profile` through the start guard (`crate::engine_guard`, decision table in
@@ -515,7 +540,7 @@ pub(crate) async fn stop_run(app: &AppHandle, state: &AppState, key: &str) -> Re
     if rec.engine == EngineKind::LlamaCpp && rec.pid.is_none() {
         // A profile loaded into the llama.cpp router: unload it, the router keeps running.
         for id in &rec.loaded {
-            match crate::router_run::unload(&rec.base_url, id).await {
+            match crate::router_run::unload(state, &rec.base_url, id).await {
                 Ok(()) => said.push(format!("Unloaded \"{id}\" from the llama.cpp router{at}; the router keeps running.")),
                 Err(e) => said.push(format!("\"{id}\" could not be unloaded from the llama.cpp router{at} ({e}).")),
             }
@@ -565,7 +590,7 @@ pub(crate) async fn stop_run(app: &AppHandle, state: &AppState, key: &str) -> Re
     } else {
         said.push(if key == anvil_core::engines::router::ROUTER_KEY {
             format!("Stopped the llama.cpp router{at}.")
-        } else if anvil_core::profiles::is_quick_launch(key) || key.contains("-quick-") {
+        } else if anvil_core::profiles::is_quick_run_key(key) {
             format!("Stopped {name}{at}.")
         } else {
             format!("Stopped profile \"{key}\" ({name}{at}).")
@@ -715,7 +740,7 @@ pub(crate) fn quick_launch_budget(share: Option<f64>) -> fit::MemoryBudget {
             return budget.clone();
         }
     }
-    let budget = fit::memory_budget(&hardware::detect(), share);
+    let budget = fit::memory_budget(&hardware::detect_cached(), share);
     *cache = Some((std::time::Instant::now(), share, budget.clone()));
     budget
 }
@@ -745,7 +770,7 @@ pub struct CatalogEntry {
 /// Engine cards: catalog info, install state and the recommendation for this machine.
 #[tauri::command]
 pub async fn engine_catalog(state: State<'_, AppState>) -> Result<Vec<CatalogEntry>> {
-    let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    let hw = tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))?;
     let recs = anvil_core::engines::catalog::recommend(Os::current(), hw.primary_gpu_vendor());
     let dir = state.store.engines_dir();
     // MLX-LM's plan depends on what this Mac has (uv, pipx, Homebrew, Python); the check runs
@@ -776,7 +801,7 @@ pub struct SuggestedEntry {
 
 #[tauri::command]
 pub async fn suggested_models(state: State<'_, AppState>) -> Result<Vec<SuggestedEntry>> {
-    let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    let hw = tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))?;
     let settings = state.store.settings()?;
     let budget = fit::memory_budget(&hw, settings.unified_gpu_share);
     let files = library_files(&state, &settings);
@@ -803,8 +828,25 @@ pub fn engines_started(state: State<'_, AppState>) -> Vec<StartedEngine> {
 }
 
 pub(crate) fn library_files(state: &State<'_, AppState>, settings: &Settings) -> Vec<scan::LibraryFile> {
-    let mut dirs = scan::default_model_dirs(&state.store.models_dir());
-    dirs.extend(settings.model_dirs.iter().map(PathBuf::from).filter(|p| p.is_dir()));
+    library_files_in(&state.store, settings)
+}
+
+/// `library_files` for a store (from a blocking thread).
+pub(crate) fn library_files_in(store: &anvil_core::store::Store, settings: &Settings) -> Vec<scan::LibraryFile> {
+    library_files_at(&store.models_dir(), &settings.model_dirs)
+}
+
+/// [`library_files`] on a blocking thread, so a slow or network models folder does not hold a
+/// runtime worker the poll and chat streams also use.
+pub(crate) async fn library_files_async(state: &State<'_, AppState>, settings: &Settings) -> Vec<scan::LibraryFile> {
+    let models = state.store.models_dir();
+    let extra = settings.model_dirs.clone();
+    tokio::task::spawn_blocking(move || library_files_at(&models, &extra)).await.unwrap_or_default()
+}
+
+fn library_files_at(models_dir: &std::path::Path, model_dirs: &[String]) -> Vec<scan::LibraryFile> {
+    let mut dirs = scan::default_model_dirs(models_dir);
+    dirs.extend(model_dirs.iter().map(PathBuf::from).filter(|p| p.is_dir()));
     dirs.sort();
     dirs.dedup();
     let mut files: Vec<_> = dirs.iter().flat_map(|d| scan::scan_dir(d)).collect();
@@ -816,7 +858,13 @@ pub(crate) fn library_files(state: &State<'_, AppState>, settings: &Settings) ->
 #[tauri::command]
 pub async fn library_scan(state: State<'_, AppState>) -> Result<Vec<scan::LibraryFile>> {
     let settings = state.store.settings()?;
-    Ok(library_files(&state, &settings))
+    let files = library_files_async(&state, &settings).await;
+    // One row per file on disk: a model hard-linked into LM Studio is listed once, with the
+    // other path in `also_at`, so the list and its total do not count it twice.
+    let preferred = [state.store.models_dir()];
+    Ok(tokio::task::spawn_blocking(move || scan::dedupe_links(files, &preferred, anvil_core::library::adopt::is_same_file))
+        .await
+        .map_err(|e| Error::Other(e.to_string()))?)
 }
 
 #[tauri::command]
@@ -829,20 +877,23 @@ pub async fn gguf_info(path: String) -> Result<gguf::GgufInfo> {
 #[tauri::command]
 pub async fn fit_estimate(state: State<'_, AppState>, path: String, context: u64, cache_type: String) -> Result<Option<fit::FitEstimate>> {
     let share = state.store.settings()?.unified_gpu_share;
+    // Used GPU memory belongs to other programs only while no engine of Anvil's holds a model.
+    let count_used_vram = state.running.list().is_empty();
     tokio::task::spawn_blocking(move || {
         let p = Path::new(&path);
         let info = gguf::read_gguf_header(p)?;
         let size = scan::model_bytes(p)?;
-        // Hybrid attention and unified memory are handled in anvil-core (issues #6, #11).
-        let budget = fit::memory_budget(&hardware::detect(), share);
-        Ok(fit::input_for_budget(&info, size, context, &cache_type, &budget, 1).map(|i| fit::estimate(&i)))
+        // The vision projector Anvil loads beside it (`Profile::with_auto_mmproj`) counts too.
+        let mmproj = anvil_core::profiles::mmproj_beside(&path).and_then(|m| std::fs::metadata(m).ok()).map_or(0, |m| m.len());
+        // Hybrid attention, sliding windows, unified memory and several GPUs: see anvil-core's fit.rs.
+        Ok(fit::library_estimate(&info, size, mmproj, context, &cache_type, &hardware::detect_cached(), share, count_used_vram))
     })
     .await
     .map_err(|e| Error::Other(e.to_string()))?
 }
 
 /// Make a library file visible to an engine that reads a models folder (LM Studio).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn model_expose(path: String, engine: EngineKind, allow_copy: bool) -> Result<link::LinkMode> {
     let src = PathBuf::from(&path);
     let file = src.file_name().ok_or_else(|| Error::Invalid("not a file path".into()))?;
@@ -862,7 +913,7 @@ pub fn model_expose(path: String, engine: EngineKind, allow_copy: bool) -> Resul
             let mut extra: Vec<PathBuf> = scan::model_parts(&src).into_iter().filter(|p| p != &src).collect();
             if let Some(dir) = src.parent() {
                 extra.extend(std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| {
-                    p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).is_some_and(|n| n.starts_with("mmproj") && n.ends_with(".gguf"))
+                    p.file_name().is_some_and(|n| scan::is_projector_name(&n.to_string_lossy()))
                 }));
             }
             for part in extra {
@@ -895,7 +946,7 @@ pub async fn hf_files(repo: String) -> Result<Vec<hf::HfFile>> {
 }
 
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn profiles_list(state: State<'_, AppState>) -> Result<Vec<Profile>> {
     state.store.profiles()
 }
@@ -904,14 +955,23 @@ pub fn profiles_list(state: State<'_, AppState>) -> Result<Vec<Profile>> {
 pub async fn profile_save(state: State<'_, AppState>, profile: Profile) -> Result<()> {
     state.store.save_profile(&profile)?;
     if profile.engine == EngineKind::LlamaCpp {
+        // An unsaved start of this profile no longer wins over what was just saved.
+        crate::router_run::forget_unsaved(&profile.name);
         crate::router_run::refresh(&state).await;
     }
     Ok(())
 }
 
 #[tauri::command]
-pub fn profile_delete(state: State<'_, AppState>, name: String) -> Result<()> {
-    state.store.delete_profile(&name)
+pub async fn profile_delete(app: AppHandle, state: State<'_, AppState>, name: String) -> Result<()> {
+    state.store.delete_profile(&name)?;
+    // Its model in the llama.cpp router goes with it (the preset section is removed below).
+    crate::router_run::forget_unsaved(&name);
+    if state.running.live_record(&name).is_some_and(|r| r.is_routed()) {
+        let _ = stop_run(&app, &state, &name).await;
+    }
+    crate::router_run::refresh(&state).await;
+    Ok(())
 }
 
 #[tauri::command]
@@ -944,12 +1004,7 @@ pub fn bench_run(app: AppHandle, state: State<'_, AppState>, req: BenchRequest) 
         Some(p) => (p.request_overrides(), format!("{:?}", p.thinking).to_lowercase()),
         None => {
             let t = req.thinking.clone().unwrap_or_else(|| "off".into());
-            let v = match t.as_str() {
-                "off" => serde_json::json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false}}),
-                "on" => serde_json::json!({"chat_template_kwargs":{"enable_thinking":true}}),
-                _ => serde_json::json!({}),
-            };
-            (v, t)
+            (anvil_core::chat::thinking_overrides(&t, false), t)
         }
     };
     let endpoint_key = crate::engine_extras::key_for(&state, &req.base_url);
@@ -957,7 +1012,7 @@ pub fn bench_run(app: AppHandle, state: State<'_, AppState>, req: BenchRequest) 
     let jobs = state.jobs.clone();
     let store = state.store.clone();
     tauri::async_runtime::spawn(async move {
-        let hw = tokio::task::spawn_blocking(hardware::detect).await.ok().map(|h| h.summary());
+        let hw = tokio::task::spawn_blocking(hardware::detect_cached).await.ok().map(|h| h.summary());
         let cfg = RunConfig {
             base_url: req.base_url,
             model: req.model,
@@ -985,7 +1040,14 @@ pub fn bench_run(app: AppHandle, state: State<'_, AppState>, req: BenchRequest) 
     Ok(job)
 }
 
-#[tauri::command]
+/// Every result without its bulk (`BenchResult::slim`), for lists such as Home's; open one with
+/// `results_list` for the per-request detail.
+#[tauri::command(async)]
+pub fn results_summaries(state: State<'_, AppState>) -> Result<Vec<BenchResult>> {
+    Ok(state.store.results()?.into_iter().map(BenchResult::slim).collect())
+}
+
+#[tauri::command(async)]
 pub fn results_list(state: State<'_, AppState>) -> Result<Vec<BenchResult>> {
     state.store.results()
 }
@@ -996,7 +1058,7 @@ pub fn result_delete(state: State<'_, AppState>, id: String) -> Result<()> {
 }
 
 /// Markdown for one result, or a comparison when `compare_to` is given.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn result_markdown(state: State<'_, AppState>, id: String, compare_to: Option<String>) -> Result<String> {
     let all = state.store.results()?;
     let find = |x: &str| all.iter().find(|r| r.id == x).cloned().ok_or_else(|| Error::Invalid(format!("no result {x}")));
@@ -1033,32 +1095,68 @@ pub fn share_info(state: State<'_, AppState>) -> Result<ShareInfo> {
     Ok(ShareInfo { available: anvil_core::share::SUBMIT_KEY.is_some(), enabled: s.share_results, community_url: s.community_url })
 }
 
-/// Share one saved result. Requires the setting to be on and a build with a submit key.
+/// The install id for sharing, made and saved on first use.
+fn share_install_id(state: &AppState, settings: &mut anvil_core::store::Settings) -> Result<String> {
+    if let Some(i) = settings.install_id.clone() {
+        return Ok(i);
+    }
+    let i = anvil_core::share::new_install_id();
+    settings.install_id = Some(i.clone());
+    state.store.save_settings(settings)?;
+    Ok(i)
+}
+
+fn saved_result(state: &AppState, id: &str) -> Result<anvil_core::bench::BenchResult> {
+    state.store.results()?.into_iter().find(|r| r.id == id).ok_or_else(|| Error::Invalid(format!("no result {id}")))
+}
+
+/// Exactly what Share would send for a saved result, without sending it (the share dialog).
+/// `model` is the public model name the user chose instead of the recorded one.
 #[tauri::command]
-pub async fn result_share(state: State<'_, AppState>, id: String) -> Result<anvil_core::share::SubmitOutcome> {
+pub fn result_share_preview(state: State<'_, AppState>, id: String, model: Option<String>) -> Result<anvil_core::share::Submission> {
+    let mut settings = state.store.settings()?;
+    let install_id = share_install_id(&state, &mut settings)?;
+    let sub = anvil_core::share::build_submission(&saved_result(&state, &id)?, &install_id)?;
+    match model {
+        Some(m) => anvil_core::share::with_model_name(sub, &m),
+        None => Ok(sub),
+    }
+}
+
+/// Share one saved result. Requires the setting to be on and a build with a submit key. The
+/// result remembers that it was shared, so the Shared badge and Withdraw survive a restart.
+#[tauri::command]
+pub async fn result_share(state: State<'_, AppState>, id: String, model: Option<String>) -> Result<anvil_core::share::SubmitOutcome> {
     let key = anvil_core::share::SUBMIT_KEY
         .ok_or_else(|| Error::Other("this build cannot share results (no submit key); official releases can".into()))?;
     let mut settings = state.store.settings()?;
     if !settings.share_results {
         return Err(Error::Invalid("turn on result sharing in Settings first".into()));
     }
-    let install_id = match settings.install_id.clone() {
-        Some(i) => i,
-        None => {
-            let i = anvil_core::share::new_install_id();
-            settings.install_id = Some(i.clone());
-            state.store.save_settings(&settings)?;
-            i
-        }
-    };
-    let result = state
-        .store
-        .results()?
-        .into_iter()
-        .find(|r| r.id == id)
-        .ok_or_else(|| Error::Invalid(format!("no result {id}")))?;
-    let sub = anvil_core::share::build_submission(&result, &install_id)?;
-    anvil_core::share::submit(&settings.community_url, &sub, key).await
+    let install_id = share_install_id(&state, &mut settings)?;
+    let mut result = saved_result(&state, &id)?;
+    let mut sub = anvil_core::share::build_submission(&result, &install_id)?;
+    if let Some(m) = model {
+        sub = anvil_core::share::with_model_name(sub, &m)?;
+    }
+    let out = anvil_core::share::submit(&settings.community_url, &sub, key).await?;
+    result.shared = Some(anvil_core::share::ShareRecord { at: chrono::Utc::now().to_rfc3339(), server_id: out.id.clone(), model: sub.model.clone() });
+    state.store.save_result(&result)?;
+    Ok(out)
+}
+
+/// Withdraw a shared result: the server hides it, and the result forgets it was shared.
+#[tauri::command]
+pub async fn result_withdraw(state: State<'_, AppState>, id: String) -> Result<String> {
+    let key = anvil_core::share::SUBMIT_KEY
+        .ok_or_else(|| Error::Other("this build cannot reach the community server (no submit key); official releases can".into()))?;
+    let settings = state.store.settings()?;
+    let install_id = settings.install_id.clone().ok_or_else(|| Error::Invalid("this install has not shared anything".into()))?;
+    let mut result = saved_result(&state, &id)?;
+    let status = anvil_core::share::withdraw(&settings.community_url, &install_id, &id, key).await?;
+    result.shared = None;
+    state.store.save_result(&result)?;
+    Ok(status)
 }
 
 #[tauri::command]
@@ -1073,18 +1171,6 @@ pub async fn community_results(
     anvil_core::share::community_filtered(&url, model.as_deref(), 200, &filters).await
 }
 
-// ─── Engine version checking (Feature 2: Engine Version Management) ───
-
-#[derive(Serialize, Clone)]
-pub struct EngineVersionInfo {
-    pub kind: String,
-    pub name: String,
-    pub installed_version: Option<String>,
-    pub latest_version: Option<String>,
-    pub update_available: bool,
-    pub release_url: String,
-}
-
 /// Look up an engine's display name from the catalog.
 fn engine_name(kind: EngineKind) -> String {
     anvil_core::engines::catalog::catalog()
@@ -1092,59 +1178,6 @@ fn engine_name(kind: EngineKind) -> String {
         .find(|e| e.kind == kind)
         .map(|e| e.name)
         .unwrap_or_else(|| kind.display_name().to_string())
-}
-
-/// Check the latest GitHub release tag for each engine and compare against installed version.
-#[tauri::command]
-pub async fn engine_check_update(state: State<'_, AppState>) -> Result<Vec<EngineVersionInfo>> {
-    let dir = state.store.engines_dir();
-    let releases = [
-        ("llamacpp", EngineKind::LlamaCpp, "ggml-org/llama.cpp"),
-        ("strata", EngineKind::Strata, "Niko1221/Strata"),
-        // LM Studio and Ollama don't have simple GitHub release tags we can check.
-    ];
-
-    let mut results = Vec::new();
-
-    for (kind_str, kind, repo) in releases {
-        let name = engine_name(kind);
-        let installation = install::find_installation(kind, &dir);
-        // llama.cpp builds sit side by side now (engines/llamacpp/<tag>); the active one is the
-        // installed version. ANVIL_VERSION is the older single-folder layout.
-        let active = (kind == EngineKind::LlamaCpp)
-            .then(|| builds::list_builds(&dir, &builds::build_folders()).into_iter().find(|b| b.active).map(|b| b.tag))
-            .flatten();
-        let installed_version = active.or_else(|| if installation.path.is_some() {
-            std::fs::read_to_string(dir.join(kind_str).join("ANVIL_VERSION")).ok().map(|v| v.trim().to_string())
-        } else { None });
-
-        // Fetch latest release tag (blocking call inside spawn_blocking).
-        let latest_version = match tokio::task::spawn_blocking(move || install::latest_engine_release(repo))
-            .await
-            .map_err(|e| Error::Other(e.to_string()))?
-            .await  // await the inner future
-            .map_err(|e| Error::Other(e.to_string()))
-        {
-            Ok(release) => Some(release.tag),
-            Err(_) => None,
-        };
-
-        let update_available = match (&installed_version, &latest_version) {
-            (Some(installed), Some(latest)) => installed != latest,
-            _ => false,
-        };
-
-        results.push(EngineVersionInfo {
-            kind: kind_str.to_string(),
-            name,
-            installed_version,
-            latest_version,
-            update_available,
-            release_url: install::install_plan(kind, Os::current()).official_url,
-        });
-    }
-
-    Ok(results)
 }
 
 // ─── Engine health monitoring (Feature 3: Multi-engine Dashboard) ───
@@ -1227,46 +1260,11 @@ pub async fn engine_health(state: State<'_, AppState>) -> Result<Vec<EngineHealt
     Ok(results)
 }
 
-#[derive(Deserialize)]
-pub struct ChatRequest {
-    pub base_url: String,
-    pub model: String,
-    pub messages: Vec<anvil_core::chat::ChatMessage>,
-    /// "off", "on" or "default".
-    pub thinking: String,
-    pub max_tokens: Option<u32>,
-}
-
 #[derive(Serialize, Clone)]
 struct ChatDelta {
     job: u64,
     content: String,
     reasoning: String,
-}
-
-/// Stream a chat reply. Text arrives as `chat://delta` events; `job://done` carries the stats as
-/// JSON in `value`.
-#[tauri::command]
-pub fn chat_send(app: AppHandle, state: State<'_, AppState>, req: ChatRequest) -> Result<u64> {
-    let (job, cancel) = state.jobs.start();
-    let jobs = state.jobs.clone();
-    let overrides = match req.thinking.as_str() {
-        "off" => serde_json::json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false}}),
-        "on" => serde_json::json!({"chat_template_kwargs":{"enable_thinking":true}}),
-        _ => serde_json::json!({}),
-    };
-    let endpoint_key = crate::engine_extras::key_for(&state, &req.base_url);
-    tauri::async_runtime::spawn(async move {
-        let app2 = app.clone();
-        let r = anvil_core::chat::stream_chat_keyed(&req.base_url, endpoint_key.as_deref(), &req.model, &req.messages, &overrides, req.max_tokens.unwrap_or(4096), &cancel, move |c, r| {
-            let _ = app2.emit("chat://delta", ChatDelta { job, content: c.to_string(), reasoning: r.to_string() });
-        })
-        .await
-        .and_then(|stats| Ok(Some(serde_json::to_string(&stats)?)));
-        jobs.finish(job);
-        emit_done(&app, job, "chat", r);
-    });
-    Ok(job)
 }
 
 /// Models stored more than once across the library and engine folders.
@@ -1344,7 +1342,7 @@ pub fn bench_run_typed(app: AppHandle, state: State<'_, AppState>, req: modes::T
     let jobs = state.jobs.clone();
     let store = state.store.clone();
     tauri::async_runtime::spawn(async move {
-        let hw = tokio::task::spawn_blocking(hardware::detect).await.ok().map(|h| h.summary());
+        let hw = tokio::task::spawn_blocking(hardware::detect_cached).await.ok().map(|h| h.summary());
         let app2 = app.clone();
         let on_progress: Arc<dyn Fn(Progress) + Send + Sync> = Arc::new(move |p| {
             let _ = app2.emit("job://progress", JobProgress { job, kind: "bench", data: p });
@@ -1424,7 +1422,7 @@ use anvil_core::engines::runstate::{self, EngineRun};
 use anvil_core::engines::versions::{self, UpdateCheck};
 
 /// Every llama.cpp build: Anvil's own (side by side under the engines folder) and external ones.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn llamacpp_builds(state: State<'_, AppState>) -> Vec<LlamaCppBuild> {
     builds::list_builds(&state.store.engines_dir(), &builds::build_folders())
 }
@@ -1478,15 +1476,21 @@ pub(crate) fn run_version(exe: &str, args: &[&str], timeout: std::time::Duration
 #[tauri::command]
 pub async fn engine_updates(state: State<'_, AppState>) -> Result<Vec<UpdateCheck>> {
     let dir = state.store.engines_dir();
+    // llama.cpp: Stable compares with the build the newest stable release names, not with
+    // every nightly (several a day).
+    let channel = state.store.settings().map(|s| s.llamacpp_channel).unwrap_or_default();
     let kinds = versions::UPDATE_KINDS;
     let checks = kinds.into_iter().map(|kind| {
         let dir = dir.clone();
         async move {
             let inst = install::find_installation(kind, &dir);
             let path = inst.path.clone();
+            // An external build is listed under its folder name ("llama.cpp"), not a build tag:
+            // its --version says which build it is.
             let active_tag = (kind == EngineKind::LlamaCpp)
                 .then(|| builds::list_builds(&dir, &builds::build_folders()).into_iter().find(|b| b.active).map(|b| b.tag))
-                .flatten();
+                .flatten()
+                .filter(|t| install::is_build_tag(t));
             let installed = match (active_tag, path) {
                 (Some(tag), _) => Some(tag),
                 // mlx_lm.server has no --version: ask the Python of its own environment.
@@ -1509,7 +1513,7 @@ pub async fn engine_updates(state: State<'_, AppState>) -> Result<Vec<UpdateChec
                 },
                 // latest_engine_release: llama.cpp's "latest" release is a v1.x tag, not a
                 // build, so a build 1,500 versions old read "newer than the latest release".
-                Some(repo) => match install::latest_engine_release(repo).await {
+                Some(repo) => match install::latest_engine_release(repo, channel).await {
                     Ok(r) => (Some(r.tag), format!("github.com/{repo} releases"), if r.notes_url.is_empty() { plan.official_url.clone() } else { r.notes_url }),
                     Err(e) => (None, format!("could not read github.com/{repo}: {e}"), plan.official_url.clone()),
                 },
@@ -1553,7 +1557,7 @@ pub async fn engine_runs(state: State<'_, AppState>) -> Result<Vec<EngineRun>> {
     Ok(runs_from(&state, &found))
 }
 
-fn runs_from(state: &AppState, found: &[EngineStatus]) -> Vec<EngineRun> {
+pub(crate) fn runs_from(state: &AppState, found: &[EngineStatus]) -> Vec<EngineRun> {
     let records = state.running.records();
     let running = state.running.clone();
     runstate::merge(&records, found, |k| running.logs(k), 20)
@@ -1604,7 +1608,7 @@ pub fn downloads_list(state: State<'_, AppState>) -> Vec<DownloadItem> {
 
 /// Queue a Hugging Face file. Refused when the drive would be left with less than 2 GB free
 /// after every queued download on it finishes.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn download_enqueue(app: AppHandle, state: State<'_, AppState>, req: EnqueueRequest) -> Result<DownloadItem> {
     state.downloads.enqueue(&app, req)
 }
@@ -1822,7 +1826,7 @@ pub struct HubView {
 pub async fn hub_models(state: State<'_, AppState>, filter: Option<anvil_core::library::hub::HubFilter>) -> Result<HubView> {
     use anvil_core::library::hub;
     let filter = filter.unwrap_or_default();
-    let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    let hw = tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))?;
     let vram = hw.gpus.iter().map(|g| g.vram_total_mb).max().unwrap_or(0) * 1024 * 1024;
     let data = hub::load(&state.store.root);
     let settings = state.store.settings()?;
@@ -1862,7 +1866,7 @@ pub struct HubRefreshInfo {
 #[tauri::command]
 pub async fn hub_refresh(state: State<'_, AppState>) -> Result<HubRefreshInfo> {
     use anvil_core::library::hub;
-    hub::refresh(&state.store.root, hub::REMOTE_URL).await?;
+    hub::refresh(&state.store.root, &hub::release_data_url("models.json").await?).await?;
     // Report what the app will actually use: an older remote file never beats newer bundled data.
     let active = hub::load(&state.store.root);
     Ok(HubRefreshInfo { version: active.version, updated: active.updated, models: active.models.len() })
@@ -1872,7 +1876,7 @@ pub async fn hub_refresh(state: State<'_, AppState>) -> Result<HubRefreshInfo> {
 #[tauri::command]
 pub async fn build_view(state: State<'_, AppState>, tier: Option<String>) -> Result<anvil_core::library::builds::BuildView> {
     use anvil_core::library::{builds, hub};
-    let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    let hw = tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))?;
     let data = builds::bundled();
     let hub_data = hub::load(&state.store.root);
     let mut view = builds::view(&hub_data, &data, &hw, tier.as_deref().filter(|t| !t.is_empty()))
@@ -1925,7 +1929,7 @@ async fn storage_view(state: &State<'_, AppState>, fresh: bool) -> Result<storag
     let drives = storage_drives(fresh).await?;
     let settings = state.store.settings()?;
     let files = library_files(state, &settings);
-    let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    let hw = tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))?;
     let budget = fit::memory_budget(&hw, settings.unified_gpu_share);
     let (vram, ram) = (budget.vram_bytes, budget.ram_bytes);
     let speeds = storage_speed::load_history(&speed_history_path(state));
@@ -1987,7 +1991,7 @@ pub async fn specialized_models(
 ) -> Result<SpecializedView> {
     use anvil_core::library::specialized;
     let filter = filter.unwrap_or_default();
-    let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()))?;
+    let hw = tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))?;
     let vram = hw.gpus.iter().map(|g| g.vram_total_mb).max().unwrap_or(0) * 1024 * 1024;
     let data = specialized::load(&state.store.root);
     let models_dir = state.store.models_dir();
@@ -2023,7 +2027,7 @@ pub struct SpecializedRefreshInfo {
 #[tauri::command]
 pub async fn specialized_refresh(state: State<'_, AppState>) -> Result<SpecializedRefreshInfo> {
     use anvil_core::library::specialized;
-    specialized::refresh(&state.store.root, specialized::REMOTE_URL).await?;
+    specialized::refresh(&state.store.root, &anvil_core::library::hub::release_data_url("specialized.json").await?).await?;
     let active = specialized::load(&state.store.root);
     Ok(SpecializedRefreshInfo { version: active.version, updated: active.updated, models: active.models.len() })
 }
@@ -2039,7 +2043,7 @@ pub fn engine_install_release(app: AppHandle, state: State<'_, AppState>, kind: 
     let jobs = state.jobs.clone();
     let engines_dir = state.store.engines_dir();
     tauri::async_runtime::spawn(async move {
-        let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| Error::Other(e.to_string()));
+        let hw = tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()));
         let r = match hw {
             Ok(hw) => {
                 let app2 = app.clone();
@@ -2085,7 +2089,7 @@ pub struct OptimizeRequest {
 pub async fn optimize_setup(state: State<'_, AppState>, req: OptimizeRequest) -> Result<optimize_core::Recommendation> {
     let share = state.store.settings()?.unified_gpu_share;
     tokio::task::spawn_blocking(move || {
-        let budget = fit::memory_budget(&hardware::detect(), share);
+        let budget = fit::memory_budget(&hardware::detect_cached(), share);
         let model_facts = match req.model_path.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
             Some(p) => {
                 let path = Path::new(p);
@@ -2208,8 +2212,11 @@ pub fn profile_command_preview(state: State<'_, AppState>, mut profile: Profile,
     let mut command = profile.with_auto_mmproj(None).command_preview_with(&program, None, help.as_ref());
     // A llama.cpp profile that runs in the router: the same flags, but as a preset of the router.
     if profile.engine == EngineKind::LlamaCpp {
-        if let Some(id) = crate::router_run::editor_id(&state, &profile, help.as_ref()) {
-            command.load_note = Some(anvil_core::engines::router::editor_note(&id));
+        if let Some((entry, base)) = crate::router_run::editor_entry(&state, &profile, help.as_ref()) {
+            command.load_note = Some(anvil_core::engines::router::editor_note(&entry.id));
+            // What really runs: the preset section, then the load request (not a llama-server line).
+            let steps = anvil_core::engines::router::load_steps(None, &base, &entry.id);
+            command.line = format!("{}\n\n{}", anvil_core::engines::router::section_text(&entry), steps.join("\n"));
         }
     }
     ArgsPreview { parsed: profile.args.clone(), parse_error, command }
@@ -2223,7 +2230,7 @@ pub struct ExportOutcome {
 }
 
 /// Write profiles (all, or the named ones) and optionally settings to `<home>/exports/`.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn bundle_export(state: State<'_, AppState>, format: BundleFormat, include_settings: bool, names: Option<Vec<String>>) -> Result<ExportOutcome> {
     let now = chrono::Utc::now();
     let bundle = transfer::build(&state.store, include_settings, names.as_deref(), &now.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))?;
@@ -2237,7 +2244,7 @@ pub fn bundle_preview(state: State<'_, AppState>, text: String) -> Result<Import
     transfer::plan(&state.store, &transfer::parse(&text)?)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn bundle_import(state: State<'_, AppState>, text: String, options: ImportOptions) -> Result<ImportOutcome> {
     transfer::apply(&state.store, &transfer::parse(&text)?, options)
 }
@@ -2360,12 +2367,14 @@ pub fn chat_avatars_save(state: State<'_, AppState>, avatars: chats_core::Avatar
 /// (`chats::clean_model_title`); an answer with nothing usable is an error, so the UI keeps the
 /// title it has.
 #[tauri::command]
-pub async fn chat_title(base_url: String, model: String, first_user: String, first_reply: String) -> Result<String> {
+pub async fn chat_title(state: State<'_, AppState>, base_url: String, model: String, first_user: String, first_reply: String) -> Result<String> {
+    let endpoint_key = crate::engine_extras::key_for(&state, &base_url);
     let messages = chats_core::title_request(&first_user, &first_reply);
-    let overrides = serde_json::json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false},"temperature":0.2});
+    let mut overrides = anvil_core::chat::thinking_overrides("off", false);
+    overrides["temperature"] = serde_json::json!(0.2);
     let cancel = std::sync::atomic::AtomicBool::new(false);
     let mut text = String::new();
-    anvil_core::chat::stream_chat(&base_url, &model, &messages, &overrides, 48, &cancel, |c, _| text.push_str(c)).await?;
+    anvil_core::chat::stream_chat_keyed(&base_url, endpoint_key.as_deref(), &model, &messages, &overrides, 48, &cancel, |c, _| text.push_str(c)).await?;
     chats_core::clean_model_title(&text).ok_or_else(|| Error::Invalid("the model did not suggest a usable title".into()))
 }
 
@@ -2442,7 +2451,7 @@ pub struct ChatStreamRequest {
     pub top_p: Option<f64>,
 }
 
-/// `chat_send` with images, text attachments and temperature. Same events: `chat://delta`, then
+/// Stream a chat reply with images, text attachments and temperature. Same events: `chat://delta`, then
 /// `job://done` with the stats as JSON.
 #[tauri::command]
 pub fn chat_stream(app: AppHandle, state: State<'_, AppState>, req: ChatStreamRequest) -> Result<u64> {
@@ -2460,11 +2469,7 @@ pub fn chat_stream(app: AppHandle, state: State<'_, AppState>, req: ChatStreamRe
     }
     let (job, cancel) = state.jobs.start();
     let jobs = state.jobs.clone();
-    let mut overrides = match req.thinking.as_str() {
-        "off" => serde_json::json!({"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false}}),
-        "on" => serde_json::json!({"chat_template_kwargs":{"enable_thinking":true}}),
-        _ => serde_json::json!({}),
-    };
+    let mut overrides = anvil_core::chat::thinking_overrides(&req.thinking, false);
     if let (Some(t), Some(o)) = (req.temperature, overrides.as_object_mut()) {
         o.insert("temperature".into(), serde_json::json!(t));
     }
@@ -2473,13 +2478,24 @@ pub fn chat_stream(app: AppHandle, state: State<'_, AppState>, req: ChatStreamRe
             o.insert("top_p".into(), serde_json::json!(p));
         }
     }
+    // The endpoint's API key (Settings), as suggestions and tool runs send it.
+    let endpoint_key = crate::engine_extras::key_for(&state, &req.base_url);
     tauri::async_runtime::spawn(async move {
         let app2 = app.clone();
-        let r = anvil_core::chat::stream_chat(&req.base_url, &req.model, &req.messages, &overrides, req.max_tokens.unwrap_or(4096), &cancel, move |c, r| {
-            let _ = app2.emit("chat://delta", ChatDelta { job, content: c.to_string(), reasoning: r.to_string() });
+        // Chunks are coalesced (about 25 events a second at most), and the rest is sent before done.
+        let batch = std::sync::Arc::new(std::sync::Mutex::new(anvil_core::delta_batch::DeltaBatch::default()));
+        let batch2 = batch.clone();
+        let r = anvil_core::chat::stream_chat_keyed(&req.base_url, endpoint_key.as_deref(), &req.model, &req.messages, &overrides, req.max_tokens.unwrap_or(4096), &cancel, move |c, r| {
+            let out = batch2.lock().ok().and_then(|mut b| b.push(c, r, std::time::Instant::now()));
+            if let Some((content, reasoning)) = out {
+                let _ = app2.emit("chat://delta", ChatDelta { job, content, reasoning });
+            }
         })
         .await
         .and_then(|stats| Ok(Some(serde_json::to_string(&stats)?)));
+        if let Some((content, reasoning)) = batch.lock().ok().and_then(|mut b| b.take()) {
+            let _ = app.emit("chat://delta", ChatDelta { job, content, reasoning });
+        }
         jobs.finish(job);
         emit_done(&app, job, "chat", r);
     });
@@ -2557,7 +2573,7 @@ pub async fn profile_effect(state: State<'_, AppState>, profile: Profile, model_
         if let Some(f) = file {
             let p = Path::new(&f);
             if let (Ok(info), Ok(meta)) = (gguf::read_gguf_header(p), std::fs::metadata(p)) {
-                let budget = fit::memory_budget(&hardware::detect(), share);
+                let budget = fit::memory_budget(&hardware::detect_cached(), share);
                 let kv = profile.kv_cache.clone().unwrap_or_else(|| "f16".into());
                 // Auto slots: llama.cpp runs 4 sharing one cache (the recurrent state of hybrid
                 // models is kept per slot); other engines are counted as one.
