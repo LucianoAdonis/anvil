@@ -88,11 +88,42 @@ pub fn needs_approval(b: &ToolBinding) -> bool {
 }
 
 /// The `tools` array for an OpenAI chat request.
+/// JSON Schema keywords that cost a model tokens and tell it nothing it needs to call a tool:
+/// meta ids, comments, examples and display titles. Names, types, enums, required fields and
+/// descriptions stay.
+const SCHEMA_NOISE: [&str; 5] = ["$schema", "$id", "$comment", "examples", "title"];
+
+/// A tool's input schema without `SCHEMA_NOISE`, at every schema position (never inside a
+/// `properties` map, where a key is a parameter name: a parameter called `title` stays).
+pub fn compact_schema(schema: &Value) -> Value {
+    let Some(obj) = schema.as_object() else { return schema.clone() };
+    let mut out = serde_json::Map::new();
+    for (k, v) in obj {
+        if SCHEMA_NOISE.contains(&k.as_str()) {
+            continue;
+        }
+        let v = match k.as_str() {
+            "properties" | "$defs" | "definitions" | "patternProperties" => match v.as_object() {
+                Some(m) => Value::Object(m.iter().map(|(name, s)| (name.clone(), compact_schema(s))).collect()),
+                None => v.clone(),
+            },
+            "items" | "additionalProperties" | "not" | "if" | "then" | "else" | "contains" => compact_schema(v),
+            "anyOf" | "oneOf" | "allOf" | "prefixItems" => match v.as_array() {
+                Some(a) => Value::Array(a.iter().map(compact_schema).collect()),
+                None => v.clone(),
+            },
+            _ => v.clone(),
+        };
+        out.insert(k.clone(), v);
+    }
+    Value::Object(out)
+}
+
 pub fn openai_tools(bindings: &[ToolBinding]) -> Vec<Value> {
     bindings
         .iter()
         .map(|b| {
-            let mut params = b.tool.input_schema.clone();
+            let mut params = compact_schema(&b.tool.input_schema);
             if !params.is_object() || params.get("type").is_none() {
                 params = json!({"type": "object", "properties": {}});
             }
@@ -240,6 +271,9 @@ pub struct LoopOutcome {
     /// the next message, so the model still knows what its tools returned.
     #[serde(default)]
     pub turns: Vec<Value>,
+    /// Estimated tokens of the tool descriptions sent with every step.
+    #[serde(default)]
+    pub tool_tokens: u64,
 }
 
 fn cut(text: &str, max: usize) -> String {
@@ -281,7 +315,7 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
     let mut turns: Vec<Value> = vec![];
     let finish = |messages: Vec<Value>, turns: Vec<Value>, answer: String, steps: u32, reason: StopReason, on_event: &mut dyn FnMut(LoopEvent)| {
         on_event(LoopEvent::Finished { steps, reason });
-        Ok(LoopOutcome { messages, answer, steps, reason, turns })
+        Ok(LoopOutcome { messages, answer, steps, reason, turns, tool_tokens })
     };
     loop {
         if cancel.load(Ordering::Relaxed) {
@@ -547,6 +581,35 @@ pub async fn tool_support(base_url: &str, engine: &str, model: &str) -> ToolSupp
 mod tests {
     use super::*;
     use crate::tools::mcp::{McpSession, ToolHints};
+
+    #[test]
+    fn compact_schema_drops_noise_but_keeps_parameters() {
+        let schema = json!({
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "title": "FetchArgs",
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "title": "Title", "description": "Page title", "examples": ["Home"]},
+                "urls": {"type": "array", "items": {"type": "string", "title": "Url", "format": "uri"}},
+                "mode": {"anyOf": [{"type": "string", "enum": ["a", "b"], "title": "A or B"}, {"type": "null"}]}
+            },
+            "required": ["urls"],
+            "additionalProperties": false
+        });
+        let c = compact_schema(&schema);
+        assert_eq!(c, json!({
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "Page title"},
+                "urls": {"type": "array", "items": {"type": "string", "format": "uri"}},
+                "mode": {"anyOf": [{"type": "string", "enum": ["a", "b"]}, {"type": "null"}]}
+            },
+            "required": ["urls"],
+            "additionalProperties": false
+        }));
+        assert!(c.to_string().len() < schema.to_string().len() * 3 / 4);
+        assert_eq!(compact_schema(&json!(true)), json!(true));
+    }
     use std::sync::Mutex;
 
     fn tool(name: &str, hints: ToolHints) -> McpTool {

@@ -4,7 +4,7 @@ import {
   type ChatAttachment, type ChatDelta, type ChatFolder, type ChatLibrary, type ChatSettings, type ChatStats, type ChatSummary,
   type EngineStatus, type JobDoneEvent, type ModelCaps, type SavedChat, type StoredMessage,
   type ChatTools, type LoopEvent, type RichMessage, type Skill, type ToolSupport, type ToolsDone, type ToolsEvent,
-  type ChatPreset, type ChatPresetView, type Delivery,
+  type ChatPreset, type ChatPresetView, type Delivery, type ContextBreakdown,
 } from "../lib/api";
 import { applyPreset, effectiveExtras, mergeSuggestions, parseSuggestionValue, presetFromSettings, textOnly } from "../lib/chatPresets";
 import { ReplySuggestions } from "../components/chat/ReplySuggestions";
@@ -71,12 +71,17 @@ interface SuggestRun {
   more?: boolean;
 }
 
+/** Stats of a reply with no speed figures (a tool run): only what filled its context. */
+const NO_STATS: ChatStats = { ttft_s: null, seconds: 0, completion_tokens: null, tokens_per_s: null, finish_reason: null };
+
 interface RunningJob {
   id: number | null;
   chatId: string;
   msgId: string;
   /** "tools": a tool-loop run (toolsApi.agentRun) instead of a plain stream. */
   kind?: "chat" | "tools";
+  /** What filled the context for this reply, stored with its stats. */
+  context?: ContextBreakdown;
 }
 
 /** Add a skill's procedure to the system prompt of a tool run. */
@@ -362,6 +367,10 @@ export default function Chat({ onNavigate, active = true }: {
     jobRef.current = null;
     setJob(null);
     const buf = bufRef.current;
+    if (j.context && patch.stats !== null) {
+      const tools = patch.stats?.context?.tools;
+      patch = { ...patch, stats: { ...(patch.stats ?? NO_STATS), context: { ...j.context, ...(tools ? { tools } : {}) } } };
+    }
     const apply = (c: SavedChat): SavedChat => ({ ...c, messages: c.messages.map((m) => (m.id === j.msgId ? { ...m, content: buf.content, reasoning: buf.reasoning, ...patch } : m)) });
     if (chatRef.current.id === j.chatId) {
       const next = apply(chatRef.current);
@@ -459,7 +468,8 @@ export default function Chat({ onNavigate, active = true }: {
       const answer = d.outcome.answer || bufRef.current.content;
       bufRef.current = { ...bufRef.current, content: answer };
       const note = d.outcome.reason === "max_steps" ? `Stopped after ${d.outcome.steps} steps (the tool step limit) before a final answer.` : null;
-      finish({ tool_calls: calls, error: note, ...(d.outcome.turns?.length ? { tool_turns: d.outcome.turns } : {}) });
+      const tools = d.outcome.tool_tokens ?? 0;
+      finish({ tool_calls: calls, error: note, ...(d.outcome.turns?.length ? { tool_turns: d.outcome.turns } : {}), ...(tools > 0 && jobRef.current?.context ? { stats: { ...NO_STATS, context: { ...jobRef.current.context, tools } } } : {}) });
     } else {
       finish({ tool_calls: calls, error: d.message });
     }
@@ -500,7 +510,7 @@ export default function Chat({ onNavigate, active = true }: {
     bufRef.current = { content: "", reasoning: "" };
     if (servers.length > 0) {
       const t = base.settings.tools as ChatTools;
-      const running: RunningJob = { id: null, chatId: next.id, msgId: reply.id, kind: "tools" };
+      const running: RunningJob = { id: null, chatId: next.id, msgId: reply.id, kind: "tools", context: p.breakdown };
       toolEventsRef.current = [];
       earlyToolsRef.current = [];
       jobRef.current = running;
@@ -536,7 +546,7 @@ export default function Chat({ onNavigate, active = true }: {
         });
       return;
     }
-    const running: RunningJob = { id: null, chatId: next.id, msgId: reply.id };
+    const running: RunningJob = { id: null, chatId: next.id, msgId: reply.id, context: p.breakdown };
     earlyChatRef.current = [];
     jobRef.current = running;
     setJob(running);

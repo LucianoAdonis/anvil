@@ -29,7 +29,7 @@ Chat settings has a **Tools** card: turn tools on for that chat, tick which enab
 
 ### The tool loop and its safety rules
 
-`crates/anvil-core/src/tools/agent.rs`: send the conversation with the tools (OpenAI `tools`, named `<server>__<tool>`), run the calls the model asks for through MCP, feed each result back as a `tool` message (cut at 16,000 characters), repeat until the model answers without a tool call or 8 steps (Chat's limit is per chat). Arguments that are not valid JSON, unknown tool names and tool errors go back to the model as text; nothing is retried silently.
+`crates/anvil-core/src/tools/agent.rs`: send the conversation with the tools (OpenAI `tools`, named `<server>__<tool>`, their input schemas compacted by `compact_schema`: no `$schema`, `$id`, `$comment`, `examples` or display `title`, which cost tokens and tell the model nothing), run the calls the model asks for through MCP, feed each result back as a `tool` message (cut at 16,000 characters), repeat until the model answers without a tool call or 8 steps (Chat's limit is per chat). Arguments that are not valid JSON, unknown tool names and tool errors go back to the model as text; nothing is retried silently.
 
 - A call runs without asking only when the server is `local` and the tool is read-only (its `readOnlyHint`, or a `read` server whose tool does not say it writes), or when you listed the tool under Run without asking. Everything that writes, runs code, browses or leaves the PC waits for Allow. Ten minutes without an answer is a Deny.
 - Every call is shown, also the automatic ones, with its result.

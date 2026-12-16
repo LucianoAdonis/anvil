@@ -2,7 +2,7 @@
 // breaks kept), attachments, reasoning, speed readout and actions (copy, edit and resend,
 // regenerate, delete).
 import { lazy, memo, Suspense } from "react";
-import type { ChatAvatar, Delivery, StoredMessage } from "../../lib/api";
+import type { ChatAvatar, ChatStats, Delivery, StoredMessage } from "../../lib/api";
 import { seconds, tps } from "../../lib/format";
 import { hardBreaks, modelLabel } from "../../lib/chatView";
 import { Icon } from "../ui";
@@ -78,7 +78,7 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
           <button type="button" className="link-button" onClick={() => onShowAll?.(m.id)}>Show all</button>
         </div>
       )}
-      {st && !holding && (
+      {st && !holding && (st.ttft_s != null || st.seconds > 0 || st.finish_reason) && (
         <div className="stats" aria-label="Reply speed">
           <span title="How fast the model wrote this reply"><Icon name="zap" size={12} /> {m.pace ? "model " : ""}{tps(st.tokens_per_s)} tok/s</span>
           {m.pace ? <span title="The reading pace this reply was shown at">shown at {m.pace} tok/s</span> : null}
@@ -89,6 +89,7 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
           {st.finish_reason === "cancelled" && <span>stopped</span>}
         </div>
       )}
+      {st && !holding && <ContextLine stats={st} />}
       {m.error && !holding && <p className="error">{m.error}</p>}
     </>
   );
@@ -152,3 +153,31 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
     </div>
   );
 });
+
+/** "Prompt 4,100 tokens, 3,900 from cache (95%)" and, opened, what filled the context. */
+export function ContextLine({ stats }: { stats: ChatStats }) {
+  const c = stats.context;
+  const prompt = stats.prompt_tokens ?? null;
+  const cached = stats.cached_tokens ?? null;
+  if (!c && prompt === null) return null;
+  const n = (x: number) => x.toLocaleString();
+  const share = prompt && cached !== null ? Math.round((cached / prompt) * 100) : null;
+  const summary = prompt !== null
+    ? `Prompt ${n(prompt)} tokens${cached !== null ? `, ${n(cached)} from cache (${share}%)` : ""}${stats.prompt_seconds != null ? `, read in ${seconds(stats.prompt_seconds)}` : ""}`
+    : `Prompt about ${n(c ? c.system + c.memories + c.history + c.newest + (c.tools ?? 0) : 0)} tokens`;
+  const parts: [string, number][] = c ? ([["System prompt", c.system], ["Memories", c.memories], ["Tool descriptions", c.tools ?? 0], ["Earlier messages", c.history], ["This message", c.newest]] as [string, number][]).filter(([, v]) => v > 0) : [];
+  return (
+    <details className="context-line">
+      <summary title="What the engine read before answering">{summary}</summary>
+      {c && (
+        <ul aria-label="What filled the context">
+          {parts.map(([label, v]) => <li key={label}><span>{label}</span> <span>about {n(v)}</span></li>)}
+          {c.dropped > 0 && <li><span>Left out to fit</span> <span>{c.dropped} older message{c.dropped === 1 ? "" : "s"}</span></li>}
+        </ul>
+      )}
+      {prompt !== null && cached !== null && prompt > 0 && cached / prompt < 0.5 && c && c.history > c.newest && (
+        <p className="muted">Most of the prompt was read again. The start of the conversation changed since the last reply, or the engine keeps no prompt cache.</p>
+      )}
+    </details>
+  );
+}

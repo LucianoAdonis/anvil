@@ -236,6 +236,22 @@ export interface ChatDelta {
   reasoning: string;
 }
 
+/** What filled a request's context, in estimated tokens. Stored with the reply in its stats. */
+export interface ContextBreakdown {
+  /** The chat's system prompt (a skill's text is not counted here). */
+  system: number;
+  /** Memories appended to the system prompt. */
+  memories: number;
+  /** Earlier messages sent, with their tool turns. */
+  history: number;
+  /** The newest message, the one being answered. */
+  newest: number;
+  /** Conversation messages left out to fit the context. */
+  dropped: number;
+  /** Tool descriptions sent with every step of a tool run. */
+  tools?: number;
+}
+
 export interface ChatStats {
   ttft_s: number | null;
   seconds: number;
@@ -244,6 +260,14 @@ export interface ChatStats {
   finish_reason: string | null;
   /** Characters at the start of the answer that were thinking (a lone </think> came later). */
   moved_to_reasoning?: number | null;
+  /** Prompt tokens the engine counted, cached ones included. */
+  prompt_tokens?: number | null;
+  /** Prompt tokens served from the engine's prompt cache; absent when the engine did not say. */
+  cached_tokens?: number | null;
+  /** Seconds the engine spent reading the prompt (llama.cpp). */
+  prompt_seconds?: number | null;
+  /** What filled the context for this reply (Anvil's estimates), stored by the Chat page. */
+  context?: ContextBreakdown | null;
 }
 
 export interface DuplicateGroup {
@@ -2948,6 +2972,8 @@ export interface LoopOutcome {
   reason: "answered" | "max_steps" | "cancelled";
   /** What this run added: tool-call turns, results and the answer (OpenAI messages). */
   turns?: unknown[];
+  /** Estimated tokens of the tool descriptions sent with every step. */
+  tool_tokens?: number;
 }
 
 export interface ToolsDone {

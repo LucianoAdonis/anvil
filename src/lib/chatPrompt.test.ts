@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMemory, StoredMessage } from "./api";
-import { activeMemories, composeSystemPrompt, effectiveSettings, messageText, planRequest, shortWhen, titleFrom, toRich, IMAGE_TOKENS } from "./chatPrompt";
+import { activeMemories, composeSystemPrompt, effectiveSettings, messageText, planRequest, shortWhen, stableStart, titleFrom, toRich, IMAGE_TOKENS } from "./chatPrompt";
 
 const msg = (role: "user" | "assistant", content: string, extra: Partial<StoredMessage> = {}): StoredMessage => ({
   id: `${role}-${content}`, role, content, reasoning: "", attachments: [], model: null, stats: null, error: null, created_at: "", ...extra,
@@ -80,6 +80,48 @@ describe("chat prompt", () => {
     const p = planRequest(conv, effectiveSettings({ history: 4 }), [], null);
     expect(p.messages.map((m) => m.content)).toEqual(["c", "d", "e"]);
     expect(p.dropped).toBe(2);
+  });
+
+  it("moves the cut in steps so the start of the prompt stays the same between turns", () => {
+    // 40 exchanges of about 100 tokens each; the budget holds about 20 messages.
+    const conv: StoredMessage[] = [];
+    const firstSent: string[] = [];
+    let changes = 0;
+    for (let i = 0; i < 40; i++) {
+      conv.push({ ...msg("user", `${i} ${"u".repeat(392)}`), id: `u${i}` });
+      const p = planRequest(conv, effectiveSettings({ max_tokens: 500 }), [], 2500);
+      expect(p.overflow).toBe(false);
+      expect(p.promptTokens).toBeLessThanOrEqual(2000);
+      const first = String(p.messages[0].content);
+      if (firstSent.length > 0 && firstSent[firstSent.length - 1] !== first) changes++;
+      firstSent.push(first);
+      conv.push({ ...msg("assistant", `${i} ${"a".repeat(392)}`), id: `a${i}` });
+    }
+    // Dropping one message per turn would change the start on almost every turn once full;
+    // stepping changes it only a handful of times.
+    expect(changes).toBeGreaterThan(0);
+    expect(changes).toBeLessThanOrEqual(10);
+  });
+
+  it("finds stable cut points from the start of the conversation", () => {
+    expect(stableStart([10, 10, 10, 10, 10, 10], 0, 25)).toBe(0);
+    expect(stableStart([10, 10, 10, 10, 10, 10], 1, 25)).toBe(3);
+    expect(stableStart([10, 10, 10, 10, 10, 10], 3, 25)).toBe(3);
+    expect(stableStart([10, 10, 10, 10, 10, 10], 4, 25)).toBe(5);
+    // No cut point before the newest message: the minimum is used.
+    expect(stableStart([10, 10, 100], 2, 500)).toBe(2);
+    expect(stableStart([10, 10], 1, Infinity)).toBe(1);
+  });
+
+  it("reports what fills the context", () => {
+    const conv = [msg("user", "x".repeat(400)), msg("assistant", "y".repeat(400)), msg("user", "z".repeat(40))];
+    const p = planRequest(conv, effectiveSettings({ system_prompt: "s".repeat(40) }), [mem("m".repeat(40), null)], null);
+    expect(p.breakdown.system).toBe(14);
+    expect(p.breakdown.memories).toBeGreaterThan(10);
+    expect(p.breakdown.newest).toBe(14);
+    expect(p.breakdown.history).toBe(208);
+    expect(p.breakdown.dropped).toBe(0);
+    expect(p.breakdown.system + p.breakdown.memories + p.breakdown.history + p.breakdown.newest).toBe(p.promptTokens);
   });
 
   it("drops the oldest messages to fit the context and flags overflow", () => {
