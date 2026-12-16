@@ -313,7 +313,7 @@ impl Approver for Yes {
 /// Run one task in one mode against a backend (the engine, or a script in tests).
 pub async fn run_task<B: agent::ChatBackend>(backend: &B, task: &Task, mode: &str, cancel: &AtomicBool) -> ToolCheckItem {
     let bindings = fake_bindings();
-    let opts = LoopOptions { max_steps: 6, loadout: mode == "loadout", ..Default::default() };
+    let opts = LoopOptions { max_steps: 6, loadout: mode == "loadout", force_loadout: mode == "loadout", ..Default::default() };
     let messages = vec![json!({"role": "system", "content": SYSTEM}), json!({"role": "user", "content": task.prompt})];
     let mut events: Vec<LoopEvent> = vec![];
     let started = std::time::Instant::now();

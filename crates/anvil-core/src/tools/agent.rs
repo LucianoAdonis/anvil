@@ -207,6 +207,9 @@ pub struct LoopOptions {
     /// and let the model load more (`loadout`).
     #[serde(default = "yes")]
     pub loadout: bool,
+    /// Start from a loadout whatever the size of the tool list (the tool check's loadout pass).
+    #[serde(default)]
+    pub force_loadout: bool,
     /// Skills the model may load by name during the run (`anvil__use_skill`).
     #[serde(default)]
     pub skills: Vec<SkillOffer>,
@@ -214,7 +217,7 @@ pub struct LoopOptions {
 
 impl Default for LoopOptions {
     fn default() -> Self {
-        LoopOptions { max_steps: 8, max_result_chars: 16_000, approve_all: false, context_tokens: None, reply_tokens: 0, loadout: true, skills: vec![] }
+        LoopOptions { max_steps: 8, max_result_chars: 16_000, approve_all: false, context_tokens: None, reply_tokens: 0, loadout: true, force_loadout: false, skills: vec![] }
     }
 }
 
@@ -335,9 +338,10 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
     cancel: &AtomicBool,
     mut on_event: impl FnMut(LoopEvent),
 ) -> Result<LoopOutcome> {
-    let mut active = loadout::initial_loadout(bindings, &loadout::last_user_text(&messages), opts.loadout);
+    let use_loadout = opts.force_loadout || (opts.loadout && loadout::worth_it(bindings, opts.context_tokens));
+    let mut active = loadout::initial_loadout(bindings, &loadout::last_user_text(&messages), use_loadout);
     let tokens_of = |t: &[Value]| t.iter().map(estimate_tokens).sum::<u64>();
-    let preview = loadout_preview(bindings, &messages, opts.loadout, &opts.skills);
+    let preview = loadout_preview(bindings, &messages, use_loadout, &opts.skills);
     let (tool_tokens, full_tool_tokens) = (preview.sent_tokens, preview.full_tokens);
     // About a quarter of the context per result (4 characters a token).
     let max_result_chars = match opts.context_tokens {
@@ -854,7 +858,8 @@ mod tests {
         let approver = Always(true, Mutex::new(vec![]));
         let mut events = vec![];
         let msgs = vec![json!({"role": "user", "content": "show the commit log"})];
-        let out = run_loop(&backend, &Echo, &approver, &bindings, msgs, &LoopOptions::default(), &AtomicBool::new(false), |e| events.push(e)).await.unwrap();
+        let forced = LoopOptions { force_loadout: true, ..Default::default() };
+        let out = run_loop(&backend, &Echo, &approver, &bindings, msgs, &forced, &AtomicBool::new(false), |e| events.push(e)).await.unwrap();
         assert_eq!(out.answer, "Done.");
         let sent = backend.tools.lock().unwrap().clone();
         assert_eq!(sent[0], vec!["srv__git_log".to_string(), loadout::FIND_TOOLS.to_string()]);
@@ -869,6 +874,11 @@ mod tests {
         // Off: every tool, every step.
         let backend = Scripted::new(vec![json!({"content": "ok"})]);
         let opts = LoopOptions { loadout: false, ..Default::default() };
+        run_loop(&backend, &Echo, &approver, &bindings, vec![], &opts, &AtomicBool::new(false), |_| {}).await.unwrap();
+        assert_eq!(backend.tools.lock().unwrap()[0].len(), 20);
+        // On by default, but 20 short tools in a big context are all sent.
+        let backend = Scripted::new(vec![json!({"content": "ok"})]);
+        let opts = LoopOptions { context_tokens: Some(32_768), ..Default::default() };
         run_loop(&backend, &Echo, &approver, &bindings, vec![], &opts, &AtomicBool::new(false), |_| {}).await.unwrap();
         assert_eq!(backend.tools.lock().unwrap()[0].len(), 20);
     }

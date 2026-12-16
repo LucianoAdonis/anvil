@@ -99,8 +99,11 @@ pub fn to_markdown(r: &BenchResult) -> String {
         }
         s.push('\n');
     }
-    s.push_str("| Scenario | Parallel | Prompt tok | Output tok | Runs | TTFT s (median) | Prefill tok/s | Decode tok/s (median ± sd) | Total tok/s | Errors |\n");
-    s.push_str("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n");
+    // Quality checks and tool checks have no speed scenarios: no empty table.
+    if !r.scenarios.is_empty() {
+        s.push_str("| Scenario | Parallel | Prompt tok | Output tok | Runs | TTFT s (median) | Prefill tok/s | Decode tok/s (median ± sd) | Total tok/s | Errors |\n");
+        s.push_str("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n");
+    }
     for sc in &r.scenarios {
         let prompt = if sc.prompt_tokens.n > 0 { format!("{:.0}", sc.prompt_tokens.median) } else { sc.prompt_tokens_target.to_string() };
         let output = if sc.output_tokens.n > 0 { format!("{:.0} of {}", sc.output_tokens.median, sc.max_tokens) } else { format!("up to {}", sc.max_tokens) };

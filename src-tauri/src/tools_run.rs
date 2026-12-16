@@ -464,7 +464,8 @@ pub fn agent_run(app: AppHandle, state: State<'_, AppState>, req: AgentRequest) 
             }
             // Tool descriptions take context too; say how much, and when they crowd out the chat.
             let use_loadout = req.loadout.unwrap_or(true);
-            let first = agent::loadout_preview(&bindings, &req.messages, use_loadout, &req.skills);
+            let starts_with_loadout = use_loadout && anvil_core::tools::loadout::worth_it(&bindings, req.context_tokens);
+            let first = agent::loadout_preview(&bindings, &req.messages, starts_with_loadout, &req.skills);
             let tool_tokens = first.sent_tokens;
             let mut line = format!("{} tools ready (about {} tokens of tool descriptions)", bindings.len(), tool_tokens);
             if first.sent_tokens < first.full_tokens {

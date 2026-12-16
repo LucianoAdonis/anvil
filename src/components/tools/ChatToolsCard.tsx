@@ -84,7 +84,7 @@ export function ChatToolsCard({ tools, enabled, skills, support, onChange, onOpe
             </label>
             <Toggle
               label="Send only the tools each step needs"
-              hint="With more than 12 tools the model gets the few that match your message in full and loads others by name. Saves context and helps small models pick the right tool."
+              hint="When many tool descriptions would fill over a quarter of the context, the model gets the few that match your message in full and loads others by name."
               checked={t.loadout !== false}
               onChange={(e) => onChange({ ...t, loadout: e.target.checked })}
             />

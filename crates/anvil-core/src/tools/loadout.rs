@@ -20,6 +20,26 @@ use super::agent::{openai_tools, ToolBinding};
 
 /// More tools than this and only a loadout is sent in full.
 pub const LOADOUT_THRESHOLD: usize = 12;
+/// ...and only when the full descriptions would take more than this share of the context
+/// (or `LOADOUT_TOKENS` when the context is not known). A loadout costs a round trip to load a
+/// tool, and every change to the tool list makes the engine read the prompt again: on L's Mac
+/// (2026-12-16, 40 tools, 2,400 tokens, 16K context) it cut tool tokens per step by 73% but
+/// made tasks about twice as slow, with the same accuracy. It pays off when tool descriptions
+/// crowd the context, not before.
+pub const LOADOUT_SHARE: f64 = 0.25;
+pub const LOADOUT_TOKENS: u64 = 8000;
+
+/// Whether a run with these tools should start from a loadout (see `LOADOUT_SHARE`).
+pub fn worth_it(bindings: &[ToolBinding], context_tokens: Option<u64>) -> bool {
+    if bindings.len() <= LOADOUT_THRESHOLD {
+        return false;
+    }
+    let full: u64 = openai_tools(bindings).iter().map(super::agent::estimate_tokens).sum();
+    match context_tokens.filter(|c| *c > 0) {
+        Some(ctx) => full as f64 > ctx as f64 * LOADOUT_SHARE,
+        None => full > LOADOUT_TOKENS,
+    }
+}
 /// Tools sent in full at the start of a loadout run.
 pub const LOADOUT_START: usize = 5;
 /// The tool that loads more tools.
@@ -218,6 +238,16 @@ mod tests {
         let all: u64 = openai_tools(&b).iter().map(super::super::agent::estimate_tokens).sum();
         let some: u64 = tools.iter().map(super::super::agent::estimate_tokens).sum();
         assert!(some * 2 < all, "{some} vs {all}");
+    }
+
+    #[test]
+    fn a_loadout_only_when_descriptions_crowd_the_context() {
+        let b = many();
+        let full: u64 = openai_tools(&b).iter().map(super::super::agent::estimate_tokens).sum();
+        assert!(worth_it(&b, Some(full * 2)), "descriptions take half the context");
+        assert!(!worth_it(&b, Some(full * 8)), "an eighth of the context: send them all");
+        assert!(!worth_it(&b, None), "a few hundred tokens with no known context");
+        assert!(!worth_it(&b[..LOADOUT_THRESHOLD], Some(1)), "few tools: never");
     }
 
     #[test]
