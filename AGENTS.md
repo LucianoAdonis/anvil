@@ -8,7 +8,7 @@ Rules for coding agents (Claude, or a local model through `scripts/local-dev.py`
 - UI tests: `pnpm test` (one page: `pnpm exec vitest run src/pages/Models.test.tsx`)
 - Types: `pnpm typecheck`
 - App: `pnpm tauri dev`; CLI: `cargo run -p anvil-cli -- <command>`
-- On this Windows PC the GNU toolchain needs MinGW on `PATH` (see README).
+- On Windows with the GNU Rust toolchain, MinGW must be on `PATH` (see Set up in [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 ## Rules
 

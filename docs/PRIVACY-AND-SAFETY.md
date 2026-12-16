@@ -83,7 +83,8 @@ window. It reads names only and keeps nothing. It never runs `lms` to check stat
 | Servers you list in Settings | Only if you add extra servers | The same probes and requests |
 | `huggingface.co` | When you search, open or download a model | Your search text and the files you pick |
 | `github.com`, `api.github.com` | When you install or update an engine, and when the Engines or Dashboard page checks engine versions | Requests for public release lists and files. When `GITHUB_TOKEN` or `GH_TOKEN` is set in the environment, it goes to `api.github.com` with those requests (raising the 60-an-hour limit); Anvil never stores it. When the API limit is used up, the release is read from the github.com release pages instead |
-| `github.com/LucianoAdonis/anvil` | Anvil's own update check, at start-up and every 6 hours. Turn it off in Settings, Privacy and updates; the manual check still works | A request for the public, signed `latest.json` |
+| `github.com/LucianoAdonis/anvil` | Anvil's own update check, at start-up and every 6 hours. Turn it off in Settings, Privacy and updates; the manual check still works | A request for the public, signed `latest.json`; when a newer release exists, its signed package is downloaded in the background and installed only when you click |
+| `pypi.org` | When the Engines or Dashboard page checks engine versions (every OS, whether or not MLX-LM is installed) | A request for mlx-lm's public release data |
 | `raw.githubusercontent.com` | Only when you press Refresh in Discover | A request for the public model lists |
 | The community endpoint (Convex) | Reading when you open the Community page; sending only when sharing is on and you press Share | See [COMMUNITY.md](COMMUNITY.md): model, engine, suite, thinking state, speeds and a hardware summary; never paths, prompts or addresses |
 | winget, Homebrew | Only when you install Ollama or LM Studio, after Anvil shows the command | Whatever that installer sends |

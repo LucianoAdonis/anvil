@@ -140,7 +140,7 @@ gh run watch --repo LucianoAdonis/anvil (gh run list --repo LucianoAdonis/anvil 
 
 - [ ] Remove the "Status: not active yet" note from [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md).
 - [ ] In `site/index.html`, change `data-windows-signing="off"` to `data-windows-signing="signpath"` on the `<html>` tag: the download note and the SmartScreen answer switch to the signed wording.
-- [ ] In the README's "Releases and signing", drop "that is not active yet, so today's Windows builds are unsigned".
+- [ ] In the README, change the four places that say Windows builds are unsigned: the paragraph under the download links, the Windows row of "Where things stand", "Releases and signing" (drop "That is not active yet, so today's Windows builds are unsigned") and the FAQ answer "Is it signed?".
 
 ## Repository settings the workflows rely on
 
