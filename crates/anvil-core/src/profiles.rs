@@ -288,6 +288,11 @@ pub struct Profile {
     /// llama.cpp router (`engines::router`), for example to keep it on a port of its own.
     #[serde(default, skip_serializing_if = "is_false")]
     pub own_server: bool,
+    /// Lets `env` set variables that change which code the engine loads (`PATH`,
+    /// `LD_LIBRARY_PATH`, ...; see [`loader_env_var`]), for a build that needs its own libraries.
+    /// Set only by the user in the editor: imports and presets clear it ([`Profile::imported`]).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub allow_loader_env: bool,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -336,6 +341,7 @@ impl Default for Profile {
             args: Vec::new(),
             env: BTreeMap::new(),
             own_server: false,
+            allow_loader_env: false,
         }
     }
 }
@@ -381,6 +387,12 @@ impl Profile {
     /// - port, when set: not 0 -> "port must not be 0"
     /// - temperature, when set: 0.0..=2.0 -> "temperature must be between 0 and 2"
     /// - then the performance fields and samplers, each with its range in the sentence
+    /// This profile as it may come in from outside (an import, a preset): never with
+    /// `allow_loader_env`, which only the user turns on, in the editor.
+    pub fn imported(&self) -> Profile {
+        Profile { allow_loader_env: false, ..self.clone() }
+    }
+
     pub fn validate(&self) -> Vec<String> {
         let mut errors = Vec::new();
 
@@ -467,8 +479,10 @@ impl Profile {
         for key in self.env.keys() {
             if !valid_env_name(key) {
                 errors.push(format!("environment variable name '{key}' may only contain letters, digits and '_', and must not start with a digit"));
-            } else if loader_env_var(key) {
-                errors.push(format!("environment variable '{key}' changes which code the engine loads, so Anvil does not set it from a profile"));
+            } else if loader_env_var(key) && !self.allow_loader_env {
+                errors.push(format!(
+                    "environment variable '{key}' changes which code the engine loads, so Anvil does not set it unless the profile allows it (Advanced: \"Allow PATH and library variables\")"
+                ));
             }
         }
         if let Some(host) = network_host(&self.args) {
@@ -1839,6 +1853,16 @@ repeat_penalty = 1.1
             let problems = p.validate();
             assert!(problems.iter().any(|e| e.contains(k) && e.contains("loads")), "{k}: {problems:?}");
         }
+        // The user can allow them on a profile of their own; an import never carries that.
+        p.env.clear();
+        p.env.insert("LD_LIBRARY_PATH".into(), "/opt/cuda/lib64".into());
+        p.env.insert("PATH".into(), "/opt/llama/bin".into());
+        p.allow_loader_env = true;
+        assert!(p.validate().is_empty(), "{:?}", p.validate());
+        assert!(p.imported().validate().iter().any(|e| e.contains("LD_LIBRARY_PATH")));
+        let round = Profile::from_toml(&p.to_toml().unwrap()).unwrap();
+        assert!(round.allow_loader_env);
+        p.allow_loader_env = false;
         p.env.clear();
         p.env.insert("CUDA_VISIBLE_DEVICES".into(), "0".into());
         assert!(p.validate().is_empty());

@@ -10,7 +10,7 @@ import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
 import { Badge, Button, Card, EmptyState, Field, Modal, Notice, PageHeader, Skeleton, Toggle } from "../components/ui";
 import { HelpTip } from "../components/help/HelpTip";
-import { AdvancedEditor, joinArgs, parseExtraValue, rowsFrom, type KvRow } from "../components/profiles/AdvancedEditor";
+import { AdvancedEditor, joinArgs, loaderEnvVar, parseExtraValue, rowsFrom, type KvRow } from "../components/profiles/AdvancedEditor";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { EffectPanel } from "../components/profiles/EffectPanel";
 import { LmStudioLoaded } from "../components/profiles/LmStudioLoaded";
@@ -104,6 +104,7 @@ function buildProfile(profile: Profile): Profile {
     ...(profile.args && profile.args.length ? { args: profile.args } : {}),
     ...(profile.env && Object.keys(profile.env).length ? { env: profile.env } : {}),
     ...(profile.engine === "llamacpp" && profile.own_server ? { own_server: true } : {}),
+    ...(profile.allow_loader_env ? { allow_loader_env: true } : {}),
   };
 }
 
@@ -664,6 +665,16 @@ export default function Profiles() {
               envRows={envRows}
               onEnvRows={setEnvRows}
             />
+            {(e.allow_loader_env || envRows.some((r) => loaderEnvVar(r.key))) && (
+              <div style={{ marginTop: 12 }}>
+                <Toggle
+                  label="Allow PATH and library variables"
+                  hint="Lets this profile set PATH, LD_LIBRARY_PATH and similar variables, which change which programs and libraries the engine loads. Turn it on only for a build you trust. Imported profiles never keep it."
+                  checked={!!e.allow_loader_env}
+                  onChange={(ev) => handleChange("allow_loader_env", ev.target.checked)}
+                />
+              </div>
+            )}
           </div>
         )}
 

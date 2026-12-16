@@ -4,6 +4,14 @@ import { errorText } from "../../lib/format";
 import { HelpTip } from "../help/HelpTip";
 import { Badge, Button, Field, Menu, Notice } from "../ui";
 
+/** Mirrors `loader_env_var` in anvil-core profiles.rs: variables that make a process load other
+ *  code. A profile sets them only when it allows it. */
+export function loaderEnvVar(name: string): boolean {
+  const n = name.trim().toUpperCase();
+  return n === "PATH" || n === "BASH_ENV" || n === "ENV" || n.endsWith("_PRELOAD")
+    || ["LD_", "DYLD_", "PYTHON", "PERL5", "PERLLIB", "RUBY", "NODE_"].some((p) => n.startsWith(p));
+}
+
 export interface KvRow {
   key: string;
   value: string;

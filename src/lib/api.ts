@@ -3088,6 +3088,9 @@ export interface RouterStatus {
 export interface Profile {
   /** llama.cpp: start on a server of its own instead of in the router. */
   own_server?: boolean;
+  /** Lets `env` set PATH, LD_LIBRARY_PATH and other variables that change which code the
+   *  engine loads. Only the user turns it on; an import clears it. */
+  allow_loader_env?: boolean;
 }
 
 export interface Settings {

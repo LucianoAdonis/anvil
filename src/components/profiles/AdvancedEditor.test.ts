@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shellLine } from "./AdvancedEditor";
+import { loaderEnvVar, shellLine } from "./AdvancedEditor";
 
 describe("shellLine", () => {
   it("puts the environment in front of the copied command", () => {
@@ -10,5 +10,12 @@ describe("shellLine", () => {
 
   it("writes PowerShell's $env: form", () => {
     expect(shellLine([["CUDA_VISIBLE_DEVICES", "1"], ["X", 'a"$b']], "llama-server.exe", "powershell")).toBe('$env:CUDA_VISIBLE_DEVICES="1"; $env:X="a`"`$b"; llama-server.exe');
+  });
+});
+
+describe("loaderEnvVar", () => {
+  it("matches the variables anvil-core refuses without the opt-in", () => {
+    for (const k of ["PATH", "Path", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "PYTHONPATH", "NODE_OPTIONS", "MY_PRELOAD", "BASH_ENV"]) expect(loaderEnvVar(k)).toBe(true);
+    for (const k of ["CUDA_VISIBLE_DEVICES", "OLLAMA_NUM_PARALLEL", "HIP_VISIBLE_DEVICES", ""]) expect(loaderEnvVar(k)).toBe(false);
   });
 });

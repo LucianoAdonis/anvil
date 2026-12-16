@@ -158,7 +158,7 @@ pub fn plan(store: &Store, bundle: &Bundle) -> Result<ImportPlan> {
         .profiles
         .iter()
         .map(|p| {
-            let problems = p.validate();
+            let problems = p.imported().validate();
             let here = current.iter().find(|c| c.name == p.name);
             let status = if !problems.is_empty() {
                 ImportStatus::Invalid
@@ -232,11 +232,11 @@ pub fn apply(store: &Store, bundle: &Bundle, opts: ImportOptions) -> Result<Impo
     for (item, p) in plan.profiles.iter().zip(&bundle.profiles) {
         match item.status {
             ImportStatus::New => {
-                store.save_profile(p)?;
+                store.save_profile(&p.imported())?;
                 out.added.push(p.name.clone());
             }
             ImportStatus::Changed if opts.overwrite => {
-                store.save_profile(p)?;
+                store.save_profile(&p.imported())?;
                 out.replaced.push(p.name.clone());
             }
             _ => out.skipped.push(p.name.clone()),
@@ -291,6 +291,22 @@ mod tests {
         p.extra.insert("--top-k".into(), toml::Value::Integer(20));
         p.env.insert("CUDA_VISIBLE_DEVICES".into(), "0".into());
         p
+    }
+
+    #[test]
+    fn an_import_never_brings_the_loader_env_opt_in() {
+        let (_d, s) = store();
+        let mut risky = profile("risky");
+        risky.env.insert("LD_LIBRARY_PATH".into(), "/tmp/x".into());
+        risky.allow_loader_env = true;
+        let mut opted = profile("opted");
+        opted.allow_loader_env = true;
+        let bundle = Bundle { schema: SCHEMA.into(), exported_at: "t".into(), anvil_version: "0.6.2".into(), settings: None, profiles: vec![risky, opted] };
+        let p = plan(&s, &bundle).unwrap();
+        assert_eq!(p.profiles.iter().map(|i| i.status).collect::<Vec<_>>(), vec![ImportStatus::Invalid, ImportStatus::New]);
+        apply(&s, &bundle, ImportOptions { overwrite: true, settings: false }).unwrap();
+        let saved = s.profiles().unwrap();
+        assert_eq!(saved.iter().map(|p| (p.name.as_str(), p.allow_loader_env)).collect::<Vec<_>>(), vec![("opted", false)]);
     }
 
     #[test]
