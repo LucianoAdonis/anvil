@@ -16,13 +16,22 @@ That is all most people need. The other files:
 
 ## New in this release
 
-0.6.1 is a small update on top of 0.6.0.
+0.6.2 is a fix release: a 20-angle review of 0.6.1 and everything it found, except new features.
 
-- **Basalt, detect and connect**: Anvil now recognises a running [Basalt](https://github.com/jesdga95/basalt) server (a Strata fork for NVIDIA Blackwell GPUs only) and lists it under Detect and connect with an Untested badge. Anvil never recommends it and does not install or launch it yet. Before this, a Basalt server was reported as KoboldCpp.
+- **Chat on the llama.cpp router works**: Chat read the router's context as 0 and refused every message. It now reads each model's own context and tool support, and loads router models on demand. Replies also send the endpoint's API key.
+- **Sharing**: every engine Anvil supports can share results (the server refused 15 of them), you see exactly what will be sent before it goes, and a shared result can be withdrawn. Ollama cloud models are never benchmarked or shared as local.
+- **Safer installs and downloads**: llama.cpp builds are checked against their size and SHA-256, model downloads are pinned to a commit and checked, and resumed downloads are safe. arm64 and Linux CUDA llama.cpp builds, and a Stable or Nightly channel.
+- **Profiles**: an imported profile can no longer load other code or open the server to the network. Your own profiles can opt in to PATH and library variables. Duplicate, Rename and Save as copy.
+- **Benchmarks**: warm-ups, no replayed prompts across levels, comparisons on the main number, and a queue that keeps going after a reload.
+- **Models**: one row per split model, the vision projector downloads with its model, and memory fit counts sliding-window layers, several GPUs and VRAM already in use.
+- **Getting started**: a Get started list on Home installs an engine, downloads a first model, runs it and opens Chat in place. New users see six pages; the rest sit under More.
+- **Robustness**: a broken settings file is recovered instead of lost, a crash in one page no longer takes the app down, logs go to `~/Anvil/logs`, and Settings > About can create a diagnostics file.
+- **Thinking off** now uses llama.cpp's `--reasoning off` on builds that have it.
+- **Accessibility and look**: reduced motion, focus rings, a skip link, local date and number formats, and the 3D PC in the app's colours.
 
-Detection was written from Basalt's source and has not been tried against a real server yet, so please report what you see if you run one.
+Tested against a real llama.cpp router on a Mac (build b12359). Not yet tried on Windows with real engines, so please report what you see.
 
-0.6.0 brought one llama.cpp router for every profile: see the [0.6.0 notes](https://github.com/LucianoAdonis/anvil/releases/tag/v0.6.0). Older notes: [0.5.2](https://github.com/LucianoAdonis/anvil/releases/tag/v0.5.2), [0.5.1](https://github.com/LucianoAdonis/anvil/releases/tag/v0.5.1). Copies of 0.4.x cannot update by themselves (the update key changed), so install once from the download links.
+0.6.0 brought one llama.cpp router for every profile: see the [0.6.0 notes](https://github.com/LucianoAdonis/anvil/releases/tag/v0.6.0). Older notes: [0.6.1](https://github.com/LucianoAdonis/anvil/releases/tag/v0.6.1), [0.5.2](https://github.com/LucianoAdonis/anvil/releases/tag/v0.5.2). Copies of 0.4.x cannot update by themselves (the update key changed), so install once from the download links.
 
 ## Before you install
 

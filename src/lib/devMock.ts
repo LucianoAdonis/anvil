@@ -115,7 +115,7 @@ const PREVIEW_SUITES = [
 
 function handle(cmd: string, args: Record<string, unknown> | undefined): unknown {
   switch (cmd) {
-    case "app_info": return { version: "0.6.1", home: "C:/Users/you/Anvil", os: "windows" };
+    case "app_info": return { version: "0.6.2", home: "C:/Users/you/Anvil", os: "windows" };
     case "hardware": return f.hardware;
     case "hardware_advice": return f.hardwareAdvice;
     case "engines_detect": return [...f.engines, ...f.moreEngines];
@@ -585,7 +585,7 @@ function handleAppux(cmd: string, args: Record<string, unknown> | undefined): un
 // (`?mac`, docs/MLX.md). Everything else answers as on the PC.
 function handleMac(cmd: string, args: Record<string, unknown> | undefined): unknown {
   switch (cmd) {
-    case "app_info": return { version: "0.6.1", home: "/Users/you/Anvil", os: "macos" };
+    case "app_info": return { version: "0.6.2", home: "/Users/you/Anvil", os: "macos" };
     case "hardware": return f.hardwareMac;
     case "hardware_advice": return f.hardwareAdviceMac;
     case "engine_catalog": {
@@ -644,7 +644,7 @@ function handleRouter(cmd: string, args: Record<string, unknown> | undefined): u
       return `Unloaded ${id}.`;
     // Diagnostics and logging (Settings > About, the error boundaries).
     case "diagnostics_info": return { logs_dir: "C:\\Users\\you\\Anvil\\logs", log_file: "C:\\Users\\you\\Anvil\\logs\\anvil.log", recent_crashes: [], problems: [] };
-    case "diagnostics_bundle": return { path: "C:\\Users\\you\\Anvil\\exports\\anvil-diagnostics-preview.md", text: "# Anvil diagnostics\n\n## App\n\nAnvil 0.6.1 (browser preview)\n" };
+    case "diagnostics_bundle": return { path: "C:\\Users\\you\\Anvil\\exports\\anvil-diagnostics-preview.md", text: "# Anvil diagnostics\n\n## App\n\nAnvil 0.6.2 (browser preview)\n" };
     case "log_frontend": return null;
     case "results_summaries": return handle("results_list", undefined);
     default: return NOT_HANDLED;
