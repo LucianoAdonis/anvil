@@ -5,7 +5,7 @@ import type { BenchResult } from "../../lib/api";
 import { errorText, seconds, tps } from "../../lib/format";
 import { BarChart, LineChart } from "./charts";
 import GpuTimeline from "./GpuTimeline";
-import { endedEarly, findPair, requestCount, gains, legacySettings, outputText, pairRows, pct, promptText, settingName, settingRows, spread, spreadTitle, sweepPoints } from "./logic";
+import { endedEarly, findPair, requestCount, gains, legacySettings, outputText, pairRows, pct, promptText, settingName, settingRows, spread, spreadTitle, sweepPoints, TOOL_VERDICT } from "./logic";
 import { ForcedWarning, ThinkingCell } from "./Thinking";
 import { Badge, Chip, Menu, Notice } from "../ui";
 import { EXPORT_LABEL, exportResults, type ResultExportFormat } from "./exportResults";
@@ -103,6 +103,49 @@ function Quality({ r }: { r: BenchResult }) {
           <ul>
             {failed.map((i) => (
               <li key={i.id}><span className="mono">{i.id}</span>: {i.problem}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function ToolCheck({ r }: { r: BenchResult }) {
+  const t = r.tool_check!;
+  const label = (m: string) => (m === "loadout" ? "Loadout (needed tools only)" : "All 40 tools in full");
+  const missed = t.items.filter((i) => !i.passed);
+  return (
+    <section className="card tool-check">
+      <h3>Tool check</h3>
+      <div className="row">
+        <span className="big">{TOOL_VERDICT[t.verdict] ?? t.verdict}</span>
+        <span className="muted">{seconds(t.total_s)} in all</span>
+      </div>
+      <p className="muted">{t.disclaimer}</p>
+      <table>
+        <thead>
+          <tr><th>Tools sent</th><th className="num">Passed</th><th className="num">Tool tokens per step</th><th className="num">Bad calls</th><th className="num">Calls written as text</th><th className="num">Per task</th></tr>
+        </thead>
+        <tbody>
+          {t.modes.map((m) => (
+            <tr key={m.mode}>
+              <td>{label(m.mode)}</td>
+              <td className="num mono">{m.passed} of {m.total}</td>
+              <td className="num mono">{m.tool_tokens.toLocaleString()}</td>
+              <td className="num mono">{m.invalid_calls}</td>
+              <td className="num mono">{m.text_tool_calls}</td>
+              <td className="num mono">{seconds(m.mean_seconds)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {missed.length > 0 && (
+        <details>
+          <summary>{missed.length} missed</summary>
+          <ul>
+            {missed.map((i) => (
+              <li key={`${i.mode}-${i.task}`}><span className="mono">{i.task}</span> ({i.mode === "loadout" ? "loadout" : "all tools"}): {i.problem}</li>
             ))}
           </ul>
         </details>
@@ -287,6 +330,7 @@ export default function ResultDetail({ result: r, results, markdown }: { result:
       {runType === "parallel-sweep" && <Sweep r={r} />}
       {pair && <Pair off={pair[0]} on={pair[1]} />}
       {r.quality && <Quality r={r} />}
+      {r.tool_check && <ToolCheck r={r} />}
       {r.agents && <Agents r={r} />}
       {runType !== "parallel-sweep" && !r.agents && <Scenarios r={r} />}
       {r.gpu && <GpuTimeline gpu={r.gpu} />}

@@ -1062,6 +1062,49 @@ export interface QualityReport {
   items: QualityItem[];
 }
 
+export interface ToolCheckCall {
+  tool: string;
+  arguments: unknown;
+  ok: boolean;
+}
+
+export interface ToolCheckItem {
+  task: string;
+  /** "all" (every tool in full) or "loadout". */
+  mode: string;
+  passed: boolean;
+  problem: string | null;
+  steps: number;
+  calls: ToolCheckCall[];
+  invalid_calls: number;
+  repeated_failures: number;
+  text_tool_call: boolean;
+  tool_tokens: number;
+  seconds: number;
+  thinking_signals: string[];
+  answer: string;
+}
+
+export interface ToolCheckModeScore {
+  mode: string;
+  passed: number;
+  total: number;
+  invalid_calls: number;
+  text_tool_calls: number;
+  mean_seconds: number;
+  tool_tokens: number;
+}
+
+export interface ToolCheckReport {
+  version: string;
+  disclaimer: string;
+  verdict: "works" | "works_with_loadout" | "not_usable";
+  modes: ToolCheckModeScore[];
+  errors: number;
+  total_s: number;
+  items: ToolCheckItem[];
+}
+
 export interface AgentTurnRecord {
   agent: number;
   turn: number;
@@ -1121,10 +1164,12 @@ export interface BenchResultExtras {
   source?: string | null;
   gpu?: GpuTimeline | null;
   quality?: QualityReport | null;
+  /** Tool check tasks and verdict (run type "tool-check"). */
+  tool_check?: ToolCheckReport | null;
   agents?: MultiAgentReport | null;
 }
 
-export type BenchRunType = "suite" | "thinking-pair" | "parallel-sweep" | "quality" | "multi-agent";
+export type BenchRunType = "suite" | "thinking-pair" | "parallel-sweep" | "quality" | "multi-agent" | "tool-check";
 
 export interface RunTypeInfo {
   id: BenchRunType;
@@ -1198,6 +1243,7 @@ export type BenchProgressExtra =
   | { type: "phase"; index: number; total: number; label: string }
   | { type: "gpu"; sample: GpuSample }
   | { type: "quality"; done: number; total: number; id: string; passed: boolean; error: string | null }
+  | { type: "tool_check"; done: number; total: number; id: string; mode: string; passed: boolean; error: string | null }
   | { type: "agent_turn"; agents: number; agent: number; turn: number; turns: number; latency_s: number; error: string | null }
   | { type: "probe"; step: string; detail: string };
 

@@ -320,6 +320,17 @@ describe("Benchmarks", () => {
     expect(screen.getByText("VRAM near full: spill risk")).toBeInTheDocument();
   });
 
+  it("shows a tool check's verdict per way of sending tools", async () => {
+    vi.mocked(api.resultsList).mockResolvedValueOnce([f.toolCheckResult]);
+    render(<Benchmarks />);
+    expect(await screen.findByText("tools 4/7 · 6/7")).toBeInTheDocument();
+    await userEvent.click(screen.getByText(f.toolCheckResult.id));
+    expect(await screen.findByText("Works with tools when only the needed ones are sent")).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /All 40 tools in full 4 of 7 2,210/ })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /Loadout \(needed tools only\) 6 of 7 640/ })).toBeInTheDocument();
+    expect(screen.getByText(/wrote the call as text/)).toBeInTheDocument();
+  });
+
   it("imports and exports llmbench files", async () => {
     render(<Benchmarks />);
     await screen.findByText("20261128-120000-qwen3.6-35b-a3b");

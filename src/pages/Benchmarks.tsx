@@ -11,7 +11,7 @@ import LiveProgress, { EMPTY_LIVE, type LiveState } from "../components/bench/Li
 import ResultDetail from "../components/bench/ResultDetail";
 import { DEFAULT_RUN_OPTIONS, hostedTarget, parseLevels, RunTypeOptions, RunTypeSelect, type RunOptionsValue } from "../components/bench/RunOptions";
 import { ThinkingCell } from "../components/bench/Thinking";
-import { outputText, pct, progressFraction, progressLine, resultMarks, spreadTitle } from "../components/bench/logic";
+import { outputText, pct, progressFraction, progressLine, resultMarks, spreadTitle, TOOL_VERDICT } from "../components/bench/logic";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
 import { Badge, Button, Card, CardHeader, Chip, Drawer, EmptyState, Icon, Menu, Notice, PageHeader, Section, TableWrap, type Tone } from "../components/ui";
@@ -872,7 +872,7 @@ export default function Benchmarks() {
                           <MarkNote t={t} />
                         </td>
                         <td className="num fig"><ToBest t={t} posted={posted.has(r.id)} /></td>
-                        <td className="num">{r.quality ? pct(r.quality.accuracy) : ""}</td>
+                        <td className="num">{r.quality ? pct(r.quality.accuracy) : r.tool_check ? <span title={TOOL_VERDICT[r.tool_check.verdict]}>tools {r.tool_check.modes.map((m) => `${m.passed}/${m.total}`).join(" · ")}</span> : ""}</td>
                         <td>
                           {/* Marks stack under the verdict, so they never widen the column at the model's cost. */}
                           <div className="stack" style={{ gap: 4, alignItems: "flex-start" }}>

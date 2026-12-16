@@ -16,6 +16,7 @@ pub mod sse;
 pub mod gpu;
 pub mod llmbench;
 pub mod suite;
+pub mod toolcheck;
 #[cfg(test)]
 pub(crate) mod testserver;
 pub mod thinking;
@@ -105,7 +106,7 @@ pub struct BenchResult {
     /// Requested off, observed on: the engine forced thinking. Never compare as an engine race.
     #[serde(default)]
     pub thinking_forced: bool,
-    /// "suite", "thinking-pair", "parallel-sweep", "quality", "multi-agent" or "imported".
+    /// "suite", "thinking-pair", "parallel-sweep", "quality", "multi-agent", "tool-check" or "imported".
     #[serde(default = "default_run_type")]
     pub run_type: String,
     /// Shared by the results of one multi-part run (the two halves of a thinking pair).
@@ -126,6 +127,9 @@ pub struct BenchResult {
     /// Multi-agent levels (run type "multi-agent").
     #[serde(default)]
     pub agents: Option<agents::MultiAgentReport>,
+    /// Tool check tasks and verdict (run type "tool-check").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_check: Option<toolcheck::ToolCheckReport>,
     /// The engine's report at run start, with where each setting came from (engine, profile or
     /// unknown; see `bench::snapshot`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -187,6 +191,7 @@ impl Default for BenchResult {
             gpu: None,
             quality: None,
             agents: None,
+            tool_check: None,
             engine_state: None,
             settings_not_verified: false,
             settings_mismatch: Vec::new(),
