@@ -234,7 +234,16 @@ pub async fn read(client: &reqwest::Client, base_url: &str, engine: EngineKind, 
             }
         }
         EngineKind::Ollama => parse_ollama_ps(&get_json(client, &format!("{base}/api/ps"), api_key).await?, model),
-        _ => parse_llamacpp_props(&get_json(client, &format!("{base}/props"), api_key).await?),
+        _ => {
+            let props = get_json(client, &format!("{base}/props"), api_key).await?;
+            // A llama.cpp router's own /props describes no model (`model_path` "none", n_ctx 0):
+            // ask for the measured model's own, without loading it.
+            if props.get("role").and_then(|r| r.as_str()) == Some("router") {
+                let url = crate::engines::router::model_url(base, "props", model);
+                return parse_llamacpp_props(&get_json(client, &url, api_key).await?);
+            }
+            parse_llamacpp_props(&props)
+        }
     }
 }
 
@@ -521,5 +530,23 @@ mod tests {
         assert_eq!((from_profile.reported_context(), from_profile.reported_parallel()), (None, None));
         let round: EngineSnapshot = serde_json::from_str(&serde_json::to_string(&with_provenance(None, Some(&profile("")))).unwrap()).unwrap();
         assert_eq!(round.provenance_of("model"), Some(Provenance::Profile));
+    }
+
+    #[tokio::test]
+    async fn a_router_is_asked_for_the_measured_models_own_props() {
+        // llama.cpp b11541 on Windows (2026-12-19): the router's own /props names no model, so a
+        // routed run was saved with model "none" and quant, context and slots unknown.
+        let base = crate::bench::testserver::serve_paths(|target, _| {
+            let body = if target.starts_with("/props?") {
+                assert!(target.contains("model=qwen-9b") && target.contains("autoload=false"), "{target}");
+                json!({"model_path": "C:\\models\\Qwen3.5-9B-Q4_K_M.gguf", "total_slots": 1, "default_generation_settings": {"n_ctx": 16384}})
+            } else {
+                json!({"role": "router", "model_path": "none", "default_generation_settings": {"n_ctx": 0}})
+            };
+            (200, "application/json", body.to_string())
+        });
+        let s = read(&reqwest::Client::new(), &format!("{base}/v1"), EngineKind::LlamaCpp, "qwen-9b", None).await.unwrap();
+        assert_eq!(s.model.as_deref(), Some("Qwen3.5-9B-Q4_K_M.gguf"));
+        assert_eq!((s.quant.as_deref(), s.context, s.parallel), (Some("Q4_K_M"), Some(16384), Some(1)));
     }
 }
