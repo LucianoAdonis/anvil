@@ -67,6 +67,13 @@ fn print_json(v: &impl serde::Serialize) -> anvil_core::Result<()> {
     Ok(())
 }
 
+/// `--url` as Anvil wants it: the engine's base, so `http://host:port/v1` (what most tools ask
+/// for) works too instead of ending in `/v1/v1/...` and a 404.
+fn engine_base(url: &str) -> String {
+    let u = url.trim_end_matches('/');
+    u.strip_suffix("/v1").unwrap_or(u).to_string()
+}
+
 /// The engine at `url`: one the port scan found at the same endpoint (`localhost` and
 /// `127.0.0.1`, a trailing `/v1` or `/` all match), else whatever answers there.
 async fn engine_at(found: &[anvil_core::engines::EngineStatus], url: &str) -> Option<anvil_core::engines::EngineStatus> {
@@ -291,7 +298,7 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 (Some(p), None) => profile_target(p, settings.llamacpp_router, &found).map_err(invalid)?,
                 _ => (None, None, false),
             };
-            let url = c.get("url").or(profile_url);
+            let url = c.get("url").map(|u| engine_base(&u)).or(profile_url);
             let engine = match &url {
                 // A server on a port the settings do not probe is still identified, so the
                 // result names its engine and version instead of "OpenAI-compatible server".
@@ -494,7 +501,7 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 }
                 _ => (None, None),
             };
-            let url = c.get("url").or(profile_url).ok_or_else(|| invalid("run needs --url (or a --profile with a port)"))?;
+            let url = c.get("url").map(|u| engine_base(&u)).or(profile_url).ok_or_else(|| invalid("run needs --url (or a --profile with a port)"))?;
             let model = c.get("model").or(profile_model).ok_or_else(|| invalid("run needs --model"))?;
             let engine = engine_at(&found, &url).await;
             let levels = match c.get("levels") {
@@ -663,6 +670,13 @@ mod tests {
 
     fn profile(toml: &str) -> Profile {
         Profile::from_toml(toml).unwrap()
+    }
+
+    #[test]
+    fn a_url_with_v1_is_the_same_engine() {
+        assert_eq!(engine_base("http://127.0.0.1:8095/v1"), "http://127.0.0.1:8095");
+        assert_eq!(engine_base("http://127.0.0.1:8095/v1/"), "http://127.0.0.1:8095");
+        assert_eq!(engine_base("http://127.0.0.1:8095"), "http://127.0.0.1:8095");
     }
 
     #[test]

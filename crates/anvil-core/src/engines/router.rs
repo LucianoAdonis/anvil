@@ -515,7 +515,7 @@ pub struct RouterModel {
     pub state: ModelState,
     /// Exit code of the last child that failed.
     pub exit_code: Option<i32>,
-    /// The model's trained context, when the router read it.
+    /// The context the model runs with (its child's `-c`), else its trained context.
     pub context_length: Option<u64>,
     /// `preset`: from Anvil's preset file; `cache` or `dir`: found by the router itself.
     pub source: Option<String>,
@@ -544,7 +544,14 @@ pub fn parse_models(body: &str) -> Result<Vec<RouterModel>> {
                 id,
                 state,
                 exit_code: m.pointer("/status/exit_code").and_then(Value::as_i64).map(|c| c as i32),
-                context_length: m.get("context_length").and_then(Value::as_u64).filter(|c| *c > 0),
+                // The child's command line (`status.args`) holds the context it runs with; the
+                // router's own `context_length` is the model's trained one.
+                context_length: m
+                    .pointer("/status/args")
+                    .and_then(Value::as_array)
+                    .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect::<Vec<_>>())
+                    .and_then(|a| args_context(&a))
+                    .or_else(|| m.get("context_length").and_then(Value::as_u64).filter(|c| *c > 0)),
                 source: m.get("source").and_then(Value::as_str).map(str::to_string),
             })
         })
@@ -909,6 +916,11 @@ mod tests {
         assert_eq!(m[2].state, ModelState::Loading);
         assert!(m[3].state.in_memory());
         assert!(parse_models("nope").is_err());
+        // The router reports the trained context; the child's -c is the one it runs with
+        // (seen on llama.cpp b11541, Windows, 2026-12-19: 262144 listed for a 16K preset; the
+        // router writes the long --ctx-size spelling).
+        let run = parse_models(r#"{"data":[{"id":"q","status":{"value":"loaded","args":["llama-server","--ctx-size","16384"]},"context_length":262144}]}"#).unwrap();
+        assert_eq!(run[0].context_length, Some(16384));
     }
 
     #[test]

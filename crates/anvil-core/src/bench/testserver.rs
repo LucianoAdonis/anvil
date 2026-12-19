@@ -11,6 +11,11 @@ pub type Response = (u16, &'static str, String);
 /// Start the server; returns its base URL (`http://127.0.0.1:<port>`). The thread lives until the
 /// test process ends. Each connection is served on its own thread so concurrent requests work.
 pub fn serve(handler: impl Fn(&serde_json::Value) -> Response + Send + Sync + 'static) -> String {
+    serve_paths(move |_, body| handler(body))
+}
+
+/// Like `serve`, with the request target (`/props?model=x`) passed to the closure too.
+pub fn serve_paths(handler: impl Fn(&str, &serde_json::Value) -> Response + Send + Sync + 'static) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     let handler = Arc::new(handler);
@@ -43,8 +48,9 @@ pub fn serve(handler: impl Fn(&serde_json::Value) -> Response + Send + Sync + 's
                     }
                     buf.extend_from_slice(&tmp[..n]);
                 }
+                let target = String::from_utf8_lossy(&buf[..header_end]).split_whitespace().nth(1).unwrap_or("/").to_string();
                 let body: serde_json::Value = serde_json::from_slice(&buf[header_end..]).unwrap_or(serde_json::Value::Null);
-                let (status, ctype, text) = h(&body);
+                let (status, ctype, text) = h(&target, &body);
                 let resp = format!(
                     "HTTP/1.1 {status} X\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
                     text.len()
