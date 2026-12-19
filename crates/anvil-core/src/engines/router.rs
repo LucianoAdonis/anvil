@@ -917,8 +917,9 @@ mod tests {
         assert!(m[3].state.in_memory());
         assert!(parse_models("nope").is_err());
         // The router reports the trained context; the child's -c is the one it runs with
-        // (seen on llama.cpp b11541, Windows, 2026-12-19: 262144 listed for a 16K preset).
-        let run = parse_models(r#"{"data":[{"id":"q","status":{"value":"loaded","args":["llama-server","-c","16384"]},"context_length":262144}]}"#).unwrap();
+        // (seen on llama.cpp b11541, Windows, 2026-12-19: 262144 listed for a 16K preset; the
+        // router writes the long --ctx-size spelling).
+        let run = parse_models(r#"{"data":[{"id":"q","status":{"value":"loaded","args":["llama-server","--ctx-size","16384"]},"context_length":262144}]}"#).unwrap();
         assert_eq!(run[0].context_length, Some(16384));
     }
 
