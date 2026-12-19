@@ -6,8 +6,8 @@
 //!   KoboldCpp's `/api/extra/version` (`{"result":"KoboldCpp","version":"1.122.1-basalt-raw"}`)
 //!   and llama.cpp's `/props`, but `/health` says `"service": "basalt"`, `/props` has
 //!   `build_info: "basalt <version>"` and a `basalt` object, and models are `owned_by: "basalt"`.
-//!   Source: serve/handler.py, handler_pages.py and startup.py at v0.7.3, read 2026-12-13. Not
-//!   yet checked against a running server.
+//!   While it loads, `/health` answers 503 with `{"status":"starting","service":"basalt",...}`,
+//!   which is enough. Fixtures are the answers of Basalt 0.9.0 on an RTX 5090 (2026-12-19).
 //! - KoboldCpp answers llama.cpp's `/props` and Ollama's `/api/version`, `/api/tags` and
 //!   `/api/ps` (its `/api/version` says `0.7.0`, "ollama compatible, NOT the kcpp version"), so it
 //!   is checked first, by `/api/extra/version` (`{"result":"KoboldCpp","version":"1.125.1",...}`).
@@ -226,13 +226,12 @@ pub fn kobold_router(r: &Responses) -> bool {
     json(&r.kobold_version).is_some_and(|v| v.get("router").and_then(Value::as_bool) == Some(true))
 }
 
-/// Decide which engine answered. `None` when `/v1/models` got no answer at all (nothing
-/// listens). Never panics on unexpected bodies.
 /// Basalt, by `/health` `service`, `/props` `build_info` or its `basalt` object, or `owned_by`.
 /// Version from `/props` (`basalt.version`, else `build_info` after "basalt "); the version in
 /// its KoboldCpp imitation is not Basalt's and is never used.
 fn basalt(r: &Responses, owner: Option<&str>, auth_note: Option<&str>) -> Option<Identity> {
-    let health = json(&r.health);
+    // Any status: a loading Basalt answers 503 with the same `service`.
+    let health = r.health.as_ref().and_then(|h| serde_json::from_str::<Value>(&h.body).ok()).filter(Value::is_object);
     let props = json(&r.props);
     let by_health = health.as_ref().and_then(|v| str_at(v, &["service"])).is_some_and(|s| s.eq_ignore_ascii_case("basalt"));
     let build = props.as_ref().and_then(|v| str_at(v, &["build_info"]));
@@ -251,12 +250,15 @@ fn basalt(r: &Responses, owner: Option<&str>, auth_note: Option<&str>) -> Option
         .or_else(|| health.as_ref().and_then(|v| v.get("max_context")))
         .and_then(Value::as_u64)
         .filter(|c| *c > 0);
-    let note = auth_note.unwrap_or("Basalt support in Anvil is untested");
-    let mut i = id(EngineKind::Basalt, version, Some(note));
+    let starting = health.as_ref().and_then(|v| str_at(v, &["status"])).is_some_and(|s| s != "ok");
+    let note = auth_note.or(starting.then_some("Basalt is loading its model"));
+    let mut i = id(EngineKind::Basalt, version, note);
     i.context_length = context_length;
     Some(i)
 }
 
+/// Decide which engine answered. `None` when `/v1/models` got no answer at all (nothing
+/// listens). Never panics on unexpected bodies.
 pub fn identify(r: &Responses) -> Option<Identity> {
     let models = r.models.as_ref()?;
     let auth = matches!(models.status, 401 | 403);
@@ -505,6 +507,18 @@ mod tests {
     const BASALT_PROPS: &str = include_str!("../../tests/fixtures/engines/basalt_props.json");
     const BASALT_MODELS: &str = include_str!("../../tests/fixtures/engines/basalt_v1_models.json");
     const BASALT_KOBOLD: &str = include_str!("../../tests/fixtures/engines/basalt_api_extra_version.json");
+    const BASALT_STARTING: &str = include_str!("../../tests/fixtures/engines/basalt_health_starting.json");
+
+    #[test]
+    fn basalt_while_it_loads() {
+        // Captured at t+1.1 s on Basalt 0.9.0: /health is a 503 that still names the service.
+        let mut r = base(8080, r#"{"object":"list","data":[],"models":[]}"#);
+        r.kobold_version = ok(BASALT_KOBOLD);
+        r.health = Some(Reply::new(503, BASALT_STARTING));
+        let i = identify(&r).unwrap();
+        assert_eq!(i.kind, EngineKind::Basalt);
+        assert_eq!(i.note.as_deref(), Some("Basalt is loading its model"));
+    }
 
     #[test]
     fn basalt_beats_its_koboldcpp_and_llamacpp_imitations() {
@@ -514,9 +528,9 @@ mod tests {
         r.health = ok(BASALT_HEALTH);
         let i = identify(&r).unwrap();
         assert_eq!(i.kind, EngineKind::Basalt);
-        assert_eq!(i.version.as_deref(), Some("0.7.3"));
+        assert_eq!(i.version.as_deref(), Some("0.9.0"));
         assert_eq!(i.context_length, Some(32768));
-        assert!(i.note.as_deref().unwrap().contains("untested"));
+        assert_eq!(i.note, None);
         // Any one of its marks is enough.
         let mut only_health = base(8080, LLAMA_MODELS);
         only_health.kobold_version = ok(BASALT_KOBOLD);

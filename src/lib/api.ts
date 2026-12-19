@@ -1294,7 +1294,7 @@ export interface AssumedSettings {
 /** The engine's report at run start. Top-level values are the engine's only (results from before
  *  0.5.1 have no `provenance` and may hold profile values: `source` "profile" says so). */
 export interface ResultEngineState {
-  /** "lmstudio-api", "ollama-ps", "llamacpp-props", "none" (nothing reported), "profile" (old files). */
+  /** "lmstudio-api", "ollama-ps", "llamacpp-props", "basalt-props", "none" (nothing reported), "profile" (old files). */
   source: string;
   quant?: string | null;
   /** llama.cpp: per slot; LM Studio: the whole loaded context; Ollama: per request. */

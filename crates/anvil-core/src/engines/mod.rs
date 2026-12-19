@@ -61,7 +61,7 @@ pub enum EngineKind {
     /// MLX-LM (ml-explore/mlx-lm): `mlx_lm.server` on Apple Silicon.
     MlxLm,
     /// Basalt (jesdga95/basalt): a Strata fork for NVIDIA Blackwell GPUs only (RTX 50, DGX
-    /// Spark). Detect and connect; not yet tested against a real server in Anvil.
+    /// Spark). Detect and connect, checked with Basalt 0.9.0 on an RTX 5090.
     Basalt,
     /// mistral.rs (EricLBuehler/mistral.rs): Rust engine for GGUF and safetensors, `mistralrs
     /// serve`, on LM Studio's port 1234 by default. Detect and connect.

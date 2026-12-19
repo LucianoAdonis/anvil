@@ -35,7 +35,7 @@ llama-server (a CUDA build) did its prompt processing on the GPU even at `-ngl 0
 | vLLM, SGLang | not tested | skipped: Linux or WSL2 only; Anvil shows a manual command | | | | | | |
 | MLX-LM | not tested | skipped: macOS only | | | | | | |
 | TabbyAPI, text-generation-webui, Msty | not tested | not installable by Anvil on Windows (git checkout, portable build, website) | | | | | | |
-| Basalt | not tested (added 2026-12-13 as an untested detect-and-connect engine; detection written from Basalt v0.7.3 source, never run against a real server) | not installable by Anvil yet (needs an RTX 50 / Blackwell GPU) | | | | | | |
+| Basalt | 0.9.0 (2026-12-19, RTX 5090 on this PC, driver 621.01; Qwen4-35B-A3B NVFP4 pack, kv int8, 32K) | not installable by Anvil yet. By hand: release zip, `uv sync`, then `basalt doctor` failed on cublasLt64_13.dll (no CUDA 13 toolkit); `uv pip install nvidia-cublas` in a separate venv and its `nvidia\cu13\bin\x86_64` on PATH fixed it | pass: kind basalt, version 0.9.0, context 32768, not mistaken for KoboldCpp or llama.cpp; while loading `/health` is a 503 naming the service | not in Anvil (started by hand; loaded in 28.8 s, 19.1 GiB on the GPU and 5.4 GiB of experts in RAM) | pass: 0 errors, chat decode median 367 tok/s, prefill-4k 19,026 tok/s, thinking off respected, noisy (short answers). engine_state now reads quant and KV type (fix) | pass (one plain and one streamed completion) | n/a | n/a |
 | llama.cpp, LM Studio, Strata | already installed before this run | not reinstalled; their servers belonged to another job and were left alone | | | | | | |
 
 Uninstall notes are in the last section.
