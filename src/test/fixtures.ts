@@ -1633,8 +1633,7 @@ export const moreCatalog: CatalogEntry[] = [
   },
   {
     info: {
-      ...moreInfo("basalt", "Basalt", "BA", "#44403c", "Fast server for NVIDIA RTX 50 (Blackwell) cards only; a Strata fork. Up next in Anvil.", "MIT", ["windows", "linux"], false, false, ["basalt serve", "basaltllm", ".basalt packs"], "Untested: start `basalt serve --config basalt_config.json` yourself on an RTX 50 card; Anvil looks for it on port 8080."),
-      untested: true,
+      ...moreInfo("basalt", "Basalt", "BA", "#44403c", "Fast server for NVIDIA RTX 50 (Blackwell) cards only; a Strata fork.", "MIT", ["windows", "linux"], false, false, ["basalt serve", "basaltllm", ".basalt packs"], "Detect and connect: start `basalt serve --config basalt_config.json` yourself on an RTX 50 card; Anvil finds it on port 8080."),
     },
     installation: missing("basalt"), plan: morePlan("basalt", { manual: "uv sync && bin/basalt doctor && bin/basalt serve --config basalt_config.json" }), rank: null, reason: null,
   },

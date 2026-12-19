@@ -815,7 +815,9 @@ function PackageCard({ entry, presence, starting, now, run, runCount, busy, inst
       <div className="package-body">
         <div className="package-meta">
           {entry.rank === 1 && <Badge tone="accent">Recommended</Badge>}
-          {installation.installed ? <Badge tone="ok" dot>Installed</Badge> : <Badge>Not installed</Badge>}
+          {/* A server Anvil only connects to can answer without an install Anvil knows of:
+              "Not installed" next to "Model loaded" reads as a contradiction, so leave it out. */}
+          {installation.installed ? <Badge tone="ok" dot>Installed</Badge> : !(run || (presence && presence.server !== "off")) && <Badge>Not installed</Badge>}
           {starting ? (
             <Badge tone="warn" dot>Starting</Badge>
           ) : presence ? (

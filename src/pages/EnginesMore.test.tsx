@@ -65,17 +65,42 @@ describe("Engines: more engines", () => {
     expect(within(vllm).queryByRole("button", { name: /launch/i })).not.toBeInTheDocument();
   });
 
-  it("marks Basalt untested, under Detect and connect, with no install or launch button", async () => {
-    render(<Engines />);
-    await showAll();
+  /** Detect and connect starts closed while none of its engines runs; open it. */
+  const openConnect = async () => {
     const section = (await screen.findByRole("heading", { name: "Detect and connect" })).closest("section") as HTMLElement;
-    const basalt = within(section).getByRole("article", { name: "Basalt" });
-    expect(within(basalt).getByText("Untested")).toHaveAttribute("title", expect.stringMatching(/not yet checked against a real server/));
-    expect(within(basalt).getByText(/Anvil looks for it on port 8080/)).toBeInTheDocument();
+    const more = within(section).queryByRole("button", { name: /show \d+ engines to connect/i });
+    if (more) await userEvent.click(more);
+    return section;
+  };
+
+  it("lists Basalt under Detect and connect, with no install or launch button", async () => {
+    vi.mocked(api.enginesDetect).mockResolvedValue([]);
+    render(<Engines />);
+    const basalt = within(await openConnect()).getByRole("article", { name: "Basalt" });
+    expect(within(basalt).getByText(/Anvil finds it on port 8080/)).toBeInTheDocument();
+    expect(within(basalt).queryByText("Untested")).not.toBeInTheDocument();
+    expect(within(basalt).getByText("Not installed")).toBeInTheDocument();
     expect(within(basalt).queryByRole("button", { name: /install/i })).not.toBeInTheDocument();
     expect(within(basalt).queryByRole("button", { name: /launch/i })).not.toBeInTheDocument();
-    // Engines Anvil has tested carry no such badge.
-    expect(within(await card("vLLM")).queryByText("Untested")).not.toBeInTheDocument();
+  });
+
+  it("marks an engine Anvil has not tested with an Untested badge", async () => {
+    vi.mocked(api.enginesDetect).mockResolvedValue([]);
+    vi.mocked(api.engineCatalog).mockResolvedValue([...f.catalog, ...f.moreCatalog].map((c) => (c.info.kind === "basalt" ? { ...c, info: { ...c.info, untested: true } } : c)));
+    render(<Engines />);
+    const section = await openConnect();
+    expect(within(within(section).getByRole("article", { name: "Basalt" })).getByText("Untested")).toHaveAttribute("title", expect.stringMatching(/not yet checked against a real server/));
+  });
+
+  it("does not call a detect-and-connect engine not installed while its server answers", async () => {
+    vi.mocked(api.enginesDetect).mockResolvedValue([{
+      kind: "basalt", base_url: "http://127.0.0.1:8080", running: true, version: "0.9.0",
+      models: [{ id: "qwen4", loaded: true, context_length: 32768, quantization: null, embedding: false, remote: false, status: "loaded" }], note: null,
+    } as never]);
+    render(<Engines />);
+    const basalt = within(await openConnect()).getByRole("article", { name: "Basalt" });
+    expect(within(basalt).getByText("Running")).toBeInTheDocument();
+    expect(within(basalt).queryByText("Not installed")).not.toBeInTheDocument();
   });
 
   it("installs release-file engines through engine_install_release", async () => {

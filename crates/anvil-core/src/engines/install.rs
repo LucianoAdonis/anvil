@@ -115,8 +115,11 @@ fn more_plans(kind: EngineKind, os: Os) -> InstallPlan {
             Os::Macos => v(&["brew", "install", "--cask", "lemonade-server"]),
             Os::Linux => None,
         }, if os == Os::Linux { Some("sudo snap install lemonade-server") } else { None }),
-        // Read from the Basalt README and docs/platforms.md (v0.7.3, 2026-12-13); not yet run in Anvil.
-        Basalt => plan(kind, "Basalt runs only on NVIDIA Blackwell GPUs (RTX 50 series, DGX Spark) on Windows or Linux, with an R580 or newer driver and CUDA 13's cuBLAS. Anvil does not install it yet: unpack the archive from its latest release, run `uv sync` and `bin/basalt doctor` in its folder, download a .basalt pack, and start `bin/basalt serve --config basalt_config.json`; Anvil looks for it on port 8080.", "https://github.com/jesdga95/basalt/releases/latest", None, Some(if os == Os::Windows { "uv sync; .\\bin\\basalt.exe doctor; .\\bin\\basalt.exe serve --config basalt_config.json" } else { "uv sync && bin/basalt doctor && bin/basalt serve --config basalt_config.json" })),
+        // The steps that worked on Windows 11 with Basalt 0.9.0 (2026-12-19). The zip unpacks to
+        // a `basalt-vX.Y.Z-windows-x64` folder. Without a CUDA 13 toolkit, `basalt doctor` stops on
+        // cublasLt64_13.dll; NVIDIA's `nvidia-cublas` wheel (no admin) puts it in
+        // `nvidia\cu13\bin\x86_64`, which then goes on PATH.
+        Basalt => plan(kind, "Basalt runs only on NVIDIA Blackwell GPUs (RTX 50 series, DGX Spark) on Windows or Linux, with an R580 or newer driver. Anvil does not install it yet: unpack the archive from its latest release, run `uv sync` and `bin/basalt doctor` in its folder, download a .basalt pack, and start `bin/basalt serve --config basalt_config.json`; Anvil finds it on port 8080. If doctor says cuBLAS 13 did not load and there is no CUDA 13 toolkit, `uv pip install nvidia-cublas` into a separate venv works without admin rights: put its `nvidia/cu13/bin/x86_64` folder on PATH before starting Basalt.", "https://github.com/jesdga95/basalt/releases/latest", None, Some(if os == Os::Windows { "uv sync; .\\bin\\basalt.exe doctor; .\\bin\\basalt.exe serve --config basalt_config.json" } else { "uv sync && bin/basalt doctor && bin/basalt serve --config basalt_config.json" })),
         _ => plan(kind, "Any OpenAI-compatible server can be added by URL in Settings.", "https://platform.openai.com/docs/api-reference/chat", None, None),
     }
 }

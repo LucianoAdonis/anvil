@@ -220,16 +220,13 @@ fn more_engines() -> Vec<EngineInfo> {
             "https://msty.ai", "Proprietary (free to use)", &[Windows, Macos], false, false,
             &["Msty", "Msty Local AI"],
             Some("Detect and connect: start Msty Studio; Anvil finds its Local AI service on port 11964.")),
-        // From the Basalt README, docs/platforms.md and serve/handler.py (v0.7.3, read 2026-12-13).
-        // Not yet run against a real server in Anvil, hence `untested`.
-        EngineInfo {
-            untested: true,
-            ..entry(Basalt, "BA", "#44403c", "Fast server for NVIDIA RTX 50 (Blackwell) cards only; a Strata fork.",
-                "Runs a curated set of models (Qwen4, Qwen3.8, DeepSeek-V4.1-Flash, Gemma 4 and others) from its own .basalt packs, with experts that do not fit in VRAM kept in system RAM, speculative drafting and up to 1M tokens of context. Speaks the OpenAI and Anthropic APIs. Needs an NVIDIA Blackwell GPU (RTX 50 series, DGX Spark) on Windows or Linux; no Mac, AMD or older NVIDIA cards. Anvil recognises a running server from Basalt's code but has not been tested with one yet.",
-                "https://github.com/jesdga95/basalt", "MIT", &[Windows, Linux], false, false,
-                &["basalt serve", "basaltllm", ".basalt packs"],
-                Some("Untested: start `basalt serve --config basalt_config.json` yourself on an RTX 50 card; Anvil looks for it on port 8080."))
-        },
+        // From the Basalt README and docs/platforms.md; detection and benchmarks checked against
+        // Basalt 0.9.0 on an RTX 5090 (Windows 11, 2026-12-19). Install and launch are not in Anvil yet.
+        entry(Basalt, "BA", "#44403c", "Fast server for NVIDIA RTX 50 (Blackwell) cards only; a Strata fork.",
+            "Runs a curated set of models (Qwen4, Qwen3.8, DeepSeek-V4.1-Flash, Gemma 4 and others) from its own .basalt packs, with experts that do not fit in VRAM kept in system RAM, speculative drafting and up to 1M tokens of context. Speaks the OpenAI and Anthropic APIs. Needs an NVIDIA Blackwell GPU (RTX 50 series, DGX Spark) on Windows or Linux with an R580 or newer driver and CUDA 13's cuBLAS; no Mac, AMD or older NVIDIA cards. Anvil finds and benchmarks a running server; you install and start it yourself for now.",
+            "https://github.com/jesdga95/basalt", "MIT", &[Windows, Linux], false, false,
+            &["basalt serve", "basaltllm", ".basalt packs"],
+            Some("Detect and connect: start `basalt serve --config basalt_config.json` yourself on an RTX 50 card; Anvil finds it on port 8080.")),
         // From the mistral.rs README and mistralrs-server-core handlers.rs, read 2026-12-15. Not
         // yet run against a real server in Anvil.
         EngineInfo {

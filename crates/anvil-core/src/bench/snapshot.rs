@@ -89,7 +89,8 @@ impl SettingValues {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct EngineSnapshot {
-    /// Where the engine values came from: "lmstudio-api", "ollama-ps", "llamacpp-props", or
+    /// Where the engine values came from: "lmstudio-api", "ollama-ps", "llamacpp-props",
+    /// "basalt-props" (Basalt's `/props` and `/v1/models`), or
     /// "none" when the engine reported nothing. Results from before 0.5.1 may say "profile".
     pub source: String,
     /// Quantization label (`Q4_K_M`, `UD-Q4_K_XL`, `Q8_0`, `MXFP4`), as the engine reported it.
@@ -200,6 +201,41 @@ pub fn parse_llamacpp_props(v: &serde_json::Value) -> Option<EngineSnapshot> {
     (!s.is_empty()).then_some(s)
 }
 
+/// The weight format in a `.basalt` pack's file name: from the first format word to the end
+/// (`Qwen4-35B-A3B-NVFP4.basalt` gives `NVFP4`, `Qwen3.8-FN-NVFP4-DQ6_K.basalt` gives
+/// `NVFP4-DQ6_K`, `Gemma-4-31B-it-NVFP4-F8.basalt` gives `NVFP4-F8`). Packs converted from
+/// GGUF keep their GGUF quant (`...-UD-IQ1_M.basalt` gives `UD-IQ1_M`).
+pub fn basalt_pack_quant(file: &str) -> Option<String> {
+    let name = file.rsplit(['/', '\\']).next().unwrap_or(file);
+    let stem = name.strip_suffix(".basalt").or_else(|| name.strip_suffix(".BASALT"))?;
+    if let Some(q) = crate::hf::gguf_quant(&format!("{stem}.gguf")) {
+        return Some(q);
+    }
+    const FORMATS: [&str; 9] = ["NVFP4", "MXFP4", "MXFP8", "FP8", "F8", "BF16", "INT8", "EXL3", "STQ"];
+    let parts: Vec<&str> = stem.split('-').collect();
+    let at = parts.iter().position(|p| FORMATS.contains(&p.to_ascii_uppercase().as_str()))?;
+    Some(parts[at..].join("-"))
+}
+
+/// Basalt: `/props` as llama.cpp's (context per slot, slots, the pack file), the quant from the
+/// pack's name, and the KV cache type from the model's `basalt.kv` in `/v1/models` (Basalt 0.9.0).
+pub fn parse_basalt(props: &serde_json::Value, models: Option<&serde_json::Value>, model: &str) -> Option<EngineSnapshot> {
+    let mut s = parse_llamacpp_props(props).unwrap_or_default();
+    s.source = "basalt-props".into();
+    s.quant = s.model.as_deref().and_then(basalt_pack_quant);
+    let entries = models.and_then(|v| v.get("data")).and_then(|d| d.as_array());
+    let entry = entries.and_then(|list| {
+        list.iter()
+            .find(|m| m.get("id").and_then(|i| i.as_str()) == Some(model))
+            .or_else(|| (list.len() == 1).then(|| &list[0]))
+    });
+    s.kv_type = entry.and_then(|m| m.pointer("/basalt/kv")).and_then(|k| k.as_str()).map(str::to_string);
+    if s.context.is_none() {
+        s.context = entry.and_then(|m| m.get("context_length")).and_then(|c| c.as_u64()).filter(|c| *c > 0);
+    }
+    (!s.is_empty()).then_some(s)
+}
+
 async fn get_json(client: &reqwest::Client, url: &str, api_key: Option<&str>) -> Option<serde_json::Value> {
     let send = || {
         let mut req = client.get(url).timeout(Duration::from_secs(3));
@@ -234,6 +270,11 @@ pub async fn read(client: &reqwest::Client, base_url: &str, engine: EngineKind, 
             }
         }
         EngineKind::Ollama => parse_ollama_ps(&get_json(client, &format!("{base}/api/ps"), api_key).await?, model),
+        EngineKind::Basalt => {
+            let props = get_json(client, &format!("{base}/props"), api_key).await?;
+            let models = get_json(client, &format!("{base}/v1/models"), api_key).await;
+            parse_basalt(&props, models.as_ref(), model)
+        }
         _ => {
             let props = get_json(client, &format!("{base}/props"), api_key).await?;
             // A llama.cpp router's own /props describes no model (`model_path` "none", n_ctx 0):
@@ -431,6 +472,32 @@ mod tests {
         let real: serde_json::Value = serde_json::from_str(include_str!("../../tests/fixtures/engines/llamafile_props.json")).unwrap();
         let s = parse_llamacpp_props(&real).unwrap();
         assert_eq!((s.model.as_deref(), s.parallel, s.context), (Some("Qwen3.5-4B-Q4_K_M.gguf"), Some(1), Some(8192)));
+    }
+
+    #[test]
+    fn basalt_reports_its_pack_quant_and_kv_type() {
+        // Basalt 0.9.0 on an RTX 5090: Qwen4-35B-A3B NVFP4 pack, --kv int8, 32K context.
+        let props: serde_json::Value = serde_json::from_str(include_str!("../../tests/fixtures/engines/basalt_props.json")).unwrap();
+        let models: serde_json::Value = serde_json::from_str(include_str!("../../tests/fixtures/engines/basalt_v1_models.json")).unwrap();
+        let s = parse_basalt(&props, Some(&models), "qwen4").unwrap();
+        assert_eq!(s.source, "basalt-props");
+        assert_eq!(s.model.as_deref(), Some("Qwen4-35B-A3B-NVFP4.basalt"), "the file name, never the folder");
+        assert_eq!((s.quant.as_deref(), s.kv_type.as_deref()), (Some("NVFP4"), Some("int8")));
+        assert_eq!((s.context, s.parallel), (Some(32768), Some(1)));
+        // Without /v1/models the rest still comes from /props.
+        let s = parse_basalt(&props, None, "qwen4").unwrap();
+        assert_eq!((s.quant.as_deref(), s.kv_type), (Some("NVFP4"), None));
+    }
+
+    #[test]
+    fn basalt_pack_names() {
+        assert_eq!(basalt_pack_quant("Qwen4-35B-A3B-NVFP4.basalt").as_deref(), Some("NVFP4"));
+        assert_eq!(basalt_pack_quant("Qwen4-35B-A3B-MXFP8.basalt").as_deref(), Some("MXFP8"));
+        assert_eq!(basalt_pack_quant("Qwen3.8-FN-NVFP4-DQ6_K.basalt").as_deref(), Some("NVFP4-DQ6_K"));
+        assert_eq!(basalt_pack_quant("Gemma-4-12B-it-F8.basalt").as_deref(), Some("F8"));
+        assert_eq!(basalt_pack_quant("DeepSeek-V4.1-Flash-1017-UD-IQ1_M.basalt").as_deref(), Some("UD-IQ1_M"));
+        assert_eq!(basalt_pack_quant("Qwen4-35B-A3B-STQ-3.000bpw-16GB.basalt").as_deref(), Some("STQ-3.000bpw-16GB"));
+        assert_eq!(basalt_pack_quant("model.gguf"), None);
     }
 
     #[test]
