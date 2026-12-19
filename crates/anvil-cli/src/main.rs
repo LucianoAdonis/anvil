@@ -47,7 +47,7 @@ USAGE:
                                    Share a result with the community server (opt-in)
   anvil community [--model ID] [--url URL] [--json]
                                    List results others shared
-  anvil run <quality|multi-agent|thinking-pair|parallel-sweep|suite> (--url URL --model ID | --profile NAME)
+  anvil run <quality|tool-check|multi-agent|thinking-pair|parallel-sweep|suite> (--url URL --model ID | --profile NAME)
             [--thinking off|on|default] [--suite S] [--levels 1,2,4] [--turns N] [--label L] [--json]
                                    Run any of the app's run types and save the result
                                    (thinking defaults to off, unlike bench)
@@ -479,7 +479,7 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
             }
         }
         Some("run") => {
-            // Any run type the app offers (quality, multi-agent, thinking-pair, parallel-sweep, suite).
+            // Any run type the app offers (quality, tool-check, multi-agent, thinking-pair, parallel-sweep, suite).
             let run_type = c.arg(0).map(String::from).ok_or_else(|| invalid("run needs a run type"))?;
             let settings = store.settings()?;
             let found = detect::detect_local(&settings.ports, None).await;
@@ -527,6 +527,7 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 Progress::Phase { label, .. } => println!("  {label}"),
                 Progress::Scenario { index, total, id } => println!("  [{}/{}] {id}", index + 1, total),
                 Progress::Quality { done, total, id, passed, .. } => println!("      {done}/{total} {id}: {}", if passed { "pass" } else { "fail" }),
+                Progress::ToolCheck { done, total, id, mode, passed, error } => println!("      {done}/{total} {id} ({mode}): {}", error.map(|e| format!("error {e}")).unwrap_or_else(|| if passed { "pass".into() } else { "fail".into() })),
                 Progress::AgentTurn { agents, agent, turn, turns, latency_s, error } => {
                     println!("      {agents} agents: agent {agent} turn {turn}/{turns} {latency_s:.1}s{}", error.map(|e| format!(" error {e}")).unwrap_or_default())
                 }

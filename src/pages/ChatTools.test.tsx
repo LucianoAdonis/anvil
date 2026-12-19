@@ -66,6 +66,9 @@ describe("Chat with tools", () => {
     expect(req.model).toBe("qwen3.6-35b-a3b");
     expect(req.thinking).toBe("off");
     expect(req.messages.at(-1)).toEqual({ role: "user", content: "What time is it in Tokyo?" });
+    // Token efficiency: loadout left to its default, and no skill fits the Time server alone.
+    expect(req.loadout).toBeNull();
+    expect(req.skills).toEqual([]);
     // Settings, including the tools choice, are stored with the chat.
     expect(vi.mocked(chatApi.save).mock.calls.at(-1)![0].settings.tools).toMatchObject({ enabled: true, servers: ["time"] });
 

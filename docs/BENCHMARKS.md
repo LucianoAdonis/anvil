@@ -11,6 +11,7 @@ Pick a run type on the Benchmarks page, then an engine, a model and the thinking
 | Parallel sweep | Short requests 1, 2, 4 and 8 at a time (levels can be changed). | Total throughput against concurrency, and the gain over one request. |
 | Quality check | Anvil's own 41 questions with exact answers, scored automatically. | Accuracy next to time. See below. |
 | Multi-agent | 1, 2, 4 and 8 simulated coding agents at once. | Throughput, latency p50/p95, fairness and cache reuse. See [MULTI-AGENT.md](MULTI-AGENT.md). |
+| Tool check | Seven tool tasks against 40 fake local tools, through Chat's tool loop, with every tool in full and with the loadout. | Whether the model really calls tools here, and whether sending only the needed tools helps. See below. |
 
 ## Before you run
 
@@ -84,6 +85,24 @@ Comparisons are refused when the requested or the observed thinking of the two r
 To set a local model beside a hosted (frontier) one, choose the quality run type and fill in the hosted endpoint, its model id and its API key; the key is sent as a bearer token and never stored. Hosted APIs may reject the thinking switch fields (`reasoning_effort`, `chat_template_kwargs`); choose thinking "default" for them, and the observed thinking still records what happened.
 
 This is Anvil's own quick check. It catches a broken quant, a wrong chat template or a model that ignores instructions, and shows what thinking buys in accuracy against what it costs in time. It is not a substitute for published benchmarks or indices.
+
+## Tool check
+
+Whether a model works with tools depends on the model, its chat template and the engine's tool-call parser, and the template's "supports tools" flag does not tell you. The tool check runs seven short tasks through Anvil's own tool loop (the code Chat uses) against 40 fake tools that answer at once and never leave the PC:
+
+| Task | Passes when |
+|---|---|
+| single-call | it calls `get_weather` for Lima and gives the temperature |
+| pick-tool | it finds `convert_currency` among 40 tools and gives 95,000 CLP |
+| two-calls | it gets the weather for Lima and Oslo and gives both |
+| chain | it searches for the invoice file, reads it and gives the total |
+| recover | a date in the wrong format gets an error; it fixes the call and the event is created |
+| no-tool | it answers 12 x 12 without calling anything |
+| number-arg | it calls `set_timer` with 90 as a number, not text |
+
+Each task runs twice: with all 40 tool descriptions in full, and with the **loadout** (the five tools that match the message plus `anvil__find_tools`, see [TOOLS.md](TOOLS.md#token-efficiency-tool-loadout-and-skills-on-demand)). Answers are greedy (temperature 0) and thinking is recorded like any run. The result shows, per way of sending tools: tasks passed, tool description tokens per step, bad calls (unknown tools, arguments that are not JSON), calls written as text instead of made, and seconds per task; and a verdict: **Works with tools** (at least 80% with every tool), **Works with tools when only the needed ones are sent** (80% only with the loadout), or **Not reliable with tools**. Tool checks are not shared to Community yet. In the tool check the loadout pass always uses the loadout, whatever the size of the list, so the two passes can be compared. First real runs (L's Mac, 2026-12-16, llama.cpp b12359, thinking off): Qwen3.5-9B Q4_K_M passed 7 of 7 with all tools and 6 of 7 with the loadout; Qwen3.8-27B UD-Q3_K_XL passed 7 of 7 both ways; neither made a bad call or wrote a call as text.
+
+Code: `crates/anvil-core/src/bench/toolcheck.rs`.
 
 ## llmbench files
 

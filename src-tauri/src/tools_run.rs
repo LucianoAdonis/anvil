@@ -293,6 +293,12 @@ pub struct AgentRequest {
     /// their state, such as an open browser) until the chat is idle for `POOL_IDLE`.
     #[serde(default)]
     pub chat_id: Option<String>,
+    /// With many tools, send only the ones a step needs. Absent: on.
+    #[serde(default)]
+    pub loadout: Option<bool>,
+    /// Skills the model may load by name during the run.
+    #[serde(default)]
+    pub skills: Vec<anvil_core::tools::loadout::SkillOffer>,
 }
 
 /// MCP servers kept running per chat between messages.
@@ -457,8 +463,14 @@ pub fn agent_run(app: AppHandle, state: State<'_, AppState>, req: AgentRequest) 
                 b.trust_hints = !custom.contains(&b.server);
             }
             // Tool descriptions take context too; say how much, and when they crowd out the chat.
-            let tool_tokens: u64 = agent::openai_tools(&bindings).iter().map(agent::estimate_tokens).sum();
+            let use_loadout = req.loadout.unwrap_or(true);
+            let starts_with_loadout = use_loadout && anvil_core::tools::loadout::worth_it(&bindings, req.context_tokens);
+            let first = agent::loadout_preview(&bindings, &req.messages, starts_with_loadout, &req.skills);
+            let tool_tokens = first.sent_tokens;
             let mut line = format!("{} tools ready (about {} tokens of tool descriptions)", bindings.len(), tool_tokens);
+            if first.sent_tokens < first.full_tokens {
+                line = format!("{} tools ready: {} sent in full, the rest on request (about {} tokens of descriptions instead of {})", bindings.len(), first.tools_in_full, first.sent_tokens, first.full_tokens);
+            }
             if let Some(ctx) = req.context_tokens.filter(|c| tool_tokens + u64::from(req.max_tokens.unwrap_or(4096)) > c / 2) {
                 line.push_str(&format!(". They fill much of the {ctx}-token context; turn off servers this chat does not need"));
             }
@@ -474,6 +486,8 @@ pub fn agent_run(app: AppHandle, state: State<'_, AppState>, req: AgentRequest) 
                 approve_all: remote,
                 context_tokens: req.context_tokens.filter(|c| *c > 0),
                 reply_tokens: u64::from(req.max_tokens.unwrap_or(4096)),
+                loadout: use_loadout,
+                skills: req.skills.clone(),
                 ..Default::default()
             };
             let app2 = app.clone();

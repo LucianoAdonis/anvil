@@ -48,6 +48,8 @@ pub enum Progress {
     Gpu { sample: super::gpu::GpuSample },
     /// One quality question was scored.
     Quality { done: u32, total: u32, id: String, passed: bool, error: Option<String> },
+    /// One tool check task finished ("all" tools in full, or the "loadout").
+    ToolCheck { done: u32, total: u32, id: String, mode: String, passed: bool, error: Option<String> },
     /// One turn of one simulated agent finished.
     AgentTurn { agents: u32, agent: u32, turn: u32, turns: u32, latency_s: f64, error: Option<String> },
     /// A capability probe step.

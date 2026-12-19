@@ -27,9 +27,18 @@ Chat settings has a **Tools** card: turn tools on for that chat, tick which enab
 
 ![A chat with tools: one call ran on its own, the web fetch waits for Allow](screenshots/chat-tools-light.png)
 
+### Token efficiency: tool loadout and skills on demand
+
+Every tool description is read again on every step, and small models pick tools worse as the list grows (Llama 3.1 8B failed a benchmark with 46 tools and passed with 19). Two switches in the chat's Tools card, both on by default:
+
+- **Send only the tools each step needs**: with more than 12 tools whose full descriptions would take more than a quarter of the model's context (or 8,000 tokens when the context is unknown), the first step carries the 5 whose names and descriptions share the most words with your message in full, plus one tool of Anvil's own, `anvil__find_tools`, whose description lists every other tool by name and first sentence. Calling it with names loads those tools for the next steps. A tool the model calls by name without loading it still runs, and stays loaded. Below that, every tool is sent as before: loading a tool costs a round trip, and each change to the tool list makes the engine read the prompt again. On L's Mac (Qwen3.5-9B and Qwen3.8-27B on llama.cpp b12359, 40 tools of about 2,400 tokens in a 16K context) the loadout cut tool tokens per step by 73% at the same accuracy but made tasks about twice as slow, so it is kept for tool lists that crowd the context.
+- **Load other skills when needed**: the skills this chat's servers can carry out (other than the one picked, which still goes into the system prompt) are offered through `anvil__use_skill`, which lists each skill's name and one line. The skill's steps reach the model as that call's result, only when it asks.
+
+Anvil's own two tools never ask for approval (they only change what the model sees) and show inline like any call. The status line says how many tools went in full and how many tokens of descriptions that saved, and each reply's context line shows the saving. Code: `crates/anvil-core/src/tools/loadout.rs`.
+
 ### The tool loop and its safety rules
 
-`crates/anvil-core/src/tools/agent.rs`: send the conversation with the tools (OpenAI `tools`, named `<server>__<tool>`), run the calls the model asks for through MCP, feed each result back as a `tool` message (cut at 16,000 characters), repeat until the model answers without a tool call or 8 steps (Chat's limit is per chat). Arguments that are not valid JSON, unknown tool names and tool errors go back to the model as text; nothing is retried silently.
+`crates/anvil-core/src/tools/agent.rs`: send the conversation with the tools (OpenAI `tools`, named `<server>__<tool>`, their input schemas compacted by `compact_schema`: no `$schema`, `$id`, `$comment`, `examples` or display `title`, which cost tokens and tell the model nothing), run the calls the model asks for through MCP, feed each result back as a `tool` message (cut at 16,000 characters), repeat until the model answers without a tool call or 8 steps (Chat's limit is per chat). Arguments that are not valid JSON, unknown tool names and tool errors go back to the model as text; nothing is retried silently.
 
 - A call runs without asking only when the server is `local` and the tool is read-only (its `readOnlyHint`, or a `read` server whose tool does not say it writes), or when you listed the tool under Run without asking. Everything that writes, runs code, browses or leaves the PC waits for Allow. Ten minutes without an answer is a Deny.
 - Every call is shown, also the automatic ones, with its result.

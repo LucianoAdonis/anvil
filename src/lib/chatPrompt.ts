@@ -1,7 +1,7 @@
 // What the Chat page sends: settings resolved chat over folder over defaults, memories folded
 // into the system prompt, attachments turned into OpenAI content parts, and history trimmed to
 // the engine's context. Pure functions, tested in chatPrompt.test.ts.
-import type { ChatMemory, ChatSettings, ContentPart, RichMessage, StoredMessage, Thinking } from "./api";
+import type { ChatMemory, ContextBreakdown, ChatSettings, ContentPart, RichMessage, StoredMessage, Thinking } from "./api";
 
 export interface EffectiveSettings {
   engine_url: string | null;
@@ -99,8 +99,38 @@ export function toRich(m: StoredMessage): RichMessage {
   return { role: "user", content: parts };
 }
 
+/**
+ * Trimming moves the start of what is sent in steps of this share of the budget, never one
+ * message at a time. Between steps the start of the prompt stays byte-identical turn after
+ * turn, so the engine's prompt cache is reused instead of re-reading the whole history.
+ */
+export const TRIM_STEP = 0.4;
+
+/**
+ * The first message to send: the smallest stable cut point at or after `minStart`. Cut points
+ * fall where the running total of `costs` (from the first message) crosses each multiple of
+ * `step`, so they depend only on messages that are already fixed and do not move as the
+ * conversation grows. Falls back to `minStart` when no cut point is left before the newest
+ * message.
+ */
+export function stableStart(costs: number[], minStart: number, step: number): number {
+  if (minStart <= 0 || !(step > 0) || !Number.isFinite(step)) return minStart;
+  let total = 0;
+  let next = step;
+  for (let i = 0; i < costs.length - 1; i++) {
+    total += costs[i];
+    if (total >= next) {
+      if (i + 1 >= minStart) return i + 1;
+      while (total >= next) next += step;
+    }
+  }
+  return minStart;
+}
+
 export interface RequestPlan {
   messages: RichMessage[];
+  /** What the prompt is made of (estimates). */
+  breakdown: ContextBreakdown;
   /** Estimated prompt tokens of what is sent (system prompt included). */
   promptTokens: number;
   /** Estimated tokens of the whole conversation, as if all of it were sent. */
@@ -114,13 +144,15 @@ export interface RequestPlan {
 /**
  * The messages to send for a conversation that ends with the user's newest message.
  * Assistant messages that failed or are empty are skipped. `history` keeps only the last N
- * messages; a known `context` drops the oldest until the prompt plus `max_tokens` fits.
+ * messages; a known `context` drops the oldest until the prompt plus `max_tokens` fits,
+ * moving the cut in steps (`TRIM_STEP`) so the engine's prompt cache keeps working.
  * The newest message is always sent.
  */
 export function planRequest(conversation: StoredMessage[], s: EffectiveSettings, memories: ChatMemory[], context: number | null, opts: { toolTurns?: boolean } = {}): RequestPlan {
   const usable = conversation.filter((m) => m.role === "user" || (!m.error && m.content.trim() !== ""));
   const system = composeSystemPrompt(s.system_prompt, s.use_memories ? memories : []);
   const systemTokens = system ? estimateTokens(system) + 4 : 0;
+  const baseSystem = s.system_prompt.trim() ? estimateTokens(s.system_prompt.trim()) + 4 : 0;
   // For a tool run, replies made with tools are sent with their tool turns, so the model still
   // has what its tools returned; only the newest such reply keeps its results whole.
   let newestWithTurns = -1;
@@ -135,9 +167,15 @@ export function planRequest(conversation: StoredMessage[], s: EffectiveSettings,
   if (s.history !== null && s.history > 0) start = Math.max(0, usable.length - s.history);
   const budget = context !== null ? context - s.max_tokens - systemTokens : Infinity;
   let used = costs.slice(start).reduce((a, b) => a + b, 0);
-  while (used > budget && start < usable.length - 1) {
-    used -= costs[start];
-    start++;
+  let minStart = start;
+  let fit = used;
+  while (fit > budget && minStart < usable.length - 1) {
+    fit -= costs[minStart];
+    minStart++;
+  }
+  if (minStart > start) {
+    const cut = Math.max(minStart, stableStart(costs, minStart, budget * TRIM_STEP));
+    for (; start < cut; start++) used -= costs[start];
   }
   // Never start on an assistant reply: the engine expects the user to speak first.
   while (start < usable.length - 1 && usable[start].role === "assistant") {
@@ -148,8 +186,10 @@ export function planRequest(conversation: StoredMessage[], s: EffectiveSettings,
   const messages: RichMessage[] = [];
   if (system) messages.push({ role: "system", content: system });
   kept.forEach((m, i) => { const t = sent[start + i]; if (t) messages.push(...t); else messages.push(toRich(m)); });
+  const newest = costs.length > 0 ? costs[costs.length - 1] : 0;
   return {
     messages,
+    breakdown: { system: Math.min(baseSystem, systemTokens), memories: Math.max(0, systemTokens - baseSystem), history: Math.max(0, used - newest), newest, dropped: start },
     promptTokens: systemTokens + used,
     conversationTokens,
     dropped: start,

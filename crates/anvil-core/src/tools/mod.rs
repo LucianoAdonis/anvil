@@ -5,12 +5,14 @@
 //! - `clients`: MCP settings for LM Studio, Claude Code, OpenCode, Continue, Cline and Zed.
 //! - `mcp`: a stdio MCP client on the official Rust SDK (`rmcp`).
 //! - `agent`: the tool-calling loop (OpenAI tools API, MCP execution, approval).
+//! - `loadout`: only the tools and skills a step needs, for small models and small contexts.
 //! - `skills`: reusable prompts with the tools they need, in `<Anvil home>/skills/`.
 
 pub mod agent;
 pub mod catalog;
 pub mod clients;
 pub mod config;
+pub mod loadout;
 pub mod mcp;
 pub mod skills;
 

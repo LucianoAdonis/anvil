@@ -135,6 +135,8 @@ export function progressLine(p: BenchProgress | BenchProgressExtra): string | nu
       return `== ${p.label} (${p.index + 1}/${p.total})`;
     case "quality":
       return `${p.done}/${p.total} ${p.id}: ${p.error ? `error: ${p.error}` : p.passed ? "pass" : "fail"}`;
+    case "tool_check":
+      return `${p.done}/${p.total} ${p.id} (${p.mode === "loadout" ? "loadout" : "all tools"}): ${p.error ? `error: ${p.error}` : p.passed ? "pass" : "fail"}`;
     case "agent_turn":
       return `${p.agents} agents: agent ${p.agent + 1} turn ${p.turn}/${p.turns} ${p.error ? `error: ${p.error}` : `${p.latency_s.toFixed(2)} s`}`;
     case "probe":
@@ -151,6 +153,7 @@ export function progressFraction(p: BenchProgress | BenchProgressExtra): number 
   switch (p.type) {
     case "request":
     case "quality":
+    case "tool_check":
       return p.total > 0 ? p.done / p.total : null;
     case "agent_turn":
       return p.turns > 0 ? p.turn / p.turns : null;
@@ -303,3 +306,10 @@ export function resultMarks(r: BenchResult): ResultMark[] {
   }
   return marks;
 }
+
+/** A tool check verdict in words. */
+export const TOOL_VERDICT: Record<string, string> = {
+  works: "Works with tools",
+  works_with_loadout: "Works with tools when only the needed ones are sent",
+  not_usable: "Not reliable with tools",
+};

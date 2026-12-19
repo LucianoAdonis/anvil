@@ -30,6 +30,7 @@ pub fn run_types() -> Vec<RunType> {
         t("parallel-sweep", "Parallel sweep", "Short requests 1, 2, 4 and 8 at a time: how total throughput grows with concurrency."),
         t("quality", "Quality check", "Anvil's own 41 exact-answer questions, scored automatically: accuracy next to time. Not a substitute for published indices."),
         t("multi-agent", "Multi-agent", "1, 2, 4 and 8 simulated coding agents with growing histories at once: throughput, latency p50/p95, fairness, cache reuse."),
+        t("tool-check", "Tool check", "Does this model really call tools? Seven tasks against 40 fake local tools through Chat's tool loop, with every tool in full and with the loadout: a verdict, calls and time."),
     ]
 }
 
@@ -170,6 +171,7 @@ pub async fn run_typed(
             Ok(out)
         }
         "quality" => Ok(vec![quality::run(cfg, opts, cancel, on_progress).await?]),
+        "tool-check" => Ok(vec![super::toolcheck::run(cfg, opts, cancel, on_progress).await?]),
         "multi-agent" => {
             let mut ac = AgentConfig::default();
             if let Some(l) = req.levels.clone() {
@@ -242,7 +244,7 @@ mod tests {
     #[test]
     fn run_types_listed() {
         let ids: Vec<String> = run_types().into_iter().map(|t| t.id).collect();
-        assert_eq!(ids, ["suite", "thinking-pair", "parallel-sweep", "quality", "multi-agent"]);
+        assert_eq!(ids, ["suite", "thinking-pair", "parallel-sweep", "quality", "multi-agent", "tool-check"]);
     }
 
     #[tokio::test]

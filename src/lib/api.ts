@@ -236,6 +236,24 @@ export interface ChatDelta {
   reasoning: string;
 }
 
+/** What filled a request's context, in estimated tokens. Stored with the reply in its stats. */
+export interface ContextBreakdown {
+  /** The chat's system prompt (a skill's text is not counted here). */
+  system: number;
+  /** Memories appended to the system prompt. */
+  memories: number;
+  /** Earlier messages sent, with their tool turns. */
+  history: number;
+  /** The newest message, the one being answered. */
+  newest: number;
+  /** Conversation messages left out to fit the context. */
+  dropped: number;
+  /** Tool descriptions sent with every step of a tool run. */
+  tools?: number;
+  /** What the tool descriptions and offered skills would have cost sent in full. */
+  tools_full?: number;
+}
+
 export interface ChatStats {
   ttft_s: number | null;
   seconds: number;
@@ -244,6 +262,14 @@ export interface ChatStats {
   finish_reason: string | null;
   /** Characters at the start of the answer that were thinking (a lone </think> came later). */
   moved_to_reasoning?: number | null;
+  /** Prompt tokens the engine counted, cached ones included. */
+  prompt_tokens?: number | null;
+  /** Prompt tokens served from the engine's prompt cache; absent when the engine did not say. */
+  cached_tokens?: number | null;
+  /** Seconds the engine spent reading the prompt (llama.cpp). */
+  prompt_seconds?: number | null;
+  /** What filled the context for this reply (Anvil's estimates), stored by the Chat page. */
+  context?: ContextBreakdown | null;
 }
 
 export interface DuplicateGroup {
@@ -1036,6 +1062,49 @@ export interface QualityReport {
   items: QualityItem[];
 }
 
+export interface ToolCheckCall {
+  tool: string;
+  arguments: unknown;
+  ok: boolean;
+}
+
+export interface ToolCheckItem {
+  task: string;
+  /** "all" (every tool in full) or "loadout". */
+  mode: string;
+  passed: boolean;
+  problem: string | null;
+  steps: number;
+  calls: ToolCheckCall[];
+  invalid_calls: number;
+  repeated_failures: number;
+  text_tool_call: boolean;
+  tool_tokens: number;
+  seconds: number;
+  thinking_signals: string[];
+  answer: string;
+}
+
+export interface ToolCheckModeScore {
+  mode: string;
+  passed: number;
+  total: number;
+  invalid_calls: number;
+  text_tool_calls: number;
+  mean_seconds: number;
+  tool_tokens: number;
+}
+
+export interface ToolCheckReport {
+  version: string;
+  disclaimer: string;
+  verdict: "works" | "works_with_loadout" | "not_usable";
+  modes: ToolCheckModeScore[];
+  errors: number;
+  total_s: number;
+  items: ToolCheckItem[];
+}
+
 export interface AgentTurnRecord {
   agent: number;
   turn: number;
@@ -1095,10 +1164,12 @@ export interface BenchResultExtras {
   source?: string | null;
   gpu?: GpuTimeline | null;
   quality?: QualityReport | null;
+  /** Tool check tasks and verdict (run type "tool-check"). */
+  tool_check?: ToolCheckReport | null;
   agents?: MultiAgentReport | null;
 }
 
-export type BenchRunType = "suite" | "thinking-pair" | "parallel-sweep" | "quality" | "multi-agent";
+export type BenchRunType = "suite" | "thinking-pair" | "parallel-sweep" | "quality" | "multi-agent" | "tool-check";
 
 export interface RunTypeInfo {
   id: BenchRunType;
@@ -1172,6 +1243,7 @@ export type BenchProgressExtra =
   | { type: "phase"; index: number; total: number; label: string }
   | { type: "gpu"; sample: GpuSample }
   | { type: "quality"; done: number; total: number; id: string; passed: boolean; error: string | null }
+  | { type: "tool_check"; done: number; total: number; id: string; mode: string; passed: boolean; error: string | null }
   | { type: "agent_turn"; agents: number; agent: number; turn: number; turns: number; latency_s: number; error: string | null }
   | { type: "probe"; step: string; detail: string };
 
@@ -2948,6 +3020,10 @@ export interface LoopOutcome {
   reason: "answered" | "max_steps" | "cancelled";
   /** What this run added: tool-call turns, results and the answer (OpenAI messages). */
   turns?: unknown[];
+  /** Estimated tokens of the tool descriptions sent with every step. */
+  tool_tokens?: number;
+  /** Tool descriptions (and offered skills) as they would have been sent in full. */
+  full_tool_tokens?: number;
 }
 
 export interface ToolsDone {
@@ -2972,6 +3048,18 @@ export interface AgentRequest {
   context_tokens?: number | null;
   /** The chat's id: its MCP servers keep running between messages. */
   chat_id?: string | null;
+  /** With many tools, send only the ones a step needs (absent: on). */
+  loadout?: boolean | null;
+  /** Skills the model may load by name during the run. */
+  skills?: SkillOffer[];
+}
+
+/** A skill offered to a tool run, sent to the model only when it asks for it. */
+export interface SkillOffer {
+  id: string;
+  name: string;
+  description: string;
+  prompt: string;
 }
 
 /** A chat's tool choice (ChatSettings.tools). */
@@ -2980,6 +3068,10 @@ export interface ChatTools {
   servers: string[];
   skill: string | null;
   max_steps?: number | null;
+  /** With many tools, send only the ones a step needs (absent: on). */
+  loadout?: boolean | null;
+  /** Offer the other skills this chat's servers can run, loaded only when asked for (absent: on). */
+  skills_on_demand?: boolean | null;
 }
 
 export const toolsApi = {

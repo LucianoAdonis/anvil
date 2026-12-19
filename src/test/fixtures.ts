@@ -390,6 +390,23 @@ export const qualityResult: BenchResult = {
   },
 };
 
+export const toolCheckResult: BenchResult = {
+  ...base, id: "20261216-150000-qwen-tool-check-ab12", suite: "anvil-toolcheck/1", run_type: "tool-check", scenarios: [],
+  thinking_observed: observedOff,
+  tool_check: {
+    version: "anvil-toolcheck/1", disclaimer: "Anvil's own tool check: seven short tasks against 40 fake local tools, run through the same tool loop as Chat. Not a published benchmark.",
+    verdict: "works_with_loadout", errors: 0, total_s: 61.2,
+    modes: [
+      { mode: "all", passed: 4, total: 7, invalid_calls: 2, text_tool_calls: 1, mean_seconds: 5.1, tool_tokens: 2210 },
+      { mode: "loadout", passed: 6, total: 7, invalid_calls: 0, text_tool_calls: 0, mean_seconds: 3.6, tool_tokens: 640 },
+    ],
+    items: [
+      { task: "pick-tool", mode: "all", passed: false, problem: "no working convert_currency call (it wrote the call as text instead of calling the tool)", steps: 1, calls: [], invalid_calls: 0, repeated_failures: 0, text_tool_call: true, tool_tokens: 2210, seconds: 4.2, thinking_signals: [], answer: "{\"name\": \"convert_currency\"}" },
+      { task: "pick-tool", mode: "loadout", passed: true, problem: null, steps: 2, calls: [{ tool: "convert_currency", arguments: { amount: 100, from: "USD", to: "CLP" }, ok: true }], invalid_calls: 0, repeated_failures: 0, text_tool_call: false, tool_tokens: 640, seconds: 3.1, thinking_signals: [], answer: "100 USD is 95,000 CLP." },
+    ],
+  },
+};
+
 export const agentResult: BenchResult = {
   ...base, id: "20261129-140000-qwen-multi-agent-ef56", suite: "multi-agent", run_type: "multi-agent",
   thinking_observed: observedOff,

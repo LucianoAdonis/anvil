@@ -195,6 +195,38 @@ pub struct ChatStats {
     /// from the answer to the reasoning when the reply ends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moved_to_reasoning: Option<usize>,
+    /// Prompt tokens the engine counted, cached ones included.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_tokens: Option<u64>,
+    /// Prompt tokens served from the engine's prompt cache (llama.cpp `timings.cache_n`, or
+    /// OpenAI-style `usage.prompt_tokens_details.cached_tokens`). Absent: the engine did not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cached_tokens: Option<u64>,
+    /// Seconds the engine spent reading the prompt (llama.cpp `timings.prompt_ms`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_seconds: Option<f64>,
+}
+
+/// Fold the prompt counts of one streamed chunk into `stats`: llama.cpp's `timings` and the
+/// OpenAI-style `usage`. A later chunk's numbers replace an earlier one's.
+pub fn read_prompt_counts(v: &serde_json::Value, stats: &mut ChatStats) {
+    let num = |x: &serde_json::Value| x.as_u64().or_else(|| x.as_f64().filter(|f| *f >= 0.0).map(|f| f as u64));
+    let usage = &v["usage"];
+    let timings = &v["timings"];
+    let cache_n = num(&timings["cache_n"]);
+    let cached = cache_n.or_else(|| num(&usage["prompt_tokens_details"]["cached_tokens"]));
+    if let Some(c) = cached {
+        stats.cached_tokens = Some(c);
+    }
+    if let Some(p) = num(&usage["prompt_tokens"]) {
+        stats.prompt_tokens = Some(p);
+    } else if let Some(p) = num(&timings["prompt_n"]) {
+        // llama.cpp's prompt_n counts only the tokens it had to read.
+        stats.prompt_tokens = Some(p + cache_n.unwrap_or(0));
+    }
+    if let Some(ms) = timings["prompt_ms"].as_f64().filter(|ms| *ms >= 0.0) {
+        stats.prompt_seconds = Some(ms / 1000.0);
+    }
 }
 
 const THINK_OPEN: &str = "<think>";
@@ -420,6 +452,7 @@ pub async fn stream_chat_keyed(
                     if let Some(n) = v["usage"]["completion_tokens"].as_u64() {
                         stats.completion_tokens = Some(n);
                     }
+                    read_prompt_counts(&v, &mut stats);
                     if let Some(f) = v["choices"][0]["finish_reason"].as_str() {
                         stats.finish_reason = Some(f.to_string());
                     }
@@ -449,6 +482,23 @@ pub async fn stream_chat_keyed(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prompt_counts_from_llamacpp_and_openai_chunks() {
+        let mut s = ChatStats::default();
+        read_prompt_counts(&serde_json::json!({"choices": [{"delta": {"content": "hi"}}]}), &mut s);
+        assert_eq!((s.prompt_tokens, s.cached_tokens, s.prompt_seconds), (None, None, None));
+        // llama.cpp: timings only; prompt_n is what it had to read, cache_n what it reused.
+        read_prompt_counts(&serde_json::json!({"timings": {"prompt_n": 120, "cache_n": 3880, "prompt_ms": 250.0}}), &mut s);
+        assert_eq!((s.prompt_tokens, s.cached_tokens, s.prompt_seconds), (Some(4000), Some(3880), Some(0.25)));
+        // OpenAI-style usage wins for the total; cache_n still wins for the cached count.
+        let mut s = ChatStats::default();
+        read_prompt_counts(&serde_json::json!({"usage": {"prompt_tokens": 900, "completion_tokens": 3, "prompt_tokens_details": {"cached_tokens": 850}}}), &mut s);
+        assert_eq!((s.prompt_tokens, s.cached_tokens), (Some(900), Some(850)));
+        // Old stats without the new fields still read.
+        let old: ChatStats = serde_json::from_str(r#"{"ttft_s":0.1,"seconds":1.0,"completion_tokens":5,"tokens_per_s":4.0,"finish_reason":"stop"}"#).unwrap();
+        assert_eq!(old.cached_tokens, None);
+    }
 
     #[test]
     fn thinking_fields() {

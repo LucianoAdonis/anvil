@@ -99,8 +99,11 @@ pub fn to_markdown(r: &BenchResult) -> String {
         }
         s.push('\n');
     }
-    s.push_str("| Scenario | Parallel | Prompt tok | Output tok | Runs | TTFT s (median) | Prefill tok/s | Decode tok/s (median ± sd) | Total tok/s | Errors |\n");
-    s.push_str("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n");
+    // Quality checks and tool checks have no speed scenarios: no empty table.
+    if !r.scenarios.is_empty() {
+        s.push_str("| Scenario | Parallel | Prompt tok | Output tok | Runs | TTFT s (median) | Prefill tok/s | Decode tok/s (median ± sd) | Total tok/s | Errors |\n");
+        s.push_str("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n");
+    }
     for sc in &r.scenarios {
         let prompt = if sc.prompt_tokens.n > 0 { format!("{:.0}", sc.prompt_tokens.median) } else { sc.prompt_tokens_target.to_string() };
         let output = if sc.output_tokens.n > 0 { format!("{:.0} of {}", sc.output_tokens.median, sc.max_tokens) } else { format!("up to {}", sc.max_tokens) };
@@ -119,6 +122,16 @@ pub fn to_markdown(r: &BenchResult) -> String {
             total,
             sc.errors.len()
         ));
+    }
+    if let Some(t) = &r.tool_check {
+        s.push_str(&format!("\n## Tool check: {}\n\n| Tools sent | Passed | Tool tokens per step | Bad calls | Calls as text | Per task |\n|---|---|---|---|---|---|\n", t.verdict));
+        for m in &t.modes {
+            s.push_str(&format!("| {} | {} of {} | {} | {} | {} | {:.1} s |\n", m.mode, m.passed, m.total, m.tool_tokens, m.invalid_calls, m.text_tool_calls, m.mean_seconds));
+        }
+        for i in t.items.iter().filter(|i| !i.passed) {
+            s.push_str(&format!("\n- missed {} ({}): {}", i.task, i.mode, i.problem.clone().unwrap_or_default()));
+        }
+        s.push('\n');
     }
     if !r.validity_notes.is_empty() {
         s.push_str("\n## Notes\n\n");
