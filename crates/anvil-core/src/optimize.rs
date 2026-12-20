@@ -185,6 +185,13 @@ pub struct Recommendation {
 const VRAM_TARGET: f64 = 0.95;
 /// In sparse mixture-of-experts models the experts hold most of the weights. Rule of thumb.
 const MOE_EXPERT_SHARE: f64 = 0.9;
+/// Why drafting stays off for llama.cpp when part of the model sits in system RAM.
+const SPLIT_DRAFT_WARNING: &str = "With part of the model in system RAM, MTP drafting made llama.cpp 2.5 times slower: 63 against 25 tok/s (Mistral 5 Nano 95B with experts in RAM, llama.cpp b13525; Measured on the author's RTX 5090 PC, 2026-12-19, n=2 runs). Keep drafting off unless the whole model fits the GPU.";
+/// Extra VRAM left free when a model is split between GPU and RAM. The fit estimate ran about
+/// 1.6 GB short there: `--n-cpu-moe 19` planned for 95% of a 32 GB card filled it to 32.0 GB
+/// (Mistral 5 Nano 95B, llama.cpp b13525; Measured on the author's RTX 5090 PC, 2026-12-19, n=2
+/// runs), and a full card leaves the Windows driver nothing before it pages GPU memory.
+const OFFLOAD_RESERVE: f64 = 1.5 * GIB as f64;
 
 fn default_port(engine: EngineKind) -> u16 {
     engine.default_ports().first().copied().unwrap_or(8080)
@@ -524,7 +531,7 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
     let mut moe_offloaded = false;
     if let (Some((_, _, e)), Some(facts)) = (&offload, &input.model_facts) {
         let blocks = facts.info.block_count.unwrap_or(1).max(1);
-        let target_vram = budget.vram_bytes as f64 * VRAM_TARGET;
+        let target_vram = (budget.vram_bytes as f64 * VRAM_TARGET - OFFLOAD_RESERVE).max(0.0);
         let overflow = (e.total_bytes as f64 - target_vram).max(0.0);
         if is_moe(&facts.info) && engine == EngineKind::LlamaCpp {
             let per_layer = facts.weights_bytes as f64 * MOE_EXPERT_SHARE / blocks as f64;
@@ -541,8 +548,9 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
                 label: "MoE expert offload".into(),
                 value: format!("--n-cpu-moe {k} (of {blocks} layers)"),
                 why: format!(
-                    "The setup needs about {} more than the GPU holds. Keeping the experts of {k} layers in system RAM keeps attention and the KV cache on the GPU, which costs far less speed than offloading whole layers. Same thing as -ot \"{}\".",
+                    "The setup needs about {} more than the GPU holds, with {} left free because the estimate runs short when a model is split. Keeping the experts of {k} layers in system RAM keeps attention and the KV cache on the GPU, which costs far less speed than offloading whole layers. Same thing as -ot \"{}\". Builds with `--fit on` pick a split themselves; on the author's RTX 5090 PC it was within 3% of this rule (Mistral 5 Nano 95B, 2026-12-19, n=2 runs).",
                     gib(overflow as u64),
+                    gib(OFFLOAD_RESERVE as u64),
                     expert_override(k, blocks)
                 ),
                 evidence: Evidence::RuleOfThumb,
@@ -633,6 +641,12 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
     let mtp = input.model_facts.as_ref().is_some_and(|f| has_mtp(&f.info));
     let single_stream = slots <= 2;
     let draft = input.draft_model.as_deref().map(str::trim).filter(|d| !d.is_empty());
+    // Part of the model in system RAM: llama.cpp then runs the draft and its checks partly on the
+    // CPU, and drafting costs more than it saves.
+    let split = moe_offloaded || matches!(gpu_layers, GpuLayers::Count(_));
+    if split && engine == EngineKind::LlamaCpp && (mtp || draft.is_some()) {
+        warnings.push(SPLIT_DRAFT_WARNING.into());
+    }
     let (spec_value, spec_why, spec_ev) = match engine {
         EngineKind::Strata => (
             "MTP drafting from the run config".to_string(),
@@ -643,6 +657,11 @@ pub fn recommend(input: &OptimizeInput) -> Recommendation {
             "off".to_string(),
             format!("With {slots} slots busy the GPU has little idle time left for drafting, and every slot needs draft memory too."),
             Evidence::RuleOfThumb,
+        ),
+        EngineKind::LlamaCpp if split && (mtp || draft.is_some()) => (
+            "off".to_string(),
+            format!("{SPLIT_DRAFT_WARNING} Prompt reading also runs on the CPU then, so long prompts wait much longer."),
+            Evidence::Measured,
         ),
         EngineKind::LlamaCpp if draft.is_some() => {
             draft_model = draft.map(str::to_string);
@@ -1053,6 +1072,36 @@ mod tests {
         assert!(r.warnings.iter().any(|w| w.contains("17.8 against 15.3")));
         assert_eq!(adv(&r, "slots").evidence, Evidence::Measured);
         assert_eq!(r.context_per_slot, 32_768);
+    }
+
+    #[test]
+    fn split_model_keeps_vram_free_and_drafting_off() {
+        // qwen_moe carries MTP layers; on 16 GiB its experts go partly to RAM.
+        let i = input(Goal::CodingAgent, EngineKind::LlamaCpp, Some(qwen_moe()), 16);
+        let r = recommend(&i);
+        let k = match r.profile.cpu_moe { Some(CpuMoe::Layers(k)) => k, other => panic!("n-cpu-moe: {other:?}") };
+        // Planning for the full 95% would move fewer expert layers to RAM.
+        let facts = qwen_moe();
+        let blocks = facts.info.block_count.unwrap() as f64;
+        let per_layer = facts.weights_bytes as f64 * MOE_EXPERT_SHARE / blocks;
+        let est = r.fit.clone().unwrap();
+        let without_reserve = ((est.total_bytes as f64 - 16.0 * GIB as f64 * VRAM_TARGET).max(0.0) / per_layer).ceil() as u32;
+        assert!(k > without_reserve, "{k} vs {without_reserve}");
+        assert!(adv(&r, "offload").why.contains("left free"));
+        let spec = adv(&r, "speculative");
+        assert_eq!(spec.value, "off");
+        assert_eq!(spec.evidence, Evidence::Measured);
+        assert!(r.warnings.iter().any(|w| w.contains("2.5 times slower")));
+        // A draft model is not kept either.
+        let mut d = input(Goal::CodingAgent, EngineKind::LlamaCpp, Some(qwen_moe()), 16);
+        d.draft_model = Some("small.gguf".into());
+        let r = recommend(&d);
+        assert_eq!(r.profile.draft_model, None);
+        assert_eq!(adv(&r, "speculative").value, "off");
+        // When it all fits, MTP is still offered.
+        let fits = recommend(&input(Goal::CodingAgent, EngineKind::LlamaCpp, Some(qwen_moe()), 48));
+        assert_eq!(adv(&fits, "speculative").value, "MTP layers present");
+        assert!(!fits.warnings.iter().any(|w| w.contains("2.5 times slower")));
     }
 
     #[test]

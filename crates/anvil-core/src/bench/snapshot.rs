@@ -13,7 +13,9 @@
 //! verified".
 //!
 //! What each engine reports: llama.cpp `/props` gives the model file, its quant (from the file
-//! name), the context per slot and the slot count, but not the KV cache type or flash attention;
+//! name), the context per slot and the slot count, but not the KV cache type or flash attention.
+//! For a llama-server on this machine Anvil reads those two from the server's own command line
+//! (`-ctk`/`-ctv`, `-fa`), found by its `--port`; a split GGUF is named without its shard suffix;
 //! LM Studio gives the quant and the loaded context; Ollama gives the quant and the context per
 //! request. Everything else stays assumed or unknown.
 
@@ -197,8 +199,95 @@ pub fn parse_llamacpp_props(v: &serde_json::Value) -> Option<EngineSnapshot> {
         .map(|p| super::runner::public_model_id(&p.replace('\\', "/")))
         .filter(|f| !f.is_empty());
     let quant = file.as_deref().and_then(crate::hf::gguf_quant);
+    let file = file.map(|f| without_shard(&f));
     let s = EngineSnapshot { source: "llamacpp-props".into(), quant, context, parallel, model: file, ..Default::default() };
     (!s.is_empty()).then_some(s)
+}
+
+/// A split GGUF's first shard (`X-UD-Q4_K_XL-00001-of-00003.gguf`) named as the whole model
+/// (`X-UD-Q4_K_XL.gguf`). Other names are returned as they are.
+pub fn without_shard(file: &str) -> String {
+    let lower = file.to_ascii_lowercase();
+    let Some(stem) = lower.strip_suffix(".gguf") else { return file.to_string() };
+    let parts: Vec<&str> = stem.rsplitn(4, '-').collect();
+    let digits = |p: &str| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit());
+    if parts.len() == 4 && digits(parts[0]) && parts[1] == "of" && digits(parts[2]) {
+        let cut = parts[0].len() + parts[1].len() + parts[2].len() + 3;
+        return format!("{}{}", &file[..stem.len() - cut], &file[stem.len()..]);
+    }
+    file.to_string()
+}
+
+/// KV cache type and flash attention as a llama-server command line sets them. The cache is
+/// `f16` when neither `-ctk` nor `-ctv` is given (llama.cpp's default), one type when K and V
+/// match, else `K/V` (`q8_0/q4_0`). Flash attention is known only when set to on or off
+/// (`auto`, the default in current builds, stays unknown); a bare `-fa` (older builds) is on.
+pub fn llamacpp_cmdline_settings(args: &[String]) -> (Option<String>, Option<bool>) {
+    let value = |names: &[&str]| -> Option<String> {
+        let mut found = None;
+        for (i, a) in args.iter().enumerate() {
+            if let Some((k, v)) = a.split_once('=') {
+                if names.contains(&k) {
+                    found = Some(v.to_string());
+                }
+            } else if names.contains(&a.as_str()) {
+                found = Some(args.get(i + 1).filter(|n| !n.starts_with('-')).cloned().unwrap_or_default());
+            }
+        }
+        found
+    };
+    let k = value(&["-ctk", "--cache-type-k"]).filter(|v| !v.is_empty());
+    let v = value(&["-ctv", "--cache-type-v"]).filter(|v| !v.is_empty());
+    let kv = match (k, v) {
+        (None, None) => "f16".to_string(),
+        (k, v) => {
+            let (k, v) = (k.unwrap_or_else(|| "f16".into()), v.unwrap_or_else(|| "f16".into()));
+            if k.eq_ignore_ascii_case(&v) { k } else { format!("{k}/{v}") }
+        }
+    };
+    let fa = match value(&["-fa", "--flash-attn"]).map(|v| v.to_ascii_lowercase()) {
+        None => None,
+        Some(v) if v.is_empty() || v == "on" || v == "true" || v == "1" => Some(true),
+        Some(v) if v == "off" || v == "false" || v == "0" => Some(false),
+        Some(_) => None,
+    };
+    (Some(kv), fa)
+}
+
+/// The port a llama-server command line listens on (`--port`, default 8080).
+pub fn llamacpp_cmdline_port(args: &[String]) -> u16 {
+    let mut port = 8080;
+    for (i, a) in args.iter().enumerate() {
+        if let Some(v) = a.strip_prefix("--port=") {
+            port = v.parse().unwrap_or(port);
+        } else if a == "--port" {
+            port = args.get(i + 1).and_then(|v| v.parse().ok()).unwrap_or(port);
+        }
+    }
+    port
+}
+
+/// The command line of the llama-server process on this machine that serves `base_url`'s port.
+/// `None` for a server elsewhere, a router (its models run in child processes with their own
+/// ports) or when no single process matches.
+fn local_llama_server_args(base_url: &str) -> Option<Vec<String>> {
+    let url = reqwest::Url::parse(base_url).ok()?;
+    let host = url.host_str()?;
+    if !matches!(host, "127.0.0.1" | "localhost" | "[::1]" | "::1" | "0.0.0.0") {
+        return None;
+    }
+    let port = url.port_or_known_default()?;
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+    let mut sys = System::new();
+    sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_cmd(UpdateKind::OnlyIfNotSet));
+    let found: Vec<Vec<String>> = sys
+        .processes()
+        .values()
+        .filter(|p| p.name().to_string_lossy().to_ascii_lowercase().starts_with("llama-server"))
+        .map(|p| p.cmd().iter().map(|a| a.to_string_lossy().to_string()).collect::<Vec<_>>())
+        .filter(|args| llamacpp_cmdline_port(args) == port && !args.iter().any(|a| a == "--models-preset" || a == "--models-dir"))
+        .collect();
+    (found.len() == 1).then(|| found.into_iter().next()).flatten()
 }
 
 /// The weight format in a `.basalt` pack's file name: from the first format word to the end
@@ -283,7 +372,13 @@ pub async fn read(client: &reqwest::Client, base_url: &str, engine: EngineKind, 
                 let url = crate::engines::router::model_url(base, "props", model);
                 return parse_llamacpp_props(&get_json(client, &url, api_key).await?);
             }
-            parse_llamacpp_props(&props)
+            let mut s = parse_llamacpp_props(&props)?;
+            if engine == EngineKind::LlamaCpp
+                && let Some(args) = local_llama_server_args(base_url)
+            {
+                (s.kv_type, s.flash_attention) = llamacpp_cmdline_settings(&args);
+            }
+            Some(s)
         }
     }
 }
@@ -362,7 +457,7 @@ pub fn label(setting: &str) -> &str {
 }
 
 fn model_key(s: &str) -> String {
-    let base = s.trim().rsplit(['/', '\\']).next().unwrap_or(s).to_ascii_lowercase();
+    let base = without_shard(s.trim().rsplit(['/', '\\']).next().unwrap_or(s)).to_ascii_lowercase();
     let base = base.strip_suffix(":latest").unwrap_or(&base).to_string();
     base.strip_suffix(".gguf").unwrap_or(&base).to_string()
 }
@@ -472,6 +567,33 @@ mod tests {
         let real: serde_json::Value = serde_json::from_str(include_str!("../../tests/fixtures/engines/llamafile_props.json")).unwrap();
         let s = parse_llamacpp_props(&real).unwrap();
         assert_eq!((s.model.as_deref(), s.parallel, s.context), (Some("Qwen3.5-4B-Q4_K_M.gguf"), Some(1), Some(8192)));
+    }
+
+    #[test]
+    fn split_gguf_is_named_without_its_shard() {
+        assert_eq!(without_shard("Nemo-95B-UD-Q4_K_XL-00001-of-00002.gguf"), "Nemo-95B-UD-Q4_K_XL.gguf");
+        assert_eq!(without_shard("qwen-Q4_K_M.gguf"), "qwen-Q4_K_M.gguf");
+        assert_eq!(without_shard("x-of-2.gguf"), "x-of-2.gguf");
+        assert_eq!(without_shard("model.basalt"), "model.basalt");
+        let s = parse_llamacpp_props(&json!({"total_slots": 1, "model_path": "E:\\m\\Nemo-95B-UD-Q4_K_XL-00001-of-00002.gguf"})).unwrap();
+        assert_eq!(s.model.as_deref(), Some("Nemo-95B-UD-Q4_K_XL.gguf"));
+        assert_eq!(s.quant.as_deref(), Some("UD-Q4_K_XL"));
+        // A profile that names the first shard still matches.
+        let p = Profile::from_toml("name='nemo'\nengine='llamacpp'\nmodel='E:/m/Nemo-95B-UD-Q4_K_XL-00001-of-00002.gguf'\n").unwrap();
+        assert!(mismatches(&s, &p, None).iter().all(|m| m.setting != "model"));
+    }
+
+    #[test]
+    fn llama_server_command_line_gives_kv_and_flash_attention() {
+        let a = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
+        assert_eq!(llamacpp_cmdline_settings(&a("llama-server -m x.gguf -fa on -ctk q8_0 -ctv q8_0")), (Some("q8_0".into()), Some(true)));
+        assert_eq!(llamacpp_cmdline_settings(&a("llama-server -m x.gguf")), (Some("f16".into()), None));
+        assert_eq!(llamacpp_cmdline_settings(&a("llama-server --flash-attn off --cache-type-k q8_0 -ctv q4_0")), (Some("q8_0/q4_0".into()), Some(false)));
+        assert_eq!(llamacpp_cmdline_settings(&a("llama-server -fa -ctk q8_0")), (Some("q8_0/f16".into()), Some(true)));
+        assert_eq!(llamacpp_cmdline_settings(&a("llama-server -fa auto --cache-type-k=q4_0 --cache-type-v=q4_0")), (Some("q4_0".into()), None));
+        assert_eq!(llamacpp_cmdline_port(&a("llama-server -m x.gguf")), 8080);
+        assert_eq!(llamacpp_cmdline_port(&a("llama-server --port 8081 -m x.gguf")), 8081);
+        assert_eq!(llamacpp_cmdline_port(&a("llama-server --port=9000")), 9000);
     }
 
     #[test]

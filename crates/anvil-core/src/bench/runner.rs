@@ -811,7 +811,8 @@ pub fn result_shell(cfg: &RunConfig, opts: &RunOptions) -> BenchResult {
 pub fn public_model_id(id: &str) -> String {
     let looks_like_path = id.contains('\\') || id.starts_with('/') || id.contains(":/") || id.contains(":\\") || id.to_ascii_lowercase().ends_with(".gguf");
     if looks_like_path {
-        id.rsplit(['/', '\\']).next().unwrap_or(id).to_string()
+        // A split GGUF is named by its first shard; record the model, not the shard.
+        super::snapshot::without_shard(id.rsplit(['/', '\\']).next().unwrap_or(id))
     } else {
         id.to_string()
     }
