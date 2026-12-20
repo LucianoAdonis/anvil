@@ -4,8 +4,8 @@
   "description": "Run local AI models without the guesswork.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0f1216",
-  "theme_color": "#2c5878",
+  "background_color": "#121316",
+  "theme_color": "#121316",
   "icons": [
     {
       "src": "/icon-192.png",
