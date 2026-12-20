@@ -19,7 +19,7 @@
   <meta property="og:locale" content="es_419" />
   <meta property="og:image" content="https://anvil.neorgon.com/screenshots/benchmarks-light.png" />
   <meta name="twitter:card" content="summary_large_image" />
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Blog", "name": "Blog de Anvil: motores y modelos de IA local, medidos", "url": "https://anvil.neorgon.com/es/blog/", "inLanguage": "es", "blogPost": [{"@type": "BlogPosting", "headline": "Basalt vs llama.cpp, LM Studio y Ollama en una RTX 5090", "url": "https://anvil.neorgon.com/es/blog/basalt-vs-llama-cpp-rtx-5090/", "datePublished": "2026-12-20"}]}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Blog", "name": "Blog de Anvil: motores y modelos de IA local, medidos", "url": "https://anvil.neorgon.com/es/blog/", "inLanguage": "es", "blogPost": [{"@type": "BlogPosting", "headline": "Deja que Anvil encuentre tu configuración más rápida de llama.cpp", "url": "https://anvil.neorgon.com/es/blog/anvil-tuner-llama-cpp/", "datePublished": "2026-12-20"}, {"@type": "BlogPosting", "headline": "Drafting MTP: el doble de rápido, o 2,5 veces más lento", "url": "https://anvil.neorgon.com/es/blog/mtp-drafting-big-models/", "datePublished": "2026-12-20"}, {"@type": "BlogPosting", "headline": "Basalt vs llama.cpp, LM Studio y Ollama en una RTX 5090", "url": "https://anvil.neorgon.com/es/blog/basalt-vs-llama-cpp-rtx-5090/", "datePublished": "2026-12-20"}]}</script>
   <meta name="theme-color" content="#f3f3f1" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)" />
   <link rel="icon" href="../../favicon.ico" sizes="48x48" />
@@ -78,6 +78,20 @@
         <p class="lead">Notas breves sobre cómo rinden de verdad los motores y modelos de IA local: la misma prueba, el mismo equipo, los números y lo que significan.</p>
       </header>
       <ol class="post-list">
+        <li>
+          <article>
+            <p class="post-meta"><time datetime="2026-12-20">20 de diciembre de 2026</time></p>
+            <h2><a href="anvil-tuner-llama-cpp/">Deja que Anvil encuentre tu configuración más rápida de llama.cpp</a></h2>
+            <p>El nuevo afinador de Anvil inicia llama-server una vez por cada configuración candidata, mide cada una en menos de un minuto y se queda con un cambio solo si gana con claridad. En una RTX 5090 encontró solo el drafting MTP y llevó Qwen3.8-27B de 80 a 150 tokens por segundo en un minuto y medio.</p>
+          </article>
+        </li>
+        <li>
+          <article>
+            <p class="post-meta"><time datetime="2026-12-20">20 de diciembre de 2026</time></p>
+            <h2><a href="mtp-drafting-big-models/">Drafting MTP: el doble de rápido, o 2,5 veces más lento</a></h2>
+            <p>En una RTX 5090, el drafting MTP de llama.cpp duplicó la velocidad de los modelos densos que caben en la VRAM y dejó 2,5 veces más lento a un MoE de 95B que se desborda a la RAM. Y en ese modelo grande la división entre GPU y RAM casi no importó: importó el motor.</p>
+          </article>
+        </li>
         <li>
           <article>
             <p class="post-meta"><time datetime="2026-12-20">20 de diciembre de 2026</time></p>

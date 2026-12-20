@@ -1,0 +1,48 @@
+---
+slug: anvil-tuner-llama-cpp
+title: Deja que Anvil encuentre tu configuración más rápida de llama.cpp
+description: El nuevo afinador de Anvil inicia llama-server una vez por cada configuración candidata, mide cada una en menos de un minuto y se queda con un cambio solo si gana con claridad. En una RTX 5090 encontró solo el drafting MTP y llevó Qwen3.8-27B de 80 a 150 tokens por segundo en un minuto y medio.
+date: 2026-12-20
+rank: 2
+tags: afinador, llama.cpp, MTP, decodificación especulativa, RTX 5090, Optimizador
+---
+<ul class="tldr">
+  <li><strong>Las reglas y estimaciones te dejan cerca; las corridas reales hacen el resto.</strong> El afinador revisa en tu propio PC la configuración de llama.cpp que propone el Optimizador.</li>
+  <li><strong>En Qwen3.8-27B encontró solo el drafting MTP:</strong> de 80 a 150 tok/s en sus pruebas, y 1,63 veces más rápido cuando ambas configuraciones se repitieron para confirmar. Seis pruebas, un minuto y medio.</li>
+  <li><strong>En Mistral 5 Nano mantuvo lo que eligió el Optimizador,</strong> y marcó las configuraciones que solo parecían más rápidas porque llevaban la memoria de la GPU al límite.</li>
+  <li>En Anvil desde la próxima versión: <code>anvil tune</code> en la terminal, o <strong>Start tuning</strong> en la página Optimize.</li>
+</ul>
+
+<h2>Por qué un afinador</h2>
+<p>Nuestra <a href="../basalt-vs-llama-cpp-rtx-5090/">comparación de motores</a> mostró que los ajustes que más mueven la velocidad no son los que la gente suele tocar. El drafting duplicó algunos modelos y dejó otro en un tercio. La división entre GPU y RAM, que se lleva casi toda la atención, movió la velocidad unos pocos puntos. Las reglas no pueden saber en qué caso caen tu modelo y tu tarjeta, así que el afinador mide.</p>
+
+<h2>Qué hace</h2>
+<p>Para cada candidato inicia llama-server en un puerto libre, espera a que responda, corre una prueba corta y lo detiene:</p>
+<ul>
+  <li>3 respuestas cortas de chat (6 más largas con drafting, porque su velocidad cambia de una respuesta a otra), y cuántos tokens del borrador se aceptaron;</li>
+  <li>2 prompts de 4K tokens (16K para documentos largos), y 4 solicitudes a la vez para los objetivos de agentes;</li>
+  <li>el pico de memoria de la GPU, la memoria del proceso y el tiempo de carga.</li>
+</ul>
+<p>Prueba, en orden: drafting apagado, MTP o un modelo borrador; el largo del borrador; la división entre GPU y RAM; los tamaños de lote; caché KV de 8 bits; hilos de CPU. Un cambio pasa adelante solo si le gana al líder actual por más de 3%, o por el doble del ruido entre corridas si eso es mayor. Al final, la configuración inicial y la ganadora corren otra vez, y la ganadora tiene que seguir ganando. Si no, queda la elección del Optimizador y el reporte explica por qué.</p>
+<p>El puntaje depende del uso: el chat pesa la velocidad de escritura, un agente de código pesa por igual escritura y lectura del prompt, los subagentes pesan cuatro solicitudes a la vez.</p>
+
+<h2>Primera corrida en una RTX 5090</h2>
+<!-- bars
+title: Qwen3.8-27B, chat, velocidad de escritura por prueba
+unit: tok/s
+note: llama.cpp b13525. La ganadora midió 149 y 150 tok/s en sus dos corridas de confirmación.
+Drafting MTP, 3 tokens adelante (ganadora) | 150 | mark
+Configuración inicial del Optimizador | 80.3
+-->
+<p>En las corridas de confirmación, que repiten la configuración inicial y la ganadora, la ganadora salió 1,63 veces más rápida. Se aceptó cerca de 55% de los tokens del borrador. Adelantar 4 tokens ganó 1,3%, bajo la vara de 3%, así que quedó en 3; con 2 fue más lento. Seis pruebas tomaron un minuto y medio.</p>
+<p>En Mistral 5 Nano (MoE de 95B, parte en la RAM del sistema) el afinador probó 9 configuraciones en menos de 7 minutos y mantuvo la del Optimizador, <code>--n-cpu-moe 21 -b 4096 -ub 4096</code> con caché KV de 8 bits. Confirmó dos cosas en el camino:</p>
+<ul>
+  <li><strong>El tamaño de lote importa en modelos divididos.</strong> <code>-ub 4096</code> leyó los prompts 3,1 veces más rápido que el valor por defecto (1.481 contra 476 tok/s).</li>
+  <li><strong>"Casi lleno" es una trampa.</strong> Pasar una o dos capas más a la GPU llenó 31,95 de 32,6 GB. Windows empieza entonces a paginar la memoria de la GPU, y la lectura del prompt se volvió de 1,4 a 2,7 veces más lenta. Las pruebas a menos de 0,7 GB del total de la tarjeta ahora se marcan como <em>VRAM nearly full</em> y no pueden ganar.</li>
+</ul>
+
+<h2>Cómo usarlo</h2>
+<p>En la página Optimize, elige llama.cpp y un archivo de modelo, luego <strong>Check it with real runs</strong> y <strong>Start tuning</strong>. Ves cada prueba mientras corre, puedes detenerlo cuando quieras y guardar la ganadora como perfil. Desde una terminal:</p>
+<p><code>anvil tune ruta/al/modelo.gguf --goal coding --save mi-afinado</code></p>
+<p>Los objetivos son <code>chat</code>, <code>coding</code>, <code>subagents</code>, <code>extraction</code> y <code>longdocs</code>. Cada afinado queda guardado como reporte en <code>~/Anvil/tuning/</code>.</p>
+<aside class="note"><strong>Límites:</strong> por ahora solo llama.cpp; Basalt, LM Studio y Ollama, y elegir el motor mismo, vienen después. Una caché KV de 8 bits puede cambiar las respuestas, así que corre un control de calidad sobre un perfil afinado que la use.</aside>

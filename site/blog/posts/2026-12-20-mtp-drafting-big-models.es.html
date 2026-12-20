@@ -1,0 +1,62 @@
+---
+slug: mtp-drafting-big-models
+title: Drafting MTP: el doble de rápido, o 2,5 veces más lento
+description: En una RTX 5090, el drafting MTP de llama.cpp duplicó la velocidad de los modelos densos que caben en la VRAM y dejó 2,5 veces más lento a un MoE de 95B que se desborda a la RAM. Y en ese modelo grande la división entre GPU y RAM casi no importó: importó el motor.
+date: 2026-12-20
+rank: 1
+tags: MTP, decodificación especulativa, llama.cpp, MoE, offload, RTX 5090
+---
+<ul class="tldr">
+  <li><strong>El drafting MTP casi duplica la velocidad de escritura</strong> en modelos densos que caben en la VRAM: +88% en Qwen3.8-27B, +98% en Gemma 4 31B.</li>
+  <li><strong>Empeora las cosas cuando el modelo se desborda a la RAM del sistema:</strong> Mistral 5 Nano bajó de 63 a 25 tok/s.</li>
+  <li><strong>Ajustar la división entre GPU y RAM movió a Mistral unos pocos puntos.</strong> Cambiar de motor lo hizo cinco veces más rápido.</li>
+  <li>Anvil ahora apaga MTP en modelos divididos, con un aviso que explica por qué.</li>
+</ul>
+
+<h2>Qué es el drafting MTP</h2>
+<p>Algunos modelos recientes traen capas extra de "predicción de múltiples tokens" que adivinan los próximos tokens a bajo costo. El motor revisa esas apuestas en una sola pasada del modelo completo y se queda con las que coinciden. Si la mayoría acierta, obtienes varios tokens por el precio de una pasada. En llama.cpp es <code>--spec-type draft-mtp</code>.</p>
+
+<h2>Cuando cabe en la VRAM: cerca del doble</h2>
+<!-- bars
+title: Velocidad de escritura en llama.cpp, simple vs drafting MTP
+unit: tok/s
+note: RTX 5090, contexto de 32K, un slot, KV de 8 bits, promedio de dos corridas.
+Qwen3.8-27B + MTP | 139.2 | mark
+Qwen3.8-27B | 74.0
+Gemma 4 31B + MTP | 127.0 | mark
+Gemma 4 31B | 64.3
+-->
+<p>Un modelo denso lee todos sus pesos por cada token, así que la GPU pasa casi todo el tiempo esperando a la memoria. Revisar unos pocos tokens adivinados cuesta casi lo mismo que producir uno, y por eso el drafting casi duplica la velocidad aquí.</p>
+
+<h2>Cuando los expertos viven en la RAM: 2,5 veces más lento</h2>
+<!-- bars
+title: Mistral 5 Nano (MoE de 95B) en llama.cpp, expertos en parte en la RAM del sistema
+unit: tok/s
+--n-cpu-moe 19 | 62.9 | mark
+--n-cpu-moe 19 + MTP | 24.8
+-->
+<p>La razón probable: en un modelo de mezcla de expertos cada token usa solo unos pocos expertos, pero un lote de tokens del borrador usa muchos distintos a la vez. Con <code>--n-cpu-moe</code>, los expertos en la RAM del sistema corren en la CPU, que es lenta para eso. La pasada de revisión cuesta mucho más de lo que ahorra el borrador.</p>
+<p>Por eso el Optimizador de Anvil ahora deja el drafting apagado en llama.cpp cuando parte del modelo está en la RAM, y muestra esta medición como motivo. En ese caso también deja 1,5 GiB más de VRAM libre, porque su estimación se quedó 1,6 GB corta con este modelo.</p>
+
+<h2>La brecha no era la división, era el motor</h2>
+<div class="table-scroll">
+<table>
+  <caption>Mistral 5 Nano (MoE de 95B) en una tarjeta de 32 GB, velocidad de escritura</caption>
+  <thead><tr><th>Configuración</th><th class="n">tok/s</th></tr></thead>
+  <tbody>
+    <tr><th>llama.cpp, <code>--fit on</code></th><td class="n">64,6</td></tr>
+    <tr><th>llama.cpp, <code>--n-cpu-moe 19</code> (lo que elige Anvil)</th><td class="n">62,9</td></tr>
+    <tr><th>llama.cpp, <code>--n-cpu-moe 24</code></th><td class="n">56,5</td></tr>
+    <tr class="mark"><th>Basalt, con drafting</th><td class="n">324,0</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Mover capas entre GPU y RAM cambió la velocidad unos pocos puntos. <a href="../basalt-vs-llama-cpp-rtx-5090/">Basalt</a>, en la misma tarjeta y también con parte del modelo en la RAM, fue cinco veces más rápido, y ahí su propio drafting sí ayudó (de 199 a 324 tok/s). La diferencia está en cómo el motor maneja los expertos que no puede tener en la GPU, no en una opción que puedas ajustar.</p>
+
+<h2>Qué hacer con esto</h2>
+<ul>
+  <li>Si tu modelo cabe en la VRAM y tiene capas MTP, activa el drafting. Es la mayor ganancia individual disponible.</li>
+  <li>Si se desborda a la RAM, deja el drafting apagado en llama.cpp y usa un lote grande (<code>-ub 4096</code>) para leer prompts.</li>
+  <li>No pierdas una tarde con <code>--n-cpu-moe</code>. Si un MoE grande va lento, prueba otro motor o un modelo más chico.</li>
+  <li>O deja que el <a href="../anvil-tuner-llama-cpp/">afinador de Anvil</a> pruebe todo esto por ti en tu propio equipo.</li>
+</ul>
