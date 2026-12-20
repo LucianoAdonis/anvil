@@ -1,0 +1,62 @@
+---
+slug: mtp-drafting-big-models
+title: MTP drafting: twice as fast, or 2.5 times slower
+description: On an RTX 5090, llama.cpp's MTP drafting doubled the speed of dense models that fit in VRAM and made a 95B MoE that spills into RAM 2.5 times slower. And for that big model, the GPU/RAM split barely mattered: the engine did.
+date: 2026-12-20
+rank: 1
+tags: MTP, speculative decoding, llama.cpp, MoE, offload, RTX 5090
+---
+<ul class="tldr">
+  <li><strong>MTP drafting about doubles writing speed</strong> on dense models that fit in VRAM: +88% on Qwen3.8-27B, +98% on Gemma 4 31B.</li>
+  <li><strong>It makes things worse when the model spills into system RAM:</strong> Mistral 5 Nano went from 63 to 25 tok/s.</li>
+  <li><strong>Tuning the GPU/RAM split moved Mistral by a few percent.</strong> Switching engine made it five times faster.</li>
+  <li>Anvil now turns MTP off for split models, with a warning that says why.</li>
+</ul>
+
+<h2>What MTP drafting is</h2>
+<p>Some recent models ship extra "multi-token prediction" layers that guess the next few tokens cheaply. The engine then checks those guesses in one pass of the full model and keeps the ones that match. When most guesses are right, you get several tokens for the price of one pass. In llama.cpp it is <code>--spec-type draft-mtp</code>.</p>
+
+<h2>When it fits in VRAM: about twice as fast</h2>
+<!-- bars
+title: llama.cpp writing speed, plain vs MTP drafting
+unit: tok/s
+note: RTX 5090, 32K context, one slot, 8-bit KV, mean of two runs.
+Qwen3.8-27B + MTP | 139.2 | mark
+Qwen3.8-27B | 74.0
+Gemma 4 31B + MTP | 127.0 | mark
+Gemma 4 31B | 64.3
+-->
+<p>A dense model reads all of its weights for every token, so the GPU spends most of its time waiting on memory. Checking a few guessed tokens costs about the same as producing one, which is why drafting almost doubles the speed here.</p>
+
+<h2>When experts live in RAM: 2.5 times slower</h2>
+<!-- bars
+title: Mistral 5 Nano (95B MoE) on llama.cpp, experts partly in system RAM
+unit: tok/s
+--n-cpu-moe 19 | 62.9 | mark
+--n-cpu-moe 19 + MTP | 24.8
+-->
+<p>The likely reason: in a mixture-of-experts model each token uses only a few experts, but a batch of drafted tokens uses many different ones at once. With <code>--n-cpu-moe</code>, the experts in system RAM run on the CPU, which is slow at that. The check pass then costs far more than the drafts save.</p>
+<p>So Anvil's Optimizer now sets drafting off for llama.cpp when part of a model is in RAM and shows this measurement as the reason. It also leaves 1.5 GiB more VRAM free in that case, because its fit estimate ran 1.6 GB short on this model.</p>
+
+<h2>The split wasn't the gap, the engine was</h2>
+<div class="table-scroll">
+<table>
+  <caption>Mistral 5 Nano (95B MoE) on a 32 GB card, writing speed</caption>
+  <thead><tr><th>Setup</th><th class="n">tok/s</th></tr></thead>
+  <tbody>
+    <tr><th>llama.cpp, <code>--fit on</code></th><td class="n">64.6</td></tr>
+    <tr><th>llama.cpp, <code>--n-cpu-moe 19</code> (Anvil's pick)</th><td class="n">62.9</td></tr>
+    <tr><th>llama.cpp, <code>--n-cpu-moe 24</code></th><td class="n">56.5</td></tr>
+    <tr class="mark"><th>Basalt, drafting on</th><td class="n">324.0</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Moving layers between GPU and RAM changed speed by a few percent. <a href="../basalt-vs-llama-cpp-rtx-5090/">Basalt</a>, on the same card and with part of the model in RAM too, was five times faster, and its own drafting still helped there (199 to 324 tok/s). The difference is in how the engine handles experts it can't keep on the GPU, not in a flag you can tune.</p>
+
+<h2>What to do with this</h2>
+<ul>
+  <li>If your model fits in VRAM and has MTP layers, turn drafting on. It's the biggest single gain available.</li>
+  <li>If it spills into RAM, leave drafting off on llama.cpp, and use a large batch (<code>-ub 4096</code>) for prompt reading.</li>
+  <li>Don't spend an evening on <code>--n-cpu-moe</code>. If a big MoE is too slow, try another engine or a smaller model.</li>
+  <li>Or let <a href="../anvil-tuner-llama-cpp/">Anvil's tuner</a> try these for you on your own machine.</li>
+</ul>

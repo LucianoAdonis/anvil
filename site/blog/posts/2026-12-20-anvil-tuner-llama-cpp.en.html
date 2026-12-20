@@ -1,0 +1,48 @@
+---
+slug: anvil-tuner-llama-cpp
+title: Let Anvil find your fastest llama.cpp settings
+description: Anvil's new tuner starts llama-server once per candidate setting, measures each for under a minute and keeps a change only when it clearly wins. On an RTX 5090 it found MTP drafting on its own and took Qwen3.8-27B from 80 to 150 tokens per second in a minute and a half.
+date: 2026-12-20
+rank: 2
+tags: tuner, llama.cpp, MTP, speculative decoding, RTX 5090, Optimizer
+---
+<ul class="tldr">
+  <li><strong>Rules and estimates get you close; real runs get you the rest.</strong> The tuner checks the Optimizer's llama.cpp settings on your own PC.</li>
+  <li><strong>On Qwen3.8-27B it found MTP drafting by itself:</strong> 80 to 150 tok/s in its trials, and 1.63 times faster once both settings ran again to confirm. Six trials, a minute and a half.</li>
+  <li><strong>On Mistral 5 Nano it kept the Optimizer's pick,</strong> and flagged the settings that only looked faster because they ran the GPU memory to the edge.</li>
+  <li>In Anvil from the next release: <code>anvil tune</code> on the command line, or <strong>Start tuning</strong> on the Optimize page.</li>
+</ul>
+
+<h2>Why a tuner</h2>
+<p>Our <a href="../basalt-vs-llama-cpp-rtx-5090/">engine comparison</a> showed that the settings that move speed most are not the ones people usually tweak. Drafting doubled some models and cut another to a third. The GPU/RAM split, which gets most of the attention, moved speed by a few percent. Rules can't know which case your model and card fall into, so the tuner measures.</p>
+
+<h2>What it does</h2>
+<p>For each candidate it starts llama-server on a free port, waits until it answers, runs a short probe and stops it:</p>
+<ul>
+  <li>3 short chat replies (6 longer ones when drafting is on, because drafting speed swings from reply to reply), plus how many drafted tokens were accepted;</li>
+  <li>2 prompts of 4K tokens (16K for long documents), and 4 requests at once for agent goals;</li>
+  <li>peak GPU memory, process memory and load time.</li>
+</ul>
+<p>It tries, in order: drafting off, MTP or a draft model; draft length; the GPU/RAM split; batch sizes; an 8-bit KV cache; CPU threads. A change takes the lead only when it beats the current leader by more than 3%, or twice the run-to-run noise if that is larger. At the end the starting settings and the winner run again, and the winner must still win. If not, the Optimizer's pick stays and the report says why.</p>
+<p>The score depends on what you use the model for: chat weighs writing speed, a coding agent weighs writing and prompt reading equally, subagents weigh four requests at once.</p>
+
+<h2>First run on an RTX 5090</h2>
+<!-- bars
+title: Qwen3.8-27B, chat, writing speed per trial
+unit: tok/s
+note: llama.cpp b13525. The winner ran 149 and 150 tok/s in its two confirm runs.
+MTP drafting, 3 tokens ahead (winner) | 150 | mark
+Optimizer's starting settings | 80.3
+-->
+<p>In the confirm runs, which repeat the starting settings and the winner, the winner came out 1.63 times faster. About 55% of drafted tokens were accepted. Drafting 4 tokens ahead gained 1.3%, under the 3% bar, so 3 stayed; 2 was slower. Six trials took a minute and a half.</p>
+<p>On Mistral 5 Nano (95B MoE, part in system RAM) the tuner tried 9 settings in under 7 minutes and kept the Optimizer's <code>--n-cpu-moe 21 -b 4096 -ub 4096</code> with an 8-bit KV cache. Two things it confirmed along the way:</p>
+<ul>
+  <li><strong>Batch size matters for split models.</strong> <code>-ub 4096</code> read prompts 3.1 times faster than the default (1,481 against 476 tok/s).</li>
+  <li><strong>"Nearly full" is a trap.</strong> Moving one or two more layers to the GPU filled 31.95 of 32.6 GB. Windows then starts paging GPU memory, and prompt reading got 1.4 to 2.7 times slower. Trials within 0.7 GB of the card's total are now marked <em>VRAM nearly full</em> and can't win.</li>
+</ul>
+
+<h2>How to run it</h2>
+<p>On the Optimize page, pick llama.cpp and a model file, then <strong>Check it with real runs</strong> and <strong>Start tuning</strong>. You see each trial as it runs, can stop at any time, and can save the winner as a profile. From a terminal:</p>
+<p><code>anvil tune path/to/model.gguf --goal coding --save my-tuned</code></p>
+<p>Goals are <code>chat</code>, <code>coding</code>, <code>subagents</code>, <code>extraction</code> and <code>longdocs</code>. Every tune is saved as a report in <code>~/Anvil/tuning/</code>.</p>
+<aside class="note"><strong>Limits:</strong> llama.cpp only for now; Basalt, LM Studio and Ollama, and picking the engine itself, come next. An 8-bit KV cache can change answers, so run a quality check on a tuned profile that uses one.</aside>

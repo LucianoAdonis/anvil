@@ -18,6 +18,7 @@ a header of `key: value` lines between two `---` lines, then the post body as pl
     date: 2026-12-20                          (published; also sets the order, newest first)
     updated: 2026-12-21                       (optional)
     tags: engines, benchmarks                 (optional, comma separated)
+    rank: 2                                   (optional; on the same date, higher comes first)
     ---
     <p class="tldr">...</p>
     <h2>...</h2>
@@ -119,6 +120,7 @@ class Post:
     updated: date | None
     tags: list[str]
     body: str
+    rank: int = 0
     others: dict[str, "Post"] = field(default_factory=dict)  # the same slug in other languages
 
     def url(self) -> str:
@@ -169,10 +171,11 @@ def parse_post(path: Path) -> Post:
         updated=date.fromisoformat(meta["updated"]) if meta.get("updated") else None,
         tags=[t.strip() for t in meta.get("tags", "").split(",") if t.strip()],
         body=text[hm.end():].strip() + "\n",
+        rank=int(meta.get("rank", "0")),
     )
 
 
-def render_bars(block: str, where: str) -> str:
+def render_bars(block: str, where: str, lang: str = "en") -> str:
     title = unit = note = ""
     rows: list[tuple[str, float, bool]] = []
     for raw in block.strip().splitlines():
@@ -207,6 +210,8 @@ def render_bars(block: str, where: str) -> str:
     for label, value, mark in rows:
         shown = f"{value:,.0f}" if value >= 100 else f"{value:,.1f}".rstrip("0").rstrip(".")
         pct = round(value / top * 100, 1)
+        if lang == "es":  # 1.481,5 rather than 1,481.5
+            shown = shown.replace(",", "\x00").replace(".", ",").replace("\x00", ".")
         cls = ' class="mark"' if mark else ""
         out.append(
             f'    <li{cls}><span class="bar-label">{esc(label)}</span>'
@@ -222,7 +227,7 @@ def render_bars(block: str, where: str) -> str:
 
 def render_body(post: Post) -> str:
     where = str(post.path.relative_to(ROOT))
-    return re.sub(r"<!--\s*bars\s*\n(.*?)-->", lambda m: render_bars(m.group(1), where), post.body, flags=re.S)
+    return re.sub(r"<!--\s*bars\s*\n(.*?)-->", lambda m: render_bars(m.group(1), where, post.lang), post.body, flags=re.S)
 
 
 def head(lang: str, depth: int, title: str, desc: str, canonical: str, alternates: dict[str, str],
@@ -513,7 +518,7 @@ def build() -> dict[Path, str]:
         seen[key] = p
     for p in posts:
         p.others = {l: seen[(l, p.slug)] for l in LANGS if l != p.lang and (l, p.slug) in seen}
-    by_lang = {l: sorted((p for p in posts if p.lang == l), key=lambda p: (p.published, p.slug), reverse=True) for l in LANGS}
+    by_lang = {l: sorted((p for p in posts if p.lang == l), key=lambda p: (p.published, p.rank, p.slug), reverse=True) for l in LANGS}
 
     out: dict[Path, str] = {}
     for p in posts:

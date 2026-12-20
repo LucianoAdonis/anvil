@@ -8,6 +8,22 @@
   <updated>2026-12-20T00:00:00Z</updated>
   <author><name>Anvil</name></author>
   <entry>
+    <title>Let Anvil find your fastest llama.cpp settings</title>
+    <link href="https://anvil.neorgon.com/blog/anvil-tuner-llama-cpp/" />
+    <id>https://anvil.neorgon.com/blog/anvil-tuner-llama-cpp/</id>
+    <published>2026-12-20T00:00:00Z</published>
+    <updated>2026-12-20T00:00:00Z</updated>
+    <summary>Anvil&#x27;s new tuner starts llama-server once per candidate setting, measures each for under a minute and keeps a change only when it clearly wins. On an RTX 5090 it found MTP drafting on its own and took Qwen3.8-27B from 80 to 150 tokens per second in a minute and a half.</summary>
+  </entry>
+  <entry>
+    <title>MTP drafting: twice as fast, or 2.5 times slower</title>
+    <link href="https://anvil.neorgon.com/blog/mtp-drafting-big-models/" />
+    <id>https://anvil.neorgon.com/blog/mtp-drafting-big-models/</id>
+    <published>2026-12-20T00:00:00Z</published>
+    <updated>2026-12-20T00:00:00Z</updated>
+    <summary>On an RTX 5090, llama.cpp&#x27;s MTP drafting doubled the speed of dense models that fit in VRAM and made a 95B MoE that spills into RAM 2.5 times slower. And for that big model, the GPU/RAM split barely mattered: the engine did.</summary>
+  </entry>
+  <entry>
     <title>Basalt vs llama.cpp, LM Studio and Ollama on an RTX 5090</title>
     <link href="https://anvil.neorgon.com/blog/basalt-vs-llama-cpp-rtx-5090/" />
     <id>https://anvil.neorgon.com/blog/basalt-vs-llama-cpp-rtx-5090/</id>
