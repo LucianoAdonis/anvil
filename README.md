@@ -1,5 +1,7 @@
 # Anvil
 
+**Run local AI models without the guesswork.** Anvil is a free, open-source desktop app and CLI for Windows and macOS that installs local LLM engines (llama.cpp, LM Studio, Ollama, MLX), finds GGUF models that fit your GPU, benchmarks them with repeatable tests, and chats with local models and MCP tools. No account, no telemetry.
+
 **Website and downloads: https://anvil.neorgon.com/** · [Code signing policy](CODE_SIGNING_POLICY.md)
 
 Direct downloads of the newest release: [Windows installer](https://anvil.neorgon.com/download/windows/) · [macOS disk image](https://anvil.neorgon.com/download/macos/) · [all files](https://github.com/LucianoAdonis/anvil/releases/latest)
@@ -160,8 +162,8 @@ Most of `anvil-core`'s parsers and the UI pages were written by a local model (Q
 
 ## License
 
-MIT
+[MIT](LICENSE). The license covers only original repository content. Model weights and third-party software that Anvil downloads remain under their own licenses and terms.
 
 ## Screenshots and website
 
-Screenshots in `docs/screenshots/` come from the browser preview with sample data: run `pnpm build`, then `python scripts/screenshots.py`. The landing page lives in `site/` and is published to GitHub Pages by `.github/workflows/pages.yml`; it never touches the app.
+Screenshots in `docs/screenshots/` come from the browser preview with sample data: run `pnpm build`, then `python scripts/screenshots.py`. The share images (`site-home-og.png` for the landing page, `repo-social-preview.png` for the repo's Settings > Social preview) come from `python scripts/og-image.py`; rerun it after the home screenshot changes. The landing page lives in `site/` and is published to GitHub Pages by `.github/workflows/pages.yml`; it never touches the app.

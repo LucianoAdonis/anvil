@@ -53,6 +53,8 @@ jobs:
           cp data/simulator.json _site/simulator/simulator.json
           # The simulator page's share image (og:image).
           cp docs/screenshots/site-simulator-og.png _site/screenshots/
+          # The landing page's share image (scripts/og-image.py).
+          cp docs/screenshots/site-home-og.png _site/screenshots/
           # Keep this list in step with the data-shot names in site/index.html.
           for s in home engines-models discover chat-tools tools benchmarks community dashboard-customize; do
             for t in light dark; do

@@ -35,6 +35,9 @@ TEXT: list[tuple[str, str]] = [
      'content="Anvil: corre modelos de IA locales sin adivinar"'),
     ('content="Install engines, pick models that fit your PC, chat with tools, and measure everything. Free and open source."',
      'content="Instala motores, elige modelos que caben en tu PC, conversa con herramientas y mídelo todo. Gratis y de código abierto."'),
+    # Structured data (JSON-LD): the Spanish page describes the app in Spanish and points at itself.
+    ('"description": "Anvil is a free, open-source desktop app that installs local AI engines, finds models that fit your PC, benchmarks them, and chats with tools. No account, no telemetry.",\n        "url": "https://anvil.neorgon.com/",',
+     '"description": "Anvil es una app de escritorio gratuita y de código abierto que instala motores de IA locales, encuentra los modelos que caben en tu PC, los mide con benchmarks y conversa con herramientas. Sin cuenta y sin telemetría.",\n        "url": "https://anvil.neorgon.com/es/",\n        "inLanguage": "es",'),
     # Nav
     ('>Skip to content<', '>Ir al contenido<'),
     ('aria-label="Anvil, back to top"', 'aria-label="Anvil, volver arriba"'),

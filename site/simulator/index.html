@@ -23,6 +23,25 @@
   <meta name="twitter:title" content="Anvil speed simulator: how fast will a local model run on your machine?" />
   <meta name="twitter:description" content="Tokens per second for 14 popular models and sizes on 74 Macs and PC builds, engine by engine. Measured where someone ran it, labelled estimates everywhere else." />
   <meta name="twitter:image" content="https://anvil.neorgon.com/screenshots/site-simulator-og.png" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Dataset",
+    "name": "Anvil speed simulator: local LLM tokens per second by machine and engine",
+    "description": "Reference speeds for local AI models: decode and prefill tokens per second for 14 popular models and sizes on Macs from M1 to M5, PC GPU builds, shared-memory PCs and CPU-only machines, with llama.cpp, LM Studio, Ollama, MLX and vLLM. Measured cells link their source; the rest are estimates shown as ranges.",
+    "url": "https://anvil.neorgon.com/simulator/",
+    "keywords": ["local LLM", "tokens per second", "LLM inference speed", "llama.cpp", "MLX", "Ollama", "LM Studio", "vLLM", "Apple Silicon", "GPU"],
+    "license": "https://opensource.org/licenses/MIT",
+    "isAccessibleForFree": true,
+    "creator": { "@type": "Person", "name": "Luciano Adonis", "url": "https://github.com/LucianoAdonis" },
+    "isBasedOn": "https://github.com/LucianoAdonis/anvil/blob/main/docs/SIMULATOR.md",
+    "distribution": {
+      "@type": "DataDownload",
+      "encodingFormat": "application/json",
+      "contentUrl": "https://anvil.neorgon.com/simulator/simulator.json"
+    }
+  }
+  </script>
   <meta name="theme-color" content="#f3f3f1" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)" />
   <link rel="icon" href="../favicon.ico" sizes="48x48" />
