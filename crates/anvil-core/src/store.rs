@@ -515,6 +515,39 @@ impl Store {
         Ok(())
     }
 
+    /// Finished tunes (`crate::tune::TuneReport`), one JSON file each.
+    pub fn tuning_dir(&self) -> PathBuf {
+        self.root.join("tuning")
+    }
+
+    pub fn save_tune(&self, r: &crate::tune::TuneReport) -> Result<PathBuf> {
+        check_name(&r.id)?;
+        let dir = self.tuning_dir();
+        std::fs::create_dir_all(&dir).map_err(|e| Error::io_at(&dir, e))?;
+        let p = dir.join(format!("{}.json", r.id));
+        write_atomic(&p, serde_json::to_string_pretty(r)?.as_bytes())?;
+        Ok(p)
+    }
+
+    /// Saved tunes, newest first. Unreadable files are skipped.
+    pub fn tunes(&self) -> Result<Vec<crate::tune::TuneReport>> {
+        let dir = self.tuning_dir();
+        let mut out: Vec<crate::tune::TuneReport> = Vec::new();
+        if !dir.exists() {
+            return Ok(out);
+        }
+        for e in std::fs::read_dir(&dir).map_err(|e| Error::io_at(&dir, e))?.flatten() {
+            let p = e.path();
+            if p.extension().and_then(|x| x.to_str()) == Some("json") {
+                if let Ok(r) = std::fs::read_to_string(&p).map_err(Error::from).and_then(|t| Ok(serde_json::from_str(strip_bom(&t))?)) {
+                    out.push(r);
+                }
+            }
+        }
+        out.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        Ok(out)
+    }
+
     pub fn capabilities_dir(&self) -> PathBuf {
         self.root.join("capabilities")
     }

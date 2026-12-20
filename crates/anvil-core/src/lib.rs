@@ -34,6 +34,7 @@ pub mod share;
 pub mod storage;
 pub mod store;
 pub mod transfer;
+pub mod tune;
 
 pub use error::{Error, Result};
 pub mod tools;

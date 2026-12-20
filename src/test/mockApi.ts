@@ -175,6 +175,13 @@ export function mockEngineMoreApi() {
 }
 // Optimize page (`optimizeApi` in src/lib/api.ts). Usage:
 //   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), benchApi: mockBenchApi(), storageApi: mockStorageApi(), optimizeApi: mockOptimizeApi() }));
+export function mockTuneApi() {
+  return {
+    run: vi.fn().mockResolvedValue(31),
+    list: vi.fn().mockResolvedValue([]),
+  };
+}
+
 export function mockOptimizeApi() {
   return {
     setup: vi.fn().mockResolvedValue(f.recommendation),

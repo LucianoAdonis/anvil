@@ -7,7 +7,7 @@ import { gib } from "../lib/rig";
 
 export interface ActiveJob {
   job: number;
-  kind: "install" | "download" | "bench";
+  kind: "install" | "download" | "bench" | "tune";
   /** 0..1 when known. */
   fraction: number | null;
 }
@@ -16,6 +16,7 @@ const DONE_TITLES: Record<JobDoneEvent["kind"], [string, string]> = {
   install: ["Install finished", "Install failed"],
   download: ["Download finished", "Download failed"],
   bench: ["Benchmark finished", "Benchmark failed"],
+  tune: ["Tune finished", "Tune failed"],
   chat: ["", ""],
   suggest: ["", ""],
 };
@@ -58,6 +59,8 @@ export function useShellStatus(next?: JobNext) {
     api.onJobDone((e) => {
       setJobs((list) => list.filter((j) => j.job !== e.job));
       if (e.kind === "chat" || e.kind === "suggest") return;
+      // The tune's own panel reports a finished tune; a toast only when it ended elsewhere.
+      if (e.kind === "tune" && e.ok && document.querySelector("[data-tune-panel]")) return;
       const [okTitle, badTitle] = DONE_TITLES[e.kind];
       const go = nextRef.current;
       const action =
@@ -66,6 +69,7 @@ export function useShellStatus(next?: JobNext) {
         // An engine pull (Ollama): the model is in the engine, so the next step is a chat.
         : e.kind === "download" && e.ok ? { label: "Open Chat", onClick: () => go("chat") }
         : e.kind === "bench" && e.ok ? { label: "See the result", onClick: () => go("benchmarks") }
+        : e.kind === "tune" && e.ok ? { label: "See the result", onClick: () => go("optimize") }
         : undefined;
       notify({ title: e.ok ? okTitle : badTitle, text: e.message || undefined, tone: e.ok ? "ok" : "bad", action });
       if (e.kind === "install") void refreshEngines({ force: true });
@@ -96,7 +100,7 @@ export function useShellStatus(next?: JobNext) {
   return { engines, hardware, jobs, presence, starting: shared.starting };
 }
 
-const JOB_LABEL: Record<ActiveJob["kind"], string> = { install: "Installing", download: "Downloading", bench: "Benchmarking" };
+const JOB_LABEL: Record<ActiveJob["kind"], string> = { install: "Installing", download: "Downloading", bench: "Benchmarking", tune: "Tuning" };
 
 /** GiB from MiB, the one memory unit the app shows (see format.bytes). */
 function gb(mb: number) {

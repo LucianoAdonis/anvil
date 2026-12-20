@@ -129,6 +129,7 @@ fn request_from_run(run: &Value) -> RequestMetrics {
         cached_tokens: run["cached_tokens"].as_u64(),
         ended_early: strings(&run["flags"]).iter().any(|x| x == "ended_early"),
         buffered: false,
+        ..Default::default()
     }
 }
 

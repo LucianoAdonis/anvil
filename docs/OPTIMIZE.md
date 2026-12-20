@@ -29,6 +29,10 @@ The measured facts used: thinking off made an extraction job 4.2 times faster; L
 
 For the subagent and coding goals the page also generates client configs for the same endpoint, built on the Integrations generator: Claude Code (the env block plus one `.claude/agents/<role>.md` file per agent, `model: inherit`) and OpenCode (the provider plus one `"mode": "subagent"` entry per agent).
 
+### Tune on this PC
+
+For llama.cpp with a model file picked, **Check it with real runs** runs the tuner: it starts llama-server once per candidate (drafting, the GPU/RAM split, batch sizes, KV cache, threads), measures each, and keeps only clear wins, then saves the winner as a profile. See [TUNER.md](TUNER.md).
+
 ## Prompt builder
 
 ![Prompt builder, dark theme](screenshots/prompt-builder-dark.png)

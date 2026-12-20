@@ -23,6 +23,12 @@ pub struct EngineTimings {
     /// Prompt tokens served from llama.cpp's cache (`timings.cache_n`), when reported.
     #[serde(default)]
     pub cache_n: Option<u64>,
+    /// Tokens drafted for speculative decoding (`timings.draft_n`), when the server drafted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft_n: Option<u64>,
+    /// Drafted tokens the model accepted (`timings.draft_n_accepted`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft_n_accepted: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -172,6 +178,8 @@ pub fn parse_sse_line(line: &str) -> SseEvent {
                         predicted_n: pnn_final,
                         predicted_ms: pmm_val.as_f64().unwrap_or(0.0),
                         cache_n: t_map.get("cache_n").and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f as u64))),
+                        draft_n: t_map.get("draft_n").and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f as u64))),
+                        draft_n_accepted: t_map.get("draft_n_accepted").and_then(|v| v.as_u64().or_else(|| v.as_f64().map(|f| f as u64))),
                     })
                 } else {
                     None
@@ -214,12 +222,20 @@ mod tests {
     }
 
     #[test]
+    fn draft_counts_from_timings() {
+        let line = r#"data: {"choices":[],"timings":{"prompt_n":10,"prompt_ms":5,"predicted_n":64,"predicted_ms":200,"draft_n":48,"draft_n_accepted":36}}"#;
+        let SseEvent::Chunk(c) = parse_sse_line(line) else { panic!("not a chunk") };
+        let t = c.timings.unwrap();
+        assert_eq!((t.draft_n, t.draft_n_accepted), (Some(48), Some(36)));
+    }
+
+    #[test]
     fn final_chunk_with_usage_and_timings() {
         let line = "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":120,\"completion_tokens\":256,\"completion_tokens_details\":{\"reasoning_tokens\":0}},\"timings\":{\"prompt_n\":120,\"prompt_ms\":35.5,\"predicted_n\":256.0,\"predicted_ms\":1180.25}}\r";
         let SseEvent::Chunk(c) = parse_sse_line(line) else { panic!() };
         assert_eq!(c.finish_reason.as_deref(), Some("stop"));
         assert_eq!(c.usage, Some(Usage { prompt_tokens: 120, completion_tokens: 256, reasoning_tokens: Some(0), cached_tokens: None }));
-        assert_eq!(c.timings, Some(EngineTimings { prompt_n: 120, prompt_ms: 35.5, predicted_n: 256, predicted_ms: 1180.25, cache_n: None }));
+        assert_eq!(c.timings, Some(EngineTimings { prompt_n: 120, prompt_ms: 35.5, predicted_n: 256, predicted_ms: 1180.25, cache_n: None, ..Default::default() }));
     }
 
     #[test]

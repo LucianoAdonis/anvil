@@ -69,6 +69,12 @@ pub struct RequestMetrics {
     /// The whole reply arrived in one chunk: the server buffered it, so `decode_tps` is 0.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub buffered: bool,
+    /// Tokens drafted for speculative decoding and how many were accepted (llama.cpp
+    /// `timings.draft_n` / `draft_n_accepted`), when the server drafted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft_accepted: Option<u64>,
 }
 
 /// Compute metrics for one request.
@@ -157,6 +163,8 @@ pub fn request_metrics(t: &RequestTrace) -> RequestMetrics {
         cached_tokens,
         ended_early: false,
         buffered,
+        draft_tokens: t.timings.as_ref().and_then(|x| x.draft_n),
+        draft_accepted: t.timings.as_ref().and_then(|x| x.draft_n_accepted),
     }
 }
 
@@ -251,7 +259,7 @@ mod tests {
             reasoning_tokens: None,
             streamed_chars: 900,
             prompt_tokens_estimate: 950,
-            timings: Some(EngineTimings { prompt_n: 1000, prompt_ms: 250.0, predicted_n: 200, predicted_ms: 1000.0, cache_n: Some(600) }),
+            timings: Some(EngineTimings { prompt_n: 1000, prompt_ms: 250.0, predicted_n: 200, predicted_ms: 1000.0, cache_n: Some(600), ..Default::default() }),
             answer_chars: 900,
             ..Default::default()
         };
