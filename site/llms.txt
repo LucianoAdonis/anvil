@@ -1,0 +1,19 @@
+# Anvil
+
+> Anvil is a free, open-source (MIT) desktop app and CLI for Windows and macOS that installs and manages local LLM engines (llama.cpp, LM Studio, Ollama, MLX-LM, Strata and any OpenAI-compatible server), keeps one GGUF model library, estimates whether a model fits in VRAM, benchmarks engines with standard repeatable tests, and chats with local models and MCP tools. No account, no telemetry.
+
+## Main pages
+
+- [Home and downloads](https://anvil.neorgon.com/): what Anvil does, screenshots, download links
+- [Inicio en español](https://anvil.neorgon.com/es/): the same page in Spanish
+- [Speed simulator](https://anvil.neorgon.com/simulator/): expected tokens per second for 14 models on Macs, PC GPUs and CPU-only machines, engine by engine
+- [Simulator dataset](https://anvil.neorgon.com/simulator/simulator.json): the data behind the simulator, with sources
+
+## Docs
+
+- [README](https://github.com/LucianoAdonis/anvil#readme): features, stack, build steps
+- [All documentation](https://github.com/LucianoAdonis/anvil/tree/main/docs)
+- [Benchmarks method](https://github.com/LucianoAdonis/anvil/blob/main/docs/BENCHMARKS.md)
+- [llama.cpp router](https://github.com/LucianoAdonis/anvil/blob/main/docs/LLAMACPP-ROUTER.md)
+- [Simulator method and sources](https://github.com/LucianoAdonis/anvil/blob/main/docs/SIMULATOR.md)
+- [Releases](https://github.com/LucianoAdonis/anvil/releases)
