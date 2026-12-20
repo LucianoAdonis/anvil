@@ -1,0 +1,95 @@
+---
+slug: basalt-vs-llama-cpp-rtx-5090
+title: Basalt vs llama.cpp, LM Studio and Ollama on an RTX 5090
+description: Same model, same suite, same PC. Basalt wrote 557 tokens per second on Qwen3.6-35B-A3B, about twice llama.cpp, LM Studio and Ollama, and read long prompts 2 to 18 times faster. Here is where that lead comes from and when it shrinks.
+date: 2026-12-20
+tags: engines, benchmarks, Basalt, llama.cpp, LM Studio, Ollama, RTX 5090, MTP
+---
+<ul class="tldr">
+  <li><strong>Basalt is the fastest engine we have measured on an RTX 5090:</strong> 557 tok/s on Qwen3.6-35B-A3B, against 236 to 280 for llama.cpp, LM Studio and Ollama.</li>
+  <li><strong>Most of the lead is drafting.</strong> With its drafting off, Basalt still leads on the MoE model but ties llama.cpp on a dense one.</li>
+  <li><strong>It reads prompts 2 to 18 times faster,</strong> which matters more than writing speed for coding agents and long documents.</li>
+  <li><strong>The catch:</strong> NVIDIA Blackwell only (RTX 50 series, DGX Spark), its own 4-bit format, and a project that changes fast.</li>
+</ul>
+
+<h2>The setup</h2>
+<p>One Windows PC with an RTX 5090 (32 GB) and 128 GB of RAM. Every engine ran Anvil's standard speed suite twice, and the numbers below are the mean of the two runs. Context was 32K, one request at a time (one slot), thinking off.</p>
+<ul>
+  <li><strong>Basalt</strong> (0.9.0 for the first test, 0.10.0 for the bigger models) loads its own <code>.basalt</code> packs in NVFP4, a 4-bit format for Blackwell GPUs.</li>
+  <li><strong>llama.cpp</strong> (llama-server b11541; b13525 for Mistral 5 Nano), <strong>LM Studio</strong> and <strong>Ollama 0.40</strong> all loaded the same Unsloth UD-Q4_K_XL GGUF.</li>
+  <li>KV cache was 8-bit on Basalt and llama.cpp; LM Studio and Ollama kept their 16-bit default.</li>
+</ul>
+<p>So the weights are not byte-identical: both are about 4 bits per weight, but Basalt's are a different format. We measured speed only, not answer quality.</p>
+
+<h2>One model, five engines</h2>
+<!-- bars
+title: Writing speed (chat decode), Qwen3.6-35B-A3B
+unit: tok/s
+note: Mean of two runs, 32K context, one slot. Higher is better.
+Basalt, drafting on (default) | 556.6 | mark
+Basalt, drafting off | 352.8
+llama.cpp + MTP | 279.9
+LM Studio + MTP | 266.4
+Ollama | 259.1
+LM Studio | 246.0
+llama.cpp | 236.3
+-->
+<p>The three engines that run the GGUF land within 10% of each other, between 236 and 259 tok/s. Pick among them for features, not speed. Turning on MTP (the model's own draft head) adds 8 to 18%. llama.cpp's router mode, which Anvil uses by default, measured 234 tok/s: it costs nothing.</p>
+<p>Basalt is in a different league: 353 tok/s with drafting off, 557 with it on.</p>
+
+<div class="table-scroll">
+<table>
+  <caption>Everything else the suite measured</caption>
+  <thead>
+    <tr><th>Engine</th><th class="n">Long reply<small>tok/s</small></th><th class="n">Read 16K prompt<small>tok/s</small></th><th class="n">Wait before reply<small>16K prompt</small></th><th class="n">Load<small>seconds</small></th></tr>
+  </thead>
+  <tbody>
+    <tr class="mark"><th>Basalt, drafting on</th><td class="n">535</td><td class="n">28,985</td><td class="n">0.5 s</td><td class="n">4.6</td></tr>
+    <tr><th>Basalt, drafting off</th><td class="n">353</td><td class="n">30,050</td><td class="n">0.5 s</td><td class="n">4.1</td></tr>
+    <tr><th>Ollama</th><td class="n">269</td><td class="n">13,386</td><td class="n">1.1 s</td><td class="n">18.2</td></tr>
+    <tr><th>llama.cpp + MTP</th><td class="n">263</td><td class="n">6,842</td><td class="n">2.4 s</td><td class="n">8.2</td></tr>
+    <tr><th>LM Studio + MTP</th><td class="n">246</td><td class="n">9,455</td><td class="n">1.6 s</td><td class="n">376</td></tr>
+    <tr><th>llama.cpp</th><td class="n">243</td><td class="n">7,658</td><td class="n">2.2 s</td><td class="n">8.2</td></tr>
+    <tr><th>LM Studio</th><td class="n">228</td><td class="n">9,310</td><td class="n">1.6 s</td><td class="n">14.8</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="table-note">LM Studio took over six minutes to load the model with MTP on. Ollama's faster prompt reading may partly come from its 16-bit KV cache.</p>
+
+<h2>Bigger models: Basalt vs llama.cpp</h2>
+<p>Three more models, each engine with its best setting. For llama.cpp that was MTP on the two dense models and Anvil's <code>--fit</code> pick on Mistral 5 Nano, which does not fit in 32 GB and keeps part of its experts in system RAM.</p>
+<div class="table-scroll">
+<table>
+  <caption>Writing speed (chat decode), tok/s</caption>
+  <thead>
+    <tr><th>Model</th><th class="n">Basalt</th><th class="n">llama.cpp, best</th><th class="n">Basalt, no draft</th><th class="n">llama.cpp, plain</th><th class="n">Prompt read<small>Basalt vs llama.cpp</small></th></tr>
+  </thead>
+  <tbody>
+    <tr><th>Qwen3.8-27B<small>dense</small></th><td class="n">216</td><td class="n">139</td><td class="n">95</td><td class="n">74</td><td class="n">4&times; faster</td></tr>
+    <tr><th>Gemma 4 31B<small>dense</small></th><td class="n">154</td><td class="n">127</td><td class="n">63</td><td class="n">64</td><td class="n">2&times; faster</td></tr>
+    <tr><th>Mistral 5 Nano<small>95B MoE, part in RAM</small></th><td class="n">324</td><td class="n">65</td><td class="n">199</td><td class="n">63</td><td class="n">18&times; faster</td></tr>
+  </tbody>
+</table>
+</div>
+<!-- bars
+title: Mistral 5 Nano (95B MoE) on a 32 GB card
+unit: tok/s
+Basalt, drafting on | 324.0 | mark
+Basalt, drafting off | 198.6
+llama.cpp, --fit on | 64.6
+llama.cpp, --n-cpu-moe 19 | 62.9
+llama.cpp, --n-cpu-moe 19 + MTP | 24.8
+-->
+
+<h2>What we learned</h2>
+<ol>
+  <li><strong>Drafting is most of the gap.</strong> On the dense Gemma 4 31B, Basalt without drafting (63 tok/s) ties plain llama.cpp (64). Turn drafting on in both and Basalt still wins, 154 to 127.</li>
+  <li><strong>MTP in llama.cpp is a big win when the model fits in VRAM</strong> (+88% on Qwen3.8-27B, +98% on Gemma 4 31B) <strong>and a big loss when it doesn't</strong>: with experts in system RAM it dropped Mistral 5 Nano from 63 to 25 tok/s. Leave it off for models that spill.</li>
+  <li><strong>Basalt handles a model bigger than the card far better.</strong> Mistral 5 Nano ran at 324 tok/s on Basalt with about 49 GB of system RAM in use, five times llama.cpp.</li>
+  <li><strong>Prompt reading is the quiet win.</strong> A 16K prompt starts answering in half a second on Basalt and two seconds on llama.cpp; on Mistral 5 Nano it was 1.4 against 28 seconds. Agents and coding tools resend long prompts all the time, so this is often the number you feel.</li>
+  <li><strong>On the same GGUF, llama.cpp, LM Studio and Ollama are close.</strong> The difference you'll notice is drafting and loading time, not the engine.</li>
+</ol>
+
+<h2>Should you switch?</h2>
+<p>If you have an RTX 50 series card or a DGX Spark and the model you want has a Basalt pack, it is worth trying: it was the fastest on every test here. Keep llama.cpp or LM Studio around for everything else. Basalt runs only on NVIDIA Blackwell GPUs (no Mac, no older cards), loads only its curated packs, needs the CUDA 13 cuBLAS libraries, and its flags change between releases.</p>
+<aside class="note"><strong>In Anvil:</strong> Anvil detects a running Basalt server and benchmarks it like any other engine. Installing and starting Basalt from Anvil is not built yet. Your own numbers will differ with your GPU, driver and model, so measure them.</aside>
