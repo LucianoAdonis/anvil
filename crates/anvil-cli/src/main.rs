@@ -665,7 +665,8 @@ async fn tune_cmd(store: &Store, c: &Cmd, json: bool) -> anvil_core::Result<()> 
         match p {
             driver::TuneProgress::Starting { candidate } => println!("[{}] {}: {}", candidate.index, candidate.axis.label(), candidate.description),
             driver::TuneProgress::Finished { trial, .. } => match &trial.measures {
-                Some(m) if trial.status == tune::TrialStatus::Ok => println!(
+                Some(m) if trial.status == tune::TrialStatus::Ok => {
+                    println!(
                     "      {:.1} tok/s decode, {:.0} tok/s prompt{}{}, load {:.0}s{}",
                     m.decode_tps,
                     m.prompt_tps,
@@ -673,7 +674,11 @@ async fn tune_cmd(store: &Store, c: &Cmd, json: bool) -> anvil_core::Result<()> 
                     m.draft_acceptance.map(|a| format!(", {:.0}% drafts accepted", a * 100.0)).unwrap_or_default(),
                     m.load_s,
                     if trial.kept { "  <- best so far" } else { "" }
-                ),
+                    );
+                    if let Some(msg) = &trial.message {
+                        println!("      {msg}");
+                    }
+                }
                 _ => println!("      {:?}{}", trial.status, trial.message.as_deref().map(|m| format!(": {m}")).unwrap_or_default()),
             },
         }

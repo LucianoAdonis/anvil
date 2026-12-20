@@ -799,8 +799,12 @@ impl Planner {
             }
             _ => false,
         };
-        if !improved && note.is_none() {
-            note = Some(format!("nothing beat the starting settings by more than the noise bar ({:.0}% or more)", MIN_GAIN * 100.0));
+        if !improved && lead == &self.baseline {
+            let nothing = format!("nothing beat the starting settings by more than the noise bar ({:.0}% or more)", MIN_GAIN * 100.0);
+            note = Some(match note {
+                Some(n) => format!("{n}; {nothing}"),
+                None => nothing,
+            });
         }
         let best = if improved { lead.clone() } else { self.baseline.clone() };
         let best_score = if improved { l } else { b };

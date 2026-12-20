@@ -64,7 +64,7 @@ A quantized KV cache can change answers. When the winner uses one, run a quality
 
 ## First run on exia (RTX 5090, llama.cpp b13525, 2026-12-20)
 
-- Qwen3.8-27B Q4, chat: MTP drafting found on its own, 80.5 to about 150 tok/s decode, 46 to 61% of drafts accepted; 1.55x after the confirm runs. 6 trials in 1.4 minutes.
+- Qwen3.8-27B Q4, chat: MTP drafting found on its own, 80.3 to 150 tok/s decode, about 55% of drafts accepted; 1.63x after the confirm runs (the same setting measured 149.0 and 150.0 tok/s with 6 replies per drafting trial). 3 tokens ahead stayed: 4 gained 1.3%, 2 was slower. 6 trials in 1.5 minutes.
 - Mistral 5 Nano 95B, coding: the Optimizer's `--n-cpu-moe 21 -b 4096 -ub 4096` with q8_0 KV stayed. `-ub 4096` read prompts 3.1 times faster than the default batch (1,481 against 476 tok/s); 19 and 20 layers ran at the edge of VRAM (now marked); threads gained under 3%. 9 trials in 6.7 minutes.
 
 ## Not in the tuner yet
