@@ -831,13 +831,13 @@ export type BenchProgress =
 
 export interface JobProgressEvent<T = unknown> {
   job: number;
-  kind: "install" | "download" | "bench";
+  kind: "install" | "download" | "bench" | "tune";
   data: T;
 }
 
 export interface JobDoneEvent {
   job: number;
-  kind: "install" | "download" | "bench" | "chat" | "suggest";
+  kind: "install" | "download" | "bench" | "chat" | "suggest" | "tune";
   ok: boolean;
   message: string;
   value: string | null;
@@ -2148,6 +2148,103 @@ export interface PromptLibrary {
   options: Record<string, string[]>;
   saved: SavedPrompt[];
 }
+
+// ---- Tuner: measured search over llama.cpp settings (docs/TUNER.md) ----
+
+export type TuneSpec = { kind: "off" } | { kind: "mtp"; n_max: number | null } | { kind: "draft"; n_max: number | null };
+
+export interface TuneSettings {
+  spec: TuneSpec;
+  cpu_moe: number | null;
+  gpu_layers: number | null;
+  batch: [number, number] | null;
+  kv: string | null;
+  threads: number | null;
+}
+
+export type TuneAxis = "baseline" | "speculative" | "draft-length" | "offload" | "batch" | "kv-cache" | "threads" | "confirm";
+export type TrialStatus = "ok" | "does-not-fit" | "failed" | "cancelled";
+
+export interface TuneMeasures {
+  decode_tps: number;
+  decode_cv: number;
+  decode_n: number;
+  prompt_tps: number;
+  prompt_wait_s: number;
+  parallel_tps: number | null;
+  vram_peak_mb: number | null;
+  vram_total_mb: number | null;
+  ram_mb: number | null;
+  load_s: number;
+  draft_acceptance: number | null;
+}
+
+export interface TuneCandidate {
+  index: number;
+  axis: TuneAxis;
+  settings: TuneSettings;
+  description: string;
+}
+
+export interface TuneTrial extends TuneCandidate {
+  status: TrialStatus;
+  message: string | null;
+  measures: TuneMeasures | null;
+  score: number;
+  kept: boolean;
+}
+
+export type TuneProgress = { kind: "starting"; candidate: TuneCandidate } | { kind: "finished"; trial: TuneTrial; leader: string | null };
+
+export interface TuneOutcome {
+  best: TuneSettings;
+  improved: boolean;
+  speedup: number | null;
+  baseline_score: number | null;
+  best_score: number | null;
+  note: string | null;
+}
+
+export interface TuneReport {
+  id: string;
+  created_at: string;
+  anvil_version: string;
+  goal: OptimizeGoal;
+  model: string;
+  engine_version: string | null;
+  trials: TuneTrial[];
+  outcome: TuneOutcome;
+  profile: Profile;
+  minutes: number;
+}
+
+export interface TuneRequest {
+  goal: OptimizeGoal;
+  model_path: string;
+  profile: Profile | null;
+  draft_model: string | null;
+  context: number | null;
+  agents: number | null;
+  max_trials: number | null;
+  minutes: number | null;
+}
+
+export const TUNE_AXIS_LABELS: Record<TuneAxis, string> = {
+  baseline: "Optimizer's pick",
+  speculative: "Speculative decoding",
+  "draft-length": "Draft length",
+  offload: "GPU / RAM split",
+  batch: "Batch sizes",
+  "kv-cache": "KV cache",
+  threads: "CPU threads",
+  confirm: "Confirm run",
+};
+
+export const tuneApi = {
+  /** Start a tune; progress arrives as `job://progress` kind "tune" (`TuneProgress`), `job://done` carries the report id. Stop with `api.jobCancel`. */
+  run: (req: TuneRequest) => invoke<number>("tune_run", { req }),
+  list: () => invoke<TuneReport[]>("tune_list"),
+};
 
 export const optimizeApi = {
   setup: (req: OptimizeRequest) => invoke<Recommendation>("optimize_setup", { req }),

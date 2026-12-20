@@ -16,6 +16,7 @@ import {
 import { bytes, errorText } from "../lib/format";
 import { Button, Card, CardHeader, EmptyState, EvidenceTag, Icon, Notice, PageHeader, SegmentedControl, Section, Select, Skeleton, Stat, TableWrap, TextInput, useToast } from "../components/ui";
 import PromptBuilder, { CopyButton } from "./OptimizePrompts";
+import { TunePanel } from "../components/optimize/TunePanel";
 import { HelpTip } from "../components/help/HelpTip";
 import { Tip } from "../components/Tip";
 import { tipSlug } from "../lib/tips";
@@ -344,6 +345,22 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
                 </div>
               </Card>
             </Section>
+
+            {rec.engine === "llamacpp" && (
+              <Section title="Check it with real runs" hint="Measured, not estimated">
+                {modelPath
+                  ? <TunePanel
+                      goal={rec.goal}
+                      modelPath={modelPath}
+                      base={{ ...rec.profile, name: profileName.trim() || rec.profile.name }}
+                      draftModel={draft || null}
+                      context={context}
+                      agents={many ? agents : null}
+                      defaultName={profileName.trim() || rec.profile.name}
+                    />
+                  : <Notice>Pick the model file to tune these settings with real runs on this PC.</Notice>}
+              </Section>
+            )}
 
             {rec.clients.length > 0 && client && (
               <Section title="Client configs" hint="Same endpoint, same model">

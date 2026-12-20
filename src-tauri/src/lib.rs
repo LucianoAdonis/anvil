@@ -212,6 +212,8 @@ pub fn run() {
             commands::engine_install_release,
             // Optimize page: setup optimizer and prompt builder
             commands::optimize_setup,
+            commands::tune_run,
+            commands::tune_list,
             commands::prompts_get,
             commands::prompt_option_add,
             commands::prompt_option_remove,

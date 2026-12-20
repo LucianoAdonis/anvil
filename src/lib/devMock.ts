@@ -317,6 +317,9 @@ name = "${profiles[0]?.name ?? "x"}"
     case "bundle_import": return { added: ["coder-llamacpp"], replaced: [], skipped: ["qwen36-lmstudio", "broken"], settings_applied: false };
     case "footprint": return { ...f.footprint, home: "C:/Users/you/Anvil" };
     case "optimize_setup": return optimizePreview(args?.req as OptimizeRequest);
+    // The tuner starts real engines: the browser preview has none, so it says so.
+    case "tune_run": throw new Error("Tuning needs the desktop app: it starts llama.cpp on this PC.");
+    case "tune_list": return [];
     case "prompts_get": return promptLib;
     case "prompt_option_add": {
       const c = String(args?.category ?? "");

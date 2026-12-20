@@ -615,8 +615,12 @@ impl Profile {
         if let Mmproj::File(f) = self.mmproj_choice() {
             push(&["--mmproj", f]);
         }
+        // MTP drafting (`--spec-type draft-mtp`) takes the same draft limits as a draft model.
+        let mtp_spec = self.spec_type.as_deref().is_some_and(|t| t.split(',').any(|x| x.trim() == "draft-mtp"));
         if let Some(d) = self.draft() {
             push(&[if names.spec_draft { "--spec-draft-model" } else { "--model-draft" }, d]);
+        }
+        if self.draft().is_some() || mtp_spec {
             if let Some(n) = self.draft_max {
                 push(&[if names.spec_draft { "--spec-draft-n-max" } else { "--draft-max" }, &n.to_string()]);
             }

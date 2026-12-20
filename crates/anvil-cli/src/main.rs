@@ -51,6 +51,15 @@ USAGE:
             [--thinking off|on|default] [--suite S] [--levels 1,2,4] [--turns N] [--label L] [--json]
                                    Run any of the app's run types and save the result
                                    (thinking defaults to off, unlike bench)
+  anvil tune <file.gguf> [--goal chat|coding|subagents|extraction|longdocs] [--server PATH]
+             [--profile NAME] [--draft FILE] [--context N] [--agents N] [--trials N]
+             [--minutes N] [--save NAME] [--json]
+                                   Find the fastest llama.cpp settings for a model on this PC: starts
+                                   llama-server once per candidate (drafting, expert split or GPU
+                                   layers, batch, KV cache, threads), probes it and stops it. Starts
+                                   from the Optimizer's pick (or --profile); a few minutes for a model
+                                   that fits the GPU, up to --minutes (20) for a split one.
+                                   --save NAME saves the winner as a profile
   anvil build [--tier ID]          This PC's build tier, community-reported speeds and the
                                    biggest models it can run (JSON)
   anvil --version                  Print the version
@@ -552,6 +561,7 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 return print_json(&results);
             }
         }
+        Some("tune") => tune_cmd(&store, &c, json).await?,
         Some("build") => {
             // "Your build: what to expect" as JSON: tier, plan, upgrade (docs/BUILDS.md).
             use anvil_core::library::{builds, hub};
@@ -567,6 +577,142 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
 }
 
 /// `anvil profiles show <name>`: the profile's settings, where it is served and its command.
+/// A goal as typed: the Optimizer's names (`coding-agent`) or the short ones (`coding`).
+pub(crate) fn parse_goal(s: &str) -> Option<anvil_core::optimize::Goal> {
+    use anvil_core::optimize::Goal;
+    Some(match s.trim().to_ascii_lowercase().as_str() {
+        "chat" => Goal::Chat,
+        "coding" | "coding-agent" | "code" => Goal::CodingAgent,
+        "subagents" | "agents" => Goal::Subagents,
+        "extraction" | "json" => Goal::Extraction,
+        "longdocs" | "long-documents" | "documents" => Goal::LongDocuments,
+        _ => return None,
+    })
+}
+
+async fn tune_cmd(store: &Store, c: &Cmd, json: bool) -> anvil_core::Result<()> {
+    use anvil_core::tune::{self, driver, host};
+    let number = |name: &str| -> anvil_core::Result<Option<u64>> {
+        c.get(name).map(|v| v.parse::<u64>().map_err(|_| invalid(format!("--{name} must be a number, not {v}")))).transpose()
+    };
+    let settings = store.settings()?;
+    let profile = match c.get("profile") {
+        Some(name) => Some(store.profiles()?.into_iter().find(|p| p.name == name).ok_or_else(|| invalid(format!("no profile named {name}")))?),
+        None => None,
+    };
+    let model_path = match (c.arg(0), &profile) {
+        (Some(m), _) => m.to_string(),
+        (None, Some(p)) => p.model.clone(),
+        (None, None) => return Err(invalid("tune needs a GGUF file (or --profile)")),
+    };
+    let goal = match c.get("goal") {
+        Some(g) => parse_goal(&g).ok_or_else(|| invalid(format!("unknown goal {g}: chat, coding, subagents, extraction or longdocs")))?,
+        None => anvil_core::optimize::Goal::Chat,
+    };
+    let req = tune::TuneRequest {
+        goal,
+        model_path,
+        profile,
+        draft_model: c.get("draft"),
+        context: number("context")?,
+        agents: number("agents")?.map(|n| n as u32),
+        max_trials: number("trials")?.map(|n| n as u32),
+        minutes: number("minutes")?.map(|n| n as u32),
+    };
+    let exe = match c.get("server") {
+        Some(s) => std::path::PathBuf::from(s),
+        None => anvil_core::engines::builds::active_server(&store.engines_dir(), &anvil_core::engines::builds::build_folders())
+            .ok_or_else(|| invalid("no llama.cpp build is installed: install one in the app (Engines, llama.cpp) or pass --server PATH"))?,
+    };
+    let engine_version = anvil_core::engines::builds::list_builds(&store.engines_dir(), &anvil_core::engines::builds::build_folders())
+        .into_iter()
+        .find(|b| std::path::Path::new(&b.server) == exe)
+        .map(|b| b.tag)
+        .or_else(|| host::read_version(&exe));
+    let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| anvil_core::Error::Other(e.to_string()))?;
+    let exe2 = exe.clone();
+    let help = tokio::task::spawn_blocking(move || host::read_help(&exe2)).await.ok().flatten();
+    let budget = fit::memory_budget(&hw, settings.unified_gpu_share);
+    let (base, facts) = tune::prepare(&req, budget, help.as_ref(), hw.cpu_cores)?;
+    let names = anvil_core::engines::flags::LlamaNames::from_help(help.as_ref());
+    if !json {
+        println!("Tuning {} for {} with {}", anvil_core::bench::runner::public_model_id(&base.model), goal.label().to_lowercase(), exe.display());
+        println!("Starting point: {}", tune::Settings::from_profile(&base).describe());
+        let line = anvil_core::engines::model_ops::command_line(&exe.to_string_lossy(), &anvil_core::engines::model_ops::spawn_argv_with(&base, None, names)?);
+        println!("Each trial starts a command like this one (on a free port) and stops it after a short probe:\n  {line}\nCtrl+C stops the tune.\n");
+    }
+    let job = driver::TuneJob {
+        goal,
+        base,
+        facts,
+        max_trials: req.max_trials.unwrap_or(tune::DEFAULT_MAX_TRIALS),
+        budget: std::time::Duration::from_secs(u64::from(req.minutes.unwrap_or(20)) * 60),
+        engine_version: engine_version.clone(),
+        hardware: Some(hw.summary()),
+    };
+    let runner = host::ProcessHost { exe, names, goal, engine_version, hardware: Some(hw.summary()), gpu_sampling: true };
+    let cancel = Arc::new(AtomicBool::new(false));
+    let c2 = cancel.clone();
+    tokio::spawn(async move {
+        if tokio::signal::ctrl_c().await.is_ok() {
+            c2.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    });
+    let on_progress: Arc<dyn Fn(driver::TuneProgress) + Send + Sync> = Arc::new(move |p| {
+        if json {
+            return;
+        }
+        match p {
+            driver::TuneProgress::Starting { candidate } => println!("[{}] {}: {}", candidate.index, candidate.axis.label(), candidate.description),
+            driver::TuneProgress::Finished { trial, .. } => match &trial.measures {
+                Some(m) if trial.status == tune::TrialStatus::Ok => {
+                    println!(
+                    "      {:.1} tok/s decode, {:.0} tok/s prompt{}{}, load {:.0}s{}",
+                    m.decode_tps,
+                    m.prompt_tps,
+                    m.parallel_tps.map(|p| format!(", {p:.1} tok/s x4")).unwrap_or_default(),
+                    m.draft_acceptance.map(|a| format!(", {:.0}% drafts accepted", a * 100.0)).unwrap_or_default(),
+                    m.load_s,
+                    if trial.kept { "  <- best so far" } else { "" }
+                    );
+                    if let Some(msg) = &trial.message {
+                        println!("      {msg}");
+                    }
+                }
+                _ => println!("      {:?}{}", trial.status, trial.message.as_deref().map(|m| format!(": {m}")).unwrap_or_default()),
+            },
+        }
+    });
+    let report = driver::run(job, &runner, cancel, on_progress).await;
+    let path = store.save_tune(&report)?;
+    if let Some(name) = c.get("save") {
+        let mut p = report.profile.clone();
+        p.name = name.clone();
+        store.save_profile(&p)?;
+        if !json {
+            println!("Saved profile {name}");
+        }
+    }
+    if json {
+        return print_json(&report);
+    }
+    let o = &report.outcome;
+    println!();
+    if o.improved {
+        println!("Best: {} ({:.2}x the starting point)", o.best.describe(), o.speedup.unwrap_or(1.0));
+    } else {
+        println!("Keep the starting point: {}", o.best.describe());
+    }
+    if let Some(n) = &o.note {
+        println!("Note: {n}");
+    }
+    if o.best.kv.is_some() && report.trials.first().is_some_and(|t| t.settings.kv != o.best.kv) {
+        println!("The KV cache is quantized: run `anvil run quality` on the saved profile to check answers stay good.");
+    }
+    println!("{} trials in {:.1} minutes. Saved {}", report.trials.len(), report.minutes, path.display());
+    Ok(())
+}
+
 fn profile_show(store: &Store, p: &anvil_core::profiles::Profile, c: &Cmd) -> anvil_core::Result<()> {
     use anvil_core::engines::router;
     if c.has("toml") {
@@ -696,6 +842,18 @@ mod tests {
         // LM Studio profiles name their model by the profile name, as before.
         let lm = profile("name='qwen-lm'\nengine='lmstudio'\nmodel='qwen'\n");
         assert_eq!(profile_target(&lm, true, &found).unwrap().1.as_deref(), Some("qwen-lm"));
+    }
+
+    #[test]
+    fn tune_goals_take_short_and_long_names() {
+        use anvil_core::optimize::Goal;
+        assert_eq!(parse_goal("coding"), Some(Goal::CodingAgent));
+        assert_eq!(parse_goal("long-documents"), Some(Goal::LongDocuments));
+        assert_eq!(parse_goal("Chat"), Some(Goal::Chat));
+        assert_eq!(parse_goal("speed"), None);
+        let c = crate::args::parse(&["tune".into(), "m.gguf".into(), "--goal".into(), "coding".into(), "--minutes=10".into(), "--save".into(), "fast".into()]).unwrap();
+        assert_eq!((c.arg(0), c.get("goal").as_deref(), c.get("minutes").as_deref(), c.get("save").as_deref()), (Some("m.gguf"), Some("coding"), Some("10"), Some("fast")));
+        assert!(crate::args::parse(&["tune".into(), "--fast".into()]).is_err());
     }
 
     #[test]

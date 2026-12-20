@@ -2116,6 +2116,62 @@ pub async fn optimize_setup(state: State<'_, AppState>, req: OptimizeRequest) ->
     .map_err(|e| Error::Other(e.to_string()))?
 }
 
+/// Tune llama.cpp settings for a model on this PC (docs/TUNER.md): starts the active
+/// llama-server once per candidate, probes it and stops it. Shares the benchmark slot, so no
+/// benchmark runs at the same time. Progress arrives as `job://progress` kind "tune"
+/// (`tune::driver::TuneProgress`); `job://done` carries the saved report's id.
+#[tauri::command]
+pub fn tune_run(app: AppHandle, state: State<'_, AppState>, req: anvil_core::tune::TuneRequest) -> Result<u64> {
+    use anvil_core::tune::{self, driver, host};
+    let (job, cancel) = state.jobs.start_bench()?;
+    let jobs = state.jobs.clone();
+    let store = state.store.clone();
+    tauri::async_runtime::spawn(async move {
+        let app2 = app.clone();
+        let r: Result<Option<String>> = async {
+            let settings = store.settings()?;
+            let builds = anvil_core::engines::builds::list_builds(&store.engines_dir(), &anvil_core::engines::builds::build_folders());
+            let active = builds.into_iter().find(|b| b.active).ok_or_else(|| Error::Invalid("no llama.cpp build is installed: install one on the Engines page first".into()))?;
+            let exe = std::path::PathBuf::from(&active.server);
+            let exe2 = exe.clone();
+            let help = tokio::task::spawn_blocking(move || crate::llama_help::read(&exe2)).await.ok().flatten();
+            let hw = tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))?;
+            let budget = fit::memory_budget(&hw, settings.unified_gpu_share);
+            let req2 = req.clone();
+            let help2 = help.clone();
+            let cores = hw.cpu_cores;
+            let (base, facts) = tokio::task::spawn_blocking(move || tune::prepare(&req2, budget, help2.as_ref(), cores)).await.map_err(|e| Error::Other(e.to_string()))??;
+            let names = anvil_core::engines::flags::LlamaNames::from_help(help.as_ref());
+            let job_in = driver::TuneJob {
+                goal: req.goal,
+                base,
+                facts,
+                max_trials: req.max_trials.unwrap_or(tune::DEFAULT_MAX_TRIALS),
+                budget: std::time::Duration::from_secs(u64::from(req.minutes.unwrap_or(20)) * 60),
+                engine_version: Some(active.tag.clone()),
+                hardware: Some(hw.summary()),
+            };
+            let runner = host::ProcessHost { exe, names, goal: req.goal, engine_version: Some(active.tag), hardware: Some(hw.summary()), gpu_sampling: true };
+            let on_progress: Arc<dyn Fn(driver::TuneProgress) + Send + Sync> = Arc::new(move |p| {
+                let _ = app2.emit("job://progress", JobProgress { job, kind: "tune", data: p });
+            });
+            let report = driver::run(job_in, &runner, cancel, on_progress).await;
+            store.save_tune(&report)?;
+            Ok(Some(report.id))
+        }
+        .await;
+        jobs.finish(job);
+        emit_done(&app, job, "tune", r);
+    });
+    Ok(job)
+}
+
+/// Saved tunes, newest first.
+#[tauri::command(async)]
+pub fn tune_list(state: State<'_, AppState>) -> Result<Vec<anvil_core::tune::TuneReport>> {
+    state.store.tunes()
+}
+
 /// One writer at a time for prompts.json.
 static PROMPTS_LOCK: Mutex<()> = Mutex::new(());
 
