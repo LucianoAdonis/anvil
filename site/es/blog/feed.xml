@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="es">
+  <title>Blog de Anvil: motores y modelos de IA local, medidos</title>
+  <subtitle>Comparaciones breves, lado a lado, de motores y modelos de IA local, medidos en hardware real con las pruebas de Anvil.</subtitle>
+  <link href="https://anvil.neorgon.com/es/blog/feed.xml" rel="self" />
+  <link href="https://anvil.neorgon.com/es/blog/" />
+  <id>https://anvil.neorgon.com/es/blog/</id>
+  <updated>2026-12-20T00:00:00Z</updated>
+  <author><name>Anvil</name></author>
+  <entry>
+    <title>Basalt vs llama.cpp, LM Studio y Ollama en una RTX 5090</title>
+    <link href="https://anvil.neorgon.com/es/blog/basalt-vs-llama-cpp-rtx-5090/" />
+    <id>https://anvil.neorgon.com/es/blog/basalt-vs-llama-cpp-rtx-5090/</id>
+    <published>2026-12-20T00:00:00Z</published>
+    <updated>2026-12-20T00:00:00Z</updated>
+    <summary>Mismo modelo, misma prueba, mismo PC. Basalt escribió 557 tokens por segundo con Qwen3.6-35B-A3B, cerca del doble que llama.cpp, LM Studio y Ollama, y leyó prompts largos de 2 a 18 veces más rápido. De dónde sale esa ventaja y cuándo se achica.</summary>
+  </entry>
+</feed>

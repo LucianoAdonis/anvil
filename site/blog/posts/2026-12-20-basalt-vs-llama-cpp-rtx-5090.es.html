@@ -1,0 +1,95 @@
+---
+slug: basalt-vs-llama-cpp-rtx-5090
+title: Basalt vs llama.cpp, LM Studio y Ollama en una RTX 5090
+description: Mismo modelo, misma prueba, mismo PC. Basalt escribió 557 tokens por segundo con Qwen3.6-35B-A3B, cerca del doble que llama.cpp, LM Studio y Ollama, y leyó prompts largos de 2 a 18 veces más rápido. De dónde sale esa ventaja y cuándo se achica.
+date: 2026-12-20
+tags: motores, benchmarks, Basalt, llama.cpp, LM Studio, Ollama, RTX 5090, MTP
+---
+<ul class="tldr">
+  <li><strong>Basalt es el motor más rápido que hemos medido en una RTX 5090:</strong> 557 tok/s con Qwen3.6-35B-A3B, contra 236 a 280 de llama.cpp, LM Studio y Ollama.</li>
+  <li><strong>Casi toda la ventaja viene del drafting.</strong> Sin drafting, Basalt sigue adelante en el modelo MoE pero empata con llama.cpp en uno denso.</li>
+  <li><strong>Lee los prompts de 2 a 18 veces más rápido,</strong> y para agentes de código o documentos largos eso pesa más que la velocidad de escritura.</li>
+  <li><strong>La letra chica:</strong> solo NVIDIA Blackwell (serie RTX 50, DGX Spark), su propio formato de 4 bits y un proyecto que cambia rápido.</li>
+</ul>
+
+<h2>El montaje</h2>
+<p>Un PC con Windows, una RTX 5090 (32 GB) y 128 GB de RAM. Cada motor corrió dos veces la prueba de velocidad estándar de Anvil, y los números son el promedio de ambas. Contexto de 32K, una solicitud a la vez (un slot), thinking desactivado.</p>
+<ul>
+  <li><strong>Basalt</strong> (0.9.0 en la primera prueba, 0.10.0 en los modelos más grandes) carga sus propios paquetes <code>.basalt</code> en NVFP4, un formato de 4 bits para GPUs Blackwell.</li>
+  <li><strong>llama.cpp</strong> (llama-server b11541; b13525 para Mistral 5 Nano), <strong>LM Studio</strong> y <strong>Ollama 0.40</strong> cargaron el mismo GGUF UD-Q4_K_XL de Unsloth.</li>
+  <li>La caché KV fue de 8 bits en Basalt y llama.cpp; LM Studio y Ollama usaron su valor por defecto de 16 bits.</li>
+</ul>
+<p>Así que los pesos no son idénticos: ambos rondan los 4 bits por peso, pero los de Basalt están en otro formato. Medimos solo velocidad, no la calidad de las respuestas.</p>
+
+<h2>Un modelo, cinco motores</h2>
+<!-- bars
+title: Velocidad de escritura (chat decode), Qwen3.6-35B-A3B
+unit: tok/s
+note: Promedio de dos corridas, contexto de 32K, un slot. Más es mejor.
+Basalt, con drafting (por defecto) | 556.6 | mark
+Basalt, sin drafting | 352.8
+llama.cpp + MTP | 279.9
+LM Studio + MTP | 266.4
+Ollama | 259.1
+LM Studio | 246.0
+llama.cpp | 236.3
+-->
+<p>Los tres motores que corren el GGUF quedan a menos de 10% entre sí, entre 236 y 259 tok/s. Elige entre ellos por sus funciones, no por velocidad. Activar MTP (el cabezal de borrador del propio modelo) suma de 8 a 18%. El modo router de llama.cpp, que Anvil usa por defecto, midió 234 tok/s: no cuesta nada.</p>
+<p>Basalt juega en otra liga: 353 tok/s sin drafting y 557 con drafting.</p>
+
+<div class="table-scroll">
+<table>
+  <caption>Todo lo demás que midió la prueba</caption>
+  <thead>
+    <tr><th>Motor</th><th class="n">Respuesta larga<small>tok/s</small></th><th class="n">Lectura de prompt de 16K<small>tok/s</small></th><th class="n">Espera antes de responder<small>prompt de 16K</small></th><th class="n">Carga<small>segundos</small></th></tr>
+  </thead>
+  <tbody>
+    <tr class="mark"><th>Basalt, con drafting</th><td class="n">535</td><td class="n">28.985</td><td class="n">0,5 s</td><td class="n">4,6</td></tr>
+    <tr><th>Basalt, sin drafting</th><td class="n">353</td><td class="n">30.050</td><td class="n">0,5 s</td><td class="n">4,1</td></tr>
+    <tr><th>Ollama</th><td class="n">269</td><td class="n">13.386</td><td class="n">1,1 s</td><td class="n">18,2</td></tr>
+    <tr><th>llama.cpp + MTP</th><td class="n">263</td><td class="n">6.842</td><td class="n">2,4 s</td><td class="n">8,2</td></tr>
+    <tr><th>LM Studio + MTP</th><td class="n">246</td><td class="n">9.455</td><td class="n">1,6 s</td><td class="n">376</td></tr>
+    <tr><th>llama.cpp</th><td class="n">243</td><td class="n">7.658</td><td class="n">2,2 s</td><td class="n">8,2</td></tr>
+    <tr><th>LM Studio</th><td class="n">228</td><td class="n">9.310</td><td class="n">1,6 s</td><td class="n">14,8</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="table-note">LM Studio tardó más de seis minutos en cargar el modelo con MTP activado. La lectura más rápida de Ollama puede deberse en parte a su caché KV de 16 bits.</p>
+
+<h2>Modelos más grandes: Basalt vs llama.cpp</h2>
+<p>Tres modelos más, cada motor con su mejor configuración. Para llama.cpp eso fue MTP en los dos modelos densos y la opción <code>--fit</code> que elige Anvil en Mistral 5 Nano, que no cabe en 32 GB y deja parte de sus expertos en la RAM del sistema.</p>
+<div class="table-scroll">
+<table>
+  <caption>Velocidad de escritura (chat decode), tok/s</caption>
+  <thead>
+    <tr><th>Modelo</th><th class="n">Basalt</th><th class="n">llama.cpp, el mejor</th><th class="n">Basalt, sin borrador</th><th class="n">llama.cpp, simple</th><th class="n">Lectura de prompt<small>Basalt vs llama.cpp</small></th></tr>
+  </thead>
+  <tbody>
+    <tr><th>Qwen3.8-27B<small>denso</small></th><td class="n">216</td><td class="n">139</td><td class="n">95</td><td class="n">74</td><td class="n">4&times; más rápido</td></tr>
+    <tr><th>Gemma 4 31B<small>denso</small></th><td class="n">154</td><td class="n">127</td><td class="n">63</td><td class="n">64</td><td class="n">2&times; más rápido</td></tr>
+    <tr><th>Mistral 5 Nano<small>MoE de 95B, parte en RAM</small></th><td class="n">324</td><td class="n">65</td><td class="n">199</td><td class="n">63</td><td class="n">18&times; más rápido</td></tr>
+  </tbody>
+</table>
+</div>
+<!-- bars
+title: Mistral 5 Nano (MoE de 95B) en una tarjeta de 32 GB
+unit: tok/s
+Basalt, con drafting | 324.0 | mark
+Basalt, sin drafting | 198.6
+llama.cpp, --fit on | 64.6
+llama.cpp, --n-cpu-moe 19 | 62.9
+llama.cpp, --n-cpu-moe 19 + MTP | 24.8
+-->
+
+<h2>Lo que aprendimos</h2>
+<ol>
+  <li><strong>El drafting explica casi toda la diferencia.</strong> En el denso Gemma 4 31B, Basalt sin drafting (63 tok/s) empata con llama.cpp simple (64). Con drafting en ambos, Basalt igual gana, 154 a 127.</li>
+  <li><strong>MTP en llama.cpp es una gran mejora cuando el modelo cabe en la VRAM</strong> (+88% en Qwen3.8-27B, +98% en Gemma 4 31B) <strong>y una gran pérdida cuando no cabe</strong>: con expertos en la RAM del sistema bajó Mistral 5 Nano de 63 a 25 tok/s. Déjalo apagado en modelos que no caben.</li>
+  <li><strong>Basalt maneja mucho mejor un modelo más grande que la tarjeta.</strong> Mistral 5 Nano corrió a 324 tok/s en Basalt con unos 49 GB de RAM del sistema en uso, cinco veces llama.cpp.</li>
+  <li><strong>La lectura del prompt es la ventaja silenciosa.</strong> Con un prompt de 16K, Basalt empieza a responder en medio segundo y llama.cpp en dos; en Mistral 5 Nano fue 1,4 contra 28 segundos. Los agentes y las herramientas de código reenvían prompts largos todo el tiempo, así que muchas veces este es el número que se siente.</li>
+  <li><strong>Con el mismo GGUF, llama.cpp, LM Studio y Ollama andan parejos.</strong> La diferencia que notarás está en el drafting y el tiempo de carga, no en el motor.</li>
+</ol>
+
+<h2>¿Vale la pena cambiarse?</h2>
+<p>Si tienes una tarjeta de la serie RTX 50 o un DGX Spark, y el modelo que quieres tiene paquete de Basalt, vale la pena probarlo: fue el más rápido en todas estas pruebas. Mantén llama.cpp o LM Studio para todo lo demás. Basalt corre solo en GPUs NVIDIA Blackwell (nada de Mac ni tarjetas anteriores), carga solo sus paquetes seleccionados, necesita las bibliotecas cuBLAS de CUDA 13 y sus opciones cambian entre versiones.</p>
+<aside class="note"><strong>En Anvil:</strong> Anvil detecta un servidor de Basalt en marcha y lo mide como a cualquier otro motor. Instalar e iniciar Basalt desde Anvil todavía no está listo. Tus números van a variar según tu GPU, tu driver y tu modelo, así que mídelos.</aside>

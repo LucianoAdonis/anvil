@@ -45,10 +45,15 @@ jobs:
           pnpm exec vitest run src/lib/simulator
           pnpm site:sim
           test -s site/simulator/sim.js
+      - name: Check the blog pages match their posts
+        # site/blog/ and site/es/blog/ are generated from site/blog/posts/ by scripts/site-blog.py.
+        run: python3 scripts/site-blog.py --check
       - name: Assemble the site
         run: |
           mkdir -p _site/screenshots
           cp -r site/. _site/
+          # Blog post sources; the generated pages are already in site/blog/ and site/es/blog/.
+          rm -rf _site/blog/posts
           # The dataset, offered for download on the simulator page.
           cp data/simulator.json _site/simulator/simulator.json
           # The simulator page's share image (og:image).
