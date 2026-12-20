@@ -28,6 +28,11 @@ use crate::profiles::{CpuMoe, GpuLayers, Profile};
 pub const MIN_GAIN: f64 = 0.03;
 /// The win bar never rises above this, however noisy the runs.
 pub const MAX_GAIN_BAR: f64 = 0.15;
+/// A trial whose GPU memory peak comes this close to the card's total is not trusted: on Windows
+/// the driver starts paging GPU memory to system RAM there, and prompt reading collapsed (Mistral
+/// 5 Nano at --n-cpu-moe 19 and 20 peaked at 31.95 of 32.6 GB and read prompts 1.4 to 2.7 times
+/// slower; author's RTX 5090 PC, 2026-12-20).
+pub const NEAR_FULL_MB: u64 = 700;
 /// Trials a tune runs at most unless asked otherwise (the confirm runs come on top).
 pub const DEFAULT_MAX_TRIALS: u32 = 16;
 /// Step for the expert split and GPU layer walks.
@@ -246,7 +251,11 @@ pub enum Metric {
 
 /// The probe a trial runs: short chat (decode), one long prompt (prompt reading), and four
 /// requests at once for the agent goals. About 20 to 40 seconds on a model that fits.
-pub fn probe_suite(goal: Goal) -> Suite {
+///
+/// With drafting on, decode speed swings with how many drafts each reply accepts (10 to 12% per
+/// request on Qwen3.8-27B with MTP, against 0.2% without), so the chat part runs 6 replies of up
+/// to 512 tokens instead of 3 of 256.
+pub fn probe_suite(goal: Goal, drafting: bool) -> Suite {
     let sc = |id: &str, description: &str, prompt_tokens: u32, max_tokens: u32, concurrency: u32, repeats: u32| Scenario {
         id: id.into(),
         description: description.into(),
@@ -256,7 +265,7 @@ pub fn probe_suite(goal: Goal) -> Suite {
         repeats,
         fixed_output: false,
     };
-    let mut scenarios = vec![sc("chat", "Short prompt, up to 256 tokens out", 64, 256, 1, 3)];
+    let mut scenarios = vec![if drafting { sc("chat", "Short prompt, up to 512 tokens out", 64, 512, 1, 6) } else { sc("chat", "Short prompt, up to 256 tokens out", 64, 256, 1, 3) }];
     if goal == Goal::LongDocuments {
         scenarios.push(sc("prefill-16k", "16K-token prompt, up to 16 tokens out", 16_384, 16, 1, 2));
     } else {
@@ -275,6 +284,9 @@ pub struct Measures {
     pub decode_tps: f64,
     /// Spread of those (coefficient of variation).
     pub decode_cv: f64,
+    /// How many chat replies the median and spread come from.
+    #[serde(default)]
+    pub decode_n: usize,
     /// Median prompt reading speed of the long prompt, tok/s.
     pub prompt_tps: f64,
     /// Median time to first token of the long prompt, seconds.
@@ -284,6 +296,8 @@ pub struct Measures {
     pub parallel_tps: Option<f64>,
     #[serde(default)]
     pub vram_peak_mb: Option<u64>,
+    #[serde(default)]
+    pub vram_total_mb: Option<u64>,
     /// The engine process's memory after the probe.
     #[serde(default)]
     pub ram_mb: Option<u64>,
@@ -302,6 +316,7 @@ impl Measures {
         if let Some(chat) = find(&|id| id == "chat") {
             m.decode_tps = chat.decode_tps.median;
             m.decode_cv = chat.decode_tps.cv;
+            m.decode_n = chat.decode_tps.n;
             let drafted: u64 = chat.requests.iter().filter_map(|q| q.draft_tokens).sum();
             let accepted: u64 = chat.requests.iter().filter_map(|q| q.draft_accepted).sum();
             if drafted > 0 {
@@ -316,7 +331,18 @@ impl Measures {
             m.parallel_tps = Some(par.round_tps.median.max(par.aggregate_tps));
         }
         m.vram_peak_mb = r.gpu.as_ref().map(|g| g.vram_peak_mb).filter(|v| *v > 0);
+        m.vram_total_mb = r.gpu.as_ref().map(|g| g.vram_total_mb).filter(|v| *v > 0);
         m
+    }
+
+    /// The GPU memory peak came within [`NEAR_FULL_MB`] of the card's total.
+    pub fn near_full(&self) -> bool {
+        matches!((self.vram_peak_mb, self.vram_total_mb), (Some(p), Some(t)) if p + NEAR_FULL_MB >= t)
+    }
+
+    /// How uncertain the decode median is: its spread over the square root of the replies.
+    pub fn noise(&self) -> f64 {
+        self.decode_cv / (self.decode_n.max(1) as f64).sqrt()
     }
 
     fn metric(&self, m: Metric) -> f64 {
@@ -345,10 +371,11 @@ pub fn score(goal: Goal, m: &Measures) -> f64 {
     log_sum.exp()
 }
 
-/// The share a challenger must gain over the leader: [`MIN_GAIN`], or twice the larger decode
-/// spread of the two when that is more, capped at [`MAX_GAIN_BAR`].
-pub fn win_bar(leader_cv: f64, challenger_cv: f64) -> f64 {
-    (2.0 * leader_cv.max(challenger_cv)).clamp(MIN_GAIN, MAX_GAIN_BAR)
+/// The share a challenger must gain over the leader: [`MIN_GAIN`], or twice the larger noise of
+/// the two ([`Measures::noise`], or the spread between runs of the same settings) when that is
+/// more, capped at [`MAX_GAIN_BAR`].
+pub fn win_bar(leader_noise: f64, challenger_noise: f64) -> f64 {
+    (2.0 * leader_noise.max(challenger_noise)).clamp(MIN_GAIN, MAX_GAIN_BAR)
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -537,14 +564,30 @@ impl Planner {
             (TrialStatus::Ok, Some(m)) => score(self.goal, m),
             _ => 0.0,
         };
-        let cv = measures.as_ref().map(|m| m.decode_cv).unwrap_or(0.0);
+        let cv = measures.as_ref().map(|m| m.noise()).unwrap_or(0.0);
+        let near_full = measures.as_ref().is_some_and(|m| m.near_full());
+        let message = match (&measures, near_full) {
+            (Some(m), true) => {
+                let gb = |mb: u64| mb as f64 / 1024.0;
+                let note = format!(
+                    "GPU memory nearly full ({:.1} of {:.1} GB): the driver may page it to system RAM, so this run cannot take the lead",
+                    gb(m.vram_peak_mb.unwrap_or(0)),
+                    gb(m.vram_total_mb.unwrap_or(0))
+                );
+                Some(match message {
+                    Some(x) => format!("{note}; {x}"),
+                    None => note,
+                })
+            }
+            _ => message,
+        };
         let mut kept = false;
         if c.axis == Axis::Baseline {
             if sc > 0.0 {
                 self.leader = Some((c.settings.clone(), sc, cv));
                 kept = true;
             }
-        } else if c.axis != Axis::Confirm && sc > 0.0 {
+        } else if c.axis != Axis::Confirm && sc > 0.0 && !near_full {
             if let Some((_, lead, lead_cv)) = &self.leader {
                 if sc > lead * (1.0 + win_bar(*lead_cv, cv)) {
                     self.leader = Some((c.settings.clone(), sc, cv));
@@ -756,6 +799,9 @@ impl Planner {
             }
             _ => false,
         };
+        if !improved && note.is_none() {
+            note = Some(format!("nothing beat the starting settings by more than the noise bar ({:.0}% or more)", MIN_GAIN * 100.0));
+        }
         let best = if improved { lead.clone() } else { self.baseline.clone() };
         let best_score = if improved { l } else { b };
         Outcome { speedup: match (b, best_score) { (Some(b), Some(x)) if b > 0.0 => Some(x / b), _ => None }, best, improved, baseline_score: b, best_score, note }

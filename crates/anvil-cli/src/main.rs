@@ -57,7 +57,8 @@ USAGE:
                                    Find the fastest llama.cpp settings for a model on this PC: starts
                                    llama-server once per candidate (drafting, expert split or GPU
                                    layers, batch, KV cache, threads), probes it and stops it. Starts
-                                   from the Optimizer's pick (or --profile); about 10 to 20 minutes.
+                                   from the Optimizer's pick (or --profile); a few minutes for a model
+                                   that fits the GPU, up to --minutes (20) for a split one.
                                    --save NAME saves the winner as a profile
   anvil build [--tier ID]          This PC's build tier, community-reported speeds and the
                                    biggest models it can run (JSON)
@@ -626,7 +627,8 @@ async fn tune_cmd(store: &Store, c: &Cmd, json: bool) -> anvil_core::Result<()> 
     let engine_version = anvil_core::engines::builds::list_builds(&store.engines_dir(), &anvil_core::engines::builds::build_folders())
         .into_iter()
         .find(|b| std::path::Path::new(&b.server) == exe)
-        .map(|b| b.tag);
+        .map(|b| b.tag)
+        .or_else(|| host::read_version(&exe));
     let hw = tokio::task::spawn_blocking(hardware::detect).await.map_err(|e| anvil_core::Error::Other(e.to_string()))?;
     let exe2 = exe.clone();
     let help = tokio::task::spawn_blocking(move || host::read_help(&exe2)).await.ok().flatten();

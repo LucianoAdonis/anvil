@@ -2168,10 +2168,12 @@ export type TrialStatus = "ok" | "does-not-fit" | "failed" | "cancelled";
 export interface TuneMeasures {
   decode_tps: number;
   decode_cv: number;
+  decode_n: number;
   prompt_tps: number;
   prompt_wait_s: number;
   parallel_tps: number | null;
   vram_peak_mb: number | null;
+  vram_total_mb: number | null;
   ram_mb: number | null;
   load_s: number;
   draft_acceptance: number | null;

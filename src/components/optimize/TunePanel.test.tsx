@@ -21,7 +21,7 @@ const trial = (index: number, axis: TuneTrial["axis"], cpu_moe: number, decode: 
   description: `drafting off, --n-cpu-moe ${cpu_moe}, default batch, KV f16`,
   status,
   message: status === "does-not-fit" ? "cudaMalloc failed: out of memory" : null,
-  measures: status === "ok" ? { decode_tps: decode, decode_cv: 0.01, prompt_tps: 580, prompt_wait_s: 7, parallel_tps: null, vram_peak_mb: 30_000, ram_mb: 31_000, load_s: 15, draft_acceptance: null } : null,
+  measures: status === "ok" ? { decode_tps: decode, decode_cv: 0.01, decode_n: 3, prompt_tps: 580, prompt_wait_s: 7, parallel_tps: null, vram_peak_mb: 30_000, vram_total_mb: 32_607, ram_mb: 31_000, load_s: 15, draft_acceptance: null } : null,
   score: status === "ok" ? decode : 0,
   kept,
 });

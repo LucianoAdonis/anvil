@@ -140,6 +140,34 @@ fn a_small_win_on_a_noisy_machine_is_not_trusted() {
 }
 
 #[test]
+fn a_run_at_the_edge_of_vram_cannot_take_the_lead() {
+    // Mistral on exia: --n-cpu-moe 19 decoded faster but peaked at 31.95 of 32.6 GB.
+    let mut p = Planner::new(Goal::CodingAgent, &base_moe(), TuneFacts { has_mtp: false, ..moe_facts() }, 30);
+    let trials = drive(&mut p, |s, _| {
+        let k = s.cpu_moe.unwrap();
+        let (decode, peak) = if k < 19 { (66.0, 32_720) } else { (60.0, 30_000) };
+        (TrialStatus::Ok, Some(Measures { vram_peak_mb: Some(peak), vram_total_mb: Some(32_607), ..measures(decode, 1480.0) }))
+    });
+    let full = trials.iter().find(|t| t.settings.cpu_moe == Some(17)).unwrap();
+    assert!(!full.kept);
+    assert!(full.message.as_deref().unwrap().contains("nearly full"));
+    let o = p.finish();
+    assert!(!o.improved);
+    assert!(o.note.unwrap().contains("noise bar"));
+}
+
+#[test]
+fn more_replies_lower_the_bar_for_a_noisy_setting() {
+    // MTP on Qwen3.8-27B: 11% spread per reply. Over 3 replies the bar is 12.7%, over 6 about 9%.
+    let three = Measures { decode_cv: 0.11, decode_n: 3, ..Default::default() };
+    let six = Measures { decode_cv: 0.11, decode_n: 6, ..Default::default() };
+    assert!(win_bar(three.noise(), 0.0) > 0.12);
+    assert!(win_bar(six.noise(), 0.0) < 0.10);
+    let drafting = probe_suite(Goal::Chat, true);
+    assert_eq!((drafting.scenarios[0].repeats, drafting.scenarios[0].max_tokens), (6, 512));
+}
+
+#[test]
 fn noisy_runs_raise_the_bar() {
     assert_eq!(win_bar(0.0, 0.01), MIN_GAIN);
     assert!((win_bar(0.05, 0.02) - 0.10).abs() < 1e-9);
@@ -186,9 +214,9 @@ fn agent_goals_skip_drafting_and_score_total_throughput() {
     let mut p = Planner::new(Goal::Subagents, &Profile { parallel: Some(4), ..base_dense() }, dense_facts(), 16);
     let trials = drive(&mut p, |_, _| ok(50.0, 3000.0));
     assert!(trials.iter().all(|t| t.axis != Axis::Speculative));
-    assert!(probe_suite(Goal::Subagents).scenarios.iter().any(|s| s.concurrency == 4));
-    assert!(!probe_suite(Goal::Chat).scenarios.iter().any(|s| s.concurrency > 1));
-    assert!(probe_suite(Goal::LongDocuments).scenarios.iter().any(|s| s.prompt_tokens == 16_384));
+    assert!(probe_suite(Goal::Subagents, false).scenarios.iter().any(|s| s.concurrency == 4));
+    assert!(!probe_suite(Goal::Chat, false).scenarios.iter().any(|s| s.concurrency > 1));
+    assert!(probe_suite(Goal::LongDocuments, false).scenarios.iter().any(|s| s.prompt_tokens == 16_384));
 }
 
 #[test]

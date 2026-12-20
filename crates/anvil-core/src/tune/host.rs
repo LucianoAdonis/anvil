@@ -96,6 +96,36 @@ pub fn read_help(exe: &std::path::Path) -> Option<crate::engines::flags::HelpFla
     (!h.is_empty()).then_some(h)
 }
 
+/// The build as `llama-server --version` names it (`b13525`), for a server that is not one of
+/// Anvil's listed builds.
+pub fn read_version(exe: &std::path::Path) -> Option<String> {
+    let mut cmd = Command::new(exe);
+    cmd.arg("--version").stdin(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let out = cmd.output().ok()?;
+    parse_version(&format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+}
+
+/// The build number in llama.cpp's `--version` output, as `b13525`: `version: 1.2.0-dev (build
+/// 13525, commit a902b6a89)` in current builds, `version: 13525 (a902b6a89)` in older ones.
+pub fn parse_version(text: &str) -> Option<String> {
+    let digits = |s: &str| -> String { s.chars().take_while(|c| c.is_ascii_digit()).collect() };
+    text.lines().find_map(|l| {
+        let rest = l.trim().strip_prefix("version:")?.trim();
+        if let Some(i) = rest.find("build ") {
+            let n = digits(&rest[i + 6..]);
+            return (!n.is_empty()).then(|| format!("b{n}"));
+        }
+        let n = digits(rest);
+        let plain = rest[n.len()..].chars().next().is_none_or(|c| c != '.');
+        (!n.is_empty() && plain).then(|| format!("b{n}"))
+    })
+}
+
 pub struct ProcessHost {
     pub exe: PathBuf,
     pub names: LlamaNames,
@@ -218,7 +248,7 @@ impl ProcessHost {
             base_url,
             model: p.model.clone(),
             api_key: None,
-            suite: probe_suite(self.goal),
+            suite: probe_suite(self.goal, super::Settings::from_profile(&p).spec != super::Spec::Off),
             overrides: p.request_overrides(),
             thinking: format!("{:?}", p.thinking).to_lowercase(),
             engine: EngineKind::LlamaCpp,
@@ -277,6 +307,15 @@ mod tests {
         let other: Vec<String> = vec!["error: invalid argument: --spec-type".into()];
         assert!(!ran_out_of_memory(&other));
         assert_eq!(failure_summary(&other), "error: invalid argument: --spec-type");
+    }
+
+    #[test]
+    fn the_build_number_comes_from_the_version_line() {
+        let out = "load_backend: loaded CUDA backend\nversion: 13525 (a902b6a89)\nbuilt with MSVC 19.44 for x64";
+        assert_eq!(parse_version(out).as_deref(), Some("b13525"));
+        assert_eq!(parse_version("version: 1.2.0-dev (build 13525, commit a902b6a89)\nbuilt with GNU 11.4.0").as_deref(), Some("b13525"));
+        assert_eq!(parse_version("version: 1.2.0-dev"), None);
+        assert_eq!(parse_version("nothing here"), None);
     }
 
     #[test]

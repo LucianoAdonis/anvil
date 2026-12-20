@@ -30,7 +30,7 @@ export function reportModel(path: string): string {
 function TrialRow({ t }: { t: TuneTrial }) {
   const m = t.measures;
   const result =
-    t.status === "ok" ? (t.kept ? <Badge tone="ok">{t.axis === "baseline" ? "Starting point" : "Best so far"}</Badge> : <span className="muted">Slower or within noise</span>)
+    t.status === "ok" ? (t.kept ? <Badge tone="ok">{t.axis === "baseline" ? "Starting point" : "Best so far"}</Badge> : t.message?.startsWith("GPU memory nearly full") ? <Badge tone="warn">VRAM nearly full</Badge> : <span className="muted">Slower or within noise</span>)
     : t.status === "does-not-fit" ? <Badge tone="warn">Does not fit</Badge>
     : t.status === "cancelled" ? <span className="muted">Stopped</span>
     : <Badge tone="bad">Failed</Badge>;
@@ -157,7 +157,7 @@ export function TunePanel({ goal, modelPath, base, draftModel, context, agents, 
       <CardHeader title="Tune on this PC" level={3} />
       <p className="small muted" style={{ marginTop: 0 }}>
         Starts llama.cpp with this model once per candidate, measures each for under a minute, and keeps a change only when it wins clearly:
-        drafting first, then the GPU and RAM split, batch sizes, KV cache and threads. The GPU is busy until it ends, so stop other engines first.
+        drafting first, then the GPU and RAM split, batch sizes, KV cache and threads. A model that fits the GPU takes a few minutes; a split one runs up to the time budget. The GPU is busy until it ends, so stop other engines first.
       </p>
       <div className="card-foot">
         <Select label="Time budget" value={minutes} disabled={running} onChange={(e) => setMinutes(Number(e.target.value))}>
