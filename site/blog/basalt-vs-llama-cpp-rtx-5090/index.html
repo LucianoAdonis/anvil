@@ -20,6 +20,7 @@
   <meta property="og:image" content="https://anvil.neorgon.com/screenshots/benchmarks-light.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta property="article:published_time" content="2026-12-20" />
+  <meta property="article:modified_time" content="2026-12-21" />
   <meta property="article:tag" content="engines" />
   <meta property="article:tag" content="benchmarks" />
   <meta property="article:tag" content="Basalt" />
@@ -28,7 +29,7 @@
   <meta property="article:tag" content="Ollama" />
   <meta property="article:tag" content="RTX 5090" />
   <meta property="article:tag" content="MTP" />
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "Basalt vs llama.cpp, LM Studio and Ollama on an RTX 5090", "description": "Same model, same suite, same PC. Basalt wrote 557 tokens per second on Qwen3.6-35B-A3B, about twice llama.cpp, LM Studio and Ollama, and read long prompts 2 to 18 times faster. Here is where that lead comes from and when it shrinks.", "datePublished": "2026-12-20", "dateModified": "2026-12-20", "inLanguage": "en", "mainEntityOfPage": "https://anvil.neorgon.com/blog/basalt-vs-llama-cpp-rtx-5090/", "url": "https://anvil.neorgon.com/blog/basalt-vs-llama-cpp-rtx-5090/", "image": "https://anvil.neorgon.com/screenshots/benchmarks-light.png", "keywords": "engines, benchmarks, Basalt, llama.cpp, LM Studio, Ollama, RTX 5090, MTP", "author": {"@type": "Organization", "name": "Anvil", "url": "https://anvil.neorgon.com/"}, "publisher": {"@type": "Organization", "name": "Anvil", "url": "https://anvil.neorgon.com/", "logo": {"@type": "ImageObject", "url": "https://anvil.neorgon.com/icon-512.png"}}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "Basalt vs llama.cpp, LM Studio and Ollama on an RTX 5090", "description": "Same model, same suite, same PC. Basalt wrote 557 tokens per second on Qwen3.6-35B-A3B, about twice llama.cpp, LM Studio and Ollama, and read long prompts 2 to 18 times faster. Here is where that lead comes from and when it shrinks.", "datePublished": "2026-12-20", "dateModified": "2026-12-21", "inLanguage": "en", "mainEntityOfPage": "https://anvil.neorgon.com/blog/basalt-vs-llama-cpp-rtx-5090/", "url": "https://anvil.neorgon.com/blog/basalt-vs-llama-cpp-rtx-5090/", "image": "https://anvil.neorgon.com/screenshots/benchmarks-light.png", "keywords": "engines, benchmarks, Basalt, llama.cpp, LM Studio, Ollama, RTX 5090, MTP", "author": {"@type": "Organization", "name": "Anvil", "url": "https://anvil.neorgon.com/"}, "publisher": {"@type": "Organization", "name": "Anvil", "url": "https://anvil.neorgon.com/", "logo": {"@type": "ImageObject", "url": "https://anvil.neorgon.com/icon-512.png"}}}</script>
   <meta name="theme-color" content="#f3f3f1" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#121316" media="(prefers-color-scheme: dark)" />
   <link rel="icon" href="../../favicon.ico" sizes="48x48" />
@@ -84,7 +85,7 @@
       <header class="post-head">
         <p class="post-kicker"><a href="../">All posts</a></p>
         <h1>Basalt vs llama.cpp, LM Studio and Ollama on an RTX 5090</h1>
-        <p class="post-meta">Published <time datetime="2026-12-20">20 December 2026</time></p>
+        <p class="post-meta">Published <time datetime="2026-12-20">20 December 2026</time>, updated <time datetime="2026-12-21">21 December 2026</time></p>
       </header>
       <div class="prose">
         <ul class="tldr">
@@ -176,6 +177,7 @@
 
         <h2>Should you switch?</h2>
         <p>If you have an RTX 50 series card or a DGX Spark and the model you want has a Basalt pack, it is worth trying: it was the fastest on every test here. Keep llama.cpp or LM Studio around for everything else. Basalt runs only on NVIDIA Blackwell GPUs (no Mac, no older cards), loads only its curated packs, needs the CUDA 13 cuBLAS libraries, and its flags change between releases.</p>
+        <p>How does Basalt compare with Strata, the engine it forked from? See <a href="/blog/basalt-vs-strata-rtx-5090/">Basalt vs Strata on the same RTX 5090</a>.</p>
         <aside class="note"><strong>In Anvil:</strong> Anvil detects a running Basalt server and benchmarks it like any other engine. Installing and starting Basalt from Anvil is not built yet. Your own numbers will differ with your GPU, driver and model, so measure them.</aside>
       </div>
       <aside class="post-cta" aria-labelledby="cta-title">

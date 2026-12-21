@@ -1,0 +1,76 @@
+---
+slug: basalt-vs-strata-rtx-5090
+title: Basalt vs Strata: what the Blackwell fork buys you on an RTX 5090
+description: Basalt is a Blackwell-only fork of Strata. On the same PC and the same model, Basalt wrote 579 tokens per second against Strata's 339, read long prompts about three times faster, and used 5 GB less VRAM. Here is where the gap comes from.
+date: 2026-12-21
+tags: engines, benchmarks, Basalt, Strata, RTX 5090, MTP, NVFP4
+---
+<ul class="tldr">
+  <li><strong>Basalt beats the engine it forked from on every test we ran:</strong> 579 against 339 tok/s on Qwen3.6-35B-A3B with drafting on, 352 against 251 with drafting off.</li>
+  <li><strong>The biggest gap is prompt reading:</strong> a 30K-token prompt starts answering in 1.1 seconds on Basalt and 3.5 seconds on Strata.</li>
+  <li><strong>It also starts faster and uses less memory:</strong> ready in 7 seconds instead of 35, with 24.5 GB of VRAM instead of 29.1 GB.</li>
+  <li><strong>Strata still runs where Basalt can't:</strong> Basalt needs an NVIDIA Blackwell GPU (RTX 50 series, DGX Spark). Strata runs GGUF files, and it couldn't run every model Basalt could.</li>
+</ul>
+
+<h2>Why this comparison</h2>
+<p>Our <a href="/blog/basalt-vs-llama-cpp-rtx-5090/">first Basalt post</a> put it against llama.cpp, LM Studio and Ollama. The fairer question: Basalt is a fork of <strong>Strata</strong>, so how much does the fork itself add? Basalt's author says the code is almost entirely rewritten for Blackwell GPUs. This post measures what that rewrite is worth.</p>
+
+<h2>The setup</h2>
+<p>Same PC as before: Windows, an RTX 5090 (32 GB) and 128 GB of RAM. Each engine ran Anvil's standard speed suite twice, and the numbers are the mean of the two runs. Context was 32K, one request at a time (one slot), thinking off, 8-bit KV cache on both.</p>
+<ul>
+  <li><strong>Basalt 0.10.0</strong> loaded its own <code>.basalt</code> pack of Qwen3.6-35B-A3B in NVFP4, a 4-bit format for Blackwell GPUs.</li>
+  <li><strong>Strata 0.2.35</strong> (engine 0.1.84) loaded the Unsloth UD-Q4_K_XL GGUF of the same model, the file llama.cpp used in the first post.</li>
+</ul>
+<p>Strata can't load Basalt's packs, so the weights are not byte-identical: both are about 4 bits per weight, in different formats. That is part of what the fork changes. We measured speed only, not answer quality.</p>
+
+<h2>Writing speed</h2>
+<!-- bars
+title: Writing speed (chat decode), Qwen3.6-35B-A3B
+unit: tok/s
+note: Mean of two runs, 32K context, one slot. Higher is better.
+Basalt, drafting on | 579 | mark
+Basalt, drafting off | 352
+Strata, drafting on | 339
+Strata, drafting off | 251
+-->
+<p>Both engines use the model's own MTP draft head, and both gain a lot from it: +64% on Basalt, +35% on Strata. Turn drafting off on both and Basalt is still 40% faster, so the lead is not only about drafting. Basalt accepted 69% of its drafted tokens (8-token verify window); Strata accepted 63% across its log, 77% with two drafts per step.</p>
+
+<h2>Reading long prompts</h2>
+<!-- bars
+title: Wait before the first token, 30K-token prompt
+unit: s
+note: Lower is better.
+Strata | 3.45
+Basalt | 1.1 | mark
+-->
+<div class="table-scroll">
+<table>
+  <caption>Everything else we measured</caption>
+  <thead>
+    <tr><th>Test</th><th class="n">Basalt</th><th class="n">Strata</th><th class="n">Basalt lead</th></tr>
+  </thead>
+  <tbody>
+    <tr><th>Long reply, drafting on<small>tok/s</small></th><td class="n">535</td><td class="n">290</td><td class="n">1.8&times;</td></tr>
+    <tr><th>Read a 16K prompt<small>tok/s</small></th><td class="n">28,200</td><td class="n">10,500</td><td class="n">2.7&times;</td></tr>
+    <tr><th>Read a 30K prompt<small>tok/s</small></th><td class="n">26,300</td><td class="n">8,500</td><td class="n">3.1&times;</td></tr>
+    <tr><th>4 requests at once<small>total tok/s, 4 slots</small></th><td class="n">480</td><td class="n">352</td><td class="n">1.4&times;</td></tr>
+    <tr><th>Ready to serve<small>seconds</small></th><td class="n">7.2</td><td class="n">about 35</td><td class="n">5&times;</td></tr>
+    <tr><th>VRAM in use<small>GB, drafting on</small></th><td class="n">24.5</td><td class="n">29.1</td><td class="n">4.6 GB less</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="table-note">Prompt reading barely changes with drafting, so the table shows one value per engine. The 30K figures come from a separate probe, not the suite.</p>
+<p>The prompt gap grows with prompt length. For coding agents, which resend long prompts on every turn, that is the number you feel first.</p>
+<p>Concurrency was the narrowest lead: with four requests at once, Basalt wrote 480 tok/s in total and Strata 352.</p>
+
+<h2>Bigger models</h2>
+<p>Strata 0.2.35 does not support Qwen3.8-27B, so there is no dense-model comparison. We also tried Mistral 5 Nano (95B MoE), which Basalt ran at 324 tok/s in the first post with part of the experts in system RAM. Strata needs its own pack for that model, and the run did not finish in time for this post. We'll add it here if it does.</p>
+
+<h2>What the fork buys you</h2>
+<ul>
+  <li><strong>On a Blackwell card, Basalt is the better choice of the two.</strong> It was faster on every test, started five times faster and left more VRAM free.</li>
+  <li><strong>Most of the gain is in reading, not writing.</strong> Writing was 1.4 to 1.8 times faster; reading long prompts was about three times faster.</li>
+  <li><strong>Drafting helps both.</strong> If you stay on Strata, keep MTP on: it was worth +35% here.</li>
+  <li><strong>Strata keeps the wider reach:</strong> it loads GGUF files and is not tied to one GPU generation. Basalt only runs on NVIDIA Blackwell and only loads its curated packs.</li>
+</ul>
+<aside class="note"><strong>In Anvil:</strong> Anvil detects a running Basalt or Strata server and benchmarks it like any other engine, so you can repeat this test on your own card. Your numbers will differ with your GPU, driver and model.</aside>

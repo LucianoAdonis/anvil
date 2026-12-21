@@ -5,8 +5,16 @@
   <link href="https://anvil.neorgon.com/blog/feed.xml" rel="self" />
   <link href="https://anvil.neorgon.com/blog/" />
   <id>https://anvil.neorgon.com/blog/</id>
-  <updated>2026-12-20T00:00:00Z</updated>
+  <updated>2026-12-21T00:00:00Z</updated>
   <author><name>Anvil</name></author>
+  <entry>
+    <title>Basalt vs Strata: what the Blackwell fork buys you on an RTX 5090</title>
+    <link href="https://anvil.neorgon.com/blog/basalt-vs-strata-rtx-5090/" />
+    <id>https://anvil.neorgon.com/blog/basalt-vs-strata-rtx-5090/</id>
+    <published>2026-12-21T00:00:00Z</published>
+    <updated>2026-12-21T00:00:00Z</updated>
+    <summary>Basalt is a Blackwell-only fork of Strata. On the same PC and the same model, Basalt wrote 579 tokens per second against Strata&#x27;s 339, read long prompts about three times faster, and used 5 GB less VRAM. Here is where the gap comes from.</summary>
+  </entry>
   <entry>
     <title>Let Anvil find your fastest llama.cpp settings</title>
     <link href="https://anvil.neorgon.com/blog/anvil-tuner-llama-cpp/" />
@@ -28,7 +36,7 @@
     <link href="https://anvil.neorgon.com/blog/basalt-vs-llama-cpp-rtx-5090/" />
     <id>https://anvil.neorgon.com/blog/basalt-vs-llama-cpp-rtx-5090/</id>
     <published>2026-12-20T00:00:00Z</published>
-    <updated>2026-12-20T00:00:00Z</updated>
+    <updated>2026-12-21T00:00:00Z</updated>
     <summary>Same model, same suite, same PC. Basalt wrote 557 tokens per second on Qwen3.6-35B-A3B, about twice llama.cpp, LM Studio and Ollama, and read long prompts 2 to 18 times faster. Here is where that lead comes from and when it shrinks.</summary>
   </entry>
 </feed>

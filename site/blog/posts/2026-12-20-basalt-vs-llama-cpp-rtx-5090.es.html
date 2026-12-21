@@ -3,6 +3,7 @@ slug: basalt-vs-llama-cpp-rtx-5090
 title: Basalt vs llama.cpp, LM Studio y Ollama en una RTX 5090
 description: Mismo modelo, misma prueba, mismo PC. Basalt escribió 557 tokens por segundo con Qwen3.6-35B-A3B, cerca del doble que llama.cpp, LM Studio y Ollama, y leyó prompts largos de 2 a 18 veces más rápido. De dónde sale esa ventaja y cuándo se achica.
 date: 2026-12-20
+updated: 2026-12-21
 tags: motores, benchmarks, Basalt, llama.cpp, LM Studio, Ollama, RTX 5090, MTP
 ---
 <ul class="tldr">
@@ -92,4 +93,5 @@ llama.cpp, --n-cpu-moe 19 + MTP | 24.8
 
 <h2>¿Vale la pena cambiarse?</h2>
 <p>Si tienes una tarjeta de la serie RTX 50 o un DGX Spark, y el modelo que quieres tiene paquete de Basalt, vale la pena probarlo: fue el más rápido en todas estas pruebas. Mantén llama.cpp o LM Studio para todo lo demás. Basalt corre solo en GPUs NVIDIA Blackwell (nada de Mac ni tarjetas anteriores), carga solo sus paquetes seleccionados, necesita las bibliotecas cuBLAS de CUDA 13 y sus opciones cambian entre versiones.</p>
+<p>¿Y contra Strata, el motor del que nació? Mira <a href="/es/blog/basalt-vs-strata-rtx-5090/">Basalt vs Strata en la misma RTX 5090</a>.</p>
 <aside class="note"><strong>En Anvil:</strong> Anvil detecta un servidor de Basalt en marcha y lo mide como a cualquier otro motor. Instalar e iniciar Basalt desde Anvil todavía no está listo. Tus números van a variar según tu GPU, tu driver y tu modelo, así que mídelos.</aside>
