@@ -116,7 +116,8 @@ const PREVIEW_SUITES = [
 function handle(cmd: string, args: Record<string, unknown> | undefined): unknown {
   switch (cmd) {
     case "app_info": return { version: "0.6.2", home: "C:/Users/you/Anvil", os: "windows" };
-    case "hardware": return f.hardware;
+    // A second disk, so the preview can show which disk a model is on and move it there.
+    case "hardware": return { ...f.hardware, disks: [...f.hardware.disks, { name: "Samsung 990 Pro", mount: "E:\\", kind: "SSD", total_bytes: 4_000_000_000_000, available_bytes: 3_100_000_000_000 }] };
     case "hardware_advice": return f.hardwareAdvice;
     case "engines_detect": return [...f.engines, ...f.moreEngines];
     case "engines_installed": return f.installed;
@@ -281,6 +282,13 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "downloads_clear_finished": queue = queue.filter((i) => !["done", "failed", "cancelled"].includes(i.state)); return null;
     case "library_adopt_plan": return f.adoptPlan;
     case "library_adopt": return { source: String(args?.path ?? ""), target: "C:/Users/you/Anvil/models/linked.gguf", mode: args?.mode, verified: true };
+    case "library_move_plan": {
+      const path = String(args?.path ?? "");
+      const dest = String(args?.dest ?? "");
+      return { items: [{ from: path, to: `${dest}/${path.split(/[\\/]/).pop()}`, size: 22_000_000_000, action: "move" }], total_bytes: 22_000_000_000, freed_bytes: 22_000_000_000, dest_root: dest, same_drive: false, adds_folder: true, linked_elsewhere: [], leaves_engine_folder: null };
+    }
+    case "library_move": return 901;
+    case "llamacpp_move_build": return 902;
     case "library_hash": return "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
     case "hub_models": return f.hubView;
     case "hub_refresh": return { version: "2026.12.01", updated: "2026-12-01", models: 36 };

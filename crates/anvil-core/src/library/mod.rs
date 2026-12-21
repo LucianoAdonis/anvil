@@ -9,6 +9,7 @@ pub mod gguf;
 pub mod hub;
 pub mod link;
 pub mod mlx;
+pub mod relocate;
 pub mod scan;
 pub mod shared;
 pub mod specialized;

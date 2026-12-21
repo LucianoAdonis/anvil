@@ -31,6 +31,20 @@ describe("Models", () => {
     expect(await screen.findByText(/fits in VRAM/i)).toBeInTheDocument();
   });
 
+  it("shows each model's disk and moves a model to another disk", async () => {
+    vi.mocked(api.hardware).mockResolvedValueOnce({
+      ...f.hardware,
+      disks: [...f.hardware.disks, { name: "Big", mount: "E:\\", kind: "SSD", total_bytes: 4_000_000_000_000, available_bytes: 3_000_000_000_000 }],
+    });
+    render(<Models />);
+    await userEvent.click(await screen.findByText("Qwen3.6-UD-Q4_K_XL.gguf"));
+    expect(await screen.findByTitle("On C:\\")).toHaveTextContent("C:");
+    await userEvent.click(await screen.findByRole("button", { name: /move to another disk/i }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Move Qwen3.6-UD-Q4_K_XL.gguf");
+    await waitFor(() => expect(api.libraryMovePlan).toHaveBeenCalledWith(expect.stringContaining("Qwen3.6-UD-Q4_K_XL.gguf"), "E:\\Anvil\\models"));
+  });
+
   it("exposes a file to LM Studio", async () => {
     render(<Models />);
     await userEvent.click(await screen.findByText("Qwen3.6-UD-Q4_K_XL.gguf"));

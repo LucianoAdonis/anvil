@@ -5,7 +5,8 @@ import FitDetails from "../components/library/FitDetails";
 import DownloadsPanel from "../components/library/DownloadsPanel";
 import AdoptFolders from "../components/library/AdoptFolders";
 import MlxLibrary from "../components/library/MlxLibrary";
-import type { DownloadItem, HfModelInfo, FitEstimate, GgufInfo, LibraryFile, SuggestedEntry, HfModel, HfFile, FitLabel } from "../lib/api";
+import MoveModel, { diskLabel, moveTargets } from "../components/library/MoveModel";
+import type { DownloadItem, MoveOutcome, HfModelInfo, FitEstimate, GgufInfo, LibraryFile, SuggestedEntry, HfModel, HfFile, FitLabel } from "../lib/api";
 import { bytes, errorText, pct, quantOf, date, num } from "../lib/format";
 import { Tip } from "../components/Tip";
 import { tipSlug } from "../lib/tips";
@@ -64,6 +65,11 @@ export default function Models() {
   // What this PC can hold and where downloads land, for the check before a download.
   const [budget, setBudget] = useState<Budget | null>(null);
   const [disk, setDisk] = useState<Disk | null>(null);
+  // Every disk and the Anvil library folder, to show where each model is and to move it.
+  const [disks, setDisks] = useState<Disk[]>([]);
+  const [libraryDir, setLibraryDir] = useState("");
+  const [moving, setMoving] = useState<LibraryFile | null>(null);
+  const [moveNote, setMoveNote] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     Promise.all([api.hardware(), api.appInfo()])
@@ -71,6 +77,8 @@ export default function Models() {
         if (!live) return;
         setBudget(budgetOf(hw));
         setDisk(diskFor(hw.disks, `${info.home}/models`));
+        setDisks(hw.disks);
+        setLibraryDir(`${info.home}${info.home.includes("\\") ? "\\" : "/"}models`);
       })
       .catch(() => {});
     return () => {
@@ -159,6 +167,7 @@ export default function Models() {
     setFitEstimate(null);
     setExposeResult(null);
     setPartsNote(null);
+    setMoveNote(null);
     try {
       const info = await api.ggufInfo(path);
       if (selectSeq.current === seq) setGgufInfo(info);
@@ -286,6 +295,25 @@ export default function Models() {
 
   const filteredFiles = files.filter((f) => !f.mmproj && !f.extra_shard);
   const selectedFile = files.find((f) => f.path === selectedPath) ?? null;
+  // Which disk each model is on, shown when models are on more than one disk or there is more than one to move to.
+  const diskOf = (f: LibraryFile) => (disks.length ? diskFor(disks, f.path) : null);
+  const showDisks = moveTargets(disks).length > 1;
+
+  const afterMove = (o: MoveOutcome) => {
+    setMoving(null);
+    const parts = [`Moved to ${o.new_path}.`];
+    if (o.profiles_updated.length) parts.push(`${o.profiles_updated.length === 1 ? "Profile" : "Profiles"} ${o.profiles_updated.join(", ")} now ${o.profiles_updated.length === 1 ? "uses" : "use"} the new path.`);
+    if (o.folder_added) parts.push("Its folder was added to your model folders.");
+    if (o.left_behind.length) parts.push(`Could not remove the original ${o.left_behind.join(", ")}; delete it yourself to free the space.`);
+    api
+      .libraryScan()
+      .then((l) => {
+        setFiles(l);
+        if (o.new_path) void handleSelectFile(o.new_path).then(() => setMoveNote(parts.join(" ")));
+      })
+      .catch(() => {});
+    setMoveNote(parts.join(" "));
+  };
   const quantFilter = downloadFilterQuant.trim().toLowerCase();
   selectRef.current = (path) => void handleSelectFile(path);
   const repoQuants = quantOptions(hfFiles, budget);
@@ -383,6 +411,7 @@ export default function Models() {
                           <span className="repo">{f.repo ?? f.root}</span>
                         </span>
                         {quant && <Chip accent>{quant}</Chip>}
+                        {showDisks && diskOf(f) && <Chip title={`On ${diskOf(f)!.mount}`}>{diskLabel(diskOf(f)!)}</Chip>}
                         {incomplete(f) && <Badge tone="bad">Incomplete: {f.shards ?? 1} of {f.shards_expected} parts</Badge>}
                         <span className="size" title={f.shards && f.shards > 1 ? `${f.shards} parts` : undefined}>{bytes(modelBytes(f))}</span>
                       </button>
@@ -504,6 +533,7 @@ export default function Models() {
                   <div className="card-foot" style={{ flexWrap: "wrap" }}>
                     {!selectedIncomplete && <RunModelButton size="md" target={{ path: selectedPath, file_name: selectedFile?.file_name ?? null, name: null }} label={selectedFile?.file_name ?? selectedPath} />}
                     <Button icon="link" onClick={handleExpose}>Add to LM Studio</Button>
+                    {selectedFile && <Button icon="folder" onClick={() => setMoving(selectedFile)}>Move to another disk</Button>}
                     {exposeResult && (
                       <span className="small muted">
                         {exposeResult === "hardlink" && "Added as a hard link (no extra disk space)."}
@@ -514,6 +544,7 @@ export default function Models() {
                       </span>
                     )}
                   </div>
+                  {moveNote && <div className="card-section"><Notice tone="success">{moveNote}</Notice></div>}
                 </Card>
               ) : (
                 <EmptyState icon="file" title="Select a model">
@@ -752,6 +783,7 @@ export default function Models() {
         </div>
       )}
 
+      {moving && <MoveModel file={moving} disks={disks} libraryDir={libraryDir} onClose={() => setMoving(null)} onMoved={afterMove} />}
       {confirm && <DownloadConfirm warning={confirm.warning} onCancel={() => setConfirm(null)} onConfirm={confirm.go} onSmaller={confirm.smaller} />}
     </div>
   );

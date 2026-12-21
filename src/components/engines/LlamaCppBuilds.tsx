@@ -1,14 +1,81 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type LlamaCppBuild } from "../../lib/api";
 import { errorText } from "../../lib/format";
-import { Badge, Button, Notice, Section, TableWrap } from "../ui";
+import { diskFor } from "../library/downloadCheck";
+import { moveTargets } from "../library/MoveModel";
+import { Badge, Button, Modal, Notice, Section, TableWrap } from "../ui";
 
 // llama.cpp builds side by side: switch the one Anvil launches with one click (rollback),
-// remove old Anvil-installed builds. External builds are listed but never removed.
+// move Anvil-installed builds to another disk (they stay listed and usable) or remove old ones.
+// External builds are listed but never moved or removed.
 export default function LlamaCppBuilds({ refreshKey = 0 }: { refreshKey?: number }) {
   const [builds, setBuilds] = useState<LlamaCppBuild[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [moving, setMoving] = useState<LlamaCppBuild | null>(null);
+  const [dest, setDest] = useState("");
+  const [moveJob, setMoveJob] = useState<number | null>(null);
+  const jobRef = useRef<number | null>(null);
+  const movingRef = useRef<LlamaCppBuild | null>(null);
+  movingRef.current = moving;
+
+  useEffect(() => {
+    let off: (() => void) | null = null;
+    let gone = false;
+    api
+      .onJobDone((e) => {
+        if (e.kind !== "move" || e.job !== jobRef.current) return;
+        jobRef.current = null;
+        setMoveJob(null);
+        const b = movingRef.current;
+        setMoving(null);
+        if (e.ok) {
+          setMessage(`Moved llama.cpp ${b?.tag ?? ""} to ${e.value ?? dest}. Its folder was added to your llama.cpp build folders${b?.active ? "; it is still the build Anvil launches" : ""}.`);
+          void load();
+        } else {
+          setError(e.message === "stopped" ? "Stopped. The build is still where it was." : e.message);
+        }
+      })
+      .then((f) => (gone ? f() : (off = f)))
+      .catch(() => {});
+    return () => {
+      gone = true;
+      off?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function openMove(b: LlamaCppBuild) {
+    setError(null);
+    setMessage(null);
+    setDest("");
+    setMoving(b);
+    // Suggest the disk with the most free space other than the build's own.
+    api
+      .hardware()
+      .then((hw) => {
+        const here = diskFor(hw.disks, b.dir);
+        const best = moveTargets(hw.disks).filter((d) => d.mount !== here?.mount).sort((x, y) => y.available_bytes - x.available_bytes)[0];
+        if (!best) return;
+        const sep = best.mount.includes("\\") || /^[A-Za-z]:/.test(best.mount) ? "\\" : "/";
+        const base = best.mount.endsWith(sep) ? best.mount : `${best.mount}${sep}`;
+        setDest((cur) => cur || `${base}Anvil${sep}engines${sep}llamacpp`);
+      })
+      .catch(() => {});
+  }
+
+  async function startMove() {
+    if (!moving) return;
+    setError(null);
+    try {
+      const id = await api.llamacppMoveBuild(moving.id, dest);
+      jobRef.current = id;
+      setMoveJob(id);
+    } catch (e) {
+      setError(errorText(e));
+      setMoving(null);
+    }
+  }
 
   async function load() {
     try {
@@ -77,6 +144,7 @@ export default function LlamaCppBuilds({ refreshKey = 0 }: { refreshKey?: number
                     <td className="actions">
                       <div className="row">
                         {!b.active && <Button size="sm" icon="check" onClick={() => void use(b)}>Use {b.tag}</Button>}
+                        {b.managed && <Button size="sm" icon="folder" onClick={() => openMove(b)}>Move {b.tag}</Button>}
                         {!b.active && b.managed && (
                           <Button size="sm" variant="danger" icon="trash" onClick={() => void remove(b)}>
                             Remove {b.tag}
@@ -91,6 +159,33 @@ export default function LlamaCppBuilds({ refreshKey = 0 }: { refreshKey?: number
           </TableWrap>
         )}
       </div>
+      {moving && (
+        <Modal
+          title={`Move llama.cpp ${moving.tag}`}
+          onClose={moveJob !== null ? () => {} : () => setMoving(null)}
+          width={540}
+          footer={
+            moveJob !== null ? (
+              <Button variant="secondary" icon="stop" onClick={() => void api.jobCancel(moveJob)}>Stop</Button>
+            ) : (
+              <>
+                <Button variant="ghost" onClick={() => setMoving(null)}>Cancel</Button>
+                <Button variant="primary" icon="folder" disabled={!dest.trim()} onClick={() => void startMove()}>Move</Button>
+              </>
+            )
+          }
+        >
+          <div className="stack small">
+            <p style={{ margin: 0, overflowWrap: "anywhere" }}>Now at {moving.dir}. It moves into a folder named {moving.id} inside the folder below, and stays listed here{moving.active ? " and active" : ""}.</p>
+            <label className="field">
+              <span>Folder</span>
+              <input className="mono" value={dest} disabled={moveJob !== null} onChange={(e) => setDest(e.target.value)} spellCheck={false} placeholder={"D:\\Anvil\\engines\\llamacpp"} />
+            </label>
+            <p className="muted" style={{ margin: 0 }}>Stop engines that use this build first. Once moved, Anvil lists it as an external build, so remove it from that folder yourself when you no longer need it.</p>
+            {moveJob !== null && <p className="muted" style={{ margin: 0 }}>Moving…</p>}
+          </div>
+        </Modal>
+      )}
     </Section>
   );
 }
