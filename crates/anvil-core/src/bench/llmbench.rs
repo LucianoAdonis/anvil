@@ -62,6 +62,7 @@ pub fn engine_from_runtime(name: &str) -> EngineKind {
         "mlxlm" | "mlx-lm" | "mlx_lm" => EngineKind::MlxLm,
         "basalt" => EngineKind::Basalt,
         "mistralrs" | "mistral.rs" => EngineKind::MistralRs,
+        "magnitude" => EngineKind::Magnitude,
         "dmr" | "docker-model-runner" => EngineKind::DockerModelRunner,
         _ => EngineKind::OpenAiCompatible,
     }
@@ -90,6 +91,7 @@ fn runtime_name(k: EngineKind) -> &'static str {
         EngineKind::Basalt => "basalt",
         EngineKind::MistralRs => "mistralrs",
         EngineKind::DockerModelRunner => "dmr",
+        EngineKind::Magnitude => "magnitude",
     }
 }
 

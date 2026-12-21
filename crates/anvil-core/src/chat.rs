@@ -395,6 +395,7 @@ pub async fn stream_chat_keyed(
             b.insert(k.clone(), v.clone());
         }
     }
+    crate::engines::magnitude::fit_body(base_url, &mut body);
     // An idle limit, not a total one: a long answer is never cut, a dead server is.
     let client = reqwest::Client::builder().read_timeout(Duration::from_secs(1800)).no_proxy().build()?;
     let started = Instant::now();

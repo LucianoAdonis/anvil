@@ -138,9 +138,9 @@ export function StartEngine({ onStarted, onOpenEngines }: { onStarted: () => Pro
 /** The note Rust puts on a llama-server in router mode (anvil-core engines::identify ROUTER_NOTE). */
 const ROUTER_NOTE = "llama.cpp router";
 
-/** Engines that load a model on its first request: Ollama, llama-swap and the llama.cpp router. */
+/** Engines that load a model on its first request: Ollama, llama-swap, Magnitude and the llama.cpp router. */
 export function loadsOnDemand(engine: Pick<EngineStatus, "kind" | "note">): boolean {
-  return engine.kind === "ollama" || engine.kind === "llamaswap" || (engine.kind === "llamacpp" && (engine.note ?? "").startsWith(ROUTER_NOTE));
+  return engine.kind === "ollama" || engine.kind === "llamaswap" || engine.kind === "magnitude" || (engine.kind === "llamacpp" && (engine.note ?? "").startsWith(ROUTER_NOTE));
 }
 
 /** The engine runs but has no chat model loaded: load one (LM Studio) or pick one that loads on demand. */

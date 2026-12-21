@@ -84,6 +84,16 @@ describe("Engines: more engines", () => {
     expect(within(basalt).queryByRole("button", { name: /launch/i })).not.toBeInTheDocument();
   });
 
+  it("lists Magnitude with its own logo and shows its installer script without running it", async () => {
+    vi.mocked(api.enginesDetect).mockResolvedValue([]);
+    render(<Engines />);
+    const magnitude = within(await openConnect()).getByRole("article", { name: "Magnitude" });
+    expect(within(magnitude).getByRole("img", { name: "Magnitude logo" })).toBeInTheDocument();
+    expect(within(magnitude).getByText(/Anvil finds it on port 10100/)).toBeInTheDocument();
+    expect(within(magnitude).getByText("irm https://magnitude.dev/install.ps1 | iex")).toBeInTheDocument();
+    expect(within(magnitude).queryByRole("button", { name: /install/i })).not.toBeInTheDocument();
+  });
+
   it("marks an engine Anvil has not tested with an Untested badge", async () => {
     vi.mocked(api.enginesDetect).mockResolvedValue([]);
     vi.mocked(api.engineCatalog).mockResolvedValue([...f.catalog, ...f.moreCatalog].map((c) => (c.info.kind === "basalt" ? { ...c, info: { ...c.info, untested: true } } : c)));

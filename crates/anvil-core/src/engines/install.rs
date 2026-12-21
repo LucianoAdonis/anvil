@@ -120,6 +120,9 @@ fn more_plans(kind: EngineKind, os: Os) -> InstallPlan {
         // cublasLt64_13.dll; NVIDIA's `nvidia-cublas` wheel (no admin) puts it in
         // `nvidia\cu13\bin\x86_64`, which then goes on PATH.
         Basalt => plan(kind, "Basalt runs only on NVIDIA Blackwell GPUs (RTX 50 series, DGX Spark) on Windows or Linux, with an R580 or newer driver. Anvil does not install it yet: unpack the archive from its latest release, run `uv sync` and `bin/basalt doctor` in its folder, download a .basalt pack, and start `bin/basalt serve --config basalt_config.json`; Anvil finds it on port 8080. If doctor says cuBLAS 13 did not load and there is no CUDA 13 toolkit, `uv pip install nvidia-cublas` into a separate venv works without admin rights: put its `nvidia/cu13/bin/x86_64` folder on PATH before starting Basalt.", "https://github.com/jesdga95/basalt/releases/latest", None, Some(if os == Os::Windows { "uv sync; .\\bin\\basalt.exe doctor; .\\bin\\basalt.exe serve --config basalt_config.json" } else { "uv sync && bin/basalt doctor && bin/basalt serve --config basalt_config.json" })),
+        // Its installers are a download page and a script fetched and run in one step, so Anvil shows
+        // the command and the user runs it (see LocalAI).
+        Magnitude => plan(kind, "Install the desktop app from its download page, or only the command-line server with the command shown (per user, no admin). Anvil does not run downloaded scripts it cannot check. Open the app, or run `magnitude serve`, and Anvil finds it on port 10100. It can use the GGUF files you already have: add their folder in Magnitude under Settings, Storage, Model locations.", "https://magnitude.dev/download", None, Some(if os == Os::Windows { "irm https://magnitude.dev/install.ps1 | iex" } else { "curl -fsSL https://magnitude.dev/install.sh | sh" })),
         _ => plan(kind, "Any OpenAI-compatible server can be added by URL in Settings.", "https://platform.openai.com/docs/api-reference/chat", None, None),
     }
 }
@@ -351,6 +354,8 @@ fn known_locations(kind: EngineKind, engines_dir: &Path) -> Vec<PathBuf> {
         | EngineKind::Basalt
         | EngineKind::MistralRs
         | EngineKind::DockerModelRunner => vec![],
+        // The CLI-only installer; the desktop app puts `magnitude` on PATH.
+        EngineKind::Magnitude => vec![home.join(".magnitude").join("bin").join("magnitude"), local.join("Programs").join("Magnitude CLI").join("magnitude.exe")],
     }
 }
 
@@ -373,6 +378,7 @@ fn cli_name(kind: EngineKind) -> Option<&'static str> {
         EngineKind::Basalt => Some("basalt"),
         EngineKind::MistralRs => Some("mistralrs"),
         EngineKind::DockerModelRunner => Some("docker"),
+        EngineKind::Magnitude => Some("magnitude"),
         EngineKind::TabbyApi | EngineKind::TextGen | EngineKind::Gpt4All | EngineKind::Msty => None,
     }
 }

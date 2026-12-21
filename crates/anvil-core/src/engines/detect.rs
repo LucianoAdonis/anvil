@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use super::magnitude;
 use super::identify::{self, Reply, Responses, PROBE_PATHS};
 use super::probe;
 use super::{EngineKind, EngineStatus};
@@ -11,13 +12,15 @@ use crate::Result;
 /// default port (Strata, llama-swap, llamafile, LocalAI and a hand-started MLX-LM all use 8080;
 /// Anvil starts MLX-LM on 8090; TabbyAPI and text-generation-webui both use 5000). Sources for each port are in `identify.rs` and the
 /// engine catalog.
-pub const DEFAULT_PORTS: &[u16] = &[1234, 1235, 8080, 8081, 8090, 11434, 9931, 5001, 8000, 30000, 5000, 1337, 13305, 4891, 11964, 6767];
+pub const DEFAULT_PORTS: &[u16] = &[1234, 1235, 8080, 8081, 8090, 11434, 9931, 5001, 8000, 30000, 5000, 1337, 13305, 4891, 11964, 6767, 10100];
 
 /// Earlier defaults, upgraded by `upgrade_ports`.
 pub const LEGACY_DEFAULT_PORTS: &[&[u16]] = &[
     &[1234, 1235, 8080, 8081, 11434, 9931],
     // Before MLX-LM moved to 8090 (2026-12-01).
     &[1234, 1235, 8080, 8081, 11434, 9931, 5001, 8000, 30000, 5000, 1337, 13305, 4891, 11964, 6767],
+    // Before Magnitude on 10100 (2026-12-21).
+    &[1234, 1235, 8080, 8081, 8090, 11434, 9931, 5001, 8000, 30000, 5000, 1337, 13305, 4891, 11964, 6767],
 ];
 
 pub fn client(timeout: Duration) -> reqwest::Client {
@@ -88,7 +91,7 @@ fn port_of(base: &str) -> Option<u16> {
 /// when nothing listens there. The identifying paths (`identify::PROBE_PATHS`) are fetched
 /// in parallel; `identify::identify` decides.
 pub async fn probe_url(client: &reqwest::Client, base_url: &str, api_key: Option<&str>) -> Result<Option<EngineStatus>> {
-    let base = base_url.trim_end_matches('/').trim_end_matches("/v1").to_string();
+    let base = magnitude::api_base(base_url);
     let models = get(client, &format!("{base}/v1/models"), api_key, None).await;
     match &models {
         None => return Ok(None),
@@ -106,10 +109,16 @@ pub async fn probe_url(client: &reqwest::Client, base_url: &str, api_key: Option
             (who, Responses { port: port_of(&base), models, lmstudio_models: lms, ..Default::default() })
         }
         None => {
-            let urls: Vec<String> = PROBE_PATHS.iter().map(|p| format!("{base}{p}")).collect();
-            let probes = futures_util::future::join_all(urls.iter().map(|u| get(client, u, api_key, Some(PROBE_TIMEOUT)))).await;
+            let magnitude = magnitude_at(client, &base, models.as_ref()).await;
+            // A server that named itself needs none of the other identifying requests.
+            let probes = if magnitude.is_some() {
+                vec![]
+            } else {
+                let urls: Vec<String> = PROBE_PATHS.iter().map(|p| format!("{base}{p}")).collect();
+                futures_util::future::join_all(urls.iter().map(|u| get(client, u, api_key, Some(PROBE_TIMEOUT)))).await
+            };
             let r = Responses::from_probes(port_of(&base), models, probes);
-            let Some(who) = identify::identify(&r) else { return Ok(None) };
+            let Some(who) = magnitude.or_else(|| identify::identify(&r)) else { return Ok(None) };
             remember_identity(&base, fingerprint, &who);
             (who, r)
         }
@@ -138,12 +147,25 @@ pub async fn probe_url(client: &reqwest::Client, base_url: &str, api_key: Option
     if who.kind == EngineKind::MistralRs && list.len() > 1 {
         list.retain(|m| m.id != "default");
     }
+    // Magnitude lists what is ready to run and does not say what is in memory.
+    if who.kind == EngineKind::Magnitude {
+        for m in list.iter_mut() {
+            m.loaded = false;
+        }
+    }
     if let Some(ctx) = who.context_length {
         for m in list.iter_mut() {
             m.context_length.get_or_insert(ctx);
         }
     }
     Ok(Some(EngineStatus { kind: who.kind, base_url: base, running: true, version: who.version, models: list, note: who.note }))
+}
+
+/// Magnitude behind a base URL under `/inference`: only the server's root `/health` names it.
+async fn magnitude_at(client: &reqwest::Client, base: &str, models: Option<&Reply>) -> Option<identify::Identity> {
+    let origin = magnitude::origin(base)?;
+    let health = get(client, &format!("{origin}/health"), None, Some(PROBE_TIMEOUT)).await?;
+    magnitude::identify(&health, models.is_some_and(|m| matches!(m.status, 401 | 403)))
 }
 
 /// How long an identity is reused while the server's model list stays the same.
@@ -219,7 +241,9 @@ pub async fn detect_urls(urls: &[String], key_for: impl Fn(&str) -> Option<Strin
     let mut seen: Vec<String> = Vec::new();
     let mut futures = Vec::new();
     for url in urls {
-        let norm = url.trim().trim_end_matches('/').trim_end_matches("/v1").replace("://localhost", "://127.0.0.1").to_ascii_lowercase();
+        // Magnitude's port gets its /inference path here, so its stored key is found too.
+        let url = &magnitude::api_base(url);
+        let norm = url.replace("://localhost", "://127.0.0.1").to_ascii_lowercase();
         if seen.contains(&norm) {
             continue;
         }
@@ -241,6 +265,7 @@ mod tests {
         assert_eq!(upgrade_ports(&[1234, 1235, 8080, 8081, 11434, 9931]), DEFAULT_PORTS.to_vec());
         assert_eq!(upgrade_ports(&[1234, 8080]), vec![1234, 8080]);
         assert_eq!(upgrade_ports(LEGACY_DEFAULT_PORTS[1]), DEFAULT_PORTS.to_vec(), "8090 (MLX-LM) is added");
+        assert_eq!(upgrade_ports(LEGACY_DEFAULT_PORTS[2]), DEFAULT_PORTS.to_vec(), "10100 (Magnitude) is added");
         assert_eq!(upgrade_ports(DEFAULT_PORTS), DEFAULT_PORTS.to_vec());
         let mut sorted = DEFAULT_PORTS.to_vec();
         sorted.sort();

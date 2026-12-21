@@ -20,6 +20,7 @@ const META: Record<string, { monogram: string; color: string }> = {
   gpt4all: { monogram: "G4", color: "#059669" },
   msty: { monogram: "MS", color: "#6d28d9" },
   basalt: { monogram: "BA", color: "#44403c" },
+  magnitude: { monogram: "MG", color: "#0369a1" },
 };
 
 const BY_NAME: Record<string, string> = {

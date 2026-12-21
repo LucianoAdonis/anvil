@@ -16,7 +16,7 @@ function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
 export type EngineKind =
   | "strata" | "lmstudio" | "llamacpp" | "ollama" | "openai"
   | "koboldcpp" | "llamafile" | "llamaswap" | "mlxlm" | "vllm" | "sglang" | "tabbyapi" | "textgen"
-  | "jan" | "localai" | "lemonade" | "gpt4all" | "msty" | "basalt" | "mistralrs" | "dmr";
+  | "jan" | "localai" | "lemonade" | "gpt4all" | "msty" | "basalt" | "mistralrs" | "dmr" | "magnitude";
 
 export const ENGINE_NAMES: Record<EngineKind, string> = {
   strata: "Strata",
@@ -40,6 +40,7 @@ export const ENGINE_NAMES: Record<EngineKind, string> = {
   basalt: "Basalt",
   mistralrs: "mistral.rs",
   dmr: "Docker Model Runner",
+  magnitude: "Magnitude",
 };
 
 export interface EngineModel {
