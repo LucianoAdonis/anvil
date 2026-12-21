@@ -1,0 +1,76 @@
+---
+slug: basalt-vs-strata-rtx-5090
+title: Basalt vs Strata: lo que gana el fork para Blackwell en una RTX 5090
+description: Basalt es un fork de Strata solo para Blackwell. En el mismo PC y con el mismo modelo, Basalt escribió 579 tokens por segundo contra 339 de Strata, leyó prompts largos unas tres veces más rápido y usó 5 GB menos de VRAM. De dónde sale la diferencia.
+date: 2026-12-21
+tags: motores, benchmarks, Basalt, Strata, RTX 5090, MTP, NVFP4
+---
+<ul class="tldr">
+  <li><strong>Basalt le gana al motor del que nació en todas las pruebas:</strong> 579 contra 339 tok/s con Qwen3.6-35B-A3B y drafting activado, 352 contra 251 sin drafting.</li>
+  <li><strong>La mayor diferencia está en la lectura de prompts:</strong> con un prompt de 30K tokens, Basalt empieza a responder en 1,1 segundos y Strata en 3,5.</li>
+  <li><strong>También arranca antes y usa menos memoria:</strong> listo en 7 segundos en vez de 35, con 24,5 GB de VRAM en vez de 29,1 GB.</li>
+  <li><strong>Strata sigue llegando donde Basalt no:</strong> Basalt necesita una GPU NVIDIA Blackwell (serie RTX 50, DGX Spark). Strata corre archivos GGUF, aunque no pudo correr todos los modelos que corre Basalt.</li>
+</ul>
+
+<h2>Por qué esta comparación</h2>
+<p>Nuestro <a href="/es/blog/basalt-vs-llama-cpp-rtx-5090/">primer artículo sobre Basalt</a> lo enfrentó a llama.cpp, LM Studio y Ollama. La pregunta más justa es otra: Basalt es un fork de <strong>Strata</strong>, así que ¿cuánto aporta el fork en sí? Su autor dice que el código está casi entero reescrito para GPUs Blackwell. Este artículo mide cuánto vale esa reescritura.</p>
+
+<h2>El montaje</h2>
+<p>El mismo PC de antes: Windows, una RTX 5090 (32 GB) y 128 GB de RAM. Cada motor corrió dos veces la prueba de velocidad estándar de Anvil, y los números son el promedio de ambas. Contexto de 32K, una solicitud a la vez (un slot), thinking desactivado y caché KV de 8 bits en los dos.</p>
+<ul>
+  <li><strong>Basalt 0.10.0</strong> cargó su propio paquete <code>.basalt</code> de Qwen3.6-35B-A3B en NVFP4, un formato de 4 bits para GPUs Blackwell.</li>
+  <li><strong>Strata 0.2.35</strong> (motor 0.1.84) cargó el GGUF UD-Q4_K_XL de Unsloth del mismo modelo, el mismo archivo que usó llama.cpp en el primer artículo.</li>
+</ul>
+<p>Strata no puede cargar los paquetes de Basalt, así que los pesos no son idénticos: ambos rondan los 4 bits por peso, en formatos distintos. Eso es parte de lo que cambia el fork. Medimos solo velocidad, no la calidad de las respuestas.</p>
+
+<h2>Velocidad de escritura</h2>
+<!-- bars
+title: Velocidad de escritura (chat decode), Qwen3.6-35B-A3B
+unit: tok/s
+note: Promedio de dos corridas, contexto de 32K, un slot. Más es mejor.
+Basalt, con drafting | 579 | mark
+Basalt, sin drafting | 352
+Strata, con drafting | 339
+Strata, sin drafting | 251
+-->
+<p>Los dos motores usan el cabezal de borrador MTP del propio modelo, y los dos ganan mucho con él: +64% en Basalt, +35% en Strata. Sin drafting en ninguno, Basalt sigue siendo 40% más rápido, así que la ventaja no es solo el drafting. Basalt aceptó el 69% de sus tokens de borrador (ventana de verificación de 8 tokens); Strata aceptó el 63% en todo su registro, 77% con dos borradores por paso.</p>
+
+<h2>Lectura de prompts largos</h2>
+<!-- bars
+title: Espera antes del primer token, prompt de 30K tokens
+unit: s
+note: Menos es mejor.
+Strata | 3.45
+Basalt | 1.1 | mark
+-->
+<div class="table-scroll">
+<table>
+  <caption>Todo lo demás que medimos</caption>
+  <thead>
+    <tr><th>Prueba</th><th class="n">Basalt</th><th class="n">Strata</th><th class="n">Ventaja de Basalt</th></tr>
+  </thead>
+  <tbody>
+    <tr><th>Respuesta larga, con drafting<small>tok/s</small></th><td class="n">535</td><td class="n">290</td><td class="n">1,8&times;</td></tr>
+    <tr><th>Leer un prompt de 16K<small>tok/s</small></th><td class="n">28.200</td><td class="n">10.500</td><td class="n">2,7&times;</td></tr>
+    <tr><th>Leer un prompt de 30K<small>tok/s</small></th><td class="n">26.300</td><td class="n">8.500</td><td class="n">3,1&times;</td></tr>
+    <tr><th>4 solicitudes a la vez<small>tok/s en total, 4 slots</small></th><td class="n">480</td><td class="n">352</td><td class="n">1,4&times;</td></tr>
+    <tr><th>Listo para servir<small>segundos</small></th><td class="n">7,2</td><td class="n">cerca de 35</td><td class="n">5&times;</td></tr>
+    <tr><th>VRAM en uso<small>GB, con drafting</small></th><td class="n">24,5</td><td class="n">29,1</td><td class="n">4,6 GB menos</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="table-note">La lectura de prompts casi no cambia con el drafting, así que la tabla muestra un valor por motor. Las cifras de 30K vienen de una medición aparte, no de la prueba estándar.</p>
+<p>La diferencia en lectura crece con el largo del prompt. Para agentes de código, que reenvían prompts largos en cada turno, es el número que se nota primero.</p>
+<p>La concurrencia fue la ventaja más chica: con cuatro solicitudes a la vez, Basalt escribió 480 tok/s en total y Strata 352.</p>
+
+<h2>Modelos más grandes</h2>
+<p>Strata 0.2.35 no soporta Qwen3.8-27B, así que no hay comparación con un modelo denso. También probamos Mistral 5 Nano (MoE de 95B), que Basalt corrió a 324 tok/s en el primer artículo con parte de los expertos en la RAM del sistema. Strata necesita su propio paquete para ese modelo, y la corrida no terminó a tiempo para este artículo. Si termina, la agregamos aquí.</p>
+
+<h2>Lo que gana el fork</h2>
+<ul>
+  <li><strong>Con una tarjeta Blackwell, Basalt es la mejor opción de los dos.</strong> Fue más rápido en todas las pruebas, arrancó cinco veces antes y dejó más VRAM libre.</li>
+  <li><strong>La mayor ganancia está en la lectura, no en la escritura.</strong> Escribió de 1,4 a 1,8 veces más rápido; leyó prompts largos unas tres veces más rápido.</li>
+  <li><strong>El drafting ayuda a los dos.</strong> Si te quedas con Strata, deja MTP activado: aquí valió +35%.</li>
+  <li><strong>Strata llega a más equipos:</strong> carga archivos GGUF y no depende de una generación de GPU. Basalt solo corre en NVIDIA Blackwell y solo carga sus paquetes seleccionados.</li>
+</ul>
+<aside class="note"><strong>En Anvil:</strong> Anvil detecta un servidor de Basalt o Strata en marcha y lo mide como cualquier otro motor, así que puedes repetir esta prueba en tu tarjeta. Tus números van a cambiar según tu GPU, driver y modelo.</aside>

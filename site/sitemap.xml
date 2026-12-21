@@ -27,6 +27,12 @@
     <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/" />
   </url>
   <url>
+    <loc>https://anvil.neorgon.com/blog/basalt-vs-strata-rtx-5090/</loc>
+    <lastmod>2026-12-21</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/basalt-vs-strata-rtx-5090/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/basalt-vs-strata-rtx-5090/" />
+  </url>
+  <url>
     <loc>https://anvil.neorgon.com/blog/anvil-tuner-llama-cpp/</loc>
     <lastmod>2026-12-20</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/anvil-tuner-llama-cpp/" />
@@ -40,9 +46,15 @@
   </url>
   <url>
     <loc>https://anvil.neorgon.com/blog/basalt-vs-llama-cpp-rtx-5090/</loc>
-    <lastmod>2026-12-20</lastmod>
+    <lastmod>2026-12-21</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/basalt-vs-llama-cpp-rtx-5090/" />
     <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/basalt-vs-llama-cpp-rtx-5090/" />
+  </url>
+  <url>
+    <loc>https://anvil.neorgon.com/es/blog/basalt-vs-strata-rtx-5090/</loc>
+    <lastmod>2026-12-21</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/basalt-vs-strata-rtx-5090/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/basalt-vs-strata-rtx-5090/" />
   </url>
   <url>
     <loc>https://anvil.neorgon.com/es/blog/anvil-tuner-llama-cpp/</loc>
@@ -58,7 +70,7 @@
   </url>
   <url>
     <loc>https://anvil.neorgon.com/es/blog/basalt-vs-llama-cpp-rtx-5090/</loc>
-    <lastmod>2026-12-20</lastmod>
+    <lastmod>2026-12-21</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/basalt-vs-llama-cpp-rtx-5090/" />
     <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/basalt-vs-llama-cpp-rtx-5090/" />
   </url>
