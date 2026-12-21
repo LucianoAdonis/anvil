@@ -12,6 +12,7 @@ import { errorText } from "./lib/format";
 import { TipsProvider } from "./lib/tips";
 import { ExperienceProvider, useExperience } from "./lib/experience";
 import { UpdateButton, UpdatesProvider } from "./lib/updates";
+import { WhatsNewNotice } from "./components/WhatsNew";
 import Home from "./pages/Home";
 import Engines from "./pages/Engines";
 import ChatPage from "./pages/Chat";
@@ -537,6 +538,7 @@ function Shell() {
             <GuideResume onResume={() => openGuide(guidePaused)} onEnd={() => setGuidePaused(null)} />
           ) : !onboarding && <ExperiencePrompt />}
           <StartupNotices settingsError={settingsError} info={diag} onDismissSettings={() => setSettingsError(null)} />
+          <WhatsNewNotice version={info?.version ?? null} />
           {/* One boundary per page (keyed, so another page starts clean) and one for Chat: an
               error in one leaves the sidebar, the status bar and the others working. */}
           <ErrorBoundary key={page} area={`the ${NAV.flatMap((g) => g.items).find((i) => i.id === page)?.label ?? page} page`}>

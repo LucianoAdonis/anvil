@@ -16,22 +16,20 @@ That is all most people need. The other files:
 
 ## New in this release
 
-0.6.2 is a fix release: a 20-angle review of 0.6.1 and everything it found, except new features.
+0.7.0 adds a tuner, steadier downloads, a way to move models between disks and leaner chats with tools.
 
-- **Chat on the llama.cpp router works**: Chat read the router's context as 0 and refused every message. It now reads each model's own context and tool support, and loads router models on demand. Replies also send the endpoint's API key.
-- **Sharing**: every engine Anvil supports can share results (the server refused 15 of them), you see exactly what will be sent before it goes, and a shared result can be withdrawn. Ollama cloud models are never benchmarked or shared as local.
-- **Safer installs and downloads**: llama.cpp builds are checked against their size and SHA-256, model downloads are pinned to a commit and checked, and resumed downloads are safe. arm64 and Linux CUDA llama.cpp builds, and a Stable or Nightly channel.
-- **Profiles**: an imported profile can no longer load other code or open the server to the network. Your own profiles can opt in to PATH and library variables. Duplicate, Rename and Save as copy.
-- **Benchmarks**: warm-ups, no replayed prompts across levels, comparisons on the main number, and a queue that keeps going after a reload.
-- **Models**: one row per split model, the vision projector downloads with its model, and memory fit counts sliding-window layers, several GPUs and VRAM already in use.
-- **Getting started**: a Get started list on Home installs an engine, downloads a first model, runs it and opens Chat in place. New users see six pages; the rest sit under More.
-- **Robustness**: a broken settings file is recovered instead of lost, a crash in one page no longer takes the app down, logs go to `~/Anvil/logs`, and Settings > About can create a diagnostics file.
-- **Thinking off** now uses llama.cpp's `--reasoning off` on builds that have it.
-- **Accessibility and look**: reduced motion, focus rings, a skip link, local date and number formats, and the 3D PC in the app's colours.
+- **Tuner**: Optimize can now check its suggested llama.cpp settings with real runs on your PC ("Check it with real runs", then "Start tuning"). It tries drafting, offload, batch sizes, KV cache type and threads one at a time, keeps a change only when it is clearly faster, and saves the winner as a profile. From a terminal: `anvil tune <model.gguf>`.
+- **Steadier downloads**: Settings > Downloads has a speed limit, the number of connections and files at once, and a **Stable** preset (one file, one connection, 10 MB/s) for home routers that hang under load. A stuck connection now gives up after 60 seconds and the download picks up where it stopped, retrying for up to about 9 minutes.
+- **Move to another disk**: free space on a full disk by moving a model (every part, plus its vision file) or a llama.cpp build to another disk instead of deleting it. Profiles follow the new path and Anvil keeps listing the model.
+- **Leaner chats**: long chats keep the engine's prompt cache instead of making it re-read the whole history every turn, and a line under each reply shows how much of the prompt came from the cache. With many tools, Chat sends the few that match your message and loads the rest on request; skills load only when used.
+- **Tool check**: a new benchmark that tells you whether a model can use tools reliably (seven tasks against 40 tools), with and without the tool loadout.
+- **Optimizer and results**: split models get 1.5 GB more VRAM headroom and no drafting (it made them slower), llama.cpp results now record the KV cache type and flash attention, and split GGUFs are named without the shard number.
+- **Router and Basalt fixes**: router benchmarks keep the model's quant and context, the router list shows the context a model really runs with, and Basalt (checked on a real 0.9.0 server) reports its quant and KV cache and is recognised while it loads.
+- **Release notes in the app**: Settings > About shows what is new before you install an update, and Anvil shows this list once after it updates.
 
-Tested against a real llama.cpp router on a Mac (build b12359). Not yet tried on Windows with real engines, so please report what you see.
+Not yet tried with real engines on every platform: the tuner has not had a GPU run, and moving models across real disks was checked by tests only, so please report what you see. A 1.9 GB download held its speed cap with no stalls on a Mac.
 
-0.6.0 brought one llama.cpp router for every profile: see the [0.6.0 notes](https://github.com/LucianoAdonis/anvil/releases/tag/v0.6.0). Older notes: [0.6.1](https://github.com/LucianoAdonis/anvil/releases/tag/v0.6.1), [0.5.2](https://github.com/LucianoAdonis/anvil/releases/tag/v0.5.2). Copies of 0.4.x cannot update by themselves (the update key changed), so install once from the download links.
+Older notes: [0.6.2](https://github.com/LucianoAdonis/anvil/releases/tag/v0.6.2), [0.6.0](https://github.com/LucianoAdonis/anvil/releases/tag/v0.6.0). Copies of 0.4.x cannot update by themselves (the update key changed), so install once from the download links.
 
 ## Before you install
 

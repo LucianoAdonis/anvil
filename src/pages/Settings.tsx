@@ -6,6 +6,8 @@ import { EXPERIENCE_CHOICES, useExperience } from "../lib/experience";
 import { RouterOptions } from "../components/engines/RouterOptions";
 import { chooseTheme, getTheme, THEME_CHOICES, useTheme, type ThemeChoice } from "../lib/theme";
 import { useUpdates } from "../lib/updates";
+import { newInRelease } from "../lib/releaseNotes";
+import { ReleaseNotes } from "../components/WhatsNew";
 import { Badge, Button, Card, Notice, PageHeader, SegmentedControl, Toggle } from "../components/ui";
 import { HelpTip } from "../components/help/HelpTip";
 import { useHelp } from "../components/help/HelpContext";
@@ -411,6 +413,12 @@ export default function SettingsPage() {
               {updates.status === "installing" && "Installing the update..."}
             </p>
             {updates.error && <Notice tone="error">Update: {updates.error}</Notice>}
+            {updates.status !== "installing" && updates.update && newInRelease(updates.update.notes) && (
+              <details className="whats-new" open>
+                <summary>What's new in v{updates.update.version}</summary>
+                <ReleaseNotes text={newInRelease(updates.update.notes) ?? ""} />
+              </details>
+            )}
             <WhatAnvilChanges />
             <p className="small muted">
               Portable mode <HelpTip term="portable" />: put an empty portable.flag file next to the Anvil program to keep everything in an AnvilData folder beside it, or set ANVIL_HOME to any folder.

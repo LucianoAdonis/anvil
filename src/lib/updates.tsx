@@ -119,7 +119,7 @@ export function UpdateButton() {
       className="btn btn-primary btn-sm btn-block update-ready"
       onClick={() => void install()}
       disabled={waiting || status === "installing"}
-      title={waiting ? `Waits for ${jobs} running job${jobs === 1 ? "" : "s"} to finish` : `Install Anvil ${update.version} and restart`}
+      title={waiting ? `Waits for ${jobs} running job${jobs === 1 ? "" : "s"} to finish` : `Install Anvil ${update.version} and restart. What's new: Settings > About`}
     >
       {status === "installing" ? "Installing update..." : `Update ready: v${update.version}`}
     </button>

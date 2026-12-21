@@ -623,6 +623,11 @@ tr.selected:hover td { background: color-mix(in srgb, var(--text) 11%, transpare
 .notice.success > svg { color: var(--text); }
 .notice.warn { border-color: var(--line-strong); }
 .notice.warn > svg { color: var(--text); }
+.whats-new { margin-top: 8px; }
+.whats-new > summary { cursor: pointer; font-weight: 500; }
+.release-notes { margin-top: 6px; max-height: 320px; overflow: auto; }
+.release-notes ul { margin: 0; padding-left: 18px; }
+.release-notes li + li { margin-top: 4px; }
 .notice ul { margin: 0; padding-left: 18px; }
 .notice .notice-body { flex: 1; min-width: 0; max-width: 62ch; }
 /* Small print in a notice keeps about 75 characters a line. */

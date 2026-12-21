@@ -79,6 +79,15 @@ describe("updates", () => {
     expect(await screen.findByRole("button", { name: /install v0.4.0 and restart/i })).toBeInTheDocument();
   });
 
+  it("Settings > About shows what is new, without the download instructions", async () => {
+    vi.mocked(api.checkForUpdates).mockResolvedValue({ ...update, notes: "## Which file do I need?\n\n- the dmg\n\n## New in this release\n\n- **Tuner** finds settings\n\n## Before you install\n\nsigning" });
+    render(<UpdatesProvider auto={false}><SettingsPage /></UpdatesProvider>);
+    await userEvent.click(await screen.findByRole("button", { name: /check for updates/i }));
+    expect(await screen.findByText(/what's new in v0.4.0/i)).toBeInTheDocument();
+    expect(await screen.findByText("Tuner")).toBeInTheDocument();
+    expect(screen.queryByText(/which file do i need/i)).not.toBeInTheDocument();
+  });
+
   it("shows a failed check in Settings", async () => {
     vi.mocked(api.checkForUpdates).mockRejectedValue("offline");
     render(<UpdatesProvider auto={false}><SettingsPage /></UpdatesProvider>);
