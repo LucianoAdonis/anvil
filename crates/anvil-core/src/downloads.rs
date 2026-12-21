@@ -58,6 +58,9 @@ pub struct DownloadItem {
     /// Parallel connections in use (1 for a single stream).
     #[serde(default)]
     pub connections: u32,
+    /// A passing note while it runs, such as an automatic retry after a lost connection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notice: Option<String>,
     /// The repo commit the download is pinned to (set when it first starts), so a resume after
     /// a re-upload cannot mix two versions in one file.
     #[serde(default)]
@@ -98,6 +101,7 @@ impl DownloadQueue {
             i.speed_bps = 0.0;
             i.eta_s = None;
             i.connections = 0;
+            i.notice = None;
         }
         Ok(q)
     }
@@ -333,6 +337,164 @@ impl SpeedMeter {
     }
 }
 
+// ─── Network settings, speed limit and retries ───
+
+/// How downloads use the network (Settings, Downloads). The defaults are fast. A home router
+/// that hangs after a while at full speed wants a speed limit, fewer connections and one file
+/// at a time (`DownloadSettings::stable`).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct DownloadSettings {
+    /// Most megabytes (10^6 bytes) per second for all downloads together. 0 is no limit.
+    pub speed_limit_mbps: f64,
+    /// Connections per large file, 1 to `MAX_CONNECTIONS`.
+    pub connections: u32,
+    /// Files downloaded at the same time, 1 to `MAX_FILES_AT_ONCE`.
+    pub max_active: usize,
+    /// When a connection drops or stalls, wait and resume on its own (`retry_delay`) instead of
+    /// marking the download failed.
+    pub auto_retry: bool,
+}
+
+pub const MAX_CONNECTIONS: u32 = 8;
+pub const MAX_FILES_AT_ONCE: usize = 4;
+
+impl Default for DownloadSettings {
+    fn default() -> Self {
+        DownloadSettings { speed_limit_mbps: 0.0, connections: PARALLEL_CONNECTIONS, max_active: 2, auto_retry: true }
+    }
+}
+
+impl DownloadSettings {
+    /// The gentle preset: one file over one connection, retries on. The speed limit is kept
+    /// (only the user knows their line); without one it starts at `STABLE_LIMIT_MBPS`.
+    pub fn stable(&self) -> DownloadSettings {
+        let limit = if self.limit_bytes_per_s() > 0 { self.speed_limit_mbps } else { STABLE_LIMIT_MBPS };
+        DownloadSettings { speed_limit_mbps: limit, connections: 1, max_active: 1, auto_retry: true }
+    }
+
+    pub fn connections(&self) -> u32 {
+        self.connections.clamp(1, MAX_CONNECTIONS)
+    }
+
+    pub fn max_active(&self) -> usize {
+        self.max_active.clamp(1, MAX_FILES_AT_ONCE)
+    }
+
+    /// The limit in bytes per second, 0 for none (also for negative or odd values).
+    pub fn limit_bytes_per_s(&self) -> u64 {
+        let m = self.speed_limit_mbps;
+        if m.is_finite() && m > 0.0 { (m * 1_000_000.0) as u64 } else { 0 }
+    }
+}
+
+/// The stable preset's starting limit (about 80 Mbit/s), when the user has not set one.
+pub const STABLE_LIMIT_MBPS: f64 = 10.0;
+
+/// Seconds of unused speed a transfer may catch up on at once.
+const BURST_S: f64 = 0.25;
+
+/// One step of the speed limit, as plain arithmetic on a virtual clock: `next_free` is when
+/// the bytes sent so far are paid for. Taking `bytes` at `now` returns the new `next_free` and
+/// how long to wait before using them. An idle limiter gives at most `BURST_S` of credit.
+pub fn limit_step(next_free: f64, now: f64, bytes: u64, rate: u64) -> (f64, f64) {
+    if rate == 0 {
+        return (now, 0.0);
+    }
+    let start = next_free.max(now - BURST_S);
+    let end = start + bytes as f64 / rate as f64;
+    (end, (end - now).max(0.0))
+}
+
+/// The speed limit shared by every running download. The rate can change while they run
+/// (Settings saved); 0 turns it off.
+#[derive(Debug)]
+pub struct Throttle {
+    rate: AtomicU64,
+    origin: std::time::Instant,
+    next_free: Mutex<f64>,
+}
+
+impl Throttle {
+    pub fn new(bytes_per_s: u64) -> Throttle {
+        Throttle { rate: AtomicU64::new(bytes_per_s), origin: std::time::Instant::now(), next_free: Mutex::new(0.0) }
+    }
+
+    pub fn set_rate(&self, bytes_per_s: u64) {
+        self.rate.store(bytes_per_s, Ordering::Relaxed);
+    }
+
+    pub fn rate(&self) -> u64 {
+        self.rate.load(Ordering::Relaxed)
+    }
+
+    /// Wait until `bytes` more fit under the limit. Reading slower makes the server send
+    /// slower (TCP flow control), so the line is never filled.
+    pub async fn take(&self, bytes: u64) {
+        let rate = self.rate();
+        if rate == 0 {
+            return;
+        }
+        let wait = {
+            let mut next = self.next_free.lock().unwrap();
+            let (n, wait) = limit_step(*next, self.origin.elapsed().as_secs_f64(), bytes, rate);
+            *next = n;
+            wait
+        };
+        if wait > 0.0 {
+            tokio::time::sleep(std::time::Duration::from_secs_f64(wait.min(60.0))).await;
+        }
+    }
+}
+
+/// Pauses before automatic retries, in seconds. Six tries cover a router restart.
+pub const RETRY_DELAYS_S: [u64; 6] = [5, 15, 30, 60, 120, 300];
+
+/// How long to wait before retry number `attempt` (0 is the first retry), or `None` when the
+/// retries are used up.
+pub fn retry_delay(attempt: usize) -> Option<std::time::Duration> {
+    RETRY_DELAYS_S.get(attempt).map(|s| std::time::Duration::from_secs(*s))
+}
+
+/// A connection that stops sending for this long is dropped (and retried), instead of hanging
+/// the download forever when the router stops forwarding.
+pub const STALL_TIMEOUT_S: u64 = 60;
+pub const CONNECT_TIMEOUT_S: u64 = 30;
+
+/// The HTTP client for model downloads: stalls and slow connects end in an error that the
+/// queue retries.
+pub fn download_client() -> Result<reqwest::Client> {
+    Ok(reqwest::Client::builder()
+        .user_agent("anvil-app")
+        .connect_timeout(std::time::Duration::from_secs(CONNECT_TIMEOUT_S))
+        .read_timeout(std::time::Duration::from_secs(STALL_TIMEOUT_S))
+        .build()?)
+}
+
+/// Is this download error a network hiccup worth retrying (dropped or stalled connection, a
+/// server error, rate limiting), rather than something a retry cannot fix (a gated repo, a
+/// missing file, a bad checksum, a full disk, a pause)?
+pub fn is_retryable(e: &Error) -> bool {
+    match e {
+        Error::Http(m) => {
+            if m == "no-range" || m.starts_with(SIZE_CHANGED) || m.contains("refused the resume") || m.contains("gated") {
+                return false;
+            }
+            match http_status_in(m) {
+                Some(s) => s == 408 || s == 429 || s >= 500,
+                None => true,
+            }
+        }
+        _ => false,
+    }
+}
+
+/// The status code in an `hf::http_error` message ("<url> returned 503 Service Unavailable").
+fn http_status_in(m: &str) -> Option<u16> {
+    let rest = &m[m.rfind(" returned ")? + " returned ".len()..];
+    rest.split_whitespace().next()?.parse().ok()
+}
+
 // ─── Parallel chunks ───
 
 /// Files at least this big are fetched over several ranged connections.
@@ -411,17 +573,21 @@ pub fn use_parallel(total: u64) -> bool {
 /// Download `url` (a Hugging Face resolve URL) of `total` bytes to `dest` over
 /// `connections` ranged requests, writing each range in place in `dest.part` and recording
 /// progress in the chunk map so a pause or a restart resumes every range where it stopped.
+/// At most `connections` ranges run at once (a map planned with more, from before the setting
+/// changed, still finishes every range). `throttle` is the shared speed limit, if any.
 /// Verifies SHA-256 at the end when given. `cancel` stops all ranges (the partial file stays).
 /// Returns `Err(Error::Http("no-range"))` when the server ignores ranges, so the caller can
 /// fall back to one stream, and `Err(Error::Http("size-changed:N"))` (see `size_changed`) when
 /// the file's real length in `Content-Range` is not `total`, so the caller can plan again with N
 /// instead of writing a truncated or padded file.
+#[allow(clippy::too_many_arguments)]
 pub async fn download_chunked(
     url: &str,
     dest: &Path,
     total: u64,
     sha256: Option<&str>,
     connections: u32,
+    throttle: Option<Arc<Throttle>>,
     cancel: Arc<AtomicBool>,
     progress: Arc<dyn Fn(u64) + Send + Sync>,
 ) -> Result<()> {
@@ -443,7 +609,7 @@ pub async fn download_chunked(
             m
         }
     };
-    let client = reqwest::Client::builder().user_agent("anvil-app").build()?;
+    let client = download_client()?;
     let done_counter = Arc::new(AtomicU64::new(map.done()));
     let shared = Arc::new(Mutex::new(map));
     progress(done_counter.load(Ordering::Relaxed));
@@ -461,6 +627,7 @@ pub async fn download_chunked(
         let map_path = map_path.clone();
         let url = url.to_string();
         let cancel_others = stop_ranges.clone();
+        let throttle = throttle.clone();
         async move {
             let Some(range) = shared.lock().unwrap().range_header(i) else { return Ok(()) };
             let resp = client.get(&url).header(reqwest::header::RANGE, range).send().await?;
@@ -488,6 +655,9 @@ pub async fn download_chunked(
                     break;
                 }
                 let bytes = bytes?;
+                if let Some(t) = &throttle {
+                    t.take(bytes.len() as u64).await;
+                }
                 let room = {
                     let m = shared.lock().unwrap();
                     let c = &m.chunks[i];
@@ -517,7 +687,7 @@ pub async fn download_chunked(
             Ok::<(), Error>(())
         }
     });
-    let results = futures_util::future::join_all(tasks).await;
+    let results: Vec<Result<()>> = futures_util::stream::iter(tasks).buffer_unordered(connections.max(1) as usize).collect().await;
     let snapshot = serde_json::to_string(&*shared.lock().unwrap())?;
     crate::store::write_atomic(&map_path, snapshot.as_bytes())?;
     if cancel.load(Ordering::Relaxed) {
@@ -569,6 +739,7 @@ mod tests {
             speed_bps: 0.0,
             eta_s: None,
             connections: 0,
+            notice: None,
             revision: None,
         }
     }
@@ -748,6 +919,64 @@ mod tests {
         assert!(!part_path(&dest).exists() && !chunks_path(&dest).exists());
     }
 
+    #[test]
+    fn download_settings_clamp_and_the_stable_preset() {
+        let d = DownloadSettings::default();
+        assert_eq!((d.connections(), d.max_active(), d.limit_bytes_per_s(), d.auto_retry), (4, 2, 0, true));
+        let odd = DownloadSettings { speed_limit_mbps: -3.0, connections: 0, max_active: 99, auto_retry: false };
+        assert_eq!((odd.connections(), odd.max_active(), odd.limit_bytes_per_s()), (1, MAX_FILES_AT_ONCE, 0));
+        assert_eq!(DownloadSettings { speed_limit_mbps: f64::NAN, ..d.clone() }.limit_bytes_per_s(), 0);
+        let s = d.stable();
+        assert_eq!((s.connections, s.max_active, s.speed_limit_mbps, s.auto_retry), (1, 1, STABLE_LIMIT_MBPS, true));
+        let mine = DownloadSettings { speed_limit_mbps: 4.5, ..d.clone() }.stable();
+        assert_eq!(mine.limit_bytes_per_s(), 4_500_000, "the stable preset keeps the user's own limit");
+        // Settings files from before this field read as the defaults.
+        let old: crate::store::Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(old.downloads, DownloadSettings::default());
+        let partial: DownloadSettings = serde_json::from_str(r#"{"speed_limit_mbps": 2}"#).unwrap();
+        assert_eq!((partial.limit_bytes_per_s(), partial.connections()), (2_000_000, 4));
+    }
+
+    #[test]
+    fn the_speed_limit_paces_bytes_and_allows_a_small_burst() {
+        // 1000 bytes/s: an idle limiter lets a quarter second through at once.
+        let (next, wait) = limit_step(0.0, 10.0, 250, 1000);
+        assert_eq!((next, wait), (10.0, 0.0));
+        // Then every byte waits its turn.
+        let (next, wait) = limit_step(next, 10.0, 500, 1000);
+        assert!((next - 10.5).abs() < 1e-9 && (wait - 0.5).abs() < 1e-9);
+        // Sending 10 000 bytes in 100-byte pieces from idle, with no time passing, ends 10 s (less the burst) later.
+        let mut n = -100.0;
+        let mut last = 0.0;
+        for _ in 0..100 {
+            let (x, w) = limit_step(n, 0.0, 100, 1000);
+            n = x;
+            last = w;
+        }
+        assert!((last - 9.75).abs() < 1e-9, "{last}");
+        // No limit: never waits.
+        assert_eq!(limit_step(123.0, 1.0, 1 << 30, 0), (1.0, 0.0));
+    }
+
+    #[test]
+    fn retries_only_network_hiccups_with_growing_pauses() {
+        assert_eq!(retry_delay(0), Some(std::time::Duration::from_secs(5)));
+        assert!(retry_delay(1) < retry_delay(2));
+        assert_eq!(retry_delay(RETRY_DELAYS_S.len()), None);
+        let http = |m: &str| Error::Http(m.into());
+        assert!(is_retryable(&http("error decoding response body: operation timed out")));
+        assert!(is_retryable(&http("the server closed a connection early; resume to continue")));
+        assert!(is_retryable(&http("https://huggingface.co/x returned 503 Service Unavailable")));
+        assert!(is_retryable(&http("https://huggingface.co/x returned 429 Too Many Requests")));
+        assert!(!is_retryable(&http("https://huggingface.co/x returned 404 Not Found")));
+        assert!(!is_retryable(&http("Hugging Face refused x (403 Forbidden): the repo is probably gated.")));
+        assert!(!is_retryable(&http("no-range")));
+        assert!(!is_retryable(&http("size-changed:12")));
+        assert!(!is_retryable(&Error::Invalid("checksum mismatch".into())));
+        assert!(!is_retryable(&Error::Other("download paused".into())));
+        assert!(!is_retryable(&Error::Io(std::io::Error::other("disk full"))));
+    }
+
     /// A tiny local HTTP server that serves `body` and honours `Range` (or ignores it), so the
     /// parallel downloader is tested without the network.
     async fn serve(body: Vec<u8>, ranges: bool) -> String {
@@ -794,7 +1023,7 @@ mod tests {
         let seen = Arc::new(AtomicU64::new(0));
         let s2 = seen.clone();
         let progress: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(move |n| s2.store(n, Ordering::Relaxed));
-        download_chunked(&url, &dest, body.len() as u64, Some(&sha(&body)), 4, Arc::new(AtomicBool::new(false)), progress).await.unwrap();
+        download_chunked(&url, &dest, body.len() as u64, Some(&sha(&body)), 4, None, Arc::new(AtomicBool::new(false)), progress).await.unwrap();
         assert_eq!(std::fs::read(&dest).unwrap(), body);
         assert_eq!(seen.load(Ordering::Relaxed), body.len() as u64);
         assert!(!part_path(&dest).exists() && !chunks_path(&dest).exists());
@@ -818,7 +1047,26 @@ mod tests {
         std::fs::write(chunks_path(&dest), serde_json::to_string(&m).unwrap()).unwrap();
         assert_eq!(partial_bytes(&dest), body.len() as u64 / 2);
         let progress: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(|_| {});
-        download_chunked(&url, &dest, body.len() as u64, Some(&sha(&body)), 2, Arc::new(AtomicBool::new(false)), progress).await.unwrap();
+        download_chunked(&url, &dest, body.len() as u64, Some(&sha(&body)), 2, None, Arc::new(AtomicBool::new(false)), progress).await.unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), body);
+    }
+
+    #[tokio::test]
+    async fn fewer_connections_than_ranges_still_finish_under_the_speed_limit() {
+        let body: Vec<u8> = (0..1_000_000u32).map(|i| (i % 251) as u8).collect();
+        let url = serve(body.clone(), true).await;
+        let d = tempfile::tempdir().unwrap();
+        let dest = d.path().join("m.gguf");
+        // A map planned with 4 ranges (the old setting), resumed with 1 connection.
+        let m = ChunkMap::plan(body.len() as u64, 4);
+        std::fs::write(part_path(&dest), vec![0u8; body.len()]).unwrap();
+        std::fs::write(chunks_path(&dest), serde_json::to_string(&m).unwrap()).unwrap();
+        let progress: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(|_| {});
+        let throttle = Arc::new(Throttle::new(2_000_000));
+        let t0 = std::time::Instant::now();
+        download_chunked(&url, &dest, body.len() as u64, Some(&sha(&body)), 1, Some(throttle), Arc::new(AtomicBool::new(false)), progress).await.unwrap();
+        // 1 MB at 2 MB/s is half a second, less the quarter-second burst.
+        assert!(t0.elapsed().as_secs_f64() >= 0.2, "{:?}", t0.elapsed());
         assert_eq!(std::fs::read(&dest).unwrap(), body);
     }
 
@@ -829,12 +1077,12 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let dest = d.path().join("m.gguf");
         let progress: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(|_| {});
-        let e = download_chunked(&url, &dest, 5000, None, 2, Arc::new(AtomicBool::new(false)), progress.clone()).await.unwrap_err();
+        let e = download_chunked(&url, &dest, 5000, None, 2, None, Arc::new(AtomicBool::new(false)), progress.clone()).await.unwrap_err();
         assert!(matches!(e, Error::Http(ref m) if m == "no-range"), "{e}");
         remove_partial(&dest);
 
         let url = serve(body.clone(), true).await;
-        let e = download_chunked(&url, &dest, 5000, Some("00"), 2, Arc::new(AtomicBool::new(false)), progress).await.unwrap_err();
+        let e = download_chunked(&url, &dest, 5000, Some("00"), 2, None, Arc::new(AtomicBool::new(false)), progress).await.unwrap_err();
         assert!(e.to_string().contains("checksum mismatch"));
         assert!(!dest.exists() && !part_path(&dest).exists(), "a bad download is not kept");
     }
@@ -846,7 +1094,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let dest = d.path().join("m.gguf");
         let progress: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(|_| {});
-        let e = download_chunked(&url, &dest, 100_000, None, 2, Arc::new(AtomicBool::new(true)), progress).await.unwrap_err();
+        let e = download_chunked(&url, &dest, 100_000, None, 2, None, Arc::new(AtomicBool::new(true)), progress).await.unwrap_err();
         assert!(e.to_string().contains("paused"));
         assert!(part_path(&dest).exists() && chunks_path(&dest).exists() && !dest.exists());
     }

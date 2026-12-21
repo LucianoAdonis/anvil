@@ -59,7 +59,7 @@ pub fn run() {
             moved_to: moved.then(|| aside.display().to_string()),
         });
     }
-    let downloads = Arc::new(downloads_run::Downloads::open(store.downloads_path(), store.models_dir()));
+    let downloads = Arc::new(downloads_run::Downloads::open(store.downloads_path(), store.models_dir(), store.settings().unwrap_or_default().downloads));
     let downloads_state = downloads.clone();
     let early_store = store.clone();
     tauri::Builder::default()

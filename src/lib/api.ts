@@ -1709,6 +1709,30 @@ export interface DownloadItem {
   speed_bps: number;
   eta_s: number | null;
   connections: number;
+  /** A passing note while it runs, such as an automatic retry after a lost connection. */
+  notice?: string | null;
+}
+
+/** How model downloads use the network (anvil-core downloads::DownloadSettings). */
+export interface DownloadSettings {
+  /** Megabytes per second for all downloads together; 0 is no limit. */
+  speed_limit_mbps: number;
+  /** Connections per large file, 1 to 8. */
+  connections: number;
+  /** Files at once, 1 to 4. */
+  max_active: number;
+  /** Wait and resume on its own when a connection drops or stalls. */
+  auto_retry: boolean;
+}
+
+export const DEFAULT_DOWNLOAD_SETTINGS: DownloadSettings = { speed_limit_mbps: 0, connections: 4, max_active: 2, auto_retry: true };
+/** The stable preset (anvil-core DownloadSettings::stable): keeps the user's limit, else 10 MB/s. */
+export function stableDownloadSettings(d: DownloadSettings): DownloadSettings {
+  return { speed_limit_mbps: d.speed_limit_mbps > 0 ? d.speed_limit_mbps : 10, connections: 1, max_active: 1, auto_retry: true };
+}
+
+export interface Settings {
+  downloads?: DownloadSettings;
 }
 
 export interface EnqueueRequest {

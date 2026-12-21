@@ -46,6 +46,18 @@ describe("Settings", () => {
     expect(await screen.findByText(/saved/i)).toBeInTheDocument();
   });
 
+  it("saves the stable download preset and a custom speed limit", async () => {
+    render(<SettingsPage />);
+    await userEvent.click(await screen.findByRole("button", { name: "Use Stable" }));
+    expect(screen.getByText(/about 80 Mbit\/s/)).toBeInTheDocument();
+    const limit = screen.getByLabelText(/speed limit/i);
+    await userEvent.clear(limit);
+    await userEvent.type(limit, "6");
+    await userEvent.click(screen.getByRole("button", { name: /^save/i }));
+    await waitFor(() => expect(api.settingsSave).toHaveBeenCalled());
+    expect(vi.mocked(api.settingsSave).mock.calls[0][0].downloads).toEqual({ speed_limit_mbps: 6, connections: 1, max_active: 1, auto_retry: true });
+  });
+
   it("reads ports typed with spaces, commas or both, once each", () => {
     expect(parsePorts("1234 8080")).toEqual([1234, 8080]);
     expect(parsePorts("1234, 8080,11434 ;9931")).toEqual([1234, 8080, 11434, 9931]);

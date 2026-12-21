@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use anvil_core::downloads::{self, DownloadItem, DownloadQueue, DownloadState, SpeedMeter};
+use anvil_core::downloads::{self, DownloadItem, DownloadQueue, DownloadSettings, DownloadState, SpeedMeter, Throttle};
 use anvil_core::{hardware, hf, Error, Result};
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter};
@@ -31,6 +31,10 @@ pub struct Downloads {
     active: Mutex<HashMap<String, Active>>,
     last_emit: Mutex<Option<Instant>>,
     last_save: Mutex<Option<Instant>>,
+    /// Settings, Downloads: speed limit, connections, files at once, retries.
+    net: Mutex<DownloadSettings>,
+    /// The speed limit shared by every running download.
+    throttle: Arc<Throttle>,
 }
 
 #[derive(Deserialize)]
@@ -47,9 +51,12 @@ pub struct EnqueueRequest {
 }
 
 impl Downloads {
-    pub fn open(queue_path: PathBuf, models_dir: PathBuf) -> Downloads {
-        let queue = DownloadQueue::load(&queue_path).unwrap_or_default();
+    pub fn open(queue_path: PathBuf, models_dir: PathBuf, net: DownloadSettings) -> Downloads {
+        let mut queue = DownloadQueue::load(&queue_path).unwrap_or_default();
+        queue.max_active = net.max_active();
         Downloads {
+            throttle: Arc::new(Throttle::new(net.limit_bytes_per_s())),
+            net: Mutex::new(net),
             queue: Mutex::new(queue),
             path: queue_path,
             models_dir,
@@ -57,6 +64,16 @@ impl Downloads {
             last_emit: Mutex::new(None),
             last_save: Mutex::new(None),
         }
+    }
+
+    /// New download settings (Settings saved): the speed limit applies at once to running
+    /// downloads, files at once to the queue now, connections from the next start or retry.
+    pub fn apply_settings(self: &Arc<Self>, app: &AppHandle, net: DownloadSettings) {
+        self.throttle.set_rate(net.limit_bytes_per_s());
+        self.queue.lock().unwrap().max_active = net.max_active();
+        *self.net.lock().unwrap() = net;
+        self.changed(app);
+        self.pump(app);
     }
 
     pub fn list(&self) -> Vec<DownloadItem> {
@@ -126,6 +143,7 @@ impl Downloads {
             speed_bps: 0.0,
             eta_s: None,
             connections: 0,
+            notice: None,
             revision: None,
         };
         self.queue.lock().unwrap().enqueue(item.clone())?;
@@ -204,7 +222,7 @@ impl Downloads {
             let me = self.clone();
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
-                let r = me.run(&app, &item, flag).await;
+                let r = me.run_with_retries(&app, &item, flag).await;
                 me.finish(&app, &item, r);
             });
         }
@@ -230,6 +248,50 @@ impl Downloads {
             }
         }
         i.clone()
+    }
+
+    /// `run`, and when the connection drops or stalls (a router that stops forwarding, Wi-Fi
+    /// that comes back), wait and resume from the partial file instead of failing, with pauses
+    /// that grow (`downloads::retry_delay`). Progress since the last try resets the count, so
+    /// only a connection that stays dead gives up.
+    async fn run_with_retries(self: &Arc<Self>, app: &AppHandle, item: &DownloadItem, flag: Arc<AtomicBool>) -> Result<()> {
+        let mut attempt = 0usize;
+        let mut last_seen = item.downloaded;
+        loop {
+            // The queue's copy: `run` pins the revision and size on the first try.
+            let current = self.queue.lock().unwrap().get(&item.id).cloned().unwrap_or_else(|| item.clone());
+            let r = self.run(app, &current, flag.clone()).await;
+            let Err(e) = &r else { return r };
+            let auto = self.net.lock().unwrap().auto_retry;
+            if flag.load(Ordering::Relaxed) || !auto || !downloads::is_retryable(e) {
+                return r;
+            }
+            let now = self.queue.lock().unwrap().get(&item.id).map(|i| i.downloaded).unwrap_or(0);
+            if now > last_seen {
+                attempt = 0;
+                last_seen = now;
+            }
+            let Some(delay) = downloads::retry_delay(attempt) else { return r };
+            attempt += 1;
+            log::warn!("download {} lost its connection ({e}); retry {attempt} in {}s", item.path, delay.as_secs());
+            let tries = downloads::RETRY_DELAYS_S.len();
+            for left in (1..=delay.as_secs()).rev() {
+                if let Some(i) = self.queue.lock().unwrap().get_mut(&item.id) {
+                    i.speed_bps = 0.0;
+                    i.eta_s = None;
+                    i.notice = Some(format!("Connection lost. Retrying in {left} s (try {attempt} of {tries}). {e}"));
+                }
+                self.emit(app, true);
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                if flag.load(Ordering::Relaxed) {
+                    return Err(Error::Other("download paused".into()));
+                }
+            }
+            if let Some(i) = self.queue.lock().unwrap().get_mut(&item.id) {
+                i.notice = Some(format!("Resuming (try {attempt} of {tries})."));
+            }
+            self.emit(app, true);
+        }
     }
 
     async fn run(self: &Arc<Self>, app: &AppHandle, item: &DownloadItem, flag: Arc<AtomicBool>) -> Result<()> {
@@ -264,6 +326,9 @@ impl Downloads {
                     i.speed_bps = speed;
                     i.eta_s = eta;
                     i.connections = connections;
+                    if done > 0 && i.notice.as_deref().is_some_and(|n| n.starts_with("Resuming")) {
+                        i.notice = None;
+                    }
                 }
             }
             if me.last_save.lock().unwrap().is_none_or(|t| t.elapsed().as_secs() >= 5) {
@@ -272,15 +337,17 @@ impl Downloads {
             me.emit(&app2, false);
         };
         let url = hf::resolve_url_at(&item.repo, item.revision.as_deref(), &item.path);
+        let connections = self.net.lock().unwrap().connections();
         let mut total = item.total;
         // A second plan only after the server named the real size.
         for _ in 0..2 {
-            if !downloads::use_parallel(total) || (downloads::part_path(&dest).exists() && !downloads::chunks_path(&dest).exists()) {
+            let resumes_ranges = downloads::chunks_path(&dest).exists();
+            if !downloads::use_parallel(total) || (connections < 2 && !resumes_ranges) || (downloads::part_path(&dest).exists() && !resumes_ranges) {
                 break;
             }
             let cb = on_bytes.clone();
-            let progress: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(move |done| cb(done, total, downloads::PARALLEL_CONNECTIONS));
-            match downloads::download_chunked(&url, &dest, total, item.sha256.as_deref(), downloads::PARALLEL_CONNECTIONS, flag.clone(), progress).await {
+            let progress: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(move |done| cb(done, total, connections));
+            match downloads::download_chunked(&url, &dest, total, item.sha256.as_deref(), connections, Some(self.throttle.clone()), flag.clone(), progress).await {
                 Err(Error::Http(m)) if m == "no-range" => {
                     downloads::remove_partial(&dest);
                     break;
@@ -298,7 +365,7 @@ impl Downloads {
                 other => return other,
             }
         }
-        hf::download(&item.repo, &item.path, item.revision.as_deref(), &dest, item.sha256.as_deref(), None, &flag, move |p| on_bytes(p.downloaded, p.total, 1)).await
+        hf::download(&item.repo, &item.path, item.revision.as_deref(), &dest, item.sha256.as_deref(), None, Some(&self.throttle), &flag, move |p| on_bytes(p.downloaded, p.total, 1)).await
     }
 
     fn finish(self: &Arc<Self>, app: &AppHandle, item: &DownloadItem, r: Result<()>) {
@@ -309,6 +376,7 @@ impl Downloads {
                 i.speed_bps = 0.0;
                 i.eta_s = None;
                 i.connections = 0;
+                i.notice = None;
                 match (&r, why) {
                     (Ok(()), _) => {
                         i.state = DownloadState::Done;

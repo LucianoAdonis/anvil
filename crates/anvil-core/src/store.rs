@@ -81,6 +81,9 @@ pub struct Settings {
     /// Which llama.cpp builds Install and Update offer: stable releases (default) or nightlies.
     #[serde(default)]
     pub llamacpp_channel: crate::engines::install::LlamaCppChannel,
+    /// How model downloads use the network: speed limit, connections, files at once, retries.
+    #[serde(default)]
+    pub downloads: crate::downloads::DownloadSettings,
     /// Open every editor with its advanced options showing.
     #[serde(default)]
     pub show_advanced: bool,
@@ -226,6 +229,7 @@ impl Default for Settings {
             llamacpp_router: true,
             llamacpp_router_options: Default::default(),
             llamacpp_channel: Default::default(),
+            downloads: Default::default(),
             show_advanced: false,
             hidden_defaults: vec![],
             dismissed_tips: vec![],
