@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { Experience, Settings as SettingsType } from "../lib/api";
-import { api } from "../lib/api";
+import type { DownloadSettings, Experience, Settings as SettingsType } from "../lib/api";
+import { api, DEFAULT_DOWNLOAD_SETTINGS, stableDownloadSettings } from "../lib/api";
 import { errorText } from "../lib/format";
 import { EXPERIENCE_CHOICES, useExperience } from "../lib/experience";
 import { RouterOptions } from "../components/engines/RouterOptions";
@@ -55,6 +55,7 @@ export default function SettingsPage() {
   const [routerOpts, setRouterOpts] = useState<NonNullable<SettingsType["llamacpp_router_options"]>>({});
   const [llamaChannel, setLlamaChannel] = useState<"stable" | "nightly">("stable");
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [dl, setDl] = useState<DownloadSettings>(DEFAULT_DOWNLOAD_SETTINGS);
   const [reloadKey, setReloadKey] = useState(0);
   const help = useHelp();
   const [version, setVersion] = useState("");
@@ -91,6 +92,7 @@ export default function SettingsPage() {
         setRouterOpts(settings.llamacpp_router_options ?? {});
         setLlamaChannel(settings.llamacpp_channel === "nightly" ? "nightly" : "stable");
         setShowAdvanced(!!settings.show_advanced);
+        setDl({ ...DEFAULT_DOWNLOAD_SETTINGS, ...(settings.downloads ?? {}) });
         setVersion(appInfo.version);
         setHome(appInfo.home);
       })
@@ -150,6 +152,7 @@ export default function SettingsPage() {
         llamacpp_router_options: routerOpts,
         llamacpp_channel: llamaChannel,
         show_advanced: showAdvanced,
+        downloads: dl,
         // The level and the guide save themselves; keep what is current, not the loaded copy.
         experience: experience.chosen ?? loaded?.experience ?? null,
         onboarded: experience.onboarded || !!loaded?.onboarded,
@@ -275,6 +278,53 @@ export default function SettingsPage() {
               <textarea rows={3} value={modelDirsStr} onChange={(e) => setModelDirsStr(e.target.value)} />
               <span className="field-hint">One folder per line</span>
             </label>
+          </SettingsSection>
+
+          <SettingsSection
+            id="settings-downloads"
+            title="Downloads"
+            description="How model downloads use your connection. If your router or Wi-Fi drops after a while at full speed, use Stable or set a limit a bit below your internet speed. Applies when you save, the speed limit also to downloads already running."
+          >
+            <div className="row">
+              <Button icon="check" onClick={() => setDl(stableDownloadSettings(dl))}>Use Stable</Button>
+              <Button onClick={() => setDl(DEFAULT_DOWNLOAD_SETTINGS)}>Use Fast (default)</Button>
+            </div>
+            <div className="form-2">
+              <label>
+                Speed limit (MB/s)
+                <input
+                  type="number"
+                  min={0}
+                  step={0.5}
+                  value={dl.speed_limit_mbps}
+                  onChange={(e) => setDl({ ...dl, speed_limit_mbps: Math.max(0, Number(e.target.value) || 0) })}
+                />
+                <span className="field-hint">
+                  {dl.speed_limit_mbps > 0
+                    ? `All downloads together, about ${Math.round(dl.speed_limit_mbps * 8)} Mbit/s.`
+                    : "0 is no limit."}
+                </span>
+              </label>
+              <label>
+                Connections per file
+                <select value={dl.connections} onChange={(e) => setDl({ ...dl, connections: Number(e.target.value) })}>
+                  {[1, 2, 4, 8].map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+                <span className="field-hint">For files over 1 GB. Fewer is gentler on home routers.</span>
+              </label>
+              <label>
+                Files at once
+                <select value={dl.max_active} onChange={(e) => setDl({ ...dl, max_active: Number(e.target.value) })}>
+                  {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+            </div>
+            <Toggle
+              label="Retry when the connection drops"
+              hint="A download that stalls for a minute or loses its connection waits and resumes where it stopped (up to 6 tries, from 5 seconds to 5 minutes apart) instead of failing."
+              checked={dl.auto_retry}
+              onChange={(e) => setDl({ ...dl, auto_retry: e.target.checked })}
+            />
           </SettingsSection>
 
           <SettingsSection title="Benchmarks" description="Preselected on the Benchmarks page. Thinking off keeps results comparable across engines.">

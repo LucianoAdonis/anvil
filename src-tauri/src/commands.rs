@@ -1075,9 +1075,10 @@ pub fn settings_get(state: State<'_, AppState>) -> Result<Settings> {
 }
 
 #[tauri::command]
-pub fn settings_save(state: State<'_, AppState>, settings: Settings) -> Result<()> {
+pub fn settings_save(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> Result<()> {
     state.store.save_settings(&settings)?;
     builds::set_build_folders(&settings.llamacpp_build_folders);
+    state.downloads.apply_settings(&app, settings.downloads.clone());
     Ok(())
 }
 

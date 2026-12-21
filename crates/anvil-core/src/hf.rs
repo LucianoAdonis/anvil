@@ -310,6 +310,22 @@ fn client(token: Option<&str>) -> Result<reqwest::Client> {
     Ok(reqwest::Client::builder().user_agent("anvil-app").default_headers(headers).build()?)
 }
 
+/// `client` with the download timeouts (`downloads::download_client`): a stalled connection
+/// errors out instead of hanging.
+fn download_client(token: Option<&str>) -> Result<reqwest::Client> {
+    let mut headers = reqwest::header::HeaderMap::new();
+    if let Some(t) = token {
+        let v = reqwest::header::HeaderValue::from_str(&format!("Bearer {t}")).map_err(|e| Error::Invalid(e.to_string()))?;
+        headers.insert(reqwest::header::AUTHORIZATION, v);
+    }
+    Ok(reqwest::Client::builder()
+        .user_agent("anvil-app")
+        .default_headers(headers)
+        .connect_timeout(std::time::Duration::from_secs(crate::downloads::CONNECT_TIMEOUT_S))
+        .read_timeout(std::time::Duration::from_secs(crate::downloads::STALL_TIMEOUT_S))
+        .build()?)
+}
+
 pub async fn search(query: &str, limit: u32, token: Option<&str>) -> Result<Vec<HfModel>> {
     let url = format!("{HF}/api/models");
     let resp = client(token)?
@@ -436,6 +452,7 @@ pub async fn download(
     dest: &Path,
     sha256: Option<&str>,
     token: Option<&str>,
+    throttle: Option<&crate::downloads::Throttle>,
     cancel: &std::sync::atomic::AtomicBool,
     mut progress: impl FnMut(DownloadProgress),
 ) -> Result<()> {
@@ -446,7 +463,7 @@ pub async fn download(
         tokio::fs::create_dir_all(parent).await?;
     }
     for attempt in 0..2 {
-        match download_once(&url, path, &part, sha256, token, cancel, &mut progress).await? {
+        match download_once(&url, path, &part, sha256, token, throttle, cancel, &mut progress).await? {
             Some(()) => {
                 tokio::fs::rename(&part, dest).await?;
                 return Ok(());
@@ -462,12 +479,14 @@ pub async fn download(
 
 /// One attempt of `download`: `Ok(None)` when the part on disk does not match the file (a 416
 /// for another length) and must be deleted before trying again.
+#[allow(clippy::too_many_arguments)]
 async fn download_once(
     url: &str,
     path: &str,
     part: &Path,
     sha256: Option<&str>,
     token: Option<&str>,
+    throttle: Option<&crate::downloads::Throttle>,
     cancel: &std::sync::atomic::AtomicBool,
     progress: &mut impl FnMut(DownloadProgress),
 ) -> Result<Option<()>> {
@@ -489,7 +508,7 @@ async fn download_once(
             have += n as u64;
         }
     }
-    let mut req = client(token)?.get(&url);
+    let mut req = download_client(token)?.get(&url);
     if have > 0 {
         req = req.header(reqwest::header::RANGE, format!("bytes={have}-"));
     }
@@ -534,6 +553,9 @@ async fn download_once(
             return Err(Error::Other("download cancelled".into()));
         }
         let chunk = chunk?;
+        if let Some(t) = throttle {
+            t.take(chunk.len() as u64).await;
+        }
         file.write_all(&chunk).await?;
         hasher.update(&chunk);
         have += chunk.len() as u64;

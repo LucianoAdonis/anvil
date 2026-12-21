@@ -137,6 +137,7 @@ export default function DownloadsPanel({ onDone }: { onDone?: (item: DownloadIte
                   {i.state === "running" && i.speed_bps > 0 ? ` · ${bytes(i.speed_bps)}/s · ${eta(i.eta_s)}` : ""}
                   {i.state === "running" && i.connections > 1 ? ` · ${i.connections} connections` : ""}
                 </p>
+                {i.state === "running" && i.notice && <p className="small" style={{ color: "var(--warn)" }}>{i.notice}</p>}
                 {i.error && <p className="small" style={{ color: "var(--bad)" }}>{i.error}</p>}
               </div>
             );
