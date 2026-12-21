@@ -53,6 +53,7 @@ export default function SettingsPage() {
   const [shareResults, setShareResults] = useState(false);
   const [communityUrl, setCommunityUrl] = useState("");
   const [updateChecks, setUpdateChecks] = useState(true);
+  const [notifications, setNotifications] = useState(true);
   const [llamaRouter, setLlamaRouter] = useState(true);
   const [routerOpts, setRouterOpts] = useState<NonNullable<SettingsType["llamacpp_router_options"]>>({});
   const [llamaChannel, setLlamaChannel] = useState<"stable" | "nightly">("stable");
@@ -90,6 +91,7 @@ export default function SettingsPage() {
         setShareResults(!!settings.share_results);
         setCommunityUrl(settings.community_url || "");
         setUpdateChecks(settings.update_checks !== false);
+        setNotifications(settings.notifications !== false);
         setLlamaRouter(settings.llamacpp_router !== false);
         setRouterOpts(settings.llamacpp_router_options ?? {});
         setLlamaChannel(settings.llamacpp_channel === "nightly" ? "nightly" : "stable");
@@ -150,6 +152,7 @@ export default function SettingsPage() {
         share_results: shareResults,
         community_url: communityUrl,
         update_checks: updateChecks,
+        notifications,
         llamacpp_router: llamaRouter,
         llamacpp_router_options: routerOpts,
         llamacpp_channel: llamaChannel,
@@ -186,7 +189,7 @@ export default function SettingsPage() {
 
       <form id="settings-form" onSubmit={(e) => { e.preventDefault(); handleSave(); }}>
         <Card style={{ padding: "4px 24px" }}>
-          <SettingsSection title="Appearance" description="System follows your Windows, macOS or Linux setting. Changes apply and save right away.">
+          <SettingsSection id="settings-appearance" title="Appearance" description="System follows your Windows, macOS or Linux setting. Changes apply and save right away.">
             <div className="field">
               <span>Theme</span>
               <SegmentedControl<ThemeChoice>
@@ -198,7 +201,7 @@ export default function SettingsPage() {
             </div>
           </SettingsSection>
 
-          <SettingsSection title="Engine discovery" description="Anvil probes these local ports for running engines, plus any servers you list.">
+          <SettingsSection id="settings-engines" title="Engine discovery" description="Anvil probes these local ports for running engines, plus any servers you list.">
             <label>
               <span>Ports to probe <HelpTip term="port" /></span>
               <input type="text" value={portsStr} onChange={(e) => setPortsStr(e.target.value)} />
@@ -242,6 +245,12 @@ export default function SettingsPage() {
               checked={updateChecks}
               onChange={(e) => setUpdateChecks(e.target.checked)}
             />
+            <Toggle
+              label="Notify me when long work finishes"
+              hint="A system notification when a download, a benchmark or an engine install ends or fails while the Anvil window is in the background. Nothing leaves your PC."
+              checked={notifications}
+              onChange={(e) => setNotifications(e.target.checked)}
+            />
           </SettingsSection>
 
           <SettingsSection id="settings-experience" title="Experience level" description="How much Anvil explains. Applies at once.">
@@ -265,7 +274,7 @@ export default function SettingsPage() {
             />
           </SettingsSection>
 
-          <SettingsSection title="Help" description="The first-run guide, the glossary and keyboard shortcuts.">
+          <SettingsSection id="settings-help" title="Help" description="The first-run guide, the glossary and keyboard shortcuts.">
             <div className="row">
               <Button icon="sparkles" onClick={() => help.openOnboarding?.()}>Run the first-run guide</Button>
               <Button icon="info" onClick={() => help.openGlossary?.()}>Open the glossary</Button>
@@ -274,7 +283,7 @@ export default function SettingsPage() {
             <p className="small muted">Press <kbd>{MOD}</kbd> <kbd>K</kbd> anywhere to jump to a page, run an action or look up a term.</p>
           </SettingsSection>
 
-          <SettingsSection title="Models" description="Folders scanned for GGUF files, in addition to the Anvil library and each engine's own folder.">
+          <SettingsSection id="settings-models" title="Models" description="Folders scanned for GGUF files, in addition to the Anvil library and each engine's own folder.">
             <label>
               Model folders
               <textarea rows={3} value={modelDirsStr} onChange={(e) => setModelDirsStr(e.target.value)} />
@@ -289,7 +298,7 @@ export default function SettingsPage() {
           >
             <div className="row">
               <Button icon="check" onClick={() => setDl(stableDownloadSettings(dl))}>Use Stable</Button>
-              <Button onClick={() => setDl(DEFAULT_DOWNLOAD_SETTINGS)}>Use Fast (default)</Button>
+              <Button onClick={() => setDl({ ...DEFAULT_DOWNLOAD_SETTINGS, pause_during_bench: dl.pause_during_bench ?? true })}>Use Fast (default)</Button>
             </div>
             <div className="form-2">
               <label>
@@ -327,9 +336,15 @@ export default function SettingsPage() {
               checked={dl.auto_retry}
               onChange={(e) => setDl({ ...dl, auto_retry: e.target.checked })}
             />
+            <Toggle
+              label="Pause downloads while a benchmark runs"
+              hint="A download shares the disk, CPU and network with the engine and makes its numbers slower. Downloads wait in the queue during a run and start again about 10 seconds after it ends."
+              checked={dl.pause_during_bench ?? true}
+              onChange={(e) => setDl({ ...dl, pause_during_bench: e.target.checked })}
+            />
           </SettingsSection>
 
-          <SettingsSection title="Benchmarks" description="Preselected on the Benchmarks page. Thinking off keeps results comparable across engines.">
+          <SettingsSection id="settings-benchmarks" title="Benchmarks" description="Preselected on the Benchmarks page. Thinking off keeps results comparable across engines.">
             <div className="form-2">
               <label>
                 Default suite

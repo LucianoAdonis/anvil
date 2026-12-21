@@ -71,6 +71,10 @@ pub struct Settings {
     /// manual check in Settings works either way.
     #[serde(default = "default_true")]
     pub update_checks: bool,
+    /// A system notification when a download, a benchmark or an engine install ends while the
+    /// Anvil window is not in front. On by default.
+    #[serde(default = "default_true")]
+    pub notifications: bool,
     /// llama.cpp profiles and quick launches load into one llama-server router (one URL for every
     /// tool, `engines::router`). On by default; off starts each on a server of its own.
     #[serde(default = "default_true")]
@@ -226,6 +230,7 @@ impl Default for Settings {
             onboarded: false,
             experience: None,
             update_checks: true,
+            notifications: true,
             llamacpp_router: true,
             llamacpp_router_options: Default::default(),
             llamacpp_channel: Default::default(),
@@ -790,6 +795,7 @@ mod tests {
         let s: Settings = serde_json::from_str(r#"{"theme":"dark"}"#).unwrap();
         assert!(!s.onboarded);
         assert!(s.update_checks, "update checks stay on for existing installs");
+        assert!(s.notifications, "notifications are on for existing installs");
         assert!(!s.show_advanced);
         let mut st = Settings::default();
         st.update_checks = false;

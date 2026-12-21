@@ -31,9 +31,23 @@ pub struct Jobs {
     /// The benchmark job running now. One at a time: two overlapping runs share the engine and
     /// both read slow, yet were saved as valid results.
     bench: Mutex<Option<u64>>,
+    /// Called with `true` when a benchmark starts and `false` when it ends (the download queue
+    /// waits meanwhile, `Downloads::hold`).
+    bench_hook: Mutex<Option<BenchHook>>,
 }
 
+type BenchHook = Arc<dyn Fn(bool) + Send + Sync>;
+
 impl Jobs {
+    pub fn set_bench_hook(&self, hook: impl Fn(bool) + Send + Sync + 'static) {
+        *self.bench_hook.lock().unwrap() = Some(Arc::new(hook));
+    }
+    fn bench_changed(&self, running: bool) {
+        let hook = self.bench_hook.lock().unwrap().clone();
+        if let Some(h) = hook {
+            h(running);
+        }
+    }
     fn start(&self) -> (u64, Arc<AtomicBool>) {
         let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
         let flag = Arc::new(AtomicBool::new(false));
@@ -42,9 +56,16 @@ impl Jobs {
     }
     fn finish(&self, id: u64) {
         self.cancels.lock().unwrap().remove(&id);
-        let mut b = self.bench.lock().unwrap();
-        if *b == Some(id) {
-            *b = None;
+        let ended = {
+            let mut b = self.bench.lock().unwrap();
+            let ended = *b == Some(id);
+            if ended {
+                *b = None;
+            }
+            ended
+        };
+        if ended {
+            self.bench_changed(false);
         }
     }
     /// Start a benchmark job, or refuse while another one runs.
@@ -57,6 +78,8 @@ impl Jobs {
         }
         let (id, flag) = self.start();
         *b = Some(id);
+        drop(b);
+        self.bench_changed(true);
         Ok((id, flag))
     }
     /// The benchmark job running now, if any.

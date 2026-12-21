@@ -943,6 +943,8 @@ export const api = {
     listen<EngineLogEvent>("engine://log", (e) => cb(e.payload)),
   onJobDone: (cb: (e: JobDoneEvent) => void): Promise<UnlistenFn> =>
     listen<JobDoneEvent>("job://done", (e) => cb(e.payload)),
+  /** A system notification, shown only while the window is in the background and Settings allows it. */
+  notifyUser: (title: string, body: string) => invoke<boolean>("notify_user", { title, body }),
   // Integrations and presets
   integrationsList: () => invoke<ToolInfo[]>("integrations_list"),
   integrationRender: (tool: ToolId, endpoint: IntegrationEndpoint) =>
@@ -1729,12 +1731,14 @@ export interface DownloadSettings {
   max_active: number;
   /** Wait and resume on its own when a connection drops or stalls. */
   auto_retry: boolean;
+  /** Hold downloads while a benchmark runs, and start them again when it ends. */
+  pause_during_bench: boolean;
 }
 
-export const DEFAULT_DOWNLOAD_SETTINGS: DownloadSettings = { speed_limit_mbps: 0, connections: 4, max_active: 2, auto_retry: true };
+export const DEFAULT_DOWNLOAD_SETTINGS: DownloadSettings = { speed_limit_mbps: 0, connections: 4, max_active: 2, auto_retry: true, pause_during_bench: true };
 /** The stable preset (anvil-core DownloadSettings::stable): keeps the user's limit, else 10 MB/s. */
 export function stableDownloadSettings(d: DownloadSettings): DownloadSettings {
-  return { speed_limit_mbps: d.speed_limit_mbps > 0 ? d.speed_limit_mbps : 10, connections: 1, max_active: 1, auto_retry: true };
+  return { speed_limit_mbps: d.speed_limit_mbps > 0 ? d.speed_limit_mbps : 10, connections: 1, max_active: 1, auto_retry: true, pause_during_bench: d.pause_during_bench ?? true };
 }
 
 export interface Settings {
@@ -2368,6 +2372,8 @@ export interface Settings {
   experience?: Experience | null;
   /** Check for Anvil updates at start-up and every 6 hours (default on). */
   update_checks?: boolean;
+  /** System notifications when long work ends while Anvil is in the background (default on). */
+  notifications?: boolean;
   /** Open editors with advanced options showing. */
   show_advanced?: boolean;
 }

@@ -4,6 +4,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { Button } from "./ui/Button";
+import { ReportProblemButton } from "./help/ReportProblem";
 
 /** Send a UI error to anvil.log (best effort: logging must never throw). */
 export function logUiError(what: string, e: unknown, extra?: string) {
@@ -68,6 +69,7 @@ export class ErrorBoundary extends Component<Props, State> {
             {!this.props.root && <Button size="sm" onClick={() => this.setState({ error: null, stack: null })}>Try again</Button>}
             <Button size="sm" icon="refresh" onClick={() => window.location.reload()}>Reload page</Button>
             <Button size="sm" variant="ghost" onClick={this.copy}>{copied ? "Copied" : "Copy details"}</Button>
+            <ReportProblemButton size="sm" variant="ghost" what={`${capitalize(this.props.area)} hit an error. What I was doing:`} logs={errorDetails(this.props.area, error, this.state.stack)} />
           </div>
         </div>
       </div>

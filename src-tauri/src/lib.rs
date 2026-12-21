@@ -2,6 +2,7 @@
 
 mod appux;
 mod commands;
+mod desktop;
 mod downloads_run;
 mod diagnostics;
 mod engine_guard;
@@ -63,13 +64,24 @@ pub fn run() {
     let downloads_state = downloads.clone();
     let early_store = store.clone();
     tauri::Builder::default()
+        // First, so a second launch hands over to this one before anything else starts.
+        .plugin(desktop::single_instance())
         .plugin(diagnostics::log_plugin(&home))
+        .plugin(desktop::window_state())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .setup(move |app| {
             // Resume the download queue left by the last session (#12).
             downloads.pump(app.handle());
+            // Downloads wait while a benchmark runs (Settings, Downloads).
+            {
+                use tauri::Manager;
+                let dl = downloads.clone();
+                let handle = app.handle().clone();
+                app.state::<AppState>().jobs.set_bench_hook(move |running| if running { dl.hold(&handle) } else { dl.release(&handle) });
+            }
             // Engines a crash or force quit of the last session left running: take them back.
             {
                 use tauri::Manager;
@@ -99,6 +111,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::bench_preflight,
+            desktop::notify_user,
             commands::app_info,
             commands::hardware,
             commands::hardware_advice,

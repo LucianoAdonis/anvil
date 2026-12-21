@@ -4,7 +4,7 @@ import { Icon, type IconName } from "../ui";
 export interface PaletteItem {
   id: string;
   label: string;
-  group: "Pages" | "Actions" | "Profiles" | "Glossary";
+  group: "Pages" | "Actions" | "Settings" | "Profiles" | "Glossary";
   icon?: IconName;
   /** Extra words that should match (other names, descriptions). */
   keywords?: string;
