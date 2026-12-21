@@ -376,6 +376,9 @@ export default function Models() {
 
       {activeTab === "storage" && (
         <div className="stack-lg">
+          {files.length > 0 && disks.length > 0 && (
+            <DiskUse files={files} disks={disks} onSelect={(p) => { setRemoveNote(null); setActiveTab("library"); void handleSelectFile(p); }} />
+          )}
           <AdoptFolders onAdopted={() => api.libraryScan().then(setFiles).catch(() => {})} />
           <SharedStorage />
         </div>
@@ -570,12 +573,6 @@ export default function Models() {
               )}
             </aside>
           </div>
-
-          {files.length > 0 && disks.length > 0 && (
-            <section className="section">
-              <DiskUse files={files} disks={disks} onSelect={(p) => { setRemoveNote(null); void handleSelectFile(p); }} />
-            </section>
-          )}
 
           <section className="section">
             <div className="section-head">

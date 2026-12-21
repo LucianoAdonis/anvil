@@ -75,7 +75,7 @@ export default function DiskUse({ files, disks, onSelect }: { files: LibraryFile
                 aria-label={`${diskLabel(r.disk)}, models ${bytes(r.modelBytes)}, other files ${bytes(r.otherBytes)}, free ${bytes(r.disk.available_bytes)}`}
                 style={{ display: "flex", height: 10, borderRadius: 5, overflow: "hidden", background: "var(--sunken)" }}
               >
-                <span style={{ width: pctOf(r.modelBytes, r.disk.total_bytes), background: "var(--series-1)" }} />
+                <span style={{ width: pctOf(r.modelBytes, r.disk.total_bytes), minWidth: r.modelBytes > 0 ? 4 : 0, background: "var(--series-1)" }} />
                 <span style={{ width: pctOf(r.otherBytes, r.disk.total_bytes), background: "var(--text-3)", opacity: 0.45 }} />
               </div>
               <span className="small muted">
@@ -87,7 +87,7 @@ export default function DiskUse({ files, disks, onSelect }: { files: LibraryFile
       </div>
       {showTop && top.length > 0 && (
         <div className="card-section stack" style={{ gap: 6 }}>
-          <span className="small muted">Largest models. Open one to move it to another disk or delete it.</span>
+          <span className="small muted">Largest models. Open one to move it to another disk or delete it from the Library.</span>
           <ul style={{ margin: 0, paddingLeft: 0, listStyle: "none" }} className="stack small">
             {top.map((f) => {
               const d = diskFor(disks, f.path);
