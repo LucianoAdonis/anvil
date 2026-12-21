@@ -6,7 +6,9 @@ import DownloadsPanel from "../components/library/DownloadsPanel";
 import AdoptFolders from "../components/library/AdoptFolders";
 import MlxLibrary from "../components/library/MlxLibrary";
 import MoveModel, { diskLabel, moveTargets } from "../components/library/MoveModel";
-import type { DownloadItem, MoveOutcome, HfModelInfo, FitEstimate, GgufInfo, LibraryFile, SuggestedEntry, HfModel, HfFile, FitLabel } from "../lib/api";
+import RemoveModel from "../components/library/RemoveModel";
+import DiskUse from "../components/library/DiskUse";
+import type { DownloadItem, MoveOutcome, RemoveOutcome, HfModelInfo, FitEstimate, GgufInfo, LibraryFile, SuggestedEntry, HfModel, HfFile, FitLabel } from "../lib/api";
 import { bytes, errorText, pct, quantOf, date, num } from "../lib/format";
 import { Tip } from "../components/Tip";
 import { tipSlug } from "../lib/tips";
@@ -69,6 +71,8 @@ export default function Models() {
   const [disks, setDisks] = useState<Disk[]>([]);
   const [libraryDir, setLibraryDir] = useState("");
   const [moving, setMoving] = useState<LibraryFile | null>(null);
+  const [removing, setRemoving] = useState<LibraryFile | null>(null);
+  const [removeNote, setRemoveNote] = useState<string | null>(null);
   const [moveNote, setMoveNote] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -314,6 +318,15 @@ export default function Models() {
       .catch(() => {});
     setMoveNote(parts.join(" "));
   };
+  const afterRemove = (o: RemoveOutcome) => {
+    const name = removing?.file_name ?? "The model";
+    setRemoving(null);
+    setSelectedPath(null);
+    const parts = [`Deleted ${name}: ${bytes(o.freed_bytes)} freed.`];
+    if (o.failed.length) parts.push(`Could not delete ${o.failed.map(([p, why]) => `${p} (${why})`).join(", ")}.`);
+    setRemoveNote(parts.join(" "));
+    api.libraryScan().then(setFiles).catch(() => {});
+  };
   const quantFilter = downloadFilterQuant.trim().toLowerCase();
   selectRef.current = (path) => void handleSelectFile(path);
   const repoQuants = quantOptions(hfFiles, budget);
@@ -534,6 +547,7 @@ export default function Models() {
                     {!selectedIncomplete && <RunModelButton size="md" target={{ path: selectedPath, file_name: selectedFile?.file_name ?? null, name: null }} label={selectedFile?.file_name ?? selectedPath} />}
                     <Button icon="link" onClick={handleExpose}>Add to LM Studio</Button>
                     {selectedFile && <Button icon="folder" onClick={() => setMoving(selectedFile)}>Move to another disk</Button>}
+                    {selectedFile && <Button variant="ghost" icon="trash" onClick={() => setRemoving(selectedFile)}>Delete</Button>}
                     {exposeResult && (
                       <span className="small muted">
                         {exposeResult === "hardlink" && "Added as a hard link (no extra disk space)."}
@@ -547,12 +561,21 @@ export default function Models() {
                   {moveNote && <div className="card-section"><Notice tone="success">{moveNote}</Notice></div>}
                 </Card>
               ) : (
-                <EmptyState icon="file" title="Select a model">
-                  Pick a file to read its header, see Hugging Face details and check the VRAM fit at your context.
-                </EmptyState>
+<>
+                  {removeNote && <Notice tone="success">{removeNote}</Notice>}
+                  <EmptyState icon="file" title="Select a model">
+                    Pick a file to read its header, see Hugging Face details and check the VRAM fit at your context.
+                  </EmptyState>
+                </>
               )}
             </aside>
           </div>
+
+          {files.length > 0 && disks.length > 0 && (
+            <section className="section">
+              <DiskUse files={files} disks={disks} onSelect={(p) => { setRemoveNote(null); void handleSelectFile(p); }} />
+            </section>
+          )}
 
           <section className="section">
             <div className="section-head">
@@ -783,6 +806,7 @@ export default function Models() {
         </div>
       )}
 
+      {removing && <RemoveModel file={removing} onClose={() => setRemoving(null)} onRemoved={afterRemove} />}
       {moving && <MoveModel file={moving} disks={disks} libraryDir={libraryDir} onClose={() => setMoving(null)} onMoved={afterMove} />}
       {confirm && <DownloadConfirm warning={confirm.warning} onCancel={() => setConfirm(null)} onConfirm={confirm.go} onSmaller={confirm.smaller} />}
     </div>

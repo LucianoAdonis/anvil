@@ -192,6 +192,8 @@ pub fn run() {
             commands::library_adopt,
             commands::library_move_plan,
             commands::library_move,
+            commands::library_remove_plan,
+            commands::library_remove,
             commands::llamacpp_move_build,
             commands::library_hash,
             updates::check_for_updates,

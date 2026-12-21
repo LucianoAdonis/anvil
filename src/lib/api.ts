@@ -996,6 +996,10 @@ export const api = {
   libraryMovePlan: (path: string, dest: string) => invoke<ModelMovePlan>("library_move_plan", { path, dest }),
   /** Start a move; progress arrives as `job://progress` kind "move" (`MoveProgress`), `job://done` carries the `MoveOutcome` as JSON. Stop with `api.jobCancel`. */
   libraryMove: (path: string, dest: string) => invoke<number>("library_move", { path, dest }),
+  /** What deleting a library model would remove and free (anvil-core library::remove). */
+  libraryRemovePlan: (path: string) => invoke<RemovePlan>("library_remove_plan", { path }),
+  /** Delete a library model from disk: every part, its projector when nothing else uses it, and its hard links. */
+  libraryRemove: (path: string) => invoke<RemoveOutcome>("library_remove", { path }),
   /** Move an Anvil-installed llama.cpp build to `dest/<build>`; `job://done` kind "move" carries the new folder. */
   llamacppMoveBuild: (id: string, dest: string) => invoke<number>("llamacpp_move_build", { id, dest }),
   // Specialized models (Discover page), see docs/SPECIALIZED.md
@@ -1773,6 +1777,33 @@ export interface ModelMoveItem {
   size: number;
   /** "copy": a vision projector other models in the folder still use (the original stays). */
   action: "move" | "copy";
+}
+
+/** One file a delete removes (anvil-core library::remove::RemoveItem). */
+export interface RemoveItem {
+  path: string;
+  size: number;
+  /** Another name (hard link) of the file listed before it: frees no more space. */
+  link: boolean;
+  projector: boolean;
+}
+
+export interface RemovePlan {
+  items: RemoveItem[];
+  freed_bytes: number;
+  kept_projectors: string[];
+  /** Engines whose own folder held the model: they stop seeing it. */
+  engines: string[];
+  /** Names outside the scanned folders keep the data on disk (macOS and Linux tell). */
+  unseen_links: boolean;
+  /** Profiles that use the model. */
+  profiles: string[];
+}
+
+export interface RemoveOutcome {
+  removed: string[];
+  failed: [string, string][];
+  freed_bytes: number;
 }
 
 export interface ModelMovePlan {

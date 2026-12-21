@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../lib/api", async (orig) => {
@@ -43,6 +43,21 @@ describe("Models", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Move Qwen3.6-UD-Q4_K_XL.gguf");
     await waitFor(() => expect(api.libraryMovePlan).toHaveBeenCalledWith(expect.stringContaining("Qwen3.6-UD-Q4_K_XL.gguf"), "E:\\Anvil\\models"));
+  });
+
+  it("deletes a model after saying what it frees and what stops working", async () => {
+    render(<Models />);
+    await userEvent.click(await screen.findByText("Qwen3.6-UD-Q4_K_XL.gguf"));
+    await userEvent.click(await screen.findByRole("button", { name: /^delete$/i }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Delete Qwen3.6-UD-Q4_K_XL.gguf?");
+    expect(await within(dialog).findByText(/Deletes 2 files and frees/)).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("LM Studio also had this model");
+    expect(dialog).toHaveTextContent("Profile qwen-fast uses this model");
+    expect(api.libraryRemove).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: /delete and free/i }));
+    expect(api.libraryRemove).toHaveBeenCalledWith(expect.stringContaining("Qwen3.6-UD-Q4_K_XL.gguf"));
+    expect(await screen.findByText(/Deleted Qwen3\.6-UD-Q4_K_XL\.gguf: .* freed\./)).toBeInTheDocument();
   });
 
   it("exposes a file to LM Studio", async () => {

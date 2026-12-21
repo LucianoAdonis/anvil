@@ -10,6 +10,7 @@ pub mod hub;
 pub mod link;
 pub mod mlx;
 pub mod relocate;
+pub mod remove;
 pub mod scan;
 pub mod shared;
 pub mod specialized;

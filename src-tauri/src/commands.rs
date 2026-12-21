@@ -1782,6 +1782,47 @@ pub async fn library_move(app: AppHandle, state: State<'_, AppState>, path: Stri
     Ok(job)
 }
 
+async fn remove_plan_for(state: &State<'_, AppState>, path: &str) -> Result<(anvil_core::library::remove::RemovePlan, String)> {
+    let (rows, _) = library_rows_and_roots(state).await?;
+    let file = rows
+        .iter()
+        .find(|f| f.path == path)
+        .cloned()
+        .ok_or_else(|| Error::Invalid(format!("{path} is not in the library; rescan it")))?;
+    let root = file.root.clone();
+    let store = state.store.clone();
+    tokio::task::spawn_blocking(move || {
+        let mut plan = anvil_core::library::remove::plan(&file, &rows)?;
+        for prof in store.profiles().unwrap_or_default() {
+            let uses = |v: &str| plan.items.iter().any(|i| relocate::same_path(&i.path, v));
+            if uses(&prof.model) || prof.draft_model.as_deref().is_some_and(uses) || prof.mmproj.as_deref().is_some_and(uses) {
+                plan.profiles.push(prof.name.clone());
+            }
+        }
+        Ok((plan, root))
+    })
+    .await
+    .map_err(|e| Error::Other(e.to_string()))?
+}
+
+/// What deleting a library model would do: every file and other name (hard link) it removes,
+/// the space that comes back, projectors kept for other models, engines and profiles affected.
+#[tauri::command]
+pub async fn library_remove_plan(state: State<'_, AppState>, path: String) -> Result<anvil_core::library::remove::RemovePlan> {
+    Ok(remove_plan_for(&state, &path).await?.0)
+}
+
+/// Delete a library model from disk (the plan is made again here, never trusted from the UI).
+#[tauri::command]
+pub async fn library_remove(state: State<'_, AppState>, path: String) -> Result<anvil_core::library::remove::RemoveOutcome> {
+    let (plan, root) = remove_plan_for(&state, &path).await?;
+    let out = tokio::task::spawn_blocking(move || anvil_core::library::remove::run(&plan, Path::new(&root)))
+        .await
+        .map_err(|e| Error::Other(e.to_string()))??;
+    log::info!("deleted {} file(s) of {path}, {} bytes freed, {} failed", out.removed.len(), out.freed_bytes, out.failed.len());
+    Ok(out)
+}
+
 /// Move an Anvil-installed llama.cpp build to `dest` (`dest/<build>`) as a job (`job://done`
 /// kind "move", value = the new folder). `dest` joins the llama.cpp build folders so the build
 /// stays listed (as an external build), and the active build stays active.

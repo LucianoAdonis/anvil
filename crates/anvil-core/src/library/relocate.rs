@@ -246,7 +246,7 @@ fn copy_with_progress(from: &Path, to: &Path, done: &mut u64, total: u64, cancel
 }
 
 /// Remove `dir` and its parents while they are empty, stopping at `stop` (never removed).
-fn prune_empty(dir: &Path, stop: &Path) {
+pub(crate) fn prune_empty(dir: &Path, stop: &Path) {
     let mut d = dir.to_path_buf();
     while under(&d, stop) && !same_path(&d.to_string_lossy(), &stop.to_string_lossy()) {
         if std::fs::remove_dir(&d).is_err() {
