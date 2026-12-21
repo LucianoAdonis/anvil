@@ -1678,6 +1678,117 @@ pub async fn library_adopt(state: State<'_, AppState>, path: String, mode: Adopt
         .map_err(|e| Error::Other(e.to_string()))?
 }
 
+use anvil_core::library::relocate::{self, MoveOutcome, MovePlan};
+
+/// The library as the Models page lists it (hard links folded into `also_at`), and the folders
+/// it scans.
+async fn library_rows_and_roots(state: &State<'_, AppState>) -> Result<(Vec<scan::LibraryFile>, Vec<PathBuf>)> {
+    let settings = state.store.settings()?;
+    let files = library_files_async(state, &settings).await;
+    let preferred = [state.store.models_dir()];
+    let models = state.store.models_dir();
+    let extra = settings.model_dirs.clone();
+    tokio::task::spawn_blocking(move || {
+        let mut roots = scan::default_model_dirs(&models);
+        roots.extend(extra.iter().map(PathBuf::from));
+        (scan::dedupe_links(files, &preferred, adopt::is_same_file), roots)
+    })
+    .await
+    .map_err(|e| Error::Other(e.to_string()))
+}
+
+async fn move_plan_for(state: &State<'_, AppState>, path: &str, dest: &str) -> Result<(MovePlan, String)> {
+    let (rows, roots) = library_rows_and_roots(state).await?;
+    let file = rows
+        .iter()
+        .find(|f| f.path == path)
+        .cloned()
+        .ok_or_else(|| Error::Invalid(format!("{path} is not in the library; rescan it")))?;
+    let dest = PathBuf::from(dest.trim());
+    let root = file.root.clone();
+    tokio::task::spawn_blocking(move || relocate::plan(&file, &rows, &dest, &roots, adopt::same_drive).map(|p| (p, root)))
+        .await
+        .map_err(|e| Error::Other(e.to_string()))?
+}
+
+/// What moving a library model to `dest` would do: its files (all parts, its projector), bytes
+/// to write and to free, whether it is a rename on the same drive, and what to warn about.
+#[tauri::command]
+pub async fn library_move_plan(state: State<'_, AppState>, path: String, dest: String) -> Result<MovePlan> {
+    Ok(move_plan_for(&state, &path, &dest).await?.0)
+}
+
+/// Move a library model to `dest` as a job (`job://progress` kind "move" with `MoveProgress`;
+/// `job://done` carries the `MoveOutcome` as JSON; stop with `job_cancel`). Profiles that use
+/// the files are pointed at the new paths, and `dest` joins the scanned folders when it is new.
+#[tauri::command]
+pub async fn library_move(app: AppHandle, state: State<'_, AppState>, path: String, dest: String) -> Result<u64> {
+    let (plan, root) = move_plan_for(&state, &path, &dest).await?;
+    let (job, cancel) = state.jobs.start();
+    let jobs = state.jobs.clone();
+    let store = state.store.clone();
+    tauri::async_runtime::spawn(async move {
+        let app2 = app.clone();
+        let r = tokio::task::spawn_blocking(move || -> Result<MoveOutcome> {
+            let mut out = relocate::run(&plan, Path::new(&root), &cancel, &mut |p| {
+                let _ = app2.emit("job://progress", JobProgress { job, kind: "move", data: p });
+            })?;
+            for mut prof in store.profiles().unwrap_or_default() {
+                if relocate::rewrite_profile(&mut prof, &out.moved) && store.save_profile(&prof).is_ok() {
+                    out.profiles_updated.push(prof.name.clone());
+                }
+            }
+            if plan.adds_folder {
+                let dest = plan.dest_root.clone();
+                store.update_settings(|s| {
+                    if !s.model_dirs.iter().any(|d| relocate::same_path(d, &dest)) {
+                        s.model_dirs.push(dest);
+                    }
+                })?;
+                out.folder_added = true;
+            }
+            Ok(out)
+        })
+        .await
+        .map_err(|e| Error::Other(e.to_string()))
+        .and_then(|r| r)
+        .and_then(|o| Ok(Some(serde_json::to_string(&o)?)));
+        jobs.finish(job);
+        emit_done(&app, job, "move", r);
+    });
+    Ok(job)
+}
+
+/// Move an Anvil-installed llama.cpp build to `dest` (`dest/<build>`) as a job (`job://done`
+/// kind "move", value = the new folder). `dest` joins the llama.cpp build folders so the build
+/// stays listed (as an external build), and the active build stays active.
+#[tauri::command]
+pub fn llamacpp_move_build(app: AppHandle, state: State<'_, AppState>, id: String, dest: String) -> Result<u64> {
+    let (job, cancel) = state.jobs.start();
+    let jobs = state.jobs.clone();
+    let store = state.store.clone();
+    tauri::async_runtime::spawn(async move {
+        let r = tokio::task::spawn_blocking(move || -> Result<Option<String>> {
+            let dest = PathBuf::from(dest.trim());
+            let to = builds::move_build(&store.engines_dir(), &id, &dest, &cancel)?;
+            let dest_s = dest.display().to_string();
+            let s = store.update_settings(|s| {
+                if !s.llamacpp_build_folders.iter().any(|d| relocate::same_path(d, &dest_s)) {
+                    s.llamacpp_build_folders.push(dest_s.clone());
+                }
+            })?;
+            builds::set_build_folders(&s.llamacpp_build_folders);
+            Ok(Some(to.display().to_string()))
+        })
+        .await
+        .map_err(|e| Error::Other(e.to_string()))
+        .and_then(|r| r);
+        jobs.finish(job);
+        emit_done(&app, job, "move", r);
+    });
+    Ok(job)
+}
+
 static HASH_LOCK: Mutex<()> = Mutex::new(());
 
 /// SHA-256 of a model file, cached in <home>/hashes.json by size and modification time.

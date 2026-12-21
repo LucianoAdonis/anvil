@@ -255,6 +255,28 @@ pub fn remove_build(engines_dir: &Path, id: &str) -> Result<()> {
     Ok(())
 }
 
+/// Move a managed build to `dest_parent/<id>` (another drive, to free space). It then counts as
+/// an external build: the caller adds `dest_parent` to the build folders. When it was the active
+/// build, `ACTIVE` follows it to the new place. Returns the new folder.
+pub fn move_build(engines_dir: &Path, id: &str, dest_parent: &Path, cancel: &std::sync::atomic::AtomicBool) -> Result<PathBuf> {
+    let build = list_builds(engines_dir, &[])
+        .into_iter()
+        .find(|b| b.id == id && b.managed)
+        .ok_or_else(|| Error::Invalid(format!("no Anvil-installed llama.cpp build '{id}'")))?;
+    if !dest_parent.is_absolute() {
+        return Err(Error::Invalid("pick a full folder path to move the build to".into()));
+    }
+    let target = dest_parent.join(&build.id);
+    crate::library::relocate::move_dir(Path::new(&build.dir), &target, cancel)?;
+    if build.active {
+        let root = llamacpp_dir(engines_dir);
+        let tmp = root.join("ACTIVE.tmp");
+        std::fs::write(&tmp, target.display().to_string())?;
+        std::fs::rename(&tmp, root.join("ACTIVE"))?;
+    }
+    Ok(target)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -391,5 +413,20 @@ mod tests {
         assert_eq!(build_folders(), vec![d.path().to_path_buf()], "blank and missing folders are skipped");
         set_build_folders(&[]);
         assert!(build_folders().is_empty());
+    }
+
+    #[test]
+    fn a_moved_active_build_stays_active_as_an_external_build() {
+        let engines = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        fake_build(&llamacpp_dir(engines.path()).join("b100"), Some("b100"));
+        set_active(engines.path(), &[], "b100").unwrap();
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        let to = move_build(engines.path(), "b100", other.path(), &stop).unwrap();
+        assert!(!llamacpp_dir(engines.path()).join("b100").exists());
+        let list = list_builds(engines.path(), &[other.path().to_path_buf()]);
+        let b = list.iter().find(|b| b.active).unwrap();
+        assert_eq!(PathBuf::from(&b.dir), to);
+        assert!(!b.managed);
     }
 }

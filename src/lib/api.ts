@@ -831,13 +831,13 @@ export type BenchProgress =
 
 export interface JobProgressEvent<T = unknown> {
   job: number;
-  kind: "install" | "download" | "bench" | "tune";
+  kind: "install" | "download" | "bench" | "tune" | "move";
   data: T;
 }
 
 export interface JobDoneEvent {
   job: number;
-  kind: "install" | "download" | "bench" | "chat" | "suggest" | "tune";
+  kind: "install" | "download" | "bench" | "chat" | "suggest" | "tune" | "move";
   ok: boolean;
   message: string;
   value: string | null;
@@ -990,6 +990,12 @@ export const api = {
   libraryAdopt: (path: string, mode: AdoptMode, confirmed: boolean) =>
     invoke<AdoptOutcome>("library_adopt", { path, mode, confirmed }),
   libraryHash: (path: string) => invoke<string>("library_hash", { path }),
+  // Move a model to another folder or drive instead of deleting it (anvil-core library::relocate)
+  libraryMovePlan: (path: string, dest: string) => invoke<ModelMovePlan>("library_move_plan", { path, dest }),
+  /** Start a move; progress arrives as `job://progress` kind "move" (`MoveProgress`), `job://done` carries the `MoveOutcome` as JSON. Stop with `api.jobCancel`. */
+  libraryMove: (path: string, dest: string) => invoke<number>("library_move", { path, dest }),
+  /** Move an Anvil-installed llama.cpp build to `dest/<build>`; `job://done` kind "move" carries the new folder. */
+  llamacppMoveBuild: (id: string, dest: string) => invoke<number>("llamacpp_move_build", { id, dest }),
   // Specialized models (Discover page), see docs/SPECIALIZED.md
   specializedModels: (filter: SpecializedFilter) => invoke<SpecializedView>("specialized_models", { filter }),
   specializedRefresh: () => invoke<SpecializedRefreshInfo>("specialized_refresh"),
@@ -1755,6 +1761,44 @@ export interface AdoptCandidate {
   status: AdoptStatus;
   mmproj: boolean;
   extra_shard: boolean;
+}
+
+export interface ModelMoveItem {
+  from: string;
+  to: string;
+  size: number;
+  /** "copy": a vision projector other models in the folder still use (the original stays). */
+  action: "move" | "copy";
+}
+
+export interface ModelMovePlan {
+  items: ModelMoveItem[];
+  /** Bytes written at the destination (0 for a rename on the same drive). */
+  total_bytes: number;
+  /** Bytes freed where the model was. */
+  freed_bytes: number;
+  dest_root: string;
+  same_drive: boolean;
+  /** The destination joins the folders Anvil scans, so the model stays in the library. */
+  adds_folder: boolean;
+  /** Hard links of the file elsewhere: after a move to another drive they keep their own copy. */
+  linked_elsewhere: string[];
+  /** The engine whose own folder the model leaves (it stops seeing the model). */
+  leaves_engine_folder: string | null;
+}
+
+export interface MoveProgress {
+  done: number;
+  total: number;
+  file: string;
+}
+
+export interface MoveOutcome {
+  moved: [string, string][];
+  new_path: string;
+  left_behind: string[];
+  profiles_updated: string[];
+  folder_added: boolean;
 }
 
 export interface AdoptOutcome {

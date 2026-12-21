@@ -7,7 +7,7 @@ import { gib } from "../lib/rig";
 
 export interface ActiveJob {
   job: number;
-  kind: "install" | "download" | "bench" | "tune";
+  kind: "install" | "download" | "bench" | "tune" | "move";
   /** 0..1 when known. */
   fraction: number | null;
 }
@@ -17,6 +17,7 @@ const DONE_TITLES: Record<JobDoneEvent["kind"], [string, string]> = {
   download: ["Download finished", "Download failed"],
   bench: ["Benchmark finished", "Benchmark failed"],
   tune: ["Tune finished", "Tune failed"],
+  move: ["Move finished", "Move failed"],
   chat: ["", ""],
   suggest: ["", ""],
 };
@@ -49,6 +50,7 @@ export function useShellStatus(next?: JobNext) {
       const d = e.data ?? {};
       let fraction: number | null = null;
       if (typeof d.downloaded === "number" && typeof d.total === "number" && d.total > 0) fraction = d.downloaded / d.total;
+      if (e.kind === "move" && typeof d.done === "number" && typeof d.total === "number" && d.total > 0) fraction = d.done / d.total;
       if (d.type === "request" && typeof d.done === "number" && typeof d.total === "number" && d.total > 0) fraction = d.done / d.total;
       setJobs((list) => {
         const rest = list.filter((j) => j.job !== e.job);
@@ -100,7 +102,7 @@ export function useShellStatus(next?: JobNext) {
   return { engines, hardware, jobs, presence, starting: shared.starting };
 }
 
-const JOB_LABEL: Record<ActiveJob["kind"], string> = { install: "Installing", download: "Downloading", bench: "Benchmarking", tune: "Tuning" };
+const JOB_LABEL: Record<ActiveJob["kind"], string> = { install: "Installing", download: "Downloading", bench: "Benchmarking", tune: "Tuning", move: "Moving" };
 
 /** GiB from MiB, the one memory unit the app shows (see format.bytes). */
 function gb(mb: number) {
