@@ -117,10 +117,10 @@ pub fn plan(file: &LibraryFile, all: &[LibraryFile]) -> Result<RemovePlan> {
 
     let mut engines: Vec<String> = Vec::new();
     for it in &items {
-        if let Some(e) = engine_folder_name(&it.path) {
-            if !engines.iter().any(|x| x == e) {
-                engines.push(e.to_string());
-            }
+        if let Some(e) = engine_folder_name(&it.path)
+            && !engines.iter().any(|x| x == e)
+        {
+            engines.push(e.to_string());
         }
     }
     Ok(RemovePlan { items, freed_bytes: if unseen { 0 } else { freed }, kept_projectors: kept, engines, unseen_links: unseen, profiles: vec![] })

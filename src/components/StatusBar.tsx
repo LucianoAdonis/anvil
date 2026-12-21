@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { VersionButton } from "../lib/updates";
 import { api, ENGINE_NAMES, type DownloadItem, type DownloadState, type EngineStatus, type HardwareInfo, type JobDoneEvent, type JobProgressEvent, type PresenceView } from "../lib/api";
 import { refreshEngines, useEngineStatus, type StartingEngine } from "../lib/engineStatus";
 import { ProgressBar, useToast } from "./ui";
@@ -190,7 +191,7 @@ export default function StatusBar({ engines, hardware, jobs, version, preview, o
       <span className="status-item right">
         <TipsButton />
         {preview && <span className="pill accent" title="Running in a browser with sample data">Browser preview</span>}
-        {version && <span className="num status-version">Anvil {version}</span>}
+        {version && <VersionButton className="num status-version" prefix="Anvil " version={version} />}
       </span>
     </footer>
   );

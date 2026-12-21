@@ -11,7 +11,7 @@ import { useEngineSlice } from "./lib/engineStatus";
 import { errorText } from "./lib/format";
 import { TipsProvider } from "./lib/tips";
 import { ExperienceProvider, useExperience } from "./lib/experience";
-import { UpdateButton, UpdatesProvider } from "./lib/updates";
+import { UpdateButton, UpdatesProvider, useUpdates, VersionButton } from "./lib/updates";
 import { useLongWorkNotifications } from "./lib/notify";
 import { SETTINGS_INDEX } from "./lib/settingsIndex";
 import { reportProblem } from "./lib/reportProblem";
@@ -260,6 +260,7 @@ function fileName(path: string): string {
 
 function Shell() {
   useLongWorkNotifications();
+  const updates = useUpdates();
   const [page, setPage] = useState<PageId>(() => previewStart().page ?? "home");
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
@@ -452,7 +453,7 @@ function Shell() {
     { id: "act-privacy", label: "What Anvil changes on your PC", group: "Actions", icon: "folder", keywords: "privacy telemetry network files uninstall disk", run: () => goTo("settings", "privacy") },
     { id: "act-diagnostics", label: "Open logs folder or create a diagnostics file", group: "Actions", icon: "folder", keywords: "logs crash debug support diagnostics", run: () => goTo("settings", "diagnostics") },
     { id: "act-report", label: "Report a problem", group: "Actions", icon: "share", keywords: "bug issue crash broken feedback github support", run: () => void reportProblem().catch(() => {}) },
-    { id: "act-updates", label: "Check for Anvil updates", group: "Actions", icon: "refresh", keywords: "version upgrade", run: () => goTo("settings", "updates") },
+    { id: "act-updates", label: "Check for Anvil updates", group: "Actions", icon: "refresh", keywords: "version upgrade update new release what's new notes", run: () => updates.openDialog() },
     { id: "act-bench", label: "Run a benchmark", group: "Actions", icon: "benchmarks", keywords: "speed test tokens per second", run: () => openPage("benchmarks") },
     ...SETTINGS_INDEX.map((s) => ({
       id: `setting-${s.id}`,
@@ -544,7 +545,7 @@ function Shell() {
           <UpdateButton />
           <ThemeMenu />
           <span className="spacer" />
-          <span className="version">{info ? `v${info.version}` : ""}</span>
+          <VersionButton className="version" version={info?.version ?? null} />
         </div>
       </aside>
       <div className="workspace">

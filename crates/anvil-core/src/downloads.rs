@@ -143,14 +143,14 @@ impl DownloadQueue {
     /// A download stopped for a benchmark goes back to the queue (not Paused: it starts again
     /// on its own after the run, also after a restart) and says why it waits.
     pub fn requeue_held(&mut self, id: &str) {
-        if let Some(i) = self.get_mut(id) {
-            if !i.state.is_finished() {
-                i.state = DownloadState::Queued;
-                i.speed_bps = 0.0;
-                i.eta_s = None;
-                i.connections = 0;
-                i.notice = Some(BENCH_HOLD_NOTICE.into());
-            }
+        if let Some(i) = self.get_mut(id)
+            && !i.state.is_finished()
+        {
+            i.state = DownloadState::Queued;
+            i.speed_bps = 0.0;
+            i.eta_s = None;
+            i.connections = 0;
+            i.notice = Some(BENCH_HOLD_NOTICE.into());
         }
     }
 
