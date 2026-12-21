@@ -53,3 +53,15 @@ export function preflightSummary(v: PreflightView): string {
   if (v.high > 0) return `${v.high} program${v.high === 1 ? "" : "s"} will likely change the results${n > v.high ? `, ${n - v.high} more may add noise` : ""}.`;
   return `${n} program${n === 1 ? "" : "s"} may add a little noise.`;
 }
+
+/** What "Before you run" says about the download queue: nothing when it is idle; downloads
+ * that will wait (Settings: pause downloads while a benchmark runs); or downloads that will
+ * slow the run when that setting is off. */
+export function downloadsNote(items: { state: string }[], pauseDuringBench: boolean): { tone: "info" | "warn"; text: string } | null {
+  const n = items.filter((i) => i.state === "running" || i.state === "queued").length;
+  if (n === 0) return null;
+  const what = n === 1 ? "1 download is" : `${n} downloads are`;
+  return pauseDuringBench
+    ? { tone: "info", text: `${what} in the queue. ${n === 1 ? "It waits" : "They wait"} while the benchmark runs and ${n === 1 ? "starts" : "start"} again after it.` }
+    : { tone: "warn", text: `${what} in the queue and will slow this benchmark. Pause ${n === 1 ? "it" : "them"} in the downloads panel, or turn on "Pause downloads while a benchmark runs" in Settings.` };
+}

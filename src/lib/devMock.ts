@@ -288,6 +288,12 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       return { items: [{ from: path, to: `${dest}/${path.split(/[\\/]/).pop()}`, size: 22_000_000_000, action: "move" }], total_bytes: 22_000_000_000, freed_bytes: 22_000_000_000, dest_root: dest, same_drive: false, adds_folder: true, linked_elsewhere: [], leaves_engine_folder: null };
     }
     case "library_move": return 901;
+    case "library_remove_plan": {
+      const path = String(args?.path ?? "");
+      return { items: [{ path, size: 22_000_000_000, link: false, projector: false }], freed_bytes: 22_000_000_000, kept_projectors: [], engines: [], unseen_links: false, profiles: [] };
+    }
+    case "library_remove": return { removed: [String(args?.path ?? "")], failed: [], freed_bytes: 22_000_000_000 };
+    case "notify_user": return false;
     case "llamacpp_move_build": return 902;
     case "library_hash": return "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
     case "hub_models": return f.hubView;

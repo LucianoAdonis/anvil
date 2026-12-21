@@ -6,7 +6,7 @@
 
 Direct downloads of the newest release: [Windows installer](https://anvil.neorgon.com/download/windows/) · [macOS disk image](https://anvil.neorgon.com/download/macos/) · [all files](https://github.com/LucianoAdonis/anvil/releases/latest)
 
-[![ci](https://github.com/LucianoAdonis/anvil/actions/workflows/ci.yml/badge.svg)](https://github.com/LucianoAdonis/anvil/actions/workflows/ci.yml) ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+[![Latest release](https://img.shields.io/github/v/release/LucianoAdonis/anvil?label=latest&sort=semver)](https://github.com/LucianoAdonis/anvil/releases/latest) [![ci](https://github.com/LucianoAdonis/anvil/actions/workflows/ci.yml/badge.svg)](https://github.com/LucianoAdonis/anvil/actions/workflows/ci.yml) ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
 A desktop app (and CLI) to manage local LLM engines and models, and benchmark them with standard, repeatable tests.
 
@@ -27,6 +27,14 @@ A desktop app (and CLI) to manage local LLM engines and models, and benchmark th
 - **Keyboard**: `Ctrl+K` opens a command palette for pages, actions and glossary terms; `?` lists every shortcut; `Ctrl+1` to `Ctrl+9` jump to pages.
 
 The benchmark method and the engine findings behind its defaults (thinking off, explicit parallel slots) come from [local-llm-benchmarks](https://github.com/LucianoAdonis/local-llm-benchmarks), which stays the place for measurements and write-ups. The full product plan is `docs/PLAN.md` in that repository.
+
+## Install and update
+
+1. **Install**: download the [Windows installer](https://anvil.neorgon.com/download/windows/) or the [macOS disk image](https://anvil.neorgon.com/download/macos/) and run it. Windows may show SmartScreen because the installer is not code-signed yet: choose More info, then Run anyway.
+2. **Update (0.5.0 and newer)**: click the version number at the bottom of the sidebar. Anvil checks for a new release, shows what's new and installs it with one click, then restarts. It also checks on its own at start and every 6 hours (Settings can turn that off), and an "Update ready" button appears in the sidebar when one is waiting. An update waits for running downloads, benchmarks and installs to finish.
+3. **Update from 0.4.x**: those versions cannot update themselves (the update key changed in 0.5.0). Download the installer again and run it over the old copy. Your settings, profiles and models stay.
+
+To see which version you have, look at the bottom of the sidebar or at Settings, About.
 
 ## Screenshots
 

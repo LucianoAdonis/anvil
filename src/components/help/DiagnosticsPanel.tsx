@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api, type DiagnosticsInfo } from "../../lib/api";
 import { errorText } from "../../lib/format";
 import { Button, Notice } from "../ui";
+import { ReportProblemButton } from "./ReportProblem";
 
 export function DiagnosticsPanel() {
   const [info, setInfo] = useState<DiagnosticsInfo | null>(null);
@@ -59,6 +60,7 @@ export function DiagnosticsPanel() {
       <div className="row">
         <Button icon="folder" onClick={() => void openLogs()} disabled={!info}>Open logs folder</Button>
         <Button icon="share" onClick={() => void makeBundle()} loading={busy}>Create diagnostics file</Button>
+        <ReportProblemButton />
       </div>
       {made && (
         <Notice tone="success">

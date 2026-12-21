@@ -248,6 +248,7 @@ function onDone(e: JobDoneEvent) {
   if (state.phase !== "running") return;
   if (!state.items.some((i) => i.state === "pending")) {
     set({ phase: "idle" });
+    void import("./notify").then((m) => m.notify(m.queueNotice(state.items))).catch(() => {});
     return;
   }
   if (state.cooldownSec > 0) {

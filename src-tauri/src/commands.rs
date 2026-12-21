@@ -31,9 +31,23 @@ pub struct Jobs {
     /// The benchmark job running now. One at a time: two overlapping runs share the engine and
     /// both read slow, yet were saved as valid results.
     bench: Mutex<Option<u64>>,
+    /// Called with `true` when a benchmark starts and `false` when it ends (the download queue
+    /// waits meanwhile, `Downloads::hold`).
+    bench_hook: Mutex<Option<BenchHook>>,
 }
 
+type BenchHook = Arc<dyn Fn(bool) + Send + Sync>;
+
 impl Jobs {
+    pub fn set_bench_hook(&self, hook: impl Fn(bool) + Send + Sync + 'static) {
+        *self.bench_hook.lock().unwrap() = Some(Arc::new(hook));
+    }
+    fn bench_changed(&self, running: bool) {
+        let hook = self.bench_hook.lock().unwrap().clone();
+        if let Some(h) = hook {
+            h(running);
+        }
+    }
     fn start(&self) -> (u64, Arc<AtomicBool>) {
         let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
         let flag = Arc::new(AtomicBool::new(false));
@@ -42,9 +56,16 @@ impl Jobs {
     }
     fn finish(&self, id: u64) {
         self.cancels.lock().unwrap().remove(&id);
-        let mut b = self.bench.lock().unwrap();
-        if *b == Some(id) {
-            *b = None;
+        let ended = {
+            let mut b = self.bench.lock().unwrap();
+            let ended = *b == Some(id);
+            if ended {
+                *b = None;
+            }
+            ended
+        };
+        if ended {
+            self.bench_changed(false);
         }
     }
     /// Start a benchmark job, or refuse while another one runs.
@@ -57,6 +78,8 @@ impl Jobs {
         }
         let (id, flag) = self.start();
         *b = Some(id);
+        drop(b);
+        self.bench_changed(true);
         Ok((id, flag))
     }
     /// The benchmark job running now, if any.
@@ -1757,6 +1780,47 @@ pub async fn library_move(app: AppHandle, state: State<'_, AppState>, path: Stri
         emit_done(&app, job, "move", r);
     });
     Ok(job)
+}
+
+async fn remove_plan_for(state: &State<'_, AppState>, path: &str) -> Result<(anvil_core::library::remove::RemovePlan, String)> {
+    let (rows, _) = library_rows_and_roots(state).await?;
+    let file = rows
+        .iter()
+        .find(|f| f.path == path)
+        .cloned()
+        .ok_or_else(|| Error::Invalid(format!("{path} is not in the library; rescan it")))?;
+    let root = file.root.clone();
+    let store = state.store.clone();
+    tokio::task::spawn_blocking(move || {
+        let mut plan = anvil_core::library::remove::plan(&file, &rows)?;
+        for prof in store.profiles().unwrap_or_default() {
+            let uses = |v: &str| plan.items.iter().any(|i| relocate::same_path(&i.path, v));
+            if uses(&prof.model) || prof.draft_model.as_deref().is_some_and(uses) || prof.mmproj.as_deref().is_some_and(uses) {
+                plan.profiles.push(prof.name.clone());
+            }
+        }
+        Ok((plan, root))
+    })
+    .await
+    .map_err(|e| Error::Other(e.to_string()))?
+}
+
+/// What deleting a library model would do: every file and other name (hard link) it removes,
+/// the space that comes back, projectors kept for other models, engines and profiles affected.
+#[tauri::command]
+pub async fn library_remove_plan(state: State<'_, AppState>, path: String) -> Result<anvil_core::library::remove::RemovePlan> {
+    Ok(remove_plan_for(&state, &path).await?.0)
+}
+
+/// Delete a library model from disk (the plan is made again here, never trusted from the UI).
+#[tauri::command]
+pub async fn library_remove(state: State<'_, AppState>, path: String) -> Result<anvil_core::library::remove::RemoveOutcome> {
+    let (plan, root) = remove_plan_for(&state, &path).await?;
+    let out = tokio::task::spawn_blocking(move || anvil_core::library::remove::run(&plan, Path::new(&root)))
+        .await
+        .map_err(|e| Error::Other(e.to_string()))??;
+    log::info!("deleted {} file(s) of {path}, {} bytes freed, {} failed", out.removed.len(), out.freed_bytes, out.failed.len());
+    Ok(out)
 }
 
 /// Move an Anvil-installed llama.cpp build to `dest` (`dest/<build>`) as a job (`job://done`

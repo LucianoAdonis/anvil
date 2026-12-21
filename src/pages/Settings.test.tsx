@@ -55,7 +55,7 @@ describe("Settings", () => {
     await userEvent.type(limit, "6");
     await userEvent.click(screen.getByRole("button", { name: /^save/i }));
     await waitFor(() => expect(api.settingsSave).toHaveBeenCalled());
-    expect(vi.mocked(api.settingsSave).mock.calls[0][0].downloads).toEqual({ speed_limit_mbps: 6, connections: 1, max_active: 1, auto_retry: true });
+    expect(vi.mocked(api.settingsSave).mock.calls[0][0].downloads).toEqual({ speed_limit_mbps: 6, connections: 1, max_active: 1, auto_retry: true, pause_during_bench: true });
   });
 
   it("reads ports typed with spaces, commas or both, once each", () => {

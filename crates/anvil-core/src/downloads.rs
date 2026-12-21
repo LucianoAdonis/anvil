@@ -133,6 +133,34 @@ impl DownloadQueue {
         Ok(())
     }
 
+    /// A benchmark started: every queued download says why it waits (`BENCH_HOLD_NOTICE`).
+    pub fn mark_held(&mut self) {
+        for i in self.items.iter_mut().filter(|i| i.state == DownloadState::Queued) {
+            i.notice = Some(BENCH_HOLD_NOTICE.into());
+        }
+    }
+
+    /// A download stopped for a benchmark goes back to the queue (not Paused: it starts again
+    /// on its own after the run, also after a restart) and says why it waits.
+    pub fn requeue_held(&mut self, id: &str) {
+        if let Some(i) = self.get_mut(id)
+            && !i.state.is_finished()
+        {
+            i.state = DownloadState::Queued;
+            i.speed_bps = 0.0;
+            i.eta_s = None;
+            i.connections = 0;
+            i.notice = Some(BENCH_HOLD_NOTICE.into());
+        }
+    }
+
+    /// The benchmark ended: drop the waiting notes (the downloads start again with `pump`).
+    pub fn clear_held(&mut self) {
+        for i in self.items.iter_mut().filter(|i| i.notice.as_deref() == Some(BENCH_HOLD_NOTICE)) {
+            i.notice = None;
+        }
+    }
+
     /// Queued downloads to start now, oldest first, up to `max_active` running at once.
     pub fn next_to_start(&self) -> Vec<String> {
         let running = self.items.iter().filter(|i| i.state == DownloadState::Running).count();
@@ -354,14 +382,20 @@ pub struct DownloadSettings {
     /// When a connection drops or stalls, wait and resume on its own (`retry_delay`) instead of
     /// marking the download failed.
     pub auto_retry: bool,
+    /// Hold downloads while a benchmark runs (they share the disk, CPU and network with the
+    /// engine and make its numbers slower), and start them again when it ends.
+    pub pause_during_bench: bool,
 }
+
+/// What a download waiting for a benchmark shows.
+pub const BENCH_HOLD_NOTICE: &str = "Waiting for the benchmark to finish, so it does not slow the run.";
 
 pub const MAX_CONNECTIONS: u32 = 8;
 pub const MAX_FILES_AT_ONCE: usize = 4;
 
 impl Default for DownloadSettings {
     fn default() -> Self {
-        DownloadSettings { speed_limit_mbps: 0.0, connections: PARALLEL_CONNECTIONS, max_active: 2, auto_retry: true }
+        DownloadSettings { speed_limit_mbps: 0.0, connections: PARALLEL_CONNECTIONS, max_active: 2, auto_retry: true, pause_during_bench: true }
     }
 }
 
@@ -370,7 +404,7 @@ impl DownloadSettings {
     /// (only the user knows their line); without one it starts at `STABLE_LIMIT_MBPS`.
     pub fn stable(&self) -> DownloadSettings {
         let limit = if self.limit_bytes_per_s() > 0 { self.speed_limit_mbps } else { STABLE_LIMIT_MBPS };
-        DownloadSettings { speed_limit_mbps: limit, connections: 1, max_active: 1, auto_retry: true }
+        DownloadSettings { speed_limit_mbps: limit, connections: 1, max_active: 1, auto_retry: true, pause_during_bench: self.pause_during_bench }
     }
 
     pub fn connections(&self) -> u32 {
@@ -760,6 +794,31 @@ mod tests {
     }
 
     #[test]
+    fn a_benchmark_holds_downloads_in_the_queue_and_lets_them_go() {
+        let mut q = DownloadQueue::default();
+        for (i, d) in ["run", "wait", "paused", "done"].iter().enumerate() {
+            q.enqueue(item(d, &format!("/m/{i}.gguf"), 10)).unwrap();
+        }
+        q.get_mut("run").unwrap().state = DownloadState::Running;
+        q.get_mut("run").unwrap().speed_bps = 5.0;
+        q.get_mut("paused").unwrap().state = DownloadState::Paused;
+        q.get_mut("done").unwrap().state = DownloadState::Done;
+        q.mark_held();
+        q.requeue_held("run");
+        q.requeue_held("done");
+        let held: Vec<_> = q.items.iter().filter(|i| i.notice.as_deref() == Some(BENCH_HOLD_NOTICE)).map(|i| i.id.as_str()).collect();
+        assert_eq!(held, ["run", "wait"], "running and queued wait; the user's own pause and finished ones stay as they are");
+        let run = q.get("run").unwrap();
+        assert_eq!((run.state, run.speed_bps), (DownloadState::Queued, 0.0), "back in the queue, so it starts again on its own");
+        assert_eq!(q.get("done").unwrap().state, DownloadState::Done);
+        assert_eq!(q.get("paused").unwrap().state, DownloadState::Paused);
+        q.get_mut("paused").unwrap().notice = Some("Connection lost".into());
+        q.clear_held();
+        assert!(q.items.iter().all(|i| i.notice.as_deref() != Some(BENCH_HOLD_NOTICE)));
+        assert_eq!(q.get("paused").unwrap().notice.as_deref(), Some("Connection lost"), "other notes are kept");
+    }
+
+    #[test]
     fn queue_starts_up_to_max_active_in_order() {
         let mut q = DownloadQueue::default();
         for (i, d) in ["a", "b", "c"].iter().enumerate() {
@@ -923,7 +982,7 @@ mod tests {
     fn download_settings_clamp_and_the_stable_preset() {
         let d = DownloadSettings::default();
         assert_eq!((d.connections(), d.max_active(), d.limit_bytes_per_s(), d.auto_retry), (4, 2, 0, true));
-        let odd = DownloadSettings { speed_limit_mbps: -3.0, connections: 0, max_active: 99, auto_retry: false };
+        let odd = DownloadSettings { speed_limit_mbps: -3.0, connections: 0, max_active: 99, auto_retry: false, pause_during_bench: true };
         assert_eq!((odd.connections(), odd.max_active(), odd.limit_bytes_per_s()), (1, MAX_FILES_AT_ONCE, 0));
         assert_eq!(DownloadSettings { speed_limit_mbps: f64::NAN, ..d.clone() }.limit_bytes_per_s(), 0);
         let s = d.stable();
@@ -935,6 +994,8 @@ mod tests {
         assert_eq!(old.downloads, DownloadSettings::default());
         let partial: DownloadSettings = serde_json::from_str(r#"{"speed_limit_mbps": 2}"#).unwrap();
         assert_eq!((partial.limit_bytes_per_s(), partial.connections()), (2_000_000, 4));
+        assert!(partial.pause_during_bench, "holding downloads during benchmarks is on unless turned off");
+        assert!(!DownloadSettings { pause_during_bench: false, ..d.clone() }.stable().pause_during_bench, "the stable preset keeps the user's choice");
     }
 
     #[test]

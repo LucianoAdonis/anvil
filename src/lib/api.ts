@@ -943,6 +943,8 @@ export const api = {
     listen<EngineLogEvent>("engine://log", (e) => cb(e.payload)),
   onJobDone: (cb: (e: JobDoneEvent) => void): Promise<UnlistenFn> =>
     listen<JobDoneEvent>("job://done", (e) => cb(e.payload)),
+  /** A system notification, shown only while the window is in the background and Settings allows it. */
+  notifyUser: (title: string, body: string) => invoke<boolean>("notify_user", { title, body }),
   // Integrations and presets
   integrationsList: () => invoke<ToolInfo[]>("integrations_list"),
   integrationRender: (tool: ToolId, endpoint: IntegrationEndpoint) =>
@@ -994,6 +996,10 @@ export const api = {
   libraryMovePlan: (path: string, dest: string) => invoke<ModelMovePlan>("library_move_plan", { path, dest }),
   /** Start a move; progress arrives as `job://progress` kind "move" (`MoveProgress`), `job://done` carries the `MoveOutcome` as JSON. Stop with `api.jobCancel`. */
   libraryMove: (path: string, dest: string) => invoke<number>("library_move", { path, dest }),
+  /** What deleting a library model would remove and free (anvil-core library::remove). */
+  libraryRemovePlan: (path: string) => invoke<RemovePlan>("library_remove_plan", { path }),
+  /** Delete a library model from disk: every part, its projector when nothing else uses it, and its hard links. */
+  libraryRemove: (path: string) => invoke<RemoveOutcome>("library_remove", { path }),
   /** Move an Anvil-installed llama.cpp build to `dest/<build>`; `job://done` kind "move" carries the new folder. */
   llamacppMoveBuild: (id: string, dest: string) => invoke<number>("llamacpp_move_build", { id, dest }),
   // Specialized models (Discover page), see docs/SPECIALIZED.md
@@ -1729,12 +1735,14 @@ export interface DownloadSettings {
   max_active: number;
   /** Wait and resume on its own when a connection drops or stalls. */
   auto_retry: boolean;
+  /** Hold downloads while a benchmark runs, and start them again when it ends. */
+  pause_during_bench: boolean;
 }
 
-export const DEFAULT_DOWNLOAD_SETTINGS: DownloadSettings = { speed_limit_mbps: 0, connections: 4, max_active: 2, auto_retry: true };
+export const DEFAULT_DOWNLOAD_SETTINGS: DownloadSettings = { speed_limit_mbps: 0, connections: 4, max_active: 2, auto_retry: true, pause_during_bench: true };
 /** The stable preset (anvil-core DownloadSettings::stable): keeps the user's limit, else 10 MB/s. */
 export function stableDownloadSettings(d: DownloadSettings): DownloadSettings {
-  return { speed_limit_mbps: d.speed_limit_mbps > 0 ? d.speed_limit_mbps : 10, connections: 1, max_active: 1, auto_retry: true };
+  return { speed_limit_mbps: d.speed_limit_mbps > 0 ? d.speed_limit_mbps : 10, connections: 1, max_active: 1, auto_retry: true, pause_during_bench: d.pause_during_bench ?? true };
 }
 
 export interface Settings {
@@ -1769,6 +1777,33 @@ export interface ModelMoveItem {
   size: number;
   /** "copy": a vision projector other models in the folder still use (the original stays). */
   action: "move" | "copy";
+}
+
+/** One file a delete removes (anvil-core library::remove::RemoveItem). */
+export interface RemoveItem {
+  path: string;
+  size: number;
+  /** Another name (hard link) of the file listed before it: frees no more space. */
+  link: boolean;
+  projector: boolean;
+}
+
+export interface RemovePlan {
+  items: RemoveItem[];
+  freed_bytes: number;
+  kept_projectors: string[];
+  /** Engines whose own folder held the model: they stop seeing it. */
+  engines: string[];
+  /** Names outside the scanned folders keep the data on disk (macOS and Linux tell). */
+  unseen_links: boolean;
+  /** Profiles that use the model. */
+  profiles: string[];
+}
+
+export interface RemoveOutcome {
+  removed: string[];
+  failed: [string, string][];
+  freed_bytes: number;
 }
 
 export interface ModelMovePlan {
@@ -2368,6 +2403,8 @@ export interface Settings {
   experience?: Experience | null;
   /** Check for Anvil updates at start-up and every 6 hours (default on). */
   update_checks?: boolean;
+  /** System notifications when long work ends while Anvil is in the background (default on). */
+  notifications?: boolean;
   /** Open editors with advanced options showing. */
   show_advanced?: boolean;
 }

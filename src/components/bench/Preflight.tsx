@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { preflightApi, ENGINE_NAMES, type EngineKind, type Preflight as PreflightData, type PreflightFinding } from "../../lib/api";
+import { api, preflightApi, ENGINE_NAMES, type EngineKind, type Preflight as PreflightData, type PreflightFinding } from "../../lib/api";
 import { errorText } from "../../lib/format";
 import { Badge, Button, Card, CardHeader } from "../ui";
 import { HelpTip } from "../help/HelpTip";
-import { preflightSummary, preflightView } from "./preflightLogic";
+import { useDownloads } from "../help/firstSteps";
+import { downloadsNote, preflightSummary, preflightView } from "./preflightLogic";
 
 const KIND_LABEL: Record<PreflightFinding["kind"], string> = {
   game: "Game",
@@ -30,6 +31,17 @@ export default function Preflight({ tested }: { tested: EngineKind[] }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<boolean | null>(null);
+  const downloads = useDownloads();
+  const [pauseDl, setPauseDl] = useState(true);
+  useEffect(() => {
+    let live = true;
+    Promise.resolve()
+      .then(() => api.settingsGet())
+      .then((s) => { if (live) setPauseDl(s?.downloads?.pause_during_bench ?? true); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, []);
+  const dlNote = downloadsNote(downloads, pauseDl);
 
   const run = useCallback(async () => {
     setBusy(true);
@@ -71,6 +83,11 @@ export default function Preflight({ tested }: { tested: EngineKind[] }) {
         }
       />
       {error && <p className="muted">{error}</p>}
+      {dlNote && (
+        <p className="preflight-summary">
+          <Badge tone={dlNote.tone === "warn" ? "warn" : "neutral"} dot>Downloads</Badge> <span>{dlNote.text}</span>
+        </p>
+      )}
       {view && (
         <>
           <p className="preflight-summary">

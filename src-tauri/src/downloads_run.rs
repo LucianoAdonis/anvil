@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -17,7 +17,13 @@ use tauri::{AppHandle, Emitter};
 enum Stop {
     Pause,
     Cancel,
+    /// A benchmark started: back to the queue, to start again when it ends.
+    Hold,
 }
+
+/// Seconds the queue keeps waiting after a benchmark ends, so the next run of a benchmark
+/// queue starts before the downloads do.
+const RELEASE_AFTER_S: u64 = 10;
 
 struct Active {
     flag: Arc<AtomicBool>,
@@ -35,6 +41,10 @@ pub struct Downloads {
     net: Mutex<DownloadSettings>,
     /// The speed limit shared by every running download.
     throttle: Arc<Throttle>,
+    /// A benchmark runs (Settings, Downloads: pause during benchmarks): nothing starts.
+    held: AtomicBool,
+    /// Counts holds, so a release only lets go when no newer benchmark started meanwhile.
+    hold_gen: AtomicU64,
 }
 
 #[derive(Deserialize)]
@@ -63,6 +73,8 @@ impl Downloads {
             active: Mutex::new(HashMap::new()),
             last_emit: Mutex::new(None),
             last_save: Mutex::new(None),
+            held: AtomicBool::new(false),
+            hold_gen: AtomicU64::new(0),
         }
     }
 
@@ -146,7 +158,13 @@ impl Downloads {
             notice: None,
             revision: None,
         };
-        self.queue.lock().unwrap().enqueue(item.clone())?;
+        {
+            let mut q = self.queue.lock().unwrap();
+            q.enqueue(item.clone())?;
+            if self.held.load(Ordering::Relaxed) {
+                q.mark_held();
+            }
+        }
         self.changed(app);
         self.pump(app);
         Ok(item)
@@ -204,9 +222,54 @@ impl Downloads {
         self.changed(app);
     }
 
+    /// A benchmark started: stop running downloads (their partial files are kept) and keep the
+    /// queue waiting until [`release`](Self::release). Off in Settings: nothing changes.
+    pub fn hold(self: &Arc<Self>, app: &AppHandle) {
+        if !self.net.lock().unwrap().pause_during_bench {
+            return;
+        }
+        self.hold_gen.fetch_add(1, Ordering::SeqCst);
+        if self.held.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let running: Vec<String> = self.active.lock().unwrap().keys().cloned().collect();
+        for id in &running {
+            self.stop_active(id, Stop::Hold);
+        }
+        self.queue.lock().unwrap().mark_held();
+        if !running.is_empty() {
+            log::info!("held {} download(s) while a benchmark runs", running.len());
+        }
+        self.changed(app);
+    }
+
+    /// The benchmark ended: start the queue again after `RELEASE_AFTER_S`, unless another
+    /// benchmark started in the meantime (a benchmark queue moving to its next run).
+    pub fn release(self: &Arc<Self>, app: &AppHandle) {
+        if !self.held.load(Ordering::SeqCst) {
+            return;
+        }
+        let ticket = self.hold_gen.load(Ordering::SeqCst);
+        let me = self.clone();
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(RELEASE_AFTER_S)).await;
+            if me.hold_gen.load(Ordering::SeqCst) != ticket || !me.held.swap(false, Ordering::SeqCst) {
+                return;
+            }
+            me.queue.lock().unwrap().clear_held();
+            me.changed(&app);
+            me.pump(&app);
+        });
+    }
+
     /// Start queued downloads while there are free slots. Called after every change and when
-    /// the app starts (which resumes downloads interrupted by closing Anvil).
+    /// the app starts (which resumes downloads interrupted by closing Anvil). Nothing starts
+    /// while a benchmark holds the queue.
     pub fn pump(self: &Arc<Self>, app: &AppHandle) {
+        if self.held.load(Ordering::SeqCst) {
+            return;
+        }
         let ids = self.queue.lock().unwrap().next_to_start();
         for id in ids {
             let item = {
@@ -384,6 +447,7 @@ impl Downloads {
                         i.finished_at = Some(chrono::Utc::now().to_rfc3339());
                     }
                     (Err(_), Some(Stop::Pause)) => i.state = DownloadState::Paused,
+                    (Err(_), Some(Stop::Hold)) => {}
                     (Err(_), Some(Stop::Cancel)) => i.state = DownloadState::Cancelled,
                     (Err(e), None) => {
                         i.state = DownloadState::Failed;
@@ -394,6 +458,9 @@ impl Downloads {
         }
         if why == Some(Stop::Cancel) {
             downloads::remove_partial(Path::new(&item.dest));
+        }
+        if why == Some(Stop::Hold) && r.is_err() {
+            self.queue.lock().unwrap().requeue_held(&item.id);
         }
         if r.is_ok() {
             let _ = app.emit("downloads://finished", item.dest.clone());
