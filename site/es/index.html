@@ -157,6 +157,39 @@
       </div>
     </section>
 
+    <section class="section alt" id="machines" aria-labelledby="machines-title">
+      <div class="wrap">
+        <header class="section-head reveal">
+          <h2 id="machines-title">Cómo corre en nuestros propios equipos</h2>
+          <p class="section-lead">Velocidad de escritura medida con Anvil en los dos computadores donde lo desarrollamos: uno de escritorio con una tarjeta gráfica grande y un notebook delgado sin ventilador.</p>
+        </header>
+        <ul class="machines">
+          <li class="machine reveal">
+            <img src="../machines/graphics-card.webp" alt="" width="720" height="467" loading="lazy" decoding="async" />
+            <h3>PC con RTX 5090</h3>
+            <p>32 GB de VRAM + 128 GB de RAM, Windows</p>
+            <ul class="machine-speeds">
+              <li><span class="speed"><strong>557</strong> tok/s</span><span class="speed-of">Qwen3.6-35B-A3B<small>Basalt</small></span></li>
+              <li><span class="speed"><strong>324</strong> tok/s</span><span class="speed-of">Mistral 5 Nano 95B<small>Basalt, con parte del modelo en la RAM</small></span></li>
+              <li><span class="speed"><strong>216</strong> tok/s</span><span class="speed-of">Qwen3.8-27B<small>Basalt</small></span></li>
+            </ul>
+          </li>
+          <li class="machine reveal" style="--d:1">
+            <img src="../machines/laptop.webp" alt="" width="720" height="615" loading="lazy" decoding="async" />
+            <h3>MacBook Air M4</h3>
+            <p>24 GB de memoria unificada, macOS</p>
+            <ul class="machine-speeds">
+              <li><span class="speed"><strong>17</strong> tok/s</span><span class="speed-of">Qwen3.5-9B<small>LM Studio</small></span></li>
+            </ul>
+          </li>
+        </ul>
+        <div class="machines-foot reveal">
+          <p class="fine">Velocidad de escritura en chat, una solicitud a la vez, sin thinking. RTX 5090: promedio de dos corridas de la suite estándar, modelos de 4 bits con drafting. MacBook Air: una corrida de la suite rápida.</p>
+          <a class="link" href="blog/basalt-vs-llama-cpp-rtx-5090/">Ver todos los motores en la RTX 5090</a>
+        </div>
+      </div>
+    </section>
+
     <section class="section" id="how" aria-labelledby="how-title">
       <div class="wrap">
         <header class="section-head reveal">

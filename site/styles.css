@@ -233,6 +233,20 @@ svg.fill { fill: currentColor; stroke: none; }
 .card p { color: var(--text-2); }
 .ico { display: inline-grid; place-items: center; color: var(--text); }
 
+/* Machines: our two computers on the page itself, no boxes. Picture, name, a rule, then the figures. */
+.machines { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(32px, 6vw, 80px); }
+.machine { display: flex; flex-direction: column; min-width: 0; }
+.machine > img { display: block; width: auto; max-width: 100%; height: clamp(150px, 19vw, 220px); margin: 0 auto 28px 0; object-fit: contain; object-position: left bottom; }
+.machine > p { margin-top: 4px; color: var(--text-2); }
+.machine-speeds { list-style: none; margin: 18px 0 0; padding: 0; border-top: 2px solid var(--text); }
+.machine-speeds li { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); gap: 4px 16px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.speed { color: var(--text-2); font-size: 14px; white-space: nowrap; }
+.speed strong { color: var(--text); font-family: var(--din); font-size: clamp(34px, 4vw, 44px); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.speed-of { min-width: 0; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.speed-of small { display: block; color: var(--text-2); font-size: 13px; font-weight: 500; }
+.machines-foot { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px 32px; margin-top: 24px; }
+.machines-foot .fine { max-width: 68ch; }
+
 /* Steps */
 .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; counter-reset: s; }
 /* Steps read as a timing sheet: a heavy rule, the step figure, then the words. No boxes. */
@@ -473,6 +487,7 @@ a.sim-tag.measured::after, a.sim-tag.reported::after { content: ""; width: 5px; 
 }
 
 @media (max-width: 720px) {
+  .machines { grid-template-columns: 1fr; gap: 48px; }
   .engine-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .docs-group ul { grid-template-columns: 1fr; }
 }

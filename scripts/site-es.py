@@ -195,6 +195,17 @@ TEXT: list[tuple[str, str]] = [
     ("Open the simulator for the full table of machines and engines.", "Abre el simulador para ver la tabla completa de equipos y motores."),
     ("Approximate: estimates land within about ±30% for decode. Your own benchmark beats any table.",
      "Aproximado: las estimaciones caen dentro de un ±30% para decode. Tu propio benchmark vale más que cualquier tabla."),
+    # Machines
+    ("How it runs on our own machines", "Cómo corre en nuestros propios equipos"),
+    ("Writing speed measured with Anvil on the two computers it is built on: a desktop with a big graphics card and a thin laptop with no fan.",
+     "Velocidad de escritura medida con Anvil en los dos computadores donde lo desarrollamos: uno de escritorio con una tarjeta gráfica grande y un notebook delgado sin ventilador."),
+    ("<h3>RTX 5090 desktop</h3>", "<h3>PC con RTX 5090</h3>"),
+    ("32 GB of VRAM + 128 GB of RAM, Windows", "32 GB de VRAM + 128 GB de RAM, Windows"),
+    ("Basalt, part of the model in RAM", "Basalt, con parte del modelo en la RAM"),
+    ("24 GB of unified memory, macOS", "24 GB de memoria unificada, macOS"),
+    ("Chat writing speed, one request at a time, thinking off. RTX 5090: mean of two standard suite runs, 4-bit models with drafting on. MacBook Air: one quick suite run.",
+     "Velocidad de escritura en chat, una solicitud a la vez, sin thinking. RTX 5090: promedio de dos corridas de la suite estándar, modelos de 4 bits con drafting. MacBook Air: una corrida de la suite rápida."),
+    ("See every engine on the RTX 5090", "Ver todos los motores en la RTX 5090"),
     # Engines
     ("Works with the engines you already use", "Funciona con los motores que ya usas"),
     ('An engine (also called a runtime, backend or inference server) is the program that runs the model. Anvil installs and starts some itself and connects to the rest. Install, launch and benchmark are <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/E2E-ENGINES.md">checked end to end on Windows</a> for KoboldCpp, llamafile, llama-swap, Ollama, LocalAI and Jan.',
@@ -306,7 +317,7 @@ TEXT: list[tuple[str, str]] = [
 
 # Paths in the English page that are relative to site/; the Spanish page lives one folder down.
 RELATIVE = ("favicon.ico", "favicon.svg", "apple-touch-icon.png", "site.webmanifest", "styles.css", "script.js",
-            "fonts/", "screenshots/", "engines/", "simulator/", "download/")
+            "fonts/", "screenshots/", "engines/", "machines/", "simulator/", "download/")
 
 
 def build(html: str) -> str:

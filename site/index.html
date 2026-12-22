@@ -155,6 +155,39 @@
       </div>
     </section>
 
+    <section class="section alt" id="machines" aria-labelledby="machines-title">
+      <div class="wrap">
+        <header class="section-head reveal">
+          <h2 id="machines-title">How it runs on our own machines</h2>
+          <p class="section-lead">Writing speed measured with Anvil on the two computers it is built on: a desktop with a big graphics card and a thin laptop with no fan.</p>
+        </header>
+        <ul class="machines">
+          <li class="machine reveal">
+            <img src="machines/graphics-card.webp" alt="" width="720" height="467" loading="lazy" decoding="async" />
+            <h3>RTX 5090 desktop</h3>
+            <p>32 GB of VRAM + 128 GB of RAM, Windows</p>
+            <ul class="machine-speeds">
+              <li><span class="speed"><strong>557</strong> tok/s</span><span class="speed-of">Qwen3.6-35B-A3B<small>Basalt</small></span></li>
+              <li><span class="speed"><strong>324</strong> tok/s</span><span class="speed-of">Mistral 5 Nano 95B<small>Basalt, part of the model in RAM</small></span></li>
+              <li><span class="speed"><strong>216</strong> tok/s</span><span class="speed-of">Qwen3.8-27B<small>Basalt</small></span></li>
+            </ul>
+          </li>
+          <li class="machine reveal" style="--d:1">
+            <img src="machines/laptop.webp" alt="" width="720" height="615" loading="lazy" decoding="async" />
+            <h3>MacBook Air M4</h3>
+            <p>24 GB of unified memory, macOS</p>
+            <ul class="machine-speeds">
+              <li><span class="speed"><strong>17</strong> tok/s</span><span class="speed-of">Qwen3.5-9B<small>LM Studio</small></span></li>
+            </ul>
+          </li>
+        </ul>
+        <div class="machines-foot reveal">
+          <p class="fine">Chat writing speed, one request at a time, thinking off. RTX 5090: mean of two standard suite runs, 4-bit models with drafting on. MacBook Air: one quick suite run.</p>
+          <a class="link" href="blog/basalt-vs-llama-cpp-rtx-5090/">See every engine on the RTX 5090</a>
+        </div>
+      </div>
+    </section>
+
     <section class="section" id="how" aria-labelledby="how-title">
       <div class="wrap">
         <header class="section-head reveal">
