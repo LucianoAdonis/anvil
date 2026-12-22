@@ -247,6 +247,13 @@ fn more_engines() -> Vec<EngineInfo> {
                 &["DMR", "docker model", "dmr serve"],
                 Some("Detect and connect: in Docker Desktop, Settings, AI, enable host-side TCP support (port 12434), or run `dmr serve`; Anvil looks for http://127.0.0.1:12434/engines."))
         },
+        // From the Magnitude README and docs; detection, chat and a quick benchmark checked against
+        // a real 0.3.48 server on a CPU-only Linux machine (2026-12-21), not yet on a GPU.
+        entry(Magnitude, "MG", "#0369a1", "Runs models bigger than your memory by spreading them over GPU, RAM and SSD.",
+            "Tunes its kernels to your chip when it adds a model, streams the experts of sparse models from RAM and SSD, and drafts with each model's own drafter. Runs GGUF models of the families it supports (Qwen 3.5 to 4, Gemma 4, DeepSeek V4.1, GLM 5.3 Flash, Mistral 5 and others) and speaks the OpenAI and Anthropic APIs. Apple Silicon, NVIDIA, AMD, Intel or CPU only.",
+            "https://magnitude.dev", "Apache-2.0", &all, false, false,
+            &["magnitude serve", "expert streaming", "SSD offload"],
+            Some("Detect and connect: open the Magnitude app, or run `magnitude serve`; Anvil finds it on port 10100.")),
     ]
 }
 

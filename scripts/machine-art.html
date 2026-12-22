@@ -1,0 +1,172 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Anvil machine art</title>
+<style>html, body { margin: 0; background: transparent; }</style>
+<script type="importmap">
+  { "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }
+</script>
+<script type="module">
+  // Our own drawings of the machines on the landing page. Generic shapes, no brand marks.
+  // Rendered by scripts/machine-art.py, which opens this page with ?machine=<name>.
+  import * as THREE from "three";
+  import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+  const WIDTH = 1200;
+  const HEIGHT = 720;
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.setSize(WIDTH, HEIGHT);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  document.body.append(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.03).texture;
+
+  const metal = (color, roughness = 0.4, metalness = 0.85) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+  const mesh = (geometry, material, x = 0, y = 0, z = 0) => {
+    const m = new THREE.Mesh(geometry, material);
+    m.position.set(x, y, z);
+    m.castShadow = m.receiveShadow = true;
+    return m;
+  };
+  function roundRect(target, w, h, r) {
+    const x = -w / 2, y = -h / 2;
+    target.moveTo(x + r, y);
+    target.lineTo(x + w - r, y); target.absarc(x + w - r, y + r, r, -Math.PI / 2, 0);
+    target.lineTo(x + w, y + h - r); target.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2);
+    target.lineTo(x + r, y + h); target.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI);
+    target.lineTo(x, y + r); target.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5);
+    return target;
+  }
+  const slab = (w, h, depth, r, bevel = 0.02) =>
+    new THREE.ExtrudeGeometry(roundRect(new THREE.Shape(), w - bevel * 2, h - bevel * 2, r), {
+      depth: depth - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 5, curveSegments: 24,
+    });
+
+  function graphicsCard() {
+    const card = new THREE.Group();
+    const shroudMat = metal("#53565d", 0.42, 0.75);
+    const fanX = [-1.92, 0, 1.92];
+    // Shroud: one plate with three round openings.
+    const face = roundRect(new THREE.Shape(), 5.96, 2.36, 0.16);
+    for (const x of fanX) face.holes.push(new THREE.Path().absarc(x, 0, 0.94, 0, Math.PI * 2, true));
+    const shroud = new THREE.ExtrudeGeometry(face, { depth: 0.3, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.04, bevelSegments: 5, curveSegments: 64 });
+    card.add(mesh(shroud, shroudMat, 0, 0, 0.42));
+    // Heatsink: a stack of thin fins behind the fans, seen along the top edge.
+    const fin = new THREE.BoxGeometry(0.022, 2.2, 0.56);
+    const finMat = metal("#b4b7bd", 0.3, 0.95);
+    for (let x = -2.88; x <= 2.88; x += 0.066) card.add(mesh(fin, finMat, x, 0, 0.12));
+    card.add(mesh(slab(6.02, 2.42, 0.1, 0.12, 0.02), metal("#3c3f45", 0.45, 0.8), 0, 0, -0.27));
+    // Fans.
+    const bladeMat = new THREE.MeshStandardMaterial({ color: "#1d1f23", roughness: 0.45, metalness: 0.3, side: THREE.DoubleSide });
+    for (const x of fanX) {
+      const fan = new THREE.Group();
+      fan.position.set(x, 0, 0.6);
+      const ring = mesh(new THREE.TorusGeometry(0.935, 0.026, 16, 96), metal("#c3c6cc", 0.22, 1), 0, 0, 0.17);
+      fan.add(ring);
+      fan.add(mesh(new THREE.TorusGeometry(0.86, 0.022, 12, 96), bladeMat));
+      for (let i = 0; i < 11; i++) {
+        const blade = new THREE.PlaneGeometry(1, 1, 14, 6);
+        const p = blade.attributes.position;
+        for (let v = 0; v < p.count; v++) {
+          const u = p.getX(v) + 0.5, w = p.getY(v);
+          const r = 0.2 + u * 0.655;
+          const a = w * (0.4 + 0.08 * u) + u * u * 0.62;
+          p.setXYZ(v, Math.cos(a) * r, Math.sin(a) * r, w * 0.15);
+        }
+        blade.computeVertexNormals();
+        const b = mesh(blade, bladeMat);
+        b.rotation.z = (i / 11) * Math.PI * 2 + x;
+        fan.add(b);
+      }
+      const hub = mesh(new THREE.CylinderGeometry(0.25, 0.27, 0.16, 64), metal("#4a4d53", 0.35, 0.8), 0, 0, 0.02);
+      hub.rotation.x = Math.PI / 2;
+      fan.add(hub);
+      const cap = mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 64), metal("#8b8f96", 0.25, 1), 0, 0, 0.105);
+      cap.rotation.x = Math.PI / 2;
+      fan.add(cap);
+      card.add(fan);
+    }
+    // PCIe edge connector, and the metal bracket with its outputs.
+    const gold = metal("#d9a842", 0.3, 1);
+    card.add(mesh(new THREE.BoxGeometry(2.1, 0.3, 0.05), metal("#1c2a22", 0.6, 0.2), -1.0, -1.32, -0.12));
+    for (let i = 0; i < 34; i++) if (i !== 8) card.add(mesh(new THREE.BoxGeometry(0.038, 0.2, 0.062), gold, -2.0 + i * 0.0605, -1.35, -0.12));
+    card.add(mesh(new THREE.BoxGeometry(0.05, 2.75, 1.05), metal("#c9ccd1", 0.28, 1), -3.07, -0.06, 0.22));
+    for (const y of [-0.75, -0.25, 0.25, 0.75]) card.add(mesh(new THREE.BoxGeometry(0.03, 0.36, 0.13), metal("#17181b", 0.6, 0.2), -3.1, y, 0.0));
+    card.rotation.set(0.12, 0.52, 0.0);
+    return card;
+  }
+
+  async function laptop() {
+    const mac = new THREE.Group();
+    const body = metal("#a9acb3", 0.42, 0.9);
+    const W = 4.6, D = 3.2;
+    const flat = (m) => ((m.rotation.x = -Math.PI / 2), m);
+    mac.add(flat(mesh(slab(W, D, 0.12, 0.22, 0.03), body)));
+    const top = 0.122;
+    const keyMat = new THREE.MeshStandardMaterial({ color: "#0c0c0e", roughness: 0.85, metalness: 0 });
+    const well = new THREE.ShapeGeometry(roundRect(new THREE.Shape(), 3.98, 1.5, 0.05));
+    mac.add(flat(mesh(well, new THREE.MeshStandardMaterial({ color: "#8d9096", roughness: 0.6, metalness: 0.6 }), 0, top, -0.52)));
+    const rows = [14, 14, 14, 13, 12];
+    rows.forEach((n, r) => {
+      const step = 3.92 / n;
+      for (let i = 0; i < n; i++) mac.add(flat(mesh(slab(step - 0.045, 0.2, 0.022, 0.03, 0.006), keyMat, -1.96 + step * (i + 0.5), top, -1.1 + r * 0.245)));
+    });
+    const last = [0.24, 0.24, 0.24, 0.32, 1.42, 0.32, 0.24, 0.24, 0.24, 0.24];
+    let x = -1.96;
+    const gap = (3.92 - last.reduce((a, b) => a + b)) / last.length;
+    for (const w of last) { mac.add(flat(mesh(slab(w, 0.2, 0.022, 0.03, 0.006), keyMat, x + gap / 2 + w / 2, top, 0.125))); x += w + gap; }
+    mac.add(flat(mesh(new THREE.ShapeGeometry(roundRect(new THREE.Shape(), 1.75, 1.02, 0.07)), metal("#9a9da4", 0.34, 0.9), 0, top, 0.86)));
+    // Lid showing the Anvil mark.
+    const lid = new THREE.Group();
+    lid.position.set(0, 0.1, -D / 2 + 0.03);
+    const plate = mesh(slab(W, 3.02, 0.075, 0.2, 0.02), body, 0, 1.51, -0.06);
+    lid.add(plate);
+    lid.add(mesh(new THREE.ShapeGeometry(roundRect(new THREE.Shape(), W - 0.07, 2.95, 0.17)), new THREE.MeshStandardMaterial({ color: "#08080a", roughness: 0.25, metalness: 0.1 }), 0, 1.51, 0.017));
+    const screen = document.createElement("canvas");
+    screen.width = 1600;
+    screen.height = 1000;
+    const g = screen.getContext("2d");
+    g.fillStyle = "#121316";
+    g.fillRect(0, 0, 1600, 1000);
+    const mark = new Image();
+    mark.src = "/site/favicon.svg";
+    await mark.decode();
+    g.drawImage(mark, 610, 310, 380, 380);
+    const texture = new THREE.CanvasTexture(screen);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = 16;
+    lid.add(mesh(new THREE.PlaneGeometry(4.36, 2.725), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }), 0, 1.5, 0.021));
+    lid.rotation.x = -0.32;
+    mac.add(lid);
+    mac.rotation.y = -0.42;
+    return mac;
+  }
+
+  const name = new URLSearchParams(location.search).get("machine");
+  const model = name === "laptop" ? await laptop() : graphicsCard();
+  scene.add(model);
+
+  const key = new THREE.DirectionalLight("#ffffff", name === "laptop" ? 1.3 : 2.4);
+  key.position.set(-3, 6, 7);
+  key.castShadow = true;
+  key.shadow.mapSize.set(4096, 4096);
+  Object.assign(key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5 });
+  key.shadow.normalBias = 0.02;
+  key.shadow.radius = 6;
+  // A rim light, so dark edges stay visible on the dark page.
+  const rim = new THREE.DirectionalLight("#ffffff", 3);
+  rim.position.set(4, 5, -6);
+  scene.add(key, rim);
+
+  // Frame the model tightly: aim at its centre and pull back until every corner is in view.
+  const camera = new THREE.PerspectiveCamera(20, WIDTH / HEIGHT, 0.1, 100);
+  const box = new THREE.Box3().setFromObject(model, true);
+  const centre = box.getCenter(new THREE.Vector3());
+  const direction = name === "laptop" ? new THREE.Vector3(0, 0.42, 1) : new THREE.Vector3(0, 0.26, 1);
+  camera.position.copy(centre).addScaledVector(direction.normalize(), name === "laptop" ? 17.5 : 15.5);
+  camera.lookAt(centre);
+  renderer.render(scene, camera);
+  window.artReady = true;
+</script>

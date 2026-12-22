@@ -515,7 +515,8 @@ pub fn request_body(model: &str, messages: &[Value], tools: &[Value], overrides:
 
 impl ChatBackend for OpenAiBackend {
     fn complete(&self, messages: &[Value], tools: &[Value]) -> impl Future<Output = Result<Value>> + Send {
-        let body = request_body(&self.model, messages, tools, &self.overrides, self.max_tokens);
+        let mut body = request_body(&self.model, messages, tools, &self.overrides, self.max_tokens);
+        crate::engines::magnitude::fit_body(&self.base_url, &mut body);
         let url = format!("{}/v1/chat/completions", self.base_url);
         let mut req = self.client.post(url).json(&body);
         if let Some(k) = self.api_key.as_deref().filter(|k| !k.is_empty()) {

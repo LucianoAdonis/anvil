@@ -38,6 +38,8 @@ pub struct Scenario {
 /// - vLLM: `ChatCompletionRequest.ignore_eos` (vllm/entrypoints/openai/chat_completion/protocol.py).
 /// - SGLang: `ChatCompletionRequest.ignore_eos` (python/sglang/srt/entrypoints/openai/protocol.py).
 /// - TabbyAPI: `ban_eos_token`, with `ignore_eos` as an accepted alias (common/sampling.py).
+/// - Magnitude: `ChatCompletionRequest.ignore_eos` (inference/engine/serving/src/chat.rs); a real
+///   0.3.48 server generated the full `max_tokens` with it.
 /// - LocalAI: `ignore_eos` is part of its request schema (core/schema/prediction.go).
 ///
 /// Not sent elsewhere: Ollama's OpenAI compatibility lists its supported fields and
@@ -46,7 +48,7 @@ pub struct Scenario {
 pub fn honours_ignore_eos(engine: EngineKind) -> bool {
     matches!(
         engine,
-        EngineKind::LlamaCpp | EngineKind::Llamafile | EngineKind::LlamaSwap | EngineKind::Vllm | EngineKind::Sglang | EngineKind::TabbyApi | EngineKind::LocalAi
+        EngineKind::LlamaCpp | EngineKind::Llamafile | EngineKind::LlamaSwap | EngineKind::Vllm | EngineKind::Sglang | EngineKind::TabbyApi | EngineKind::LocalAi | EngineKind::Magnitude
     )
 }
 
@@ -280,7 +282,7 @@ mod tests {
         let long = std.scenarios.iter().find(|x| x.id == "long-output").unwrap();
         let chat = std.scenarios.iter().find(|x| x.id == "chat").unwrap();
         assert!(long.fixed_output && !chat.fixed_output);
-        for e in [EngineKind::LlamaCpp, EngineKind::Llamafile, EngineKind::LlamaSwap, EngineKind::Vllm, EngineKind::Sglang, EngineKind::TabbyApi, EngineKind::LocalAi] {
+        for e in [EngineKind::LlamaCpp, EngineKind::Llamafile, EngineKind::LlamaSwap, EngineKind::Vllm, EngineKind::Sglang, EngineKind::TabbyApi, EngineKind::LocalAi, EngineKind::Magnitude] {
             assert_eq!(length_fields(long, e), serde_json::json!({"ignore_eos": true}), "{e:?}");
             assert!(describe(long, e).contains("exactly 1024"));
         }

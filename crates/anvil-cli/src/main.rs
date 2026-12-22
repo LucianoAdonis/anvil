@@ -77,10 +77,10 @@ fn print_json(v: &impl serde::Serialize) -> anvil_core::Result<()> {
 }
 
 /// `--url` as Anvil wants it: the engine's base, so `http://host:port/v1` (what most tools ask
-/// for) works too instead of ending in `/v1/v1/...` and a 404.
+/// for) works too instead of ending in `/v1/v1/...` and a 404, and Magnitude's bare port gets the
+/// path its API is under.
 fn engine_base(url: &str) -> String {
-    let u = url.trim_end_matches('/');
-    u.strip_suffix("/v1").unwrap_or(u).to_string()
+    anvil_core::engines::magnitude::api_base(url)
 }
 
 /// The engine at `url`: one the port scan found at the same endpoint (`localhost` and

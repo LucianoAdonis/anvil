@@ -149,11 +149,44 @@
         </figure>
 
         <ul class="stats" aria-label="Anvil en números">
-          <li class="reveal"><strong>18</strong><span>motores compatibles</span></li>
+          <li class="reveal"><strong>19</strong><span>motores compatibles</span></li>
           <li class="reveal" style="--d:1"><strong>35</strong><span>modelos seleccionados en el catálogo</span></li>
           <li class="reveal" style="--d:2"><strong>22</strong><span>servidores MCP, con fuente</span></li>
           <li class="reveal" style="--d:3"><strong>0</strong><span>cuentas o telemetría</span></li>
         </ul>
+      </div>
+    </section>
+
+    <section class="section alt" id="machines" aria-labelledby="machines-title">
+      <div class="wrap">
+        <header class="section-head reveal">
+          <h2 id="machines-title">Cómo corre en nuestros propios equipos</h2>
+          <p class="section-lead">Velocidad de escritura medida con Anvil en los dos computadores donde lo desarrollamos: uno de escritorio con una tarjeta gráfica grande y un notebook delgado sin ventilador.</p>
+        </header>
+        <ul class="machines">
+          <li class="machine reveal">
+            <img src="../machines/graphics-card.webp" alt="" width="720" height="467" loading="lazy" decoding="async" />
+            <h3>PC con RTX 5090</h3>
+            <p>32 GB de VRAM + 128 GB de RAM, Windows</p>
+            <ul class="machine-speeds">
+              <li><span class="speed"><strong>557</strong> tok/s</span><span class="speed-of">Qwen3.6-35B-A3B<small>Basalt</small></span></li>
+              <li><span class="speed"><strong>324</strong> tok/s</span><span class="speed-of">Mistral 5 Nano 95B<small>Basalt, con parte del modelo en la RAM</small></span></li>
+              <li><span class="speed"><strong>216</strong> tok/s</span><span class="speed-of">Qwen3.8-27B<small>Basalt</small></span></li>
+            </ul>
+          </li>
+          <li class="machine reveal" style="--d:1">
+            <img src="../machines/laptop.webp" alt="" width="720" height="615" loading="lazy" decoding="async" />
+            <h3>MacBook Air M4</h3>
+            <p>24 GB de memoria unificada, macOS</p>
+            <ul class="machine-speeds">
+              <li><span class="speed"><strong>17</strong> tok/s</span><span class="speed-of">Qwen3.5-9B<small>LM Studio</small></span></li>
+            </ul>
+          </li>
+        </ul>
+        <div class="machines-foot reveal">
+          <p class="fine">Velocidad de escritura en chat, una solicitud a la vez, sin thinking. RTX 5090: promedio de dos corridas de la suite estándar, modelos de 4 bits con drafting. MacBook Air: una corrida de la suite rápida.</p>
+          <a class="link" href="blog/basalt-vs-llama-cpp-rtx-5090/">Ver todos los motores en la RTX 5090</a>
+        </div>
       </div>
     </section>
 
@@ -413,7 +446,8 @@
           <li class="reveal" style="--d:2"><span class="logo"><img src="../engines/gpt4all.svg" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">GPT4All</span></li>
           <li class="reveal" style="--d:3"><span class="logo"><img src="../engines/textgen.png" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">text-generation-webui</span></li>
           <li class="reveal"><span class="logo mono" style="--c:#7c3aed">MS</span><span class="engine-name">Msty Studio</span></li>
-          <li class="reveal" style="--d:1"><span class="logo mono" style="--c:#57534e">BA</span><span class="engine-name">Basalt (sin probar)</span></li>
+          <li class="reveal" style="--d:1"><span class="logo mono" style="--c:#57534e">BA</span><span class="engine-name">Basalt</span></li>
+          <li class="reveal" style="--d:2"><span class="logo"><img src="../engines/magnitude.svg" alt="" width="40" height="40" loading="lazy" decoding="async" /></span><span class="engine-name">Magnitude</span></li>
         </ul>
         <p class="fine logo-note reveal">Los logos son marcas de sus dueños y aparecen solo para identificar el software. Anvil no está afiliado a estos proyectos ni cuenta con su respaldo. Fuentes: <a href="https://github.com/LucianoAdonis/anvil/blob/main/docs/ENGINE-LOGOS.md">origen de los logos</a>.</p>
       </div>

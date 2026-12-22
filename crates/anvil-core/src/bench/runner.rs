@@ -195,6 +195,7 @@ pub fn request_body(t: &Target, messages: &serde_json::Value, max_tokens: u32, e
     });
     merge(&mut body, &t.overrides);
     merge(&mut body, extra);
+    crate::engines::magnitude::fit_body(&t.base_url, &mut body);
     if t.hosted { hosted_body(body) } else { body }
 }
 
@@ -379,6 +380,7 @@ pub async fn chat_once(
     });
     merge(&mut body, &t.overrides);
     merge(&mut body, extra);
+    crate::engines::magnitude::fit_body(&t.base_url, &mut body);
     if t.hosted {
         body = hosted_body(body);
     }

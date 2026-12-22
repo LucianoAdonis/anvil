@@ -45,7 +45,8 @@ pub struct KeyEntry {
 
 /// `http://localhost:1234/v1/` and `http://127.0.0.1:1234` are the same endpoint.
 pub fn normalize_endpoint(url: &str) -> String {
-    url.trim().trim_end_matches('/').trim_end_matches("/v1").trim_end_matches('/').replace("://localhost", "://127.0.0.1").to_ascii_lowercase()
+    // Also gives Magnitude's port its /inference path, so a key saved for the bare address is found.
+    crate::engines::magnitude::api_base(url).replace("://localhost", "://127.0.0.1").to_ascii_lowercase()
 }
 
 fn hint(key: &str) -> String {

@@ -92,7 +92,7 @@ impl SettingValues {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct EngineSnapshot {
     /// Where the engine values came from: "lmstudio-api", "ollama-ps", "llamacpp-props",
-    /// "basalt-props" (Basalt's `/props` and `/v1/models`), or
+    /// "basalt-props" (Basalt's `/props` and `/v1/models`), "magnitude-models", or
     /// "none" when the engine reported nothing. Results from before 0.5.1 may say "profile".
     pub source: String,
     /// Quantization label (`Q4_K_M`, `UD-Q4_K_XL`, `Q8_0`, `MXFP4`), as the engine reported it.
@@ -306,6 +306,17 @@ pub fn basalt_pack_quant(file: &str) -> Option<String> {
     Some(parts[at..].join("-"))
 }
 
+/// Magnitude: the model's id and the context it is served with, from `/v1/models`.
+pub fn parse_magnitude(models: &serde_json::Value, model: &str) -> Option<EngineSnapshot> {
+    let m = models.get("data")?.as_array()?.iter().find(|m| m.get("id").and_then(|i| i.as_str()) == Some(model))?;
+    Some(EngineSnapshot {
+        source: "magnitude-models".into(),
+        model: Some(super::runner::public_model_id(model)),
+        context: m.get("context_length").and_then(|c| c.as_u64()).filter(|c| *c > 0),
+        ..Default::default()
+    })
+}
+
 /// Basalt: `/props` as llama.cpp's (context per slot, slots, the pack file), the quant from the
 /// pack's name, and the KV cache type from the model's `basalt.kv` in `/v1/models` (Basalt 0.9.0).
 pub fn parse_basalt(props: &serde_json::Value, models: Option<&serde_json::Value>, model: &str) -> Option<EngineSnapshot> {
@@ -359,6 +370,8 @@ pub async fn read(client: &reqwest::Client, base_url: &str, engine: EngineKind, 
             }
         }
         EngineKind::Ollama => parse_ollama_ps(&get_json(client, &format!("{base}/api/ps"), api_key).await?, model),
+        // Only the context: Magnitude reports no quant, slots or KV type over its public API.
+        EngineKind::Magnitude => parse_magnitude(&get_json(client, &format!("{base}/v1/models"), api_key).await?, model),
         EngineKind::Basalt => {
             let props = get_json(client, &format!("{base}/props"), api_key).await?;
             let models = get_json(client, &format!("{base}/v1/models"), api_key).await;
@@ -609,6 +622,14 @@ mod tests {
         // Without /v1/models the rest still comes from /props.
         let s = parse_basalt(&props, None, "qwen4").unwrap();
         assert_eq!((s.quant.as_deref(), s.kv_type), (Some("NVFP4"), None));
+    }
+
+    #[test]
+    fn magnitude_reports_the_served_context() {
+        let v: serde_json::Value = serde_json::from_str(include_str!("../../tests/fixtures/engines/magnitude_v1_models.json")).unwrap();
+        let s = parse_magnitude(&v, "local:qwen3.5-0.8b-q4_k_m:0129a39bb3b6").unwrap();
+        assert_eq!((s.context, s.quant, s.source.as_str()), (Some(262_144), None, "magnitude-models"));
+        assert!(parse_magnitude(&v, "another").is_none());
     }
 
     #[test]

@@ -1,0 +1,1 @@
+{"service":"magnitude-acn","version":"0.3.48","revision":119,"id":"yly28e7qylf9","pid":1313,"state":{"hardware":{"backend":"cpu","gpuCount":0,"cpuPoolCores":4,"logicalCpus":4,"memoryBytes":14338207744},"_tag":"Ready"},"rpcVersion":31}

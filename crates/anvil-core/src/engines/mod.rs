@@ -16,6 +16,7 @@ pub mod router;
 pub mod leftovers;
 pub mod runstate;
 pub mod start_guard;
+pub mod magnitude;
 pub mod mlx;
 pub mod strata;
 pub mod versions;
@@ -71,6 +72,9 @@ pub enum EngineKind {
     /// or SGLang inside), OpenAI API under `/engines/v1` on port 12434. Detect and connect.
     #[serde(rename = "dmr")]
     DockerModelRunner,
+    /// Magnitude (magnitudedev/magnitude): tunes kernels per chip and streams experts from RAM and
+    /// SSD. API under `/inference` on port 10100 (see `magnitude.rs`). Detect and connect.
+    Magnitude,
 }
 
 impl EngineKind {
@@ -97,11 +101,12 @@ impl EngineKind {
             EngineKind::Basalt => "Basalt",
             EngineKind::MistralRs => "mistral.rs",
             EngineKind::DockerModelRunner => "Docker Model Runner",
+            EngineKind::Magnitude => "Magnitude",
         }
     }
 
     /// Every kind, in catalog order (the four first-class engines first).
-    pub const ALL: [EngineKind; 21] = [
+    pub const ALL: [EngineKind; 22] = [
         EngineKind::LmStudio,
         EngineKind::LlamaCpp,
         EngineKind::Ollama,
@@ -122,6 +127,7 @@ impl EngineKind {
         EngineKind::Basalt,
         EngineKind::MistralRs,
         EngineKind::DockerModelRunner,
+        EngineKind::Magnitude,
         EngineKind::OpenAiCompatible,
     ];
 
@@ -158,6 +164,8 @@ impl EngineKind {
             // `dmr serve` and Docker Desktop's TCP host access: 12434, with the API under
             // /engines, so the sweep probes http://127.0.0.1:12434/engines instead of the port.
             EngineKind::DockerModelRunner => &[],
+            // The API is under /inference there; `magnitude::api_base` adds it.
+            EngineKind::Magnitude => &[magnitude::PORT],
         }
     }
 }

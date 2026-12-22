@@ -1637,6 +1637,10 @@ export const moreCatalog: CatalogEntry[] = [
     },
     installation: missing("basalt"), plan: morePlan("basalt", { manual: "uv sync && bin/basalt doctor && bin/basalt serve --config basalt_config.json" }), rank: null, reason: null,
   },
+  {
+    info: moreInfo("magnitude", "Magnitude", "MG", "#0369a1", "Runs models bigger than your memory by spreading them over GPU, RAM and SSD.", "Apache-2.0", ["windows", "macos", "linux"], false, false, ["magnitude serve", "expert streaming", "SSD offload"], "Detect and connect: open the Magnitude app, or run `magnitude serve`; Anvil finds it on port 10100."),
+    installation: missing("magnitude"), plan: morePlan("magnitude", { manual: "irm https://magnitude.dev/install.ps1 | iex" }), rank: null, reason: null,
+  },
 ];
 
 /** Servers found on local ports, for the added engines. */

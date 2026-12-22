@@ -54,6 +54,13 @@ impl Endpoint {
         s.trim_end_matches('/').to_string()
     }
 
+    /// What Claude Code takes as `ANTHROPIC_BASE_URL`: the root, except on Magnitude, whose
+    /// Anthropic API has a path of its own.
+    pub fn anthropic_url(&self) -> String {
+        let own = (self.engine == EngineKind::Magnitude).then(|| crate::engines::magnitude::anthropic_base(&self.base_url)).flatten();
+        own.unwrap_or_else(|| self.root())
+    }
+
     /// OpenAI-compatible base URL (`<root>/v1`).
     pub fn openai_url(&self) -> String {
         format!("{}/v1", self.root())
@@ -88,7 +95,9 @@ impl Endpoint {
             Thinking::On => "on",
             Thinking::Default => "default",
         };
-        crate::chat::thinking_overrides(t, false)
+        let mut body = crate::chat::thinking_overrides(t, false);
+        crate::engines::magnitude::fit_body(&self.base_url, &mut body);
+        body
     }
 
     fn engine_name(&self) -> &'static str {
@@ -373,7 +382,7 @@ pub fn speaks_anthropic(engine: EngineKind) -> bool {
 fn claude_code(ep: &Endpoint) -> Integration {
     let m = ep.model.clone();
     let mut vars = vec![
-        env("ANTHROPIC_BASE_URL", ep.root()),
+        env("ANTHROPIC_BASE_URL", ep.anthropic_url()),
         env("ANTHROPIC_AUTH_TOKEN", ep.key()),
         env("ANTHROPIC_MODEL", m.clone()),
         env("ANTHROPIC_DEFAULT_OPUS_MODEL", m.clone()),
@@ -493,6 +502,7 @@ fn engine_slug(e: EngineKind) -> &'static str {
         EngineKind::Basalt => "basalt",
         EngineKind::MistralRs => "mistralrs",
         EngineKind::DockerModelRunner => "dmr",
+        EngineKind::Magnitude => "magnitude",
     }
 }
 
@@ -511,6 +521,7 @@ fn more_claude_note(engine: EngineKind) -> String {
         EngineKind::TabbyApi => "TabbyAPI has no /v1/messages; Claude Code cannot use it directly. Pick a tool that speaks the OpenAI API.",
         EngineKind::Gpt4All => "GPT4All's server has no /v1/messages; Claude Code cannot use it directly. Pick a tool that speaks the OpenAI API.",
         EngineKind::MlxLm => "The released mlx_lm.server has no /v1/messages; Claude Code cannot use it directly. Pick a tool that speaks the OpenAI API.",
+        EngineKind::Magnitude => "Magnitude serves the Anthropic API under /inference/anthropic, which is the address above. Its own Connections page can set Claude Code up too; use one or the other.",
         EngineKind::Msty => "Msty Studio does not document /v1/messages; if Claude Code fails, use a tool that speaks the OpenAI API.",
         _ => "",
     };
@@ -1298,6 +1309,16 @@ mod tests {
         assert!(cc.notes.iter().any(|n| n.contains("TabbyAPI has no /v1/messages")));
         assert_eq!(placeholder_key(EngineKind::Lemonade), "lemonade");
         assert_eq!(placeholder_key(EngineKind::Vllm), "local");
+    }
+
+    #[test]
+    fn magnitude_has_its_own_anthropic_path_and_one_thinking_switch() {
+        let ep = Endpoint { engine: EngineKind::Magnitude, base_url: "http://127.0.0.1:10100/inference".into(), model: "m".into(), ..lms() };
+        let cc = render(Tool::ClaudeCode, &ep);
+        assert_eq!(env_of(&cc, "ANTHROPIC_BASE_URL"), Some("http://127.0.0.1:10100/inference/anthropic"));
+        assert_eq!(ep.openai_url(), "http://127.0.0.1:10100/inference/v1");
+        let off = Endpoint { thinking: Thinking::Off, ..ep };
+        assert_eq!(off.thinking_body(), json!({"reasoning_effort": "none"}));
     }
 
     #[test]

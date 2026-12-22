@@ -5,7 +5,7 @@ import { Button, Modal, Notice } from "../ui";
 
 const DEFAULT_PORT: Partial<Record<EngineKind, number>> = {
   lmstudio: 1234, llamacpp: 9931, ollama: 11434, strata: 8080, koboldcpp: 5001, llamafile: 8080, llamaswap: 8080, mlxlm: 8090,
-  vllm: 8000, sglang: 30000, tabbyapi: 5000, textgen: 5000, jan: 1337, localai: 8080, lemonade: 13305, gpt4all: 4891, msty: 11964, basalt: 8080,
+  vllm: 8000, sglang: 30000, tabbyapi: 5000, textgen: 5000, jan: 1337, localai: 8080, lemonade: 13305, gpt4all: 4891, msty: 11964, basalt: 8080, magnitude: 10100,
 };
 
 const WHERE: Partial<Record<EngineKind, string>> = {
@@ -14,6 +14,7 @@ const WHERE: Partial<Record<EngineKind, string>> = {
   sglang: "SGLang: the value passed to --api-key.",
   localai: "LocalAI: one of the keys in API_KEY or --api-keys.",
   basalt: "Basalt: the value passed to --api-key.",
+  magnitude: "Magnitude: Settings, Network, API key. Only needed from another computer.",
   tabbyapi: "TabbyAPI: api_key from api_tokens.yml in its folder.",
   llamacpp: "llama.cpp: the value passed to llama-server --api-key.",
   jan: "Jan: Settings > Local API Server > API key.",

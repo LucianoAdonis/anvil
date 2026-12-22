@@ -123,6 +123,7 @@ fn proc_match(kind: EngineKind) -> Option<ProcMatch> {
         Lemonade => ProcMatch { app: &["lemonade-tray"], service: &["lemonade-server", "lemonade-router", "lemonade"], path_needles: &[] },
         KoboldCpp => ProcMatch { app: &[], service: &["koboldcpp", "koboldcpp_cu12", "koboldcpp_nocuda", "koboldcpp_rocm"], path_needles: &[] },
         LlamaCpp => ProcMatch { app: &[], service: &["llama-server"], path_needles: &[] },
+        Magnitude => ProcMatch { app: &["magnitude"], service: &["magnitude-service"], path_needles: &[] },
         LlamaSwap => ProcMatch { app: &[], service: &["llama-swap"], path_needles: &[] },
         Strata => ProcMatch { app: &[], service: &["strata"], path_needles: &[] },
         Llamafile => ProcMatch { app: &[], service: &["llamafile"], path_needles: &[] },
@@ -256,8 +257,10 @@ pub fn presence(kind: EngineKind, status: Option<&EngineStatus>, procs: &[Proces
             PresenceTone::Ok,
         ),
         ServerState::NoModel => (
-            "Server on, no model".to_string(),
-            if available > 0 {
+            if available > 0 && kind == EngineKind::Magnitude { "Server on".to_string() } else { "Server on, no model".to_string() },
+            if available > 0 && kind == EngineKind::Magnitude {
+                format!("The {name} server answers{at} with {available} model{} ready; each loads on its first request.", if available == 1 { "" } else { "s" })
+            } else if available > 0 {
                 format!("The {name} server answers{at} but no model is loaded ({available} on disk). Load one before chatting or benchmarking.")
             } else {
                 format!("The {name} server answers{at} but no model is loaded.")
@@ -444,6 +447,21 @@ mod tests {
         assert_eq!(app_state(EngineKind::LlamaCpp, &p), AppState::NotRunning);
         let own = vec![proc(9, "llama-server.exe", "C:/Users/me/Anvil/engines/llamacpp/b9000/llama-server.exe", Some(false))];
         assert_eq!(app_state(EngineKind::LlamaCpp, &own), AppState::Headless);
+    }
+
+    #[test]
+    fn magnitude_with_models_on_disk_is_ready_not_empty() {
+        let s = EngineStatus {
+            kind: EngineKind::Magnitude,
+            base_url: "http://127.0.0.1:10100/inference".into(),
+            running: true,
+            version: Some("0.3.48".into()),
+            models: vec![crate::engines::EngineModel { id: "local:qwen".into(), ..Default::default() }],
+            note: None,
+        };
+        let p = presence(EngineKind::Magnitude, Some(&s), &[]);
+        assert_eq!(p.label, "Server on");
+        assert!(p.detail.contains("1 model ready; each loads on its first request"), "{}", p.detail);
     }
 
     #[test]
