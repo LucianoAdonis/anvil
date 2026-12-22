@@ -48,14 +48,15 @@ across index versions; `index_version` is stored with every score.
 Math indices per model (Artificial Analysis now has a Coding Agent Index that scores agent and
 model pairs, which is a different thing). The fields stay in the schema for a future source.
 
-**Scored: 14 of 35 local models, and all 10 frontier references.** The other 21 local models
+**Scored: 13 of 35 local models, and all 10 frontier references.** The other 22 local models
 have `aa_intelligence: null` because Artificial Analysis shows no v5.0.2 score for them (many
 appear on its leaderboard with an empty index value; LFM2.5 24B A2B is not listed at all). They
 are: Qwen3.6 35B A3B, Qwen3.5 27B, 9B, 4B and 122B A10B, Qwen3 Coder Next, Qwen3
 Coder 30B A3B, Gemma 4 12B, Gemma 4 E2B, DeepSeek R1 0528 Qwen3 8B, GLM-4.7 Flash, gpt-oss 20B,
 LFM2.5 24B A2B, Devstral Small 2, Magistral Small 1.2, Ministral 3 14B, Phi-4, Phi-4 Mini, Llama
-3.1 8B, Llama 3.3 70B and Kimi Linear 48B A3B. The UI shows "Not scored on this index version"
-for them rather than guessing.
+3.1 8B, Llama 3.3 70B, Kimi Linear 48B A3B and DeepSeek V4.1 Flash 1214 (37.7 on index v5.1,
+read 2026-12-22; its predecessor 1017 scored 32.4 on v5.0.2, and the two cannot be compared).
+The UI shows "Not scored on this index version" for them rather than guessing.
 
 Some v5 scores look low for well-liked models (Gemma 4 31B 4.4, gpt-oss 120B 3.8). They are what
 Artificial Analysis publishes; v5 is built from hard agentic and knowledge-work tasks where small
@@ -116,7 +117,10 @@ models score near zero.
 }
 ```
 
-Split GGUFs list every shard in `files`, in order; `bytes` is their sum. Fit labels use that sum.
+Split GGUFs list every shard in `files`, in order; `bytes` is their sum. Fit labels use that sum,
+less `lookup_bytes` when a quant has it (optional, added 2026-12-22 without a schema bump: older
+builds ignore it and call the quant Too big). It is the size of a lookup table the engine leaves on
+disk, listed last in `files`: DeepSeek V4.1 Flash's Engram file, which llama.cpp takes with `--ple`.
 
 `mlx` (optional, added 2026-12-01 without a schema bump: older builds ignore it) lists MLX builds for MLX-LM on Apple Silicon. Each is a whole repo; `bytes` is every file except dotfiles, which is what Anvil downloads. `bits`, `group_size` and `mode` copy the repo's `config.json` `quantization` block (`mode` is `affine` when absent). Repos were checked with the Hugging Face API on 2026-12-01.
 

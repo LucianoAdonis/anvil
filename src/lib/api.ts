@@ -1546,6 +1546,8 @@ export interface HubQuantFile {
 export interface HubQuant {
   label: string;
   bytes: number;
+  /** The part of bytes that stays on disk (lookup tables); absent when there is none. */
+  lookup_bytes?: number;
   files: HubQuantFile[];
 }
 
