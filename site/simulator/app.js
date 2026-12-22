@@ -229,6 +229,25 @@ function renderSummary() {
   );
 }
 
+// When the picked machine cannot hold the model, offer what does fit, one click each: the
+// largest quant of the same model that fits, then the largest other models that fit. Quants the
+// quality ladder calls a large drop or unreliable are never offered.
+const fits = (m, mod, quant) => SIM.engines.some((e) => { const c = simCell(m, mod, quant, e); return c.state === "ok" && c.decode; });
+function fittingAlternatives(m, mod) {
+  const usable = (x) => (byId(SIM.quants, x) || {}).tone !== "bad";
+  const best = (md) => md.quants.filter((x) => usable(x) && fits(m, md, x)).sort((a, b) => sizeAt(md, b).gb - sizeAt(md, a).gb)[0];
+  const out = [];
+  const same = best(mod);
+  if (same) out.push({ model: mod.id, quant: same, label: `Use ${same} (${(byId(SIM.quants, same) || {}).label || "smaller"})` });
+  SIM.models.filter((md) => md.id !== mod.id)
+    .map((md) => ({ md, quant: best(md) }))
+    .filter((x) => x.quant)
+    .sort((a, b) => sizeAt(b.md, b.quant).gb - sizeAt(a.md, a.quant).gb)
+    .slice(0, same ? 2 : 3)
+    .forEach(({ md, quant }) => out.push({ model: md.id, quant, label: `Try ${md.name}, ${quant}` }));
+  return out;
+}
+
 let setFeel = () => {};
 
 function renderPick() {
@@ -243,7 +262,16 @@ function renderPick() {
   let feelArgs = null;
   if (!base) {
     const c = simCell(m, mod, state.quant, SIM.engines[0]);
-    lines = [h("p", { class: "sim-pick-big" }, h("span", { class: "sim-nofit" }, "Won't fit."), ` ${c.note}. Try a smaller quant or a smaller model.`)];
+    const alts = fittingAlternatives(m, mod);
+    lines = [
+      h("p", { class: "sim-pick-big" }, h("span", { class: "sim-nofit" }, "Won't fit."), ` ${c.note}.`),
+      alts.length
+        ? h("div", { class: "sim-alts" }, h("p", { class: "fine" }, "These fit on this machine:"),
+          h("div", { class: "sim-alts-row" }, alts.map((a) => h("button", { type: "button", class: "btn small", onclick: () => {
+            state.model = a.model; state.quant = a.quant; update();
+          } }, a.label))))
+        : h("p", { class: "fine" }, "Nothing in this dataset fits on this machine. Try another machine."),
+    ];
   } else {
     const best = cells.reduce((a, b) => (mid(b.c.decode) > mid(a.c.decode) ? b : a));
     const d = base.c.decode;

@@ -202,3 +202,5 @@
   .sim-cta .btn { width: 100%; white-space: normal; text-align: center; }
   .sim-subhead { margin-top: 32px; }
 }
+.sim-alts { margin-top: 10px; }
+.sim-alts-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
