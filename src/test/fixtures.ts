@@ -592,7 +592,7 @@ export const hubView: HubView = {
 };
 
 // ─── Engines and library management (#8, #9, #12, #13) ───
-import type { AdoptCandidate, DownloadItem, EngineRun, LlamaCppBuild, UpdateCheck } from "../lib/api";
+import type { AdoptCandidate, DownloadItem, EngineRun, EngineVersion, EngineVersions, LlamaCppBuild, ReleaseRow, UpdateCheck } from "../lib/api";
 
 /** The llama.cpp router with one profile loaded and one llama.cpp cache model. */
 export const routerStatus: RouterStatus = {
@@ -615,6 +615,24 @@ export const llamacppBuilds: LlamaCppBuild[] = [
   { id: "b11600", tag: "b11600", dir: "C:/Users/me/Anvil/engines/llamacpp/b11600", server: "C:/Users/me/Anvil/engines/llamacpp/b11600/llama-server.exe", active: true, managed: true },
   { id: "b11541", tag: "b11541", dir: "C:/Users/me/Anvil/engines/llamacpp/b11541", server: "C:/Users/me/Anvil/engines/llamacpp/b11541/llama-server.exe", active: false, managed: true },
   { id: "C:/ai/llama.cpp/b11400", tag: "b11400", dir: "C:/ai/llama.cpp/b11400", server: "C:/ai/llama.cpp/b11400/llama-server.exe", active: false, managed: false },
+];
+
+const llamaVersion = (tag: string, in_use: boolean, managed = true): EngineVersion => {
+  const dir = managed ? `C:/Users/me/Anvil/engines/llamacpp/${tag}` : `C:/ai/llama.cpp/${tag}`;
+  return { kind: "llamacpp", id: managed ? tag : dir, version: tag, dir, path: `${dir}/llama-server.exe`, in_use, managed };
+};
+export const engineVersions: EngineVersions = {
+  kind: "llamacpp", can_download: true, can_add_folder: false,
+  versions: [llamaVersion("b11541", true), llamaVersion("b11490", false), llamaVersion("b11400", false, false)],
+};
+export const strataVersions: EngineVersion[] = ["0.2.35", "0.2.33"].map((v, i) => ({
+  kind: "strata", id: `C:/Users/me/AppData/Local/Strata/terminal/${v}`, version: v, dir: `C:/Users/me/AppData/Local/Strata/terminal/${v}`, path: `C:/Users/me/AppData/Local/Strata/terminal/${v}/bin/strata.cmd`, in_use: i === 0, managed: false,
+}));
+const release = (tag: string, day: string, size: number | null, recommended = false): ReleaseRow => ({
+  tag, published_at: `2026-12-${day}T10:00:00Z`, notes_url: `https://github.com/ggml-org/llama.cpp/releases/tag/${tag}`, prerelease: !recommended, recommended, size,
+});
+export const engineReleases: ReleaseRow[] = [
+  release("b11600", "20", 212_000_000, true), release("b11640", "22", null), release("b11632", "22", 213_000_000), release("b11620", "21", 213_000_000), release("b11541", "15", 211_000_000),
 ];
 
 export const updates: UpdateCheck[] = [

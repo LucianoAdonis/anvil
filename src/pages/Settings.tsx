@@ -240,8 +240,8 @@ export default function SettingsPage() {
             description="Anvil has no telemetry and no account. These are the only things it checks on its own."
           >
             <Toggle
-              label="Check for Anvil updates automatically"
-              hint="At start-up and every 6 hours, from the public GitHub release. Updates never install without your click."
+              label="Check for updates automatically"
+              hint="Anvil and your engines, at start-up and every 6 hours, from their public releases. Nothing installs without your click."
               checked={updateChecks}
               onChange={(e) => setUpdateChecks(e.target.checked)}
             />

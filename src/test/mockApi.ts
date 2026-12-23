@@ -193,6 +193,12 @@ export function mockUxApi() {
 export function mockEngineMoreApi() {
   return {
     installRelease: vi.fn().mockResolvedValue(8),
+    versions: vi.fn().mockImplementation(async (kind: string) => (kind === "strata" ? { kind, can_download: false, can_add_folder: true, versions: f.strataVersions } : { ...f.engineVersions, kind })),
+    releases: vi.fn().mockResolvedValue(f.engineReleases),
+    versionsDownload: vi.fn().mockResolvedValue(21),
+    versionUse: vi.fn().mockResolvedValue(undefined),
+    versionsRemove: vi.fn().mockResolvedValue(undefined),
+    versionsAddFolder: vi.fn().mockResolvedValue(2),
   };
 }
 // Optimize page (`optimizeApi` in src/lib/api.ts). Usage:

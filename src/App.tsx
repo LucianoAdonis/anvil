@@ -11,6 +11,7 @@ import { useEngineSlice } from "./lib/engineStatus";
 import { errorText } from "./lib/format";
 import { TipsProvider } from "./lib/tips";
 import { ExperienceProvider, useExperience } from "./lib/experience";
+import { outdated, startEngineUpdateChecks, useEngineUpdates } from "./lib/engineUpdates";
 import { UpdateButton, UpdatesProvider, useUpdates, VersionButton } from "./lib/updates";
 import { useLongWorkNotifications } from "./lib/notify";
 import { SETTINGS_INDEX } from "./lib/settingsIndex";
@@ -216,6 +217,14 @@ function RunningCount() {
   return n > 0 ? <span className="nav-count" aria-label={`${n} running`}>{n}</span> : null;
 }
 
+/** How many installed engines are behind their latest release. */
+function OutdatedCount() {
+  const n = outdated(useEngineUpdates().checks).length;
+  if (n === 0) return null;
+  const text = `${n} ${n === 1 ? "engine is" : "engines are"} outdated`;
+  return <span className="nav-outdated" role="img" aria-label={text} title={text}><Icon name="download" size={12} />{n}</span>;
+}
+
 /** Start-up notices: settings that could not be read, store files that were skipped or reset,
  *  and a crash in the last session. Each can be dismissed. */
 function StartupNotices({ settingsError, info, onDismissSettings }: { settingsError: string | null; info: DiagnosticsInfo | null; onDismissSettings: () => void }) {
@@ -261,6 +270,7 @@ function fileName(path: string): string {
 function Shell() {
   useLongWorkNotifications();
   const updates = useUpdates();
+  useEffect(() => (import.meta.env.DEV ? undefined : startEngineUpdateChecks()), []);
   const [page, setPage] = useState<PageId>(() => previewStart().page ?? "home");
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
@@ -486,7 +496,7 @@ function Shell() {
     >
       <Icon name={item.icon} size={17} />
       <span className="nav-label">{item.label}</span>
-      {item.id === "engines" && <RunningCount />}
+      {item.id === "engines" && <><OutdatedCount /><RunningCount /></>}
     </button>
   );
 

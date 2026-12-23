@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { api, engineMoreApi, engineOpsApi, type CatalogEntry, type EngineKind, type EngineLocalModel, type EnginePresence, type GgufInfo, type StartedEngine, type StartPreflight, type Thinking, ENGINE_NAMES } from "../lib/api";
+import { api, engineMoreApi, engineOpsApi, type CatalogEntry, type EngineKind, type EngineLocalModel, type EnginePresence, type GgufInfo, type StartedEngine, type StartPreflight, type Thinking, type UpdateCheck, ENGINE_NAMES } from "../lib/api";
 import { errorText, num } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
 import EngineStatusPanel from "../components/engines/EngineStatusPanel";
 import EngineUpdates from "../components/engines/EngineUpdates";
+import EngineVersions from "../components/engines/EngineVersions";
 import LlamaCppBuilds from "../components/engines/LlamaCppBuilds";
 import RouterPanel from "../components/engines/RouterPanel";
 import RunningNow, { CheckedAgo } from "../components/engines/RunningNow";
@@ -19,6 +20,7 @@ import EngineKeyDialog from "../components/engines/EngineKeyDialog";
 import EngineModels, { MODEL_OPS_KINDS } from "../components/engines/EngineModels";
 import { presenceTone } from "../components/engines/presence";
 import { dismissTimeout, isStarting, refreshEngines, startingLabel, trackStarted, useClock, useEngineStatus, type StartingEngine } from "../lib/engineStatus";
+import { checkEngineUpdates, isOutdated, outdated, UPDATABLE, useEngineUpdates, VERSIONED } from "../lib/engineUpdates";
 import { decisionPort, refusalAfter, type Refusal } from "../lib/startOutcome";
 import { scrollToAnchor, takeJump } from "../lib/jump";
 import { useLineBuffer } from "../lib/lineBuffer";
@@ -118,6 +120,10 @@ export default function Engines() {
   const now = useClock(engines.starting.length > 0);
   const [keyFor, setKeyFor] = useState<{ kind: EngineKind; baseUrl: string | null } | null>(null);
   const [modelsFor, setModelsFor] = useState<EngineKind | null>(null);
+  const [versionsFor, setVersionsFor] = useState<EngineKind | null>(null);
+  const updates = useEngineUpdates();
+  const behind = outdated(updates.checks);
+  const behindHere = behind.filter((c) => UPDATABLE.includes(c.kind) && installing[c.kind] === undefined);
 
   // Arriving from the Dashboard at a section (versions, status, a card). Installing an engine
   // lands in the catalog, so it opens.
@@ -277,10 +283,12 @@ export default function Engines() {
           if (e.ok) {
             setDoneMsg("Installation complete.");
             setPanelsKey((k) => k + 1);
+            void checkEngineUpdates();
             const [cat] = await Promise.all([api.engineCatalog(), refreshEngines({ force: true })]);
             setCatalog(cat);
-          } else {
-            setDoneMsg(e.message);
+          } else if (kind) {
+            // The Versions dialog reports its own downloads.
+            setActionError(`Installing ${ENGINE_NAMES[kind]} failed: ${e.message}`);
           }
         });
         if (disposed) d(); else unlistenDone = d;
@@ -351,6 +359,8 @@ export default function Engines() {
         runCount={live?.count ?? 0}
         busy={live ? busyRun === live.row.key : false}
         installing={installing[kind] ?? null}
+        update={updates.checks?.find((c) => c.kind === kind && isOutdated(c)) ?? null}
+        onVersions={VERSIONED.includes(kind) && entry.installation.installed ? () => setVersionsFor(kind) : undefined}
         onKey={() => setKeyFor({ kind, baseUrl: p?.base_url ?? running.find((r) => r.kind === kind)?.base_url ?? null })}
         onModels={MODEL_OPS_KINDS.includes(kind) && entry.installation.installed ? () => setModelsFor(kind) : undefined}
         onInstall={() => void handleInstall(kind)}
@@ -394,6 +404,16 @@ export default function Engines() {
       <StartedNote started={startNote} />
       {stopMsg && <Notice tone={stopMsg.ok ? "success" : "info"}>{stopMsg.text}</Notice>}
       {doneMsg && <Notice tone="success">{doneMsg}</Notice>}
+      {behind.length > 0 && (
+        <Notice tone="warn">
+          {behind.length === 1 ? "One engine is" : `${behind.length} engines are`} behind the latest release:{" "}
+          {behind.map((c) => `${c.name} (${c.installed}, latest ${c.latest})`).join(", ")}.{" "}
+          {behindHere.length > 1 && (
+            <button type="button" className="link-button" onClick={() => { for (const c of behindHere) void handleInstall(c.kind); }}>Update {behindHere.length === behind.length ? "all" : `the ${behindHere.length} Anvil can update`}</button>
+          )}{" "}
+          <button type="button" className="link-button" onClick={() => scrollToAnchor("engine-versions")}>See versions</button>
+        </Notice>
+      )}
 
       <div id="engine-running" />
       <Section title="Running now" hint={<CheckedAgo updatedAt={engines.updatedAt} />}>
@@ -487,11 +507,23 @@ export default function Engines() {
 
       <div id="llamacpp-router"><RouterPanel refreshKey={panelsKey} /></div>
       <div id="engine-status"><EngineStatusPanel refreshKey={panelsKey} /></div>
-      <div id="engine-versions"><EngineUpdates onUpdate={(kind) => void handleInstall(kind)} /></div>
+      <div id="engine-versions"><EngineUpdates onUpdate={(kind) => void handleInstall(kind)} onVersions={setVersionsFor} busy={(kind) => installing[kind] !== undefined} /></div>
       <div id="engine-builds"><LlamaCppBuilds refreshKey={panelsKey} /></div>
 
       {keyFor && <EngineKeyDialog kind={keyFor.kind} baseUrl={keyFor.baseUrl} onClose={() => setKeyFor(null)} onChanged={() => void refresh()} />}
       {modelsFor && <EngineModels kind={modelsFor} onClose={() => setModelsFor(null)} onChanged={() => { setPanelsKey((k) => k + 1); void refreshEngines({ force: true }); }} />}
+
+      {versionsFor && (
+        <EngineVersions
+          kind={versionsFor}
+          onClose={() => setVersionsFor(null)}
+          onChanged={() => {
+            setPanelsKey((k) => k + 1);
+            void checkEngineUpdates();
+            api.engineCatalog().then(setCatalog).catch(() => { /* ignore: the cards keep what they show */ });
+          }}
+        />
+      )}
 
       {openEntry && (
         <Modal title={`Launch ${openEntry.info.name}`} onClose={closeLaunch}>
@@ -766,7 +798,7 @@ function withCode(text: string) {
   return text.split("`").map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part));
 }
 
-function PackageCard({ entry, presence, starting, now, run, runCount, busy, installing, onKey, onModels, onInstall, onLaunch, onStop, onRestart, onLogs, onProfiles, onOptimize }: {
+function PackageCard({ entry, presence, starting, now, run, runCount, busy, installing, update, onVersions, onKey, onModels, onInstall, onLaunch, onStop, onRestart, onLogs, onProfiles, onOptimize }: {
   entry: CatalogEntry;
   presence?: EnginePresence;
   /** Started from Anvil and not ready yet. */
@@ -780,6 +812,10 @@ function PackageCard({ entry, presence, starting, now, run, runCount, busy, inst
   busy: boolean;
   /** The installer's last line while an install runs. */
   installing: string | null;
+  /** Set when the installed version is behind the latest release. */
+  update: UpdateCheck | null;
+  /** Opens the versions kept of this engine. */
+  onVersions?: () => void;
   onKey: () => void;
   onModels?: () => void;
   onInstall: () => void;
@@ -798,6 +834,7 @@ function PackageCard({ entry, presence, starting, now, run, runCount, busy, inst
   const menu: MenuEntry[] = [{ label: "Official download page", icon: "external", href: plan.official_url }];
   // A single-model engine serves one model per server: another one starts on a free port.
   if (run && canLaunch && SINGLE_MODEL.includes(kind)) menu.push({ label: "Launch another server", icon: "play", onSelect: onLaunch });
+  if (onVersions) menu.push({ label: `${name} versions`, icon: "layers", onSelect: onVersions });
   menu.push({ label: "API key for this server", icon: "settings", onSelect: onKey });
   if (onProfiles) menu.push({ label: `${name} profiles and defaults`, icon: "profiles", onSelect: onProfiles });
   if (onOptimize) menu.push({ label: `Optimize settings for ${name}`, icon: "zap", onSelect: onOptimize });
@@ -818,6 +855,7 @@ function PackageCard({ entry, presence, starting, now, run, runCount, busy, inst
           {/* A server Anvil only connects to can answer without an install Anvil knows of:
               "Not installed" next to "Model loaded" reads as a contradiction, so leave it out. */}
           {installation.installed ? <Badge tone="ok" dot>Installed</Badge> : !(run || (presence && presence.server !== "off")) && <Badge>Not installed</Badge>}
+          {update && <Badge tone="warn" title={`${update.installed} is ${update.running ? "running" : "installed"}; ${update.latest} is the latest release`}>Outdated: {update.latest} is out</Badge>}
           {starting ? (
             <Badge tone="warn" dot>Starting</Badge>
           ) : presence ? (
@@ -890,6 +928,16 @@ function PackageCard({ entry, presence, starting, now, run, runCount, busy, inst
             {installing !== null ? `Installing ${ENGINE_NAMES[kind]}` : `Install ${ENGINE_NAMES[kind]}`}
           </Button>
         )}
+        {update && (UPDATABLE.includes(kind) ? (
+          <Button size="sm" icon="download" onClick={onInstall} loading={installing !== null} title={`Update ${name} to ${update.latest}`}>
+            {installing !== null ? "Updating" : "Update"}
+          </Button>
+        ) : (
+          <a className="web" href={update.release_url} target="_blank" rel="noreferrer" title={`${name} ${update.latest} release page`}>
+            <Icon name="download" size={14} />
+            <span className="web-label">Get {update.latest}</span>
+          </a>
+        ))}
         {run?.mine ? (
           <>
             {run.canRestart && (

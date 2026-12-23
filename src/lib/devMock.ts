@@ -246,7 +246,22 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "llamacpp_builds": return f.llamacppBuilds;
     case "llamacpp_set_active": return { ...f.llamacppBuilds.find((b) => b.id === args?.id), active: true };
     case "llamacpp_remove_build": return null;
-    case "engine_updates": return f.updates;
+    case "engine_updates": return [
+      ...f.updates.map((u) => (u.kind === "strata" ? { ...u, installed: "0.2.35", latest: "v0.2.39", state: "update_available" } : u)),
+      { kind: "koboldcpp", name: "KoboldCpp", installed: "1.125.1", latest: "v1.125.1", state: "up_to_date", source: "github.com/LostRuins/koboldcpp releases", release_url: "https://github.com/LostRuins/koboldcpp/releases" },
+      { kind: "basalt", name: "Basalt", installed: "0.9.0", latest: "v0.10.0", state: "update_available", source: "github.com/jesdga95/basalt releases", release_url: "https://github.com/jesdga95/basalt/releases", running: true },
+    ];
+    case "engine_versions": return { ...f.engineVersions, kind: args?.kind, can_download: args?.kind !== "strata", can_add_folder: args?.kind !== "llamacpp", versions: args?.kind === "strata" ? f.strataVersions : f.engineVersions.versions };
+    case "engine_releases": return f.engineReleases;
+    case "engine_versions_download": {
+      const job = nextJob++;
+      later(900, () => void emit("job://progress", { job, kind: "install", data: "Downloading llama-b11400-bin-win-cuda-13-x64.zip: 40% of 212 MB" }));
+      later(6000, () => void emit("job://done", { job, kind: "install", ok: true, message: "done", value: null }));
+      return job;
+    }
+    case "engine_version_use": return null;
+    case "engine_versions_remove": return null;
+    case "engine_versions_add_folder": return 2;
     // The fixture runs plus every start made in the preview, running with its model, so a start
     // is ready on the next poll instead of reading as "not running".
     case "engine_runs": return [

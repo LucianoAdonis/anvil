@@ -13,6 +13,7 @@ mod llama_help;
 mod mlx_run;
 mod router_run;
 mod updates;
+mod versions_run;
 mod tools_run;
 
 use std::sync::Arc;
@@ -176,7 +177,13 @@ pub fn run() {
             commands::llamacpp_builds,
             commands::llamacpp_set_active,
             commands::llamacpp_remove_build,
-            commands::engine_updates,
+            versions_run::engine_updates,
+            versions_run::engine_versions,
+            versions_run::engine_releases,
+            versions_run::engine_versions_download,
+            versions_run::engine_version_use,
+            versions_run::engine_versions_remove,
+            versions_run::engine_versions_add_folder,
             commands::engine_runs,
             commands::engine_restart,
             commands::engine_preflight,

@@ -4,6 +4,7 @@ import type { PageId } from "../App";
 import { api, ENGINE_NAMES, modelBytes, type EnginePresence, type EngineStatus, type LibraryFile, type StartedEngine, type UpdateCheck } from "../lib/api";
 import { errorText, modelName, version as fmtVersion } from "../lib/format";
 import { refreshEngines, startingLabel, useEngineStatus } from "../lib/engineStatus";
+import { checkEngineUpdates, useEngineUpdates } from "../lib/engineUpdates";
 import { setJump } from "../lib/jump";
 import { ForNewcomers, useExperience } from "../lib/experience";
 import EngineIcon from "../components/EngineIcon";
@@ -35,17 +36,18 @@ function writeHidden(ids: CardId[]) {
 }
 
 /** One row of the versions card: the Engines page's update check. */
-interface VersionRow { kind: string; name: string; installed: string | null; latest: string | null; state: "update_available" | "up_to_date" | "not_installed" | "unknown"; releaseUrl: string; source: string | null }
+interface VersionRow { kind: string; name: string; installed: string | null; latest: string | null; state: "update_available" | "held" | "up_to_date" | "not_installed" | "unknown"; releaseUrl: string; source: string | null }
 
 function versionRows(updates: UpdateCheck[]): VersionRow[] {
   return updates.map((u) => ({
     kind: u.kind, name: u.name, installed: u.installed, latest: u.latest, releaseUrl: u.release_url, source: u.source,
-    state: u.state === "update_available" ? "update_available" : u.state === "up_to_date" ? "up_to_date" : u.state === "not_installed" ? "not_installed" : "unknown",
+    state: u.state === "update_available" && u.held ? "held" : u.state === "update_available" ? "update_available" : u.state === "up_to_date" ? "up_to_date" : u.state === "not_installed" ? "not_installed" : "unknown",
   }));
 }
 
 const VERSION_BADGE: Record<VersionRow["state"], [Tone, string]> = {
   update_available: ["warn", "Update available"],
+  held: ["neutral", "Older version in use, newer one kept"],
   up_to_date: ["ok", "Up to date"],
   not_installed: ["neutral", "Not installed"],
   unknown: ["neutral", "Installed, latest unknown"],
@@ -91,11 +93,10 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
   const engines = useEngineStatus();
   const presence = engines.presence;
   const started: StartedEngine[] = engines.started;
-  const [updates, setUpdates] = useState<UpdateCheck[]>([]);
+  const { checks: updates, error: versionError } = useEngineUpdates();
   const [library, setLibrary] = useState<LibraryFile[] | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const detectError = actionError ?? engines.error;
-  const [versionError, setVersionError] = useState<string | null>(null);
   const refreshing = engines.refreshing;
   const loaded = engines.detected !== null;
   const [versionsLoaded, setVersionsLoaded] = useState(false);
@@ -109,14 +110,11 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
   }
 
   // Versions and the library change rarely: read them on open and on a manual refresh only.
-  async function refreshSlow() {
-    setVersionError(null);
-    const [updatesRes, libraryRes] = await Promise.allSettled([
-      Promise.resolve().then(() => api.engineUpdates()),
+  async function refreshSlow(force = false) {
+    const [, libraryRes] = await Promise.allSettled([
+      checkEngineUpdates(force),
       Promise.resolve().then(() => api.libraryScan()),
     ]);
-    if (updatesRes.status === "fulfilled") setUpdates(updatesRes.value);
-    else setVersionError(errorText(updatesRes.reason));
     setLibrary(libraryRes.status === "fulfilled" ? libraryRes.value : []);
     setVersionsLoaded(true);
   }
@@ -147,7 +145,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
 
   const cards: EngineCardData[] = engineCards(presence, engines.detected);
   const upCount = cards.filter((c) => c.up).length;
-  const rows = versionRows(updates);
+  const rows = versionRows(updates ?? []);
   const versionByKind = new Map(rows.map((r) => [r.kind, r]));
   const loadedModels = cards.flatMap((c) => c.models.map((m) => ({ ...m, engine: c.name, kind: c.kind, baseUrl: c.baseUrl })));
   const idle = cards.filter((c) => c.up && c.models.length === 0);
@@ -164,7 +162,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
             <Button icon="settings" variant="ghost" aria-expanded={customizing} onClick={() => setCustomizing((c) => !c)}>
               Customize
             </Button>
-            <Button icon="refresh" loading={refreshing} onClick={() => { refresh(); void refreshSlow(); }}>
+            <Button icon="refresh" loading={refreshing} onClick={() => { refresh(); void refreshSlow(true); }}>
               {refreshing ? "Refreshing" : "Refresh"}
             </Button>
           </>

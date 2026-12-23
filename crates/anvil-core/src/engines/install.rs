@@ -314,7 +314,7 @@ fn known_locations(kind: EngineKind, engines_dir: &Path) -> Vec<PathBuf> {
     let local = dirs::data_local_dir().unwrap_or_default();
     match kind {
         EngineKind::Strata => [
-            local.join("Strata").join("terminal").join("current").join("bin"),
+            super::kept::strata_terminal_dir().unwrap_or_else(|| local.join("Strata").join("terminal")).join("current").join("bin"),
             home.join(".strata").join("bin"),
         ]
         .iter()
@@ -404,12 +404,25 @@ pub fn find_installation(kind: EngineKind, engines_dir: &Path) -> Installation {
             return Installation { kind, installed: true, path: Some(p.display().to_string()) };
         }
     }
-    let known = known_locations(kind, engines_dir);
-    let found = cli_name(kind)
-        .and_then(which)
-        .map(|p| canonical_known(p, &known))
-        .or_else(|| known.into_iter().find(|p| p.is_file()));
+    // So does the version picked for the engines that keep several.
+    let found = super::kept::chosen(engines_dir, kind, Os::current())
+        .or_else(|| default_path(kind, engines_dir))
+        .or_else(|| super::kept::newest(engines_dir, kind, Os::current()));
     Installation { kind, installed: found.is_some(), path: found.map(|p| p.display().to_string()) }
+}
+
+/// The copy that starts when no version is picked: on `PATH`, else in the engine's usual folder.
+pub fn default_path(kind: EngineKind, engines_dir: &Path) -> Option<PathBuf> {
+    let known = known_locations(kind, engines_dir);
+    cli_name(kind).and_then(which).map(|p| canonical_known(p, &known)).or_else(|| known.into_iter().find(|p| p.is_file()))
+}
+
+/// Where versions of `kind` live outside Anvil's own folder, on this machine.
+pub fn versions_elsewhere(kind: EngineKind, engines_dir: &Path) -> super::kept::Elsewhere {
+    super::kept::Elsewhere {
+        system: default_path(kind, engines_dir),
+        own: (kind == EngineKind::Strata).then(super::kept::strata_terminal_dir).flatten(),
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -748,6 +761,82 @@ pub async fn release_by_tag(repo: &str, tag: &str) -> Result<Release> {
         }
         Err(e) => Err(e),
     }
+}
+
+/// One release of an engine, as the version picker lists it.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ReleaseRow {
+    pub tag: String,
+    pub published_at: Option<String>,
+    pub notes_url: String,
+    pub prerelease: bool,
+    /// The one Update installs.
+    pub recommended: bool,
+    /// Download size for this machine; `None` when the release has no build for it.
+    pub size: Option<u64>,
+}
+
+/// The rows for a GitHub release list, newest first as GitHub gives it. `size_of` is the
+/// download for this machine. Drafts are left out, and so is what has no usable tag: for
+/// llama.cpp that is the `v1.x` releases, which hold no binaries.
+pub fn release_rows(list: &serde_json::Value, builds_only: bool, recommended: Option<&str>, size_of: impl Fn(&Release) -> Option<u64>) -> Vec<ReleaseRow> {
+    list.as_array()
+        .map(|l| {
+            l.iter()
+                .filter(|v| !v["draft"].as_bool().unwrap_or(false))
+                .map(|v| (release_from_json(v), v["prerelease"].as_bool().unwrap_or(false)))
+                .filter(|(r, _)| super::builds::check_tag(&r.tag).is_ok() && (!builds_only || is_build_tag(&r.tag)))
+                .map(|(r, prerelease)| ReleaseRow { size: size_of(&r), recommended: recommended == Some(r.tag.as_str()), tag: r.tag, published_at: r.published_at, notes_url: r.notes_url, prerelease })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The newest 30 releases of a repository, as GitHub's API lists them.
+pub async fn release_list(repo: &str) -> Result<serde_json::Value> {
+    github_get(&format!("https://api.github.com/repos/{repo}/releases?per_page=30")).await
+}
+
+/// Refuse an engine download the disk of the engines folder has no room for: the archive and
+/// what it unpacks to, taken as twice its size.
+pub fn check_room(engines_dir: &Path, bytes: u64) -> Result<()> {
+    use crate::downloads::{check_space, disk_for, DISK_RESERVE};
+    let need = bytes.saturating_mul(2);
+    let c = check_space(need, disk_for(&crate::hardware::disks(), engines_dir), DISK_RESERVE);
+    if c.ok {
+        return Ok(());
+    }
+    let gb = |n: u64| n as f64 / 1e9;
+    Err(Error::Invalid(format!(
+        "Not enough disk space on {}: this needs about {:.1} GB, {:.1} GB is free, and Anvil keeps {:.1} GB spare.",
+        c.mount.as_deref().unwrap_or("the drive"), gb(need), gb(c.available), gb(c.reserve)
+    )))
+}
+
+/// Download one release file into memory under the app's download speed limit (`throttle`, the
+/// one model downloads share). Stops when `cancel` is set. `progress` gets a line per 10%.
+pub async fn fetch_asset(asset: &ReleaseAsset, throttle: Option<&crate::downloads::Throttle>, cancel: &std::sync::atomic::AtomicBool, progress: &(impl Fn(String) + ?Sized)) -> Result<Vec<u8>> {
+    let mut resp = crate::downloads::download_client()?.get(&asset.url).send().await?.error_for_status()?;
+    let total = if asset.size > 0 { asset.size } else { resp.content_length().unwrap_or(0) };
+    let mb = |n: u64| n as f64 / 1e6;
+    progress(format!("Downloading {} ({:.0} MB)", asset.name, mb(total)));
+    let mut bytes = Vec::with_capacity(total.min(4 << 30) as usize);
+    let mut said = 0;
+    while let Some(chunk) = resp.chunk().await? {
+        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(Error::Other("cancelled".into()));
+        }
+        if let Some(t) = throttle {
+            t.take(chunk.len() as u64).await;
+        }
+        bytes.extend_from_slice(&chunk);
+        let tenth = (bytes.len() as u64 * 10).checked_div(total).unwrap_or(0).min(10);
+        if tenth > said {
+            said = tenth;
+            progress(format!("Downloading {}: {}% of {:.0} MB", asset.name, tenth * 10, mb(total)));
+        }
+    }
+    Ok(bytes)
 }
 
 async fn github_get(url: &str) -> Result<serde_json::Value> {
@@ -1430,5 +1519,41 @@ ffff *install.sh
     fn jan_is_found_where_its_windows_installer_puts_it() {
         let local = dirs::data_local_dir().unwrap_or_default();
         assert!(known_locations(EngineKind::Jan, Path::new("/e")).contains(&local.join("Programs").join("Jan").join("Jan-Desktop.exe")));
+    }
+
+    #[test]
+    fn release_rows_for_the_version_picker() {
+        let list = serde_json::json!([
+            {"tag_name": "b3", "draft": true, "assets": []},
+            {"tag_name": "b2", "prerelease": true, "published_at": "2026-12-22T10:00:00Z", "html_url": "u2", "assets": []},
+            {"tag_name": "v1.3", "html_url": "s", "assets": []},
+            {"tag_name": "../b9", "assets": []},
+            {"tag_name": "b1", "html_url": "u1", "assets": [{"name": "x", "browser_download_url": "d", "size": 7}]},
+        ]);
+        let size = |r: &Release| r.assets.first().map(|a| a.size);
+        let rows = release_rows(&list, true, Some("b1"), size);
+        assert_eq!(rows.iter().map(|r| (r.tag.as_str(), r.size, r.recommended)).collect::<Vec<_>>(), vec![("b2", None, false), ("b1", Some(7), true)]);
+        assert_eq!(release_rows(&list, false, None, size).len(), 3, "other engines keep v tags; drafts and unsafe tags go");
+    }
+
+    #[tokio::test]
+    async fn fetches_a_release_file_and_stops_on_cancel() {
+        use std::sync::atomic::AtomicBool;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/file", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut sock, _)) = listener.accept().await {
+                let _ = sock.read(&mut [0u8; 4096]).await;
+                let _ = sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 200000\r\nConnection: close\r\n\r\n").await;
+                let _ = sock.write_all(&vec![7u8; 200_000]).await;
+            }
+        });
+        let asset = ReleaseAsset { name: "file".into(), url, size: 200_000, digest: None };
+        let lines = std::sync::Mutex::new(Vec::new());
+        let bytes = fetch_asset(&asset, None, &AtomicBool::new(false), &|m| lines.lock().unwrap().push(m)).await.unwrap();
+        assert_eq!(bytes, vec![7u8; 200_000]);
+        assert!(lines.lock().unwrap().last().unwrap().contains("100%"));
+        assert!(fetch_asset(&asset, None, &AtomicBool::new(true), &|_| {}).await.is_err());
     }
 }
