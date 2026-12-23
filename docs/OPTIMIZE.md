@@ -11,7 +11,7 @@ Pick a goal (several subagents on one model, a coding agent, batch JSON extracti
 - **Parallel slots** and **context per slot**. The engine divides its total context among the slots, so the total KV budget is split N ways. Anvil starts from the goal's context (32K per agent, 64K for a coding agent, 128K for long documents), caps it at the model's trained context, and shrinks it only to the goal's floor.
 - **KV cache type**: f16 when it fits, q8_0 before giving up context. q4_0 is never suggested.
 - **Flash attention**, **GPU layers** or, for a mixture-of-experts model on llama.cpp, **expert offload** (`--n-cpu-moe N`, with the equivalent `-ot` pattern). When a model is split between GPU and RAM, the plan leaves 1.5 GiB more VRAM free than usual, because the fit estimate ran about 1.6 GB short on a split 95B model.
-- **Batch sizes** on llama.cpp, **speculative decoding** (a draft model, MTP layers found in the header, or Strata's MTP drafting; off on llama.cpp when part of the model sits in RAM, where MTP made a 95B MoE 2.5 times slower), **thinking**, **structured output** and **temperature**.
+- **Batch sizes** on llama.cpp, **speculative decoding** (a draft model, MTP layers found in the header, or Strata's MTP drafting; off on llama.cpp when part of the model sits in RAM, where MTP made a 95B MoE 2.5 times slower and a DSpark draft model made DeepSeek V4.1 Flash about 9 times slower; the profile preview gives the same warning when you set it up by hand), **thinking**, **structured output** and **temperature**.
 - The **expected VRAM** from the fit estimator.
 
 Every setting carries its evidence:
