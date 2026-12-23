@@ -245,6 +245,8 @@ td.fig { white-space: nowrap; }
   font: 700 12px/1 var(--din); font-variant-numeric: tabular-nums;
   color: var(--text); border: 1px solid var(--line-strong);
 }
+.nav-outdated { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font: 700 12px/1 var(--din); font-variant-numeric: tabular-nums; color: var(--slow-dark, #eebf4a); }
+.nav-outdated + .nav-count { margin-left: 0; }
 /* Newcomer rail: Discover hangs under Models; the other pages wait behind More. */
 .nav-item.nav-sub { padding-left: 24px; height: 28px; font-size: 12px; }
 .nav-more { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
@@ -948,6 +950,10 @@ pre.markdown {
 
 /* Download queue rows */
 .download-row { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface-2); }
+.engine-versions h3 { margin: 0; }
+.engine-versions .release-pick { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; margin: 0; }
+.engine-versions .path { overflow-wrap: anywhere; }
+.engine-versions-folder { align-items: flex-end; }
 .adopt .table-wrap { border: 0; border-radius: 0; box-shadow: none; }
 
 /* Compatibility: markup from feature components that does not use the kit yet.
@@ -1603,6 +1609,7 @@ kbd {
   .nav-item, .nav-item.nav-sub { justify-content: center; padding: 0; height: 36px; }
   .nav-item .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
   .nav-count { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 11px; background: var(--rail); }
+  .nav-outdated { position: absolute; bottom: 2px; right: 2px; margin: 0; font-size: 11px; background: var(--rail); }
   .sidebar-foot { flex-direction: column; padding: 8px 4px 12px; gap: 8px; }
   .sidebar-foot .spacer, .sidebar-foot .version { display: none; }
   .sidebar-foot .btn .btn-label, .sidebar-foot .update-ready .btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }

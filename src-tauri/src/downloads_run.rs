@@ -88,6 +88,11 @@ impl Downloads {
         self.pump(app);
     }
 
+    /// The speed limit from Settings, for downloads outside the queue (engines).
+    pub fn throttle(&self) -> Arc<Throttle> {
+        self.throttle.clone()
+    }
+
     pub fn list(&self) -> Vec<DownloadItem> {
         self.queue.lock().unwrap().items.clone()
     }

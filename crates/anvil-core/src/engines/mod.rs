@@ -7,6 +7,7 @@ pub mod install;
 pub mod catalog;
 pub mod effective;
 pub mod flags;
+pub mod kept;
 pub mod launch;
 pub mod release_install;
 pub mod probe;

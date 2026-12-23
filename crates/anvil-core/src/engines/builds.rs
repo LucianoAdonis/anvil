@@ -196,11 +196,7 @@ pub fn set_active(engines_dir: &Path, external_roots: &[PathBuf], id: &str) -> R
         .into_iter()
         .find(|b| b.id == id)
         .ok_or_else(|| Error::Invalid(format!("no llama.cpp build '{id}'")))?;
-    let root = llamacpp_dir(engines_dir);
-    std::fs::create_dir_all(&root)?;
-    let tmp = root.join("ACTIVE.tmp");
-    std::fs::write(&tmp, id)?;
-    std::fs::rename(&tmp, root.join("ACTIVE"))?;
+    write_active(engines_dir, id)?;
     Ok(LlamaCppBuild { active: true, ..build })
 }
 
@@ -210,17 +206,54 @@ pub fn staging_dir(engines_dir: &Path, tag: &str) -> Result<PathBuf> {
     Ok(llamacpp_dir(engines_dir).join(format!("{tag}.staging")))
 }
 
-fn check_tag(tag: &str) -> Result<()> {
-    if tag.is_empty() || tag == "current" || tag.contains(['/', '\\', ':']) || tag.contains("..") || tag.starts_with('.') {
-        return Err(Error::Invalid(format!("invalid llama.cpp tag '{tag}'")));
+pub(crate) fn check_tag(tag: &str) -> Result<()> {
+    if tag.is_empty() || ["current", "ACTIVE", "FOLDERS", "VERSION", "system"].contains(&tag) || tag.contains(['/', '\\', ':']) || tag.contains("..") || tag.starts_with('.') {
+        return Err(Error::Invalid(format!("invalid version tag '{tag}'")));
     }
     Ok(())
 }
 
 /// Move a finished staging folder to `engines/llamacpp/<tag>`, record the tag and make it
-/// active. The previous builds stay where they are. Reinstalling a tag that exists replaces
+/// active. The previous builds stay where they are. [`keep_install`] does the same without
+/// switching to it. Reinstalling a tag that exists replaces
 /// that one folder only (never the active build of another tag).
 pub fn finish_install(engines_dir: &Path, staging: &Path, tag: &str) -> Result<LlamaCppBuild> {
+    place(engines_dir, staging, tag)?;
+    set_active(engines_dir, &[], tag)
+}
+
+/// Move a finished staging folder into place and keep starting what Anvil starts now: the build
+/// in use, or the llama.cpp on PATH (`on_path`). With neither, the new build is the one to use.
+pub fn keep_install(engines_dir: &Path, external_roots: &[PathBuf], on_path: bool, staging: &Path, tag: &str) -> Result<LlamaCppBuild> {
+    let before = list_builds(engines_dir, external_roots).into_iter().find(|b| b.active).map(|b| b.id);
+    place(engines_dir, staging, tag)?;
+    match before {
+        Some(id) => {
+            set_active(engines_dir, external_roots, &id)?;
+        }
+        None if on_path => use_path(engines_dir)?,
+        None => {
+            set_active(engines_dir, &[], tag)?;
+        }
+    }
+    list_builds(engines_dir, external_roots).into_iter().find(|b| b.id == tag).ok_or_else(|| Error::Other(format!("llama.cpp {tag} is not where it was installed")))
+}
+
+/// Start the llama.cpp on PATH instead of a build Anvil lists.
+pub fn use_path(engines_dir: &Path) -> Result<()> {
+    write_active(engines_dir, super::kept::SYSTEM)
+}
+
+fn write_active(engines_dir: &Path, id: &str) -> Result<()> {
+    let root = llamacpp_dir(engines_dir);
+    std::fs::create_dir_all(&root)?;
+    let tmp = root.join("ACTIVE.tmp");
+    std::fs::write(&tmp, id)?;
+    std::fs::rename(&tmp, root.join("ACTIVE"))?;
+    Ok(())
+}
+
+fn place(engines_dir: &Path, staging: &Path, tag: &str) -> Result<()> {
     check_tag(tag)?;
     if find_server(staging).is_none() {
         return Err(Error::Other(format!("the {tag} download has no {}", server_name())));
@@ -239,7 +272,7 @@ pub fn finish_install(engines_dir: &Path, staging: &Path, tag: &str) -> Result<L
     } else {
         std::fs::rename(staging, &target)?;
     }
-    set_active(engines_dir, &[], tag)
+    Ok(())
 }
 
 /// Remove a managed build. Refuses the active build and external builds.
@@ -269,10 +302,7 @@ pub fn move_build(engines_dir: &Path, id: &str, dest_parent: &Path, cancel: &std
     let target = dest_parent.join(&build.id);
     crate::library::relocate::move_dir(Path::new(&build.dir), &target, cancel)?;
     if build.active {
-        let root = llamacpp_dir(engines_dir);
-        let tmp = root.join("ACTIVE.tmp");
-        std::fs::write(&tmp, target.display().to_string())?;
-        std::fs::rename(&tmp, root.join("ACTIVE"))?;
+        write_active(engines_dir, &target.display().to_string())?;
     }
     Ok(target)
 }
@@ -309,6 +339,28 @@ mod tests {
         assert!(active_server(engines, &[]).unwrap().starts_with(engines.join("llamacpp").join("b100")));
         assert!(engines.join("llamacpp").join("b200").join(server_name()).is_file());
         assert!(set_active(engines, &[], "b999").is_err());
+    }
+
+    #[test]
+    fn a_kept_build_does_not_take_over() {
+        let d = tempfile::tempdir().unwrap();
+        let engines = d.path();
+        let stage = |tag: &str| {
+            let s = staging_dir(engines, tag).unwrap();
+            fake_build(&s, None);
+            s
+        };
+        // llama.cpp on PATH and no builds: PATH stays in use until a build is chosen.
+        assert!(!keep_install(engines, &[], true, &stage("b100"), "b100").unwrap().active);
+        assert_eq!(active_server(engines, &[]), None);
+        set_active(engines, &[], "b100").unwrap();
+        assert!(!keep_install(engines, &[], true, &stage("b200"), "b200").unwrap().active);
+        assert!(active_server(engines, &[]).unwrap().starts_with(llamacpp_dir(engines).join("b100")));
+        // Nothing at all: the first download is the one to use.
+        let e = tempfile::tempdir().unwrap();
+        let s = staging_dir(e.path(), "b1").unwrap();
+        fake_build(&s, None);
+        assert!(keep_install(e.path(), &[], false, &s, "b1").unwrap().active);
     }
 
     #[test]

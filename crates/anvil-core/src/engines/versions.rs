@@ -32,6 +32,12 @@ pub struct UpdateCheck {
     pub source: String,
     /// Release notes or download page.
     pub release_url: String,
+    /// The user chose an older version while a newer one is on disk: not flagged as outdated.
+    #[serde(default)]
+    pub held: bool,
+    /// The installed version is what a running server says it is (engines Anvil only connects to).
+    #[serde(default)]
+    pub running: bool,
 }
 
 /// GitHub repository whose latest release is the engine's latest version.
@@ -75,6 +81,26 @@ pub const UPDATE_KINDS: [EngineKind; 9] = [
     EngineKind::LocalAi,
     EngineKind::MlxLm,
 ];
+
+/// Engines Anvil only connects to, whose servers report the version that their release tags
+/// name: checked while one answers. Strata is not here: its server reports the engine's version
+/// (0.1.x), not Strata's (0.2.x).
+pub fn checked_while_running(kind: EngineKind) -> bool {
+    matches!(kind, EngineKind::Basalt | EngineKind::Magnitude | EngineKind::Vllm | EngineKind::Lemonade)
+}
+
+/// The version in a release tag, for engines whose tag is not the bare version: Magnitude tags
+/// each package of its repository (`@magnitudedev/cli@0.3.48`), and only the CLI is the server.
+pub fn tag_version(kind: EngineKind, tag: &str) -> Option<String> {
+    if kind == EngineKind::Magnitude {
+        return match tag.rsplit_once('@') {
+            Some((package, v)) if package.ends_with("/cli") => Some(v.to_string()),
+            Some((package, _)) if !package.is_empty() => None,
+            _ => Some(tag.to_string()),
+        };
+    }
+    Some(tag.to_string())
+}
 
 /// Arguments that print an engine's version without starting a server.
 pub fn version_args(kind: EngineKind) -> &'static [&'static str] {
@@ -231,6 +257,18 @@ mod tests {
         assert_eq!(compare(Some("CLI 138dcff"), None, true), UpdateState::Unknown);
         assert_eq!(compare(None, Some("b1"), true), UpdateState::Unknown);
         assert_eq!(compare(None, Some("b1"), false), UpdateState::NotInstalled);
+    }
+
+    #[test]
+    fn versions_of_running_servers() {
+        assert_eq!(tag_version(EngineKind::Magnitude, "@magnitudedev/cli@0.3.48").as_deref(), Some("0.3.48"));
+        assert_eq!(tag_version(EngineKind::Magnitude, "@magnitudedev/desktop@9.0.0"), None, "another package's version");
+        assert_eq!(tag_version(EngineKind::Basalt, "v0.10.0").as_deref(), Some("v0.10.0"));
+        assert_eq!(compare(Some("0.9.0"), Some("v0.10.0"), true), UpdateState::UpdateAvailable);
+        assert!(!checked_while_running(EngineKind::Strata));
+        for k in EngineKind::ALL {
+            assert!(!(checked_while_running(k) && UPDATE_KINDS.contains(&k)), "{k:?} is checked once");
+        }
     }
 
     #[test]

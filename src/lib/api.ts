@@ -975,7 +975,8 @@ export const api = {
   routerUnload: (id: string) => invoke<string>("router_unload", { id }),
   llamacppSetActive: (id: string) => invoke<LlamaCppBuild>("llamacpp_set_active", { id }),
   llamacppRemoveBuild: (id: string) => invoke<void>("llamacpp_remove_build", { id }),
-  engineUpdates: () => invoke<UpdateCheck[]>("engine_updates"),
+  /** Installed versus latest version of each engine; `force` skips the hour-long cache. */
+  engineUpdates: (force = false) => invoke<UpdateCheck[]>("engine_updates", { force }),
   engineRuns: () => invoke<EngineRun[]>("engine_runs"),
   engineRestart: (key: string) => invoke<StartedEngine>("engine_restart", { key }),
   /** What a start would do (start on which port, reuse, load, refuse with a free port). */
@@ -1687,6 +1688,40 @@ export interface UpdateCheck {
   state: UpdateState;
   source: string;
   release_url: string;
+  /** The user picked an older version while a newer one is on disk: not flagged. */
+  held?: boolean;
+  /** `installed` is what the running server says (engines Anvil only connects to). */
+  running?: boolean;
+}
+
+/** One version of an engine on this PC (the Versions dialog). */
+export interface EngineVersion {
+  kind: EngineKind;
+  id: string;
+  version: string;
+  dir: string;
+  path: string;
+  in_use: boolean;
+  /** Downloaded by Anvil, so Anvil can remove it. */
+  managed: boolean;
+}
+
+export interface EngineVersions {
+  kind: EngineKind;
+  versions: EngineVersion[];
+  can_download: boolean;
+  can_add_folder: boolean;
+}
+
+export interface ReleaseRow {
+  tag: string;
+  published_at: string | null;
+  notes_url: string;
+  prerelease: boolean;
+  /** The one Update installs. */
+  recommended: boolean;
+  /** Download size for this PC: `null` when it has no build for it, 0 when unknown. */
+  size: number | null;
 }
 
 export type RunState = "starting" | "running" | "external" | "stopped" | "crashed";
@@ -2183,6 +2218,16 @@ export interface SpecializedRefreshInfo {
 export const engineMoreApi = {
   /** Download the engine's release file into the Anvil engines folder; progress arrives as `install` job events. */
   installRelease: (kind: EngineKind) => invoke<number>("engine_install_release", { kind }),
+  /** Every version of an engine on this PC. */
+  versions: (kind: EngineKind) => invoke<EngineVersions>("engine_versions", { kind }),
+  /** Recent releases, for engines Anvil downloads. */
+  releases: (kind: EngineKind, force = false) => invoke<ReleaseRow[]>("engine_releases", { kind, force }),
+  /** Download versions next to the others, as one `install` job; the one in use stays in use. */
+  versionsDownload: (kind: EngineKind, tags: string[]) => invoke<number>("engine_versions_download", { kind, tags }),
+  versionUse: (kind: EngineKind, id: string) => invoke<void>("engine_version_use", { kind, id }),
+  versionsRemove: (kind: EngineKind, ids: string[]) => invoke<void>("engine_versions_remove", { kind, ids }),
+  /** List the versions in a folder the user keeps; how many it holds. */
+  versionsAddFolder: (kind: EngineKind, folder: string) => invoke<number>("engine_versions_add_folder", { kind, folder }),
 };
 // ---- Optimize page: setup optimizer and prompt builder (docs/OPTIMIZE.md) ----
 
