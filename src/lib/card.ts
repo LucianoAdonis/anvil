@@ -1,4 +1,4 @@
-// The flip card: one benchmark result on the front, the machine it ran on behind it.
+// The flip card: one benchmark result, or up to five, on the front, the machine it ran on behind it.
 //
 // A card travels as a link, https://anvil.neorgon.com/card/#m=...&t=..., and everything on it is
 // in the part after the "#". Browsers never send that part to a server, so a card needs no upload
@@ -10,10 +10,30 @@
 
 export const CARD_PAGE = "https://anvil.neorgon.com/card/";
 
+/** One line of a card that shows several results. */
+export interface CardRow {
+  /** The name on the line: the engine, or the model when the lines are different models. */
+  label: string;
+  /** The rest of what ran, in small: engine version, quant. */
+  detail: string | null;
+  tps: number;
+  noisy: boolean;
+}
+
+export const LOOKS = ["graphite", "paper", "steel", "copper"] as const;
+export type Look = (typeof LOOKS)[number];
+/** How several results are laid out: bars to scale, or large figures in a list. */
+export const LAYOUTS = ["bars", "list"] as const;
+export type Layout = (typeof LAYOUTS)[number];
+
+/** Most results on one card: more would be too small to read on a phone. */
+export const MAX_ROWS = 5;
+
 export interface Card {
+  /** The model, or the card's title when it shows several results. */
   model: string;
   quant: string | null;
-  /** Decode speed of one request, tokens per second. */
+  /** Decode speed of one request, tokens per second (the fastest line of several). */
   tps: number;
   /** Seconds to the first token. */
   ttft: number | null;
@@ -27,22 +47,31 @@ export interface Card {
   /** "off", "on", "mixed" or "default". */
   thinking: string;
   noisy: boolean;
-  /** The calendar day of the run, YYYY-MM-DD. */
+  /** The calendar day of the run (the latest of several), YYYY-MM-DD. */
   day: string;
+  /** The first day, when several results span more than one. */
+  since: string | null;
   /** "RTX 5090", "2x RTX 3090", "Apple M4 Max", or the CPU's name without a GPU. */
   machine: string;
   vramGb: number | null;
-  ramGb: number;
+  /** Null when its owner left it off the card. */
+  ramGb: number | null;
   unified: boolean;
   /** Null when the machine line already names the chip. */
   cpu: string | null;
   os: string;
   /** Whose machine it is, only if they typed a name. */
   owner: string | null;
+  /** Two to five results, fastest first; empty for a card about one result. */
+  rows: CardRow[];
+  layout: Layout;
+  look: Look;
+  /** Draw the token lines (cards about one result). */
+  ticks: boolean;
 }
 
 /** Longest text a card carries per field: enough for real names, short enough for a QR code. */
-export const LIMIT = { model: 64, quant: 24, engine: 40, suite: 24, machine: 48, cpu: 48, os: 24, owner: 32 } as const;
+export const LIMIT = { model: 64, quant: 24, engine: 40, suite: 48, machine: 48, cpu: 48, os: 24, owner: 32, label: 40, detail: 48 } as const;
 
 function text(v: string | null | undefined, max: number): string | null {
   // Control and direction-override characters could rearrange or hide what a card says.
@@ -73,13 +102,19 @@ export function encodeCard(c: Card): string {
   put("th", c.thinking);
   put("x", c.noisy ? "1" : null);
   put("d", c.day);
+  put("d0", c.since);
   put("g", text(c.machine, LIMIT.machine));
   put("v", c.vramGb ? short(c.vramGb) : null);
-  put("r", short(c.ramGb));
+  put("r", c.ramGb ? short(c.ramGb) : null);
   put("u", c.unified ? "1" : null);
   put("cpu", text(c.cpu, LIMIT.cpu));
   put("o", text(c.os, LIMIT.os));
   put("n", text(c.owner, LIMIT.owner));
+  put("k", c.look === "graphite" ? null : c.look);
+  put("nt", c.ticks ? null : "1");
+  if (c.rows.length) put("y", c.layout);
+  // One "i" per result: speed, noisy, name, detail.
+  for (const r of c.rows) p.append("i", [short(r.tps), r.noisy ? "1" : "", text(r.label, LIMIT.label)?.replace(/\|/g, "/"), text(r.detail, LIMIT.detail)?.replace(/\|/g, "/")].join("|"));
   return p.toString();
 }
 
@@ -93,6 +128,13 @@ function validDay(v: string | null): string | null {
   return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v) ? v : null;
 }
 
+function readRow(v: string): CardRow | null {
+  const [tps, noisy, label, detail] = v.split("|");
+  const n = number(tps, 100_000);
+  const name = text(label, LIMIT.label);
+  return n && name ? { tps: n, noisy: noisy === "1", label: name, detail: text(detail, LIMIT.detail) } : null;
+}
+
 /** The card a link describes, or null when a required part is missing or makes no sense. */
 export function decodeCard(hash: string): Card | null {
   const p = new URLSearchParams(hash.replace(/^#/, ""));
@@ -102,7 +144,11 @@ export function decodeCard(hash: string): Card | null {
   const tps = number(p.get("t"), 100_000);
   const ramGb = number(p.get("r"), 100_000);
   const day = validDay(p.get("d"));
-  if (!model || !engine || !machine || !tps || !ramGb || !day) return null;
+  if (!model || !engine || !machine || !tps || !day) return null;
+  const items = p.getAll("i");
+  const rows = items.map(readRow).filter((r): r is CardRow => !!r).sort((a, b) => b.tps - a.tps);
+  // A line that cannot be read means a damaged link, not a shorter card.
+  if (rows.length !== items.length || rows.length === 1 || rows.length > MAX_ROWS) return null;
   const thinking = p.get("th") ?? "";
   return {
     model, engine, machine, tps, ramGb, day,
@@ -118,6 +164,11 @@ export function decodeCard(hash: string): Card | null {
     cpu: text(p.get("cpu"), LIMIT.cpu),
     os: text(p.get("o"), LIMIT.os) ?? "",
     owner: text(p.get("n"), LIMIT.owner),
+    since: validDay(p.get("d0")),
+    rows,
+    layout: LAYOUTS.find((x) => x === p.get("y")) ?? "bars",
+    look: LOOKS.find((x) => x === p.get("k")) ?? "graphite",
+    ticks: p.get("nt") !== "1",
   };
 }
 
@@ -144,8 +195,16 @@ export function dayText(day: string): string {
   return `${d} ${MONTHS[m - 1]} ${y}`;
 }
 
-export function memoryText(c: Card): string {
-  if (c.unified) return `${figureGb(c.ramGb)} unified memory`;
+/** The day of the run, or the days of several: "28 Nov to 22 Dec 2026". */
+export function daysText(c: Card): string {
+  if (!c.since || c.since === c.day) return dayText(c.day);
+  const from = dayText(c.since);
+  return `${c.since.slice(0, 4) === c.day.slice(0, 4) ? from.slice(0, -5) : from} to ${dayText(c.day)}`;
+}
+
+/** Null when the card does not say (its owner left it off). */
+export function memoryText(c: Card): string | null {
+  if (c.unified) return c.ramGb ? `${figureGb(c.ramGb)} unified memory` : null;
   return c.vramGb ? `${figureGb(c.vramGb)} VRAM` : "No graphics card used";
 }
 
@@ -157,8 +216,22 @@ export function conditions(c: Card): string {
   return `${c.suite[0].toUpperCase()}${c.suite.slice(1)} suite, one request at a time, ${thinking}`;
 }
 
+/** The line under a card of several results. */
+export function sharedConditions(c: Card): string {
+  return `Tokens per second, one request at a time, ${c.thinking === "default" ? "thinking not set" : `thinking ${c.thinking}`}`;
+}
+
+/** The small print on the back. */
+export function backNote(c: Card): string {
+  if (!c.rows.length) return `${conditions(c)}, ${daysText(c)}`;
+  return `${c.suite[0].toUpperCase()}${c.suite.slice(1)}, ${daysText(c)}`;
+}
+
 /** Each face in words, for screen readers: the faces themselves are drawn. */
 export function spokenFront(c: Card): string {
+  if (c.rows.length) {
+    return `${c.model}: ${c.rows.map((r) => `${r.label}${r.detail ? ` (${r.detail})` : ""} ${figure(r.tps)}${r.noisy ? ", noisy run" : ""}`).join("; ")}. ${sharedConditions(c)}`;
+  }
   return [
     `${c.model}${c.quant ? ` ${c.quant}` : ""} on ${c.engine}: ${figure(c.tps)} tokens per second`,
     c.ttft ? `first token in ${secondsText(c.ttft)}` : "",
@@ -170,10 +243,10 @@ export function spokenFront(c: Card): string {
 
 export function spokenBack(c: Card): string {
   return [
-    `${c.owner ? `${c.owner}'s setup` : "The setup"}: ${c.machine}, ${memoryText(c)}`,
+    `${c.owner ? `${c.owner}'s setup` : "The setup"}: ${[c.machine, memoryText(c)].filter(Boolean).join(", ")}`,
     c.cpu ?? "",
-    c.unified ? "" : `${figureGb(c.ramGb)} RAM`,
+    c.unified || !c.ramGb ? "" : `${figureGb(c.ramGb)} RAM`,
     c.os,
-    `${conditions(c)}, ${dayText(c.day)}`,
+    backNote(c),
   ].filter(Boolean).join(", ");
 }
