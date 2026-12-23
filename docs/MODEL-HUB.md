@@ -135,7 +135,8 @@ disk, listed last in `files`: DeepSeek V4.1 Flash's Engram file, which llama.cpp
   including variants estimated to need CPU offload. Other variants remain available with their own labels.
   The calculation uses the same GPU budget as Suggested models, including the configured share on
   unified systems. `hub_models.ram_bytes` is RAM remaining after that share. The available RAM snapshot
-  is shown separately. File size plus 20% within the GPU budget gives a likely fit. A file that just
+  is shown separately. For variants with a disk-only lookup table, Discover shows both the full
+  download and the size used for fit. A 20% margin within the GPU budget gives a likely fit. A file that just
   fits is tight. Offload allows up to another 70% of remaining RAM. On a 24 GiB Mac with an 18 GiB
   GPU share this gives 22.2 GiB in total. A 19.4 GiB file may need offload, while 27 and 32.8 GiB
   exceed the estimate. Chat history, engine buffers, vision files and other apps can change the outcome.

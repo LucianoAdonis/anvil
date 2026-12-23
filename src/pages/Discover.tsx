@@ -11,7 +11,7 @@ import { HelpTip } from "../components/help/HelpTip";
 import { useGoTo } from "../lib/nav";
 import RunModelButton from "../components/engines/RunModelButton";
 import DownloadConfirm from "../components/library/DownloadConfirm";
-import { diskFor, downloadWarning, FIT_BADGE, type Budget, type DownloadWarning } from "../components/library/downloadCheck";
+import { diskFor, downloadWarning, FIT_BADGE, hubMemoryBytes, type Budget, type DownloadWarning } from "../components/library/downloadCheck";
 
 const STRENGTHS = ["coding", "reasoning", "chat", "vision", "tools"];
 
@@ -167,7 +167,7 @@ export default function Discover() {
     const others = entry.quants
       .filter((x) => x.label !== label && !x.downloaded)
       .map((x) => ({ key: x.label, label: x.label, bytes: x.bytes, fit: x.fit }));
-    const warning = downloadWarning({ name: `${entry.model.name} ${label}`, bytes: q.bytes, fit: q.fit, budget, disk, others });
+    const warning = downloadWarning({ name: `${entry.model.name} ${label}`, bytes: q.bytes, memoryBytes: hubMemoryBytes(entry, q), fit: q.fit, budget, disk, others });
     if (warning) setConfirm({ warning, entry, label });
     else void download(entry, label);
   };
@@ -379,11 +379,13 @@ export default function Discover() {
                   {entry.quants.map((q) => {
                     const key = `${m.id}/${q.label}`;
                     const qf = FIT_BADGE[q.fit];
+                    const memory = hubMemoryBytes(entry, q);
                     const shards = m.gguf.quants.find((x) => x.label === q.label)?.files.length ?? 1;
                     return (
                       <li className="quant-row" key={q.label}>
                         <Chip accent>{q.label}</Chip>
                         <span className="num">{bytes(q.bytes)}{shards > 1 ? ` in ${shards} files` : ""}</span>
+                        {memory < q.bytes && <span className="small muted">{bytes(memory)} excluding disk-only lookup tables</span>}
                         <Badge tone={qf.tone}>{qf.text}</Badge>
                         <span className="spacer" />
                         {q.downloaded || done.has(key) ? (

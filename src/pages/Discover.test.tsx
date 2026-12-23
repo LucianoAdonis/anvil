@@ -65,6 +65,21 @@ describe("Discover", () => {
     expect(within(chart).getByRole("meter", { name: "Qwen3.8 27B index score" })).toBeInTheDocument();
   });
 
+  it("distinguishes a disk-only lookup table from the memory used for offload", async () => {
+    const entry = hubView.entries[0];
+    const size = 60 * 1024 ** 3;
+    const q = { ...entry.quants[0], bytes: size, fit: "offload" as const, downloaded: false };
+    const gguf = { ...entry.model.gguf, quants: [{ ...entry.model.gguf.quants[0], label: q.label, bytes: size, lookup_bytes: 20 * 1024 ** 3 }] };
+    vi.mocked(api.hubModels).mockResolvedValueOnce({
+      ...hubView, entries: [{ ...entry, model: { ...entry.model, gguf }, quants: [q], best_fit: "offload" }],
+    });
+    render(<Discover />);
+    const model = await card(entry.model.name);
+    expect(within(model).getByText(/40.0 GiB excluding disk-only lookup tables/)).toBeInTheDocument();
+    await userEvent.click(within(model).getByRole("button", { name: /Download/ }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(/60.0 GiB on disk.*40.0 GiB after excluding lookup tables/);
+  });
+
   it("shows separate download estimates and the shared memory budget, with a keyboard route to Builds", async () => {
     const gib = 1024 ** 3;
     const entry = hubView.entries[0];

@@ -1,7 +1,7 @@
 // What to say before a download that will not run well here, or will not fit on the disk.
 // Pure, so it can be tested without a page. The fit rule is anvil-core's catalog::fit_label and
 // the disk rule is downloads::check_space (the backend checks again when the download starts).
-import type { Disk, FitLabel, HardwareInfo, HfFile } from "../../lib/api";
+import type { Disk, FitLabel, HardwareInfo, HfFile, HubEntry, HubQuantFit } from "../../lib/api";
 import { bytes } from "../../lib/format";
 
 /** File-size estimates shared by the catalog and library download rows. */
@@ -73,28 +73,37 @@ export interface DownloadWarning {
   smaller: QuantOption | null;
 }
 
+/** Match Quant::memory_bytes. Download size and disk checks still include the lookup files. */
+export function hubMemoryBytes(entry: HubEntry, q: HubQuantFit): number {
+  const lookup = entry.model.gguf.quants.find((item) => item.label === q.label)?.lookup_bytes ?? 0;
+  return Math.max(0, q.bytes - lookup);
+}
+
 const RANK: Record<FitLabel, number> = { fits: 0, tight: 1, offload: 2, too_big: 3 };
 
 /** Null when the download is fine; otherwise why it needs a second look. Asks when the model
  *  spills to RAM ("offload"), cannot run at all ("too_big"), or is larger than the free disk. */
-export function downloadWarning(o: { name: string; bytes: number; fit: FitLabel | null; budget: Budget | null; disk: Disk | null; others?: QuantOption[] }): DownloadWarning | null {
+export function downloadWarning(o: { name: string; bytes: number; memoryBytes?: number; fit: FitLabel | null; budget: Budget | null; disk: Disk | null; others?: QuantOption[] }): DownloadWarning | null {
   const reasons: string[] = [];
   let title = "";
   const vram = o.budget ? bytes(o.budget.vramBytes) : null;
   const gpu = o.budget?.unified ? "GPU share of unified memory" : "GPU memory budget";
+  const size = o.memoryBytes != null && o.memoryBytes < o.bytes
+    ? `${o.name} is ${bytes(o.bytes)} on disk. The memory estimate uses ${bytes(o.memoryBytes)} after excluding lookup tables.`
+    : `${o.name} is ${bytes(o.bytes)}.`;
   if (o.fit === "offload") {
     title = "CPU offload likely";
     reasons.push(
       o.budget && o.budget.vramBytes > 0
-        ? `${o.name} is ${bytes(o.bytes)}. The ${gpu} is ${vram}. Part of the model may run on the CPU, slowing replies.`
-        : `${o.name} is ${bytes(o.bytes)}. Without GPU memory it may run slowly on the CPU.`,
+        ? `${size} The ${gpu} is ${vram}. Part of the model may run on the CPU, slowing replies.`
+        : `${size} Without GPU memory it may run slowly on the CPU.`,
     );
   } else if (o.fit === "too_big") {
     title = "Likely too large";
     reasons.push(
       o.budget
-        ? `${o.name} is ${bytes(o.bytes)}. That exceeds the estimated limit of ${vram} for the GPU plus 70% of ${bytes(o.budget.ramBytes)} ${o.budget.unified ? "remaining shared memory" : "RAM"}.`
-        : `${o.name} is ${bytes(o.bytes)} and may exceed this computer's memory.`,
+        ? `${size} That exceeds the estimated limit of ${vram} for the GPU plus 70% of ${bytes(o.budget.ramBytes)} ${o.budget.unified ? "remaining shared memory" : "RAM"}.`
+        : `${size} It may exceed this computer's memory.`,
     );
   }
   const shortOfDisk = (size: number) => o.disk != null && size + DISK_RESERVE > o.disk.available_bytes;

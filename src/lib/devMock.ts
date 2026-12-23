@@ -6,7 +6,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import * as f from "../test/fixtures";
 import specializedData from "../../data/specialized.json";
-import { budgetOf, fitLabel } from "../components/library/downloadCheck";
+import { budgetOf, fitLabel, hubMemoryBytes } from "../components/library/downloadCheck";
 import { previewCommand } from "./previewCommand";
 import { autoValue, totalContext, type HubFilter, type SpecializedFilter } from "./api";
 import type { FitEstimate, HardwareInfo, CatalogEntry, DownloadItem, EngineHealthInfo, Profile, Settings, StartedEngine } from "./api";
@@ -646,8 +646,9 @@ function handleMac(cmd: string, args: Record<string, unknown> | undefined): unkn
       const { vramBytes, ramBytes } = budgetOf(f.hardwareMac);
       const filter = args?.filter as HubFilter | undefined;
       const entries = f.hubView.entries.map((entry) => {
-        const quants = entry.quants.map((q) => ({ ...q, fit: fitLabel(q.bytes, vramBytes, ramBytes) }));
-        const best_fit = fitLabel(Math.min(...quants.map((q) => q.bytes)), vramBytes, ramBytes);
+        const memory = entry.quants.map((q) => hubMemoryBytes(entry, q));
+        const quants = entry.quants.map((q, i) => ({ ...q, fit: fitLabel(memory[i], vramBytes, ramBytes) }));
+        const best_fit = fitLabel(Math.min(...memory), vramBytes, ramBytes);
         return { ...entry, quants, best_fit };
       }).filter((e) => !filter?.fits_only || e.best_fit !== "too_big");
       return { ...f.hubView, entries, vram_bytes: vramBytes, ram_bytes: ramBytes, unified: true, ram_available_bytes: f.hardwareMac.ram_available_bytes };
