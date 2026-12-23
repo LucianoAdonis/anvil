@@ -116,7 +116,7 @@ const PREVIEW_SUITES = [
 
 function handle(cmd: string, args: Record<string, unknown> | undefined): unknown {
   switch (cmd) {
-    case "app_info": return { version: "0.7.0", home: "C:/Users/you/Anvil", os: "windows" };
+    case "app_info": return { version: "0.8.0", home: "C:/Users/you/Anvil", os: "windows" };
     // A second disk, so the preview can show which disk a model is on and move it there.
     case "hardware": return { ...f.hardware, disks: [...f.hardware.disks, { name: "Samsung 990 Pro", mount: "E:\\", kind: "SSD", total_bytes: 4_000_000_000_000, available_bytes: 3_100_000_000_000 }] };
     case "hardware_advice": return f.hardwareAdvice;
@@ -640,7 +640,7 @@ function handleAppux(cmd: string, args: Record<string, unknown> | undefined): un
 // (`?mac`, docs/MLX.md). Everything else answers as on the PC.
 function handleMac(cmd: string, args: Record<string, unknown> | undefined): unknown {
   switch (cmd) {
-    case "app_info": return { version: "0.7.0", home: "/Users/you/Anvil", os: "macos" };
+    case "app_info": return { version: "0.8.0", home: "/Users/you/Anvil", os: "macos" };
     case "hardware": return f.hardwareMac;
     case "hub_models": {
       const { vramBytes, ramBytes } = budgetOf(f.hardwareMac);
@@ -710,7 +710,7 @@ function handleRouter(cmd: string, args: Record<string, unknown> | undefined): u
       return `Unloaded ${id}.`;
     // Diagnostics and logging (Settings > About, the error boundaries).
     case "diagnostics_info": return { logs_dir: "C:\\Users\\you\\Anvil\\logs", log_file: "C:\\Users\\you\\Anvil\\logs\\anvil.log", recent_crashes: [], problems: [] };
-    case "diagnostics_bundle": return { path: "C:\\Users\\you\\Anvil\\exports\\anvil-diagnostics-preview.md", text: "# Anvil diagnostics\n\n## App\n\nAnvil 0.7.0 (browser preview)\n" };
+    case "diagnostics_bundle": return { path: "C:\\Users\\you\\Anvil\\exports\\anvil-diagnostics-preview.md", text: "# Anvil diagnostics\n\n## App\n\nAnvil 0.8.0 (browser preview)\n" };
     case "log_frontend": return null;
     case "results_summaries": return handle("results_list", undefined);
     default: return NOT_HANDLED;

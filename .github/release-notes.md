@@ -1,4 +1,4 @@
-Anvil manages local LLM engines (llama.cpp, LM Studio, Ollama, KoboldCpp, MLX-LM on Apple Silicon, Strata and a dozen more), organises GGUF models and runs standard benchmarks.
+Anvil manages local LLM engines (llama.cpp, LM Studio, Ollama, KoboldCpp, MLX-LM on Apple Silicon, Strata, Magnitude and others), organises GGUF models and runs standard benchmarks.
 
 ## Which file do I need?
 
@@ -16,20 +16,16 @@ That is all most people need. The other files:
 
 ## New in this release
 
-0.7.0 adds a tuner, steadier downloads, a way to move models between disks and leaner chats with tools.
+Anvil 0.8.0 makes it easier to run a local model, see what fits and share how your computer performs.
 
-- **Tuner**: Optimize can now check its suggested llama.cpp settings with real runs on your PC ("Check it with real runs", then "Start tuning"). It tries drafting, offload, batch sizes, KV cache type and threads one at a time, keeps a change only when it is clearly faster, and saves the winner as a profile. From a terminal: `anvil tune <model.gguf>`.
-- **Steadier downloads**: Settings > Downloads has a speed limit, the number of connections and files at once, and a **Stable** preset (one file, one connection, 10 MB/s) for home routers that hang under load. A stuck connection now gives up after 60 seconds and the download picks up where it stopped, retrying for up to about 9 minutes.
-- **Move to another disk**: free space on a full disk by moving a model (every part, plus its vision file) or a llama.cpp build to another disk instead of deleting it. Profiles follow the new path and Anvil keeps listing the model.
-- **Leaner chats**: long chats keep the engine's prompt cache instead of making it re-read the whole history every turn, and a line under each reply shows how much of the prompt came from the cache. With many tools, Chat sends the few that match your message and loads the rest on request; skills load only when used.
-- **Tool check**: a new benchmark that tells you whether a model can use tools reliably (seven tasks against 40 tools), with and without the tool loadout.
-- **Optimizer and results**: split models get 1.5 GB more VRAM headroom and no drafting (it made them slower), llama.cpp results now record the KV cache type and flash attention, and split GGUFs are named without the shard number.
-- **Router and Basalt fixes**: router benchmarks keep the model's quant and context, the router list shows the context a model really runs with, and Basalt (checked on a real 0.9.0 server) reports its quant and KV cache and is recognised while it loads.
-- **Release notes in the app**: Settings > About shows what is new before you install an update, and Anvil shows this list once after it updates.
+- **Choose, run and chat.** Select an installed model to see Run immediately. Anvil explains the engine check, loading and recovery steps. When the model is ready, open Chat with it selected. Technical details are still available.
+- **Discover** starts with Fits my PC and Best fit. Each download has its own estimate. One variant can qualify a model, including with slower CPU offload. What runs on my PC is now in the beginner sidebar.
+- **Profiles and Optimize.** Start a profile with an installed model and a task preset, or use the advanced controls. Optimize starts with one chat slot and clears old estimates when you change the setup.
+- **Performance cards.** Open Benchmarks and choose Make a card. Show up to five compatible local runs, flip the card to check the hardware and slots, then copy a link or save a PNG. Anyone with the link can read and edit its figures.
+- **GPU power and energy.** Supported NVIDIA GPUs show average and peak watts, sampled time and estimated watt-hours. This covers one GPU across all workloads. You can leave the readings off your card.
+- **Managing models and engines.** Check disk use and how much space deletion would free. See outdated engines, keep multiple versions, and connect to Magnitude. Click the version in the sidebar to read the changes and check for updates.
 
-Not yet tried with real engines on every platform: the tuner has not had a GPU run, and moving models across real disks was checked by tests only, so please report what you see. A 1.9 GB download held its speed cap with no stalls on a Mac.
-
-Older notes: [0.6.2](https://github.com/LucianoAdonis/anvil/releases/tag/v0.6.2), [0.6.0](https://github.com/LucianoAdonis/anvil/releases/tag/v0.6.0). Copies of 0.4.x cannot update by themselves (the update key changed), so install once from the download links.
+Older notes: [0.7.0](https://github.com/LucianoAdonis/anvil/releases/tag/v0.7.0), [0.6.2](https://github.com/LucianoAdonis/anvil/releases/tag/v0.6.2), [0.6.0](https://github.com/LucianoAdonis/anvil/releases/tag/v0.6.0). Copies of 0.4.x cannot update by themselves (the update key changed), so install once from the download links.
 
 ## Before you install
 
