@@ -723,7 +723,6 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
     #[test]
     fn card_links_are_kept_newest_first_and_removed() {
         let d = tempfile::tempdir().unwrap();
@@ -739,6 +738,7 @@ mod tests {
         assert_eq!(ids(&s), ["b"]);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_new_home_is_owner_only() {
         use std::os::unix::fs::PermissionsExt;
