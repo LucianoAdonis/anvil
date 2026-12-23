@@ -104,6 +104,18 @@ Each task runs twice: with all 40 tool descriptions in full, and with the **load
 
 Code: `crates/anvil-core/src/bench/toolcheck.rs`.
 
+## Share a result as a card
+
+**Make a card** (the picture button on a result's row, or in its detail) turns a result into a card that flips: the model and its speed on the front, the machine that ran it on the back, with a QR code. Copy the link and anyone can open and flip the card at `anvil.neorgon.com/card/`; copy or save the image to post both sides as one picture.
+
+- The front shows the chat test's median decode speed (or the first single-request test when the run has no chat test), time to first token and prompt reading speed. Each tick is one token of one second, up to 640. Context shows only when the engine reported it.
+- The back names how it was measured: suite, one request at a time, thinking state and date. A noisy run says so on the front.
+- Cards need a result measured by Anvil that is not invalid, has a single-request speed and recorded its hardware.
+- The link holds the card, so nothing is uploaded and there is nothing to delete later. It also means anyone can edit the numbers in a link: the page says they are not checked. For numbers on a public list, share to [Community](COMMUNITY.md).
+- Chat apps preview every card link with the same picture, because the part of the link that holds the card is never sent to the site. Send the image when you want the numbers visible in the chat.
+
+The drawing is `src/lib/cardFace.ts` and the link format `src/lib/card.ts`; `pnpm site:card` builds both for the page in `site/card/`.
+
 ## llmbench files
 
 "Import llmbench result" reads an `llmbench-result/2` file from [local-llm-benchmarks](https://github.com/LucianoAdonis/local-llm-benchmarks) into the results list. Export sits next to Import: **Export all** (or **Export N selected** when results are ticked) saves them as JSON (`anvil-results/1`), Markdown (the same report as the detail view) or llmbench files (one per result), and the Export menu in a result's detail does the same for that result. The llmbench export writes any Anvil result in that format; `llmbench report` reads it. The export names the tool `anvil` with its own protocol and workload versions, so `llmbench compare` refuses to race it against llmbench's own prompts, which differ. The full Anvil result rides along under `anvil_result`, so importing an export back loses nothing.

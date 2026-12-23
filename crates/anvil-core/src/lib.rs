@@ -17,6 +17,7 @@ pub mod diagnostics;
 pub mod downloads;
 pub mod engines;
 pub mod error;
+pub mod exports;
 pub mod footprint;
 pub mod gpu_limit;
 pub mod hardware;

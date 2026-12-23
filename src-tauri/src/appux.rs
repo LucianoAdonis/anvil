@@ -21,6 +21,17 @@ pub async fn gpu_memory_limit() -> Result<Option<GpuLimit>> {
     .map_err(|e| Error::Other(e.to_string()))
 }
 
+/// Save a file the user asked for (a result card, exported results) to Downloads, or to Anvil's
+/// exports folder when Downloads is not writable. Returns where it went.
+#[tauri::command]
+pub async fn export_save(state: State<'_, AppState>, name: String, bytes: Vec<u8>) -> Result<String> {
+    let fallback = state.store.root.join("exports");
+    tokio::task::spawn_blocking(move || anvil_core::exports::save_for_user(&fallback, &name, &bytes))
+        .await
+        .map_err(|e| Error::Other(e.to_string()))?
+        .map(|p| p.display().to_string())
+}
+
 #[tauri::command]
 pub fn tips_dismissed(state: State<'_, AppState>) -> Result<Vec<DismissedTip>> {
     Ok(state.store.settings()?.dismissed_tips)

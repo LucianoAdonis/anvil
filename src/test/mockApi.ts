@@ -7,6 +7,7 @@ import * as f from "./fixtures";
 export function mockApi() {
   return {
     appInfo: vi.fn().mockResolvedValue({ version: "0.1.0", home: "C:/Users/me/Anvil", os: "windows" }),
+    exportSave: vi.fn().mockImplementation(async (name: string) => `C:/Users/me/Downloads/${name}`),
     hardware: vi.fn().mockResolvedValue(f.hardware),
     hardwareAdvice: vi.fn().mockResolvedValue(f.hardwareAdvice),
     enginesDetect: vi.fn().mockResolvedValue(f.engines),

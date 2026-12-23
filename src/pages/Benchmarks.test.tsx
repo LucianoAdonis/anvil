@@ -338,8 +338,6 @@ describe("Benchmarks", () => {
     await userEvent.upload(screen.getByLabelText(/import llmbench result/i), file);
     expect(benchApi.resultImportLlmbench).toHaveBeenCalledWith('{"schema":"llmbench-result/2"}');
     expect(await screen.findByText(/Imported llmbench-/)).toBeInTheDocument();
-    URL.createObjectURL = vi.fn(() => "blob:x");
-    URL.revokeObjectURL = vi.fn();
     await userEvent.click(screen.getByText("20261128-120000-qwen3.6-35b-a3b"));
     const detail = await screen.findByRole("article", { name: /result 20261128-120000-qwen3.6-35b-a3b/i });
     await userEvent.click(within(detail).getByRole("button", { name: /^export/i }));
@@ -351,17 +349,28 @@ describe("Benchmarks", () => {
   });
 
   it("exports all results, or the selected ones, from the list", async () => {
-    URL.createObjectURL = vi.fn(() => "blob:x");
-    URL.revokeObjectURL = vi.fn();
-    const saved: string[] = [];
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download); });
     render(<Benchmarks />);
     await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
     await userEvent.click(screen.getByRole("button", { name: /^export all/i }));
     await userEvent.click(screen.getByRole("menuitem", { name: /^as json/i }));
-    await waitFor(() => expect(saved.at(-1)).toMatch(/^anvil-results-\d{8}-\d{4}\.json$/));
+    await waitFor(() => expect(api.exportSave).toHaveBeenCalledWith(expect.stringMatching(/^anvil-results-\d{8}-\d{4}\.json$/), expect.any(Blob)));
     expect(await screen.findByText(/Exported \d+ results as JSON/)).toBeInTheDocument();
-    click.mockRestore();
+  });
+
+  it("makes a card of a result: flips it, names it and copies its link", async () => {
+    const user = userEvent.setup();
+    render(<Benchmarks />);
+    await user.click(await screen.findByRole("button", { name: "Make a card of 20261128-120000-qwen3.6-35b-a3b" }));
+    const dialog = await screen.findByRole("dialog", { name: "Make a card" });
+    await user.type(within(dialog).getByLabelText(/your name/i), "L");
+    await user.click(within(dialog).getByRole("button", { name: /212 tokens per second.*flip to the setup/i }));
+    expect(within(dialog).getByRole("button", { name: /L's setup: RTX 5090, 32 GB VRAM.*flip to the result/i })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Copy link" }));
+    expect(await within(dialog).findByText(/link copied/i)).toBeInTheDocument();
+    const { decodeCard } = await import("../lib/card");
+    expect(decodeCard(new URL(await navigator.clipboard.readText()).hash)).toMatchObject({ tps: 212.4, machine: "RTX 5090", owner: "L" });
+    // Making a card is not sharing with the community: nothing is sent.
+    expect(api.resultShare).not.toHaveBeenCalled();
   });
 
   it("runs the quality check against a hosted model with its key", async () => {

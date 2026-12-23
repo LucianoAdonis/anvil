@@ -975,6 +975,8 @@ details[open] > summary { margin-bottom: 8px; }
 /* Benchmarks: result detail, charts and comparison */
 .result-detail { display: grid; gap: 14px; }
 .result-detail > .card { margin: 0; }
+.card-stage { width: 100%; aspect-ratio: 1080 / 680; }
+.card-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 figure.chart { margin: 12px 0 4px; }
 figure.chart figcaption { gap: 14px; font-size: 12px; margin-top: 6px; }
 figure.chart figcaption svg rect { rx: 1px; }

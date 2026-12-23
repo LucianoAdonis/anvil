@@ -580,6 +580,16 @@ let previewTips: { id: string; title: string }[] = [];
 const previewMac = typeof window !== "undefined" && /[?&]mac(?:[=&]|$)/.test(window.location.search);
 function handleAppux(cmd: string, args: Record<string, unknown> | undefined): unknown {
   switch (cmd) {
+    case "export_save": {
+      // The preview runs in a real browser, which saves files itself.
+      const url = URL.createObjectURL(new Blob([new Uint8Array(args?.bytes as number[])]));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = String(args?.name);
+      a.click();
+      URL.revokeObjectURL(url);
+      return `Downloads/${String(args?.name)}`;
+    }
     case "gpu_memory_limit": return previewMac ? f.gpuLimitMac : null;
     case "tips_dismissed": return previewTips;
     case "tip_dismiss": {

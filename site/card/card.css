@@ -1,0 +1,15 @@
+/* The shared card page (card/index.html). Builds on ../styles.css. */
+.card-view { padding: clamp(28px, 5vw, 56px) 0 clamp(48px, 7vw, 80px); text-align: center; }
+.card-view h1 { font-size: clamp(28px, 4vw, 44px); }
+.card-stage { width: 100%; max-width: 760px; aspect-ratio: 1080 / 680; margin: clamp(20px, 3vw, 32px) auto 0; }
+.card-hint { margin-top: 18px; color: var(--text-2); }
+.card-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+.card-actions .btn { font-family: inherit; cursor: pointer; }
+.card-status { min-height: 1.6em; margin-top: 12px; }
+.card-source { max-width: 46em; margin: 8px auto 0; }
+.card-problem { max-width: 40em; margin: 16px auto 0; padding: 12px 16px; border: 1px solid var(--line-strong); border-radius: 3px; background: var(--surface-2); }
+.card-make .cta { justify-content: flex-start; }
+@media (max-width: 600px) {
+  .card-view .wrap { padding-inline: 12px; }
+  .card-actions .btn { flex: 1 1 auto; }
+}

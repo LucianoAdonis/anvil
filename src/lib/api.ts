@@ -878,6 +878,10 @@ export const api = {
     const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
     await revealItemInDir(path);
   },
+  /** Save a file to Downloads (or Anvil's exports folder) and return its path. The macOS web view
+   *  cancels browser downloads, so files are written by the Rust side. */
+  exportSave: async (name: string, file: Blob) =>
+    invoke<string>("export_save", { name, bytes: Array.from(new Uint8Array(await file.arrayBuffer())) }),
   hardware: () => invoke<HardwareInfo>("hardware"),
   hardwareAdvice: () => invoke<HardwareAdvice>("hardware_advice"),
   enginesDetect: () => invoke<EngineStatus[]>("engines_detect"),

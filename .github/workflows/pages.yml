@@ -16,6 +16,12 @@ on:
       - "src/lib/macGpu.ts"
       - "data/simulator.json"
       - "vite.site.config.ts"
+      # The card page (site/card/) is built from these on every deploy.
+      - "src/lib/card.ts"
+      - "src/lib/cardFace.ts"
+      - "src/lib/cardPage.ts"
+      - "src/lib/flipCard.ts"
+      - "vite.card.config.ts"
       - "package.json"
       - "pnpm-lock.yaml"
   workflow_dispatch:
@@ -45,6 +51,12 @@ jobs:
           pnpm exec vitest run src/lib/simulator
           pnpm site:sim
           test -s site/simulator/sim.js
+      - name: Build the flip card for the site
+        # The app's own card drawing, so a shared card looks the same on the web.
+        run: |
+          pnpm exec vitest run src/lib/card
+          pnpm site:card
+          test -s site/card/card.js
       - name: Check the blog pages match their posts
         # site/blog/ and site/es/blog/ are generated from site/blog/posts/ by scripts/site-blog.py.
         run: python3 scripts/site-blog.py --check
@@ -60,6 +72,8 @@ jobs:
           cp docs/screenshots/site-simulator-og.png _site/screenshots/
           # The landing page's share image (scripts/og-image.py).
           cp docs/screenshots/site-home-og.png _site/screenshots/
+          # The card page's share image (scripts/card-og.py).
+          cp docs/screenshots/site-card-og.png _site/screenshots/
           # Keep this list in step with the data-shot names in site/index.html.
           for s in home engines-models discover chat-tools tools benchmarks community dashboard-customize; do
             for t in light dark; do
