@@ -22,6 +22,7 @@
   --accent-2: #000000;
   --accent-soft: rgba(20, 21, 24, 0.06);
   --accent-text: #ffffff;
+  --steel: #285d91;
   --link: #141518;
   --ember: #ffc75f;
   --ok: #1c7c47;
@@ -67,6 +68,7 @@
     --accent-2: #ffffff;
     --accent-soft: rgba(230, 227, 221, 0.08);
     --accent-text: #121316;
+    --steel: #8cc0ee;
     --link: #e6e3dd;
     --ember: #ffc75f;
     --ok: #5fcf8a;
@@ -99,6 +101,7 @@
   --accent-2: #ffffff;
   --accent-soft: rgba(230, 227, 221, 0.08);
   --accent-text: #121316;
+  --steel: #8cc0ee;
   --link: #e6e3dd;
   --ember: #ffc75f;
   --ok: #5fcf8a;
@@ -179,30 +182,72 @@ svg.fill { fill: currentColor; stroke: none; }
   :root:not([data-theme="light"]) .i-moon { display: block; }
 }
 
-/* Hero: the promise on the left edge, the app below it at full width, then a strip of readings
-   set like the app's own stat strip. No glow, no particles: the product carries the page. */
-/* The old glow layer, still in simulator/index.html markup: retired with the app look. */
+/* The dial echoes the mark. Only the outer scale is painted, leaving the type clear. */
 .hero-glow, .forge { display: none; }
-.hero { position: relative; padding: clamp(40px, 5.5vw, 76px) 0 0; }
-.hero-inner { display: flex; flex-direction: column; align-items: flex-start; }
-.hero h1 { max-width: 11.5em; }
+.hero {
+  --title-size: clamp(42px, 7.6vw, 98px);
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  padding-top: clamp(36px, 4vw, 64px);
+}
+.hero::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: clamp(800px, 88vw, 1220px);
+  aspect-ratio: 1;
+  left: 50%;
+  top: clamp(210px, 19vw, 275px);
+  transform: translate(-50%, -50%);
+  color: var(--steel);
+  background: linear-gradient(transparent 28%, currentColor 47% 53%, transparent 72%);
+  -webkit-mask: url("dial.svg") center / contain no-repeat;
+  mask: url("dial.svg") center / contain no-repeat;
+  opacity: .32;
+}
+@media (max-width: 760px) {
+  .hero::before {
+    width: 106vw;
+    top: calc(36px + 1em);
+    font-size: var(--title-size);
+    background: linear-gradient(transparent calc(50% - 1.5em), currentColor 50%, transparent calc(50% + 1.5em));
+  }
+}
+.hero-inner { display: flex; flex-direction: column; align-items: center; }
+.hero h1, .hero .lead, .hero .fine { text-align: center; text-wrap: balance; }
+.hero h1 { font-size: var(--title-size); line-height: .98; letter-spacing: -.025em; }
 .hot { display: block; color: var(--text-2); }
+.hero .hot { color: var(--steel); }
 .lead { margin-top: 24px; max-width: 36em; font-size: clamp(17px, 1.6vw, 19px); color: var(--text-2); text-wrap: pretty; }
+.hero .lead { margin-top: 18px; line-height: 1.5; }
 .cta { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 32px; }
-.hero .cta { justify-content: flex-start; }
-.hero .fine { margin-top: 14px; max-width: 44em; }
+.hero .cta { margin-top: 24px; }
+.hero .fine { margin-top: 12px; max-width: 48em; }
 .dl-next { max-width: 44em; margin-top: 16px; padding: 12px 16px; border: 1px solid var(--rule); border-radius: 3px; background: var(--surface); color: var(--text); font-size: 15px; }
 .dl-next[hidden] { display: none; }
 .dl-next strong { font-weight: 650; }
 .dl-next code { font: 13px var(--mono); padding: 1px 5px; border-radius: 2px; background: var(--sunken); }
-.hero-sim { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; margin-top: 22px; padding: 6px 0; color: var(--text-2); font-size: 15px; text-align: left; text-decoration: none; }
-.hero-sim:hover { color: var(--text); }
-.hero-sim strong { color: var(--text); font-weight: 650; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
-.hero-sim:hover strong { text-decoration-color: currentColor; }
-.hero-sim-tag { flex: none; padding: 1px 7px; border: 1px solid var(--line-strong); border-radius: 2px; color: var(--text); font: 700 12px/1.5 var(--din-label); letter-spacing: 0.08em; text-transform: uppercase; }
-.hero-sim svg { width: 16px; height: 16px; transition: transform 0.25s var(--ease); }
-.hero-sim:hover svg { transform: translateX(3px); }
-.hero .hero-shot { margin-top: clamp(44px, 6vw, 72px); width: 100%; }
+.hero-sim {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: 100%;
+  margin-top: 24px;
+  padding: 12px 18px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.45;
+  text-decoration: none;
+}
+.hero-sim strong { display: block; color: var(--text); font-size: 16px; font-weight: 650; }
+.hero-sim .dial { width: 38px; height: 38px; color: var(--steel); }
+.hero-sim:hover, .hero-sim:focus-visible { color: var(--text); border-color: var(--steel); }
+.hero-sim:hover strong, .hero-sim:focus-visible strong { color: var(--steel); }
+.hero .hero-shot { margin-top: clamp(30px, 3vw, 46px); width: 100%; box-shadow: var(--shadow-lg); }
 
 /* A small stamp (the simulator's dataset line): square, hairline, condensed caps. */
 .pill { display: inline-flex; align-items: center; gap: 8px; padding: 3px 9px; border: 1px solid var(--line-strong); border-radius: 2px; color: var(--text-2); font: 700 13px/1.5 var(--din-label); letter-spacing: 0.08em; text-transform: uppercase; }
@@ -463,6 +508,17 @@ a.sim-tag.measured::after, a.sim-tag.reported::after { content: ""; width: 5px; 
   .engine-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
+/* Leave room for the translated labels and the download action. */
+@media (min-width: 961px) and (max-width: 1199px) {
+  .nav-inner { gap: 10px; }
+  .nav-links a { padding-inline: 6px; font-size: 14px; }
+  .gh .label { display: none; }
+}
+
+@media (min-width: 961px) and (max-width: 1019px) {
+  .nav-dl { display: none; }
+}
+
 /* The nav folds into a menu: labels go, icons stay. */
 @media (max-width: 960px) {
   .menu-btn { display: inline-flex; }
@@ -509,7 +565,10 @@ a.sim-tag.measured::after, a.sim-tag.reported::after { content: ""; width: 5px; 
   .panel-copy p { font-size: 16px; }
   .br-wide { display: none; }
   .cta .btn { flex: 1 1 100%; }
-  .hero .hero-shot { margin-top: 44px; }
+  .hero .cta { width: min(100%, 340px); }
+  .hero .btn { padding-inline: 12px; white-space: normal; }
+  .hero-sim { padding: 12px; gap: 10px; }
+  .hero-sim .dial { width: 30px; height: 30px; }
   .window-bar { height: 24px; padding: 0 10px; gap: 5px; }
   .window-bar span { width: 7px; height: 7px; }
   .window-bar em { display: none; }
