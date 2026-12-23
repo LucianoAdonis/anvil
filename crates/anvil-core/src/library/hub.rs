@@ -87,8 +87,23 @@ pub struct Quant {
     pub label: String,
     /// Sum of `files`.
     pub bytes: u64,
-    /// One file, or every shard of a split GGUF in order.
+    /// The part of `bytes` the engine leaves on disk: lookup tables read a few rows per token
+    /// (DeepSeek's Engram file). Absent for models without one.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub lookup_bytes: u64,
+    /// One file, or every shard of a split GGUF in order, then the lookup table when there is one.
     pub files: Vec<QuantFile>,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
+impl Quant {
+    /// What VRAM and RAM have to hold: the download less the tables that stay on disk.
+    pub fn memory_bytes(&self) -> u64 {
+        self.bytes.saturating_sub(self.lookup_bytes)
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -410,7 +425,7 @@ pub fn entries(data: &HubData, vram_bytes: u64, ram_bytes: u64, filter: &HubFilt
                 .gguf
                 .quants
                 .iter()
-                .map(|q| QuantFit { label: q.label.clone(), bytes: q.bytes, fit: fit_label(q.bytes, vram_bytes, ram_bytes), downloaded: false })
+                .map(|q| QuantFit { label: q.label.clone(), bytes: q.bytes, fit: fit_label(q.memory_bytes(), vram_bytes, ram_bytes), downloaded: false })
                 .collect();
             let best = best_fit(&quants);
             matches(m, best, filter).then(|| HubEntry {
@@ -514,6 +529,19 @@ mod tests {
 
         let q = entries(&d, 0, 0, &HubFilter { query: Some("acme".into()), ..Default::default() });
         assert_eq!(ids(&q), vec!["mid", "small"]);
+    }
+
+    #[test]
+    fn lookup_tables_stay_on_disk() {
+        let mut d = fixture();
+        let huge = d.models.iter_mut().find(|m| m.id == "huge").unwrap();
+        for q in &mut huge.gguf.quants {
+            q.lookup_bytes = q.bytes - 20 * GB;
+        }
+        let all = entries(&d, 12 * GB, 32 * GB, &HubFilter::default());
+        let huge = all.iter().find(|e| e.model.id == "huge").unwrap();
+        assert_eq!(huge.best_fit, FitLabel::Offload, "20 GB to hold in memory, whatever the download size");
+        assert!(huge.quants[0].bytes > 20 * GB, "the download size still counts every file");
     }
 
     #[test]

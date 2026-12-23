@@ -101,6 +101,31 @@ Parallel requests barely help: the CPU-side experts are the bottleneck, so four 
 the throughput of one. Four agents were unfair (the slowest took twice as long as the fastest).
 No errors or timeouts.
 
+## (c) DeepSeek V4.1 Flash 1214, added 2026-12-22
+
+A 552B mixture-of-experts model at 1.75 bits per weight (ISTA-DASLab IQ1_M): 121 GB split between
+VRAM and RAM, plus a 111 GB Engram lookup table read from the NVMe disk. llama.cpp b13525, Anvil CLI
+0.6.2, one run of the standard suite, thinking off and observed off, no errors.
+
+`llama-server -m <IQ1_M shard 1> --ple <Engram file> --fit on -fa on -c 32768 -np 1 -b 4096 -ub 4096 --jinja`
+
+- Load: 50 s. VRAM 31.3 GB, so nothing else fits on the GPU. The server's working set reached
+  116 GB, most of it the memory-mapped model file.
+
+| Standard suite | Prompt tok | TTFT s | Prefill tok/s | Decode tok/s | Total tok/s |
+|---|---:|---:|---:|---:|---:|
+| chat | 64 | 3.10 | 27 | **18.9** | 9.3 |
+| long-output | 64 | 2.02 | 43 | 20.0 | 19.2 |
+| prefill-4k | 4096 | 5.54 | 745 | 18.7 | 9.6 |
+| prefill-16k | 16384 | 16.71 | **985** | 18.7 | 5.4 |
+| parallel-4 (1 slot, queued) | 64 | 9.89 | 8 | 21.1 per request | 13.4 |
+
+- Anvil marks the run noisy: the first chat answers were slower (15.4 tok/s) than the later ones (19.7).
+- Electricity: 45.7 Wh for the 9.5 minute suite (7,842 tokens written, 88,940 read): GPU 22.0 Wh
+  (140 W mean, 23 W idle) and CPU package 23.7 Wh (151 W mean, 35 W idle). RAM, disk, fans and
+  power supply losses are not measured, so the whole PC used more.
+- This measures speed only; no quality check was run.
+
 ## The honest picture
 
 - **Fully on the GPU is the comfortable choice.** Qwen3.8 27B writes at 72 tok/s, reads a 16K

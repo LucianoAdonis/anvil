@@ -382,7 +382,7 @@ fn better(a: &HubModel, b: &HubModel) -> bool {
 }
 
 fn make_pick(m: &HubModel, q: &Quant, fit: FitLabel, budget: PlanBudget) -> Pick {
-    let gpu_share = if q.bytes == 0 { 1.0 } else { (budget.vram_bytes as f64 / q.bytes as f64).min(1.0) };
+    let gpu_share = if q.memory_bytes() == 0 { 1.0 } else { (budget.vram_bytes as f64 / q.memory_bytes() as f64).min(1.0) };
     Pick {
         model_id: m.id.clone(),
         name: m.name.clone(),
@@ -414,7 +414,7 @@ pub fn plan(hub: &HubData, budget: PlanBudget) -> Plan {
     let mut full: Option<(&HubModel, &Quant, FitLabel)> = None;
     let mut off: Option<(&HubModel, &Quant)> = None;
     for m in &hub.models {
-        let labelled: Vec<(&Quant, FitLabel)> = m.gguf.quants.iter().map(|q| (q, fit_label(q.bytes, vram, ram))).collect();
+        let labelled: Vec<(&Quant, FitLabel)> = m.gguf.quants.iter().map(|q| (q, fit_label(q.memory_bytes(), vram, ram))).collect();
         let largest = |want: FitLabel| labelled.iter().filter(|(_, f)| *f == want).max_by_key(|(q, _)| q.bytes).map(|(q, f)| (*q, *f));
         if let Some((q, f)) = largest(FitLabel::Fits).or_else(|| largest(FitLabel::Tight)) {
             if full.is_none_or(|(b, _, _)| better(m, b)) {
@@ -423,7 +423,7 @@ pub fn plan(hub: &HubData, budget: PlanBudget) -> Plan {
             continue;
         }
         let offloadable: Vec<&Quant> = labelled.iter().filter(|(_, f)| *f == FitLabel::Offload).map(|(q, _)| *q).collect();
-        let roomy = offloadable.iter().filter(|q| q.bytes as f64 <= vram as f64 + 0.6 * ram as f64).max_by_key(|q| q.bytes);
+        let roomy = offloadable.iter().filter(|q| q.memory_bytes() as f64 <= vram as f64 + 0.6 * ram as f64).max_by_key(|q| q.bytes);
         let q = roomy.or_else(|| offloadable.iter().min_by_key(|q| q.bytes));
         if let Some(q) = q {
             // Mixture-of-experts models first: an offloaded dense model reads its RAM part for every
@@ -775,7 +775,7 @@ mod tests {
         assert!(matches!(full.fit, FitLabel::Fits | FitLabel::Tight));
         assert_eq!(full.gpu_share, 1.0);
         let off = v.plan.offload.as_ref().unwrap();
-        // Qwen3.8 Flash Next (28.5) beats GLM-5.3 Flash (27.7); DeepSeek V4.1 Flash is too big.
+        // Qwen3.8 Flash Next (28.5) beats GLM-5.3 Flash (27.7); DeepSeek V4.1 Flash 1214 has no score on this index version.
         assert_eq!(off.model_id, "qwen3.8-flash-next");
         assert_eq!(off.quant, "UD-Q4_K_XL", "largest quant within VRAM + 60% of RAM (111 GB)");
         assert!(off.gpu_share < 0.5);
