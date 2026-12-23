@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardFromResult, canMakeCard, splitModel } from "./cardFromResult";
+import { buildCard, cardFromResult, canMakeCard, joinProblem, PLAIN, splitModel } from "./cardFromResult";
 import * as f from "../../test/fixtures";
 
 const base = f.results[0];
@@ -37,5 +37,53 @@ describe("cardFromResult", () => {
   it("splits a model id into its name and quant", () => {
     expect(splitModel("unsloth/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf")).toEqual({ model: "Qwen3.6-35B-A3B", quant: "UD-Q4_K_XL" });
     expect(splitModel("qwen3.5-9b")).toEqual({ model: "qwen3.5-9b", quant: null });
+  });
+});
+
+describe("cards of several results", () => {
+  const run = (id: string, engine: typeof base.engine, tps: number, extra: Partial<typeof base> = {}) => ({
+    ...base, id, engine, engine_version: "1.0", ...extra,
+    scenarios: base.scenarios.map((s) => ({ ...s, decode_tps: { ...s.decode_tps, median: tps } })),
+  });
+  const a = run("a", "llamacpp", 19);
+  const b = run("b", "basalt", 80, { created_at: "2026-12-22T15:00:00Z", suite: "standard" });
+
+  it("name the engines when the model is the same, fastest first", () => {
+    const c = buildCard([a, b], PLAIN)!;
+    expect(c.rows.map((r) => [r.label, r.tps])).toEqual([["Basalt", 80], ["llama.cpp", 19]]);
+    expect(c).toMatchObject({ model: cardFromResult(a)!.model, tps: 80, ttft: null, suite: "quick and standard suites" });
+    expect(c.since).not.toBeNull();
+  });
+
+  it("name the models when they differ", () => {
+    const c = buildCard([a, run("c", "llamacpp", 40, { model: "Mistral-Small-Q4_K_M.gguf" })], PLAIN)!;
+    expect(c.model).toBe("What runs on my RTX 5090");
+    expect(c.rows[0]).toMatchObject({ label: "Mistral-Small", detail: "Q4_K_M, llama.cpp" });
+  });
+
+  it("give two runs of the same thing their day", () => {
+    const later = run("f", "llamacpp", 25, { created_at: "2026-12-22T15:00:00Z" });
+    const details = buildCard([a, later, b], PLAIN)!.rows.map((r) => r.detail);
+    expect(details[1]).toContain("22 Dec 2026");
+    expect(details[2]).toMatch(/ 20\d\d$/);
+    expect(details[0]).not.toMatch(/ 20\d\d$/);
+  });
+
+  it("use the maker's words and leave off what they hide", () => {
+    const c = buildCard([a, b], { ...PLAIN, title: "My race", labels: { b: "The fast one" }, hidden: ["cpu", "ram", "os"], look: "copper" })!;
+    expect(c).toMatchObject({ model: "My race", cpu: null, ramGb: null, os: "", look: "copper" });
+    expect(c.rows[0].label).toBe("The fast one");
+    expect(buildCard([a], { ...PLAIN, hidden: ["ttft", "prefill", "ticks"] })).toMatchObject({ ttft: null, prefill: null, ticks: false, rows: [] });
+  });
+
+  it("keep unlike runs apart: another machine, another thinking state, too many", () => {
+    expect(joinProblem([a], b)).toBeNull();
+    const other = run("d", "ollama", 10, { hardware: { ...base.hardware!, ram_gb: 64 } });
+    const thinks = run("e", "ollama", 10, { thinking: "on", thinking_observed: null });
+    expect(joinProblem([a], other)).toBe("Different hardware");
+    expect(joinProblem([a], thinks)).toBe("Thinking on, not off");
+    expect(joinProblem([a, a, a, a, a], b)).toBe("5 at most");
+    expect(buildCard([a, other], PLAIN)).toBeNull();
+    expect(buildCard([a, thinks], PLAIN)).toBeNull();
   });
 });

@@ -1,38 +1,66 @@
-// "Make a card": one result as a card that flips, to send as a link or a picture. Making it sends
-// nothing anywhere; the link itself holds what the card says (lib/card.ts).
+// "Make a card": one result, or several, as a card that flips, to send as a link or a picture.
+// Its maker picks the results, the words, the layout, the colours and what to leave off. Making it
+// sends nothing anywhere; the link itself holds what the card says (lib/card.ts).
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, type BenchResult } from "../../lib/api";
-import { cardUrl, LIMIT, type Card } from "../../lib/card";
-import { cardFileName, cardPng } from "../../lib/cardFace";
+import { api, ENGINE_NAMES, type BenchResult } from "../../lib/api";
+import { cardUrl, figure, LAYOUTS, LIMIT, LOOKS, type Card, type Layout, type Look } from "../../lib/card";
+import { cardFileName, cardPng, PAINT } from "../../lib/cardFace";
 import { mountFlipCard, type FlipCard } from "../../lib/flipCard";
-import { errorText } from "../../lib/format";
-import { Button, Modal, Notice, TextInput } from "../ui";
-import { cardFromResult } from "./cardFromResult";
+import { date, errorText } from "../../lib/format";
+import { Button, Modal, Notice, SegmentedControl, TextInput } from "../ui";
+import { buildCard, canMakeCard, CARD_PARTS, cardFromResult, cardTitle, joinProblem, lineLabel, PLAIN, type CardChoices, type CardPart } from "./cardFromResult";
 
+/** Kept between cards: the maker's name and style, never a title or a line's name. */
+const STYLE_KEY = "anvil.card.style";
 const OWNER_KEY = "anvil.card.owner";
 
-function savedOwner(): string {
+const LOOK_NAMES: Record<Look, string> = { graphite: "Graphite", paper: "Paper", steel: "Steel", copper: "Copper" };
+const LAYOUT_NAMES: Record<Layout, string> = { bars: "Bars", list: "List" };
+const PART_NAMES: Record<CardPart, string> = { ticks: "Token lines", ttft: "First token", prefill: "Reading speed", context: "Context", cpu: "Processor", ram: "Memory (RAM)", os: "System" };
+/** Parts of the front, which only a card about one result has. */
+const FRONT: CardPart[] = ["ticks", "ttft", "prefill", "context"];
+
+function savedChoices(): CardChoices {
   try {
-    return window.localStorage.getItem(OWNER_KEY) ?? "";
+    const s = JSON.parse(window.localStorage.getItem(STYLE_KEY) ?? "{}") as Partial<CardChoices>;
+    return {
+      ...PLAIN,
+      owner: window.localStorage.getItem(OWNER_KEY) ?? "",
+      look: LOOKS.find((x) => x === s.look) ?? PLAIN.look,
+      layout: LAYOUTS.find((x) => x === s.layout) ?? PLAIN.layout,
+      hidden: CARD_PARTS.filter((p) => s.hidden?.includes?.(p)),
+    };
   } catch {
-    return "";
+    return PLAIN;
   }
+}
+
+function keep(c: CardChoices) {
+  try {
+    window.localStorage.setItem(OWNER_KEY, c.owner.trim());
+    window.localStorage.setItem(STYLE_KEY, JSON.stringify({ look: c.look, layout: c.layout, hidden: c.hidden }));
+  } catch { /* no storage: the choices last for this card */ }
 }
 
 type Done = { what: "link" | "image" } | { what: "file"; path: string };
 
-export default function CardDialog({ result, onClose }: { result: BenchResult; onClose: () => void }) {
-  const base = useMemo(() => cardFromResult(result), [result]);
-  const [owner, setOwner] = useState(savedOwner);
-  const [model, setModel] = useState(base?.model ?? "");
+export default function CardDialog({ initial, results, onClose }: { initial: BenchResult[]; results: BenchResult[]; onClose: () => void }) {
+  const [chosen, setChosen] = useState(initial);
+  const [choices, setChoices] = useState(savedChoices);
   const [done, setDone] = useState<Done | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const host = useRef<HTMLDivElement>(null);
   const flipper = useRef<FlipCard | null>(null);
 
-  const card = useMemo<Card | null>(() => base && { ...base, model: model.trim() || base.model, owner: owner.trim() || null }, [base, model, owner]);
+  const card = useMemo<Card | null>(() => buildCard(chosen, choices), [chosen, choices]);
   const url = card ? cardUrl(card) : "";
+  // The results the card opened with come first, so they are in view in a long list.
+  const offered = useMemo(() => {
+    const first = new Set(initial.map((r) => r.id));
+    const usable = results.filter(canMakeCard);
+    return [...usable.filter((r) => first.has(r.id)), ...usable.filter((r) => !first.has(r.id))];
+  }, [initial, results]);
 
   useEffect(() => {
     if (!card || !host.current) return;
@@ -45,7 +73,18 @@ export default function CardDialog({ result, onClose }: { result: BenchResult; o
   }, []);
 
   if (!card) return null;
+  const several = chosen.length > 1;
 
+  const change = (next: Partial<CardChoices>) => {
+    const all = { ...choices, ...next };
+    setChoices(all);
+    keep(all);
+    setDone(null);
+  };
+  const toggle = (r: BenchResult) => {
+    setChosen(chosen.some((x) => x.id === r.id) ? chosen.filter((x) => x.id !== r.id) : [...chosen, r]);
+    setDone(null);
+  };
   const run = async (work: () => Promise<Done>) => {
     setError(null);
     setDone(null);
@@ -69,16 +108,12 @@ export default function CardDialog({ result, onClose }: { result: BenchResult; o
     await run(async () => ({ what: "file", path: await api.exportSave(cardFileName(card), await cardPng(card, url)) }));
     setSaving(false);
   };
-  const edit = (set: (v: string) => void) => (v: string) => {
-    set(v);
-    setDone(null);
-  };
 
   return (
     <Modal
       title="Make a card"
       onClose={onClose}
-      width={620}
+      width={1040}
       footer={
         <>
           <Button icon="download" loading={saving} onClick={() => void saveImage()}>Save image</Button>
@@ -87,33 +122,95 @@ export default function CardDialog({ result, onClose }: { result: BenchResult; o
         </>
       }
     >
-      <div className="stack">
-        <div ref={host} className="card-stage" />
-        <div className="row" style={{ justifyContent: "space-between" }}>
-          <span className="small muted">Click the card to turn it over.</span>
-          <Button size="sm" variant="ghost" icon="refresh" onClick={() => flipper.current?.flip()}>Flip</Button>
+      <div className="card-maker">
+        <div className="card-preview stack">
+          <div ref={host} className="card-stage" />
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <span className="small muted">Click the card to turn it over.</span>
+            <Button size="sm" variant="ghost" icon="refresh" onClick={() => flipper.current?.flip()}>Flip</Button>
+          </div>
+          <p className="small muted">The link opens the card in any browser. It holds only what the card shows, and making it uploads nothing. Anyone with the link can read it.</p>
+          <div role="status">
+            {done?.what === "link" && <Notice tone="success">Link copied. Paste it in a chat.</Notice>}
+            {done?.what === "image" && <Notice tone="success">Image copied, both sides in one picture.</Notice>}
+            {done?.what === "file" && (
+              <Notice tone="success">
+                <span>Saved to {done.path}.</span>{" "}
+                <Button size="sm" variant="ghost" icon="folder" onClick={() => void api.revealPath(done.path).catch((e) => setError(errorText(e)))}>Show in folder</Button>
+              </Notice>
+            )}
+          </div>
+          {error && <Notice tone="error">{error}</Notice>}
         </div>
-        <div className="card-fields">
-          <TextInput label="Your name (optional)" value={owner} maxLength={LIMIT.owner} onChange={(e) => {
-            edit(setOwner)(e.target.value);
-            try {
-              window.localStorage.setItem(OWNER_KEY, e.target.value.trim());
-            } catch { /* no storage: the name lasts for this card */ }
-          }} />
-          <TextInput label="Model name on the card" value={model} maxLength={LIMIT.model} onChange={(e) => edit(setModel)(e.target.value)} />
+
+        <div className="stack">
+          <fieldset className="card-results">
+            <legend>Results on the card</legend>
+            <ul>
+              {offered.map((r) => {
+                const on = chosen.some((x) => x.id === r.id);
+                const problem = on ? null : joinProblem(chosen, r);
+                const engine = ENGINE_NAMES[r.engine] ?? r.engine;
+                return (
+                  <li key={r.id}>
+                    <label>
+                      <input type="checkbox" checked={on} disabled={!!problem || (on && !several)} onChange={() => toggle(r)} />
+                      <span className="card-result-name">
+                        <span className="truncate" title={r.model}>{r.model}</span>
+                        <span className="small subtle">{problem ?? `${engine}, ${date(r.created_at)}`}</span>
+                      </span>
+                      <span className="fig">{figure(cardFromResult(r)?.tps ?? 0)}</span>
+                    </label>
+                    {on && several && (
+                      <input
+                        type="text"
+                        aria-label={`Name on the card for ${r.model} on ${engine}`}
+                        placeholder={lineLabel(chosen, r)}
+                        value={choices.labels[r.id] ?? ""}
+                        maxLength={LIMIT.label}
+                        onChange={(e) => change({ labels: { ...choices.labels, [r.id]: e.target.value } })}
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </fieldset>
+          <div className="card-fields">
+            <TextInput label="Title" value={choices.title} placeholder={cardTitle(chosen)} maxLength={LIMIT.model} onChange={(e) => change({ title: e.target.value })} />
+            <TextInput label="Your name (optional)" value={choices.owner} maxLength={LIMIT.owner} onChange={(e) => change({ owner: e.target.value })} />
+          </div>
+          <div className="row card-style">
+            <fieldset>
+              <legend>Colour</legend>
+              <div className="card-looks">
+                {LOOKS.map((look) => (
+                  <button key={look} type="button" aria-label={LOOK_NAMES[look]} title={LOOK_NAMES[look]} aria-pressed={choices.look === look} onClick={() => change({ look })}>
+                    <span style={{ background: PAINT[look][0].ground }} />
+                    <span style={{ background: PAINT[look][1].ground }} />
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            {several && (
+              <fieldset>
+                <legend>Layout</legend>
+                <SegmentedControl label="Layout" value={choices.layout} onChange={(layout) => change({ layout })} options={LAYOUTS.map((id) => ({ id, label: LAYOUT_NAMES[id] }))} />
+              </fieldset>
+            )}
+          </div>
+          <fieldset>
+            <legend>Show</legend>
+            <div className="card-parts">
+              {CARD_PARTS.filter((p) => !several || !FRONT.includes(p)).map((p) => (
+                <label key={p}>
+                  <input type="checkbox" checked={!choices.hidden.includes(p)} onChange={(e) => change({ hidden: e.target.checked ? choices.hidden.filter((x) => x !== p) : [...choices.hidden, p] })} />
+                  {PART_NAMES[p]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
         </div>
-        <p className="small muted">The link opens the card in any browser. It holds only what the card shows, and making it uploads nothing. Anyone with the link can read it.</p>
-        <div role="status">
-          {done?.what === "link" && <Notice tone="success">Link copied. Paste it in a chat.</Notice>}
-          {done?.what === "image" && <Notice tone="success">Image copied, both sides in one picture.</Notice>}
-          {done?.what === "file" && (
-            <Notice tone="success">
-              <span>Saved to {done.path}.</span>{" "}
-              <Button size="sm" variant="ghost" icon="folder" onClick={() => void api.revealPath(done.path).catch((e) => setError(errorText(e)))}>Show in folder</Button>
-            </Notice>
-          )}
-        </div>
-        {error && <Notice tone="error">{error}</Notice>}
       </div>
     </Modal>
   );

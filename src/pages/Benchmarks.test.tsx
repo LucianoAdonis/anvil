@@ -373,6 +373,27 @@ describe("Benchmarks", () => {
     expect(api.resultShare).not.toHaveBeenCalled();
   });
 
+  it("builds a card of several results, with the maker's title, colour and lines left off", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    const second = { ...f.results[0], id: "20261222-150000-basalt", engine: "basalt" as const, scenarios: f.results[0].scenarios.map((s) => ({ ...s, decode_tps: { ...s.decode_tps, median: 367 } })) };
+    vi.mocked(api.resultsList).mockResolvedValueOnce([...f.results, second]);
+    render(<Benchmarks />);
+    await user.click(await screen.findByRole("button", { name: "Make a card of 20261128-120000-qwen3.6-35b-a3b" }));
+    const dialog = await screen.findByRole("dialog", { name: "Make a card" });
+    await user.click(within(dialog).getByRole("checkbox", { name: /Basalt/ }));
+    await user.type(within(dialog).getByLabelText("Title"), "My race");
+    await user.click(within(dialog).getByRole("button", { name: "Copper" }));
+    await user.click(within(dialog).getByRole("checkbox", { name: "Processor" }));
+    expect(within(dialog).getByRole("button", { name: /^My race: Basalt.* 367; .* 212.*flip to the setup/i })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Copy link" }));
+    await within(dialog).findByText(/link copied/i);
+    const { decodeCard } = await import("../lib/card");
+    const card = decodeCard(new URL(await navigator.clipboard.readText()).hash);
+    expect(card).toMatchObject({ model: "My race", look: "copper", cpu: null });
+    expect(card?.rows).toHaveLength(2);
+  });
+
   it("runs the quality check against a hosted model with its key", async () => {
     render(<Benchmarks />);
     await screen.findByText("20261128-120000-qwen3.6-35b-a3b");

@@ -110,6 +110,8 @@ Code: `crates/anvil-core/src/bench/toolcheck.rs`.
 
 - The front shows the chat test's median decode speed (or the first single-request test when the run has no chat test), time to first token and prompt reading speed. Each tick is one token of one second, up to 640. Context shows only when the engine reported it.
 - The back names how it was measured: suite, one request at a time, thinking state and date. A noisy run says so on the front.
+- A card can hold up to five results: tick them in the dialog, or tick rows on the page and press **Card of N selected**. They must come from the same machine and the same thinking state. Bars or a list, fastest first; each line can be renamed, and two runs that would read the same show their day.
+- The title, your name, one of four colours and which setup details show are yours to choose. A detail you turn off is left out of the link too, not only hidden. Anvil remembers the look for the next card.
 - Cards need a result measured by Anvil that is not invalid, has a single-request speed and recorded its hardware.
 - The link holds the card, so nothing is uploaded and there is nothing to delete later. It also means anyone can edit the numbers in a link: the page says they are not checked. For numbers on a public list, share to [Community](COMMUNITY.md).
 - Chat apps preview every card link with the same picture, because the part of the link that holds the card is never sent to the site. Send the image when you want the numbers visible in the chat.
