@@ -8,7 +8,7 @@ import * as f from "../test/fixtures";
 import specializedData from "../../data/specialized.json";
 import { previewCommand } from "./previewCommand";
 import { autoValue, totalContext, type SpecializedFilter } from "./api";
-import type { CatalogEntry, DownloadItem, EngineHealthInfo, Profile, Settings, StartedEngine } from "./api";
+import type { CardLink, CatalogEntry, DownloadItem, EngineHealthInfo, Profile, Settings, StartedEngine } from "./api";
 import type { OptimizeRequest, PromptLibrary, Recommendation, SavedPrompt } from "./api";
 import type { ChatFolder, ChatLibrary, ChatMemory, SavedChat } from "./api";
 import type { ChatDefaults, ChatPreset, ChatPresetView } from "./api";
@@ -55,6 +55,7 @@ const health: EngineHealthInfo[] = [
 let nextJob = 100;
 let profiles: Profile[] = [...f.profiles];
 let settings: Settings = { ...f.settings };
+let cardLinks: CardLink[] = [];
 const started: StartedEngine[] = [];
 /** The port each engine starts on when nothing names one (anvil-core `start_guard::default_start_port`). */
 const PREVIEW_PORT: Partial<Record<StartedEngine["engine"], number>> = { llamacpp: 9931, lmstudio: 1234, ollama: 11434, koboldcpp: 5001, mlxlm: 8090, strata: 8080, llamafile: 8080, llamaswap: 8080 };
@@ -238,6 +239,13 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "result_share": return { status: "stored", id: "k9" };
     case "result_share_preview": return { ...f.sharePreview, result_id: String(args?.id ?? f.sharePreview.result_id) };
     case "result_withdraw": return "withdrawn";
+    case "card_links": return cardLinks;
+    case "card_link_make": {
+      const link = { id: "AbCdEfGh23", url: "https://anvil-results.convex.site/c/AbCdEfGh23", server: settings.community_url, card: String(args?.card), title: String(args?.title), made_at: new Date().toISOString() };
+      cardLinks = [link, ...cardLinks.filter((l) => l.url !== link.url)];
+      return link;
+    }
+    case "card_link_delete": cardLinks = cardLinks.filter((l) => l.url !== args?.url); return null;
     case "community_results": return f.community;
     case "engine_health": return health;
     case "check_for_updates": return null;

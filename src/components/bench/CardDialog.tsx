@@ -1,12 +1,14 @@
 // "Make a card": one result, or several, as a card that flips, to send as a link or a picture.
 // Its maker picks the results, the words, the layout, the colours and what to leave off. Making it
-// sends nothing anywhere; the link itself holds what the card says (lib/card.ts).
+// sends nothing anywhere; the link itself holds what the card says (lib/card.ts). Only the short
+// link puts the card online, and it has its own button (CardLinks.tsx).
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, ENGINE_NAMES, type BenchResult } from "../../lib/api";
-import { cardUrl, figure, LAYOUTS, LIMIT, LOOKS, type Card, type Layout, type Look } from "../../lib/card";
+import { api, ENGINE_NAMES, type BenchResult, type CardLink } from "../../lib/api";
+import { cardUrl, encodeCard, figure, LAYOUTS, LIMIT, LOOKS, type Card, type Layout, type Look } from "../../lib/card";
 import { cardFileName, cardPng, PAINT } from "../../lib/cardFace";
 import { mountFlipCard, type FlipCard } from "../../lib/flipCard";
 import { date, errorText } from "../../lib/format";
+import CardLinks from "./CardLinks";
 import { Button, Modal, Notice, SegmentedControl, TextInput } from "../ui";
 import { buildCard, canMakeCard, CARD_PARTS, cardFromResult, cardTitle, joinProblem, lineLabel, PLAIN, type CardChoices, type CardPart } from "./cardFromResult";
 
@@ -54,7 +56,11 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
   const flipper = useRef<FlipCard | null>(null);
 
   const card = useMemo<Card | null>(() => buildCard(chosen, choices), [chosen, choices]);
-  const url = card ? cardUrl(card) : "";
+  const [links, setLinks] = useState<CardLink[]>([]);
+  const text = card ? encodeCard(card) : "";
+  const short = links.find((l) => l.card === text);
+  // A short link makes a QR code that is easier to scan.
+  const url = short?.url ?? (card ? cardUrl(card) : "");
   // The results the card opened with come first, so they are in view in a long list.
   const offered = useMemo(() => {
     const first = new Set(initial.map((r) => r.id));
@@ -129,7 +135,7 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
             <span className="small muted">Click the card to turn it over.</span>
             <Button size="sm" variant="ghost" icon="refresh" onClick={() => flipper.current?.flip()}>Flip</Button>
           </div>
-          <p className="small muted">The link opens the card in any browser. It holds only what the card shows, and making it uploads nothing. Anyone with the link can read it.</p>
+          <p className="small muted">{short ? "Copy link gives the short link. The card is online until you delete it below." : "The link opens the card in any browser. It holds only what the card shows, and making it uploads nothing. Anyone with the link can read it."}</p>
           <div role="status">
             {done?.what === "link" && <Notice tone="success">Link copied. Paste it in a chat.</Notice>}
             {done?.what === "image" && <Notice tone="success">Image copied, both sides in one picture.</Notice>}
@@ -141,6 +147,7 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
             )}
           </div>
           {error && <Notice tone="error">{error}</Notice>}
+          <CardLinks card={text} title={card.model} links={links} onLinks={setLinks} />
         </div>
 
         <div className="stack">

@@ -11,6 +11,7 @@
 //! logs/<engine key>.log                       (console of engines Anvil started; .prev.log before)
 //! downloads.json                              (the download queue, resumed after a restart)
 //! hashes.json                                 (SHA-256 cache for model files)
+//! card-links.json                             (cards put online, so they can be deleted)
 //! ```
 
 use std::path::{Path, PathBuf};
@@ -336,6 +337,29 @@ impl Store {
     pub fn hashes_path(&self) -> PathBuf {
         self.root.join("hashes.json")
     }
+
+    /// Cards this install put online, newest first.
+    pub fn card_links(&self) -> Result<Vec<crate::share::CardLink>> {
+        match std::fs::read(self.root.join("card-links.json")) {
+            Ok(b) => Ok(serde_json::from_slice(&b)?),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    pub fn add_card_link(&self, link: crate::share::CardLink) -> Result<()> {
+        let mut all = self.card_links()?;
+        all.retain(|l| l.url != link.url);
+        all.insert(0, link);
+        write_atomic(&self.root.join("card-links.json"), &serde_json::to_vec_pretty(&all)?)
+    }
+
+    pub fn remove_card_link(&self, url: &str) -> Result<()> {
+        let mut all = self.card_links()?;
+        all.retain(|l| l.url != url);
+        write_atomic(&self.root.join("card-links.json"), &serde_json::to_vec_pretty(&all)?)
+    }
+
     /// Console log of an engine Anvil started (`key` made safe for a file name).
     pub fn log_path(&self, key: &str) -> PathBuf {
         let safe: String = key.chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect();
@@ -700,6 +724,21 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     #[cfg(unix)]
+    #[test]
+    fn card_links_are_kept_newest_first_and_removed() {
+        let d = tempfile::tempdir().unwrap();
+        let s = Store::open(d.path()).unwrap();
+        assert!(s.card_links().unwrap().is_empty());
+        let link = |id: &str| crate::share::CardLink { id: id.into(), url: format!("https://x.convex.site/c/{id}"), server: "https://x.convex.site".into(), card: "m=Q".into(), title: "Q".into(), made_at: "2026-12-23".into() };
+        for id in ["a", "b", "a"] {
+            s.add_card_link(link(id)).unwrap();
+        }
+        let ids = |s: &Store| s.card_links().unwrap().into_iter().map(|l| l.id).collect::<Vec<_>>();
+        assert_eq!(ids(&s), ["a", "b"], "the same link is kept once");
+        s.remove_card_link("https://x.convex.site/c/a").unwrap();
+        assert_eq!(ids(&s), ["b"]);
+    }
+
     #[test]
     fn a_new_home_is_owner_only() {
         use std::os::unix::fs::PermissionsExt;

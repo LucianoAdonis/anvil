@@ -113,8 +113,8 @@ Code: `crates/anvil-core/src/bench/toolcheck.rs`.
 - A card can hold up to five results: tick them in the dialog, or tick rows on the page and press **Card of N selected**. They must come from the same machine and the same thinking state. Bars or a list, fastest first; each line can be renamed, and two runs that would read the same show their day.
 - The title, your name, one of four colours and which setup details show are yours to choose. A detail you turn off is left out of the link too, not only hidden. Anvil remembers the look for the next card.
 - Cards need a result measured by Anvil that is not invalid, has a single-request speed and recorded its hardware.
-- The link holds the card, so nothing is uploaded and there is nothing to delete later. It also means anyone can edit the numbers in a link: the page says they are not checked. For numbers on a public list, share to [Community](COMMUNITY.md).
-- Chat apps preview every card link with the same picture, because the part of the link that holds the card is never sent to the site. Send the image when you want the numbers visible in the chat.
+- **Copy link** gives a link that holds the whole card, so nothing is uploaded and there is nothing to delete later. It also means anyone can edit the numbers in a link: the page says they are not checked. For numbers on a public list, share to [Community](COMMUNITY.md).
+- Chat apps preview the long link with the same picture for every card, because the part that holds the card is never sent to the site. **Get a short link** puts the card online instead: chats preview its speeds, its QR code is easier to scan, and the dialog copies code to embed it in a page or a README. It is public until you delete it, from the same dialog. Details: [COMMUNITY.md](COMMUNITY.md#card-links). Official builds only.
 
 The drawing is `src/lib/cardFace.ts` and the link format `src/lib/card.ts`; `pnpm site:card` builds both for the page in `site/card/`.
 

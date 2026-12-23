@@ -8,10 +8,16 @@
  * @module
  */
 
+import type * as cardGlyphs from "../cardGlyphs.js";
+import type * as cardPage from "../cardPage.js";
+import type * as cardPicture from "../cardPicture.js";
+import type * as cards from "../cards.js";
 import type * as filters from "../filters.js";
 import type * as http from "../http.js";
+import type * as limits from "../limits.js";
 import type * as results from "../results.js";
 import type * as signature from "../signature.js";
+import type * as svgCanvas from "../svgCanvas.js";
 import type * as validate from "../validate.js";
 
 import type {
@@ -21,10 +27,16 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  cardGlyphs: typeof cardGlyphs;
+  cardPage: typeof cardPage;
+  cardPicture: typeof cardPicture;
+  cards: typeof cards;
   filters: typeof filters;
   http: typeof http;
+  limits: typeof limits;
   results: typeof results;
   signature: typeof signature;
+  svgCanvas: typeof svgCanvas;
   validate: typeof validate;
 }>;
 

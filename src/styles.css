@@ -979,6 +979,12 @@ details[open] > summary { margin-bottom: 8px; }
 .card-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .card-maker { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(280px, 1fr); gap: 24px; align-items: start; }
 .card-preview { position: sticky; top: 0; }
+.card-links { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.card-links p { margin: 0; }
+.card-links ul { list-style: none; margin: 0; padding: 0; }
+.card-link-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-width: 0; }
+.card-link-row .btn { flex: none; }
+.card-link-copies { gap: 8px; flex-wrap: wrap; }
 .card-maker fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .card-maker legend { padding: 0 0 6px; font-size: 12px; font-weight: 500; color: var(--text-2); }
 .card-results ul { list-style: none; margin: 0; padding: 0; max-height: 236px; overflow-y: auto; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }

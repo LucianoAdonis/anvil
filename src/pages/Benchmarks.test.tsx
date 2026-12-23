@@ -373,6 +373,39 @@ describe("Benchmarks", () => {
     expect(api.resultShare).not.toHaveBeenCalled();
   });
 
+  it("puts a card online only when asked, copies its embed code and deletes it", async () => {
+    const user = userEvent.setup();
+    render(<Benchmarks />);
+    await user.click(await screen.findByRole("button", { name: "Make a card of 20261128-120000-qwen3.6-35b-a3b" }));
+    const dialog = await screen.findByRole("dialog", { name: "Make a card" });
+    const get = await within(dialog).findByRole("button", { name: "Get a short link" });
+    expect(api.cardLinkMake).not.toHaveBeenCalled();
+    await user.click(get);
+    await user.click(await within(dialog).findByRole("button", { name: "Embed code" }));
+    expect(await within(dialog).findByText("Embed code copied.")).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toContain('<iframe src="https://anvil-results.convex.site/c/AbCdEfGh23/embed"');
+    // Copy link now gives the short one.
+    await user.click(within(dialog).getByRole("button", { name: "Copy link" }));
+    expect(await navigator.clipboard.readText()).toBe("https://anvil-results.convex.site/c/AbCdEfGh23");
+    // A changed card is another card: it has no short link until asked, and the first stays listed.
+    await user.type(within(dialog).getByLabelText("Title"), "Other");
+    expect(within(dialog).getByRole("button", { name: "Get a short link" })).toBeInTheDocument();
+    expect(within(dialog).getByText("Other cards you put online (1)")).toBeInTheDocument();
+    await user.clear(within(dialog).getByLabelText("Title"));
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(api.cardLinkDelete).toHaveBeenCalledWith("https://anvil-results.convex.site/c/AbCdEfGh23");
+    expect(await within(dialog).findByRole("button", { name: "Get a short link" })).toBeInTheDocument();
+  });
+
+  it("has no short links in a build that cannot sign", async () => {
+    vi.mocked(api.shareInfo).mockResolvedValue({ available: false, enabled: false, community_url: "" });
+    render(<Benchmarks />);
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Make a card of 20261128-120000-qwen3.6-35b-a3b" }));
+    const dialog = await screen.findByRole("dialog", { name: "Make a card" });
+    await waitFor(() => expect(api.cardLinks).toHaveBeenCalled());
+    expect(within(dialog).queryByRole("button", { name: "Get a short link" })).not.toBeInTheDocument();
+  });
+
   it("builds a card of several results, with the maker's title, colour and lines left off", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();

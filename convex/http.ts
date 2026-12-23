@@ -4,6 +4,9 @@
 //                      engine, suite, run_type, thinking, validity, gpu, since: see filters.ts)
 //   DELETE /v1/results/<result_id>  withdraw one of your own results (signed like POST; the
 //                      body names the install id, whose hash must match the row's)
+//   POST /v1/cards     put a card online behind a short link (signed)
+//   DELETE /v1/cards/<slug>  delete one of your own cards (signed)
+//   GET  /c/<slug>     a short link; /c/<slug>.png its picture, /c/<slug>/embed for a frame
 //   GET  /v1/health    liveness
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
@@ -12,6 +15,8 @@ import { validateSubmission } from "./validate";
 import { freshTimestamp, verify } from "./signature";
 import { parseFilters } from "./filters";
 import { clientIp } from "./limits";
+import { cardRoute, cardTarget, GENERAL_PICTURE, GONE_PAGE, linkPage, newSlug, readCard } from "./cardPage";
+import { decodeCard } from "../src/lib/card";
 
 const MAX_BODY = 64 * 1024;
 
@@ -80,6 +85,91 @@ http.route({
     const installHash = await sha256Hex(installId.toLowerCase());
     const r = await ctx.runMutation(internal.results.withdraw, { installHash, resultId });
     return json(r.status === "withdrawn" ? 200 : 404, { status: r.status });
+  }),
+});
+
+const INSTALL_ID = /^[0-9a-fA-F-]{36}$/;
+/** The deployment's public address, which short links start with. */
+const site = (req: Request) => process.env.CONVEX_SITE_URL ?? new URL(req.url).origin;
+
+http.route({
+  path: "/v1/cards",
+  method: "POST",
+  handler: httpAction(async (ctx, req) => {
+    const checked = await signedBody(req);
+    if (checked instanceof Response) return checked;
+    let parsed: { install_id?: unknown; card?: unknown };
+    try {
+      parsed = JSON.parse(checked) ?? {};
+    } catch {
+      return json(400, { error: "body is not JSON" });
+    }
+    const installId = typeof parsed.install_id === "string" ? parsed.install_id : "";
+    if (!INSTALL_ID.test(installId)) return json(422, { error: "install_id: must be a UUID" });
+    const read = readCard(parsed.card);
+    if (!read.ok) return json(422, { error: read.error });
+
+    const installHash = await sha256Hex(installId.toLowerCase());
+    const ip = clientIp((n) => req.headers.get(n));
+    const ipHash = ip ? await sha256Hex(`ip:${ip}`) : undefined;
+    const r = await ctx.runMutation(internal.cards.insert, { slug: newSlug(), installHash, ipHash, card: read.text });
+    if (r.status === "rate_limited") return json(429, { error: "too many cards, try again later" });
+    if (r.status === "full") return json(409, { error: "this install has as many card links as it can keep; delete one first" });
+    if (!r.drawn) {
+      // Drawn before the answer, so the first chat the link is pasted in already previews it.
+      // A card without a picture (letters the outlines lack) still has its page.
+      try {
+        await ctx.runAction(internal.cardPicture.draw, { slug: r.slug, card: read.text });
+      } catch (e) {
+        console.warn(`card ${r.slug} has no picture: ${e}`);
+      }
+    }
+    return json(r.status === "stored" ? 201 : 200, { status: r.status, id: r.slug, url: `${site(req)}/c/${r.slug}` });
+  }),
+});
+
+http.route({
+  pathPrefix: "/v1/cards/",
+  method: "DELETE",
+  handler: httpAction(async (ctx, req) => {
+    const checked = await signedBody(req);
+    if (checked instanceof Response) return checked;
+    let parsed: { install_id?: unknown; card_id?: unknown };
+    try {
+      parsed = JSON.parse(checked) ?? {};
+    } catch {
+      return json(400, { error: "body is not JSON" });
+    }
+    const slug = new URL(req.url).pathname.slice("/v1/cards/".length);
+    const installId = typeof parsed.install_id === "string" ? parsed.install_id : "";
+    if (!INSTALL_ID.test(installId)) return json(422, { error: "install_id: must be a UUID" });
+    // The signed body names the card, so a signature cannot be reused for another one.
+    if (parsed.card_id !== slug) return json(422, { error: "card_id: must match the path" });
+    const r = await ctx.runMutation(internal.cards.remove, { slug, installHash: await sha256Hex(installId.toLowerCase()) });
+    return json(r.status === "deleted" ? 200 : 404, { status: r.status });
+  }),
+});
+
+http.route({
+  pathPrefix: "/c/",
+  method: "GET",
+  handler: httpAction(async (ctx, req) => {
+    const html = (status: number, body: string) =>
+      new Response(body, {
+        status,
+        // Short, so a deleted card is soon gone from caches too.
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": `public, max-age=${status === 200 ? 300 : 0}`, "X-Content-Type-Options": "nosniff" },
+      });
+    const route = cardRoute(new URL(req.url).pathname);
+    const row = route && (await ctx.runQuery(internal.cards.get, { slug: route.slug }));
+    const card = row && decodeCard(row.card);
+    if (!route || !row || !card) return html(404, GONE_PAGE);
+    const short = `${site(req)}/c/${route.slug}`;
+    if (route.kind === "page") return html(200, linkPage(card, short, !!row.picture));
+    if (route.kind === "embed") return new Response(null, { status: 302, headers: { Location: cardTarget(card, short, true), "Cache-Control": "public, max-age=300" } });
+    const picture = row.picture && (await ctx.storage.get(row.picture));
+    if (!picture) return new Response(null, { status: 302, headers: { Location: GENERAL_PICTURE } });
+    return new Response(picture, { headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" } });
   }),
 });
 

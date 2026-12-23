@@ -8,7 +8,7 @@ If anything here disagrees with what the app does, that is a bug: please open an
 
 - **No telemetry, no analytics, no account.** There is no tracking code in the app.
 - **Sharing is opt-in.** Benchmark results leave your PC only when you turn sharing on in Settings and press Share on a result. What is sent is listed in [COMMUNITY.md](COMMUNITY.md).
-- **Cards upload nothing.** Make a card puts the model, its speed, a hardware summary and the name you type (if any) in the link itself, after the `#`. Browsers never send that part to a server, so only the people you give the link to can read it.
+- **Cards upload nothing unless you ask for a short link.** Make a card puts the model, its speed, a hardware summary and the name you type (if any) in the link itself, after the `#`. Browsers never send that part to a server, so only the people you give the link to can read it. **Get a short link** is a separate button: it stores what the card shows on the community server, public to anyone with the link, until you press Delete ([COMMUNITY.md](COMMUNITY.md#card-links)).
 - **Official sources only.** Engines and models download from their own GitHub releases, Hugging Face, winget or Homebrew. Anvil never bundles or mirrors them.
 - **You see commands first.** Installers show the exact command before they run. Profiles show the exact engine command line (Profiles, Show advanced options) before you press Start.
 - **No silent elevation.** Anvil never asks for administrator rights on its own. An installer you start (winget, for example) may ask, and you will see its prompt.
@@ -41,6 +41,7 @@ Inside it:
 | `hub/` | Cached model lists for Discover | cache |
 | `exports/` | Files you exported in Settings, Backup and transfer, and chats or memories you exported from Chat | yes |
 | `downloads.json` | The download queue, so downloads resume after a restart | cache |
+| `card-links.json` | The cards you put online behind a short link, so you can delete them | yes |
 | `hashes.json` | SHA-256 checksums of model files, so they are hashed once | cache |
 | `tools.json` | MCP servers you set up on the Tools page: enabled or not, environment variables (API keys you type are stored here in plain text, shown masked), allowed folders, tools that run without asking | yes |
 | `skills/*.md` | Skills: reusable prompts and the tools they need, plain Markdown | yes |

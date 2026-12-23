@@ -40,6 +40,7 @@ const LAYOUT: &[(&str, &str, bool)] = &[
     ("hub/", "Cached model lists for Discover.", false),
     ("exports/", "Files you exported from Settings.", true),
     ("downloads.json", "The download queue, so downloads resume after a restart.", false),
+    ("card-links.json", "The cards you put online behind a short link, so you can delete them.", true),
     ("hashes.json", "SHA-256 checksums of model files, so they are not hashed twice.", false),
     ("storage-speed.json", "Results of drive speed tests you ran.", false),
     ("chats/", "Your Chat conversations, one JSON file each, plus folders and memories (_library.json).", true),

@@ -10,6 +10,8 @@ export const LIMITS = {
   perInstall: 20, // results per install per hour
   perIp: 60, // results per client address per hour (several installs can share a NAT)
   global: 2000, // results per hour across everyone before new rows wait as "pending"
+  cardsKept: 200, // card links one install can have at a time
+  cardsGlobal: 300, // new card links per hour across everyone: each one draws and stores a picture
 };
 
 /** The client's address from the proxy headers, first hop only; null when none is present. */

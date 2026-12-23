@@ -372,34 +372,84 @@ pub fn withdraw_body(install_id: &str, result_id: &str) -> String {
     serde_json::json!({"schema": "anvil-withdraw/1", "install_id": install_id, "result_id": result_id}).to_string()
 }
 
-/// Withdraw a shared result: a signed `DELETE /v1/results/<result_id>`. The server hides the row
-/// ("withdrawn"), or says it never had it ("not_found", also a success for the app).
-pub async fn withdraw(base_url: &str, install_id: &str, result_id: &str, key: &str) -> Result<String> {
-    let body = withdraw_body(install_id, result_id);
+/// A card put online behind a short link (`convex/cards.ts`). The app keeps these, because only
+/// the install that made a card can delete it.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct CardLink {
+    pub id: String,
+    /// The short link, `https://<deployment>.convex.site/c/<id>`.
+    pub url: String,
+    /// The server that has it: the community server in Settings may change later.
+    pub server: String,
+    /// The card's text (`src/lib/card.ts`), so the app knows which card this is.
+    pub card: String,
+    pub title: String,
+    pub made_at: String,
+}
+
+/// Put a card online: a signed `POST /v1/cards`.
+pub async fn make_card_link(base_url: &str, install_id: &str, card: &str, title: &str, key: &str) -> Result<CardLink> {
+    let server = base_url.trim_end_matches('/');
+    let body = serde_json::json!({"schema": "anvil-card/1", "install_id": install_id, "card": card}).to_string();
+    let (status, text) = signed(reqwest::Method::POST, &format!("{server}/v1/cards"), body, key).await?;
+    if status == 404 {
+        return Err(Error::Http("this community server does not have short card links yet".into()));
+    }
+    if !(200..300).contains(&status) {
+        return Err(Error::Http(http_error(status, &text).to_string().replacen("sharing failed", "the short link was not made", 1)));
+    }
+    let v: serde_json::Value = serde_json::from_str(&text)?;
+    let (Some(id), Some(url)) = (v["id"].as_str(), v["url"].as_str()) else {
+        return Err(Error::Http("the community server's answer had no link in it".into()));
+    };
+    Ok(CardLink { id: id.into(), url: url.into(), server: server.into(), card: card.into(), title: title.into(), made_at: chrono::Utc::now().to_rfc3339() })
+}
+
+/// Delete a card from its server: a signed `DELETE /v1/cards/<id>`. A card the server no longer
+/// has counts as deleted.
+pub async fn delete_card_link(link: &CardLink, install_id: &str, key: &str) -> Result<()> {
+    let body = serde_json::json!({"schema": "anvil-card-delete/1", "install_id": install_id, "card_id": link.id}).to_string();
+    let url = format!("{}/v1/cards/{}", link.server.trim_end_matches('/'), urlencode(&link.id));
+    let (status, text) = signed(reqwest::Method::DELETE, &url, body, key).await?;
+    if (200..300).contains(&status) || (status == 404 && text.contains("not_found")) {
+        return Ok(());
+    }
+    Err(Error::Http(http_error(status, &text).to_string().replacen("sharing failed", "deleting the card failed", 1)))
+}
+
+/// Send a signed body and return the status and the answer.
+async fn signed(method: reqwest::Method, url: &str, body: String, key: &str) -> Result<(u16, String)> {
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|e| Error::Other(e.to_string()))?
         .as_secs()
         .to_string();
     let sig = sign(key, &ts, &body);
-    let url = format!("{}/v1/results/{}", base_url.trim_end_matches('/'), urlencode(result_id));
     let resp = reqwest::Client::builder()
         .user_agent(concat!("anvil/", env!("CARGO_PKG_VERSION")))
         .build()?
-        .delete(&url)
+        .request(method, url)
         .header("Content-Type", "application/json")
         .header("X-Anvil-Timestamp", &ts)
         .header("X-Anvil-Signature", sig)
         .body(body)
         .send()
         .await?;
-    let status = resp.status();
-    let text = resp.text().await.unwrap_or_default();
-    if status.as_u16() == 404 {
+    let status = resp.status().as_u16();
+    Ok((status, resp.text().await.unwrap_or_default()))
+}
+
+/// Withdraw a shared result: a signed `DELETE /v1/results/<result_id>`. The server hides the row
+/// ("withdrawn"), or says it never had it ("not_found", also a success for the app).
+pub async fn withdraw(base_url: &str, install_id: &str, result_id: &str, key: &str) -> Result<String> {
+    let body = withdraw_body(install_id, result_id);
+    let url = format!("{}/v1/results/{}", base_url.trim_end_matches('/'), urlencode(result_id));
+    let (status, text) = signed(reqwest::Method::DELETE, &url, body, key).await?;
+    if status == 404 {
         return Ok("not_found".into());
     }
-    if !status.is_success() {
-        return Err(Error::Http(http_error(status.as_u16(), &text).to_string().replacen("sharing failed", "withdrawing failed", 1)));
+    if !(200..300).contains(&status) {
+        return Err(Error::Http(http_error(status, &text).to_string().replacen("sharing failed", "withdrawing failed", 1)));
     }
     Ok(serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| v["status"].as_str().map(String::from)).unwrap_or_else(|| "withdrawn".into()))
 }
@@ -488,27 +538,10 @@ fn http_error(status: u16, text: &str) -> Error {
 /// One signed POST. Outer error: transport; inner error: the server's status and body.
 async fn post(base_url: &str, sub: &Submission, key: &str) -> Result<std::result::Result<SubmitOutcome, (u16, String)>> {
     let body = serde_json::to_string(sub)?;
-    let ts = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_err(|e| Error::Other(e.to_string()))?
-        .as_secs()
-        .to_string();
-    let sig = sign(key, &ts, &body);
     let url = format!("{}/v1/results", base_url.trim_end_matches('/'));
-    let resp = reqwest::Client::builder()
-        .user_agent(concat!("anvil/", env!("CARGO_PKG_VERSION")))
-        .build()?
-        .post(&url)
-        .header("Content-Type", "application/json")
-        .header("X-Anvil-Timestamp", &ts)
-        .header("X-Anvil-Signature", sig)
-        .body(body)
-        .send()
-        .await?;
-    let status = resp.status();
-    let text = resp.text().await.unwrap_or_default();
-    if !status.is_success() {
-        return Ok(Err((status.as_u16(), text)));
+    let (status, text) = signed(reqwest::Method::POST, &url, body, key).await?;
+    if !(200..300).contains(&status) {
+        return Ok(Err((status, text)));
     }
     let mut out: SubmitOutcome = serde_json::from_str(&text)?;
     out.schema = Some(sub.schema.clone());
@@ -865,6 +898,32 @@ mod tests {
         });
         let out = submit(&url, &build_submission(&agent_result(), "x").unwrap(), "k").await.unwrap();
         assert_eq!(out.schema.as_deref(), Some("anvil-share/2"));
+    }
+
+    #[tokio::test]
+    async fn makes_and_deletes_a_card_link() {
+        let url = crate::bench::testserver::serve(|body| {
+            if body["schema"] == "anvil-card/1" {
+                assert_eq!((body["install_id"].as_str(), body["card"].as_str()), (Some("me"), Some("m=Qwen&t=20")));
+                (201, "application/json", r#"{"status":"stored","id":"AbCdEfGh23","url":"https://x.convex.site/c/AbCdEfGh23"}"#.into())
+            } else {
+                assert_eq!((body["schema"].as_str(), body["card_id"].as_str()), (Some("anvil-card-delete/1"), Some("AbCdEfGh23")));
+                (404, "application/json", r#"{"status":"not_found"}"#.into())
+            }
+        });
+        let link = make_card_link(&format!("{url}/"), "me", "m=Qwen&t=20", "Qwen", "k").await.unwrap();
+        assert_eq!((link.id.as_str(), link.url.as_str()), ("AbCdEfGh23", "https://x.convex.site/c/AbCdEfGh23"));
+        assert_eq!(link.server, url.trim_end_matches('/'), "deleted from the server that has it");
+        delete_card_link(&link, "me", "k").await.expect("a card already gone counts as deleted");
+    }
+
+    #[tokio::test]
+    async fn says_when_a_server_has_no_card_links() {
+        let url = crate::bench::testserver::serve(|_| (404, "text/plain", "No matching routes found".into()));
+        let e = make_card_link(&url, "me", "m=Qwen", "Qwen", "k").await.unwrap_err().to_string();
+        assert!(e.contains("does not have short card links"), "{e}");
+        let link = CardLink { id: "a".into(), url: "u".into(), server: url, card: "c".into(), title: "t".into(), made_at: "now".into() };
+        assert!(delete_card_link(&link, "me", "k").await.is_err(), "a server without the route deleted nothing");
     }
 
     #[test]
