@@ -86,7 +86,7 @@ jobs:
             rust-targets: ""
             cli: anvil.exe
             asset: anvil-cli-windows-x64.exe
-          - os: macos-latest
+          - os: macos-15
             args: --target universal-apple-darwin
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
             cli: anvil
