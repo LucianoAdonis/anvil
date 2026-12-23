@@ -147,6 +147,28 @@ setting, no errors. Basalt kept 9.5 GiB of rarely used experts on the SSD.
   format 9/10, JSON 8/8. Tool check: 7 of 7 with every tool and 7 of 7 with the loadout.
 - Parallel sweep with 4 slots: 17.7, 26.5 and 32.6 tok/s in total for 1, 2 and 4 requests at once.
 
+### Strata and Magnitude
+
+Same suite, context 32768, thinking off and observed off, one run each, no errors, every run marked noisy.
+
+| Standard suite | Basalt 0.10.0 | Strata 0.2.39 | llama.cpp b13525 | Magnitude 0.3.50 |
+|---|---:|---:|---:|---:|
+| chat, decode tok/s | **57.1** | 19.5 | 18.9 | 6.8 |
+| long-output, decode tok/s | **80.1** | 41.5 | 20.0 | 12.7 |
+| prefill-16k, TTFT s | **4.6** | 14.3 | 16.7 | 43.7 |
+| Load to ready | 66 s | 32 s | 50 s | 257 s |
+| Suite time | **2.8 min** | 6.6 min | 9.5 min | 14.9 min |
+| GPU + CPU package energy | **19.6 Wh** | 35.2 Wh | 45.7 Wh | 50.5 Wh |
+
+- Basalt, Strata and llama.cpp ran the same IQ1_M weights. Magnitude cannot read those files, so it ran its
+  own IQ2_XXS (138 GB plus the Engram table, against 121 GB). By its own estimate 14 GB of that is
+  read from the SSD while it runs, so this is not a pure engine race.
+- Strata and Magnitude drafted with DSpark. Without drafting Strata wrote chat at 26.5 and long output at 42.1 tok/s, so
+  drafting did not help it here.
+- Strata took the weights as one joined GGUF. `llama-gguf-split --merge` pads every shape to four dimensions, which Strata
+  refuses, so the original shapes were put back in the header.
+- Measured with Anvil CLI 0.6.2, except Magnitude: it needs the thinking switch handling of 0.7.0.
+
 ### A setting that backfires: drafting on llama.cpp with the model split
 
 Adding DeepSeek's own DSpark drafter to the llama.cpp command above (`-md <dspark MXFP4> -ngld 999
