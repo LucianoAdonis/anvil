@@ -932,7 +932,7 @@ pub fn extract_zip(zip_path: &Path, dest: &Path) -> Result<usize> {
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| Error::Parse(e.to_string()))?;
         let Some(rel) = entry.enclosed_name() else {
-            return Err(Error::Invalid(format!("unsafe path in zip: {}", entry.name())));
+            return Err(Error::Invalid(format!("unsafe path in zip: {}", String::from_utf8_lossy(entry.name_raw()))));
         };
         let out = dest.join(rel);
         if entry.is_dir() {
@@ -958,6 +958,47 @@ pub fn extract_zip(zip_path: &Path, dest: &Path) -> Result<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A zip with these entries, as engine releases pack them (deflated, Unix modes kept).
+    fn zip_of(dir: &Path, entries: &[(&str, &[u8], u32)]) -> PathBuf {
+        use std::io::Write;
+        let path = dir.join("engine.zip");
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        for (name, data, mode) in entries {
+            let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).unix_permissions(*mode);
+            z.start_file(*name, options).unwrap();
+            z.write_all(data).unwrap();
+        }
+        z.finish().unwrap();
+        path
+    }
+
+    #[test]
+    fn a_zip_unpacks_with_its_folders_and_executable_bit() {
+        let d = tempfile::tempdir().unwrap();
+        let body = b"llama ".repeat(5000);
+        let zip = zip_of(d.path(), &[("build/bin/llama-server", &body, 0o4755), ("LICENSE", b"MIT", 0o644)]);
+        let dest = d.path().join("out");
+        assert_eq!(extract_zip(&zip, &dest).unwrap(), 2);
+        let server = dest.join("build").join("bin").join("llama-server");
+        assert_eq!(std::fs::read(&server).unwrap(), body);
+        assert_eq!(std::fs::read(dest.join("LICENSE")).unwrap(), b"MIT");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            // Executable, but never setuid.
+            assert_eq!(std::fs::metadata(&server).unwrap().permissions().mode() & 0o7777, 0o755);
+        }
+    }
+
+    #[test]
+    fn a_zip_entry_that_leaves_the_folder_is_refused() {
+        let d = tempfile::tempdir().unwrap();
+        let zip = zip_of(d.path(), &[("../escaped.txt", b"x", 0o644)]);
+        let err = extract_zip(&zip, &d.path().join("out")).unwrap_err().to_string();
+        assert!(err.contains("escaped.txt"), "{err}");
+        assert!(!d.path().join("escaped.txt").exists());
+    }
 
     #[cfg(unix)]
     #[test]

@@ -7,6 +7,12 @@ all-features = false
 [advisories]
 # RustSec advisories for Cargo.lock; yanked crates warn.
 yanked = "warn"
+ignore = [
+  # No known hole: the advisory says chrono is no longer maintained, and offers no fixed version.
+  # Remove this line once Anvil has moved off chrono; a real chrono vulnerability has its own id
+  # and still fails the audit.
+  { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, with no known vulnerability and no upgrade to take" },
+]
 
 [sources]
 # Crates only from crates.io; no git dependencies or other registries.
