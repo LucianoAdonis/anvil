@@ -8,6 +8,8 @@ import CapabilityTable from "../components/bench/CapabilityTable";
 import Preflight from "../components/bench/Preflight";
 import CompareView from "../components/bench/CompareView";
 import LiveProgress, { EMPTY_LIVE, type LiveState } from "../components/bench/LiveProgress";
+import CardDialog from "../components/bench/CardDialog";
+import { canMakeCard } from "../components/bench/cardFromResult";
 import ResultDetail from "../components/bench/ResultDetail";
 import { DEFAULT_RUN_OPTIONS, hostedTarget, parseLevels, RunTypeOptions, RunTypeSelect, type RunOptionsValue } from "../components/bench/RunOptions";
 import { ThinkingCell } from "../components/bench/Thinking";
@@ -72,6 +74,7 @@ export default function Benchmarks() {
   const [importMessage, setImportMessage] = useState<string | null>(null);
 
   // Share state
+  const [carding, setCarding] = useState<BenchResult | null>(null);
   const [shareInfo, setShareInfo] = useState<{ available: boolean; enabled: boolean }>({ available: false, enabled: false });
   const [shareStatuses, setShareStatuses] = useState<Map<string, "Shared" | "Already shared" | string>>(new Map());
   // An engine and model chosen on another page (Home's Benchmark action), kept until engines load.
@@ -905,6 +908,19 @@ export default function Benchmarks() {
                                 {shareFailed ? "Share failed" : shareStatus}
                               </span>
                             )}
+                            {canMakeCard(r) && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                icon="image"
+                                aria-label={`Make a card of ${r.id}`}
+                                title="Make a card to share"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setCarding(r);
+                                }}
+                              />
+                            )}
                             <Button
                               size="sm"
                               variant="ghost"
@@ -942,9 +958,11 @@ export default function Benchmarks() {
 
       {selectedResult && (
         <Drawer title="Result" subtitle={selectedResult.model} width={820} onClose={() => { setSelectedResultId(null); setMarkdownContent(null); }}>
-          <ResultDetail result={selectedResult} results={results} markdown={markdownContent} />
+          <ResultDetail result={selectedResult} results={results} markdown={markdownContent} onMakeCard={setCarding} />
         </Drawer>
       )}
+
+      {carding && <CardDialog result={carding} onClose={() => setCarding(null)} />}
 
       {comparing && (
         <Drawer title="Comparison" subtitle={`${comparing[0]} and ${comparing[1]}`} width={820} onClose={() => { setComparing(null); setMarkdownContent(null); }}>

@@ -301,6 +301,7 @@ pub fn run() {
             tools_run::agent_approve,
             tools_run::agent_cancel,
             appux::gpu_memory_limit,
+            appux::export_save,
             appux::tips_dismissed,
             appux::tip_dismiss,
             appux::tips_restore,

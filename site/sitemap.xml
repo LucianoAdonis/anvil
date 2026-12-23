@@ -15,6 +15,9 @@
   <url>
     <loc>https://anvil.neorgon.com/simulator/</loc>
   </url>
+  <url>
+    <loc>https://anvil.neorgon.com/card/</loc>
+  </url>
   <!-- blog:start (scripts/site-blog.py) -->
   <url>
     <loc>https://anvil.neorgon.com/blog/</loc>

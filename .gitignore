@@ -35,3 +35,5 @@ target-*/
 
 # Landing page: the simulator bundle is built from src/lib/simulator.ts (pnpm site:sim)
 site/simulator/sim.js
+# The card page's bundle is built from src/lib/flipCard.ts (pnpm site:card)
+site/card/card.js

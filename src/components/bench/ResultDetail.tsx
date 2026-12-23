@@ -7,11 +7,10 @@ import { BarChart, LineChart } from "./charts";
 import GpuTimeline from "./GpuTimeline";
 import { endedEarly, findPair, requestCount, gains, legacySettings, outputText, pairRows, pct, promptText, settingName, settingRows, spread, spreadTitle, sweepPoints, TOOL_VERDICT } from "./logic";
 import { ForcedWarning, ThinkingCell } from "./Thinking";
-import { Badge, Chip, Menu, Notice } from "../ui";
+import { Badge, Button, Chip, Menu, Notice } from "../ui";
+import { canMakeCard } from "./cardFromResult";
 import { EXPORT_LABEL, exportResults, type ResultExportFormat } from "./exportResults";
 import { ResultFeelLink } from "../simulator/FeelLink";
-
-export { download } from "./exportResults";
 
 function Sweep({ r }: { r: BenchResult }) {
   const pts = sweepPoints(r);
@@ -288,7 +287,7 @@ function Settings({ r }: { r: BenchResult }) {
   );
 }
 
-export default function ResultDetail({ result: r, results, markdown }: { result: BenchResult; results: BenchResult[]; markdown: string | null }) {
+export default function ResultDetail({ result: r, results, markdown, onMakeCard }: { result: BenchResult; results: BenchResult[]; markdown: string | null; onMakeCard?: (r: BenchResult) => void }) {
   const [exportError, setExportError] = useState<string | null>(null);
   const pair = findPair(results, r);
   const runType = r.run_type ?? "suite";
@@ -312,6 +311,7 @@ export default function ResultDetail({ result: r, results, markdown }: { result:
         {r.settings_not_verified && <Badge tone="warn">settings not verified</Badge>}
         {endedEarly(r).length > 0 && <Badge tone="warn">ended early</Badge>}
         <span className="spacer" />
+        {onMakeCard && canMakeCard(r) && <Button size="sm" icon="image" onClick={() => onMakeCard(r)}>Make a card</Button>}
         <Menu
           label="Export this result"
           buttonLabel="Export"

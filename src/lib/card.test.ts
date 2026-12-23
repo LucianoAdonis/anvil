@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+import { cardUrl, CARD_PAGE, contextText, decodeCard, encodeCard, figure, LIMIT, memoryText, secondsText, spokenBack, spokenFront, type Card } from "./card";
+import { cardFileName, tickLayout } from "./cardFace";
+
+const card: Card = {
+  model: "Qwen3.6-35B-A3B", quant: "UD-Q4_K_XL", tps: 212.4, ttft: 0.08, prefill: 900, context: 32768,
+  engine: "LM Studio 0.3.31", suite: "quick", thinking: "off", noisy: false, day: "2026-11-28",
+  machine: "RTX 5090", vramGb: 32, ramGb: 128, unified: false, cpu: "Ryzen 9 9950X3D", os: "Windows", owner: "L & co",
+};
+
+describe("card links", () => {
+  it("carry the whole card after the #, and read back the same", () => {
+    const url = cardUrl(card);
+    expect(url.startsWith(`${CARD_PAGE}#m=`)).toBe(true);
+    expect(decodeCard(new URL(url).hash)).toEqual(card);
+  });
+
+  it("read back a card with nothing optional", () => {
+    const bare: Card = { ...card, quant: null, ttft: null, prefill: null, context: null, cpu: null, vramGb: null, unified: true, noisy: true, owner: null };
+    expect(decodeCard(encodeCard(bare))).toEqual(bare);
+  });
+
+  it("refuse links with a required part missing or nonsense in it", () => {
+    const change = (k: string, v: string | null) => {
+      const p = new URLSearchParams(encodeCard(card));
+      if (v == null) p.delete(k);
+      else p.set(k, v);
+      return decodeCard(p.toString());
+    };
+    for (const k of ["m", "t", "e", "g", "r", "d"]) expect(change(k, null), k).toBeNull();
+    for (const t of ["0", "-3", "NaN", "Infinity", "1e9", "999999999", "12px"]) expect(change("t", t), t).toBeNull();
+    for (const d of ["2026-02-31", "yesterday"]) expect(change("d", d), d).toBeNull();
+    expect(decodeCard("")).toBeNull();
+    expect(decodeCard("#%E0%A4%A")).toBeNull();
+  });
+
+  it("bound the text and drop characters that could hide or reorder it", () => {
+    const p = new URLSearchParams(encodeCard(card));
+    p.set("m", `a\u202Eb\u0000\n${"x".repeat(500)}`);
+    p.set("th", "<b>");
+    const read = decodeCard(p.toString())!;
+    expect(read.model.startsWith("abx")).toBe(true);
+    expect(read.model).toHaveLength(LIMIT.model);
+    expect(read.thinking).toBe("default");
+  });
+});
+
+describe("card figures", () => {
+  it("print like people quote them", () => {
+    expect([figure(212.4), figure(17.04), figure(8.26), figure(1480)]).toEqual(["212", "17", "8.3", "1,480"]);
+    expect([secondsText(0.08), secondsText(0.999), secondsText(2.34), secondsText(31.4)]).toEqual(["80 ms", "1.0 s", "2.3 s", "31 s"]);
+    expect([contextText(32768), contextText(1048576), contextText(512)]).toEqual(["32K", "1M", "512"]);
+    expect(memoryText(card)).toBe("32 GB VRAM");
+    expect(memoryText({ ...card, unified: true, ramGb: 24 })).toBe("24 GB unified memory");
+  });
+
+  it("are read out for each side", () => {
+    expect(spokenFront(card)).toContain("212 tokens per second");
+    expect(spokenBack(card)).toBe("L & co's setup: RTX 5090, 32 GB VRAM, Ryzen 9 9950X3D, 128 GB RAM, Windows, Quick suite, one request at a time, thinking off, 28 Nov 2026");
+  });
+
+  it("draw one tick per token, up to four full rows", () => {
+    expect(tickLayout(17.04)).toEqual({ rows: 1, perRow: 17, total: 17 });
+    expect(tickLayout(212.4)).toEqual({ rows: 2, perRow: 106, total: 212 });
+    expect(tickLayout(5000)).toEqual({ rows: 4, perRow: 160, total: 640 });
+    expect(tickLayout(0.3).total).toBe(1);
+  });
+
+  it("name the picture after the model and the machine", () => {
+    expect(cardFileName(card)).toBe("anvil-card-qwen3.6-35b-a3b-rtx-5090.png");
+    expect(cardFileName({ ...card, model: "../..", machine: "模型" })).toBe("anvil-card.png");
+  });
+});

@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json && tsc -p convex/tsconfig.json",
     "lint": "eslint src",
     "tauri": "tauri",
-    "site:sim": "vite build -c vite.site.config.ts"
+    "site:sim": "vite build -c vite.site.config.ts",
+    "site:card": "vite build -c vite.card.config.ts"
   },
   "dependencies": {
     "@react-three/fiber": "^9.8.2",
@@ -19,6 +20,7 @@
     "@tauri-apps/plugin-opener": "^2",
     "@tauri-apps/plugin-process": "^2.4.0",
     "convex": "^1.51.0",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-markdown": "^10.1.0",
