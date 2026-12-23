@@ -1,19 +1,29 @@
 // Draws the two faces of a flip card (card.ts) on a canvas, and both together as one picture to
 // save. One drawing for the app, the web page and the PNG, so they can never disagree.
 //
-// Front: graphite, the result. Its rows of ticks are the speed itself, one tick per token written
-// in one second. Back: paper, the machine, with a QR code that opens the card for flipping.
+// Front: the result, or several as bars or a list. The rows of ticks on a single result are the
+// speed itself, one tick per token written in one second. Back: the other ground, the machine, with a QR code that opens the card for flipping.
 // No timing colours: those are for like-for-like races (DESIGN.md), and a card stands alone.
 import qrcode from "qrcode-generator";
-import { conditions, contextText, dayText, figure, figureGb, memoryText, secondsText, type Card } from "./card";
+import { backNote, contextText, figure, figureGb, memoryText, secondsText, sharedConditions, type Card, type Look } from "./card";
 
 export const CARD_W = 1080;
 export const CARD_H = 680;
 const PAD = 60;
 const RIGHT = CARD_W - PAD;
 
-const DARK = { ground: "#121316", ink: "#f7f5f1", second: "#a9a59e", rule: "#45464d" };
-const PAPER = { ground: "#f8f8f6", ink: "#141518", second: "#5a5853", rule: "#c9c8c2" };
+interface Paint { ground: string; ink: string; second: string; rule: string }
+
+const GRAPHITE: Paint = { ground: "#121316", ink: "#f7f5f1", second: "#a9a59e", rule: "#45464d" };
+const PAPER: Paint = { ground: "#f8f8f6", ink: "#141518", second: "#5a5853", rule: "#c9c8c2" };
+
+/** Each look: the front's paint, then the back's. Every text pair clears 4.5:1 (card.test.ts). */
+export const PAINT: Record<Look, [Paint, Paint]> = {
+  graphite: [GRAPHITE, PAPER],
+  paper: [PAPER, GRAPHITE],
+  steel: [{ ground: "#17344d", ink: "#f4f7fa", second: "#a9c0d4", rule: "#3f5f7b" }, PAPER],
+  copper: [{ ground: "#5a2d14", ink: "#fbf4ee", second: "#e0b99c", rule: "#855438" }, PAPER],
+};
 
 const FACE = '"D-DIN", "DIN Alternate", "Bahnschrift", system-ui, sans-serif';
 const LABEL = '"D-DIN Condensed", "DIN Condensed", "Bahnschrift SemiCondensed", "D-DIN", system-ui, sans-serif';
@@ -46,16 +56,16 @@ function clip(ctx: Ctx, s: string, width: number): string {
   return `${cut.join("").trimEnd()}…`;
 }
 
-/** One line, as large as fits between `max` and `min` px; then condensed, and cut only after that. */
-function fitLine(ctx: Ctx, s: string, x: number, y: number, width: number, max: number, min: number, color: string, family = FACE): void {
+/** One line, as large as fits between `max` and `min` px; then condensed, and cut only after that.
+ *  Returns the width drawn. */
+function fitLine(ctx: Ctx, s: string, x: number, y: number, width: number, max: number, min: number, color: string, family = FACE): number {
   let px = max;
   ctx.font = font(px, family);
   while (px > min && ctx.measureText(s).width > width) ctx.font = font(--px, family);
   if (family === FACE && ctx.measureText(s).width > width) {
-    fitLine(ctx, s, x, y, width, max, min, color, LABEL);
-    return;
+    return fitLine(ctx, s, x, y, width, max, min, color, LABEL);
   }
-  put(ctx, clip(ctx, s, width), x, y, px, color, family);
+  return put(ctx, clip(ctx, s, width), x, y, px, color, family);
 }
 
 function rule(ctx: Ctx, x: number, y: number, width: number, color: string): void {
@@ -82,46 +92,103 @@ export function tickLayout(tps: number): Ticks {
   return { rows, perRow: Math.ceil(total / rows), total };
 }
 
-function drawTicks(ctx: Ctx, tps: number, y: number, height: number): void {
+function drawTicks(ctx: Ctx, tps: number, y: number, height: number, color: string): void {
   const { rows, perRow, total } = tickLayout(tps);
   const gap = 8;
   const h = (height - gap * (rows - 1)) / rows;
   const step = (RIGHT - PAD) / perRow;
   const w = Math.min(6, Math.max(2, step * 0.42));
-  ctx.fillStyle = DARK.ink;
+  ctx.fillStyle = color;
   for (let i = 0; i < total; i++) ctx.fillRect(PAD + (i % perRow) * step, y + Math.floor(i / perRow) * (h + gap), w, h);
 }
 
+/** A line's name with its detail beside it, sharing `room`. */
+function nameAndDetail(ctx: Ctx, label: string, detail: string, x: number, y: number, room: number, px: number, paint: Paint): void {
+  const used = fitLine(ctx, label, x, y, detail ? room * 0.62 : room, px, 26, paint.ink);
+  if (detail) fitLine(ctx, detail, x + used + 18, y, room - used - 18, 34, 26, paint.second, LABEL);
+}
+
+/** Several results: each line's name, what ran it and its speed, as bars to scale or large figures. */
+function drawRows(ctx: Ctx, c: Card, paint: Paint): void {
+  const top = 156;
+  const pitch = Math.min(118, (540 - top) / c.rows.length);
+  const most = Math.max(...c.rows.map((r) => r.tps));
+  const bars = c.layout === "bars";
+  // Fewer lines get larger type, and the group keeps to the middle of its space.
+  const name = pitch > 90 ? 42 : 36;
+  const px = bars ? (pitch > 90 ? 58 : 46) : Math.min(96, pitch * 0.82);
+  const start = top + Math.max(0, (540 - top - pitch * c.rows.length) / 2);
+  ctx.font = font(px);
+  const figures = Math.max(...c.rows.map((r) => ctx.measureText(figure(r.tps)).width));
+
+  c.rows.forEach((r, i) => {
+    const y = start + i * pitch;
+    const detail = [r.detail, r.noisy ? "noisy run" : null].filter(Boolean).join(", ");
+    if (bars) {
+      const base = y + pitch - 30;
+      put(ctx, figure(r.tps), RIGHT, base, px, paint.ink, FACE, "right");
+      nameAndDetail(ctx, r.label, detail, PAD, base, RIGHT - PAD - figures - 40, name, paint);
+      ctx.fillStyle = paint.rule;
+      ctx.fillRect(PAD, base + 14, RIGHT - PAD, 10);
+      ctx.fillStyle = paint.ink;
+      ctx.fillRect(PAD, base + 14, Math.max(4, ((RIGHT - PAD) * r.tps) / most), 10);
+    } else {
+      if (i > 0) rule(ctx, PAD, y, RIGHT - PAD, paint.rule);
+      const base = y + pitch / 2 + px * 0.35;
+      put(ctx, figure(r.tps), PAD + figures, base, px, paint.ink, FACE, "right");
+      const x = PAD + figures + 36;
+      if (detail && pitch > 90) {
+        fitLine(ctx, r.label, x, y + pitch / 2 - 4, RIGHT - x, name, 28, paint.ink);
+        fitLine(ctx, detail, x, y + pitch / 2 + 36, RIGHT - x, 34, 26, paint.second, LABEL);
+      } else {
+        nameAndDetail(ctx, r.label, detail, x, base, RIGHT - x, name, paint);
+      }
+    }
+  });
+}
+
 export function drawFront(ctx: Ctx, c: Card): void {
-  ctx.fillStyle = DARK.ground;
+  const [paint] = PAINT[c.look];
+  ctx.fillStyle = paint.ground;
   ctx.fillRect(0, 0, CARD_W, CARD_H);
   ctx.textBaseline = "alphabetic";
 
-  fitLine(ctx, c.model, PAD, 112, RIGHT - PAD, 68, 42, DARK.ink);
-  fitLine(ctx, [c.quant, c.engine].filter(Boolean).join("  ·  "), PAD, 164, RIGHT - PAD, 38, 30, DARK.second);
+  fitLine(ctx, c.model, PAD, 112, RIGHT - PAD, 68, 42, paint.ink);
+  if (c.rows.length) {
+    drawRows(ctx, c, paint);
+    rule(ctx, PAD, 556, RIGHT - PAD, paint.rule);
+    fitLine(ctx, sharedConditions(c), PAD, 620, RIGHT - PAD - 190, 34, 26, paint.second, LABEL);
+    brand(ctx, RIGHT, 622, paint.ink);
+    return;
+  }
+  fitLine(ctx, [c.quant, c.engine].filter(Boolean).join("  ·  "), PAD, 164, RIGHT - PAD, 38, 30, paint.second);
 
   // No thousands comma at this size: its tail would hang into the ticks.
   const n = figure(c.tps).replace(",", "");
-  const width = put(ctx, n, PAD - 8, 378, 230, DARK.ink);
-  put(ctx, "tokens", PAD + width + 14, 332, 46, DARK.ink);
-  put(ctx, "per second", PAD + width + 14, 378, 46, DARK.ink);
-  if (c.noisy) put(ctx, "Noisy run", RIGHT, 378, 36, DARK.second, LABEL, "right");
+  // Without the ticks the figure takes their room.
+  const [px, y] = c.ticks ? [230, 378] : [330, 486];
+  const width = put(ctx, n, PAD - 8, y, px, paint.ink);
+  put(ctx, "tokens", PAD + width + 14, y - 46, 46, paint.ink);
+  put(ctx, "per second", PAD + width + 14, y, 46, paint.ink);
+  if (c.noisy) put(ctx, "Noisy run", RIGHT, y, 36, paint.second, LABEL, "right");
 
-  drawTicks(ctx, c.tps, 416, 64);
-  put(ctx, c.tps > 640 ? "More than 640 tokens in one second" : "One second of writing, one line per token", PAD, 524, 34, DARK.second, LABEL);
+  if (c.ticks) {
+    drawTicks(ctx, c.tps, 416, 64, paint.ink);
+    put(ctx, c.tps > 640 ? "More than 640 tokens in one second" : "One second of writing, one line per token", PAD, 524, 34, paint.second, LABEL);
+  }
 
-  rule(ctx, PAD, 556, RIGHT - PAD, DARK.rule);
+  rule(ctx, PAD, 556, RIGHT - PAD, paint.rule);
   const stats: [string, string][] = [];
   if (c.ttft) stats.push([secondsText(c.ttft), "to first token"]);
   if (c.prefill) stats.push([figure(c.prefill), "tok/s reading"]);
   if (c.context) stats.push([contextText(c.context), "context"]);
   let x = PAD;
   for (const [value, label] of stats) {
-    const v = put(ctx, value, x, 622, 40, DARK.ink);
+    const v = put(ctx, value, x, 622, 40, paint.ink);
     x += v + 10;
-    x += put(ctx, label, x, 622, 34, DARK.second, LABEL) + 34;
+    x += put(ctx, label, x, 622, 34, paint.second, LABEL) + 34;
   }
-  brand(ctx, RIGHT, 622, DARK.ink);
+  brand(ctx, RIGHT, 622, paint.ink);
 }
 
 function drawQr(ctx: Ctx, url: string, x: number, y: number, size: number): void {
@@ -139,32 +206,34 @@ function drawQr(ctx: Ctx, url: string, x: number, y: number, size: number): void
 }
 
 export function drawBack(ctx: Ctx, c: Card, url: string): void {
-  ctx.fillStyle = PAPER.ground;
+  const paint = PAINT[c.look][1];
+  ctx.fillStyle = paint.ground;
   ctx.fillRect(0, 0, CARD_W, CARD_H);
   ctx.textBaseline = "alphabetic";
 
   const qr = 380;
   const qrX = RIGHT - qr;
   const width = qrX - PAD - 44;
-  fitLine(ctx, c.owner ? `${c.owner}'s setup` : "The setup", PAD, 100, width, 40, 30, PAPER.second);
-  fitLine(ctx, c.machine, PAD, 184, width, 84, 44, PAPER.ink);
-  fitLine(ctx, memoryText(c), PAD, 240, width, 44, 32, PAPER.ink);
+  fitLine(ctx, c.owner ? `${c.owner}'s setup` : "The setup", PAD, 100, width, 40, 30, paint.second);
+  fitLine(ctx, c.machine, PAD, 184, width, 84, 44, paint.ink);
+  const memory = memoryText(c);
+  if (memory) fitLine(ctx, memory, PAD, 240, width, 44, 32, paint.ink);
 
-  const rows = [c.cpu, c.unified ? null : `${figureGb(c.ramGb)} RAM`, c.os || null].filter((s): s is string => !!s);
+  const rows = [c.cpu, c.unified || !c.ramGb ? null : `${figureGb(c.ramGb)} RAM`, c.os || null].filter((s): s is string => !!s);
   let y = 276;
   for (const row of rows) {
-    rule(ctx, PAD, y, width, PAPER.rule);
-    fitLine(ctx, row, PAD, y + 48, width, 38, 28, PAPER.ink);
+    rule(ctx, PAD, y, width, paint.rule);
+    fitLine(ctx, row, PAD, y + 48, width, 38, 28, paint.ink);
     y += 68;
   }
-  rule(ctx, PAD, y, width, PAPER.rule);
+  if (rows.length) rule(ctx, PAD, y, width, paint.rule);
 
   drawQr(ctx, url, qrX, PAD, qr);
-  put(ctx, "Scan to flip this card", qrX + qr / 2, PAD + qr + 46, 36, PAPER.ink, LABEL, "center");
+  put(ctx, "Scan to flip this card", qrX + qr / 2, PAD + qr + 46, 36, paint.ink, LABEL, "center");
 
-  rule(ctx, PAD, 556, RIGHT - PAD, PAPER.rule);
-  fitLine(ctx, `${conditions(c)}, ${dayText(c.day)}`, PAD, 620, RIGHT - PAD - 190, 34, 26, PAPER.second, LABEL);
-  brand(ctx, RIGHT, 622, PAPER.ink);
+  rule(ctx, PAD, 556, RIGHT - PAD, paint.rule);
+  fitLine(ctx, backNote(c), PAD, 620, RIGHT - PAD - 190, 34, 26, paint.second, LABEL);
+  brand(ctx, RIGHT, 622, paint.ink);
 }
 
 /** Size a canvas for the pixels it is shown at and draw one face on it. */

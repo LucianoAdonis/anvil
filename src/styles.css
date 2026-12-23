@@ -983,6 +983,25 @@ details[open] > summary { margin-bottom: 8px; }
 .result-detail > .card { margin: 0; }
 .card-stage { width: 100%; aspect-ratio: 1080 / 680; }
 .card-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.card-maker { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(280px, 1fr); gap: 24px; align-items: start; }
+.card-preview { position: sticky; top: 0; }
+.card-maker fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.card-maker legend { padding: 0 0 6px; font-size: 12px; font-weight: 500; color: var(--text-2); }
+.card-results ul { list-style: none; margin: 0; padding: 0; max-height: 236px; overflow-y: auto; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.card-results li { padding: 8px 4px 8px 0; }
+.card-results li + li { border-top: 1px solid var(--line); }
+.card-results label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.card-result-name { display: grid; min-width: 0; }
+.card-results input[type="text"] { width: calc(100% - 24px); margin: 8px 0 0 24px; }
+.card-style { gap: 24px; align-items: flex-start; }
+.card-looks { display: flex; gap: 8px; }
+.card-looks button { display: flex; align-items: stretch; width: 44px; height: 32px; padding: 3px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: none; cursor: pointer; }
+.card-looks button[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 1px; }
+.card-looks span { flex: 1; }
+.card-looks span:first-child { flex: 2; }
+.card-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 12px; }
+.card-parts label { flex-direction: row; gap: 8px; align-items: center; }
+@media (max-width: 940px) { .card-maker { grid-template-columns: minmax(0, 1fr); } .card-preview { position: static; } .card-stage { max-width: 440px; margin: 0 auto; } }
 figure.chart { margin: 12px 0 4px; }
 figure.chart figcaption { gap: 14px; font-size: 12px; margin-top: 6px; }
 figure.chart figcaption svg rect { rx: 1px; }
