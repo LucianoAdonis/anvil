@@ -31,17 +31,21 @@ export function ReleaseNotes({ text }: { text: string }) {
 
 /** Shown once after Anvil starts as a new version. A first start records the version silently. */
 export function WhatsNewNotice({ version, notes = BUNDLED_WHATS_NEW }: { version: string | null; notes?: string | null }) {
+  // Settings can populate the theme and experience caches before app_info resolves.
+  // Only keys that existed at mount can belong to an earlier session.
+  const [hadEarlierUse] = useState(usedBefore);
+  const [expanded, setExpanded] = useState(false);
   const [show, setShow] = useState(false);
   useEffect(() => {
     if (!version || !notes) return;
     const seen = readSeen();
     if (seen === version) return;
-    if (seen === null && !usedBefore()) {
+    if (seen === null && !hadEarlierUse) {
       writeSeen(version);
       return;
     }
     setShow(true);
-  }, [version, notes]);
+  }, [version, notes, hadEarlierUse]);
   if (!show || !version || !notes) return null;
   const dismiss = () => {
     writeSeen(version);
@@ -49,12 +53,14 @@ export function WhatsNewNotice({ version, notes = BUNDLED_WHATS_NEW }: { version
   };
   return (
     <Notice tone="success">
-      <strong>Anvil updated to v{version}.</strong>{" "}
-      <button type="button" className="link-button" onClick={dismiss}>Dismiss</button>
-      <details className="whats-new" open>
-        <summary>What's new</summary>
-        <ReleaseNotes text={notes} />
-      </details>
+      <div className="row">
+        <strong>Anvil updated to v{version}.</strong>
+        <button type="button" className="link-button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          What's new
+        </button>
+        <button type="button" className="link-button" onClick={dismiss}>Dismiss</button>
+      </div>
+      {expanded && <ReleaseNotes text={notes} />}
     </Notice>
   );
 }
