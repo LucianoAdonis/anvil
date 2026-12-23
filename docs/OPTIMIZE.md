@@ -6,7 +6,7 @@ Two tools on one page: the **Optimizer** recommends engine settings for a goal o
 
 ## Optimizer
 
-Pick a goal (several subagents on one model, a coding agent, batch JSON extraction, long documents or plain chat), the engine, the model and, for a memory estimate, its GGUF file. Anvil reads the file's header, your GPU and RAM, and recommends:
+Optimize opens with Plain chat unless another page supplies a goal. You can also choose several subagents, a coding agent, batch JSON extraction or long documents. Pick an engine, a model and, for a memory estimate, its GGUF file. Changing an input hides the previous recommendation while the new one is calculated. Anvil reads the file's header, your GPU and RAM, and recommends:
 
 - **Parallel slots** and **context per slot**. The engine divides its total context among the slots, so the total KV budget is split N ways. Anvil starts from the goal's context (32K per agent, 64K for a coding agent, 128K for long documents), caps it at the model's trained context, and shrinks it only to the goal's floor.
 - **KV cache type**: f16 when it fits, q8_0 before giving up context. q4_0 is never suggested.

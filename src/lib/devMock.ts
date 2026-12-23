@@ -6,9 +6,10 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { emit } from "@tauri-apps/api/event";
 import * as f from "../test/fixtures";
 import specializedData from "../../data/specialized.json";
+import { budgetOf, fitLabel } from "../components/library/downloadCheck";
 import { previewCommand } from "./previewCommand";
-import { autoValue, totalContext, type SpecializedFilter } from "./api";
-import type { CatalogEntry, DownloadItem, EngineHealthInfo, Profile, Settings, StartedEngine } from "./api";
+import { autoValue, totalContext, type HubFilter, type SpecializedFilter } from "./api";
+import type { FitEstimate, HardwareInfo, CatalogEntry, DownloadItem, EngineHealthInfo, Profile, Settings, StartedEngine } from "./api";
 import type { OptimizeRequest, PromptLibrary, Recommendation, SavedPrompt } from "./api";
 import type { ChatFolder, ChatLibrary, ChatMemory, SavedChat } from "./api";
 import type { ChatDefaults, ChatPreset, ChatPresetView } from "./api";
@@ -178,9 +179,8 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "gguf_info": return { version: 3, tensor_count: 579, architecture: "qwen3moe", name: "Qwen3.6 35B A3B", file_type: 15, block_count: 48, context_length: 262144, embedding_length: 2048, head_count: 32, head_count_kv: 4, key_length: 128, value_length: 128, expert_count: 128, metadata: {} };
     case "fit_estimate": {
       const ctx = Number(args?.context ?? 32768);
-      const total = 22_100_000_000 + ctx * 98_304;
-      const vram = f.hardware.gpus[0].vram_total_mb * 1_048_576;
-      return { kv_cache_bytes: ctx * 98_304, total_bytes: total, verdict: total < vram * 0.95 ? "fits_vram" : total < vram * 1.6 ? "partial_offload" : "does_not_fit", gpu_fraction: Math.min(1, vram / total) };
+      const quant = args?.cacheType && args.cacheType !== "f16" ? 0.53 : 1;
+      return previewFit(String(args?.path), Math.round(ctx * 24_576 * quant));
     }
     case "model_expose": return "hardlink";
     case "hf_model_info": return { id: String(args?.repo ?? ""), license: "apache-2.0", downloads: 120345, likes: 321, pipeline_tag: "text-generation", base_model: "Qwen/Qwen3.6-35B-A3B", gated: false, last_modified: "2026-11-01T00:00:00Z", tags: ["gguf"] };
@@ -503,6 +503,19 @@ export function installBrowserPreview() {
 // so the preview reacts to the form (the real numbers come from anvil-core).
 let promptLib: PromptLibrary = { ...f.promptLibrary };
 
+// Browser fixtures only. Mirror the budget and 80% offload allowance in library/fit.rs.
+// Models, Profiles and Optimize must all use the selected machine, including ?mac.
+export function previewFit(path: string, kv: number, hw: HardwareInfo = previewMac ? f.hardwareMac : f.hardware): FitEstimate {
+  const { vramBytes, ramBytes } = budgetOf(hw);
+  const file = f.library.find((m) => m.path === path || m.file_name === path) ?? f.library[0];
+  const total = file.size + kv + 1024 ** 3;
+  return {
+    kv_cache_bytes: kv, total_bytes: total, vram_bytes: vramBytes,
+    verdict: total <= vramBytes ? "fits_vram" : total <= vramBytes + 0.8 * ramBytes ? "partial_offload" : "does_not_fit",
+    gpu_fraction: Math.min(1, vramBytes / total),
+  };
+}
+
 function optimizePreview(req: OptimizeRequest): Recommendation {
   const base = f.recommendation;
   const many = req.goal === "subagents" || req.goal === "extraction";
@@ -510,7 +523,6 @@ function optimizePreview(req: OptimizeRequest): Recommendation {
   const slots = req.engine === "strata" ? 1 : wanted;
   const ctx = req.context ?? ({ subagents: 32768, "coding-agent": 65536, extraction: 32768, "long-documents": 131072, chat: 32768 } as const)[req.goal];
   const kvPerSlot = (ctx / 32768) * 805_306_368;
-  const total = 22_100_000_000 + kvPerSlot * slots + 1_073_741_824;
   const levels = [...new Set([1, Math.max(1, Math.floor((req.engine === "strata" ? wanted : slots) / 2)), req.engine === "strata" ? wanted : slots])];
   const slug = { subagents: "subagents", "coding-agent": "coding", extraction: "extraction", "long-documents": "longdocs", chat: "chat" }[req.goal];
   return {
@@ -520,8 +532,8 @@ function optimizePreview(req: OptimizeRequest): Recommendation {
     slots,
     context_per_slot: ctx,
     total_context: ctx * slots,
-    kv_per_slot_bytes: kvPerSlot,
-    fit: base.fit ? { ...base.fit, kv_cache_bytes: kvPerSlot * slots, total_bytes: total, verdict: total < 32607 * 1_048_576 * 0.95 ? "fits_vram" : "partial_offload" } : null,
+    kv_per_slot_bytes: req.model_path ? kvPerSlot : null,
+    fit: req.model_path ? previewFit(req.model_path, kvPerSlot * slots) : null,
     profile: { ...base.profile, name: `opt-${slug}-${req.engine}`, engine: req.engine, model: req.model || base.profile.model, context: ctx, parallel: slots },
     advice: base.advice.map((a) => (a.id === "slots" ? { ...a, value: String(slots) } : a.id === "context" ? { ...a, value: `${ctx / 1024}K (${(ctx * slots) / 1024}K total)` } : a)),
     warnings: req.engine === "strata" && wanted > 1 ? [`${wanted} agents on Strata will take turns: it serves one request at a time well. For concurrent agents use LM Studio or llama.cpp with ${wanted} slots.`] : [],
@@ -533,6 +545,7 @@ function optimizePreview(req: OptimizeRequest): Recommendation {
 
 // Engine presence, API keys and model operations (engine_extras.rs) in the browser preview.
 const NOT_HANDLED = Symbol("not handled");
+const loadRequest = `POST /api/v1/models/load {"model":"${f.runPlan.model}"}`;
 const previewKeys: { endpoint: string; backend: "keychain" | "file"; hint: string }[] = [];
 const previewLms = f.lmsLocalModels.map((m) => ({ ...m }));
 
@@ -583,8 +596,8 @@ function handleEngineOps(cmd: string, args: Record<string, unknown> | undefined)
       if (m) { m.loaded = false; m.loaded_as = null; }
       return { engine: args?.kind, model: args?.model, base_url: null, message: `${String(args?.model)} is unloaded`, command: `lms unload ${String(args?.model)}` };
     }
-    case "model_run_plan": return f.runPlan;
-    case "model_run": return { engine: "lmstudio", model: f.runPlan.model, base_url: "http://127.0.0.1:1234", message: `${f.runPlan.model} is loaded in LM Studio`, command: f.runPlan.steps[0] };
+    case "model_run_plan": return { ...f.runPlan, steps: [loadRequest] };
+    case "model_run": return { engine: "lmstudio", model: f.runPlan.model, base_url: "http://127.0.0.1:1235", message: `${f.runPlan.model} is loaded in LM Studio`, command: loadRequest };
     default: return NOT_HANDLED;
   }
 }
@@ -629,6 +642,16 @@ function handleMac(cmd: string, args: Record<string, unknown> | undefined): unkn
   switch (cmd) {
     case "app_info": return { version: "0.7.0", home: "/Users/you/Anvil", os: "macos" };
     case "hardware": return f.hardwareMac;
+    case "hub_models": {
+      const { vramBytes, ramBytes } = budgetOf(f.hardwareMac);
+      const filter = args?.filter as HubFilter | undefined;
+      const entries = f.hubView.entries.map((entry) => {
+        const quants = entry.quants.map((q) => ({ ...q, fit: fitLabel(q.bytes, vramBytes, ramBytes) }));
+        const best_fit = fitLabel(Math.min(...quants.map((q) => q.bytes)), vramBytes, ramBytes);
+        return { ...entry, quants, best_fit };
+      }).filter((e) => !filter?.fits_only || e.best_fit !== "too_big");
+      return { ...f.hubView, entries, vram_bytes: vramBytes, ram_bytes: ramBytes, unified: true, ram_available_bytes: f.hardwareMac.ram_available_bytes };
+    }
     case "hardware_advice": return f.hardwareAdviceMac;
     case "engine_catalog": {
       const base = handle(cmd, args) as CatalogEntry[];
@@ -809,11 +832,9 @@ function effectPreview(profile: Profile, modelPath: string | null) {
   const quant = profile.kv_cache && profile.kv_cache !== "f16" ? 0.53 : 1;
   const total_ctx = totalContext(profile);
   const kv = total_ctx == null ? 0 : Math.round((total_ctx / 32768) * 805_306_368 * quant);
-  const total = 22_100_000_000 + kv + 1_073_741_824;
-  const vram = f.hardware.gpus[0].vram_total_mb * 1_048_576;
-  const fit = file && total_ctx != null ? { kv_cache_bytes: kv, total_bytes: total, verdict: total < vram * 0.95 ? "fits_vram" : total < vram * 2 ? "partial_offload" : "does_not_fit", gpu_fraction: Math.min(1, vram / total) } : null;
+  const fit = file && total_ctx != null ? previewFit(file, kv) : null;
   const fit_note = file && total_ctx == null
-    ? "Context is Auto: llama.cpp's --fit sizes it when the server starts: the model's own context, cut to what fits in free memory (not below 4096 tokens), so there is no total to estimate here. The model alone needs about 23.2 GB. Once it runs, the engine panel shows the context it chose and the memory it took."
+    ? "Context is Auto: llama.cpp's --fit sizes it when the server starts: the model's own context, cut to what fits in free memory (not below 4096 tokens), so there is no total to estimate here. Once it runs, the engine panel shows the context it chose and the memory it took."
     : null;
   const slots = autoValue(profile.parallel) ?? 1;
   const d = f.defaultsView.defaults.find((x) => x.id === profile.name);

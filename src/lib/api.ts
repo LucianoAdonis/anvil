@@ -396,6 +396,9 @@ export interface LibraryFile {
   also_at?: string[];
 }
 
+/** Files offered as runnable models in the guide and pickers. */
+export const runnableFile = (f: LibraryFile): boolean => !f.mmproj && !f.extra_shard && (f.shards ?? 1) >= (f.shards_expected ?? 1);
+
 /** Bytes of the whole model a library file stands for (split parts summed). */
 export const modelBytes = (f: { size: number; model_size?: number }): number => f.model_size || f.size;
 
@@ -1037,7 +1040,15 @@ export interface GpuSample {
   power_w: number | null;
 }
 
+export interface GpuPower {
+  mean_w: number;
+  energy_wh: number;
+  seconds: number;
+  partial: boolean;
+}
+
 export interface GpuTimeline {
+  power?: GpuPower | null;
   interval_s: number;
   samples: GpuSample[];
   vram_total_mb: number;
@@ -1515,10 +1526,10 @@ export interface StrataPreset {
 
 // Model Hub (Discover page). Shapes mirror anvil-core library::hub; schema in docs/MODEL-HUB.md.
 
-export type HubSort = "intelligence" | "size" | "popularity" | "newest";
+export type HubSort = "fit" | "intelligence" | "size" | "popularity" | "newest";
 
 export interface HubFilter {
-  /** Keep models with at least one quant that runs on this PC. */
+  /** Keep models with at least one variant estimated to fit, including CPU offload. */
   fits_only?: boolean;
   strength?: string | null;
   /** "permissive" (Apache-2.0 or MIT) or an exact license id. */
@@ -1625,7 +1636,10 @@ export interface HubView {
   version: string;
   updated: string;
   vram_bytes: number;
+  /** RAM left after the GPU allocation on unified systems. */
   ram_bytes: number;
+  unified: boolean;
+  ram_available_bytes: number;
 }
 
 export interface HubRefreshInfo {

@@ -8,7 +8,8 @@ import { join } from "node:path";
 vi.mock("@tauri-apps/api/event", async (orig) => ({ ...(await orig<typeof import("@tauri-apps/api/event")>()), emit: vi.fn(() => Promise.resolve()) }));
 vi.mock("@tauri-apps/api/mocks", () => ({ mockIPC: vi.fn() }));
 
-import { previewAnswer } from "./devMock";
+import { previewAnswer, previewFit } from "./devMock";
+import { hardwareMac, library } from "../test/fixtures";
 
 /** Command names invoked from api.ts (`invoke<...>("name"` and `invoke("name"`). */
 function invokedCommands(): string[] {
@@ -19,6 +20,15 @@ function invokedCommands(): string[] {
 }
 
 describe("browser preview", () => {
+  it("uses the simulated Mac memory share in library and profile estimates", () => {
+    const gib = 1024 ** 3;
+    const mac = { ...hardwareMac, ram_total_bytes: 24 * gib, gpus: [{ ...hardwareMac.gpus[0], vram_total_mb: 18 * 1024 }] };
+    const file = library[0];
+    expect(previewFit(file.path, 0, mac)).toMatchObject({ vram_bytes: 18 * gib, verdict: "partial_offload" });
+    expect(previewFit(file.file_name, 3 * gib, mac).verdict).toBe("does_not_fit");
+    expect(previewFit(file.path, 0, hardwareMac).verdict).toBe("fits_vram");
+  });
+
   it("answers every command api.ts invokes", () => {
     vi.useFakeTimers();
     const cmds = invokedCommands();

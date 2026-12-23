@@ -4,6 +4,14 @@
 import type { Disk, FitLabel, HardwareInfo, HfFile } from "../../lib/api";
 import { bytes } from "../../lib/format";
 
+/** File-size estimates shared by the catalog and library download rows. */
+export const FIT_BADGE = {
+  fits: { tone: "ok", text: "Likely fits GPU" },
+  tight: { tone: "warn", text: "Tight fit" },
+  offload: { tone: "warn", text: "CPU offload likely" },
+  too_big: { tone: "bad", text: "Likely too large" },
+} as const;
+
 /** Memory a model can use on this PC. */
 export interface Budget {
   vramBytes: number;
@@ -73,20 +81,20 @@ export function downloadWarning(o: { name: string; bytes: number; fit: FitLabel 
   const reasons: string[] = [];
   let title = "";
   const vram = o.budget ? bytes(o.budget.vramBytes) : null;
-  const gpu = o.budget?.unified ? "GPU share of memory" : "GPU";
+  const gpu = o.budget?.unified ? "GPU share of unified memory" : "GPU memory budget";
   if (o.fit === "offload") {
-    title = "Runs partly on the CPU";
+    title = "CPU offload likely";
     reasons.push(
       o.budget && o.budget.vramBytes > 0
-        ? `${o.name} is ${bytes(o.bytes)} and this PC's ${gpu} has ${vram} of VRAM, so it runs partly on the CPU, slower.`
-        : `${o.name} is ${bytes(o.bytes)} and this PC has no GPU memory Anvil can use, so it runs on the CPU, slower.`,
+        ? `${o.name} is ${bytes(o.bytes)}. The ${gpu} is ${vram}. Part of the model may run on the CPU, slowing replies.`
+        : `${o.name} is ${bytes(o.bytes)}. Without GPU memory it may run slowly on the CPU.`,
     );
   } else if (o.fit === "too_big") {
-    title = "Too big for this PC";
+    title = "Likely too large";
     reasons.push(
       o.budget
-        ? `${o.name} is ${bytes(o.bytes)}, more than this PC's ${vram} of VRAM and ${bytes(o.budget.ramBytes)} of RAM can hold, so it will not run here.`
-        : `${o.name} is ${bytes(o.bytes)}, more than this PC's memory can hold, so it will not run here.`,
+        ? `${o.name} is ${bytes(o.bytes)}. That exceeds the estimated limit of ${vram} for the GPU plus 70% of ${bytes(o.budget.ramBytes)} ${o.budget.unified ? "remaining shared memory" : "RAM"}.`
+        : `${o.name} is ${bytes(o.bytes)} and may exceed this computer's memory.`,
     );
   }
   const shortOfDisk = (size: number) => o.disk != null && size + DISK_RESERVE > o.disk.available_bytes;

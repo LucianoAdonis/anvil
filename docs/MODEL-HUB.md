@@ -131,12 +131,17 @@ disk, listed last in `files`: DeepSeek V4.1 Flash's Engram file, which llama.cpp
 - **Refresh**: `hub_refresh` downloads `data/models.json` as it is in the newest Anvil release tag
   (`https://raw.githubusercontent.com/LucianoAdonis/anvil/<tag>/data/models.json`, never `main`),
   validates it (schema, unique ids, non-empty quants) and only then replaces the cache.
-- **Fit**: each quant gets the same label as Suggested models (`catalog::fit_label`: file plus 20%
-  in VRAM is Fits, file within VRAM is Tight, file within VRAM plus 70% of RAM is Offload).
-  "Fits my PC" keeps models with at least one quant that is not Too big.
+- **Fits my PC** starts on in Discover. One qualifying variant keeps the model in the list,
+  including variants estimated to need CPU offload. Other variants remain available with their own labels.
+  The calculation uses the same GPU budget as Suggested models, including the configured share on
+  unified systems. `hub_models.ram_bytes` is RAM remaining after that share. The available RAM snapshot
+  is shown separately. File size plus 20% within the GPU budget gives a likely fit. A file that just
+  fits is tight. Offload allows up to another 70% of remaining RAM. On a 24 GiB Mac with an 18 GiB
+  GPU share this gives 22.2 GiB in total. A 19.4 GiB file may need offload, while 27 and 32.8 GiB
+  exceed the estimate. Chat history, engine buffers, vision files and other apps can change the outcome.
 - **License filter**: `permissive` means Apache-2.0 or MIT; anything else matches the exact id.
-- **Sort**: intelligence (unscored last, ties by downloads), size (smallest quant), popularity
-  (30-day downloads), newest.
+- **Best fit** is the initial sort in Discover. It orders models by their best variant, then by
+  30-day downloads. Intelligence, size, popularity and newest remain available.
 - **Comparison**: each card shows the model's index value with the index name, version, date and
   the scored variant ("Artificial Analysis Intelligence Index v5.0.2: 20.1, as of 2026-11-30"),
   and a bar next to the reference model's bar (Claude Opus 5.5 by default, "Compare with" picks

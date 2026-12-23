@@ -201,6 +201,19 @@ export const GLOSSARY: GlossaryEntry[] = [
     related: ["prefill-decode", "ttft", "parallel", "speed-feel"],
   },
   {
+    id: "gpu-power",
+    term: "GPU power and energy",
+    aka: ["power consumption", "W", "watts", "Wh", "watt-hours", "electricity"],
+    category: "speed",
+    short: "Watts (W) measure how much power the GPU draws. Watt-hours (Wh) estimate how much energy it used over the sampled time.",
+    body: [
+      "Anvil samples one supported NVIDIA GPU during the benchmark. Other programs on that GPU contribute to the readings. The CPU, display and other components are excluded.",
+      "Average draw accounts for time between readings. Missing readings and long gaps are skipped. The sampled peak can miss brief spikes. Compare energy only for similar work over similar intervals.",
+    ],
+    example: "A GPU averaging 120 W for 30 seconds uses about 1 Wh.",
+    related: ["benchmark", "tokens-per-second"],
+  },
+  {
     id: "prefill-decode",
     term: "Prefill and decode",
     aka: ["prompt processing", "pp", "tg", "token generation", "reading vs writing"],
@@ -356,15 +369,15 @@ export const GLOSSARY: GlossaryEntry[] = [
       "Quick takes about a minute; standard and deep cover longer prompts and more parallel requests. Every result records the hardware summary, thinking state and a validity verdict.",
       "Close games and other GPU-heavy apps first: the pre-run check lists what might skew the numbers.",
     ],
-    related: ["thinking", "tokens-per-second"],
+    related: ["thinking", "tokens-per-second", "gpu-power"],
   },
   {
     id: "fit",
     term: "Fit estimate",
     aka: ["will it fit", "fits", "tight", "offload", "too big"],
     category: "anvil",
-    short: "Anvil's guess of whether a model plus its KV cache fits in your VRAM at a given context. Fits, tight, partial offload or too big.",
-    body: ["It reads the model's own numbers from the GGUF header and leaves room for the desktop. It is an estimate: run a benchmark to know for sure."],
+    short: "Discover estimates fit from each file size. A model appears under Fits my PC if one variant may fit, even with slower CPU offload.",
+    body: ["The library can also use the downloaded file’s header to estimate memory at a specific context and cache size. Actual use depends on your engine, settings and other open apps."],
     related: ["vram", "context", "kv-cache"],
   },
   {

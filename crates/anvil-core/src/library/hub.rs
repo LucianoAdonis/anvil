@@ -265,6 +265,8 @@ pub async fn refresh(home: &Path, url: &str) -> Result<HubData> {
 pub enum HubSort {
     #[default]
     Intelligence,
+    /// Prefer GPU headroom, then popularity within each fit class.
+    Fit,
     /// Smallest download first.
     Size,
     Popularity,
@@ -274,7 +276,7 @@ pub enum HubSort {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(default)]
 pub struct HubFilter {
-    /// Keep models with at least one quant that runs on this machine (not `TooBig`).
+    /// Keep models with at least one quant estimated to fit, including CPU offload.
     pub fits_only: bool,
     /// One of the `strengths` values, e.g. "coding".
     pub strength: Option<String>,
@@ -405,12 +407,20 @@ pub fn rank(entries: &mut [HubEntry], sort: HubSort) {
                 (None, None) => Ordering::Equal,
             }
             .then_with(|| downloads(mb).cmp(&downloads(ma))),
+            HubSort::Fit => fit_rank(a.best_fit).cmp(&fit_rank(b.best_fit)).then_with(|| downloads(mb).cmp(&downloads(ma))),
             HubSort::Size => smallest(ma).cmp(&smallest(mb)),
             HubSort::Popularity => downloads(mb).cmp(&downloads(ma)),
             HubSort::Newest => mb.released.cmp(&ma.released),
         };
         primary.then_with(|| ma.name.cmp(&mb.name))
     });
+}
+
+/// Use the same GPU share and remaining RAM as the library and suggested models.
+/// Return that budget with the results so download warnings use the same numbers.
+pub fn for_hardware(data: &HubData, hw: &crate::hardware::HardwareInfo, share: Option<f64>, filter: &HubFilter) -> (Vec<HubEntry>, super::fit::MemoryBudget) {
+    let budget = super::fit::memory_budget(hw, share);
+    (entries(data, budget.vram_bytes, budget.ram_bytes, filter), budget)
 }
 
 /// Fit every quant against this machine, filter and rank.
@@ -542,6 +552,37 @@ mod tests {
         let huge = all.iter().find(|e| e.model.id == "huge").unwrap();
         assert_eq!(huge.best_fit, FitLabel::Offload, "20 GB to hold in memory, whatever the download size");
         assert!(huge.quants[0].bytes > 20 * GB, "the download size still counts every file");
+    }
+
+    #[test]
+    fn unified_fit_keeps_the_model_but_grades_each_variant_once() {
+        use crate::engines::install::GpuVendor;
+        use crate::hardware::{Gpu, HardwareInfo};
+
+        let gib = 1_u64 << 30;
+        let hw = HardwareInfo {
+            os: "macOS".into(), os_version: None, cpu_brand: "M4".into(), cpu_cores: 10, cpu_threads: 10,
+            ram_total_bytes: 24 * gib, ram_available_bytes: 12 * gib, disks: vec![],
+            gpus: vec![Gpu {
+                name: "M4".into(), vendor: GpuVendor::Apple, vram_total_mb: 18 * 1024, unified: true,
+                vram_used_mb: None, driver: None, utilization_pct: None, temperature_c: None,
+            }],
+        };
+        let mut data = fixture();
+        let variants = &mut data.models[0].gguf.quants;
+        let first = variants[0].clone();
+        *variants = [194, 270, 328].into_iter().map(|n| Quant {
+            label: format!("Q{n}"), bytes: n * gib / 10, ..first.clone()
+        }).collect();
+        let filter = HubFilter { fits_only: true, sort: HubSort::Fit, ..Default::default() };
+        let (list, budget) = for_hardware(&data, &hw, None, &filter);
+        assert_eq!((budget.vram_bytes, budget.ram_bytes), (18 * gib, 6 * gib));
+        assert_eq!(ids(&list), ["llama", "mid", "small"]);
+        let mixed = &list[2];
+        assert_eq!(mixed.best_fit, FitLabel::Offload);
+        assert_eq!(mixed.quants.iter().map(|q| q.fit).collect::<Vec<_>>(), [FitLabel::Offload, FitLabel::TooBig, FitLabel::TooBig]);
+        let (custom, _) = for_hardware(&data, &hw, Some(0.9), &filter);
+        assert_eq!(custom.iter().find(|e| e.model.id == "small").unwrap().best_fit, FitLabel::Tight);
     }
 
     #[test]

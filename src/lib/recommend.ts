@@ -4,6 +4,20 @@ import type { EngineInstall, EngineKind, EngineStatus, HardwareInfo, SuggestedEn
 
 const GIB = 1024 ** 3;
 
+/** A starter shortcut should never preselect a remote engine or a cloud-backed model.
+ * Explicit choices (including custom endpoints) remain available in Chat. */
+export function firstLocalChat(engines: EngineStatus[], modelId?: string) {
+  for (const engine of engines) {
+    if (!engine.running || engine.kind === "openai") continue;
+    let host: string;
+    try { host = new URL(engine.base_url).hostname; } catch { continue; }
+    if (host !== "localhost" && host !== "[::1]" && !/^127(?:[.]\d{1,3}){3}$/.test(host)) continue;
+    const model = engine.models.find((m) => m.loaded && !m.embedding && !m.remote && (modelId == null || m.id === modelId));
+    if (model) return { engine, model };
+  }
+  return null;
+}
+
 export interface MachineSummary {
   gpuName: string | null;
   vendor: string;

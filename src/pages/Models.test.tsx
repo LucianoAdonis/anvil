@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../lib/api", async (orig) => {
@@ -7,7 +7,9 @@ vi.mock("../lib/api", async (orig) => {
   return { ...(await orig<typeof import("../lib/api")>()), api: mockApi(), storageApi: mockStorageApi() };
 });
 
-import { api, storageApi } from "../lib/api";
+import { ExperienceProvider } from "../lib/experience";
+import { deferred } from "../test/deferred";
+import { api, storageApi, type FitEstimate, type HfModelInfo } from "../lib/api";
 import * as f from "../test/fixtures";
 import Models from "./Models";
 
@@ -20,6 +22,47 @@ describe("Models", () => {
     expect(screen.getByText("20.6 GiB")).toBeInTheDocument();
     expect(screen.queryByText("mmproj-F16.gguf")).not.toBeInTheDocument();
     expect(screen.queryByText("Big-Q8_0-00002-of-00002.gguf")).not.toBeInTheDocument();
+  });
+
+  it("focuses Run before metadata and keeps it in place when late details arrive", async () => {
+    const hf = deferred<HfModelInfo>();
+    const fit = deferred<FitEstimate>();
+    const info = await api.hfModelInfo("sample");
+    vi.mocked(api.hfModelInfo).mockReturnValueOnce(hf.promise);
+    vi.mocked(api.fitEstimate).mockReturnValueOnce(fit.promise);
+    render(<main><Models /></main>);
+    const main = screen.getByRole("main");
+    main.scrollTop = 600;
+    (await screen.findByRole("button", { name: /^Qwen3.6-UD/ })).focus();
+    await userEvent.keyboard("{Enter}");
+    const panel = screen.getByLabelText("Model details");
+    const run = within(panel).getByRole("button", { name: /^Run / });
+    expect(run).toHaveFocus();
+    expect(main.scrollTop).toBe(0);
+    expect(run).toHaveClass("btn-primary");
+    const details = panel.querySelector("details")!;
+    expect(details).not.toHaveAttribute("open");
+    expect(run.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await act(async () => hf.resolve(info!));
+    await act(async () => fit.resolve({ total_bytes: 1e9, kv_cache_bytes: 1e6, verdict: "does_not_fit", gpu_fraction: 0 }));
+    expect(within(panel).getByRole("status")).toHaveTextContent("Likely too large");
+    expect(run).toHaveFocus();
+    expect(details).not.toHaveAttribute("open");
+  });
+
+  it("opens technical controls for experts and clears a superseded context estimate", async () => {
+    vi.mocked(api.settingsGet).mockResolvedValueOnce({ ...f.settings, experience: "expert" });
+    render(<ExperienceProvider><Models /></ExperienceProvider>);
+    await userEvent.click(await screen.findByText(f.library[0].file_name));
+    expect((await screen.findByText("Architecture")).closest("details")).toHaveAttribute("open");
+    await screen.findByText(/likely fits in GPU memory/i);
+    const old = deferred<FitEstimate>();
+    vi.mocked(api.fitEstimate).mockReturnValueOnce(old.promise);
+    await userEvent.click(screen.getByRole("button", { name: "8K" }));
+    expect(screen.queryByText(/likely fits in GPU memory/i)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "128K" }));
+    await act(async () => old.resolve({ total_bytes: 1e9, kv_cache_bytes: 1e6, verdict: "does_not_fit", gpu_fraction: 0 }));
+    expect(await screen.findByText(/likely fits in GPU memory/i)).toBeInTheDocument();
   });
 
   it("opens a file: header details and a fit estimate", async () => {
@@ -91,11 +134,11 @@ describe("Models", () => {
     await userEvent.click(screen.getByRole("button", { name: "Downloads" }));
     await userEvent.type(await screen.findByPlaceholderText(/search hugging face/i), "qwen3.6{Enter}");
     await userEvent.click(await screen.findByText("unsloth/Qwen3.6-35B-A3B-GGUF"));
-    expect(await screen.findByText("Needs RAM offload")).toBeInTheDocument();
+    expect(await screen.findByText("CPU offload likely")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Download Qwen3.6-35B-A3B-Q8_0.gguf" }));
-    const dialog = await screen.findByRole("dialog", { name: "Runs partly on the CPU" });
-    expect(dialog).toHaveTextContent("Qwen3.6-35B-A3B-Q8_0.gguf is 34.5 GiB and this PC's GPU has 31.8 GiB of VRAM, so it runs partly on the CPU, slower.");
-    expect(dialog).toHaveTextContent("UD-Q4_K_XL from the same repository is 20.6 GiB and fits your GPU.");
+    const dialog = await screen.findByRole("dialog", { name: "CPU offload likely" });
+    expect(dialog).toHaveTextContent("Qwen3.6-35B-A3B-Q8_0.gguf is 34.5 GiB. The GPU memory budget is 31.8 GiB. Part of the model may run on the CPU, slowing replies.");
+    expect(dialog).toHaveTextContent("UD-Q4_K_XL from the same repository is 20.6 GiB and likely fits your GPU.");
     expect(api.downloadEnqueue).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Download UD-Q4_K_XL instead" }));
     expect(api.downloadEnqueue).toHaveBeenCalledTimes(1);
@@ -106,8 +149,8 @@ describe("Models", () => {
   it("asks before a suggested model too big for this PC, and can be cancelled or confirmed", async () => {
     render(<Models />);
     await userEvent.click(await screen.findByRole("button", { name: /download huge model/i }));
-    const dialog = await screen.findByRole("dialog", { name: "Too big for this PC" });
-    expect(dialog).toHaveTextContent("Huge Model Q2_K is 186 GiB, more than this PC's 31.8 GiB of VRAM and 128 GiB of RAM can hold, so it will not run here.");
+    const dialog = await screen.findByRole("dialog", { name: "Likely too large" });
+    expect(dialog).toHaveTextContent("Huge Model Q2_K is 186 GiB. That exceeds the estimated limit of 31.8 GiB for the GPU plus 70% of 128 GiB RAM.");
     // The repository's own file list offers a smaller quant once it is read.
     expect(api.hfFiles).toHaveBeenCalledWith("x/huge-GGUF");
     expect(await screen.findByRole("button", { name: "Download UD-Q4_K_XL instead" })).toBeInTheDocument();
@@ -137,9 +180,9 @@ describe("Models", () => {
     expect(api.suggestedModels).toHaveBeenCalled();
     expect(await screen.findByText("Qwen3.5 9B")).toBeInTheDocument();
     expect(screen.getByText("5.3 GiB")).toBeInTheDocument();
-    expect(screen.getByText(/fits your gpu/i)).toBeInTheDocument();
+    expect(screen.getByText(/likely fits gpu/i)).toBeInTheDocument();
     expect(screen.getByText(/tight fit/i)).toBeInTheDocument();
-    expect(screen.getByText(/too big for this pc/i)).toBeInTheDocument();
+    expect(screen.getByText(/likely too large/i)).toBeInTheDocument();
     expect(screen.getByText(/^downloaded$/i)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /download qwen3\.5 9b/i }));
     expect(api.downloadEnqueue).toHaveBeenCalledWith({ repo: "unsloth/Qwen3.5-9B-GGUF", path: "Qwen3.5-9B-Q4_K_M.gguf", sha256: null, size: 5_680_522_464 });
@@ -178,6 +221,21 @@ describe("Models", () => {
     await userEvent.click(screen.getByText("Big-Q4_K_M-00001-of-00003.gguf"));
     expect(await screen.findByRole("button", { name: "Download the missing parts" })).toBeInTheDocument();
     expect(screen.getByText(/cannot load/)).toBeInTheDocument();
+  });
+
+  it("keeps the second selection when the previous metadata lookup fails late", async () => {
+    const first = f.library[0];
+    const next = { ...first, path: "/library/second.gguf", file_name: "second.gguf" };
+    vi.mocked(api.libraryScan).mockResolvedValueOnce([first, next]);
+    const late = deferred<HfModelInfo>();
+    vi.mocked(api.hfModelInfo).mockReturnValueOnce(late.promise);
+    render(<Models />);
+    await userEvent.click(await screen.findByText(first.file_name));
+    await userEvent.click(screen.getByText(next.file_name));
+    await screen.findByText(/License apache-2/);
+    await act(async () => late.reject(new Error("Offline")));
+    expect(screen.getByText(/License apache-2/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run second.gguf" })).toHaveFocus();
   });
 
   it("shows Hugging Face metadata for a library file from a known repo", async () => {

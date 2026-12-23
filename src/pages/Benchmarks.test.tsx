@@ -10,6 +10,7 @@ vi.mock("../lib/api", async (orig) => {
 
 import { api, benchApi } from "../lib/api";
 import * as f from "../test/fixtures";
+import { deferred } from "../test/deferred";
 import Benchmarks from "./Benchmarks";
 import { _resetForTests as resetQueue, getQueue } from "../lib/benchQueue";
 import { setIntent } from "../lib/intents";
@@ -357,14 +358,60 @@ describe("Benchmarks", () => {
     expect(await screen.findByText(/Exported \d+ results as JSON/)).toBeInTheDocument();
   });
 
+  it("opens the latest eligible card by keyboard and keeps excluded power out of the link", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    vi.mocked(api.resultsList).mockResolvedValueOnce([{ ...f.results[0], endpoint: "remote" }, f.sweepResult]);
+    render(<Benchmarks />);
+    const shortcut = await screen.findByRole("button", { name: "Make a card" });
+    shortcut.focus();
+    await user.keyboard("{Enter}");
+    const dialog = within(await screen.findByRole("dialog", { name: "Make a card" }));
+    expect(dialog.getByText(/0.208 Wh/)).toBeInTheDocument();
+    await user.click(dialog.getByLabelText("Include GPU power"));
+    await user.click(dialog.getByRole("button", { name: "Copy link" }));
+    await dialog.findByText(/link copied/i);
+    const { decodeCard } = await import("../lib/card");
+    const result = decodeCard(new URL(await navigator.clipboard.readText()).hash);
+    expect(result?.tps).toBe(226);
+    expect(result?.power).toBeUndefined();
+    await user.keyboard("{Escape}");
+    expect(shortcut).toHaveFocus();
+    window.localStorage.clear();
+  });
+
+  it("never confirms that an edited preview was copied when an earlier link finishes", async () => {
+    const user = userEvent.setup();
+    const copying = deferred<void>();
+    const write = vi.spyOn(navigator.clipboard, "writeText").mockReturnValueOnce(copying.promise);
+    try {
+      render(<Benchmarks />);
+      await user.click(await screen.findByRole("button", { name: "Make a card" }));
+      const dialog = within(screen.getByRole("dialog", { name: "Make a card" }));
+      await user.click(dialog.getByRole("button", { name: "Copy link" }));
+      expect(write).toHaveBeenCalledOnce();
+      await user.type(dialog.getByLabelText("Title"), "New title");
+      await act(async () => { copying.resolve(); await copying.promise; });
+      expect(dialog.queryByText(/link copied/i)).not.toBeInTheDocument();
+    } finally {
+      write.mockRestore();
+    }
+  });
+
   it("makes a card of a result: flips it, names it and copies its link", async () => {
     const user = userEvent.setup();
     render(<Benchmarks />);
     await user.click(await screen.findByRole("button", { name: "Make a card of 20261128-120000-qwen3.6-35b-a3b" }));
     const dialog = await screen.findByRole("dialog", { name: "Make a card" });
     await user.type(within(dialog).getByLabelText(/your name/i), "L");
-    await user.click(within(dialog).getByRole("button", { name: /212 tokens per second.*flip to the setup/i }));
-    expect(within(dialog).getByRole("button", { name: /L's setup: RTX 5090, 32 GB VRAM.*flip to the result/i })).toBeInTheDocument();
+    const face = within(dialog).getByRole("button", { name: /212 tokens per second.*flip to the setup/i });
+    const [front, back] = face.querySelectorAll("canvas");
+    expect(front.style.visibility).toBe("visible");
+    expect(back.style.visibility).toBe("hidden");
+    await user.click(face);
+    expect(front.style.visibility).toBe("hidden");
+    expect(back.style.visibility).toBe("visible");
+    expect(within(dialog).getByRole("button", { name: /L's setup: RTX 5090, 32 GiB VRAM.*flip to the result/i })).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Copy link" }));
     expect(await within(dialog).findByText(/link copied/i)).toBeInTheDocument();
     const { decodeCard } = await import("../lib/card");
@@ -385,7 +432,7 @@ describe("Benchmarks", () => {
     await user.type(within(dialog).getByLabelText("Title"), "My race");
     await user.click(within(dialog).getByRole("button", { name: "Copper" }));
     await user.click(within(dialog).getByRole("checkbox", { name: "Processor" }));
-    expect(within(dialog).getByRole("button", { name: /^My race: Basalt.* 367; .* 212.*flip to the setup/i })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: /^My race on RTX 5090: Basalt.* 367; .* 212.*flip to the setup/i })).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Copy link" }));
     await within(dialog).findByText(/link copied/i);
     const { decodeCard } = await import("../lib/card");

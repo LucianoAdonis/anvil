@@ -7,6 +7,8 @@ vi.mock("../lib/api", async (orig) => {
   return { ...(await orig<typeof import("../lib/api")>()), api: mockApi() };
 });
 
+import { deferred } from "../test/deferred";
+import { NavContext } from "../lib/nav";
 import { api } from "../lib/api";
 import type { DownloadItem } from "../lib/api";
 import * as f from "../test/fixtures";
@@ -27,7 +29,7 @@ describe("Discover", () => {
     expect(within(qwen).getByText(/27\.8B dense/)).toBeInTheDocument();
     expect(within(qwen).getByText("UD-Q4_K_XL")).toBeInTheDocument();
     expect(within(qwen).getByText("16.4 GiB")).toBeInTheDocument();
-    expect(within(qwen).getAllByText("Fits your GPU").length).toBeGreaterThan(0);
+    expect(within(qwen).getAllByText("Likely fits GPU").length).toBeGreaterThan(0);
     expect(within(qwen).getByText("Tight fit")).toBeInTheDocument();
     expect(within(qwen).getByText("Apache-2.0")).toBeInTheDocument();
     expect(within(qwen).getByText("coding")).toBeInTheDocument();
@@ -35,41 +37,86 @@ describe("Discover", () => {
     const gpt = await card("gpt-oss 120B");
     expect(within(gpt).getByText(/116\.8B total, 5\.1B active/)).toBeInTheDocument();
     expect(within(gpt).getByText("58.7 GiB in 2 files")).toBeInTheDocument();
-    expect(within(gpt).getAllByText("Needs RAM offload").length).toBeGreaterThan(0);
+    expect(within(gpt).getAllByText("CPU offload likely").length).toBeGreaterThan(0);
     // Custom licenses drop the LicenseRef- prefix.
     expect(within(await card("Qwen3.6 35B A3B")).getByText("qwen-community-1.0")).toBeInTheDocument();
-    expect(api.hubModels).toHaveBeenCalledWith(expect.objectContaining({ fits_only: false, sort: "intelligence" }));
+    expect(api.hubModels).toHaveBeenCalledWith(expect.objectContaining({ fits_only: true, sort: "fit" }));
   });
 
   it("shows each model's index score with the index name, version and date, not a share of a cloud model", async () => {
     render(<Discover />);
     const qwen = await card("Qwen3.8 27B");
+    await userEvent.click(within(qwen).getByText(/Scores and settings/));
     const cite = within(qwen).getByRole("link", { name: "Artificial Analysis Intelligence Index v5.0.2" });
     expect(cite).toHaveAttribute("href", "https://artificialanalysis.ai/models/qwen3-8-27b");
     expect(cite.closest("p")).toHaveTextContent("Artificial Analysis Intelligence Index v5.0.2: 20.1, as of 2026-11-30. Scored as Qwen3.8 27B (Xhigh).");
     // Index points are not a ratio scale: no "34% of Claude Opus 5.5".
-    expect(screen.queryByText(/% of /)).not.toBeInTheDocument();
+    expect(within(qwen).queryByText(/% of /)).not.toBeInTheDocument();
     expect(screen.queryByText(/compare with frontier models/i)).not.toBeInTheDocument();
     expect(within(qwen).getByRole("meter", { name: "Qwen3.8 27B index score" })).toHaveAttribute("aria-valuenow", "20.1");
     expect(within(await card("Qwen3.6 35B A3B")).getByText(/Not scored on Artificial Analysis Intelligence Index v5\.0\.2/)).toBeInTheDocument();
     // The summary chart shows frontier references and the best local models on one scale.
+    const summary = screen.getByText("Compare intelligence scores");
+    expect(summary.closest("details")).not.toHaveAttribute("open");
+    await userEvent.click(summary);
     const chart = screen.getByRole("heading", { name: "Local vs frontier" }).closest("section") as HTMLElement;
     expect(within(chart).getByText(/as of 2026-11-30/)).toBeInTheDocument();
     expect(within(chart).getByRole("meter", { name: "Claude Fable 5.2 index score" })).toHaveAttribute("aria-valuemax", "70");
     expect(within(chart).getByRole("meter", { name: "Qwen3.8 27B index score" })).toBeInTheDocument();
   });
 
+  it("shows separate download estimates and the shared memory budget, with a keyboard route to Builds", async () => {
+    const gib = 1024 ** 3;
+    const entry = hubView.entries[0];
+    const quants = [19.4, 27, 32.8].map((size, index) => ({
+      label: ["Q4", "Q6", "Q8"][index], bytes: size * gib, downloaded: false,
+      fit: index === 0 ? "offload" as const : "too_big" as const,
+    }));
+    vi.mocked(api.hubModels).mockResolvedValueOnce({
+      ...hubView, entries: [{ ...entry, quants, best_fit: "offload" }], unified: true,
+      vram_bytes: 18 * gib, ram_bytes: 6 * gib, ram_available_bytes: 12 * gib,
+    });
+    const goTo = vi.fn();
+    render(<NavContext.Provider value={goTo}><Discover /></NavContext.Provider>);
+    const model = await card(entry.model.name);
+    expect(screen.getByRole("checkbox", { name: /fits my pc/i })).toBeChecked();
+    expect(screen.getByText(/24.0 GiB unified memory/)).toHaveTextContent(/18.0 GiB GPU share.*12.0 GiB RAM available/);
+    const variants = within(model).getAllByRole("listitem");
+    expect(variants[0]).toHaveTextContent(/19.4 GiB.*CPU offload likely/);
+    expect(variants[1]).toHaveTextContent(/27.0 GiB.*Likely too large/);
+    expect(variants[2]).toHaveTextContent(/32.8 GiB.*Likely too large/);
+    await userEvent.click(within(variants[1]).getByRole("button", { name: /Download/ }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(/70% of 6.0 GiB remaining shared memory/);
+    await userEvent.keyboard("{Escape}");
+    screen.getByRole("button", { name: "What runs on my PC" }).focus();
+    await userEvent.keyboard("{Enter}");
+    expect(goTo).toHaveBeenCalledWith("builds");
+  });
+
+  it("refreshes the current filters even when changed mid-refresh", async () => {
+    const refresh = deferred<Awaited<ReturnType<typeof api.hubRefresh>>>();
+    vi.mocked(api.hubRefresh).mockReturnValueOnce(refresh.promise);
+    render(<Discover />);
+    await card("Qwen3.8 27B");
+    await userEvent.click(screen.getByRole("button", { name: "Refresh list" }));
+    await userEvent.selectOptions(screen.getByLabelText("Sort"), "intelligence");
+    await act(async () => refresh.resolve({ version: "sample", models: 3, updated: "today" }));
+    await waitFor(() => expect(api.hubModels).toHaveBeenCalledTimes(3));
+    expect(api.hubModels).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "intelligence", fits_only: true }));
+  });
+
   it("sends filters and sort to hub_models", async () => {
     render(<Discover />);
     await card("Qwen3.8 27B");
     await userEvent.click(screen.getByRole("checkbox", { name: /fits my pc/i }));
-    await waitFor(() => expect(api.hubModels).toHaveBeenLastCalledWith(expect.objectContaining({ fits_only: true })));
+    await waitFor(() => expect(api.hubModels).toHaveBeenLastCalledWith(expect.objectContaining({ fits_only: false })));
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Strength" }), "coding");
     await waitFor(() => expect(api.hubModels).toHaveBeenLastCalledWith(expect.objectContaining({ strength: "coding" })));
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "License" }), "permissive");
     await waitFor(() => expect(api.hubModels).toHaveBeenLastCalledWith(expect.objectContaining({ license: "permissive" })));
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Sort" }), "size");
     await waitFor(() => expect(api.hubModels).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "size" })));
+    await userEvent.click(screen.getByText("Compare intelligence scores"));
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Compare with" }), "claude-fable-5-2");
     await waitFor(() => expect(api.hubModels).toHaveBeenLastCalledWith(expect.objectContaining({ reference: "claude-fable-5-2" })));
     await userEvent.type(screen.getByRole("searchbox", { name: "Search models" }), "gemma");
@@ -85,7 +132,7 @@ describe("Discover", () => {
     const gpt = await card("gpt-oss 120B");
     await userEvent.click(within(gpt).getByRole("button", { name: "Download gpt-oss 120B UD-Q4_K_XL" }));
     // It spills to RAM on this PC, so Anvil asks first.
-    const dialog = await screen.findByRole("dialog", { name: "Runs partly on the CPU" });
+    const dialog = await screen.findByRole("dialog", { name: "CPU offload likely" });
     expect(api.downloadEnqueue).not.toHaveBeenCalled();
     await userEvent.click(within(dialog).getByRole("button", { name: "Download anyway" }));
     expect(api.downloadEnqueue).toHaveBeenCalledTimes(2);
@@ -120,15 +167,15 @@ describe("Discover", () => {
     render(<Discover />);
     const qwen = await card("Qwen3.8 27B");
     await userEvent.click(within(qwen).getByRole("button", { name: "Download Qwen3.8 27B Q8_0" }));
-    let dialog = await screen.findByRole("dialog", { name: "Runs partly on the CPU" });
-    expect(dialog).toHaveTextContent("Qwen3.8 27B Q8_0 is 65.2 GiB and this PC's GPU has 32.0 GiB of VRAM, so it runs partly on the CPU, slower.");
-    expect(dialog).toHaveTextContent("UD-Q4_K_XL from the same repository is 16.4 GiB and fits your GPU.");
+    let dialog = await screen.findByRole("dialog", { name: "CPU offload likely" });
+    expect(dialog).toHaveTextContent("Qwen3.8 27B Q8_0 is 65.2 GiB. The GPU memory budget is 32.0 GiB. Part of the model may run on the CPU, slowing replies.");
+    expect(dialog).toHaveTextContent("UD-Q4_K_XL from the same repository is 16.4 GiB and likely fits your GPU.");
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(api.downloadEnqueue).not.toHaveBeenCalled();
     // The smaller quant instead.
     await userEvent.click(within(qwen).getByRole("button", { name: "Download Qwen3.8 27B Q8_0" }));
-    dialog = await screen.findByRole("dialog", { name: "Runs partly on the CPU" });
+    dialog = await screen.findByRole("dialog", { name: "CPU offload likely" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Download UD-Q4_K_XL instead" }));
     // The model, then its vision projector ("Include vision" is on by default).
     await waitFor(() => expect(api.downloadEnqueue).toHaveBeenCalledTimes(2));

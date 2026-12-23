@@ -3,7 +3,7 @@
 // sends nothing anywhere; the link itself holds what the card says (lib/card.ts).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, ENGINE_NAMES, type BenchResult } from "../../lib/api";
-import { cardUrl, figure, LAYOUTS, LIMIT, LOOKS, type Card, type Layout, type Look } from "../../lib/card";
+import { cardUrl, decodeCard, figure, powerText, wattsText, LAYOUTS, LIMIT, LOOKS, type Card, type Layout, type Look } from "../../lib/card";
 import { cardFileName, cardPng, PAINT } from "../../lib/cardFace";
 import { mountFlipCard, type FlipCard } from "../../lib/flipCard";
 import { date, errorText } from "../../lib/format";
@@ -16,7 +16,7 @@ const OWNER_KEY = "anvil.card.owner";
 
 const LOOK_NAMES: Record<Look, string> = { graphite: "Graphite", paper: "Paper", steel: "Steel", copper: "Copper" };
 const LAYOUT_NAMES: Record<Layout, string> = { bars: "Bars", list: "List" };
-const PART_NAMES: Record<CardPart, string> = { ticks: "Token lines", ttft: "First token", prefill: "Reading speed", context: "Context", cpu: "Processor", ram: "Memory (RAM)", os: "System" };
+const PART_NAMES: Record<CardPart, string> = { power: "GPU power", ticks: "Token lines", ttft: "First token", prefill: "Reading speed", context: "Context", cpu: "Processor", ram: "Memory (RAM)", os: "System" };
 /** Parts of the front, which only a card about one result has. */
 const FRONT: CardPart[] = ["ticks", "ttft", "prefill", "context"];
 
@@ -50,11 +50,17 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
   const [done, setDone] = useState<Done | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const operation = useRef(0);
   const host = useRef<HTMLDivElement>(null);
   const flipper = useRef<FlipCard | null>(null);
 
-  const card = useMemo<Card | null>(() => buildCard(chosen, choices), [chosen, choices]);
+  // Draw the exact fields a recipient can see, including rounded measurements.
+  const card = useMemo<Card | null>(() => {
+    const built = buildCard(chosen, choices);
+    return built ? decodeCard(new URL(cardUrl(built)).hash) : null;
+  }, [chosen, choices]);
   const url = card ? cardUrl(card) : "";
+  const hasPower = chosen.some((r) => cardFromResult(r)?.power);
   // The results the card opened with come first, so they are in view in a long list.
   const offered = useMemo(() => {
     const first = new Set(initial.map((r) => r.id));
@@ -63,7 +69,11 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
   }, [initial, results]);
 
   useEffect(() => {
-    if (!card || !host.current) return;
+    if (!card || !host.current) {
+      flipper.current?.destroy();
+      flipper.current = null;
+      return;
+    }
     if (flipper.current) flipper.current.update(card, url);
     else flipper.current = mountFlipCard(host.current, card, url);
   }, [card, url]);
@@ -72,26 +82,39 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
     flipper.current = null;
   }, []);
 
-  if (!card) return null;
+  if (!card) return (
+    <Modal title="Make a card" onClose={onClose}>
+      <Notice tone="warn">This result or label is missing information needed for a card. Choose another result or restore the original labels.</Notice>
+      <Button onClick={() => { setChosen(initial); setChoices(savedChoices()); }}>Restore original labels</Button>
+    </Modal>
+  );
   const several = chosen.length > 1;
 
+  // A copy can finish after the user edits the card or hides a measurement.
+  // Its confirmation must never describe the new preview.
+  const clearFeedback = () => {
+    operation.current += 1;
+    setDone(null);
+    setError(null);
+  };
   const change = (next: Partial<CardChoices>) => {
     const all = { ...choices, ...next };
     setChoices(all);
     keep(all);
-    setDone(null);
+    clearFeedback();
   };
   const toggle = (r: BenchResult) => {
     setChosen(chosen.some((x) => x.id === r.id) ? chosen.filter((x) => x.id !== r.id) : [...chosen, r]);
-    setDone(null);
+    clearFeedback();
   };
   const run = async (work: () => Promise<Done>) => {
-    setError(null);
-    setDone(null);
+    clearFeedback();
+    const current = operation.current;
     try {
-      setDone(await work());
+      const result = await work();
+      if (current === operation.current) setDone(result);
     } catch (e) {
-      setError(errorText(e));
+      if (current === operation.current) setError(errorText(e));
     }
   };
   const copyLink = () => run(async () => {
@@ -113,6 +136,7 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
     <Modal
       title="Make a card"
       onClose={onClose}
+      className="modal-wide card-dialog"
       width={1040}
       footer={
         <>
@@ -129,7 +153,8 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
             <span className="small muted">Click the card to turn it over.</span>
             <Button size="sm" variant="ghost" icon="refresh" onClick={() => flipper.current?.flip()}>Flip</Button>
           </div>
-          <p className="small muted">The link opens the card in any browser. It holds only what the card shows, and making it uploads nothing. Anyone with the link can read it.</p>
+          <p className="small muted">Anyone with the link can read and edit the figures. Making a card uploads nothing.</p>
+          {url.length > 2953 && <Notice tone="warn">This link is too long for a QR code. Shorten the labels or use Copy link.</Notice>}
           <div role="status">
             {done?.what === "link" && <Notice tone="success">Link copied. Paste it in a chat.</Notice>}
             {done?.what === "image" && <Notice tone="success">Image copied, both sides in one picture.</Notice>}
@@ -145,11 +170,12 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
 
         <div className="stack">
           <fieldset className="card-results">
-            <legend>Results on the card</legend>
+            <legend>Results on the card · tokens per second</legend>
             <ul>
               {offered.map((r) => {
                 const on = chosen.some((x) => x.id === r.id);
                 const problem = on ? null : joinProblem(chosen, r);
+                const result = cardFromResult(r);
                 const engine = ENGINE_NAMES[r.engine] ?? r.engine;
                 return (
                   <li key={r.id}>
@@ -157,9 +183,9 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
                       <input type="checkbox" checked={on} disabled={!!problem || (on && !several)} onChange={() => toggle(r)} />
                       <span className="card-result-name">
                         <span className="truncate" title={r.model}>{r.model}</span>
-                        <span className="small subtle">{problem ?? `${engine}, ${date(r.created_at)}`}</span>
+                        <span className="small subtle">{problem ?? [engine, date(r.created_at), result?.power && wattsText(result.power.meanW) + " GPU avg"].filter(Boolean).join(" · ")}</span>
                       </span>
-                      <span className="fig">{figure(cardFromResult(r)?.tps ?? 0)}</span>
+                      <span className="fig">{figure(result?.tps ?? 0)}</span>
                     </label>
                     {on && several && (
                       <input
@@ -176,6 +202,18 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
               })}
             </ul>
           </fieldset>
+          <div className="card-power">
+            <label className="row">
+              <input type="checkbox" checked={hasPower && !choices.hidden.includes("power")} disabled={!hasPower}
+                onChange={(e) => change({ hidden: e.target.checked ? choices.hidden.filter((x) => x !== "power") : [...choices.hidden, "power"] })} />
+              Include GPU power
+            </label>
+            <p className="small muted">{!hasPower
+              ? "No single-GPU power readings for these results. Anvil samples supported NVIDIA GPUs."
+              : choices.hidden.includes("power") ? "Power readings are omitted from the link and image."
+              : card.power ? powerText(card.power) + ". Includes other workloads on that GPU."
+              : "Average draw for each sampled GPU. Missing readings appear as n/a."}</p>
+          </div>
           <div className="card-fields">
             <TextInput label="Title" value={choices.title} placeholder={cardTitle(chosen)} maxLength={LIMIT.model} onChange={(e) => change({ title: e.target.value })} />
             <TextInput label="Your name (optional)" value={choices.owner} maxLength={LIMIT.owner} onChange={(e) => change({ owner: e.target.value })} />
@@ -202,7 +240,7 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
           <fieldset>
             <legend>Show</legend>
             <div className="card-parts">
-              {CARD_PARTS.filter((p) => !several || !FRONT.includes(p)).map((p) => (
+              {CARD_PARTS.filter((p) => p !== "power" && (!several || !FRONT.includes(p))).map((p) => (
                 <label key={p}>
                   <input type="checkbox" checked={!choices.hidden.includes(p)} onChange={(e) => change({ hidden: e.target.checked ? choices.hidden.filter((x) => x !== p) : [...choices.hidden, p] })} />
                   {PART_NAMES[p]}

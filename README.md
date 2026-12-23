@@ -1,6 +1,6 @@
 # Anvil
 
-**Run local AI models without the guesswork.** Anvil is a free, open-source desktop app and CLI for Windows and macOS that installs local LLM engines (llama.cpp, LM Studio, Ollama, MLX), finds GGUF models that fit your GPU, benchmarks them with repeatable tests, and chats with local models and MCP tools. No account, no telemetry.
+**Choose a model and chat on your own Mac or PC.** Anvil is a free, open-source desktop app and CLI for Windows and macOS. It estimates which models may fit your hardware, runs them through local engines and measures their performance. No account or telemetry.
 
 **Website and downloads: https://anvil.neorgon.com/** · [Code signing policy](CODE_SIGNING_POLICY.md)
 
@@ -8,7 +8,29 @@ Direct downloads of the newest release: [Windows installer](https://anvil.neorgo
 
 [![Latest release](https://img.shields.io/github/v/release/LucianoAdonis/anvil?label=latest&sort=semver)](https://github.com/LucianoAdonis/anvil/releases/latest) [![ci](https://github.com/LucianoAdonis/anvil/actions/workflows/ci.yml/badge.svg)](https://github.com/LucianoAdonis/anvil/actions/workflows/ci.yml) ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
-A desktop app (and CLI) to manage local LLM engines and models, and benchmark them with standard, repeatable tests.
+## Your first local chat
+
+With a model running on this computer and online tools off, Anvil sends the conversation to the local engine. Chat history is saved locally. Remote engines and online tools can send data elsewhere. Downloads, repository lookups and update checks also use the network. See [privacy and safety](docs/PRIVACY-AND-SAFETY.md).
+
+| Platform | Getting started |
+| --- | --- |
+| Windows 10 or 11, x64 | Use the per-user installer. In Engines, check for an existing installation or review the recommended llama.cpp build for your hardware. |
+| macOS | Open the disk image and drag Anvil to Applications. On Apple Silicon, the GPU shares memory with the system. Try GGUF with llama.cpp or LM Studio, or see the [MLX guide](docs/MLX.md). Intel Macs use the GGUF route. |
+| Linux | Source builds only. The project has no tested Linux release. |
+
+**Quick demo**
+
+1. **Choose** a file in Models. For a new download, open Discover and leave **Fits my PC** on. Look at the size and estimate on the specific row. The filter can include a model with only one suitable variant. Start smaller if memory is tight.
+2. **Run** the selected model. Check the engine and any commands, then confirm. If there is no compatible engine, use **Open Engines** and return to Models after setup.
+3. **Chat with it** when ready. Try “What can I cook with rice, eggs and carrots?” Follow up with “Make it a 15-minute recipe.” The example prompts fill the message box so you can edit before sending.
+
+For more control, try a task preset in **Profiles**, or choose **Plain chat** in **Optimize** to see a recommendation and its trade-offs. Newcomers can find these pages under **More**.
+
+## Share your computer’s performance
+
+Open **Benchmarks → Make a card** after a local speed test. Choose up to five compatible results and preview both sides. Share a PNG or a link that includes the figures you selected. On a supported NVIDIA GPU, you can include average power draw and see estimated energy for the sampled time. [See how Anvil measures and shares results](docs/BENCHMARKS.md#share-a-result-as-a-card).
+
+## Inside Anvil
 
 ![Anvil home page, light theme](docs/screenshots/home-light.png)
 

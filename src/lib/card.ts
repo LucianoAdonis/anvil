@@ -10,8 +10,20 @@
 
 export const CARD_PAGE = "https://anvil.neorgon.com/card/";
 
+/** Time-weighted GPU readings for the sampled part of a benchmark, never machine power. */
+export interface CardPower {
+  meanW: number;
+  seconds: number;
+  partial: boolean;
+}
+
+interface RunDetails {
+  power?: CardPower;
+  slots?: number;
+}
+
 /** One line of a card that shows several results. */
-export interface CardRow {
+export interface CardRow extends RunDetails {
   /** The name on the line: the engine, or the model when the lines are different models. */
   label: string;
   /** The rest of what ran, in small: engine version, quant. */
@@ -29,7 +41,7 @@ export type Layout = (typeof LAYOUTS)[number];
 /** Most results on one card: more would be too small to read on a phone. */
 export const MAX_ROWS = 5;
 
-export interface Card {
+export interface Card extends RunDetails {
   /** The model, or the card's title when it shows several results. */
   model: string;
   quant: string | null;
@@ -87,6 +99,39 @@ function number(v: string | null, max: number): number | null {
 
 const short = (n: number) => String(Number(n.toPrecision(4)));
 
+/** Old readers ignore new keys and additional columns at the end of a row. */
+function details(d: RunDetails): string {
+  const p = d.power;
+  if (!d.slots && !p) return "";
+  return [d.slots || "", ...(p ? [short(p.meanW), short(p.seconds), p.partial ? "1" : "0"] : [])].join(",");
+}
+
+function readDetails(value?: string | null): RunDetails {
+  const [count, watts, seconds, partial] = (value ?? "").split(",");
+  const slots = number(count, 65536);
+  const w = watts === "0" ? 0 : number(watts, 100_000);
+  const s = number(seconds, 31_536_000);
+  return {
+    ...(slots && Number.isInteger(slots) ? { slots } : {}),
+    ...(w != null && s && (partial === "1" || partial === "0") ? { power: { meanW: w, seconds: s, partial: partial === "1" } } : {}),
+  };
+}
+
+export const slotText = (n?: number) => n ? String(n) + (n === 1 ? " slot" : " slots") : "Slots unknown";
+
+export function wattsText(n: number): string {
+  return (n > 0 && n < 0.1 ? "<0.1" : String(Number(n.toFixed(n < 10 ? 1 : 0)))) + " W";
+}
+
+export function energyText(wh: number): string {
+  return (wh > 0 && wh < 0.001 ? "<0.001" : String(Number(wh.toFixed(wh < 1 ? 3 : 2)))) + " Wh";
+}
+
+export function powerText(p: CardPower): string {
+  return wattsText(p.meanW) + " GPU average, estimated " + energyText(p.meanW * p.seconds / 3600) +
+    " over " + secondsText(p.seconds) + " sampled" + (p.partial ? " (gaps excluded)" : "");
+}
+
 /** The part of the link after "#", readable on purpose: people can see what they are sharing. */
 export function encodeCard(c: Card): string {
   const p = new URLSearchParams();
@@ -113,8 +158,13 @@ export function encodeCard(c: Card): string {
   put("k", c.look === "graphite" ? null : c.look);
   put("nt", c.ticks ? null : "1");
   if (c.rows.length) put("y", c.layout);
-  // One "i" per result: speed, noisy, name, detail.
-  for (const r of c.rows) p.append("i", [short(r.tps), r.noisy ? "1" : "", text(r.label, LIMIT.label)?.replace(/\|/g, "/"), text(r.detail, LIMIT.detail)?.replace(/\|/g, "/")].join("|"));
+  else put("run", details(c));
+  // Append metrics to their own row, so sorting cannot detach watts from the run.
+  for (const r of c.rows) {
+    const cols = [short(r.tps), r.noisy ? "1" : "", text(r.label, LIMIT.label)?.replace(/\|/g, "/"), text(r.detail, LIMIT.detail)?.replace(/\|/g, "/")];
+    if (details(r)) cols.push(details(r));
+    p.append("i", cols.join("|"));
+  }
   return p.toString();
 }
 
@@ -129,10 +179,10 @@ function validDay(v: string | null): string | null {
 }
 
 function readRow(v: string): CardRow | null {
-  const [tps, noisy, label, detail] = v.split("|");
+  const [tps, noisy, label, detail, run] = v.split("|");
   const n = number(tps, 100_000);
   const name = text(label, LIMIT.label);
-  return n && name ? { tps: n, noisy: noisy === "1", label: name, detail: text(detail, LIMIT.detail) } : null;
+  return n && name ? { tps: n, noisy: noisy === "1", label: name, detail: text(detail, LIMIT.detail), ...readDetails(run) } : null;
 }
 
 /** The card a link describes, or null when a required part is missing or makes no sense. */
@@ -151,7 +201,8 @@ export function decodeCard(hash: string): Card | null {
   if (rows.length !== items.length || rows.length === 1 || rows.length > MAX_ROWS) return null;
   const thinking = p.get("th") ?? "";
   return {
-    model, engine, machine, tps, ramGb, day,
+    model, engine, machine, tps: rows[0]?.tps ?? tps, ramGb, day,
+    ...(!rows.length && readDetails(p.get("run"))),
     quant: text(p.get("q"), LIMIT.quant),
     ttft: number(p.get("f"), 100_000),
     prefill: number(p.get("p"), 10_000_000),
@@ -208,7 +259,7 @@ export function memoryText(c: Card): string | null {
   return c.vramGb ? `${figureGb(c.vramGb)} VRAM` : "No graphics card used";
 }
 
-export const figureGb = (n: number) => `${n >= 10 ? Math.round(n) : Number(n.toFixed(1))} GB`;
+export const figureGb = (n: number) => `${n >= 10 ? Math.round(n) : Number(n.toFixed(1))} GiB`;
 
 /** How the number was measured, in one line. */
 export function conditions(c: Card): string {
@@ -230,13 +281,17 @@ export function backNote(c: Card): string {
 /** Each face in words, for screen readers: the faces themselves are drawn. */
 export function spokenFront(c: Card): string {
   if (c.rows.length) {
-    return `${c.model}: ${c.rows.map((r) => `${r.label}${r.detail ? ` (${r.detail})` : ""} ${figure(r.tps)}${r.noisy ? ", noisy run" : ""}`).join("; ")}. ${sharedConditions(c)}`;
+    return `${c.model} on ${c.machine}: ${c.rows.map((r) => `${r.label}${r.detail ? ` (${r.detail})` : ""} ${figure(r.tps)}${r.noisy ? ", noisy run" : ""}`).join("; ")}. ${sharedConditions(c)}`;
   }
   return [
     `${c.model}${c.quant ? ` ${c.quant}` : ""} on ${c.engine}: ${figure(c.tps)} tokens per second`,
     c.ttft ? `first token in ${secondsText(c.ttft)}` : "",
     c.prefill ? `reads ${figure(c.prefill)} tokens per second` : "",
     c.context ? `${contextText(c.context)} context` : "",
+    c.machine,
+    c.power ? wattsText(c.power.meanW) + " GPU average" : (c.vramGb || c.unified ? memoryText(c) : ""),
+    c.slots ? slotText(c.slots) : "",
+    c.thinking === "default" ? "thinking not set" : "thinking " + c.thinking,
     c.noisy ? "noisy run" : "",
   ].filter(Boolean).join(", ");
 }
@@ -247,6 +302,9 @@ export function spokenBack(c: Card): string {
     c.cpu ?? "",
     c.unified || !c.ramGb ? "" : `${figureGb(c.ramGb)} RAM`,
     c.os,
+    ...(c.rows.length ? c.rows : [c]).map((r) =>
+      ["label" in r ? r.label : "", slotText(r.slots), r.power ? powerText(r.power) : ""].filter(Boolean).join(", ")
+    ),
     backNote(c),
   ].filter(Boolean).join(", ");
 }

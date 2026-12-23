@@ -23,6 +23,8 @@ function show() {
   $("card-problem").hidden = !asked || !!read;
   $("card-problem").textContent = asked && !read ? "This card link is incomplete, so part of it may have been cut off when it was sent. Ask for it again. Below is an example card." : "";
   $("card-source").hidden = !read;
+  $("card-power").hidden = !card.power && !card.rows.some((row) => row.power);
+  $("card-power").textContent = "Watts average the sampled intervals on one GPU across all workloads. Watt-hours estimate energy over those intervals. CPU and other components are excluded.";
   $("card-title").textContent = !read ? "An example card" : card.owner ? `What ${card.owner}'s computer can run` : "What this computer can run";
   status("");
   if (view) view.destroy();

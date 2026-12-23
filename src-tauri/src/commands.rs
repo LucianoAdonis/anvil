@@ -1955,7 +1955,10 @@ pub struct HubView {
     version: String,
     updated: String,
     vram_bytes: u64,
+    /// RAM remaining after the GPU allocation on unified systems.
     ram_bytes: u64,
+    unified: bool,
+    ram_available_bytes: u64,
 }
 
 #[tauri::command]
@@ -1963,11 +1966,10 @@ pub async fn hub_models(state: State<'_, AppState>, filter: Option<anvil_core::l
     use anvil_core::library::hub;
     let filter = filter.unwrap_or_default();
     let hw = tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))?;
-    let vram = hw.gpus.iter().map(|g| g.vram_total_mb).max().unwrap_or(0) * 1024 * 1024;
     let data = hub::load(&state.store.root);
     let settings = state.store.settings()?;
     let files = library_files(&state, &settings);
-    let mut entries = hub::entries(&data, vram, hw.ram_total_bytes, &filter);
+    let (mut entries, budget) = hub::for_hardware(&data, &hw, settings.unified_gpu_share, &filter);
     for e in &mut entries {
         for q in &mut e.quants {
             let names: Vec<&str> = data
@@ -1987,8 +1989,10 @@ pub async fn hub_models(state: State<'_, AppState>, filter: Option<anvil_core::l
         index: data.index.clone(),
         version: data.version.clone(),
         updated: data.updated.clone(),
-        vram_bytes: vram,
-        ram_bytes: hw.ram_total_bytes,
+        vram_bytes: budget.vram_bytes,
+        ram_bytes: budget.ram_bytes,
+        unified: budget.unified,
+        ram_available_bytes: hw.ram_available_bytes,
     })
 }
 

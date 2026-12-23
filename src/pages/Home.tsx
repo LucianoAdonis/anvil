@@ -14,7 +14,7 @@ import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
 import { GettingStarted, engineReady } from "../components/help/GettingStarted";
 import { useExperience } from "../lib/experience";
-import { recommendEngine } from "../lib/recommend";
+import { firstLocalChat, recommendEngine } from "../lib/recommend";
 import { Badge, Button, Chip, EmptyState, Notice, PageHeader, ProgressBar, Section, Skeleton, Stat, TableWrap, type Tone } from "../components/ui";
 
 const VERDICT_TONE: Record<string, Tone> = { valid: "ok", noisy: "warn", invalid: "bad" };
@@ -77,7 +77,8 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
   const rig = hardware ? rigParts(hardware) : null;
   // The header's main button is the next thing this machine needs, not always a benchmark.
   const hasEngine = installs ? engineReady(installs, engines) : true;
-  const hasModel = rows.some((r) => r.m);
+  const local = firstLocalChat(runningEngines);
+  const benchmark = level !== "new" && rows.some(({ m }) => m && !m.remote);
   const advice = hardware && installs ? recommendEngine(hardware, installs, engines) : null;
   // The triad's key sits once, beside the first table that carries a mark.
   const runningMarked = rows.some(({ last }) => !!(last && marks.get(last.id)?.mark));
@@ -101,17 +102,18 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
         }
         actions={
           <>
-            {!enginesLoaded || (hasEngine && hasModel) ? (
-              <>
-                <Button icon="engine" onClick={() => onNavigate("engines")}>Manage engines</Button>
-                <Button variant={guiding ? "secondary" : "primary"} icon="benchmarks" onClick={() => onNavigate("benchmarks")}>Run a benchmark</Button>
-              </>
-            ) : !hasEngine ? (
+            {enginesLoaded && !hasEngine && !local && !benchmark ? (
               <Button variant={guiding ? "secondary" : "primary"} icon="engine" onClick={() => onNavigate("engines")}>Install an engine</Button>
             ) : (
               <>
                 <Button icon="engine" onClick={() => onNavigate("engines")}>Manage engines</Button>
-                <Button variant={guiding ? "secondary" : "primary"} icon="play" onClick={() => onNavigate("models")}>Run a model</Button>
+                {benchmark ? (
+                  <Button variant={guiding ? "secondary" : "primary"} icon="benchmarks" onClick={() => onNavigate("benchmarks")}>Run a benchmark</Button>
+                ) : local ? (
+                  <Button variant={guiding ? "secondary" : "primary"} icon="chat" onClick={() => goTo("chat", modelIntent({ engine_url: local.engine.base_url, model: local.model.id }))}>Open Chat</Button>
+                ) : (
+                  <Button variant={guiding ? "secondary" : "primary"} icon="models" onClick={() => onNavigate("models")}>Choose a model</Button>
+                )}
               </>
             )}
           </>

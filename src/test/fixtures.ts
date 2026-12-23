@@ -343,6 +343,7 @@ const sc = (id: string, concurrency: number, decode: number, aggregate: number):
 });
 
 const gpu: GpuTimeline = {
+  power: { mean_w: 250, seconds: 3, energy_wh: 750 / 3600, partial: false },
   interval_s: 1,
   samples: [0, 1, 2, 3].map((t) => ({ t_s: t, vram_used_mb: 31000 + t * 200, vram_total_mb: 32607, utilization_pct: 60 + t * 10, temperature_c: 55 + t, power_w: 250 })),
   vram_total_mb: 32607, vram_peak_mb: 31600, vram_peak_fraction: 0.969, utilization_mean_pct: 75, temperature_max_c: 58, power_max_w: 250,
@@ -589,6 +590,8 @@ export const hubView: HubView = {
   updated: "2026-11-30",
   vram_bytes: 34_359_738_368,
   ram_bytes: 137_438_953_472,
+  unified: false,
+  ram_available_bytes: hardware.ram_available_bytes,
 };
 
 // ─── Engines and library management (#8, #9, #12, #13) ───

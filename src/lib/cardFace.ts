@@ -5,7 +5,7 @@
 // speed itself, one tick per token written in one second. Back: the other ground, the machine, with a QR code that opens the card for flipping.
 // No timing colours: those are for like-for-like races (DESIGN.md), and a card stands alone.
 import qrcode from "qrcode-generator";
-import { backNote, contextText, figure, figureGb, memoryText, secondsText, sharedConditions, type Card, type Look } from "./card";
+import { energyText, wattsText, slotText, backNote, contextText, figure, figureGb, memoryText, secondsText, sharedConditions, type Card, type Look } from "./card";
 
 export const CARD_W = 1080;
 export const CARD_H = 680;
@@ -28,9 +28,6 @@ export const PAINT: Record<Look, [Paint, Paint]> = {
 const FACE = '"D-DIN", "DIN Alternate", "Bahnschrift", system-ui, sans-serif';
 const LABEL = '"D-DIN Condensed", "DIN Condensed", "Bahnschrift SemiCondensed", "D-DIN", system-ui, sans-serif';
 const font = (px: number, family = FACE) => `700 ${px}px ${family}`;
-
-/** The anvil and its spark, from assets/anvil-mark.svg, on a 32 grid. */
-const MARK = "M4 10H28V14H24C22 14 20 15 20 17V20H24V24H8V20H12V17.5C12 15.5 10.5 14.4 8.5 13.8C6.4 13.2 4.8 12 4 10ZM25 1.5L26.1 3.9L28.5 5L26.1 6.1L25 8.5L23.9 6.1L21.5 5L23.9 3.9Z";
 
 /** Canvas text does not wait for web fonts: load them before the first drawing. */
 export async function loadCardFonts(): Promise<void> {
@@ -73,12 +70,30 @@ function rule(ctx: Ctx, x: number, y: number, width: number, color: string): voi
   ctx.fillRect(x, y, width, 2);
 }
 
+/** Neorgon family gauge and anvil, in the same colours as the web and desktop tile. */
 function brand(ctx: Ctx, right: number, y: number, color: string): void {
-  const width = put(ctx, "Anvil", right, y, 38, color, FACE, "right");
+  const width = put(ctx, "Anvil", right, y, 44, color, FACE, "right");
   ctx.save();
-  ctx.translate(right - width - 48, y - 33);
-  ctx.scale(1.25, 1.25);
-  ctx.fill(new Path2D(MARK));
+  ctx.translate(right - width - 72, y - 47);
+  ctx.strokeStyle = ctx.fillStyle = "#0b121b";
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.lineWidth = 6;
+  const hex = new Path2D("M32 5 55.4 18.5v27L32 59 8.6 45.5v-27Z");
+  ctx.fill(hex);
+  ctx.stroke(hex);
+  ctx.translate(32, 32);
+  ctx.scale(1.22, 1.22);
+  ctx.translate(-32, -32);
+  ctx.strokeStyle = ctx.fillStyle = "#8cc0ee";
+  ctx.lineWidth = 3.2;
+  ctx.stroke(new Path2D("M17 33a15 15 0 0 1 30 0"));
+  ctx.fill(new Path2D("M19.5 39h25l-3.5 3.6h-4.5v2.6h3.5v3.3h-15v-3.3h3.5v-2.6h-5.5c-1.8 0-3.2-1.6-3.5-3.6Z"));
+  ctx.strokeStyle = ctx.fillStyle = "#f3f0fa";
+  ctx.stroke(new Path2D("M32 33l7.5-9.5"));
+  ctx.beginPath();
+  ctx.arc(32, 33, 2.6, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -153,46 +168,59 @@ export function drawFront(ctx: Ctx, c: Card): void {
   ctx.fillRect(0, 0, CARD_W, CARD_H);
   ctx.textBaseline = "alphabetic";
 
-  fitLine(ctx, c.model, PAD, 112, RIGHT - PAD, 68, 42, paint.ink);
+  const accent = c.look === "paper" ? "#215780" : c.look === "copper" ? "#ffd194" : "#9ed0ff";
+  fitLine(ctx, c.machine, PAD, 78, RIGHT - PAD - 200, 42, 30, accent);
+  brand(ctx, RIGHT, 78, paint.ink);
+  fitLine(ctx, c.model, PAD, 151, RIGHT - PAD, 62, 38, paint.ink);
   if (c.rows.length) {
     drawRows(ctx, c, paint);
     rule(ctx, PAD, 556, RIGHT - PAD, paint.rule);
-    fitLine(ctx, sharedConditions(c), PAD, 620, RIGHT - PAD - 190, 34, 26, paint.second, LABEL);
-    brand(ctx, RIGHT, 622, paint.ink);
+    fitLine(ctx, sharedConditions(c), PAD, 620, RIGHT - PAD, 36, 26, paint.second, LABEL);
     return;
   }
-  fitLine(ctx, [c.quant, c.engine].filter(Boolean).join("  ·  "), PAD, 164, RIGHT - PAD, 38, 30, paint.second);
+  fitLine(ctx, [c.quant, c.engine, c.noisy ? "Noisy run" : null].filter(Boolean).join("  ·  "), PAD, 205, RIGHT - PAD, 38, 28, paint.second);
 
-  // No thousands comma at this size: its tail would hang into the ticks.
-  const n = figure(c.tps).replace(",", "");
-  // Without the ticks the figure takes their room.
-  const [px, y] = c.ticks ? [230, 378] : [330, 486];
-  const width = put(ctx, n, PAD - 8, y, px, paint.ink);
-  put(ctx, "tokens", PAD + width + 14, y - 46, 46, paint.ink);
-  put(ctx, "per second", PAD + width + 14, y, 46, paint.ink);
-  if (c.noisy) put(ctx, "Noisy run", RIGHT, y, 36, paint.second, LABEL, "right");
-
+  // The large number is the single-request speed. GPU readings cover the whole sampled window.
+  const n = figure(c.tps);
+  const y = c.ticks ? 398 : 453;
+  const memory = c.unified ? c.ramGb : c.vramGb;
+  const width = fitLine(ctx, n, PAD - 6, y, c.power || memory ? 430 : 690, c.ticks ? 211 : 245, 82, paint.ink);
+  put(ctx, "tokens", PAD + width + 18, y - 48, 46, paint.ink);
+  put(ctx, "per second", PAD + width + 18, y, 46, paint.ink);
+  if (c.power) {
+    put(ctx, wattsText(c.power.meanW), RIGHT, y - 48, 60, accent, FACE, "right");
+    put(ctx, "GPU average", RIGHT, y, 36, paint.second, LABEL, "right");
+  } else if (memory) {
+    put(ctx, figureGb(memory), RIGHT, y - 48, 60, accent, FACE, "right");
+    put(ctx, c.unified ? "Unified memory" : "VRAM", RIGHT, y, 36, paint.second, LABEL, "right");
+  }
   if (c.ticks) {
-    drawTicks(ctx, c.tps, 416, 64, paint.ink);
-    put(ctx, c.tps > 640 ? "More than 640 tokens in one second" : "One second of writing, one line per token", PAD, 524, 34, paint.second, LABEL);
+    drawTicks(ctx, c.tps, 436, 43, accent);
+    put(ctx, c.tps > 640 ? "Over 640 tokens per second" : "One second of writing, one line per token", PAD, 521, 31, paint.second, LABEL);
   }
 
-  rule(ctx, PAD, 556, RIGHT - PAD, paint.rule);
+  rule(ctx, PAD, 550, RIGHT - PAD, paint.rule);
   const stats: [string, string][] = [];
-  if (c.ttft) stats.push([secondsText(c.ttft), "to first token"]);
-  if (c.prefill) stats.push([figure(c.prefill), "tok/s reading"]);
-  if (c.context) stats.push([contextText(c.context), "context"]);
-  let x = PAD;
-  for (const [value, label] of stats) {
-    const v = put(ctx, value, x, 622, 40, paint.ink);
-    x += v + 10;
-    x += put(ctx, label, x, 622, 34, paint.second, LABEL) + 34;
-  }
-  brand(ctx, RIGHT, 622, paint.ink);
+  if (c.ttft) stats.push([secondsText(c.ttft), "First token"]);
+  if (c.prefill) stats.push([figure(c.prefill) + " tok/s", "Prompt reading"]);
+  if (c.context) stats.push([contextText(c.context), "Context"]);
+  if (stats.length === 0) stats.push(["1 at a time", "Requests"]);
+  if (stats.length < 3 && c.slots) stats.push([String(c.slots), "Parallel slots"]);
+  if (stats.length < 2) stats.push([c.suite, "Suite"]);
+  stats.push([c.thinking === "default" ? "Default" : c.thinking, "Thinking"]);
+  const column = (RIGHT - PAD) / stats.length;
+  stats.forEach(([value, label], i) => {
+    const x = PAD + i * column;
+    put(ctx, label, x, 591, 31, paint.second, LABEL);
+    fitLine(ctx, value, x, 641, column - 12, 43, 26, paint.ink);
+  });
 }
 
 function drawQr(ctx: Ctx, url: string, x: number, y: number, size: number): void {
-  const qr = qrcode(0, "L");
+  // QR version 40-L holds at most 2,953 ASCII bytes. A long international title
+  // may exceed that limit. Keep the image usable and never encode a truncated link.
+  if (url.length > 2953) return;
+  const qr = qrcode(0, "L"); // Auto size, level L.
   qr.addData(url);
   qr.make();
   const n = qr.getModuleCount();
@@ -211,29 +239,51 @@ export function drawBack(ctx: Ctx, c: Card, url: string): void {
   ctx.fillRect(0, 0, CARD_W, CARD_H);
   ctx.textBaseline = "alphabetic";
 
-  const qr = 380;
+  const runs = c.rows.length ? c.rows : [c];
+  const hasPower = runs.some((r) => r.power);
+  const qr = 356;
   const qrX = RIGHT - qr;
-  const width = qrX - PAD - 44;
-  fitLine(ctx, c.owner ? `${c.owner}'s setup` : "The setup", PAD, 100, width, 40, 30, paint.second);
-  fitLine(ctx, c.machine, PAD, 184, width, 84, 44, paint.ink);
-  const memory = memoryText(c);
-  if (memory) fitLine(ctx, memory, PAD, 240, width, 44, 32, paint.ink);
+  const width = qrX - PAD - 42;
+  fitLine(ctx, c.owner ? `${c.owner}'s setup` : "The setup", PAD, 82, width, 41, 28, paint.second);
+  fitLine(ctx, c.machine, PAD, 163, width, 77, 39, paint.ink);
+  const memory = [memoryText(c), !c.unified && c.ramGb ? `${figureGb(c.ramGb)} RAM` : null].filter(Boolean);
+  fitLine(ctx, memory.join("  ·  "), PAD, 215, width, 40, 28, paint.ink);
+  fitLine(ctx, [c.cpu, c.os].filter(Boolean).join("  ·  "), PAD, 264, width, 36, 26, paint.second);
 
-  const rows = [c.cpu, c.unified || !c.ramGb ? null : `${figureGb(c.ramGb)} RAM`, c.os || null].filter((s): s is string => !!s);
-  let y = 276;
-  for (const row of rows) {
-    rule(ctx, PAD, y, width, paint.rule);
-    fitLine(ctx, row, PAD, y + 48, width, 38, 28, paint.ink);
-    y += 68;
+  if (url.length <= 2953) {
+    drawQr(ctx, url, qrX, 42, qr);
+    put(ctx, "Scan to open", qrX + qr / 2, 440, 33, paint.ink, LABEL, "center");
+  } else {
+    put(ctx, "Use the shared link", qrX, 144, 38, paint.ink, LABEL);
   }
-  if (rows.length) rule(ctx, PAD, y, width, paint.rule);
-
-  drawQr(ctx, url, qrX, PAD, qr);
-  put(ctx, "Scan to flip this card", qrX + qr / 2, PAD + qr + 46, 36, paint.ink, LABEL, "center");
-
-  rule(ctx, PAD, 556, RIGHT - PAD, paint.rule);
-  fitLine(ctx, backNote(c), PAD, 620, RIGHT - PAD - 190, 34, 26, paint.second, LABEL);
-  brand(ctx, RIGHT, 622, paint.ink);
+  rule(ctx, PAD, 294, width, paint.rule);
+  if (c.rows.length) {
+    // Same ordering as the front. Keep average draw tied to the right result.
+    const pitch = Math.min(56, 225 / c.rows.length);
+    c.rows.forEach((r, i) => {
+      const y = 294 + (i + 1) * pitch;
+      fitLine(ctx, r.label, PAD, y, hasPower ? 248 : 360, 34, 25, paint.ink);
+      put(ctx, slotText(r.slots), hasPower ? 323 : 440, y, 28, paint.second, LABEL);
+      if (hasPower) put(ctx, r.power ? wattsText(r.power.meanW) : "n/a", PAD + width, y, 34, paint.ink, FACE, "right");
+    });
+    if (hasPower) put(ctx, "Average GPU draw across sampled intervals", PAD, 559, 29, paint.second, LABEL);
+  } else {
+    fitLine(ctx, slotText(c.slots), PAD, 349, width, 37, 28, paint.ink);
+    if (c.power) {
+      const p = c.power;
+      const wh = energyText(p.meanW * p.seconds / 3600);
+      fitLine(ctx, wh + " estimated GPU energy", PAD, 425, width, 44, 30, paint.ink);
+      fitLine(ctx, wattsText(p.meanW) + " average over " + secondsText(p.seconds) + " sampled", PAD, 478, width, 36, 28, paint.second);
+      put(ctx, "One GPU, all workloads" + (p.partial ? " · gaps excluded" : ""), PAD, 537, 32, paint.second, LABEL);
+    } else {
+      fitLine(ctx, c.model, PAD, 427, width, 47, 31, paint.ink);
+      fitLine(ctx, [c.engine, c.quant].filter(Boolean).join("  ·  "), PAD, 478, width, 36, 26, paint.second);
+      fitLine(ctx, figure(c.tps) + " tokens per second", PAD, 536, width, 36, 26, paint.ink);
+    }
+  }
+  rule(ctx, PAD, 579, RIGHT - PAD, paint.rule);
+  fitLine(ctx, backNote(c), PAD, 636, RIGHT - PAD - 198, 33, 25, paint.second, LABEL);
+  brand(ctx, RIGHT, 636, paint.ink);
 }
 
 /** Size a canvas for the pixels it is shown at and draw one face on it. */

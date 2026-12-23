@@ -2,10 +2,10 @@
 // first benchmark, each done or not from state Anvil already has, with one action on the current
 // step. It hides itself once every step is done, and never shows for experts.
 import { useEffect, useState } from "react";
-import { api, chatApi, ENGINE_NAMES, type EngineInstall, type EngineStatus, type HardwareInfo, type LibraryFile, type SuggestedEntry } from "../../lib/api";
+import { api, chatApi, runnableFile, ENGINE_NAMES, type EngineInstall, type EngineStatus, type HardwareInfo, type LibraryFile, type SuggestedEntry } from "../../lib/api";
 import { bytes, errorText, modelName } from "../../lib/format";
 import { modelIntent, useGoTo } from "../../lib/nav";
-import { pickFirstModel, recommendEngine } from "../../lib/recommend";
+import { firstLocalChat, pickFirstModel, recommendEngine } from "../../lib/recommend";
 import RunModelButton from "../engines/RunModelButton";
 import { Button, Icon, Notice } from "../ui";
 import { activeDownload, downloadLine, InstallEngineButton, queueFirstModel, useDownloads } from "./firstSteps";
@@ -28,7 +28,7 @@ export function currentStep(s: StepState): StepId | null {
 const TITLES: Record<StepId, string> = {
   engine: "Install an engine",
   model: "Download a model",
-  load: "Load the model",
+  load: "Run a model",
   chat: "Chat with it",
   bench: "Run the quick benchmark",
 };
@@ -54,6 +54,7 @@ export function GettingStarted({ hardware, engines, installs, onInstalled, resul
   const [chats, setChats] = useState<number | null>(null);
   const [suggested, setSuggested] = useState<SuggestedEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [runOpen, setRunOpen] = useState(false);
   const [queued, setQueued] = useState(false);
 
   useEffect(() => {
@@ -67,24 +68,26 @@ export function GettingStarted({ hardware, engines, installs, onInstalled, resul
     if (doneCount > 0) api.libraryScan().then((l) => setLibrary(l ?? [])).catch(() => {});
   }, [doneCount]);
 
-  const loaded = engines.filter((e) => e.running).flatMap((e) => e.models.filter((m) => m.loaded && !m.embedding).map((m) => ({ e, m })));
+  const loaded = firstLocalChat(engines);
   const known = installs !== null && library !== null && chats !== null;
+  const files = library?.filter(runnableFile) ?? [];
   const state: StepState = {
     engine: engineReady(installs ?? [], engines),
-    model: (library?.length ?? 0) > 0 || loaded.length > 0,
-    load: loaded.length > 0,
+    model: files.length > 0 || !!loaded,
+    load: !!loaded,
     chat: (chats ?? 0) > 0,
     bench: resultsCount > 0,
   };
-  const now = known ? currentStep(state) : null;
+  // Detection can finish while Run is showing its Chat action. Keep the dialog mounted.
+  const now = runOpen ? "load" : known ? currentStep(state) : null;
   useEffect(() => { onActive?.(now !== null); }, [now, onActive]);
   if (!now || !installs || !library) return null;
 
   const advice = hardware ? recommendEngine(hardware, installs, engines) : null;
   const first = pickFirstModel(suggested);
   const pending = activeDownload(downloads);
-  const file = library[0] ?? null;
-  const pick = loaded[0] ? modelIntent({ engine_url: loaded[0].e.base_url, model: loaded[0].m.id }) : null;
+  const file = files.length === 1 ? files[0] : null;
+  const pick = loaded ? modelIntent({ engine_url: loaded.engine.base_url, model: loaded.model.id }) : null;
 
   async function queue(entry: SuggestedEntry) {
     setError(null);
@@ -112,7 +115,9 @@ export function GettingStarted({ hardware, engines, installs, onInstalled, resul
         }
         return <Button size="sm" variant="primary" icon="sparkles" onClick={() => goTo("discover")}>Find a model</Button>;
       case "load":
-        return file ? <RunModelButton size="sm" variant="primary" target={{ path: file.path, file_name: file.file_name, name: null }} label={file.file_name} /> : null;
+        return file
+          ? <RunModelButton size="sm" variant="primary" target={{ path: file.path, file_name: file.file_name, name: null }} label={file.file_name} onOpenChange={setRunOpen} />
+          : <Button size="sm" variant="primary" icon="models" onClick={() => goTo("models")}>Choose from library</Button>;
       case "chat":
         return <Button size="sm" variant="primary" icon="chat" onClick={() => goTo("chat", pick ?? undefined)}>Chat</Button>;
       case "bench":
@@ -125,11 +130,11 @@ export function GettingStarted({ hardware, engines, installs, onInstalled, resul
       case "engine":
         return state.engine ? "An engine is on this PC." : advice ? `${ENGINE_NAMES[advice.kind]} is the one to start with here. ${advice.reason}` : "The program that loads a model and answers.";
       case "model":
-        return state.model ? `${library?.length || loaded.length} in your library.` : "A GGUF file that fits this PC's memory.";
+        return files.length ? `${files.length} available.` : loaded ? "Already loaded." : "Choose a GGUF file suited to this PC.";
       case "load":
-        return loaded[0] ? `${modelName(loaded[0].m.id)} is loaded in ${ENGINE_NAMES[loaded[0].e.kind]}.` : file ? `Run loads ${file.file_name} in an installed engine.` : "Run loads a downloaded file in an installed engine.";
+        return loaded ? `${modelName(loaded.model.id)} is loaded in ${ENGINE_NAMES[loaded.engine.kind]}.` : file ? `Run loads ${file.file_name} in an installed engine.` : "Choose a model in your library, then select Run.";
       case "chat":
-        return "Talk to it. Chats stay on this PC.";
+        return "Ask a question. Your chat history is stored on this PC.";
       case "bench":
         return "About a minute: how fast it writes on this PC, and how long the first word takes.";
     }

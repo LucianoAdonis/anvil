@@ -98,10 +98,14 @@ export const NAV: { label: string | null; items: NavItem[] }[] = [
   },
 ];
 
-/** "New to local models": the pages of the first ten minutes, in this order. Discover sits under
- * Models (where a model comes from); every other page waits in a collapsed More group. */
-export const NEWCOMER_PAGES: PageId[] = ["home", "chat", "engines", "models", "discover", "benchmarks", "settings"];
-const NAV_SUB: Partial<Record<PageId, true>> = { discover: true };
+/** Keep the familiar page IDs and shortcuts, but group the first few tasks for newcomers. */
+const NEWCOMER_GROUPS: { label: string | null; pages: PageId[] }[] = [
+  { label: null, pages: ["home"] },
+  { label: "Choose a model", pages: ["builds", "discover", "models"] },
+  { label: "Run and chat", pages: ["engines", "chat", "benchmarks"] },
+  { label: null, pages: ["glossary", "settings"] },
+];
+export const NEWCOMER_PAGES = NEWCOMER_GROUPS.flatMap((group) => group.pages);
 const MORE_KEY = "anvil.nav.more";
 
 export function pageLabel(id: PageId): string {
@@ -489,7 +493,7 @@ function Shell() {
     <button
       key={item.id}
       type="button"
-      className={`nav-item${simpleNav && NAV_SUB[item.id] ? " nav-sub" : ""}`}
+      className="nav-item"
       title={item.label}
       aria-current={page === item.id ? "page" : undefined}
       onClick={() => setPage(item.id)}
@@ -529,7 +533,7 @@ function Shell() {
         </button>
         <nav className="nav" aria-label="Sections">
           {(simpleNav
-            ? [{ label: null, items: NEWCOMER_PAGES.map((id) => NAV.flatMap((g) => g.items).find((i) => i.id === id)!) }]
+            ? NEWCOMER_GROUPS.map(({ label, pages }) => ({ label, items: pages.map((id) => NAV.flatMap((g) => g.items).find((i) => i.id === id)!) }))
             : NAV
           ).map((group, gi) => (
             <div className="nav-group" key={group.label ?? gi}>
@@ -584,8 +588,8 @@ function Shell() {
         <Onboarding
           startAt={guideStart ?? undefined}
           onClose={() => setOnboarding(false)}
-          onNavigate={(p, resume) => {
-            setPage(p as PageId);
+          onNavigate={(p, resume, intent) => {
+            goTo(p as PageId, intent);
             setGuidePaused(resume ?? null);
           }}
         />

@@ -504,8 +504,14 @@ impl Store {
         for e in std::fs::read_dir(&dir).map_err(|e| Error::io_at(&dir, e))?.flatten() {
             let p = e.path();
             if p.extension().and_then(|x| x.to_str()) == Some("json") {
-                match std::fs::read_to_string(&p).map_err(Error::from).and_then(|t| Ok(serde_json::from_str(strip_bom(&t))?)) {
-                    Ok(r) => out.push(r),
+                match std::fs::read_to_string(&p).map_err(Error::from).and_then(|t| Ok(serde_json::from_str::<BenchResult>(strip_bom(&t))?)) {
+                    Ok(mut r) => {
+                        // Older runs kept the raw readings. Recover GPU power without rewriting the file.
+                        if let Some(gpu) = &mut r.gpu {
+                            gpu.refresh_power();
+                        }
+                        out.push(r);
+                    }
                     Err(err) => skipped.push(skipped_file("results", &p, &err)),
                 }
             }
@@ -952,6 +958,22 @@ mod tests {
             h.join().unwrap();
         }
         assert_eq!(s.settings().unwrap().dismissed_tips.len(), 8);
+    }
+
+    #[test]
+    fn legacy_power_is_recovered_without_modifying_the_result() {
+        use crate::bench::gpu::{GpuSample, GpuTimeline};
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        let sample = |t_s| GpuSample { t_s, power_w: Some(180.), ..Default::default() };
+        let gpu = GpuTimeline { interval_s: 1., samples: vec![sample(0.), sample(1.)], ..Default::default() };
+        let result = BenchResult { id: "legacy".into(), gpu: Some(gpu), ..Default::default() };
+        let file = store.save_result(&result).unwrap();
+        let original = std::fs::read(&file).unwrap();
+        let read = store.results().unwrap().pop().unwrap();
+        let report = crate::bench::report::to_markdown(&read);
+        assert!(report.contains("180.0 W mean, estimated 0.050 Wh over 1.0 s sampled"));
+        assert_eq!(original, std::fs::read(file).unwrap());
     }
 
     #[test]

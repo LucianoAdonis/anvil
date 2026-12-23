@@ -7,8 +7,8 @@ If anything here disagrees with what the app does, that is a bug: please open an
 ## Promises
 
 - **No telemetry, no analytics, no account.** There is no tracking code in the app.
-- **Sharing is opt-in.** Benchmark results leave your PC only when you turn sharing on in Settings and press Share on a result. What is sent is listed in [COMMUNITY.md](COMMUNITY.md).
-- **Cards upload nothing.** Make a card puts the model, its speed, a hardware summary and the name you type (if any) in the link itself, after the `#`. Browsers never send that part to a server, so only the people you give the link to can read it.
+- **Community sharing is opt-in.** Turn it on in Settings and press Share to send a result to the [community list](COMMUNITY.md).
+- **Performance cards** are created locally. The link and the image’s QR code contain the selected figures and any name or labels you enter. Anyone with a copy can read, change or forward them. Opening the link contacts the Anvil website. The card data follows the # in the address and is read by the page in your browser. Review both sides before sharing.
 - **Official sources only.** Engines and models download from their own GitHub releases, Hugging Face, winget or Homebrew. Anvil never bundles or mirrors them.
 - **You see commands first.** Installers show the exact command before they run. Profiles show the exact engine command line (Profiles, Show advanced options) before you press Start.
 - **No silent elevation.** Anvil never asks for administrator rights on its own. An installer you start (winget, for example) may ask, and you will see its prompt.

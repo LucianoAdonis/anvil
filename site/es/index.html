@@ -8,7 +8,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Anvil: corre modelos de IA locales sin adivinar</title>
-  <meta name="description" content="Anvil es una app de escritorio gratuita y de código abierto que instala motores de IA locales, encuentra los modelos que caben en tu PC, los mide con benchmarks y conversa con herramientas. Sin cuenta y sin telemetría." />
+  <meta name="description" content="Elige y ejecuta modelos de IA en tu Mac o PC. Anvil estima la memoria necesaria, guarda los chats en tu equipo y mide el rendimiento. Gratis y de código abierto." />
   <link rel="canonical" href="https://anvil.neorgon.com/es/" />
   <link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/" />
   <link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/" />
@@ -16,7 +16,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://anvil.neorgon.com/es/" />
   <meta property="og:title" content="Anvil: corre modelos de IA locales sin adivinar" />
-  <meta property="og:description" content="Instala motores, elige modelos que caben en tu PC, conversa con herramientas y mídelo todo. Gratis y de código abierto." />
+  <meta property="og:description" content="Estima cuánta memoria necesita cada modelo, inicia un motor local y conversa en tu Mac o PC. Gratis y de código abierto." />
   <meta property="og:site_name" content="Anvil" />
   <meta property="og:locale" content="es_419" />
   <meta property="og:image" content="https://anvil.neorgon.com/screenshots/site-home-og.png" />
@@ -25,7 +25,7 @@
   <meta property="og:image:alt" content="Pantalla de inicio de Anvil con este equipo, los motores en marcha y los últimos resultados de benchmark" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Anvil: corre modelos de IA locales sin adivinar" />
-  <meta name="twitter:description" content="Instala motores, elige modelos que caben en tu PC, conversa con herramientas y mídelo todo. Gratis y de código abierto." />
+  <meta name="twitter:description" content="Estima cuánta memoria necesita cada modelo, inicia un motor local y conversa en tu Mac o PC. Gratis y de código abierto." />
   <meta name="twitter:image" content="https://anvil.neorgon.com/screenshots/site-home-og.png" />
   <meta name="author" content="Luciano Adonis" />
   <script type="application/ld+json">
@@ -36,7 +36,7 @@
         "@type": "SoftwareApplication",
         "@id": "https://anvil.neorgon.com/#app",
         "name": "Anvil",
-        "description": "Anvil es una app de escritorio gratuita y de código abierto que instala motores de IA locales, encuentra los modelos que caben en tu PC, los mide con benchmarks y conversa con herramientas. Sin cuenta y sin telemetría.",
+        "description": "Elige y ejecuta modelos de IA en tu Mac o PC. Anvil estima la memoria necesaria, guarda los chats en tu equipo y mide el rendimiento. Gratis y de código abierto.",
         "url": "https://anvil.neorgon.com/es/",
         "inLanguage": "es",
         "applicationCategory": "DeveloperApplication",
@@ -99,7 +99,7 @@
       <nav class="nav-links" id="nav-links" aria-label="Principal">
         <a href="#tour">Recorrido</a>
         <a href="#features">Funciones</a>
-        <a href="../simulator/" hreflang="en">Simulador <span lang="en">(EN)</span></a>
+        <a href="../simulator/">Simulador</a>
         <a href="blog/">Blog</a>
         <a href="#engines">Motores</a>
         <a href="#privacy">Privacidad</a>
@@ -128,7 +128,7 @@
     <section class="hero" id="top">
       <div class="wrap hero-inner">
         <h1>Corre modelos de IA locales <span class="hot">sin adivinar.</span></h1>
-        <p class="lead reveal" style="--d:2">Anvil instala los motores, te muestra qué modelos caben en tu PC, los inicia con una configuración sensata, conversa con herramientas y mide qué tan rápido corren de verdad. Una app de escritorio, una carpeta de modelos, sin cuenta.</p>
+        <p class="lead reveal" style="--d:2">Conversa con un modelo que corre en tu Mac o PC. Anvil estima qué modelos caben, te ayuda a iniciarlos y guarda tus chats en tu equipo. Sin cuenta.</p>
         <div class="cta reveal" style="--d:3">
           <a id="primary-download" class="btn primary" href="../download/">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
@@ -137,8 +137,8 @@
           <a class="btn ghost" href="#tour">Ver el recorrido</a>
         </div>
         <p class="dl-next" id="dl-next" role="status" hidden></p>
-        <p class="fine reveal" style="--d:3" id="primary-note">Gratis y de código abierto (MIT). Windows 10 y 11, y macOS 11 o posterior. Las versiones para Linux vienen más adelante.</p>
-        <a class="hero-sim reveal" style="--d:3" href="../simulator/" hreflang="en"><span class="hero-sim-tag">Nuevo</span><span>¿Qué tan rápido correrá un modelo en tu Mac o PC? <strong>Prueba el simulador de velocidad</strong> (en inglés)</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <p class="fine reveal" style="--d:3" id="primary-note">Gratis y de código abierto (MIT). Windows 10 y 11, y macOS 11 o posterior. Linux solo está disponible como código fuente y aún no se ha probado.</p>
+        <a class="hero-sim reveal" style="--d:3" href="../simulator/"><span class="hero-sim-tag">Nuevo</span><span>¿Qué tan rápido correrá un modelo en tu Mac o PC? <strong>Prueba el simulador de velocidad</strong></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
 
         <figure class="window hero-shot reveal" style="--d:4">
           <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span><em>Anvil</em></div>
@@ -193,23 +193,23 @@
     <section class="section" id="how" aria-labelledby="how-title">
       <div class="wrap">
         <header class="section-head reveal">
-          <h2 id="how-title">De cero a un modelo corriendo en tres pasos</h2>
+          <h2 id="how-title">Prueba tu primer chat local</h2>
         </header>
         <ol class="steps">
           <li class="card reveal">
             <span class="num">1</span>
-            <h3>Instala un motor</h3>
-            <p>Elige llama.cpp, LM Studio, Ollama, KoboldCpp u otro motor. Anvil te recomienda uno para tu GPU y lo instala desde la fuente oficial, mostrándote antes el comando.</p>
+            <h3>Elige un modelo</h3>
+            <p>¿Ya tienes un modelo? Elígelo en Models. Si no, compara los tamaños de descarga en Discover. Fits my PC indica que al menos una variante podría caber, a veces con ayuda de la CPU y a menor velocidad.</p>
           </li>
           <li class="card reveal" style="--d:1">
             <span class="num">2</span>
-            <h3>Elige un modelo que quepa</h3>
-            <p>Explora modelos abiertos populares con su tamaño exacto, su licencia y una etiqueta clara de "cabe en tu PC", y descárgalos con reanudación y verificación de checksum.</p>
+            <h3>Revisa e inicia</h3>
+            <p>Pulsa Run. Anvil busca un motor compatible, el programa que carga el modelo. Revisa la selección y confirma, o abre Engines para instalar uno.</p>
           </li>
           <li class="card reveal" style="--d:2">
             <span class="num">3</span>
-            <h3>Conversa, conecta y mide</h3>
-            <p>Conversa con herramientas dentro de Anvil, pásale la configuración a Claude Code o Continue, y corre un benchmark para ver tu velocidad real.</p>
+            <h3>Haz una pregunta</h3>
+            <p>Pulsa Chat with it. Prueba con “¿Qué puedo cocinar con arroz, huevos y zanahorias?”. Luego pregunta “¿Puedo hacerlo en 15 minutos?”.</p>
           </li>
         </ol>
       </div>
@@ -259,7 +259,7 @@
               <h3>Encuentra modelos que caben en tu PC</h3>
               <p>Un catálogo seleccionado de modelos abiertos populares con el tamaño exacto de descarga, la licencia, la configuración recomendada y cómo se compara cada uno con los modelos de frontera en un índice público de inteligencia.</p>
               <ul class="ticks">
-                <li>"Cabe en tu PC" según tu VRAM y contexto reales</li>
+                <li>Estimaciones de memoria para cada tamaño de descarga</li>
                 <li>Tamaños verificados contra Hugging Face, archivo por archivo</li>
                 <li>También modelos especializados de imagen, voz, OCR y más</li>
               </ul>
@@ -296,11 +296,13 @@
           <article class="panel" role="tabpanel" aria-roledescription="slide" id="p-bench" aria-labelledby="t-bench" hidden>
             <div class="panel-copy">
               <h3>Benchmarks en los que puedes confiar</h3>
-              <p>Pruebas de velocidad repetibles, pares con thinking activado y desactivado, barridos en paralelo, una prueba multiagente y un control de calidad de 41 preguntas, con la GPU medida cada segundo.</p>
+              <p>Mide la velocidad de escritura, el tiempo hasta el primer token y las solicitudes en paralelo. Crea una tarjeta que muestre qué puede ejecutar tu equipo.</p>
               <ul class="ticks">
                 <li>El thinking se detecta en las respuestas, no se asume por la solicitud</li>
                 <li>Rechaza comparaciones que serían engañosas</li>
                 <li>Importa y exporta archivos de llmbench</li>
+                <li>Consulta la potencia y la energía estimada en GPU NVIDIA compatibles</li>
+                <li><a href="../card/">Dale la vuelta a una tarjeta de rendimiento de ejemplo</a></li>
               </ul>
             </div>
             <figure class="window"><picture><source srcset="../screenshots/benchmarks-dark.png" media="(prefers-color-scheme: dark)" /><img class="shot" data-shot="benchmarks" src="../screenshots/benchmarks-light.png" alt="Página de benchmarks con la revisión previa y una nueva prueba de velocidad" width="2560" height="1600" loading="lazy" /></picture></figure>
@@ -404,8 +406,8 @@
               <li><strong data-sim-count="measured">56</strong>celdas medidas</li>
             </ul>
             <div class="cta">
-              <a class="btn primary" href="../simulator/" hreflang="en">Abrir el simulador de velocidad (en inglés)</a>
-              <a class="btn ghost" href="../simulator/#feel" hreflang="en">¿Cómo se siente cada tok/s?</a>
+              <a class="btn primary" href="../simulator/">Abrir el simulador de velocidad</a>
+              <a class="btn ghost" href="../simulator/#feel">¿Cómo se siente cada tok/s?</a>
             </div>
           </div>
           <div class="sim-mini" id="sim-mini">
@@ -456,16 +458,16 @@
     <section class="section" id="privacy" aria-labelledby="privacy-title">
       <div class="wrap">
         <header class="section-head reveal">
-          <h2 id="privacy-title">Tus prompts nunca salen de tu PC</h2>
-          <p class="section-lead">Sin cuenta, sin telemetría y sin ninguna conexión que tú no hayas provocado. Compartir un benchmark viene desactivado y envía un resumen, nunca tus palabras.</p>
+          <h2 id="privacy-title">Cómo mantener tus chats en tu equipo</h2>
+          <p class="section-lead">Elige un modelo que corra en tu equipo y deja desactivadas las herramientas en línea. Los motores remotos reciben tus mensajes y las herramientas en línea pueden enviar datos a otros servicios. Compartir benchmarks es opcional.</p>
         </header>
         <div class="split">
           <div class="card list-card reveal">
-            <h3><span class="badge ok">Se queda en tu PC</span></h3>
+            <h3><span class="badge ok">Datos guardados en tu equipo</span></h3>
             <ul class="ticks">
               <li>Prompts, respuestas, chats y memorias</li>
-              <li>Archivos, adjuntos y rutas de carpetas</li>
-              <li>Perfiles, ajustes y datos de cada solicitud</li>
+              <li>Adjuntos de los chats y rutas de carpetas</li>
+              <li>Perfiles y ajustes</li>
               <li>Las claves de API de los motores, que solo lee la parte en Rust</li>
             </ul>
           </div>
@@ -493,7 +495,7 @@
           <div class="card dl-card reveal" data-os="windows">
             <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5l7.5-1v7H3zM12.5 4.2L21 3v8.5h-8.5zM3 12.5h7.5v7L3 18.5zM12.5 12.5H21V21l-8.5-1.2z"/></svg></span>
             <h3>Windows</h3>
-            <p class="muted">Windows 10 y 11, de 64 bits. Se instala para tu usuario, sin permisos de administrador.</p>
+            <p class="muted">Windows 10 u 11, x64. Usa el .exe para instalar Anvil para tu usuario. Abre Engines para ver los motores que ya tienes.</p>
             <a class="btn primary" data-asset="windows-setup" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-windows-x64-setup.exe">Instalador (.exe)</a>
             <a class="link" data-asset="windows-msi" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-windows-x64.msi">Paquete MSI (para todo el equipo, pide administrador)</a>
             <a class="link" data-asset="windows-cli" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/anvil-cli-windows-x64.exe">Herramienta de línea de comandos</a>
@@ -501,7 +503,7 @@
           <div class="card dl-card reveal" style="--d:1" data-os="macos">
             <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.8-3-.8-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 6.9 1.2 9.2.8 1.1 1.7 2.3 2.8 2.3 1.1 0 1.6-.7 3-.7s1.8.7 3 .7c1.2 0 2-1.1 2.8-2.2.9-1.3 1.2-2.5 1.3-2.6-.1 0-2.4-.9-2.4-3.8zM14.3 5.8c.6-.8 1.1-1.8.9-2.8-.9 0-2 .6-2.6 1.4-.6.7-1.1 1.7-.9 2.7 1 .1 2-.5 2.6-1.3z"/></svg></span>
             <h3>macOS</h3>
-            <p class="muted">macOS 11 o posterior. Hecho para Apple Silicon; también corre en Macs con Intel, sin MLX.</p>
+            <p class="muted">Abre el .dmg y arrastra Anvil a Aplicaciones. Usa GGUF en Intel o Apple Silicon. En Apple Silicon también puedes usar MLX.</p>
             <a class="btn primary" data-asset="mac-dmg" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-macos-universal.dmg">Imagen de disco (.dmg)</a>
             <a class="link" data-asset="mac-cli" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/anvil-cli-macos-arm64.zip">Herramienta de línea de comandos (Apple Silicon)</a>
           </div>
@@ -530,7 +532,7 @@ pnpm tauri dev</code></pre>
         <div class="faq">
           <details class="reveal">
             <summary>¿Necesito un PC potente?</summary>
-            <p>No. Los modelos pequeños corren en la mayoría de los notebooks recientes, incluso sin GPU dedicada. Anvil lee tu hardware y solo marca un modelo como "cabe en tu PC" cuando va a correr con holgura. Una GPU con 8 GB de memoria o más hace todo mucho más rápido.</p>
+            <p>Empieza con un modelo pequeño. Discover estima la memoria necesaria según el tamaño de cada archivo. Otras apps, los chats largos y los ajustes del motor pueden cambiar lo que cabe.</p>
           </details>
           <details class="reveal">
             <summary>¿Es gratis? ¿Hay que crear una cuenta?</summary>
@@ -538,7 +540,7 @@ pnpm tauri dev</code></pre>
           </details>
           <details class="reveal">
             <summary>¿Envía mis datos a alguna parte?</summary>
-            <p>Tus prompts y archivos se quedan en tu PC. Anvil solo se conecta para descargar los motores, modelos y herramientas que eliges, para buscar actualizaciones (lo puedes desactivar) y para compartir el resumen de un benchmark si activas esa opción y presionas Compartir. La lista completa está en la página de privacidad.</p>
+            <p>Anvil guarda el historial de chats en tu equipo. Los mensajes se envían al motor que elijas. Los motores remotos y las herramientas en línea pueden enviar datos fuera del equipo. Las descargas, las consultas de modelos, las actualizaciones y el envío opcional de resultados también usan la red.</p>
           </details>
           <details class="reveal">
             <summary>¿En qué se diferencia de LM Studio u Ollama?</summary>
@@ -583,7 +585,7 @@ pnpm tauri dev</code></pre>
       <nav class="foot-links" aria-label="Pie de página">
         <a href="https://github.com/LucianoAdonis/anvil">GitHub</a>
         <a href="https://github.com/LucianoAdonis/anvil/tree/main/docs" data-open-docs>Documentación</a>
-        <a href="../simulator/" hreflang="en">Simulador de velocidad (en inglés)</a>
+        <a href="../simulator/">Simulador de velocidad</a>
         <a href="blog/">Blog</a>
         <a href="https://github.com/LucianoAdonis/anvil/releases">Versiones</a>
         <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">Política de firma de código</a>

@@ -2,31 +2,26 @@
 // each model's Artificial Analysis Intelligence Index score, with frontier models on the same scale.
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
-import type { Disk, FitLabel, FrontierModel, HubEntry, HubFilter, HubSort, HubView, DownloadItem } from "../lib/api";
+import type { Disk, FrontierModel, HubEntry, HubFilter, HubSort, HubView, DownloadItem } from "../lib/api";
 import { bytes, errorText } from "../lib/format";
-import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, SegmentedControl, SkeletonCards, type Tone } from "../components/ui";
+import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, SegmentedControl, SkeletonCards } from "../components/ui";
 import SpecializedModels from "../components/discover/SpecializedModels";
 import MlxModels from "../components/discover/MlxModels";
 import { HelpTip } from "../components/help/HelpTip";
+import { useGoTo } from "../lib/nav";
 import RunModelButton from "../components/engines/RunModelButton";
 import DownloadConfirm from "../components/library/DownloadConfirm";
-import { diskFor, downloadWarning, type Budget, type DownloadWarning } from "../components/library/downloadCheck";
+import { diskFor, downloadWarning, FIT_BADGE, type Budget, type DownloadWarning } from "../components/library/downloadCheck";
 
 const STRENGTHS = ["coding", "reasoning", "chat", "vision", "tools"];
 
 const SORTS: { id: HubSort; label: string }[] = [
+  { id: "fit", label: "Best fit" },
   { id: "intelligence", label: "Intelligence" },
   { id: "size", label: "Size" },
   { id: "popularity", label: "Popularity" },
   { id: "newest", label: "Newest" },
 ];
-
-const FIT_TEXT: Record<FitLabel, { cls: string; text: string }> = {
-  fits: { cls: "ok", text: "Fits your GPU" },
-  tight: { cls: "warn", text: "Tight fit" },
-  offload: { cls: "warn", text: "Needs RAM offload" },
-  too_big: { cls: "bad", text: "Too big for this PC" },
-};
 
 function score(f: FrontierModel | HubEntry["model"] | undefined): number | null {
   return f?.scores.aa_intelligence?.value ?? null;
@@ -84,10 +79,12 @@ export default function Discover() {
   const [refreshing, setRefreshing] = useState(false);
 
   const [query, setQuery] = useState("");
-  const [fitsOnly, setFitsOnly] = useState(false);
+  const goTo = useGoTo();
+  const [fitsOnly, setFitsOnly] = useState(true);
+  const [revision, setRevision] = useState(0);
   const [strength, setStrength] = useState("");
   const [license, setLicense] = useState("");
-  const [sort, setSort] = useState<HubSort>("intelligence");
+  const [sort, setSort] = useState<HubSort>("fit");
   const [reference, setReference] = useState("");
 
   // Download state keyed by "<model id>/<quant label>": download queue ids still running.
@@ -112,7 +109,7 @@ export default function Discover() {
       .then((v) => { if (live) { setView(v); setError(null); } })
       .catch((e) => { if (live) setError(errorText(e)); });
     return () => { live = false; };
-  }, [filterKey]);
+  }, [filterKey, revision]);
 
   // Mirror for the job-done listener, which is registered once.
   const jobsRef = useRef(jobs);
@@ -150,8 +147,7 @@ export default function Discover() {
     try {
       const info = await api.hubRefresh();
       setNotice(`Model list ${info.version} (${info.models} models, updated ${info.updated}).`);
-      setView(await api.hubModels(filter));
-      setError(null);
+      setRevision((v) => v + 1);
     } catch (e) {
       setError(`Could not refresh the model list: ${errorText(e)}`);
     } finally {
@@ -164,9 +160,9 @@ export default function Discover() {
   const askDownload = (entry: HubEntry, label: string) => {
     const q = entry.quants.find((x) => x.label === label);
     if (!q || jobsRef.current[`${entry.model.id}/${label}`]) return;
-    // The hub's own budget: the largest GPU's VRAM, and RAM (less the GPU's share on a Mac).
+    // The backend already removed the GPU share from the offload budget.
     const budget: Budget | null = view
-      ? { vramBytes: view.vram_bytes, ramBytes: mac ? Math.max(0, view.ram_bytes - view.vram_bytes) : view.ram_bytes, unified: mac }
+      ? { vramBytes: view.vram_bytes, ramBytes: view.ram_bytes, unified: view.unified }
       : null;
     const others = entry.quants
       .filter((x) => x.label !== label && !x.downloaded)
@@ -216,7 +212,7 @@ export default function Discover() {
       <PageHeader
         title="Discover"
         description={section === "general"
-          ? "Popular open models you can run on this PC, with ready downloads and each model's published intelligence index score."
+          ? "Choose a download by size and estimated memory fit."
           : section === "mlx"
             ? "MLX builds of the same models for Apple Silicon, served by MLX-LM from your models folder."
             : "Open models that do one job well: images, documents and OCR, speech, embeddings, vision and code completion."}
@@ -234,11 +230,12 @@ export default function Discover() {
             ...(mac ? [{ id: "mlx" as const, label: "MLX (Mac)", icon: "engine" as const }] : []),
           ]}
         />
+        {section === "general" && <Button variant="ghost" icon="gauge" onClick={() => goTo("builds")}>What runs on my PC</Button>}
       </div>
 
       {section === "specialized" ? <SpecializedModels /> : section === "mlx" ? <MlxModels mlxInstalled={mlxInstalled} /> : (<>
 
-      <section className="filter-bar" aria-label="Filters">
+      <section className="filter-bar hub-filters" aria-label="Filters">
         <div className="search">
           <Icon name="search" size={16} />
           <input
@@ -249,10 +246,13 @@ export default function Discover() {
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <label className="check">
-          <input type="checkbox" checked={fitsOnly} onChange={(e) => setFitsOnly(e.target.checked)} />
-          Fits my PC <HelpTip term="fit" />
-        </label>
+        <div className="row" style={{ gap: 4 }}>
+          <label className="check">
+            <input type="checkbox" checked={fitsOnly} onChange={(e) => setFitsOnly(e.target.checked)} />
+            Fits my PC
+          </label>
+          <HelpTip term="fit" />
+        </div>
         <label className="inline">
           Strength
           <select aria-label="Strength" value={strength} onChange={(e) => setStrength(e.target.value)}>
@@ -273,41 +273,64 @@ export default function Discover() {
             {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
         </label>
-        <label className="inline">
-          Compare with
-          <select aria-label="Compare with" value={reference || view?.reference || ""} onChange={(e) => setReference(e.target.value)}>
-            {(view?.frontier ?? []).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-          </select>
-        </label>
       </section>
 
       {error && <Notice tone="error">{error}</Notice>}
       {notice && <Notice tone="success">{notice}</Notice>}
 
       {view && (
-        <Card as="section" aria-labelledby="hub-compare" style={{ marginBottom: 20 }}>
-          <div className="card-head">
-            <span className="stat-icon"><Icon name="benchmarks" size={15} /></span>
-            <h2 id="hub-compare">Local vs frontier</h2>
-            <span className="small subtle" style={{ marginLeft: "auto" }}>Index score, higher is better; scale 0 to {scale}</span>
-          </div>
-          <p className="small muted">
-            <a href={view.index.url} target="_blank" rel="noreferrer">{indexLabel}</a> ({view.index.version}). Striped bars are frontier models.
+        <section className="hub-guide" aria-label="Memory and comparisons">
+          <p>
+            <strong>{view.entries.length} {view.entries.length === 1 ? "model" : "models"}</strong>
+            {" · "}{view.unified
+              ? `${bytes(view.vram_bytes + view.ram_bytes)} unified memory (${bytes(view.vram_bytes)} GPU share)`
+              : `${bytes(view.vram_bytes)} GPU memory · ${bytes(view.ram_bytes)} RAM`}
+            {" · "}{bytes(view.ram_available_bytes)} RAM available at last check
           </p>
-          <figure className="score-chart">
-            {view.frontier.map((f) => (
-              <ScoreBar key={f.id} label={f.name} value={score(f)} scale={scale} reference />
-            ))}
-            {topLocal.map((e) => (
-              <ScoreBar key={e.model.id} label={e.model.name} value={score(e.model)} scale={scale} />
-            ))}
-          </figure>
-        </Card>
+          <p className="muted">
+            {fitsOnly && "At least one variant may fit, including with CPU offload. "}
+            Estimates use file size. Longer chats, vision and other apps need extra memory.
+          </p>
+          <details className="hub-options">
+            <summary>How fit is estimated</summary>
+            <p>Each variant is a different download of the same model. Smaller variants usually need less memory but can lose accuracy. The estimate excludes optional vision files.</p>
+            <p>A likely GPU fit allows 20% extra space. A tight fit leaves less room for chat history.</p>
+            <p>Beyond the GPU budget, Anvil counts up to 70% of {bytes(view.ram_bytes)} {view.unified ? "remaining shared memory" : "system RAM"}. The CPU may run some or all of the model more slowly. Larger files are likely too large.</p>
+            <p>Best fit ranks models by their best variant, then by popularity. Available RAM is a snapshot. Actual use depends on the engine and settings.</p>
+          </details>
+          <details className="hub-options">
+            <summary>Compare intelligence scores</summary>
+            <Card as="section" aria-labelledby="hub-compare">
+              <div className="card-head">
+                <span className="stat-icon"><Icon name="benchmarks" size={15} /></span>
+                <h2 id="hub-compare">Local vs frontier</h2>
+                <span className="small subtle" style={{ marginLeft: "auto" }}>Index score, higher is better · scale 0 to {scale}</span>
+              </div>
+              <label className="inline">
+                Compare with
+                <select aria-label="Compare with" value={reference || view?.reference || ""} onChange={(e) => setReference(e.target.value)}>
+                  {(view?.frontier ?? []).map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                </select>
+              </label>
+              <p className="small muted">
+                <a href={view.index.url} target="_blank" rel="noreferrer">{indexLabel}</a> ({view.index.version}). Striped bars are frontier models.
+              </p>
+              <figure className="score-chart">
+                {view.frontier.map((f) => (
+                  <ScoreBar key={f.id} label={f.name} value={score(f)} scale={scale} reference />
+                ))}
+                {topLocal.map((e) => (
+                  <ScoreBar key={e.model.id} label={e.model.name} value={score(e.model)} scale={scale} />
+                ))}
+              </figure>
+            </Card>
+          </details>
+        </section>
       )}
 
       {view && view.entries.length === 0 && (
         <EmptyState icon="search" title="No models match these filters">
-          Clear a filter or turn off "Fits my PC".
+          {fitsOnly ? <Button onClick={() => setFitsOnly(false)}>Show all sizes</Button> : "Try a different search or clear a filter."}
         </EmptyState>
       )}
 
@@ -316,50 +339,23 @@ export default function Discover() {
           {view.entries.map((entry) => {
             const m = entry.model;
             const s = m.scores.aa_intelligence;
-            const fit = FIT_TEXT[entry.best_fit];
             return (
-              // A row: the model, its fit, score and settings | its downloads.
+              // Each variant has its own estimate, even when only one passed the filter.
               <article className="card hub-card" key={m.id} aria-labelledby={`hub-${m.id}`}>
                 <div className="hub-main">
-                <header className="hub-head">
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <h3 id={`hub-${m.id}`}>{m.name}</h3>
-                    <p className="small muted">
-                      {m.family} · {m.publisher} · {paramsText(m)} · {contextText(m.context)} context
-                    </p>
-                  </div>
-                </header>
-                <div className="chips">
-                  <Badge tone={fit.cls as Tone} dot>{fit.text}</Badge>
-                  <Badge title="License">{m.license.replace(/^LicenseRef-/, "")}</Badge>
-                  {m.strengths.map((st) => <Badge key={st} tone="accent">{st}</Badge>)}
-                </div>
-
-                <div className="hub-score">
-                  {s ? (
-                    <>
-                      <ScoreBar label={m.name} value={s.value} scale={scale} />
-                      {ref && <ScoreBar label={ref.name} value={refScore} scale={scale} reference />}
+                  <header className="hub-head">
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <h3 id={`hub-${m.id}`}>{m.name}</h3>
                       <p className="small muted">
-                        <a href={s.source_url} target="_blank" rel="noreferrer">
-                          {view.index.name} {s.index_version}
-                        </a>
-                        : <span className="num">{s.value.toFixed(1)}</span>, as of {s.as_of}. Scored as {s.variant}.
+                        {m.family} · {m.publisher} · {paramsText(m)} · {contextText(m.context)} context
                       </p>
-                    </>
-                  ) : (
-                    <p className="small muted">Not scored on {view.index.name} {view.index.version}.</p>
-                  )}
-                </div>
+                    </div>
+                  </header>
+                  <div className="chips">
+                    <Badge title="License">{m.license.replace(/^LicenseRef-/, "")}</Badge>
+                    {m.strengths.map((st) => <Badge key={st} tone="accent">{st}</Badge>)}
+                  </div>
 
-                {m.notes && <p className="small hub-notes">{m.notes}</p>}
-
-                <div className="hub-foot">
-                  <p className="mono small muted">
-                    {m.ollama && <>ollama: {m.ollama} </>}
-                    {m.lmstudio && <>lm studio: {m.lmstudio} </>}
-                    {m.mlx && m.mlx.length > 0 && <>mlx: {m.mlx.map((b) => b.label).join(", ")} </>}
-                  </p>
                   {m.gguf.mmproj && (
                     <label className="row small" style={{ gap: 6 }} title={m.gguf.mmproj.path}>
                       <input
@@ -377,23 +373,18 @@ export default function Discover() {
                       Include vision (+{bytes(m.gguf.mmproj.bytes)})
                     </label>
                   )}
-                  <p className="small subtle">
-                    Settings: temperature {m.settings.temperature ?? "default"}, context {contextText(m.settings.context)}, thinking{" "}
-                    {m.settings.thinking === "none" ? "not supported" : m.settings.thinking === "always" ? "always on" : `${m.settings.thinking_default} by default`}.
-                  </p>
-                </div>
                 </div>
 
                 <ul className="quants" aria-label={`${m.name} downloads`}>
                   {entry.quants.map((q) => {
                     const key = `${m.id}/${q.label}`;
-                    const qf = FIT_TEXT[q.fit];
+                    const qf = FIT_BADGE[q.fit];
                     const shards = m.gguf.quants.find((x) => x.label === q.label)?.files.length ?? 1;
                     return (
                       <li className="quant-row" key={q.label}>
                         <Chip accent>{q.label}</Chip>
-                        <span className="num small">{bytes(q.bytes)}{shards > 1 ? ` in ${shards} files` : ""}</span>
-                        <Badge tone={qf.cls as Tone}>{qf.text}</Badge>
+                        <span className="num">{bytes(q.bytes)}{shards > 1 ? ` in ${shards} files` : ""}</span>
+                        <Badge tone={qf.tone}>{qf.text}</Badge>
                         <span className="spacer" />
                         {q.downloaded || done.has(key) ? (
                           <>
@@ -415,6 +406,39 @@ export default function Discover() {
                     );
                   })}
                 </ul>
+                <details className="hub-options hub-more">
+                  <summary>Scores and settings for {m.name}</summary>
+                  <div className="hub-score">
+                    {s ? (
+                      <>
+                        <ScoreBar label={m.name} value={s.value} scale={scale} />
+                        {ref && <ScoreBar label={ref.name} value={refScore} scale={scale} reference />}
+                        <p className="small muted">
+                          <a href={s.source_url} target="_blank" rel="noreferrer">
+                            {view.index.name} {s.index_version}
+                          </a>
+                          : <span className="num">{s.value.toFixed(1)}</span>, as of {s.as_of}. Scored as {s.variant}.
+                        </p>
+                      </>
+                    ) : (
+                      <p className="small muted">Not scored on {view.index.name} {view.index.version}.</p>
+                    )}
+                  </div>
+
+                  {m.notes && <p className="small hub-notes">{m.notes}</p>}
+
+                  <div className="hub-foot">
+                    <p className="mono small muted">
+                      {m.ollama && <>ollama: {m.ollama} </>}
+                      {m.lmstudio && <>lm studio: {m.lmstudio} </>}
+                      {m.mlx && m.mlx.length > 0 && <>mlx: {m.mlx.map((b) => b.label).join(", ")} </>}
+                    </p>
+                    <p className="small subtle">
+                      Settings: temperature {m.settings.temperature ?? "default"}, context {contextText(m.settings.context)}, thinking{" "}
+                      {m.settings.thinking === "none" ? "not supported" : m.settings.thinking === "always" ? "always on" : `${m.settings.thinking_default} by default`}.
+                    </p>
+                  </div>
+                </details>
               </article>
             );
           })}

@@ -78,6 +78,13 @@ Comparisons are refused when the requested or the observed thinking of the two r
 
 `nvidia-smi` is read once a second during a run: VRAM used, utilization, temperature and power. The result keeps the timeline; the page shows it live while running. When VRAM reaches 95% of the card the run is flagged: past that point Windows can spill model data into shared system memory and decoding slows down sharply without any error. Other GPU vendors are not sampled yet.
 
+**Power and energy** cover one local NVIDIA GPU with the most VRAM, including all workloads on that device. The CPU, other GPUs and the rest of the computer are excluded. Apple Silicon runs have no power readings from this sampler.
+
+- Watts (W) show draw. The sampled peak can miss short spikes. The average weights each interval by its actual length.
+- Watt-hours (Wh) estimate energy. Anvil averages the two readings at each interval’s ends, multiplies by elapsed seconds, adds those contributions and divides by 3,600. For example, 120 W over 30 seconds is 1 Wh.
+- Missing or invalid readings and gaps longer than two sampling periods are skipped. A single reading gives a peak only. Older results with samples are summarized when opened, leaving the saved file untouched.
+- Read the duration beside Wh. The power window can cover several tests, while the speed on a card describes one scenario. Dividing those two numbers would give a misleading efficiency figure.
+
 ## Quality check
 
 41 short questions written for Anvil: 13 arithmetic word problems, 10 "what does this Python program print", 8 JSON extractions checked against a schema and expected values, and 10 format instructions (line counts, prefixes, word counts, case, forbidden letters). Thinking is stripped before scoring. `scripts/verify-quality.py` recomputes every arithmetic answer and runs every program to confirm the expected outputs.
@@ -106,17 +113,15 @@ Code: `crates/anvil-core/src/bench/toolcheck.rs`.
 
 ## Share a result as a card
 
-**Make a card** (the picture button on a result's row, or in its detail) turns a result into a card that flips: the model and its speed on the front, the machine that ran it on the back, with a QR code. Copy the link and anyone can open and flip the card at `anvil.neorgon.com/card/`; copy or save the image to post both sides as one picture.
+Choose **Make a card** on Benchmarks or on a saved result. Flip the preview to check the hardware and settings. Copy a link or save both sides as a PNG. The QR code opens the same card. Very long labels may leave no room for a QR code.
 
-- The front shows the chat test's median decode speed (or the first single-request test when the run has no chat test), time to first token and prompt reading speed. Each tick is one token of one second, up to 640. Context shows only when the engine reported it.
-- The back names how it was measured: suite, one request at a time, thinking state and date. A noisy run says so on the front.
-- A card can hold up to five results: tick them in the dialog, or tick rows on the page and press **Card of N selected**. They must come from the same machine and the same thinking state. Bars or a list, fastest first; each line can be renamed, and two runs that would read the same show their day.
-- The title, your name, one of four colours and which setup details show are yours to choose. A detail you turn off is left out of the link too, not only hidden. Anvil remembers the look for the next card.
-- Cards need a result measured by Anvil that is not invalid, has a single-request speed and recorded its hardware.
-- The link holds the card, so nothing is uploaded and there is nothing to delete later. It also means anyone can edit the numbers in a link: the page says they are not checked. For numbers on a public list, share to [Community](COMMUNITY.md).
-- Chat apps preview every card link with the same picture, because the part of the link that holds the card is never sent to the site. Send the image when you want the numbers visible in the chat.
+- Start with a valid or noisy local Anvil result with hardware and a single-request speed. The front shows median chat decode speed, falling back to the first single-request test. A noisy run is marked. Context appears only when reported by the engine.
+- Select up to five results from the same machine with matching requested and effective thinking states. Choose bars or a list. Slots are shown per result when known. Check that models, suites and settings match before drawing conclusions about engines.
+- **Include GPU power** adds average draw on eligible single-GPU runs. A single result also shows estimated energy and sampling time. Uncheck the option to omit these readings from the image and link.
+- Customize the title, labels, colours and optional name. Anvil remembers the style and name locally. Hidden details stay out of the link.
+- Making a card uploads nothing. Anyone with the link can read or edit its figures. Sharing to [Community](COMMUNITY.md) is separate. Link previews use a common picture because the browser leaves the card data after the # out of the page request.
 
-The drawing is `src/lib/cardFace.ts` and the link format `src/lib/card.ts`; `pnpm site:card` builds both for the page in `site/card/`.
+The app and site share the same renderer and link format. Run `pnpm site:card` before serving `site/card/` locally.
 
 ## llmbench files
 

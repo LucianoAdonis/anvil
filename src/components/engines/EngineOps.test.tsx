@@ -1,7 +1,7 @@
 // Engine presence, API keys and model operations: the Models drawer, the key dialog, Run, the
 // status bar summary and the Engines cards.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../../lib/api", async (orig) => {
@@ -9,7 +9,11 @@ vi.mock("../../lib/api", async (orig) => {
   return { ...(await orig<typeof import("../../lib/api")>()), api: mockApi(), engineOpsApi: mockEngineOpsApi(), engineMoreApi: mockEngineMoreApi() };
 });
 
-import { api, engineOpsApi } from "../../lib/api";
+import { publishDetected } from "../../lib/engineStatus";
+import { deferred } from "../../test/deferred";
+import { ExperienceProvider } from "../../lib/experience";
+import { NavContext, parseModelIntent } from "../../lib/nav";
+import { api, engineOpsApi, type RunPlan, type ModelActionOutcome } from "../../lib/api";
 import * as f from "../../test/fixtures";
 import EngineModels from "./EngineModels";
 import EngineKeyDialog from "./EngineKeyDialog";
@@ -79,6 +83,80 @@ describe("API key dialog", () => {
 describe("Run this model", () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it("keeps only the latest plan, explains both waits, then focuses Chat for the loaded model", async () => {
+    const old = deferred<RunPlan>();
+    const latest = deferred<RunPlan>();
+    const load = deferred<ModelActionOutcome>();
+    const nav = vi.fn();
+    vi.mocked(engineOpsApi.runPlan).mockReturnValueOnce(old.promise).mockReturnValueOnce(latest.promise);
+    vi.mocked(engineOpsApi.run).mockReturnValueOnce(load.promise);
+    render(<NavContext.Provider value={nav}><RunModelButton target={{ path: "m.gguf", name: null, file_name: null }} label="m" /></NavContext.Provider>);
+    const run = screen.getByRole("button", { name: "Run m" });
+    await userEvent.click(run);
+    expect(screen.getByRole("status")).toHaveTextContent(/checking installed engines/i);
+    await userEvent.keyboard("{Escape}");
+    expect(run).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    const post = "POST /api/v1/models/load";
+    await act(async () => latest.resolve({ ...f.runPlan, steps: [post] }));
+    await act(async () => old.resolve({ ...f.runPlan, engine: "ollama" }));
+    const details = screen.getByText(post).closest("details");
+    expect(details).not.toHaveAttribute("open");
+    await userEvent.tab();
+    expect(screen.getByText(/technical details of the request/i)).toHaveFocus();
+    await userEvent.click(screen.getByText(/technical details of the request/i));
+    expect(details).toHaveAttribute("open");
+    expect(engineOpsApi.run).not.toHaveBeenCalled();
+    const confirm = screen.getByRole("button", { name: "Run with LM Studio" });
+    await userEvent.click(confirm);
+    expect(screen.getByRole("status")).toHaveTextContent(/loading the model into memory/i);
+    expect(screen.queryByRole("button", { name: "Chat with it" })).toBeNull();
+    await userEvent.click(confirm);
+    expect(engineOpsApi.run).toHaveBeenCalledTimes(1);
+    const base_url = "http://127.0.0.1:1235";
+    await act(async () => load.resolve({ engine: "lmstudio", model: "m", base_url, message: "Loaded", command: post, key: null, reused: false, note: null }));
+    expect(screen.getByRole("button", { name: "Chat with it" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(nav).toHaveBeenCalledWith("chat", expect.any(String));
+    expect(parseModelIntent(nav.mock.lastCall?.[1])).toEqual({ model: "m", engine_url: base_url });
+  });
+
+  it("opens request details for experts and retries a failed check without starting anything", async () => {
+    vi.mocked(api.settingsGet).mockResolvedValueOnce({ ...f.settings, experience: "expert" });
+    vi.mocked(engineOpsApi.runPlan).mockRejectedValueOnce("Check failed").mockResolvedValueOnce({ ...f.runPlan, steps: ["POST /api/v1/models/load"] });
+    render(<ExperienceProvider><RunModelButton target={{ path: "m.gguf", name: null, file_name: null }} label="m" /></ExperienceProvider>);
+    await userEvent.click(screen.getByRole("button", { name: "Run m" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Check failed");
+    await userEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect((await screen.findByText(/POST/)).closest("details")).toHaveAttribute("open");
+    expect(engineOpsApi.run).not.toHaveBeenCalled();
+  });
+
+  it("offers Chat directly when the guard finds an existing server", async () => {
+    vi.mocked(engineOpsApi.runPlan).mockResolvedValueOnce({ ...f.runPlan, steps: [], decision: { action: "reuse", base_url: "http://127.0.0.1:1235", owner: null, note: "Already serving." } });
+    render(<RunModelButton target={{ path: "m.gguf", name: null, file_name: null }} label="m" />);
+    await userEvent.click(screen.getByRole("button", { name: "Run m" }));
+    expect(await screen.findByRole("button", { name: "Chat with it" })).toHaveFocus();
+    expect(engineOpsApi.run).not.toHaveBeenCalled();
+  });
+
+  it("preselects an already loaded LM Studio model only at a matching detected address", async () => {
+    const nav = vi.fn();
+    publishDetected(f.engines);
+    vi.mocked(engineOpsApi.runPlan)
+      .mockResolvedValueOnce({ ...f.runPlan, steps: [] })
+      .mockResolvedValueOnce({ ...f.runPlan, steps: [], model: "another-id" });
+    render(<NavContext.Provider value={nav}><RunModelButton target={{ path: "m.gguf", name: null, file_name: null }} label="m" /></NavContext.Provider>);
+    const run = screen.getByRole("button", { name: "Run m" });
+    await userEvent.click(run);
+    await userEvent.click(await screen.findByRole("button", { name: "Chat with it" }));
+    expect(parseModelIntent(nav.mock.lastCall?.[1])).toEqual({ model: f.runPlan.model, engine_url: f.engines[0].base_url });
+    await userEvent.click(run);
+    expect(await screen.findByRole("button", { name: "Open Chat" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Chat with it" })).toBeNull();
+    expect(engineOpsApi.run).not.toHaveBeenCalled();
+  });
+
   it("shows the chosen engine and its command, and runs on confirmation", async () => {
     render(<RunModelButton target={{ path: "D:/m/q.gguf", file_name: "q.gguf", name: null }} label="q.gguf" />);
     await userEvent.click(screen.getByRole("button", { name: "Run q.gguf" }));
@@ -110,7 +188,10 @@ describe("Run this model", () => {
     expect(engineOpsApi.run).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: /run with llama.cpp/i }));
     expect(engineOpsApi.run).toHaveBeenCalledWith({ ...target, port: 9932 });
-    expect(await screen.findByText(/llama.cpp is starting with q.gguf on :9932/)).toBeInTheDocument();
+    // The mock engine snapshot has no such run. A failed readiness check must not offer Chat.
+    expect(await screen.findByRole("alert")).toHaveTextContent(/llama.cpp is not running.*9932/);
+    expect(screen.queryByRole("button", { name: "Chat with it" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled();
   });
 
   it("says nothing was started when Run finds the model already served", async () => {
