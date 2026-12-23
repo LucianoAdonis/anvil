@@ -1089,8 +1089,8 @@ impl Profile {
 
     /// Warnings for the preview: raw or `[extra]` flags that repeat a flag Anvil sets from a
     /// field (any spelling), flags the installed llama-server does not know or has removed, old
-    /// spellings current llama.cpp refuses, a quantized V cache with flash attention off, and
-    /// raw arguments or variables an engine does not take.
+    /// spellings current llama.cpp refuses, drafting with expert weights in RAM, a quantized V
+    /// cache with flash attention off, and raw arguments or variables an engine does not take.
     fn preview_warnings(&self, args: &[String], help: Option<&HelpFlags>, names: LlamaNames) -> Vec<String> {
         let mut warnings = Vec::new();
         let user: Vec<String> = flags_in(&self.extra_args().into_iter().chain(self.args.iter().cloned()).collect::<Vec<_>>());
@@ -1151,6 +1151,9 @@ impl Profile {
                 }
             }
         }
+        if self.engine == EngineKind::LlamaCpp && drafts_with_experts_in_ram(args) {
+            warnings.push(crate::optimize::SPLIT_DRAFT_WARNING.into());
+        }
         let quantized_v = self.kv_v().filter(|v| kv_is_quantized(v));
         if let (Some(v), Some(false)) = (quantized_v, self.flash_attention) {
             match self.engine {
@@ -1175,6 +1178,15 @@ impl Profile {
         }
         warnings
     }
+}
+
+/// Whether a llama-server command line drafts with a model (its own MTP head counts, n-gram
+/// drafting does not) while expert weights stay in RAM.
+fn drafts_with_experts_in_ram(args: &[String]) -> bool {
+    let flags = flags_in(args);
+    let has = |names: &[&str]| flags.iter().any(|f| names.contains(&f.as_str()));
+    let drafts = has(&["--spec-draft-model", "--model-draft", "-md"]) || args.windows(2).any(|w| w[0] == "--spec-type" && w[1].contains("draft-"));
+    drafts && has(&["--cpu-moe", "-cmoe", "--n-cpu-moe", "-ncmoe"])
 }
 
 /// Engines that take a vision projector on the command line (`--mmproj`).
@@ -1805,6 +1817,20 @@ repeat_penalty = 1.1
         assert!(old.args.is_empty() && old.env.is_empty());
         let text = old.to_toml().unwrap();
         assert!(!text.contains("[env]") && !text.contains("args"));
+    }
+
+    #[test]
+    fn warns_when_drafting_with_experts_in_ram() {
+        let warned = |p: &Profile| p.command_preview("llama-server", None).warnings.iter().any(|w| w.contains("drafting can backfire"));
+        let base = Profile { name: "p".into(), engine: EngineKind::LlamaCpp, model: "/m.gguf".into(), ..Profile::default() };
+        let split = Profile { cpu_moe: Some(CpuMoe::Layers(20)), ..base.clone() };
+        assert!(!warned(&split), "no drafting");
+        assert!(!warned(&Profile { draft_model: Some("/d.gguf".into()), ..base.clone() }), "no experts in RAM");
+        assert!(warned(&Profile { draft_model: Some("/d.gguf".into()), ..split.clone() }));
+        assert!(warned(&Profile { spec_type: Some("draft-mtp".into()), ..split.clone() }));
+        assert!(!warned(&Profile { spec_type: Some("ngram-mod".into()), ..split.clone() }), "n-gram drafting runs no model");
+        // Raw arguments count too.
+        assert!(warned(&Profile { args: vec!["-md".into(), "/d.gguf".into(), "-ncmoe".into(), "20".into()], ..base }));
     }
 
     #[test]

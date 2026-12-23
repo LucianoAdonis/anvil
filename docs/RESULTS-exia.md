@@ -124,7 +124,38 @@ VRAM and RAM, plus a 111 GB Engram lookup table read from the NVMe disk. llama.c
 - Electricity: 45.7 Wh for the 9.5 minute suite (7,842 tokens written, 88,940 read): GPU 22.0 Wh
   (140 W mean, 23 W idle) and CPU package 23.7 Wh (151 W mean, 35 W idle). RAM, disk, fans and
   power supply losses are not measured, so the whole PC used more.
-- This measures speed only; no quality check was run.
+- This measures speed only; the quality check ran later, on Basalt (below).
+
+### The same weights on Basalt, about 4 times faster
+
+Basalt 0.10.0 with the same IQ1_M weights and Engram table, converted into a `.basalt` pack together
+with Unsloth's Q8_0 DSpark drafter. Context 32768, thinking off and observed off, one run per
+setting, no errors. Basalt kept 9.5 GiB of rarely used experts on the SSD.
+
+| Standard suite | llama.cpp | Basalt, default drafting | Basalt, `spec 3` | Basalt, `spec 0` (no drafting) |
+|---|---:|---:|---:|---:|
+| chat, decode tok/s | 18.9 | **57.1** | 58.3 | 55.7 |
+| long-output, decode tok/s | 20.0 | **80.1** | 75.4 | 69.0 |
+| prefill-16k, prefill tok/s | 985 | 3,030 | 3,039 | 3,054 |
+| prefill-16k, TTFT s | 16.7 | 4.6 | 4.6 | 4.6 |
+| Suite time | 9.5 min | 2.8 min | 2.8 min | 2.9 min |
+| GPU + CPU package energy | 45.7 Wh | 19.6 Wh | 19.6 Wh | 20.7 Wh |
+
+- Keep Basalt's defaults: neither drafting setting beat them beyond the noise. Every run is marked
+  noisy, because the speed climbs (66 to 83 tok/s on long output) as Basalt moves busy experts to the GPU.
+- Quality check on Basalt with 4 slots: **34 of 41** (83%) in 48 s; arithmetic 11/13, code 6/10,
+  format 9/10, JSON 8/8. Tool check: 7 of 7 with every tool and 7 of 7 with the loadout.
+- Parallel sweep with 4 slots: 17.7, 26.5 and 32.6 tok/s in total for 1, 2 and 4 requests at once.
+
+### A setting that backfires: drafting on llama.cpp with the model split
+
+Adding DeepSeek's own DSpark drafter to the llama.cpp command above (`-md <dspark MXFP4> -ngld 999
+--spec-type draft-dspark`) made it **about 9 times slower**: about 2 tok/s instead of 20, and about 60 to 98 tok/s
+reading a 16K prompt instead of 985. It was stopped after 35 minutes, before the suite ended. More than half
+of the drafts were accepted, so the drafts were not the problem; the likely cause (not measured) is
+the 8.5 GB drafter pushing the model out of memory that was already full. Mistral 5 Nano showed the same with MTP
+(63 against 25 tok/s). Anvil's Optimizer keeps drafting off in this case, and a profile's command
+preview warns about it.
 
 ## The honest picture
 

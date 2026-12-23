@@ -186,7 +186,7 @@ const VRAM_TARGET: f64 = 0.95;
 /// In sparse mixture-of-experts models the experts hold most of the weights. Rule of thumb.
 const MOE_EXPERT_SHARE: f64 = 0.9;
 /// Why drafting stays off for llama.cpp when part of the model sits in system RAM.
-const SPLIT_DRAFT_WARNING: &str = "With part of the model in system RAM, MTP drafting made llama.cpp 2.5 times slower: 63 against 25 tok/s (Mistral 5 Nano 95B with experts in RAM, llama.cpp b13525; Measured on the author's RTX 5090 PC, 2026-12-19, n=2 runs). Keep drafting off unless the whole model fits the GPU.";
+pub(crate) const SPLIT_DRAFT_WARNING: &str = "With part of the model in system RAM, drafting can backfire badly on llama.cpp: MTP drafting made Mistral 5 Nano 95B 2.5 times slower (63 against 25 tok/s; 2026-12-19, n=2 runs), and a DSpark draft model made DeepSeek V4.1 Flash 1214 about 9 times slower (20 against 2 tok/s; 2026-12-22, n=1 run, stopped early). Measured on the author's RTX 5090 PC with llama.cpp b13525. Keep drafting off unless the whole model fits the GPU.";
 /// Extra VRAM left free when a model is split between GPU and RAM. The fit estimate ran about
 /// 1.6 GB short there: `--n-cpu-moe 19` planned for 95% of a 32 GB card filled it to 32.0 GB
 /// (Mistral 5 Nano 95B, llama.cpp b13525; Measured on the author's RTX 5090 PC, 2026-12-19, n=2
