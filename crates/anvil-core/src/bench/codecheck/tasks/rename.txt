@@ -1,0 +1,176 @@
+title: Change a function used in four files
+kind: refactor
+prompt:
+In `src/users.js`, `getUser(id)` throws when the user does not exist, and its callers rely on that in different ways. Replace it with `findUser(id)`, which returns the user or `null` and never throws. Remove `getUser` completely, and update every file that uses it so the behaviour the rest of the program sees stays the same:
+`greeting(id)` still says `Hello, guest` for an unknown user, `ownerName(post)` still throws `Unknown user <id>` for one, and `teamEmails(ids)` still skips unknown users.
+=== src/users.js
+const USERS = {
+  1: { id: 1, name: "Ada", email: "ada@example.com" },
+  2: { id: 2, name: "Linus", email: "linus@example.com" },
+  3: { id: 3, name: "Grace", email: "" },
+};
+
+function getUser(id) {
+  const user = USERS[id];
+  if (!user) throw new Error(`Unknown user ${id}`);
+  return user;
+}
+
+module.exports = { getUser };
+=== src/greeting.js
+const { getUser } = require("./users");
+
+function greeting(id) {
+  try {
+    return `Hello, ${getUser(id).name}`;
+  } catch {
+    return "Hello, guest";
+  }
+}
+
+module.exports = { greeting };
+=== src/posts.js
+const users = require("./users");
+
+function ownerName(post) {
+  return users.getUser(post.owner).name;
+}
+
+module.exports = { ownerName };
+=== src/teams.js
+const { getUser: lookup } = require("./users");
+
+function teamEmails(ids) {
+  const out = [];
+  for (const id of ids) {
+    try {
+      out.push(lookup(id).email);
+    } catch {
+      // Not a user any more.
+    }
+  }
+  return out;
+}
+
+module.exports = { teamEmails };
+=== src/index.js
+module.exports = {
+  ...require("./greeting"),
+  ...require("./posts"),
+  ...require("./teams"),
+  getUser: require("./users").getUser,
+};
+=== test/users.test.js
+const app = require("../src/index");
+
+test("greets a user", () => assert.equal(app.greeting(1), "Hello, Ada"));
+test("finds a user", () => assert.equal(app.findUser(2).name, "Linus"));
+test("an unknown user is null", () => assert.equal(app.findUser(99), null));
+=== hidden
+const app = require("../src/index");
+const users = require("../src/users");
+
+test("findUser", () => {
+  assert.equal(users.findUser(1).email, "ada@example.com");
+  assert.equal(users.findUser(99), null);
+  assert.equal(users.findUser(undefined), null);
+  assert.equal(app.findUser, users.findUser);
+});
+test("getUser is gone", () => {
+  assert.equal("getUser" in users, false);
+  assert.equal("getUser" in app, false);
+});
+test("greeting", () => assert.deepEqual([app.greeting(2), app.greeting(99)], ["Hello, Linus", "Hello, guest"]));
+test("ownerName", () => assert.equal(app.ownerName({ owner: 3 }), "Grace"));
+test("ownerName still throws", () => assert.throws(() => app.ownerName({ owner: 99 }), /^Unknown user 99$/));
+test("teamEmails keeps an empty email and skips unknown users", () => {
+  assert.deepEqual(app.teamEmails([1, 99, 3, 2]), ["ada@example.com", "", "linus@example.com"]);
+});
+=== solution src/users.js
+const USERS = {
+  1: { id: 1, name: "Ada", email: "ada@example.com" },
+  2: { id: 2, name: "Linus", email: "linus@example.com" },
+  3: { id: 3, name: "Grace", email: "" },
+};
+
+function findUser(id) {
+  return USERS[id] ?? null;
+}
+
+module.exports = { findUser };
+=== solution src/greeting.js
+const { findUser } = require("./users");
+
+function greeting(id) {
+  return `Hello, ${findUser(id)?.name ?? "guest"}`;
+}
+
+module.exports = { greeting };
+=== solution src/posts.js
+const { findUser } = require("./users");
+
+function ownerName(post) {
+  const user = findUser(post.owner);
+  if (!user) throw new Error(`Unknown user ${post.owner}`);
+  return user.name;
+}
+
+module.exports = { ownerName };
+=== solution src/teams.js
+const { findUser } = require("./users");
+
+function teamEmails(ids) {
+  return ids.map(findUser).filter(Boolean).map((u) => u.email);
+}
+
+module.exports = { teamEmails };
+=== solution src/index.js
+module.exports = {
+  ...require("./greeting"),
+  ...require("./posts"),
+  ...require("./teams"),
+  findUser: require("./users").findUser,
+};
+=== wrong src/users.js
+const USERS = {
+  1: { id: 1, name: "Ada", email: "ada@example.com" },
+  2: { id: 2, name: "Linus", email: "linus@example.com" },
+  3: { id: 3, name: "Grace", email: "" },
+};
+
+function findUser(id) {
+  return USERS[id] ?? null;
+}
+
+module.exports = { findUser };
+=== wrong src/greeting.js
+const { findUser } = require("./users");
+
+function greeting(id) {
+  return `Hello, ${findUser(id)?.name ?? "guest"}`;
+}
+
+module.exports = { greeting };
+=== wrong src/posts.js
+const users = require("./users");
+
+function ownerName(post) {
+  return users.findUser(post.owner).name;
+}
+
+module.exports = { ownerName };
+=== wrong src/teams.js
+const { findUser } = require("./users");
+
+function teamEmails(ids) {
+  return ids.map((id) => findUser(id)?.email).filter(Boolean);
+}
+
+module.exports = { teamEmails };
+=== wrong src/index.js
+module.exports = {
+  ...require("./greeting"),
+  ...require("./posts"),
+  ...require("./teams"),
+  findUser: require("./users").findUser,
+};

@@ -1,0 +1,189 @@
+title: Teach a calculator about priority
+kind: feature
+prompt:
+`evaluate(text, variables)` in `src/formula.js` works strictly from left to right, so `2 + 3 * 4` gives 20. Rewrite it to follow the usual rules, without `eval` or `Function`.
+It must support numbers (`12`, `0.5`, `.5`), names looked up in `variables` (letters, digits and `_`, not starting with a digit), brackets, `+ - * / %`, `^` for powers, a minus sign in front of a value, and the calls `min(...)`, `max(...)` (one or more arguments) and `abs(x)`. Spaces do not matter.
+`^` goes first and groups from the right (`2 ^ 3 ^ 2` is 512). The minus in front of a value comes after `^` (`-2 ^ 2` is -4) but may also follow any operator (`2 ^ -1` is 0.5, `3 * -2` is -6). `* / %` come next and `+ -` last, both from the left.
+Errors are thrown as `Error`: `Unknown name "x"` for a missing variable or function, `Division by zero` for `/` or `%` by 0, and a message containing `Unexpected` for anything else that is not a valid formula, including an empty text.
+=== src/formula.js
+function evaluate(text, variables = {}) {
+  const parts = text.trim().split(/\s+/);
+  const value = (t) => (t in variables ? variables[t] : Number(t));
+  let result = value(parts[0]);
+  for (let i = 1; i < parts.length; i += 2) {
+    const right = value(parts[i + 1]);
+    if (parts[i] === "+") result += right;
+    if (parts[i] === "-") result -= right;
+    if (parts[i] === "*") result *= right;
+    if (parts[i] === "/") result /= right;
+  }
+  return result;
+}
+
+module.exports = { evaluate };
+=== test/formula.test.js
+const { evaluate } = require("../src/formula");
+
+test("times before plus", () => assert.equal(evaluate("2 + 3 * 4"), 14));
+test("variables", () => assert.equal(evaluate("a * (b - 1)", { a: 3, b: 5 }), 12));
+test("minus in front of a power", () => assert.equal(evaluate("-2 ^ 2"), -4));
+=== hidden
+const { evaluate } = require("../src/formula");
+const ok = (text, want, vars) => test(text, () => assert.equal(evaluate(text, vars), want));
+const bad = (text, want, vars) => test(`refuses ${JSON.stringify(text)}`, () => assert.throws(() => evaluate(text, vars), want));
+
+ok("10-4-3", 3);
+ok("100 / 10 / 5", 2);
+ok("7 % 4 * 2", 6);
+ok("2 ^ 3 ^ 2", 512);
+ok("(2 ^ 3) ^ 2", 64);
+ok("2 ^ -1", 0.5);
+ok("2 ^ -1 ^ 2", 0.5);
+ok("3 * -2", -6);
+ok("4 - -3", 7);
+ok("--3", 3);
+ok("-(2 + 3) * 2", -10);
+ok(".5+0.25", 0.75);
+ok("max(1, 2 * 3, min(9, 4))", 6);
+ok("abs(-3) ^ 2", 9);
+ok("max(-1)", -1);
+ok("rate_2 * n", 6, { rate_2: 1.5, n: 4 });
+ok("zero + 1", 1, { zero: 0 });
+bad("x + 1", /^Unknown name "x"$/);
+bad("toString", /^Unknown name "toString"$/, {});
+bad("sqrt(4)", /^Unknown name "sqrt"$/);
+bad("1 / (2 - 2)", /^Division by zero$/);
+bad("5 % 0", /^Division by zero$/);
+for (const t of ["", "  ", "1 +", "* 2", "(1 + 2", "1 + 2)", "1 2", "2 (3)", "1.2.3", "min()", "abs(1, 2)", "max(1,)", "1 $ 2", "+"]) bad(t, /Unexpected/);
+=== solution src/formula.js
+const FUNCTIONS = { min: Math.min, max: Math.max, abs: Math.abs };
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+function tokenize(text) {
+  const tokens = [];
+  const re = /\s*(?:(\d+(?:\.\d+)?|\.\d+)|([A-Za-z_]\w*)|([-+*/%^(),]))/y;
+  const end = text.trimEnd().length;
+  while (re.lastIndex < end) {
+    const at = re.lastIndex;
+    const m = re.exec(text);
+    if (!m) throw new Error(`Unexpected "${text.slice(at).trim()[0]}"`);
+    tokens.push(m[1] ? { number: Number(m[1]) } : m[2] ? { name: m[2] } : { op: m[3] });
+  }
+  return tokens;
+}
+
+function evaluate(text, variables = {}) {
+  const tokens = tokenize(text);
+  let i = 0;
+  const peek = (...ops) => i < tokens.length && ops.includes(tokens[i].op);
+  const unexpected = () => {
+    const t = tokens[i];
+    throw new Error(t ? `Unexpected "${t.op ?? t.name ?? t.number}"` : "Unexpected end");
+  };
+  const expect = (op) => (peek(op) ? i++ : unexpected());
+
+  const sum = () => {
+    let left = product();
+    while (peek("+", "-")) left = tokens[i++].op === "+" ? left + product() : left - product();
+    return left;
+  };
+  const product = () => {
+    let left = unary();
+    while (peek("*", "/", "%")) {
+      const op = tokens[i++].op;
+      const right = unary();
+      if (op !== "*" && right === 0) throw new Error("Division by zero");
+      left = op === "*" ? left * right : op === "/" ? left / right : left % right;
+    }
+    return left;
+  };
+  const unary = () => {
+    if (!peek("-")) return power();
+    i++;
+    return -unary();
+  };
+  const power = () => {
+    const base = atom();
+    if (!peek("^")) return base;
+    i++;
+    return base ** unary();
+  };
+  const atom = () => {
+    const t = tokens[i];
+    if (!t) unexpected();
+    if (t.number !== undefined) return i++, t.number;
+    if (t.name) {
+      i++;
+      if (peek("(")) {
+        if (!has(FUNCTIONS, t.name)) throw new Error(`Unknown name "${t.name}"`);
+        i++;
+        const args = [sum()];
+        while (peek(",")) i++, args.push(sum());
+        if (t.name === "abs" && args.length > 1) throw new Error("Unexpected argument");
+        expect(")");
+        return FUNCTIONS[t.name](...args);
+      }
+      if (!has(variables, t.name)) throw new Error(`Unknown name "${t.name}"`);
+      return variables[t.name];
+    }
+    expect("(");
+    const value = sum();
+    expect(")");
+    return value;
+  };
+
+  const value = sum();
+  if (i < tokens.length) unexpected();
+  return value;
+}
+
+module.exports = { evaluate };
+=== wrong src/formula.js
+function evaluate(text, variables = {}) {
+  const tokens = text.match(/\d*\.?\d+|\w+|[-+*/%^(),]/g) || [];
+  let i = 0;
+  const sum = () => {
+    let left = product();
+    while (tokens[i] === "+" || tokens[i] === "-") left = tokens[i++] === "+" ? left + product() : left - product();
+    return left;
+  };
+  const product = () => {
+    let left = power();
+    while (["*", "/", "%"].includes(tokens[i])) {
+      const op = tokens[i++], right = power();
+      if (op !== "*" && right === 0) throw new Error("Division by zero");
+      left = op === "*" ? left * right : op === "/" ? left / right : left % right;
+    }
+    return left;
+  };
+  const power = () => {
+    if (tokens[i] === "-") return i++, -power();
+    const base = atom();
+    if (tokens[i] !== "^") return base;
+    i++;
+    return base ** power();
+  };
+  const atom = () => {
+    const t = tokens[i++];
+    if (t === undefined) throw new Error("Unexpected end");
+    if (t === "(") {
+      const v = sum();
+      if (tokens[i++] !== ")") throw new Error("Unexpected token");
+      return v;
+    }
+    if (tokens[i] === "(" && ["min", "max", "abs"].includes(t)) {
+      const args = [];
+      do { i++; args.push(sum()); } while (tokens[i] === ",");
+      i++;
+      return Math[t](...args);
+    }
+    if (/^[\d.]/.test(t)) return Number(t);
+    if (!(t in variables)) throw new Error(`Unknown name "${t}"`);
+    return variables[t];
+  };
+  const v = sum();
+  if (i < tokens.length) throw new Error("Unexpected token");
+  return v;
+}
+
+module.exports = { evaluate };

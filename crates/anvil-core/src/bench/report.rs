@@ -106,7 +106,7 @@ pub fn to_markdown(r: &BenchResult) -> String {
         }
         s.push('\n');
     }
-    // Quality checks and tool checks have no speed scenarios: no empty table.
+    // Quality, tool and code checks have no speed scenarios: no empty table.
     if !r.scenarios.is_empty() {
         s.push_str("| Scenario | Parallel | Prompt tok | Output tok | Runs | TTFT s (median) | Prefill tok/s | Decode tok/s (median ± sd) | Total tok/s | Errors |\n");
         s.push_str("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n");
@@ -137,6 +137,24 @@ pub fn to_markdown(r: &BenchResult) -> String {
         }
         for i in t.items.iter().filter(|i| !i.passed) {
             s.push_str(&format!("\n- missed {} ({}): {}", i.task, i.mode, i.problem.clone().unwrap_or_default()));
+        }
+        s.push('\n');
+    }
+    if let Some(c) = &r.code_check {
+        s.push_str(&format!("\n## Code check: solved {} of {}\n\n", c.solved, c.tasks));
+        s.push_str(&format!("{:.0} s per task (middle value), {} tool calls, {} failed", c.median_seconds, c.tool_calls, c.failed_calls));
+        if let Some(wh) = c.gpu_wh_per_solved {
+            s.push_str(&format!(", {wh:.2} Wh per solved {} (GPU only)", if c.passes > 1 { "attempt" } else { "task" }));
+        }
+        if c.passes > 1 {
+            s.push_str(&format!(". A task counts when all {} passes solved it; {} were solved only sometimes", c.passes, c.sometimes));
+        }
+        s.push_str(".\n\n| Task | Pass | Solved | Hidden tests | Steps | Time |\n|---|---:|---|---:|---:|---:|\n");
+        for i in &c.items {
+            s.push_str(&format!("| {} | {} | {} | {} of {} | {} | {:.0} s |\n", i.title, i.pass, if i.solved { "yes" } else { "no" }, i.hidden_passed, i.hidden_total, i.steps, i.seconds));
+        }
+        for i in c.items.iter().filter(|i| !i.solved) {
+            s.push_str(&format!("\n- not solved, {} (pass {}): {}", i.title, i.pass, i.problem.clone().unwrap_or_default().replace('\n', " ")));
         }
         s.push('\n');
     }

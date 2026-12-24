@@ -47,8 +47,8 @@ USAGE:
                                    Share a result with the community server (opt-in)
   anvil community [--model ID] [--url URL] [--json]
                                    List results others shared
-  anvil run <quality|tool-check|multi-agent|thinking-pair|parallel-sweep|suite> (--url URL --model ID | --profile NAME)
-            [--thinking off|on|default] [--suite S] [--levels 1,2,4] [--turns N] [--label L] [--json]
+  anvil run <quality|tool-check|code-check|multi-agent|thinking-pair|parallel-sweep|suite> (--url URL --model ID | --profile NAME)
+            [--thinking off|on|default] [--suite S] [--levels 1,2,4] [--turns N] [--passes N] [--label L] [--json]
                                    Run any of the app's run types and save the result
                                    (thinking defaults to off, unlike bench)
   anvil tune <file.gguf> [--goal chat|coding|subagents|extraction|longdocs] [--server PATH]
@@ -495,7 +495,7 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
             }
         }
         Some("run") => {
-            // Any run type the app offers (quality, tool-check, multi-agent, thinking-pair, parallel-sweep, suite).
+            // Any run type the app offers (quality, tool-check, code-check, multi-agent, thinking-pair, parallel-sweep, suite).
             let run_type = c.arg(0).map(String::from).ok_or_else(|| invalid("run needs a run type"))?;
             let settings = store.settings()?;
             let found = detect::detect_local(&settings.ports, None).await;
@@ -521,6 +521,10 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 Some(t) => Some(t.parse().map_err(|_| invalid(format!("--turns must be a number, not {t}")))?),
                 None => None,
             };
+            let passes = match c.get("passes") {
+                Some(p) => Some(p.parse().map_err(|_| invalid(format!("--passes must be a number, not {p}")))?),
+                None => None,
+            };
             let req = anvil_core::bench::modes::TypedRequest {
                 run_type: run_type.clone(),
                 base_url: url,
@@ -534,6 +538,7 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 suite: c.get("suite"),
                 levels,
                 agent_turns,
+                passes,
                 label: c.get("label"),
                 gpu_sampling: Some(true),
             };
@@ -544,12 +549,24 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 Progress::Scenario { index, total, id } => println!("  [{}/{}] {id}", index + 1, total),
                 Progress::Quality { done, total, id, passed, .. } => println!("      {done}/{total} {id}: {}", if passed { "pass" } else { "fail" }),
                 Progress::ToolCheck { done, total, id, mode, passed, error } => println!("      {done}/{total} {id} ({mode}): {}", error.map(|e| format!("error {e}")).unwrap_or_else(|| if passed { "pass".into() } else { "fail".into() })),
+                Progress::CodeCheck { done, total, title, solved, seconds, problem, .. } => {
+                    println!("      {done}/{total} {title}: {} in {seconds:.0}s{}", if solved { "solved" } else { "not solved" }, problem.map(|p| format!(" ({})", p.replace('\n', " "))).unwrap_or_default())
+                }
                 Progress::AgentTurn { agents, agent, turn, turns, latency_s, error } => {
                     println!("      {agents} agents: agent {agent} turn {turn}/{turns} {latency_s:.1}s{}", error.map(|e| format!(" error {e}")).unwrap_or_default())
                 }
                 _ => {}
             });
-            let results = anvil_core::bench::modes::run_typed(req, hw, Arc::new(AtomicBool::new(false)), on_progress).await?;
+            // Ctrl+C ends the run and still saves what finished, marked as cancelled.
+            let cancel = Arc::new(AtomicBool::new(false));
+            let stop = cancel.clone();
+            tokio::spawn(async move {
+                if tokio::signal::ctrl_c().await.is_ok() {
+                    eprintln!("Stopping; what finished is saved.");
+                    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            });
+            let results = anvil_core::bench::modes::run_typed(req, hw, cancel, on_progress).await?;
             for result in &results {
                 let path = store.save_result(result)?;
                 if !json {

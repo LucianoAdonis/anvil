@@ -26,6 +26,8 @@ export interface QueueItemSpec {
   profile: string | null;
   levels: number[] | null;
   agentTurns: number | null;
+  /** Code check only; queues saved before it existed have none. */
+  passes?: number | null;
   label: string | null;
 }
 
@@ -312,6 +314,7 @@ async function runNext(): Promise<void> {
               suite: item.runType === "thinking-pair" ? item.suite : null,
               levels: item.levels,
               agent_turns: item.runType === "multi-agent" ? item.agentTurns : null,
+              passes: item.runType === "code-check" ? item.passes ?? 1 : null,
               label: item.label,
               gpu_sampling: true,
             });

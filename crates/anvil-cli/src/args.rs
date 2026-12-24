@@ -43,7 +43,7 @@ fn spec(cmd: &str) -> Option<(&'static [&'static str], &'static [&'static str])>
         "profiles" => (&[], &["json", "toml", "cmd"]),
         "share" => (&["url"], &["yes"]),
         "community" => (&["model", "url"], &["json"]),
-        "run" => (&["url", "model", "profile", "thinking", "suite", "levels", "turns", "label"], &["json"]),
+        "run" => (&["url", "model", "profile", "thinking", "suite", "levels", "turns", "passes", "label"], &["json"]),
         "build" => (&["tier"], &[]),
         "tune" => (&["goal", "server", "profile", "draft", "context", "agents", "trials", "minutes", "save"], &["json"]),
         _ => return None,
@@ -127,6 +127,11 @@ mod tests {
         assert_eq!(c.positional, ["show", "qwen"]);
         assert!(c.has("toml"));
         assert_eq!(p("").unwrap(), Cmd::default());
+    }
+
+    #[test]
+    fn a_code_check_takes_passes() {
+        assert_eq!(p("run code-check --model m --passes 3").unwrap().get("passes").as_deref(), Some("3"));
     }
 
     #[test]
