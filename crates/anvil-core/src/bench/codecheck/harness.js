@@ -7,14 +7,21 @@
   const state = { registered: 0, passed: 0, failures: [], running: null, done: false, log: "" };
   Object.defineProperty(globalThis, "__report", { value: () => stringify(state), writable: false, configurable: false });
 
-  const show = (v) => {
+  const show = (v, depth = 0) => {
     if (typeof v === "string") return stringify(v);
     if (v instanceof Error) return `${v.name}: ${v.message}`;
     if (typeof v === "bigint") return `${v}n`;
     if (v instanceof Map) return `Map ${show([...v])}`;
     if (v instanceof Set) return `Set ${show([...v])}`;
     if (typeof v === "function" || typeof v === "symbol" || v === undefined || typeof v === "number") return String(v);
-    try { return stringify(v) ?? String(v); } catch { return String(v); }
+    if (v === null || typeof v === "boolean") return String(v);
+    // Not JSON.stringify: it prints undefined in an array as null and leaves it out of objects.
+    try {
+      if (v instanceof Date) return stringify(v);
+      if (depth > 5) return "...";
+      if (Array.isArray(v)) return `[${Array.from(v, (x) => show(x, depth + 1)).join(",")}]`;
+      return `{${Object.keys(v).map((k) => `${stringify(k)}:${show(v[k], depth + 1)}`).join(",")}}`;
+    } catch { return Object.prototype.toString.call(v); }
   };
   const short = (s) => (s.length > 300 ? s.slice(0, 300) + "..." : s);
   const log = (...a) => { if (state.log.length < 2000) state.log += a.map((v) => (typeof v === "string" ? v : show(v))).join(" ") + "\n"; };

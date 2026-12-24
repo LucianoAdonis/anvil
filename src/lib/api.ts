@@ -1166,6 +1166,8 @@ export interface CodeCheckItem {
   failed_calls: number;
   test_runs: number;
   files_changed: string[];
+  /** The changed files as the model left them, kept when the task was not solved. */
+  work?: Record<string, string>;
   seconds: number;
   thinking_signals: string[];
   answer: string;

@@ -150,6 +150,8 @@ mod tests {
         );
         assert_eq!((r.registered, r.passed, r.done, r.ok()), (3, 2, true, false));
         assert_eq!(r.failures[0].error, "expected [3], got [2]");
+        let r2 = run("", "test('u', () => assert.deepEqual([undefined, null, { a: undefined }], [1]));");
+        assert_eq!(r2.failures[0].error, "expected [1], got [undefined,null,{\"a\":undefined}]");
         assert!(r.text().contains("2 of 3 tests passed.") && r.text().contains("hi {\"a\":1}"));
     }
 

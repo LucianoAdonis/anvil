@@ -144,7 +144,7 @@ pub fn to_markdown(r: &BenchResult) -> String {
         s.push_str(&format!("\n## Code check: solved {} of {}\n\n", c.solved, c.tasks));
         s.push_str(&format!("{:.0} s per task (middle value), {} tool calls, {} failed", c.median_seconds, c.tool_calls, c.failed_calls));
         if let Some(wh) = c.gpu_wh_per_solved {
-            s.push_str(&format!(", {wh:.2} Wh per solved task (GPU only)"));
+            s.push_str(&format!(", {wh:.2} Wh per solved {} (GPU only)", if c.passes > 1 { "attempt" } else { "task" }));
         }
         if c.passes > 1 {
             s.push_str(&format!(". A task counts when all {} passes solved it; {} were solved only sometimes", c.passes, c.sometimes));

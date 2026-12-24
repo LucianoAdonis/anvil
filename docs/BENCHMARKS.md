@@ -129,15 +129,17 @@ Can this model, on this engine, fix real code? The code check gives it ten small
 | formula | a calculator with precedence, functions and errors |
 | history | undo and redo with nested groups that can fail |
 
-**What the numbers mean.** The score is tasks solved. Time per task is the middle value. Energy per solved task is what the GPU used in the whole run divided by the solved attempts: the GPU only, not the whole PC, and only where Anvil can read GPU power (NVIDIA). An unsolved task shows the first hidden test that failed.
+**What the numbers mean.** The score is tasks solved. Time per task is the middle value. Energy per solved task is what the GPU used in the whole run divided by the solved attempts: the GPU only, not the whole PC, and only where Anvil can read GPU power (NVIDIA). With three runs per task it is per solved attempt. An unsolved task shows the first hidden test that failed and keeps what the model wrote.
 
 **Once or three times.** Once runs greedy (temperature 0). Three times runs at temperature 0.6 with a different seed each time, and a task counts only when every run solved it, so it also shows how steady the model is. Compare results only when they ran the same number of times. On the command line: `anvil run code-check --url URL --model ID --passes 3` (1 to 5).
 
-**Limits.** Each task gets 30 steps and 10 minutes; running out counts as not solved unless the work left behind passes. Load the model with at least 16K of context per request; with less, the result is marked noisy. Replies are capped at 4,096 tokens a step with thinking off and 16,384 otherwise, and at a third of the context.
+**Limits.** The model may add tests of its own, but not change the ones it was given. Each task gets 30 steps and 10 minutes; running out counts as not solved unless the work left behind passes. Load the model with at least 16K of context per request; with less, the result is marked noisy. Replies are capped at 4,096 tokens a step with thinking off and 16,384 otherwise, and at a third of the context.
 
-**Is it safe to run?** Yes. The projects exist only in memory, and their code runs in a small JavaScript engine built into Anvil (QuickJS) that has no files, processes, network or timers, with limits on time and memory. Nothing the model writes reaches your disk, and no Docker is needed.
+**Is it safe to run?** Yes. The projects exist only in memory, and their code runs in a small JavaScript engine built into Anvil (QuickJS) that has no files, processes, network or timers, with limits on time and memory. Nothing the model writes ever runs outside it, and no Docker is needed. The result file keeps the text of unsolved tasks, so you can read what went wrong.
 
 It is Anvil's own check, ten tasks in one language, not a published benchmark: a difference of one task between two models means little. The tasks are public in this repository, so later models may have seen them. Code checks are not shared to Community yet.
+
+First real runs (RTX 5090, 2026-12-24, llama.cpp b13525, 32K of context, thinking off, once): Qwen3.5-9B Q4_K_M solved 2 of 10 (19 s per task, 21 Wh of GPU energy per solved task) and Qwen3.8-27B UD-Q4_K_XL solved 6 of 10 (16 s, 16 Wh). They ran before the model could add its own tests, so later scores can differ a little.
 
 Code: `crates/anvil-core/src/bench/codecheck/`. Each task is a text file in `tasks/` that also holds a right solution and a plausible wrong fix; a unit test checks that the hidden tests tell them apart.
 

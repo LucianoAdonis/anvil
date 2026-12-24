@@ -28,7 +28,7 @@ use tasks::{is_test_file, Task, HIDDEN};
 
 pub const CODECHECK_VERSION: &str = "anvil-codecheck/1";
 pub const DISCLAIMER: &str = "Anvil's own code check: ten small JavaScript projects graded by hidden tests. Not a published benchmark.";
-pub const SYSTEM: &str = "You are a careful programmer working on a small JavaScript project (CommonJS modules, no packages, no network). Use the tools to read the files, make the change and run the tests. The visible tests do not cover everything that is asked for, so check the task's rules yourself. You cannot change files in test/. When the work is done, answer with one short sentence.";
+pub const SYSTEM: &str = "You are a careful programmer working on a small JavaScript project (CommonJS modules, no packages, no network). Use the tools to read the files, make the change and run the tests. The visible tests do not cover everything that is asked for, so check the task's rules yourself. You cannot change the tests that are there, but you can add your own files named test/<name>.test.js (with test, assert.equal, assert.deepEqual and assert.throws); run_tests is the only way to run code. When the work is done, answer with one short sentence.";
 pub const MAX_STEPS: u32 = 30;
 /// A task that takes longer counts as not solved.
 pub const TASK_LIMIT: Duration = Duration::from_secs(600);
@@ -71,7 +71,7 @@ pub fn project_tools() -> Vec<McpTool> {
         tool("read_file", "Read a file.", json!({"path": path()}), &["path"], true),
         tool("write_file", "Create a file, or replace the whole content of one.", json!({"path": path(), "content": s("The full new content")}), &["path", "content"], false),
         tool("edit_file", "Replace one piece of text in a file. old_text must appear exactly once.", json!({"path": path(), "old_text": s("Text to replace, exactly as in the file"), "new_text": s("Text to put there")}), &["path", "old_text", "new_text"], false),
-        tool("run_tests", "Run the project's visible tests.", json!({}), &[], true),
+        tool("run_tests", "Run every test file in test/. There is no other way to run code.", json!({}), &[], true),
     ]
 }
 
@@ -91,11 +91,19 @@ fn clean_path(raw: &str) -> std::result::Result<String, String> {
     Ok(parts.join("/"))
 }
 
-struct Project(Mutex<Files>);
+/// The files as they are now, and the test files that came with the task (they cannot change).
+struct Project {
+    now: Mutex<Files>,
+    locked: Vec<String>,
+}
 
 impl Project {
+    fn new(files: &Files) -> Self {
+        Project { now: Mutex::new(files.clone()), locked: files.keys().filter(|p| is_test_file(p)).cloned().collect() }
+    }
+
     fn files(&self) -> Files {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.now.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     fn call(&self, tool: &str, args: &Value) -> std::result::Result<String, String> {
@@ -103,7 +111,7 @@ impl Project {
         if tool == "run_tests" {
             return visible_tests(&self.files()).map(|r| r.text()).map_err(|e| e.to_string());
         }
-        let mut files = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut files = self.now.lock().unwrap_or_else(|e| e.into_inner());
         if tool == "list_files" {
             return Ok(files.keys().cloned().collect::<Vec<_>>().join("\n"));
         }
@@ -112,8 +120,8 @@ impl Project {
         if tool == "read_file" {
             return files.get(&path).cloned().ok_or_else(missing);
         }
-        if is_test_file(&path) {
-            return Err("files in test/ cannot be changed".into());
+        if self.locked.contains(&path) {
+            return Err(format!("{path} cannot be changed; put your own tests in a new file in test/"));
         }
         let content = match tool {
             "write_file" => text("content")?.to_string(),
@@ -178,6 +186,9 @@ pub struct CodeCheckItem {
     pub failed_calls: u32,
     pub test_runs: u32,
     pub files_changed: Vec<String>,
+    /// What the model left in the files it changed, kept when the task was not solved.
+    #[serde(default, skip_serializing_if = "Files::is_empty")]
+    pub work: Files,
     pub seconds: f64,
     pub thinking_signals: Vec<String>,
     /// The first 200 characters of the final answer.
@@ -244,7 +255,9 @@ pub fn summarize(items: Vec<CodeCheckItem>, passes: u32, total_s: f64) -> CodeCh
 
 /// One attempt at one task.
 pub async fn run_task<B: ChatBackend>(backend: &B, task: &Task, pass: u32, context: Option<u64>, max_tokens: u32, limit: Duration, cancel: &AtomicBool) -> CodeCheckItem {
-    let project = Project(Mutex::new(task.files.clone()));
+    let project = Project::new(&task.files);
+    // The loop estimates 4 characters a token; code takes nearer 3, so it gets a smaller budget.
+    let context = context.map(|c| c * 3 / 4);
     let opts = LoopOptions { max_steps: MAX_STEPS, context_tokens: context, reply_tokens: max_tokens as u64, loadout: false, ..Default::default() };
     let messages = vec![json!({"role": "system", "content": SYSTEM}), json!({"role": "user", "content": task.prompt})];
     let mut item = CodeCheckItem { task: task.id.clone(), title: task.title.clone(), kind: task.kind.clone(), pass, ..Default::default() };
@@ -268,9 +281,10 @@ pub async fn run_task<B: ChatBackend>(backend: &B, task: &Task, pass: u32, conte
     item.seconds = started.elapsed().as_secs_f64();
 
     let files = project.files();
-    item.files_changed = files.iter().filter(|(p, s)| task.files.get(*p) != Some(s)).map(|(p, _)| p.clone()).collect();
+    item.files_changed = files.iter().filter(|(p, s)| !is_test_file(p) && task.files.get(*p) != Some(s)).map(|(p, _)| p.clone()).collect();
     let ended = match out {
         Err(_) => Some(format!("ran out of time ({} minutes)", limit.as_secs() / 60)),
+        Ok(Err(e)) if agent::is_cut_call_error(&e) => Some("its tool calls were cut off before they were complete".into()),
         Ok(Err(e)) => {
             item.request_failed = true;
             item.problem = Some(format!("request failed: {e}"));
@@ -292,12 +306,13 @@ pub async fn run_task<B: ChatBackend>(backend: &B, task: &Task, pass: u32, conte
             item.hidden_total = r.registered;
             item.solved = r.ok();
             if !item.solved {
+                item.work = item.files_changed.iter().filter_map(|p| Some((p.clone(), files.get(p)?.clone()))).collect();
                 let tests = if item.files_changed.is_empty() {
                     if super::toolcheck::looks_like_text_call(&item.answer) { "wrote tool calls as text instead of making them".to_string() } else { "changed no files".to_string() }
                 } else if let Some(f) = r.failures.first() {
                     format!("hidden test failed: {}: {}", f.name, f.error)
                 } else {
-                    format!("hidden tests stopped: {}", r.stopped.unwrap_or_default())
+                    format!("hidden tests stopped{}: {}", r.running.map(|t| format!(" in {t}")).unwrap_or_default(), r.stopped.unwrap_or_default())
                 };
                 item.problem = Some(match ended {
                     Some(e) => format!("{e}; {tests}"),
@@ -408,6 +423,14 @@ mod tests {
             async move { r.ok_or_else(|| Error::Http("HTTP 500".into())) }
         }
     }
+    /// One good reply, then only replies cut inside a tool call, as llama-server reports them.
+    struct CutAfter(Mutex<Option<Value>>);
+    impl ChatBackend for CutAfter {
+        fn complete(&self, _m: &[Value], _t: &[Value]) -> impl std::future::Future<Output = Result<Value>> + Send {
+            let r = self.0.lock().unwrap().take();
+            async move { r.ok_or_else(|| Error::Http("HTTP 500: Failed to parse tool call arguments as JSON".into())) }
+        }
+    }
     fn calls(list: &[(&str, Value)]) -> Value {
         let c: Vec<Value> = list.iter().enumerate().map(|(i, (n, a))| json!({"id": format!("c{i}"), "type": "function", "function": {"name": format!("project__{n}"), "arguments": a.to_string()}})).collect();
         json!({"content": "", "tool_calls": c})
@@ -429,26 +452,33 @@ mod tests {
 
         let bad = go(t, vec![write(&t.wrong), json!({"content": "Fixed."})]).await;
         assert!(!bad.solved);
+        assert_eq!(bad.work["src/pages.js"], t.wrong["src/pages.js"]);
         assert!(bad.problem.unwrap().starts_with("hidden test failed: an empty list"));
 
         let lazy = go(t, vec![json!({"content": "Change floor to ceil."})]).await;
         assert_eq!(lazy.problem.as_deref(), Some("changed no files"));
+        assert!(good.work.is_empty() && lazy.work.is_empty());
+
+        // Replies cut inside a tool call: what was done before them is still graded.
+        let r = run_task(&CutAfter(Mutex::new(Some(write(&t.solution)))), t, 1, None, 1024, TASK_LIMIT, &AtomicBool::new(false)).await;
+        assert!(r.solved && !r.request_failed, "{:?}", r.problem);
         let failed = go(t, vec![]).await;
         assert!(failed.request_failed && !failed.solved);
     }
 
     #[test]
     fn the_project_tools_stay_inside_the_project() {
-        let p = Project(Mutex::new(tasks::tasks()[0].files.clone()));
+        let p = Project::new(&tasks::tasks()[0].files);
         assert!(p.call("read_file", &json!({"path": "../etc/passwd"})).unwrap_err().contains("not a path in the project"));
         assert!(p.call("write_file", &json!({"path": "test/pages.test.js", "content": ""})).unwrap_err().contains("cannot be changed"));
+        p.call("write_file", &json!({"path": "test/mine.test.js", "content": "test('mine', () => assert.equal(1, 1));"})).unwrap();
         assert!(p.call("write_file", &json!({"path": "test/../src/a.js", "content": ""})).is_err());
         assert!(p.call("write_file", &json!({"path": "src/new.js"})).unwrap_err().contains("content"));
         assert!(p.call("edit_file", &json!({"path": "src/pages.js", "old_text": "size", "new_text": "x"})).unwrap_err().contains("times"));
         assert!(p.call("edit_file", &json!({"path": "src/pages.js", "old_text": "nope", "new_text": "x"})).unwrap_err().contains("not found"));
         p.call("edit_file", &json!({"path": "src\\pages.js", "old_text": "Math.floor", "new_text": "Math.ceil"})).unwrap();
-        assert!(p.call("run_tests", &json!({})).unwrap().starts_with("2 of 2 tests passed"));
-        assert_eq!(p.call("list_files", &json!({})).unwrap(), "src/pages.js\ntest/pages.test.js");
+        assert!(p.call("run_tests", &json!({})).unwrap().starts_with("3 of 3 tests passed"));
+        assert_eq!(p.call("list_files", &json!({})).unwrap(), "src/pages.js\ntest/mine.test.js\ntest/pages.test.js");
     }
 
     #[test]

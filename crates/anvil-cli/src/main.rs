@@ -557,7 +557,16 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 }
                 _ => {}
             });
-            let results = anvil_core::bench::modes::run_typed(req, hw, Arc::new(AtomicBool::new(false)), on_progress).await?;
+            // Ctrl+C ends the run and still saves what finished, marked as cancelled.
+            let cancel = Arc::new(AtomicBool::new(false));
+            let stop = cancel.clone();
+            tokio::spawn(async move {
+                if tokio::signal::ctrl_c().await.is_ok() {
+                    eprintln!("Stopping; what finished is saved.");
+                    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            });
+            let results = anvil_core::bench::modes::run_typed(req, hw, cancel, on_progress).await?;
             for result in &results {
                 let path = store.save_result(result)?;
                 if !json {

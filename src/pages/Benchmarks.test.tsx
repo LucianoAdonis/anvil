@@ -338,8 +338,9 @@ describe("Benchmarks", () => {
     expect(await screen.findByText("code 2/3")).toBeInTheDocument();
     await userEvent.click(screen.getByText(f.codeCheckResult.id));
     expect(await screen.findByText("Solved 2 of 3")).toBeInTheDocument();
-    expect(screen.getByText(/0\.31 Wh per solved task \(GPU only\)/)).toBeInTheDocument();
+    expect(screen.getByText(/4\.20 Wh per solved task \(GPU only\)/)).toBeInTheDocument();
     expect(screen.getByRole("row", { name: /Undo and redo.*a failed batch leaves no trace.*not solved 9 of 11/ })).toBeInTheDocument();
+    expect(screen.getByLabelText("src/store.js")).toHaveTextContent("the model's version");
 
     await userEvent.selectOptions(await screen.findByLabelText(/run type/i), "code-check");
     await userEvent.selectOptions(screen.getByLabelText(/times to run each task/i), "3");

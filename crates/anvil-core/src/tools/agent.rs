@@ -235,8 +235,9 @@ pub fn estimate_tokens(v: &Value) -> u64 {
 pub const DROPPED_RESULT: &str = "[result dropped to fit the context]";
 
 /// Make `messages` fit in `budget` tokens: first replace the oldest tool results (all but the
-/// newest) with `DROPPED_RESULT`, then drop the oldest messages after the system prompt, never
-/// the last one. Returns how many results and messages it removed.
+/// newest) with `DROPPED_RESULT`, then drop the oldest messages after the system prompt, then the
+/// oldest tool steps of the current turn. The last user message (what the model is working on)
+/// and the last step always stay. Returns how many results and messages it removed.
 pub fn fit_messages(messages: &mut Vec<Value>, budget: u64) -> (usize, usize) {
     let total = |m: &[Value]| m.iter().map(estimate_tokens).sum::<u64>();
     let mut results = 0;
@@ -252,7 +253,8 @@ pub fn fit_messages(messages: &mut Vec<Value>, budget: u64) -> (usize, usize) {
     }
     let mut dropped = 0;
     let first = usize::from(messages.first().is_some_and(|m| m["role"] == "system"));
-    while total(messages) > budget && messages.len() > first + 1 {
+    let task_first = |m: &[Value]| m.iter().rposition(|m| m["role"] == "user") == Some(first);
+    while total(messages) > budget && messages.len() > first + 1 && !task_first(messages) {
         messages.remove(first);
         dropped += 1;
         // A tool result without the call before it, or an assistant first, confuses templates.
@@ -261,8 +263,27 @@ pub fn fit_messages(messages: &mut Vec<Value>, budget: u64) -> (usize, usize) {
             dropped += 1;
         }
     }
+    if task_first(messages) {
+        // A long run of tool steps on one task: a step is the assistant's calls and their results.
+        while total(messages) > budget {
+            let Some(next) = (first + 2..messages.len()).find(|i| messages[*i]["role"] == "assistant") else { break };
+            messages.drain(first + 1..next);
+            dropped += next - first - 1;
+        }
+    }
     (results, dropped)
 }
+
+/// llama-server answers with an error when a reply ends in the middle of a tool call (it hit the
+/// reply limit or the end of the context); other engines hand the broken call over as it is.
+pub fn is_cut_call_error(e: &Error) -> bool {
+    e.to_string().to_lowercase().contains("failed to parse tool call")
+}
+
+/// Sent with the next request after such a reply, and never kept in the conversation.
+const CUT_CALL_NOTE: &str = "Your last tool call was cut off before it was complete, so it did not run. Make it again with less text.";
+/// Cut replies in a row before the run gives up.
+const MAX_CUT_CALLS: u32 = 3;
 
 /// An engine error that says the prompt did not fit (llama-server, LM Studio, Ollama, vLLM).
 pub fn is_context_error(e: &Error) -> bool {
@@ -349,6 +370,7 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
         None => opts.max_result_chars,
     };
     let mut step = 0u32;
+    let mut cut_calls = 0u32;
     let mut turns: Vec<Value> = vec![];
     let finish = |messages: Vec<Value>, turns: Vec<Value>, answer: String, steps: u32, reason: StopReason, on_event: &mut dyn FnMut(LoopEvent)| {
         on_event(LoopEvent::Finished { steps, reason });
@@ -368,7 +390,13 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
             fit_messages(&mut messages, b);
         }
         // Stop also ends a model call in progress (dropping the request closes the connection).
-        let mut reply = complete_or_cancel(backend, &messages, &tools, cancel).await;
+        let mut reply = if cut_calls > 0 {
+            let mut with_note = messages.clone();
+            with_note.push(json!({"role": "user", "content": CUT_CALL_NOTE}));
+            complete_or_cancel(backend, &with_note, &tools, cancel).await
+        } else {
+            complete_or_cancel(backend, &messages, &tools, cancel).await
+        };
         // The prompt did not fit after all: drop more and try once again.
         if let (Some(Err(e)), Some(b)) = (&reply, budget) {
             if is_context_error(e) {
@@ -379,7 +407,12 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
         let Some(reply) = reply else {
             return finish(messages, std::mem::take(&mut turns), String::new(), step, StopReason::Cancelled, &mut on_event);
         };
+        if matches!(&reply, Err(e) if is_cut_call_error(e)) && cut_calls + 1 < MAX_CUT_CALLS {
+            cut_calls += 1;
+            continue;
+        }
         let reply = reply?;
+        cut_calls = 0;
         let (content, inline_think) = crate::chat::split_think(reply["content"].as_str().unwrap_or(""));
         let reasoning = reply["reasoning_content"].as_str().or_else(|| reply["reasoning"].as_str()).unwrap_or("").to_string() + &inline_think;
         let calls: Vec<Value> = reply["tool_calls"].as_array().cloned().unwrap_or_default();
@@ -935,6 +968,53 @@ mod tests {
         sessions.close_all().await;
     }
 
+    #[test]
+    fn trimming_a_long_task_keeps_the_task() {
+        let mut m = vec![json!({"role": "system", "content": "s"}), json!({"role": "user", "content": "old"}), json!({"role": "assistant", "content": "x".repeat(400)}), json!({"role": "user", "content": "the task"})];
+        for i in 0..4 {
+            m.push(json!({"role": "assistant", "content": "", "tool_calls": [call(&format!("c{i}"), "write", &"y".repeat(4000))]}));
+            m.push(json!({"role": "tool", "tool_call_id": format!("c{i}"), "content": "ok"}));
+        }
+        let (_, dropped) = fit_messages(&mut m, 2300);
+        let roles: Vec<&str> = m.iter().map(|m| m["role"].as_str().unwrap()).collect();
+        assert_eq!(roles, ["system", "user", "assistant", "tool", "assistant", "tool"]);
+        assert_eq!((m[1]["content"].as_str(), m[3]["tool_call_id"].as_str(), dropped), (Some("the task"), Some("c2"), 6));
+        fit_messages(&mut m, 1);
+        assert_eq!(m.len(), 4, "the task and the last step always stay");
+    }
+
+    /// Fails with llama-server's cut tool call error a number of times, then answers.
+    struct Cut(Mutex<u32>, Mutex<Vec<String>>);
+    impl ChatBackend for Cut {
+        fn complete(&self, messages: &[Value], _tools: &[Value]) -> impl Future<Output = Result<Value>> + Send {
+            self.1.lock().unwrap().push(messages.last().unwrap()["content"].to_string());
+            let mut left = self.0.lock().unwrap();
+            let r = if *left > 0 {
+                *left -= 1;
+                Err(Error::Http("HTTP 500 Internal Server Error: Failed to parse tool call arguments as JSON".into()))
+            } else {
+                Ok(json!({"content": "done"}))
+            };
+            async move { r }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_tool_call_cut_in_the_middle_gets_another_try() {
+        let sessions = Sessions::default();
+        let runner = SessionRunner { sessions: &sessions, timeout: Duration::from_secs(1) };
+        let approver = Always(true, Mutex::new(vec![]));
+        let ask = vec![json!({"role": "user", "content": "go"})];
+        let backend = Cut(Mutex::new(2), Mutex::new(vec![]));
+        let out = run_loop(&backend, &runner, &approver, &[], ask.clone(), &LoopOptions::default(), &AtomicBool::new(false), |_| {}).await.unwrap();
+        assert_eq!((out.answer.as_str(), out.steps, out.messages.len()), ("done", 3, 2), "the note is not kept");
+        assert!(backend.1.lock().unwrap()[1].contains("cut off"));
+        let backend = Cut(Mutex::new(9), Mutex::new(vec![]));
+        let e = run_loop(&backend, &runner, &approver, &[], ask, &LoopOptions::default(), &AtomicBool::new(false), |_| {}).await.unwrap_err();
+        assert!(is_cut_call_error(&e));
+        assert_eq!(backend.1.lock().unwrap().len(), 3);
+    }
+
     #[tokio::test]
     async fn cancel_stops_before_the_next_step() {
         let backend = Scripted::new(vec![]);
@@ -972,10 +1052,11 @@ mod tests {
         assert_eq!((results, dropped), (1, 0));
         assert_eq!(m[3]["content"], DROPPED_RESULT);
         assert_eq!(m[4]["content"], big.as_str(), "the newest result stays");
-        // Still too big: old messages go, the system prompt and the last message stay.
+        // Still too big: older turns go; the system prompt, the question and its last step stay.
+        m.splice(1..1, [json!({"role": "user", "content": "old"}), json!({"role": "assistant", "content": "older"})]);
         let (_, dropped) = fit_messages(&mut m, 500);
-        assert!(dropped >= 3, "{dropped}");
-        assert_eq!(m[0]["role"], "system");
+        assert_eq!(dropped, 2);
+        assert_eq!((m[0]["role"].as_str(), m[1]["content"].as_str()), (Some("system"), Some("read a")));
         assert_eq!(m.last().unwrap()["tool_call_id"], "2");
         assert!(is_context_error(&Error::Http("HTTP 400: the request exceeds the available context size".into())));
         assert!(!is_context_error(&Error::Http("HTTP 500: boom".into())));

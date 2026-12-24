@@ -165,7 +165,7 @@ function CodeCheck({ r }: { r: BenchResult }) {
       <div className="row">
         <span className="big">Solved {c.solved} of {c.tasks}</span>
         <span className="muted">
-          {taskTime(c.median_seconds)} per task{wh != null ? `, ${wh.toFixed(2)} Wh per solved task (GPU only)` : ""}, {taskTime(c.total_s)} in all
+          {taskTime(c.median_seconds)} per task{wh != null ? `, ${wh.toFixed(2)} Wh per solved ${c.passes > 1 ? "attempt" : "task"} (GPU only)` : ""}, {taskTime(c.total_s)} in all
         </span>
       </div>
       {c.passes > 1 && (
@@ -182,6 +182,14 @@ function CodeCheck({ r }: { r: BenchResult }) {
               <td>
                 {i.title}
                 {i.problem && <div className="cell-sub">{i.problem}</div>}
+                {Object.keys(i.work ?? {}).length > 0 && (
+                  <details>
+                    <summary>What it wrote</summary>
+                    {Object.entries(i.work!).map(([path, text]) => (
+                      <pre key={path} className="markdown" aria-label={path}>{`// ${path}\n${text}`}</pre>
+                    ))}
+                  </details>
+                )}
               </td>
               {c.passes > 1 && <td className="num mono">{i.pass}</td>}
               <td><Badge tone={i.solved ? "ok" : "bad"}>{i.solved ? "solved" : i.request_failed ? "request failed" : "not solved"}</Badge></td>

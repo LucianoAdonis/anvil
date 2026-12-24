@@ -414,11 +414,11 @@ export const codeCheckResult: BenchResult = {
   thinking_observed: observedOff,
   code_check: {
     version: "anvil-codecheck/1", disclaimer: "Anvil's own code check: ten small JavaScript projects graded by hidden tests. Not a published benchmark.",
-    passes: 1, tasks: 3, solved: 2, sometimes: 0, median_seconds: 21.4, total_s: 88.1, tool_calls: 19, failed_calls: 1, errors: 0, context: 32768, gpu_wh_per_solved: 0.31,
+    passes: 1, tasks: 3, solved: 2, sometimes: 0, median_seconds: 21.4, total_s: 88.1, tool_calls: 19, failed_calls: 1, errors: 0, context: 32768, gpu_wh_per_solved: 4.2,
     items: [
       { task: "pages", title: "Fix a pager that loses the last page", kind: "bug", pass: 1, solved: true, problem: null, request_failed: false, hidden_passed: 6, hidden_total: 6, steps: 5, tool_calls: 4, failed_calls: 0, test_runs: 1, files_changed: ["src/pages.js"], seconds: 12.2, thinking_signals: [], answer: "Fixed." },
       { task: "rename", title: "Change a function used in four files", kind: "refactor", pass: 1, solved: true, problem: null, request_failed: false, hidden_passed: 6, hidden_total: 6, steps: 9, tool_calls: 9, failed_calls: 0, test_runs: 1, files_changed: ["src/users.js"], seconds: 21.4, thinking_signals: [], answer: "Done." },
-      { task: "history", title: "Undo and redo with grouped changes", kind: "feature", pass: 1, solved: false, problem: "hidden test failed: a failed batch leaves no trace: expected true, got false", request_failed: false, hidden_passed: 9, hidden_total: 11, steps: 6, tool_calls: 6, failed_calls: 1, test_runs: 2, files_changed: ["src/store.js"], seconds: 54.5, thinking_signals: [], answer: "Done." },
+      { task: "history", title: "Undo and redo with grouped changes", kind: "feature", pass: 1, solved: false, problem: "hidden test failed: a failed batch leaves no trace: expected true, got false", request_failed: false, hidden_passed: 9, hidden_total: 11, steps: 6, tool_calls: 6, failed_calls: 1, test_runs: 2, files_changed: ["src/store.js"], work: { "src/store.js": "class Store {\n  // the model's version\n}\n" }, seconds: 54.5, thinking_signals: [], answer: "Done." },
     ],
   },
 };

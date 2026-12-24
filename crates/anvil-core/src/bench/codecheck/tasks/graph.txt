@@ -2,7 +2,7 @@ title: Order build steps by what they need
 kind: feature
 prompt:
 `src/build.js` runs steps in the order they are listed, which fails when a step needs one listed after it. Write `sortSteps(steps)` in the new file `src/order.js` and use it in `build`.
-`steps` is an array of `{ name, needs }`, where `needs` is an optional array of names. Return the steps (the same objects) so that each comes after everything it needs. Among the steps that could go next, always take the one listed first in the input. Do not change the input.
+`steps` is an array of `{ name, needs }`, where `needs` is an optional array of names, in which a name may appear twice. Return the steps (the same objects) so that each comes after everything it needs. Among the steps that could go next, always take the one listed first in the input. Do not change the input.
 Throw an `Error` with exactly these messages: `Unknown step "x" needed by "a"` when a step needs a name that is not in the list, `Duplicate step "a"` when a name is listed twice, and `Circular steps: a -> b -> a` for a cycle. The cycle starts and ends with whichever of its steps is listed first in the input, and each step in it needs the one after it. Check for duplicates first, then unknown names, then cycles.
 === src/build.js
 function build(steps, run) {
