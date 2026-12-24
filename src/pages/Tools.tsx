@@ -2,7 +2,7 @@
 // Catalog (data/tools.json), the user's setup (<Anvil home>/tools.json), prerequisites, install
 // and test, configs for other apps, skills, and a tryout of Anvil's own tool loop.
 // Nothing runs without a click, and every command is shown first.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import {
   toolsApi,
   type McpClientId,
@@ -266,7 +266,7 @@ export default function Tools() {
               {showGuidance && <p className="small muted" style={{ margin: 0 }}>{g.description}</p>}
               <div className="tools-grid">
                 {servers.filter((s) => s.group === g.id).map((s) => (
-                  <div key={s.id} className="stack" style={{ gap: 6 }}>
+                  <Fragment key={s.id}>
                     <ServerCard
                       entry={s}
                       setting={settingOf(s.id)}
@@ -276,8 +276,10 @@ export default function Tools() {
                       onInstall={() => setDialog({ kind: "install", entry: s })}
                       onTest={() => setDialog({ kind: "test", entry: s })}
                     />
-                    {(view.warnings?.[s.id] ?? []).map((w) => <Notice key={w} tone="warn">{w}</Notice>)}
-                  </div>
+                    {(view.warnings?.[s.id] ?? []).map((w) => (
+                      <div key={w} className="tools-grid-note"><Notice tone="warn">{w}</Notice></div>
+                    ))}
+                  </Fragment>
                 ))}
               </div>
             </div>
