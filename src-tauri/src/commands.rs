@@ -1205,6 +1205,36 @@ pub async fn result_withdraw(state: State<'_, AppState>, id: String) -> Result<S
     Ok(status)
 }
 
+/// Put a card online behind a short link. Its own button and its own explanation, so it does not
+/// need the results-sharing setting; builds without a submit key cannot do it.
+#[tauri::command]
+pub async fn card_link_make(state: State<'_, AppState>, card: String, title: String) -> Result<anvil_core::share::CardLink> {
+    let key = anvil_core::share::SUBMIT_KEY
+        .ok_or_else(|| Error::Other("this build cannot make short links (no submit key); official releases can".into()))?;
+    let mut settings = state.store.settings()?;
+    let install_id = share_install_id(&state, &mut settings)?;
+    let link = anvil_core::share::make_card_link(&settings.community_url, &install_id, &card, &title, key).await?;
+    state.store.add_card_link(link.clone())?;
+    Ok(link)
+}
+
+/// The cards this install put online, newest first.
+#[tauri::command]
+pub fn card_links(state: State<'_, AppState>) -> Result<Vec<anvil_core::share::CardLink>> {
+    state.store.card_links()
+}
+
+/// Delete a card from its server, then forget it.
+#[tauri::command]
+pub async fn card_link_delete(state: State<'_, AppState>, url: String) -> Result<()> {
+    let key = anvil_core::share::SUBMIT_KEY
+        .ok_or_else(|| Error::Other("this build cannot delete short links (no submit key); official releases can".into()))?;
+    let install_id = state.store.settings()?.install_id.ok_or_else(|| Error::Invalid("this install has not put a card online".into()))?;
+    let link = state.store.card_links()?.into_iter().find(|l| l.url == url).ok_or_else(|| Error::Invalid(format!("no card link {url}")))?;
+    anvil_core::share::delete_card_link(&link, &install_id, key).await?;
+    state.store.remove_card_link(&url)
+}
+
 #[tauri::command]
 pub async fn community_results(
     state: State<'_, AppState>,

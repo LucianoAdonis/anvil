@@ -149,7 +149,8 @@ Choose **Make a card** on Benchmarks or on a saved result. Flip the preview to c
 - Select up to five results from the same machine with matching requested and effective thinking states. Choose bars or a list. Slots are shown per result when known. Check that models, suites and settings match before drawing conclusions about engines.
 - **Include GPU power** adds average draw on eligible single-GPU runs. A single result also shows estimated energy and sampling time. Uncheck the option to omit these readings from the image and link.
 - Customize the title, labels, colours and optional name. Anvil remembers the style and name locally. Hidden details stay out of the link.
-- Making a card uploads nothing. Anyone with the link can read or edit its figures. Sharing to [Community](COMMUNITY.md) is separate. Link previews use a common picture because the browser leaves the card data after the # out of the page request.
+- Making a card and using **Copy link** upload nothing. Anyone with the link can read or edit its figures. Sharing to [Community](COMMUNITY.md) is separate. Previews of that link use a common picture because the browser leaves the card data after the # out of the page request.
+- **Get a short link** puts the card online instead. Chats preview its own speeds, its QR code is easier to scan, and the dialog copies code to embed it in a page or a README. It is public until you delete it from the same dialog. Official builds only. Details: [COMMUNITY.md](COMMUNITY.md#card-links).
 
 The app and site share the same renderer and link format. Run `pnpm site:card` before serving `site/card/` locally.
 

@@ -5,7 +5,7 @@ import { LIMITS, step } from "./limits";
 
 export { LIMITS };
 
-async function bump(ctx: any, key: string, max: number, now: number): Promise<boolean> {
+export async function bump(ctx: any, key: string, max: number, now: number): Promise<boolean> {
   const row = await ctx.db
     .query("rateLimits")
     .withIndex("by_key", (q: any) => q.eq("key", key))
@@ -133,7 +133,7 @@ export const setStatus = internalMutation({
   },
 });
 
-/** Moderation: hide every result of one install and refuse its future submissions. */
+/** Moderation: hide every result and card of one install and refuse its future submissions. */
 export const hideByInstall = internalMutation({
   args: { installHash: v.string(), reason: v.optional(v.string()) },
   handler: async (ctx, { installHash, reason }) => {
@@ -141,7 +141,9 @@ export const hideByInstall = internalMutation({
     for (const r of rows) if (r.status === "visible" || r.status === "pending") await ctx.db.patch(r._id, { status: "hidden" });
     const blocked = await ctx.db.query("blockedInstalls").withIndex("by_install", (q) => q.eq("installHash", installHash)).first();
     if (!blocked) await ctx.db.insert("blockedInstalls", { installHash, reason: reason ?? null, at: Date.now() });
-    return { hidden: rows.length };
+    const cards = await ctx.db.query("cards").withIndex("by_install_card", (q) => q.eq("installHash", installHash)).collect();
+    for (const c of cards) await ctx.db.patch(c._id, { status: "hidden" });
+    return { hidden: rows.length + cards.length };
   },
 });
 

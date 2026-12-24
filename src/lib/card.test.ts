@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardUrl, CARD_PAGE, contextText, decodeCard, encodeCard, figure, LIMIT, memoryText, secondsText, spokenBack, spokenFront, type Card } from "./card";
+import { cardUrl, CARD_PAGE, contextText, decodeCard, embedCode, encodeCard, markdownCode, shortLinkIn, figure, LIMIT, memoryText, secondsText, spokenBack, spokenFront, type Card } from "./card";
 import { cardFileName, PAINT, tickLayout } from "./cardFace";
 
 const card: Card = {
@@ -133,6 +133,22 @@ describe("card figures", () => {
     expect(tickLayout(212.4)).toEqual({ rows: 2, perRow: 106, total: 212 });
     expect(tickLayout(5000)).toEqual({ rows: 4, perRow: 160, total: 640 });
     expect(tickLayout(0.3).total).toBe(1);
+  });
+
+  it("carry their short link, and only one from the community server", () => {
+    const short = "https://quiet-owl-1.convex.site/c/AbCdEfGh23";
+    const long = cardUrl(card, { short });
+    expect(shortLinkIn(new URL(long).hash)).toBe(short);
+    expect(decodeCard(new URL(long).hash)).toEqual(card);
+    for (const at of ["", "https://bad.example/c/AbCdEfGh23", "https://quiet-owl-1.convex.site.bad.example/c/AbCdEfGh23", "javascript:alert(1)"]) {
+      expect(shortLinkIn(`#at=${encodeURIComponent(at)}`)).toBeNull();
+    }
+  });
+
+  it("come as code for a page and for Markdown", () => {
+    const short = "https://quiet-owl-1.convex.site/c/AbCdEfGh23";
+    expect(embedCode(short, '"><b>')).toContain(`src="${short}/embed" title="&#34;&#62;&#60;b&#62;"`);
+    expect(markdownCode(short, "My [race]")).toBe(`[![My \\[race\\]](${short}.png)](${short})`);
   });
 
   it("name the picture after the model and the machine", () => {

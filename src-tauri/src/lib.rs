@@ -163,6 +163,9 @@ pub fn run() {
             commands::result_share,
             commands::result_share_preview,
             commands::result_withdraw,
+            commands::card_link_make,
+            commands::card_links,
+            commands::card_link_delete,
             commands::community_results,
             // Feature 2: Engine version checking
             // Feature 3: Multi-engine dashboard health monitoring
