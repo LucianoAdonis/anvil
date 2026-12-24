@@ -153,6 +153,50 @@ function ToolCheck({ r }: { r: BenchResult }) {
   );
 }
 
+/** Whole seconds, or minutes from two minutes up: hundredths say nothing about a coding task. */
+const taskTime = (s: number) => (s >= 120 ? `${(s / 60).toFixed(1)} min` : `${Math.round(s)} s`);
+
+function CodeCheck({ r }: { r: BenchResult }) {
+  const c = r.code_check!;
+  const wh = c.gpu_wh_per_solved;
+  return (
+    <section className="card code-check">
+      <h3>Code check</h3>
+      <div className="row">
+        <span className="big">Solved {c.solved} of {c.tasks}</span>
+        <span className="muted">
+          {taskTime(c.median_seconds)} per task{wh != null ? `, ${wh.toFixed(2)} Wh per solved task (GPU only)` : ""}, {taskTime(c.total_s)} in all
+        </span>
+      </div>
+      {c.passes > 1 && (
+        <p>Each task ran {c.passes} times and counts only when every run solved it. {c.sometimes} {c.sometimes === 1 ? "was" : "were"} solved only sometimes.</p>
+      )}
+      <p className="muted">{c.disclaimer}</p>
+      <table>
+        <thead>
+          <tr><th>Task</th>{c.passes > 1 && <th className="num">Run</th>}<th>Result</th><th className="num">Hidden tests</th><th className="num">Steps</th><th className="num">Failed calls</th><th className="num">Time</th></tr>
+        </thead>
+        <tbody>
+          {c.items.map((i) => (
+            <tr key={`${i.task}-${i.pass}`}>
+              <td>
+                {i.title}
+                {i.problem && <div className="cell-sub">{i.problem}</div>}
+              </td>
+              {c.passes > 1 && <td className="num mono">{i.pass}</td>}
+              <td><Badge tone={i.solved ? "ok" : "bad"}>{i.solved ? "solved" : i.request_failed ? "request failed" : "not solved"}</Badge></td>
+              <td className="num mono">{i.hidden_total > 0 ? `${i.hidden_passed} of ${i.hidden_total}` : ""}</td>
+              <td className="num mono">{i.steps}</td>
+              <td className="num mono">{i.failed_calls}</td>
+              <td className="num mono" style={{ whiteSpace: "nowrap" }}>{taskTime(i.seconds)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 function Agents({ r }: { r: BenchResult }) {
   const a = r.agents!;
   return (
@@ -331,6 +375,7 @@ export default function ResultDetail({ result: r, results, markdown, onMakeCard 
       {pair && <Pair off={pair[0]} on={pair[1]} />}
       {r.quality && <Quality r={r} />}
       {r.tool_check && <ToolCheck r={r} />}
+      {r.code_check && <CodeCheck r={r} />}
       {r.agents && <Agents r={r} />}
       {runType !== "parallel-sweep" && !r.agents && <Scenarios r={r} />}
       {r.gpu ? <GpuTimeline gpu={r.gpu} /> : r.source !== "llmbench" && (

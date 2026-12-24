@@ -332,6 +332,21 @@ describe("Benchmarks", () => {
     expect(screen.getByText(/wrote the call as text/)).toBeInTheDocument();
   });
 
+  it("runs a code check and shows what was solved", async () => {
+    vi.mocked(api.resultsList).mockResolvedValueOnce([f.codeCheckResult]);
+    render(<Benchmarks />);
+    expect(await screen.findByText("code 2/3")).toBeInTheDocument();
+    await userEvent.click(screen.getByText(f.codeCheckResult.id));
+    expect(await screen.findByText("Solved 2 of 3")).toBeInTheDocument();
+    expect(screen.getByText(/0\.31 Wh per solved task \(GPU only\)/)).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /Undo and redo.*a failed batch leaves no trace.*not solved 9 of 11/ })).toBeInTheDocument();
+
+    await userEvent.selectOptions(await screen.findByLabelText(/run type/i), "code-check");
+    await userEvent.selectOptions(screen.getByLabelText(/times to run each task/i), "3");
+    await userEvent.click(screen.getByRole("button", { name: /^run/i }));
+    await waitFor(() => expect(benchApi.runTyped).toHaveBeenCalledWith(expect.objectContaining({ run_type: "code-check", passes: 3, agent_turns: null, thinking: "off", suite: null })));
+  });
+
   it("imports and exports llmbench files", async () => {
     render(<Benchmarks />);
     await screen.findByText("20261128-120000-qwen3.6-35b-a3b");

@@ -1134,6 +1134,47 @@ export interface ToolCheckReport {
   items: ToolCheckItem[];
 }
 
+export interface CodeCheckItem {
+  task: string;
+  title: string;
+  kind: string;
+  /** 1 for the first time through the set. */
+  pass: number;
+  solved: boolean;
+  problem: string | null;
+  request_failed: boolean;
+  hidden_passed: number;
+  hidden_total: number;
+  steps: number;
+  tool_calls: number;
+  failed_calls: number;
+  test_runs: number;
+  files_changed: string[];
+  seconds: number;
+  thinking_signals: string[];
+  answer: string;
+}
+
+export interface CodeCheckReport {
+  version: string;
+  disclaimer: string;
+  passes: number;
+  /** Tasks tried, and tasks solved in every pass. */
+  tasks: number;
+  solved: number;
+  /** Tasks solved in some passes but not all. */
+  sometimes: number;
+  median_seconds: number;
+  total_s: number;
+  tool_calls: number;
+  failed_calls: number;
+  errors: number;
+  context: number | null;
+  /** The GPU only, not the whole PC. */
+  gpu_wh_per_solved: number | null;
+  items: CodeCheckItem[];
+}
+
 export interface AgentTurnRecord {
   agent: number;
   turn: number;
@@ -1195,10 +1236,12 @@ export interface BenchResultExtras {
   quality?: QualityReport | null;
   /** Tool check tasks and verdict (run type "tool-check"). */
   tool_check?: ToolCheckReport | null;
+  /** Code check tasks and score (run type "code-check"). */
+  code_check?: CodeCheckReport | null;
   agents?: MultiAgentReport | null;
 }
 
-export type BenchRunType = "suite" | "thinking-pair" | "parallel-sweep" | "quality" | "multi-agent" | "tool-check";
+export type BenchRunType = "suite" | "thinking-pair" | "parallel-sweep" | "quality" | "multi-agent" | "tool-check" | "code-check";
 
 export interface RunTypeInfo {
   id: BenchRunType;
@@ -1219,6 +1262,8 @@ export interface TypedBenchRequest {
   suite: string | null;
   levels: number[] | null;
   agent_turns: number | null;
+  /** Code check: times to run the whole set (1 to 5). */
+  passes?: number | null;
   label: string | null;
   gpu_sampling: boolean | null;
 }
@@ -1273,6 +1318,7 @@ export type BenchProgressExtra =
   | { type: "gpu"; sample: GpuSample }
   | { type: "quality"; done: number; total: number; id: string; passed: boolean; error: string | null }
   | { type: "tool_check"; done: number; total: number; id: string; mode: string; passed: boolean; error: string | null }
+  | { type: "code_check"; done: number; total: number; id: string; title: string; solved: boolean; seconds: number; problem: string | null }
   | { type: "agent_turn"; agents: number; agent: number; turn: number; turns: number; latency_s: number; error: string | null }
   | { type: "probe"; step: string; detail: string };
 

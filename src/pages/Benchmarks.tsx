@@ -268,6 +268,7 @@ export default function Benchmarks() {
       profile: selectedProfileName || null,
       levels: runOpts.runType === "parallel-sweep" || runOpts.runType === "multi-agent" ? (levels.length ? levels : null) : null,
       agentTurns: runOpts.runType === "multi-agent" ? runOpts.agentTurns : null,
+      passes: runOpts.runType === "code-check" ? runOpts.passes : null,
       label: runOpts.label || null,
     });
   };
@@ -320,6 +321,7 @@ export default function Benchmarks() {
           suite: usesSuite ? selectedSuiteId : null,
           levels: levels.length ? levels : null,
           agent_turns: runOpts.runType === "multi-agent" ? runOpts.agentTurns : null,
+          passes: runOpts.runType === "code-check" ? runOpts.passes : null,
           label: runOpts.label || null,
           gpu_sampling: true,
         });
@@ -893,7 +895,7 @@ export default function Benchmarks() {
                           <MarkNote t={t} />
                         </td>
                         <td className="num fig"><ToBest t={t} posted={posted.has(r.id)} /></td>
-                        <td className="num">{r.quality ? pct(r.quality.accuracy) : r.tool_check ? <span title={TOOL_VERDICT[r.tool_check.verdict]}>tools {r.tool_check.modes.map((m) => `${m.passed}/${m.total}`).join(" · ")}</span> : ""}</td>
+                        <td className="num">{r.quality ? pct(r.quality.accuracy) : r.tool_check ? <span title={TOOL_VERDICT[r.tool_check.verdict]}>tools {r.tool_check.modes.map((m) => `${m.passed}/${m.total}`).join(" · ")}</span> : r.code_check ? <span title="Code check: tasks solved">code {r.code_check.solved}/{r.code_check.tasks}</span> : ""}</td>
                         <td>
                           {/* Marks stack under the verdict, so they never widen the column at the model's cost. */}
                           <div className="stack" style={{ gap: 4, alignItems: "flex-start" }}>

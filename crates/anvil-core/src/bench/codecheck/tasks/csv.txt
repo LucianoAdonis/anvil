@@ -1,0 +1,98 @@
+title: Read CSV files with quotes
+kind: bug
+prompt:
+`src/csv.js` breaks on real files. Make `parseCsv(text)` return an array of rows, each an array of strings, following these rules: fields are separated by commas and rows by `\n` or `\r\n`; a field in double quotes may contain commas, line breaks and doubled quotes (`""` is one quote); spaces are kept as they are; a line break at the very end of the text does not add a row; a blank line in the middle is a row with one empty field; an empty text has no rows. A quoted field that is never closed must throw an `Error` whose message contains `Unclosed quote`.
+`parseObjects(text)` in the same file uses the first row as keys and must keep working, with missing cells as empty strings.
+=== src/csv.js
+function parseCsv(text) {
+  return text
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => line.split(",").map((f) => f.trim().replace(/^"|"$/g, "")));
+}
+
+function parseObjects(text) {
+  const [header, ...rows] = parseCsv(text);
+  return rows.map((r) => Object.fromEntries(header.map((k, i) => [k, r[i]])));
+}
+
+module.exports = { parseCsv, parseObjects };
+=== test/csv.test.js
+const { parseCsv, parseObjects } = require("../src/csv");
+
+test("plain rows", () => assert.deepEqual(parseCsv("a,b\n1,2\n"), [["a", "b"], ["1", "2"]]));
+test("a comma in quotes", () => assert.deepEqual(parseCsv('"Doe, Jane",7'), [["Doe, Jane", "7"]]));
+test("objects", () => assert.deepEqual(parseObjects("name,age\nAda,36"), [{ name: "Ada", age: "36" }]));
+=== hidden
+const { parseCsv, parseObjects } = require("../src/csv");
+
+test("doubled quotes", () => assert.deepEqual(parseCsv('"say ""hi""",x'), [['say "hi"', "x"]]));
+test("only quotes", () => assert.deepEqual(parseCsv('"",""""'), [["", '"']]));
+test("line breaks in quotes", () => assert.deepEqual(parseCsv('"a\nb",1\r\n"c\r\nd",2'), [["a\nb", "1"], ["c\r\nd", "2"]]));
+test("windows line ends", () => assert.deepEqual(parseCsv("a,b\r\nc,d\r\n"), [["a", "b"], ["c", "d"]]));
+test("empty fields", () => assert.deepEqual(parseCsv(",a,\n,,"), [["", "a", ""], ["", "", ""]]));
+test("spaces stay", () => assert.deepEqual(parseCsv(" a , b"), [[" a ", " b"]]));
+test("a blank line in the middle", () => assert.deepEqual(parseCsv("a\n\nb\n"), [["a"], [""], ["b"]]));
+test("an empty text", () => assert.deepEqual(parseCsv(""), []));
+test("an unclosed quote", () => assert.throws(() => parseCsv('a,"b\nc'), /Unclosed quote/));
+test("a missing cell is empty", () => assert.deepEqual(parseObjects('a,b\n"1,5"'), [{ a: "1,5", b: "" }]));
+test("no rows", () => assert.deepEqual(parseObjects("a,b\n"), []));
+=== solution src/csv.js
+function parseCsv(text) {
+  const rows = [];
+  let row = [], field = "", quoted = false, i = 0;
+  const endRow = () => {
+    row.push(field);
+    rows.push(row);
+    row = [];
+    field = "";
+  };
+  while (i < text.length) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"' && field === "") quoted = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n") endRow();
+    else if (c === "\r" && text[i + 1] === "\n") { endRow(); i++; }
+    else field += c;
+    i++;
+  }
+  if (quoted) throw new Error("Unclosed quote");
+  if (text !== "" && !text.endsWith("\n")) endRow();
+  return rows;
+}
+
+function parseObjects(text) {
+  const [header, ...rows] = parseCsv(text);
+  return rows.map((r) => Object.fromEntries(header.map((k, i) => [k, r[i] ?? ""])));
+}
+
+module.exports = { parseCsv, parseObjects };
+=== wrong src/csv.js
+function parseCsv(text) {
+  const rows = [];
+  let row = [], field = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n") { row.push(field); rows.push(row); row = []; field = ""; }
+    else field += c;
+  }
+  if (field || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+function parseObjects(text) {
+  const [header, ...rows] = parseCsv(text);
+  return rows.map((r) => Object.fromEntries(header.map((k, i) => [k, r[i] ?? ""])));
+}
+
+module.exports = { parseCsv, parseObjects };

@@ -1,0 +1,162 @@
+title: Order build steps by what they need
+kind: feature
+prompt:
+`src/build.js` runs steps in the order they are listed, which fails when a step needs one listed after it. Write `sortSteps(steps)` in the new file `src/order.js` and use it in `build`.
+`steps` is an array of `{ name, needs }`, where `needs` is an optional array of names. Return the steps (the same objects) so that each comes after everything it needs. Among the steps that could go next, always take the one listed first in the input. Do not change the input.
+Throw an `Error` with exactly these messages: `Unknown step "x" needed by "a"` when a step needs a name that is not in the list, `Duplicate step "a"` when a name is listed twice, and `Circular steps: a -> b -> a` for a cycle. The cycle starts and ends with whichever of its steps is listed first in the input, and each step in it needs the one after it. Check for duplicates first, then unknown names, then cycles.
+=== src/build.js
+function build(steps, run) {
+  const done = [];
+  for (const step of steps) {
+    run(step.name);
+    done.push(step.name);
+  }
+  return done;
+}
+
+module.exports = { build };
+=== test/build.test.js
+const { build } = require("../src/build");
+
+test("runs what a step needs first", () => {
+  const ran = [];
+  build([{ name: "test", needs: ["compile"] }, { name: "compile" }], (n) => ran.push(n));
+  assert.deepEqual(ran, ["compile", "test"]);
+});
+=== hidden
+const { build } = require("../src/build");
+const { sortSteps } = require("../src/order");
+const s = (name, ...needs) => ({ name, needs });
+const names = (...steps) => sortSteps(steps).map((x) => x.name);
+
+test("keeps the listed order when nothing is needed", () => assert.deepEqual(names(s("c"), s("a"), s("b")), ["c", "a", "b"]));
+test("takes the first listed step that is ready", () => {
+  assert.deepEqual(names(s("a", "d"), s("b"), s("c"), s("d")), ["b", "c", "d", "a"]);
+  assert.deepEqual(names(s("a", "c"), s("b"), s("c"), s("d")), ["b", "c", "a", "d"]);
+});
+test("a diamond", () => assert.deepEqual(names(s("top", "l", "r"), s("l", "base"), s("r", "base"), s("base")), ["base", "l", "r", "top"]));
+test("the same objects, and the input stays as it was", () => {
+  const input = [Object.freeze(s("a", "b")), Object.freeze({ name: "b" })];
+  Object.freeze(input);
+  const out = sortSteps(input);
+  assert.ok(out[0] === input[1] && out[1] === input[0]);
+});
+test("a need listed twice", () => assert.deepEqual(names(s("a", "b", "b"), s("b")), ["b", "a"]));
+test("unknown", () => assert.throws(() => names(s("a", "x")), /^Unknown step "x" needed by "a"$/));
+test("duplicate comes before unknown", () => assert.throws(() => names(s("a", "x"), s("a")), /^Duplicate step "a"$/));
+test("cycle", () => assert.throws(() => names(s("a", "b"), s("b", "a")), /^Circular steps: a -> b -> a$/));
+test("a step that needs itself", () => assert.throws(() => names(s("z"), s("a", "a")), /^Circular steps: a -> a$/));
+test("a cycle reached from outside starts at its own first step", () => {
+  assert.throws(() => names(s("out", "c"), s("b", "c"), s("c", "d"), s("d", "b")), /^Circular steps: b -> c -> d -> b$/);
+});
+test("names from Object.prototype are ordinary names", () => assert.deepEqual(names(s("toString", "constructor"), s("constructor")), ["constructor", "toString"]));
+test("build uses it", () => {
+  const ran = [];
+  assert.deepEqual(build([s("a", "b"), s("b")], (n) => ran.push(n)), ["b", "a"]);
+  assert.deepEqual(ran, ["b", "a"]);
+  assert.throws(() => build([s("a", "x")], () => {}), /Unknown step/);
+});
+=== solution src/order.js
+function findCycle(byName, order) {
+  const state = new Map();
+  const path = [];
+  const visit = (name) => {
+    if (state.get(name) === "done") return null;
+    if (state.get(name) === "open") return path.slice(path.indexOf(name));
+    state.set(name, "open");
+    path.push(name);
+    for (const need of byName.get(name).needs || []) {
+      const cycle = visit(need);
+      if (cycle) return cycle;
+    }
+    path.pop();
+    state.set(name, "done");
+    return null;
+  };
+  for (const name of order) {
+    const cycle = visit(name);
+    if (cycle) return cycle;
+  }
+  return null;
+}
+
+function sortSteps(steps) {
+  const byName = new Map();
+  for (const step of steps) {
+    if (byName.has(step.name)) throw new Error(`Duplicate step "${step.name}"`);
+    byName.set(step.name, step);
+  }
+  for (const step of steps) {
+    for (const need of step.needs || []) {
+      if (!byName.has(need)) throw new Error(`Unknown step "${need}" needed by "${step.name}"`);
+    }
+  }
+  const order = steps.map((s) => s.name);
+  const cycle = findCycle(byName, order);
+  if (cycle) {
+    const first = order.find((n) => cycle.includes(n));
+    const at = cycle.indexOf(first);
+    throw new Error(`Circular steps: ${[...cycle.slice(at), ...cycle.slice(0, at), first].join(" -> ")}`);
+  }
+  const done = new Set();
+  const left = [...steps];
+  const out = [];
+  while (left.length) {
+    const i = left.findIndex((s) => (s.needs || []).every((n) => done.has(n)));
+    const [step] = left.splice(i, 1);
+    done.add(step.name);
+    out.push(step);
+  }
+  return out;
+}
+
+module.exports = { sortSteps };
+=== solution src/build.js
+const { sortSteps } = require("./order");
+
+function build(steps, run) {
+  const done = [];
+  for (const step of sortSteps(steps)) {
+    run(step.name);
+    done.push(step.name);
+  }
+  return done;
+}
+
+module.exports = { build };
+=== wrong src/order.js
+function sortSteps(steps) {
+  const byName = new Map();
+  for (const step of steps) {
+    if (byName.has(step.name)) throw new Error(`Duplicate step "${step.name}"`);
+    byName.set(step.name, step);
+  }
+  const out = [], done = new Set(), path = [];
+  const visit = (step) => {
+    if (done.has(step.name)) return;
+    if (path.includes(step.name)) throw new Error(`Circular steps: ${[...path.slice(path.indexOf(step.name)), step.name].join(" -> ")}`);
+    path.push(step.name);
+    for (const need of step.needs || []) {
+      if (!byName.has(need)) throw new Error(`Unknown step "${need}" needed by "${step.name}"`);
+      visit(byName.get(need));
+    }
+    path.pop();
+    done.add(step.name);
+    out.push(step);
+  };
+  steps.forEach(visit);
+  return out;
+}
+
+module.exports = { sortSteps };
+=== wrong src/build.js
+const { sortSteps } = require("./order");
+
+function build(steps, run) {
+  return sortSteps(steps).map((step) => {
+    run(step.name);
+    return step.name;
+  });
+}
+
+module.exports = { build };

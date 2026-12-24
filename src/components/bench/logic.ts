@@ -137,6 +137,8 @@ export function progressLine(p: BenchProgress | BenchProgressExtra): string | nu
       return `${p.done}/${p.total} ${p.id}: ${p.error ? `error: ${p.error}` : p.passed ? "pass" : "fail"}`;
     case "tool_check":
       return `${p.done}/${p.total} ${p.id} (${p.mode === "loadout" ? "loadout" : "all tools"}): ${p.error ? `error: ${p.error}` : p.passed ? "pass" : "fail"}`;
+    case "code_check":
+      return `${p.done}/${p.total} ${p.title}: ${p.solved ? "solved" : "not solved"} in ${p.seconds.toFixed(0)} s${p.problem ? ` (${p.problem})` : ""}`;
     case "agent_turn":
       return `${p.agents} agents: agent ${p.agent + 1} turn ${p.turn}/${p.turns} ${p.error ? `error: ${p.error}` : `${p.latency_s.toFixed(2)} s`}`;
     case "probe":
@@ -154,6 +156,7 @@ export function progressFraction(p: BenchProgress | BenchProgressExtra): number 
     case "request":
     case "quality":
     case "tool_check":
+    case "code_check":
       return p.total > 0 ? p.done / p.total : null;
     case "agent_turn":
       return p.turns > 0 ? p.turn / p.turns : null;

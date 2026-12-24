@@ -27,7 +27,7 @@ function setSkip(on: boolean) {
  *  and not already shared. The server checks again; this keeps buttons off rows it would refuse. */
 export function canShare(r: BenchResult): boolean {
   // Tool checks are not shared yet: the community server has no schema for them.
-  return r.validity !== "invalid" && r.source !== "llmbench" && r.run_type !== "imported" && r.run_type !== "tool-check" && !!r.hardware && !r.shared;
+  return r.validity !== "invalid" && r.source !== "llmbench" && r.run_type !== "imported" && r.run_type !== "tool-check" && r.run_type !== "code-check" && !!r.hardware && !r.shared;
 }
 
 /** The payload as labelled rows, in the order a person reads it. Every field sent is listed. */

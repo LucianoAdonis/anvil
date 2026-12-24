@@ -12,6 +12,7 @@ Pick a run type on the Benchmarks page, then an engine, a model and the thinking
 | Quality check | Anvil's own 41 questions with exact answers, scored automatically. | Accuracy next to time. See below. |
 | Multi-agent | 1, 2, 4 and 8 simulated coding agents at once. | Throughput, latency p50/p95, fairness and cache reuse. See [MULTI-AGENT.md](MULTI-AGENT.md). |
 | Tool check | Seven tool tasks against 40 fake local tools, through Chat's tool loop, with every tool in full and with the loadout. | Whether the model really calls tools here, and whether sending only the needed tools helps. See below. |
+| Code check | Ten small JavaScript projects the model edits with tools, graded by hidden tests. | Whether this model can fix real code here, with time and energy per solved task. See below. |
 
 ## Before you run
 
@@ -110,6 +111,35 @@ Whether a model works with tools depends on the model, its chat template and the
 Each task runs twice: with all 40 tool descriptions in full, and with the **loadout** (the five tools that match the message plus `anvil__find_tools`, see [TOOLS.md](TOOLS.md#token-efficiency-tool-loadout-and-skills-on-demand)). Answers are greedy (temperature 0) and thinking is recorded like any run. The result shows, per way of sending tools: tasks passed, tool description tokens per step, bad calls (unknown tools, arguments that are not JSON), calls written as text instead of made, and seconds per task; and a verdict: **Works with tools** (at least 80% with every tool), **Works with tools when only the needed ones are sent** (80% only with the loadout), or **Not reliable with tools**. Tool checks are not shared to Community yet. In the tool check the loadout pass always uses the loadout, whatever the size of the list, so the two passes can be compared. First real runs (L's Mac, 2026-12-16, llama.cpp b12359, thinking off): Qwen3.5-9B Q4_K_M passed 7 of 7 with all tools and 6 of 7 with the loadout; Qwen3.8-27B UD-Q3_K_XL passed 7 of 7 both ways; neither made a bad call or wrote a call as text.
 
 Code: `crates/anvil-core/src/bench/toolcheck.rs`.
+
+## Code check
+
+Can this model, on this engine, fix real code? The code check gives it ten small JavaScript projects, one at a time. It gets the task and five tools (list, read, write and edit files, run the visible tests) through the same tool loop as Chat. When it stops, hidden tests it never saw decide whether the task is solved; what the model says about its work does not count.
+
+| Task | What it takes |
+|---|---|
+| pages | an off-by-one in a pager, with its edge cases |
+| duration | a parser for `1h30m` that also refuses wrong input |
+| rename | a function whose behaviour changes, used in four files in different ways |
+| cache | a least recently used cache with expiry and three separate bugs |
+| csv | quotes, line breaks inside quotes and Windows line ends |
+| invoice | only the symptom is given; the causes are in other files |
+| limiter | async jobs with a limit, in order, that survive failures |
+| graph | build steps in dependency order, with exact errors for cycles |
+| formula | a calculator with precedence, functions and errors |
+| history | undo and redo with nested groups that can fail |
+
+**What the numbers mean.** The score is tasks solved. Time per task is the middle value. Energy per solved task is what the GPU used in the whole run divided by the solved attempts: the GPU only, not the whole PC, and only where Anvil can read GPU power (NVIDIA). An unsolved task shows the first hidden test that failed.
+
+**Once or three times.** Once runs greedy (temperature 0). Three times runs at temperature 0.6 with a different seed each time, and a task counts only when every run solved it, so it also shows how steady the model is. Compare results only when they ran the same number of times. On the command line: `anvil run code-check --url URL --model ID --passes 3` (1 to 5).
+
+**Limits.** Each task gets 30 steps and 10 minutes; running out counts as not solved unless the work left behind passes. Load the model with at least 16K of context per request; with less, the result is marked noisy. Replies are capped at 4,096 tokens a step with thinking off and 16,384 otherwise, and at a third of the context.
+
+**Is it safe to run?** Yes. The projects exist only in memory, and their code runs in a small JavaScript engine built into Anvil (QuickJS) that has no files, processes, network or timers, with limits on time and memory. Nothing the model writes reaches your disk, and no Docker is needed.
+
+It is Anvil's own check, ten tasks in one language, not a published benchmark: a difference of one task between two models means little. The tasks are public in this repository, so later models may have seen them. Code checks are not shared to Community yet.
+
+Code: `crates/anvil-core/src/bench/codecheck/`. Each task is a text file in `tasks/` that also holds a right solution and a plausible wrong fix; a unit test checks that the hidden tests tell them apart.
 
 ## Share a result as a card
 
