@@ -44,7 +44,7 @@ TEXT: list[tuple[str, str]] = [
     ('<nav class="nav-links" id="nav-links" aria-label="Main">', '<nav class="nav-links" id="nav-links" aria-label="Principal">'),
     ('<a href="#tour">Tour</a>', '<a href="#tour">Recorrido</a>'),
     ('<a href="#features">Features</a>', '<a href="#features">Funciones</a>'),
-    ('<a href="simulator/">Simulator</a>', '<a href="simulator/">Simulador</a>'),
+    ('<a href="simulator/">Simulator</a>', '<a href="simulator/">Simulador <span lang="en">(EN)</span></a>'),
     ('<a href="#engines">Engines</a>', '<a href="#engines">Motores</a>'),
     ('<a href="#privacy">Privacy</a>', '<a href="#privacy">Privacidad</a>'),
     ('<a href="#faq">FAQ</a>', '<a href="#faq">Preguntas</a>'),
@@ -66,7 +66,7 @@ TEXT: list[tuple[str, str]] = [
     ("Free and open source (MIT). Windows 10 and 11, and macOS 11 or later. Linux is source-only and untested.",
      "Gratis y de código abierto (MIT). Windows 10 y 11, y macOS 11 o posterior. Linux solo está disponible como código fuente y aún no se ha probado."),
     ('<span><strong>Try the speed simulator</strong> Estimate how fast a model could run on your hardware.</span>',
-     '<span><strong>Prueba el simulador de velocidad</strong> Estima qué tan rápido correría un modelo en tu equipo.</span>'),
+     '<span><strong>Prueba el simulador de velocidad</strong> Estima qué tan rápido correría un modelo en tu equipo (en inglés).</span>'),
     ('alt="Anvil home screen with this machine, memory in use, three running engines and the latest benchmark results"',
      'alt="Pantalla de inicio de Anvil con este equipo, la memoria en uso, tres motores corriendo y los últimos resultados de benchmark"'),
     ('aria-label="Anvil in numbers"', 'aria-label="Anvil en números"'),
@@ -189,7 +189,7 @@ TEXT: list[tuple[str, str]] = [
     ('</strong>models</li>', '</strong>modelos</li>'),
     ('</strong>engines</li>', '</strong>motores</li>'),
     ('</strong>measured cells</li>', '</strong>celdas medidas</li>'),
-    ('href="simulator/">Open the speed simulator</a>', 'href="simulator/">Abrir el simulador de velocidad</a>'),
+    ('href="simulator/">Open the speed simulator</a>', 'href="simulator/">Abrir el simulador de velocidad (en inglés)</a>'),
     ('href="simulator/#feel">What does tok/s feel like?</a>', 'href="simulator/#feel">¿Cómo se siente cada tok/s?</a>'),
     ('Writing speed with llama.cpp<span id="sim-mini-sub">Q4_K_M, one request, short prompt</span>',
      'Velocidad de escritura con llama.cpp<span id="sim-mini-sub">Q4_K_M, una solicitud, prompt corto</span>'),
@@ -283,7 +283,7 @@ TEXT: list[tuple[str, str]] = [
     ("Open source under the MIT license.", "Código abierto bajo la licencia MIT."),
     ('aria-label="Footer"', 'aria-label="Pie de página"'),
     ('data-open-docs>Documentation</a>', 'data-open-docs>Documentación</a>'),
-    ('<a href="simulator/">Speed simulator</a>', '<a href="simulator/">Simulador de velocidad</a>'),
+    ('<a href="simulator/">Speed simulator</a>', '<a href="simulator/">Simulador de velocidad (en inglés)</a>'),
     ('/releases">Releases</a>', '/releases">Versiones</a>'),
     ('CODE_SIGNING_POLICY.md">Code signing policy</a>', 'CODE_SIGNING_POLICY.md">Política de firma de código</a>'),
     ('/issues">Report a problem</a>', '/issues">Reportar un problema</a>'),
@@ -332,6 +332,10 @@ def build(html: str) -> str:
     # One folder down: prefix relative asset and page paths with ../ (absolute URLs and #anchors untouched).
     alt = "|".join(re.escape(p) for p in RELATIVE)
     html = re.sub(r'((?:href|src|srcset)=")(' + alt + r')', r"\1../\2", html)
+
+    # The simulator exists only in English: say so to browsers and screen readers. The visible
+    # "(en inglés)" notes are in TEXT. Drop both when it gets a Spanish version.
+    html = re.sub(r'(href="\.\./simulator/(?:#[\w-]+)?")', r'\1 hreflang="en"', html)
 
     # The Spanish page's own identity.
     html = html.replace('<html lang="en" data-windows-signing=', '<html lang="es" data-base="../" data-windows-signing=')
