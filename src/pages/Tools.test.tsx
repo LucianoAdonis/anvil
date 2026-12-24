@@ -35,6 +35,12 @@ describe("Tools page", () => {
     expect(within(screen.getByLabelText("Brave Search")).getByText("API key")).toBeInTheDocument();
   });
 
+  it("puts each server straight in the list's grid, so its row spans every column", async () => {
+    page();
+    const row = await screen.findByLabelText("Fetch");
+    expect(row.parentElement).toHaveClass("tools-grid");
+  });
+
   it("filters to local servers", async () => {
     page();
     await screen.findByLabelText("Fetch");
