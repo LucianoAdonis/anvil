@@ -1,12 +1,14 @@
 // "Make a card": one result, or several, as a card that flips, to send as a link or a picture.
 // Its maker picks the results, the words, the layout, the colours and what to leave off. Making it
-// sends nothing anywhere; the link itself holds what the card says (lib/card.ts).
+// sends nothing anywhere; the link itself holds what the card says (lib/card.ts). Only the short
+// link puts the card online, and it has its own button (CardLinks.tsx).
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, ENGINE_NAMES, type BenchResult } from "../../lib/api";
-import { cardUrl, decodeCard, figure, powerText, wattsText, LAYOUTS, LIMIT, LOOKS, type Card, type Layout, type Look } from "../../lib/card";
+import { api, ENGINE_NAMES, type BenchResult, type CardLink } from "../../lib/api";
+import { cardUrl, decodeCard, encodeCard, figure, powerText, wattsText, LAYOUTS, LIMIT, LOOKS, type Card, type Layout, type Look } from "../../lib/card";
 import { cardFileName, cardPng, PAINT } from "../../lib/cardFace";
 import { mountFlipCard, type FlipCard } from "../../lib/flipCard";
 import { date, errorText } from "../../lib/format";
+import CardLinks from "./CardLinks";
 import { Button, Modal, Notice, SegmentedControl, TextInput } from "../ui";
 import { buildCard, canMakeCard, CARD_PARTS, cardFromResult, cardTitle, joinProblem, lineLabel, PLAIN, type CardChoices, type CardPart } from "./cardFromResult";
 
@@ -59,7 +61,11 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
     const built = buildCard(chosen, choices);
     return built ? decodeCard(new URL(cardUrl(built)).hash) : null;
   }, [chosen, choices]);
-  const url = card ? cardUrl(card) : "";
+  const [links, setLinks] = useState<CardLink[]>([]);
+  const text = card ? encodeCard(card) : "";
+  const short = links.find((l) => l.card === text);
+  // A short link makes a QR code that is easier to scan.
+  const url = short?.url ?? (card ? cardUrl(card) : "");
   const hasPower = chosen.some((r) => cardFromResult(r)?.power);
   // The results the card opened with come first, so they are in view in a long list.
   const offered = useMemo(() => {
@@ -153,8 +159,8 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
             <span className="small muted">Click the card to turn it over.</span>
             <Button size="sm" variant="ghost" icon="refresh" onClick={() => flipper.current?.flip()}>Flip</Button>
           </div>
-          <p className="small muted">Anyone with the link can read and edit the figures. Making a card uploads nothing.</p>
-          {url.length > 2953 && <Notice tone="warn">This link is too long for a QR code. Shorten the labels or use Copy link.</Notice>}
+          <p className="small muted">{short ? "Copy link gives the short link. The card is online until you delete it below." : "Anyone with the link can read and edit the figures. Making a card uploads nothing."}</p>
+          {url.length > 2953 && <Notice tone="warn">This link is too long for a QR code. Shorten the labels, use Copy link or get a short link.</Notice>}
           <div role="status">
             {done?.what === "link" && <Notice tone="success">Link copied. Paste it in a chat.</Notice>}
             {done?.what === "image" && <Notice tone="success">Image copied, both sides in one picture.</Notice>}
@@ -166,6 +172,7 @@ export default function CardDialog({ initial, results, onClose }: { initial: Ben
             )}
           </div>
           {error && <Notice tone="error">{error}</Notice>}
+          <CardLinks card={text} title={card.model} links={links} onLinks={setLinks} />
         </div>
 
         <div className="stack">

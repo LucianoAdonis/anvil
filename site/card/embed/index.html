@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- The flipping card alone, for an iframe on another page. As on the card page, the card is the
+     part of the address after "#" and is sent nowhere. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>A local AI result card | Anvil</title>
+  <meta name="robots" content="noindex" />
+  <link rel="canonical" href="https://anvil.neorgon.com/card/" />
+  <link rel="preload" href="../../fonts/D-DIN-Bold.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="../../fonts/D-DINCondensed-Bold.woff2" as="font" type="font/woff2" crossorigin />
+  <style>
+    @font-face { font-family: "D-DIN"; src: url("../../fonts/D-DIN-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+    @font-face { font-family: "D-DIN Condensed"; src: url("../../fonts/D-DINCondensed-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+    /* No background: the page around the frame shows through, light or dark. */
+    body { margin: 0; padding: 1px; font: 13px/1.4 system-ui, sans-serif; color: #767676; }
+    #card { width: 100%; aspect-ratio: 1080 / 680; }
+    p { display: flex; justify-content: space-between; gap: 12px; margin: 8px 2px 0; }
+    a { color: inherit; }
+    button:focus-visible, a:focus-visible { outline: 2px solid #767676; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <div id="card"></div>
+  <p id="under"><span id="hint">Tap the card to flip it.</span><a id="open" href="https://anvil.neorgon.com/card/" target="_blank" rel="noopener">Open the card</a></p>
+  <script type="module" src="embed.js"></script>
+</body>
+</html>

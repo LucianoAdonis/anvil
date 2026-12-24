@@ -1,5 +1,5 @@
 // The shared card page: reads the card after the "#", shows it, and offers to pass it on.
-import { cardFileName, cardPng, cardUrl, decodeCard, mountFlipCard } from "./card.js";
+import { cardFileName, cardPng, cardUrl, decodeCard, mountFlipCard, shortLinkIn } from "./card.js";
 import { initChrome } from "../simulator/chrome.js";
 
 // Shown when someone opens the page without a card: our own MacBook Air run from the home page.
@@ -8,6 +8,8 @@ const SAMPLE = "m=Qwen3.5-9B&t=17&e=LM+Studio&s=quick&th=off&d=2026-12-01&g=Appl
 const $ = (id) => document.getElementById(id);
 const status = (text) => { $("card-status").textContent = text; };
 let card = null;
+// What the page passes on: the short link when the card came through one.
+let link = "";
 let view = null;
 let back = false;
 
@@ -19,7 +21,7 @@ function show() {
   const asked = location.hash.length > 1;
   const read = asked ? decodeCard(location.hash) : null;
   card = read || decodeCard(SAMPLE);
-  const url = cardUrl(card);
+  link = (read && shortLinkIn(location.hash)) || cardUrl(card);
   $("card-problem").hidden = !asked || !!read;
   $("card-problem").textContent = asked && !read ? "This card link is incomplete, so part of it may have been cut off when it was sent. Ask for it again. Below is an example card." : "";
   $("card-source").hidden = !read;
@@ -30,7 +32,7 @@ function show() {
   if (view) view.destroy();
   back = false;
   side();
-  view = mountFlipCard($("card"), card, url);
+  view = mountFlipCard($("card"), card, link);
 }
 
 $("card").addEventListener("click", () => { back = !back; side(); });
@@ -39,7 +41,7 @@ const touch = window.matchMedia("(pointer: coarse)").matches;
 const canShare = touch && typeof navigator.share === "function";
 if (canShare) $("card-share").textContent = "Share this card";
 $("card-share").addEventListener("click", async () => {
-  const url = cardUrl(card);
+  const url = link;
   try {
     if (canShare) await navigator.share({ title: `${card.model} on ${card.machine}`, url });
     else {
@@ -53,7 +55,7 @@ $("card-share").addEventListener("click", async () => {
 
 $("card-save").addEventListener("click", async () => {
   try {
-    const url = URL.createObjectURL(await cardPng(card, cardUrl(card)));
+    const url = URL.createObjectURL(await cardPng(card, link));
     const a = document.createElement("a");
     a.href = url;
     a.download = cardFileName(card);

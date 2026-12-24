@@ -107,7 +107,19 @@ export default defineSchema({
     at: v.number(),
   }).index("by_install", ["installHash"]),
 
-  // Fixed-window submission counters: `key` is "ip:<hash>", "install:<hash>" or "global".
+  // Cards behind short links (cards.ts). `card` is the text of the link, src/lib/card.ts.
+  cards: defineTable({
+    slug: v.string(),
+    installHash: v.string(),
+    card: v.string(),
+    createdAt: v.number(),
+    status: v.union(v.literal("visible"), v.literal("hidden")),
+    picture: v.optional(v.id("_storage")),
+  })
+    .index("by_slug", ["slug"])
+    .index("by_install_card", ["installHash", "card"]),
+
+  // Fixed-window submission counters: `key` is "ip:<hash>", "install:<hash>" or "global", and the same with "card-" in front.
   rateLimits: defineTable({
     key: v.string(),
     windowStart: v.number(),

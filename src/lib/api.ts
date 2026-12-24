@@ -710,6 +710,17 @@ export interface ShareInfo {
   community_url: string;
 }
 
+/** A card put online behind a short link (anvil-core `share::CardLink`). */
+export interface CardLink {
+  id: string;
+  url: string;
+  server: string;
+  /** The card's text, as encodeCard writes it. */
+  card: string;
+  title: string;
+  made_at: string;
+}
+
 export interface SubmitOutcome {
   /** "queued": stored, shown once the server's moderators release it (its hourly limit was hit). */
   status: "stored" | "duplicate" | "queued";
@@ -935,6 +946,11 @@ export const api = {
   resultSharePreview: (id: string, model?: string | null) => invoke<ShareSubmission>("result_share_preview", { id, model: model ?? null }),
   /** Withdraw a shared result: "withdrawn", or "not_found" when the server never had it. */
   resultWithdraw: (id: string) => invoke<string>("result_withdraw", { id }),
+  /** Put a card online behind a short link that previews and embeds. */
+  cardLinkMake: (card: string, title: string) => invoke<CardLink>("card_link_make", { card, title }),
+  /** Cards this install put online, newest first. */
+  cardLinks: () => invoke<CardLink[]>("card_links"),
+  cardLinkDelete: (url: string) => invoke<void>("card_link_delete", { url }),
   /** `filters` are hints for servers that filter (convex/filters.ts); older ones ignore them. */
   communityResults: (model: string | null, filters?: Record<string, string>) =>
     invoke<CommunityResult[]>("community_results", { model, filters: filters ?? null }),

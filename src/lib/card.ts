@@ -9,6 +9,8 @@
 // and sane numbers.
 
 export const CARD_PAGE = "https://anvil.neorgon.com/card/";
+/** The card alone, for a frame on another page. */
+export const CARD_EMBED = `${CARD_PAGE}embed/`;
 
 /** Time-weighted GPU readings for the sampled part of a benchmark, never machine power. */
 export interface CardPower {
@@ -168,8 +170,26 @@ export function encodeCard(c: Card): string {
   return p.toString();
 }
 
-export function cardUrl(c: Card): string {
-  return `${CARD_PAGE}#${encodeCard(c)}`;
+/** The card as a link. With `short`, the page passes on that short link instead of the long one. */
+export function cardUrl(c: Card, to: { short?: string; page?: string } = {}): string {
+  return `${to.page ?? CARD_PAGE}#${encodeCard(c)}${to.short ? `&at=${encodeURIComponent(to.short)}` : ""}`;
+}
+
+/** The short link a card link carries. Only the community server's own form counts, so a made-up
+ *  link cannot have the page hand out an address somewhere else. */
+export function shortLinkIn(hash: string): string | null {
+  const at = new URLSearchParams(hash.replace(/^#/, "")).get("at") ?? "";
+  return /^https:\/\/[a-z0-9-]+\.convex\.site\/c\/[A-Za-z0-9]{10}$/.test(at) ? at : null;
+}
+
+/** What to paste to show a card elsewhere: a frame that flips, and a picture for Markdown. */
+export function embedCode(short: string, title: string): string {
+  const name = title.replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
+  return `<iframe src="${short}/embed" title="${name}" width="540" height="405" style="border:0;max-width:100%;height:auto;aspect-ratio:4/3" loading="lazy"></iframe>`;
+}
+
+export function markdownCode(short: string, title: string): string {
+  return `[![${title.replace(/[[\]\\]/g, "\\$&")}](${short}.png)](${short})`;
 }
 
 function validDay(v: string | null): string | null {
