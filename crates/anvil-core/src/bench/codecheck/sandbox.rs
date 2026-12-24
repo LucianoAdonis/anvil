@@ -170,7 +170,7 @@ mod tests {
             ("while (true) {}", "still running"),
             ("while (true) { try { while (true) {} } catch (e) {} }", "still running"),
             ("/^(a+)+$/.test('a'.repeat(40) + 'b')", "still running"),
-            ("const f = () => Promise.resolve().then(f); return f();", "still running"),
+            ("return (async () => { while (true) await null; })();", "still running"),
             ("return new Promise(() => {});", "never settled"),
             ("const a = []; while (true) a.push('x'.repeat(100000) + a.length);", "out of memory"),
         ] {
@@ -179,6 +179,9 @@ mod tests {
             assert!(r.stopped.as_deref().unwrap_or("").contains(why), "{src}: {}", r.text());
             assert!(r.text().contains(" in t:"), "{}", r.text());
         }
+        // This chain also grows, so time or memory ends it, whichever comes first on this machine.
+        let r = run("", "test('t', () => { const f = () => Promise.resolve().then(f); return f(); });");
+        assert!(!r.ok() && (r.text().contains("still running") || r.text().contains("out of memory")), "{}", r.text());
         // Endless recursion throws, so that test fails and the next one still runs.
         let r = run("", "test('t', () => { const f = () => f() + 1; f(); }); test('u', () => {});");
         assert_eq!((r.passed, r.failures.len()), (1, 1), "{}", r.text());

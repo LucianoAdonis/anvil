@@ -100,7 +100,8 @@
     });
     return module.exports;
   };
-  const record = (name, e) => { state.failures.push({ name, error: short(e instanceof Error ? `${e.name === "Error" ? "" : e.name + ": "}${e.message}` : show(e)) }); };
+  // With no memory left even for an error object, QuickJS throws null.
+  const record = (name, e) => { if (e === null) e = new Error("out of memory (or the code threw null)"); state.failures.push({ name, error: short(e instanceof Error ? `${e.name === "Error" ? "" : e.name + ": "}${e.message}` : show(e)) }); };
 
   (async () => {
     for (const t of tests) {
