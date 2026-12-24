@@ -29,6 +29,9 @@ pub struct GpuSample {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct GpuTimeline {
+    /// One sampled GPU, including any other workloads. Recomputed for older results on read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power: Option<GpuPower>,
     pub interval_s: f64,
     pub samples: Vec<GpuSample>,
     pub vram_total_mb: u64,
@@ -41,6 +44,51 @@ pub struct GpuTimeline {
     /// VRAM was near full: shared-memory spill likely.
     pub spill_risk: bool,
     pub notes: Vec<String>,
+}
+
+/// Only the time covered by consecutive readings contributes to this estimate.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct GpuPower {
+    pub mean_w: f64,
+    pub energy_wh: f64,
+    pub seconds: f64,
+    pub partial: bool,
+}
+
+fn watts(w: &f64) -> bool {
+    w.is_finite() && *w >= 0.
+}
+
+impl GpuTimeline {
+    /// Trapezoidal integration. Skip outages longer than two sampling periods and
+    /// never extrapolate to the start or end of a run. One reading gives a peak only.
+    pub fn refresh_power(&mut self) {
+        if self.samples.is_empty() {
+            self.power = None;
+            return;
+        }
+        self.power_max_w = self.samples.iter().filter_map(|s| s.power_w).filter(watts).reduce(f64::max);
+        let mut seconds = 0.;
+        let mut joules = 0.;
+        let mut partial = false;
+        for pair in self.samples.windows(2) {
+            let (a, b) = (&pair[0], &pair[1]);
+            let dt = b.t_s - a.t_s;
+            let Some((wa, wb)) = a.power_w.filter(watts).zip(b.power_w.filter(watts)) else {
+                partial = true;
+                continue;
+            };
+            if !dt.is_finite() || dt <= 0. || a.t_s < 0. || !self.interval_s.is_finite() || dt > 2. * self.interval_s {
+                partial = true;
+                continue;
+            }
+            joules += (wa + wb) * 0.5 * dt;
+            seconds += dt;
+        }
+        self.power = (seconds > 0. && joules.is_finite() && seconds.is_finite()).then(|| GpuPower {
+            mean_w: joules / seconds, energy_wh: joules / 3600., seconds, partial,
+        });
+    }
 }
 
 fn field<T: std::str::FromStr>(s: Option<&str>) -> Option<T> {
@@ -66,7 +114,7 @@ pub fn parse_sample(csv: &str, t_s: f64) -> Option<GpuSample> {
                 vram_total_mb: total,
                 utilization_pct: field::<f64>(f.get(2).copied()).map(|x| x as u32),
                 temperature_c: field::<f64>(f.get(3).copied()).map(|x| x as u32),
-                power_w: field(f.get(4).copied()),
+                power_w: field(f.get(4).copied()).filter(watts),
             })
         })
         .max_by_key(|s| s.vram_total_mb)
@@ -85,7 +133,6 @@ pub fn summarize(samples: Vec<GpuSample>, interval_s: f64) -> GpuTimeline {
     let utils: Vec<f64> = samples.iter().filter_map(|s| s.utilization_pct.map(f64::from)).collect();
     t.utilization_mean_pct = if utils.is_empty() { None } else { Some(utils.iter().sum::<f64>() / utils.len() as f64) };
     t.temperature_max_c = samples.iter().filter_map(|s| s.temperature_c).max();
-    t.power_max_w = samples.iter().filter_map(|s| s.power_w).fold(None, |m: Option<f64>, x| Some(m.map_or(x, |m| m.max(x))));
     if t.vram_total_mb > 0 && t.vram_peak_fraction >= SPILL_FRACTION {
         t.spill_risk = true;
         t.notes.push(format!(
@@ -98,6 +145,7 @@ pub fn summarize(samples: Vec<GpuSample>, interval_s: f64) -> GpuTimeline {
         t.notes.push(format!("GPU reached {} C: it may have throttled", t.temperature_max_c.unwrap()));
     }
     t.samples = samples;
+    t.refresh_power();
     t
 }
 
@@ -178,6 +226,33 @@ mod tests {
 
     fn sample(t: f64, used: u64, util: u32, temp: u32) -> GpuSample {
         GpuSample { t_s: t, vram_used_mb: used, vram_total_mb: 32607, utilization_pct: Some(util), temperature_c: Some(temp), power_w: Some(200.0 + t) }
+    }
+
+    #[test]
+    fn power_integrates_adjacent_readings_over_real_time() {
+        let watts = |t, w| GpuSample { t_s: t, power_w: Some(w), ..Default::default() };
+        let t = summarize(vec![watts(0.1, 100.), watts(0.6, 200.), watts(2.1, 200.)], 1.);
+        let p = t.power.unwrap();
+        assert_eq!((p.seconds, p.mean_w, t.power_max_w), (2., 187.5, Some(200.)));
+        assert!((p.energy_wh - 375. / 3600.).abs() < 1e-10);
+        assert!(!p.partial);
+    }
+
+    #[test]
+    fn power_never_fills_in_missing_time_or_samples() {
+        let at = |t_s, power_w| GpuSample { t_s, power_w, ..Default::default() };
+        let t = summarize(vec![at(0., Some(10.)), at(1., None), at(2., Some(90.)), at(8., Some(100.)), at(9., Some(120.))], 1.);
+        let p = t.power.unwrap();
+        assert_eq!((p.seconds, p.mean_w, p.partial), (1., 110., true));
+        let single = summarize(vec![at(0., Some(120.))], 1.);
+        assert_eq!((single.power, single.power_max_w), (None, Some(120.)));
+        for invalid in [None, Some(-5.), Some(f64::NAN), Some(f64::INFINITY)] {
+            assert!(summarize(vec![at(0., invalid), at(1., Some(12.))], 1.).power.is_none());
+        }
+        for t in [0., -1., f64::NAN] {
+            assert!(summarize(vec![at(0., Some(20.)), at(t, Some(30.))], 1.).power.is_none());
+        }
+        assert!(parse_sample("100, 8000, 20, 30, NaN", 0.).unwrap().power_w.is_none());
     }
 
     #[test]

@@ -84,6 +84,13 @@ pub fn to_markdown(r: &BenchResult) -> String {
     if let Some(h) = &r.hardware {
         s.push_str(&format!("- Machine: {}, {} GiB RAM, {} ({} GiB VRAM), {}\n", h.cpu, h.ram_gb, h.gpus.join(" + "), h.vram_gb, h.os));
     }
+    if let Some(p) = r.gpu.as_ref().and_then(|g| g.power.as_ref()) {
+        let coverage = if p.partial { ", gaps excluded" } else { "" };
+        s.push_str(&format!(
+            "- Local GPU (one device, all workloads): {:.1} W mean, estimated {:.3} Wh over {:.1} s sampled{coverage}. Excludes CPU and other components.\n",
+            p.mean_w, p.energy_wh, p.seconds
+        ));
+    }
     s.push_str(&format!("- Date: {}\n", r.created_at));
     let verdict = match r.validity {
         Validity::Valid => "valid",

@@ -3,11 +3,11 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../../lib/api", async (orig) => {
-  const { mockApi, mockUxApi } = await import("../../test/mockApi");
-  return { ...(await orig<typeof import("../../lib/api")>()), api: mockApi(), uxApi: mockUxApi() };
+  const { mockApi, mockUxApi, mockEngineOpsApi } = await import("../../test/mockApi");
+  return { ...(await orig<typeof import("../../lib/api")>()), api: mockApi(), uxApi: mockUxApi(), engineOpsApi: mockEngineOpsApi() };
 });
 
-import { api, uxApi } from "../../lib/api";
+import { api, uxApi, engineOpsApi } from "../../lib/api";
 import { HelpTip } from "./HelpTip";
 import { HelpContext } from "./HelpContext";
 import { CommandPalette, filterPalette, type PaletteItem } from "./CommandPalette";
@@ -140,9 +140,27 @@ describe("Onboarding", () => {
     await userEvent.click(screen.getByRole("button", { name: /^next/i }));
     expect(screen.getByRole("button", { name: /run the quick benchmark/i })).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: /chat with it/i }));
-    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith("chat"));
+    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith("chat", undefined, 'model:{"engine_url":"http://127.0.0.1:1235","model":"qwen3.6-35b-a3b"}'));
     expect(api.settingsSave).toHaveBeenLastCalledWith(expect.objectContaining({ onboarded: true, experience: "new" }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("lets a newcomer review a library model and escape just the Run dialog", async () => {
+    vi.mocked(api.enginesDetect).mockResolvedValueOnce([]);
+    const onClose = vi.fn();
+    render(<Onboarding onClose={onClose} onNavigate={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: /new to local models/i }));
+    await screen.findByText(/RTX 5090/);
+    for (let i = 0; i < 3; i++) await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    const run = screen.getByRole("button", { name: /Run Qwen3/ });
+    await userEvent.click(run);
+    await screen.findByRole("button", { name: "Run with LM Studio" });
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(run).toHaveFocus();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(engineOpsApi.run).not.toHaveBeenCalled();
+    expect(api.downloadEnqueue).not.toHaveBeenCalled();
   });
 
   it("gives LM Studio and Ollama users two steps with suggestions and no definitions", async () => {

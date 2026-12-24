@@ -28,7 +28,7 @@ export default function DownloadConfirm({ warning, onCancel, onConfirm, onSmalle
         ))}
         {s && (
           <p className="small muted" style={{ margin: 0 }}>
-            {s.label} from the same repository is {bytes(s.bytes)} and {s.fit === "fits" ? "fits your GPU" : "fits your GPU with little room for context"}.
+            {s.label} from the same repository is {bytes(s.bytes)} and {s.fit === "fits" ? "likely fits your GPU" : "may fit your GPU with little room for context"}.
           </p>
         )}
       </div>

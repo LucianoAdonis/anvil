@@ -7,7 +7,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Anvil: run local AI models without the guesswork</title>
-  <meta name="description" content="Anvil is a free, open-source desktop app that installs local AI engines, finds models that fit your PC, benchmarks them, and chats with tools. No account, no telemetry." />
+  <meta name="description" content="Choose and run AI models on your Mac or PC. Anvil estimates memory needs, saves chats locally and measures performance. Free and open source." />
   <link rel="canonical" href="https://anvil.neorgon.com/" />
   <link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/" />
   <link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/" />
@@ -15,7 +15,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://anvil.neorgon.com/" />
   <meta property="og:title" content="Anvil: run local AI models without the guesswork" />
-  <meta property="og:description" content="Install engines, pick models that fit your PC, chat with tools, and measure everything. Free and open source." />
+  <meta property="og:description" content="Estimate model fit, run a local engine and chat on your Mac or PC. Free and open source." />
   <meta property="og:site_name" content="Anvil" />
   <meta property="og:locale" content="en_US" />
   <meta property="og:image" content="https://anvil.neorgon.com/screenshots/site-home-og.png" />
@@ -24,7 +24,7 @@
   <meta property="og:image:alt" content="Anvil home screen with this machine, running engines and the latest benchmark results" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Anvil: run local AI models without the guesswork" />
-  <meta name="twitter:description" content="Install engines, pick models that fit your PC, chat with tools, and measure everything. Free and open source." />
+  <meta name="twitter:description" content="Estimate model fit, run a local engine and chat on your Mac or PC. Free and open source." />
   <meta name="twitter:image" content="https://anvil.neorgon.com/screenshots/site-home-og.png" />
   <meta name="author" content="Luciano Adonis" />
   <script type="application/ld+json">
@@ -35,7 +35,7 @@
         "@type": "SoftwareApplication",
         "@id": "https://anvil.neorgon.com/#app",
         "name": "Anvil",
-        "description": "Anvil is a free, open-source desktop app that installs local AI engines, finds models that fit your PC, benchmarks them, and chats with tools. No account, no telemetry.",
+        "description": "Choose and run AI models on your Mac or PC. Anvil estimates memory needs, saves chats locally and measures performance. Free and open source.",
         "url": "https://anvil.neorgon.com/",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Windows, macOS",
@@ -125,8 +125,8 @@
   <main id="main">
     <section class="hero" id="top">
       <div class="wrap hero-inner">
-        <h1>Run local AI models <span class="hot">without the guesswork.</span></h1>
-        <p class="lead reveal" style="--d:2">Anvil installs the engines, shows which models fit your PC, starts them with sensible settings, chats with tools, and measures how fast they really are. One desktop app, one model folder, no account.</p>
+        <h1>Your machine. <span class="hot">Your local AI.</span></h1>
+        <p class="lead reveal" style="--d:2">Find a model that fits your Mac or PC, run it and start chatting. Anvil saves your chats on your device. No account required.</p>
         <div class="cta reveal" style="--d:3">
           <a id="primary-download" class="btn primary" href="download/">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
@@ -135,8 +135,16 @@
           <a class="btn ghost" href="#tour">Take the tour</a>
         </div>
         <p class="dl-next" id="dl-next" role="status" hidden></p>
-        <p class="fine reveal" style="--d:3" id="primary-note">Free and open source (MIT). Windows 10 and 11, and macOS 11 or later. Linux builds are planned.</p>
-        <a class="hero-sim reveal" style="--d:3" href="simulator/"><span class="hero-sim-tag">New</span><span>How fast will a model run on your Mac or PC? <strong>Try the speed simulator</strong></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <p class="fine reveal" style="--d:3" id="primary-note">Free and open source (MIT). Windows 10 and 11, and macOS 11 or later. Linux is source-only and untested.</p>
+        <a class="hero-sim reveal" style="--d:3" href="simulator/">
+          <svg class="dial" viewBox="0 0 40 40" aria-hidden="true">
+            <path d="M7.3 32.7a18 18 0 1 1 25.4 0" stroke-width="3"/>
+            <path d="M8 20h2m10-12v2m-8.5 1.5 1.4 1.4M30 20h2"/>
+            <path d="M20 20l9-10" stroke-width="2.5"/><circle cx="20" cy="20" r="2" fill="currentColor"/>
+          </svg>
+          <span><strong>Try the speed simulator</strong> Estimate how fast a model could run on your hardware.</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </a>
 
         <figure class="window hero-shot reveal" style="--d:4">
           <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span><em>Anvil</em></div>
@@ -191,23 +199,23 @@
     <section class="section" id="how" aria-labelledby="how-title">
       <div class="wrap">
         <header class="section-head reveal">
-          <h2 id="how-title">From zero to a running model in three steps</h2>
+          <h2 id="how-title">Try your first local chat</h2>
         </header>
         <ol class="steps">
           <li class="card reveal">
             <span class="num">1</span>
-            <h3>Install an engine</h3>
-            <p>Pick llama.cpp, LM Studio, Ollama, KoboldCpp or another engine. Anvil recommends one for your GPU and installs it from the official source, showing the command first.</p>
+            <h3>Choose a model</h3>
+            <p>Already have a model? Pick it in Models. Otherwise, open Discover and compare download sizes. Fits my PC means at least one variant may fit, sometimes with slower CPU offload.</p>
           </li>
           <li class="card reveal" style="--d:1">
             <span class="num">2</span>
-            <h3>Choose a model that fits</h3>
-            <p>Browse popular open models with exact sizes, licenses and a clear "fits your PC" label, then download with resume and checksum checks.</p>
+            <h3>Review and run</h3>
+            <p>Select Run. Anvil checks for a compatible engine, the program that loads the model. Review the choice and confirm, or open Engines to set one up.</p>
           </li>
           <li class="card reveal" style="--d:2">
             <span class="num">3</span>
-            <h3>Chat, connect and measure</h3>
-            <p>Chat with tools inside Anvil, hand configs to Claude Code or Continue, and run a benchmark to see your real speed.</p>
+            <h3>Ask a question</h3>
+            <p>Select Chat with it. Try “What can I cook with rice, eggs and carrots?” Then ask “Can I make it in 15 minutes?”</p>
           </li>
         </ol>
       </div>
@@ -257,7 +265,7 @@
               <h3>Find models that fit your PC</h3>
               <p>A curated hub of popular open models with exact download sizes, licenses, recommended settings and how each compares with frontier models on a public intelligence index.</p>
               <ul class="ticks">
-                <li>"Fits your PC" from your real VRAM and context</li>
+                <li>Memory estimates for each download size</li>
                 <li>Sizes checked against Hugging Face, file by file</li>
                 <li>Image, speech, OCR and other specialist models too</li>
               </ul>
@@ -294,11 +302,13 @@
           <article class="panel" role="tabpanel" aria-roledescription="slide" id="p-bench" aria-labelledby="t-bench" hidden>
             <div class="panel-copy">
               <h3>Benchmarks you can trust</h3>
-              <p>Repeatable speed suites, thinking on and off pairs, parallel sweeps, a multi-agent test and a 41-question quality check, with the GPU sampled every second.</p>
+              <p>Measure writing speed, time to first token and parallel requests. Turn the results into a card that shows what your computer can run.</p>
               <ul class="ticks">
                 <li>Thinking detected from the replies, not trusted from the request</li>
                 <li>Refuses comparisons that would mislead</li>
                 <li>Imports and exports llmbench files</li>
+                <li>See power draw and energy estimates on supported NVIDIA GPUs</li>
+                <li><a href="card/">Flip an example performance card</a></li>
               </ul>
             </div>
             <figure class="window"><picture><source srcset="screenshots/benchmarks-dark.png" media="(prefers-color-scheme: dark)" /><img class="shot" data-shot="benchmarks" src="screenshots/benchmarks-light.png" alt="Benchmarks page with the before-you-run check and a new speed run" width="2560" height="1600" loading="lazy" /></picture></figure>
@@ -454,16 +464,16 @@
     <section class="section" id="privacy" aria-labelledby="privacy-title">
       <div class="wrap">
         <header class="section-head reveal">
-          <h2 id="privacy-title">Your prompts never leave your PC</h2>
-          <p class="section-lead">No account, no telemetry, and no network call you did not cause. Sharing a benchmark is off by default and sends a summary, never your words.</p>
+          <h2 id="privacy-title">How to keep your chats local</h2>
+          <p class="section-lead">Choose a model running on your computer and leave online tools off. Remote engines receive your messages, and online tools may send data to other services. Benchmark sharing is optional.</p>
         </header>
         <div class="split">
           <div class="card list-card reveal">
-            <h3><span class="badge ok">Stays on your PC</span></h3>
+            <h3><span class="badge ok">Stored locally</span></h3>
             <ul class="ticks">
               <li>Prompts, replies, chats and memories</li>
-              <li>Files, attachments and folder paths</li>
-              <li>Profiles, settings and per-request data</li>
+              <li>Chat attachments and folder paths</li>
+              <li>Profiles and settings</li>
               <li>Engine API keys, which only the Rust side reads</li>
             </ul>
           </div>
@@ -491,7 +501,7 @@
           <div class="card dl-card reveal" data-os="windows">
             <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5l7.5-1v7H3zM12.5 4.2L21 3v8.5h-8.5zM3 12.5h7.5v7L3 18.5zM12.5 12.5H21V21l-8.5-1.2z"/></svg></span>
             <h3>Windows</h3>
-            <p class="muted">Windows 10 and 11, 64-bit. Installs for your user, no admin needed.</p>
+            <p class="muted">Windows 10 or 11, x64. Use the .exe for a per-user install, then open Engines to check for an existing engine.</p>
             <a class="btn primary" data-asset="windows-setup" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-windows-x64-setup.exe">Installer (.exe)</a>
             <a class="link" data-asset="windows-msi" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-windows-x64.msi">MSI package (per machine, needs admin)</a>
             <a class="link" data-asset="windows-cli" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/anvil-cli-windows-x64.exe">Command-line tool</a>
@@ -499,7 +509,7 @@
           <div class="card dl-card reveal" style="--d:1" data-os="macos">
             <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.8-3-.8-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 6.9 1.2 9.2.8 1.1 1.7 2.3 2.8 2.3 1.1 0 1.6-.7 3-.7s1.8.7 3 .7c1.2 0 2-1.1 2.8-2.2.9-1.3 1.2-2.5 1.3-2.6-.1 0-2.4-.9-2.4-3.8zM14.3 5.8c.6-.8 1.1-1.8.9-2.8-.9 0-2 .6-2.6 1.4-.6.7-1.1 1.7-.9 2.7 1 .1 2-.5 2.6-1.3z"/></svg></span>
             <h3>macOS</h3>
-            <p class="muted">macOS 11 or later. Made for Apple Silicon; Intel Macs run it too, without MLX.</p>
+            <p class="muted">Open the .dmg and drag Anvil to Applications. Use GGUF on Intel or Apple Silicon. Apple Silicon also supports MLX.</p>
             <a class="btn primary" data-asset="mac-dmg" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-macos-universal.dmg">Disk image (.dmg)</a>
             <a class="link" data-asset="mac-cli" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/anvil-cli-macos-arm64.zip">Command-line tool (Apple Silicon)</a>
           </div>
@@ -528,7 +538,7 @@ pnpm tauri dev</code></pre>
         <div class="faq">
           <details class="reveal">
             <summary>Do I need a powerful PC?</summary>
-            <p>No. Small models run on most recent laptops, even without a dedicated GPU. Anvil reads your hardware and only labels a model "fits your PC" when it will run comfortably. A GPU with 8 GB or more of memory makes things much faster.</p>
+            <p>Start with a small model. Discover estimates memory needs from each file size. Other apps, longer chats and engine settings can change what fits.</p>
           </details>
           <details class="reveal">
             <summary>Is it free? Is there an account?</summary>
@@ -536,7 +546,7 @@ pnpm tauri dev</code></pre>
           </details>
           <details class="reveal">
             <summary>Does it send my data anywhere?</summary>
-            <p>Your prompts and files stay on your PC. Anvil only goes online to download engines, models and tools you choose, to check for updates (you can turn this off), and to share a benchmark summary if you turn sharing on and press Share. The full list is in the privacy page.</p>
+            <p>Anvil saves chat history on your computer. Messages go to the engine you select. Remote engines and online tools can send data off your device. Downloads, model lookups, update checks and optional sharing also use the network.</p>
           </details>
           <details class="reveal">
             <summary>How is this different from LM Studio or Ollama?</summary>

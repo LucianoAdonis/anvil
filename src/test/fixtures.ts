@@ -343,6 +343,7 @@ const sc = (id: string, concurrency: number, decode: number, aggregate: number):
 });
 
 const gpu: GpuTimeline = {
+  power: { mean_w: 250, seconds: 3, energy_wh: 750 / 3600, partial: false },
   interval_s: 1,
   samples: [0, 1, 2, 3].map((t) => ({ t_s: t, vram_used_mb: 31000 + t * 200, vram_total_mb: 32607, utilization_pct: 60 + t * 10, temperature_c: 55 + t, power_w: 250 })),
   vram_total_mb: 32607, vram_peak_mb: 31600, vram_peak_fraction: 0.969, utilization_mean_pct: 75, temperature_max_c: 58, power_max_w: 250,
@@ -589,10 +590,12 @@ export const hubView: HubView = {
   updated: "2026-11-30",
   vram_bytes: 34_359_738_368,
   ram_bytes: 137_438_953_472,
+  unified: false,
+  ram_available_bytes: hardware.ram_available_bytes,
 };
 
 // ─── Engines and library management (#8, #9, #12, #13) ───
-import type { AdoptCandidate, DownloadItem, EngineRun, LlamaCppBuild, UpdateCheck } from "../lib/api";
+import type { AdoptCandidate, DownloadItem, EngineRun, EngineVersion, EngineVersions, LlamaCppBuild, ReleaseRow, UpdateCheck } from "../lib/api";
 
 /** The llama.cpp router with one profile loaded and one llama.cpp cache model. */
 export const routerStatus: RouterStatus = {
@@ -615,6 +618,24 @@ export const llamacppBuilds: LlamaCppBuild[] = [
   { id: "b11600", tag: "b11600", dir: "C:/Users/me/Anvil/engines/llamacpp/b11600", server: "C:/Users/me/Anvil/engines/llamacpp/b11600/llama-server.exe", active: true, managed: true },
   { id: "b11541", tag: "b11541", dir: "C:/Users/me/Anvil/engines/llamacpp/b11541", server: "C:/Users/me/Anvil/engines/llamacpp/b11541/llama-server.exe", active: false, managed: true },
   { id: "C:/ai/llama.cpp/b11400", tag: "b11400", dir: "C:/ai/llama.cpp/b11400", server: "C:/ai/llama.cpp/b11400/llama-server.exe", active: false, managed: false },
+];
+
+const llamaVersion = (tag: string, in_use: boolean, managed = true): EngineVersion => {
+  const dir = managed ? `C:/Users/me/Anvil/engines/llamacpp/${tag}` : `C:/ai/llama.cpp/${tag}`;
+  return { kind: "llamacpp", id: managed ? tag : dir, version: tag, dir, path: `${dir}/llama-server.exe`, in_use, managed };
+};
+export const engineVersions: EngineVersions = {
+  kind: "llamacpp", can_download: true, can_add_folder: false,
+  versions: [llamaVersion("b11541", true), llamaVersion("b11490", false), llamaVersion("b11400", false, false)],
+};
+export const strataVersions: EngineVersion[] = ["0.2.35", "0.2.33"].map((v, i) => ({
+  kind: "strata", id: `C:/Users/me/AppData/Local/Strata/terminal/${v}`, version: v, dir: `C:/Users/me/AppData/Local/Strata/terminal/${v}`, path: `C:/Users/me/AppData/Local/Strata/terminal/${v}/bin/strata.cmd`, in_use: i === 0, managed: false,
+}));
+const release = (tag: string, day: string, size: number | null, recommended = false): ReleaseRow => ({
+  tag, published_at: `2026-12-${day}T10:00:00Z`, notes_url: `https://github.com/ggml-org/llama.cpp/releases/tag/${tag}`, prerelease: !recommended, recommended, size,
+});
+export const engineReleases: ReleaseRow[] = [
+  release("b11600", "20", 212_000_000, true), release("b11640", "22", null), release("b11632", "22", 213_000_000), release("b11620", "21", 213_000_000), release("b11541", "15", 211_000_000),
 ];
 
 export const updates: UpdateCheck[] = [

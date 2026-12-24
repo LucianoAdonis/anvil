@@ -35,15 +35,15 @@ describe("download check", () => {
       { key: "q8", label: "Q8_0", bytes: 37e9, fit: "offload" as const },
     ];
     const w = downloadWarning({ name: "Qwen3.6 35B A3B Q8_0", bytes: 37e9, fit: "offload", budget: pc, disk: roomy, others })!;
-    expect(w.title).toBe("Runs partly on the CPU");
-    expect(w.reasons).toEqual(["Qwen3.6 35B A3B Q8_0 is 34.5 GiB and this PC's GPU has 31.8 GiB of VRAM, so it runs partly on the CPU, slower."]);
+    expect(w.title).toBe("CPU offload likely");
+    expect(w.reasons).toEqual(["Qwen3.6 35B A3B Q8_0 is 34.5 GiB. The GPU memory budget is 31.8 GiB. Part of the model may run on the CPU, slowing replies."]);
     expect(w.smaller?.label).toBe("UD-Q4_K_XL");
   });
 
   it("asks before a model that cannot run here, and says so", () => {
     const w = downloadWarning({ name: "Huge Model Q2_K", bytes: 200e9, fit: "too_big", budget: pc, disk: roomy })!;
-    expect(w.title).toBe("Too big for this PC");
-    expect(w.reasons[0]).toBe("Huge Model Q2_K is 186 GiB, more than this PC's 31.8 GiB of VRAM and 128 GiB of RAM can hold, so it will not run here.");
+    expect(w.title).toBe("Likely too large");
+    expect(w.reasons[0]).toBe("Huge Model Q2_K is 186 GiB. That exceeds the estimated limit of 31.8 GiB for the GPU plus 70% of 128 GiB RAM.");
     expect(w.smaller).toBeNull();
   });
 

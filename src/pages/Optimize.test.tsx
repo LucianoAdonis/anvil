@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../lib/api", async (orig) => {
@@ -7,15 +7,56 @@ vi.mock("../lib/api", async (orig) => {
   return { ...(await orig<typeof import("../lib/api")>()), api: mockApi(), benchApi: mockBenchApi(), buildsApi: mockBuildsApi(), storageApi: mockStorageApi(), optimizeApi: mockOptimizeApi() };
 });
 
-import { api, benchApi, optimizeApi } from "../lib/api";
+import { deferred } from "../test/deferred";
+import { api, benchApi, optimizeApi, type Recommendation } from "../lib/api";
 import * as f from "../test/fixtures";
 import Optimize, { matchFile } from "./Optimize";
 
 describe("Optimize: optimizer", () => {
   beforeEach(() => vi.clearAllMocks());
 
+  it("starts with plain chat and never shows or saves recommendations from older inputs", async () => {
+    const chat = { ...f.recommendation, goal: "chat" as const, slots: 1, clients: [] };
+    const old = deferred<Recommendation>();
+    const latest = deferred<Recommendation>();
+    vi.mocked(optimizeApi.setup).mockResolvedValueOnce(chat).mockReturnValueOnce(old.promise).mockReturnValueOnce(latest.promise);
+    render(<Optimize />);
+    const goal = screen.getByLabelText(/^goal/i);
+    expect(goal).toHaveValue("chat");
+    await screen.findByRole("table", { name: "Recommended settings" });
+    expect(optimizeApi.setup).toHaveBeenCalledWith(expect.objectContaining({ goal: "chat", agents: null }));
+    expect(screen.getByText(/Plain chat · 1 slot/)).toBeInTheDocument();
+    await userEvent.selectOptions(goal, "subagents");
+    expect(screen.getByRole("status")).toHaveTextContent("Updating estimate");
+    expect(screen.queryByRole("button", { name: "Create profile" })).toBeNull();
+    expect(screen.queryByText("Expected VRAM")).toBeNull();
+    await waitFor(() => expect(optimizeApi.setup).toHaveBeenCalledTimes(2));
+    await userEvent.selectOptions(goal, "long-documents");
+    await waitFor(() => expect(optimizeApi.setup).toHaveBeenCalledTimes(3));
+    await act(async () => latest.resolve({ ...chat, goal: "long-documents" }));
+    await act(async () => old.resolve(f.recommendation));
+    expect(screen.getByText(/Long documents · 1 slot/)).toBeInTheDocument();
+    expect(api.profileSave).not.toHaveBeenCalled();
+  });
+
+  it("drops a previous file when choosing an unmatched model and clears estimates on failure", async () => {
+    render(<Optimize />);
+    await screen.findByRole("table", { name: "Recommended settings" });
+    const file = screen.getByLabelText(/^model file/i);
+    await userEvent.selectOptions(file, f.library[0].path);
+    vi.mocked(optimizeApi.setup).mockRejectedValueOnce("Could not inspect this file");
+    await userEvent.selectOptions(screen.getByLabelText(/^model$/i), "");
+    expect(file).toHaveValue("");
+    expect(await screen.findByText("Pick a model")).toBeInTheDocument();
+    await userEvent.selectOptions(file, f.library[0].path);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not inspect this file/i);
+    expect(screen.queryByText("Expected VRAM")).toBeNull();
+    expect(screen.queryByText(/Updating estimate/)).toBeNull();
+  });
+
   it("asks for settings for the running engine and its loaded model", async () => {
     render(<Optimize />);
+    await userEvent.selectOptions(screen.getByLabelText(/^goal/i), "subagents");
     await waitFor(() => expect(optimizeApi.setup).toHaveBeenCalled());
     const req = vi.mocked(optimizeApi.setup).mock.calls.at(-1)![0];
     expect(req).toMatchObject({ goal: "subagents", engine: "lmstudio", model: "qwen3.6-35b-a3b", agents: 4, base_url: "http://127.0.0.1:1235" });
@@ -38,6 +79,7 @@ describe("Optimize: optimizer", () => {
 
   it("creates the profile and starts the multi-agent run with matching levels", async () => {
     render(<Optimize />);
+    await userEvent.selectOptions(screen.getByLabelText(/^goal/i), "subagents");
     await screen.findByRole("table", { name: /recommended settings/i });
     await userEvent.click(screen.getByRole("button", { name: /create profile/i }));
     await waitFor(() => expect(api.profileSave).toHaveBeenCalled());
@@ -51,6 +93,7 @@ describe("Optimize: optimizer", () => {
 
   it("shows client configs with one subagent file per agent", async () => {
     render(<Optimize />);
+    await userEvent.selectOptions(screen.getByLabelText(/^goal/i), "subagents");
     expect(await screen.findByLabelText("File .claude/agents/explorer.md")).toBeInTheDocument();
     expect(screen.getByLabelText("File .claude/agents/tester.md")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /opencode with 4 subagents/i }));

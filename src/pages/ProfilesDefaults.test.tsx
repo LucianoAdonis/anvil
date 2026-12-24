@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../lib/api", async (orig) => {
@@ -7,7 +7,10 @@ vi.mock("../lib/api", async (orig) => {
   return { ...(await orig<typeof import("../lib/api")>()), api: mockApi(), defaultsApi: mockDefaultsApi() };
 });
 
-import { api, defaultsApi } from "../lib/api";
+import { deferred } from "../test/deferred";
+import { profileEffect, profiles } from "../test/fixtures";
+import { EffectPanel } from "../components/profiles/EffectPanel";
+import { api, defaultsApi, type ProfileEffect } from "../lib/api";
 import { NavContext } from "../lib/nav";
 import Profiles from "./Profiles";
 
@@ -41,6 +44,42 @@ describe("Profiles: built-in defaults", () => {
     expect(within(effect).getByLabelText("Launch command")).toHaveTextContent("lms load");
     expect(within(effect).getByLabelText("Request settings")).toHaveTextContent("reasoning_effort");
     expect(within(effect).getByText(/fits in VRAM/)).toBeInTheDocument();
+  });
+
+  it("previews a task preset before copying settings to an unsaved draft", async () => {
+    renderWithNav();
+    await screen.findByLabelText("Built-in default Max quality (LM Studio)");
+    await userEvent.click(screen.getByRole("button", { name: "New profile" }));
+    await userEvent.keyboard("my-chat");
+    await userEvent.selectOptions(screen.getByLabelText("Installed models"), "qwen3.6-35b-a3b");
+    await userEvent.selectOptions(screen.getByLabelText("Task preset"), "lmstudio-agents-x4");
+    expect(screen.getByLabelText(/^parallel/i)).toHaveValue("");
+    await userEvent.click(screen.getByRole("button", { name: "Use preset" }));
+    expect(screen.getByLabelText(/^name$/i)).toHaveValue("my-chat");
+    expect(screen.getByLabelText(/^model$/i)).toHaveValue("qwen3.6-35b-a3b");
+    expect(screen.getByLabelText(/^parallel/i)).toHaveValue("4");
+    expect(screen.getByLabelText(/^thinking/i)).toHaveValue("off");
+    const effect = await screen.findByLabelText("What it changes");
+    expect(within(effect).getByLabelText("Launch command").closest("details")).not.toHaveAttribute("open");
+    expect(within(effect).getByText(/fits in VRAM/).closest("details")).toBeNull();
+    expect(api.profileSave).not.toHaveBeenCalled();
+    expect(api.engineStart).not.toHaveBeenCalled();
+  });
+
+  it("hides a stale effect during edits and ignores an older response", async () => {
+    const p = profiles[0];
+    const old = deferred<ProfileEffect>();
+    const { rerender } = render(<EffectPanel profile={p} modelPath={null} />);
+    await screen.findByLabelText("What it changes");
+    vi.mocked(defaultsApi.effect).mockReturnValueOnce(old.promise);
+    rerender(<EffectPanel profile={{ ...p, parallel: 2 }} modelPath={null} />);
+    expect(screen.queryByLabelText("What it changes")).toBeNull();
+    await waitFor(() => expect(defaultsApi.effect).toHaveBeenCalledTimes(2));
+    rerender(<EffectPanel profile={{ ...p, parallel: 1 }} modelPath={null} />);
+    await screen.findByLabelText("What it changes");
+    await act(async () => old.resolve({ ...profileEffect, tradeoff: "Old result" }));
+    expect(screen.queryByText(/Old result/)).toBeNull();
+    expect(screen.getByLabelText("What it changes")).toHaveTextContent(/cache for 1 slot/);
   });
 
   it("applies a default with a model, starts it and says where it is loaded", async () => {

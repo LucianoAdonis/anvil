@@ -11,6 +11,7 @@ import { useEngineSlice } from "./lib/engineStatus";
 import { errorText } from "./lib/format";
 import { TipsProvider } from "./lib/tips";
 import { ExperienceProvider, useExperience } from "./lib/experience";
+import { outdated, startEngineUpdateChecks, useEngineUpdates } from "./lib/engineUpdates";
 import { UpdateButton, UpdatesProvider, useUpdates, VersionButton } from "./lib/updates";
 import { useLongWorkNotifications } from "./lib/notify";
 import { SETTINGS_INDEX } from "./lib/settingsIndex";
@@ -97,10 +98,14 @@ export const NAV: { label: string | null; items: NavItem[] }[] = [
   },
 ];
 
-/** "New to local models": the pages of the first ten minutes, in this order. Discover sits under
- * Models (where a model comes from); every other page waits in a collapsed More group. */
-export const NEWCOMER_PAGES: PageId[] = ["home", "chat", "engines", "models", "discover", "benchmarks", "settings"];
-const NAV_SUB: Partial<Record<PageId, true>> = { discover: true };
+/** Keep the familiar page IDs and shortcuts, but group the first few tasks for newcomers. */
+const NEWCOMER_GROUPS: { label: string | null; pages: PageId[] }[] = [
+  { label: null, pages: ["home"] },
+  { label: "Choose a model", pages: ["builds", "discover", "models"] },
+  { label: "Run and chat", pages: ["engines", "chat", "benchmarks"] },
+  { label: null, pages: ["glossary", "settings"] },
+];
+export const NEWCOMER_PAGES = NEWCOMER_GROUPS.flatMap((group) => group.pages);
 const MORE_KEY = "anvil.nav.more";
 
 export function pageLabel(id: PageId): string {
@@ -216,6 +221,14 @@ function RunningCount() {
   return n > 0 ? <span className="nav-count" aria-label={`${n} running`}>{n}</span> : null;
 }
 
+/** How many installed engines are behind their latest release. */
+function OutdatedCount() {
+  const n = outdated(useEngineUpdates().checks).length;
+  if (n === 0) return null;
+  const text = `${n} ${n === 1 ? "engine is" : "engines are"} outdated`;
+  return <span className="nav-outdated" role="img" aria-label={text} title={text}><Icon name="download" size={12} />{n}</span>;
+}
+
 /** Start-up notices: settings that could not be read, store files that were skipped or reset,
  *  and a crash in the last session. Each can be dismissed. */
 function StartupNotices({ settingsError, info, onDismissSettings }: { settingsError: string | null; info: DiagnosticsInfo | null; onDismissSettings: () => void }) {
@@ -261,6 +274,7 @@ function fileName(path: string): string {
 function Shell() {
   useLongWorkNotifications();
   const updates = useUpdates();
+  useEffect(() => (import.meta.env.DEV ? undefined : startEngineUpdateChecks()), []);
   const [page, setPage] = useState<PageId>(() => previewStart().page ?? "home");
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [settingsError, setSettingsError] = useState<string | null>(null);
@@ -479,14 +493,14 @@ function Shell() {
     <button
       key={item.id}
       type="button"
-      className={`nav-item${simpleNav && NAV_SUB[item.id] ? " nav-sub" : ""}`}
+      className="nav-item"
       title={item.label}
       aria-current={page === item.id ? "page" : undefined}
       onClick={() => setPage(item.id)}
     >
       <Icon name={item.icon} size={17} />
       <span className="nav-label">{item.label}</span>
-      {item.id === "engines" && <RunningCount />}
+      {item.id === "engines" && <><OutdatedCount /><RunningCount /></>}
     </button>
   );
 
@@ -519,7 +533,7 @@ function Shell() {
         </button>
         <nav className="nav" aria-label="Sections">
           {(simpleNav
-            ? [{ label: null, items: NEWCOMER_PAGES.map((id) => NAV.flatMap((g) => g.items).find((i) => i.id === id)!) }]
+            ? NEWCOMER_GROUPS.map(({ label, pages }) => ({ label, items: pages.map((id) => NAV.flatMap((g) => g.items).find((i) => i.id === id)!) }))
             : NAV
           ).map((group, gi) => (
             <div className="nav-group" key={group.label ?? gi}>
@@ -574,8 +588,8 @@ function Shell() {
         <Onboarding
           startAt={guideStart ?? undefined}
           onClose={() => setOnboarding(false)}
-          onNavigate={(p, resume) => {
-            setPage(p as PageId);
+          onNavigate={(p, resume, intent) => {
+            goTo(p as PageId, intent);
             setGuidePaused(resume ?? null);
           }}
         />

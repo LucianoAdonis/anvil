@@ -50,6 +50,17 @@ describe("Chat", () => {
     expect(chatApi.modelCaps).toHaveBeenCalledWith("http://127.0.0.1:1235", "lmstudio", "qwen3.6-35b-a3b");
   });
 
+  it("puts an everyday starter in the composer for editing without sending it", async () => {
+    render(<Chat />);
+    await ready();
+    const starter = await screen.findByRole("button", { name: /cook with rice/i });
+    await userEvent.click(starter);
+    const box = screen.getByLabelText(/^message/i);
+    expect(box).toHaveValue(starter.textContent);
+    expect(box).toHaveFocus();
+    expect(chatApi.stream).not.toHaveBeenCalled();
+  });
+
   it("opens on the engine and model chosen from Home's Running row", async () => {
     setIntent("chat", modelIntent({ engine_url: "http://127.0.0.1:8080", model: "local-coder" }));
     render(<Chat />);

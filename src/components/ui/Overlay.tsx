@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 import { Button } from "./Button";
 
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'summary, a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** Escape closes, Tab stays inside, focus moves in on open and returns on close. */
 function useDialogFocus(ref: RefObject<HTMLElement | null>, onClose: () => void) {
@@ -13,13 +13,17 @@ function useDialogFocus(ref: RefObject<HTMLElement | null>, onClose: () => void)
     const first = el?.querySelector<HTMLElement>("[data-autofocus]") ?? el?.querySelector<HTMLElement>(FOCUSABLE);
     (first ?? el)?.focus();
     function onKey(e: KeyboardEvent) {
+      // A second dialog can open inside the guide. Only the top dialog owns the keys.
+      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      if (dialogs[dialogs.length - 1] !== ref.current) return;
       if (e.key === "Escape") {
         e.stopPropagation();
         closeRef.current();
         return;
       }
       if (e.key !== "Tab" || !ref.current) return;
-      const items = Array.from(ref.current.querySelectorAll<HTMLElement>(FOCUSABLE));
+      const items = Array.from(ref.current.querySelectorAll<HTMLElement>(FOCUSABLE))
+        .filter((item) => !item.closest("details:not([open])") || item.matches("details:not([open]) > summary"));
       if (items.length === 0) return;
       const firstItem = items[0];
       const last = items[items.length - 1];

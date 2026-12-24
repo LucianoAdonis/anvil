@@ -176,4 +176,13 @@ describe("Engines: more engines", () => {
     await userEvent.click(screen.getByRole("button", { name: /engines? for other systems/i }));
     expect(within(connect).getByRole("article", { name: "vLLM" })).toBeInTheDocument();
   });
+
+  it("flags an outdated engine on its card and updates it from there", async () => {
+    render(<Engines />);
+    const card = await screen.findByRole("article", { name: "llama.cpp" });
+    expect(await within(card).findByText("Outdated: b11600 is out")).toBeInTheDocument();
+    expect(screen.getByText(/one engine is behind the latest release: llama\.cpp \(b11541, latest b11600\)/i)).toBeInTheDocument();
+    await userEvent.click(within(card).getByRole("button", { name: "Update" }));
+    expect(api.engineInstall).toHaveBeenCalledWith("llamacpp");
+  });
 });

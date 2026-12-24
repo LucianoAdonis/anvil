@@ -16,6 +16,22 @@ describe("card links", () => {
     expect(decodeCard(new URL(url).hash)).toEqual(card);
   });
 
+  it("keeps slots and power coverage together, even at zero watts", () => {
+    const sampled = { ...card, slots: 2, power: { meanW: 250, seconds: 3, partial: true } };
+    expect(decodeCard(encodeCard(sampled))).toEqual(sampled);
+    expect(spokenFront(sampled)).toContain("250 W GPU average");
+    expect(spokenBack(sampled)).toContain("2 slots, 250 W GPU average, estimated 0.208 Wh over 3.0 s sampled (gaps excluded)");
+    const zero = { ...sampled, power: { meanW: 0, seconds: 1, partial: false } };
+    expect(decodeCard(encodeCard(zero))).toEqual(zero);
+    expect(encodeCard(card)).not.toContain("run=");
+  });
+
+  it("does not present partial or out-of-range metadata as measurements", () => {
+    for (const value of ["-1,-1,2,0", "1.1,1,0,0", "x,1,2", "0,NaN,5,1", "999999,44,1e99,1"]) {
+      expect(decodeCard(encodeCard(card) + "&run=" + value)).toEqual(card);
+    }
+  });
+
   it("read back a card with nothing optional", () => {
     const bare: Card = { ...card, quant: null, ttft: null, prefill: null, context: null, cpu: null, vramGb: null, unified: true, noisy: true, owner: null };
     expect(decodeCard(encodeCard(bare))).toEqual(bare);
@@ -76,7 +92,7 @@ describe("cards of several results", () => {
   });
 
   it("say every line, the shared conditions and the days", () => {
-    expect(spokenFront(race)).toBe("DeepSeek V4.1 Flash: Basalt (0.9.0, IQ1_M) 80; Magnitude 42; llama.cpp (b13525) 18.9, noisy run. Tokens per second, one request at a time, thinking off");
+    expect(spokenFront(race)).toBe("DeepSeek V4.1 Flash on RTX 5090: Basalt (0.9.0, IQ1_M) 80; Magnitude 42; llama.cpp (b13525) 18.9, noisy run. Tokens per second, one request at a time, thinking off");
     expect(spokenBack(race)).toContain("Quick and standard suites, 21 Dec to 22 Dec 2026");
   });
 });
@@ -103,13 +119,13 @@ describe("card figures", () => {
     expect([figure(212.4), figure(17.04), figure(8.26), figure(1480)]).toEqual(["212", "17", "8.3", "1,480"]);
     expect([secondsText(0.08), secondsText(0.999), secondsText(2.34), secondsText(31.4)]).toEqual(["80 ms", "1.0 s", "2.3 s", "31 s"]);
     expect([contextText(32768), contextText(1048576), contextText(512)]).toEqual(["32K", "1M", "512"]);
-    expect(memoryText(card)).toBe("32 GB VRAM");
-    expect(memoryText({ ...card, unified: true, ramGb: 24 })).toBe("24 GB unified memory");
+    expect(memoryText(card)).toBe("32 GiB VRAM");
+    expect(memoryText({ ...card, unified: true, ramGb: 24 })).toBe("24 GiB unified memory");
   });
 
   it("are read out for each side", () => {
     expect(spokenFront(card)).toContain("212 tokens per second");
-    expect(spokenBack(card)).toBe("L & co's setup: RTX 5090, 32 GB VRAM, Ryzen 9 9950X3D, 128 GB RAM, Windows, Quick suite, one request at a time, thinking off, 28 Nov 2026");
+    expect(spokenBack(card)).toBe("L & co's setup: RTX 5090, 32 GiB VRAM, Ryzen 9 9950X3D, 128 GiB RAM, Windows, Slots unknown, Quick suite, one request at a time, thinking off, 28 Nov 2026");
   });
 
   it("draw one tick per token, up to four full rows", () => {

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, defaultsApi, uxApi, type DefaultProfile, type DefaultsView, type EngineStatus, type LibraryFile, type OptimizeGoal, type Profile, type EngineKind, type StartedEngine } from "../lib/api";
-import { ENGINE_NAMES, autoValue, type AutoNumber, type GpuLayers } from "../lib/api";
+import { ENGINE_NAMES, runnableFile, autoValue, type AutoNumber, type GpuLayers } from "../lib/api";
 import { errorText } from "../lib/format";
 import { baseName } from "../lib/prompts";
 import { trackStarted } from "../lib/engineStatus";
@@ -140,7 +140,7 @@ export default function Profiles() {
   const [errors, setErrors] = useState<string[]>([]);
   const [startResult, setStartResult] = useState<{ url: string; command: string[]; model: string; engine: EngineKind; notApplied: string[]; started?: StartedEngine } | { error: string; refusal?: Refusal | null } | null>(null);
   const [saving, setSaving] = useState(false);
-  const [advanced, setAdvanced] = useState(false);
+  const [advancedChoice, setAdvanced] = useState<boolean | null>(null);
   const [advancedDefault, setAdvancedDefault] = useState(false);
   const [argsText, setArgsText] = useState("");
   const [argsDirty, setArgsDirty] = useState(false);
@@ -148,18 +148,29 @@ export default function Profiles() {
   const [envRows, setEnvRows] = useState<KvRow[]>([]);
   const goTo = useGoTo();
   const editorRef = useRef<HTMLElement>(null);
-  // In one column the editor sits above the lists; bring it into view when something is picked.
-  const revealEditor = () => window.setTimeout(() => {
-    if (window.matchMedia?.("(max-width: 1100px)").matches) editorRef.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
-  }, 0);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const [opening, setOpening] = useState(0);
+  const [presetId, setPresetId] = useState("");
+  // The sticky heading stays at the top of the shared pane. Reopening New while
+  // already editing must work too. Never steal focus on a keystroke or async update.
+  function revealEditor() {
+    setPresetId("");
+    setOpening((n) => n + 1);
+  }
+  useLayoutEffect(() => {
+    if (!opening) return;
+    const main = editorRef.current?.closest("main");
+    if (main) main.scrollTop = 0;
+    const name = nameRef.current;
+    (name ?? editorRef.current)?.focus({ preventScroll: true });
+    name?.select();
+  }, [opening]);
   const [defaults, setDefaults] = useState<DefaultsView | null>(null);
   const [selectedDefault, setSelectedDefault] = useState<DefaultProfile | null>(null);
   const [engineFilter, setEngineFilter] = useState<EngineKind | "all">("all");
   const { showGuidance, isExpert } = useExperience();
-  // Read when a profile opens, also from the intent handler registered on the first render, so it
-  // must not be a stale closure: experts (or "show advanced by default") always get Advanced open.
-  const advancedOpenRef = useRef(false);
-  advancedOpenRef.current = advancedDefault || isExpert;
+  // The palette can open a draft before settings arrive. Keep any explicit toggle.
+  const advanced = advancedChoice ?? (advancedDefault || isExpert);
   const [query, setQuery] = useState("");
   // Start this profile once it is open (palette "Start <name>").
   const startWhenOpen = useRef<string | null>(null);
@@ -242,6 +253,7 @@ export default function Profiles() {
   }
 
   function duplicateDefault(d: DefaultProfile, model: string) {
+    revealEditor();
     setSelectedDefault(null);
     const copy: Profile = { ...d.profile, name: `${d.id}-copy`, model };
     setEditing(copy);
@@ -324,10 +336,11 @@ export default function Profiles() {
     setExtraRows(rowsFrom(p?.extra));
     setEnvRows(rowsFrom(p?.env));
     const hasAdvanced = !!p && ((p.args?.length ?? 0) > 0 || Object.keys(p.extra ?? {}).length > 0 || Object.keys(p.env ?? {}).length > 0);
-    setAdvanced(advancedOpenRef.current || hasAdvanced);
+    setAdvanced(hasAdvanced ? true : null);
   }
 
   function handleNew() {
+    revealEditor();
     setSelectedDefault(null);
     setEditing({ name: "new-profile", ...DEFAULT_PROFILE });
     loadAdvanced(null);
@@ -349,6 +362,7 @@ export default function Profiles() {
   /** A copy of the open profile under a free name, unsaved, to try one change against the original. */
   function handleDuplicate() {
     if (!editing) return;
+    revealEditor();
     const taken = new Set(profiles.map((p) => p.name.toLowerCase()));
     let n = 2;
     while (taken.has(`${editing.name}-${n}`.toLowerCase())) n++;
@@ -505,6 +519,13 @@ export default function Profiles() {
     const fromStatus = defaults?.status.find((x) => x.id === e.name);
     const renaming = !!editingOriginal && editingOriginal !== e.name;
     const engineChoices = ENGINE_OPTIONS.includes(e.engine) ? ENGINE_OPTIONS : [...ENGINE_OPTIONS, e.engine];
+    const takesPath = GGUF_ENGINES.includes(e.engine);
+    const localIds = [...new Set(engines.filter((x) => x.running && x.kind === e.engine)
+      .flatMap((x) => x.models.filter((m) => !m.embedding && !m.remote).map((m) => m.id)))];
+    const files = library.filter((f) => runnableFile(f) && /\.gguf$/i.test(f.file_name));
+    const installed = takesPath ? files.map((f) => ({ id: f.path, label: f.file_name })) : localIds.map((id) => ({ id, label: id }));
+    const presets = defaults?.defaults.filter((d) => d.engine === e.engine && !defaults.status.some((x) => x.id === d.id && x.hidden)) ?? [];
+    const preset = presets.find((d) => d.id === presetId);
     const invalid = (field: string) => {
       const i = errorFor(errors, field);
       return i < 0 ? {} : { "aria-invalid": true, "aria-describedby": `profile-error-${i}` };
@@ -527,7 +548,7 @@ export default function Profiles() {
           <EngineIcon {...meta} size={32} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <h2>{editingOriginal ? "Edit profile" : "New profile"}</h2>
-            <div className="small muted">Saved as one TOML file and turned into engine arguments at launch.</div>
+            <div className="small muted">Choose a model and the settings to use each time it starts.</div>
           </div>
           {fromDefault && exists && (
             <Badge tone={fromStatus?.changed ? "warn" : "accent"} title={fromStatus?.changed ? "Changed since it was made from the built-in default" : "Made from a built-in default"}>
@@ -546,12 +567,12 @@ export default function Profiles() {
         >
           <fieldset className="card-section" style={{ border: 0, padding: 0, margin: 0 }}>
             <legend className="fieldset-title">Identity</legend>
-            <div className="form-3">
+            <div className={installed.length ? "form-2" : "form-3"}>
               <Field label="Name" hint={renaming ? `Save renames ${editingOriginal}; Save as copy keeps it.` : undefined}>
-                <input type="text" value={e.name} onChange={(ev) => handleChange("name", ev.target.value)} {...invalid("name")} />
+                <input ref={nameRef} type="text" value={e.name} onChange={(ev) => handleChange("name", ev.target.value)} {...invalid("name")} />
               </Field>
               <Field label="Engine" help={<HelpTip term="engine" />}>
-                <select value={e.engine} onChange={(ev) => handleChange("engine", ev.target.value)}>
+                <select value={e.engine} onChange={(ev) => { setPresetId(""); handleChange("engine", ev.target.value); }}>
                   {engineChoices.map((k) => (
                     <option key={k} value={k}>
                       {ENGINE_NAMES[k]}
@@ -559,16 +580,48 @@ export default function Profiles() {
                   ))}
                 </select>
               </Field>
-              <Field label="Model" help={<HelpTip term="model" />}>
-                <input type="text" value={e.model} placeholder="Model id or file" list={GGUF_ENGINES.includes(e.engine) ? "profile-model-files" : undefined} onChange={(ev) => handleChange("model", ev.target.value)} {...invalid("model")} />
+              {installed.length > 0 && (
+                <Field label="Installed models">
+                  <select value={installed.some((m) => m.id === e.model) ? e.model : ""} onChange={(ev) => handleChange("model", ev.target.value)}>
+                    <option value="">{takesPath ? "Choose a library file" : "Choose a local model"}</option>
+                    {installed.map((m) => <option key={m.id} value={m.id} title={m.id}>{m.label}</option>)}
+                  </select>
+                </Field>
+              )}
+              <Field label="Model" help={<HelpTip term="model" />} hint={errorFor(errors, "model") >= 0 ? undefined : takesPath ? "GGUF file path" : "You can also enter an engine model ID."}>
+                <input type="text" value={e.model} placeholder="Model id or file" list={takesPath ? "profile-model-files" : undefined} onChange={(ev) => handleChange("model", ev.target.value)} {...invalid("model")} />
               </Field>
-              {GGUF_ENGINES.includes(e.engine) && (
+              {takesPath && (
                 <datalist id="profile-model-files">
-                  {library.filter((f) => /\.gguf$/i.test(f.file_name)).map((f) => <option key={f.path} value={f.path}>{f.file_name}</option>)}
+                  {files.map((f) => <option key={f.path} value={f.path}>{f.file_name}</option>)}
                 </datalist>
               )}
             </div>
           </fieldset>
+
+          {!editingOriginal && presets.length > 0 && (
+            <div className="profile-preset">
+              <Field label="Task preset">
+                <select value={preset?.id ?? ""} onChange={(ev) => setPresetId(ev.target.value)}>
+                  <option value="">Choose a starting point (optional)</option>
+                  {presets.map((d) => <option key={d.id} value={d.id}>{defaults?.families.find((f) => f.id === d.family)?.title ?? d.title}</option>)}
+                </select>
+              </Field>
+              {preset && (
+                <>
+                  <Button onClick={() => {
+                    const draft = { ...preset.profile, name: e.name, model: e.model };
+                    setEditing(draft);
+                    loadAdvanced(draft);
+                    setErrors([]);
+                    setStartResult(null);
+                    setPresetId("");
+                  }}>Use preset</Button>
+                  <p className="small muted">{preset.tradeoff} Replaces draft settings including advanced options. Keeps your name and model.</p>
+                </>
+              )}
+            </div>
+          )}
 
           <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
             <legend className="fieldset-title">Runtime</legend>
@@ -767,7 +820,7 @@ export default function Profiles() {
     <div className="page">
       <PageHeader
         title="Profiles"
-        description={showGuidance ? "A profile is one engine configuration: context, parallel slots, GPU layers, KV cache and thinking state. Start from a built-in default or make your own; each one shows what it changes." : undefined}
+        description={showGuidance ? "Save launch settings for a model or try a built-in preset." : undefined}
         actions={
           <>
             <Button icon="refresh" onClick={() => setRestoreOpen(true)}>Restore defaults</Button>
@@ -849,7 +902,7 @@ export default function Profiles() {
         )}
         </div>
 
-        <section aria-label="Profile editor" className="profiles-editor-slot" ref={editorRef}>{renderEditor()}</section>
+        <section aria-label="Profile editor" tabIndex={-1} className="profiles-editor-slot" ref={editorRef}>{renderEditor()}</section>
       </div>
 
       {restoreOpen && (

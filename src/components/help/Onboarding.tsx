@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, ENGINE_NAMES, type EngineInstall, type EngineStatus, type HardwareInfo, type LibraryFile, type SuggestedEntry } from "../../lib/api";
+import { api, runnableFile, ENGINE_NAMES, type EngineInstall, type EngineStatus, type HardwareInfo, type LibraryFile, type SuggestedEntry } from "../../lib/api";
 import RunModelButton from "../engines/RunModelButton";
 import { activeDownload, downloadLine, InstallEngineButton, queueFirstModel, useDownloads } from "./firstSteps";
 import { EXPERIENCE_CHOICES, useExperience, type Experience } from "../../lib/experience";
 import { bytes as formatBytes, errorText, modelName } from "../../lib/format";
 import { glossaryEntry } from "../../lib/glossary";
-import { pickFirstModel, recommendEngine, summarizeMachine } from "../../lib/recommend";
+import { modelIntent } from "../../lib/nav";
+import { firstLocalChat, pickFirstModel, recommendEngine, summarizeMachine } from "../../lib/recommend";
 import { Badge, Button, Icon, Modal, Notice, Skeleton } from "../ui";
 import { GlossaryEntryView } from "./GlossaryEntryView";
 import { HelpContext, useHelp } from "./HelpContext";
@@ -20,10 +21,10 @@ const STEPS: Record<GuideLevel, string[]> = {
 };
 
 const FIT_TEXT: Record<string, string> = {
-  fits: "Fits in your GPU memory",
-  tight: "Fits, with little room to spare",
-  offload: "Partly runs from RAM, slower",
-  too_big: "Too big for this PC",
+  fits: "Likely fits in GPU memory",
+  tight: "May fit with little room to spare",
+  offload: "May run more slowly with CPU offload",
+  too_big: "Likely too large",
 };
 
 /** Where to pick the guide up after one of its buttons opened a page. */
@@ -41,7 +42,7 @@ export interface GuidePoint {
 export function Onboarding({ onClose, onNavigate, startAt }: {
   onClose: () => void;
   /** Open a page. With a point, the guide can be picked up there (the shell offers it). */
-  onNavigate: (page: string, resume?: GuidePoint) => void;
+  onNavigate: (page: string, resume?: GuidePoint, intent?: string) => void;
   /** Reopen at this step, on the level saved in settings. */
   startAt?: GuidePoint;
 }) {
@@ -75,7 +76,8 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
   async function finish(then?: string) {
     await experience.finishGuide(path);
     onClose();
-    if (then) onNavigate(then);
+    if (then && live) onNavigate(then, undefined, modelIntent({ engine_url: live.engine.base_url, model: live.model.id }));
+    else if (then) onNavigate(then);
   }
 
   /** Open a page and keep the place: the shell offers "Back to the guide". */
@@ -111,8 +113,7 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
   const machine = hw ? summarizeMachine(hw) : null;
   const engine = hw ? recommendEngine(hw, installs, running) : null;
   const first = suggested ? pickFirstModel(suggested) : null;
-  const live = running.find((e) => e.running && e.models.some((m) => m.loaded && !m.embedding));
-  const liveModel = live?.models.find((m) => m.loaded && !m.embedding)?.id;
+  const live = firstLocalChat(running);
   const glossary = term ? glossaryEntry(term) : undefined;
   // Which body to show: the level question, then the path's steps by name.
   const view = glossary ? "term" : !steps || step === 0 ? "level" : steps[step];
@@ -168,14 +169,15 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
   );
 
   // "Try it" with nothing loaded: load the first model here, or say where its download is.
-  const firstFile = (first && library.find((f) => f.file_name === first.model.file.split("/").pop())) ?? library[0] ?? null;
+  const files = library.filter(runnableFile);
+  const firstFile = (first && files.find((f) => f.file_name === first.model.file.split("/").pop())) ?? files[0] ?? null;
   const pending = activeDownload(downloads);
   const engineHere = installs.some((i) => i.installation.installed) || running.some((e) => e.running);
 
   const tryIt = live ? (
     <div className="recommend-card">
       <div className="row">
-        <strong>{ENGINE_NAMES[live.kind]} has {liveModel ? modelName(liveModel) : "a model"} loaded</strong>
+        <strong>{ENGINE_NAMES[live.engine.kind]} has {modelName(live.model.id)} loaded</strong>
         <Badge tone="ok" dot>Ready</Badge>
       </div>
       <div className="row">
@@ -189,15 +191,16 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
         <strong>{firstFile.file_name}</strong>
         <Badge tone="ok">In your library</Badge>
       </div>
-      <p className="small">Run loads it in {engine?.present ? ENGINE_NAMES[engine.kind] : "an installed engine"}; then chat with it or run the quick benchmark.</p>
+      <p className="small">Run checks which engine can load this file. Confirm the choice, then select Chat with it.</p>
       <div className="row">
-        <RunModelButton size="md" variant="primary" target={{ path: firstFile.path, file_name: firstFile.file_name, name: null }} label={firstFile.file_name} />
+        <RunModelButton size="md" variant="primary" target={{ path: firstFile.path, file_name: firstFile.file_name, name: null }} label={firstFile.file_name} onLeave={() => void finish()} />
+        <Button onClick={() => void pause("models")}>Choose another model</Button>
       </div>
     </div>
   ) : (
     <Notice>
       {pending
-        ? `${downloadLine(pending)}. When it finishes, the "Run it" button on its notice loads it.`
+        ? `${downloadLine(pending)}. When it finishes, choose "Run it" on the notice, then review the engine and confirm.`
         : !engineHere
           ? "No model is loaded yet. Install an engine and download a model first; then Run loads it."
           : "No model is loaded yet. Download the first model the guide suggests, then Run loads it."}{" "}
@@ -229,7 +232,7 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
 
         {view === "level" && (
           <div className="stack onboarding-body">
-            <p className="lead">Anvil manages your local engines, one shared model library and benchmarks. How much should it explain?</p>
+            <p className="lead">Choose a model, run it on your computer and chat with it. How much should Anvil explain?</p>
             <div className="stack" role="group" aria-label="Your experience with local models">
               {EXPERIENCE_CHOICES.map((c, i) => (
                 <button
@@ -245,7 +248,7 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
                 </button>
               ))}
             </div>
-            <p className="small muted">Change it any time in Settings. No telemetry, no account: Settings, About lists every network call and folder.</p>
+            <p className="small muted">With a local model and tools off, your conversation stays on this computer. Downloads and online tools use the network. You can change your level in Settings.</p>
           </div>
         )}
 
@@ -257,7 +260,7 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
               <>
                 {machineList}
                 {machine && <Notice>{machine.verdict}</Notice>}
-                {newcomer && <p className="small muted">Models run fastest when they fit entirely in GPU memory (VRAM). What does not fit runs from RAM, which works but is several times slower.</p>}
+                {newcomer && <p className="small muted">Models run fastest when they fit entirely in GPU memory (VRAM). Using the CPU as well can slow replies. Memory estimates depend on your settings and other open apps.</p>}
                 {!newcomer && (engine ? engineCard : <Skeleton height={80} />)}
               </>
             )}
@@ -273,11 +276,17 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
 
         {view === "First model" && (
           <div className="stack onboarding-body">
-            {newcomer && <p>A <strong>model</strong> <HelpTip term="model" /> is the file with the AI itself. Its size and its <strong>quantization</strong> <HelpTip term="quantization" /> decide whether it fits.</p>}
+            {newcomer && <p>A <strong>model</strong> <HelpTip term="model" /> is the file with the AI itself. Its size and <strong>quantization</strong> <HelpTip term="quantization" /> help estimate the memory it needs. Longer chats need more memory.</p>}
+            {files.length > 0 && (
+              <div className="row">
+                <Button icon="models" onClick={() => void pause("models")}>Choose from library</Button>
+                <span className="small muted">You can use a model you already have.</span>
+              </div>
+            )}
             {suggested == null ? (
               <Skeleton height={90} />
             ) : !first ? (
-              <Notice>No suggestions are available. Discover lists hundreds of models with a fit check for each.</Notice>
+              <Notice>No suggestions are available. See Discover for models and fit estimates.</Notice>
             ) : (
               <div className="recommend-card">
                 <div className="row">
@@ -308,7 +317,7 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
 
         {view === "Try it" && (
           <div className="stack onboarding-body">
-            <p>Talk to the model in Chat, or run the quick benchmark <HelpTip term="benchmark" />: about a minute, and it tells you how fast this model writes on this PC and how long the first word takes.</p>
+            <p>Try asking “What can I cook with rice, eggs and carrots?” You can also measure reply speed with the quick benchmark <HelpTip term="benchmark" />.</p>
             {tryIt}
           </div>
         )}

@@ -7,7 +7,8 @@ vi.mock("../lib/api", async (orig) => {
   return { ...(await orig<typeof import("../lib/api")>()), api: mockApi(), uxApi: mockUxApi() };
 });
 
-import { api, uxApi } from "../lib/api";
+import { deferred } from "../test/deferred";
+import { api, uxApi, type Settings } from "../lib/api";
 import * as f from "../test/fixtures";
 import Profiles from "./Profiles";
 import { ExperienceProvider } from "../lib/experience";
@@ -21,6 +22,48 @@ describe("Profiles", () => {
     render(<Profiles />);
     expect(await screen.findByText("qwen36-lmstudio")).toBeInTheDocument();
     expect(screen.getAllByText(/LM Studio/).length).toBeGreaterThan(0);
+  });
+
+  it("starts New at the top with the name selected, including repeat and palette opens", async () => {
+    render(<main><Profiles /></main>);
+    const main = screen.getByRole("main");
+    await screen.findByText("qwen36-lmstudio");
+    const add = screen.getByRole("button", { name: "New profile" });
+    main.scrollTop = 600;
+    add.focus();
+    await userEvent.keyboard("{Enter}");
+    const name = screen.getByRole("textbox", { name: "Name" }) as HTMLInputElement;
+    expect(name).toHaveFocus();
+    expect([name.selectionStart, name.selectionEnd]).toEqual([0, name.value.length]);
+    expect(main.scrollTop).toBe(0);
+    await userEvent.keyboard("work");
+    expect(name).toHaveValue("work");
+    main.scrollTop = 400;
+    screen.getByLabelText(/^temperature/i).focus();
+    act(() => setIntent("profiles", "new"));
+    expect(main.scrollTop).toBe(0);
+    expect(name).toHaveValue("new-profile");
+    expect(name).toHaveFocus();
+  });
+
+  it("offers local engine IDs or complete files while keeping manual input", async () => {
+    vi.mocked(api.libraryScan).mockResolvedValueOnce([...f.library, { ...f.library[0], file_name: "broken.gguf", path: "broken.gguf", shards_expected: 2 }]);
+    render(<Profiles />);
+    await screen.findByText("qwen36-lmstudio");
+    await userEvent.click(screen.getByRole("button", { name: "New profile" }));
+    const picker = await screen.findByRole("combobox", { name: "Installed models" });
+    expect(within(picker).queryByText(/embedding/i)).toBeNull();
+    await userEvent.selectOptions(picker, "qwen3.6-35b-a3b");
+    expect(screen.getByLabelText(/^model$/i)).toHaveValue("qwen3.6-35b-a3b");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Engine" }), "llamacpp");
+    expect(within(picker).getAllByRole("option")).toHaveLength(2);
+    await userEvent.selectOptions(picker, f.library[0].path);
+    const input = screen.getByLabelText(/^model$/i);
+    expect(input).toHaveValue(f.library[0].path);
+    await userEvent.clear(input);
+    await userEvent.type(input, "/my/model.gguf");
+    expect(picker).toHaveValue("");
+    expect(input).toHaveValue("/my/model.gguf");
   });
 
   it("creates a profile with thinking off by default and saves it", async () => {
@@ -163,6 +206,18 @@ describe("Profiles", () => {
     const model = await screen.findByRole("textbox", { name: "Model" });
     await waitFor(() => expect(model).toHaveAttribute("aria-invalid", "true"));
     expect(model).toHaveAccessibleDescription("model is required");
+  });
+
+  it("honors a late advanced preference without moving focus away from the new name", async () => {
+    const settings = deferred<Settings>();
+    vi.mocked(api.settingsGet).mockReturnValueOnce(settings.promise);
+    render(<Profiles />);
+    act(() => setIntent("profiles", "new"));
+    const toggle = await screen.findByRole("switch", { name: "Show advanced options" });
+    expect(toggle).not.toBeChecked();
+    await act(async () => settings.resolve({ ...f.settings, show_advanced: true }));
+    expect(toggle).toBeChecked();
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveFocus();
   });
 
   it("opens Advanced for an expert when a profile is opened from the palette (no stale closure)", async () => {

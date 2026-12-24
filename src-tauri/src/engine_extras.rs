@@ -748,7 +748,11 @@ pub async fn model_run_plan(state: State<'_, AppState>, target: RunTarget) -> Re
     let target = resolve_target(&state, target).await;
     let installed = installed_kinds(&state);
     let lms = if installed.contains(&EngineKind::LmStudio) { lms_models(&state).await.unwrap_or_default() } else { vec![] };
-    let ollama = if installed.contains(&EngineKind::Ollama) { ollama_models(&state).await.unwrap_or_default() } else { vec![] };
+    let ollama = if target.ollama_tag().is_some() && installed.contains(&EngineKind::Ollama) {
+        ollama_models(&state).await.unwrap_or_default()
+    } else {
+        vec![]
+    };
     let dir = state.store.engines_dir();
     let program = |kind: EngineKind| install::find_installation(kind, &dir).path.unwrap_or_else(|| anvil_core::profiles::default_program(kind).to_string());
     let serve = |kind: EngineKind, model: &str| {

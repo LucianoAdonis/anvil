@@ -20,13 +20,12 @@ export function mountFlipCard(host: HTMLElement, first: Card, firstUrl: string):
   button.type = "button";
   Object.assign(button.style, { display: "block", width: "100%", height: "auto", padding: "0", border: "0", background: "none", cursor: "pointer", perspective: "1600px", aspectRatio: `${CARD_W} / ${CARD_H}`, borderRadius: "8px", touchAction: "manipulation" });
   const turner = document.createElement("span");
-  Object.assign(turner.style, { display: "block", position: "relative", width: "100%", height: "100%", transformStyle: "preserve-3d" });
-  if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) turner.style.transition = "transform 620ms cubic-bezier(0.22, 1, 0.36, 1)";
+  Object.assign(turner.style, { display: "block", position: "relative", width: "100%", height: "100%" });
+  const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   const faces = (["front", "back"] as const).map((face) => {
     const canvas = document.createElement("canvas");
     canvas.setAttribute("aria-hidden", "true");
-    Object.assign(canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", borderRadius: "8px", backfaceVisibility: "hidden", transform: face === "back" ? "rotateY(180deg)" : "rotateY(0deg)", boxShadow: "0 0 0 1px rgba(128, 128, 128, 0.35)" });
-    canvas.style.setProperty("-webkit-backface-visibility", "hidden");
+    Object.assign(canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", borderRadius: "8px", visibility: face === "back" ? "hidden" : "visible", boxShadow: "0 0 0 1px rgba(128, 128, 128, 0.35)" });
     turner.append(canvas);
     return { face, canvas };
   });
@@ -43,7 +42,20 @@ export function mountFlipCard(host: HTMLElement, first: Card, firstUrl: string):
   };
   const flip = () => {
     back = !back;
-    turner.style.transform = back ? "rotateY(180deg)" : "rotateY(0deg)";
+    // Explicitly hide the far face. WebKit can mirror a rotated canvas through
+    // the front of the card when relying solely on backface-visibility.
+    for (const { face, canvas } of faces) {
+      const show = (face === "back") === back;
+      canvas.getAnimations?.().forEach((animation) => animation.cancel());
+      canvas.style.visibility = show ? "visible" : "hidden";
+      if (reduceMotion?.matches) continue;
+      const edge = "perspective(1200px) rotateY(" + (show === back ? -90 : 90) + "deg)";
+      const flat = { transform: "perspective(1200px) rotateY(0deg)", visibility: "visible" };
+      const mid = { transform: edge, visibility: "visible" };
+      canvas.animate?.(show ? [mid, flat] : [flat, mid], {
+        duration: 170, delay: show ? 170 : 0, easing: show ? "ease-out" : "ease-in", fill: "backwards",
+      });
+    }
     label();
   };
   button.addEventListener("click", flip);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCard, cardFromResult, canMakeCard, joinProblem, PLAIN, splitModel } from "./cardFromResult";
+import { decodeCard, encodeCard, spokenBack } from "../../lib/card";
 import * as f from "../../test/fixtures";
 
 const base = f.results[0];
@@ -34,6 +35,17 @@ describe("cardFromResult", () => {
     expect(cardFromResult({ ...base, validity: "noisy" })?.noisy).toBe(true);
   });
 
+  it("only attaches local power to an unambiguous machine", () => {
+    const measured = { ...base, gpu: f.sweepResult.gpu, profile: f.profiles[0] };
+    expect(cardFromResult(measured)).toMatchObject({ power: { meanW: 250, seconds: 3 }, slots: 4 });
+    expect(cardFromResult({ ...measured, endpoint: "remote" })).toBeNull();
+    for (const gpus of [[], ["Apple M4"], ["RTX 5090", "RTX 5090"]]) {
+      expect(cardFromResult({ ...measured, hardware: { ...measured.hardware!, gpus } })?.power).toBeUndefined();
+    }
+    expect(splitModel("C:\\Users\\private\\Qwen.gguf").model).toBe("Qwen");
+    expect(buildCard([base, { ...base, thinking_requested: "on" }], PLAIN)).toBeNull();
+  });
+
   it("splits a model id into its name and quant", () => {
     expect(splitModel("unsloth/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf")).toEqual({ model: "Qwen3.6-35B-A3B", quant: "UD-Q4_K_XL" });
     expect(splitModel("qwen3.5-9b")).toEqual({ model: "qwen3.5-9b", quant: null });
@@ -47,6 +59,21 @@ describe("cards of several results", () => {
   });
   const a = run("a", "llamacpp", 19);
   const b = run("b", "basalt", 80, { created_at: "2026-12-22T15:00:00Z", suite: "standard" });
+
+  it("preserves power and slots per sorted row and removes hidden readings from links", () => {
+    const measured = { ...a, gpu: f.sweepResult.gpu, profile: f.profiles[0] };
+    const encoded = encodeCard(buildCard([measured, b], PLAIN)!);
+    const card = decodeCard(encoded)!;
+    expect(card.power).toBeUndefined();
+    expect(card.rows[0].power).toBeUndefined();
+    expect(card.rows[1]).toMatchObject({ tps: 19, slots: 4, power: { meanW: 250, seconds: 3 } });
+    for (const selection of [[measured], [measured, b]]) {
+      const hidden = encodeCard(buildCard(selection, { ...PLAIN, hidden: ["power"] })!);
+      expect(hidden).not.toContain("250");
+      expect(spokenBack(decodeCard(hidden)!)).toContain("4 slots");
+      expect(spokenBack(decodeCard(hidden)!)).not.toContain("GPU average");
+    }
+  });
 
   it("name the engines when the model is the same, fastest first", () => {
     const c = buildCard([a, b], PLAIN)!;

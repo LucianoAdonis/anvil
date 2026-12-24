@@ -344,7 +344,10 @@ export default function Benchmarks() {
   };
 
   // Selected results that fit on one card together (same machine, same thinking state).
-  const checkedCards = results.filter((r) => checkedIds.has(r.id) && canMakeCard(r)).reduce<BenchResult[]>((list, r) => (joinProblem(list, r) ? list : [...list, r]), []);
+  const latestCard = results.find(canMakeCard);
+  const checkedCards = results.filter((r) => checkedIds.has(r.id));
+  const cardProblem = checkedCards.reduce<string | null>((problem, r, i) =>
+    problem ?? (canMakeCard(r) ? joinProblem(checkedCards.slice(0, i), r) : "Choose valid local runs with hardware and a single-request speed."), null);
 
   const handleCompare = async () => {
     if (checkedIds.size !== 2) return;
@@ -479,7 +482,12 @@ export default function Benchmarks() {
     <div className="page">
       <PageHeader
         title="Benchmarks"
-        description={showGuidance ? "Speed suites, parallel sweeps, multi-agent and quality runs with deterministic prompts. Every result records its thinking state, and results with different thinking states are never ranked as a race." : undefined}
+        description={showGuidance ? "Measure how fast a model replies on this computer. Make a card to share its speed and setup. You choose what to include." : undefined}
+        actions={latestCard && (
+          <Button icon="image" onClick={() => setCarding([latestCard])} title="Start with the latest eligible run, then choose results to include">
+            Make a card
+          </Button>
+        )}
       />
 
       {error && <Notice tone="error">{error}</Notice>}
@@ -737,11 +745,13 @@ export default function Benchmarks() {
                 {`Share ${checkedShareable.length} selected`}
               </Button>
             )}
-            {checkedCards.length > 1 && (
+            {checkedCards.length > 1 && (cardProblem ? (
+              <span className="small muted" role="status">Card unavailable. {cardProblem}</span>
+            ) : (
               <Button icon="image" onClick={() => setCarding(checkedCards)} title="Put the selected results on one card to share">
                 {`Card of ${checkedCards.length} selected`}
               </Button>
-            )}
+            ))}
             <Button icon="compare" onClick={handleCompare} disabled={checkedIds.size !== 2} title="Select two results to compare">
               Compare
             </Button>

@@ -2,6 +2,7 @@
 import { ENGINE_NAMES, type BenchResult, type HardwareSummary } from "../../lib/api";
 import { MAX_ROWS, dayText, type Card, type Layout, type Look } from "../../lib/card";
 import { baseModelKey, gpuOf, quantFromName } from "../../lib/community";
+import { slotsOf } from "../../lib/timing";
 import { version } from "../../lib/format";
 import { osLine, shortCpu, shortGpu } from "../../lib/rig";
 import { effectiveThinking } from "./logic";
@@ -15,12 +16,12 @@ function lead(r: BenchResult) {
 /** Whether a result has what a card shows: a single-request speed, measured by Anvil, that holds,
  *  and the machine it ran on. */
 export function canMakeCard(r: BenchResult): boolean {
-  return r.validity !== "invalid" && r.source !== "llmbench" && r.run_type !== "imported" && !!r.hardware && !!lead(r);
+  return r.validity !== "invalid" && r.source !== "llmbench" && r.run_type !== "imported" && !!r.hardware && /^loopback(?::\d+)?$/.test(r.endpoint) && !!lead(r);
 }
 
 /** "unsloth/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf" is "Qwen3.6-35B-A3B" and its quant. */
 export function splitModel(id: string): { model: string; quant: string | null } {
-  const name = id.slice(id.lastIndexOf("/") + 1).replace(/\.gguf$/i, "").replace(/-gguf$/i, "");
+  const name = id.slice(Math.max(id.lastIndexOf("/"), id.lastIndexOf("\\")) + 1).replace(/\.gguf$/i, "").replace(/-gguf$/i, "");
   const quant = quantFromName(name);
   const model = quant ? name.slice(0, name.length - quant.length).replace(/[-_. ]+$/, "") : name;
   return model ? { model, quant } : { model: name, quant: null };
@@ -35,7 +36,7 @@ function machineOf(h: HardwareSummary): Pick<Card, "machine" | "cpu" | "vramGb" 
 }
 
 /** What its maker can leave off a card. Left off means left out of the link too. */
-export const CARD_PARTS = ["ticks", "ttft", "prefill", "context", "cpu", "ram", "os"] as const;
+export const CARD_PARTS = ["power", "ticks", "ttft", "prefill", "context", "cpu", "ram", "os"] as const;
 export type CardPart = (typeof CARD_PARTS)[number];
 
 export interface CardChoices {
@@ -51,7 +52,7 @@ export interface CardChoices {
 
 export const PLAIN: CardChoices = { title: "", owner: "", labels: {}, layout: "bars", look: "graphite", hidden: [] };
 
-const machineKey = (h: HardwareSummary | null) => h && `${h.gpus.join("+")}|${h.cpu}|${h.ram_gb}`;
+const machineKey = (h: HardwareSummary | null) => h && `${h.gpus.join("+")}|${h.cpu}|${h.ram_gb}|${h.vram_gb}`;
 
 /** Why a result cannot join the ones already on a card, or null when it can. The back names one
  *  machine and the front one thinking state, so both must match (AGENTS.md: runs with different
@@ -60,6 +61,7 @@ export function joinProblem(chosen: BenchResult[], r: BenchResult): string | nul
   if (chosen.length === 0) return null;
   if (machineKey(chosen[0].hardware) !== machineKey(r.hardware)) return "Different hardware";
   if (effectiveThinking(chosen[0]) !== effectiveThinking(r)) return `Thinking ${effectiveThinking(r)}, not ${effectiveThinking(chosen[0])}`;
+  if ((chosen[0].thinking_requested || chosen[0].thinking) !== (r.thinking_requested || r.thinking)) return "Different requested thinking state";
   if (chosen.length >= MAX_ROWS) return `${MAX_ROWS} at most`;
   return null;
 }
@@ -104,6 +106,8 @@ export function buildCard(results: BenchResult[], choices: CardChoices): Card | 
       day: c.day,
       tps: c.tps,
       noisy: c.noisy,
+      slots: c.slots,
+      power: off("power") ? undefined : c.power,
     };
   });
   // Two runs of the same thing read as one line printed twice, so those say their day.
@@ -115,6 +119,8 @@ export function buildCard(results: BenchResult[], choices: CardChoices): Card | 
     layout: choices.layout,
     look: choices.look,
     ticks: !off("ticks"),
+    slots: several ? undefined : lead.slots,
+    power: several || off("power") ? undefined : lead.power,
     cpu: off("cpu") ? null : lead.cpu,
     ramGb: off("ram") ? null : lead.ramGb,
     os: off("os") ? "" : lead.os,
@@ -135,6 +141,8 @@ export function buildCard(results: BenchResult[], choices: CardChoices): Card | 
           detail: [l.detail, twin(l) ? dayText(l.day) : ""].filter(Boolean).join(", ") || null,
           tps: l.tps,
           noisy: l.noisy,
+          slots: l.slots,
+          power: l.power,
         }))
         .sort((a, b) => b.tps - a.tps),
     }),
@@ -147,6 +155,7 @@ export function cardFromResult(r: BenchResult): Card | null {
   if (!canMakeCard(r) || !r.hardware || !s) return null;
   const { model, quant } = splitModel(r.model);
   const state = r.engine_state;
+  const p = r.gpu?.power;
   const when = new Date(r.created_at);
   const two = (n: number) => String(n).padStart(2, "0");
   const positive = (n: number) => (Number.isFinite(n) && n > 0 ? n : null);
@@ -160,6 +169,11 @@ export function cardFromResult(r: BenchResult): Card | null {
     engine: `${ENGINE_NAMES[r.engine] ?? r.engine}${r.engine_version ? ` ${version(r.engine_version)}` : ""}`,
     suite: r.suite,
     thinking: effectiveThinking(r),
+    slots: slotsOf(r) ?? undefined,
+    // NVIDIA sampling covers just one local GPU. Never attribute it to a multi-GPU machine.
+    power: p && r.hardware.gpus.length === 1 && !/apple/i.test(r.hardware.gpus[0]) &&
+      Number.isFinite(p.mean_w) && p.mean_w >= 0 && Number.isFinite(p.seconds) && p.seconds > 0
+      ? { meanW: p.mean_w, seconds: p.seconds, partial: p.partial } : undefined,
     noisy: r.validity === "noisy",
     day: Number.isNaN(when.getTime()) ? r.created_at.slice(0, 10) : `${when.getFullYear()}-${two(when.getMonth() + 1)}-${two(when.getDate())}`,
     ramGb: r.hardware.ram_gb,

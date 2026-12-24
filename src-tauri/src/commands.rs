@@ -202,53 +202,67 @@ pub fn engines_installed(state: State<'_, AppState>) -> Vec<EngineInstall> {
         .collect()
 }
 
-async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, channel: install::LlamaCppChannel, cancel: Arc<AtomicBool>) -> Result<Option<String>> {
+/// Install a llama.cpp build next to the others: the newest of the channel, which becomes the one
+/// in use, or the build named `keep`, which is only kept (`builds::keep_install`).
+pub(crate) async fn install_llamacpp(app: &AppHandle, job: u64, engines_dir: PathBuf, channel: install::LlamaCppChannel, keep: Option<&str>, throttle: &anvil_core::downloads::Throttle, cancel: Arc<AtomicBool>) -> Result<Option<String>> {
     let progress = |msg: String| {
         let _ = app.emit("job://progress", JobProgress { job, kind: "install", data: msg });
     };
-    progress(format!("Reading the latest {} llama.cpp release", if channel == install::LlamaCppChannel::Nightly { "nightly" } else { "stable" }));
-    let releases = install::llamacpp_releases(channel).await?;
+    let releases = match keep {
+        Some(tag) => {
+            progress(format!("Reading llama.cpp {tag}"));
+            vec![install::release_by_tag(install::LLAMACPP_REPO, tag).await?]
+        }
+        None => {
+            progress(format!("Reading the latest {} llama.cpp release", if channel == install::LlamaCppChannel::Nightly { "nightly" } else { "stable" }));
+            install::llamacpp_releases(channel).await?
+        }
+    };
     let hw = tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))?;
     // An NVIDIA card or driver too old for CUDA 13 gets the CUDA 12 build.
-    let cuda_limit = hw
-        .gpus
-        .iter()
-        .filter(|g| g.vendor == install::GpuVendor::Nvidia)
-        .max_by_key(|g| g.vram_total_mb)
-        .and_then(|g| install::cuda_major_limit(&g.name, g.driver.as_deref()));
+    let cuda_limit = crate::versions_run::cuda_limit(&hw);
     let arch = std::env::consts::ARCH;
     let (release, pick) = install::first_installable(&releases, Os::current(), hw.primary_gpu_vendor(), arch, cuda_limit).ok_or_else(|| {
         let tag = releases.first().map(|r| r.tag.as_str()).unwrap_or("the latest release");
         Error::Other(install::no_llamacpp_build_message(tag, Os::current(), arch))
     })?;
+    // Already here (kept earlier, or switched away from): use it instead of downloading it again.
+    if keep.is_none() && builds::list_builds(&engines_dir, &[]).iter().any(|b| b.id == release.tag) {
+        builds::set_active(&engines_dir, &[], &release.tag)?;
+        progress(format!("llama.cpp {} was already on this computer; it is the build Anvil starts now", release.tag));
+        return Ok(Some(release.tag));
+    }
+    let need = pick.main.size + pick.extra.iter().map(|a| a.size).sum::<u64>();
+    install::check_room(&engines_dir, need)?;
     // Side by side (#9): each build gets its own folder and the previous ones stay for rollback.
     let staging = anvil_core::engines::builds::staging_dir(&engines_dir, &release.tag)?;
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging)?;
     // A failed or cancelled install must not leave hundreds of MB behind in staging.
-    let r = download_llamacpp_into(&staging, &pick, &release.tag, &engines_dir, &cancel, &progress).await;
+    let r = download_llamacpp_into(&staging, &pick, &release.tag, &engines_dir, keep.is_some(), throttle, &cancel, &progress).await;
     let _ = std::fs::remove_dir_all(&staging);
     r?;
     progress(format!("Installed llama.cpp {} (earlier builds are kept; switch back on the Engines page)", release.tag));
     Ok(Some(release.tag))
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn download_llamacpp_into(
     staging: &std::path::Path,
     pick: &install::LlamaCppAssets,
     tag: &str,
     engines_dir: &std::path::Path,
+    keep: bool,
+    throttle: &anvil_core::downloads::Throttle,
     cancel: &AtomicBool,
     progress: &impl Fn(String),
 ) -> Result<()> {
-    let client = reqwest::Client::builder().user_agent("anvil-app").build()?;
     let mut extras = Vec::new();
     for (i, asset) in std::iter::once(&pick.main).chain(pick.extra.iter()).enumerate() {
         if cancel.load(Ordering::Relaxed) {
             return Err(Error::Other("cancelled".into()));
         }
-        progress(format!("Downloading {} ({:.0} MB)", asset.name, asset.size as f64 / 1e6));
-        let bytes = client.get(&asset.url).send().await?.error_for_status()?.bytes().await?;
+        let bytes = install::fetch_asset(asset, Some(throttle), cancel, progress).await?;
         // Size and GitHub's SHA-256 digest; a file with no digest is refused.
         for line in install::verify_asset(asset, &bytes, None)? {
             progress(line);
@@ -272,7 +286,11 @@ async fn download_llamacpp_into(
     for dir in extras {
         install::move_files_flat(&dir, &bin_dir)?;
     }
-    anvil_core::engines::builds::finish_install(engines_dir, &bin_dir, tag)?;
+    if keep {
+        builds::keep_install(engines_dir, &builds::build_folders(), install::which("llama-server").is_some(), &bin_dir, tag)?;
+    } else {
+        builds::finish_install(engines_dir, &bin_dir, tag)?;
+    }
     Ok(())
 }
 
@@ -313,6 +331,8 @@ async fn install_strata(app: &AppHandle, job: u64, engines_dir: PathBuf) -> Resu
             String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("")
         )));
     }
+    // The user asked for the newest: stop starting an older version chosen before.
+    anvil_core::engines::kept::clear_active(&engines_dir, EngineKind::Strata)?;
     progress(format!("Installed Strata {tag}"));
     Ok(Some(tag))
 }
@@ -325,9 +345,11 @@ pub fn engine_install(app: AppHandle, state: State<'_, AppState>, kind: EngineKi
     let jobs = state.jobs.clone();
     let engines_dir = state.store.engines_dir();
     let channel = state.store.settings().map(|s| s.llamacpp_channel).unwrap_or_default();
+    let throttle = state.downloads.throttle();
     tauri::async_runtime::spawn(async move {
+        let _turn = crate::versions_run::turn(&app, job).await;
         let r = if kind == EngineKind::LlamaCpp {
-            install_llamacpp(&app, job, engines_dir, channel, cancel).await
+            install_llamacpp(&app, job, engines_dir, channel, None, &throttle, cancel).await
         } else if kind == EngineKind::MlxLm {
             // Per user with uv, pipx, Homebrew or pip --user; Update runs the matching upgrade.
             crate::mlx_run::install(&app, job, engines_dir).await
@@ -1226,7 +1248,7 @@ pub async fn community_results(
 }
 
 /// Look up an engine's display name from the catalog.
-fn engine_name(kind: EngineKind) -> String {
+pub(crate) fn engine_name(kind: EngineKind) -> String {
     anvil_core::engines::catalog::catalog()
         .into_iter()
         .find(|e| e.kind == kind)
@@ -1473,7 +1495,6 @@ pub fn result_export_llmbench(state: State<'_, AppState>, id: String) -> Result<
 
 use anvil_core::engines::builds::{self, LlamaCppBuild};
 use anvil_core::engines::runstate::{self, EngineRun};
-use anvil_core::engines::versions::{self, UpdateCheck};
 
 /// Every llama.cpp build: Anvil's own (side by side under the engines folder) and external ones.
 #[tauri::command(async)]
@@ -1490,6 +1511,7 @@ pub fn llamacpp_set_active(state: State<'_, AppState>, id: String) -> Result<Lla
 /// Remove an Anvil-installed llama.cpp build (never the active one, never an external one).
 #[tauri::command]
 pub fn llamacpp_remove_build(state: State<'_, AppState>, id: String) -> Result<()> {
+    crate::versions_run::refuse_running(&state, &builds::llamacpp_dir(&state.store.engines_dir()).join(&id))?;
     builds::remove_build(&state.store.engines_dir(), &id)
 }
 
@@ -1525,70 +1547,8 @@ pub(crate) fn run_version(exe: &str, args: &[&str], timeout: std::time::Duration
     Some(format!("{text}\n{err}"))
 }
 
-/// Installed versus latest version of each engine. Installed versions come from the engine's
-/// `--version` (or the active llama.cpp build); latest from its official GitHub releases.
-#[tauri::command]
-pub async fn engine_updates(state: State<'_, AppState>) -> Result<Vec<UpdateCheck>> {
-    let dir = state.store.engines_dir();
-    // llama.cpp: Stable compares with the build the newest stable release names, not with
-    // every nightly (several a day).
-    let channel = state.store.settings().map(|s| s.llamacpp_channel).unwrap_or_default();
-    let kinds = versions::UPDATE_KINDS;
-    let checks = kinds.into_iter().map(|kind| {
-        let dir = dir.clone();
-        async move {
-            let inst = install::find_installation(kind, &dir);
-            let path = inst.path.clone();
-            // An external build is listed under its folder name ("llama.cpp"), not a build tag:
-            // its --version says which build it is.
-            let active_tag = (kind == EngineKind::LlamaCpp)
-                .then(|| builds::list_builds(&dir, &builds::build_folders()).into_iter().find(|b| b.active).map(|b| b.tag))
-                .flatten()
-                .filter(|t| install::is_build_tag(t));
-            let installed = match (active_tag, path) {
-                (Some(tag), _) => Some(tag),
-                // mlx_lm.server has no --version: ask the Python of its own environment.
-                (None, Some(exe)) if kind == EngineKind::MlxLm => tokio::task::spawn_blocking(move || crate::mlx_run::installed_version(&exe)).await.ok().flatten(),
-                (None, Some(exe)) => tokio::task::spawn_blocking(move || {
-                    run_version(&exe, versions::version_args(kind), std::time::Duration::from_secs(15))
-                        .and_then(|out| versions::parse_version_output(kind, &out))
-                })
-                .await
-                .ok()
-                .flatten(),
-                (None, None) => None,
-            };
-            let plan = install::install_plan(kind, Os::current());
-            let (latest, source, release_url) = match versions::release_repo(kind) {
-                // pip, uv and pipx install what PyPI has, so PyPI is the latest version.
-                Some(_) if kind == EngineKind::MlxLm => match crate::mlx_run::latest_version().await {
-                    Ok(v) => (Some(v), "pypi.org/project/mlx-lm".to_string(), "https://github.com/ml-explore/mlx-lm/releases".to_string()),
-                    Err(e) => (None, format!("could not read PyPI: {e}"), plan.official_url.clone()),
-                },
-                // latest_engine_release: llama.cpp's "latest" release is a v1.x tag, not a
-                // build, so a build 1,500 versions old read "newer than the latest release".
-                Some(repo) => match install::latest_engine_release(repo, channel).await {
-                    Ok(r) => (Some(r.tag), format!("github.com/{repo} releases"), if r.notes_url.is_empty() { plan.official_url.clone() } else { r.notes_url }),
-                    Err(e) => (None, format!("could not read github.com/{repo}: {e}"), plan.official_url.clone()),
-                },
-                None => (None, format!("{} updates itself in its app", kind.display_name()), plan.official_url.clone()),
-            };
-            UpdateCheck {
-                kind,
-                name: engine_name(kind),
-                state: versions::compare(installed.as_deref(), latest.as_deref(), inst.installed),
-                installed,
-                latest,
-                source,
-                release_url,
-            }
-        }
-    });
-    Ok(futures_join(checks).await)
-}
-
 /// Run the futures concurrently and collect their outputs in order.
-async fn futures_join<F>(futs: impl IntoIterator<Item = F>) -> Vec<F::Output>
+pub(crate) async fn futures_join<F>(futs: impl IntoIterator<Item = F>) -> Vec<F::Output>
 where
     F: std::future::Future + Send + 'static,
     F::Output: Send + 'static,
@@ -2025,7 +1985,10 @@ pub struct HubView {
     version: String,
     updated: String,
     vram_bytes: u64,
+    /// RAM remaining after the GPU allocation on unified systems.
     ram_bytes: u64,
+    unified: bool,
+    ram_available_bytes: u64,
 }
 
 #[tauri::command]
@@ -2033,11 +1996,10 @@ pub async fn hub_models(state: State<'_, AppState>, filter: Option<anvil_core::l
     use anvil_core::library::hub;
     let filter = filter.unwrap_or_default();
     let hw = tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))?;
-    let vram = hw.gpus.iter().map(|g| g.vram_total_mb).max().unwrap_or(0) * 1024 * 1024;
     let data = hub::load(&state.store.root);
     let settings = state.store.settings()?;
     let files = library_files(&state, &settings);
-    let mut entries = hub::entries(&data, vram, hw.ram_total_bytes, &filter);
+    let (mut entries, budget) = hub::for_hardware(&data, &hw, settings.unified_gpu_share, &filter);
     for e in &mut entries {
         for q in &mut e.quants {
             let names: Vec<&str> = data
@@ -2057,8 +2019,10 @@ pub async fn hub_models(state: State<'_, AppState>, filter: Option<anvil_core::l
         index: data.index.clone(),
         version: data.version.clone(),
         updated: data.updated.clone(),
-        vram_bytes: vram,
-        ram_bytes: hw.ram_total_bytes,
+        vram_bytes: budget.vram_bytes,
+        ram_bytes: budget.ram_bytes,
+        unified: budget.unified,
+        ram_available_bytes: hw.ram_available_bytes,
     })
 }
 
@@ -2240,28 +2204,19 @@ pub async fn specialized_refresh(state: State<'_, AppState>) -> Result<Specializ
 
 // Engines installed from one GitHub release file (KoboldCpp, llamafile, llama-swap).
 
-/// Install an engine whose plan names a `release` repo: download its release file for this
-/// machine into the Anvil engines folder (size and, where published, SHA-256 checked). Progress
-/// and completion arrive as `install` job events, like `engine_install`.
+/// Install an engine whose plan names a `release` repo: download its latest release file for this
+/// machine into the Anvil engines folder, next to the versions already there (size and, where
+/// published, SHA-256 checked), and switch to it. Progress and completion arrive as `install`
+/// job events, like `engine_install`.
 #[tauri::command]
 pub fn engine_install_release(app: AppHandle, state: State<'_, AppState>, kind: EngineKind) -> Result<u64> {
-    let (job, _cancel) = state.jobs.start();
+    let (job, cancel) = state.jobs.start();
     let jobs = state.jobs.clone();
     let engines_dir = state.store.engines_dir();
+    let throttle = state.downloads.throttle();
     tauri::async_runtime::spawn(async move {
-        let hw = tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()));
-        let r = match hw {
-            Ok(hw) => {
-                let app2 = app.clone();
-                let progress = move |msg: String| {
-                    let _ = app2.emit("job://progress", JobProgress { job, kind: "install", data: msg });
-                };
-                anvil_core::engines::release_install::install_release(&engines_dir, kind, Os::current(), hw.primary_gpu_vendor(), std::env::consts::ARCH, progress)
-                    .await
-                    .map(Some)
-            }
-            Err(e) => Err(e),
-        };
+        let _turn = crate::versions_run::turn(&app, job).await;
+        let r = crate::versions_run::install_release(&app, job, &engines_dir, kind, None, &throttle, &cancel).await.map(Some);
         jobs.finish(job);
         emit_done(&app, job, "install", r);
     });

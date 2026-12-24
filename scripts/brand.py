@@ -85,7 +85,7 @@ def main() -> None:
         write_ico(SITE / "favicon.ico", [(s, render(page, fav, s)) for s in (16, 32, 48)])
         # iOS rounds the corners itself and fills transparency with black, so the touch icon is the
         # tile drawn square and opaque.
-        (SITE / "apple-touch-icon.png").write_bytes(render(page, fav, 180, bg="#3a6f96", square=True))
+        (SITE / "apple-touch-icon.png").write_bytes(render(page, fav, 180, bg="#0b121b"))
         (SITE / "icon-192.png").write_bytes(render(page, icon, 192))
         (SITE / "icon-512.png").write_bytes(render(page, icon, 512))
         (PUBLIC / "favicon-32.png").write_bytes(render(page, fav, 32))

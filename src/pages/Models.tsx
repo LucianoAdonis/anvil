@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, ENGINE_NAMES, modelBytes, storageApi, type EngineKind, type StorageAdviceItem } from "../lib/api";
 import SharedStorage from "../components/SharedStorage";
 import FitDetails from "../components/library/FitDetails";
@@ -13,23 +13,16 @@ import { bytes, errorText, pct, quantOf, date, num } from "../lib/format";
 import { Tip } from "../components/Tip";
 import { tipSlug } from "../lib/tips";
 import { useExperience } from "../lib/experience";
-import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, ProgressBar, SegmentedControl, Skeleton, TableWrap, type Tone } from "../components/ui";
+import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, ProgressBar, SegmentedControl, Skeleton, TableWrap } from "../components/ui";
 import { HelpTip } from "../components/help/HelpTip";
 import RunModelButton from "../components/engines/RunModelButton";
 import DownloadConfirm from "../components/library/DownloadConfirm";
-import { budgetOf, diskFor, downloadWarning, missingParts, projectorOf, quantOptions, type Budget, type DownloadWarning, type RepoQuant } from "../components/library/downloadCheck";
+import { budgetOf, diskFor, downloadWarning, FIT_BADGE, missingParts, projectorOf, quantOptions, type Budget, type DownloadWarning, type RepoQuant } from "../components/library/downloadCheck";
 import type { Disk } from "../lib/api";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { useGoTo } from "../lib/nav";
 
 type Tab = "library" | "downloads" | "storage";
-
-const FIT: Record<FitLabel, { tone: Tone; text: string }> = {
-  fits: { tone: "ok", text: "Fits your GPU" },
-  tight: { tone: "warn", text: "Tight fit" },
-  offload: { tone: "warn", text: "Needs RAM offload" },
-  too_big: { tone: "bad", text: "Too big for this PC" },
-};
 
 const TIER: Record<SuggestedEntry["model"]["tier"], string> = { starter: "Starter", workstation: "Workstation", large: "Large" };
 const CONTEXT_PRESETS = [8192, 32768, 131072];
@@ -39,7 +32,18 @@ export default function Models() {
   const [files, setFiles] = useState<LibraryFile[]>([]);
   const [filesLoaded, setFilesLoaded] = useState(false);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
-  const [ggufInfo, setGgufInfo] = useState<GgufInfo | null>(null);
+  const [ggufInfo, setGgufInfo] = useState<GgufInfo | null | undefined>(undefined);
+  const detailsRef = useRef<HTMLElement>(null);
+  const [selection, setSelection] = useState(0);
+  useLayoutEffect(() => {
+    if (!selection) return;
+    const panel = detailsRef.current;
+    // The list can be long. Jump directly to the action even when the columns stack.
+    const action = panel?.querySelector<HTMLButtonElement>(".card-head button, .card-section > button");
+    (action ?? panel)?.focus({ preventScroll: true });
+    const main = panel?.closest("main");
+    if (main) main.scrollTop = 0;
+  }, [selection]);
   const [fitEstimate, setFitEstimate] = useState<FitEstimate | null>(null);
   const [context, setContext] = useState(32768);
   const [kvCache, setKvCache] = useState("f16");
@@ -93,7 +97,7 @@ export default function Models() {
   const askSeq = useRef(0);
 
   const [activeTab, setActiveTab] = useState<Tab>("library");
-  const { showGuidance } = useExperience();
+  const { showGuidance, isExpert } = useExperience();
   const [downloadFilterQuant, setDownloadFilterQuant] = useState("");
   // Warns when downloads land on a hard drive or a clearly slower drive (Hardware, Storage).
   const [storageHint, setStorageHint] = useState<StorageAdviceItem | null>(null);
@@ -161,28 +165,32 @@ export default function Models() {
 
   const handleSelectFile = async (path: string) => {
     const seq = ++selectSeq.current;
+    setSelection(seq);
     setSelectedPath(path);
     setHfInfo(null);
     const repo = files.find((f) => f.path === path)?.repo;
     if (repo) {
-      api.hfModelInfo(repo).then((i) => { if (selectSeq.current === seq) setHfInfo(i); }).catch(() => setHfInfo(null));
+      api.hfModelInfo(repo).catch(() => null).then((info) => {
+        if (selectSeq.current === seq) setHfInfo(info);
+      });
     }
-    setGgufInfo(null);
-    setFitEstimate(null);
+    setGgufInfo(undefined);
+    if (path !== selectedPath) setFitEstimate(null);
     setExposeResult(null);
     setPartsNote(null);
     setMoveNote(null);
     try {
       const info = await api.ggufInfo(path);
       if (selectSeq.current === seq) setGgufInfo(info);
-    } catch (e) {
-      console.error(e);
+    } catch {
+      if (selectSeq.current === seq) setGgufInfo(null);
     }
   };
 
   const handleFitEstimateChange = async () => {
     if (!selectedPath) return;
     const seq = ++fitSeq.current;
+    setFitEstimate(null);
     try {
       const est = await api.fitEstimate(selectedPath, context, kvCache);
       if (fitSeq.current === seq) setFitEstimate(est ?? null);
@@ -359,7 +367,7 @@ export default function Models() {
     <div className="page">
       <PageHeader
         title="Models"
-        description={showGuidance ? "One library for every engine. Read GGUF headers, check the VRAM fit at your context, and download from Hugging Face." : undefined}
+        description={showGuidance ? "Choose a model, run it, then open Chat." : undefined}
         actions={
           <SegmentedControl<Tab>
             label="Models view"
@@ -387,7 +395,7 @@ export default function Models() {
       {/* ═══════════ LIBRARY ═══════════ */}
       {activeTab === "library" && (
         <>
-          <div className="split">
+          <div className="split library-layout">
             <section>
               <div className="section-head">
                 <h2>Library</h2>
@@ -408,7 +416,7 @@ export default function Models() {
                     </>
                   }
                 >
-                  Discover lists models that fit this PC, with one-click downloads. Downloads land here.
+                  Discover estimates which models may fit this PC. Downloads appear here.
                 </EmptyState>
               ) : (
                 <div className="model-list">
@@ -418,7 +426,7 @@ export default function Models() {
                       <button
                         key={f.path}
                         type="button"
-                        className="model-row"
+                        className="model-row" title={f.file_name}
                         aria-pressed={selectedPath === f.path}
                         onClick={() => handleSelectFile(f.path)}
                       >
@@ -438,19 +446,15 @@ export default function Models() {
               <MlxLibrary />
             </section>
 
-            <aside className="sticky-panel" aria-label="Model details">
+            <aside ref={detailsRef} tabIndex={-1} aria-label="Model details" className="library-details">
               {selectedPath ? (
                 <Card>
                   <div className="card-head" style={{ alignItems: "flex-start" }}>
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div className="cell-main" style={{ overflowWrap: "anywhere" }}>{selectedFile?.file_name ?? selectedPath}</div>
                       <div className="small muted">{selectedFile ? `${bytes(modelBytes(selectedFile))} on disk${selectedFile.shards && selectedFile.shards > 1 ? ` in ${selectedFile.shards} parts` : ""}` : ""}</div>
-                      {selectedFile?.also_at && selectedFile.also_at.length > 0 && (
-                        <div className="small muted" style={{ overflowWrap: "anywhere" }} title={selectedFile.also_at.join("\n")}>
-                          Also at {selectedFile.also_at.join(", ")} (the same file, linked; it takes no extra space)
-                        </div>
-                      )}
                     </div>
+                    {!selectedIncomplete && <RunModelButton key={selectedPath} size="md" variant="primary" target={{ path: selectedPath, file_name: selectedFile?.file_name ?? null, name: null }} label={selectedFile?.file_name ?? selectedPath} />}
                   </div>
                   {selectedFile && selectedIncomplete && (
                     <div className="card-section">
@@ -465,89 +469,17 @@ export default function Models() {
                     </div>
                   )}
 
-                  {ggufInfo ? (
-                    <>
-                      <div className="card-section">
-                        <div className="fieldset-title">Header</div>
-                        <div className="kv-grid">
-                          <div className="kv"><div className="k">Architecture</div><div className="v">{ggufInfo.architecture ?? "unknown"}</div></div>
-                          <div className="kv"><div className="k">Layers</div><div className="v">{ggufInfo.block_count ?? "n/a"}</div></div>
-                          <div className="kv"><div className="k">Trained context</div><div className="v">{ggufInfo.context_length != null ? `${num(ggufInfo.context_length)} tokens` : "n/a"}</div></div>
-                          <div className="kv"><div className="k">KV heads</div><div className="v">{ggufInfo.head_count_kv ?? "n/a"}</div></div>
-                          <div className="kv"><div className="k">Experts</div><div className="v">{ggufInfo.expert_count ?? "none"}</div></div>
-                          <div className="kv"><div className="k">Name</div><div className="v" title={ggufInfo.name ?? undefined}>{ggufInfo.name ?? "n/a"}</div></div>
-                        </div>
-                      </div>
-
-                      {hfInfo && (
-                        <div className="card-section small">
-                          <div className="fieldset-title">Hugging Face</div>
-                          <p>
-                            <a href={`https://huggingface.co/${hfInfo.id}`} target="_blank" rel="noreferrer">{hfInfo.id}</a>
-                            {hfInfo.gated && <> <Badge tone="warn">Gated</Badge></>}
-                          </p>
-                          <p className="muted" style={{ marginTop: 4 }}>
-                            License {hfInfo.license ?? "not stated"} · {num(hfInfo.downloads)} downloads · {hfInfo.likes} likes
-                          </p>
-                          {hfInfo.base_model && <p className="muted" style={{ marginTop: 2 }}>Base model: {hfInfo.base_model}</p>}
-                        </div>
-                      )}
-
-                      <div className="card-section">
-                        <div className="fieldset-title">VRAM fit <HelpTip term="fit" /></div>
-                        <div className="form-2">
-                          <label>
-                            <span>Context <HelpTip term="context" /></span>
-                            <input type="number" value={context} onChange={(e) => setContext(Number(e.target.value))} />
-                          </label>
-                          <label>
-                            <span>KV cache <HelpTip term="kv-cache-quant" /></span>
-                            <select value={kvCache} onChange={(e) => setKvCache(e.target.value)}>
-                              <option value="f16">f16</option>
-                              <option value="q8_0">q8_0</option>
-                              <option value="q4_0">q4_0</option>
-                            </select>
-                          </label>
-                        </div>
-                        <div className="chips" style={{ marginTop: 8 }} role="group" aria-label="Context presets">
-                          {CONTEXT_PRESETS.map((c) => (
-                            <Button key={c} size="sm" variant={context === c ? "primary" : "secondary"} aria-pressed={context === c} onClick={() => setContext(c)}>
-                              {c / 1024}K
-                            </Button>
-                          ))}
-                        </div>
-
-                        {fitEstimate && !selectedIncomplete && (
-                          <div className="verdict" style={{ marginTop: 12 }}>
-                            <div className="row" style={{ justifyContent: "space-between" }}>
-                              {fitEstimate.verdict === "fits_vram" && <Badge tone="ok" dot>Fits in VRAM</Badge>}
-                              {fitEstimate.verdict === "partial_offload" && (
-                                <Badge tone="warn" dot>Needs partial offload ({pct(fitEstimate.gpu_fraction)} on GPU)</Badge>
-                              )}
-                              {fitEstimate.verdict === "does_not_fit" && <Badge tone="bad" dot>Does not fit</Badge>}
-                              <span className="small muted num" title="An estimate from the GGUF header and this PC's memory">Total: about {bytes(fitEstimate.total_bytes)} (estimate)</span>
-                            </div>
-                            <ProgressBar
-                              label="Share of the model on the GPU"
-                              value={fitEstimate.gpu_fraction}
-                              tone={fitEstimate.verdict === "fits_vram" ? "ok" : fitEstimate.verdict === "partial_offload" ? "warn" : "bad"}
-                            />
-                            <FitDetails estimate={fitEstimate} info={ggufInfo} />
-                          </div>
-                        )}
-                      </div>
-                    </>
-                  ) : (
-                    <div className="card-section stack" role="status" aria-label="Loading model info">
-                      <span className="sr-only">Loading model info...</span>
-                      <Skeleton height={48} />
-                      <Skeleton width="70%" />
-                      <Skeleton width="50%" />
+                  {!selectedIncomplete && (
+                    <div className="run-summary" role="status">
+                      {fitEstimate ? (
+                        <span className={fitEstimate.verdict === "does_not_fit" ? "bad-text" : undefined}>
+                          Estimated at {num(context)} tokens · {bytes(fitEstimate.total_bytes)} ·{" "}
+                          {fitEstimate.verdict === "fits_vram" ? "Likely fits in GPU memory" : fitEstimate.verdict === "partial_offload" ? "May need slower CPU offload" : "Likely too large"}
+                        </span>
+                      ) : "Run checks your installed engines before you confirm."}
                     </div>
                   )}
-
                   <div className="card-foot" style={{ flexWrap: "wrap" }}>
-                    {!selectedIncomplete && <RunModelButton size="md" target={{ path: selectedPath, file_name: selectedFile?.file_name ?? null, name: null }} label={selectedFile?.file_name ?? selectedPath} />}
                     <Button icon="link" onClick={handleExpose}>Add to LM Studio</Button>
                     {selectedFile && <Button icon="folder" onClick={() => setMoving(selectedFile)}>Move to another disk</Button>}
                     {selectedFile && <Button variant="ghost" icon="trash" onClick={() => setRemoving(selectedFile)}>Delete</Button>}
@@ -562,12 +494,102 @@ export default function Models() {
                     )}
                   </div>
                   {moveNote && <div className="card-section"><Notice tone="success">{moveNote}</Notice></div>}
+                  <details className="card-section model-technical" open={isExpert}>
+                    <summary>Model details and memory estimate</summary>
+                    <p className="small muted">These settings change the estimate only. Run uses the engine’s launch settings.</p>
+                    {ggufInfo ? (
+                      <>
+                        <div className="card-section">
+                          <div className="fieldset-title">Header</div>
+                          <div className="kv-grid">
+                            <div className="kv"><div className="k">Architecture</div><div className="v">{ggufInfo.architecture ?? "unknown"}</div></div>
+                            <div className="kv"><div className="k">Layers</div><div className="v">{ggufInfo.block_count ?? "n/a"}</div></div>
+                            <div className="kv"><div className="k">Trained context</div><div className="v">{ggufInfo.context_length != null ? `${num(ggufInfo.context_length)} tokens` : "n/a"}</div></div>
+                            <div className="kv"><div className="k">KV heads</div><div className="v">{ggufInfo.head_count_kv ?? "n/a"}</div></div>
+                            <div className="kv"><div className="k">Experts</div><div className="v">{ggufInfo.expert_count ?? "none"}</div></div>
+                            <div className="kv"><div className="k">Name</div><div className="v" title={ggufInfo.name ?? undefined}>{ggufInfo.name ?? "n/a"}</div></div>
+                          </div>
+                        </div>
+
+                        <div className="card-section">
+                          <div className="fieldset-title">VRAM fit <HelpTip term="fit" /></div>
+                          <div className="form-2">
+                            <label>
+                              <span>Context <HelpTip term="context" /></span>
+                              <input type="number" value={context} onChange={(e) => setContext(Number(e.target.value))} />
+                            </label>
+                            <label>
+                              <span>KV cache <HelpTip term="kv-cache-quant" /></span>
+                              <select value={kvCache} onChange={(e) => setKvCache(e.target.value)}>
+                                <option value="f16">f16</option>
+                                <option value="q8_0">q8_0</option>
+                                <option value="q4_0">q4_0</option>
+                              </select>
+                            </label>
+                          </div>
+                          <div className="chips" style={{ marginTop: 8 }} role="group" aria-label="Context presets">
+                            {CONTEXT_PRESETS.map((c) => (
+                              <Button key={c} size="sm" variant={context === c ? "primary" : "secondary"} aria-pressed={context === c} onClick={() => setContext(c)}>
+                                {c / 1024}K
+                              </Button>
+                            ))}
+                          </div>
+
+                          {fitEstimate && !selectedIncomplete && (
+                            <div className="verdict" style={{ marginTop: 12 }}>
+                              <div className="row" style={{ justifyContent: "space-between" }}>
+                                {fitEstimate.verdict === "fits_vram" && <Badge tone="ok" dot>Fits in VRAM</Badge>}
+                                {fitEstimate.verdict === "partial_offload" && (
+                                  <Badge tone="warn" dot>Needs partial offload ({pct(fitEstimate.gpu_fraction)} on GPU)</Badge>
+                                )}
+                                {fitEstimate.verdict === "does_not_fit" && <Badge tone="bad" dot>Does not fit</Badge>}
+                                <span className="small muted num" title="An estimate from the GGUF header and this PC's memory">Total: about {bytes(fitEstimate.total_bytes)} (estimate)</span>
+                              </div>
+                              <ProgressBar
+                                label="Share of the model on the GPU"
+                                value={fitEstimate.gpu_fraction}
+                                tone={fitEstimate.verdict === "fits_vram" ? "ok" : fitEstimate.verdict === "partial_offload" ? "warn" : "bad"}
+                              />
+                              <FitDetails estimate={fitEstimate} info={ggufInfo} />
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    ) : ggufInfo === null ? (
+                      <p className="small muted">Could not read the model header. Check the file or select it again.</p>
+                    ) : (
+                      <div className="card-section stack" role="status" aria-label="Loading model info">
+                        <span className="sr-only">Loading model info...</span>
+                        <Skeleton height={48} />
+                        <Skeleton width="70%" />
+                        <Skeleton width="50%" />
+                      </div>
+                    )}
+                    {selectedFile?.also_at && selectedFile.also_at.length > 0 && (
+                      <div className="small muted" style={{ overflowWrap: "anywhere" }} title={selectedFile.also_at.join("\n")}>
+                        Also at {selectedFile.also_at.join(", ")} (the same file, linked; it takes no extra space)
+                      </div>
+                    )}
+                    {hfInfo && (
+                      <div className="card-section small">
+                        <div className="fieldset-title">Hugging Face</div>
+                        <p>
+                          <a href={`https://huggingface.co/${hfInfo.id}`} target="_blank" rel="noreferrer">{hfInfo.id}</a>
+                          {hfInfo.gated && <> <Badge tone="warn">Gated</Badge></>}
+                        </p>
+                        <p className="muted" style={{ marginTop: 4 }}>
+                          License {hfInfo.license ?? "not stated"} · {num(hfInfo.downloads)} downloads · {hfInfo.likes} likes
+                        </p>
+                        {hfInfo.base_model && <p className="muted" style={{ marginTop: 2 }}>Base model: {hfInfo.base_model}</p>}
+                      </div>
+                    )}
+                  </details>
                 </Card>
               ) : (
-<>
+                <>
                   {removeNote && <Notice tone="success">{removeNote}</Notice>}
                   <EmptyState icon="file" title="Select a model">
-                    Pick a file to read its header, see Hugging Face details and check the VRAM fit at your context.
+                    Choose a file from the library. Run checks for a compatible engine before you confirm.
                   </EmptyState>
                 </>
               )}
@@ -589,7 +611,7 @@ export default function Models() {
             {!suggestedError && suggestedModels.length > 0 && (
               <div className="grid-cards">
                 {suggestedModels.map((entry) => {
-                  const fit = FIT[entry.fit];
+                  const fit = FIT_BADGE[entry.fit];
                   const downloading = inFlight.has(`${entry.model.repo}/${entry.model.file}`);
                   return (
                     // A row: name, size class and tier | why | quant, size and engines | fit | action.
@@ -741,7 +763,7 @@ export default function Models() {
                   <tbody>
                     {shownQuants.map((q) => {
                       const first = q.files[0];
-                      const fit = budget ? FIT[q.fit] : null;
+                      const fit = budget ? FIT_BADGE[q.fit] : null;
                       const downloading = q.files.some((f) => inFlight.has(`${selectedRepo}/${f.path}`));
                       return (
                       <tr key={q.key}>

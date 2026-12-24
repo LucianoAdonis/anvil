@@ -9,6 +9,7 @@ vi.mock("../lib/api", async (orig) => {
 
 import { api } from "../lib/api";
 import { NavContext, parseModelIntent } from "../lib/nav";
+import { engines } from "../test/fixtures";
 import Home from "./Home";
 
 describe("Home", () => {
@@ -30,9 +31,11 @@ describe("Home", () => {
 
   it("has one primary action and keeps engines one click away", async () => {
     const nav = vi.fn();
-    render(<Home onNavigate={nav} />);
-    await userEvent.click(await screen.findByRole("button", { name: /run a benchmark/i }));
-    expect(nav).toHaveBeenCalledWith("benchmarks");
+    const goTo = vi.fn();
+    render(<NavContext.Provider value={goTo}><Home onNavigate={nav} /></NavContext.Provider>);
+    await userEvent.click(await screen.findByRole("button", { name: "Open Chat" }));
+    expect(goTo).toHaveBeenCalledWith("chat", expect.any(String));
+    expect(parseModelIntent(goTo.mock.lastCall?.[1])?.model).toBe("qwen3.6-35b-a3b");
     await userEvent.click(screen.getByRole("button", { name: /manage engines/i }));
     expect(nav).toHaveBeenCalledWith("engines");
   });
@@ -61,6 +64,19 @@ describe("Home", () => {
     expect(within(running!).getAllByText(/^Thinking/).length).toBeGreaterThan(0);
     // One key per screen, beside the first table that carries a mark.
     expect(screen.queryAllByText("Fastest like for like").length).toBeLessThanOrEqual(1);
+  });
+
+  it("labels navigation to the library as a choice when no local model is loaded", async () => {
+    const nav = vi.fn();
+    vi.mocked(api.enginesDetect).mockResolvedValueOnce([
+      { ...engines[0], base_url: "https://example.org/v1" },
+      { ...engines[1], models: [{ ...engines[1].models[0], remote: true }] },
+    ]);
+    render(<Home onNavigate={nav} />);
+    await screen.findByText(/2 engines running/i);
+    expect(screen.queryByRole("button", { name: "Open Chat" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Choose a model" }));
+    expect(nav).toHaveBeenCalledWith("models");
   });
 
   it("says when nothing is running", async () => {

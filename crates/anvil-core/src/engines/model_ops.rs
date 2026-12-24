@@ -346,6 +346,13 @@ pub struct RunTarget {
     pub replace: bool,
 }
 
+impl RunTarget {
+    /// Only a named tag can use Ollama. A library file never needs a server probe.
+    pub fn ollama_tag(&self) -> Option<&str> {
+        self.name.as_deref().filter(|_| self.path.is_none())
+    }
+}
+
 /// The arguments Anvil starts an engine process with for `profile`, after the executable.
 /// `model_path` is the GGUF file (llama.cpp) or run config (Strata) when it differs from
 /// `profile.model`. The start itself, the Run dialog and the load preview all call this, so
@@ -460,18 +467,16 @@ pub fn plan_run(target: &RunTarget, installed: &[EngineKind], lms_models: &[Engi
             });
         }
     }
-    if let (true, Some(name)) = (has(EngineKind::Ollama), target.name.as_deref()) {
-        if target.path.is_none() {
-            let known = ollama_models.iter().any(|m| m.id == name || m.id == format!("{name}:latest"));
-            return Some(RunPlan {
-                engine: EngineKind::Ollama,
-                model: name.to_string(),
-                steps: if known { vec![format!("POST /api/generate {{\"model\":\"{name}\",\"keep_alive\":\"30m\"}}")] } else { vec![format!("ollama pull {name}"), format!("POST /api/generate {{\"model\":\"{name}\",\"keep_alive\":\"30m\"}}")] },
-                reason: if known { "Ollama has this tag".into() } else { "Ollama pulls the tag, then loads it".into() },
-                port: None,
-                decision: None,
-            });
-        }
+    if let Some(name) = target.ollama_tag().filter(|_| has(EngineKind::Ollama)) {
+        let known = ollama_models.iter().any(|m| m.id == name || m.id == format!("{name}:latest"));
+        return Some(RunPlan {
+            engine: EngineKind::Ollama,
+            model: name.to_string(),
+            steps: if known { vec![format!("POST /api/generate {{\"model\":\"{name}\",\"keep_alive\":\"30m\"}}")] } else { vec![format!("ollama pull {name}"), format!("POST /api/generate {{\"model\":\"{name}\",\"keep_alive\":\"30m\"}}")] },
+            reason: if known { "Ollama has this tag".into() } else { "Ollama pulls the tag, then loads it".into() },
+            port: None,
+            decision: None,
+        });
     }
     if let Some(path) = target.path.as_deref() {
         if has(EngineKind::LlamaCpp) {
@@ -616,6 +621,15 @@ mod tests {
         let program = crate::profiles::default_program(kind);
         let quick = crate::profiles::quick_profile(kind, Some(model.to_string()), Some(port), None, None);
         serve_line(program, &quick, None).ok().map(|l| (l, port))
+    }
+
+    #[test]
+    fn library_files_never_need_an_ollama_probe() {
+        let mut target = RunTarget { name: Some("qwen3:4b".into()), ..Default::default() };
+        assert_eq!(target.ollama_tag(), Some("qwen3:4b"));
+        target.path = Some("models/qwen.gguf".into());
+        assert_eq!(target.ollama_tag(), None);
+        assert!(plan_run(&target, &[EngineKind::Ollama], &[], &[], &real_serve).is_none());
     }
 
     #[test]

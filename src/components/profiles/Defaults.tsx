@@ -2,6 +2,7 @@ import { num } from "../../lib/format";
 import { useMemo, useState } from "react";
 import {
   ENGINE_NAMES,
+  runnableFile,
   MODEL_PLACEHOLDER,
   autoValue,
   type AutoNumber,
@@ -29,7 +30,7 @@ export function shortContext(value: AutoNumber | null | undefined): string {
 /** Model ids to offer for an engine: what its running server lists, then library files. */
 export function modelChoices(engine: EngineKind, engines: EngineStatus[], library: LibraryFile[]): string[] {
   const running = engines.filter((e) => e.running && e.kind === engine).flatMap((e) => e.models.filter((m) => !m.embedding).map((m) => m.id));
-  const files = library.filter((f) => !f.mmproj && !f.extra_shard).map((f) => (engine === "llamacpp" ? f.path : f.file_name.replace(/\.gguf$/i, "")));
+  const files = library.filter(runnableFile).map((f) => (engine === "llamacpp" ? f.path : f.file_name.replace(/\.gguf$/i, "")));
   return [...new Set([...running, ...files])];
 }
 

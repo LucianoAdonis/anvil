@@ -333,7 +333,9 @@ export default function ResultDetail({ result: r, results, markdown, onMakeCard 
       {r.tool_check && <ToolCheck r={r} />}
       {r.agents && <Agents r={r} />}
       {runType !== "parallel-sweep" && !r.agents && <Scenarios r={r} />}
-      {r.gpu && <GpuTimeline gpu={r.gpu} />}
+      {r.gpu ? <GpuTimeline gpu={r.gpu} /> : r.source !== "llmbench" && (
+        <p className="small muted">GPU power unavailable for this run. Anvil samples supported NVIDIA GPUs with nvidia-smi.</p>
+      )}
       {r.validity_notes.length > 0 && (
         <section className="card">
           <h3>Notes</h3>

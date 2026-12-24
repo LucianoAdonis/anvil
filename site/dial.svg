@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" fill="none" stroke="black">
+  <!-- 2700 units around the dial, with a longer mark every fifth division. -->
+  <circle cx="500" cy="500" r="429.718" stroke-width="20" stroke-dasharray="1.5 13.5" stroke-dashoffset=".75"/>
+  <circle cx="500" cy="500" r="429.718" stroke-width="38" stroke-dasharray="3 72" stroke-dashoffset="1.5"/>
+  <circle cx="500" cy="500" r="463" opacity=".6"/>
+</svg>

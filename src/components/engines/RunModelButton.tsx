@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { engineOpsApi, ENGINE_NAMES, type EngineKind, type ModelActionOutcome, type RunPlan, type RunTarget } from "../../lib/api";
+import { getEngineSnapshot } from "../../lib/engineStatus";
+import { firstLocalChat } from "../../lib/recommend";
 import { errorText } from "../../lib/format";
 import { followOutcome, outcomeLine, refusalAfter, refusalOf, withConsoleHint, type Refusal } from "../../lib/startOutcome";
 import { DecisionNote, RefusalNote } from "./StartDecisionNote";
 import { Button, Modal, Notice } from "../ui";
 import { modelIntent, useGoTo } from "../../lib/nav";
+import { useExperience } from "../../lib/experience";
 
 /** Engines whose Run goes through the start guard, so a refused one can offer another port. */
 const GUARDED: EngineKind[] = ["llamacpp", "mlxlm", "lmstudio"];
@@ -14,44 +17,77 @@ function sentence(t: string): string {
   return /[.!?]$/.test(s) ? s : `${s}.`;
 }
 
-/** One click from a model to a loaded model: Anvil picks an installed engine that can serve it,
- * shows what it will run and what the start guard decided (start on which port, already served,
- * or refused with a free port), and runs it on confirmation. */
-export default function RunModelButton({ target, label, size = "sm", variant }: { target: RunTarget; label: string; size?: "sm" | "md"; variant?: "primary" | "secondary" }) {
+interface Props {
+  target: RunTarget;
+  label: string;
+  size?: "sm" | "md";
+  variant?: "primary" | "secondary";
+  onOpenChange?: (open: boolean) => void;
+  onLeave?: () => void;
+}
+
+/** Plan before confirmation. Keep actual commands and side effects visible, with raw API
+ * requests available on demand. Only offer Chat once the load has settled. */
+export default function RunModelButton({ target, label, size = "sm", variant, onOpenChange, onLeave }: Props) {
   const goTo = useGoTo();
+  const { showBasics, isExpert } = useExperience();
   const [open, setOpen] = useState(false);
   const [plan, setPlan] = useState<RunPlan | null | undefined>(undefined);
-  // The target as planned: with the port or Replace chosen after a refusal.
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const [planned, setPlanned] = useState<RunTarget>(target);
   const [error, setError] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [outcome, setOutcome] = useState<ModelActionOutcome | null>(null);
-  const [after, setAfter] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  const request = useRef(0);
+  const chatButton = useRef<HTMLButtonElement>(null);
 
   async function planFor(t: RunTarget) {
-    setPlanned(t); setPlan(undefined); setError(null); setRefusal(null); setOutcome(null); setAfter(null);
-    try { setPlan(await engineOpsApi.runPlan(t)); } catch (e) { setPlan(null); setError(errorText(e)); }
+    const id = ++request.current;
+    setPlanned(t); setPlan(undefined); setLoadedUrl(null); setError(null); setRefusal(null); setOutcome(null);
+    try {
+      const next = await engineOpsApi.runPlan(t);
+      if (id !== request.current) return;
+      // LM Studio's local listing can report a loaded model without an HTTP address.
+      // Only preselect a matching server we actually detected. Never guess its port.
+      if (next?.engine === "lmstudio" && !next.steps.length && !next.decision) {
+        const servers = getEngineSnapshot().detected?.filter((e) => e.kind === next.engine) ?? [];
+        setLoadedUrl(firstLocalChat(servers, next.model)?.engine.base_url ?? null);
+      }
+      setPlan(next);
+    } catch (e) {
+      if (id === request.current) { setPlan(null); setError(errorText(e)); }
+    }
   }
 
-  async function start() {
+  function start() {
     setOpen(true);
-    await planFor(target);
+    onOpenChange?.(true);
+    if (!busy) void planFor(target);
+  }
+
+  function close() {
+    ++request.current;
+    setOpen(false);
+    onOpenChange?.(false);
+  }
+
+  function leave(page: string, intent?: string) {
+    close();
+    onLeave?.();
+    goTo(page, intent);
   }
 
   async function run() {
-    if (!plan) return;
+    if (!plan || busy) return;
     setBusy(true); setError(null); setRefusal(null);
     try {
       const out = await engineOpsApi.run(planned);
       setOutcome(out);
-      // A server of Anvil's that is starting: say so here if it stops before it is ready.
-      void followOutcome(out.engine, out).then((r) => {
-        if (!alive.current || (r.result !== "crashed" && r.result !== "timeout")) return;
-        setAfter(r.message ?? `${ENGINE_NAMES[out.engine]} stopped before it was ready.`);
-      });
+      const settled = await followOutcome(out.engine, out);
+      if (settled.result !== "ready") {
+        setError(withConsoleHint(settled.message ?? `${ENGINE_NAMES[out.engine]} stopped before it was ready.`));
+      }
     } catch (e) {
       const reason = errorText(e);
       const refused = GUARDED.includes(plan.engine)
@@ -62,61 +98,73 @@ export default function RunModelButton({ target, label, size = "sm", variant }: 
     } finally { setBusy(false); }
   }
 
-  // "Use port N" and "Replace" plan again with that choice, so the command shown is the one that runs.
   const usePort = (port: number) => void planFor({ ...target, port });
   const replace = () => void planFor({ ...target, replace: true });
   const refusedPlan = refusalOf(plan?.decision);
   const said = outcome ? outcomeLine(outcome) : null;
+  const alreadyLoaded = plan?.steps.length === 0 && !refusedPlan;
+  const ready = !busy && !error && (!!outcome || alreadyLoaded);
+  const url = outcome?.base_url ?? (plan?.decision?.action === "reuse" ? plan.decision.base_url : loadedUrl);
+  const pick = url && plan ? modelIntent({ engine_url: url, model: outcome?.model ?? plan.model }) : undefined;
+  useEffect(() => {
+    if (ready && open) chatButton.current?.focus();
+  }, [ready, open]);
 
   return (
     <>
-      <Button size={size} variant={variant} icon="play" onClick={() => void start()} aria-label={`Run ${label}`} title="Load this model in an installed engine">Run</Button>
+      <Button size={size} variant={variant} icon="play" onClick={start} aria-label={`Run ${label}`} title="Review how to load this model">Run</Button>
       {open && (
-        <Modal title={`Run ${label}`} onClose={() => setOpen(false)} width={560}>
+        <Modal title={`Run ${label}`} onClose={close} className="run-dialog" width={560}>
           <div className="stack">
+            <div role="status">
+              {plan === undefined && <p>Checking installed engines for this model… This can take a few seconds. Nothing loads until you confirm.</p>}
+              {plan && busy && (
+                <p>{outcome ? `Waiting for ${ENGINE_NAMES[outcome.engine]} to answer…` : `Loading the model into memory with ${ENGINE_NAMES[plan.engine]}…`} Larger models can take longer. You can hide this window while loading continues.</p>
+              )}
+              {ready && <p>{pick ? "Ready to chat." : "Model loaded. Choose the running engine and model in Chat."}</p>}
+            </div>
             {error && <Notice tone="error">{error}</Notice>}
-            {plan === undefined && !error && <p className="muted small">Choosing an engine...</p>}
             {plan === null && !error && (
               <Notice tone="warn">
-                No installed engine can run this model yet. Install llama.cpp (any GGUF file), LM Studio or Ollama on the Engines page; an MLX folder needs MLX-LM on an Apple Silicon Mac.
-                <div className="row" style={{ marginTop: 8 }}>
-                  <Button size="sm" icon="engine" onClick={() => { setOpen(false); goTo("engines"); }}>Open Engines</Button>
-                </div>
+                No installed engine can run this model yet. Check Engines for llama.cpp or LM Studio for a GGUF file, Ollama for a tag or MLX-LM for an MLX folder on Apple Silicon.
               </Notice>
             )}
-            {plan && !outcome && (
+            {plan && !outcome && !busy && !error && (
               <>
-                <p><strong>{ENGINE_NAMES[plan.engine]}</strong> <span className="muted">{sentence(plan.reason)}</span></p>
-                {plan.decision && <DecisionNote decision={plan.decision} model busy={busy} onUsePort={usePort} onReplace={replace} />}
-                {plan.steps.length > 0 && !refusedPlan ? (
-                  <div className="stack" style={{ gap: 6 }}>
-                    <span className="small subtle">Anvil will run:</span>
-                    {plan.steps.map((s) => <div key={s} className="cmd">{s}</div>)}
-                  </div>
-                ) : !plan.decision ? (
-                  <p className="small muted">Nothing to run: it is already loaded.</p>
-                ) : null}
-                {refusal && <RefusalNote refusal={refusal} busy={busy} onUsePort={usePort} onReplace={replace} />}
+                <div><strong>{ENGINE_NAMES[plan.engine]}</strong><p className="muted">{sentence(plan.reason)}</p></div>
+                {plan.decision && <DecisionNote decision={plan.decision} model onUsePort={usePort} onReplace={replace} />}
+                {plan.steps.length > 0 && !refusedPlan && (
+                  <>
+                    {showBasics && <p>Run loads the model so you can chat with it. You can close it later from Engines.</p>}
+                    {plan.steps.map((step, i) => /^POST\s/.test(step) ? (
+                      <details key={i} open={!showBasics}>
+                        <summary>Technical details of the request</summary>
+                        <div className="cmd">{step}</div>
+                      </details>
+                    ) : <div key={i} className="cmd">{step}</div>)}
+                  </>
+                )}
+                {refusal && <RefusalNote refusal={refusal} onUsePort={usePort} onReplace={replace} />}
               </>
             )}
-            {outcome && said && (
-              <Notice tone={said.tone}>
+            {outcome && said && !error && (
+              <Notice tone={busy ? "info" : said.tone}>
                 {sentence(said.text)}
-                {outcome.base_url ? ` It answers at ${outcome.base_url}.` : ""}
+                {outcome.base_url && <details open={isExpert}><summary>Engine address</summary><code>{outcome.base_url}</code></details>}
                 {said.detail && <> <span className="small">{said.detail}</span></>}
               </Notice>
             )}
-            {after && <Notice tone="error">{withConsoleHint(after)}</Notice>}
             <div className="row" style={{ justifyContent: "flex-end" }}>
-              <Button variant={outcome?.base_url ? "ghost" : "secondary"} onClick={() => setOpen(false)}>{outcome ? "Close" : "Cancel"}</Button>
-              {/* The next step after a load: chat with it or measure it, with this engine and model chosen. */}
-              {outcome?.base_url && said?.tone !== "error" && (
+              <Button variant={ready ? "ghost" : "secondary"} onClick={close}>{busy ? "Hide" : ready || error ? "Close" : "Cancel"}</Button>
+              {(plan === null || error || refusedPlan || refusal) && <Button icon="engine" onClick={() => leave("engines")}>Open Engines</Button>}
+              {(error || plan === null) && <Button icon="refresh" onClick={() => void planFor(planned)}>Check again</Button>}
+              {ready && (
                 <>
-                  <Button icon="benchmarks" onClick={() => { setOpen(false); goTo("benchmarks", modelIntent({ engine_url: outcome.base_url!, model: outcome.model })); }}>Quick benchmark</Button>
-                  <Button variant="primary" icon="chat" onClick={() => { setOpen(false); goTo("chat", modelIntent({ engine_url: outcome.base_url!, model: outcome.model })); }}>Chat with it</Button>
+                  {pick && <Button icon="benchmarks" onClick={() => leave("benchmarks", pick)}>Quick benchmark</Button>}
+                  <Button ref={chatButton} variant="primary" icon="chat" onClick={() => leave("chat", pick)}>{pick ? "Chat with it" : "Open Chat"}</Button>
                 </>
               )}
-              {plan && !outcome && plan.steps.length > 0 && !refusedPlan && (
+              {plan && !outcome && !error && !refusal && plan.steps.length > 0 && !refusedPlan && (
                 <Button variant="primary" icon="play" loading={busy} onClick={() => void run()}>Run with {ENGINE_NAMES[plan.engine]}</Button>
               )}
             </div>

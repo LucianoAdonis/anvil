@@ -16,9 +16,15 @@ const num = (n: number) => String(Number(n.toFixed(2)));
 export class SvgCanvas {
   font = '700 10px "D-DIN"';
   fillStyle = "#000000";
+  strokeStyle = "#000000";
+  lineWidth = 1;
+  lineJoin = "miter";
+  lineCap = "butt";
   textAlign = "left";
   textBaseline = "alphabetic";
   private at = "";
+  /** The path being built by beginPath and arc. */
+  private current = "";
   private readonly saved: string[] = [];
   private readonly parts: string[] = [];
 
@@ -54,8 +60,21 @@ export class SvgCanvas {
     this.parts.push(`<rect x="${num(x)}" y="${num(y)}" width="${num(w)}" height="${num(h)}" fill="${this.fillStyle}"${this.at && ` transform="${this.at}"`}/>`);
   }
 
-  fill(path: unknown): void {
-    this.path((path as PathData).d, "");
+  fill(path?: unknown): void {
+    this.path(path ? (path as PathData).d : this.current, "");
+  }
+
+  stroke(path?: unknown): void {
+    const d = path ? (path as PathData).d : this.current;
+    this.parts.push(`<path d="${d}" fill="none" stroke="${this.strokeStyle}" stroke-width="${this.lineWidth}" stroke-linejoin="${this.lineJoin}" stroke-linecap="${this.lineCap}"${this.at && ` transform="${this.at}"`}/>`);
+  }
+
+  beginPath(): void { this.current = ""; }
+
+  /** Whole circles only, which is all the card draws. */
+  arc(x: number, y: number, radius: number, from: number, to: number): void {
+    if (Math.abs(to - from) < Math.PI * 2 - 1e-9) throw new Error("svgCanvas draws whole circles only");
+    this.current += `M${num(x - radius)} ${num(y)}a${radius} ${radius} 0 1 0 ${radius * 2} 0a${radius} ${radius} 0 1 0 ${-radius * 2} 0Z`;
   }
 
   private path(d: string, own: string): void {

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   modelBytes,
+  runnableFile,
+  type OptimizeRequest,
   api,
   benchApi,
   ENGINE_NAMES,
@@ -37,7 +39,8 @@ const CONTEXTS = [8192, 16384, 32768, 65536, 131072, 262144];
 export function matchFile(modelId: string, files: LibraryFile[]): LibraryFile | null {
   const norm = (s: string) => s.toLowerCase().replace(/\.gguf$/, "").replace(/[^a-z0-9]/g, "");
   const id = norm(modelId.split("/").pop() ?? modelId);
-  const usable = files.filter((f) => !f.mmproj && !f.extra_shard);
+  if (!id) return null;
+  const usable = files.filter(runnableFile);
   return usable.find((f) => norm(f.file_name) === id) ?? usable.find((f) => norm(f.file_name).includes(id) || id.includes(norm(f.file_name))) ?? null;
 }
 
@@ -57,15 +60,15 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
   const [engines, setEngines] = useState<EngineStatus[] | null>(null);
   const [library, setLibrary] = useState<LibraryFile[]>([]);
   const [hardware, setHardware] = useState<HardwareInfo | null>(null);
-  const [goal, setGoal] = useState<OptimizeGoal>(prefill?.goal ?? "subagents");
+  const [goal, setGoal] = useState<OptimizeGoal>(prefill?.goal ?? "chat");
   const [engine, setEngine] = useState<EngineKind>(prefill?.engine && ENGINES.includes(prefill.engine) ? prefill.engine : "lmstudio");
   const [model, setModel] = useState(prefill?.model ?? "");
-  const [modelPath, setModelPath] = useState("");
+  const [fileOverride, setFileOverride] = useState<string | null>(null);
+  const picked = useRef(false);
   const [agents, setAgents] = useState(prefill?.agents ?? 4);
   const [context, setContext] = useState<number | null>(prefill?.context && CONTEXTS.includes(prefill.context) ? prefill.context : null);
   const [draft, setDraft] = useState("");
-  const [rec, setRec] = useState<Recommendation | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [answer, setAnswer] = useState<{ request: OptimizeRequest; rec?: Recommendation; failure?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [profileName, setProfileName] = useState("");
   const [clientTab, setClientTab] = useState(0);
@@ -74,7 +77,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
     api.enginesDetect().then((e) => {
       setEngines(e);
       const first = e.find((x) => x.running && ENGINES.includes(x.kind));
-      if (prefilled.current?.engine || prefilled.current?.model) return;
+      if (picked.current || prefilled.current?.engine || prefilled.current?.model) return;
       if (first) {
         setEngine(first.kind);
         const m = first.models.find((x) => x.loaded && !x.embedding) ?? first.models.find((x) => !x.embedding);
@@ -90,53 +93,44 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
     const ids = (running?.models ?? []).filter((m) => !m.embedding).map((m) => m.id);
     return [...new Set(ids)];
   }, [running]);
-  const files = useMemo(() => library.filter((f) => !f.mmproj && !f.extra_shard), [library]);
+  const files = useMemo(() => library.filter(runnableFile), [library]);
 
-  // Match a library file to the chosen model once, so the estimate has a header.
-  useEffect(() => {
-    if (!model) return;
-    const f = matchFile(model, files);
-    if (f) setModelPath(f.path);
-  }, [model, files]);
-
+  // A manual file (including "No file") belongs to this model only.
+  const modelPath = fileOverride ?? (model ? matchFile(model, files)?.path : null) ?? "";
   const many = goal === "subagents" || goal === "extraction";
+  const request = useMemo<OptimizeRequest | null>(() => {
+    const id = model.trim() || (modelPath.split(/[\\/]/).pop() ?? "").replace(/\.gguf$/i, "");
+    if (engines === null || !id) return null;
+    return {
+      goal, engine, model: id, model_path: modelPath || null, agents: many ? agents : null,
+      context, draft_model: draft || null, base_url: running?.base_url ?? null,
+    };
+  }, [engines, goal, engine, model, modelPath, many, agents, context, draft, running]);
 
+  // Hide the previous numbers and actions in the same render as an input change,
+  // including the debounce interval and failures. Only a matching reply can be used.
+  const current = answer?.request === request ? answer : null;
+  const rec = current?.rec;
+  const busy = engines === null || (!!request && !current);
   useEffect(() => {
-    if (engines === null) return;
-    const m = model.trim() || (modelPath ? (modelPath.split(/[\\/]/).pop() ?? "").replace(/\.gguf$/i, "") : "");
-    if (!m) {
-      setRec(null);
-      return;
-    }
-    let cancelled = false;
-    setBusy(true);
     setError(null);
+    if (!request) return;
+    let cancelled = false;
     const timer = window.setTimeout(() => {
-      optimizeApi
-        .setup({
-          goal,
-          engine,
-          model: m,
-          model_path: modelPath || null,
-          agents: many ? agents : null,
-          context,
-          draft_model: draft || null,
-          base_url: running?.base_url ?? null,
-        })
+      optimizeApi.setup(request)
         .then((r) => {
           if (cancelled) return;
-          setRec(r);
+          setAnswer({ request, rec: r });
           setProfileName(r.profile.name);
           setClientTab(0);
         })
-        .catch((e) => !cancelled && setError(errorText(e)))
-        .finally(() => !cancelled && setBusy(false));
+        .catch((e) => { if (!cancelled) setAnswer({ request, failure: errorText(e) }); });
     }, 250);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [engines, goal, engine, model, modelPath, agents, context, draft, many, running]);
+  }, [request]);
 
   async function createProfile() {
     if (!rec) return;
@@ -200,15 +194,26 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
     )}
     <div className="split-left">
       <Card className="sticky-panel" aria-label="Optimizer inputs">
-        <CardHeader title="Your setup" level={2} />
-        <div className="stack">
+        <CardHeader title="Your setup" level={2} actions={
+          <span className="small muted" role="status">
+            {busy ? "Updating estimate…" : rec ? `${GOAL_LABELS[rec.goal]} · ${rec.slots} ${rec.slots === 1 ? "slot" : "slots"}` : null}
+          </span>
+        } />
+        <div className="stack optimizer-fields">
           <Select label="Goal" value={goal} onChange={(e) => setGoal(e.target.value as OptimizeGoal)}>
             {GOALS.map((g) => <option key={g} value={g}>{GOAL_LABELS[g]}</option>)}
           </Select>
-          <Select label="Engine" help={<HelpTip term="engine" />} value={engine} onChange={(e) => setEngine(e.target.value as EngineKind)} hint={running ? `Running at ${running.base_url}` : "Not running: recommendations still work"}>
+          <Select label="Engine" help={<HelpTip term="engine" />} value={engine} onChange={(e) => {
+            picked.current = true;
+            setEngine(e.target.value as EngineKind);
+          }} hint={running ? `Running at ${running.base_url}` : "Not running: recommendations still work"}>
             {ENGINES.map((k) => <option key={k} value={k}>{ENGINE_NAMES[k]}</option>)}
           </Select>
-          <Select label="Model" value={model} onChange={(e) => setModel(e.target.value)} hint="What the engine lists; client configs use this id">
+          <Select label="Model" value={model} onChange={(e) => {
+            picked.current = true;
+            setModel(e.target.value);
+            setFileOverride(null);
+          }} hint="What the engine lists; client configs use this id">
             <option value="">Choose a model</option>
             {models.map((m) => <option key={m} value={m}>{m}</option>)}
             {model && !models.includes(model) && <option value={model}>{model}</option>}
@@ -216,7 +221,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
               <option key={f.path} value={f.file_name.replace(/\.gguf$/i, "")}>{f.file_name} (library)</option>
             ))}
           </Select>
-          <Select label="Model file" help={<HelpTip term="gguf" />} value={modelPath} onChange={(e) => setModelPath(e.target.value)} hint="Its header drives the memory estimate">
+          <Select label="Model file" help={<HelpTip term="gguf" />} value={modelPath} onChange={(e) => { picked.current = true; setFileOverride(e.target.value); }} hint="Its header drives the memory estimate">
             <option value="">No file (no estimate)</option>
             {files.map((f) => <option key={f.path} value={f.path}>{f.file_name} ({bytes(modelBytes(f))})</option>)}
           </Select>
@@ -243,7 +248,8 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
 
       <div className="stack-lg" aria-live="polite">
         {error && <Notice tone="error">{error}</Notice>}
-        {!rec && !busy && (
+        {current?.failure && <Notice tone="error">Could not update the estimate. {current.failure}</Notice>}
+        {!rec && !busy && !current?.failure && (
           <EmptyState icon="gauge" title="Pick a model">
             Choose a model the engine lists, or a GGUF file from the library, to get settings for your goal.
           </EmptyState>

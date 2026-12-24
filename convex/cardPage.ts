@@ -10,8 +10,8 @@ import { drawSvg } from "./svgCanvas";
 
 export const PICTURE_W = 1200;
 export const PICTURE_H = 630;
-/** Longest card text kept. The longest the app can write is under half of it. */
-export const MAX_CARD = 3000;
+/** Longest card text kept: five long rows of Japanese, percent-encoded, still fit. */
+export const MAX_CARD = 12_000;
 /** The picture of a card that could not be drawn. */
 export const GENERAL_PICTURE = "https://anvil.neorgon.com/screenshots/site-card-og.png";
 

@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-latest, macos-15, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -55,7 +55,7 @@ jobs:
           # Windows builds only: a Tauri test binary has no app manifest there and cannot start.
           - os: windows-latest
             cargo: build
-          - os: macos-latest
+          - os: macos-15
             cargo: test
           # Linux is not released yet; this keeps src-tauri compiling there (WebKitGTK).
           - os: ubuntu-22.04

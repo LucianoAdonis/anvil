@@ -14,7 +14,7 @@ import { activeMemories, effectiveSettings, newId, planRequest, titleFrom } from
 import { displayTitle, focusMode, headerControls, lastChat, looksLikePath, modelLabel, resolveAvatars, type HeaderControls } from "../lib/chatView";
 import { readAttachment } from "../lib/attachments";
 import { errorText } from "../lib/format";
-import { ForNewcomers } from "../lib/experience";
+import { ForNewcomers, useExperience } from "../lib/experience";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { parseModelIntent } from "../lib/nav";
 import { Button, Icon, Menu, Modal, Notice, PageHeader, useToast, type MenuEntry } from "../components/ui";
@@ -30,6 +30,12 @@ const STARTERS = [
   "Explain KV cache quantization in two sentences.",
   "Write a Python function that parses a GGUF header.",
   "Compare flash attention and plain attention in a table.",
+];
+
+const FIRST_PROMPTS = [
+  "What can I cook with rice, eggs and carrots?",
+  "Help me write a thank-you note to a friend.",
+  "Why does the moon change shape?",
 ];
 
 const SIDE_KEY = "anvil.chat.side";
@@ -104,6 +110,7 @@ export default function Chat({ onNavigate, active = true }: {
   active?: boolean;
 }) {
   const notify = useToast();
+  const { showBasics } = useExperience();
   const [engines, setEngines] = useState<EngineStatus[]>([]);
   const [detected, setDetected] = useState(false);
   const [detectError, setDetectError] = useState<string | null>(null);
@@ -962,6 +969,7 @@ export default function Chat({ onNavigate, active = true }: {
     { label: `${header.settings ? "Hide" : "Show"} the Chat settings button`, icon: "settings", onSelect: () => toggleHeader("settings") },
   ];
 
+  const presetPicker = <PresetPicker presets={presetView?.presets ?? []} current={currentPreset(presetView, chat.settings)?.id ?? null} onPick={applyPresetToChat} />;
   return (
     <div className={`page page-fill chat-page${focus ? " focus" : ""}`} hidden={!active}>
       {!focus && (
@@ -1062,13 +1070,14 @@ export default function Chat({ onNavigate, active = true }: {
               <div className="chat-empty">
                 <span className="empty-icon"><Icon name="chat" size={22} /></span>
                 <p className="empty-title">Start the conversation</p>
-                <ForNewcomers><p className="muted">Replies render as Markdown, with speed for every reply. Chats are saved on this PC only.</p></ForNewcomers>
-                <PresetPicker presets={presetView?.presets ?? []} current={currentPreset(presetView, chat.settings)?.id ?? null} onPick={applyPresetToChat} />
+                <ForNewcomers><p className="muted">Pick a question to edit before sending, or write your own. Chat history is saved on this PC.</p></ForNewcomers>
+                {!showBasics && presetPicker}
                 <div className="suggestions">
-                  {STARTERS.map((s) => (
+                  {(showBasics ? FIRST_PROMPTS : STARTERS).map((s) => (
                     <button key={s} type="button" className="suggestion" onClick={() => { setInput(s); inputRef.current?.focus(); }}>{s}</button>
                   ))}
                 </div>
+                {showBasics && presetPicker}
               </div>
             )}
             {chat.messages.map((m, i) => (
