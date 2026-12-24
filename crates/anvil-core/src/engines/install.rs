@@ -636,7 +636,7 @@ pub fn verify_asset(asset: &ReleaseAsset, bytes: &[u8], sums: Option<(&str, &str
     if asset.size > 0 && bytes.len() as u64 != asset.size {
         return Err(Error::Invalid(format!("{} is {} bytes; the release lists {}", asset.name, bytes.len(), asset.size)));
     }
-    let got = format!("{:x}", Sha256::digest(bytes));
+    let got = crate::library::shared::hex(&Sha256::digest(bytes));
     let mut passed = Vec::new();
     if let Some(expected) = asset.digest.as_deref().and_then(sha256_of_digest) {
         if got != expected {
@@ -926,7 +926,7 @@ pub async fn fetch_strata_installer(dir: &Path, os: Os) -> Result<(PathBuf, Stri
     let body = client.get(&script.url).send().await?.error_for_status()?.bytes().await?;
     let sums_text = client.get(&sums.url).send().await?.error_for_status()?.text().await?;
     let expected = checksum_for(&sums_text, name).ok_or_else(|| Error::Other(format!("{name} is not listed in SHA256SUMS.txt")))?;
-    let got = format!("{:x}", Sha256::digest(&body));
+    let got = crate::library::shared::hex(&Sha256::digest(&body));
     if got != expected {
         return Err(Error::Invalid(format!("{name} checksum mismatch: expected {expected}, got {got}")));
     }
@@ -1344,7 +1344,7 @@ mod tests {
     fn verify_asset_checks_size_and_digest_and_fails_closed() {
         use sha2::{Digest, Sha256};
         let body = b"llama";
-        let hex = format!("{:x}", Sha256::digest(body));
+        let hex = crate::library::shared::hex(&Sha256::digest(body));
         let mut asset = ReleaseAsset { name: "x.zip".into(), url: "u".into(), size: 5, digest: Some(format!("sha256:{hex}")) };
         assert_eq!(verify_asset(&asset, body, None).unwrap(), ["SHA-256 matches the digest GitHub lists for x.zip"]);
         assert!(verify_asset(&asset, b"llamas", None).unwrap_err().to_string().contains("bytes"));

@@ -1072,7 +1072,7 @@ mod tests {
 
     fn sha(bytes: &[u8]) -> String {
         use sha2::{Digest, Sha256};
-        format!("{:x}", Sha256::digest(bytes))
+        crate::library::shared::hex(&Sha256::digest(bytes))
     }
 
     #[tokio::test]

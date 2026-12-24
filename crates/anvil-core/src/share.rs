@@ -10,7 +10,7 @@
 //! and falls back to version 1 when a server that predates it refuses the schema and the result
 //! fits version 1 (a plain quick, standard or deep suite). See docs/COMMUNITY.md.
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 
@@ -466,7 +466,7 @@ pub fn sign(secret: &str, timestamp: &str, body: &str) -> String {
     mac.update(timestamp.as_bytes());
     mac.update(b".");
     mac.update(body.as_bytes());
-    mac.finalize().into_bytes().iter().map(|b| format!("{b:02x}")).collect()
+    crate::library::shared::hex(&mac.finalize().into_bytes())
 }
 
 /// A random version-4 UUID for this installation (stored in settings, sent only as part of

@@ -30,6 +30,15 @@ if (typeof HTMLCanvasElement !== "undefined") {
   HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
 }
 
+// jsdom answers media queries for a fixed 1024 px screen, where Chat folds its settings away.
+// Tests stand for a wide desktop window with default preferences: no query matches unless a test
+// mocks it.
+if (typeof window !== "undefined") {
+  window.matchMedia = (media: string) => Object.assign(new EventTarget(), {
+    matches: false, media, onchange: null, addListener: () => {}, removeListener: () => {},
+  }) as MediaQueryList;
+}
+
 // Each test starts with empty browser storage, so a remembered chat, panel or tip from one test
 // cannot change what the next one renders.
 afterEach(() => {
