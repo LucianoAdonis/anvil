@@ -1,0 +1,28 @@
+[
+  {
+    "kind": "news",
+    "id": "benchmark-cards",
+    "published": "2026-12-23",
+    "title": {
+      "en": "Share a benchmark card",
+      "es": "Comparte una tarjeta de benchmark"
+    },
+    "body": {
+      "en": "In Benchmarks, choose Make a card to compare up to five compatible results. Preview both sides before sharing a picture or link.",
+      "es": "En Benchmarks, elige Make a card para comparar hasta cinco resultados compatibles. Revisa ambos lados antes de compartir una imagen o un enlace."
+    }
+  },
+  {
+    "kind": "engine",
+    "id": "omlx",
+    "name": "oMLX",
+    "repo": "jundot/omlx",
+    "platforms": ["macos-arm64"],
+    "published": "2026-12-26",
+    "expires": "2027-03-26",
+    "description": {
+      "en": "Run local models from the Mac menu bar with an OpenAI-compatible API and SSD caching.",
+      "es": "Corre modelos locales desde la barra de menús de tu Mac con una API compatible con OpenAI y caché en SSD."
+    }
+  }
+]

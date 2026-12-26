@@ -38,7 +38,7 @@ Inside it:
 | `models/` | The model library: GGUF files you downloaded through Anvil | yes |
 | `engines/` | Engines Anvil installed itself (llama.cpp builds side by side, the Strata installer) | cache |
 | `logs/` | `anvil.log` (rotated at 5 MB), crash notes, the console of engines Anvil started | cache |
-| `hub/` | Cached model lists for Discover | cache |
+| `hub/` | Cached model lists for Discover and the latest valid news and engine feed (`feed-v1.json`) | cache |
 | `exports/` | Files you exported in Settings, Backup and transfer, and chats or memories you exported from Chat | yes |
 | `downloads.json` | The download queue, so downloads resume after a restart | cache |
 | `card-links.json` | The cards you put online behind a short link, so you can delete them | yes |
@@ -75,7 +75,7 @@ window. It reads names only and keeps nothing. It never runs `lms` to check stat
 - **What an MCP server does.** A server you test or let a chat use runs as its own program with your user's rights. Filesystem servers get only the folders you allowed; calls that write, run code or leave the PC wait for your Allow in Chat, and every call is shown.
 - **A temporary test file on a drive**, when you run a write speed test on the Hardware page. It is deleted afterwards, whatever happens.
 - **Programs installed by winget or Homebrew**, when you install Ollama or LM Studio.
-- **The web view's own data.** Like any desktop app built on a web view, the window keeps a small cache: on Windows under `%LOCALAPPDATA%\io.github.lucianoadonis.anvil`, on macOS under `~/Library` with the same identifier. It holds window state, not your data.
+- **The web view's own data.** Like any desktop app built on a web view, the window keeps a small cache: on Windows under `%LOCALAPPDATA%\io.github.lucianoadonis.anvil`, on macOS under `~/Library` with the same identifier. It holds window state and preferences, including the feed language and the IDs of hidden feed items.
 
 ## Network calls
 
@@ -87,6 +87,7 @@ window. It reads names only and keeps nothing. It never runs `lms` to check stat
 | `github.com`, `api.github.com` | When you install or update an engine, when the Engines or Dashboard page or an engine's Versions window opens, and for the automatic engine check at start-up and every 6 hours. Turn that check off in Settings, Privacy and updates | Requests for public release lists and files. When `GITHUB_TOKEN` or `GH_TOKEN` is set in the environment, it goes to `api.github.com` with those requests (raising the 60-an-hour limit); Anvil never stores it. When the API limit is used up, the release is read from the github.com release pages instead |
 | `github.com/LucianoAdonis/anvil` | Anvil's own update check, at start-up and every 6 hours. Turn it off in Settings, Privacy and updates; the manual check still works | A request for the public, signed `latest.json` |
 | `raw.githubusercontent.com` | Only when you press Refresh in Discover | A request for the public model lists |
+| `anvil.neorgon.com` | Only when you press **Refresh feed** on Home or Engines | A request for the public [editorial feed](FEED.md) and its previous HTTP ETag if available. Language, hardware, settings and hidden entries stay local. Clicking an article or repository opens it separately in your browser. |
 | The community endpoint (Convex) | Reading when you open the Community page; sending only when sharing is on and you press Share | See [COMMUNITY.md](COMMUNITY.md): model, engine, suite, thinking state, speeds and a hardware summary; never paths, prompts or addresses |
 | winget, Homebrew | Only when you install Ollama or LM Studio, after Anvil shows the command | Whatever that installer sends |
 | npm registry, PyPI, Docker registries | When you press Install or Test on a tool, or a chat starts one, the first time: npx, uvx or docker fetch the package | Requests for that package |

@@ -14,6 +14,7 @@ export const NETWORK_CALLS: NetworkCall[] = [
   { host: "github.com, api.github.com", when: "When you install or update an engine, when the Engines or Dashboard page or an engine's Versions window opens, and for the automatic engine check at start-up and every 6 hours (turn it off in Settings).", sends: "Requests for public release lists and files (llama.cpp, Strata, KoboldCpp and the others you use)." },
   { host: "github.com/LucianoAdonis/anvil", when: "Anvil update check at start-up and every 6 hours. Turn it off in Settings; the manual check still works.", sends: "A request for the public, signed latest.json." },
   { host: "raw.githubusercontent.com", when: "Only when you press Refresh in Discover.", sends: "A request for the public model lists (data/models.json, data/specialized.json) as of the newest Anvil release; github.com is asked which release that is." },
+  { host: "anvil.neorgon.com", when: "Only when you press Refresh feed on Home or Engines.", sends: "A request for the public news and engine feed and its previous ETag if available. Language, platform and hidden entries stay local. Links open in your browser on click." },
   { host: "Community endpoint (Convex)", when: "Reading: when you open the Community page. Sending: only when sharing is on and you press Share on a result.", sends: "Model, engine, suite, thinking state, speed numbers and a hardware summary. Never paths, prompts or addresses." },
   { host: "Official installers (winget, Homebrew)", when: "Only when you install Ollama or LM Studio, after Anvil shows the command.", sends: "Whatever that installer sends; Anvil runs it as shown." },
   { host: "npm registry, PyPI, Docker registries", when: "When you press Install or Test on a tool, or a chat starts one, the first time.", sends: "Requests for that tool's package at the version the catalog pins, by npx, uvx or docker." },
@@ -35,7 +36,7 @@ export const OUTSIDE_WRITES: OutsideWrite[] = [
   { what: "npm's cache, uv's tools, Docker images", when: "When you press Install on a tool and confirm the command shown. User scope only." },
   { what: "A test file on a drive", when: "When you run a write speed test on the Hardware page. It is deleted afterwards." },
   { what: "Programs installed by winget or Homebrew", when: "When you install Ollama or LM Studio. Uninstall them as usual for your system." },
-  { what: "WebView2 cache (Windows) or WebKit data (macOS)", when: "Always, like any desktop app built on a web view. It holds the window's state, not your data." },
+  { what: "WebView2 cache (Windows) or WebKit data (macOS)", when: "Stores window state and preferences, including the feed language and hidden entry IDs." },
 ];
 
 export const NO_TELEMETRY = "Anvil has no telemetry, no analytics and no account. Nothing is sent unless one of the actions listed below happens.";

@@ -1963,3 +1963,19 @@ td.fig-lead { font-size: 15px; }
   .running-actions .btn { width: var(--btn-h); padding: 0; }
   .running-actions .btn-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 }
+
+/* Editorial content stays visually separate from the installable engine cards. */
+.anvil-feed { list-style: none; padding: 0; margin: 0 0 10px; border-top: 1px solid var(--rule); }
+.anvil-feed li { display: grid; grid-template-columns: 195px minmax(0, 1fr) auto; align-items: baseline; gap: 6px 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.feed-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.feed-copy { min-width: 0; display: grid; justify-items: start; gap: 4px; overflow-wrap: anywhere; }
+.feed-copy .link-button { font-weight: 600; text-align: left; }
+.feed-copy .link-button svg { vertical-align: middle; }
+.feed-copy p { margin: 0; max-width: 82ch; }
+.anvil-feed .btn { color: var(--text-3); }
+@media (max-width: 870px) {
+  .anvil-feed li { grid-template-columns: minmax(0, 1fr) auto; }
+  .feed-meta { justify-content: flex-start; }
+  .feed-copy { grid-row: 2; }
+  .anvil-feed .btn { grid-area: 1 / 2; }
+}

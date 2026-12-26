@@ -8,6 +8,7 @@ vi.mock("../lib/api", async (orig) => {
 });
 
 import { api } from "../lib/api";
+import { NavContext } from "../lib/nav";
 import * as f from "../test/fixtures";
 import Engines from "./Engines";
 
@@ -21,6 +22,33 @@ describe("Engines", () => {
     vi.mocked(api.enginesDetect).mockResolvedValue(f.engines);
     vi.mocked(api.engineRuns).mockResolvedValue(f.engineRuns);
     vi.mocked(api.enginesStarted).mockResolvedValue([]);
+  });
+
+  it("separates editorial listings from the install catalog and filters locally", async () => {
+    const goTo = vi.fn();
+    render(<NavContext.Provider value={goTo}><Engines /></NavContext.Provider>);
+    expect(await screen.findByText("No current listings for this system.")).toBeInTheDocument();
+    expect(screen.queryByText("oMLX")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "All platforms" }));
+    expect(screen.queryByText("Share a benchmark card")).not.toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: "oMLX" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "oMLX" }));
+    expect(api.openFeedLink).toHaveBeenCalledWith("https://github.com/jundot/omlx");
+    await userEvent.click(screen.getByRole("button", { name: /Settings → Extra servers/ }));
+    expect(goTo).toHaveBeenCalledWith("settings", "engines");
+    expect(api.feedRefresh).not.toHaveBeenCalled();
+    expect(api.engineInstall).not.toHaveBeenCalled();
+    expect(api.engineLaunch).not.toHaveBeenCalled();
+  });
+
+  it("shows matching listings on refresh", async () => {
+    vi.mocked(api.feedRefresh).mockResolvedValueOnce({ ...f.feed, platform: "macos-arm64", revision: 5 });
+    render(<Engines />);
+    await screen.findByText("No current listings for this system.");
+    await userEvent.click(screen.getByRole("button", { name: "Refresh feed" }));
+    expect(await screen.findByText("oMLX")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "All platforms" })).not.toBeInTheDocument();
+    expect(api.feedRefresh).toHaveBeenCalledTimes(1);
   });
 
   it("shows one card per engine with icon, tagline, install state and website", async () => {
@@ -153,7 +181,8 @@ describe("Engines", () => {
     vi.mocked(api.enginesDetect).mockRejectedValueOnce("connection refused");
     render(<Engines />);
     expect(await screen.findByText(/connection refused/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /refresh/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(api.enginesDetect).toHaveBeenCalledTimes(2));
+    expect(api.feedRefresh).not.toHaveBeenCalled();
   });
 });

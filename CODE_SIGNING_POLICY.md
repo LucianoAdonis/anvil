@@ -35,6 +35,8 @@ Everyone in these roles uses multi-factor authentication for GitHub and for Sign
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it, with these exceptions, all to GitHub and all reads of public files: Anvil checks for a new version of itself at start-up and every 6 hours (on by default; turn it off in Settings, Privacy and updates), and the Engines and Dashboard pages read the engines' public release lists to show which versions exist. These requests send nothing about you or your PC beyond what any web request carries.
 
+The [news and engine feed](docs/FEED.md) contacts `anvil.neorgon.com` only when you choose **Refresh feed**. The feed supplies reading material and project links. It cannot install software, change server settings or update Anvil.
+
 Every network call Anvil can make, every folder it writes and how to remove it completely are listed in [docs/PRIVACY-AND-SAFETY.md](docs/PRIVACY-AND-SAFETY.md). Benchmark sharing is opt-in; what it sends is in [docs/COMMUNITY.md](docs/COMMUNITY.md). There is no telemetry and no account.
 
 ## Reporting a problem

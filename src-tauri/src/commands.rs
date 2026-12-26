@@ -1973,6 +1973,16 @@ pub async fn strata_presets(state: State<'_, AppState>) -> Result<Vec<StrataPres
     presets::parse_strata_presets(&text)
 }
 
+#[tauri::command]
+pub fn feed_read(state: State<'_, AppState>) -> Result<anvil_core::feed::FeedView> {
+    anvil_core::feed::read(&state.store.root)
+}
+
+#[tauri::command]
+pub async fn feed_refresh(state: State<'_, AppState>) -> Result<anvil_core::feed::FeedView> {
+    anvil_core::feed::refresh(&state.store.root).await
+}
+
 // Model Hub: the curated model list behind the Discover page (see docs/MODEL-HUB.md).
 
 #[derive(Serialize)]

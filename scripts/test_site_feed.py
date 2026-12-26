@@ -1,0 +1,92 @@
+"""Offline checks for the GitHub Pages feed."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import site_feed as feed
+
+
+class FeedTests(unittest.TestCase):
+    def setUp(self):
+        self.listing = dict(kind="engine", id="sample", name="Sample", repo="team/sample",
+                            platforms=["macos-arm64"], published="2026-12-26",
+                            expires="2027-03-26", description={"en": "Read & explore"})
+        self.news = dict(kind="news", id="hello", published="2026-12-12",
+                         title={"es": "Hola"}, body={"es": "Lee & comparte"})
+
+    def test_production_snapshot_and_templates(self):
+        entries = feed.read_source()
+        snapshot = feed.build(entries, 42)
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            feed.publish(out, snapshot)
+            self.assertEqual(json.loads((out / "feed/v1.json").read_text(encoding="utf-8")), snapshot)
+            for lang in ("", "es"):
+                page = (out / lang / "index.html").read_text(encoding="utf-8")
+                self.assertNotIn("<!-- feed:", page)
+                self.assertEqual(page.count("data-published="), len(snapshot["items"]))
+
+    def test_escaped_content_canonical_links_and_language_fallback(self):
+        item = feed.render_item(self.listing, "es")
+        self.assertIn('href="https://github.com/team/sample"', item)
+        self.assertIn("Read &amp; explore", item)
+        self.assertIn('data-expires="2027-03-26"', item)
+        self.assertIn("Lee &amp; comparte", feed.render_item(self.news, "en"))
+        article = dict(kind="article", id="example", published="2026-12-12", title={"es": "Prueba"})
+        self.assertIn('href="/es/blog/example/"', feed.render_item(article, "en"))
+        article["title"]["en"] = "Test"
+        self.assertIn('href="/blog/example/"', feed.render_item(article, "en"))
+
+    def test_news_requires_matching_languages_and_plain_text(self):
+        self.assertIn(self.news, feed.build([self.news], 4)["items"])
+        for patch in [dict(body={"en": "Hi"}), dict(url="https://example.org"),
+                      dict(title={"es": "<script>"}), dict(expires="2026-12-11")]:
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                feed.build([{**self.news, **patch}], 4)
+
+    @patch.object(feed, "read_posts", lambda path, lang: {"test": ("2026-12-21", lang)})
+    def test_posts_are_merged_by_slug_and_all_items_are_stable(self):
+        example = feed.build([self.listing], 1)
+        self.assertEqual(example, feed.build([self.listing], 1))
+        posts = [i for i in example["items"] if i["kind"] == "article"]
+        self.assertEqual(posts, [dict(kind="article", id="test", published="2026-12-21",
+                                      title={"en": "en", "es": "es"})])
+        self.assertIn(self.listing, example["items"])
+
+    def test_invalid_listings_cannot_reach_the_output(self):
+        for patch in [
+            {"command": "example"}, {"download": "https://example.com"},
+            {"repo": "../other"}, {"repo": "o/r/releases"}, {"repo": "o/r?ref=ad"},
+            {"repo": "https://example.com"}, {"platforms": ["other"]},
+            {"name": "<script>"}, {"description": {"en": "line one\nline two"}},
+            {"published": "2026-02-30"}, {"expires": self.listing["published"]},
+        ]:
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                feed.build([{**self.listing, **patch}], 2)
+
+    def test_duplicates_overflow_and_bad_revision_fail(self):
+        for entries, rev in [([self.listing] * 2, 1), ([], 0), ([], True), ([], 2**53),
+                             ([dict(self.listing, id=f"e-{i}") for i in range(51)], 1)]:
+            with self.assertRaises(ValueError):
+                feed.build(entries, rev)
+
+    def test_limit_is_on_encoded_bytes_and_one_language_is_enough(self):
+        entry = dict(self.listing, description={"es": "Servidor local"})
+        self.assertLess(len(feed.serialize(feed.build([entry], 1)).encode("utf-8")), 65536)
+        with self.assertRaises(ValueError):
+            feed.serialize({"text": "é" * 33000})
+
+    def test_rejects_an_article_outside_the_blog(self):
+        with tempfile.TemporaryDirectory() as folder:
+            xml = Path(folder) / "feed.xml"
+            xml.write_text((feed.SITE / "blog/feed.xml").read_text(encoding="utf-8")
+                           .replace("anvil.neorgon.com", "other.example"), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                feed.read_posts(xml, "en")
+
+
+if __name__ == "__main__":
+    unittest.main()

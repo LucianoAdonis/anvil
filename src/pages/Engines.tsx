@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, engineMoreApi, engineOpsApi, type CatalogEntry, type EngineKind, type EngineLocalModel, type EnginePresence, type GgufInfo, type StartedEngine, type StartPreflight, type Thinking, type UpdateCheck, ENGINE_NAMES } from "../lib/api";
 import { errorText, num } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
+import AnvilFeed from "../components/AnvilFeed";
 import EngineStatusPanel from "../components/engines/EngineStatusPanel";
 import EngineUpdates from "../components/engines/EngineUpdates";
 import EngineVersions from "../components/engines/EngineVersions";
@@ -505,6 +506,7 @@ export default function Engines() {
         </button>
       )}
 
+      <AnvilFeed enginesOnly />
       <div id="llamacpp-router"><RouterPanel refreshKey={panelsKey} /></div>
       <div id="engine-status"><EngineStatusPanel refreshKey={panelsKey} /></div>
       <div id="engine-versions"><EngineUpdates onUpdate={(kind) => void handleInstall(kind)} onVersions={setVersionsFor} busy={(kind) => installing[kind] !== undefined} /></div>

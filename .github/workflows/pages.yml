@@ -1,14 +1,14 @@
 name: pages
 # Publishes the landing page in site/ to GitHub Pages (https://anvil.neorgon.com/).
-# It reads site/ (which holds the favicons from scripts/brand.py) and the screenshots, and builds
-# one thing: the speed simulator's estimator (src/lib/simulator.ts with data/simulator.json) into
-# site/simulator/sim.js with `pnpm site:sim` (vite.site.config.ts), so the web simulator always
-# runs the app's own code and data. It never builds or touches the app itself.
+# Builds the editorial feed from data/feed.json and the blog. The flip card and
+# simulator use the desktop app's code and data. Publishing never releases the app.
 on:
   push:
     branches: [main]
     paths:
       - "site/**"
+      - "data/feed.json"
+      - "scripts/site_feed.py"
       - "docs/screenshots/**"
       - ".github/workflows/pages.yml"
       # The speed simulator (site/simulator/) is built from these on every deploy.
@@ -64,6 +64,7 @@ jobs:
         run: |
           mkdir -p _site/screenshots
           cp -r site/. _site/
+          python3 scripts/site_feed.py --revision "$GITHUB_RUN_NUMBER" --out _site
           # Blog post sources; the generated pages are already in site/blog/ and site/es/blog/.
           rm -rf _site/blog/posts
           # The dataset, offered for download on the simulator page.

@@ -11,6 +11,7 @@ import { ThinkingCell } from "../components/bench/Thinking";
 import { MarkNote, TimingKey } from "../components/bench/TimingKey";
 import { ToBest } from "../components/bench/ToBest";
 import EngineIcon from "../components/EngineIcon";
+import AnvilFeed from "../components/AnvilFeed";
 import { engineMeta } from "../components/engineMeta";
 import { GettingStarted, engineReady } from "../components/help/GettingStarted";
 import { useExperience } from "../lib/experience";
@@ -305,6 +306,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
           </TableWrap>
         )}
       </Section>
+      <AnvilFeed />
     </div>
   );
 }

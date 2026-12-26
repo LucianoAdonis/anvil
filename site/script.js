@@ -38,6 +38,30 @@
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
+  // The Pages build supplies the same rows as /feed/v1.json. Check UTC dates at
+  // reading time so scheduling and expiry work between deployments.
+  var today = new Date().toISOString().slice(0, 10);
+  document.querySelectorAll(".feed-columns ul").forEach(function (list) {
+    var current = Array.from(list.children).filter(function (row) {
+      return row.dataset.published <= today && (!row.dataset.expires || today < row.dataset.expires);
+    });
+    if (list.id === "feed-engines") document.getElementById("feed-empty").hidden = current.length > 0;
+    current.slice(0, 3).forEach(function (row) { row.hidden = false; });
+    if (current.length <= 3) return;
+    var toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "btn small ghost";
+    toggle.setAttribute("aria-controls", list.id);
+    function expand(open) {
+      toggle.setAttribute("aria-expanded", String(open));
+      toggle.textContent = open ? (ES ? "Ver menos" : "Show less") : (ES ? "Ver todo" : "Show all") + " (" + current.length + ")";
+      current.slice(3).forEach(function (row) { row.hidden = !open; });
+    }
+    expand(false);
+    toggle.addEventListener("click", function () { expand(toggle.getAttribute("aria-expanded") !== "true"); });
+    list.after(toggle);
+  });
+
   // ---- Theme: system by default, the toggle stores an explicit choice. ----
   function effectiveTheme() {
     return root.dataset.theme || (darkQuery.matches ? "dark" : "light");

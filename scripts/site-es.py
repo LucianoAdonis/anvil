@@ -24,6 +24,15 @@ OUT = ROOT / "site" / "es" / "index.html"
 
 # (English, Spanish). Order matters only where one string contains another: longer first.
 TEXT: list[tuple[str, str]] = [
+    # Editorial feed. scripts/site_feed.py fills the lists at publish time.
+    (">From Anvil<", ">Desde Anvil<"),
+    (">News and articles<", ">Novedades y artículos<"),
+    (">Browse the blog<", ">Ver el blog<"),
+    (">Engine listings<", ">Otros motores<"),
+    ("Independent projects to explore on GitHub. Anvil hasn't tested these engines.",
+     "Proyectos independientes para explorar en GitHub. Anvil aún no ha probado estos motores."),
+    (">No current listings.<", ">Por ahora no hay motores destacados.<"),
+    (">News and engines<", ">Novedades y motores<"),
     # Head
     ('content="Anvil home screen with this machine, running engines and the latest benchmark results"',
      'content="Pantalla de inicio de Anvil con este equipo, los motores en marcha y los últimos resultados de benchmark"'),

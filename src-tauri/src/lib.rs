@@ -209,6 +209,8 @@ pub fn run() {
             updates::check_for_updates,
             updates::install_update,
             updates::jobs_active,
+            commands::feed_read,
+            commands::feed_refresh,
             // Model Hub (Discover page)
             commands::hub_models,
             commands::hub_refresh,

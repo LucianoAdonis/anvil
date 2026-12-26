@@ -8,6 +8,7 @@ import type {
   CommunityResult,
   EngineInstall,
   EngineStatus,
+  FeedView,
   HardwareAdvice,
   HardwareInfo,
   MemoryModule,
@@ -18,6 +19,21 @@ import type {
   Settings,
   Suite,
 } from "../lib/api";
+
+export const feed: FeedView = {
+  revision: 4,
+  platform: "windows-x64",
+  items: [
+    { kind: "engine", id: "omlx", name: "oMLX", repo: "jundot/omlx", platforms: ["macos-arm64"],
+      published: "2026-12-26", expires: "2027-03-26",
+      description: { en: "Run local models from the Mac menu bar with an OpenAI-compatible API and SSD caching.", es: "Corre modelos locales desde la barra de menús de tu Mac." } },
+    { kind: "news", id: "cards", published: "2026-12-23",
+      title: { en: "Share a benchmark card", es: "Comparte una tarjeta de benchmark" },
+      body: { en: "In Benchmarks, choose Make a card to compare up to five compatible results.", es: "En Benchmarks, elige Make a card para comparar hasta cinco resultados compatibles." } },
+    { kind: "article", id: "anvil-tuner-llama-cpp", published: "2026-12-20",
+      title: { en: "Let Anvil find your fastest llama.cpp settings", es: "Deja que Anvil encuentre tu configuración más rápida de llama.cpp" } },
+  ],
+};
 
 export const engines: EngineStatus[] = [
   {
@@ -1764,7 +1780,7 @@ export const footprint: import("../lib/api").Footprint = {
     { name: "models/", purpose: "The model library: GGUF files you downloaded through Anvil.", exists: true, bytes: 23_000_000_000, user_data: true },
     { name: "engines/", purpose: "Engines Anvil installed itself (llama.cpp builds, the Strata installer).", exists: true, bytes: 455_000_000, user_data: false },
     { name: "logs/", purpose: "Anvil's log, crash notes and the console of engines it started.", exists: true, bytes: 2_100_000, user_data: false },
-    { name: "hub/", purpose: "Cached model lists for Discover.", exists: true, bytes: 310_000, user_data: false },
+    { name: "hub/", purpose: "Cached model lists, news and engine listings.", exists: true, bytes: 310_000, user_data: false },
     { name: "exports/", purpose: "Files you exported from Settings.", exists: false, bytes: 0, user_data: true },
     { name: "downloads.json", purpose: "The download queue, so downloads resume after a restart.", exists: true, bytes: 1_200, user_data: false },
     { name: "hashes.json", purpose: "SHA-256 checksums of model files, so they are not hashed twice.", exists: true, bytes: 900, user_data: false },

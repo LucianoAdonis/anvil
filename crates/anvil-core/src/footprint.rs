@@ -37,7 +37,7 @@ const LAYOUT: &[(&str, &str, bool)] = &[
     ("models/", "The model library: GGUF files you downloaded through Anvil.", true),
     ("engines/", "Engines Anvil installed itself (llama.cpp builds, the Strata installer).", false),
     ("logs/", "Anvil's log, crash notes and the console of engines it started.", false),
-    ("hub/", "Cached model lists for Discover.", false),
+    ("hub/", "Cached model lists, news and engine listings.", false),
     ("exports/", "Files you exported from Settings.", true),
     ("downloads.json", "The download queue, so downloads resume after a restart.", false),
     ("card-links.json", "The cards you put online behind a short link, so you can delete them.", true),

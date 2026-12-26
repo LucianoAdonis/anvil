@@ -118,6 +118,8 @@ const PREVIEW_SUITES = [
 function handle(cmd: string, args: Record<string, unknown> | undefined): unknown {
   switch (cmd) {
     case "app_info": return { version: "0.8.0", home: "C:/Users/you/Anvil", os: "windows" };
+    case "feed_read":
+    case "feed_refresh": return previewMac ? { ...f.feed, platform: "macos-arm64" } : f.feed;
     // A second disk, so the preview can show which disk a model is on and move it there.
     case "hardware": return { ...f.hardware, disks: [...f.hardware.disks, { name: "Samsung 990 Pro", mount: "E:\\", kind: "SSD", total_bytes: 4_000_000_000_000, available_bytes: 3_100_000_000_000 }] };
     case "hardware_advice": return f.hardwareAdvice;

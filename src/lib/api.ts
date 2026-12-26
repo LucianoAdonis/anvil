@@ -879,8 +879,30 @@ export interface DiagnosticsBundle {
   text: string;
 }
 
+export type FeedLanguage = "en" | "es";
+type FeedText = Partial<Record<FeedLanguage, string>>;
+export type FeedItem = { id: string; published: string } & (
+  | { kind: "news"; title: FeedText; body: FeedText; expires?: string }
+  | { kind: "article"; title: FeedText }
+  | { kind: "engine"; name: string; description: FeedText; repo: string; platforms: string[]; expires: string }
+);
+export interface FeedView {
+  revision: number;
+  platform: string;
+  items: FeedItem[];
+}
+
 export const api = {
   appInfo: () => invoke<AppInfo>("app_info"),
+  feedRead: () => invoke<FeedView>("feed_read"),
+  feedRefresh: () => invoke<FeedView>("feed_refresh"),
+  openFeedLink: async (url: string) => {
+    if (!/^https:\/\/(?:anvil\.neorgon\.com\/(?:es\/)?blog\/[a-z0-9-]+\/|github\.com\/[a-zA-Z0-9-]+\/[a-zA-Z0-9][a-zA-Z0-9_.-]*)$/.test(url)) {
+      throw new Error("Invalid feed link");
+    }
+    const { openUrl } = await import("@tauri-apps/plugin-opener");
+    await openUrl(url);
+  },
   /** Logs folder, crash notes since the last start and store files that could not be read. */
   diagnosticsInfo: () => invoke<DiagnosticsInfo>("diagnostics_info"),
   /** Write exports/anvil-diagnostics-<time>.md (redacted) and return its path and text. */

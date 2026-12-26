@@ -31,6 +31,10 @@ pnpm typecheck
 
 Agent-written code is welcome under the same rules; see [AGENTS.md](AGENTS.md) for how this repo uses a local model.
 
+## Publishing news and engine listings
+
+Edit [data/feed.json](data/feed.json) and run `python3 -B scripts/test_site_feed.py`. GitHub Pages publishes the feed on merge to main. See [the publishing guide](docs/FEED.md) for examples, expiry and corrections.
+
 ## Cutting a release (owner)
 
 1. Bump the version in `src-tauri/tauri.conf.json`, `package.json` and the `[workspace.package]` of `Cargo.toml` to the same `x.y.z`, run `cargo check` so `Cargo.lock` follows, and mention `x.y.z` in `.github/release-notes.md`. `node scripts/check-version.mjs` checks the three files (CI runs it on every pull request).

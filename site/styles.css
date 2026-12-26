@@ -273,6 +273,17 @@ svg.fill { fill: currentColor; stroke: none; }
 .section-head { max-width: 820px; margin-bottom: var(--head-gap); }
 .section-lead { margin-top: 16px; max-width: 64ch; text-wrap: pretty; color: var(--text-2); font-size: clamp(16px, 1.5vw, 18px); }
 
+#updates { border-bottom: 1px solid var(--rule); }
+.feed-columns { display: grid; grid-template-columns: 3fr 2fr; gap: clamp(32px, 6vw, 80px); overflow-wrap: anywhere; }
+.feed-columns h3 { padding: 16px 0; border-top: 2px solid var(--text); }
+.feed-columns ul { list-style: none; padding: 0; margin: 0 0 16px; }
+.feed-columns li { padding: 14px 0 18px; border-bottom: 1px solid var(--rule); }
+.feed-columns small { color: var(--steel); font: 700 14px var(--din-label); letter-spacing: .06em; text-transform: uppercase; }
+.feed-columns h4 { margin: 4px 0 0; font: 700 22px/1.2 var(--din-display); }
+.feed-columns li p { margin: 6px 0; color: var(--text-2); }
+.feed-columns button { cursor: pointer; margin-right: 16px; }
+@media (max-width: 720px) { .feed-columns { grid-template-columns: 1fr; } }
+
 .card { position: relative; min-width: 0; padding: 26px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); transition: border-color 0.2s; }
 .card h3 + p { margin-top: 8px; }
 .card p { color: var(--text-2); }

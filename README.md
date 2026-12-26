@@ -26,6 +26,10 @@ With a model running on this computer and online tools off, Anvil sends the conv
 
 For more control, try a task preset in **Profiles**, or choose **Plain chat** in **Optimize** to see a recommendation and its trade-offs. Newcomers can find these pages under **More**.
 
+## News and new engine listings
+
+Choose **Refresh feed** on Home or Engines to get news, blog articles and independent engine listings from the [Anvil website](https://anvil.neorgon.com/#updates). The last successful refresh stays available offline. Engine listings link to projects on GitHub and are separate from the install catalog. [How to publish an entry](docs/FEED.md).
+
 ## Share your computer’s performance
 
 Open **Benchmarks → Make a card** after a local speed test. Choose up to five compatible results and preview both sides. Share a PNG or a link that includes the figures you selected. On a supported NVIDIA GPU, you can include average power draw and see estimated energy for the sampled time. [See how Anvil measures and shares results](docs/BENCHMARKS.md#share-a-result-as-a-card).
