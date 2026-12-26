@@ -333,6 +333,7 @@ export const runTypes: RunTypeInfo[] = [
   { id: "suite", name: "Speed suite", description: "The chosen suite once." },
   { id: "thinking-pair", name: "Thinking off and on", description: "The same suite twice, never an engine race." },
   { id: "parallel-sweep", name: "Parallel sweep", description: "1, 2, 4 and 8 at a time." },
+  { id: "code-check", name: "Code check", description: "Can this model fix real code? Ten small projects it edits with tools, graded by hidden tests." },
   { id: "quality", name: "Quality check", description: "41 exact-answer questions. Not a substitute for published indices." },
   { id: "multi-agent", name: "Multi-agent", description: "Simulated coding agents at once." },
 ];
@@ -404,6 +405,20 @@ export const toolCheckResult: BenchResult = {
     items: [
       { task: "pick-tool", mode: "all", passed: false, problem: "no working convert_currency call (it wrote the call as text instead of calling the tool)", steps: 1, calls: [], invalid_calls: 0, repeated_failures: 0, text_tool_call: true, tool_tokens: 2210, seconds: 4.2, thinking_signals: [], answer: "{\"name\": \"convert_currency\"}" },
       { task: "pick-tool", mode: "loadout", passed: true, problem: null, steps: 2, calls: [{ tool: "convert_currency", arguments: { amount: 100, from: "USD", to: "CLP" }, ok: true }], invalid_calls: 0, repeated_failures: 0, text_tool_call: false, tool_tokens: 640, seconds: 3.1, thinking_signals: [], answer: "100 USD is 95,000 CLP." },
+    ],
+  },
+};
+
+export const codeCheckResult: BenchResult = {
+  ...base, id: "20261224-010000-qwen-code-check-ab34", suite: "anvil-codecheck/1", run_type: "code-check", scenarios: [],
+  thinking_observed: observedOff,
+  code_check: {
+    version: "anvil-codecheck/1", disclaimer: "Anvil's own code check: ten small JavaScript projects graded by hidden tests. Not a published benchmark.",
+    passes: 1, tasks: 3, solved: 2, sometimes: 0, median_seconds: 21.4, total_s: 88.1, tool_calls: 19, failed_calls: 1, errors: 0, context: 32768, gpu_wh_per_solved: 4.2,
+    items: [
+      { task: "pages", title: "Fix a pager that loses the last page", kind: "bug", pass: 1, solved: true, problem: null, request_failed: false, hidden_passed: 6, hidden_total: 6, steps: 5, tool_calls: 4, failed_calls: 0, test_runs: 1, files_changed: ["src/pages.js"], seconds: 12.2, thinking_signals: [], answer: "Fixed." },
+      { task: "rename", title: "Change a function used in four files", kind: "refactor", pass: 1, solved: true, problem: null, request_failed: false, hidden_passed: 6, hidden_total: 6, steps: 9, tool_calls: 9, failed_calls: 0, test_runs: 1, files_changed: ["src/users.js"], seconds: 21.4, thinking_signals: [], answer: "Done." },
+      { task: "history", title: "Undo and redo with grouped changes", kind: "feature", pass: 1, solved: false, problem: "hidden test failed: a failed batch leaves no trace: expected true, got false", request_failed: false, hidden_passed: 9, hidden_total: 11, steps: 6, tool_calls: 6, failed_calls: 1, test_runs: 2, files_changed: ["src/store.js"], work: { "src/store.js": "class Store {\n  // the model's version\n}\n" }, seconds: 54.5, thinking_signals: [], answer: "Done." },
     ],
   },
 };

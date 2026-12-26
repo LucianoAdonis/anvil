@@ -6,6 +6,8 @@ export interface RunOptionsValue {
   /** Comma-separated levels for the sweep and the multi-agent test. */
   levels: string;
   agentTurns: number;
+  /** Code check: times to run the whole set. */
+  passes: number;
   apiKey: string;
   /** Quality runs against a hosted model: its server root and model id (both or neither). */
   hostedUrl: string;
@@ -13,7 +15,7 @@ export interface RunOptionsValue {
   label: string;
 }
 
-export const DEFAULT_RUN_OPTIONS: RunOptionsValue = { runType: "suite", levels: "1,2,4,8", agentTurns: 8, apiKey: "", hostedUrl: "", hostedModel: "", label: "" };
+export const DEFAULT_RUN_OPTIONS: RunOptionsValue = { runType: "suite", levels: "1,2,4,8", agentTurns: 8, passes: 1, apiKey: "", hostedUrl: "", hostedModel: "", label: "" };
 
 /** The hosted endpoint to use instead of the selected engine, when both fields are filled. */
 export function hostedTarget(v: RunOptionsValue): { base_url: string; model: string } | null {
@@ -54,6 +56,15 @@ export function RunTypeOptions({ value, onChange, disabled }: { value: RunOption
         <label>
           Turns per agent
           <input type="number" min={1} max={40} value={value.agentTurns} onChange={(e) => onChange({ ...value, agentTurns: Number(e.target.value) || 8 })} disabled={disabled} />
+        </label>
+      )}
+      {t === "code-check" && (
+        <label>
+          Times to run each task
+          <select value={value.passes} onChange={(e) => onChange({ ...value, passes: Number(e.target.value) })} disabled={disabled}>
+            <option value={1}>Once</option>
+            <option value={3}>3 times (counts only if all solve it)</option>
+          </select>
         </label>
       )}
       {t === "quality" && (

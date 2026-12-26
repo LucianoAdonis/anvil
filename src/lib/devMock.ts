@@ -45,7 +45,7 @@ const PREVIEW_RACE = [
   raceRun("20261126-210000-qwen3.6-35b-a3b", "2026-11-26T21:00:00Z", "lmstudio", null, 198.2, 860),
   raceRun("20261126-213000-qwen3.6-35b-a3b", "2026-11-26T21:30:00Z", "ollama", "0.12.3", 174.9, 610, "invalid"),
 ];
-const PREVIEW_RESULTS = () => [PREVIEW_RACE[0], ...f.results, PREVIEW_RACE[1], PREVIEW_RACE[2], f.unverifiedResult, f.qualityResult, f.agentResult, f.sweepResult];
+const PREVIEW_RESULTS = () => [PREVIEW_RACE[0], ...f.results, PREVIEW_RACE[1], PREVIEW_RACE[2], f.unverifiedResult, f.qualityResult, f.codeCheckResult, f.agentResult, f.sweepResult];
 
 const health: EngineHealthInfo[] = [
   { kind: "lmstudio", name: "LM Studio", base_url: "http://127.0.0.1:1235", running: true, version: "0.3.31", response_time_ms: 12, model_loaded: "qwen3.6-35b-a3b", context_length: 131072 },

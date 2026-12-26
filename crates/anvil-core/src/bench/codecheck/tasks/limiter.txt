@@ -1,0 +1,164 @@
+title: Run async jobs a few at a time
+kind: feature
+prompt:
+Write `createLimiter(limit)` in `src/limiter.js`. It returns a function `run(job)`, where `job` is a function that may return a promise. At most `limit` jobs run at once; the others wait and start in the order they were added, each as soon as a running one ends.
+`run` returns a promise with the job's result, or rejected with its error. A job that throws straight away counts as rejected, and a failed job must free its place like any other. A job that can start does so immediately, inside the call to `run`. `run.active` is the number of running jobs and `run.waiting` the number that wait. A `limit` that is not a whole number of 1 or more must throw a `RangeError`. There are no timers in this environment.
+`src/all.js` must use it: `mapLimit(items, limit, fn)` calls `fn(item, index)` for every item, at most `limit` at once, and resolves to the results in the order of the items.
+=== src/limiter.js
+function createLimiter(limit) {
+  throw new Error("not written yet");
+}
+
+module.exports = { createLimiter };
+=== src/all.js
+const { createLimiter } = require("./limiter");
+
+async function mapLimit(items, limit, fn) {
+  return Promise.all(items.map(fn));
+}
+
+module.exports = { mapLimit };
+=== test/limiter.test.js
+const { createLimiter } = require("../src/limiter");
+
+test("returns the job's result", async () => {
+  const run = createLimiter(1);
+  assert.equal(await run(async () => 5), 5);
+});
+test("waits for a free place", () => {
+  const run = createLimiter(1);
+  const started = [];
+  run(() => { started.push("a"); return new Promise(() => {}); });
+  run(() => { started.push("b"); });
+  assert.deepEqual([started, run.active, run.waiting], [["a"], 1, 1]);
+});
+=== hidden
+const { createLimiter } = require("../src/limiter");
+const { mapLimit } = require("../src/all");
+const job = () => { const j = {}; j.promise = new Promise((a, b) => { j.resolve = a; j.reject = b; }); return j; };
+const settle = async () => { for (let i = 0; i < 20; i++) await null; };
+
+test("starts in order as places free up", async () => {
+  const run = createLimiter(2), jobs = [job(), job(), job(), job()], started = [];
+  const results = jobs.map((j, i) => run(() => { started.push(i); return j.promise; }));
+  assert.deepEqual([started, run.active, run.waiting], [[0, 1], 2, 2]);
+  jobs[1].resolve("b");
+  await settle();
+  assert.deepEqual([started, run.active, run.waiting], [[0, 1, 2], 2, 1]);
+  jobs[0].resolve("a"); jobs[2].resolve("c"); jobs[3].resolve("d");
+  assert.deepEqual(await Promise.all(results), ["a", "b", "c", "d"]);
+  await settle();
+  assert.deepEqual([run.active, run.waiting], [0, 0]);
+});
+test("a rejected job frees its place", async () => {
+  const run = createLimiter(1);
+  const bad = run(async () => { throw new Error("no"); });
+  const good = run(() => "yes");
+  await assert.rejects(bad, /^no$/);
+  assert.equal(await good, "yes");
+});
+test("a job that throws at once is a rejection", async () => {
+  const run = createLimiter(1);
+  let p;
+  p = run(() => { throw new Error("now"); });
+  const next = run(() => 2);
+  await assert.rejects(p, /^now$/);
+  assert.equal(await next, 2);
+  await settle();
+  assert.equal(run.active, 0);
+});
+test("starts inside the call", () => {
+  const run = createLimiter(1);
+  let started = false;
+  run(() => { started = true; });
+  assert.equal(started, true);
+});
+for (const bad of [0, -1, 1.5, NaN, "2", undefined]) {
+  test(`refuses a limit of ${String(bad)}`, () => {
+    let error;
+    try { createLimiter(bad); } catch (e) { error = e; }
+    assert.ok(error instanceof RangeError, "expected a RangeError");
+  });
+}
+test("mapLimit keeps the order and the limit", async () => {
+  let active = 0, most = 0;
+  const out = await mapLimit([5, 1, 4, 2, 3], 2, async (n, i) => {
+    most = Math.max(most, ++active);
+    for (let k = 0; k < n; k++) await null;
+    active--;
+    return `${i}:${n}`;
+  });
+  assert.deepEqual([out, most], [["0:5", "1:1", "2:4", "3:2", "4:3"], 2]);
+});
+test("mapLimit of nothing", async () => assert.deepEqual(await mapLimit([], 3, () => 1), []));
+=== solution src/limiter.js
+function createLimiter(limit) {
+  if (!Number.isInteger(limit) || limit < 1) throw new RangeError(`limit must be a whole number of 1 or more, not ${limit}`);
+  const queue = [];
+  let active = 0;
+  const next = () => {
+    if (active >= limit || queue.length === 0) return;
+    const { job, resolve, reject } = queue.shift();
+    active++;
+    let result;
+    try {
+      result = Promise.resolve(job());
+    } catch (e) {
+      result = Promise.reject(e);
+    }
+    const done = () => {
+      active--;
+      next();
+    };
+    result.then((v) => { done(); resolve(v); }, (e) => { done(); reject(e); });
+  };
+  const run = (job) => new Promise((resolve, reject) => {
+    queue.push({ job, resolve, reject });
+    next();
+  });
+  Object.defineProperty(run, "active", { get: () => active });
+  Object.defineProperty(run, "waiting", { get: () => queue.length });
+  return run;
+}
+
+module.exports = { createLimiter };
+=== solution src/all.js
+const { createLimiter } = require("./limiter");
+
+async function mapLimit(items, limit, fn) {
+  const run = createLimiter(limit);
+  return Promise.all(items.map((item, i) => run(() => fn(item, i))));
+}
+
+module.exports = { mapLimit };
+=== wrong src/limiter.js
+function createLimiter(limit) {
+  if (!(limit >= 1)) throw new RangeError("bad limit");
+  const queue = [];
+  const run = async (job) => {
+    if (run.active >= limit) {
+      run.waiting++;
+      await new Promise((r) => queue.push(r));
+      run.waiting--;
+    }
+    run.active++;
+    const value = await job();
+    run.active--;
+    queue.shift()?.();
+    return value;
+  };
+  run.active = 0;
+  run.waiting = 0;
+  return run;
+}
+
+module.exports = { createLimiter };
+=== wrong src/all.js
+const { createLimiter } = require("./limiter");
+
+async function mapLimit(items, limit, fn) {
+  const run = createLimiter(limit);
+  return Promise.all(items.map((item, i) => run(() => fn(item, i))));
+}
+
+module.exports = { mapLimit };

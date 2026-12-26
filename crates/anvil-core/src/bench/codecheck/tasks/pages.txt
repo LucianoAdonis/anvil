@@ -1,0 +1,56 @@
+title: Fix a pager that loses the last page
+kind: bug
+prompt:
+A list page drops items. In `src/pages.js`, `paginate(items, page, size)` returns `{ items, page, pages, total }`, with pages numbered from 1. With 5 items and a size of 2, page 3 should hold the fifth item and `pages` should be 3, but today the last page cannot be reached.
+A page below 1 must give page 1 and a page past the end must give the last page (the returned `page` says which one was used). An empty list has 1 page with no items. Do not change the input array.
+=== src/pages.js
+function paginate(items, page, size) {
+  const pages = Math.floor(items.length / size);
+  const current = Math.min(Math.max(page, 1), pages);
+  const start = (current - 1) * size;
+  return { items: items.slice(start, start + size), page: current, pages, total: items.length };
+}
+
+module.exports = { paginate };
+=== test/pages.test.js
+const { paginate } = require("../src/pages");
+
+test("first page", () => {
+  assert.deepEqual(paginate([1, 2, 3, 4], 1, 2), { items: [1, 2], page: 1, pages: 2, total: 4 });
+});
+test("the last page can be shorter", () => {
+  assert.deepEqual(paginate([1, 2, 3, 4, 5], 3, 2), { items: [5], page: 3, pages: 3, total: 5 });
+});
+=== hidden
+const { paginate } = require("../src/pages");
+
+test("a short last page", () => {
+  assert.deepEqual(paginate([1, 2, 3, 4, 5, 6, 7], 3, 3), { items: [7], page: 3, pages: 3, total: 7 });
+});
+test("an exact fit adds no page", () => assert.equal(paginate([1, 2, 3, 4], 1, 2).pages, 2));
+test("below the first page", () => assert.deepEqual(paginate([1, 2, 3], -4, 2), { items: [1, 2], page: 1, pages: 2, total: 3 }));
+test("past the last page", () => assert.deepEqual(paginate([1, 2, 3], 9, 2), { items: [3], page: 2, pages: 2, total: 3 }));
+test("an empty list", () => assert.deepEqual(paginate([], 1, 10), { items: [], page: 1, pages: 1, total: 0 }));
+test("the input stays as it was", () => {
+  const input = [3, 1, 2];
+  paginate(input, 1, 2);
+  assert.deepEqual(input, [3, 1, 2]);
+});
+=== solution src/pages.js
+function paginate(items, page, size) {
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const current = Math.min(Math.max(page, 1), pages);
+  const start = (current - 1) * size;
+  return { items: items.slice(start, start + size), page: current, pages, total: items.length };
+}
+
+module.exports = { paginate };
+=== wrong src/pages.js
+function paginate(items, page, size) {
+  const pages = Math.ceil(items.length / size);
+  const current = Math.min(Math.max(page, 1), pages);
+  const start = (current - 1) * size;
+  return { items: items.slice(start, start + size), page: current, pages, total: items.length };
+}
+
+module.exports = { paginate };

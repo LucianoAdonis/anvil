@@ -1,0 +1,282 @@
+title: Undo and redo with grouped changes
+kind: feature
+prompt:
+`src/store.js` keeps a flat object of settings. Add undo and redo.
+`set(key, value)` and `remove(key)` are changes; a change that changes nothing (`Object.is` on the value, or removing a missing key) is not recorded; giving a missing key the value `undefined` does add it, so it is a change. `undo()` and `redo()` go one change back or forward and return `true`, or `false` when there is nothing to do. A new change clears what could be redone.
+`batch(fn)` groups every change made inside `fn` into one undo step and returns what `fn` returns. Batches may be nested; only the outermost makes a step. If `fn` throws, every change made since that batch started is taken back, nothing is recorded for it, what could be redone before it is still there, and the error continues to the caller; an outer batch that catches the error goes on with its own changes. A batch that leaves the settings as they were records nothing and also keeps what could be redone. `undo` or `redo` inside a batch must throw an `Error` containing `inside a batch`.
+`onChange(listener)` is there already: it is called with the current settings after every recorded change, undo or redo, once per batch when the outermost ends, and not at all when nothing changed. `get()` returns a copy, and an undone key that did not exist before must be gone, not `undefined`.
+=== src/store.js
+class Store {
+  constructor(initial = {}) {
+    this.data = { ...initial };
+    this.listeners = [];
+  }
+
+  get() {
+    return { ...this.data };
+  }
+
+  onChange(listener) {
+    this.listeners.push(listener);
+  }
+
+  notify() {
+    for (const l of this.listeners) l(this.get());
+  }
+
+  set(key, value) {
+    this.data[key] = value;
+    this.notify();
+  }
+
+  remove(key) {
+    delete this.data[key];
+    this.notify();
+  }
+}
+
+module.exports = { Store };
+=== test/store.test.js
+const { Store } = require("../src/store");
+
+test("undo and redo", () => {
+  const s = new Store({ a: 1 });
+  s.set("a", 2);
+  assert.equal(s.undo(), true);
+  assert.deepEqual(s.get(), { a: 1 });
+  assert.equal(s.redo(), true);
+  assert.deepEqual(s.get(), { a: 2 });
+});
+test("a batch is one step", () => {
+  const s = new Store();
+  s.batch(() => { s.set("a", 1); s.set("b", 2); });
+  s.undo();
+  assert.deepEqual(s.get(), {});
+});
+=== hidden
+const { Store } = require("../src/store");
+const watched = (initial) => { const s = new Store(initial); const seen = []; s.onChange((d) => seen.push(d)); return [s, seen]; };
+
+test("nothing to undo or redo", () => {
+  const [s, seen] = watched({ a: 1 });
+  assert.deepEqual([s.undo(), s.redo(), seen], [false, false, []]);
+});
+test("an undone new key is gone", () => {
+  const s = new Store();
+  s.set("a", undefined);
+  assert.deepEqual(Object.keys(s.get()), ["a"]);
+  s.undo();
+  assert.deepEqual(Object.keys(s.get()), []);
+});
+test("a removed key comes back", () => {
+  const s = new Store({ a: 1, b: 2 });
+  s.remove("a");
+  s.undo();
+  assert.equal(s.get().a, 1);
+});
+test("a change that changes nothing is not recorded", () => {
+  const [s, seen] = watched({ a: NaN });
+  s.set("a", NaN); s.remove("zzz");
+  assert.deepEqual([seen.length, s.undo()], [0, false]);
+});
+test("a new change clears redo, an empty one does not", () => {
+  const s = new Store();
+  s.set("a", 1); s.undo();
+  s.remove("nope");
+  assert.equal(s.redo(), true);
+  s.undo(); s.set("b", 1);
+  assert.equal(s.redo(), false);
+});
+test("batch returns and notifies once", () => {
+  const [s, seen] = watched();
+  const out = s.batch(() => { s.set("a", 1); s.batch(() => s.set("b", 2)); s.set("a", 3); return "x"; });
+  assert.deepEqual([out, seen], ["x", [{ a: 3, b: 2 }]]);
+  s.undo();
+  assert.deepEqual([s.get(), s.undo()], [{}, false]);
+  s.redo();
+  assert.deepEqual(s.get(), { a: 3, b: 2 });
+});
+test("a failed batch leaves no trace", () => {
+  const [s, seen] = watched({ a: 1 });
+  s.set("a", 2); s.undo();
+  seen.length = 0;
+  assert.throws(() => s.batch(() => { s.set("a", 9); s.set("n", 1); throw new Error("stop"); }), /^stop$/);
+  assert.deepEqual([s.get(), [...seen], s.undo(), s.redo(), s.get()], [{ a: 1 }, [], false, true, { a: 2 }]);
+});
+test("a failed inner batch takes back only its own changes", () => {
+  const [s, seen] = watched();
+  s.batch(() => {
+    s.set("a", 1);
+    try { s.batch(() => { s.set("a", 5); s.set("b", 5); throw new Error("inner"); }); } catch {}
+    s.set("c", 3);
+  });
+  assert.deepEqual([s.get(), seen.length], [{ a: 1, c: 3 }, 1]);
+  s.undo();
+  assert.deepEqual(s.get(), {});
+});
+test("a batch that ends where it began", () => {
+  const [s, seen] = watched({ a: 1 });
+  s.set("b", 1); s.undo(); seen.length = 0;
+  s.batch(() => { s.set("a", 2); s.set("a", 1); s.set("t", 1); s.remove("t"); });
+  assert.deepEqual([seen.length, s.undo(), s.redo()], [0, false, true]);
+});
+test("no undo inside a batch", () => {
+  const s = new Store();
+  s.set("a", 1);
+  assert.throws(() => s.batch(() => s.undo()), /inside a batch/);
+  assert.throws(() => s.batch(() => s.redo()), /inside a batch/);
+  assert.equal(s.undo(), true);
+});
+test("get is a copy", () => {
+  const s = new Store({ a: 1 });
+  s.get().a = 7;
+  assert.equal(s.get().a, 1);
+});
+=== solution src/store.js
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const same = (a, b) => {
+  const ka = Object.keys(a);
+  return ka.length === Object.keys(b).length && ka.every((k) => has(b, k) && Object.is(a[k], b[k]));
+};
+
+class Store {
+  constructor(initial = {}) {
+    this.data = { ...initial };
+    this.listeners = [];
+    this.past = [];
+    this.future = [];
+    this.depth = 0;
+  }
+
+  get() {
+    return { ...this.data };
+  }
+
+  onChange(listener) {
+    this.listeners.push(listener);
+  }
+
+  notify() {
+    for (const l of this.listeners) l(this.get());
+  }
+
+  set(key, value) {
+    this.batch(() => {
+      this.data[key] = value;
+    });
+  }
+
+  remove(key) {
+    this.batch(() => {
+      delete this.data[key];
+    });
+  }
+
+  batch(fn) {
+    const before = this.get();
+    this.depth++;
+    let out;
+    try {
+      out = fn();
+    } catch (e) {
+      this.data = before;
+      throw e;
+    } finally {
+      this.depth--;
+    }
+    if (this.depth === 0 && !same(before, this.data)) {
+      this.past.push(before);
+      this.future = [];
+      this.notify();
+    }
+    return out;
+  }
+
+  move(from, to) {
+    if (this.depth > 0) throw new Error("undo and redo do not work inside a batch");
+    if (from.length === 0) return false;
+    to.push(this.data);
+    this.data = from.pop();
+    this.notify();
+    return true;
+  }
+
+  undo() {
+    return this.move(this.past, this.future);
+  }
+
+  redo() {
+    return this.move(this.future, this.past);
+  }
+}
+
+module.exports = { Store };
+=== wrong src/store.js
+class Store {
+  constructor(initial = {}) {
+    this.data = { ...initial };
+    this.listeners = [];
+    this.past = [];
+    this.future = [];
+    this.depth = 0;
+  }
+
+  get() {
+    return { ...this.data };
+  }
+
+  onChange(listener) {
+    this.listeners.push(listener);
+  }
+
+  notify() {
+    for (const l of this.listeners) l(this.get());
+  }
+
+  set(key, value) {
+    if (Object.is(this.data[key], value)) return;
+    this.batch(() => { this.data[key] = value; });
+  }
+
+  remove(key) {
+    if (!(key in this.data)) return;
+    this.batch(() => { delete this.data[key]; });
+  }
+
+  batch(fn) {
+    if (this.depth === 0) {
+      this.past.push(this.get());
+      this.future = [];
+    }
+    this.depth++;
+    try {
+      return fn();
+    } catch (e) {
+      if (this.depth === 1) this.data = this.past.pop();
+      throw e;
+    } finally {
+      this.depth--;
+      if (this.depth === 0) this.notify();
+    }
+  }
+
+  undo() {
+    if (this.depth) throw new Error("not inside a batch");
+    if (!this.past.length) return false;
+    this.future.push(this.data);
+    this.data = this.past.pop();
+    this.notify();
+    return true;
+  }
+
+  redo() {
+    if (this.depth) throw new Error("not inside a batch");
+    if (!this.future.length) return false;
+    this.past.push(this.data);
+    this.data = this.future.pop();
+    this.notify();
+    return true;
+  }
+}
+
+module.exports = { Store };

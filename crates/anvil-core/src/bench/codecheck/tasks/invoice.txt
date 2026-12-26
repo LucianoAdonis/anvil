@@ -1,0 +1,135 @@
+title: Find why invoices are a cent off
+kind: bug
+prompt:
+Accounting says that some invoices are a cent off and that discounts are sometimes lost. The report only mentions `invoiceTotal(invoice)` in `src/invoice.js`, but the cause may be somewhere else. Find it and fix it.
+How it should work: every amount is a whole number of cents. A line costs `quantity * unitCents`, minus its own `discountPercent` if it has one, rounded to the nearest cent with halves going up. Tax is `taxPercent` of the sum of the rounded lines, rounded the same way. `splitEvenly(cents, people)` splits an amount into whole cents that add up to exactly that amount, with the larger shares first.
+Example: 3 items at 1005 cents with 10 percent off cost 2714 cents (2713.5 rounded).
+=== src/money.js
+function round(cents) {
+  return Number(cents.toFixed(0));
+}
+
+function percentOf(cents, percent) {
+  return Math.floor((cents * percent) / 100);
+}
+
+function splitEvenly(cents, people) {
+  const share = round(cents / people);
+  return Array.from({ length: people }, () => share);
+}
+
+module.exports = { round, percentOf, splitEvenly };
+=== src/lines.js
+const { percentOf } = require("./money");
+
+function lineTotal(line) {
+  const full = line.quantity * line.unitCents;
+  if (line.discountPercent > 1) return full - percentOf(full, line.discountPercent);
+  return full;
+}
+
+module.exports = { lineTotal };
+=== src/invoice.js
+const { lineTotal } = require("./lines");
+const { percentOf, splitEvenly } = require("./money");
+
+function invoiceTotal(invoice) {
+  const net = invoice.lines.reduce((sum, line) => sum + lineTotal(line), 0);
+  return net + percentOf(net, invoice.taxPercent);
+}
+
+function sharePerPerson(invoice, people) {
+  return splitEvenly(invoiceTotal(invoice), people);
+}
+
+module.exports = { invoiceTotal, sharePerPerson };
+=== test/invoice.test.js
+const { invoiceTotal } = require("../src/invoice");
+
+test("no discount, no tax", () => {
+  assert.equal(invoiceTotal({ taxPercent: 0, lines: [{ quantity: 2, unitCents: 250 }] }), 500);
+});
+test("a rounded discount", () => {
+  assert.equal(invoiceTotal({ taxPercent: 0, lines: [{ quantity: 3, unitCents: 1005, discountPercent: 10 }] }), 2714);
+});
+=== hidden
+const { invoiceTotal, sharePerPerson } = require("../src/invoice");
+const { splitEvenly } = require("../src/money");
+const one = (line, taxPercent = 0) => invoiceTotal({ taxPercent, lines: [line] });
+
+test("halves go up after the discount", () => {
+  assert.equal(one({ quantity: 3, unitCents: 1005, discountPercent: 10 }), 2714);
+  assert.equal(one({ quantity: 1, unitCents: 25, discountPercent: 50 }), 13);
+  assert.equal(one({ quantity: 1, unitCents: 5, discountPercent: 50 }), 3);
+});
+test("a discount rounds down when it should", () => assert.equal(one({ quantity: 1, unitCents: 1001, discountPercent: 10 }), 901));
+test("small discounts count", () => {
+  assert.equal(one({ quantity: 1, unitCents: 10000, discountPercent: 1 }), 9900);
+  assert.equal(one({ quantity: 1, unitCents: 10000, discountPercent: 0.5 }), 9950);
+});
+test("a full discount", () => assert.equal(one({ quantity: 4, unitCents: 999, discountPercent: 100 }), 0));
+test("tax is rounded, not cut", () => {
+  assert.equal(one({ quantity: 1, unitCents: 999 }, 19), 1189);
+  assert.equal(one({ quantity: 1, unitCents: 50 }, 5), 53);
+});
+test("lines are rounded one by one", () => {
+  const line = { quantity: 1, unitCents: 5, discountPercent: 50 };
+  assert.equal(invoiceTotal({ taxPercent: 0, lines: [line, line, line] }), 9);
+});
+test("a split adds up, larger shares first", () => {
+  assert.deepEqual(splitEvenly(100, 3), [34, 33, 33]);
+  assert.deepEqual(splitEvenly(101, 3), [34, 34, 33]);
+  assert.deepEqual(splitEvenly(2, 4), [1, 1, 0, 0]);
+  assert.deepEqual(sharePerPerson({ taxPercent: 0, lines: [{ quantity: 1, unitCents: 1000 }] }, 3), [334, 333, 333]);
+});
+=== solution src/money.js
+function round(cents) {
+  return Math.floor(cents + 0.5);
+}
+
+function percentOf(cents, percent) {
+  return round((cents * percent) / 100);
+}
+
+function splitEvenly(cents, people) {
+  const share = Math.floor(cents / people);
+  const extra = cents - share * people;
+  return Array.from({ length: people }, (_, i) => share + (i < extra ? 1 : 0));
+}
+
+module.exports = { round, percentOf, splitEvenly };
+=== solution src/lines.js
+const { round } = require("./money");
+
+function lineTotal(line) {
+  const full = line.quantity * line.unitCents;
+  return round((full * (100 - (line.discountPercent || 0))) / 100);
+}
+
+module.exports = { lineTotal };
+=== wrong src/money.js
+function round(cents) {
+  return Math.round(cents);
+}
+
+function percentOf(cents, percent) {
+  return round((cents * percent) / 100);
+}
+
+function splitEvenly(cents, people) {
+  const share = Math.floor(cents / people);
+  const extra = cents - share * people;
+  return Array.from({ length: people }, (_, i) => share + (i < extra ? 1 : 0));
+}
+
+module.exports = { round, percentOf, splitEvenly };
+=== wrong src/lines.js
+const { round } = require("./money");
+
+function lineTotal(line) {
+  const full = line.quantity * line.unitCents;
+  if (line.discountPercent > 1) return round((full * (100 - line.discountPercent)) / 100);
+  return full;
+}
+
+module.exports = { lineTotal };

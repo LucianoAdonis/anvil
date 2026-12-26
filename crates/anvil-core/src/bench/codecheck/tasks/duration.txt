@@ -1,0 +1,56 @@
+title: Parse durations such as 1h30m
+kind: feature
+prompt:
+`src/duration.js` only reads plain seconds such as `"45s"`. Make `parseDuration(text)` return the number of seconds for any mix of days, hours, minutes and seconds: `"1h30m"` is 5400, `"2d"` is 172800, `"1d 2h"` is 93600.
+Rules: units are `d`, `h`, `m`, `s` in upper or lower case; spaces between parts, and around the whole text, are allowed; a number may have a decimal part (`"1.5h"`); parts must go from the largest unit to the smallest and no unit may repeat. Anything else, including an empty text, a number without a unit or a negative number, must throw an `Error` whose message contains `Invalid duration`.
+=== src/duration.js
+function parseDuration(text) {
+  const m = /^(\d+)s$/.exec(text);
+  if (!m) throw new Error(`Invalid duration: ${text}`);
+  return Number(m[1]);
+}
+
+module.exports = { parseDuration };
+=== test/duration.test.js
+const { parseDuration } = require("../src/duration");
+
+test("seconds", () => assert.equal(parseDuration("45s"), 45));
+test("hours and minutes", () => assert.equal(parseDuration("1h30m"), 5400));
+test("no unit", () => assert.throws(() => parseDuration("90"), /Invalid duration/));
+=== hidden
+const { parseDuration } = require("../src/duration");
+
+test("each unit", () => assert.deepEqual(["2d", "3h", "4m", "5s"].map(parseDuration), [172800, 10800, 240, 5]));
+test("all units", () => assert.equal(parseDuration("1d2h3m4s"), 93784));
+test("spaces and case", () => assert.equal(parseDuration("  1D 2h  5M "), 93900));
+test("decimals", () => assert.equal(parseDuration("1.5h"), 5400));
+test("zero", () => assert.equal(parseDuration("0s"), 0));
+for (const bad of ["", "   ", "90", "1h30", "h", "-5m", "30m1h", "1h2h", "5x", "1h, 5m", "1..5h", "1h abc"]) {
+  test(`refuses ${JSON.stringify(bad)}`, () => assert.throws(() => parseDuration(bad), /Invalid duration/));
+}
+=== solution src/duration.js
+const RE = /^(?:(\d+(?:\.\d+)?)d)?\s*(?:(\d+(?:\.\d+)?)h)?\s*(?:(\d+(?:\.\d+)?)m)?\s*(?:(\d+(?:\.\d+)?)s)?$/i;
+
+function parseDuration(text) {
+  const t = String(text).trim();
+  const m = RE.exec(t);
+  if (!t || !m) throw new Error(`Invalid duration: ${text}`);
+  const [d, h, min, s] = m.slice(1).map((v) => Number(v || 0));
+  return d * 86400 + h * 3600 + min * 60 + s;
+}
+
+module.exports = { parseDuration };
+=== wrong src/duration.js
+const UNITS = { d: 86400, h: 3600, m: 60, s: 1 };
+
+function parseDuration(text) {
+  let total = 0, found = false;
+  for (const [, n, u] of text.toLowerCase().matchAll(/(\d+(?:\.\d+)?)\s*([dhms])/g)) {
+    total += Number(n) * UNITS[u];
+    found = true;
+  }
+  if (!found) throw new Error(`Invalid duration: ${text}`);
+  return total;
+}
+
+module.exports = { parseDuration };
