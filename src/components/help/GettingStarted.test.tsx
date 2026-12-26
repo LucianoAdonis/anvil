@@ -46,7 +46,8 @@ describe("Get started on Home", () => {
     expect(await screen.findByRole("region", { name: "Get started" })).toBeInTheDocument();
     const install = await screen.findByRole("button", { name: "Install llama.cpp (official GitHub release)" });
     // The header no longer offers a benchmark that cannot run yet; the step holds the primary button.
-    expect(screen.getByRole("button", { name: "Install an engine" })).not.toHaveClass("btn-primary");
+    // It follows one render after the list shows.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Install an engine" })).not.toHaveClass("btn-primary"));
     expect(screen.getByRole("banner").querySelector(".btn-primary")).toBeNull();
     expect(screen.getByText(/Install llama.cpp \(recommended for your/)).toBeInTheDocument();
     await userEvent.click(install);

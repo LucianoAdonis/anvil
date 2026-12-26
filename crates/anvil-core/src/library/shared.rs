@@ -127,6 +127,11 @@ pub fn link_plan(files: &[LibraryFile], library_root: &Path, lmstudio_models: &P
     out
 }
 
+/// Lowercase hex, as release files and sums files write a SHA-256.
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// SHA-256 of a file, streamed.
 pub fn sha256_file(path: &Path) -> Result<String> {
     use sha2::{Digest, Sha256};
@@ -141,7 +146,7 @@ pub fn sha256_file(path: &Path) -> Result<String> {
         }
         h.update(&buf[..n]);
     }
-    Ok(format!("{:x}", h.finalize()))
+    Ok(hex(&h.finalize()))
 }
 
 /// Replace `duplicate` with a hard link to `keep`, only after checking both files have the same

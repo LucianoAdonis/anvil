@@ -522,7 +522,7 @@ async fn download_once(
         }
         progress(DownloadProgress { downloaded: have, total: have });
         if let Some(expected) = sha256 {
-            let got = format!("{:x}", hasher.finalize());
+            let got = crate::library::shared::hex(&hasher.finalize());
             if !got.eq_ignore_ascii_case(expected) {
                 return Ok(None);
             }
@@ -573,7 +573,7 @@ async fn download_once(
         return Err(Error::Http(format!("{url}: the server sent {have} of {total} bytes; resume to continue")));
     }
     if let Some(expected) = sha256 {
-        let got = format!("{:x}", hasher.finalize());
+        let got = crate::library::shared::hex(&hasher.finalize());
         if !got.eq_ignore_ascii_case(expected) {
             tokio::fs::remove_file(&part).await.ok();
             return Err(Error::Invalid(format!("checksum mismatch for {path}: expected {expected}, got {got}")));
