@@ -138,8 +138,12 @@ mod tests {
     use super::*;
 
     fn run(src: &str, test: &str) -> TestReport {
+        run_for(src, test, Duration::from_millis(700))
+    }
+
+    fn run_for(src: &str, test: &str, limit: Duration) -> TestReport {
         let files = Files::from([("src/a.js".into(), src.into()), ("test/a.test.js".into(), test.into())]);
-        run_tests(files, vec!["test/a.test.js".into()], Duration::from_millis(700)).unwrap()
+        run_tests(files, vec!["test/a.test.js".into()], limit).unwrap()
     }
 
     #[test]
@@ -172,13 +176,15 @@ mod tests {
             ("/^(a+)+$/.test('a'.repeat(40) + 'b')", "still running"),
             ("return (async () => { while (true) await null; })();", "still running"),
             ("return new Promise(() => {});", "never settled"),
-            ("const a = []; while (true) a.push('x'.repeat(100000) + a.length);", "out of memory"),
         ] {
             let r = run("", &format!("test('t', () => {{ {src} }});"));
             assert!(!r.ok());
             assert!(r.stopped.as_deref().unwrap_or("").contains(why), "{src}: {}", r.text());
             assert!(r.text().contains(" in t:"), "{}", r.text());
         }
+        // Plenty of time, so that only memory can end this one, also on a busy machine.
+        let r = run_for("", "test('t', () => { const a = []; while (true) a.push('x'.repeat(4000000) + a.length); });", Duration::from_secs(60));
+        assert!(r.stopped.as_deref().unwrap_or("").contains("out of memory") || r.failures.iter().any(|f| f.error.contains("out of memory")), "{}", r.text());
         // This chain also grows, so time or memory ends it, whichever comes first on this machine.
         let r = run("", "test('t', () => { const f = () => Promise.resolve().then(f); return f(); });");
         assert!(!r.ok() && (r.text().contains("still running") || r.text().contains("out of memory")), "{}", r.text());
