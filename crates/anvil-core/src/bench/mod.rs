@@ -22,6 +22,7 @@ pub mod sse;
 pub mod gpu;
 pub mod llmbench;
 pub mod study;
+pub mod check_study;
 pub mod suite;
 pub mod targets;
 pub mod toolcheck;

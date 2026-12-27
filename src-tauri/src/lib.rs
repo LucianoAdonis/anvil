@@ -15,6 +15,7 @@ mod router_run;
 mod updates;
 mod versions_run;
 mod tools_run;
+mod check_study;
 mod prompt_eval;
 mod workload;
 
@@ -264,6 +265,7 @@ pub fn run() {
             commands::prompt_option_remove,
             commands::prompt_save,
             commands::prompt_delete,
+            check_study::check_study,
             prompt_eval::prompt_evaluate,
             prompt_eval::prompt_recipe_parse,
             prompt_eval::prompt_cases_parse,
