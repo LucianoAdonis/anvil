@@ -2000,3 +2000,12 @@ td.fig-lead { font-size: 15px; }
 .repeat-summary .num { white-space: nowrap; }
 .compare-view > * { min-width: 0; }
 .repeat-tools { margin-bottom: 16px; }
+
+.palette-input select { width: auto; max-width: 36%; font-size: 13px; }
+.palette-input input { min-width: 0; }
+.palette-confirm { padding: 18px; overflow-wrap: anywhere; }
+.palette-notice { padding: 0 14px 10px; }
+.palette-foot { align-items: center; flex-wrap: wrap; gap: 8px; }
+.palette-foot > span:last-child { margin-left: auto; }
+
+.palette-detail { display: block; margin-top: 2px; font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; }

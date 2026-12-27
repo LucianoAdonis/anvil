@@ -6,7 +6,7 @@ vi.mock("../lib/api", async (orig) => {
   return { ...(await orig<typeof import("../lib/api")>()), api: mockApi(), benchApi: mockBenchApi() };
 });
 
-import { api } from "../lib/api";
+import { api, benchApi } from "../lib/api";
 import { results } from "../test/fixtures";
 import { deferred } from "../test/deferred";
 import Benchmarks from "./Benchmarks";
@@ -28,6 +28,25 @@ describe("Saved result shortcuts", () => {
     expect(api.resultMarkdown).toHaveBeenCalledWith(results[1].id, null);
     expect(takeIntent("benchmarks")).toBeNull();
     expect(api.benchRun).not.toHaveBeenCalled();
+  });
+
+  it("opens a repeated run for explicit review without starting a benchmark", async () => {
+    vi.mocked(api.resultsList).mockResolvedValueOnce([...results]);
+    setIntent("benchmarks", `repeat:${results[0].id}`);
+    render(<Benchmarks />);
+    expect(await screen.findByRole("dialog", { name: "Repeat this test" })).toBeVisible();
+    await waitFor(() => expect(benchApi.repeatPreview).toHaveBeenCalledWith(results[0].id));
+    expect(benchApi.repeatStart).not.toHaveBeenCalled();
+    expect(api.benchRun).not.toHaveBeenCalled();
+  });
+
+  it("does not fall back to the latest baseline when a repeat target was deleted", async () => {
+    vi.mocked(api.resultsList).mockResolvedValueOnce([...results]);
+    setIntent("benchmarks", "repeat:deleted");
+    render(<Benchmarks />);
+    expect(await screen.findByText(/saved result is unavailable/i)).toBeVisible();
+    expect(benchApi.repeatPreview).not.toHaveBeenCalled();
+    expect(benchApi.repeatStart).not.toHaveBeenCalled();
   });
 
   it.each([

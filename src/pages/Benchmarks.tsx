@@ -74,7 +74,7 @@ export default function Benchmarks() {
   // View state
   const [repeat, setRepeat] = useState<BenchResult | null>(null);
   const [activeRepeat, setActiveRepeat] = useState<BenchResult | null>(null);
-  const [requestedResult, setRequestedResult] = useState<string | null>(null);
+  const [requestedResult, setRequestedResult] = useState<{ id: string; repeat: boolean } | null>(null);
   const [selectedResultId, setSelectedResultId] = useState<string | null>(null);
   const [markdownContent, setMarkdownContent] = useState<string | null>(null);
   const history = useRunHistory(results);
@@ -92,10 +92,11 @@ export default function Benchmarks() {
   useEffect(() => {
     function takePick() {
       const intent = takeIntent("benchmarks");
-      if (intent?.startsWith("result:")) {
+      if (intent?.startsWith("result:") || intent?.startsWith("repeat:")) {
+        setRepeat(null);
         setComparing(null);
         setSelectedResultId(null);
-        setRequestedResult(intent.slice("result:".length));
+        setRequestedResult({ id: intent.slice(intent.indexOf(":") + 1), repeat: intent.startsWith("repeat:") });
         return;
       }
       const pick = parseModelIntent(intent);
@@ -221,16 +222,18 @@ export default function Benchmarks() {
     setComparing([a, b]);
   };
 
-  // Dashboard only has summaries. Check the fresh list before opening a saved report.
+  // Dashboard and the palette only have summaries. Require one complete record before opening.
   useEffect(() => {
     if (requestedResult == null || !enginesLoaded) return;
     setRequestedResult(null);
-    if (!requestedResult || results.filter((r) => r.id === requestedResult).length !== 1) {
+    const matches = results.filter((r) => r.id === requestedResult.id);
+    if (!requestedResult.id || matches.length !== 1) {
       setError("That saved result is unavailable. It may have been deleted since the last refresh.");
       return;
     }
     setError(null);
-    setSelectedResultId(requestedResult);
+    if (requestedResult.repeat) setRepeat(matches[0]);
+    else setSelectedResultId(requestedResult.id);
   }, [requestedResult, enginesLoaded, results]);
 
   // Switching from a result to its comparison must never show a late report for the previous view.

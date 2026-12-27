@@ -1,14 +1,20 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Icon, type IconName } from "../ui";
+import { Button, Icon, type IconName } from "../ui";
+import { useDialogFocus } from "../ui/Overlay";
+import { useGoTo } from "../../lib/nav";
+import { api } from "../../lib/api";
+import { paletteRuns } from "./paletteRuns";
 
 export interface PaletteItem {
   id: string;
   label: string;
-  group: "Pages" | "Actions" | "Settings" | "Profiles" | "Glossary";
+  group: "Pages" | "Actions" | "Settings" | "Profiles" | "Glossary" | "Saved runs" | "Repeat this test";
+  confirm?: string;
   icon?: IconName;
   /** Extra words that should match (other names, descriptions). */
   keywords?: string;
   hint?: string;
+  detail?: string;
   /** Display keys of the matching shortcut. */
   keys?: string[];
   run: () => void;
@@ -34,10 +40,13 @@ export function scoreMatch(query: string, text: string, loose = true): number {
 
 export function filterPalette(items: PaletteItem[], query: string, limit = 40): PaletteItem[] {
   if (!query.trim()) return items.filter((i) => i.group !== "Glossary").slice(0, limit);
+  const parts = query.trim().toLowerCase().split(/\s+/);
   const scored = items
     .map((item) => {
       const label = scoreMatch(query, item.label);
-      const words = scoreMatch(query, item.keywords ?? "", false) * 0.7;
+      const text = [item.label, item.keywords, item.hint].join(" ").toLowerCase();
+      const words = parts.length > 1 && parts.every(term => text.includes(term))
+        ? 55 : scoreMatch(query, item.keywords ?? "", false) * 0.7;
       return { item, s: Math.max(label ? label + (item.group === "Glossary" ? 0 : 5) : 0, words) };
     })
     .filter((x) => x.s > 0);
@@ -50,70 +59,177 @@ export function filterPalette(items: PaletteItem[], query: string, limit = 40): 
     .map((x) => x.item);
 }
 
-/** Ctrl+K: type to jump to a page, run an action or look up a term. Arrows move, Enter runs. */
-export function CommandPalette({ items, onClose }: { items: PaletteItem[]; onClose: () => void }) {
+const FAVORITES = "anvil.palette.favorites.v1";
+const PRIVATE = "anvil.palette.private.v1";
+const persistent = (item: PaletteItem) => ["Settings", "Glossary", "Pages", "Actions"].includes(item.group) && !item.confirm;
+type Scope = "All" | "Favorites" | PaletteItem["group"];
+const scopes: Scope[] = ["All", "Favorites", "Pages", "Actions", "Settings", "Glossary", "Profiles", "Saved runs", "Repeat this test"];
+
+export function privatePalette() {
+  try { return localStorage.getItem(PRIVATE) === "1"; }
+  catch { return false; }
+}
+
+function readFavorites(items: PaletteItem[]): string[] {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(FAVORITES) ?? "[]");
+    if (!Array.isArray(ids)) return [];
+    const allowed = new Set(items.filter(persistent).map(item => item.id));
+    return Array.from(new Set(ids.filter(id => allowed.has(id)))).slice(0, 12);
+  } catch { return []; }
+}
+
+interface PaletteProps {
+  items: PaletteItem[];
+  onClose: () => void;
+  hideLocal?: boolean;
+  setHideLocal?: (value: boolean) => void;
+}
+
+/** Saved run summaries are requested only in the corresponding category, then
+ * discarded on exit. Favorites contain built-in command identifiers only. */
+export function CommandPalette({ items, onClose, hideLocal = false, setHideLocal }: PaletteProps) {
   const [query, setQuery] = useState("");
+  const [scope, setScope] = useState<Scope>("All");
+  const [favorites, setFavorites] = useState(() => readFavorites(items));
+  const [notice, setNotice] = useState("");
+  const [pending, setPending] = useState<PaletteItem | null>(null);
   const [active, setActive] = useState(0);
+  const [limit, setLimit] = useState(40);
+  const [history, setHistory] = useState<{ scope: Scope; options: PaletteItem[]; error?: string } | null>(null);
+  const dialog = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const listId = useId();
-  const shown = useMemo(() => filterPalette(items, query), [items, query]);
+  const goTo = useGoTo();
+  const saved = scope === "Saved runs" || scope === "Repeat this test";
+  const loading = saved && history?.scope !== scope;
+
+  useDialogFocus(dialog, () => pending ? setPending(null) : onClose());
+  useEffect(() => {
+    if (pending) cancel.current?.focus();
+    else input.current?.focus();
+  }, [pending]);
+  useEffect(() => {
+    setHistory(null);
+    if (hideLocal || !saved) return;
+    let live = true;
+    api.resultsSummaries().then(rows => {
+      if (live) setHistory({ scope, options: paletteRuns(rows, scope === "Repeat this test", goTo) });
+    }).catch(() => {
+      if (live) setHistory({ scope, options: [], error: "Could not read saved results. Reopen this category to retry." });
+    });
+    return () => { live = false; };
+  }, [hideLocal, saved, scope, goTo]);
+
+  const matches = useMemo(() => {
+    const source = hideLocal ? items.filter(item => item.group !== "Profiles") : items;
+    if (saved) return history?.scope === scope && !hideLocal ? history.options : [];
+    if (scope === "Favorites") return favorites.flatMap(id => source.filter(item => item.id === id));
+    if (scope !== "All") return source.filter(item => item.group === scope);
+    return source;
+  }, [scope, items, favorites, hideLocal, saved, history]);
+  const ranked = useMemo(() => query.trim() || scope === "All"
+    ? filterPalette(matches, query, limit + 1) : matches.slice(0, limit + 1), [matches, query, scope, limit]);
+  const shown = ranked.slice(0, limit);
+  const current = shown[active];
+  const favorite = current && favorites.includes(current.id);
+  const storeNotice = "Device preferences are unavailable. Changes last only for this session.";
+  const reset = () => { setActive(0); setLimit(40); setNotice(""); if (list.current) list.current.scrollTop = 0; };
+  const switchScope = (next: Scope) => {
+    reset();
+    setScope(next);
+    setQuery("");
+    input.current?.focus();
+  };
+  function toggleLocal() {
+    switchScope("All");
+    setHideLocal?.(!hideLocal);
+    try { localStorage.setItem(PRIVATE, hideLocal ? "0" : "1"); }
+    catch { setNotice(storeNotice); }
+  }
+  function toggleFavorite() {
+    if (!current || !persistent(current)) return;
+    if (!favorite && favorites.length >= 12) { setNotice("Remove a favorite before adding another. You can keep 12."); return; }
+    const next = favorite ? favorites.filter(id => id !== current.id) : [...favorites, current.id];
+    setFavorites(next);
+    if (scope === "Favorites") setActive(Math.max(0, Math.min(active, next.length - 1)));
+    setNotice(favorite ? "Removed from favorites." : "Added to favorites.");
+    try { localStorage.setItem(FAVORITES, JSON.stringify(next)); }
+    catch { setNotice(storeNotice); }
+    input.current?.focus();
+  }
 
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    input.current?.focus();
-    return () => previous?.focus?.();
-  }, []);
-  useEffect(() => setActive(0), [query]);
-  useEffect(() => {
     list.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView?.({ block: "nearest" });
-  }, [active]);
+  }, [active, scope]);
 
   function run(item: PaletteItem | undefined) {
     if (!item) return;
+    if (item.confirm) { setPending(item); return; }
     onClose();
     item.run();
   }
 
+  function more() {
+    setActive(limit);
+    setLimit(limit + 40);
+    input.current?.focus();
+  }
+
   function onKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Escape") {
+    if (e.nativeEvent.isComposing || e.target !== input.current) return;
+    if (e.key === "ArrowDown") {
       e.preventDefault();
-      onClose();
-    } else if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setActive((a) => (shown.length ? (a + 1) % shown.length : 0));
+      if (active === limit - 1 && ranked.length > limit) more();
+      else setActive(a => shown.length ? (a + 1) % shown.length : 0);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setActive((a) => (shown.length ? (a - 1 + shown.length) % shown.length : 0));
+      setActive(a => shown.length ? (a - 1 + shown.length) % shown.length : 0);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      run(shown[active]);
-    } else if (e.key === "Tab") {
-      e.preventDefault();
+      if (!e.repeat) run(current);
     }
   }
 
   let lastGroup = "";
   return (
     <div className="overlay palette-layer" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="palette" role="dialog" aria-modal="true" aria-label="Command palette" onKeyDown={onKeyDown}>
+      <div ref={dialog} className="palette" role="dialog" aria-modal="true" aria-label="Command palette" onKeyDown={onKeyDown}>
+        {pending ? <div className="stack palette-confirm">
+          <strong>{pending.label}</strong>
+          <p>{pending.confirm}</p>
+          <div className="row">
+            <Button ref={cancel} onClick={() => setPending(null)}>Cancel</Button>
+            <Button variant="primary" onClick={() => { onClose(); pending.run(); }}>Confirm action</Button>
+          </div>
+        </div> : <>
         <div className="palette-input">
+          <select aria-label="Search category" value={scope} onChange={e => switchScope(e.target.value as Scope)}>
+            {scopes.filter(s => !hideLocal || !["Profiles", "Saved runs", "Repeat this test"].includes(s)).map(s => <option key={s}>{s}</option>)}
+          </select>
           <Icon name="search" size={17} />
           <input
+            data-autofocus
             ref={input}
             role="combobox"
             aria-expanded="true"
             aria-controls={listId}
             aria-activedescendant={shown[active] ? `${listId}-${active}` : undefined}
             aria-label="Type a page, an action or a term"
-            placeholder="Go to a page, run an action, look up a term..."
+            placeholder={saved ? "Model, engine, date or status..." : "Page, action or term..."}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { reset(); setQuery(e.target.value); }}
           />
           <kbd>Esc</kbd>
         </div>
         <ul className="palette-list" role="listbox" id={listId} ref={list}>
-          {shown.length === 0 && <li className="palette-empty">Nothing matches "{query}".</li>}
+          {shown.length === 0 && <li className="palette-empty" role="presentation"><span role="status">
+            {loading ? "Reading local history..." : saved && history?.error ? history.error
+              : query ? <>Nothing matches "{query}".</> : scope === "Favorites" ? "Select a built-in action and choose Add favorite."
+              : saved ? "No matching saved runs." : "No actions available."}
+          </span></li>}
           {shown.map((item, i) => {
             const header = item.group !== lastGroup ? item.group : null;
             lastGroup = item.group;
@@ -127,10 +243,11 @@ export function CommandPalette({ items, onClose }: { items: PaletteItem[]; onClo
                   aria-selected={i === active}
                   className="palette-item"
                   onMouseMove={() => setActive(i)}
-                  onMouseDown={(e) => { e.preventDefault(); run(item); }}
+                  onMouseDown={e => e.preventDefault()}
+                  onClick={() => run(item)}
                 >
                   <Icon name={item.icon ?? (item.group === "Glossary" ? "info" : "zap")} size={16} />
-                  <span className="palette-label">{item.label}</span>
+                  <span className="palette-label">{item.label}{item.detail && <span className="palette-detail">{item.detail}</span>}</span>
                   {item.hint && <span className="palette-hint">{item.hint}</span>}
                   {item.keys && <span className="kbd-row">{item.keys.map((k) => <kbd key={k}>{k}</kbd>)}</span>}
                 </div>
@@ -139,10 +256,13 @@ export function CommandPalette({ items, onClose }: { items: PaletteItem[]; onClo
           })}
         </ul>
         <div className="palette-foot small muted">
-          <span><kbd>Up</kbd> <kbd>Down</kbd> to move</span>
-          <span><kbd>Enter</kbd> to run</span>
-          <span><kbd>?</kbd> all shortcuts</span>
+          {ranked.length > limit && <Button size="sm" onClick={more}>Show more</Button>}
+          {current && persistent(current) && <Button size="sm" variant="ghost" onClick={toggleFavorite}>{favorite ? "Remove favorite" : "Add favorite"}</Button>}
+          {setHideLocal && <Button size="sm" variant="ghost" aria-pressed={hideLocal} onClick={toggleLocal}>{hideLocal ? "Show local entries" : "Hide local entries"}</Button>}
+          <span>{saved && scope === "Repeat this test" ? "Enter opens a preview" : "↑ ↓ to move · Enter to select"}</span>
         </div>
+        {notice && <div role="status" className="small palette-notice">{notice}</div>}
+        </>}
       </div>
     </div>
   );
