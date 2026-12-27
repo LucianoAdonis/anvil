@@ -42,10 +42,10 @@ function display(cell: ReturnType<typeof reading>) {
   return cell.assumed ? cell.value + " (assumed)" : cell.value;
 }
 
-const fields = { version: "Engine build", endpoint: "Local endpoint", context: "Context", slots: "Parallel slots", quant: "Quantization", kv_type: "KV cache", flash_attention: "Flash attention" };
+const fields = { version: "Engine build", endpoint: "Endpoint class", context: "Context", slots: "Parallel slots", quant: "Quantization", kv_type: "KV cache", flash_attention: "Flash attention" };
 
 /** Use the same view for the live preview and for what the finished run actually reported. */
-export function SetupDiff({ baseline, current }: { baseline: BenchResult; current: RepeatTarget | BenchResult }) {
+export function SetupDiff({ baseline, current, ordinary = false }: { baseline: BenchResult; current: RepeatTarget | BenchResult; ordinary?: boolean }) {
   const before = savedSetup(baseline);
   const finished = "scenarios" in current;
   const after = finished ? savedSetup(current) : {
@@ -56,12 +56,13 @@ export function SetupDiff({ baseline, current }: { baseline: BenchResult; curren
   return (
     <TableWrap>
       <table className="repeat-setup" aria-label="Setup comparison">
-        <thead><tr><th>Setting</th><th>Baseline</th><th>{finished ? "Repeat" : "Loaded now"}</th></tr></thead>
+        <thead><tr><th>Setting</th><th>{ordinary ? "A" : "Baseline"}</th><th>{ordinary ? "B" : finished ? "Repeat" : "Loaded now"}</th></tr></thead>
         <tbody>
           {(Object.keys(fields) as (keyof typeof fields)[]).map((key) => {
             const a = before[key];
             const b = after[key];
-            const changed = a && b && !a.assumed && !b.assumed && a.value !== b.value;
+            const sameUnits = key !== "context" || baseline.engine === current.engine;
+            const changed = sameUnits && a && b && !a.assumed && !b.assumed && a.value !== b.value;
             return (
               <tr key={key} className={changed ? "repeat-changed" : undefined}>
                 <th scope="row">{fields[key]}</th><td>{display(a)}</td>

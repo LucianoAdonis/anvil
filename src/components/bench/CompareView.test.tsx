@@ -98,3 +98,35 @@ it("rejects a mismatched response before exposing its report", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("different pair");
   expect(screen.queryByText("Export a redacted comparison")).toBeNull();
 });
+
+it("labels ordinary A/B settings and separates saved sampler requests from reported server changes", async () => {
+  const a = f.unverifiedResult;
+  const b = {
+    ...a, id: "other", profile: { ...a.profile!, temperature: 0, repeat_penalty: 1.15 },
+    engine_state: { ...a.engine_state!, parallel: 2 }, settings_not_verified: false,
+  };
+  vi.mocked(benchApi.resultCompare).mockResolvedValueOnce({ ...f.comparisonOk, a: a.id, b: b.id, warnings: [], rows: [] });
+  render(<CompareView a={a} b={b} />);
+  await userEvent.click(await screen.findByText("Compare settings"));
+  const setup = within(screen.getByRole("table", { name: "Setup comparison" }));
+  expect(setup.getByRole("columnheader", { name: "A" })).toBeVisible();
+  expect(setup.getByRole("row", { name: /Parallel slots 1 2 Changed/ })).toBeVisible();
+  expect(setup.getByRole("row", { name: /KV cache.*assumed/ })).toBeVisible();
+  const sampler = within(screen.getByRole("table", { name: "Saved sampler settings" }));
+  expect(sampler.getByRole("row", { name: /Temperature.*Not set.*0/ })).toBeVisible();
+  expect(sampler.getByRole("row", { name: /Repeat penalty.*Not set.*1.15/ })).toBeVisible();
+  expect(sampler.queryByText("Changed")).toBeNull();
+});
+
+it("puts GPU readings next to their sampling coverage, preserving gaps and missing readings", async () => {
+  const a = f.sweepResult;
+  const b = { ...a, id: "other", gpu: { ...a.gpu!, power: { ...a.gpu!.power!, partial: true }, power_max_w: null } };
+  vi.mocked(benchApi.resultCompare).mockResolvedValueOnce({ ...f.comparisonOk, a: a.id, b: b.id, warnings: [], rows: [] });
+  render(<CompareView a={a} b={b} />);
+  await userEvent.click(await screen.findByText("Compare GPU readings"));
+  const table = within(screen.getByRole("table", { name: "GPU readings" }));
+  expect(table.getByRole("row", { name: /Sampled peak draw 250 W Not recorded/ })).toBeVisible();
+  expect(table.getByRole("row", { name: /Power coverage 3\.0 s 3\.0 s.*gaps excluded/ })).toBeVisible();
+  expect(table.getByRole("row", { name: /Peak VRAM.*spill risk/i })).toBeVisible();
+  expect(screen.getByText(/other workloads/i)).toBeVisible();
+});

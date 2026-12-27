@@ -8,7 +8,8 @@ import { ComparisonExport } from "./ComparisonExport";
 import { CheckOutcomes } from "./CheckOutcomes";
 import { observedLabel, pct, sweepPoints } from "./logic";
 import { Badge, TableWrap } from "../ui";
-import { RepeatSummary, savedSetup, SetupDiff } from "./RepeatTest";
+import { GpuEvidence, SetupEvidence } from "./SetupEvidence";
+import { RepeatSummary, savedSetup } from "./RepeatTest";
 
 type Pair = { a: BenchResult; b: BenchResult };
 
@@ -76,7 +77,8 @@ function ComparisonReport({ a, b }: Pair) {
           {c.warnings.map((w) => (
             <div key={w} className="notice">Warning: {w}</div>
           ))}
-          {c.repeat && <SetupDiff baseline={a} current={b} />}
+          <SetupEvidence a={a} b={b} repeat={!!c.repeat} />
+          <GpuEvidence a={a} b={b} />
           {!c.repeat && c.quality && (
             <table>
               <thead><tr><th></th><th className="num">Accuracy</th><th className="num">Time for all questions</th></tr></thead>

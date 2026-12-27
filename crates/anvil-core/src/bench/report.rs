@@ -323,9 +323,9 @@ pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
             c.warnings.push("different hardware: this compares machines as well as engines".into());
         }
     }
-    let samplers = |r: &BenchResult| r.profile.as_ref().map(|p| (p.temperature, p.top_k, p.top_p, p.min_p)).unwrap_or_default();
+    let samplers = |r: &BenchResult| r.profile.as_ref().map(|p| (p.temperature, p.top_k, p.top_p, p.min_p, p.repeat_penalty)).unwrap_or_default();
     if samplers(a) != samplers(b) {
-        c.warnings.push("different sampler settings (temperature, top_k, top_p or min_p): sampling changes decode speed and answers".into());
+        c.warnings.push("different sampler settings (temperature, top_k, top_p, min_p or repeat penalty): sampling changes decode speed and answers".into());
     }
     c.comparable = c.refused.is_empty();
     if !c.comparable {
@@ -545,6 +545,14 @@ mod tests {
         assert!(md.contains("| KV cache | q8_0 | profile, assumed, not verified |"), "{md}");
         assert!(md.contains("| slots | 1 | engine (llamacpp-props) |"), "{md}");
         assert!(md.contains("**Settings not verified**") && md.contains("slots: profile 4, engine 1"), "{md}");
+    }
+
+    #[test]
+    fn compare_checks_the_repeat_penalty_even_when_the_other_samplers_match() {
+        let a = result("a", "off", 200.);
+        let mut b = result("b", "off", 210.);
+        b.profile = Some(crate::profiles::Profile::from_toml("name='p'\nengine='lmstudio'\nmodel='qwen'\nrepeat_penalty=1.2").unwrap());
+        assert!(compare(&a, &b).warnings.iter().any(|w| w.contains("different sampler settings")));
     }
 
     #[test]
