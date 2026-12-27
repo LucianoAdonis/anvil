@@ -1,0 +1,9 @@
+.profile-held, .profile-differences { min-width: 0; }
+.profile-held .row, .profile-differences .row { flex-wrap: wrap; gap: 6px; }
+.profile-held .truncate { min-width: 0; flex: 1; }
+.profile-held .small { overflow-wrap: anywhere; white-space: normal; }
+.profile-differences { margin-bottom: 14px; }
+.profile-differences summary { padding: 8px 0 2px; }
+.profile-differences table :is(td, th) { overflow-wrap: anywhere; white-space: normal; }
+.profile-differences table th[scope="row"] { position: static; text-transform: none; font: inherit; color: var(--text-2); letter-spacing: normal; }
+.profile-differences .modal-foot { flex-wrap: wrap; }

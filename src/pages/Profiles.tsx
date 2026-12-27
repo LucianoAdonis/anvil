@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, defaultsApi, uxApi, type DefaultProfile, type DefaultsView, type EngineStatus, type LibraryFile, type OptimizeGoal, type Profile, type EngineKind, type StartedEngine } from "../lib/api";
 import { ENGINE_NAMES, runnableFile, autoValue, type AutoNumber, type GpuLayers } from "../lib/api";
 import { errorText } from "../lib/format";
@@ -10,9 +10,10 @@ import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
 import { Badge, Button, Card, EmptyState, Field, Modal, Notice, PageHeader, Skeleton, Toggle } from "../components/ui";
 import { HelpTip } from "../components/help/HelpTip";
-import { AdvancedEditor, joinArgs, loaderEnvVar, parseExtraValue, rowsFrom, type KvRow } from "../components/profiles/AdvancedEditor";
+import { AdvancedEditor, loaderEnvVar, parseExtraValue, type KvRow } from "../components/profiles/AdvancedEditor";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { CacheControls, ExpertsField, SamplingFields } from "../components/profiles/ProfileControls";
+import { changedFields, DraftReview, HeldDrafts, fromProfile, spellingClash, type Draft, type HeldDraft, type RestorePoint } from "../components/profiles/DraftReview";
 import { EffectPanel } from "../components/profiles/EffectPanel";
 import { LmStudioLoaded } from "../components/profiles/LmStudioLoaded";
 import { AutoNumberField, GpuLayersField, PerformanceFields, typedValues } from "../components/profiles/TypedFields";
@@ -146,6 +147,14 @@ export default function Profiles() {
   const [argsDirty, setArgsDirty] = useState(false);
   const [extraRows, setExtraRows] = useState<KvRow[]>([]);
   const [envRows, setEnvRows] = useState<KvRow[]>([]);
+  const draft = useMemo<Draft | null>(() => editing ? { profile: editing, argsText, argsDirty, extraRows, envRows } : null,
+    [editing, argsText, argsDirty, extraRows, envRows]);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const [baseline, setBaseline] = useState<Draft | null>(null);
+  const [previous, setPrevious] = useState<RestorePoint | null>(null);
+  const [held, setHeld] = useState<HeldDraft[]>([]);
+  const heldSeq = useRef(0);
   const goTo = useGoTo();
   const editorRef = useRef<HTMLElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -187,7 +196,7 @@ export default function Profiles() {
       .then((list) => { setProfiles(list); return list; })
       .catch((e) => { console.error(e); return [] as Profile[]; })
       .finally(() => setLoaded(true));
-    api.settingsGet().then((s) => setAdvancedDefault(!!s?.show_advanced)).catch(() => {});
+    api.settingsGet().then((s) => setAdvancedDefault(!!s?.show_advanced)).catch(() => setAdvancedDefault(false));
     api.libraryScan().then((l) => setLibrary(l ?? [])).catch(() => setLibrary([]));
     // The page never opens empty: the first built-in default for a running engine (or the first
     // one at all) shows what it changes until a profile is picked.
@@ -218,6 +227,8 @@ export default function Profiles() {
   }
 
   function selectDefault(d: DefaultProfile) {
+    holdDraft();
+    setBaseline(null);
     setSelectedDefault(d);
     revealEditor();
     setEditing(null);
@@ -256,11 +267,9 @@ export default function Profiles() {
     revealEditor();
     setSelectedDefault(null);
     const copy: Profile = { ...d.profile, name: `${d.id}-copy`, model };
-    setEditing(copy);
-    loadAdvanced(copy);
+    setBaseline(fromProfile({ name: "new-profile", ...DEFAULT_PROFILE }));
+    loadDraft(fromProfile(copy));
     setEditingOriginal(null);
-    setErrors([]);
-    setStartResult(null);
   }
 
   async function hideDefault(d: DefaultProfile) {
@@ -294,26 +303,35 @@ export default function Profiles() {
     goTo("optimize", optimizeIntent({ engine, model, goal, agents, context, profile }));
   }
 
-  function openProfile(name: string) {
+  const profileRequest = useRef(0);
+  function openProfile(name: string, start = false) {
+    const request = ++profileRequest.current;
+    const open = (p: Profile) => {
+      handleEdit(p);
+      startWhenOpen.current = start ? p.name : null;
+    };
     const p = profiles.find((x) => x.name === name);
-    if (p) handleEdit(p);
+    if (p) open(p);
     else
       api.profilesList().then((list) => {
+        if (request !== profileRequest.current || draftRef.current !== draft) return;
         setProfiles(list);
         const q = list.find((x) => x.name === name);
-        if (q) handleEdit(q);
-      }).catch(() => {});
+        if (q) open(q);
+      }).catch(() => {
+        // Leave the current selection alone when a palette entry is unavailable.
+      });
   }
 
   // "New profile", "Edit <name>" and "Start <name>" from the command palette, and links from
   // other pages. The listener is registered once; it calls the latest handlers through a ref.
-  const onIntent = useRef<(intent: string | null) => void>(() => {});
+  const onIntent = useRef<(intent: string | null) => void>(() => undefined);
   onIntent.current = (intent) => {
+    startWhenOpen.current = null;
     if (intent === "new") handleNew();
     else if (intent?.startsWith("select:")) openProfile(intent.slice("select:".length));
     else if (intent?.startsWith("start:")) {
-      startWhenOpen.current = intent.slice("start:".length);
-      openProfile(startWhenOpen.current);
+      openProfile(intent.slice("start:".length), true);
     } else if (intent?.startsWith("engine:")) setEngineFilter(intent.slice("engine:".length) as EngineKind);
   };
   useEffect(() => {
@@ -330,38 +348,78 @@ export default function Profiles() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing, editingOriginal]);
 
-  function loadAdvanced(p: Profile | null) {
-    setArgsText(joinArgs(p?.args));
-    setArgsDirty(false);
-    setExtraRows(rowsFrom(p?.extra));
-    setEnvRows(rowsFrom(p?.env));
-    const hasAdvanced = !!p && ((p.args?.length ?? 0) > 0 || Object.keys(p.extra ?? {}).length > 0 || Object.keys(p.env ?? {}).length > 0);
-    setAdvanced(hasAdvanced ? true : null);
+  // Keep unsaved work in this page only. It may contain credentials in raw flags or environment.
+  function holdDraft() {
+    ++profileRequest.current;
+    startWhenOpen.current = null;
+    if (draft && baseline && (previous || changedFields(draft, baseline).length)) {
+      const record: HeldDraft = { id: ++heldSeq.current, draft, original: editingOriginal, baseline, previous };
+      setHeld((list) => [record, ...list]);
+    }
+    setPrevious(null);
+  }
+
+  function loadDraft(next: Draft) {
+    setEditing(next.profile);
+    setArgsText(next.argsText);
+    setArgsDirty(next.argsDirty);
+    setExtraRows(next.extraRows);
+    setEnvRows(next.envRows);
+    setAdvanced(next.argsText || next.extraRows.length || next.envRows.length || next.profile.allow_loader_env ? true : null);
+    setErrors([]);
+    setStartResult(null);
+    setPresetId("");
+  }
+
+  function applyDraft(next: Draft, label: string) {
+    if (draft) setPrevious({ draft, label });
+    loadDraft(next);
+  }
+
+  function dismissDraft(record: HeldDraft) {
+    setHeld((list) => list.filter((item) => item.id !== record.id));
+  }
+
+  function resumeDraft(record: HeldDraft) {
+    holdDraft();
+    dismissDraft(record);
+    startWhenOpen.current = null;
+    revealEditor();
+    setSelectedDefault(null);
+    setPrevious(record.previous);
+    setBaseline(record.baseline);
+    loadDraft(record.draft);
+    // If a profile changed while its draft was parked, require a new name or a confirmed overwrite.
+    const saved = profiles.find((p) => p.name === record.original);
+    setEditingOriginal(saved && !changedFields(fromProfile(saved), record.baseline).length ? saved.name : null);
   }
 
   function handleNew() {
+    holdDraft();
+    startWhenOpen.current = null;
     revealEditor();
     setSelectedDefault(null);
-    setEditing({ name: "new-profile", ...DEFAULT_PROFILE });
-    loadAdvanced(null);
+    const blank = fromProfile({ name: "new-profile", ...DEFAULT_PROFILE });
+    setBaseline(blank);
+    loadDraft(blank);
     setEditingOriginal(null);
-    setErrors([]);
-    setStartResult(null);
   }
 
   function handleEdit(profile: Profile) {
+    holdDraft();
     setSelectedDefault(null);
     revealEditor();
-    setEditing({ ...profile });
-    loadAdvanced(profile);
+    const initial = fromProfile(profile);
+    setBaseline(initial);
+    loadDraft(initial);
     setEditingOriginal(profile.name);
-    setErrors([]);
-    setStartResult(null);
   }
 
   /** A copy of the open profile under a free name, unsaved, to try one change against the original. */
   function handleDuplicate() {
     if (!editing) return;
+    holdDraft();
+    setBaseline(fromProfile({ name: "new-profile", ...DEFAULT_PROFILE }));
     revealEditor();
     const taken = new Set(profiles.map((p) => p.name.toLowerCase()));
     let n = 2;
@@ -391,6 +449,7 @@ export default function Profiles() {
     if (argsDirty) {
       // Rust splits the raw-arguments box, so the preview and the saved profile always agree.
       const split = await uxApi.commandPreview(profile, argsText);
+      if (draftRef.current !== draft) return null;
       if (split.parse_error) {
         setErrors([`Raw arguments: ${split.parse_error}`]);
         return null;
@@ -399,40 +458,44 @@ export default function Profiles() {
       else delete profile.args;
     }
     const problems = await api.profileValidate(profile);
+    if (draftRef.current !== draft) return null;
     if (problems.length > 0) {
       setErrors(problems);
       return null;
     }
     const refused = await refusedFlags(profile);
+    if (draftRef.current !== draft) return null;
     if (refused.length > 0 && !window.confirm(`llama-server would refuse to start with this profile:\n\n${refused.map((w) => `- ${w}`).join("\n")}\n\nGo on anyway?`)) return null;
     return profile;
   }
 
   /** `copy`: keep the original under its old name and save this one as a new profile. */
   async function handleSave(opts: { copy?: boolean } = {}) {
-    if (!editing) return;
+    // The store treats capitalization variants as a collision. Never delete a working
+    // profile before a replacement has been saved successfully.
+    if (!editing || saving || spellingClash(profiles, editing.name)) return;
     setSaving(true);
     try {
       const profile = await formProfile();
-      if (!profile) return;
+      if (!profile || draftRef.current !== draft) return;
       const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
       const original = opts.copy ? null : editingOriginal;
       const clash = profiles.find((p) => same(p.name, profile.name) && !(original && same(p.name, original)));
       if (clash && !window.confirm(`A profile named "${clash.name}" already exists. Replace it with this one?`)) return;
-      if (clash && clash.name !== profile.name) await api.profileDelete(clash.name);
       const renamed = original && original !== profile.name;
-      // A rename that only changes case is the same file on Windows: remove the old one first.
-      if (renamed && same(original, profile.name)) await api.profileDelete(original);
       await api.profileSave(profile);
       // A rename keeps one profile, not a copy under the old name.
       if (renamed && !same(original, profile.name)) await api.profileDelete(original);
       setProfiles(await api.profilesList());
       void refreshDefaults();
+      if (draftRef.current !== draft) return;
+      setPrevious(null);
+      setBaseline(null);
       setEditing(null);
       setEditingOriginal(null);
       setStartResult(null);
     } catch (e: unknown) {
-      setErrors([errorText(e)]);
+      if (draftRef.current === draft) setErrors([errorText(e)]);
     } finally {
       setSaving(false);
     }
@@ -444,15 +507,16 @@ export default function Profiles() {
     let asked: Profile | null = null;
     try {
       const profile = await formProfile();
-      if (!profile) return;
+      if (!profile || draftRef.current !== draft) return;
       setErrors([]);
       asked = opts.port ? { ...profile, port: opts.port } : profile;
       const result = opts.replace ? await api.engineStart(asked, { replace: true }) : await api.engineStart(asked);
-      setStartResult({ url: result.base_url, command: result.command ?? [], model: profile.model, engine: profile.engine, notApplied: result.not_applied ?? [], started: result });
+      if (draftRef.current === draft) setStartResult({ url: result.base_url, command: result.command ?? [], model: profile.model, engine: profile.engine, notApplied: result.not_applied ?? [], started: result });
       void trackStarted(result);
     } catch (e: unknown) {
       const error = errorText(e);
-      setStartResult({ error, refusal: asked ? await refusalAfter({ engine: asked.engine, profile: asked }, error) : null });
+      const refusal = asked ? await refusalAfter({ engine: asked.engine, profile: asked }, error) : null;
+      if (draftRef.current === draft) setStartResult({ error, refusal });
     }
   }
 
@@ -461,21 +525,24 @@ export default function Profiles() {
     try {
       await api.engineStop(editing.name);
     } catch (e: unknown) {
-      setErrors([errorText(e)]);
+      if (draftRef.current === draft) setErrors([errorText(e)]);
     }
   }
 
   async function handleDelete() {
-    if (!editing || !window.confirm(`Delete profile "${editing.name}"?`)) return;
+    if (!editing || editing.name !== editingOriginal || !window.confirm(`Delete profile "${editing.name}"?`)) return;
     try {
       await api.profileDelete(editing.name);
       setProfiles(await api.profilesList());
       void refreshDefaults();
+      if (draftRef.current !== draft) return;
+      setPrevious(null);
+      setBaseline(null);
       setEditing(null);
       setEditingOriginal(null);
       setStartResult(null);
     } catch (e: unknown) {
-      setErrors([errorText(e)]);
+      if (draftRef.current === draft) setErrors([errorText(e)]);
     }
   }
 
@@ -513,7 +580,7 @@ export default function Profiles() {
       );
     }
     const e = editing;
-    const exists = profiles.some((p) => p.name === e.name);
+    const exists = editingOriginal === e.name && profiles.some((p) => p.name === editingOriginal);
     const meta = engineMeta(e.engine);
     const fromDefault = defaults?.defaults.find((d) => d.id === e.name);
     const fromStatus = defaults?.status.find((x) => x.id === e.name);
@@ -532,6 +599,7 @@ export default function Profiles() {
     };
     // Ctrl+S saves and Ctrl+Enter starts from anywhere in the editor, the Advanced box included.
     const onKeys = (ev: React.KeyboardEvent) => {
+      if ((ev.target as HTMLElement).closest('[role="dialog"]')) return;
       const mod = ev.ctrlKey || ev.metaKey;
       if (!mod || ev.altKey) return;
       if (ev.key.toLowerCase() === "s") {
@@ -556,6 +624,12 @@ export default function Profiles() {
             </Badge>
           )}
         </div>
+
+        {draft && baseline && (
+          <DraftReview key={opening} profiles={profiles} draft={draft} baseline={baseline} original={editingOriginal}
+            previous={previous} apply={applyDraft}
+            undo={() => { if (previous) applyDraft(previous.draft, previous.label === "Redo" ? "Undo" : "Redo"); }} />
+        )}
 
         <form
           id="profile-form"
@@ -610,12 +684,7 @@ export default function Profiles() {
               {preset && (
                 <>
                   <Button onClick={() => {
-                    const draft = { ...preset.profile, name: e.name, model: e.model };
-                    setEditing(draft);
-                    loadAdvanced(draft);
-                    setErrors([]);
-                    setStartResult(null);
-                    setPresetId("");
+                    applyDraft(fromProfile({ ...preset.profile, name: e.name, model: e.model }), "Undo preset");
                   }}>Use preset</Button>
                   <p className="small muted">{preset.tradeoff} Replaces draft settings including advanced options. Keeps your name and model.</p>
                 </>
@@ -834,6 +903,7 @@ export default function Profiles() {
             {ENGINE_OPTIONS.map((k) => <option key={k} value={k}>{ENGINE_NAMES[k]}</option>)}
           </select>
         </label>
+        <HeldDrafts drafts={held} onResume={resumeDraft} onDismiss={dismissDraft} />
         <section aria-label="Saved profiles" className="stack" style={{ gap: 8 }}>
           <div className="side-head"><h2>Your profiles</h2>{loaded && <span className="small subtle num">{shownProfiles.length}</span>}</div>
           {profiles.length > 3 && (
