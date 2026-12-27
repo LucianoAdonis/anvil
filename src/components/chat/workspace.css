@@ -53,3 +53,13 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+.chat-page .chat-branch-review { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 10px; }
+.chat-page .chat-branch-review section {
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  padding: 14px;
+  max-height: 42vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.chat-page .chat-branch-review p { white-space: pre-wrap; }

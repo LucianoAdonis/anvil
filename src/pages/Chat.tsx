@@ -25,6 +25,7 @@ import { useChatDrafts } from "../components/chat/useChatDrafts";
 import { identifyMessages, useChatIndex } from "../components/chat/useChatIndex";
 import "../components/chat/workspace.css";
 import { LibraryPanel, type LibraryTab } from "../components/chat/LibraryPanel";
+import { BranchReview, relatives } from "../components/chat/BranchReview";
 import { BranchDialog } from "../components/chat/BranchDialog";
 import { ThreadNavigator } from "../components/chat/ThreadNavigator";
 import { MessageView } from "../components/chat/MessageView";
@@ -133,6 +134,7 @@ export default function Chat({ onNavigate, active = true }: {
   const [threadTarget, setThreadTarget] = useState<string | null>(null);
   const findRef = useRef<HTMLInputElement | null>(null);
   const [branchId, setBranchId] = useState<string | null>(null);
+  const [reviewBranches, setReviewBranches] = useState(false);
   const [attachError, setAttachError] = useState<string | null>(null);
   const [job, setJob] = useState<RunningJob | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -194,6 +196,7 @@ export default function Chat({ onNavigate, active = true }: {
       setThreadFind(null);
       setThreadTarget(null);
       setBranchId(null);
+      setReviewBranches(false);
       ++openSeq.current;
     }
     chatRef.current = next;
@@ -796,6 +799,7 @@ export default function Chat({ onNavigate, active = true }: {
   const branchAt = branchId ? chat.messages.findIndex(m => m.id === branchId) : -1;
   const canBranch = !!chat.created_at && !busy && !paced;
   const originalId = index.parents.get(chat.id);
+  const links = useMemo(() => relatives(chat.id, index.parents), [chat.id, index.parents]);
   const createBranch = async (title: string, revise: boolean) => {
     if (!canBranch || branchAt < 0 || chatRef.current.id !== chat.id || jobRef.current || pacedRef.current) {
       throw new Error("Wait for the current reply to finish and choose a message again.");
@@ -1077,6 +1081,7 @@ export default function Chat({ onNavigate, active = true }: {
     { label: naming ? "Naming..." : "Name with the model", icon: "sparkles", disabled: naming || !model || !hasUserMessage, onSelect: nameWithModel },
     { label: chat.pinned ? "Unpin" : "Pin to top", icon: "pin", disabled: !chat.created_at, onSelect: () => changeChat(chat.id, (c) => ({ ...c, pinned: !c.pinned })) },
     { label: "Branch this chat", icon: "layers", disabled: !lastMsg || !canBranch, onSelect: () => setBranchId(lastMsg.id) },
+    ...(links.length ? [{ label: "Compare branches", icon: "layers" as const, disabled: !canBranch, onSelect: () => setReviewBranches(true) }] : []),
     ...(originalId ? [{ label: "Open original chat", icon: "link" as const, onSelect: () => void openChat(originalId) }] : []),
     { label: "Export as Markdown", icon: "download", disabled: !chat.created_at, onSelect: () => exportChats([chat.id], "markdown") },
     { label: index.archived.has(chat.id) ? "Restore from archive" : "Archive chat", icon: "folder", disabled: !chat.created_at, onSelect: () => index.toggleArchive(chat.id) },
@@ -1341,6 +1346,10 @@ export default function Chat({ onNavigate, active = true }: {
 
       {presetsOpen && presetView && (
         <PresetsModal view={presetView} onView={setPresetView} onApply={applyPresetToChat} initialDraft={presetsOpen.draft} onClose={() => setPresetsOpen(null)} />
+      )}
+
+      {reviewBranches && links.length > 0 && canBranch && (
+        <BranchReview chat={chat} links={links} summaries={summaries} onOpen={showChat} onClose={() => setReviewBranches(false)} />
       )}
 
       {branchAt >= 0 && (

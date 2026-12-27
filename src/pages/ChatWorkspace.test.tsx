@@ -543,3 +543,66 @@ describe("Independent local chat branches", () => {
     expect(chatApi.save).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("Reviewing related chats", () => {
+  const child: SavedChat = {
+    ...convo, id: "branch-1", title: "Alternative", messages: [
+      ...convo.messages.slice(0, 2), { ...convo.messages[2], id: "alternative", content: "A different third prompt" },
+    ],
+  };
+  const review = () => within(screen.getByRole("dialog", { name: "Compare branches" }));
+  const compare = async () => {
+    localStorage.setItem("anvil.chat.index.v1", JSON.stringify({ parents: [[child.id, convo.id], [lab.id, convo.id]] }));
+    vi.mocked(chatApi.list).mockResolvedValue([child, convo, lab].map(f.chatSummary));
+    await load(child);
+    fireEvent.click(header().getByRole("button", { name: "Chat actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Compare branches" }));
+  };
+
+  it("starts where the visible text diverges, handles unequal lengths and opens a related chat", async () => {
+    vi.mocked(chatApi.get).mockImplementation(async id => id === convo.id ? convo : lab);
+    await compare();
+    expect(await review().findByText(/2 shared messages/)).toBeVisible();
+    expect(review().getByText("A third prompt")).toBeVisible();
+    expect(review().getByText("A different third prompt")).toBeVisible();
+    expect(review().queryByText("Another LOCATION")).toBeNull();
+    expect(review().queryByText(/private/)).toBeNull();
+    fireEvent.click(review().getByRole("button", { name: "Next difference" }));
+    expect(review().getByText(/No message here/)).toBeVisible();
+    expect(review().getByText(/const total/)).toBeVisible();
+    fireEvent.change(review().getByLabelText("Compare current chat with"), { target: { value: lab.id } });
+    expect(await review().findByText(lab.messages[0].content)).toBeVisible();
+    fireEvent.click(review().getByRole("button", { name: "Open related chat" }));
+    expect(header().getByRole("button", { name: lab.title })).toBeVisible();
+    expect(chatApi.get).toHaveBeenCalledTimes(3);
+    expect(chatApi.save).not.toHaveBeenCalled();
+    noSend();
+  });
+
+  it("can retry a missing original and report an unchanged branch", async () => {
+    vi.mocked(chatApi.get).mockImplementation(async id => {
+      if (id === child.id) return child;
+      throw new Error("The original is unavailable.");
+    });
+    await compare();
+    expect(await review().findByRole("alert")).toHaveTextContent("unavailable");
+    vi.mocked(chatApi.get).mockResolvedValueOnce({ ...convo, messages: child.messages });
+    fireEvent.click(review().getByRole("button", { name: "Retry" }));
+    expect(await review().findByText("No differences in message text or file names.")).toBeVisible();
+    expect(chatApi.save).not.toHaveBeenCalled();
+    noSend();
+  });
+
+  it("discards a stale comparison when a different branch is selected", async () => {
+    const pending = deferred<SavedChat>();
+    vi.mocked(chatApi.get).mockImplementation(async id => id === convo.id ? pending.promise : lab);
+    await compare();
+    fireEvent.change(review().getByLabelText("Compare current chat with"), { target: { value: lab.id } });
+    expect(await review().findByText(lab.messages[0].content)).toBeVisible();
+    await act(async () => pending.resolve(convo));
+    expect(review().getByText(lab.messages[0].content)).toBeVisible();
+    expect(review().queryByText("A third prompt")).toBeNull();
+    expect(chatApi.save).not.toHaveBeenCalled();
+    noSend();
+  });
+});
