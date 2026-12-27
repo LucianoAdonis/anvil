@@ -16,7 +16,7 @@ const button = (name: string) => screen.getByRole("button", { name });
 const input = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
 
 async function open(profile: Partial<Profile>) {
-  vi.mocked(api.profilesList).mockResolvedValueOnce([{ ...profiles[0], name: "fixture", ...profile }]);
+  vi.mocked(api.profilesList).mockResolvedValue([{ ...profiles[0], name: "fixture", ...profile }]);
   render(<Profiles />);
   await userEvent.click(await screen.findByText("fixture"));
 }

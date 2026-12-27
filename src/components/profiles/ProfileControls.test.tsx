@@ -12,7 +12,7 @@ import { library, profileEffect, profiles } from "../../test/fixtures";
 import Profiles from "../../pages/Profiles";
 
 async function open(profile: Partial<Profile> = {}) {
-  vi.mocked(api.profilesList).mockResolvedValueOnce([{ ...profiles[0], ...profile }]);
+  vi.mocked(api.profilesList).mockResolvedValue([{ ...profiles[0], ...profile }]);
   render(<Profiles />);
   await userEvent.click(await screen.findByText(profiles[0].name));
 }

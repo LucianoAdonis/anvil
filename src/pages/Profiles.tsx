@@ -13,7 +13,7 @@ import { HelpTip } from "../components/help/HelpTip";
 import { AdvancedEditor, joinArgs, loaderEnvVar, rowProblems, useCommandPreview, withRows, type KvRow } from "../components/profiles/AdvancedEditor";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { CacheControls, ExpertsField, SamplingFields } from "../components/profiles/ProfileControls";
-import { changedFields, DraftReview, HeldDrafts, fromProfile, spellingClash, type Draft, type HeldDraft, type RestorePoint } from "../components/profiles/DraftReview";
+import { changedFields, DraftReview, HeldDrafts, fromProfile, spellingClash, undoDraft, type Draft, type HeldDraft, type RestorePoint } from "../components/profiles/DraftReview";
 import { EffectPanel } from "../components/profiles/EffectPanel";
 import { ModelPaths, type ScanState } from "../components/profiles/ModelPaths";
 import { LmStudioLoaded } from "../components/profiles/LmStudioLoaded";
@@ -141,7 +141,11 @@ export default function Profiles() {
   const [editingOriginal, setEditingOriginal] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [startResult, setStartResult] = useState<{ url: string; command: string[]; model: string; engine: EngineKind; notApplied: string[]; started?: StartedEngine } | { error: string; refusal?: Refusal | null } | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [writing, setWriting] = useState<"save" | "delete" | null>(null);
+  const [writeNote, setWriteNote] = useState("");
+  const [listFailed, setListFailed] = useState(false);
+  const listRequest = useRef(0);
+  const writeLock = useRef(false);
   const [advancedChoice, setAdvanced] = useState<boolean | null>(null);
   const [advancedDefault, setAdvancedDefault] = useState(false);
   const [argsText, setArgsText] = useState("");
@@ -215,12 +219,25 @@ export default function Profiles() {
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [restoreMsg, setRestoreMsg] = useState<string | null>(null);
 
+  async function readProfiles() {
+    const request = ++listRequest.current;
+    try {
+      const list = await api.profilesList();
+      if (request === listRequest.current) {
+        setProfiles(list);
+        setListFailed(false);
+      }
+      return list;
+    } catch (error) {
+      if (request === listRequest.current) setListFailed(true);
+      throw error;
+    } finally {
+      if (request === listRequest.current) setLoaded(true);
+    }
+  }
+
   useEffect(() => {
-    const profilesP = api
-      .profilesList()
-      .then((list) => { setProfiles(list); return list; })
-      .catch((e) => { console.error(e); return [] as Profile[]; })
-      .finally(() => setLoaded(true));
+    const profilesP = readProfiles().catch(() => []);
     api.settingsGet().then((s) => setAdvancedDefault(!!s?.show_advanced)).catch(() => setAdvancedDefault(false));
     void refreshLibrary();
     // The page never opens empty: the first built-in default for a running engine (or the first
@@ -269,7 +286,7 @@ export default function Profiles() {
     setApplyResult(null);
     try {
       const profile = await defaultsApi.apply(d.id, model, null);
-      setProfiles(await api.profilesList());
+      await readProfiles();
       void refreshDefaults();
       if (!start) {
         setApplyResult({ profile, started: null });
@@ -313,7 +330,7 @@ export default function Profiles() {
     try {
       const out = await defaultsApi.restore();
       setRestoreOpen(false);
-      setProfiles(await api.profilesList());
+      await readProfiles();
       await refreshDefaults();
       const parts = [];
       if (out.unhidden.length) parts.push(`${out.unhidden.length} shown again`);
@@ -339,9 +356,8 @@ export default function Profiles() {
     const p = profiles.find((x) => x.name === name);
     if (p) open(p);
     else
-      api.profilesList().then((list) => {
+      readProfiles().then((list) => {
         if (request !== profileRequest.current || draftRef.current !== draft) return;
-        setProfiles(list);
         const q = list.find((x) => x.name === name);
         if (q) open(q);
       }).catch(() => {
@@ -378,7 +394,7 @@ export default function Profiles() {
   function holdDraft() {
     ++profileRequest.current;
     startWhenOpen.current = null;
-    if (draft && baseline && (previous || changedFields(draft, baseline).length)) {
+    if (draft && baseline && (undoDraft(draft, previous) || changedFields(draft, baseline).length)) {
       const record: HeldDraft = { id: ++heldSeq.current, draft, original: editingOriginal, baseline, previous };
       setHeld((list) => [record, ...list]);
     }
@@ -398,7 +414,7 @@ export default function Profiles() {
   }
 
   function applyDraft(next: Draft, label: string) {
-    if (draft) setPrevious({ draft, label });
+    if (draft) setPrevious({ draft, after: next, label });
     loadDraft(next);
   }
 
@@ -495,35 +511,68 @@ export default function Profiles() {
     return profile;
   }
 
+  /** Re-read instead of inferring absence from an empty, stale or not-yet-loaded sidebar. */
+  async function verifiedList(original: string | null) {
+    const fresh = await readProfiles().catch(() => null);
+    if (draftRef.current !== draft) return null;
+    if (!fresh) {
+      setErrors(["Could not verify saved profiles. The draft is unchanged. Try again when the list is available."]);
+      return null;
+    }
+    if (original) {
+      const saved = fresh.find((p) => p.name === original);
+      if (!saved || !baseline || changedFields(fromProfile(saved), baseline).length) {
+        setEditingOriginal(null);
+        setErrors(["The saved profile changed or disappeared while you were editing it. Your draft is intact. Review the saved profiles or choose a new name."]);
+        return null;
+      }
+    }
+    return fresh;
+  }
+
+  async function finishWrite(outcome: string, partial = false) {
+    const list = await readProfiles().catch(() => null);
+    void refreshDefaults();
+    if (partial || !list) setWriteNote(list ? outcome : outcome + " Could not refresh saved profiles. Reload the list to check the files.");
+    if (draftRef.current !== draft) return;
+    setEditingOriginal(null);
+    if (partial || !list) return;
+    setPrevious(null);
+    setBaseline(null);
+    setEditing(null);
+    setStartResult(null);
+  }
+
   /** `copy`: keep the original under its old name and save this one as a new profile. */
   async function handleSave(opts: { copy?: boolean } = {}) {
-    // The store treats capitalization variants as a collision. Never delete a working
-    // profile before a replacement has been saved successfully.
-    if (!editing || saving || spellingClash(profiles, editing.name)) return;
-    setSaving(true);
+    if (!editing || writeLock.current || applyBusy) return;
+    writeLock.current = true;
+    setWriting("save");
+    setWriteNote("");
     try {
       const profile = await formProfile();
       if (!profile || draftRef.current !== draft) return;
-      const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
       const original = opts.copy ? null : editingOriginal;
-      const clash = profiles.find((p) => same(p.name, profile.name) && !(original && same(p.name, original)));
+      const fresh = await verifiedList(original);
+      if (!fresh || draftRef.current !== draft || spellingClash(fresh, profile.name)) return;
+      const clash = fresh.find((p) => p.name === profile.name && p.name !== original);
       if (clash && !window.confirm(`A profile named "${clash.name}" already exists. Replace it with this one?`)) return;
-      const renamed = original && original !== profile.name;
       await api.profileSave(profile);
-      // A rename keeps one profile, not a copy under the old name.
-      if (renamed && !same(original, profile.name)) await api.profileDelete(original);
-      setProfiles(await api.profilesList());
-      void refreshDefaults();
-      if (draftRef.current !== draft) return;
-      setPrevious(null);
-      setBaseline(null);
-      setEditing(null);
-      setEditingOriginal(null);
-      setStartResult(null);
+      if (original && original !== profile.name) {
+        try {
+          await api.profileDelete(original);
+        } catch {
+          await finishWrite(`Saved “${profile.name}” but could not remove “${original}”. Check both names before trying again.`, true);
+          return;
+        }
+      }
+      await finishWrite(`Saved “${profile.name}”.`);
     } catch (e: unknown) {
       if (draftRef.current === draft) setErrors([errorText(e)]);
+      else setWriteNote("The profile could not be saved. Check your unsaved drafts.");
     } finally {
-      setSaving(false);
+      writeLock.current = false;
+      setWriting(null);
     }
   }
 
@@ -556,19 +605,21 @@ export default function Profiles() {
   }
 
   async function handleDelete() {
-    if (!editing || editing.name !== editingOriginal || !window.confirm(`Delete profile "${editing.name}"?`)) return;
+    if (!editing || editing.name !== editingOriginal || writeLock.current || applyBusy) return;
+    writeLock.current = true;
+    setWriting("delete");
+    setWriteNote("");
     try {
+      if (!await verifiedList(editingOriginal) || draftRef.current !== draft) return;
+      if (!window.confirm(`Delete profile "${editing.name}"?`)) return;
       await api.profileDelete(editing.name);
-      setProfiles(await api.profilesList());
-      void refreshDefaults();
-      if (draftRef.current !== draft) return;
-      setPrevious(null);
-      setBaseline(null);
-      setEditing(null);
-      setEditingOriginal(null);
-      setStartResult(null);
+      await finishWrite(`Deleted “${editing.name}”.`);
     } catch (e: unknown) {
       if (draftRef.current === draft) setErrors([errorText(e)]);
+      else setWriteNote("The profile could not be deleted. Check your saved profiles.");
+    } finally {
+      writeLock.current = false;
+      setWriting(null);
     }
   }
 
@@ -584,7 +635,7 @@ export default function Profiles() {
           engines={engines}
           library={library}
           modelPathFor={modelPathFor}
-          busy={applyBusy}
+          busy={applyBusy || !!writing}
           result={applyResult}
           onApply={(model, start) => void applyDefault(d, model, start)}
           onDuplicate={(model) => duplicateDefault(d, model)}
@@ -630,7 +681,7 @@ export default function Profiles() {
       if (!mod || ev.altKey) return;
       if (ev.key.toLowerCase() === "s") {
         ev.preventDefault();
-        if (!saving) void handleSave();
+        if (!writing) void handleSave();
       } else if (ev.key === "Enter" && exists && !renaming) {
         ev.preventDefault();
         void handleStart();
@@ -653,8 +704,7 @@ export default function Profiles() {
 
         {draft && baseline && (
           <DraftReview key={opening} profiles={profiles} draft={draft} baseline={baseline} original={editingOriginal}
-            previous={previous} apply={applyDraft}
-            undo={() => { if (previous) applyDraft(previous.draft, previous.label === "Redo" ? "Undo" : "Redo"); }} />
+            previous={previous} apply={applyDraft} />
         )}
 
         <form
@@ -885,11 +935,11 @@ export default function Profiles() {
         )}
 
         <div className="card-foot wrap" style={{ marginTop: 20 }}>
-          <Button type="submit" form="profile-form" variant="primary" icon="check" loading={saving} title={`Save (${MOD}+S)`}>
+          <Button type="submit" form="profile-form" variant="primary" icon="check" loading={writing === "save"} disabled={!!writing || applyBusy} title={`Save (${MOD}+S)`}>
             {renaming ? "Rename" : "Save"}
           </Button>
           {renaming && (
-            <Button icon="copy" onClick={() => void handleSave({ copy: true })} title={`Keep ${editingOriginal} and save this as a new profile`}>Save as copy</Button>
+            <Button icon="copy" disabled={!!writing || applyBusy} onClick={() => void handleSave({ copy: true })} title={`Keep ${editingOriginal} and save this as a new profile`}>Save as copy</Button>
           )}
           {exists && !renaming && (
             <>
@@ -907,7 +957,7 @@ export default function Profiles() {
                 Open in Optimize
               </Button>
               <span className="spacer" />
-              <Button variant="danger" icon="trash" onClick={handleDelete}>Delete</Button>
+              <Button variant="danger" icon="trash" disabled={!!writing || applyBusy} loading={writing === "delete"} onClick={handleDelete}>Delete</Button>
             </>
           )}
         </div>
@@ -933,6 +983,8 @@ export default function Profiles() {
         }
       />
 
+      {writeNote && <Notice tone="warn">{writeNote}</Notice>}
+      {listFailed && <Notice tone="warn">The saved profile list is unavailable. <Button size="sm" onClick={() => void readProfiles().catch(() => null)}>Reload profiles</Button></Notice>}
       {restoreMsg && <div style={{ marginBottom: 16 }}><Notice tone="success">{restoreMsg}</Notice></div>}
 
       <div className="split-left profiles-layout">

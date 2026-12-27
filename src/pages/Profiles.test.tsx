@@ -115,7 +115,8 @@ describe("Profiles", () => {
   it("asks before saving a llama.cpp profile with a flag the installed build would refuse", async () => {
     const refused = "--draft-max is not a flag this llama-server build knows; it would refuse to start. It was renamed: use --spec-draft-n-max";
     vi.mocked(uxApi.commandPreview).mockResolvedValue({ ...f.argsPreview, parsed: ["--draft-max", "8"], command: { ...f.argsPreview.command, warnings: [refused] } });
-    vi.mocked(api.profilesList).mockResolvedValueOnce([{ ...f.profiles[0], name: "coder", engine: "llamacpp", model: "C:/models/q.gguf", args: ["--draft-max", "8"] }]);
+    const saved = [{ ...f.profiles[0], name: "coder", engine: "llamacpp" as const, model: "C:/models/q.gguf", args: ["--draft-max", "8"] }];
+    vi.mocked(api.profilesList).mockResolvedValueOnce(saved).mockResolvedValueOnce(saved);
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     try {
       render(<Profiles />);

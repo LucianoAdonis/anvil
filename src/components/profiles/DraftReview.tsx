@@ -145,7 +145,15 @@ function Comparison({ profiles, draft, original, onApply, onClose }: {
   );
 }
 
-export type RestorePoint = { draft: Draft; label: string };
+export type RestorePoint = { draft: Draft; after: Draft; label: string };
+
+/** Restore the fields affected by that action only, preserving anything typed since. */
+export function undoDraft(draft: Draft, previous: RestorePoint | null) {
+  if (!previous) return null;
+  const edited = changedFields(draft, previous.after);
+  const fields = changedFields(previous.draft, previous.after).filter((key) => !edited.includes(key));
+  return fields.length ? withFields(draft, previous.draft, fields) : null;
+}
 export type HeldDraft = { id: number; draft: Draft; original: string | null; baseline: Draft; previous: RestorePoint | null };
 
 export function HeldDrafts({ drafts, onResume, onDismiss }: {
@@ -180,21 +188,24 @@ export function spellingClash(profiles: Profile[], name: string) {
   return profiles.find((p) => p.name !== name && p.name.toLowerCase() === name.toLowerCase());
 }
 
-export function DraftReview({ profiles, draft, baseline, original, previous, apply, undo }: {
+export function DraftReview({ profiles, draft, baseline, original, previous, apply }: {
   profiles: Profile[]; draft: Draft; baseline: Draft; original: string | null; previous: RestorePoint | null;
-  apply: (next: Draft, label: string) => void; undo: () => void;
+  apply: (next: Draft, label: string) => void;
 }) {
   const [comparing, setComparing] = useState(false);
   const fields = changedFields(draft, baseline);
+  const restored = undoDraft(draft, previous);
   const spelling = spellingClash(profiles, draft.profile.name);
   const clash = profiles.find((p) => p.name !== original && p.name === draft.profile.name);
   const canCompare = profiles.some((p) => p.name !== original);
-  if (!canCompare && !fields.length && !previous && !clash && !spelling) return null;
+  if (!canCompare && !fields.length && !restored && !clash && !spelling) return null;
   return (
     <div className="profile-differences">
       <div className="row">
         {canCompare && <Button size="sm" onClick={() => setComparing(true)}>Compare settings</Button>}
-        {previous && <Button size="sm" onClick={undo}>{previous.label}</Button>}
+        {previous && restored && (
+          <Button size="sm" onClick={() => apply(restored, previous.label === "Redo" ? "Undo" : "Redo")}>{previous.label}</Button>
+        )}
         {fields.length > 0 && <Button size="sm" variant="ghost" onClick={() => apply(baseline, "Undo revert")}>Revert draft</Button>}
       </div>
       {spelling && (

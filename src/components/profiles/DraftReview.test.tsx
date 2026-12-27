@@ -20,7 +20,7 @@ const sample: Profile = {
 const other: Profile = { ...sample, engine: "ollama", name: "other" };
 
 async function open() {
-  vi.mocked(api.profilesList).mockResolvedValueOnce([source, sample, other]);
+  vi.mocked(api.profilesList).mockResolvedValue([source, sample, other]);
   render(<Profiles />);
   await userEvent.click(await screen.findByText("baseline"));
 }
@@ -157,7 +157,7 @@ describe("profile drafts", () => {
     fireEvent.change(field("Context"), { target: { value: "2048" } });
     await userEvent.click(within(screen.getByRole("region", { name: "Saved profiles" })).getByText("baseline"));
     fireEvent.change(field("Context"), { target: { value: "4096" } });
-    vi.mocked(api.profilesList).mockResolvedValueOnce([{ ...source, context: 4096 }, sample, other]);
+    vi.mocked(api.profilesList).mockResolvedValueOnce([source, sample, other]).mockResolvedValue([{ ...source, context: 4096 }, sample, other]);
     await userEvent.click(button("Save"));
     await waitFor(() => expect(api.profileSave).toHaveBeenCalledTimes(1));
     await userEvent.click(button("Resume baseline"));
@@ -196,5 +196,89 @@ describe("profile drafts", () => {
     expect(api.profileDelete).not.toHaveBeenCalled();
     expect(api.profileSave).not.toHaveBeenCalled();
     confirm.mockRestore();
+  });
+
+  it("undoes only untouched parts of a transfer and keeps later changes", async () => {
+    await open();
+    await userEvent.click(button("Compare settings"));
+    const dialog = within(await screen.findByRole("dialog"));
+    await userEvent.click(dialog.getByLabelText("Use Context"));
+    await userEvent.click(dialog.getByLabelText("Use Parallel"));
+    await userEvent.click(dialog.getByRole("button", { name: "Apply 2 settings" }));
+    fireEvent.change(field("Context"), { target: { value: "2048" } });
+    fireEvent.change(field("Model"), { target: { value: "edited-later" } });
+    await userEvent.click(button("Undo transfer"));
+    expect(field("Context")).toHaveValue("2048");
+    expect(field("Model")).toHaveValue("edited-later");
+    expect(field("Parallel")).toHaveValue("1");
+    await userEvent.click(button("Redo"));
+    expect(field("Parallel")).toHaveValue("4");
+    expect(field("Context")).toHaveValue("2048");
+  });
+
+  it("requires a fresh profile list before saving even when another profile appears after mount", async () => {
+    await open();
+    await userEvent.click(button("New profile"));
+    vi.mocked(api.profilesList).mockRejectedValueOnce(new Error("read failed"));
+    await userEvent.click(button("Save"));
+    expect(await screen.findByText(/could not verify saved profiles/i)).toBeVisible();
+    expect(api.profileSave).not.toHaveBeenCalled();
+    vi.mocked(api.profilesList).mockResolvedValueOnce([{ ...source, name: "new-profile" }]);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false);
+    await userEvent.click(button("Save"));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Replace it"));
+    expect(api.profileSave).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
+  it("retains the draft without overwriting a changed source or deleting it on rename", async () => {
+    await open();
+    fireEvent.change(field("Name"), { target: { value: "renamed" } });
+    vi.mocked(api.profilesList).mockResolvedValueOnce([{ ...source, context: 4096 }]);
+    await userEvent.click(button("Rename"));
+    expect(await screen.findByText(/changed or disappeared/i)).toBeVisible();
+    expect(field("Name")).toHaveValue("renamed");
+    expect(api.profileSave).not.toHaveBeenCalled();
+    expect(api.profileDelete).not.toHaveBeenCalled();
+  });
+
+  it("blocks delete while a save is pending", async () => {
+    await open();
+    const saving = deferred<void>();
+    vi.mocked(api.profileSave).mockReturnValueOnce(saving.promise);
+    await userEvent.click(button("Save"));
+    await waitFor(() => expect(api.profileSave).toHaveBeenCalledOnce());
+    expect(button("Delete")).toBeDisabled();
+    fireEvent.click(button("Delete"));
+    expect(api.profileDelete).not.toHaveBeenCalled();
+    await act(async () => saving.resolve());
+  });
+
+  it("blocks keyboard save during a pending deletion", async () => {
+    await open();
+    const deleting = deferred<void>();
+    vi.mocked(api.profileDelete).mockReturnValueOnce(deleting.promise);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(true);
+    await userEvent.click(button("Delete"));
+    await waitFor(() => expect(api.profileDelete).toHaveBeenCalledOnce());
+    expect(button("Save")).toBeDisabled();
+    fireEvent.keyDown(field("Name"), { ctrlKey: true, key: "s" });
+    expect(api.profileValidate).not.toHaveBeenCalled();
+    await act(async () => deleting.resolve());
+    confirm.mockRestore();
+  });
+
+  it("reports a partially saved rename and refreshes the two stored names", async () => {
+    await open();
+    fireEvent.change(field("Name"), { target: { value: "renamed" } });
+    vi.mocked(api.profilesList).mockResolvedValueOnce([source]).mockResolvedValueOnce([source, { ...source, name: "renamed" }]);
+    vi.mocked(api.profileDelete).mockRejectedValueOnce(new Error("file busy"));
+    await userEvent.click(button("Rename"));
+    expect(await screen.findByText(/saved.*renamed.*could not remove.*baseline/i)).toBeVisible();
+    const saved = within(screen.getByRole("region", { name: "Saved profiles" }));
+    expect(saved.getByText("baseline")).toBeVisible();
+    expect(saved.getByText("renamed")).toBeVisible();
+    expect(api.profileSave).toHaveBeenCalledOnce();
+    expect(api.profileDelete).toHaveBeenCalledOnce();
   });
 });

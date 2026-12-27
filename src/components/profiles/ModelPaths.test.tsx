@@ -16,7 +16,7 @@ const old = "/previous/" + model.file_name;
 const usePath = (path: string) => screen.getByRole("button", { name: "Use path " + path });
 
 async function open(changes: Partial<Profile>, files = library) {
-  vi.mocked(api.profilesList).mockResolvedValueOnce([{ ...profiles[0], engine: "llamacpp", name: "fixture", ...changes }]);
+  vi.mocked(api.profilesList).mockResolvedValue([{ ...profiles[0], engine: "llamacpp", name: "fixture", ...changes }]);
   vi.mocked(api.libraryScan).mockResolvedValueOnce(files);
   render(<Profiles />);
   await userEvent.click(await screen.findByText("fixture"));
