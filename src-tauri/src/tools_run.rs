@@ -277,6 +277,9 @@ fn runs() -> &'static Runs {
 pub struct AgentRequest {
     pub base_url: String,
     pub model: String,
+    /// The engine advertised this model as remote, even through a loopback gateway.
+    #[serde(default)]
+    pub remote_model: bool,
     /// OpenAI chat messages (text or content parts), ending with the user's turn.
     pub messages: Vec<Value>,
     /// Server ids from tools.json; each must be enabled.
@@ -405,7 +408,7 @@ pub fn agent_run(app: AppHandle, state: State<'_, AppState>, req: AgentRequest) 
     // Servers not in the catalog: their tools' read-only hints are not trusted (15-7).
     let custom: Vec<String> = req.servers.iter().filter(|id| !catalog.servers.iter().any(|e| &e.id == *id)).cloned().collect();
     // Tool results go to the model's endpoint: off this PC, every call waits for approval.
-    let remote = !agent::is_loopback_url(&req.base_url);
+    let remote = agent::remote_model(&req.base_url, &req.model, req.remote_model);
     for id in &req.servers {
         let setting = cfg.get(id).filter(|s| s.enabled).ok_or_else(|| Error::Invalid(format!("{id} is not enabled on the Tools page")))?;
         specs.push(config::launch_spec(setting, &catalog)?);
@@ -475,7 +478,7 @@ pub fn agent_run(app: AppHandle, state: State<'_, AppState>, req: AgentRequest) 
                 line.push_str(&format!(". They fill much of the {ctx}-token context; turn off servers this chat does not need"));
             }
             if remote {
-                line.push_str(". The model's endpoint is not on this PC, so every call waits for your Allow");
+                line.push_str(". The model may receive results off this PC. Every MCP call waits for your Allow");
             }
             status(line);
             let backend = OpenAiBackend::new(&req.base_url, &req.model, api_key.clone(), overrides, req.max_tokens.unwrap_or(4096))?;

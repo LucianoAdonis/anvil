@@ -528,6 +528,7 @@ export default function Chat({ onNavigate, active = true }: {
       toolsApi.agentRun({
         base_url: engineUrl,
         model,
+        remote_model: currentEngine?.models.some((m) => m.id === model && m.remote) ?? false,
         messages: withSkill(p.messages, skills.find((x) => x.id === t.skill) ?? null),
         servers,
         thinking: s.thinking,
