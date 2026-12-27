@@ -5,6 +5,7 @@ import type { BenchResult } from "../../lib/api";
 import { errorText, seconds, tps } from "../../lib/format";
 import { BarChart, LineChart } from "./charts";
 import GpuTimeline from "./GpuTimeline";
+import { ResultEvidence } from "./ResultEvidence";
 import { endedEarly, findPair, repeatUnavailable, requestCount, gains, legacySettings, outputText, pairRows, pct, promptText, settingName, settingRows, spread, spreadTitle, sweepPoints, TOOL_VERDICT } from "./logic";
 import { ForcedWarning, ThinkingCell } from "./Thinking";
 import { Badge, Button, Chip, Menu, Notice } from "../ui";
@@ -424,6 +425,7 @@ export default function ResultDetail({ result: r, results, markdown, onMakeCard 
       {r.code_check && <CodeCheck r={r} />}
       {r.agents && <Agents r={r} />}
       {runType !== "parallel-sweep" && !r.agents && <Scenarios r={r} />}
+      <ResultEvidence result={r} key={r.id} />
       {r.gpu ? <GpuTimeline gpu={r.gpu} /> : r.source !== "llmbench" && (
         <p className="small muted">GPU power unavailable for this run. Anvil samples supported NVIDIA GPUs with nvidia-smi.</p>
       )}

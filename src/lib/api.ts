@@ -1437,6 +1437,10 @@ export interface RequestMetrics {
   reasoning_tokens?: number | null;
   reasoning_chars?: number;
   cached_tokens?: number | null;
+  /** A whole reply delivered in one chunk has no client decode timing. */
+  buffered?: boolean;
+  draft_tokens?: number | null;
+  draft_accepted?: number | null;
   /** A fixed-length request that stopped under 80% of its target. */
   ended_early?: boolean;
 }
