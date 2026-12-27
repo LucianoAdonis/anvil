@@ -3,6 +3,7 @@ import { api, engineMoreApi, engineOpsApi, type CatalogEntry, type EngineKind, t
 import { errorText, num } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
 import AnvilFeed from "../components/AnvilFeed";
+import { UpdateReview } from "../components/engines/UpdateReview";
 import { ServerDiagnosis, type Capture } from "../components/engines/ServerDiagnosis";
 import { EngineChooser } from "../components/engines/EngineChooser";
 import EngineStatusPanel from "../components/engines/EngineStatusPanel";
@@ -110,6 +111,7 @@ export default function Engines() {
   const [installing, setInstalling] = useState<Partial<Record<EngineKind, string>>>({});
   const installJobs = useRef(new Map<number, EngineKind>());
   const finishedJobs = useRef(new Set<number>());
+  const [review, setReview] = useState<EngineKind[] | null>(null);
   const [diagnose, setDiagnose] = useState(false);
   const [baseline, setBaseline] = useState<Capture | null>(null);
   const [chooser, setChooser] = useState(false);
@@ -370,6 +372,7 @@ export default function Engines() {
         onKey={() => setKeyFor({ kind, baseUrl: p?.base_url ?? running.find((r) => r.kind === kind)?.base_url ?? null })}
         onModels={MODEL_OPS_KINDS.includes(kind) && entry.installation.installed ? () => setModelsFor(kind) : undefined}
         onInstall={() => void handleInstall(kind)}
+        onUpdate={() => setReview([kind])}
         onLaunch={() => openLaunch(kind)}
         onStop={(row) => void stopRun(row)}
         onRestart={(row) => void restartRun(row)}
@@ -394,6 +397,7 @@ export default function Engines() {
           <>
             <Menu label="Engine tools" buttonLabel="Engine tools" items={[
               { label: "Diagnose servers", icon: "activity", onSelect: () => setDiagnose(true) },
+              { label: "Review updates", icon: "layers", onSelect: () => setReview([]) },
               { label: "Choose engines", icon: "search", disabled: !catalog.length, onSelect: () => setChooser(true) },
             ]} />
             {hasConsole && <Button icon="terminal" onClick={() => setConsoleOpen(true)}>Console</Button>}
@@ -419,7 +423,7 @@ export default function Engines() {
           {behind.length === 1 ? "One engine is" : `${behind.length} engines are`} behind the latest release:{" "}
           {behind.map((c) => `${c.name} (${c.installed}, latest ${c.latest})`).join(", ")}.{" "}
           {behindHere.length > 1 && (
-            <button type="button" className="link-button" onClick={() => { for (const c of behindHere) void handleInstall(c.kind); }}>Update {behindHere.length === behind.length ? "all" : `the ${behindHere.length} Anvil can update`}</button>
+            <button type="button" className="link-button" onClick={() => setReview(behindHere.map(c => c.kind))}>Update {behindHere.length === behind.length ? "all" : `the ${behindHere.length} Anvil can update`}</button>
           )}{" "}
           <button type="button" className="link-button" onClick={() => scrollToAnchor("engine-versions")}>See versions</button>
         </Notice>
@@ -518,9 +522,14 @@ export default function Engines() {
       <AnvilFeed enginesOnly />
       <div id="llamacpp-router"><RouterPanel refreshKey={panelsKey} /></div>
       <div id="engine-status"><EngineStatusPanel refreshKey={panelsKey} /></div>
-      <div id="engine-versions"><EngineUpdates onUpdate={(kind) => void handleInstall(kind)} onVersions={setVersionsFor} busy={(kind) => installing[kind] !== undefined} /></div>
+      <div id="engine-versions"><EngineUpdates onUpdate={(kind) => setReview([kind])} onVersions={setVersionsFor} busy={(kind) => installing[kind] !== undefined} /></div>
       <div id="engine-builds"><LlamaCppBuilds refreshKey={panelsKey} /></div>
 
+      {review && (
+        <UpdateReview updates={updates} catalog={catalog} os={hostOs} rows={rows} selected={review} installing={installing}
+          onClose={() => setReview(null)}
+          onInstall={kinds => { setReview(null); for (const kind of kinds) void handleInstall(kind); }} />
+      )}
       {diagnose && <ServerDiagnosis snapshot={engines} baseline={baseline} onCapture={setBaseline} onClose={() => setDiagnose(false)}
         onKey={(kind, baseUrl) => { setDiagnose(false); setKeyFor({ kind, baseUrl }); }} />}
       {chooser && <EngineChooser catalog={sortedCatalog} servers={running} os={hostOs} onClose={() => setChooser(false)} />}
@@ -812,7 +821,7 @@ function withCode(text: string) {
   return text.split("`").map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part));
 }
 
-function PackageCard({ entry, presence, starting, now, run, runCount, busy, installing, update, onVersions, onKey, onModels, onInstall, onLaunch, onStop, onRestart, onLogs, onProfiles, onOptimize }: {
+function PackageCard({ entry, presence, starting, now, run, runCount, busy, installing, update, onVersions, onKey, onModels, onInstall, onUpdate, onLaunch, onStop, onRestart, onLogs, onProfiles, onOptimize }: {
   entry: CatalogEntry;
   presence?: EnginePresence;
   /** Started from Anvil and not ready yet. */
@@ -833,6 +842,7 @@ function PackageCard({ entry, presence, starting, now, run, runCount, busy, inst
   onKey: () => void;
   onModels?: () => void;
   onInstall: () => void;
+  onUpdate: () => void;
   onLaunch: () => void;
   onStop: (row: RunningRow) => void;
   onRestart: (row: RunningRow) => void;
@@ -943,7 +953,7 @@ function PackageCard({ entry, presence, starting, now, run, runCount, busy, inst
           </Button>
         )}
         {update && (UPDATABLE.includes(kind) ? (
-          <Button size="sm" icon="download" onClick={onInstall} loading={installing !== null} title={`Update ${name} to ${update.latest}`}>
+          <Button size="sm" icon="download" onClick={onUpdate} loading={installing !== null} title={`Update ${name} to ${update.latest}`}>
             {installing !== null ? "Updating" : "Update"}
           </Button>
         ) : (

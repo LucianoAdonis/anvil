@@ -6,7 +6,7 @@ import { MODEL_OPS_KINDS } from "./EngineModels";
 import "./engineTools.css";
 
 const platforms = { windows: "Windows", macos: "macOS", linux: "Linux" };
-type Platform = keyof typeof platforms;
+export type Platform = keyof typeof platforms;
 const methods = { release: "Release download", command: "Installer command", manual: "Manual setup" };
 const method = (plan: InstallPlan) => plan.release || plan.managed ? "release" : plan.command?.length ? "command" : "manual";
 const names = (entry: CatalogEntry) => entry.info.platforms.map(p => platforms[p]).join(", ") || "Unknown";
@@ -55,7 +55,12 @@ export function SetupPlan({ entry, os }: { entry: CatalogEntry; os: Platform | n
       {plan.notes?.length ? <ul>{plan.notes.map((note, i) => <li key={i}>{note}</li>)}</ul> : null}
       {!os ? <Notice tone="warn">The host platform is unknown. Verify the official installation instructions.</Notice>
         : !supported(entry, os) ? <Notice tone="warn">This engine is listed for another operating system.</Notice>
-        : plan.command?.length ? command ? (
+        : plan.command?.length && plan.managed ? (
+          <>
+            <p>Anvil runs this script from its verified download folder. Review the arguments here.</p>
+            <pre>{JSON.stringify(plan.command)}</pre>
+          </>
+        ) : plan.command?.length ? command ? (
           <>
             <label>{os === "windows" ? "PowerShell command" : "POSIX shell command"}
               <textarea spellCheck={false} readOnly rows={3} value={command} />

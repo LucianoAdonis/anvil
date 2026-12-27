@@ -244,3 +244,85 @@ describe("Server diagnosis from existing engine status", () => {
     expect(failed.getByRole("button", { name: "Changes" })).toBeDisabled();
   });
 });
+
+describe("Update and rollback planning", () => {
+  const llama = f.updates[0];
+  const kobold = { ...llama, kind: "koboldcpp" as const, name: "KoboldCpp", installed: "v1", latest: "v2" };
+
+  it("reviews selected updates, excludes held releases, and runs only the requested installer", async () => {
+    vi.mocked(api.engineUpdates).mockResolvedValueOnce([llama, kobold, { ...f.updates[3], held: true, state: "update_available" }]);
+    await load();
+    fireEvent.click(await screen.findByRole("button", { name: "Update all" }));
+    const review = within(await screen.findByRole("dialog", { name: "Review updates" }));
+    expect(review.getByLabelText("Update llama.cpp")).toBeChecked();
+    expect(review.getByLabelText("Update KoboldCpp")).toBeChecked();
+    expect(review.getByLabelText("Update Strata")).toBeDisabled();
+    expect(review.getByText(/Older version held/)).toBeVisible();
+    expect(review.getByText("LostRuins/koboldcpp")).toBeVisible();
+    expect(review.getByText(/running server/)).toBeVisible();
+    noChanges();
+    fireEvent.click(review.getByLabelText("Update llama.cpp"));
+    fireEvent.click(review.getByRole("button", { name: "Install 1 update" }));
+    expect(engineMoreApi.installRelease).toHaveBeenCalledExactlyOnceWith("koboldcpp");
+    expect(api.engineInstall).not.toHaveBeenCalled();
+    expect(api.engineStop).not.toHaveBeenCalled();
+  });
+
+  it("checks the on-disk fallback without probing binaries or requesting release data", async () => {
+    await load();
+    const review = await open("Review updates");
+    expect(engineMoreApi.versions).not.toHaveBeenCalled();
+    fireEvent.click(review.getByRole("button", { name: "Check local copies of llama.cpp" }));
+    expect(await review.findByText("Default on disk · b11541")).toBeVisible();
+    expect(review.getByText("b11490 · Anvil-managed")).toBeVisible();
+    expect(review.getByText("b11400 · External")).toBeVisible();
+    expect(review.getByText(/2 other versions on disk/)).toBeVisible();
+    expect(engineMoreApi.versions).toHaveBeenCalledExactlyOnceWith("llamacpp", false);
+    expect(review.queryByText(/Users\/|C:\//)).toBeNull();
+    noChanges();
+  });
+
+  it("shows an unavailable inventory and permits retry without claiming a fallback", async () => {
+    vi.mocked(engineMoreApi.versions).mockRejectedValueOnce(new Error("Read failed"))
+      .mockResolvedValueOnce({ ...f.engineVersions, versions: [
+        f.engineVersions.versions[0], { ...f.engineVersions.versions[1], version: "unknown" },
+        { ...f.engineVersions.versions[1], version: f.engineVersions.versions[0].version },
+      ] });
+    await load();
+    const review = await open("Review updates");
+    const inspect = () => fireEvent.click(review.getByRole("button", { name: "Check local copies of llama.cpp" }));
+    inspect();
+    expect(await review.findByRole("alert")).toHaveTextContent("Read failed");
+    inspect();
+    expect(await review.findByText(/No other confirmed version on disk/)).toBeVisible();
+    expect(review.getByText(/1 unlabelled copy/)).toBeVisible();
+    noChanges();
+  });
+
+  it("removes stale selected updates when newer checks complete", async () => {
+    await load();
+    const review = await open("Review updates");
+    fireEvent.click(review.getByLabelText("Update llama.cpp"));
+    expect(review.getByRole("button", { name: "Install 1 update" })).toBeEnabled();
+    vi.mocked(api.engineUpdates).mockResolvedValueOnce([{ ...llama, latest: "b77777" }]);
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    await review.findByText(/b77777/);
+    expect(review.getByLabelText("Update llama.cpp")).not.toBeChecked();
+    expect(review.getByRole("button", { name: "Install 0 updates" })).toBeDisabled();
+    noChanges();
+  });
+
+  it("shows the reviewed script but never offers to paste a managed relative script command", async () => {
+    vi.mocked(api.engineCatalog).mockResolvedValueOnce(all.map(c => c.info.kind === "strata" ? {
+      ...c, plan: { ...c.plan, managed: true, command: ["powershell", "-File", "install.ps1"] },
+    } : c));
+    vi.mocked(api.engineUpdates).mockResolvedValueOnce([{ ...f.updates[3], latest: "v0.3", state: "update_available" }]);
+    await load();
+    const review = await open("Review updates");
+    fireEvent.click(review.getByLabelText("Update Strata"));
+    expect(review.getByText(/install\.ps1/)).toBeVisible();
+    expect(review.queryByRole("button", { name: "Copy command" })).toBeNull();
+    fireEvent.click(review.getByRole("button", { name: "Cancel" }));
+    noChanges();
+  });
+});
