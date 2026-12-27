@@ -4,6 +4,7 @@ import { benchApi, ENGINE_NAMES } from "../../lib/api";
 import type { BenchResult, Comparison } from "../../lib/api";
 import { dateTime, errorText, seconds, tps } from "../../lib/format";
 import { LineChart } from "./charts";
+import { ComparisonExport } from "./ComparisonExport";
 import { CheckOutcomes } from "./CheckOutcomes";
 import { observedLabel, pct, sweepPoints } from "./logic";
 import { Badge, TableWrap } from "../ui";
@@ -161,6 +162,7 @@ function ComparisonReport({ a, b }: Pair) {
             </table>
             </TableWrap>
           )}
+          {c.private_markdown && <ComparisonExport text={c.private_markdown} />}
         </>
       )}
     </section>

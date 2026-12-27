@@ -219,6 +219,9 @@ pub struct Comparison {
     /// Descriptive outcomes for complete checks of the same version and task set.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checks: Vec<super::evidence::CheckRow>,
+    /// A local, previewable report without identifiers, free text or raw responses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub private_markdown: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repeat: Option<super::repeat::Review>,
     /// Quality accuracy and time, when both are quality runs.
@@ -403,6 +406,7 @@ pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
     if b.repeat_of.as_deref() == Some(a.id.as_str()) {
         c.repeat = Some(super::repeat::review(a, b, &c, reliable_runs, &flagged_scenarios));
     }
+    c.private_markdown = super::evidence::private_markdown(a, b, &c);
     c
 }
 

@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
-import { benchApi, type BenchResult, type Comparison } from "../../lib/api";
+import { api, benchApi, type BenchResult, type Comparison } from "../../lib/api";
 import { deferred } from "../../test/deferred";
 import * as f from "../../test/fixtures";
 import CompareView from "./CompareView";
@@ -61,8 +61,40 @@ it("never carries outcome evidence into another pair or displays it on a refusal
   vi.mocked(benchApi.resultCompare).mockReturnValueOnce(pending.promise);
   view.rerender(<CompareView a={f.results[0]} b={f.results[1]} />);
   expect(screen.queryByText("one")).toBeNull();
-  pending.resolve({ ...f.comparisonRefused, checks: [row], repeat: f.repeatReview });
+  pending.resolve({ ...f.comparisonRefused, checks: [row], repeat: f.repeatReview, private_markdown: "refused" });
   await screen.findByRole("alert");
   expect(screen.queryByText("one")).toBeNull();
   expect(screen.queryByText("What changed")).toBeNull();
+  expect(screen.queryByText("Export a redacted comparison")).toBeNull();
+});
+
+it("previews, copies and saves only the core's redacted Markdown, with retry after write failure", async () => {
+  const user = userEvent.setup();
+  const write = vi.spyOn(navigator.clipboard, "writeText");
+  const text = "# Anvil comparison\n\nA (baseline) · thinking requested off · observed off · slots unknown\n";
+  pair({ ...f.qualityResult, label: "private-label" }, { private_markdown: text, warnings: ["private-warning"] });
+  await user.click(await screen.findByText("Export a redacted comparison"));
+  expect(screen.getByLabelText("Markdown preview").textContent).toBe(text);
+  expect(api.exportSave).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Copy Markdown" }));
+  expect(write).toHaveBeenCalledWith(text);
+  expect(await screen.findByRole("status")).toHaveTextContent(/Copied/);
+  vi.mocked(api.exportSave).mockRejectedValueOnce("Disk full");
+  const save = screen.getByRole("button", { name: "Save Markdown" });
+  await user.click(save);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Disk full");
+  await user.click(save);
+  expect(await screen.findByRole("status")).toHaveTextContent("anvil-comparison.md");
+  expect(screen.queryByRole("alert")).toBeNull();
+  const [name, blob] = vi.mocked(api.exportSave).mock.calls.at(-1)!;
+  expect(name).toBe("anvil-comparison.md");
+  expect(blob.type).toBe("text/markdown");
+  expect(await blob.text()).toBe(text);
+  write.mockRestore();
+});
+
+it("rejects a mismatched response before exposing its report", async () => {
+  pair(f.qualityResult, { b: "another", private_markdown: "wrong" });
+  expect(await screen.findByRole("alert")).toHaveTextContent("different pair");
+  expect(screen.queryByText("Export a redacted comparison")).toBeNull();
 });

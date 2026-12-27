@@ -1394,6 +1394,8 @@ export interface CheckRow {
 
 export interface Comparison {
   checks?: CheckRow[];
+  /** Allowlisted measurements only, ready to preview and save locally. */
+  private_markdown?: string | null;
   repeat?: RepeatReview | null;
   a: string;
   b: string;
