@@ -264,6 +264,21 @@ describe("Models", () => {
     expect(api.libraryAdoptPlan).toHaveBeenCalled();
   });
 
+  it("opens transfer review from a manual folder check without changing the queue", async () => {
+    render(<Models />);
+    await userEvent.click(screen.getByRole("button", { name: "Storage" }));
+    expect(api.modelMaintenance).not.toHaveBeenCalled();
+    const card = within(await screen.findByRole("region", { name: "Model folder check" }));
+    await userEvent.click(card.getByRole("button", { name: "Choose a folder" }));
+    await userEvent.selectOptions(card.getByLabelText("Model folder"), f.maintenance(null).roots[0]);
+    await userEvent.click(card.getByRole("button", { name: "Check folder" }));
+    await userEvent.click(card.getByRole("button", { name: "Review downloads" }));
+    expect(await screen.findByRole("group", { name: "Qwen3.5-9B-Q4_K_M.gguf" })).toBeVisible();
+    expect(api.downloadEnqueue).not.toHaveBeenCalled();
+    expect(api.hfModelInfo).not.toHaveBeenCalled();
+    expect(api.libraryDedupe).not.toHaveBeenCalled();
+  });
+
   it("shows the download queue on the Downloads tab", async () => {
     render(<Models />);
     await userEvent.click(screen.getByRole("button", { name: "Downloads" }));

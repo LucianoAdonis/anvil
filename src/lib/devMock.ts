@@ -198,6 +198,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "strata_models": return f.strataModels;
     case "suggested_models": return f.suggested;
     case "library_scan": return f.library;
+    case "model_maintenance": return f.maintenance(typeof args?.root === "string" ? args.root : null);
     case "library_duplicates": return [
       { file_name: "Qwen3.6-UD-Q4_K_XL.gguf", size: 22_100_000_000, paths: ["C:/Users/you/.lmstudio/models/u/Q/Qwen3.6-UD-Q4_K_XL.gguf", "C:/ai/models/u/Q/Qwen3.6-UD-Q4_K_XL.gguf"], wasted_bytes: 22_100_000_000 },
     ];

@@ -428,6 +428,38 @@ export interface HardwareAdvice {
   largest_model: [string, number] | null;
 }
 
+// Local, point-in-time model folder check. No model content is read.
+export type MaintenanceFlag =
+  | "internal_link" | "missing_link" | "outside_link" | "unknown_link" | "unsupported"
+  | "active" | "paused" | "finished" | "untracked" | "missing_part"
+  | "move_copy" | "link_backup" | "empty" | "isolated_projector"
+  | "alias" | "collision" | "windows_name" | "identity_unknown" | "changing";
+export interface MaintenanceAsset {
+  path: string;
+  bytes: number | null;
+  include: boolean;
+  same_as: string | null;
+  target: string | null;
+  candidate: string | null;
+  flags: MaintenanceFlag[];
+}
+export interface MaintenanceReport {
+  visited: number;
+  skipped: number;
+  other_links: number;
+  limited: boolean;
+  files: number;
+  projectors: number;
+  copy_bytes: number | null;
+  linked_bytes: number | null;
+  assets: MaintenanceAsset[];
+}
+export interface ModelMaintenance {
+  roots: string[];
+  settings_known: boolean;
+  report: MaintenanceReport | null;
+}
+
 export interface LibraryFile {
   path: string;
   root: string;
@@ -1038,6 +1070,7 @@ export const api = {
     listen<ChatDelta>("chat://delta", (e) => cb(e.payload)),
   enginesStarted: () => invoke<StartedEngine[]>("engines_started"),
   libraryScan: () => invoke<LibraryFile[]>("library_scan"),
+  modelMaintenance: (root: string | null) => invoke<ModelMaintenance>("model_maintenance", { root }),
   ggufInfo: (path: string) => invoke<GgufInfo>("gguf_info", { path }),
   fitEstimate: (path: string, context: number, cacheType: string) =>
     invoke<FitEstimate | null>("fit_estimate", { path, context, cacheType }),

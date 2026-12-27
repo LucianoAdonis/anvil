@@ -1,5 +1,5 @@
 // Sample data for page tests, shaped like the real command results on the reference PC.
-import type { RouterStatus, StorageView } from "../lib/api";
+import type { ModelMaintenance, RouterStatus, StorageView } from "../lib/api";
 import type {
   CatalogEntry,
   StrataModel,
@@ -2157,3 +2157,26 @@ export const repeatReview: import("../lib/api").RepeatReview = {
   ],
   notes: [],
 };
+
+export function maintenance(root: string | null): ModelMaintenance {
+  const roots = ["C:/Users/me/Anvil/models", "C:/ai/models"];
+  const base = { target: null, candidate: null, same_as: null, include: false, bytes: null };
+  const weight = "demo/Small-Q4.gguf";
+  const size = 4 * 1024 ** 3;
+  return {
+    roots, settings_known: true,
+    report: root === roots[0] ? {
+      visited: 9, skipped: 0, other_links: 0, limited: false,
+      files: 2, projectors: 0, copy_bytes: 2 * size, linked_bytes: size,
+      assets: [
+        { ...base, path: weight, bytes: size, include: true, flags: [] },
+        { ...base, path: "local/alias.gguf", bytes: size, include: true, flags: ["alias"], same_as: weight },
+        { ...base, path: "old.gguf", flags: ["missing_link"], target: "gone/Small-Q4.gguf", candidate: weight },
+        { ...base, path: "in-progress.gguf.part", flags: ["paused"], bytes: size / 8 },
+      ],
+    } : root === roots[1] ? {
+      visited: 0, skipped: 0, other_links: 0, limited: false,
+      files: 0, projectors: 0, copy_bytes: 0, linked_bytes: 0, assets: [],
+    } : null,
+  };
+}

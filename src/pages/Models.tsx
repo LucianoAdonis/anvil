@@ -9,6 +9,7 @@ import MemoryPlanner from "../components/library/MemoryPlanner";
 import LibraryBrowser from "../components/library/LibraryBrowser";
 import MoveModel from "../components/library/MoveModel";
 import RemoveModel from "../components/library/RemoveModel";
+import Maintenance from "../components/library/Maintenance";
 import StorageInventory from "../components/library/StorageInventory";
 import DiskUse from "../components/library/DiskUse";
 import type { DownloadItem, MoveOutcome, RemoveOutcome, HfModelInfo, FitEstimate, GgufInfo, LibraryFile, SuggestedEntry, HfModel, HfFile, FitLabel } from "../lib/api";
@@ -497,6 +498,7 @@ export default function Models() {
             <DiskUse files={files} disks={disks} onSelect={openInLibrary} />
           )}
           <StorageInventory files={files} onSelect={openInLibrary} />
+          <Maintenance library={files} onDownloads={() => setActiveTab("downloads")} />
           <AdoptFolders onAdopted={refreshLibrary} />
           <SharedStorage />
         </div>

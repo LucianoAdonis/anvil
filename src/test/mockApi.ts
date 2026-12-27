@@ -34,6 +34,7 @@ export function mockApi() {
     suggestedModels: vi.fn().mockResolvedValue(f.suggested),
     enginesStarted: vi.fn().mockResolvedValue([]),
     libraryScan: vi.fn().mockResolvedValue(f.library),
+    modelMaintenance: vi.fn().mockImplementation(async (root: string | null) => f.maintenance(root)),
     ggufInfo: vi.fn().mockResolvedValue({
       version: 3, tensor_count: 579, architecture: "qwen3moe", name: "Qwen3.6 35B A3B", file_type: 15,
       block_count: 48, context_length: 262144, embedding_length: 2048, head_count: 32, head_count_kv: 4,
