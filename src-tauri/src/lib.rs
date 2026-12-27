@@ -117,6 +117,7 @@ pub fn run() {
             commands::app_info,
             commands::hardware,
             commands::hardware_advice,
+            commands::hardware_check,
             commands::engines_detect,
             commands::engines_installed,
             commands::engine_install,

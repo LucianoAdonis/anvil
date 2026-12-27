@@ -4,6 +4,8 @@
 import { vi } from "vitest";
 import * as f from "./fixtures";
 import { previewWorkload } from "../lib/previewWorkload";
+import { previewCheck } from "../lib/previewCheck";
+import type { HardwareReview } from "../lib/api";
 
 export function mockApi() {
   return {
@@ -15,6 +17,8 @@ export function mockApi() {
     workloadPlan: vi.fn().mockImplementation(async (req) => previewWorkload(req)),
     hardware: vi.fn().mockResolvedValue(f.hardware),
     hardwareAdvice: vi.fn().mockResolvedValue(f.hardwareAdvice),
+    hardwareReading: vi.fn().mockImplementation(async (programs: boolean) => previewCheck({ action: "read", programs })),
+    hardwareReview: vi.fn().mockImplementation(async (query: HardwareReview) => previewCheck({ action: "review", query })),
     enginesDetect: vi.fn().mockResolvedValue(f.engines),
     enginesInstalled: vi.fn().mockResolvedValue(f.installed),
     engineInstall: vi.fn().mockResolvedValue(7),

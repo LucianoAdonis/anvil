@@ -152,6 +152,36 @@ pub async fn hardware() -> Result<HardwareInfo> {
     tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))
 }
 
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "lowercase")]
+pub enum HardwareRequest {
+    Read { programs: bool },
+    Review { query: hardware::check::Query },
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum HardwareResponse {
+    Reading(hardware::check::Reading),
+    Report(hardware::check::Report),
+}
+
+/// Only Read samples local resources. Changing a target or baseline reuses supplied
+/// numbers without re-reading the host. Process inspection requires explicit opt-in.
+#[tauri::command]
+pub async fn hardware_check(request: HardwareRequest) -> Result<HardwareResponse> {
+    match request {
+        HardwareRequest::Review { query } => hardware::check::review(&query).map(HardwareResponse::Report),
+        HardwareRequest::Read { programs } => tokio::task::spawn_blocking(move || {
+            let programs = programs.then(|| anvil_core::preflight::check(&[]));
+            let power = anvil_core::machine::detect().power;
+            HardwareResponse::Reading(hardware::check::reading(&hardware::detect(), &power, programs))
+        })
+        .await
+        .map_err(|e| Error::Other(e.to_string())),
+    }
+}
+
 #[derive(Serialize)]
 pub struct HardwareAdvice {
     pub details: anvil_core::machine::MachineDetails,

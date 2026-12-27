@@ -331,6 +331,54 @@ export interface HardwareInfo {
   disks: Disk[];
 }
 
+/** Offline benchmark checks. Hardware names and program details never enter evaluation. */
+export type CheckMetric = "ram" | "vram" | "load" | "temperature" | "cpu" | "heavy" | "battery" | "saver";
+export type CheckStatus = "unset" | "met" | "missed" | "unknown";
+export interface ResourceSample {
+  ram_mib: number;
+  available_mib: number | null;
+  adapters: {
+    vendor: Gpu["vendor"];
+    shared: boolean;
+    total_mib: number | null;
+    free_mib: number | null;
+    load_pct: number | null;
+    temperature_c: number | null;
+  }[];
+  plan: PowerPlan | null;
+  battery: boolean | null;
+  low_power: boolean | null;
+  activity: { cpu_cores: number | null; flagged: number; high_impact: number } | null;
+}
+
+export interface HardwareReading {
+  snapshot: ResourceSample;
+  cards: string[];
+  findings: PreflightFinding[];
+}
+
+export interface HardwareReview {
+  samples: ResourceSample[];
+  reference: number;
+  card: number | null;
+  limits: Partial<Record<CheckMetric, number>>;
+}
+
+export interface ResourceSeries {
+  metric: CheckMetric;
+  values: (number | null)[];
+  checks: CheckStatus[];
+  low: number | null;
+  high: number | null;
+  delta: number | null;
+}
+
+export interface ResourceReport {
+  series: ResourceSeries[];
+  checks: CheckStatus[];
+  redacted: string;
+}
+
 export interface MemoryModule {
   slot: string;
   size_bytes: number;
@@ -962,6 +1010,8 @@ export const api = {
   workloadPlan: (req: SimWorkload) => invoke<WorkloadPlan>("workload_plan", { req }),
   hardware: () => invoke<HardwareInfo>("hardware"),
   hardwareAdvice: () => invoke<HardwareAdvice>("hardware_advice"),
+  hardwareReading: (programs: boolean) => invoke<HardwareReading>("hardware_check", { request: { action: "read", programs } }),
+  hardwareReview: (query: HardwareReview) => invoke<ResourceReport>("hardware_check", { request: { action: "review", query } }),
   enginesDetect: () => invoke<EngineStatus[]>("engines_detect"),
   enginesInstalled: () => invoke<EngineInstall[]>("engines_installed"),
   engineInstall: (kind: EngineKind) => invoke<number>("engine_install", { kind }),

@@ -12,6 +12,7 @@ import { previewCommand } from "./previewCommand";
 import { previewWorkload } from "./previewWorkload";
 import { compareGuard } from "../components/bench/logic";
 import { autoValue, totalContext, type HubFilter, type SimWorkload, type SpecializedFilter } from "./api";
+import { previewCheck, type PreviewCheck } from "./previewCheck";
 import type { CardLink, FitEstimate, HardwareInfo, CatalogEntry, DownloadItem, EngineHealthInfo, Profile, Settings, StartedEngine } from "./api";
 import type { OptimizeRequest, PromptLibrary, Recommendation, SavedPrompt } from "./api";
 import type { ChatFolder, ChatLibrary, ChatMemory, SavedChat } from "./api";
@@ -133,6 +134,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     // A second disk, so the preview can show which disk a model is on and move it there.
     case "hardware": return { ...f.hardware, disks: [...f.hardware.disks, { name: "Samsung 990 Pro", mount: "E:\\", kind: "SSD", total_bytes: 4_000_000_000_000, available_bytes: 3_100_000_000_000 }] };
     case "hardware_advice": return f.hardwareAdvice;
+    case "hardware_check": return previewCheck(args?.request as PreviewCheck, previewMac);
     case "engines_detect": return [...f.engines, ...f.moreEngines];
     case "engines_installed": return f.installed;
     case "engine_catalog": return [...f.catalog.map((c) => ({ ...c, info: { ...c.info, ...CATALOG_COPY[c.info.kind] } })), ...f.moreCatalog];
