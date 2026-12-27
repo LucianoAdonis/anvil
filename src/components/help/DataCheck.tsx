@@ -14,10 +14,10 @@ const issues: Record<DataIssue, string> = {
   invalid: "Could not parse or validate. Check the original before restoring.",
   unsupported: "Unknown result format. Check the Anvil version that created it.",
   wrong_file: "Filename differs from the record ID or profile name.",
-  duplicate: "Repeated name or folder ID. Check for conflicts before moving.",
-  unresolved_baseline: "Cannot open the original run. Keep the baseline with its repeat.",
+  duplicate: "Repeated profile name, folder ID or memory ID. Check for conflicts before moving.",
+  unresolved_baseline: "Baseline unverified in this scan. Keep the original run with its repeat.",
   cycle: "Repeat links form a loop. Check the original result files.",
-  unresolved_folder: "Missing folder. Keep the chat library with the conversations.",
+  unresolved_folder: "Folder unverified in this scan. Keep the chat library with the conversations.",
 };
 
 const areaKeys = Object.keys(areas) as DataArea[];
@@ -96,7 +96,7 @@ export function DataCheck() {
   return (
     <details>
       <summary>Check saved data before a backup</summary>
-      <p>Read local settings, profiles, benchmark results and chats without changing them. No models or logs are opened. Limits apply at 32 MiB per file, 512 MiB total and 20,000 entries per folder.</p>
+      <p>Read local settings, profiles, benchmark results and chats without changing them. Chat presets, models and logs are excluded. Limits apply at 32 MiB per file, 512 MiB total and 20,000 entries per folder.</p>
       <div className="row">
         <Button onClick={() => void check()} loading={busy} disabled={copy === "pending"}>{report ? "Check again" : "Check saved data"}</Button>
         {report && <Button onClick={() => void copySummary()} loading={copy === "pending"}>Copy counts as JSON</Button>}

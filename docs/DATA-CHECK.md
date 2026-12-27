@@ -22,4 +22,4 @@ anvil audit --json --gate
 
 JSON goes to standard output. With `--gate`, a missing home, skipped item or any finding returns a nonzero status. Without it you can inspect the report without failing a backup job. Use `anvil audit` for a readable summary.
 
-The scan covers the two settings files, TOML profiles, JSON results, chats and chat library. It skips symbolic links and unexpected file types. Limits are 32 MiB per record, 512 MiB in total and 20,000 directory entries per folder. A limit means partial coverage. The command does not verify the contents of a backup, model weights, installed engines or logs.
+The scan covers the two settings files, TOML profiles, JSON results, chats and chat library. Other chat metadata, including presets, is excluded. It skips symbolic links and unexpected file types. Limits are 32 MiB per record, 512 MiB in total and 20,000 directory entries per folder. A limit means partial coverage. The command does not verify the contents of a backup, model weights, installed engines or logs.

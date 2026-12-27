@@ -176,3 +176,17 @@ fn excludes_unsupported_results_and_bounds_aggregate_reads() {
     assert_eq!(section.issues[&Issue::Limit], 1);
     assert_eq!(remaining, 2);
 }
+
+#[test]
+fn chat_metadata_is_not_mistaken_for_a_conversation() {
+    let d = home();
+    let dir = d.path().join("chats");
+    fs::write(dir.join(crate::chat_presets::FILE), "{}").unwrap();
+    fs::write(dir.join("_other.json"), "{}").unwrap();
+    assert!(!audit(d.path()).needs_review());
+    fs::write(dir.join("_library.json"),r#"{"folders":[{"id":"a","name":"  "}],"memories":[{"id":"x","text":"one"},{"id":"x","text":"two"},{"id":"bad/id","text":"bad"},{"id":"y","text":"  "}]}"#).unwrap();
+    let a = audit(d.path());
+    assert_eq!(a.chats.files, 0);
+    assert_eq!(a.library.issues[&Issue::Invalid], 3);
+    assert_eq!(a.library.issues[&Issue::Duplicate], 1);
+}

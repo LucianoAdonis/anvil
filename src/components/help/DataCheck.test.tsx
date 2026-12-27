@@ -36,7 +36,7 @@ describe("local record check", () => {
     vi.mocked(api.auditData).mockResolvedValueOnce({ ...r, results });
     const user = await open();
     await user.click(screen.getByText("Check saved data"));
-    expect(await screen.findByText(/Cannot open the original/)).toBeVisible();
+    expect(await screen.findByText(/Baseline unverified/)).toBeVisible();
     expect(screen.getByText(/Scan limit reached/)).toBeVisible();
     expect(screen.getByText("4.0 KiB")).toBeVisible();
     await user.click(screen.getByText("Copy counts as JSON"));

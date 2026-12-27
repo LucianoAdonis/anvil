@@ -152,7 +152,8 @@ impl Section {
             if path.extension().and_then(|ext| ext.to_str()) != Some(extension) {
                 continue;
             }
-            if entry.file_name() == chats::LIBRARY_FILE && dir.ends_with(chats::DIR) {
+            // The chat loader reserves all underscore-prefixed metadata, including presets.
+            if dir.ends_with(chats::DIR) && entry.file_name().to_string_lossy().starts_with('_') {
                 continue;
             }
             let Some(text) = self.read(&path, budget, false) else {
@@ -271,16 +272,38 @@ pub fn audit(root: &Path) -> Audit {
             match serde_json::from_str::<chats::Library>(&text) {
                 Ok(lib) => {
                     a.library.readable += 1;
+                    if chats::validate_avatars(&lib.avatars).is_err()
+                        || lib.folders.len() > chats::MAX_FOLDERS
+                        || lib.memories.len() > chats::MAX_MEMORIES
+                    {
+                        a.library.flag(Issue::Invalid);
+                    }
+                    let mut checked = chats::Library::default();
                     for f in lib.folders {
-                        if !chats::valid_id(&f.id) {
+                        if !chats::valid_id(&f.id)
+                            || chats::upsert_folder(&mut checked, f.clone(), "").is_err()
+                        {
                             a.library.flag(Issue::Invalid);
                         } else if !folders.insert(f.id) {
                             a.library.flag(Issue::Duplicate);
                         }
                     }
-                    for m in lib.memories {
-                        if m.folder_id.is_some_and(|id| !folders.contains(&id)) {
+                    let mut memory_ids = HashSet::new();
+                    for mut m in lib.memories {
+                        if m.folder_id.as_ref().is_some_and(|id| !folders.contains(id)) {
                             a.library.flag(Issue::UnresolvedFolder);
+                            // Validate its text and ID independently of the broken link.
+                            m.folder_id = None;
+                        }
+                        if !chats::valid_id(&m.id) {
+                            a.library.flag(Issue::Invalid);
+                            continue;
+                        }
+                        if !memory_ids.insert(m.id.clone()) {
+                            a.library.flag(Issue::Duplicate);
+                        }
+                        if chats::upsert_memory(&mut checked, m, "").is_err() {
+                            a.library.flag(Issue::Invalid);
                         }
                     }
                 }
