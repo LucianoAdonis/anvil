@@ -92,8 +92,8 @@ optional in `convex/schema.ts` so rows stored from version 1 still validate.
 
 ## Extra fields (0.5.1)
 
-The app also sends a few fields that the live server drops (it keeps only the fields it knows), so
-they cost nothing until `convex/validate.ts` and `convex/schema.ts` learn them:
+The server in this repository accepts the following optional fields. Older deployments may omit
+them. See `convex/validate.ts` and `convex/schema.ts`.
 
 | Field | What |
 |---|---|
@@ -104,35 +104,59 @@ they cost nothing until `convex/validate.ts` and `convex/schema.ts` learn them:
 
 ## Filtering `GET /v1/results`
 
-Optional query parameters, each dropped when malformed rather than refused (`convex/filters.ts`):
-`engine`, `suite`, `run_type` (rows from version 1 count as `suite`), `thinking` (observed when
-recorded, else requested), `validity`, `gpu` (part of a GPU name, any case) and `since` (a date).
-With any filter set the server reads up to ten times `limit` recent rows (at most 2,000) before
-filtering, so a narrow filter still finds older matches. A server without the filters ignores the
-parameters; the app's Community page filters every row again on its side, so it works against
-both.
+The endpoint accepts `engine`, `suite`, `run_type` (version 1 counts as `suite`), `thinking`,
+`validity`, `gpu` (part of a GPU name, any case) and `since` (a date). The server uses observed
+thinking when available and falls back to the requested setting. It ignores malformed filters.
+
+The desktop app asks for up to 200 results per request. With a filter, the server scans up to
+ten times `limit` recent rows (at most 2,000) before returning matches. The app combines results
+by ID as you change filters and checks them again locally. Older servers may ignore filters.
+Older matches can fall outside the sample, including when requests without observations fill the
+server's response. See `convex/filters.ts` and `convex/results.ts`.
 
 ## The Community page
 
-Three sources, never mixed without a label: **Community** (shared from Anvil through this
-endpoint), **Reported** (published speeds from `data/builds.json`, each with its link; not measured
-by Anvil) and **Reference** (the owner's own runs on the reference PC, `origin: reference_pc` in
-`data/builds.json`, written up in `RESULTS-exia.md`). Reported and reference rows ship with the app,
-so they show even when the server cannot be reached.
+**Community** results come from people who shared a run. **Reported** speeds come from linked
+third-party tests. **Reference** results come from the [reference PC](RESULTS-exia.md).
+Reported and reference rows ship in `data/builds.json` and remain available offline.
 
-Filters: model (part of the name), engine, hardware (memory class such as "32 GB GPU", or GPU
-model), run (suite, quality, multi-agent or reported test), observed thinking, date and verdict.
-Grouping, by default **like for like**: one group per model and quant on one engine, with the same
-run and thinking state (file names and reported names are normalized, so
-`Qwen3.8-27B-UD-Q4_K_XL.gguf` and "Qwen3.8 27B" with quant UD-Q4_K_XL meet; a Q4 and a Q8 run of
-one model never do). Rows are ranked only inside such a group; rows with nothing like them, every
-published report (they used their own tests) and rows with an unknown thinking state are listed
-apart, unranked. The other groupings (model and quant, GPU model, memory class, engine, or none,
-which lists each source on its own) show no ranks. Sorting: decode, prefill, quality accuracy,
-multi-agent tok/s, date or name. Each group gets a small bar chart of the sorted measure, coloured
-by source. The table keeps to hardware, the measure and the source; **Details** opens the rest
-(model as named, quant, engine, run, thinking, hardware, context and slots, date, note, link).
-Logic: `src/lib/community.ts` (tested in `src/lib/community.test.ts`).
+Filter by model, engine, hardware, run, observed thinking, date or verdict. **Thinking observed**
+uses only what the responses showed. **Unknown** includes every run without an observation,
+even if it requested off or on. An engine default with a recorded observation appears under
+the observed state.
+
+### Which runs can rank together?
+
+**Like for like** groups by normalized model and quant, engine kind, run, KV cache type and
+parallel slots. For example, `Qwen3.8-27B-UD-Q4_K_XL.gguf` and “Qwen3.8 27B” with quant
+`UD-Q4_K_XL` share a model key. Missing settings can match other missing settings.
+Check the original model name, engine version, context and slots in **Details** before drawing
+conclusions.
+
+Anvil matches both the thinking request and the recorded observation. On the reference PC,
+DeepSeek R1 Distill used thinking in all 25 responses even though the run asked for off.
+That result cannot rank with runs that asked for on.
+
+When a result records only an explicit request, it can rank only with other results that lack
+an observation and requested the same setting. Mixed observations stay unranked because the
+shared result omits how often thinking occurred. Published tests, settings mismatches, unknown
+requests and engine defaults without observations also stay unranked.
+
+### Reading the numbers
+
+Select decode speed, prefill speed, quality accuracy or peak multi-agent throughput. A missing
+measurement reads **n/a**. A rank requires two eligible measurements in the same group.
+Valid runs rank ahead of noisy ones. Sorting by date or name hides ranks, as does grouping any
+other way. Charts use the selected measurement, or decode when sorting by date or name.
+
+**Server warning** means a scenario had too few successful requests or its figures appear
+inconsistent. Open **Details** for the reason and the server's flag code. The affected number
+stays visible but gets no rank or chart bar. For shared runs, decode comes from `chat` and
+prefill comes from the longest prompt of at least 1,024 tokens. A warning on `parallel-4`
+therefore leaves both of those measurements eligible.
+
+The grouping rules live in `src/lib/community.ts`. Run
+`pnpm exec vitest run src/lib/community.test.ts src/pages/Community.test.tsx` to check them.
 
 ## Deploying version 2 (owner)
 

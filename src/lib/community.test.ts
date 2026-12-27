@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { matchesFilters, parseFilters } from "../../convex/filters";
 import buildsData from "../../data/builds.json";
 import type { BuildTier } from "./api";
 import { community } from "../test/fixtures";
@@ -135,6 +136,23 @@ describe("filtering", () => {
     expect(keys("off")).toEqual(["c:k3"]);
     expect(keys("on")).toEqual(["c:k4"]);
     expect(keys("unknown")).toEqual(["c:k1", "c:k2"]);
+  });
+
+  it("keeps the same observations with and without server filtering, including engine defaults", () => {
+    const samples = ["off", "on", "default"].flatMap((request) =>
+      ["off", "on", "mixed", null].map((observed) => ({
+        ...community[0], _id: `${request}-${observed}`, thinking: request, thinkingObserved: observed,
+      })),
+    );
+    for (const thinking of ["off", "on", "mixed", "unknown"]) {
+      const filters = { ...NO_FILTERS, thinking };
+      const query = new URLSearchParams(serverFilters(filters, NOW));
+      const server = parseFilters((name) => query.get(name));
+      const matches = samples.filter((r) => matchesFilters(r, server));
+      const expected = samples.filter((r) => (r.thinkingObserved ?? "unknown") === thinking).map(fromCommunity);
+      expect(applyFilters(matches.map(fromCommunity), filters, NOW)).toEqual(expected);
+      expect(applyFilters(samples.map(fromCommunity), filters, NOW)).toEqual(expected);
+    }
   });
 
   it("turns filters into server parameters only where the server can apply them", () => {
