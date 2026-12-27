@@ -1054,6 +1054,8 @@ export const api = {
   benchRun: (req: BenchRequest) => invoke<number>("bench_run", { req }),
   /** The benchmark job running now (to follow it again after leaving the page), or null. */
   benchActive: () => invoke<number | null>("bench_active"),
+  changeCheck: (baseline: string, repeat: string | null, intent: ChangeIntent, limits: PerformanceLimits) =>
+    invoke<ChangeCheck>("change_check", { baseline, repeat, intent, limits }),
   trialStudy: (before: string[], after: string[]) => invoke<TrialStudyReport>("trial_study", { before, after }),
   performanceTargets: (id: string, targets: PerformanceLimits) => invoke<PerformanceReport>("performance_targets", { id, targets }),
   agentCapacity: (ids: string[], limits: CapacityLimits) => invoke<AgentCapacity>("agent_capacity", { ids, limits }),
@@ -1409,6 +1411,24 @@ export interface TrialStudyReport {
     finding: "improved" | "regressed" | "no_direction" | "mixed" | "review";
     pairs: { a: number; b: number; trend: "improved" | "regressed" | "unchanged" | "within_noise" | "review"; delta: string }[];
   }[];
+}
+
+export type ChangeIntent = "build" | "slots" | "context" | "cache" | "control";
+export interface ChangeReading {
+  stamp: string;
+  outcome: PerformanceOutcome;
+  slots: number;
+  context: number;
+  thinking: string;
+  scenarios: { scenario: string; matched: number; attempted: number; needed: number; outcome: PerformanceOutcome }[];
+}
+export interface ChangeCheck {
+  before: ChangeReading;
+  after: ChangeReading | null;
+  intent_met: boolean | null;
+  changes: string[];
+  relative: "regression" | "inconclusive" | "no_regression_detected" | null;
+  reasons: string[];
 }
 
 export interface PerformanceLimits {

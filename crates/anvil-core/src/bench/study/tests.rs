@@ -11,7 +11,7 @@ use crate::{
     hardware::HardwareSummary,
 };
 
-fn run(id: &str, speed: f64) -> BenchResult {
+pub(in crate::bench) fn run(id: &str, speed: f64) -> BenchResult {
     let mut r = BenchResult {
         id: id.into(),
         created_at: format!("2026-12-26T12:00:0{id}Z"),

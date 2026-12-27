@@ -11,6 +11,7 @@ pub mod decision;
 pub mod evidence;
 pub mod metrics;
 pub mod modes;
+pub mod change;
 pub mod probes;
 pub mod quality;
 pub mod repeat;

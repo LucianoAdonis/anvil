@@ -51,6 +51,7 @@ export function mockApi() {
     suites: vi.fn().mockResolvedValue(f.suites),
     benchRun: vi.fn().mockResolvedValue(11),
     benchActive: vi.fn().mockResolvedValue(null),
+    changeCheck: vi.fn().mockRejectedValue("No local measurements."),
     trialStudy: vi.fn().mockRejectedValue("No complete local trials."),
     performanceTargets: vi.fn().mockRejectedValue("No full result available."),
     agentCapacity: vi.fn().mockRejectedValue("No complete agent trials in the preview."),

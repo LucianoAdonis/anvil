@@ -130,7 +130,7 @@ fn finding(pairs: &[Pair]) -> Finding {
     }
 }
 
-fn validate(r: &BenchResult, first: &BenchResult) -> Result<()> {
+pub(super) fn validate(r: &BenchResult, first: &BenchResult) -> Result<()> {
     if !matches!(
         r.run_type.as_str(),
         "suite" | "thinking-pair" | "parallel-sweep"
@@ -333,4 +333,4 @@ fn compare_groups(a: &[&BenchResult], b: &[&BenchResult]) -> Result<Study> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

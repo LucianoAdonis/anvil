@@ -1143,6 +1143,18 @@ pub fn bench_run(app: AppHandle, state: State<'_, AppState>, req: BenchRequest) 
     Ok(job)
 }
 
+/// Review an intended change against local saved measurements.
+#[tauri::command(async)]
+pub fn change_check(
+    state: State<'_, AppState>,
+    baseline: String,
+    repeat: Option<String>,
+    intent: anvil_core::bench::change::Intent,
+    limits: anvil_core::bench::targets::Targets,
+) -> Result<anvil_core::bench::change::Check> {
+    anvil_core::bench::change::from_store(&state.store, &baseline, repeat.as_deref(), intent, limits)
+}
+
 /// Compare explicit trial groups without creating artificial repeat links.
 #[tauri::command(async)]
 pub fn trial_study(
