@@ -10,7 +10,7 @@ import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
 import { Badge, Button, Card, EmptyState, Field, Modal, Notice, PageHeader, Skeleton, Toggle } from "../components/ui";
 import { HelpTip } from "../components/help/HelpTip";
-import { AdvancedEditor, loaderEnvVar, parseExtraValue, type KvRow } from "../components/profiles/AdvancedEditor";
+import { AdvancedEditor, joinArgs, loaderEnvVar, rowProblems, useCommandPreview, withRows, type KvRow } from "../components/profiles/AdvancedEditor";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { CacheControls, ExpertsField, SamplingFields } from "../components/profiles/ProfileControls";
 import { changedFields, DraftReview, HeldDrafts, fromProfile, spellingClash, type Draft, type HeldDraft, type RestorePoint } from "../components/profiles/DraftReview";
@@ -180,6 +180,12 @@ export default function Profiles() {
   const { showGuidance, isExpert } = useExperience();
   // The palette can open a draft before settings arrive. Keep any explicit toggle.
   const advanced = advancedChoice ?? (advancedDefault || isExpert);
+  const issues = [...rowProblems(extraRows, "Extra flags"), ...rowProblems(envRows, "Environment variables")];
+  const candidate = editing && !issues.length ? buildProfile(withRows(editing, extraRows, envRows)) : null;
+  const command = useCommandPreview(advanced || argsDirty ? candidate : null, argsDirty ? argsText : null);
+  // If the raw text changed, both panels must wait for Rust to parse this exact draft.
+  const previewProfile = !candidate || !argsDirty ? candidate :
+    command.preview && !command.preview.parse_error ? { ...candidate, args: command.preview.parsed } : null;
   const [query, setQuery] = useState("");
   // Start this profile once it is open (palette "Start <name>").
   const startWhenOpen = useRef<string | null>(null);
@@ -441,11 +447,11 @@ export default function Profiles() {
    *  would refuse a flag and the user does not go on. */
   async function formProfile(): Promise<Profile | null> {
     if (!editing) return null;
-    const profile = buildProfile({
-      ...editing,
-      extra: Object.fromEntries(extraRows.filter((r) => r.key.trim()).map((r) => [r.key.trim(), parseExtraValue(r.value)])),
-      env: Object.fromEntries(envRows.filter((r) => r.key.trim()).map((r) => [r.key.trim(), r.value])),
-    });
+    if (!candidate) {
+      setAdvanced(true);
+      return null;
+    }
+    const profile = { ...candidate };
     if (argsDirty) {
       // Rust splits the raw-arguments box, so the preview and the saved profile always agree.
       const split = await uxApi.commandPreview(profile, argsText);
@@ -773,9 +779,11 @@ export default function Profiles() {
         {advanced && (
           <div style={{ marginTop: 16 }}>
             <AdvancedEditor
-              profile={buildProfile(e)}
+              profile={e}
+              command={command}
+              blocked={!!issues.length}
               argsText={argsText}
-              onArgsText={(t) => { setArgsText(t); setArgsDirty(true); }}
+              onArgsText={(t) => { setArgsText(t); setArgsDirty(t !== joinArgs(e.args)); }}
               extraRows={extraRows}
               onExtraRows={setExtraRows}
               envRows={envRows}
@@ -795,7 +803,16 @@ export default function Profiles() {
         )}
 
         <div style={{ marginTop: 20 }}>
-          <EffectPanel profile={buildProfile(e)} modelPath={modelPathFor(e.engine, e.model)} showCommand={!advanced} />
+          {issues.length > 0 ? (
+            <Notice tone="error">
+              <strong>Review advanced options</strong>
+              <ul>{issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>
+            </Notice>
+          ) : previewProfile ? (
+            <EffectPanel profile={previewProfile} modelPath={modelPathFor(e.engine, e.model)} showCommand={!advanced} />
+          ) : command.error || command.preview?.parse_error ? (
+            !advanced && <Notice tone="error">Open advanced options to resolve the command preview.</Notice>
+          ) : <p className="small muted">Checking raw arguments...</p>}
         </div>
         {e.engine === "lmstudio" && exists && e.model.trim() !== "" && (
           <div style={{ marginTop: 12 }}>
