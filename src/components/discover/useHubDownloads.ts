@@ -12,10 +12,29 @@ interface Group {
 }
 
 const busy = (state?: Phase) => state === "adding" || state === "downloading" || state === "paused";
-const keyOf = (entry: HubEntry, q: HubQuantFit) => {
+const keyOf = (entry: HubEntry, q: HubQuantFit, vision: boolean) => {
   const m = entry.model;
   const parts = m.gguf.quants.find(quant => quant.label === q.label)?.files;
-  return JSON.stringify([m.id, q.label, m.gguf.repo, parts?.map(f => [f.path, f.bytes])]);
+  const projector = vision && m.gguf.mmproj;
+  return JSON.stringify([m.id, q.label, m.gguf.repo, parts?.map(f => [f.path, f.bytes]), projector ? [projector.path, projector.bytes] : null]);
+};
+
+/** Keep disk checks and enqueue in sync. Library files elsewhere cannot fill
+ * a partial package here. A projector must be beside the selected weights. */
+export const transferPlan = (entry: HubEntry, q: HubQuantFit, vision: boolean) => {
+  const g = entry.model.gguf;
+  const parts = g.quants.find(quant => quant.label === q.label)?.files ?? [];
+  const inv = q.inventory;
+  const projector = vision && g.mmproj && inv?.projector !== "complete" ? g.mmproj : null;
+  const blocked = inv?.state === "conflict" || (!q.downloaded && !!inv?.outside_destination) ||
+    (!!projector && (inv?.projector === "conflict" || !!inv?.outside_destination ||
+      (q.downloaded && inv?.projector !== "missing")));
+  const weights = q.downloaded ? [] : parts.filter((_, i) => !(inv?.outside_destination === false && inv.present[i]));
+  const transferBytes = weights.reduce((sum, f) => sum + f.bytes, 0);
+  return {
+    files: projector ? [...weights, projector] : weights, blocked,
+    projectorOnly: !!projector && q.downloaded, transferBytes, extraDiskBytes: projector?.bytes ?? 0,
+  };
 };
 
 type QueueStatus = Pick<DownloadItem, "id" | "state">;
@@ -71,13 +90,13 @@ export function useHubDownloads(setError: (value: string | null) => void, setNot
   async function start(entry: HubEntry, q: HubQuantFit, vision: boolean) {
     const g = entry.model.gguf;
     const parts = g.quants.filter(v => v.label === q.label);
-    const key = keyOf(entry, q);
-    if (busy(tracked.current[key]?.phase) || q.downloaded || q.inventory?.state === "conflict") return;
+    const key = keyOf(entry, q, vision);
+    const { blocked, files } = transferPlan(entry, q, vision);
+    if (busy(tracked.current[key]?.phase) || blocked || !files.length) return;
     if (!repoHref(g.repo) || parts.length !== 1 || !parts[0].files.length || parts[0].bytes !== q.bytes) {
       setError("The package listing is incomplete. Refresh the catalog and review its files.");
       return;
     }
-    const files = [...parts[0].files, ...(vision && g.mmproj ? [g.mmproj] : [])];
     setError(null);
     setNotice(null);
     put(key, { ids: [], phase: "adding", rescan: false });
@@ -136,5 +155,5 @@ export function useHubDownloads(setError: (value: string | null) => void, setNot
     }
   }
 
-  return { start, clearFinished, phase: (entry: HubEntry, q: HubQuantFit) => groups[keyOf(entry,q)]?.phase };
+  return { start, clearFinished, phase: (entry: HubEntry, q: HubQuantFit, vision: boolean) => groups[keyOf(entry,q,vision)]?.phase };
 }

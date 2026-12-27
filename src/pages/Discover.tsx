@@ -8,7 +8,7 @@ import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, Segmen
 import { FormatReview } from "../components/discover/FormatReview";
 import { choice, choiceKey, LIMIT, Shortlist, type Choice } from "../components/discover/Shortlist";
 import { scoreIssue, sourceHref, validScore } from "../components/discover/hubEvidence";
-import { useHubDownloads } from "../components/discover/useHubDownloads";
+import { transferPlan, useHubDownloads } from "../components/discover/useHubDownloads";
 import { Requirements } from "../components/discover/Requirements";
 import SpecializedModels from "../components/discover/SpecializedModels";
 import MlxModels from "../components/discover/MlxModels";
@@ -152,15 +152,16 @@ export default function Discover() {
     const q = entry.quants.find((x) => x.label === label);
     if (!q || !view || refreshing) return;
     const vision = !noVision.has(entry.model.id);
-    const extraDiskBytes = vision ? entry.model.gguf.mmproj?.bytes ?? 0 : 0;
+    const { blocked, files, transferBytes, extraDiskBytes } = transferPlan(entry,q,vision);
+    if (blocked || !files.length) return;
     // The backend already removed the GPU share from the offload budget.
     const budget: Budget | null = view
       ? { vramBytes: view.vram_bytes, ramBytes: view.ram_bytes, unified: view.unified }
       : null;
-    const others = entry.quants
-      .filter((x) => x.label !== label && !x.downloaded && x.inventory?.state !== "conflict" && !queue.phase(entry,x))
-      .map((x) => ({ key: x.label, label: x.label, bytes: x.bytes, fit: x.fit }));
-    const warning = downloadWarning({ name: `${entry.model.name} ${label}`, bytes: q.bytes, memoryBytes: hubMemoryBytes(entry, q), extraDiskBytes, fit: q.fit, budget, disk, others });
+    const others = q.downloaded ? [] : entry.quants
+      .filter((x) => x.label !== label && !x.downloaded && !transferPlan(entry,x,vision).blocked && !queue.phase(entry,x,vision))
+      .map((x) => ({ key: x.label, label: x.label, bytes: x.bytes, transferBytes: transferPlan(entry,x,vision).transferBytes, fit: x.fit }));
+    const warning = downloadWarning({ name: `${entry.model.name} ${label}`, bytes: q.bytes, transferBytes, memoryBytes: hubMemoryBytes(entry, q), extraDiskBytes, fit: q.downloaded ? null : q.fit, budget, disk, others });
     if (warning) setConfirm({ warning, entry, label, vision });
     else void queue.start(entry, q, vision);
   };
@@ -366,7 +367,10 @@ export default function Discover() {
 
                 <ul className="quants" aria-label={`${m.name} downloads`}>
                   {entry.quants.map((q) => {
-                    const phase = queue.phase(entry, q);
+                    const vision = !noVision.has(m.id);
+                    const phase = queue.phase(entry, q, vision);
+                    const plan = transferPlan(entry,q,vision);
+                    const remaining = plan.transferBytes + plan.extraDiskBytes;
                     const qf = FIT_BADGE[q.fit];
                     const pinned = picks.find(p => choiceKey(p.entry, p.q) === choiceKey(entry, q));
                     const memory = hubMemoryBytes(entry, q);
@@ -383,11 +387,16 @@ export default function Discover() {
                           onClick={() => pinned ? remove(pinned) : setPicks(rows => [...rows, choice(view, entry, q, !noVision.has(m.id))])}>
                           {pinned ? "Selected" : "Shortlist"}
                         </Button>
-                        {q.inventory?.state === "conflict" ? (
-                          <Button size="sm" onClick={() => goTo("models")}>Review matching files</Button>
+                        {plan.blocked ? (
+                          <>
+                            {plan.projectorOnly && <Badge tone="warn">Weights only · review vision</Badge>}
+                            {q.inventory?.outside_destination && <span className="small muted">Parts outside the download folder</span>}
+                            {vision && q.inventory?.projector === "conflict" && <span className="small muted">Conflicting vision file</span>}
+                            <Button size="sm" onClick={() => goTo("models")}>Review matching files</Button>
+                          </>
                         ) : phase === "adding" || phase === "downloading" || phase === "paused" ? (
                           <Badge tone="accent" dot>{phase === "paused" ? "Paused" : phase === "adding" ? "Adding to queue" : "Downloading"}</Badge>
-                        ) : q.downloaded ? (
+                        ) : q.downloaded && !plan.projectorOnly ? (
                           <>
                             <Badge tone="ok">Downloaded</Badge>
                             {(() => {
@@ -404,8 +413,10 @@ export default function Discover() {
                         ) : (
                           <>
                             {q.inventory?.state === "partial" && <Badge tone="warn">Missing parts</Badge>}
-                            <Button size="sm" icon="download" disabled={refreshing} aria-label={`Download ${m.name} ${q.label}`} onClick={() => askDownload(entry, q.label)}>
-                              {phase === "failed" ? "Retry" : "Download"}
+                            {plan.projectorOnly && <Badge tone="warn">Weights only</Badge>}
+                            {remaining > 0 && remaining !== q.bytes && <span className="small muted">{bytes(remaining)} to download</span>}
+                            <Button size="sm" icon="download" disabled={refreshing} aria-label={`${plan.projectorOnly ? "Add vision to" : "Download"} ${m.name} ${q.label}`} onClick={() => askDownload(entry, q.label)}>
+                              {plan.projectorOnly ? "Add vision" : phase === "failed" ? "Retry" : "Download"}
                             </Button>
                           </>
                         )}

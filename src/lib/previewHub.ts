@@ -21,7 +21,6 @@ export function previewHub(view: HubView, filters: HubFilter = {}): HubView {
     const m = e.model;
     if (query && ![m.name, m.id, m.publisher, m.family, m.base_repo, m.gguf.repo].some(s => s.toLowerCase().includes(query))) continue;
     if (filters.strength && !m.strengths.includes(filters.strength)) continue;
-    if (filters.fits_only && e.best_fit === "too_big") continue;
     if (filters.license && (filters.license === "permissive" ? !/^(mit|apache-2\.0)$/i.test(m.license) : filters.license !== m.license)) continue;
     screen.models_before++;
     screen.variants_before += e.quants.length;
@@ -40,7 +39,7 @@ export function previewHub(view: HubView, filters: HubFilter = {}): HubView {
       if (r.single && files?.length !== 1) issues.push("single");
       if (r.max_bytes != null && r.max_bytes < q.bytes) issues.push("max_bytes");
       if (r.library && r.library !== (q.inventory?.state ?? (q.downloaded ? "complete" : "missing"))) issues.push("library");
-      if (filters.fits_only && q.fit === "too_big" && (r.quant || r.gpu || r.library || r.single || r.max_bytes != null)) issues.push("fits_only");
+      if (filters.fits_only && q.fit === "too_big" && (e.best_fit === "too_big" || r.quant || r.gpu || r.library || r.single || r.max_bytes != null)) issues.push("fits_only");
       if (issues.length === 1) release.add(issues[0]);
       return !issues.length;
     });

@@ -20,7 +20,10 @@ export function PackageContents({ entry, q, vision }: { entry: HubEntry; q: HubQ
     role: gguf.lookup_bytes && i === gguf.files.length - 1 ? "Disk-only table" : "Weights",
     status: !q.inventory ? "Unknown" : q.inventory.present[i] ? "Size matches" : "No unique match",
   }));
-  if (projector) rows.push({ ...projector, role: "Vision", status: "Not checked" });
+  if (projector) rows.push({ ...projector, role: "Vision",
+    status: q.inventory?.projector === "complete" ? "Size matches beside weights or at destination" :
+      q.inventory?.projector === "conflict" ? "Conflicting file" :
+      q.inventory?.projector === "missing" ? "Missing beside weights or at destination" : "Not checked" });
   return <div className="stack">
     <p>Full package · {bytes(q.bytes + (projector ? projector.bytes : 0))} across {rows.length} {rows.length === 1 ? "file" : "files"}.
       {" "}Estimated weight memory · {bytes(hubMemoryBytes(entry, q))}. Vision memory, cache and engine overhead are extra.</p>

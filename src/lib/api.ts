@@ -2041,7 +2041,7 @@ export interface HubModel {
 
 export interface HubQuantFit {
   /** Name and byte counts from the local scan, in required file order. No paths. */
-  inventory?: { state: HubPresence; present: boolean[] };
+  inventory?: { state: HubPresence; present: boolean[]; outside_destination?: boolean; projector?: HubPresence | null };
   label: string;
   bytes: number;
   fit: FitLabel;

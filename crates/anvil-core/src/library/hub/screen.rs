@@ -9,6 +9,7 @@ use crate::library::scan::LibraryFile;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Default)]
 #[serde(default)]
@@ -111,6 +112,7 @@ fn package_issues(
     files: usize,
     rules: &Requirements,
     fits_only: bool,
+    all_too_big: bool,
 ) -> Vec<&'static str> {
     let mut issues = Vec::new();
     if rules.max_bytes.is_some_and(|v| q.bytes > v) {
@@ -139,7 +141,8 @@ fn package_issues(
     // variants of an eligible model. Never borrow a different variant's fit.
     if fits_only
         && q.fit == FitLabel::TooBig
-        && (rules.single
+        && (all_too_big
+            || rules.single
             || rules.gpu.is_some()
             || rules.quant.is_some()
             || rules.max_bytes.is_some()
@@ -150,11 +153,31 @@ fn package_issues(
     issues
 }
 
-pub fn apply(
+/// Count all near misses before enforcing the fit constraint. Otherwise models
+/// without a single small variant disappear from the recovery suggestion.
+pub fn for_hardware(
+    data: &HubData,
+    hw: &crate::hardware::HardwareInfo,
+    share: Option<f64>,
+    filter: &HubFilter,
+    files: &[LibraryFile],
+    models_dir: &Path,
+) -> (Vec<HubEntry>, super::super::fit::MemoryBudget, Summary) {
+    let search = HubFilter {
+        fits_only: false,
+        ..filter.clone()
+    };
+    let (mut entries, budget) = super::for_hardware(data, hw, share, &search);
+    let screen = apply(data, filter, files, &mut entries, models_dir);
+    (entries, budget, screen)
+}
+
+fn apply(
     data: &HubData,
     filter: &HubFilter,
     files: &[LibraryFile],
     entries: &mut Vec<HubEntry>,
+    models_dir: &Path,
 ) -> Summary {
     let mut summary = Summary {
         licenses: data.models.iter().map(|m| m.license.clone()).collect(),
@@ -172,14 +195,17 @@ pub fn apply(
     entries.retain_mut(|e| {
         let common = model_issues(&e.model, rules, supports(e));
         let mut release = BTreeSet::new();
+        let all_too_big = e.best_fit == FitLabel::TooBig;
+        let destination = models_dir.join(&e.model.gguf.repo);
         e.quants.retain_mut(|q| {
             let Some(package) = e.model.gguf.quants.iter().find(|v| v.label == q.label) else {
                 return false;
             };
-            let found = inventory(package, files);
+            let found = inventory(package, files, &destination, e.model.gguf.mmproj.as_ref());
             q.downloaded = found.state == Presence::Complete;
             q.inventory = Some(found);
-            let mut issues = package_issues(q, package.files.len(), rules, filter.fits_only);
+            let mut issues =
+                package_issues(q, package.files.len(), rules, filter.fits_only, all_too_big);
             issues.extend_from_slice(&common);
             if let [only] = &issues[..] {
                 release.insert(*only);
@@ -224,7 +250,7 @@ mod tests {
             ..Default::default()
         };
         let mut rows = entries(data, 4_000_000_000, 0, &filter);
-        let screen = apply(data, &filter, files, &mut rows);
+        let screen = apply(data, &filter, files, &mut rows, Path::new("/models"));
         (screen, rows)
     }
 
@@ -262,12 +288,36 @@ mod tests {
             ..Default::default()
         };
         let mut rows = entries(&data, 4_000_000_000, 0, &filter);
-        apply(&data, &filter, &[], &mut rows);
+        apply(&data, &filter, &[], &mut rows, Path::new("/models"));
         assert_eq!(rows[0].quants.len(), 2);
         filter.requirements.quant = Some("Q8_0".into());
-        let summary = apply(&data, &filter, &[], &mut rows);
+        let summary = apply(&data, &filter, &[], &mut rows, Path::new("/models"));
         assert!(rows.is_empty());
         assert_eq!(summary.relax.get("fits_only"), Some(&1));
+    }
+
+    #[test]
+    fn removing_fit_counts_each_oversized_model_even_if_all_its_variants_exceed_the_budget() {
+        let mut data = fixture();
+        data.models.truncate(1);
+        let mut oversized = data.models[0].clone();
+        oversized.id = "oversized".into();
+        oversized.gguf.quants.retain(|q| q.label == "Q8_0");
+        data.models.push(oversized);
+        let mut filter = HubFilter {
+            fits_only: true,
+            ..Default::default()
+        };
+        let mut rows = entries(&data, 4_000_000_000, 0, &HubFilter::default());
+        let mut matching = rows.clone();
+        let summary = apply(&data, &filter, &[], &mut matching, Path::new("/models"));
+        assert_eq!(matching.len(), 1);
+        assert_eq!(summary.relax.get("fits_only"), Some(&1));
+        filter.requirements.quant = Some("Q8_0".into());
+        let summary = apply(&data, &filter, &[], &mut rows, Path::new("/models"));
+        assert!(rows.is_empty());
+        assert_eq!(summary.relax.get("fits_only"), Some(&2));
+        assert_eq!(summary.relax.get("quant"), Some(&1));
     }
 
     #[test]

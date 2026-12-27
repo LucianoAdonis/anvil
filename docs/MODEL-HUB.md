@@ -187,13 +187,17 @@ pin repository revisions or verify checksums.
 
 **Rescan local files** uses the local catalog and library. A complete GGUF set requires a single matching
 filename and byte count for each required file in one folder, including disk-only lookup files. Matching
-metadata cannot prove file contents or confirm an optional projector. Conflicts require review in Models.
+metadata cannot prove file contents. Conflicts require review in Models. If **Include vision** is
+selected, the scan checks for the specified projector beside the weights. **Add vision** queues only a
+missing projector when the weights are already in Anvil’s download folder. Clear **Include vision** to
+use the text weights alone. Anvil cannot add parts to a set in another library folder.
 After a new download finishes, rescan to confirm the set before opening Run. Existing queue entries are
 followed by repository, path and queue ID. If a part fails or disappears, check Downloads in Models.
 
 Screening, comparisons and local rescans do not contact the model host. Opening a source link visits that
 site. **Refresh list** checks GitHub for the released catalog. A **Download** action queues the listed
-Hugging Face repository paths. Disk warnings include the selected projector and the queue keeps a 2 GiB reserve.
+Hugging Face repository paths. Disk warnings cover missing parts in the queue destination, including
+the selected projector when absent. The queue keeps a 2 GiB reserve.
 
 ## Updating the dataset
 

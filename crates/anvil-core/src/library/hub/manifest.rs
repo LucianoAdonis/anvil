@@ -60,7 +60,10 @@ fn valid_quant(q: &Quant, projector: Option<&QuantFile>) -> bool {
         let Some((table, weights)) = q.files.split_last() else {
             return false;
         };
-        if table.bytes != q.lookup_bytes || scan::shard_of(filename(table)).is_some() {
+        if table.bytes != q.lookup_bytes
+            || scan::is_projector_name(filename(table))
+            || scan::shard_of(filename(table)).is_some()
+        {
             return false;
         }
         weights
@@ -119,11 +122,22 @@ pub struct Inventory {
     /// Per required file in manifest order. True means one matching filename
     /// and size. The set can still be in conflict across different folders.
     pub present: Vec<bool>,
+    /// Partial sets in a different library folder cannot be completed by the app queue.
+    #[serde(default)]
+    pub outside_destination: bool,
+    /// Checked beside the weights, or in the queue destination when none are present.
+    #[serde(default)]
+    pub projector: Option<Presence>,
 }
 
 /// A launch by file name must resolve to one unambiguous set in one folder.
 /// This corroborates sizes and co-location, never the content or its hash.
-pub fn inventory(q: &Quant, files: &[LibraryFile]) -> Inventory {
+pub fn inventory(
+    q: &Quant,
+    files: &[LibraryFile],
+    destination: &Path,
+    projector: Option<&QuantFile>,
+) -> Inventory {
     let mut folder = None;
     let mut conflict = false;
     let mut present = Vec::with_capacity(q.files.len());
@@ -152,7 +166,28 @@ pub fn inventory(q: &Quant, files: &[LibraryFile]) -> Inventory {
     } else {
         Presence::Complete
     };
-    Inventory { state, present }
+    let folder = folder.unwrap_or(destination);
+    let projector = projector.map(|expected| {
+        let mut matches = files.iter().filter(|f| {
+            f.file_name.eq_ignore_ascii_case(filename(expected))
+                && Path::new(&f.path).parent() == Some(folder)
+        });
+        match matches.next() {
+            None => Presence::Missing,
+            Some(file)
+                if matches.next().is_none() && file.mmproj && file.size == expected.bytes =>
+            {
+                Presence::Complete
+            }
+            Some(_) => Presence::Conflict,
+        }
+    });
+    Inventory {
+        state,
+        present,
+        outside_destination: folder != destination,
+        projector,
+    }
 }
 
 #[cfg(test)]
@@ -185,6 +220,7 @@ mod tests {
             "../x.gguf",
             "sub//file.gguf",
             "other/x.txt",
+            "sub/mmproj-f16.gguf",
             "https://example.org/x.gguf",
             "f%20a.gguf",
             "sub/M-00001-of-00002.gguf",
@@ -235,6 +271,51 @@ mod tests {
     }
 
     #[test]
+    fn distinguishes_queue_destination_and_checks_only_the_projector_beside_the_weights() {
+        let dest = Path::new("/private/models/org/repo");
+        let q = split();
+        let projector = QuantFile {
+            path: "sub/mmproj-f16.gguf".into(),
+            bytes: 20,
+        };
+        let part = LibraryFile {
+            file_name: filename(&q.files[0]).into(),
+            path: dest.join(filename(&q.files[0])).display().to_string(),
+            size: 10,
+            ..Default::default()
+        };
+        let other = LibraryFile {
+            path: "/somewhere/mmproj-f16.gguf".into(),
+            file_name: filename(&projector).into(),
+            size: projector.bytes,
+            mmproj: true,
+            ..Default::default()
+        };
+        let mut items = vec![part, other.clone()];
+        let check = |files: &[LibraryFile]| inventory(&q, files, dest, Some(&projector));
+        let partial = check(&items);
+        assert!(!partial.outside_destination);
+        assert_eq!(partial.present, [true, false, false]);
+        assert_eq!(partial.projector, Some(Presence::Missing));
+        items.push(LibraryFile {
+            path: dest.join(filename(&projector)).display().to_string(),
+            ..other
+        });
+        assert_eq!(check(&items).projector, Some(Presence::Complete));
+        items[2].size += 1;
+        assert_eq!(check(&items).projector, Some(Presence::Conflict));
+        items[0].path = "/somewhere/weights.gguf".into();
+        let outside = check(&items);
+        assert!(outside.outside_destination);
+        assert_eq!(outside.projector, Some(Presence::Complete));
+        assert!(
+            !serde_json::to_string(&outside)
+                .unwrap()
+                .contains("somewhere")
+        );
+    }
+
+    #[test]
     fn checks_every_file_including_disk_only_tables_without_exposing_paths() {
         let q = split();
         let mut local: Vec<_> = q
@@ -247,6 +328,8 @@ mod tests {
                 ..Default::default()
             })
             .collect();
+        let inventory =
+            |q: &Quant, files: &[LibraryFile]| inventory(q, files, Path::new("/private"), None);
         assert_eq!(inventory(&q, &[]).state, Presence::Missing);
         let partial = inventory(&q, &local[..2]);
         assert_eq!(partial.state, Presence::Partial);

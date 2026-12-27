@@ -15,6 +15,16 @@ describe("Discover catalog screen", () => {
     expect(hubView.entries[0].quants).toHaveLength(2);
   });
 
+  it("counts wholly oversized and mixed-size models in the same fit relaxation", () => {
+    const data = structuredClone(hubView);
+    data.entries[0].quants[1].fit = "too_big";
+    data.entries[1].quants[0].label = "Q8_0";
+    data.entries[1].best_fit = data.entries[1].quants[0].fit = "too_big";
+    const results = previewHub(data, { fits_only: true, requirements: { quant: "Q8_0" } });
+    expect(results.entries).toHaveLength(0);
+    expect(results.screen?.relax.fits_only).toBe(2);
+  });
+
   it("combines catalog context, runtime, reasoning, input and scored requirements", () => {
     const rules = { min_context: 65536, input: "image", runtime: "lmstudio", thinking: "hybrid", scored: true } as const;
     expect(previewHub(hubView, { requirements: rules }).entries.map(e => e.model.id)).toEqual(["qwen3.8-27b"]);

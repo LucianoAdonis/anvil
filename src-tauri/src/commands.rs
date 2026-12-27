@@ -2169,8 +2169,7 @@ pub async fn hub_models(state: State<'_, AppState>, filter: Option<anvil_core::l
     let data = hub::load(&state.store.root);
     let settings = state.store.settings()?;
     let files = library_files_async(&state, &settings).await;
-    let (mut entries, budget) = hub::for_hardware(&data, &hw, settings.unified_gpu_share, &filter);
-    let screen = hub::screen::apply(&data, &filter, &files, &mut entries);
+    let (entries, budget, screen) = hub::screen::for_hardware(&data, &hw, settings.unified_gpu_share, &filter, &files, &state.store.models_dir());
     Ok(HubView {
         screen,
         reference: hub::reference(&data, filter.reference.as_deref()).map(|r| r.id.clone()),
