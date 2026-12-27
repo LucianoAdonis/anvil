@@ -16,7 +16,7 @@ use anvil_core::tools::agent::{self, Approver, CallView, LoopEvent, LoopOptions,
 use anvil_core::tools::catalog::{self, Catalog, Prereq};
 use anvil_core::tools::clients::{self, ClientConfig, ClientInfo, McpClient, RenderOptions, TargetOs};
 use anvil_core::tools::config::{self, LaunchSpec, ServerSetting, ToolsConfig};
-use anvil_core::tools::mcp::{self, McpSession, Sessions, TestReport};
+use anvil_core::tools::mcp::{self, Sessions, TestReport};
 use anvil_core::tools::skills::{self, Skill};
 use anvil_core::{Error, Result};
 use serde::{Deserialize, Serialize};
@@ -508,10 +508,7 @@ pub fn agent_run(app: AppHandle, state: State<'_, AppState>, req: AgentRequest) 
                             return Err(Error::Other("Tool run stopped.".into()));
                         }
                         status(format!("Starting {}: {}", spec.name, spec.display_line()));
-                        let started = match McpSession::spawn(spec, Duration::from_secs(120)).await {
-                            Ok(s) => s.list_tools().await.map(|t| (s, t)),
-                            Err(e) => Err(e),
-                        };
+                        let started = mcp::discover(spec, Duration::from_secs(120), &cancel).await;
                         match started {
                             Ok((session, tools)) => {
                                 bound.push((spec.id.clone(), spec.risk, spec.network, spec.auto_approve.clone(), tools));

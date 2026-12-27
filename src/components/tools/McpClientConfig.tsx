@@ -51,8 +51,8 @@ function ClientSettings({ client, heading }: { client: McpClientId; heading: boo
       <p className="small muted" style={{ margin: 0 }}>
         {cfg.servers.length > 0 ? `From the ${cfg.servers.length} server${cfg.servers.length === 1 ? "" : "s"} enabled on the Tools page: ${cfg.servers.join(", ")}.` : "No servers are enabled on the Tools page yet."}
       </p>
-      <Toggle label="Include API keys in the file" hint="Off: keys are written as a reference to an environment variable, or as a placeholder." checked={secrets} onChange={(e) => setSecrets(e.target.checked)} />
-      {secrets && <Notice tone="warn">These settings can include private keys. Check the destination before copying or saving.</Notice>}
+      <Toggle label="Include API keys in the file" hint="Off keeps keys, custom environment values and private service URLs as references or placeholders." checked={secrets} onChange={(e) => setSecrets(e.target.checked)} />
+      {secrets && <Notice tone="warn">These settings can include private keys and service URLs. Check the destination before copying or saving.</Notice>}
       {cfg.commands.length > 0 && (
         <div className="stack">
           <span className="small muted">Or add them with the app's own command:</span>

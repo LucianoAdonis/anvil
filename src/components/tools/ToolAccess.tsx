@@ -116,7 +116,7 @@ export function ToolAccess(props: Props) {
           {!!r.setting.extra_args.length && <p className="small warn-text">{r.setting.extra_args.length} extra arguments. Check their effect before use.</p>}
           {!!Object.keys(r.setting.env).length && <p className="small">Environment names · {Object.keys(r.setting.env).join(", ")}</p>}
           {!!r.setting.dirs.length && <p className="small">Folders · {r.setting.dirs.join(", ")}</p>}
-          {r.setting.file && <p className="small">File · {r.setting.file}</p>}
+          {r.setting.file && !r.problems.length && <p className="small">File · {r.setting.file}</p>}
           {r.missing && <p className="small warn-text">Missing runtime · {r.missing}</p>}
           {[...r.problems, ...r.warnings].map((w,i) => <p className="small warn-text" key={i}>{w}</p>)}
         </section>)}

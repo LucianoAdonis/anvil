@@ -173,11 +173,47 @@ fn local_folder(path: &Path) -> bool {
     !matches!(path.as_os_str().as_encoded_bytes(), [b'/' | b'\\', b'/' | b'\\', ..])
 }
 
+/// Check local-only file options before resolving a server or presenting it as
+/// local. These files may be created on startup, so existence is not required.
+/// Reject URI syntax (including SQLite file: URIs), device names, UNC and
+/// mixed leading separators without touching any candidate network location.
+pub(super) fn nonlocal_file_option(setting: &ServerSetting) -> Option<&'static str> {
+    let (key, value) = match setting.id.as_str() {
+        "sqlite" => ("Database file", setting.file.as_deref()),
+        "qdrant" => ("QDRANT_LOCAL_PATH", setting.env.get("QDRANT_LOCAL_PATH").map(String::as_str)),
+        "memory" => ("MEMORY_FILE_PATH", setting.env.get("MEMORY_FILE_PATH").map(String::as_str)),
+        "node-sandbox" => ("FILES_DIR", setting.env.get("FILES_DIR").map(String::as_str)),
+        _ => return None,
+    };
+    let text = value?.trim();
+    if text.is_empty() || text == ":memory:" { return None; }
+    let normalized = text.replace('\\', "/");
+    let windows_drive = matches!(normalized.as_bytes(), [b'a'..=b'z' | b'A'..=b'Z', b':', b'/', ..]);
+    if normalized.starts_with("//") || normalized.starts_with("/??/") || normalized.starts_with("/Device/")
+        || (!windows_drive && normalized.split('/').next().is_some_and(|s| s.contains(':')))
+        || !local_folder(Path::new(text))
+    {
+        return Some(key);
+    }
+    #[cfg(windows)]
+    for ancestor in Path::new(text).ancestors().filter(|p| !p.as_os_str().is_empty()) {
+        match ancestor.canonicalize() {
+            Ok(actual) => return (!local_folder(&actual)).then_some(key),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return Some(key),
+        }
+    }
+    None
+}
+
 /// Problems that keep a setting from being saved or started, as sentences.
 pub fn problems(setting: &ServerSetting, entry: Option<&ServerEntry>) -> Vec<String> {
     let mut out = vec![];
     if setting.id.trim().is_empty() || !setting.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         out.push("The id may hold only letters, digits, - and _.".into());
+    }
+    if let Some(key) = nonlocal_file_option(setting) {
+        out.push(format!("{key} must be a local path. Network, device and URI paths are unsupported."));
     }
     for d in &setting.dirs {
         let p = Path::new(d);
@@ -270,8 +306,11 @@ pub fn launch_spec(setting: &ServerSetting, catalog: &Catalog) -> Result<LaunchS
             for v in &e.env {
                 let value = setting.env.get(&v.name).filter(|x| !x.trim().is_empty()).cloned().or_else(|| v.default.clone().filter(|_| v.required));
                 if let Some(value) = value {
+                    // Public catalog defaults are safe. User-provided service URLs
+                    // may contain credentials, so they follow the API key policy.
+                    let supplied_secret = v.secret && v.default.as_ref() != Some(&value);
                     env.insert(v.name.clone(), value);
-                    if v.secret {
+                    if supplied_secret {
                         secret_env.push(v.name.clone());
                     }
                 }
@@ -456,6 +495,51 @@ mod tests {
         s.env.insert("CUSTOM".into(), "secret-longer".into());
         let spec = launch_spec(&s, &cat()).unwrap();
         assert_eq!(spec.mask_output("stderr secret-longer, secret"), "stderr [hidden], [hidden]");
+    }
+
+    #[test]
+    fn user_supplied_service_urls_are_private_across_all_exports() {
+        use crate::tools::clients::{ALL_CLIENTS, RenderOptions, TargetOs, render};
+        for (id, key) in [("searxng", "SEARXNG_URL"), ("qdrant", "QDRANT_URL"), ("llm-sandbox", "DOCKER_HOST")] {
+            let mut s = ServerSetting { id: id.into(), ..Default::default() };
+            let value = "https://user:example-pw@fixture.invalid/service?token=example-secret";
+            s.env.insert(key.into(), value.into());
+            let spec = launch_spec(&s, &cat()).unwrap();
+            assert!(spec.secret_env.iter().any(|name| name == key));
+            assert_eq!(spec.env[key], value);
+            assert_eq!(spec.mask_output(value), "[hidden]");
+            for client in ALL_CLIENTS {
+                let cfg = render(client, std::slice::from_ref(&spec), RenderOptions { os: TargetOs::Linux, include_secrets: false });
+                let text = serde_json::to_string(&cfg).unwrap();
+                assert!(!text.contains("example-pw") && !text.contains("example-secret"), "{id} {client:?}");
+            }
+        }
+        let defaults = launch_spec(&ServerSetting { id: "searxng".into(), ..Default::default() }, &cat()).unwrap();
+        assert!(defaults.secret_env.is_empty());
+    }
+
+    #[test]
+    fn blocks_unc_device_and_uri_values_in_local_options_and_pauses_them() {
+        use crate::tools::access::{self, Restriction};
+        let catalog = cat();
+        for (id, key) in [("sqlite", ""), ("qdrant", "QDRANT_LOCAL_PATH"), ("memory", "MEMORY_FILE_PATH"), ("node-sandbox", "FILES_DIR")] {
+            for bad in [r"\\host\share\db", "//host/share/db", r"\/host\share", r"/\host/share", r"\\?\UNC\host\db", r"\\.\pipe\db", r"\??\C:\db", "file://host/db", "smb://host/db"] {
+                let mut s = ServerSetting { id: id.into(), enabled: true, ..Default::default() };
+                if key.is_empty() { s.file = Some(bad.into()); } else { s.env.insert(key.into(), bad.into()); }
+                assert!(launch_spec(&s, &catalog).is_err(), "{id}: {bad}");
+                let draft = access::review(&s, &catalog, None);
+                assert_eq!(draft.network, Network::Internet);
+                assert!(draft.line.is_none() && !draft.problems[0].contains(bad));
+                let mut cfg = ToolsConfig::default();
+                cfg.upsert(s);
+                cfg.restrict(Restriction::PauseNetwork, &catalog);
+                assert_eq!(cfg.enabled().count(), 0);
+            }
+        }
+        let root = tempfile::tempdir().unwrap();
+        let local = root.path().join("new.sqlite").display().to_string();
+        let s = ServerSetting { id: "sqlite".into(), file: Some(local), ..Default::default() };
+        assert_eq!(launch_spec(&s, &catalog).unwrap().network, Network::Local);
     }
 
     #[test]

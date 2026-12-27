@@ -27,6 +27,9 @@ pub fn network(setting: &ServerSetting, entry: Option<&ServerEntry>) -> Network 
     let Some(entry) = entry else {
         return setting.custom.as_ref().map_or(Network::Internet, |c| c.network);
     };
+    if config::nonlocal_file_option(setting).is_some() {
+        return Network::Internet;
+    }
     if entry.network != Network::Local {
         return entry.network;
     }

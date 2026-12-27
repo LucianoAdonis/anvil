@@ -107,6 +107,21 @@ describe("MCP access", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it.each([["SearXNG", "SEARXNG_URL"], ["Qdrant", "QDRANT_URL"], ["LLM Sandbox", "DOCKER_HOST"]])(
+    "masks user-provided service addresses for %s", async (_title, key) => {
+      await page();
+      const server = f.toolsView.catalog.servers.find(s => s.env.some(v => v.name === key))!;
+      fireEvent.click(within(screen.getByLabelText(server.name)).getByRole("button", { name: "Configure" }));
+      const input = within(screen.getByRole("dialog")).getByLabelText(new RegExp("^" + key));
+      expect(input).toHaveAttribute("type", "password");
+      fireEvent.change(input, { target: { value: "https://guest:example-secret@example.invalid?token=private" } });
+      click("Review settings");
+      expect(await screen.findByText("fixture-command " + server.id)).toBeVisible();
+      expect(screen.getByRole("dialog")).not.toHaveTextContent("example-secret");
+      expect(toolsApi.settingSave).not.toHaveBeenCalled();
+    }
+  );
+
   it("keeps custom server settings intact when disabling it", async () => {
     await page();
     access();

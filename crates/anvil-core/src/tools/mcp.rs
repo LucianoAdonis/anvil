@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::process::Stdio;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, atomic::AtomicBool};
 use std::time::{Duration, Instant};
 
 use rmcp::model::{CallToolRequestParams, ClientCapabilities, ClientConfig, Implementation, ProtocolVersion};
@@ -83,6 +83,7 @@ type Stderr = Arc<Mutex<VecDeque<String>>>;
 pub struct McpSession {
     service: RunningService<RoleClient, ClientConfig>,
     stderr: Stderr,
+    private: bool,
     pub summary: ServerSummary,
 }
 
@@ -142,9 +143,58 @@ pub fn inherited_env(vars: impl IntoIterator<Item = (String, String)>) -> Vec<(S
         .collect()
 }
 
+/// Errors and stderr can echo just one password or query parameter from
+/// a configured URL. Do not forward arbitrary diagnostics from a credentialed
+/// process to the UI, model, or stored chat.
+fn diagnostic(private: bool, operation: &str, message: impl std::fmt::Display) -> Error {
+    if private {
+        Error::Other(format!("{operation} failed. Server diagnostics are hidden because private settings are in use."))
+    } else {
+        Error::Other(format!("{operation} failed: {message}"))
+    }
+}
+
+fn protected_result(private: bool, out: ToolOutput) -> ToolOutput {
+    if private && out.is_error {
+        ToolOutput {
+            text: "The tool failed. Server diagnostics are hidden because private settings are in use.".into(),
+            is_error: true,
+            content: Value::Array(vec![]),
+            structured: None,
+        }
+    } else {
+        out
+    }
+}
+
+async fn discovery_step<T>(
+    cancel: &AtomicBool, timeout: Duration, step: &str, request: impl std::future::Future<Output = Result<T>>,
+) -> Result<T> {
+    tokio::select! {
+        biased;
+        _ = crate::chat::cancelled(cancel) => Err(Error::Other("Tool run stopped.".into())),
+        answer = tokio::time::timeout(timeout, request) =>
+            answer.map_err(|_| Error::Other(format!("MCP {step} did not answer within {} s", timeout.as_secs())))?,
+    }
+}
+
+/// Both startup and listing can stall. Drop an interrupted handshake and close
+/// an established session on a failed or cancelled list request.
+pub async fn discover(spec: &LaunchSpec, timeout: Duration, cancel: &AtomicBool) -> Result<(McpSession, Vec<McpTool>)> {
+    let s = discovery_step(cancel, timeout, "startup", McpSession::spawn(spec, timeout)).await?;
+    match discovery_step(cancel, timeout, "tools/list", s.list_tools()).await {
+        Ok(tools) => Ok((s, tools)),
+        Err(e) => {
+            s.close().await;
+            Err(e)
+        }
+    }
+}
+
 impl McpSession {
     /// Start `spec` as a child process and connect to it over stdio.
     pub async fn spawn(spec: &LaunchSpec, timeout: Duration) -> Result<McpSession> {
+        let private = !spec.secret_env.is_empty();
         let mut cmd = tokio::process::Command::new(resolve_program(&spec.command));
         // Only the variables a runtime needs, never the rest of Anvil's environment (API keys and
         // tokens of other tools); the server's own variables come from its setting.
@@ -168,11 +218,11 @@ impl McpSession {
         let connect = client_config().serve_with_lifecycle(transport, lifecycle());
         let service = match tokio::time::timeout(timeout, connect).await {
             Ok(Ok(s)) => s,
-            Ok(Err(e)) => return Err(Error::Other(spec.mask_output(&with_stderr(format!("{} did not answer as an MCP server: {e}", spec.name), &stderr)))),
-            Err(_) => return Err(Error::Other(spec.mask_output(&with_stderr(format!("{} did not answer within {} s", spec.name, timeout.as_secs()), &stderr)))),
+            Ok(Err(e)) => return Err(diagnostic(private, "MCP startup", with_stderr(format!("{} did not answer as an MCP server: {e}", spec.name), &stderr))),
+            Err(_) => return Err(diagnostic(private, "MCP startup", with_stderr(format!("{} did not answer within {} s", spec.name, timeout.as_secs()), &stderr))),
         };
         let summary = summary_of(&service);
-        Ok(McpSession { service, stderr, summary })
+        Ok(McpSession { service, stderr, private, summary })
     }
 
     /// Connect over any byte stream (tests, or a server started some other way).
@@ -183,11 +233,11 @@ impl McpSession {
     {
         let service = client_config().serve_with_lifecycle((read, write), lifecycle()).await.map_err(|e| Error::Other(format!("MCP handshake failed: {e}")))?;
         let summary = summary_of(&service);
-        Ok(McpSession { service, stderr: Arc::default(), summary })
+        Ok(McpSession { service, stderr: Arc::default(), private: false, summary })
     }
 
     pub async fn list_tools(&self) -> Result<Vec<McpTool>> {
-        let tools = self.service.peer().list_all_tools().await.map_err(|e| Error::Other(format!("tools/list failed: {e}")))?;
+        let tools = self.service.peer().list_all_tools().await.map_err(|e| diagnostic(self.private, "tools/list", e))?;
         tools.into_iter().map(|t| tool_from_value(serde_json::to_value(t)?)).collect()
     }
 
@@ -198,12 +248,17 @@ impl McpSession {
             Value::Null => {}
             other => return Err(Error::Invalid(format!("tool arguments must be a JSON object, not {other}"))),
         }
-        let result = self.service.peer().call_tool(params).await.map_err(|e| Error::Other(format!("{name} failed: {e}")))?;
-        Ok(output_from_value(&serde_json::to_value(result)?))
+        let result = self.service.peer().call_tool(params).await.map_err(|e| diagnostic(self.private, "tools/call", e))?;
+        Ok(protected_result(self.private, output_from_value(&serde_json::to_value(result)?)))
     }
 
     pub fn stderr(&self) -> Vec<String> {
-        self.stderr.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
+        let lines = self.stderr.lock().unwrap_or_else(|e| e.into_inner());
+        if self.private && !lines.is_empty() {
+            vec!["Server output hidden because private settings are in use.".into()]
+        } else {
+            lines.iter().cloned().collect()
+        }
     }
 
     /// Close stdin, give the server a moment, then end it.
@@ -306,9 +361,7 @@ pub struct Sessions {
 
 impl Sessions {
     pub async fn close_all(self) {
-        for (_, s) in self.by_id {
-            s.close().await;
-        }
+        futures_util::future::join_all(self.by_id.into_values().map(McpSession::close)).await;
     }
 }
 
@@ -317,6 +370,41 @@ pub(crate) mod tests {
     use super::*;
     use serde_json::json;
     use tokio::io::AsyncWriteExt;
+
+    #[tokio::test]
+    async fn discovery_guards_cover_timeout_stop_and_success_without_processes() {
+        use std::sync::atomic::Ordering;
+        let cancel = AtomicBool::new(false);
+        let waiting = || std::future::pending::<Result<()>>();
+        let result = discovery_step(&cancel, Duration::from_millis(1), "tools/list", waiting()).await;
+        assert!(result.unwrap_err().to_string().contains("tools/list"));
+        let stop_during_request = async {
+            cancel.store(true, Ordering::Relaxed);
+            waiting().await
+        };
+        let result = discovery_step(&cancel, Duration::from_secs(2), "tools/list", stop_during_request).await;
+        assert!(result.unwrap_err().to_string().contains("stopped"));
+        let result = discovery_step(&cancel, Duration::from_secs(2), "startup", async { Ok(1u8) }).await;
+        assert!(result.unwrap_err().to_string().contains("stopped"));
+        cancel.store(false, Ordering::Relaxed);
+        assert_eq!(discovery_step(&cancel, Duration::from_secs(2), "startup", async { Ok(42) }).await.unwrap(), 42);
+    }
+
+    #[test]
+    fn discovery_and_tool_failures_hide_private_diagnostics() {
+        for step in ["MCP startup", "tools/list", "tools/call"] {
+            assert!(!diagnostic(true, step, "example-fragment").to_string().contains("example-fragment"));
+            assert!(diagnostic(false, step, "example-fragment").to_string().contains("example-fragment"));
+        }
+        let out = ToolOutput {
+            is_error: true, text: "example-fragment".into(),
+            content: json!([{"text":"example-fragment"}]), structured: Some(json!({"token":"example-fragment"})),
+        };
+        let safe = protected_result(true, out.clone());
+        assert!(safe.is_error);
+        assert!(!serde_json::to_string(&safe).unwrap().contains("example-fragment"));
+        assert_eq!(protected_result(false, out.clone()), out);
+    }
 
     /// A scripted MCP server on a byte stream. `modern` answers `server/discover`; otherwise it
     /// rejects it like a 2025 server and expects `initialize`.
