@@ -25,6 +25,7 @@ import { useChatDrafts } from "../components/chat/useChatDrafts";
 import { identifyMessages, useChatIndex } from "../components/chat/useChatIndex";
 import "../components/chat/workspace.css";
 import { LibraryPanel, type LibraryTab } from "../components/chat/LibraryPanel";
+import { BranchDialog } from "../components/chat/BranchDialog";
 import { ThreadNavigator } from "../components/chat/ThreadNavigator";
 import { MessageView } from "../components/chat/MessageView";
 import { LoadModel, StartEngine, loadsOnDemand } from "../components/chat/StartEngine";
@@ -131,6 +132,7 @@ export default function Chat({ onNavigate, active = true }: {
   const [threadFind, setThreadFind] = useState<string | null>(null);
   const [threadTarget, setThreadTarget] = useState<string | null>(null);
   const findRef = useRef<HTMLInputElement | null>(null);
+  const [branchId, setBranchId] = useState<string | null>(null);
   const [attachError, setAttachError] = useState<string | null>(null);
   const [job, setJob] = useState<RunningJob | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -191,6 +193,7 @@ export default function Chat({ onNavigate, active = true }: {
       trimBookmarks(next.id, next.messages);
       setThreadFind(null);
       setThreadTarget(null);
+      setBranchId(null);
       ++openSeq.current;
     }
     chatRef.current = next;
@@ -790,6 +793,29 @@ export default function Chat({ onNavigate, active = true }: {
     }
   };
 
+  const branchAt = branchId ? chat.messages.findIndex(m => m.id === branchId) : -1;
+  const canBranch = !!chat.created_at && !busy && !paced;
+  const originalId = index.parents.get(chat.id);
+  const createBranch = async (title: string, revise: boolean) => {
+    if (!canBranch || branchAt < 0 || chatRef.current.id !== chat.id || jobRef.current || pacedRef.current) {
+      throw new Error("Wait for the current reply to finish and choose a message again.");
+    }
+    const id = newId();
+    if (id === chat.id || summaries.some(s => s.id === id) || peekDraft(id)) throw new Error("Please try again with a fresh chat ID.");
+    const seq = ++openSeq.current;
+    const prompt = revise ? chat.messages[branchAt] : null;
+    const saved = await chatApi.save({
+      ...chat, id, title, pinned: false, created_at: "", updated_at: "",
+      messages: chat.messages.slice(0, branchAt + (revise ? 0 : 1)),
+    });
+    if (saved?.id !== id) throw new Error("Could not confirm the new chat ID.");
+    index.recordBranch(id, chat.id);
+    if (prompt) putDraft(id, { input: prompt.content, attachments: prompt.attachments, editingId: null });
+    refreshList();
+    if (seq === openSeq.current && chatRef.current.id === chat.id) showChat(saved);
+    else notify({ tone: "ok", title: "Branch saved", text: displayTitle(saved.title) });
+  };
+
   /** Change a stored chat (the open one, or another by id). */
   const changeChat = (id: string, fn: (c: SavedChat) => SavedChat) => {
     if (chatRef.current.id === id) {
@@ -1050,6 +1076,8 @@ export default function Chat({ onNavigate, active = true }: {
     { label: "Rename", icon: "pencil", onSelect: () => setRenaming(shownTitle) },
     { label: naming ? "Naming..." : "Name with the model", icon: "sparkles", disabled: naming || !model || !hasUserMessage, onSelect: nameWithModel },
     { label: chat.pinned ? "Unpin" : "Pin to top", icon: "pin", disabled: !chat.created_at, onSelect: () => changeChat(chat.id, (c) => ({ ...c, pinned: !c.pinned })) },
+    { label: "Branch this chat", icon: "layers", disabled: !lastMsg || !canBranch, onSelect: () => setBranchId(lastMsg.id) },
+    ...(originalId ? [{ label: "Open original chat", icon: "link" as const, onSelect: () => void openChat(originalId) }] : []),
     { label: "Export as Markdown", icon: "download", disabled: !chat.created_at, onSelect: () => exportChats([chat.id], "markdown") },
     { label: index.archived.has(chat.id) ? "Restore from archive" : "Archive chat", icon: "folder", disabled: !chat.created_at, onSelect: () => index.toggleArchive(chat.id) },
     { label: "Delete chat", icon: "trash", danger: true, disabled: !chat.created_at || streamingHere, onSelect: askDeleteCurrent },
@@ -1192,7 +1220,7 @@ export default function Chat({ onNavigate, active = true }: {
             )}
             {chat.messages.map((m, i) => (
               <MessageView
-                key={m.id}
+                key={chat.id + ":" + m.id}
                 m={m}
                 streaming={streamingHere && job?.msgId === m.id}
                 isLastReply={i === lastReplyIdx}
@@ -1201,6 +1229,8 @@ export default function Chat({ onNavigate, active = true }: {
                 matched={m.id === threadTarget}
                 bookmarked={bookmarks?.has(m.id)}
                 onBookmark={bookmark}
+                onBranch={setBranchId}
+                canBranch={canBranch}
                 onEdit={edit}
                 onRegenerate={regenerate}
                 onDelete={deleteMessage}
@@ -1311,6 +1341,10 @@ export default function Chat({ onNavigate, active = true }: {
 
       {presetsOpen && presetView && (
         <PresetsModal view={presetView} onView={setPresetView} onApply={applyPresetToChat} initialDraft={presetsOpen.draft} onClose={() => setPresetsOpen(null)} />
+      )}
+
+      {branchAt >= 0 && (
+        <BranchDialog chat={chat} at={branchAt} onCreate={createBranch} onClose={() => setBranchId(null)} />
       )}
 
       {deleteTarget && (

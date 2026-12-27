@@ -440,3 +440,106 @@ describe("Conversation navigation edge cases", () => {
     noSend();
   });
 });
+
+describe("Independent local chat branches", () => {
+  const start = (at: number) => fireEvent.click(thread().getAllByRole("button", { name: "Branch here" })[at]);
+  const branch = () => within(screen.getByRole("dialog", { name: "Branch this chat" }));
+  const create = () => fireEvent.click(branch().getByRole("button", { name: "Create branch" }));
+  const title = (value: string) => fireEvent.change(branch().getByLabelText("Branch title"), { target: { value } });
+  const action = (name: string) => {
+    fireEvent.click(header().getByRole("button", { name: "Chat actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name }));
+  };
+
+  it("saves a new unpinned branch through a reply and returns to the original draft", async () => {
+    const source = { ...convo, pinned: true, folder_id: kv.folder_id };
+    await load(source);
+    type("a private unsent draft");
+    start(1);
+    expect(branch().getByText(/2 messages/)).toBeVisible();
+    expect(branch().queryByRole("checkbox")).toBeNull();
+    title("   ");
+    expect(branch().getByRole("button", { name: "Create branch" })).toBeDisabled();
+    title("  New approach  ");
+    create();
+    await header().findByRole("button", { name: "New approach" });
+    expect(chatApi.save).toHaveBeenCalledTimes(1);
+    const child = vi.mocked(chatApi.save).mock.calls[0][0];
+    expect(child.id).not.toBe(source.id);
+    expect(child).toEqual({
+      ...source, id: child.id, pinned: false, created_at: "", updated_at: "", title: "New approach", messages: source.messages.slice(0, 2),
+    });
+    expect(box()).toHaveValue("");
+    expect(localStorage.getItem("anvil.chat.index.v1")).not.toContain("New approach");
+    expect(localStorage.getItem("anvil.chat.index.v1")).toContain(child.id);
+    vi.mocked(chatApi.get).mockResolvedValueOnce(source);
+    action("Open original chat");
+    await header().findByRole("button", { name: source.title });
+    expect(box()).toHaveValue("a private unsent draft");
+    expect(thread().getAllByRole("button", { name: "Branch here" })).toHaveLength(4);
+    expect(chatApi.remove).not.toHaveBeenCalled();
+    noSend();
+  });
+
+  it("retains the selected prompt and its attachments as an unsent draft only when revising", async () => {
+    await load(convo);
+    start(0);
+    fireEvent.click(branch().getByRole("checkbox", { name: "Revise this prompt in the new draft" }));
+    expect(branch().getByText(/only in this window/)).toBeVisible();
+    title("Try different wording");
+    create();
+    await header().findByRole("button", { name: "Try different wording" });
+    expect(box()).toHaveValue("The first location");
+    expect(screen.getByRole("button", { name: "Remove project.txt" })).toBeVisible();
+    expect(vi.mocked(chatApi.save).mock.calls[0][0].messages).toEqual([]);
+    expect(screen.queryByText(/Editing a message/)).toBeNull();
+    expect(localStorage.getItem("anvil.chat.index.v1")).not.toContain("project.txt");
+    noSend();
+  });
+
+  it("reports a failed save, keeps the original intact and allows a retry", async () => {
+    vi.mocked(chatApi.save).mockRejectedValueOnce(new Error("Disk full"));
+    await load(convo);
+    action("Branch this chat");
+    title("Retry this");
+    create();
+    expect(await branch().findByRole("alert")).toHaveTextContent("Disk full");
+    expect(localStorage.getItem("anvil.chat.index.v1")).toBeNull();
+    expect(localStorage.getItem("anvil.chat.last")).toBe(convo.id);
+    expect(thread().getAllByRole("button", { name: "Branch here" })).toHaveLength(4);
+    create();
+    await header().findByRole("button", { name: "Retry this" });
+    expect(chatApi.save).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(chatApi.save).mock.calls[1][0].messages).toHaveLength(4);
+    noSend();
+  });
+
+  it("never opens a late branch over a newer chat", async () => {
+    const pending = deferred<SavedChat>();
+    vi.mocked(chatApi.save).mockReturnValueOnce(pending.promise);
+    await load(convo);
+    start(1);
+    title("Late result");
+    create();
+    const child = vi.mocked(chatApi.save).mock.calls[0][0];
+    expect(branch().getByRole("button", { name: "Saving…" })).toBeDisabled();
+    await open(kv);
+    type("new draft");
+    await act(async () => pending.resolve({ ...child, created_at: "today" }));
+    expect(header().getByRole("button", { name: kv.title })).toBeVisible();
+    expect(box()).toHaveValue("new draft");
+    expect(localStorage.getItem("anvil.chat.last")).toBe(kv.id);
+    noSend();
+  });
+
+  it("prevents branching while a response is streaming", async () => {
+    await load(gguf);
+    type("A new reply");
+    fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+    await act(async () => {});
+    expect(thread().getAllByRole("button", { name: "Branch here" })[0]).toBeDisabled();
+    fireEvent.click(header().getByRole("button", { name: "Chat actions" }));
+    expect(screen.getByRole("menuitem", { name: "Branch this chat" })).toBeDisabled();
+    expect(chatApi.save).toHaveBeenCalledTimes(1);
+  });
+});

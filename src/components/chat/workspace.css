@@ -44,3 +44,12 @@
 .chat-page .chat-preview textarea { width: 100%; min-height: min(45vh, 440px); font-family: var(--mono); resize: vertical; }
 .chat-page .msg-attachments li.image .chat-preview img.attachment-large { max-height: 65vh; max-width: 100%; margin: auto; }
 .chat-page .chat-preview h2 { overflow-wrap: anywhere; }
+
+.chat-page .chat-branch-snippet {
+  margin-block: 6px 14px;
+  padding: 10px;
+  border-left: 2px solid var(--line-strong);
+  background: var(--surface-2);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

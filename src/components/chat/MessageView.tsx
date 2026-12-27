@@ -18,7 +18,7 @@ import { splitParagraphs } from "../../lib/chatDelivery";
 // The Markdown renderer (and its highlighter grammars) loads with the first message, not at start-up.
 const Markdown = lazy(() => import("./Markdown"));
 
-export const MessageView = memo(function MessageView({ m, streaming, isLastReply, disabled, matched, bookmarked, onBookmark, avatar, onEdit, onRegenerate, onDelete, onDecide, pace = 0, delivery = null, split = false, onPaceDone, onShowAll, onReveal }: {
+export const MessageView = memo(function MessageView({ m, streaming, isLastReply, disabled, matched, bookmarked, onBookmark, onBranch, canBranch, avatar, onEdit, onRegenerate, onDelete, onDecide, pace = 0, delivery = null, split = false, onPaceDone, onShowAll, onReveal }: {
   m: StoredMessage;
   streaming: boolean;
   isLastReply: boolean;
@@ -26,6 +26,8 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
   matched?: boolean;
   bookmarked?: boolean;
   onBookmark?: (m: StoredMessage) => void;
+  onBranch?: (id: string) => void;
+  canBranch?: boolean;
   /** How this side is drawn (the app's or the chat's avatar). */
   avatar?: ChatAvatar | null;
   onEdit: (m: StoredMessage) => void;
@@ -148,6 +150,13 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
               <button type="button" className="msg-action" aria-label="Bookmark message" aria-pressed={!!bookmarked}
                 title={bookmarked ? "Remove bookmark" : "Bookmark message"} onClick={() => onBookmark(m)}>
                 <Icon name="heart" size={13} /><span>{bookmarked ? "Bookmarked" : "Bookmark"}</span>
+              </button>
+            )}
+            {onBranch && (
+              <button type="button" className="msg-action" aria-label="Branch here"
+                title={canBranch ? "Start a separate chat from here" : "Wait for the reply to finish"}
+                disabled={!canBranch} onClick={() => onBranch(m.id)}>
+                <Icon name="layers" size={13} /><span>Branch</span>
               </button>
             )}
             {user && <button type="button" className="msg-action" disabled={disabled} onClick={() => onEdit(m)}><Icon name="pencil" size={13} /><span>Edit</span></button>}
