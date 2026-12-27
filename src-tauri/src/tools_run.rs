@@ -442,6 +442,10 @@ pub fn agent_run(app: AppHandle, state: State<'_, AppState>, req: AgentRequest) 
                     let mut sessions = Sessions::default();
                     let mut bound = vec![];
                     for spec in &specs {
+                        if cancel.load(Ordering::Relaxed) {
+                            sessions.close_all().await;
+                            return Err(Error::Other("Tool run stopped.".into()));
+                        }
                         status(format!("Starting {}: {}", spec.name, spec.display_line()));
                         let started = match McpSession::spawn(spec, Duration::from_secs(120)).await {
                             Ok(s) => s.list_tools().await.map(|t| (s, t)),

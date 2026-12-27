@@ -484,14 +484,19 @@ export default function Chat({ onNavigate, active = true }: {
     }
   };
 
+  const pendingDecisions = useRef(new Set<string>());
   const decideTool = useCallback((callId: string, allow: boolean) => {
     const j = jobRef.current;
     if (!j || j.kind !== "tools" || j.id === null) return;
-    toolEventsRef.current = [...toolEventsRef.current, { type: "decision", id: callId, approved: allow, automatic: false }];
-    const calls = toolEventsRef.current;
-    updateMessage(j.chatId, j.msgId, (m) => ({ ...m, tool_calls: calls }));
-    void toolsApi.agentApprove(j.id, callId, allow);
-  }, [updateMessage]);
+    const key = `${j.id}:${callId}`;
+    if (pendingDecisions.current.has(key)) return;
+    pendingDecisions.current.add(key);
+    void toolsApi.agentApprove(j.id, callId, allow).then(ok => {
+      if (!ok) throw new Error("Check the waiting call and retry, or stop the run.");
+    }).catch(e => {
+      if (jobRef.current === j) notify({ tone: "bad", title: "Tool decision unconfirmed", text: errorText(e) });
+    }).finally(() => pendingDecisions.current.delete(key));
+  }, [notify]);
 
   /** Ask for a reply to a chat whose last message is the user's. */
   const startReply = (base: SavedChat) => {
