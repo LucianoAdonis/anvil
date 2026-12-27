@@ -130,3 +130,14 @@ it("puts GPU readings next to their sampling coverage, preserving gaps and missi
   expect(table.getByRole("row", { name: /Peak VRAM.*spill risk/i })).toBeVisible();
   expect(screen.getByText(/other workloads/i)).toBeVisible();
 });
+
+it("never plots full sweep curves when the accepted rows omit incompatible workloads", async () => {
+  const point = (n: number) => ({ ...f.comparisonOk.rows[0], scenario: `parallel-${n}`, concurrency: n });
+  const first = pair(f.sweepResult, { rows: [point(1), { ...point(2), ended_early: true }] });
+  await screen.findByRole("table", { name: "Compared runs" });
+  expect(screen.queryByRole("img", { name: /requests in flight/ })).toBeNull();
+  first.unmount();
+  pair(f.sweepResult, { rows: [point(1), point(2)] });
+  const chart = await screen.findByRole("img", { name: /requests in flight/ });
+  expect(chart.querySelectorAll("circle")).toHaveLength(4);
+});

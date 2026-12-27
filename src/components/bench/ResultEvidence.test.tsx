@@ -123,3 +123,12 @@ it("distinguishes requested thinking and slot assumptions even without a setting
   render(detail(r));
   expect(screen.getByLabelText("Recorded setup")).toHaveTextContent(/requested off.*observed not recorded.*slots 4 \(assumed\)/i);
 });
+
+it("keeps error-only sweep levels inspectable without exposing raw errors", async () => {
+  const scenario = { ...f.sweepResult.scenarios[1], errors: ["private-error", "private-error"] };
+  render(detail({ ...f.sweepResult, scenarios: [scenario] }));
+  await userEvent.click(screen.getByText("Inspect individual requests"));
+  expect(await screen.findByText(/2 failed requests.*No individual timings/)).toBeVisible();
+  expect(screen.queryByRole("table", { name: "Request timings" })).toBeNull();
+  expect(screen.queryByText("private-error")).toBeNull();
+});

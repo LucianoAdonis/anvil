@@ -331,7 +331,9 @@ pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
     if !c.comparable {
         return c;
     }
-    match super::evidence::checks(a, b) {
+    let checks = super::evidence::checks(a, b);
+    let matching_checks = checks.is_ok();
+    match checks {
         Ok(rows) => c.checks = rows,
         Err(reason) => c.warnings.push(reason.into()),
     }
@@ -341,6 +343,12 @@ pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
     for sa in &a.scenarios {
         let warnings_before = c.warnings.len();
         if let Some(sb) = b.scenarios.iter().find(|x| x.id == sa.id) {
+            // The same ID can name different work, including decode vs aggregate throughput.
+            if sa.concurrency != sb.concurrency || sa.prompt_tokens_target != sb.prompt_tokens_target || sa.max_tokens != sb.max_tokens {
+                c.warnings.push(format!("{} workload differs in concurrency, prompt size or output limit. Skipping this scenario.", sa.id));
+                flagged_scenarios.push(sa.id.as_str());
+                continue;
+            }
             let early = sa.ended_early > 0 || sb.ended_early > 0;
             if early {
                 c.warnings.push(format!("{} ended early in {}: its lengths differ, so it is not compared as a full-length run", sa.id, if sa.ended_early > 0 { &a.id } else { &b.id }));
@@ -385,7 +393,7 @@ pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
         }
     }
     if let (Some(qa), Some(qb)) = (&a.quality, &b.quality) {
-        let overlap = qa.accuracy_high > 0.0 && qb.accuracy_high > 0.0 && qa.accuracy_low <= qb.accuracy_high && qb.accuracy_low <= qa.accuracy_high;
+        let overlap = matching_checks && qa.accuracy_high > 0.0 && qb.accuracy_high > 0.0 && qa.accuracy_low <= qb.accuracy_high && qb.accuracy_low <= qa.accuracy_high;
         c.quality = Some(QualityCompare { a_accuracy: qa.accuracy, b_accuracy: qb.accuracy, within_noise: overlap, a_total_s: qa.total_s, b_total_s: qb.total_s });
     }
     if let (Some(aa), Some(ab)) = (&a.agents, &b.agents) {
@@ -650,6 +658,23 @@ mod tests {
         let c = compare(&a, &b);
         assert_eq!(c.agents.iter().map(|r| r.agents).collect::<Vec<_>>(), [1, 4]);
         assert_eq!(c.agents[1].b_tps, 300.0);
+    }
+
+    #[test]
+    fn matching_names_do_not_pair_unlike_request_shapes() {
+        let a = result("a", "off", 100.);
+        for case in 0..3 {
+            let mut b = result("b", "off", 200.);
+            match case {
+                0 => b.scenarios[0].concurrency = 4,
+                1 => b.scenarios[0].prompt_tokens_target = 4096,
+                _ => b.scenarios[0].max_tokens = 2048,
+            }
+            let c = compare(&a, &b);
+            assert!(c.rows.is_empty() && c.private_markdown.is_none());
+            assert!(c.warnings.iter().any(|w| w.contains("workload differs")));
+            assert!(!compare_markdown(&a, &b).contains("decode speed"));
+        }
     }
 
     #[test]

@@ -6,7 +6,7 @@ import { dateTime, errorText, seconds, tps } from "../../lib/format";
 import { LineChart } from "./charts";
 import { ComparisonExport } from "./ComparisonExport";
 import { CheckOutcomes } from "./CheckOutcomes";
-import { observedLabel, pct, sweepPoints } from "./logic";
+import { observedLabel, pct } from "./logic";
 import { Badge, TableWrap } from "../ui";
 import { GpuEvidence, SetupEvidence } from "./SetupEvidence";
 import { RepeatSummary, savedSetup } from "./RepeatTest";
@@ -40,8 +40,7 @@ function ComparisonReport({ a, b }: Pair) {
   }
 
   const name = (r: BenchResult) => `${r.engine} ${r.model}`;
-  const sweepA = sweepPoints(a);
-  const sweepB = sweepPoints(b);
+  const sweep = c.rows.filter((r) => !r.ended_early && /^(parallel|agents)-\d+$/.test(r.scenario));
 
   return (
     <section className="card compare-view" aria-label="Comparison">
@@ -124,13 +123,16 @@ function ComparisonReport({ a, b }: Pair) {
               </table>
             </>
           )}
-          {sweepA.length > 1 && sweepB.length > 1 && c.agents.length === 0 && (
+          {sweep.length > 1 && c.agents.length === 0 && (
             <LineChart
               title="Total tokens per second by requests in flight"
               xLabel="requests at once"
               yLabel="total tok/s"
               categorical
-              series={[{ name: `A ${name(a)}`, points: sweepA }, { name: `B ${name(b)}`, points: sweepB }]}
+              series={[
+                { name: `A ${name(a)}`, points: sweep.map((r) => ({ x: r.concurrency, y: r.a_aggregate })) },
+                { name: `B ${name(b)}`, points: sweep.map((r) => ({ x: r.concurrency, y: r.b_aggregate })) },
+              ]}
             />
           )}
           {!c.repeat && c.rows.length > 0 && c.agents.length === 0 && (

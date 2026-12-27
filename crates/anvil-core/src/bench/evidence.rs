@@ -31,6 +31,7 @@ struct Score {
 struct CheckSet<'a> {
     version: &'a str,
     attempts: u32,
+    totals: BTreeMap<&'a str, u32>,
     scores: BTreeMap<(&'a str, &'a str), Score>,
 }
 
@@ -47,7 +48,7 @@ impl<'a> CheckSet<'a> {
 
     /// Verify the saved totals too. Never mistake a missing or duplicate attempt for a failure.
     fn read(r: &'a BenchResult) -> Result<Self, &'static str> {
-        let mut set = Self { version: "", attempts: 1, scores: BTreeMap::new() };
+        let mut set = Self { version: "", attempts: 1, totals: BTreeMap::new(), scores: BTreeMap::new() };
         let (tasks, solved) = match r.run_type.as_str() {
             "quality" => {
                 let q = r.quality.as_ref().ok_or(MISSING)?;
@@ -69,21 +70,17 @@ impl<'a> CheckSet<'a> {
                 for i in &t.items {
                     set.record(&i.task, &i.mode, 1, i.passed, i.seconds)?;
                 }
-                if !t.items.is_empty() {
-                    let mut modes = BTreeSet::new();
-                    for m in &t.modes {
-                        let items = t.items.iter().filter(|i| i.mode == m.mode);
-                        if m.total == 0
-                            || !modes.insert(&m.mode)
-                            || items.clone().count() != m.total as usize
-                            || items.filter(|i| i.passed).count() != m.passed as usize
-                        {
-                            return Err(MISSING);
-                        }
-                    }
-                    if t.items.iter().any(|i| !modes.contains(&i.mode)) {
+                for m in &t.modes {
+                    if m.total == 0 || m.passed > m.total || set.totals.insert(&m.mode, m.total).is_some() {
                         return Err(MISSING);
                     }
+                    let items = t.items.iter().filter(|i| i.mode == m.mode);
+                    if !t.items.is_empty() && (items.clone().count() != m.total as usize || items.filter(|i| i.passed).count() != m.passed as usize) {
+                        return Err(MISSING);
+                    }
+                }
+                if t.modes.is_empty() || t.items.iter().any(|i| !set.totals.contains_key(i.mode.as_str())) {
+                    return Err(MISSING);
                 }
                 return Ok(set);
             }
@@ -101,6 +98,10 @@ impl<'a> CheckSet<'a> {
             }
             _ => return Ok(set),
         };
+        if tasks == 0 || solved > tasks || set.attempts == 0 {
+            return Err(MISSING);
+        }
+        set.totals.insert("", tasks);
         if !set.scores.is_empty() {
             let ids = set.scores.keys().map(|(_, task)| task).collect::<BTreeSet<_>>();
             if set.scores.len() != tasks as usize
@@ -118,11 +119,11 @@ impl<'a> CheckSet<'a> {
 /// Match complete task sets only. The caller must already have checked thinking
 /// and run type. An empty set on both sides allows comparisons of legacy totals.
 pub(super) fn checks(a: &BenchResult, b: &BenchResult) -> Result<Vec<CheckRow>, &'static str> {
-    let (a, b) = (CheckSet::read(a)?, CheckSet::read(b)?);
-    if a.scores.is_empty() && b.scores.is_empty() {
+    if !matches!(a.run_type.as_str(), "quality" | "tool-check" | "code-check") {
         return Ok(vec![]);
     }
-    if a.version.is_empty() || a.version != b.version || a.attempts != b.attempts || a.scores.keys().ne(b.scores.keys()) {
+    let (a, b) = (CheckSet::read(a)?, CheckSet::read(b)?);
+    if a.version.is_empty() || a.version != b.version || a.attempts != b.attempts || a.totals != b.totals || a.scores.keys().ne(b.scores.keys()) {
         return Err(MISMATCH);
     }
     Ok(a.scores
@@ -417,6 +418,25 @@ mod tests {
             assert!(compare(&a, &b).checks.is_empty(), "case {case}");
         }
     }
+    #[test]
+    fn legacy_quality_totals_need_matching_version_and_question_count_for_interval_claims() {
+        let mut a = quality_run();
+        a.quality.as_mut().unwrap().items.clear();
+        assert!(compare(&a, &a).quality.unwrap().within_noise);
+        for case in 0..3 {
+            let mut b = a.clone();
+            let q = b.quality.as_mut().unwrap();
+            match case {
+                0 => q.questions += 1,
+                1 => q.version.clear(),
+                _ => q.version.push('2'),
+            }
+            let c = compare(&a, &b);
+            assert!(!c.warnings.is_empty() && !c.quality.unwrap().within_noise);
+            assert!(!c.private_markdown.unwrap().contains("intervals overlap"));
+        }
+    }
+
     #[test]
     fn private_export_omits_identifiers_and_untrusted_text_even_when_warnings_contain_them() {
         use crate::bench::snapshot::EngineSnapshot;

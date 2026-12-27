@@ -42,6 +42,9 @@ function RequestTable({ scenario: s }: { scenario: ScenarioResult }) {
   const [order, setOrder] = useState("recorded");
   const [index, setIndex] = useState(0);
   const rows = s.requests.map((sample, i) => ({ sample, i }));
+  if (!rows.length) {
+    return <p>{s.errors.length} failed {s.errors.length === 1 ? "request" : "requests"}. No individual timings were saved for this scenario.</p>;
+  }
   if (order === "ttft") rows.sort((a, b) => b.sample.ttft_s - a.sample.ttft_s);
   if (order === "total") rows.sort((a, b) => b.sample.e2e_s - a.sample.e2e_s);
   return (
@@ -187,6 +190,6 @@ export function ResultEvidence({ result: r }: { result: BenchResult }) {
     const levels = r.agents.levels.filter((l) => l.turns.length);
     return levels.length ? <Inspector title="Inspect agents and turns"><Agents levels={levels} /></Inspector> : null;
   }
-  const scenarios = r.scenarios.filter((s) => s.requests.length);
+  const scenarios = r.scenarios.filter((s) => s.requests.length || s.errors.length);
   return scenarios.length ? <Inspector title="Inspect individual requests"><Requests scenarios={scenarios} /></Inspector> : null;
 }
