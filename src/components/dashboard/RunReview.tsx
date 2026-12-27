@@ -34,11 +34,11 @@ function RunContext({ row, hidden }: { row: SavedRun; hidden: boolean }) {
 }
 
 /** The loaded model is also checked by Benchmarks when taking the shortcut. */
-export function Coverage({ history, hidden, open, server, id, unavailable }: Props & {
-  server: EngineStatus | null; id: string; unavailable: boolean;
+export function Coverage({ history, hidden, open, server, id, ambiguous, unavailable }: Props & {
+  server: EngineStatus | null; id: string; ambiguous: boolean; unavailable: boolean;
 }) {
   if (!server) return <span className="small muted">Local benchmark target unconfirmed</span>;
-  const last = history.ready && latestLocal(server, id, history.rows ?? []);
+  const last = !ambiguous && history.ready && latestLocal(server, id, history.rows ?? []);
   const changed = last && last.version && server.version && last.version !== server.version;
   return (
     <>
@@ -49,7 +49,7 @@ export function Coverage({ history, hidden, open, server, id, unavailable }: Pro
             <RunContext row={last} hidden={hidden} />
             {changed && <Badge tone="warn">Build differs{hidden ? "" : " · " + last.version + " to " + server.version}</Badge>}
           </>
-        ) : !identifiable(server, id) ? <span>Model ID cannot identify a saved run</span> : history.ready ? <span>No matching local run</span> : <span>History {history.loading ? "loading" : "unavailable"}</span>}
+        ) : ambiguous ? <span>Several servers share this port. No history linked.</span> : !identifiable(server, id) ? <span>Model ID cannot identify a saved run</span> : history.ready ? <span>No matching local run</span> : <span>History {history.loading ? "loading" : "unavailable"}</span>}
       </div>
       {open && (
         <div className="row">

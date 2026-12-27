@@ -7,7 +7,7 @@ import { refreshEngines, startingLabel, useEngineStatus } from "../lib/engineSta
 import { checkEngineUpdates, useEngineUpdates } from "../lib/engineUpdates";
 import Assets from "../components/dashboard/Assets";
 import RunReview, { Coverage } from "../components/dashboard/RunReview";
-import { activeRun, cleanServer, currentTarget, liveServer, modelText, sameLocal } from "../components/dashboard/view";
+import { activeRun, ambiguousPort, cleanServer, currentTarget, liveServer, modelText, sameLocal } from "../components/dashboard/view";
 import { useLocalContext, type Open } from "../components/dashboard/local";
 import { setIntent } from "../lib/intents";
 import { selectProfileIntent } from "../lib/nav";
@@ -136,7 +136,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
   useEffect(() => { void checkEngineUpdates(); }, []);
 
   async function stopProfile(server: EngineStatus, owner: StartedEngine) {
-    if (unavailable || stopping || privateView) return;
+    if (unavailable || stopping || privateView || (owner.pid ?? 0) <= 0) return;
     if (!window.confirm("Stop " + owner.profile + " at " + cleanServer(server.base_url) + "? Active requests may be interrupted.")) return;
     setStopping(true);
     setActionError(null);
@@ -336,7 +336,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
 
                     <div className="package-foot">
                       {profile && open && <Button size="sm" onClick={() => open("profiles", selectProfileIntent(profile.name))}>Saved profile</Button>}
-                      {!privateView && startedFor && server && !starting && (
+                      {!privateView && startedFor && (startedFor.pid ?? 0) > 0 && server && !starting && (
                         <Button variant="danger" size="sm" icon="stop" disabled={unavailable || stopping} onClick={() => void stopProfile(server, startedFor)}>
                           Stop {c.name}
                         </Button>
@@ -385,7 +385,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
                         <Chip accent>{model(m.id, m.index, m.i)}</Chip>
                         <span className="small subtle">{m.engine} · {address(m.baseUrl, m.index)}{m.context_length ? " · " + tokensText(m.context_length) + " ctx" : ""}</span>
                       </div>
-                      <Coverage server={server || null} id={m.id} history={local.history} hidden={privateView} open={open} unavailable={unavailable} />
+                      <Coverage server={server || null} id={m.id} ambiguous={!!server && ambiguousPort(server, engines.detected)} history={local.history} hidden={privateView} open={open} unavailable={unavailable} />
                     </div>
                   );
                 })}

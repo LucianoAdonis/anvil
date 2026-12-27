@@ -32,6 +32,13 @@ export function liveServer(kind: string, base: string | null, detected: EngineSt
   return found.length === 1 && found[0].kind === kind ? found[0] : null;
 }
 
+/** A recorded endpoint class preserves the port but not which loopback interface answered. */
+export function ambiguousPort(server: EngineStatus, detected: EngineStatus[] | null) {
+  const port = loopback(server.base_url)?.port;
+  return !port || (detected ?? []).filter((s) => s.running && s.kind === server.kind &&
+    loopback(s.base_url)?.port === port).length !== 1;
+}
+
 export function currentTarget(kind: string, base: string | null, model: string, detected: EngineStatus[] | null) {
   const server = liveServer(kind, base, detected);
   const choices = server?.models.filter((m) => m.id === model);

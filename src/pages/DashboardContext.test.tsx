@@ -56,6 +56,21 @@ describe("Dashboard context", () => {
     expect(api.engineStart).not.toHaveBeenCalled();
   });
 
+  it("omits Stop for missing PIDs and withholds ambiguous history across loopback interfaces", async () => {
+    const ipv6 = "http://[::1]:8080";
+    const started = starts.map((s, i) => ({ ...s, pid: i ? null : 0, base_url: i ? ipv6 : s.base_url }));
+    vi.mocked(api.enginesSnapshot).mockResolvedValueOnce({
+      ...snapshot, started, detected: [server, { ...server, base_url: ipv6 }],
+      runs: runs.map((r, i) => ({ ...r, pid: started[i].pid, base_url: started[i].base_url })),
+    });
+    render(<Dashboard onNavigate={vi.fn()} />);
+    const loaded = await article("Loaded model history");
+    expect(loaded.getAllByText(/Several servers share this port/)).toHaveLength(2);
+    expect(loaded.queryByText("Review latest")).toBeNull();
+    expect(screen.queryByText("Stop llama.cpp")).toBeNull();
+    expect(loaded.getAllByRole("button", { name: "Prepare benchmark" })).toHaveLength(2);
+  });
+
   it("never stops a replaced owner or a cancelled selection", async () => {
     vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     vi.mocked(api.enginesSnapshot).mockResolvedValueOnce(snapshot);
