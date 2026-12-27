@@ -1,85 +1,222 @@
 name: smoke
-run-name: smoke ${{ inputs.tag }}
-# Installs a release's macOS and Windows builds on clean runners and checks that they launch and stay
-# up. Started by hand (Actions > smoke > Run workflow) for a release candidate tag.
-# Repository variables (optional): REQUIRE_MAC_NOTARIZED and REQUIRE_WINDOWS_SIGNED set to "true"
-# make a missing signature fail the run instead of warning.
+run-name: Verify Anvil ${{ inputs.tag }} on ${{ inputs.platform }} (latest ${{ inputs.latest }})
+# Manually verify published installers on isolated runners. Use the same two tags
+# for a fresh install, or set tag to a previous release to check its startup updater.
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to test, for example v0.4.2-rc.1
+        description: Published version to install, including v
         required: true
+        type: string
+      latest:
+        description: Expected latest stable version, including v
+        required: true
+        type: string
+      platform:
+        description: Installer family
+        type: choice
+        default: all
+        options: [all, macos, windows]
 permissions:
   contents: read
+env:
+  TAG: ${{ inputs.tag }}
+  LATEST: ${{ inputs.latest }}
 jobs:
   macos:
-    runs-on: macos-latest
-    timeout-minutes: 20
-    env:
-      GH_TOKEN: ${{ github.token }}
-      TAG: ${{ inputs.tag }}
+    if: inputs.platform != 'windows'
+    # Exercise the Intel slice of the universal package. Apple Silicon is checked separately.
+    runs-on: macos-15-intel
+    timeout-minutes: 12
     steps:
-      - name: Download and install
+      - name: Stage the official DMG and verify its release digest
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*_universal.dmg' --dir dl
-          hdiutil attach dl/*.dmg -nobrowse -mountpoint /Volumes/smoke
-          app_src=$(ls -d /Volumes/smoke/*.app | head -1)
-          cp -R "$app_src" "$RUNNER_TEMP/"
-          hdiutil detach /Volumes/smoke
-          echo "APP=$RUNNER_TEMP/$(basename "$app_src")" >> "$GITHUB_ENV"
-      - name: Signature and notarization
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && $LATEST =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          file=Anvil-macos-universal.dmg
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$file"
+          want=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[] | select(.name == "Anvil-macos-universal.dmg") | .digest')
+          test "$want" = "sha256:$(shasum -a 256 "$file" | cut -d' ' -f1)"
+          echo "Verified $file $want"
+      - name: Install, check both architectures, signature and Gatekeeper
         run: |
-          if codesign --verify --deep --strict "$APP" && spctl -a -vv "$APP"; then
-            echo "Signed and notarized."
-          elif [ "${{ vars.REQUIRE_MAC_NOTARIZED }}" = "true" ]; then
-            echo "::error::The macOS app is not signed and notarized."; exit 1
-          else
-            echo "::warning::The macOS app is not signed and notarized; Gatekeeper will ask on first open."
-          fi
-      - name: Launch and stay up for 30 seconds
+          mount="$RUNNER_TEMP/anvil-volume"
+          hdiutil attach Anvil-macos-universal.dmg -nobrowse -readonly -mountpoint "$mount"
+          app="$RUNNER_TEMP/Anvil.app"
+          ditto "$mount/Anvil.app" "$app"
+          hdiutil detach "$mount"
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+          test "v$version" = "$TAG"
+          bin=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+          exe="$app/Contents/MacOS/$bin"
+          lipo -info "$exe"
+          for arch in arm64 x86_64; do lipo "$exe" -verify_arch "$arch"; done
+          codesign --verify --deep --strict --verbose=2 "$app"
+          spctl --assess --type execute -vv "$app"
+          echo "EXE=$exe" >> "$GITHUB_ENV"
+      - name: Check launch stability and automatic startup update
         run: |
-          exe="$APP/Contents/MacOS/$(defaults read "$APP/Contents/Info" CFBundleExecutable)"
-          "$exe" > launch.log 2>&1 &
+          export ANVIL_HOME="$RUNNER_TEMP/anvil-data"
+          mkdir -p "$ANVIL_HOME"
+          log="$ANVIL_HOME/logs/anvil.log"
+          "$EXE" > "$RUNNER_TEMP/anvil-run.log" 2>&1 &
           pid=$!
-          sleep 30
-          if ! kill -0 "$pid" 2>/dev/null; then echo "::error::The app exited during startup."; cat launch.log; exit 1; fi
-          kill "$pid"
-          echo "Launched and stayed up."
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          if [[ "$TAG" == "$LATEST" ]]; then
+            expect="update check: Anvil ${LATEST#v} is current"
+          else
+            expect="update ${LATEST#v} downloaded ("
+          fi
+          for i in {1..60}; do
+            sleep 2
+            kill -0 "$pid" || break
+            if [[ $i -ge 15 ]] && grep -Fq "Anvil ${TAG#v} starting" "$log" && grep -Fq "$expect" "$log"; then
+              grep -E 'Anvil .* starting|update check:|update .* downloaded' "$log"
+              echo "Stayed up at least 30 seconds."
+              exit 0
+            fi
+          done
+          tail -20 "$log" "$RUNNER_TEMP/anvil-run.log" || true
+          exit 1
   windows:
+    if: inputs.platform != 'macos'
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        installer: [Anvil-windows-x64-setup.exe, Anvil-windows-x64.msi]
     env:
-      GH_TOKEN: ${{ github.token }}
-      TAG: ${{ inputs.tag }}
+      INSTALLER: ${{ matrix.installer }}
     steps:
-      - name: Download and install (silent, per user)
+      - name: Stage the official installer and verify its release digest
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$' -or $env:LATEST -notmatch '^v\d+\.\d+\.\d+$') { throw 'Expected stable tags' }
+          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern $env:INSTALLER
+          if ($LASTEXITCODE -ne 0) { throw 'Release download failed' }
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:TAG" | ConvertFrom-Json
+          $asset = $release.assets | Where-Object name -eq $env:INSTALLER
+          $digest = (Get-FileHash $env:INSTALLER -Algorithm SHA256).Hash
+          if ("sha256:$digest" -ne $asset.digest) { throw 'Incorrect release SHA-256' }
+          "Verified $env:INSTALLER $digest"
+          $sig = Get-AuthenticodeSignature $env:INSTALLER
+          if ($sig.Status -eq 'Valid') { "Signed by $($sig.SignerCertificate.Subject)" }
+          elseif ($sig.Status -eq 'NotSigned' -and '${{ vars.REQUIRE_WINDOWS_SIGNED }}' -ne 'true') {
+            "::warning::Windows installer has no Authenticode signature."
+          } else { throw "Unexpected Authenticode status $($sig.Status)" }
+      - name: Install on the clean runner
         shell: pwsh
         run: |
-          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern '*_x64-setup.exe' --dir dl
-          $setup = Get-ChildItem dl -Filter *_x64-setup.exe | Select-Object -First 1
-          $sig = Get-AuthenticodeSignature $setup.FullName
-          if ($sig.Status -eq 'Valid') { "Installer signed by $($sig.SignerCertificate.Subject)" }
-          elseif ('${{ vars.REQUIRE_WINDOWS_SIGNED }}' -eq 'true') { Write-Error "The installer is not signed ($($sig.Status))."; exit 1 }
-          else { "::warning::The Windows installer is not signed; SmartScreen will warn." }
-          Start-Process $setup.FullName -ArgumentList '/S' -Wait
-      - name: Launch and stay up for 30 seconds
-        shell: pwsh
-        run: |
-          # The NSIS per-user install goes to %LOCALAPPDATA%\<productName>\<binary>.exe. The search
-          # below is only a fallback, since it can pick up another program's fresh exe.
-          $exe = Get-Item (Join-Path $env:LOCALAPPDATA 'Anvil\anvil-app.exe') -ErrorAction SilentlyContinue
-          if (-not $exe) {
-            $before = Get-Date
-            $exe = Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter *.exe -ErrorAction SilentlyContinue |
-              Where-Object { $_.LastWriteTime -gt $before.AddMinutes(-10) -and $_.Name -notmatch 'uninstall' } |
-              Sort-Object Length -Descending | Select-Object -First 1
-            if ($exe) { "::warning::Anvil was not at %LOCALAPPDATA%\Anvil\anvil-app.exe; using $($exe.FullName)" }
+          $setup = (Resolve-Path $env:INSTALLER).Path
+          if ($setup.EndsWith('.msi')) {
+            $install = Start-Process msiexec.exe -ArgumentList "/i `"$setup`" /qn /norestart /L*v msi.log" -Wait -PassThru
+          } else {
+            $install = Start-Process -FilePath $setup -ArgumentList '/S' -Wait -PassThru
           }
-          if (-not $exe) { Write-Error "Could not find the installed app."; exit 1 }
-          "Starting $($exe.FullName)"
-          $p = Start-Process $exe.FullName -PassThru
+          if ($install.ExitCode -ne 0) {
+            if (Test-Path msi.log) { Get-Content msi.log -Tail 30 }
+            throw "Installer exited $($install.ExitCode)"
+          }
+          $roots = @($env:LOCALAPPDATA, $env:ProgramFiles, ${env:ProgramFiles(x86)})
+          $apps = foreach ($root in $roots) {
+            Get-ChildItem -LiteralPath (Join-Path $root 'Anvil') -Filter '*.exe' -File -ErrorAction SilentlyContinue |
+              Where-Object { $_.Name -in 'anvil-app.exe','Anvil.exe' }
+          }
+          if (@($apps).Count -ne 1) { throw 'Expected a single installed Anvil executable' }
+          $exe = @($apps)[0]
+          "Installed $($exe.FullName), product version $($exe.VersionInfo.ProductVersion)"
+          "EXE=$($exe.FullName)" >> $env:GITHUB_ENV
+      - name: Verify launch, startup update and restart after a requested upgrade
+        shell: powershell
+        run: |
+          # Installer restarts can inherit the desktop's environment, not the job shell's.
+          # Use the clean runner's default data directory before and after the upgrade.
+          $data = Join-Path $env:USERPROFILE 'Anvil'
+          New-Item -ItemType Directory -Path $data | Out-Null
+          [IO.File]::WriteAllText((Join-Path $data 'settings.json'), '{"onboarded":true,"experience":"expert","ports":[]}')
+          $log = Join-Path $data 'logs\anvil.log'
+          $installed = $env:TAG.Substring(1)
+          $latest = $env:LATEST.Substring(1)
+          function Wait-AnvilLog([string]$Message) {
+            for ($i = 0; $i -lt 90; $i++) {
+              if ((Test-Path $log) -and (Select-String -Path $log -SimpleMatch $Message -Quiet)) {
+                (Select-String -Path $log -SimpleMatch $Message).Line
+                return
+              }
+              Start-Sleep 2
+            }
+            if (Test-Path $log) { Get-Content $log -Tail 25 }
+            if (Test-Path $env:EXE) { "Installed version is $((Get-Item $env:EXE).VersionInfo.ProductVersion)" }
+            Get-Process -Name anvil-app,msiexec,*setup* -ErrorAction SilentlyContinue | Format-Table Id,Path,MainWindowTitle
+            Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='MsiInstaller'} -MaxEvents 5 -ErrorAction SilentlyContinue | Format-Table TimeCreated,Message -Wrap
+            throw "No log event for $Message"
+          }
+          function Show-UpdateControls($window) {
+            $buttons = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button)
+            $controls = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants,$buttons)
+            "Found $($controls.Count) buttons in the Anvil window."
+            foreach ($control in $controls) {
+              $state = $control.Current
+              if ($state.Name -match 'update|install|restart|release notes|check again|close$') {
+                "Button '$($state.Name)' enabled=$($state.IsEnabled) offscreen=$($state.IsOffscreen)"
+              }
+            }
+          }
+          function Invoke-AnvilButton([string]$Name, [string]$Opener = '') {
+            $condition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty,$Name)
+            for ($i = 0; $i -lt 45; $i++) {
+              $p.Refresh()
+              if ($p.HasExited) { throw 'Anvil exited before the update' }
+              if ($p.MainWindowHandle -ne [IntPtr]::Zero) {
+                $window = [System.Windows.Automation.AutomationElement]::FromHandle($p.MainWindowHandle)
+                $button = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$condition)
+                if ($button -and $button.Current.IsEnabled) {
+                  "Invoking $Name with $($button.Current.ControlType.ProgrammaticName)"
+                  $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                  return
+                }
+                if ($i -in 5,15,44) { Show-UpdateControls $window }
+                # A WebView may drop an invocation during startup. Only retry opening
+                # the dialog if no install control exists. Never retry installation.
+                if ($i -eq 15 -and $Opener -and -not $button) {
+                  $openerCondition = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty,$Opener)
+                  $ready = $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$openerCondition)
+                  if ($ready -and $ready.Current.IsEnabled) {
+                    "Reopening the update dialog"
+                    $ready.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+                  }
+                }
+              }
+              Start-Sleep 1
+            }
+            throw "Did not find button $Name"
+          }
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--force-renderer-accessibility'
+          $p = Start-Process -FilePath $env:EXE -PassThru
+          Wait-AnvilLog "Anvil $installed starting"
+          if ($installed -ne $latest) {
+            Wait-AnvilLog "update $latest downloaded ("
+            Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+            # Let the desktop finish mounting before driving the WebView.
+            Start-Sleep 8
+            Invoke-AnvilButton "Update ready: v$latest"
+            Invoke-AnvilButton "Install v$latest and restart" "Update ready: v$latest"
+            Wait-AnvilLog "installing update $latest"
+            Wait-AnvilLog "Anvil $latest starting"
+          }
+          Wait-AnvilLog "update check: Anvil $latest is current"
           Start-Sleep 30
-          if ($p.HasExited) { Write-Error "The app exited during startup (code $($p.ExitCode))."; exit 1 }
-          Stop-Process -Id $p.Id -Force
-          "Launched and stayed up."
+          $running = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($env:EXE)) |
+            Where-Object { $_.Path -eq $env:EXE }
+          if (-not $running) { throw 'Anvil did not stay up at the expected path' }
+          $actual = (Get-Item $env:EXE).VersionInfo.ProductVersion
+          if ($actual -ne $latest) { throw "Installed $actual instead of $latest" }
+          if ($installed -ne $latest -and $running.Id -contains $p.Id) { throw 'Original process still running' }
+          "Confirmed product version $actual in process $($running.Id), initial process was $($p.Id)"
+          "Anvil $latest stayed up for 30 seconds at $env:EXE"
+          $running | Stop-Process
