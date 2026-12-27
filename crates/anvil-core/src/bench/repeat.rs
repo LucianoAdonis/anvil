@@ -297,6 +297,12 @@ impl Review {
     }
 }
 
+/// Plans may account for this one note when slots are the intended change.
+/// Keep every other caution, including unconfirmed slots and signal warnings.
+pub(super) fn slot_advisory(x: u32, y: u32) -> String {
+    format!("Parallel slots changed from {x} to {y}. This measures the combined configuration change.")
+}
+
 /// Only called after the existing comparison guard accepts both thinking states.
 /// Time is lower-is-better. Rates and counts are higher-is-better. Keep uncertainty
 /// visible instead of turning every percent change into a win.
@@ -315,7 +321,7 @@ pub(super) fn review(
     let slots = |r: &BenchResult| r.engine_state.as_ref().and_then(EngineSnapshot::reported_parallel);
     match (slots(a), slots(b)) {
         (Some(x), Some(y)) if x != y => {
-            out.notes.push(format!("Parallel slots changed from {x} to {y}. This measures the combined configuration change."))
+            out.notes.push(slot_advisory(x, y))
         }
         (None, _) | (_, None) => out.notes.push(
             "The server did not confirm parallel slots in both tests. Verify the setup before attributing changes to a build.".into(),

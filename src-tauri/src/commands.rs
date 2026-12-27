@@ -1161,12 +1161,12 @@ pub fn bench_run(app: AppHandle, state: State<'_, AppState>, req: BenchRequest) 
 #[tauri::command(async)]
 pub fn change_check(
     state: State<'_, AppState>,
-    baseline: String,
-    repeat: Option<String>,
+    baseline: anvil_core::bench::change::Selection,
+    repeat: Option<anvil_core::bench::change::Selection>,
     intent: anvil_core::bench::change::Intent,
     limits: anvil_core::bench::targets::Targets,
 ) -> Result<anvil_core::bench::change::Check> {
-    anvil_core::bench::change::from_store(&state.store, &baseline, repeat.as_deref(), intent, limits)
+    anvil_core::bench::change::from_selection(&state.store, baseline, repeat, intent, limits)
 }
 
 /// Compare explicit trial groups without creating artificial repeat links.

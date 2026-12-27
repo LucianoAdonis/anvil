@@ -61,7 +61,7 @@ export function ChangePlans({ onClose }: { onClose: () => void }) {
         {current ? <>
           <div className="row"><h3>{changeNames[current.intent]}</h3><Badge>{children.length} direct repeats</Badge></div>
           <p className="small">Planned {when(current.saved)} · {goals(current.limits)}</p>
-          {run ? <Saved key={current.baseline} plan={current} repeats={children} save={save} close={onClose} />
+          {run ? <Saved key={current.baseline} plan={current} source={run} repeats={children} save={save} close={onClose} />
             : <Notice tone="warn">This baseline is missing, duplicated or unsupported. Restore the original file and reopen this panel to recover the plan.</Notice>}
           {remove ? <div className="row">
             <Button variant="danger" onClick={() => save(null)}>Forget plan and decision</Button>
@@ -97,7 +97,9 @@ function Draft({ runs, save }: { runs: BenchResult[]; save: Save }) {
     setBusy(true);
     setError("");
     try {
-      const report = await api.changeCheck(id, null, intent, limits);
+      const source = runs.find(r => r.id === id);
+      if (!source) throw new Error("Reopen the plan to refresh saved runs.");
+      const report = await api.changeCheck(source, null, intent, limits);
       if (!live.current) return;
       if (report.before.outcome === "review") throw new Error("Use a baseline with reliable timings and verified settings.");
       save({ baseline: id, stamp: report.before.stamp, intent, limits, saved: Date.now(), decision: null });
@@ -124,7 +126,7 @@ function Draft({ runs, save }: { runs: BenchResult[]; save: Save }) {
   </>;
 }
 
-function Saved({ plan, repeats, save, close }: { plan: Plan; repeats: BenchResult[]; save: Save; close: () => void }) {
+function Saved({ plan, source, repeats, save, close }: { plan: Plan; source: BenchResult; repeats: BenchResult[]; save: Save; close: () => void }) {
   const [id, select] = useState(plan.decision?.repeat ?? "");
   const picked = repeats.find(r => r.id === id);
   const missing = id && !picked;
@@ -137,38 +139,38 @@ function Saved({ plan, repeats, save, close }: { plan: Plan; repeats: BenchResul
         {Date.parse(r.created_at) < plan.saved ? "Before plan · " : ""}{title(r)}</option>)}
     </Select> : <Notice>After making your change, review the repeat setup and run the same test. Return to Home to check your plan.</Notice>}
     {missing ? <Notice tone="warn">The recorded repeat is missing, duplicated or unsupported. Select another repeat or review the baseline.</Notice>
-      : <Review key={id} plan={plan} repeat={picked} save={save} close={close} />}
+      : <Review key={id} plan={plan} source={source} repeat={picked} save={save} close={close} />}
     {plan.decision && <Button size="sm" onClick={() => save({ ...plan, decision: null })}>Reopen plan and clear decision</Button>}
   </>;
 }
 
-function Review({ plan, repeat, save, close }: { plan: Plan; repeat?: BenchResult; save: Save; close: () => void }) {
+function Review({ plan, source, repeat, save, close }: { plan: Plan; source: BenchResult; repeat?: BenchResult; save: Save; close: () => void }) {
   const go = useGoTo();
   const [report, setReport] = useState<ChangeCheck>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [choice, setChoice] = useState<Choice | "">("");
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState("");
   const live = useRef(false);
   const { baseline, intent, limits, stamp } = plan;
   const id = repeat?.id ?? null;
   useEffect(() => {
     live.current = true;
     let active = true;
-    api.changeCheck(baseline, id, intent, limits).then(result => {
+    api.changeCheck(source, repeat ?? null, intent, limits).then(result => {
       if (!active) return;
       if (result.before.stamp !== stamp) throw new Error("The saved baseline changed. Restore the original or create a new plan.");
       setReport(result);
     }).catch(e => { if (active) setError(errorText(e)); });
     return () => { active = false; live.current = false; };
-  }, [baseline, id, intent, limits, stamp]);
+  }, [source, repeat, intent, limits, stamp]);
   function open(intent: string) { close(); go("benchmarks", intent); }
   async function record() {
     if (!id || !choice || !report?.after) return;
     setBusy(true);
     setError("");
     try {
-      const fresh = await api.changeCheck(baseline, id, intent, limits);
+      const fresh = await api.changeCheck(source, repeat ?? null, intent, limits);
       if (!live.current) return;
       if (fresh.before.stamp !== stamp || fresh.after?.stamp !== report.after.stamp) {
         setReport(undefined);
@@ -176,7 +178,8 @@ function Review({ plan, repeat, save, close }: { plan: Plan; repeat?: BenchResul
       }
       save({ ...plan, decision: { choice, repeat: id, stamp: fresh.after.stamp, saved: Date.now() } });
       setChoice("");
-    } catch (e) { setError(errorText(e)); }
+      setCopied("");
+    } catch (e) { setReport(undefined); setError(errorText(e)); }
     finally { setBusy(false); }
   }
   if (!report) return error ? <Notice tone="error">{error}</Notice> : <p role="status">Checking saved evidence…</p>;
@@ -200,7 +203,7 @@ function Review({ plan, repeat, save, close }: { plan: Plan; repeat?: BenchResul
     </div>
     <p>Thinking {before.thinking} · {before.slots}{after && " → " + after.slots} slots · {before.context}{after && " → " + after.context} context</p>
     {after && <div className="card stack">
-      <strong>{report.intent_met === true ? "Planned setup observed" : report.intent_met === false ? "Setup differs from plan" : "Setup unverified"}</strong>
+      <strong>{report.intent_met === true ? (intent === "control" ? "No recorded setup differences" : "Planned setup observed") : report.intent_met === false ? "Setup differs from plan" : "Setup unverified"}</strong>
       <p>Recorded differences · {report.changes.join(", ") || "None detected"}</p>
       <p className="small muted">Only recorded settings can be checked. Identical model labels do not prove identical weights.</p>
     </div>}
@@ -219,9 +222,9 @@ function Review({ plan, repeat, save, close }: { plan: Plan; repeat?: BenchResul
       <p className="small">Scenarios use their position in the workload. Review the numbers before sharing.</p>
       <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{share}</pre>
       <Button size="sm" onClick={async () => {
-        try { await navigator.clipboard.writeText(share); setCopied(true); }
+        try { await navigator.clipboard.writeText(share); setCopied(share); }
         catch { setError("Clipboard unavailable. Select the preview to copy it manually."); }
-      }}>{copied ? "Copied" : "Copy check"}</Button>
+      }}>{copied === share ? "Copied" : "Copy check"}</Button>
     </details>}
     {after && !locked && <>
       <Select label="Personal decision" value={choice} disabled={busy} onChange={e => setChoice(e.target.value as Choice | "")}>

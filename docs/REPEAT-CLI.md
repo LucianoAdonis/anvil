@@ -36,3 +36,5 @@ The last command can stop a job after an engine update. Read its JSON from stand
 | `no_regression_detected` | 0 | The reported measures show no regression and have no open review flags. Small differences can still be within noise. |
 
 Operational errors also exit with 1 and write a diagnostic to standard error. Keep the original result. Removing it breaks linked comparisons without deleting the later runs.
+
+For a direct repeat with a specific setup change and performance requirements, see [Change plans](CHANGE-PLANS.md).

@@ -132,8 +132,18 @@ fn saved_workload_history_and_regression_exit_code() {
             s.prompt_tokens = summarize(&[s.prompt_tokens_target as f64; 5]);
             s.output_tokens = summarize(&[21.; 5]);
         }
+        if i == 2 { trial.repeat_of = Some("private-0".into()); }
         store.save_result(&trial).unwrap();
     }
+    let check = run("change private-0 private-2 --intent build --min-tps 25 --gate --json", true);
+    assert_eq!(as_json(&check)["clears"], true);
+    assert!(!check.contains("private-") && !check.contains("stamp"));
+    assert!(run("change private-0 private-2 --intent build --min-tps 80 --gate", false).contains("did not pass"));
+    run("change private-0 private-2 --intent control --min-tps 25 --gate", false);
+    run("change private-0 private-2 --intent bogus --min-tps 25", false);
+    run("change private-1 private-2 --intent build --min-tps 25", false);
+    run("change private-2 private-0 --intent build --min-tps 25", false);
+    run("change private-0 private-2 --intent build --first-ms 500 --scenario chat", false);
     let study = run("study private-0 private-1 vs private-2 private-3 --gate --json", true);
     assert!(!study.contains("private-"));
     assert_eq!(as_json(&study)["rows"][1]["finding"], "improved");

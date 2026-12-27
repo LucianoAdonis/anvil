@@ -1054,8 +1054,10 @@ export const api = {
   benchRun: (req: BenchRequest) => invoke<number>("bench_run", { req }),
   /** The benchmark job running now (to follow it again after leaving the page), or null. */
   benchActive: () => invoke<number | null>("bench_active"),
-  changeCheck: (baseline: string, repeat: string | null, intent: ChangeIntent, limits: PerformanceLimits) =>
-    invoke<ChangeCheck>("change_check", { baseline, repeat, intent, limits }),
+  changeCheck: (baseline: BenchResult, repeat: BenchResult | null, intent: ChangeIntent, limits: PerformanceLimits) => {
+    const select = ({ id, created_at, engine, model, suite, thinking }: BenchResult) => ({ id, created_at, engine, model, suite, thinking });
+    return invoke<ChangeCheck>("change_check", { baseline: select(baseline), repeat: repeat && select(repeat), intent, limits });
+  },
   trialStudy: (before: string[], after: string[]) => invoke<TrialStudyReport>("trial_study", { before, after }),
   performanceTargets: (id: string, targets: PerformanceLimits) => invoke<PerformanceReport>("performance_targets", { id, targets }),
   agentCapacity: (ids: string[], limits: CapacityLimits) => invoke<AgentCapacity>("agent_capacity", { ids, limits }),

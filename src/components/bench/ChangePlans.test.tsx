@@ -47,7 +47,7 @@ it("saves numeric requirements, rechecks a chosen repeat and reopens the recorde
   await screen.findByText("Planned setup observed");
   expect(screen.getByText(/relative regression was detected/)).toBeInTheDocument();
   expect(screen.getByText(/predates the plan/)).toBeInTheDocument();
-  expect(api.changeCheck).toHaveBeenLastCalledWith(a.id, b.id, "slots", limits);
+  expect(api.changeCheck).toHaveBeenLastCalledWith(a, b, "slots", limits);
   const preview = document.querySelector("pre")!.textContent;
   for (const text of [a.id, b.id, "private", a.model, a.endpoint, before.stamp, after.stamp]) expect(preview).not.toContain(text);
   await user.selectOptions(screen.getByLabelText("Personal decision"), "undo");
@@ -118,4 +118,17 @@ it("does not accept a changed baseline or save an abandoned draft", async () => 
   second.unmount();
   await act(async () => slow.resolve(base));
   expect(readPlans()?.plans).toHaveLength(0);
+});
+
+it("invalidates the old share preview when the chosen repeat disappears", async () => {
+  const user = userEvent.setup();
+  writePlans(null, [plan]);
+  open();
+  await user.selectOptions(await screen.findByLabelText("Direct repeat"), b.id);
+  await user.selectOptions(await screen.findByLabelText("Personal decision"), "retry");
+  vi.mocked(api.changeCheck).mockRejectedValueOnce("Repeat missing");
+  await user.click(button("Record decision"));
+  await screen.findByText("Repeat missing");
+  expect(screen.queryByText("Share a redacted check")).toBeNull();
+  expect(readPlans()?.plans[0].decision).toBeNull();
 });

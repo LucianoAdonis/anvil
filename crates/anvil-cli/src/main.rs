@@ -46,6 +46,10 @@ USAGE:
   anvil study ID ID ... vs ID ID ... [--pairs] [--json] [--gate]
                                    Compare two sets of 2 to 8 local speed trials. --gate fails
                                    for a consistent regression, mixed outcomes or a review.
+  anvil change BASELINE REPEAT --intent build|slots|context|cache|control
+               [--first-ms N] [--reply-ms N] [--min-tps N] [--meet PERCENT] [--json] [--gate]
+                                   Verify one intended change and check a direct repeat against
+                                   targets. --gate also requires no regression or review flags.
   anvil targets ID [--first-ms N] [--reply-ms N] [--min-tps N] [--meet PERCENT]
                    [--scenario SCENARIO] [--json] [--gate]
                                    Check one or more targets per recorded request, requiring
@@ -210,6 +214,9 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
     let store = Store::open(Store::default_root())?;
     if c.name == "study" {
         return study::check(&store, &c);
+    }
+    if c.name == "change" {
+        return targets::change(&store, &c);
     }
     if c.name == "targets" {
         return targets::check(&store, &c);

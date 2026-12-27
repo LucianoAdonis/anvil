@@ -58,7 +58,7 @@ pub(super) fn complete(r: &BenchResult, c: &Comparison) -> bool {
 
 /// A regression is actionable even when a different measurement improved. Refuse
 /// to give a clean bill of health when a guard withheld judgment or no data exists.
-fn decision(c: &Comparison) -> Decision {
+pub(super) fn decision(c: &Comparison) -> Decision {
     let Some(r) = c.repeat.as_ref().filter(|_| c.comparable) else {
         return Decision::Inconclusive;
     };
