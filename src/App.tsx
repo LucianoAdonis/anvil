@@ -47,6 +47,7 @@ import { ExperiencePrompt, GuideResume } from "./components/help/ExperiencePromp
 import { GLOSSARY } from "./lib/glossary";
 import { setIntent } from "./lib/intents";
 import { NavContext } from "./lib/nav";
+import { paletteModel, profileStartIntent, routerAction } from "./lib/paletteActions";
 import { matchShortcut, MOD, NUMBERED_PAGES } from "./lib/shortcuts";
 
 export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "discover" | "integrations" | "builds" | "optimize" | "glossary" | "tools" | "simulator";
@@ -419,8 +420,8 @@ function Shell() {
       const items: PaletteItem[] = [];
       for (const p of profiles.status === "fulfilled" ? profiles.value ?? [] : []) {
         items.push(
-          { confirm: "Start the saved profile and load its model?", id: `profile-start-${p.name}`, label: `Start ${p.name}`, group: "Profiles", icon: "play", keywords: `profile run launch ${p.model} ${p.engine}`, run: () => goTo("profiles", `start:${p.name}`) },
-          { id: `profile-edit-${p.name}`, label: `Edit ${p.name}`, group: "Profiles", icon: "pencil", keywords: `profile open change ${p.model} ${p.engine}`, run: () => goTo("profiles", `select:${p.name}`) },
+          { confirm: "Start the saved profile and load its model?", id: `profile-start-${p.name}`, label: `Start ${p.name}`, group: "Profiles", icon: "play", keywords: `profile run launch ${paletteModel(p.model)} ${p.engine}`, run: () => goTo("profiles", profileStartIntent(p)) },
+          { id: `profile-edit-${p.name}`, label: `Edit ${p.name}`, group: "Profiles", icon: "pencil", keywords: `profile open change ${paletteModel(p.model)} ${p.engine}`, run: () => goTo("profiles", `select:${p.name}`) },
         );
       }
       for (const r of runs.status === "fulfilled" ? runs.value ?? [] : []) {
@@ -431,13 +432,28 @@ function Shell() {
           items.push({ id: `run-review-${r.key}`, label: `Review ${r.key} in Engines`, group: "Profiles", icon: "engine", keywords: "stop running", run: () => openPage("engines") });
           continue;
         }
-        items.push({ confirm: "Stop this running server? Active requests may be interrupted.", id: `run-stop-${r.key}`, label: `Stop ${r.key}`, group: "Profiles", icon: "stop", keywords: `stop end kill running ${r.engine} ${r.loaded_models.join(" ")}`, run: () => void api.engineStopConfirmed(r.key, launch).then((o) => done(o?.message ?? `Stopped ${r.key}`)).catch(failed(`Could not stop ${r.key}`)) });
+        items.push({ confirm: "Stop this running server? Active requests may be interrupted.", id: `run-stop-${r.key}`, label: `Stop ${r.key}`, group: "Profiles", icon: "stop", keywords: `stop end kill running ${r.engine} ${r.loaded_models.map(paletteModel).join(" ")}`, run: () => void api.engineStopConfirmed(r.key, launch).then((o) => done(o?.message ?? `Stopped ${r.key}`)).catch(failed(`Could not stop ${r.key}`)) });
       }
       const rs = router.status === "fulfilled" ? router.value : null;
       if (rs?.running) {
         for (const m of rs.models) {
-          if (m.state === "loaded") items.push({ confirm: "Unload this model? Active requests may be interrupted.", id: `router-unload-${m.id}`, label: `Router: unload ${m.id}`, group: "Profiles", icon: "stop", keywords: "llama.cpp router model free memory", run: () => void api.routerUnload(m.id).then((t) => done(`Unloaded ${m.id}`, t)).catch(failed(`Could not unload ${m.id}`)) });
-          else if (m.state === "unloaded" || m.state === "sleeping") items.push({ confirm: "Load this model into memory?", id: `router-load-${m.id}`, label: `Router: load ${m.id}`, group: "Profiles", icon: "play", keywords: "llama.cpp router model", run: () => void api.routerLoad(m.id).then((t) => done(`Loaded ${m.id}`, t)).catch(failed(`Could not load ${m.id}`)) });
+          if (!["loaded", "unloaded", "sleeping"].includes(m.state)) continue;
+          const action = runs.status === "fulfilled" && profiles.status === "fulfilled"
+            ? routerAction(rs, m, runs.value, profiles.value) : null;
+          const name = paletteModel(m.id);
+          const unload = m.state === "loaded";
+          const verb = unload ? "unload" : "load";
+          if (!action) {
+            items.push({ id: `router-review-${m.id}`, label: `Review ${name} in Engines`, group: "Profiles",
+              icon: "engine", keywords: "llama.cpp router model load unload", run: () => openPage("engines") });
+            continue;
+          }
+          items.push({
+            confirm: unload ? "Unload this model? Active requests may be interrupted." : "Load this model into memory?",
+            id: `router-${verb}-${m.id}`, label: `Router · ${verb} ${name}`, group: "Profiles",
+            icon: unload ? "stop" : "play", keywords: "llama.cpp router model free memory",
+            run: () => void action().then(t => done(t)).catch(failed(`Could not ${verb} ${name}`)),
+          });
         }
       }
       setPaletteLive(items);

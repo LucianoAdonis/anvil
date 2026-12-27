@@ -11,6 +11,7 @@ import { engineMeta } from "../components/engineMeta";
 import { Badge, Button, Card, EmptyState, Field, Modal, Notice, PageHeader, Skeleton, Toggle } from "../components/ui";
 import { HelpTip } from "../components/help/HelpTip";
 import { AdvancedEditor, joinArgs, loaderEnvVar, rowProblems, useCommandPreview, withRows, type KvRow } from "../components/profiles/AdvancedEditor";
+import { consumeProfileStart, sameProfile } from "../lib/paletteActions";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { CacheControls, ExpertsField, SamplingFields } from "../components/profiles/ProfileControls";
 import { changedFields, DraftReview, HeldDrafts, fromProfile, spellingClash, undoDraft, type Draft, type HeldDraft, type RestorePoint } from "../components/profiles/DraftReview";
@@ -347,21 +348,26 @@ export default function Profiles() {
   }
 
   const profileRequest = useRef(0);
-  function openProfile(name: string, start = false) {
+  function openProfile(name: string, confirmed?: Profile) {
     const request = ++profileRequest.current;
     const open = (p: Profile) => {
       handleEdit(p);
-      startWhenOpen.current = start ? p.name : null;
+      if (confirmed && !sameProfile(confirmed, [p])) {
+        setErrors(["This profile changed after confirmation. Review the current settings before starting."]);
+        return;
+      }
+      startWhenOpen.current = confirmed ? p.name : null;
     };
     const p = profiles.find((x) => x.name === name);
-    if (p) open(p);
+    if (p && !confirmed) open(p);
     else
       readProfiles().then((list) => {
         if (request !== profileRequest.current || draftRef.current !== draft) return;
-        const q = list.find((x) => x.name === name);
-        if (q) open(q);
+        const matches = list.filter((x) => x.name === name);
+        if (matches.length === 1) open(matches[0]);
+        else if (confirmed) setWriteNote("The saved profile is no longer available.");
       }).catch(() => {
-        // Leave the current selection alone when a palette entry is unavailable.
+        if (confirmed && request === profileRequest.current) setWriteNote("Could not verify the saved profile.");
       });
   }
 
@@ -372,8 +378,9 @@ export default function Profiles() {
     startWhenOpen.current = null;
     if (intent === "new") handleNew();
     else if (intent?.startsWith("select:")) openProfile(intent.slice("select:".length));
-    else if (intent?.startsWith("start:")) {
-      openProfile(intent.slice("start:".length), true);
+    else if (intent?.startsWith("confirmed-start:")) {
+      const expected = consumeProfileStart(intent);
+      if (expected) openProfile(expected.name, expected);
     } else if (intent?.startsWith("engine:")) setEngineFilter(intent.slice("engine:".length) as EngineKind);
   };
   useEffect(() => {

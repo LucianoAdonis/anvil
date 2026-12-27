@@ -12,11 +12,32 @@ import { api, uxApi, type Settings } from "../lib/api";
 import * as f from "../test/fixtures";
 import Profiles from "./Profiles";
 import { ExperienceProvider } from "../lib/experience";
+import { profileStartIntent } from "../lib/paletteActions";
 import { setIntent } from "../lib/intents";
 import { act } from "@testing-library/react";
 
 describe("Profiles", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("rechecks the current profile and holds a changed palette launch for review", async () => {
+    render(<Profiles />);
+    await screen.findByText("qwen36-lmstudio");
+    const profile = f.profiles[0];
+    vi.mocked(api.profilesList).mockResolvedValueOnce([{ ...profile, model: "changed" }]);
+    act(() => setIntent("profiles", profileStartIntent(profile)));
+    expect(await screen.findByText(/changed after confirmation/)).toBeInTheDocument();
+    expect(api.engineStart).not.toHaveBeenCalled();
+  });
+
+  it("forwards a matching confirmed profile only once to the mocked launcher", async () => {
+    render(<Profiles />);
+    await screen.findByText("qwen36-lmstudio");
+    const ticket = profileStartIntent(f.profiles[0]);
+    act(() => setIntent("profiles", ticket));
+    await waitFor(() => expect(api.engineStart).toHaveBeenCalledOnce());
+    act(() => setIntent("profiles", ticket));
+    expect(api.engineStart).toHaveBeenCalledOnce();
+  });
 
   it("lists profiles", async () => {
     render(<Profiles />);

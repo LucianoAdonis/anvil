@@ -1,5 +1,5 @@
 import { ENGINE_NAMES, type BenchResult } from "../../lib/api";
-import { modelLabel } from "../../lib/chatView";
+import { paletteModel } from "../../lib/paletteActions";
 import { dateTime } from "../../lib/format";
 import type { GoTo } from "../../lib/nav";
 import { repeatUnavailable } from "../bench/logic";
@@ -15,12 +15,13 @@ export function paletteRuns(rows: BenchResult[], repeat: boolean, goTo: GoTo): P
   const ordered = [...rows].sort((a, b) => when(b) - when(a));
   for (const r of ordered) {
     if (!r.id || counts.get(r.id) !== 1 || (repeat && (repeatUnavailable(r) || (r.source && r.source !== "anvil")))) continue;
-    const name = /:\/\/|[?&#@]|\d+\.\d+\.\d+\.\d+/.test(r.model) ? "Model" : modelLabel(r.model) || "Model";
+    const name = paletteModel(r.model);
     const engine = ENGINE_NAMES[r.engine] ?? "Other engine";
     const suite = r.quality ? "Quality" : r.tool_check ? "Tool check" : r.code_check ? "Code check"
       : r.agents ? "Multi-agent" : r.run_type === "thinking-pair" ? "Thinking pair"
       : r.run_type === "imported" ? "Import" : /^(quick|standard|deep|parallel-sweep|multi-agent)$/.test(r.suite) ? r.suite : "Other test";
-    const requested = r.thinking === "on" || r.thinking === "off" ? r.thinking : "default";
+    const choice = r.thinking_requested || r.thinking;
+    const requested = choice === "on" || choice === "off" ? choice : "default";
     const observed = r.thinking_observed?.state;
     const state = observed && ["on", "off", "mixed"].includes(observed) ? observed : "unknown";
     const detail = "Thinking " + requested + " requested · " + state + " observed · " + r.validity;

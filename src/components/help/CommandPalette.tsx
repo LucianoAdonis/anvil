@@ -135,7 +135,7 @@ export function CommandPalette({ items, onClose, hideLocal = false, setHideLocal
   const shown = ranked.slice(0, limit);
   const current = shown[active];
   const favorite = current && favorites.includes(current.id);
-  const storeNotice = "Device preferences are unavailable. Changes last only for this session.";
+  const storeNotice = "Device preferences are unavailable. Changes may be lost when you close the palette.";
   const reset = () => { setActive(0); setLimit(40); setNotice(""); if (list.current) list.current.scrollTop = 0; };
   const switchScope = (next: Scope) => {
     reset();
