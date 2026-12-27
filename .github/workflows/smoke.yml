@@ -26,7 +26,8 @@ env:
 jobs:
   macos:
     if: inputs.platform != 'windows'
-    runs-on: macos-15
+    # Exercise the Intel slice of the universal package. Apple Silicon is checked separately.
+    runs-on: macos-15-intel
     timeout-minutes: 12
     steps:
       - name: Stage the official DMG and verify its release digest
