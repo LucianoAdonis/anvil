@@ -85,7 +85,7 @@ const RANK: Record<FitLabel, number> = { fits: 0, tight: 1, offload: 2, too_big:
 
 /** Null when the download is fine; otherwise why it needs a second look. Asks when the model
  *  spills to RAM ("offload"), cannot run at all ("too_big"), or is larger than the free disk. */
-export function downloadWarning(o: { name: string; bytes: number; transferBytes?: number; memoryBytes?: number; fit: FitLabel | null; budget: Budget | null; disk: Disk | null; others?: QuantOption[] }): DownloadWarning | null {
+export function downloadWarning(o: { name: string; bytes: number; transferBytes?: number; memoryBytes?: number; extraDiskBytes?: number; fit: FitLabel | null; budget: Budget | null; disk: Disk | null; others?: QuantOption[] }): DownloadWarning | null {
   const reasons: string[] = [];
   let title = "";
   const vram = o.budget ? bytes(o.budget.vramBytes) : null;
@@ -108,15 +108,17 @@ export function downloadWarning(o: { name: string; bytes: number; transferBytes?
         : `${size} It may exceed this computer's memory.`,
     );
   }
-  const shortOfDisk = (size: number) => o.disk != null && size + DISK_RESERVE > o.disk.available_bytes;
   const transfer = o.transferBytes ?? o.bytes;
-  if (transfer > 0 && shortOfDisk(transfer) && o.disk) {
+  const extra = Math.max(0, o.extraDiskBytes ?? 0);
+  const shortOfDisk = (size: number) => o.disk != null && size + extra + DISK_RESERVE > o.disk.available_bytes;
+  if (transfer + extra > 0 && shortOfDisk(transfer) && o.disk) {
     title ||= "Not enough disk space";
     reasons.push(
-      `It needs ${bytes(transfer)} on ${o.disk.mount}, which has ${bytes(o.disk.available_bytes)} free, and Anvil keeps ${bytes(DISK_RESERVE)} spare: the download will not start until there is room.`,
+      `It needs ${bytes(transfer + extra)} on ${o.disk.mount}, which has ${bytes(o.disk.available_bytes)} free, and Anvil keeps ${bytes(DISK_RESERVE)} spare: the download will not start until there is room.`,
     );
   }
   if (reasons.length === 0) return null;
+  if (extra > 0) reasons.push(`The selected vision projector adds ${bytes(extra)} on disk. The fit estimate covers weights only.`);
   const fitProblem = o.fit === "offload" || o.fit === "too_big";
   const smaller =
     (o.others ?? [])

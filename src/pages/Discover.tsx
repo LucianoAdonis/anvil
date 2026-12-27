@@ -1,13 +1,14 @@
 // Discover: the Model Hub. Popular local models with GGUF downloads, a fit badge per quant, and
 // each model's Artificial Analysis Intelligence Index score, with frontier models on the same scale.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
-import type { Disk, FrontierModel, HubEntry, HubFilter, HubSort, HubRequirements, HubView, DownloadItem } from "../lib/api";
+import type { Disk, FrontierModel, HubEntry, HubFilter, HubSort, HubRequirements, HubView } from "../lib/api";
 import { bytes, errorText } from "../lib/format";
 import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, SegmentedControl, SkeletonCards } from "../components/ui";
 import { FormatReview } from "../components/discover/FormatReview";
 import { choice, choiceKey, LIMIT, Shortlist, type Choice } from "../components/discover/Shortlist";
 import { scoreIssue, sourceHref, validScore } from "../components/discover/hubEvidence";
+import { useHubDownloads } from "../components/discover/useHubDownloads";
 import { Requirements } from "../components/discover/Requirements";
 import SpecializedModels from "../components/discover/SpecializedModels";
 import MlxModels from "../components/discover/MlxModels";
@@ -96,11 +97,15 @@ export default function Discover() {
   const [sort, setSort] = useState<HubSort>("fit");
   const [reference, setReference] = useState("");
 
-  // Download state keyed by "<model id>/<quant label>": download queue ids still running.
-  const [jobs, setJobs] = useState<Record<string, string[]>>({});
-  const [done, setDone] = useState<Set<string>>(new Set());
+  const queue = useHubDownloads(setError, setNotice);
+  function rescan() {
+    setNotice(null);
+    setError(null);
+    queue.clearFinished();
+    setRevision(n => n + 1);
+  }
   // A second look before a quant that spills to RAM, cannot run here, or does not fit on the disk.
-  const [confirm, setConfirm] = useState<{ warning: DownloadWarning; entry: HubEntry; label: string } | null>(null);
+  const [confirm, setConfirm] = useState<{ warning: DownloadWarning; entry: HubEntry; label: string; vision: boolean } | null>(null);
 
   const filter: HubFilter = {
     requirements,
@@ -126,38 +131,9 @@ export default function Discover() {
     return () => { live = false; };
   }, [request]);
 
-  // Mirror for the job-done listener, which is registered once.
-  const jobsRef = useRef(jobs);
-  useEffect(() => { jobsRef.current = jobs; }, [jobs]);
-
-  // Downloads go through the queue (free-space check, pause and resume, survives a restart);
-  // this follows the queue to show Downloading and Downloaded per quant.
-  useEffect(() => {
-    let unsub: (() => void) | null = null;
-    let disposed = false;
-    api.onDownloads((items: DownloadItem[]) => {
-      const next = { ...jobsRef.current };
-      let changed = false;
-      for (const [key, ids] of Object.entries(jobsRef.current)) {
-        const mine = items.filter((i) => ids.includes(i.id));
-        const failed = mine.find((i) => i.state === "failed" || i.state === "cancelled");
-        if (failed) {
-          if (failed.state === "failed") setError(`Download failed: ${failed.error || "unknown error"}`);
-          delete next[key];
-          changed = true;
-        } else if (mine.length === ids.length && mine.every((i) => i.state === "done")) {
-          setDone((d) => new Set(d).add(key));
-          delete next[key];
-          changed = true;
-        }
-      }
-      if (changed) { jobsRef.current = next; setJobs(next); }
-    }).then((fn) => { if (disposed) fn(); else unsub = fn; }).catch(() => { /* Optional discovery may be unavailable. */ });
-    return () => { disposed = true; unsub?.(); };
-  }, []);
-
   const refresh = async () => {
     setRefreshing(true);
+    setError(null);
     setNotice(null);
     try {
       const info = await api.hubRefresh();
@@ -174,44 +150,27 @@ export default function Discover() {
    *  disk, offering a smaller quant of the same model that fits the GPU. */
   const askDownload = (entry: HubEntry, label: string) => {
     const q = entry.quants.find((x) => x.label === label);
-    if (!q || jobsRef.current[`${entry.model.id}/${label}`]) return;
+    if (!q || !view || refreshing) return;
+    const vision = !noVision.has(entry.model.id);
+    const extraDiskBytes = vision ? entry.model.gguf.mmproj?.bytes ?? 0 : 0;
     // The backend already removed the GPU share from the offload budget.
     const budget: Budget | null = view
       ? { vramBytes: view.vram_bytes, ramBytes: view.ram_bytes, unified: view.unified }
       : null;
     const others = entry.quants
-      .filter((x) => x.label !== label && !x.downloaded)
+      .filter((x) => x.label !== label && !x.downloaded && x.inventory?.state !== "conflict" && !queue.phase(entry,x))
       .map((x) => ({ key: x.label, label: x.label, bytes: x.bytes, fit: x.fit }));
-    const warning = downloadWarning({ name: `${entry.model.name} ${label}`, bytes: q.bytes, memoryBytes: hubMemoryBytes(entry, q), fit: q.fit, budget, disk, others });
-    if (warning) setConfirm({ warning, entry, label });
-    else void download(entry, label);
+    const warning = downloadWarning({ name: `${entry.model.name} ${label}`, bytes: q.bytes, memoryBytes: hubMemoryBytes(entry, q), extraDiskBytes, fit: q.fit, budget, disk, others });
+    if (warning) setConfirm({ warning, entry, label, vision });
+    else void queue.start(entry, q, vision);
   };
 
-  const download = async (entry: HubEntry, label: string) => {
-    const quant = entry.model.gguf.quants.find((q) => q.label === label);
-    if (!quant || jobsRef.current[`${entry.model.id}/${label}`]) return;
-    const key = `${entry.model.id}/${label}`;
-    try {
-      const ids: string[] = [];
-      // The vision projector goes with the model, so Anvil can attach it at launch.
-      const proj = entry.model.gguf.mmproj && !noVision.has(entry.model.id) ? [entry.model.gguf.mmproj] : [];
-      for (const f of [...quant.files, ...proj]) {
-        try {
-          // The SHA-256 is read from Hugging Face's listing when the download starts.
-          ids.push((await api.downloadEnqueue({ repo: entry.model.gguf.repo, path: f.path, sha256: null, size: f.bytes })).id);
-        } catch (e) {
-          // A part already in the library or the queue is fine; anything else stops here.
-          if (!/already in the (library|download queue)/.test(errorText(e))) throw e;
-        }
-      }
-      if (ids.length === 0) { setDone((d) => new Set(d).add(key)); return; }
-      jobsRef.current = { ...jobsRef.current, [key]: ids };
-      setJobs(jobsRef.current);
-      setNotice(`Downloading ${entry.model.name} ${label}. Pause, resume or cancel it on the Models page.`);
-    } catch (e) {
-      setError(`Download failed: ${errorText(e)}`);
-    }
-  };
+  function confirmed(label: string) {
+    if (!confirm || !view || refreshing || !view.entries.includes(confirm.entry)) return;
+    const q = confirm.entry.quants.find(item => item.label === label);
+    setConfirm(null);
+    if (q) void queue.start(confirm.entry, q, confirm.vision);
+  }
 
   const ref = view?.frontier.find((f) => f.id === view.reference) ?? view?.frontier[0];
   const refScore = score(ref, view);
@@ -232,7 +191,10 @@ export default function Discover() {
           : section === "mlx"
             ? "MLX builds of the same models for Apple Silicon, served by MLX-LM from your models folder."
             : "Open models that do one job well: images, documents and OCR, speech, embeddings, vision and code completion."}
-        actions={section === "general" ? <Button icon="refresh" loading={refreshing} onClick={refresh}>{refreshing ? "Refreshing..." : "Refresh list"}</Button> : undefined}
+        actions={section === "general" ? <>
+          <Button variant="ghost" disabled={!current || refreshing} onClick={rescan}>Rescan local files</Button>
+          <Button icon="refresh" loading={refreshing} onClick={refresh}>{refreshing ? "Refreshing..." : "Refresh list"}</Button>
+        </> : undefined}
       />
 
       <div className="discover-switch">
@@ -404,7 +366,7 @@ export default function Discover() {
 
                 <ul className="quants" aria-label={`${m.name} downloads`}>
                   {entry.quants.map((q) => {
-                    const key = `${m.id}/${q.label}`;
+                    const phase = queue.phase(entry, q);
                     const qf = FIT_BADGE[q.fit];
                     const pinned = picks.find(p => choiceKey(p.entry, p.q) === choiceKey(entry, q));
                     const memory = hubMemoryBytes(entry, q);
@@ -421,7 +383,11 @@ export default function Discover() {
                           onClick={() => pinned ? remove(pinned) : setPicks(rows => [...rows, choice(view, entry, q, !noVision.has(m.id))])}>
                           {pinned ? "Selected" : "Shortlist"}
                         </Button>
-                        {q.downloaded || done.has(key) ? (
+                        {q.inventory?.state === "conflict" ? (
+                          <Button size="sm" onClick={() => goTo("models")}>Review matching files</Button>
+                        ) : phase === "adding" || phase === "downloading" || phase === "paused" ? (
+                          <Badge tone="accent" dot>{phase === "paused" ? "Paused" : phase === "adding" ? "Adding to queue" : "Downloading"}</Badge>
+                        ) : q.downloaded ? (
                           <>
                             <Badge tone="ok">Downloaded</Badge>
                             {(() => {
@@ -430,12 +396,18 @@ export default function Discover() {
                               return file ? <RunModelButton target={{ path: null, file_name: file, name: null }} label={`${m.name} ${q.label}`} /> : null;
                             })()}
                           </>
-                        ) : jobs[key] ? (
-                          <Badge tone="accent" dot>Downloading</Badge>
+                        ) : phase === "done" || phase === "review" ? (
+                          <>
+                            <Badge tone={phase === "done" ? "ok" : "warn"}>{phase === "done" ? "Downloaded" : "Check files"}</Badge>
+                            <Button size="sm" disabled={refreshing} onClick={rescan}>Rescan to verify</Button>
+                          </>
                         ) : (
-                          <Button size="sm" icon="download" aria-label={`Download ${m.name} ${q.label}`} onClick={() => askDownload(entry, q.label)}>
-                            Download
-                          </Button>
+                          <>
+                            {q.inventory?.state === "partial" && <Badge tone="warn">Missing parts</Badge>}
+                            <Button size="sm" icon="download" disabled={refreshing} aria-label={`Download ${m.name} ${q.label}`} onClick={() => askDownload(entry, q.label)}>
+                              {phase === "failed" ? "Retry" : "Download"}
+                            </Button>
+                          </>
                         )}
                       </li>
                     );
@@ -491,14 +463,8 @@ export default function Discover() {
         <DownloadConfirm
           warning={confirm.warning}
           onCancel={() => setConfirm(null)}
-          onConfirm={() => {
-            setConfirm(null);
-            void download(confirm.entry, confirm.label);
-          }}
-          onSmaller={confirm.warning.smaller ? () => {
-            setConfirm(null);
-            void download(confirm.entry, confirm.warning.smaller!.key);
-          } : undefined}
+          onConfirm={() => confirmed(confirm.label)}
+          onSmaller={confirm.warning.smaller ? () => confirmed(confirm.warning.smaller!.key) : undefined}
         />
       )}
     </div>

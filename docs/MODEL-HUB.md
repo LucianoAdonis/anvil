@@ -7,7 +7,7 @@ and the short **Suggested models** list on the Models page.
 
 - Data: `data/models.json` (bundled into the app with `include_str!`)
 - Code: `crates/anvil-core/src/library/hub.rs`
-- Commands: `hub_models(filter)`, `hub_refresh()`; downloads go through `hf_download`
+- Commands include `hub_models(filter)` and `hub_refresh()`. Downloads use the local queue through `download_enqueue`.
 - Size check: `python scripts/hub-check.py`
 
 ## Where the numbers come from
@@ -130,7 +130,7 @@ disk, listed last in `files`: DeepSeek V4.1 Flash's Engram file, which llama.cpp
   than the bundled copy, else the bundled data.
 - **Refresh**: `hub_refresh` downloads `data/models.json` as it is in the newest Anvil release tag
   (`https://raw.githubusercontent.com/LucianoAdonis/anvil/<tag>/data/models.json`, never `main`),
-  validates it (schema, unique ids, non-empty quants) and only then replaces the cache.
+  validates the schema, unique IDs and labels, paths, part order and byte totals before replacing the cache.
 - **Fits my PC** starts on in Discover. One qualifying variant keeps the model in the list,
   including variants estimated to need CPU offload. Other variants remain available with their own labels.
   The calculation uses the same GPU budget as Suggested models, including the configured share on
@@ -148,7 +148,7 @@ disk, listed last in `files`: DeepSeek V4.1 Flash's Engram file, which llama.cpp
   and a bar next to the reference model's bar (Claude Opus 5.5 by default, "Compare with" picks
   another). `hub_models` still returns `pct_of_reference = model score / reference score * 100`,
   but the app does not show it: index points are not a ratio scale, so "34% of Claude Opus 5.5"
-  claims more than the numbers say. Sorting by intelligence is unchanged.
+  claims more than the numbers say. Discover prioritizes scores with compatible index metadata, sources and dates.
 - **Download check**: a quant that spills to RAM (Offload), cannot run (Too big) or is larger
   than the free space on the models drive (less the 2 GiB the queue keeps spare) opens a dialog
   first with its size, the VRAM, why it is a problem, and the largest smaller quant of the same
@@ -157,6 +157,43 @@ disk, listed last in `files`: DeepSeek V4.1 Flash's Engram file, which llama.cpp
 - **Suggested models** on the Models page now take their file names and sizes from the hub (the
   old Qwen3.8 27B entry pointed at a file Unsloth has since renamed). The Qwen3.6 35B A3B MTP build
   stays hard-coded because it lives in a separate repo.
+
+## Screening and comparing options
+
+Open **Discover → General → Model and file requirements**. Filter on runtime listings, image or audio support,
+thinking mode, a minimum context or an index score. Context uses the advertised capacity unless you choose the
+suggested starting context. A runtime listing means the catalog has an identifier or build for that client.
+It does not confirm that it is installed or supports every modality.
+
+Select a GGUF size cap, quant, GPU fit, file count or local file state. One package has to satisfy all the active
+file criteria. With **Fits my PC** selected, a qualifying package must also have a fit estimate other than
+**Likely too large**. Size caps apply to required files including disk-only tables. The optional projector is
+separate. The app can show how many additional models would appear if you dropped just one requirement.
+**Save requirements locally** stores one set of the extra criteria on this device. It excludes the search
+box and model paths. Reapply it with **Apply saved** or remove it with **Forget saved**.
+
+**Formats and files** lists GGUF variants, any MLX repositories and the individual paths and sizes of a
+selected package. MLX bytes cover a whole repository. A GGUF vision projector adds disk space and working
+memory. The weight fit estimate omits that working memory. Expand **Scores and settings** for the tested
+variant and the source date. Missing, undated, out-of-version or improperly cited scores are excluded from
+comparison bars. Model-level scores cannot predict the accuracy of a particular quant.
+
+Choose **Shortlist** beside up to four variants. The snapshots stay in memory across searches while Discover
+is open. They keep your projector choice at selection time. Compare the listed tradeoffs or show only
+differences. After a catalog refresh, remove and reselect changed packages. **Review file list** previews a
+JSON inventory of selected public packages before local save or copy. It leaves out hardware, search text,
+local paths, file state and free-form notes. The list records a catalog date and file sizes. It does not
+pin repository revisions or verify checksums.
+
+**Rescan local files** uses the local catalog and library. A complete GGUF set requires a single matching
+filename and byte count for each required file in one folder, including disk-only lookup files. Matching
+metadata cannot prove file contents or confirm an optional projector. Conflicts require review in Models.
+After a new download finishes, rescan to confirm the set before opening Run. Existing queue entries are
+followed by repository, path and queue ID. If a part fails or disappears, check Downloads in Models.
+
+Screening, comparisons and local rescans do not contact the model host. Opening a source link visits that
+site. **Refresh list** checks GitHub for the released catalog. A **Download** action queues the listed
+Hugging Face repository paths. Disk warnings include the selected projector and the queue keeps a 2 GiB reserve.
 
 ## Updating the dataset
 
