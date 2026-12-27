@@ -1503,6 +1503,8 @@ export interface TypedBenchRequest {
 }
 
 export interface ProbeRequest {
+  context_length?: number | null;
+  quantization?: string | null;
   base_url: string;
   model: string;
   api_key: string | null;
@@ -1510,7 +1512,28 @@ export interface ProbeRequest {
   engine_version: string | null;
 }
 
+export interface CapabilityPhase {
+  expected: number;
+  errors: number;
+  empty: number;
+  estimated: number;
+  min_output: number | null;
+  max_output: number | null;
+  thinking: ThinkingObserved;
+}
+
+export interface CapabilityEvidence {
+  context_length: number | null;
+  quantization: string | null;
+  correct_items: (number | null)[];
+  schema_thinking: ThinkingObserved;
+  single: CapabilityPhase;
+  four: CapabilityPhase;
+}
+
 export interface CapabilityReport {
+  /** Older reports cannot establish strict JSON or per-phase observations. */
+  evidence?: CapabilityEvidence | null;
   schema_version: string;
   created_at: string;
   engine: EngineKind | null;

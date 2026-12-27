@@ -1577,7 +1577,8 @@ pub fn capability_probe(app: AppHandle, state: State<'_, AppState>, req: probes:
         });
         let r = probes::probe(req, cancel, on_progress).await.and_then(|rep| {
             store.save_capability(&rep)?;
-            Ok(Some(rep.model))
+            // Bench job values are result IDs. A model ID could open an unrelated report.
+            Ok(None)
         });
         jobs.finish(job);
         emit_done(&app, job, "bench", r);

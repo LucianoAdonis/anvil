@@ -769,8 +769,11 @@ export default function Benchmarks() {
 
       <div className="section">
         <CapabilityTable
-          probe={currentEngine && selectedModel ? { base_url: currentEngine.base_url, model: selectedModel, api_key: null, engine: currentEngine.kind, engine_version: currentEngine.version } : null}
-          running={running}
+          probe={!hosted && currentEngine?.running && currentModel?.loaded && benchable(currentModel) && selectedModel ? {
+            base_url: currentEngine.base_url, model: selectedModel, api_key: null, engine: currentEngine.kind,
+            engine_version: currentEngine.version, context_length: currentModel.context_length, quantization: currentModel.quantization,
+          } : null}
+          running={running || queueActive}
           onStart={startJob}
           refreshKey={capRefresh}
         />
