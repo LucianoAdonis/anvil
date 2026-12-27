@@ -88,6 +88,10 @@ USAGE:
                                    --save NAME saves the winner as a profile
   anvil build [--tier ID]          This PC's build tier, community-reported speeds and the
                                    biggest models it can run (JSON)
+  anvil mcp [--read-only]          Serve Anvil to an LLM app over MCP (stdio): engines, models, results
+                                   and benchmarks. Add it to Claude Code with
+                                   `claude mcp add --scope user anvil -- /full/path/to/anvil mcp`;
+                                   --read-only leaves out starting benchmarks (docs/MCP-SERVER.md)
   anvil --version                  Print the version
 
 Flags take a value as `--flag value` or `--flag=value`; an unknown flag is an error.
@@ -144,6 +148,15 @@ pub(crate) fn profile_target(
 /// Thinking request fields when no profile decides them (the same as the app's).
 fn thinking_overrides(t: &str) -> serde_json::Value {
     anvil_core::bench::modes::with_thinking(&serde_json::json!({}), t)
+}
+
+/// A progress line. With `--json` it goes to stderr, so stdout holds only the JSON document.
+fn say(json: bool, line: std::fmt::Arguments) {
+    if json {
+        eprintln!("{line}");
+    } else {
+        println!("{line}");
+    }
 }
 
 fn gb(b: u64) -> String {
@@ -210,6 +223,12 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
             return Err(invalid("local data check needs review"));
         }
         return Ok(());
+    }
+    if c.name == "mcp" {
+        if let Some(extra) = c.arg(0) {
+            return Err(invalid(format!("mcp takes only --read-only, not {extra}")));
+        }
+        return anvil_core::tools::serve::serve_stdio(Store::default_root(), c.has("read-only")).await;
     }
     let store = Store::open(Store::default_root())?;
     if c.name == "study" {
@@ -396,7 +415,7 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                     (thinking_overrides(&t), t)
                 }
             };
-            println!("Benchmarking {model} at {base_url}, suite {suite_id}, thinking {thinking}");
+            say(json, format_args!("Benchmarking {model} at {base_url}, suite {suite_id}, thinking {thinking}"));
             let hw = tokio::task::spawn_blocking(hardware::detect).await.ok().map(|h| h.summary());
             let cfg = RunConfig {
                 base_url,
@@ -411,14 +430,14 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 hardware: hw,
                 warmup: true,
             };
-            let on_progress: Arc<dyn Fn(Progress) + Send + Sync> = Arc::new(|p| match p {
-                Progress::Warmup => println!("  warm-up"),
-                Progress::Scenario { index, total, id } => println!("  [{}/{}] {id}", index + 1, total),
-                Progress::Request { done, total, metrics: Some(m), .. } => println!(
+            let on_progress: Arc<dyn Fn(Progress) + Send + Sync> = Arc::new(move |p| match p {
+                Progress::Warmup => say(json, format_args!("  warm-up")),
+                Progress::Scenario { index, total, id } => say(json, format_args!("  [{}/{}] {id}", index + 1, total)),
+                Progress::Request { done, total, metrics: Some(m), .. } => say(json, format_args!(
                     "      {done}/{total}: ttft {:.2}s, decode {:.1} tok/s, {} tokens",
                     m.ttft_s, m.decode_tps, m.output_tokens
-                ),
-                Progress::Request { done, total, error: Some(e), .. } => println!("      {done}/{total}: error {e}"),
+                )),
+                Progress::Request { done, total, error: Some(e), .. } => say(json, format_args!("      {done}/{total}: error {e}")),
                 _ => {}
             });
             let mut result = runner::run(cfg, Arc::new(AtomicBool::new(false)), on_progress).await?;
@@ -602,18 +621,18 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 label: c.get("label"),
                 gpu_sampling: Some(true),
             };
-            println!("Running {run_type} on {} at {}", req.model, req.base_url);
+            say(json, format_args!("Running {run_type} on {} at {}", req.model, req.base_url));
             let hw = tokio::task::spawn_blocking(hardware::detect).await.ok().map(|h| h.summary());
-            let on_progress: Arc<dyn Fn(Progress) + Send + Sync> = Arc::new(|p| match p {
-                Progress::Phase { label, .. } => println!("  {label}"),
-                Progress::Scenario { index, total, id } => println!("  [{}/{}] {id}", index + 1, total),
-                Progress::Quality { done, total, id, passed, .. } => println!("      {done}/{total} {id}: {}", if passed { "pass" } else { "fail" }),
-                Progress::ToolCheck { done, total, id, mode, passed, error } => println!("      {done}/{total} {id} ({mode}): {}", error.map(|e| format!("error {e}")).unwrap_or_else(|| if passed { "pass".into() } else { "fail".into() })),
+            let on_progress: Arc<dyn Fn(Progress) + Send + Sync> = Arc::new(move |p| match p {
+                Progress::Phase { label, .. } => say(json, format_args!("  {label}")),
+                Progress::Scenario { index, total, id } => say(json, format_args!("  [{}/{}] {id}", index + 1, total)),
+                Progress::Quality { done, total, id, passed, .. } => say(json, format_args!("      {done}/{total} {id}: {}", if passed { "pass" } else { "fail" })),
+                Progress::ToolCheck { done, total, id, mode, passed, error } => say(json, format_args!("      {done}/{total} {id} ({mode}): {}", error.map(|e| format!("error {e}")).unwrap_or_else(|| if passed { "pass".into() } else { "fail".into() }))),
                 Progress::CodeCheck { done, total, title, solved, seconds, problem, .. } => {
-                    println!("      {done}/{total} {title}: {} in {seconds:.0}s{}", if solved { "solved" } else { "not solved" }, problem.map(|p| format!(" ({})", p.replace('\n', " "))).unwrap_or_default())
+                    say(json, format_args!("      {done}/{total} {title}: {} in {seconds:.0}s{}", if solved { "solved" } else { "not solved" }, problem.map(|p| format!(" ({})", p.replace('\n', " "))).unwrap_or_default()))
                 }
                 Progress::AgentTurn { agents, agent, turn, turns, latency_s, error } => {
-                    println!("      {agents} agents: agent {agent} turn {turn}/{turns} {latency_s:.1}s{}", error.map(|e| format!(" error {e}")).unwrap_or_default())
+                    say(json, format_args!("      {agents} agents: agent {agent} turn {turn}/{turns} {latency_s:.1}s{}", error.map(|e| format!(" error {e}")).unwrap_or_default()))
                 }
                 _ => {}
             });

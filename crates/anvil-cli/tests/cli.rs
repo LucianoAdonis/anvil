@@ -59,3 +59,34 @@ fn empty_lists_as_json() {
     assert_eq!(o.status.code(), Some(1));
     assert!(text(&o).contains("no profile named nope"));
 }
+
+#[test]
+fn mcp_answers_a_client_on_stdio_and_ends_with_it() {
+    use std::io::Write;
+    use std::process::Stdio;
+    let home = std::env::temp_dir().join(format!("anvil-cli-mcp-{}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    let mut p = Command::new(env!("CARGO_BIN_EXE_anvil"))
+        .args(["mcp", "--read-only"])
+        .env("ANVIL_HOME", &home)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let init = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}"#;
+    // Closing stdin is how a client leaves; the server must end by itself.
+    writeln!(p.stdin.take().unwrap(), "{init}").unwrap();
+    let out = p.wait_with_output().unwrap();
+    let _ = std::fs::remove_dir_all(&home);
+    // Every line on stdout is protocol, nothing else.
+    let lines: Vec<serde_json::Value> = String::from_utf8_lossy(&out.stdout).lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert_eq!(lines[0]["result"]["serverInfo"]["name"], "anvil", "{}", text(&out));
+}
+
+#[test]
+fn mcp_takes_only_its_own_flag() {
+    let o = anvil(&["mcp", "serve"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(text(&o).contains("--read-only"));
+}

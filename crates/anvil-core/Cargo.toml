@@ -26,7 +26,7 @@ uuid.workspace = true
 same-file = "1"
 # The Code check runs model-written JavaScript in this engine, with no host functions.
 rquickjs = { version = "0.15", default-features = false }
-rmcp = { version = "3.12", default-features = false, features = ["client", "transport-child-process", "transport-async-rw"] }
+rmcp = { version = "3.12", default-features = false, features = ["client", "server", "transport-child-process", "transport-async-rw"] }
 
 # The maintenance inventory walks through directory handles without following links.
 [target.'cfg(unix)'.dependencies]
