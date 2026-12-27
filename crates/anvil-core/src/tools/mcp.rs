@@ -168,8 +168,8 @@ impl McpSession {
         let connect = client_config().serve_with_lifecycle(transport, lifecycle());
         let service = match tokio::time::timeout(timeout, connect).await {
             Ok(Ok(s)) => s,
-            Ok(Err(e)) => return Err(Error::Other(with_stderr(format!("{} did not answer as an MCP server: {e}", spec.name), &stderr))),
-            Err(_) => return Err(Error::Other(with_stderr(format!("{} did not answer within {} s", spec.name, timeout.as_secs()), &stderr))),
+            Ok(Err(e)) => return Err(Error::Other(spec.mask_output(&with_stderr(format!("{} did not answer as an MCP server: {e}", spec.name), &stderr)))),
+            Err(_) => return Err(Error::Other(spec.mask_output(&with_stderr(format!("{} did not answer within {} s", spec.name, timeout.as_secs()), &stderr)))),
         };
         let summary = summary_of(&service);
         Ok(McpSession { service, stderr, summary })
@@ -288,11 +288,12 @@ pub async fn test_server(spec: &LaunchSpec, timeout: Duration) -> TestReport {
                 Ok(Err(e)) => report.error = Some(e.to_string()),
                 Err(_) => report.error = Some(format!("tools/list did not answer within {} s", timeout.as_secs())),
             }
-            report.stderr = session.stderr();
+            report.stderr = session.stderr().iter().map(|line| spec.mask_output(line)).collect();
             session.close().await;
         }
         Err(e) => report.error = Some(e.to_string()),
     }
+    report.error = report.error.map(|message| spec.mask_output(&message));
     report.seconds = started.elapsed().as_secs_f64();
     report
 }

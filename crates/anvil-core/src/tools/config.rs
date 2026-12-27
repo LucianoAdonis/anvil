@@ -96,6 +96,13 @@ pub struct LaunchSpec {
 }
 
 impl LaunchSpec {
+    /// Mask configured credentials if a server echoes them in a diagnostic.
+    pub fn mask_output(&self, text: &str) -> String {
+        let mut private = self.secret_env.iter().filter_map(|k| self.env.get(k)).filter(|v| !v.is_empty()).collect::<Vec<_>>();
+        private.sort_by_key(|s| std::cmp::Reverse(s.len()));
+        private.into_iter().fold(text.to_string(), |line, value| line.replace(value, "[hidden]"))
+    }
+
     /// The command line with secret values hidden, for showing before anything runs.
     pub fn display_line(&self) -> String {
         catalog::command_line(&self.command, &self.args)
@@ -440,6 +447,15 @@ mod tests {
         std::fs::write(&other, "different file").unwrap();
         save(&path(d.path()), &ToolsConfig::default()).unwrap();
         assert_eq!(std::fs::read_to_string(&other).unwrap(), "different file");
+    }
+
+    #[test]
+    fn masks_echoed_credentials_in_diagnostics_before_returning_them() {
+        let mut s = ServerSetting { id: "brave-search".into(), ..Default::default() };
+        s.env.insert("BRAVE_API_KEY".into(), "secret".into());
+        s.env.insert("CUSTOM".into(), "secret-longer".into());
+        let spec = launch_spec(&s, &cat()).unwrap();
+        assert_eq!(spec.mask_output("stderr secret-longer, secret"), "stderr [hidden], [hidden]");
     }
 
     #[test]

@@ -381,6 +381,9 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
     let mut step = 0u32;
     let mut cut_calls = 0u32;
     let mut turns: Vec<Value> = vec![];
+    // Some backends repeat an id in one run. A late decision for the first call
+    // must not authorize the second, even if the model supplied the same id.
+    let mut event_ids = std::collections::HashSet::new();
     let finish = |messages: Vec<Value>, turns: Vec<Value>, answer: String, steps: u32, reason: StopReason, on_event: &mut dyn FnMut(LoopEvent)| {
         on_event(LoopEvent::Finished { steps, reason });
         Ok(LoopOutcome { messages, answer, steps, reason, turns, tool_tokens, full_tool_tokens })
@@ -436,7 +439,11 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
             return finish(messages, std::mem::take(&mut turns), content, step, StopReason::Answered, &mut on_event);
         }
         for (i, call) in calls.iter().enumerate() {
-            let id = call["id"].as_str().map(str::to_string).unwrap_or_else(|| format!("call_{step}_{i}"));
+            let model_id = call["id"].as_str().map(str::to_string).unwrap_or_else(|| format!("call_{step}_{i}"));
+            let mut id = model_id.clone();
+            while !event_ids.insert(id.clone()) {
+                id = format!("call_{}", uuid::Uuid::new_v4().simple());
+            }
             let function = call["function"]["name"].as_str().unwrap_or("");
             let raw_args = &call["function"]["arguments"];
             let reply_text = if cancel.load(Ordering::Relaxed) {
@@ -488,7 +495,13 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
                         text
                     }
                     Ok(args) => {
-                        let approved = if view.needs_approval { approver.approve(&view).await } else { true };
+                        let approved = if view.needs_approval {
+                            tokio::select! {
+                                biased;
+                                _ = crate::chat::cancelled(cancel) => false,
+                                allowed = approver.approve(&view) => allowed,
+                            }
+                        } else { true } && !cancel.load(Ordering::Relaxed);
                         on_event(LoopEvent::Decision { id: id.clone(), approved, automatic: !view.needs_approval });
                         if !approved {
                             let text = "The user denied this tool call. Do not retry it; continue without it or ask the user.".to_string();
@@ -514,7 +527,7 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
                 on_event(LoopEvent::Result { id: id.clone(), ok: false, text: text.clone(), seconds: 0.0 });
                 text
             };
-            let result = json!({"role": "tool", "tool_call_id": id, "content": reply_text});
+            let result = json!({"role": "tool", "tool_call_id": model_id, "content": reply_text});
             turns.push(result.clone());
             messages.push(result);
         }
@@ -1064,6 +1077,39 @@ mod tests {
         assert_eq!(*approver.1.lock().unwrap(), vec!["write", "read"]);
         assert_eq!(events.iter().filter(|e| matches!(e, LoopEvent::Decision { approved: false, automatic: false, .. })).count(), 2);
         assert_eq!(out.messages.iter().filter(|m| m["role"] == "tool" && m["content"].as_str().unwrap().contains("denied")).count(), 2);
+    }
+
+    #[tokio::test]
+    async fn remote_reused_call_ids_cannot_reuse_a_decision() {
+        let backend = Scripted::new(vec![
+            json!({"content":"", "tool_calls":[call("same", "calc__read", "{}")]}),
+            json!({"content":"", "tool_calls":[call("same", "calc__read", "{}")]}),
+            json!({"content":"ok"}),
+        ]);
+        let b = binding("calc", tool("read", ToolHints::default()), Risk::Read, Network::Local);
+        let approver = Always(false, Mutex::new(vec![]));
+        let opts = LoopOptions { approve_all: true, ..Default::default() };
+        let mut ids = vec![];
+        let out = run_loop(&backend, &Echo, &approver, &[b], vec![], &opts, &AtomicBool::new(false), |e| {
+            if let LoopEvent::Call { call } = e { ids.push(call.id); }
+        }).await.unwrap();
+        assert_eq!(ids.len(), 2);
+        assert_ne!(ids[0], ids[1]);
+        assert_eq!(out.messages.iter().filter(|m| m["tool_call_id"] == "same").count(), 2);
+    }
+
+    #[tokio::test]
+    async fn remote_cancel_during_approval_never_runs_a_call() {
+        let backend = Scripted::new(vec![json!({"content":"", "tool_calls":[call("c1", "calc__read", "{}")]})]);
+        let b = binding("calc", tool("read", ToolHints::default()), Risk::Read, Network::Local);
+        let approver = Always(true, Mutex::new(vec![]));
+        let opts = LoopOptions { approve_all: true, ..Default::default() };
+        let cancel = AtomicBool::new(false);
+        let out = run_loop(&backend, &Echo, &approver, &[b], vec![], &opts, &cancel, |e| {
+            if matches!(e, LoopEvent::Call { .. }) { cancel.store(true, Ordering::Relaxed); }
+        }).await.unwrap();
+        assert_eq!(out.reason, StopReason::Cancelled);
+        assert!(out.messages.iter().all(|m| m["content"] != "ran read"));
     }
 
     #[tokio::test]
