@@ -45,13 +45,16 @@ describe("profile controls", () => {
   });
 
   it("offers separate cache formats on llama.cpp, sends them to the Rust fit and shows the file breakdown", async () => {
+    await open({ engine: "llamacpp", model: library[0].path, kv_cache: "bf16", kv_cache_v: "q5_1" });
+    expect(screen.getByLabelText("KV cache")).toHaveValue("bf16");
+    expect(screen.getByLabelText("Value cache")).toHaveValue("q5_1");
+    // Let the debounced initial estimate finish before supplying the edited estimate.
+    await screen.findByRole("region", { name: "What it changes" });
+    expect(defaultsApi.effect).toHaveBeenLastCalledWith(expect.objectContaining({ kv_cache_v: "q5_1" }), library[0].path);
     vi.mocked(defaultsApi.effect).mockResolvedValueOnce({
       ...profileEffect,
       fit: { ...profileEffect.fit!, notes: ["Model weights include all 3 parts (33 GiB).", "Vision projector included (2 GiB)."] },
     });
-    await open({ engine: "llamacpp", model: library[0].path, kv_cache: "bf16", kv_cache_v: "q5_1" });
-    expect(screen.getByLabelText("KV cache")).toHaveValue("bf16");
-    expect(screen.getByLabelText("Value cache")).toHaveValue("q5_1");
     await userEvent.selectOptions(screen.getByLabelText("Value cache"), "q4_0");
     await userEvent.click(await screen.findByText("Memory breakdown"));
     expect(screen.getByText(/include all 3 parts/)).toBeVisible();
