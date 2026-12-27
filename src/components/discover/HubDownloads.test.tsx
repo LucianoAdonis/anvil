@@ -50,6 +50,17 @@ describe("Discover queue checks", () => {
     expect(downloadWarning(bigger)?.smaller).toEqual(option);
   });
 
+  it("accounts for existing parts and additional projector space together", () => {
+    const transferBytes = 2e9;
+    const extraDiskBytes = 1e9;
+    const disk = { name: "Data", mount: "/", kind: "SSD", total_bytes: 100e9, available_bytes: transferBytes + extraDiskBytes + DISK_RESERVE };
+    const offer = { name: "Sample", bytes: 15e9, transferBytes, extraDiskBytes, disk, fit: "fits" as const, budget: null };
+    expect(downloadWarning(offer)).toBeNull();
+    disk.available_bytes--;
+    expect(downloadWarning(offer)?.title).toBe("Not enough disk space");
+    expect(downloadWarning({ ...offer, extraDiskBytes: 0 })).toBeNull();
+  });
+
   it("locks an adding package and observes completion events that race enqueue", async () => {
     const pending = deferred<DownloadItem>();
     vi.mocked(api.downloadEnqueue).mockReturnValueOnce(pending.promise);
