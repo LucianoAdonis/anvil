@@ -10,6 +10,7 @@ vi.mock("../../lib/api", async (orig) => {
 import { api, type FitEstimate, type LibraryFile } from "../../lib/api";
 import { GIB } from "../../lib/format";
 import Models from "../../pages/Models";
+import LibraryBrowser from "./LibraryBrowser";
 import { library } from "../../test/fixtures";
 import { deferred } from "../../test/deferred";
 
@@ -121,6 +122,30 @@ describe("local GGUF library", () => {
     expect(report).not.toMatch(/C:|Linked|\/other|unsloth/);
     expect(api.hfModelInfo).not.toHaveBeenCalled();
     expect(api.engineLaunch).not.toHaveBeenCalled();
+  });
+
+  it("dismisses a comparison if a refreshed file disappears and ignores late copy confirmations", async () => {
+    const user = userEvent.setup();
+    const pending = deferred<void>();
+    const write = vi.spyOn(navigator.clipboard, "writeText").mockReturnValueOnce(pending.promise);
+    const renderList = (models: LibraryFile[]) => <LibraryBrowser models={models} disks={[]} budget={null} selectedPath={null} onSelect={vi.fn()} />;
+    const extra = other("extra.gguf", GIB);
+    const { rerender } = render(renderList([first, split, extra]));
+    await user.click(screen.getByRole("button", { name: "Compare" }));
+    await user.click(screen.getByLabelText("Compare " + first.file_name));
+    await user.click(screen.getByLabelText("Compare " + split.file_name));
+    await user.click(screen.getByRole("button", { name: "Compare 2 models" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    await user.click(dialog.getByRole("button", { name: "Copy estimates" }));
+    expect(write).toHaveBeenCalledOnce();
+    await user.selectOptions(dialog.getByLabelText("Context"), "8192");
+    await act(async () => pending.resolve());
+    expect(dialog.queryByText("Copied without paths")).toBeNull();
+    write.mockRestore();
+    rerender(renderList([first, extra]));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.click(screen.getByLabelText("Compare extra.gguf"));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("keeps the other column when a header or fit fails and warns about exceeding training", async () => {

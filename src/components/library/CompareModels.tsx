@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, modelBytes, type FitEstimate, type GgufInfo, type LibraryFile } from "../../lib/api";
 import { bytes, num, quantOf } from "../../lib/format";
 import { Button, Modal, TableWrap } from "../ui";
@@ -29,6 +29,7 @@ export default function CompareModels({ models, onClose }: { models: LibraryFile
   const [reference, setReference] = useState(0);
   const [headers, setHeaders] = useState<(GgufInfo | null)[]>([]);
   const [fits, setFits] = useState<(FitEstimate | null)[]>([]);
+  const copySeq = useRef(0);
   const [copyStatus, setCopyStatus] = useState("");
   const [revision, setRevision] = useState(0);
   useEffect(() => {
@@ -42,6 +43,7 @@ export default function CompareModels({ models, onClose }: { models: LibraryFile
   useEffect(() => {
     let live = true;
     setFits([]);
+    ++copySeq.current;
     setCopyStatus("");
     Promise.all(models.map((m) => api.fitEstimate(m.path, context, cache).catch(() => null))).then((next) => {
       if (live) setFits(next);
@@ -50,11 +52,12 @@ export default function CompareModels({ models, onClose }: { models: LibraryFile
   }, [models, context, cache, revision]);
 
   const copy = async () => {
+    const seq = ++copySeq.current;
     try {
       await navigator.clipboard.writeText(copyText(models, fits, context, cache));
-      setCopyStatus("Copied without paths");
+      if (seq === copySeq.current) setCopyStatus("Copied without paths");
     } catch {
-      setCopyStatus("Clipboard unavailable");
+      if (seq === copySeq.current) setCopyStatus("Clipboard unavailable");
     }
   };
   const base = fits[reference];

@@ -63,6 +63,8 @@ export interface QuantOption {
   label: string;
   bytes: number;
   fit: FitLabel;
+  /** Bytes still to fetch, including optional assets when the repository listing is known. */
+  transferBytes?: number;
 }
 
 export interface DownloadWarning {
@@ -83,7 +85,7 @@ const RANK: Record<FitLabel, number> = { fits: 0, tight: 1, offload: 2, too_big:
 
 /** Null when the download is fine; otherwise why it needs a second look. Asks when the model
  *  spills to RAM ("offload"), cannot run at all ("too_big"), or is larger than the free disk. */
-export function downloadWarning(o: { name: string; bytes: number; memoryBytes?: number; fit: FitLabel | null; budget: Budget | null; disk: Disk | null; others?: QuantOption[] }): DownloadWarning | null {
+export function downloadWarning(o: { name: string; bytes: number; transferBytes?: number; memoryBytes?: number; fit: FitLabel | null; budget: Budget | null; disk: Disk | null; others?: QuantOption[] }): DownloadWarning | null {
   const reasons: string[] = [];
   let title = "";
   const vram = o.budget ? bytes(o.budget.vramBytes) : null;
@@ -107,17 +109,18 @@ export function downloadWarning(o: { name: string; bytes: number; memoryBytes?: 
     );
   }
   const shortOfDisk = (size: number) => o.disk != null && size + DISK_RESERVE > o.disk.available_bytes;
-  if (o.bytes > 0 && shortOfDisk(o.bytes) && o.disk) {
+  const transfer = o.transferBytes ?? o.bytes;
+  if (transfer > 0 && shortOfDisk(transfer) && o.disk) {
     title ||= "Not enough disk space";
     reasons.push(
-      `It needs ${bytes(o.bytes)} on ${o.disk.mount}, which has ${bytes(o.disk.available_bytes)} free, and Anvil keeps ${bytes(DISK_RESERVE)} spare: the download will not start until there is room.`,
+      `It needs ${bytes(transfer)} on ${o.disk.mount}, which has ${bytes(o.disk.available_bytes)} free, and Anvil keeps ${bytes(DISK_RESERVE)} spare: the download will not start until there is room.`,
     );
   }
   if (reasons.length === 0) return null;
   const fitProblem = o.fit === "offload" || o.fit === "too_big";
   const smaller =
     (o.others ?? [])
-      .filter((q) => q.bytes > 0 && q.bytes < o.bytes && !shortOfDisk(q.bytes) && (fitProblem ? q.fit === "fits" || q.fit === "tight" : RANK[q.fit] <= RANK[o.fit ?? "fits"]))
+      .filter((q) => q.bytes > 0 && q.bytes < o.bytes && !shortOfDisk(q.transferBytes ?? q.bytes) && (fitProblem ? q.fit === "fits" || q.fit === "tight" : RANK[q.fit] <= RANK[o.fit ?? "fits"]))
       .sort((a, b) => RANK[a.fit] - RANK[b.fit] || b.bytes - a.bytes)[0] ?? null;
   return { title, reasons, smaller };
 }
@@ -125,7 +128,11 @@ export function downloadWarning(o: { name: string; bytes: number; memoryBytes?: 
 const SHARD = /-(\d{5})-of-(\d{5})\.gguf$/i;
 
 /** A whole model in a repository: every file it takes (split parts in order). */
-export type RepoQuant = QuantOption & { files: HfFile[] };
+export type RepoQuant = QuantOption & { files: HfFile[]; complete: boolean; expected: number };
+
+function splitKey(path: string) {
+  return path.replace(SHARD, "-of-$2");
+}
 
 /** Whole models in a repository's file list: split parts summed under their first part, each
  *  with its fit here. Vision projectors are left out. */
@@ -133,10 +140,17 @@ export function quantOptions(files: HfFile[], budget: Budget | null): RepoQuant[
   const out = new Map<string, RepoQuant>();
   for (const f of files) {
     if (!f.path.toLowerCase().endsWith(".gguf") || /mmproj/i.test(f.path)) continue;
-    const base = f.path.replace(SHARD, "");
+    const base = splitKey(f.path);
     const parts = [...(out.get(base)?.files ?? []), f].sort((a, b) => a.path.localeCompare(b.path));
     const size = parts.reduce((n, x) => n + x.size, 0);
-    out.set(base, { key: parts[0].path, label: f.quant ?? base.split("/").pop() ?? base, bytes: size, fit: budget ? fitLabel(size, budget.vramBytes, budget.ramBytes) : "fits", files: parts });
+    const split = SHARD.exec(f.path);
+    const expected = split ? Number(split[2]) : 1;
+    const complete = parts.length === expected && (!split || parts.every((part, i) => Number(SHARD.exec(part.path)?.[1]) === i + 1));
+    out.set(base, {
+      key: parts[0].path, label: f.quant ?? f.path.replace(SHARD, "").split("/").pop() ?? base,
+      bytes: size, fit: budget ? fitLabel(size, budget.vramBytes, budget.ramBytes) : "fits",
+      files: parts, expected, complete,
+    });
   }
   return [...out.values()];
 }
@@ -148,8 +162,8 @@ export function quantFor(quants: RepoQuant[], path: string): RepoQuant | null {
 
 /** Bytes of the whole model `path` belongs to (its split parts summed). */
 export function modelSizeOf(files: HfFile[], path: string): number {
-  const base = path.replace(SHARD, "");
-  return files.filter((f) => f.path.replace(SHARD, "") === base).reduce((n, f) => n + f.size, 0);
+  const base = splitKey(path);
+  return files.filter((f) => splitKey(f.path) === base).reduce((n, f) => n + f.size, 0);
 }
 
 /** The vision projector to download with a model from this repository: F16, then BF16, Q8_0, F32,

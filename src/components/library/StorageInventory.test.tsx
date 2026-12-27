@@ -83,6 +83,20 @@ describe("local GGUF storage inventory", () => {
     expect(screen.queryByRole("button", { name: "Run " + library[0].file_name })).toBeNull();
   });
 
+  it("rechecks the exact same path when a split is completed without fetching its inferred repo", async () => {
+    const first = shard("/private", 1);
+    vi.mocked(api.libraryScan).mockResolvedValueOnce([first]).mockResolvedValueOnce([{ ...first, shards: 4, model_size: 4 * GIB }]);
+    render(<Models />);
+    await userEvent.click(await screen.findByText(first.file_name));
+    expect(await screen.findByText(/cannot load/)).toBeVisible();
+    expect(api.fitEstimate).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+    expect(await screen.findByRole("button", { name: "Run " + first.file_name })).toBeEnabled();
+    expect(api.fitEstimate).toHaveBeenCalledWith(first.path, 32768, "f16");
+    expect(api.ggufInfo).toHaveBeenCalledTimes(2);
+    expect(api.hfModelInfo).not.toHaveBeenCalled();
+  });
+
   it("surfaces missing first parts on Storage, without creating a runnable library entry", async () => {
     vi.mocked(api.libraryScan).mockResolvedValueOnce([shard("/other", 2)]);
     render(<Models />);

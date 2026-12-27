@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { modelBytes, runnableFile, type Disk, type LibraryFile } from "../../lib/api";
 import { bytes, GIB, quantOf } from "../../lib/format";
 import { Badge, Button, Chip, Icon } from "../ui";
@@ -26,6 +26,12 @@ export default function LibraryBrowser({ models, disks, budget, selectedPath, on
   const [paths, setPaths] = useState<string[]>([]);
   const [comparing, setComparing] = useState(false);
   const chosen = useMemo(() => paths.flatMap((path) => models.filter((m) => m.path === path && runnableFile(m))), [models, paths]);
+  useEffect(() => {
+    if (chosen.length !== paths.length) {
+      setComparing(false);
+      setPaths(chosen.map((m) => m.path));
+    }
+  }, [chosen, paths.length]);
   const remove = (path: string) => setPaths(paths.filter((p) => p !== path));
 
   const change = (key: keyof typeof initial, value: string) => setFilters({ ...filters, [key]: value });
@@ -145,7 +151,7 @@ export default function LibraryBrowser({ models, disks, budget, selectedPath, on
           );
         })}
       </div>
-      {comparing && chosen.length >= 2 && <CompareModels key={JSON.stringify(chosen.map((m) => m.path))} models={chosen} onClose={() => setComparing(false)} />}
+      {comparing && chosen.length === paths.length && chosen.length >= 2 && <CompareModels key={JSON.stringify(chosen.map((m) => m.path))} models={chosen} onClose={() => setComparing(false)} />}
     </div>
   );
 }
