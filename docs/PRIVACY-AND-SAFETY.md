@@ -1,6 +1,6 @@
 # What Anvil changes on your PC
 
-Short version: Anvil keeps its files in one folder, sends nothing unless you do something that needs the network, has no telemetry and no account, and never changes an engine's own settings or files without asking. The same lists are in the app under Settings, About, "What Anvil changes on your PC", with the size of each folder.
+Anvil keeps benchmark files in its data folder and interface preferences in the app’s web view. The app has no telemetry or account. Review the automatic and optional requests below. The same lists are in the app under Settings, About, "What Anvil changes on your PC", with the size of each folder.
 
 If anything here disagrees with what the app does, that is a bug: please open an issue.
 
@@ -34,7 +34,7 @@ Inside it:
 | `settings.json` | Your settings | yes |
 | `profiles/*.toml` | Engine profiles, one plain TOML file each | yes |
 | `results/*.json` | Benchmark results (`anvil-result/1`) | yes |
-| `capabilities/` | Measured engine capabilities | cache |
+| `capabilities/` | Saved history of measured engine capabilities | yes |
 | `models/` | The model library: GGUF files you downloaded through Anvil | yes |
 | `engines/` | Engines Anvil installed itself (llama.cpp builds side by side, the Strata installer) | cache |
 | `logs/` | `anvil.log` (rotated at 5 MB), crash notes, the console of engines Anvil started | cache |
@@ -65,17 +65,17 @@ a bearer token, for detection, chat, benchmarks and capability probes. It never 
 window. It reads names only and keeps nothing. It never runs `lms` to check status, because
 `lms` can start LM Studio's service.
 
-### Outside that folder, only when you ask
+### Files and settings outside that folder
 
 - **Hard links in LM Studio's model folder**, when you press Add to LM Studio or link duplicates. A hard link is a second name for the same file, not a copy. Deleting it never deletes Anvil's copy.
 - **Engine model folders you adopt**, when you choose "move and link back". Anvil shows the plan and asks first.
-- **Config files of coding tools** (Integrations page), when you press Write. The old file is kept next to it as `.anvil-backup`.
-- **MCP settings of other apps** (Tools page, and under a tool on the Integrations page), when you press Save: LM Studio's `mcp.json`, Claude Code's `.mcp.json`, OpenCode, Continue, Cline and Zed. Merged, with the old file kept as `.anvil-backup`. API keys are left out unless you tick Include API keys.
+- **Config files of coding tools** (Integrations page), after you review the file and confirm the write. Check the destination and backup location before saving. Included credentials and previous versions can remain readable on disk.
+- **MCP settings of other apps** can be written from Tools and Integrations after file review and confirmation. Review any backup location. Environment secrets are excluded by default. Arguments and custom commands can contain sensitive text, so review the generated file before sharing.
 - **npm's cache, uv's tools, Docker images**, when you press Install on a tool and confirm the command shown (user scope only).
-- **What an MCP server does.** A server you test or let a chat use runs as its own program with your user's rights. Filesystem servers get only the folders you allowed; calls that write, run code or leave the PC wait for your Allow in Chat, and every call is shown.
+- **MCP servers** run with your user permissions. Catalog descriptions, folder grants and custom network labels are not an operating system sandbox. A local model can use eligible local reads and named exceptions without a prompt. A named exception can include a tool that writes, executes code or sends data. Review these in **Tools → Review saved access**. Anvil asks for every call when it detects a remote model. A proxy can hide the true destination.
 - **A temporary test file on a drive**, when you run a write speed test on the Hardware page. It is deleted afterwards, whatever happens.
 - **Programs installed by winget or Homebrew**, when you install Ollama or LM Studio.
-- **The web view's own data.** Like any desktop app built on a web view, the window keeps a small cache: on Windows under `%LOCALAPPDATA%\io.github.lucianoadonis.anvil`, on macOS under `~/Library` with the same identifier. It holds window state and preferences, including the feed language and the IDs of hidden feed items.
+- **The web view's own data.** Like any desktop app built on a web view, the window keeps a small cache: on Windows under `%LOCALAPPDATA%\io.github.lucianoadonis.anvil`, on macOS under `~/Library` with the same identifier. It holds window state, feed preferences, history pins, [change plans](CHANGE-PLANS.md), numeric targets, palette favorites, display and Community preferences, Discover requirements and chat archive, branch and bookmark references. Run IDs can contain model names. These items live outside the settings and profiles transfer file. Clearing the web view can erase them and reset Community reading to automatic.
 
 ## Network calls
 
@@ -88,7 +88,7 @@ window. It reads names only and keeps nothing. It never runs `lms` to check stat
 | `github.com/LucianoAdonis/anvil` | Anvil's own update check, at start-up and every 6 hours. Turn it off in Settings, Privacy and updates; the manual check still works | A request for the public, signed `latest.json` |
 | `raw.githubusercontent.com` | Only when you press Refresh in Discover | A request for the public model lists |
 | `anvil.neorgon.com` | Only when you press **Refresh feed** on Home or Engines | A request for the public [editorial feed](FEED.md) and its previous HTTP ETag if available. Language, hardware, settings and hidden entries stay local. Clicking an article or repository opens it separately in your browser. |
-| The community endpoint (Convex) | Reading when you open the Community page; sending only when sharing is on and you press Share | See [COMMUNITY.md](COMMUNITY.md): model, engine, suite, thinking state, speeds and a hardware summary; never paths, prompts or addresses |
+| The community endpoint (Convex) | Automatic reading on opening Community by default. Manual mode sends the displayed filters only when you request results. Bundled mode reads local reports. Publishing requires sharing to be on and a separate Share action | See [COMMUNITY.md](COMMUNITY.md): model, engine, suite, thinking state, speeds and a hardware summary; never paths, prompts or addresses |
 | winget, Homebrew | Only when you install Ollama or LM Studio, after Anvil shows the command | Whatever that installer sends |
 | npm registry, PyPI, Docker registries | When you press Install or Test on a tool, or a chat starts one, the first time: npx, uvx or docker fetch the package | Requests for that package |
 | Whatever an MCP server reaches | Only for servers you enable and use: each catalog entry says `local`, `internet` (the sites the agent asks for) or `cloud` (a vendor's API, such as Brave, Tavily, Context7, GitHub) | What the tool call contains, for example a search query or a URL ([TOOLS.md](TOOLS.md)) |

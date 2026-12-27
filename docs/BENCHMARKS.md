@@ -25,6 +25,8 @@ Use a saved local run as a baseline when you change an engine build, context siz
 
 Speed suites reuse the recorded scenarios. A thinking pair runs both halves and links the matching half. A parallel sweep retains its concurrency levels. Multi-agent runs retain their levels and turn count. Code checks keep the number of passes. Quality, tool and code checks require the same workload version. Imported, hosted and remote tests and unsupported or incomplete workloads need a new local baseline.
 
+To check one intended setup change against fixed deadlines, start in **Home → Latest results → Change plans**. The [walkthrough](CHANGE-PLANS.md) covers direct repeats, local decisions and the command-line check.
+
 ### Read the change
 
 **Improved** means a shorter time, a higher rate or a better score. For example, a drop from 200 to 150 ms for the first token is a 25% improvement. If writing also drops from 100 to 90 tokens per second, that is a 10% regression. Check the measure that matters for your workload.
