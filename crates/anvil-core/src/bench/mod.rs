@@ -6,6 +6,7 @@
 
 pub mod agents;
 pub mod codecheck;
+pub mod decision;
 pub mod metrics;
 pub mod modes;
 pub mod probes;

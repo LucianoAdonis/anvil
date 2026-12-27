@@ -12,6 +12,7 @@ use anvil_core::library::{fit, gguf, scan};
 use anvil_core::store::Store;
 
 mod args;
+mod replay;
 use args::Cmd;
 
 const HELP: &str = "anvil: manage local LLM engines and models, and benchmark them
@@ -37,7 +38,13 @@ USAGE:
                                    (the app benchmarks on a dedicated server instead; pass --url
                                    and --model to measure one you started)
   anvil results [--json]           List saved results
-  anvil report <id> [--vs <id>]    Print a result (or a comparison) as Markdown
+  anvil report <id> [--vs <id> | --baseline | --series] [--json] [--gate]
+                                   Show one result, compare two, reopen the saved baseline, or
+                                   compare each direct repeat to the original. --gate fails
+                                   a linked comparison on a regression or inconclusive evidence.
+  anvil repeat <id> [--port PORT [--yes] [--expect-build BUILD] [--expect-slots N]] [--json]
+                                   Inspect a saved workload offline. --port checks a local target.
+                                   Add --yes to run against that port and save a linked result.
   anvil preflight [--json]         Show running programs that would skew a benchmark
   anvil profiles [--json]          List profiles
   anvil profiles show <name> [--toml|--cmd|--json]
@@ -377,6 +384,9 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                     .map(|r| serde_json::json!({
                         "id": r.id, "created_at": r.created_at, "engine": r.engine, "engine_version": r.engine_version, "model": r.model,
                         "suite": r.suite, "run_type": r.run_type, "thinking": r.effective_thinking(), "validity": r.validity,
+                        "repeat_of": r.repeat_of, "thinking_requested": r.thinking,
+                        "thinking_observed": r.thinking_observed.as_ref().map(|o| &o.state),
+                        "slots": r.engine_state.as_ref().and_then(|s| s.reported_parallel()),
                         "chat_decode_tps": r.scenarios.iter().find(|s| s.id == "chat").map(|s| s.decode_tps.median),
                         "accuracy": r.quality.as_ref().map(|q| q.accuracy), "shared": r.shared.is_some(),
                     }))
@@ -391,15 +401,8 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 println!("{}  {:<10} {:<9} {:?}  chat decode {:.1} tok/s  {}", r.id, r.engine.display_name(), r.suite, r.validity, decode, r.model);
             }
         }
-        Some("report") => {
-            let id = c.arg(0).ok_or_else(|| invalid("report needs a result id"))?;
-            let all = store.results()?;
-            let find = |x: &str| all.iter().find(|r| r.id == x).ok_or_else(|| anvil_core::Error::Invalid(format!("no result {x}")));
-            match c.get("vs") {
-                Some(b) => println!("{}", report::compare_markdown(find(id)?, find(&b)?)),
-                None => println!("{}", report::to_markdown(find(id)?)),
-            }
-        }
+        Some("report") => replay::report(&store, &c)?,
+        Some("repeat") => replay::repeat(&store, &c).await?,
         Some("share") => {
             let id = c.arg(0).ok_or_else(|| invalid("share needs a result id"))?.to_string();
             let key = anvil_core::share::SUBMIT_KEY.ok_or_else(|| {

@@ -152,6 +152,8 @@ pnpm install && pnpm tauri dev
 
 ## CLI
 
+[Repeat saved tests, inspect a series and use regression checks from a script](docs/REPEAT-CLI.md).
+
 Every release ships the `anvil` command-line tool next to the app: `anvil-cli-windows-x64.exe` (rename it to `anvil.exe`) and a zip for macOS. On a Mac, unzip it and run it from Terminal:
 
 ```bash
