@@ -6,6 +6,7 @@ import { errorText, seconds, tps } from "../../lib/format";
 import { BarChart, LineChart } from "./charts";
 import GpuTimeline from "./GpuTimeline";
 import { PerformanceTargets } from "./PerformanceTargets";
+import { CheckStudy } from "./CheckStudy";
 import { ResultEvidence } from "./ResultEvidence";
 import { endedEarly, findPair, observedLabel, repeatUnavailable, requestCount, gains, legacySettings, outputText, pairRows, pct, promptText, settingName, settingRows, spread, spreadTitle, sweepPoints, TOOL_VERDICT } from "./logic";
 import { ForcedWarning } from "./Thinking";
@@ -429,6 +430,7 @@ export default function ResultDetail({ result: r, results, markdown, onMakeCard 
       {r.quality && <Quality r={r} />}
       {r.tool_check && <ToolCheck r={r} />}
       {r.code_check && <CodeCheck r={r} />}
+      {(r.quality || r.tool_check || r.code_check) && <CheckStudy id={r.id} key={"study-" + r.id} />}
       {r.agents && <Agents r={r} />}
       {runType !== "parallel-sweep" && !r.agents && <Scenarios r={r} />}
       {["suite", "thinking-pair", "parallel-sweep"].includes(runType) && r.scenarios.length > 0 && r.endpoint.startsWith("loopback") &&

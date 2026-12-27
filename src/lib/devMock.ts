@@ -14,6 +14,7 @@ import { previewDraft, previewSetup } from "./previewTools";
 import { previewCommand } from "./previewCommand";
 import { previewCases, previewRecipe, previewReport } from "./previewResponses";
 import { previewHub } from "./previewHub";
+import studySamples from "../test/check-study-fixture.json";
 import { previewWorkload } from "./previewWorkload";
 import { compareGuard } from "../components/bench/logic";
 import { autoValue, totalContext, type HubFilter, type SimWorkload, type SpecializedFilter } from "./api";
@@ -58,7 +59,7 @@ const PREVIEW_RACE = [
   raceRun("20261126-213000-qwen3.6-35b-a3b", "2026-11-26T21:30:00Z", "ollama", "0.12.3", 174.9, 610, "invalid"),
 ];
 const repeated: BenchResult[] = [];
-const PREVIEW_RESULTS = (): BenchResult[] => [...repeated, PREVIEW_RACE[0], ...f.results, PREVIEW_RACE[1], PREVIEW_RACE[2], f.unverifiedResult, f.qualityResult, f.codeCheckResult, f.agentResult, f.sweepResult];
+const PREVIEW_RESULTS = (): BenchResult[] => [...repeated, PREVIEW_RACE[0], ...f.results, PREVIEW_RACE[1], PREVIEW_RACE[2], f.unverifiedResult, f.qualityResult, f.toolCheckResult, f.codeCheckResult, f.agentResult, f.sweepResult];
 
 const health: EngineHealthInfo[] = [
   { kind: "lmstudio", name: "LM Studio", base_url: "http://127.0.0.1:1235", running: true, version: "0.3.31", response_time_ms: 12, model_loaded: "qwen3.6-35b-a3b", context_length: 131072 },
@@ -238,6 +239,13 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "trial_study": throw new Error("Use complete saved results in the desktop app to compare trials.");
     case "performance_targets": throw new Error("Use a complete saved benchmark in the desktop app to check targets.");
     case "agent_capacity": throw new Error("Use the desktop app with complete saved agent turns to check capacity.");
+    case "check_study": {
+      const result = PREVIEW_RESULTS().find(r => r.id === args?.id);
+      const kind = result?.run_type?.replace("-check", "");
+      const example = studySamples.find(s => s.kind === kind);
+      if (!example) throw new Error("Choose a quality, code or tool check.");
+      return { ...example, preview: true };
+    }
     case "workload_plan": return previewWorkload(args?.req as SimWorkload);
     case "results_list": return PREVIEW_RESULTS();
     case "bench_repeat_preview":

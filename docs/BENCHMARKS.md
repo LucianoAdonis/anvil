@@ -112,6 +112,35 @@ Comparisons are refused when the requested or the observed thinking of the two r
 - Missing or invalid readings and gaps longer than two sampling periods are skipped. A single reading gives a peak only. Older results with samples are summarized when opened, leaving the saved file untouched.
 - Read the duration beside Wh. The power window can cover several tests, while the speed on a card describes one scenario. Dividing those two numbers would give a misleading efficiency figure.
 
+## Study repeated checks
+
+Open a saved Quality, Tool or Code check in **Benchmarks** and choose **Study repeated checks**.
+Anvil reads up to 3, 5, 10 or 20 local trials ending at the selected result. Reload after changing saved history.
+The study never contacts an engine or reruns a task.
+
+**Which trials qualified?** lists the trial dates and exclusions. Matching requires the same versions,
+local engine, model identifier, endpoint class and port, recorded hardware, profile, engine snapshot,
+code pass count and requested and observed thinking. Anvil checks the item observations and totals
+against the built-in task bank. It skips ambiguous IDs, unfamiliar tasks and conflicting settings.
+Records alone cannot establish the actual weights or unreported settings.
+
+The study keeps failed requests, missing attempts, blank quality replies and ungraded code attempts
+separate from wrong answers. Original scores remain unchanged. Diagnostic trials include noisy, invalid
+or incomplete runs and runs with request or grading failures. **Hide diagnostic trials** excludes them
+and looks farther back for eligible trials. Other attempts can still appear in the breakdown.
+
+**Task history** identifies recurring misses and changes by item. A pattern needs at least three valid,
+complete trials in which that item received a grade. A blank reply provides no grade for that item.
+A recurring miss means the item had a wrong attempt in at least two such trials. A code task can split
+between passing and failing within one trial. Passes do not increase the number of trials.
+The tool view pairs each task across both menus within each eligible trial. The code view counts
+attempts by pass position. Use failure flags to decide where to inspect further.
+
+These are repeated observations of specific public checks. They cannot establish general model quality,
+causality or statistically independent evidence. **Review and export counts** previews the exact Markdown
+before local save or copy. The summary includes all groups and shown trials even when the task table
+is filtered. It omits dates, item IDs, model and machine details, prompts, answers, edits and tool calls.
+
 ## Quality check
 
 41 short questions written for Anvil: 13 arithmetic word problems, 10 "what does this Python program print", 8 JSON extractions checked against a schema and expected values, and 10 format instructions (line counts, prefixes, word counts, case, forbidden letters). Thinking is stripped before scoring. `scripts/verify-quality.py` recomputes every arithmetic answer and runs every program to confirm the expected outputs.

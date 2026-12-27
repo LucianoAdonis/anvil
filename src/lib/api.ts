@@ -1687,7 +1687,11 @@ export type BenchProgressExtra =
   | { type: "agent_turn"; agents: number; agent: number; turn: number; turns: number; latency_s: number; error: string | null }
   | { type: "probe"; step: string; detail: string };
 
+import type { CheckStudyReport } from "./checkStudy";
+
 export const benchApi = {
+  checkStudy: (id: string, limit: number, cleanOnly: boolean) =>
+    invoke<CheckStudyReport>("check_study", { id, limit, cleanOnly }),
   repeatPreview: (id: string) => invoke<RepeatPreview>("bench_repeat_preview", { id }),
   repeatStart: (id: string, target: RepeatTarget) => invoke<number>("bench_repeat_start", { id, target }),
   runTypes: () => invoke<RunTypeInfo[]>("bench_run_types"),

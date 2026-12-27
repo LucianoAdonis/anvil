@@ -182,6 +182,7 @@ export function mockApi() {
 //   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), benchApi: mockBenchApi() }));
 export function mockBenchApi() {
   return {
+    checkStudy: vi.fn().mockRejectedValue(new Error("Saved checks unavailable.")),
     repeatPreview: vi.fn().mockResolvedValue(f.repeatPreview),
     repeatStart: vi.fn().mockResolvedValue(17),
     runTypes: vi.fn().mockResolvedValue(f.runTypes),
