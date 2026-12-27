@@ -16,9 +16,49 @@ pub enum Decision {
     NoRegressionDetected,
 }
 
+/// The report lists only measurements shared by the two runs. A nonempty
+/// intersection is not enough to certify the recorded workload.
+fn complete(r: &BenchResult, c: &Comparison) -> bool {
+    if super::repeat::recipe(r).is_err() {
+        return false;
+    }
+    let measured = c.repeat.as_ref().map_or(0, |v| v.measures.len());
+    match r.run_type.as_str() {
+        "suite" | "thinking-pair" | "parallel-sweep" => {
+            let expected: usize = r
+                .scenarios
+                .iter()
+                .map(|s| {
+                    if s.concurrency > 1 || r.run_type == "parallel-sweep" {
+                        1
+                    } else if s.prompt_tokens_target >= 1024 {
+                        3
+                    } else {
+                        2
+                    }
+                })
+                .sum();
+            measured == expected
+        }
+        "multi-agent" => r.agents.as_ref().is_some_and(|a| {
+            a.config.as_ref().is_some_and(|cfg| {
+                measured == cfg.levels.len() * 2
+                    && cfg.levels.len() == a.levels.len()
+                    && cfg
+                        .levels
+                        .iter()
+                        .all(|n| a.levels.iter().any(|l| l.agents == *n && l.turns.len() == *n as usize * cfg.turns as usize))
+            })
+        }),
+        "quality" | "code-check" => !c.checks.is_empty() && measured == 2,
+        "tool-check" => !c.checks.is_empty() && r.tool_check.as_ref().is_some_and(|t| measured == 1 + t.modes.len()),
+        _ => false,
+    }
+}
+
 /// A regression is actionable even when a different measurement improved. Refuse
 /// to give a clean bill of health when a guard withheld judgment or no data exists.
-pub fn decision(c: &Comparison) -> Decision {
+fn decision(c: &Comparison) -> Decision {
     let Some(r) = c.repeat.as_ref().filter(|_| c.comparable) else {
         return Decision::Inconclusive;
     };
@@ -63,7 +103,12 @@ pub struct Observation {
 }
 
 pub fn observation(baseline: &BenchResult, child: &BenchResult) -> Observation {
-    let comparison = report::compare(baseline, child);
+    let mut comparison = report::compare(baseline, child);
+    if comparison.repeat.is_some() && (!complete(baseline, &comparison) || !complete(child, &comparison)) {
+        comparison
+            .warnings
+            .push("Saved measurements do not cover the entire supported workload. Repeat a complete baseline.".into());
+    }
     Observation {
         created_at: child.created_at.clone(),
         engine_version: child.engine_version.clone(),
@@ -87,13 +132,23 @@ mod tests {
             suite: "quick".into(),
             engine_state: Some(EngineSnapshot { source: "llamacpp-props".into(), parallel: Some(1), ..Default::default() }),
             thinking_observed: Some(ThinkingObserved { state: "off".into(), requests: 5, ..Default::default() }),
-            scenarios: vec![ScenarioResult {
-                id: "chat".into(),
-                concurrency: 1,
-                decode_tps: summarize(&[speed; 5]),
-                ttft_s: summarize(&[0.25; 5]),
-                ..Default::default()
-            }],
+            endpoint: "loopback:8000".into(),
+            scenarios: crate::bench::suite::suite("quick")
+                .unwrap()
+                .scenarios
+                .into_iter()
+                .map(|s| ScenarioResult {
+                    id: s.id,
+                    concurrency: s.concurrency,
+                    max_tokens: s.max_tokens,
+                    prompt_tokens_target: s.prompt_tokens,
+                    requests: vec![Default::default(); s.repeats as usize],
+                    prefill_tps: summarize(&[850.; 5]),
+                    decode_tps: summarize(&[speed; 5]),
+                    ttft_s: summarize(&[0.25; 5]),
+                    ..Default::default()
+                })
+                .collect(),
             ..Default::default()
         }
     }
@@ -126,6 +181,18 @@ mod tests {
         let refused = observation(&a, &b);
         assert!(!refused.comparison.comparable);
         assert_eq!(refused.decision, Decision::Inconclusive);
+    }
+
+    #[test]
+    fn missing_scenarios_and_missing_metrics_never_clear_a_run() {
+        let a = fixture("a", None, "1", 100.);
+        let mut b = fixture("b", Some("a"), "2", 110.);
+        b.scenarios[1].prefill_tps = Default::default();
+        assert_eq!(observation(&a, &b).decision, Decision::Inconclusive);
+        b.scenarios.truncate(1);
+        assert_eq!(observation(&a, &b).decision, Decision::Inconclusive);
+        b.scenarios[0].decode_tps = summarize(&[50.; 5]);
+        assert_eq!(observation(&a, &b).decision, Decision::Regression);
     }
 
     #[test]

@@ -33,6 +33,7 @@ fn fixture(id: &str, parent: Option<&str>, speed: f64) -> BenchResult {
                 max_tokens: s.max_tokens,
                 requests: vec![Default::default(); s.repeats as usize],
                 ttft_s: summarize(&[0.1; 5]),
+                prefill_tps: summarize(&[500.; 5]),
                 decode_tps: summarize(&[speed; 5]),
                 ..Default::default()
             })

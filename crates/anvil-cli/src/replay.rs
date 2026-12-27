@@ -87,6 +87,9 @@ pub fn report(store: &Store, c: &Cmd) -> Result<()> {
 }
 
 fn port(c: &Cmd) -> Result<Option<u16>> {
+    if c.get("expect-slots").is_some_and(|s| !matches!(s.parse::<u32>(), Ok(1..))) {
+        return Err(invalid("--expect-slots must be a positive integer."));
+    }
     if let Some(value) = c.get("port") {
         return value
             .parse::<u16>()
@@ -146,6 +149,9 @@ pub async fn repeat(store: &Store, c: &Cmd) -> Result<()> {
     let id = result_id(c)?;
     let port = port(c)?;
     let saved = store.result(id)?;
+    if anvil_core::bench::runner::public_model_id(&saved.model) != saved.model {
+        return Err(invalid("The saved result does not have a public model ID. Create a new local baseline."));
+    }
     let recipe = repeat::recipe(&saved)?;
     let target = if let Some(port) = port {
         let t = inspect(&saved, port).await?;
@@ -239,6 +245,7 @@ mod tests {
             "repeat id --expect-build b1234",
             "repeat id --port 0",
             "repeat id --port 65536",
+            "repeat id --port 1234 --expect-slots 0",
             "repeat id --port remote:80",
         ] {
             assert!(port(&cmd(args)).is_err(), "{args}");
