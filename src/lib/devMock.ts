@@ -7,6 +7,7 @@ import { emit } from "@tauri-apps/api/event";
 import * as f from "../test/fixtures";
 import specializedData from "../../data/specialized.json";
 import { budgetOf, fitLabel, hubMemoryBytes } from "../components/library/downloadCheck";
+import { version as appVersion } from "../../package.json";
 import { previewCommand } from "./previewCommand";
 import { previewWorkload } from "./previewWorkload";
 import { compareGuard } from "../components/bench/logic";
@@ -126,7 +127,7 @@ const PREVIEW_SUITES = [
 
 function handle(cmd: string, args: Record<string, unknown> | undefined): unknown {
   switch (cmd) {
-    case "app_info": return { version: "0.9.0", home: "C:/Users/you/Anvil", os: "windows" };
+    case "app_info": return { version: appVersion, home: "C:/Users/you/Anvil", os: "windows" };
     case "feed_read":
     case "feed_refresh": return previewMac ? { ...f.feed, platform: "macos-arm64" } : f.feed;
     // A second disk, so the preview can show which disk a model is on and move it there.
@@ -704,7 +705,7 @@ function handleAppux(cmd: string, args: Record<string, unknown> | undefined): un
 // (`?mac`, docs/MLX.md). Everything else answers as on the PC.
 function handleMac(cmd: string, args: Record<string, unknown> | undefined): unknown {
   switch (cmd) {
-    case "app_info": return { version: "0.9.0", home: "/Users/you/Anvil", os: "macos" };
+    case "app_info": return { version: appVersion, home: "/Users/you/Anvil", os: "macos" };
     case "hardware": return f.hardwareMac;
     case "hub_models": {
       const { vramBytes, ramBytes } = budgetOf(f.hardwareMac);
