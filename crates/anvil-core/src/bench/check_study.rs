@@ -310,15 +310,17 @@ pub fn study(history: &[BenchResult], id: &str, limit: usize, clean_only: bool) 
         .engine_state
         .as_ref()
         .filter(|s| {
-            s.provenance_of("slots") == Some(snapshot::Provenance::Engine)
-                || matches!(
-                    s.source.as_str(),
-                    "llamacpp-props"
-                        | "basalt-props"
-                        | "lmstudio-api"
-                        | "ollama-ps"
-                        | "magnitude-models"
-                )
+            if !s.provenance.is_empty() {
+                return s.provenance_of("slots") == Some(snapshot::Provenance::Engine);
+            }
+            matches!(
+                s.source.as_str(),
+                "llamacpp-props"
+                    | "basalt-props"
+                    | "lmstudio-api"
+                    | "ollama-ps"
+                    | "magnitude-models"
+            )
         })
         .and_then(|s| s.reported_parallel())
         .filter(|v| *v > 0);

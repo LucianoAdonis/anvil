@@ -275,6 +275,14 @@ fn keeps_reported_slots_separate_from_profile_assumptions() {
     r.engine_state = Some(state);
     let reported = analyze(&[r.clone()]);
     assert!(reported.reported_slots);
+    let mut partial = r.clone();
+    partial
+        .engine_state
+        .as_mut()
+        .unwrap()
+        .provenance
+        .insert("context".into(), snapshot::Provenance::Engine);
+    assert!(!analyze(&[partial]).reported_slots);
     let mut other = tool_run(2);
     other.engine_state = r.engine_state.clone();
     other.engine_state.as_mut().unwrap().parallel = Some(2);
