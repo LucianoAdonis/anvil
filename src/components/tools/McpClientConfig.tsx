@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { toolsApi, type McpClientConfig as Config, type McpClientId } from "../../lib/api";
 import { errorText } from "../../lib/format";
-import { FileBlock } from "../../pages/Integrations";
+import { FileBlock } from "../integrations/ConfigFile";
 import { Notice, Toggle } from "../ui";
 
 export const MCP_CLIENT_IDS: McpClientId[] = ["lm-studio", "claude-code", "opencode", "continue", "cline", "zed"];
@@ -14,19 +14,33 @@ export function isMcpClient(id: string): id is McpClientId {
 }
 
 export function McpClientConfig({ client, heading = true }: { client: McpClientId; heading?: boolean }) {
-  const [cfg, setCfg] = useState<Config | null>(null);
+  return <ClientSettings key={client} client={client} heading={heading} />;
+}
+
+function ClientSettings({ client, heading }: { client: McpClientId; heading: boolean }) {
+  const [retry, setRetry] = useState(0);
+  const [answer, setAnswer] = useState<{ cfg: Config; client: McpClientId; secrets: boolean } | null>(null);
   const [secrets, setSecrets] = useState(false);
+  const cfg = answer?.client === client && answer.secrets === secrets ? answer.cfg : null;
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
     setError(null);
-    toolsApi.clientRender(client, secrets).then((c) => { if (live) setCfg(c); }).catch((e) => { if (live) setError(errorText(e)); });
+    setAnswer(null);
+    toolsApi.clientRender(client, secrets).then(c => {
+      if (!live) return;
+      if (c.client !== client) setError("These settings belong to a different client.");
+      else setAnswer({ cfg: c, client, secrets });
+    }, e => { if (live) setError(secrets ? "Cannot render settings with keys." : errorText(e)); });
     return () => { live = false; };
-  }, [client, secrets]);
+  }, [client, secrets, retry]);
 
-  if (error) return <Notice tone="error">{error}</Notice>;
-  if (!cfg) return null;
+  if (!cfg) return error ? <Notice tone="error">
+    {error} <button className="link-button" type="button" onClick={() => { setSecrets(false); setRetry(n => n + 1); }}>
+      Retry without keys
+    </button>
+  </Notice> : null;
   return (
     <section className="section stack" aria-label={cfg.title}>
       {heading && (
@@ -38,6 +52,7 @@ export function McpClientConfig({ client, heading = true }: { client: McpClientI
         {cfg.servers.length > 0 ? `From the ${cfg.servers.length} server${cfg.servers.length === 1 ? "" : "s"} enabled on the Tools page: ${cfg.servers.join(", ")}.` : "No servers are enabled on the Tools page yet."}
       </p>
       <Toggle label="Include API keys in the file" hint="Off: keys are written as a reference to an environment variable, or as a placeholder." checked={secrets} onChange={(e) => setSecrets(e.target.checked)} />
+      {secrets && <Notice tone="warn">These settings can include private keys. Check the destination before copying or saving.</Notice>}
       {cfg.commands.length > 0 && (
         <div className="stack">
           <span className="small muted">Or add them with the app's own command:</span>
@@ -45,7 +60,9 @@ export function McpClientConfig({ client, heading = true }: { client: McpClientI
         </div>
       )}
       {cfg.files.map((f, i) => (
-        <FileBlock key={`${client}-${i}-${secrets}`} file={f} index={i} onSave={(idx, path) => toolsApi.clientWrite(client, secrets, path, idx)} />
+        <FileBlock key={`${client}-${i}-${secrets}`} file={f} index={i} sensitive={secrets}
+          onReview={(idx, path) => toolsApi.clientReview(client, secrets, path, idx)}
+          onSave={(idx, path, revision) => toolsApi.clientWrite(client, secrets, path, idx, revision)} />
       ))}
       {cfg.notes.length > 0 && (
         <Notice tone="info">

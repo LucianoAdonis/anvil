@@ -3,11 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deferred } from "../test/deferred";
 
 vi.mock("../lib/api", async (orig) => {
-  const { mockApi } = await import("../test/mockApi");
-  return { ...(await orig<typeof import("../lib/api")>()), api: mockApi() };
+  const { mockApi, mockToolsApi } = await import("../test/mockApi");
+  return { ...(await orig<typeof import("../lib/api")>()), api: mockApi(), toolsApi: mockToolsApi() };
 });
 
-import { api, type Integration } from "../lib/api";
+import { api, toolsApi, type ConfigReview, type GeneratedFile, type Integration } from "../lib/api";
 import * as f from "../test/fixtures";
 import Integrations from "./Integrations";
 
@@ -149,5 +149,130 @@ describe("Integration targets", () => {
     await screen.findByText(f.claudeCodeIntegration.title);
     expect(screen.queryByText(/Local generation failed/)).toBeNull();
     expect(api.integrationWrite).not.toHaveBeenCalled();
+  });
+});
+
+const review: ConfigReview = {
+  path: "/settings/project.json", revision: "revision-a", backup: "/settings/project.json.anvil-backup", action: "merge",
+  previous_bytes: 43, proposed_bytes: 123, kept: 2, blocked: null,
+  changes: [
+    { field: "/env/ANTHROPIC_BASE_URL", state: "different" },
+    { field: "/env/ANTHROPIC_MODEL", state: "match" },
+    { field: "/models", state: "structure" },
+    { field: "/env/CLAUDE_CODE_MAX_CONTEXT_TOKENS", state: "missing" },
+  ],
+};
+const generated = f.claudeCodeIntegration.files[0];
+const openFile = async () => {
+  await load();
+  const modal = await open();
+  const file = within(modal.getByLabelText("File .claude/settings.local.json"));
+  fireEvent.click(file.getByRole("button", { name: "Save to file" }));
+  return file;
+};
+
+describe("File review", () => {
+  it("diagnoses changed JSON fields without writing and filters already-matching fields", async () => {
+    vi.mocked(api.integrationReview).mockResolvedValueOnce([review, generated]);
+    const file = await openFile();
+    fireEvent.click(file.getByRole("button", { name: "Review file" }));
+    await file.findByText("Merge into existing settings");
+    expect(file.getByText("3 of 4 fields differ · 2 unrelated settings kept")).toBeVisible();
+    expect(file.getByText("/env/ANTHROPIC_MODEL")).toBeVisible();
+    expect(file.getByText("Replace group or list")).toBeVisible();
+    fireEvent.click(file.getByLabelText("Only differences"));
+    expect(file.queryByText("/env/ANTHROPIC_MODEL")).toBeNull();
+    expect(file.getByText("/env/ANTHROPIC_BASE_URL")).toBeVisible();
+    expect(file.getByText(review.backup!)).toBeVisible();
+    expect(api.integrationWrite).not.toHaveBeenCalled();
+  });
+
+  it("invalidates completed and pending reviews when the path changes", async () => {
+    const pending = deferred<[ConfigReview, GeneratedFile]>();
+    vi.mocked(api.integrationReview).mockReturnValueOnce(pending.promise);
+    const file = await openFile();
+    fireEvent.click(file.getByRole("button", { name: "Review file" }));
+    fireEvent.change(file.getByLabelText("Save path"), { target: { value: "/settings/second.json" } });
+    await act(async () => pending.resolve([review, generated]));
+    expect(file.queryByLabelText("File review")).toBeNull();
+    fireEvent.click(file.getByRole("button", { name: "Review file" }));
+    await file.findByText("/settings/second.json");
+    expect(file.getByRole("button", { name: "Save merge" })).toBeVisible();
+    fireEvent.change(file.getByLabelText("Save path"), { target: { value: "/settings/third.json" } });
+    expect(file.queryByRole("button", { name: "Save merge" })).toBeNull();
+    expect(api.integrationWrite).not.toHaveBeenCalled();
+  });
+
+  it("refuses a regenerated snippet that no longer matches and requires review after a failed write", async () => {
+    vi.mocked(api.integrationReview).mockResolvedValueOnce([review, { ...generated, content: "different" }]);
+    vi.mocked(api.integrationWrite).mockRejectedValueOnce("The destination changed");
+    const file = await openFile();
+    fireEvent.click(file.getByRole("button", { name: "Review file" }));
+    await file.findByText(/generated settings changed/);
+    expect(file.queryByRole("button", { name: "Save merge" })).toBeNull();
+    fireEvent.click(file.getByRole("button", { name: "Review file" }));
+    fireEvent.click(await file.findByRole("button", { name: "Save merge" }));
+    await file.findByText("The destination changed");
+    expect(file.queryByRole("button", { name: "Save merge" })).toBeNull();
+    expect(api.integrationWrite).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps comment-bearing and already matching files read-only, and explains complete replacement", async () => {
+    vi.mocked(api.integrationReview)
+      .mockResolvedValueOnce([{ ...review, backup: null, blocked: "This file has comments." }, generated])
+      .mockResolvedValueOnce([{ ...review, backup: null, action: "unchanged" }, generated])
+      .mockResolvedValueOnce([{ ...review, changes: [], action: "replace" }, generated]);
+    const file = await openFile();
+    fireEvent.click(file.getByRole("button", { name: "Review file" }));
+    await file.findByText("This file has comments.");
+    expect(file.queryByRole("button", { name: "Save merge" })).toBeNull();
+    fireEvent.click(file.getByRole("button", { name: "Check again" }));
+    await file.findByText("Already matches");
+    expect(file.queryByRole("button", { name: "Save merge" })).toBeNull();
+    fireEvent.click(file.getByRole("button", { name: "Check again" }));
+    await file.findByText(/replace all existing settings/);
+    expect(file.getByRole("button", { name: "Replace file" })).toBeVisible();
+    expect(api.integrationWrite).not.toHaveBeenCalled();
+  });
+
+  it("keeps recovery steps after closing the setup without copying secrets", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const file = await openFile();
+    fireEvent.click(file.getByRole("button", { name: "Review file" }));
+    const save = await file.findByRole("button", { name: "Save merge" });
+    fireEvent.click(save);
+    fireEvent.click(save);
+    await file.findByText(/Previous file kept/);
+    click("Close dialog");
+    fireEvent.click(screen.getByText("Saved files and recovery (1)"));
+    fireEvent.click(screen.getByText("C:/work/.claude/settings.local.json"));
+    click("Copy recovery steps");
+    expect(writeText).toHaveBeenCalledOnce();
+    const [text] = writeText.mock.calls[0] as string[];
+    expect(text).toContain("C:/work/.claude/settings.local.json.anvil-backup");
+    expect(text).not.toContain("ANTHROPIC_");
+    expect(text).not.toContain("qwen");
+    expect(api.integrationWrite).toHaveBeenCalledOnce();
+  });
+
+  it("applies the same confirmation to MCP files and discards pending key-revealing settings on a toggle", async () => {
+    await load();
+    const modal = await open();
+    const section = within(await modal.findByLabelText("MCP tools for LM Studio"));
+    const key = section.getByRole("switch");
+    fireEvent.click(section.getByRole("button", { name: "Save to file" }));
+    fireEvent.click(section.getByRole("button", { name: "Review file" }));
+    await section.findByText("Create a file");
+    expect(toolsApi.clientWrite).not.toHaveBeenCalled();
+    const next = deferred<typeof f.lmStudioMcp>();
+    vi.mocked(toolsApi.clientRender).mockReturnValueOnce(next.promise);
+    fireEvent.click(key);
+    expect(modal.queryByText("Create a file")).toBeNull();
+    await act(async () => next.resolve({ ...f.lmStudioMcp, client: "claude-code" }));
+    const refreshed = within(modal.getByLabelText("MCP tools for LM Studio"));
+    expect(refreshed.queryByLabelText("File review")).toBeNull();
+    expect(refreshed.getByText(/include private keys/)).toBeVisible();
+    expect(toolsApi.clientWrite).not.toHaveBeenCalled();
   });
 });

@@ -1,9 +1,9 @@
 //! Ready-to-use settings that point other tools at a local engine: Claude Code, OpenCode,
 //! Continue, Aider, Cline, Roo Code, Zed, Open WebUI, and plain curl / OpenAI SDK snippets.
 //!
-//! Everything here is pure: `render(tool, &endpoint)` turns an endpoint (base URL, model id, key,
-//! context, thinking) into files, environment variables and notes. `write_config` is the one
-//! function that touches the disk, and it only writes the exact path the user picked: a JSON file
+//! Rendering is pure: `render(tool, &endpoint)` turns an endpoint (base URL, model id, key,
+//! context, thinking) into files, environment variables and notes. The review module reads the chosen
+//! file and writes only after an explicit request: a JSON file
 //! is merged into what is already there, anything it replaces is backed up first, and a file that
 //! already holds the same content is left alone.
 //!
@@ -12,6 +12,7 @@
 //! `strata connect <app> --output json` (tested by its maker with Claude Code 2.1.302,
 //! opencode 2.2.3 and Cline 3.17).
 
+pub mod review;
 pub mod target;
 
 use std::path::{Path, PathBuf};
@@ -1077,12 +1078,12 @@ pub fn merge_json(base: &mut Value, add: &Value) {
 pub fn backup_path(path: &Path) -> PathBuf {
     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
     let first = path.with_file_name(format!("{name}.anvil-backup"));
-    if !first.exists() {
+    if first.symlink_metadata().is_err() {
         return first;
     }
     (2..)
         .map(|i| path.with_file_name(format!("{name}.anvil-backup-{i}")))
-        .find(|p| !p.exists())
+        .find(|p| p.symlink_metadata().is_err())
         .expect("a free backup name")
 }
 
@@ -1146,58 +1147,7 @@ pub fn strip_jsonc(text: &str) -> (String, bool) {
 /// - When the result equals what is on disk, nothing is written (`unchanged`).
 /// - Otherwise an existing file is copied to a backup first, then replaced.
 pub fn write_config(path: &Path, file: &GeneratedFile) -> Result<WriteOutcome> {
-    if path.as_os_str().is_empty() {
-        return Err(Error::Invalid("choose a file to save to".into()));
-    }
-    if path.is_dir() {
-        return Err(Error::Invalid(format!("{} is a folder; choose a file", path.display())));
-    }
-    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    if !parent.is_dir() {
-        return Err(Error::Invalid(format!("folder {} does not exist", parent.display())));
-    }
-    let existing = match std::fs::read_to_string(path) {
-        Ok(t) => Some(t),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => return Err(e.into()),
-    };
-    let mut merged = false;
-    let mut content = file.content.clone();
-    if let (true, Some(old)) = (file.merge && file.language == "json", existing.as_deref()) {
-        if !old.trim().is_empty() {
-            let (plain, comments) = strip_jsonc(old);
-            let mut base: Value = serde_json::from_str(&plain)
-                .map_err(|e| Error::Invalid(format!("{} is not valid JSON ({e}); it was not changed", path.display())))?;
-            if comments {
-                return Err(Error::Invalid(format!(
-                    "{} has comments, which saving would remove, so it was not changed. Copy the block above into it by hand.",
-                    path.display()
-                )));
-            }
-            if !base.is_object() {
-                return Err(Error::Invalid(format!("{} does not hold a JSON object; it was not changed", path.display())));
-            }
-            let add: Value = serde_json::from_str(&file.content)?;
-            merge_json(&mut base, &add);
-            content = serde_json::to_string_pretty(&base)? + "\n";
-            merged = true;
-        }
-    }
-    if existing.as_deref() == Some(content.as_str()) {
-        return Ok(WriteOutcome { path: path.display().to_string(), backup: None, unchanged: true, merged });
-    }
-    let backup = match existing {
-        Some(_) => {
-            let b = backup_path(path);
-            std::fs::copy(path, &b)?;
-            Some(b.display().to_string())
-        }
-        None => None,
-    };
-    let tmp = path.with_file_name(format!(".{}.anvil-tmp", path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
-    std::fs::write(&tmp, content.as_bytes())?;
-    std::fs::rename(&tmp, path)?;
-    Ok(WriteOutcome { path: path.display().to_string(), backup, unchanged: false, merged })
+    review::write(path, file)
 }
 
 /// The text written where a stored endpoint key belongs. Anvil never writes the key itself into

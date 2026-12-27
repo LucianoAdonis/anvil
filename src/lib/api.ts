@@ -1098,8 +1098,10 @@ export const api = {
   integrationTarget: (endpoint: IntegrationEndpoint) => invoke<IntegrationTarget>("integration_target", { endpoint }),
   integrationRender: (tool: ToolId, endpoint: IntegrationEndpoint) =>
     invoke<Integration>("integration_render", { tool, endpoint }),
-  integrationWrite: (tool: ToolId, endpoint: IntegrationEndpoint, path: string, file: number) =>
-    invoke<WriteOutcome>("integration_write", { tool, endpoint, path, file }),
+  integrationReview: (tool: ToolId, endpoint: IntegrationEndpoint, path: string, file: number) =>
+    invoke<[ConfigReview, GeneratedFile]>("integration_review", { tool, endpoint, path, file }),
+  integrationWrite: (tool: ToolId, endpoint: IntegrationEndpoint, path: string, file: number, revision: string) =>
+    invoke<WriteOutcome>("integration_write", { tool, endpoint, path, file, revision }),
   integrationStrata: (tool: ToolId, endpoint: IntegrationEndpoint | null) =>
     invoke<Integration | null>("integration_strata", { tool, endpoint }),
   integrationTolerantTemplate: (path: string) => invoke<string>("integration_tolerant_template", { path }),
@@ -1802,6 +1804,19 @@ export interface Integration {
   env: EnvVar[];
   notes: string[];
   run: string | null;
+}
+
+/** Field names come only from the generated settings. The existing values stay in Rust. */
+export interface ConfigReview {
+  path: string;
+  action: "create" | "merge" | "replace" | "unchanged";
+  previous_bytes: number | null;
+  proposed_bytes: number;
+  backup: string | null;
+  changes: { field: string; state: "missing" | "different" | "match" | "structure" }[];
+  kept: number;
+  blocked: string | null;
+  revision: string;
 }
 
 export interface WriteOutcome {
@@ -3735,8 +3750,10 @@ export const toolsApi = {
   test: (id: string) => invoke<McpTestReport>("tools_test", { id }),
   clients: () => invoke<McpClientInfo[]>("tools_clients"),
   clientRender: (client: McpClientId, includeSecrets: boolean) => invoke<McpClientConfig>("tools_client_render", { client, includeSecrets }),
-  clientWrite: (client: McpClientId, includeSecrets: boolean, path: string, file: number) =>
-    invoke<WriteOutcome>("tools_client_write", { client, includeSecrets, path, file }),
+  clientReview: (client: McpClientId, includeSecrets: boolean, path: string, file: number) =>
+    invoke<[ConfigReview, GeneratedFile]>("tools_client_review", { client, includeSecrets, path, file }),
+  clientWrite: (client: McpClientId, includeSecrets: boolean, path: string, file: number, revision: string) =>
+    invoke<WriteOutcome>("tools_client_write", { client, includeSecrets, path, file, revision }),
   skills: () => invoke<SkillsView>("skills_list"),
   skillSave: (skill: Skill) => invoke<Skill>("skill_save", { skill }),
   skillDelete: (id: string) => invoke<void>("skill_delete", { id }),

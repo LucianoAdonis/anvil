@@ -24,3 +24,11 @@
   font-family: var(--mono);
   overflow-wrap: anywhere;
 }
+.integration-tools .integration-save { padding: 12px; border-top: 1px solid var(--line); }
+.integration-tools .integration-save input { min-width: 0; }
+.integration-tools .integration-review { background: var(--surface-2); padding: 12px; border-radius: 8px; }
+.integration-tools :is(.integration-review, .integration-steps, summary) { overflow-wrap: anywhere; }
+.integration-tools .integration-review td { white-space: normal; }
+.integration-tools .integration-steps { font: inherit; line-height: 1.6; white-space: pre-wrap; }
+.integration-tools .code-head { flex-wrap: wrap; }
+.integration-tools .code-head code { overflow-wrap: anywhere; }

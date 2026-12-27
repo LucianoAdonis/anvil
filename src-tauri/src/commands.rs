@@ -2002,18 +2002,27 @@ pub fn integration_render(state: State<'_, AppState>, tool: Tool, endpoint: Endp
     Ok(integrations::render_with_stored_key(tool, &endpoint, has_key))
 }
 
-/// Save one generated file to the path the user chose. The content is generated again here (the
-/// UI never sends file content), JSON is merged into an existing object, and a replaced file is
-/// backed up first.
-#[tauri::command]
-pub fn integration_write(state: State<'_, AppState>, tool: Tool, endpoint: Endpoint, path: String, file: Option<usize>) -> Result<WriteOutcome> {
+fn integration_file(state: State<'_, AppState>, tool: Tool, endpoint: Endpoint, file: Option<usize>) -> Result<integrations::GeneratedFile> {
     let rendered = integration_render(state, tool, endpoint)?;
-    let f = rendered
-        .files
-        .get(file.unwrap_or(0))
-        .ok_or_else(|| Error::Invalid("this setup has no file to save".into()))?;
+    rendered.files.into_iter().nth(file.unwrap_or(0)).ok_or_else(|| Error::Invalid("this setup has no file to save".into()))
+}
+
+/// Regenerate locally to check that the settings still match the displayed snippet.
+/// Existing file contents remain in the core. The UI only receives field statuses.
+#[tauri::command(async)]
+pub fn integration_review(state: State<'_, AppState>, tool: Tool, endpoint: Endpoint, path: String, file: Option<usize>)
+    -> Result<(integrations::review::Review, integrations::GeneratedFile)> {
+    let generated = integration_file(state, tool, endpoint, file)?;
     let target = integrations::expand_home(path.trim(), &dirs_home()?);
-    integrations::write_config(&target, f)
+    Ok((integrations::review::inspect(&target, &generated)?, generated))
+}
+
+/// A confirmation applies only to a previously reviewed path, generation and file revision.
+#[tauri::command(async)]
+pub fn integration_write(state: State<'_, AppState>, tool: Tool, endpoint: Endpoint, path: String, file: Option<usize>, revision: String) -> Result<WriteOutcome> {
+    let generated = integration_file(state, tool, endpoint, file)?;
+    let target = integrations::expand_home(path.trim(), &dirs_home()?);
+    integrations::review::apply(&target, &generated, &revision)
 }
 
 fn run_strata_json(engines_dir: &Path, args: &[String]) -> Result<String> {

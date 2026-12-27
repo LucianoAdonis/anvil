@@ -1,17 +1,16 @@
 import { tokensText } from "../components/bench/context";
 import { useEffect, useRef, useState } from "react";
+import { CopyButton, FileBlock, ReceiptContext, SaveHistory, type Receipt } from "../components/integrations/ConfigFile";
 import { EndpointPanel, useIntegrationEndpoint } from "../components/integrations/EndpointPanel";
 import {
   api,
   ENGINE_NAMES,
-  type GeneratedFile,
   type Integration,
   type IntegrationEndpoint,
   type PresetsView,
   type StrataPreset,
   type ToolId,
   type ToolInfo,
-  type WriteOutcome,
 } from "../lib/api";
 import { errorText } from "../lib/format";
 import { isMcpClient, McpClientConfig } from "../components/tools/McpClientConfig";
@@ -20,107 +19,11 @@ import { engineProfilesIntent, useGoTo } from "../lib/nav";
 import { ForNewcomers, useExperience } from "../lib/experience";
 import IntegrationIcon from "../components/IntegrationIcon";
 
-/** Snippets meant for a terminal, not a file on disk. */
-function isSaveable(f: GeneratedFile): boolean {
-  return !["bash", "powershell"].includes(f.language) && /[./\\]/.test(f.path_hint) && !f.path_hint.includes(" ");
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <Button
-      size="sm"
-      variant="ghost"
-      icon={done ? "check" : "copy"}
-      onClick={async () => {
-        setDone(await copyText(text));
-        setTimeout(() => setDone(false), 1500);
-      }}
-    >
-      {done ? "Copied" : label}
-    </Button>
-  );
-}
-
-export function FileBlock({
-  file,
-  index,
-  onSave,
-}: {
-  file: GeneratedFile;
-  index: number;
-  onSave: ((index: number, path: string) => Promise<WriteOutcome>) | null;
-}) {
-  const [saving, setSaving] = useState(false);
-  const [path, setPath] = useState(file.path_hint);
-  const [result, setResult] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  async function save() {
-    if (!onSave) return;
-    setError(null);
-    setResult(null);
-    try {
-      const r = await onSave(index, path);
-      if (r.unchanged) setResult(`${r.path} already holds this; nothing written.`);
-      else
-        setResult(
-          `Saved ${r.path}${r.merged ? " (merged into the existing file)" : ""}${r.backup ? `. Previous file kept at ${r.backup}` : ""}.`,
-        );
-    } catch (e) {
-      setError(errorText(e));
-    }
-  }
-
-  return (
-    <div className="card code-file" aria-label={`File ${file.path_hint}`}>
-      <div className="code-head">
-        <Icon name="file" size={15} />
-        <code className="mono">{file.path_hint}</code>
-        <Chip>{file.language}</Chip>
-        {file.merge && <Badge>merges</Badge>}
-        <span className="spacer" />
-        <CopyButton text={file.content} />
-        {onSave && isSaveable(file) && (
-          <Button size="sm" icon="download" aria-expanded={saving} onClick={() => setSaving((s) => !s)}>Save to file</Button>
-        )}
-      </div>
-      <pre className="console">{file.content}</pre>
-      {saving && (
-        <div className="code-save">
-          <input aria-label="Save path" value={path} onChange={(e) => setPath(e.target.value)} />
-          <Button variant="primary" size="sm" onClick={save} disabled={!path.trim()}>
-            Save
-          </Button>
-          <span className="small muted" style={{ flexBasis: "100%" }}>
-            {file.merge
-              ? "JSON is merged into an existing file; the old file is backed up first."
-              : "An existing file is backed up first, then replaced."}
-          </span>
-        </div>
-      )}
-      {result && <Notice tone="success">{result}</Notice>}
-      {error && <Notice tone="error">{error}</Notice>}
-    </div>
-  );
-}
-
 function IntegrationView({
-  integration,
-  onSave,
-  showTitle = true,
+  integration, endpoint, showTitle = true,
 }: {
   integration: Integration;
-  onSave: ((index: number, path: string) => Promise<WriteOutcome>) | null;
+  endpoint?: IntegrationEndpoint;
   showTitle?: boolean;
 }) {
   const envText = integration.env.map((e) => `${e.name}=${e.value}`).join("\n");
@@ -154,7 +57,9 @@ function IntegrationView({
         </Card>
       )}
       {integration.files.map((f, i) => (
-        <FileBlock key={`${integration.title}-${i}`} file={f} index={i} onSave={onSave} />
+        <FileBlock key={`${integration.title}-${i}`} file={f} index={i} sensitive={!!endpoint?.api_key}
+          onReview={endpoint ? (n, path) => api.integrationReview(integration.tool, endpoint, path, n) : undefined}
+          onSave={endpoint ? (n, path, revision) => api.integrationWrite(integration.tool, endpoint, path, n, revision) : null} />
       ))}
       {integration.run && (
         <p className="row">
@@ -294,6 +199,7 @@ function Guides() {
 export default function Integrations() {
   const selection = useIntegrationEndpoint();
   const { engines, endpoint, ready, target, kind: engineKind, model, thinking } = selection;
+  const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [tools, setTools] = useState<ToolInfo[]>([]);
   const [tool, setTool] = useState<ToolId | null>(null);
   const [response, setResponse] = useState<{ endpoint: IntegrationEndpoint; tool: ToolId; setup?: Integration; error?: string } | null>(null);
@@ -359,6 +265,7 @@ export default function Integrations() {
   const info = tools.find((t) => t.id === tool);
 
   return (
+    <ReceiptContext.Provider value={entry => setReceipts(list => [entry, ...list])}>
     <div className="page">
       <PageHeader
         title="Integrations"
@@ -367,6 +274,7 @@ export default function Integrations() {
       {error && <Notice tone="error">{error}</Notice>}
 
       <EndpointPanel selection={selection} />
+      <SaveHistory receipts={receipts} />
 
       <Section title="Tools" hint="Pick one; its settings open in a window to copy or save">
         <div className="tool-tiles" role="group" aria-label="Tools">
@@ -457,7 +365,7 @@ export default function Integrations() {
               <IntegrationView
                 integration={integration}
                 showTitle={false}
-                onSave={(i, path) => api.integrationWrite(integration.tool, endpoint, path, i)}
+                endpoint={endpoint}
               />
             )}
 
@@ -488,7 +396,7 @@ export default function Integrations() {
               </div>
             )}
             {strataError && <Notice tone="error">{strataError}</Notice>}
-            {strata && <IntegrationView integration={strata} onSave={null} />}
+            {strata && <IntegrationView integration={strata} />}
             {integration && tool && isMcpClient(tool) && <McpClientConfig client={tool} />}
 
             {tool === "claude-code" && <TolerantTemplate />}
@@ -496,5 +404,6 @@ export default function Integrations() {
         </Modal>
       )}
     </div>
+    </ReceiptContext.Provider>
   );
 }

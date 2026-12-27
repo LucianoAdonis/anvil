@@ -215,14 +215,26 @@ pub fn tools_client_render(state: State<'_, AppState>, client: McpClient, includ
     render_client(&state, client, include_secrets)
 }
 
-/// Save one generated file to the path the user chose, like `integration_write`: generated again
-/// here, JSON merged into the existing file, the old file backed up first.
-#[tauri::command]
-pub fn tools_client_write(state: State<'_, AppState>, client: McpClient, include_secrets: bool, path: String, file: Option<usize>) -> Result<WriteOutcome> {
+fn client_file(state: State<'_, AppState>, client: McpClient, include_secrets: bool, path: &str, file: Option<usize>)
+    -> Result<(std::path::PathBuf, integrations::GeneratedFile)> {
     let rendered = render_client(&state, client, include_secrets)?;
-    let f = rendered.files.get(file.unwrap_or(0)).ok_or_else(|| Error::Invalid("nothing to save".into()))?;
+    let generated = rendered.files.into_iter().nth(file.unwrap_or(0)).ok_or_else(|| Error::Invalid("nothing to save".into()))?;
     let home = anvil_core::tools::home_dir().ok_or_else(|| Error::Other("no home folder".into()))?;
-    integrations::write_config(&integrations::expand_home(path.trim(), &home), f)
+    Ok((integrations::expand_home(path.trim(), &home), generated))
+}
+
+#[tauri::command(async)]
+pub fn tools_client_review(state: State<'_, AppState>, client: McpClient, include_secrets: bool, path: String, file: Option<usize>)
+    -> Result<(integrations::review::Review, integrations::GeneratedFile)> {
+    let (target, generated) = client_file(state, client, include_secrets, &path, file)?;
+    Ok((integrations::review::inspect(&target, &generated)?, generated))
+}
+
+#[tauri::command(async)]
+pub fn tools_client_write(state: State<'_, AppState>, client: McpClient, include_secrets: bool, path: String, file: Option<usize>, revision: String)
+    -> Result<WriteOutcome> {
+    let (target, generated) = client_file(state, client, include_secrets, &path, file)?;
+    integrations::review::apply(&target, &generated, &revision)
 }
 
 #[derive(Serialize)]

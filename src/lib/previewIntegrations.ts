@@ -1,5 +1,5 @@
 // Browser preview and fixture tests only. The production desktop uses integrations::target.
-import type { IntegrationEndpoint, IntegrationTarget } from "./api";
+import type { ConfigReview, GeneratedFile, IntegrationEndpoint, IntegrationTarget } from "./api";
 
 export function previewIntegrationTarget(ep: IntegrationEndpoint): IntegrationTarget {
   const address = ep.base_url.trim();
@@ -32,4 +32,12 @@ export function previewIntegrationTarget(ep: IntegrationEndpoint): IntegrationTa
     cloud_tag: /[:-]cloud$/i.test(ep.model),
     max_input: ctx - max, max_output: max,
   };
+}
+
+/** The browser has no disk access. Show an explicit read-only preview. */
+export function previewConfig(path: string, file: GeneratedFile): [ConfigReview, GeneratedFile] {
+  return [{
+    path, action: "create", previous_bytes: null, proposed_bytes: new TextEncoder().encode(file.content).length, backup: null,
+    changes: [], kept: 0, blocked: "Use the desktop app to inspect a real file and save changes.", revision: "preview",
+  }, file];
 }

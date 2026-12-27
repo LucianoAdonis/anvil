@@ -8,7 +8,7 @@ import * as f from "../test/fixtures";
 import specializedData from "../../data/specialized.json";
 import { budgetOf, fitLabel, hubMemoryBytes } from "../components/library/downloadCheck";
 import { version as appVersion } from "../../package.json";
-import { previewIntegrationTarget } from "./previewIntegrations";
+import { previewConfig, previewIntegrationTarget } from "./previewIntegrations";
 import type { IntegrationEndpoint } from "./api";
 import { previewCommand } from "./previewCommand";
 import { previewCases, previewRecipe, previewReport } from "./previewResponses";
@@ -393,6 +393,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "integrations_list": return f.tools;
     case "integration_target": return previewIntegrationTarget(args?.endpoint as IntegrationEndpoint);
     case "integration_render": return f.claudeCodeIntegration;
+    case "integration_review": return previewConfig(String(args?.path ?? ""), f.claudeCodeIntegration.files[Number(args?.file ?? 0)]);
     case "integration_write": return { path: String(args?.path ?? ""), backup: null, unchanged: false, merged: false };
     case "integration_strata": return null;
     case "integration_tolerant_template": return "{%- set sysns = namespace(text='') %}";
@@ -995,6 +996,7 @@ function handleTools(cmd: string, args: Record<string, unknown> | undefined): un
       { id: "zed", name: "Zed", docs: [] },
     ];
     case "tools_client_render": return { ...f.lmStudioMcp, client: args?.client };
+    case "tools_client_review": return previewConfig(String(args?.path ?? ""), f.lmStudioMcp.files[Number(args?.file ?? 0)]);
     case "tools_client_write": return { path: "C:/Users/you/.lmstudio/mcp.json", backup: null, unchanged: false, merged: true };
     case "skills_list": return previewSkills;
     case "skill_save": {
