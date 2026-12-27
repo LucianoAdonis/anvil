@@ -12,6 +12,8 @@ describe("download check", () => {
     expect(pc.vramBytes).toBe(32607 * 1024 * 1024);
     expect(pc.unified).toBe(false);
     expect(budgetOf(hardwareMac).unified).toBe(true);
+    expect(fitLabel(63 * GIB, 0, 90 * GIB)).toBe("offload");
+    expect(fitLabel(63 * GIB + 1, 0, 90 * GIB)).toBe("too_big");
     const gb = 1e9;
     expect(fitLabel(10 * gb, 12 * gb, 32 * gb)).toBe("fits");
     expect(fitLabel(12 * gb, 12 * gb, 32 * gb)).toBe("tight");

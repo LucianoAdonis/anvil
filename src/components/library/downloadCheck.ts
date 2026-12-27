@@ -35,9 +35,9 @@ export function budgetOf(hw: HardwareInfo): Budget {
 /** anvil-core catalog::fit_label: file plus 20% fits in VRAM, file fits in VRAM, file fits in VRAM
  *  plus 70% of RAM, or too big. */
 export function fitLabel(size: number, vram: number, ram: number): FitLabel {
-  if (vram > 0 && size * 1.2 <= vram) return "fits";
+  if (vram > 0 && size * 6 <= 5 * vram) return "fits";
   if (size <= vram) return "tight";
-  if (size <= vram + 0.7 * ram) return "offload";
+  if (size * 10 <= vram * 10 + 7 * ram) return "offload";
   return "too_big";
 }
 

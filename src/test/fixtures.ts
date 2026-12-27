@@ -1558,9 +1558,9 @@ const FIT_ORDER: FitLabel[] = ["fits", "tight", "offload", "too_big"];
 
 /** `catalog::fit_label`: file plus 20% in VRAM, file in VRAM, file in VRAM plus 70% of RAM. */
 export function fileFit(bytes: number, vram: number, ram: number): FitLabel {
-  if (vram > 0 && bytes * 1.2 <= vram) return "fits";
+  if (vram > 0 && bytes * 6 <= 5 * vram) return "fits";
   if (bytes <= vram) return "tight";
-  if (bytes <= vram + 0.7 * ram) return "offload";
+  if (bytes * 10 <= vram * 10 + 7 * ram) return "offload";
   return "too_big";
 }
 

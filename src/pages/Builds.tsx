@@ -127,9 +127,10 @@ function PickCard({ title, hint, pick, busy, done, onDownload, onBenchmark }: {
 }
 
 export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => void }) {
-  const [view, setView] = useState<BuildView | null>(null);
+  const [loaded, setLoaded] = useState<{ tier: string; view: BuildView } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tier, setTier] = useState("");
+  const view = loaded?.tier === tier ? loaded.view : null;
   const { showGuidance } = useExperience();
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [done, setDone] = useState<Set<string>>(new Set());
@@ -138,7 +139,7 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
   useEffect(() => {
     let live = true;
     buildsApi.buildView(tier || null)
-      .then((v) => { if (live) { setView(v); setError(null); } })
+      .then((v) => { if (live) { setLoaded({tier, view:v}); setError(null); } })
       .catch((e) => { if (live) setError(errorText(e)); });
     return () => { live = false; };
   }, [tier]);
@@ -190,9 +191,9 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
         actions={
           <label className="inline">
             Show
-            <select aria-label="Build tier" value={tier} onChange={(e) => setTier(e.target.value)}>
+            <select aria-label="Build tier" value={tier} onChange={(e) => { setError(null); setTier(e.target.value); }}>
               <option value="">This PC</option>
-              {(view?.tiers ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              {(loaded?.view.tiers ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select>
           </label>
         }
@@ -221,7 +222,7 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
               <Stat label="RAM for offload" value={gb(view.budget.ram_bytes)} />
               <Stat label="Reports on this tier" value={t.reports.length} hint={`Data ${view.version}`} />
             </div>
-            <BudgetPlanner key={t.id} view={view} />
+            <BudgetPlanner key={`${t.id}:${view.budget.vram_bytes}:${view.budget.ram_bytes}`} view={view} />
           </Card>
 
           <Tip id="builds:note" title="How this page reads these numbers" generic>{view.note}</Tip>

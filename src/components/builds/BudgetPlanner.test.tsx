@@ -7,6 +7,7 @@ vi.mock("../../lib/api", async (orig) => {
 });
 import { api, buildsApi, type BudgetComparison } from "../../lib/api";
 import { buildView } from "../../test/fixtures";
+import { deferred } from "../../test/deferred";
 import { GIB } from "../../lib/format";
 import Builds from "../../pages/Builds";
 
@@ -97,5 +98,20 @@ describe("Memory budget planner", () => {
     await user.click(screen.getByText("Check model sizes"));
     expect(await screen.findByText("Impossible shared split")).toBeInTheDocument();
     expect(screen.queryByRole("table", { name: "Catalog memory comparison" })).toBeNull();
+  });
+
+  it("hides stale recommendations and actions during a failed tier switch", async () => {
+    const pending = deferred<typeof buildView>();
+    const user = await start();
+    vi.mocked(buildsApi.buildView).mockReturnValueOnce(pending.promise);
+    const picker = screen.getByLabelText("Build tier");
+    await user.selectOptions(picker, buildView.tiers.find((t) => t.id !== buildView.tier.id)!.id);
+    expect(screen.queryByText("Compare memory budgets")).toBeNull();
+    expect(screen.queryByText("Runs fully on the GPU")).toBeNull();
+    pending.reject("Cannot open this tier");
+    expect(await screen.findByText("Cannot open this tier")).toBeTruthy();
+    expect(screen.queryByText("Compare memory budgets")).toBeNull();
+    await user.selectOptions(picker, "");
+    expect(await screen.findByText("Compare memory budgets")).toBeTruthy();
   });
 });

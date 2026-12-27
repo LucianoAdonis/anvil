@@ -102,6 +102,16 @@ pub fn compare(hub: &HubData, baseline: PlanBudget, machine: Machine, vision: bo
         after: placement(bytes, proposed),
     };
     for model in &hub.models {
+        if vision && model.gguf.mmproj.as_ref().is_some_and(|p| p.bytes == 0 || p.path.is_empty()) {
+            continue;
+        }
+        let mut seen = BTreeSet::new();
+        let duplicate_labels: BTreeSet<_> = model
+            .gguf
+            .quants
+            .iter()
+            .filter_map(|q| (!seen.insert(&q.label)).then_some(&q.label))
+            .collect();
         let projector = if vision {
             model.gguf.mmproj.as_ref().map_or(0, |p| p.bytes)
         } else {
@@ -112,7 +122,15 @@ pub fn compare(hub: &HubData, baseline: PlanBudget, machine: Machine, vision: bo
             let Some(size) = q.bytes.checked_add(projector).filter(|&n| n <= 1 << 50) else {
                 continue;
             };
-            if q.memory_bytes() == 0 || q.files.is_empty() {
+            let mut paths = BTreeSet::new();
+            let total = q.files.iter().try_fold(0u64, |sum, part| {
+                if part.path.is_empty() || part.bytes == 0 || !paths.insert(&part.path) {
+                    None
+                } else {
+                    sum.checked_add(part.bytes)
+                }
+            });
+            if q.memory_bytes() == 0 || total != Some(q.bytes) || q.label.is_empty() || duplicate_labels.contains(&q.label) {
                 continue;
             }
             let bytes = q.memory_bytes() + projector;
@@ -182,6 +200,16 @@ mod tests {
             m.gguf.quants.truncate(1);
             let q = &mut m.gguf.quants[0];
             q.bytes = if index == 0 { 9 * GIB } else { 5 * GIB };
+            q.files = vec![
+                QuantFile {
+                    path: "weights.gguf".into(),
+                    bytes: q.bytes - GIB,
+                },
+                QuantFile {
+                    path: "lookup.gguf".into(),
+                    bytes: GIB,
+                },
+            ];
             q.lookup_bytes = GIB;
             m.gguf.mmproj = if index == 0 {
                 Some(QuantFile {
@@ -309,5 +337,26 @@ mod tests {
         assert!(compare(&h, before(), machine(), false, &[choice]).is_err());
         h.models[0].gguf.quants[0].bytes = u64::MAX;
         assert_eq!(compare(&h, before(), machine(), true, &[]).unwrap().options.len(), 1);
+    }
+
+    #[test]
+    fn ignores_missing_and_ambiguous_estimates() {
+        for variant in 0..4 {
+            let mut h = catalog();
+            let m = &mut h.models[0].gguf;
+            match variant {
+                0 => m.mmproj.as_mut().unwrap().bytes = 0,
+                1 => m.quants[0].files[0].bytes += 1,
+                2 => m.quants.push(m.quants[0].clone()),
+                _ => m.quants[0].files[0].bytes = u64::MAX,
+            }
+            assert_eq!(compare(&h, before(), machine(), true, &[]).unwrap().options.len(), 1, "{variant}");
+        }
+    }
+    #[test]
+    fn all_bundled_quants_have_measurable_sizes() {
+        let h = hub::bundled();
+        let count: usize = h.models.iter().map(|m| m.gguf.quants.len()).sum();
+        assert_eq!(compare(&h, before(), machine(), true, &[]).unwrap().options.len(), count);
     }
 }
