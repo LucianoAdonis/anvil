@@ -118,10 +118,26 @@ pub fn load(path: &Path) -> Result<ToolsConfig> {
 
 /// Written owner-only (0600 on macOS and Linux): server settings hold API keys.
 pub fn save(path: &Path, cfg: &ToolsConfig) -> Result<()> {
-    let tmp = path.with_extension("json.tmp");
-    crate::secrets::write_private(&tmp, (serde_json::to_string_pretty(cfg)? + "\n").as_bytes())?;
-    std::fs::rename(&tmp, path)?;
-    Ok(())
+    use std::io::Write;
+    let tmp = path.with_file_name(format!(".tools-{}.tmp", uuid::Uuid::new_v4()));
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&tmp)?;
+    let result = (|| -> Result<()> {
+        file.write_all((serde_json::to_string_pretty(cfg)? + "\n").as_bytes())?;
+        drop(file);
+        std::fs::rename(&tmp, path)?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
 }
 
 impl ToolsConfig {
@@ -142,6 +158,14 @@ impl ToolsConfig {
     }
 }
 
+fn local_folder(path: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    if let Some(Component::Prefix(prefix)) = path.components().next() {
+        return matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_));
+    }
+    !matches!(path.as_os_str().as_encoded_bytes(), [b'/' | b'\\', b'/' | b'\\', ..])
+}
+
 /// Problems that keep a setting from being saved or started, as sentences.
 pub fn problems(setting: &ServerSetting, entry: Option<&ServerEntry>) -> Vec<String> {
     let mut out = vec![];
@@ -152,10 +176,18 @@ pub fn problems(setting: &ServerSetting, entry: Option<&ServerEntry>) -> Vec<Str
         let p = Path::new(d);
         if !p.is_absolute() {
             out.push(format!("{d} is not a full path."));
-        } else if p.parent().is_none() {
-            out.push(format!("{d} is a whole drive; allow a folder inside it instead."));
-        } else if !p.is_dir() {
-            out.push(format!("{d} is not a folder on this PC."));
+        } else if !local_folder(p) {
+            out.push("Allow a local folder instead of a network or device path.".into());
+        } else if p.components().any(|c| c == std::path::Component::ParentDir) {
+            // Lexical path normalization (Node) and realpath disagree on symlink/..
+            // so require a path that names the intended folder directly.
+            out.push(format!("{d} contains '..'. Choose a folder directly to avoid exposing a whole drive."));
+        } else {
+            match p.canonicalize() {
+                Ok(r) if r.parent().is_none() => out.push(format!("{d} is a whole drive. Allow a folder inside it instead.")),
+                Ok(r) if local_folder(&r) && r.is_dir() => {}
+                _ => out.push(format!("{d} is not a folder on this PC.")),
+            }
         }
     }
     match (entry, &setting.custom) {
@@ -168,6 +200,12 @@ pub fn problems(setting: &ServerSetting, entry: Option<&ServerEntry>) -> Vec<Str
             }
             if e.args.iter().any(|a| a == "{dirs}" || a == "{dir}") && setting.dirs.is_empty() {
                 out.push("Choose at least one folder the server may use.".into());
+            }
+            if e.args.iter().any(|a| a == "{dir}") && setting.dirs.len() > 1 {
+                out.push("This server takes a single folder. Choose one.".into());
+            }
+            if e.args.iter().any(|a| a == "{dirs}") && !setting.extra_args.is_empty() {
+                out.push("Use Allowed folders for every folder. Additional arguments could bypass the folder checks.".into());
             }
             if e.takes_file() && setting.file.as_deref().is_none_or(|f| f.trim().is_empty()) {
                 out.push("Choose the file the server opens.".into());
@@ -192,14 +230,20 @@ const SECRET_DIRS: [&str; 5] = [".ssh", ".aws", ".gnupg", ".config", ".kube"];
 pub fn warnings(setting: &ServerSetting, home: Option<&Path>) -> Vec<String> {
     let mut out = vec![];
     for d in &setting.dirs {
-        let p = Path::new(d);
-        if home.is_some_and(|h| h.starts_with(p)) {
+        let raw = Path::new(d);
+        if !raw.is_absolute() || !local_folder(raw) { continue; }
+        let Ok(resolved) = raw.canonicalize() else { continue; };
+        let p = resolved.as_path();
+        if !local_folder(p) { continue; }
+        if home.is_some_and(|h| h.starts_with(raw) || h.canonicalize().is_ok_and(|r| r.starts_with(p))) {
             out.push(format!("{d} holds your whole home folder, with keys and passwords in it; allow only the folders the model needs."));
             continue;
         }
-        let found: Vec<&str> = SECRET_DIRS.iter().copied().filter(|s| p.join(s).is_dir()).collect();
+        let found: Vec<&str> = SECRET_DIRS.iter().copied().filter(|s| {
+            p.join(s).is_dir() || p.iter().any(|part| part.eq_ignore_ascii_case(s))
+        }).collect();
         if !found.is_empty() {
-            out.push(format!("{d} contains {}, where keys and credentials live; allow a folder without them.", found.join(", ")));
+            out.push(format!("{d} includes or sits inside {}. Choose a folder away from keys and credentials.", found.join(", ")));
         }
     }
     out
@@ -261,9 +305,13 @@ pub fn launch_spec(setting: &ServerSetting, catalog: &Catalog) -> Result<LaunchS
         },
         (None, None) => unreachable!("problems() reports this"),
     };
-    // Custom variables the catalog does not list are passed through as given.
+    // Unknown variables can hold credentials. Pass them to the process, but keep
+    // their values out of exported client settings unless requested explicitly.
     for (k, v) in &setting.env {
-        env.entry(k.clone()).or_insert_with(|| v.clone());
+        if !env.contains_key(k) && !v.trim().is_empty() {
+            env.insert(k.clone(), v.clone());
+            secret_env.push(k.clone());
+        }
     }
     Ok(LaunchSpec { env, secret_env, ..spec })
 }
@@ -333,6 +381,65 @@ mod tests {
         assert_eq!(spec.command, "npx");
         assert_eq!(spec.args.last().unwrap(), &dir);
         assert_eq!(spec.risk, Risk::Write);
+    }
+
+    #[test]
+    fn private_env_in_custom_and_extended_servers_stays_out_of_all_exports() {
+        use crate::tools::clients::{ALL_CLIENTS, RenderOptions, TargetOs, render};
+        let env = BTreeMap::from([("UNKNOWN".to_owned(), "private-fixture-value".to_owned())]);
+        let custom = ServerSetting {
+            id: "mine".into(), env: env.clone(),
+            custom: Some(serde_json::from_value(serde_json::json!({"name":"Mine","command":"mine"})).unwrap()),
+            ..Default::default()
+        };
+        for server in [custom, ServerSetting { id: "time".into(), env, ..Default::default() }] {
+            let spec = launch_spec(&server, &cat()).unwrap();
+            assert_eq!(spec.env["UNKNOWN"], "private-fixture-value");
+            assert_eq!(spec.secret_env, vec!["UNKNOWN"]);
+            for client in ALL_CLIENTS {
+                let rendered = render(client, std::slice::from_ref(&spec), RenderOptions { os: TargetOs::Macos, include_secrets: false });
+                assert!(!serde_json::to_string(&rendered).unwrap().contains("private-fixture-value"), "{client:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn refuses_unchecked_filesystem_arguments_and_unreported_extra_folders() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().display().to_string();
+        let mut s = ServerSetting { id: "filesystem".into(), dirs: vec![dir.clone()], extra_args: vec!["/".into()], ..Default::default() };
+        assert!(launch_spec(&s, &cat()).unwrap_err().to_string().contains("Allowed folders"));
+        s.id = "git".into();
+        s.extra_args.clear();
+        s.dirs.push(dir);
+        assert!(launch_spec(&s, &cat()).unwrap_err().to_string().contains("single folder"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn aliases_cannot_hide_a_drive_root_or_a_credentials_directory() {
+        let d = tempfile::tempdir().unwrap();
+        let private = d.path().join(".ssh").join("keys");
+        std::fs::create_dir_all(&private).unwrap();
+        let alias = d.path().join("projects");
+        std::os::unix::fs::symlink(private, &alias).unwrap();
+        let mut s = ServerSetting { id: "filesystem".into(), dirs: vec![alias.display().to_string()], ..Default::default() };
+        assert!(warnings(&s, None)[0].contains(".ssh"));
+        let alias = d.path().join("another");
+        std::os::unix::fs::symlink("/", &alias).unwrap();
+        s.dirs = vec![alias.display().to_string()];
+        assert!(launch_spec(&s, &cat()).unwrap_err().to_string().contains("whole drive"));
+        s.dirs = vec!["/tmp/..".into()];
+        assert!(launch_spec(&s, &cat()).unwrap_err().to_string().contains("whole drive"));
+    }
+
+    #[test]
+    fn saves_leave_unrelated_temporary_files_untouched() {
+        let d = tempfile::tempdir().unwrap();
+        let other = d.path().join("tools.json.tmp");
+        std::fs::write(&other, "different file").unwrap();
+        save(&path(d.path()), &ToolsConfig::default()).unwrap();
+        assert_eq!(std::fs::read_to_string(&other).unwrap(), "different file");
     }
 
     #[test]
