@@ -59,9 +59,10 @@ function ineligible(check: UpdateCheck, entry: CatalogEntry | undefined, os: Pla
   return "";
 }
 
-export function UpdateReview({ updates, catalog, os, rows, selected, installing, onInstall, onClose }: {
+export function UpdateReview({ updates, catalog, catalogState, os, rows, selected, installing, onInstall, onClose }: {
   updates: EngineUpdatesState;
   catalog: CatalogEntry[];
+  catalogState: "refreshing" | "failed" | "ready";
   os: Platform | null;
   rows: RunningRow[];
   selected: EngineKind[];
@@ -81,7 +82,7 @@ export function UpdateReview({ updates, catalog, os, rows, selected, installing,
     });
   const [picks, setPicks] = useState(() => entries.filter(e => !e.blocked && selected.includes(e.check.kind)).map(e => e.key));
   const ready = entries.filter(e => !e.blocked && picks.includes(e.key)).map(e => e.check.kind);
-  const disabled = !ready.length || updates.checking || !!updates.error;
+  const disabled = !ready.length || updates.checking || !!updates.error || catalogState !== "ready";
   return (
     <Modal title="Review updates" className="engine-tools" width={820} onClose={onClose} footer={
       <>
@@ -95,7 +96,10 @@ export function UpdateReview({ updates, catalog, os, rows, selected, installing,
         <p>Check local copies and review the official installer for each selected engine. Installers use the latest matching release at install time. No update starts until you confirm.</p>
         {updates.checking && <p role="status">Checking for updates…</p>}
         {updates.error && <Notice tone="warn">The last update check failed. Check again in Engine versions before installing.</Notice>}
-        {!entries.length && !updates.checking && <p>No updates or installed versions to review.</p>}
+        {catalogState === "refreshing" && <p role="status">Refreshing installer plans…</p>}
+        {catalogState === "failed" && <Notice tone="warn">Installer plans could not refresh. Close this review and press Refresh before installing.</Notice>}
+        {!updates.checks && !updates.checking && !updates.error && <p>Updates have not been checked yet. Choose Check for updates in Engine versions.</p>}
+        {updates.checks && !entries.length && !updates.checking && !updates.error && <p>No updates or installed versions to review.</p>}
         {entries.map(({ check, entry, blocked, key }) => {
           const name = ENGINE_NAMES[check.kind];
           const running = rows.filter(row => row.kind === check.kind);

@@ -92,6 +92,7 @@ export default function Engines() {
   const detectError = actionError ?? engines.error;
   const setDetectError = setActionError;
   const catalogRequest = useRef(0);
+  const [catalogRefreshing, setCatalogRefreshing] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [showInstalls, setShowInstalls] = useState(false);
   const [doneMsg, setDoneMsg] = useState<string | null>(null);
@@ -248,6 +249,7 @@ export default function Engines() {
   /** The catalog, and the shared engine state (`force`: a new answer, not one already on its way). */
   async function refresh(force = true) {
     const request = ++catalogRequest.current;
+    setCatalogRefreshing(true);
     setActionError(null);
     const [catalogRes] = await Promise.allSettled([
       api.engineCatalog(),
@@ -258,6 +260,7 @@ export default function Engines() {
       setCatalog(catalogRes.value);
       setCatalogError(null);
     } else setCatalogError(errorText(catalogRes.reason));
+    setCatalogRefreshing(false);
     setLoaded(true);
   }
 
@@ -267,7 +270,7 @@ export default function Engines() {
   }
 
   function handleInstall(kind: EngineKind) {
-    if (installing[kind] !== undefined) return;
+    if (installing[kind] !== undefined || catalogRefreshing || catalogError !== null) return;
     setActionError(null);
     setDoneMsg(null);
     showActivity();
@@ -320,7 +323,7 @@ export default function Engines() {
         onVersions={VERSIONED.includes(kind) && entry.installation.installed ? () => setVersionsFor(kind) : undefined}
         onKey={() => setKeyFor({ kind, baseUrl: p?.base_url ?? running.find((r) => r.kind === kind)?.base_url ?? null })}
         onModels={MODEL_OPS_KINDS.includes(kind) && entry.installation.installed ? () => setModelsFor(kind) : undefined}
-        onInstall={() => void handleInstall(kind)}
+        onInstall={!catalogRefreshing && catalogError === null ? () => handleInstall(kind) : undefined}
         onUpdate={() => setReview([kind])}
         onLaunch={() => openLaunch(kind)}
         onStop={(row) => void stopRun(row)}
@@ -476,7 +479,8 @@ export default function Engines() {
       <div id="engine-builds"><LlamaCppBuilds refreshKey={panelsKey} /></div>
 
       {review && (
-        <UpdateReview updates={updates} catalog={catalog} os={hostOs} rows={rows} selected={review} installing={installing}
+        <UpdateReview updates={updates} catalog={catalog}
+          catalogState={catalogRefreshing ? "refreshing" : catalogError !== null ? "failed" : "ready"} os={hostOs} rows={rows} selected={review} installing={installing}
           onClose={() => setReview(null)}
           onInstall={kinds => { setReview(null); for (const kind of kinds) void handleInstall(kind); }} />
       )}
@@ -786,7 +790,7 @@ function PackageCard({ entry, presence, starting, now, run, runCount, busy, inst
   onVersions?: () => void;
   onKey: () => void;
   onModels?: () => void;
-  onInstall: () => void;
+  onInstall?: () => void;
   onUpdate: () => void;
   onLaunch: () => void;
   onStop: (row: RunningRow) => void;
@@ -893,7 +897,7 @@ function PackageCard({ entry, presence, starting, now, run, runCount, busy, inst
 
       <div className="package-foot">
         {!installation.installed && info.can_install && (plan.command || plan.release || plan.managed) && (
-          <Button variant={entry.rank === 1 ? "primary" : "secondary"} className={entry.rank === 1 ? "btn-keep" : undefined} size="sm" icon="download" onClick={onInstall} loading={installing !== null} title={installing !== null ? `Installing ${ENGINE_NAMES[kind]}` : `Install ${ENGINE_NAMES[kind]}`}>
+          <Button variant={entry.rank === 1 ? "primary" : "secondary"} className={entry.rank === 1 ? "btn-keep" : undefined} size="sm" icon="download" onClick={onInstall} disabled={!onInstall} loading={installing !== null} title={installing !== null ? `Installing ${ENGINE_NAMES[kind]}` : `Install ${ENGINE_NAMES[kind]}`}>
             {installing !== null ? `Installing ${ENGINE_NAMES[kind]}` : `Install ${ENGINE_NAMES[kind]}`}
           </Button>
         )}

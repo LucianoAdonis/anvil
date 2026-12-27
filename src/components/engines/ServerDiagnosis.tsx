@@ -72,6 +72,8 @@ function observe(snapshot: EngineSnapshot): Server[] {
     if (!p.base_url || p.server !== "locked") continue;
     const loc = locationOf(p.base_url);
     const key = p.kind + "/" + loc.id;
+    // Presence can survive a failed refresh. A fresh model list rules out a locked endpoint.
+    if (servers.get(key)?.models.length) continue;
     servers.set(key, {
       key, kind: p.kind, label: `${ENGINE_NAMES[p.kind]} on ${loc.label}`, endpoint: loc.endpoint, local: loc.local,
       locked: true, running: true, version: p.version, models: [],
@@ -83,7 +85,9 @@ function observe(snapshot: EngineSnapshot): Server[] {
 function diagnosis(server: Server, context = 0) {
   const has = (state: State) => server.models.some(m => m.state === state);
   if (!server.endpoint) return ["Unverified address", "Check this server's address in Settings."];
-  if (server.locked) return ["Key required", "Review the key for this exact server before trying again."];
+  if (server.locked) return ["Key required", server.local
+    ? "Review the key for this exact server before trying again."
+    : "This address is outside the local loopback interface. Verify the server before sharing an API key."];
   if (!server.running) return ["No response", "Start the server or check the configured port."];
   if (!server.local) return ["Network server", "This address is outside the local loopback interface. Verify where prompts go."];
   if (server.models.some(m => m.state === "Loaded" && (!context || (m.context ?? 0) >= context))) {

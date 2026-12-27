@@ -154,6 +154,23 @@ describe("Server diagnosis from existing engine status", () => {
     noChanges();
   });
 
+  it("keeps fresh model lists over stale locks and warns before key entry for network servers", async () => {
+    const locked = { ...f.presence.engines[0], server: "locked" as const };
+    vi.mocked(engineOpsApi.presence).mockResolvedValueOnce({ ...f.presence, engines: [
+      { ...locked, base_url: "http://localhost:1235/v1" },
+      { ...locked, base_url: "https://server.example:1235" },
+    ] });
+    await load();
+    const tools = await open("Diagnose servers");
+    const here = within(tools.getByRole("region", { name: "LM Studio on :1235" }));
+    expect(here.getByText("Local chat loaded")).toBeVisible();
+    expect(here.queryByText("Review API key")).toBeNull();
+    const remote = within(tools.getByRole("region", { name: "LM Studio on server.example:1235" }));
+    expect(remote.getByText("Key required")).toBeVisible();
+    expect(remote.getByText(/outside the local loopback/)).toBeVisible();
+    noChanges();
+  });
+
   it("separates network servers, remote and embedding models, load errors and insufficient contexts", async () => {
     const [lm, llama] = f.engines;
     const model = lm.models[0];
@@ -250,6 +267,41 @@ describe("Server diagnosis from existing engine status", () => {
 describe("Update and rollback planning", () => {
   const llama = f.updates[0];
   const kobold = { ...llama, kind: "koboldcpp" as const, name: "KoboldCpp", installed: "v1", latest: "v2" };
+
+  it("distinguishes the initial unchecked state from a completed review", async () => {
+    await load();
+    const { resetEngineUpdates } = await import("../lib/engineUpdates");
+    act(() => resetEngineUpdates());
+    const review = await open("Review updates");
+    expect(review.getByText(/Updates have not been checked yet/)).toBeVisible();
+    expect(review.queryByText(/No updates or installed versions/)).toBeNull();
+    noChanges();
+  });
+
+  it("blocks stale plans through pending and failed refreshes, then accepts only the newest result", async () => {
+    await load();
+    const stale = deferred<typeof all>();
+    const pending = deferred<typeof all>();
+    vi.mocked(api.engineCatalog).mockReturnValueOnce(stale.promise).mockReturnValueOnce(pending.promise);
+    const refresh = screen.getByRole("button", { name: "Refresh" });
+    fireEvent.click(refresh);
+    fireEvent.click(refresh);
+    const review = await open("Review updates");
+    fireEvent.click(review.getByLabelText("Update llama.cpp"));
+    const install = review.getByRole("button", { name: "Install 1 update" });
+    expect(install).toBeDisabled();
+    await act(async () => pending.reject("Catalog unavailable"));
+    expect(await review.findByText(/Installer plans could not refresh/)).toBeVisible();
+    await act(async () => stale.resolve(all));
+    expect(install).toBeDisabled();
+    fireEvent.click(review.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(refresh);
+    await waitFor(() => expect(screen.queryByText("Catalog unavailable")).toBeNull());
+    const retry = await open("Review updates");
+    fireEvent.click(retry.getByLabelText("Update llama.cpp"));
+    expect(retry.getByRole("button", { name: "Install 1 update" })).toBeEnabled();
+    noChanges();
+  });
 
   it("reviews selected updates, excludes held releases, and runs only the requested installer", async () => {
     vi.mocked(api.engineUpdates).mockResolvedValueOnce([llama, kobold, { ...f.updates[3], held: true, state: "update_available" }]);
