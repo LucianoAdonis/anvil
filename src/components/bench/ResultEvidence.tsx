@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import type { AgentLevel, BenchResult, RequestMetrics, ScenarioResult } from "../../lib/api";
 import { seconds, tps } from "../../lib/format";
 import { Badge, Button, Select, TableWrap } from "../ui";
+import { AnswerInspection, ToolInspection } from "./CheckInspection";
 import "./resultEvidence.css";
 
 function Inspector({ title, children }: { title: string; children: ReactNode }) {
@@ -176,6 +177,12 @@ function Agents({ levels }: { levels: AgentLevel[] }) {
 
 export function ResultEvidence({ result: r }: { result: BenchResult }) {
   if (r.source === "llmbench" || r.run_type === "imported") return null;
+  if (r.quality?.items.length) {
+    return <Inspector title="Review graded answers"><AnswerInspection check={r.quality} /></Inspector>;
+  }
+  if (r.tool_check?.items.length) {
+    return <Inspector title="Review tool calls"><ToolInspection check={r.tool_check} /></Inspector>;
+  }
   if (r.agents) {
     const levels = r.agents.levels.filter((l) => l.turns.length);
     return levels.length ? <Inspector title="Inspect agents and turns"><Agents levels={levels} /></Inspector> : null;

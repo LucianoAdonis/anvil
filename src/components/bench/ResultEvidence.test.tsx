@@ -80,3 +80,46 @@ it("drills into an agent and a failed turn without treating a timeout as a zero-
   await user.selectOptions(screen.getByLabelText("Agents at once"), "1");
   expect(screen.getByRole("table", { name: "Recorded turns" })).toHaveTextContent("0.17 s");
 });
+
+it("filters quality answers by category and outcome and renders the saved excerpt as inert text", async () => {
+  const q = f.qualityResult.quality!;
+  const excerpt = '<a href="https://example.invalid">Answer</a>';
+  const r = { ...f.qualityResult, quality: { ...q, items: [q.items[0], { ...q.items[1], answer: excerpt }] } };
+  render(detail(r));
+  const user = userEvent.setup();
+  expect(screen.queryByText(excerpt)).toBeNull();
+  await user.click(screen.getByText("Review graded answers"));
+  await user.selectOptions(await screen.findByLabelText("Question category"), "format");
+  const table = within(screen.getByRole("table", { name: "Answer review" }));
+  expect(table.queryByText("arith-01")).toBeNull();
+  await user.click(table.getByText("format-04"));
+  expect(table.getByText(excerpt)).toBeVisible();
+  expect(table.queryByRole("link")).toBeNull();
+  await user.selectOptions(screen.getByLabelText("Question outcome"), "passed");
+  expect(table.getByText(/No matching questions/)).toBeVisible();
+});
+
+it("shows the call sequence and arguments for the selected tool task, with mode-specific failures", async () => {
+  const t = f.toolCheckResult.tool_check!;
+  const first = { ...t.items[0], repeated_failures: 2, invalid_calls: 1 };
+  const alternate = { ...t.items[1], task: "chain", steps: 3, calls: [] };
+  render(detail({ ...f.toolCheckResult, tool_check: { ...t, items: [first, t.items[1], alternate] } }));
+  const user = userEvent.setup();
+  await user.click(screen.getByText("Review tool calls"));
+  await screen.findByLabelText("Tool task");
+  const all = within(screen.getByRole("region", { name: "All tools" }));
+  expect(all.getByText("Call written as text")).toBeVisible();
+  expect(all.getByText(/2 repeated failures/)).toBeVisible();
+  const loadout = within(screen.getByRole("region", { name: "Loadout" }));
+  await user.click(loadout.getByText(/convert_currency/));
+  expect(loadout.getByText(/"from": "USD"/)).toBeVisible();
+  await user.selectOptions(screen.getByLabelText("Tool task"), "chain");
+  expect(screen.queryByRole("region", { name: "All tools" })).toBeNull();
+  expect(screen.getByText(/No recorded calls/)).toBeVisible();
+});
+
+it("distinguishes requested thinking and slot assumptions even without a settings snapshot", () => {
+  const r = { ...f.results[0], thinking_observed: null, profile: f.unverifiedResult.profile };
+  render(detail(r));
+  expect(screen.getByLabelText("Recorded setup")).toHaveTextContent(/requested off.*observed not recorded.*slots 4 \(assumed\)/i);
+});

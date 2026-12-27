@@ -12,3 +12,8 @@
 .bench-readings div { padding-top: 8px; border-top: 1px solid var(--line); }
 .bench-readings dt { font: var(--label-font); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-2); }
 .bench-readings dd { font-variant-numeric: tabular-nums; margin: 4px 0 0; }
+.bench-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; }
+.bench-modes > section { padding-top: 12px; border-top: 1px solid var(--rule); min-width: 0; }
+.bench-modes ol { margin: 0; padding-inline-start: 20px; }
+.bench-modes li { margin-bottom: 4px; }
+.bench-inspector pre.markdown { padding: 8px; max-height: 220px; overflow: auto; }
