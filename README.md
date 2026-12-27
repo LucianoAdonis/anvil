@@ -16,6 +16,8 @@ Direct downloads of the newest release: [Windows installer](https://anvil.neorgo
 
 On [one reference PC](docs/RESULTS-exia.md#a-qwen38-27b-fully-on-the-gpu), a short chat and a 4K prompt both generated about 72 tokens per second. The wait for the first token went from 0.25 to 1.16 seconds. [How Anvil measures a run](docs/BENCHMARKS.md).
 
+In the development build, [choose a check](docs/CHOOSING-A-CHECK.md) for a deadline, repeated failures or a planned setup change.
+
 ## Your first local chat
 
 With a model running on this computer and online tools off, Anvil sends the conversation to the local engine. Chat history is saved locally. Remote engines and online tools can send data elsewhere. Downloads, repository lookups and update checks also use the network. See [privacy and safety](docs/PRIVACY-AND-SAFETY.md).
