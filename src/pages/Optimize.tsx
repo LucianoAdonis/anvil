@@ -16,6 +16,7 @@ import {
 } from "../lib/api";
 import { bytes, errorText } from "../lib/format";
 import { Button, Card, CardHeader, EmptyState, EvidenceTag, Icon, Notice, PageHeader, SegmentedControl, Section, Select, Skeleton, Stat, TableWrap, TextInput, useToast } from "../components/ui";
+import { benchable } from "../components/bench/startLogic";
 import { ComparePlans, type PlanSnapshot } from "../components/optimize/ComparePlans";
 import { VerifyPlan } from "../components/optimize/VerifyPlan";
 import { ResponseChecks } from "../components/optimize/ResponseChecks";
@@ -87,7 +88,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
       if (picked.current || prefilled.current?.engine || prefilled.current?.model) return;
       if (first) {
         setEngine(first.kind);
-        const m = first.models.find((x) => x.loaded && !x.embedding && !x.remote) ?? first.models.find((x) => !x.embedding && !x.remote);
+        const m = first.models.find((x) => x.loaded && benchable(x)) ?? first.models.find(benchable);
         if (m) setModel(m.id);
       }
     }).catch(() => setEngines([]));
@@ -97,7 +98,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
 
   const running = useMemo(() => (engines ?? []).find((e) => e.running && e.kind === engine) ?? null, [engines, engine]);
   const models = useMemo(() => {
-    const ids = (running?.models ?? []).filter((m) => !m.embedding && !m.remote).map((m) => m.id);
+    const ids = (running?.models ?? []).filter(benchable).map((m) => m.id);
     return [...new Set(ids)];
   }, [running]);
   const files = useMemo(() => library.filter(runnableFile), [library]);

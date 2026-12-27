@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { api, benchApi, optimizeApi, type EngineStatus } from "../../lib/api";
 import * as f from "../../test/fixtures";
+import { setIntent } from "../../lib/intents";
+import { optimizeIntent } from "../../lib/nav";
 import { deferred } from "../../test/deferred";
 import Optimize, { matchFile } from "../../pages/Optimize";
 
@@ -62,7 +64,21 @@ describe("Recommendation review", () => {
     expect(benchApi.runTyped).not.toHaveBeenCalled();
   });
 
-  it.each(["changed model", "remote", "endpoint", "version", "quant"])("aborts a stale verification target on %s", async (change) => {
+  it("refuses a prefilled cloud tag even if the server omits the remote flag", async () => {
+    const id = "sample:cloud";
+    const server = f.engines[0];
+    setIntent("optimize", optimizeIntent({ engine: server.kind, model: id }));
+    const detected = [{ ...server, models: [{ ...server.models[0], id, remote: false }] }];
+    // The arriving intent remounts the optimizer.
+    vi.mocked(api.enginesDetect).mockResolvedValueOnce(detected).mockResolvedValueOnce(detected);
+    render(<Optimize />);
+    await ready();
+    expect(verify()).toBeDisabled();
+    expect(screen.getByText(/hosted service/)).toBeInTheDocument();
+    expect(benchApi.runTyped).not.toHaveBeenCalled();
+  });
+
+  it.each(["changed model", "remote", "endpoint", "version", "quant", "duplicate", "embedding"])("aborts a stale verification target on %s", async (change) => {
     render(<Optimize />);
     await ready();
     const first = f.engines[0];
@@ -70,6 +86,8 @@ describe("Recommendation review", () => {
     const current = { ...first, models: [model] };
     if (change === "changed model") model.id = "different";
     if (change === "remote") model.remote = true;
+    if (change === "duplicate") current.models.push({ ...model, embedding: true });
+    if (change === "embedding") model.embedding = true;
     if (change === "endpoint") current.base_url += "9";
     if (change === "version") current.version = "new";
     if (change === "quant") model.quantization = "Q6_K";

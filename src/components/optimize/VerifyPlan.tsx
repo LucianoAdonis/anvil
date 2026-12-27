@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, benchApi, GOAL_LABELS, type EngineStatus, type OptimizeRequest, type Recommendation } from "../../lib/api";
+import { benchable } from "../bench/startLogic";
 import { Button, Notice, useToast } from "../ui";
 
 interface Props {
@@ -11,11 +12,12 @@ interface Props {
 }
 
 function target(engine: EngineStatus | null, id: string) {
-  const matches = engine?.models.filter((m) => m.id === id && !m.embedding) ?? [];
+  const matches = engine?.models.filter((m) => m.id === id) ?? [];
   if (!engine) return { problem: "The selected engine is unavailable." };
   if (matches.length !== 1) return { problem: "Choose a model listed once by this engine." };
   const model = matches[0];
-  if (model.remote) return { problem: "This model runs on a hosted service. Choose a local model." };
+  if (model.embedding) return { problem: "Choose a chat model for this benchmark." };
+  if (!benchable(model)) return { problem: "This model runs on a hosted service. Choose a local model." };
   if (!model.loaded) return { problem: "The model is not loaded. Load the intended profile first." };
   return { model };
 }
