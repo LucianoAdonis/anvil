@@ -75,3 +75,65 @@ describe("Reading community evidence", () => {
     expect(screen.queryByText("unavailable")).toBeNull();
   });
 });
+
+describe("Community evidence", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.removeItem(key);
+    vi.mocked(api.communityResults).mockResolvedValue(community);
+  });
+
+  it("inspects category counts and each measured concurrency without a second lookup", async () => {
+    const user = userEvent.setup();
+    render(<Community />);
+    await user.click(await screen.findByRole("button", { name: /Show details of Qwen3.8-27B-UD-Q4_K_XL.gguf on RTX 5090/ }));
+    expect(screen.getByRole("table", { name: "Quality by category" })).toHaveTextContent("arithmetic9 / 13");
+    await user.click(screen.getByRole("button", { name: /Show details of DeepSeek-R1-Distill/ }));
+    expect(screen.getByRole("table", { name: "Agent performance by count" })).toHaveTextContent("123.4");
+    expect(api.communityResults).toHaveBeenCalledTimes(1);
+  });
+  it("discloses sample sizes, failed requests and early endings for an individual speed scenario", async () => {
+    vi.mocked(api.communityResults).mockResolvedValueOnce([
+      {
+        ...community[0],
+        scenarios: [
+          {
+            id: "chat",
+            concurrency: 1,
+            prompt_tokens: 512,
+            max_tokens: 128,
+            n: 5,
+            ttft_s: 0.45,
+            prefill_tps: 500,
+            decode_tps: 90,
+            decode_cv: 0.01,
+            aggregate_tps: 88,
+            errors: 1,
+            ended_early: 2,
+          },
+        ],
+      },
+    ]);
+    render(<Community />);
+    await userEvent.click(await screen.findByRole("button", { name: details }));
+    const table = screen.getByRole("table", { name: "Requests by scenario" });
+    expect(table).toHaveTextContent("0.45");
+    expect(table).toHaveTextContent("1 error");
+    expect(table).toHaveTextContent("2 early");
+  });
+  it("filters by exact slots and minimum context locally while excluding unknown values", async () => {
+    render(<Community />);
+    const user = userEvent.setup();
+    await screen.findByRole("button", { name: details });
+    await user.click(screen.getByText("Evidence filters"));
+    await user.type(screen.getByLabelText("Minimum context"), "16384");
+    await user.type(screen.getByLabelText("Parallel slots"), "2");
+    expect(screen.getByRole("button", { name: details })).toBeTruthy();
+    expect(screen.queryByText("llama3.1:8b")).toBeNull();
+    await user.click(screen.getByText("Require observed thinking"));
+    expect(screen.queryByRole("button", { name: details })).toBeNull();
+    await user.click(screen.getByText("Clear filters"));
+    expect(await screen.findByRole("button", { name: details })).toBeTruthy();
+    expect(api.communityResults).toHaveBeenCalledTimes(1);
+  });
+});

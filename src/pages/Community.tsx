@@ -1,3 +1,5 @@
+import SharedEvidence from "../components/community/SharedEvidence";
+import EvidenceFilters, { defaults, filterEvidence } from "../components/community/EvidenceFilters";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import type { BuildTier } from "../lib/api";
 import AccessMode, { useReadMode } from "../components/community/AccessMode";
@@ -130,6 +132,7 @@ function RowDetails({ r }: { r: CommunityRow }) {
   if (r.source === "community") {
     items.push(["Context and slots", r.context == null && r.parallel == null ? "not shared" : `${r.context ?? "?"} tokens, ${r.parallel ?? "?"} slot${r.parallel === 1 ? "" : "s"}`]);
   }
+  if (r.source !== "community" && r.context != null) items.push(["Reported context", `${r.context} tokens`]);
   items.push(["Date", date(r.date)]);
   if (r.note) items.push(["Note", r.note]);
   if (r.sourceUrl) {
@@ -225,6 +228,7 @@ function RowsTable({ group, sort, alike }: { group: Group; sort: SortKey; alike:
                   <tr>
                     <td colSpan={columns}>
                       <RowDetails r={r} />
+                      <SharedEvidence row={r} />
                     </td>
                   </tr>
                 )}
@@ -239,6 +243,7 @@ function RowsTable({ group, sort, alike }: { group: Group; sort: SortKey; alike:
 
 export default function Community() {
   const access = useReadMode();
+  const [evidence, setEvidence] = useState(defaults);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [group, setGroup] = useState<GroupKey>("like");
   const [sort, setSort] = useState<SortKey>("decode");
@@ -252,14 +257,14 @@ export default function Community() {
   const { shared, error, loading, lastFetch, changed, fetchResults, clearRequest } = useCommunityResults(access.mode, server);
 
   const all = useMemo(() => [...(shared ?? []).map(fromCommunity), ...BUILD_ROWS], [shared]);
-  const visible = useMemo(() => applyFilters(all, filters, now), [all, filters, now]);
+  const visible = useMemo(() => applyFilters(all, filters, now).filter(row=>filterEvidence(row,evidence)), [all, filters, now, evidence]);
   const counts = useMemo(() => Object.fromEntries(SOURCES.map((s) => [s, all.filter((r) => r.source === s).length])) as Record<Source, number>, [all]);
 
   const engines = optionsOf(all, (r) => r.engine);
   const gpus = optionsOf(all, (r) => r.gpu);
   const classes = optionsOf(all, (r) => r.hardwareClass);
   const runs = optionsOf(all, (r) => r.run);
-  const filtered = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
+  const filtered = JSON.stringify(evidence) !== JSON.stringify(defaults) || JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
 
   const toggleSource = (s: Source) =>
     set("sources", filters.sources.includes(s) ? filters.sources.filter((x) => x !== s) : SOURCES.filter((x) => x === s || filters.sources.includes(x)));
@@ -353,11 +358,12 @@ export default function Community() {
               {(Object.keys(SORT_NAMES) as SortKey[]).map((s) => <option key={s} value={s}>{SORT_NAMES[s]}</option>)}
             </Select>
           </div>
+          <EvidenceFilters rows={all} value={evidence} set={setEvidence} />
           <div className="row small muted" style={{ justifyContent: "space-between" }}>
             <span>
               {visible.length} of {all.length} rows. Speeds are tok/s per request; reports used their own tests, so read them as ranges.
             </span>
-            {filtered && <Button size="sm" variant="ghost" onClick={() => setFilters(NO_FILTERS)}>Clear filters</Button>}
+            {filtered && <Button size="sm" variant="ghost" onClick={() => {setFilters(NO_FILTERS); setEvidence(defaults);}}>Clear filters</Button>}
           </div>
         </div>
       </Card>
