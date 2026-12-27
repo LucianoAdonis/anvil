@@ -2479,7 +2479,8 @@ export const engineMoreApi = {
   /** Download the engine's release file into the Anvil engines folder; progress arrives as `install` job events. */
   installRelease: (kind: EngineKind) => invoke<number>("engine_install_release", { kind }),
   /** Every version of an engine on this PC. */
-  versions: (kind: EngineKind) => invoke<EngineVersions>("engine_versions", { kind }),
+  /** Set probe to false for an on-disk inventory that never runs an executable. */
+  versions: (kind: EngineKind, probe?: boolean) => invoke<EngineVersions>("engine_versions", { kind, probe }),
   /** Recent releases, for engines Anvil downloads. */
   releases: (kind: EngineKind, force = false) => invoke<ReleaseRow[]>("engine_releases", { kind, force }),
   /** Download versions next to the others, as one `install` job; the one in use stays in use. */

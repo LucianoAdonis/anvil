@@ -820,7 +820,24 @@ pub async fn engine_catalog(state: State<'_, AppState>) -> Result<Vec<CatalogEnt
     let dir = state.store.engines_dir();
     // MLX-LM's plan depends on what this Mac has (uv, pipx, Homebrew, Python); the check runs
     // `python --version`, so it stays off the async runtime.
-    let mlx_plan = tokio::task::spawn_blocking(|| install::install_plan_here(EngineKind::MlxLm)).await.map_err(|e| Error::Other(e.to_string()))?;
+    let mlx_dir = dir.clone();
+    let mlx_plan = tokio::task::spawn_blocking(move || {
+        if Os::current() != Os::Macos {
+            return install::install_plan_here(EngineKind::MlxLm);
+        }
+        // Match the same installation method as Update, which may differ from a fresh install.
+        let (command, mut plan, installed) = crate::mlx_run::command_here(&mlx_dir);
+        if installed.is_some() {
+            plan.summary = if command.is_some() {
+                "Upgrade MLX-LM using the package manager that installed it.".into()
+            } else {
+                "Anvil could not identify the install method. Update MLX-LM the way you installed it.".into()
+            };
+            plan.command = command;
+            plan.manual = None;
+        }
+        plan
+    }).await.map_err(|e| Error::Other(e.to_string()))?;
     Ok(anvil_core::engines::catalog::catalog()
         .into_iter()
         .map(|info| {
