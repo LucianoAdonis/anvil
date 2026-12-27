@@ -118,3 +118,13 @@ links, an https source, date and positive speed on every report, hub ids that ex
    and the date. Set `verified: false` when you could only read a snippet.
 2. Bump `version` and `updated`; run the tests above.
 3. A new tier needs a `kind`, `memory_gb`, a `typical` budget, at least one report and one caveat.
+
+## Compare memory budgets
+
+Open **Compare memory budgets** under the tier summary to use that tier as the starting point. Set an alternative GPU budget and total RAM in GiB. Use **Shared memory** for a GPU that takes its share from that same RAM. Reserve some memory for other work if needed. For example, a 16 GiB GPU share of a 32 GiB system, with 2 GiB reserved on the GPU and 4 GiB in RAM, leaves 14 GiB for GPU weights and 12 GiB for offload before applying the fit rules.
+
+**Check model sizes** reads only the cached or bundled catalog. Filter to **Changed fit** to find which quants move between fit classes. On-disk size includes any lookup tables that stay on disk. The weights column excludes them. Vision projectors are optional and included only when the catalog lists one.
+
+To size several models together, select one quant per model, up to four different models. The combined estimate adds all selected weights with the same projector policy. Changing a selection clears that combined result. Changing a memory field clears all estimates until you recalculate.
+
+The size screen considers the GPU roomy when it accommodates the weights with 20% extra. The offload screen allows up to 70% of the remaining RAM. Extra GPU and extra RAM amounts describe alternative ways of fitting the weights. On shared memory the GPU share and total RAM must still be feasible together. If the engine uses a different placement, keeps additional buffers or requires a large KV cache, actual usage can differ. No model is launched, downloaded or changed.

@@ -1,3 +1,4 @@
+import BudgetPlanner from "../components/builds/BudgetPlanner";
 // Your build: what to expect. The tier this PC falls in, what people with similar hardware run and
 // how fast (community reports with sources), the most capable model that runs fully on the GPU,
 // the most capable one that needs RAM offload, and what an upgrade would unlock. docs/BUILDS.md.
@@ -220,6 +221,7 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
               <Stat label="RAM for offload" value={gb(view.budget.ram_bytes)} />
               <Stat label="Reports on this tier" value={t.reports.length} hint={`Data ${view.version}`} />
             </div>
+            <BudgetPlanner key={t.id} view={view} />
           </Card>
 
           <Tip id="builds:note" title="How this page reads these numbers" generic>{view.note}</Tip>
