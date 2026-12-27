@@ -11,7 +11,7 @@ mode=${4:-}
 scripts=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
-work=$(mktemp -d)
+work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/anvil-cli.XXXXXXXX")
 kc="$work/signing.keychain-db"
 cleanup() {
   if [[ -f "$kc" ]]; then security delete-keychain "$kc"; fi
@@ -25,14 +25,11 @@ dmg="$out/anvil-cli-macos-universal.dmg"
 zip="$out/anvil-cli-macos-universal.zip"
 
 if [[ -z "$mode" ]]; then
-  password=$(openssl rand -hex 24)
+  # shellcheck source=scripts/keychain-macos-cli.sh
+  source "$scripts/keychain-macos-cli.sh"
   printf '%s' "${APPLE_CERTIFICATE:?}" | base64 --decode > "$work/cert.p12"
-  security create-keychain -p "$password" "$kc"
-  security set-keychain-settings -lut 3600 "$kc"
-  security unlock-keychain -p "$password" "$kc"
-  security import "$work/cert.p12" -k "$kc" -P "${APPLE_CERTIFICATE_PASSWORD:?}" -T /usr/bin/codesign
-  rm "$work/cert.p12"
-  security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$kc" >/dev/null
+  import_cli_identity "$kc" "$work/cert.p12"
+  echo "Signing the universal CLI"
   identity=${APPLE_SIGNING_IDENTITY:-}
   if [[ -z "$identity" ]]; then
     identity=$(security find-identity -v -p codesigning "$kc" | awk '/Developer ID Application:/ {print $2; exit}')

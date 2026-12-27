@@ -44,3 +44,41 @@ if submit_fixture Invalid || [[ -e "$work/ticket" ]]; then
 fi
 submit_fixture Accepted
 test -f "$work/ticket"
+
+# Exercise Apple's actual keychain and codesign commands, without trusting
+# the disposable certificate or using release credentials or timestamp servers.
+security list-keychains -d user > "$work/before"
+(
+  source scripts/keychain-macos-cli.sh
+  kc="$work/Anvil fixture.keychain-db"
+  trap 'if [[ -f "$kc" ]]; then security delete-keychain "$kc"; fi' EXIT
+  identity="Anvil CLI fixture $(uuidgen)"
+  export APPLE_CERTIFICATE_PASSWORD
+  APPLE_CERTIFICATE_PASSWORD=$(openssl rand -hex 24)
+  cat > "$work/openssl.cnf" <<CONF
+[req]
+prompt = no
+distinguished_name = dn
+x509_extensions = extensions
+[dn]
+CN = $identity
+[extensions]
+basicConstraints = critical,CA:false
+keyUsage = critical,digitalSignature
+extendedKeyUsage = critical,codeSigning
+CONF
+  /usr/bin/openssl req -x509 -config "$work/openssl.cnf" -newkey rsa:2048 -nodes -days 1 \
+    -keyout "$work/key" -out "$work/cert" 2>/dev/null
+  /usr/bin/openssl pkcs12 -export -inkey "$work/key" -in "$work/cert" \
+    -passout env:APPLE_CERTIFICATE_PASSWORD -out "$work/fixture.p12"
+  import_cli_identity "$kc" "$work/fixture.p12"
+  security list-keychains -d user | grep -Fq 'Anvil fixture.keychain-db'
+  codesign --force --timestamp=none --keychain "$kc" --sign "$identity" --options runtime "$work/anvil"
+  codesign --verify --strict --all-architectures "$work/anvil"
+  codesign --force --timestamp=none --keychain "$kc" --sign "$identity" \
+    --identifier io.github.lucianoadonis.anvil.cli.fixture "$out/anvil-cli-macos-universal.dmg"
+  codesign --verify --strict "$out/anvil-cli-macos-universal.dmg"
+)
+security list-keychains -d user > "$work/after"
+cmp "$work/before" "$work/after"
+echo "Signed the universal CLI fixture and disk image and restored the keychain search list."
