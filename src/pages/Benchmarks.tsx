@@ -28,7 +28,7 @@ import { HelpTip } from "../components/help/HelpTip";
 import StartModel from "../components/bench/StartModel";
 import { publishDetected, useEngineStatus } from "../lib/engineStatus";
 import { useTauriEvent } from "../lib/useTauriEvent";
-import { benchable, nothingReady } from "../components/bench/startLogic";
+import { benchable, engineToOffer, nothingReady } from "../components/bench/startLogic";
 import { checkContext, loadContextFor, scenarioContext, suiteContext, tokensText } from "../components/bench/context";
 import { parseModelIntent, useGoTo } from "../lib/nav";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
@@ -136,7 +136,7 @@ export default function Benchmarks() {
         setResults(res);
 
         if (engs.length > 0) {
-          setEngineUrl((cur) => cur ?? (engs.find((e) => e.models.some(benchable)) ?? engs[0]).base_url);
+          setEngineUrl((cur) => cur ?? engineToOffer(engs)?.base_url ?? null);
         }
       } catch (e: unknown) {
         if (!cancelled) setError(errorText(e));
@@ -172,7 +172,7 @@ export default function Benchmarks() {
     setEngines(engs);
     if (fromShortcut) return;
     setEngineUrl((cur) =>
-      engs.some((e) => e.base_url === cur) ? cur : (engs.find((e) => e.models.some(benchable)) ?? engs[0])?.base_url ?? "",
+      engs.some((e) => e.base_url === cur) ? cur : engineToOffer(engs)?.base_url ?? "",
     );
   };
 

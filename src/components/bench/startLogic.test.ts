@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { EngineRun, EngineStatus } from "../../lib/api";
-import { crashedRun, elapsedText, findReady, nothingReady, sameServer, stillStarting } from "./startLogic";
+import { crashedRun, elapsedText, engineToOffer, findReady, nothingReady, sameServer, stillStarting } from "./startLogic";
 
 const eng = (kind: EngineStatus["kind"], base_url: string, models: [string, boolean][], embedding = false): EngineStatus => ({
   kind, base_url, running: true, version: null, note: null,
@@ -12,6 +12,18 @@ describe("start a model from Benchmarks", () => {
     expect(nothingReady([])).toBe(true);
     expect(nothingReady([eng("lmstudio", "http://127.0.0.1:1234", [["nomic-embed", false]], true)])).toBe(true);
     expect(nothingReady([eng("ollama", "http://127.0.0.1:11434", [["qwen3:4b", false]])])).toBe(false);
+  });
+
+  it("offers the engine with a model in memory before one that only has files", () => {
+    const lms = eng("lmstudio", "http://127.0.0.1:8080", [["qwen/qwen3.5-9b", false]]);
+    const empty = eng("ollama", "http://127.0.0.1:11434", []);
+    const router = eng("llamacpp", "http://127.0.0.1:9931", [["Qwen3.5-9B-Q4_K_M", true]]);
+    const embedder = eng("ollama", "http://127.0.0.1:11434", [["nomic-embed", true]], true);
+    expect(engineToOffer([lms, empty, router])).toBe(router);
+    expect(engineToOffer([empty, lms])).toBe(lms);
+    expect(engineToOffer([embedder, lms])).toBe(lms);
+    expect(engineToOffer([empty])).toBe(empty);
+    expect(engineToOffer([])).toBeUndefined();
   });
 
   it("compares server addresses loosely", () => {
