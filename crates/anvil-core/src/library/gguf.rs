@@ -445,6 +445,26 @@ mod tests {
     }
 
     #[test]
+    fn profile_preview_uses_the_same_complete_files_as_the_command() {
+        use crate::{engines::EngineKind, library::fit::{MemoryBudget, profile_estimate_for}, profiles::Profile};
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("Qwen-Q4-00001-of-00002.gguf");
+        std::fs::write(&first, qwen_like()).unwrap();
+        let p = Profile { engine: EngineKind::LlamaCpp, context: Some(8192), model: first.display().to_string(), ..Default::default() };
+        let budget = MemoryBudget { vram_bytes: 8 << 30, ram_bytes: 16 << 30, unified: false, gpu_share: 1.0 };
+        let check = |profile: &Profile| profile_estimate_for(&first, &profile.with_auto_mmproj(None), &budget);
+        assert!(check(&p).unwrap_err().contains("all parts"));
+        std::fs::write(dir.path().join("Qwen-Q4-00002-of-00002.gguf"), b"weights").unwrap();
+        let plain = check(&p).unwrap();
+        assert!(plain.notes.iter().any(|n| n.contains("2 parts")));
+        std::fs::write(dir.path().join("mmproj-F16.gguf"), b"vision").unwrap();
+        assert_eq!(check(&p).unwrap().total_bytes, plain.total_bytes + 6);
+        assert_eq!(check(&Profile { mmproj: Some("off".into()), ..p.clone() }).unwrap(), plain);
+        let gone = dir.path().join("gone.gguf").display().to_string();
+        assert!(check(&Profile { mmproj: Some(gone), ..p }).unwrap_err().contains("vision projector"));
+    }
+
+    #[test]
     fn parses_typed_fields() {
         let info = parse_gguf_header(&qwen_like()).unwrap();
         assert_eq!(info.version, 3);

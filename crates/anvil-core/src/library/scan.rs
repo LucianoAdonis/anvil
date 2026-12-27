@@ -134,6 +134,33 @@ pub fn model_bytes(path: &Path) -> std::io::Result<u64> {
     Ok(parts.iter().map(|p| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0)).sum())
 }
 
+/// Total bytes and part count for an estimate that requires every part. A later shard,
+/// duplicate index, gap, missing file or unreadable size must never yield a partial fit.
+pub fn complete_model_bytes(path: &Path) -> Option<(u64, u32)> {
+    let split = shard_of(path.file_name()?.to_str()?);
+    let count = match split {
+        None => 1,
+        Some((1, n)) if n > 0 => n,
+        _ => return None,
+    };
+    let parts = model_parts(path);
+    if parts.len() != count as usize {
+        return None;
+    }
+    let mut total = 0u64;
+    for (i, part) in parts.iter().enumerate() {
+        if split.is_some() && shard_of(part.file_name()?.to_str()?) != Some((i as u32 + 1, count)) {
+            return None;
+        }
+        let metadata = std::fs::metadata(part).ok()?;
+        if !metadata.is_file() || metadata.len() == 0 {
+            return None;
+        }
+        total = total.checked_add(metadata.len())?;
+    }
+    Some((total, count))
+}
+
 fn is_extra_shard(name: &str) -> bool {
     // "...-00002-of-00003.gguf"
     let lower = name.to_ascii_lowercase();
@@ -287,6 +314,25 @@ mod tests {
         assert_eq!(out.len(), 2);
         let kept = out.iter().find(|x| x.path == "/lib/u/r/a.gguf").unwrap();
         assert_eq!(kept.also_at, vec!["/lm/u/r/a.gguf".to_string()]);
+    }
+
+    #[test]
+    fn a_profile_needs_one_readable_file_for_every_index_starting_at_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("Model-Q4-00001-of-00003.gguf");
+        let last = dir.path().join("Model-Q4-00003-of-00003.gguf");
+        std::fs::write(&first, b"12").unwrap();
+        std::fs::write(&last, b"345").unwrap();
+        assert!(complete_model_bytes(&first).is_none());
+        std::fs::write(dir.path().join("Model-Q4-00004-of-00003.gguf"), b"6789").unwrap();
+        assert!(complete_model_bytes(&first).is_none(), "a fourth part cannot replace the missing second part");
+        std::fs::rename(dir.path().join("Model-Q4-00004-of-00003.gguf"), dir.path().join("Model-Q4-00002-of-00003.gguf")).unwrap();
+        assert_eq!(complete_model_bytes(&first), Some((9, 3)));
+        assert!(complete_model_bytes(&last).is_none(), "engines need the first part");
+        let single = dir.path().join("single.gguf");
+        std::fs::write(&single, b"12").unwrap();
+        assert_eq!(complete_model_bytes(&single), Some((2, 1)));
+        assert!(complete_model_bytes(dir.path()).is_none());
     }
 
     #[test]

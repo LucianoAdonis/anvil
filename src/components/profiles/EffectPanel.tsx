@@ -78,14 +78,23 @@ export function EffectPanel({ profile, modelPath, showCommand = true }: { profil
         <div className="effect-block">
           <span className="fieldset-title">Expected VRAM</span>
           {effect.fit && verdict ? (
-            <div className="effect-vram">
-              <strong className="num">{bytes(effect.fit.total_bytes)}</strong>
-              <Badge tone={verdict.tone} dot>{verdict.text}</Badge>
-              <span className="small muted">
-                {bytes(effect.fit.kv_cache_bytes)} of cache for {slotText}
-                {effect.model_file ? `, ${effect.model_file}` : ""} (estimate)
-              </span>
-            </div>
+            <>
+              <div className="effect-vram">
+                <strong className="num">{bytes(effect.fit.total_bytes)}</strong>
+                <Badge tone={verdict.tone} dot>{verdict.text}</Badge>
+                <span className="small muted">
+                  {bytes(effect.fit.kv_cache_bytes)} of cache for {slotText}
+                  {effect.model_file ? `, ${effect.model_file}` : ""} (estimate)
+                </span>
+              </div>
+              {!!effect.fit.notes?.length && (
+                <details>
+                  <summary>Memory breakdown</summary>
+                  {effect.fit.notes.map((note) => <p key={note} className="small muted">{note}</p>)}
+                  <p className="small muted">These estimates assume the requested cache and approximate runtime overhead. The engine may apply different settings.</p>
+                </details>
+              )}
+            </>
           ) : effect.fit_note ? (
             <span className="small muted">{effect.fit_note}</span>
           ) : (

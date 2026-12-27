@@ -2838,31 +2838,25 @@ pub async fn profile_effect(state: State<'_, AppState>, profile: Profile, model_
         // Start passes a projector found beside the model file (vision on); so does the preview.
         // llama.cpp: checked against the installed build's --help (read once per build).
         let help = (profile.engine == EngineKind::LlamaCpp).then(|| crate::llama_help::read(Path::new(&program))).flatten();
-        let command = profile.with_auto_mmproj(file.as_deref()).command_preview_with(&program, None, help.as_ref());
-        let mut estimate = None;
-        let mut model_alone = None;
-        let mut model_file = None;
-        if let Some(f) = file {
-            let p = Path::new(&f);
-            if let (Ok(info), Ok(meta)) = (gguf::read_gguf_header(p), std::fs::metadata(p)) {
-                let budget = fit::memory_budget(&hardware::detect_cached(), share);
-                let kv = profile.kv_cache.clone().unwrap_or_else(|| "f16".into());
-                // Auto slots: llama.cpp runs 4 sharing one cache (the recurrent state of hybrid
-                // models is kept per slot); other engines are counted as one.
-                let slots = profile.parallel.map(u64::from).unwrap_or(if profile.engine == EngineKind::LlamaCpp { 4 } else { 1 });
-                let input = |context: u64| fit::input_for_budget(&info, meta.len(), context, &kv, &budget, slots).map(|i| fit::estimate(&i));
-                match profile.total_context() {
-                    Some(total) => estimate = input(total),
-                    None => model_alone = input(0).map(|e| e.total_bytes),
-                }
-                model_file = p.file_name().map(|n| n.to_string_lossy().into_owned());
+        let resolved = profile.with_auto_mmproj(file.as_deref());
+        let command = resolved.command_preview_with(&program, None, help.as_ref());
+        let model_file = file.as_deref().and_then(|f| Path::new(f).file_name()).map(|n| n.to_string_lossy().into_owned());
+        let estimate = file.as_deref().map(|f| {
+            let budget = fit::memory_budget(&hardware::detect_cached(), share);
+            fit::profile_estimate_for(Path::new(f), &resolved, &budget)
+        });
+        let (fit, fit_note) = match estimate {
+            Some(Err(reason)) => (None, Some(reason.to_owned())),
+            estimate if profile.context.is_none() => {
+                let model_alone = estimate.and_then(|result| result.ok()).map(|e| e.total_bytes);
+                (None, Some(anvil_core::engines::launch::auto_context_note(profile.engine, model_alone)))
             }
-        }
-        let fit_note = profile.context.is_none().then(|| anvil_core::engines::launch::auto_context_note(profile.engine, model_alone));
+            estimate => (estimate.and_then(|result| result.ok()), None),
+        };
         Ok(ProfileEffect {
             command,
             request: profile.request_overrides(),
-            fit: estimate,
+            fit,
             fit_note,
             model_file,
             tradeoff: anvil_core::defaults::tradeoff_line(&profile),

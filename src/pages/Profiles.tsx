@@ -12,6 +12,7 @@ import { Badge, Button, Card, EmptyState, Field, Modal, Notice, PageHeader, Skel
 import { HelpTip } from "../components/help/HelpTip";
 import { AdvancedEditor, joinArgs, loaderEnvVar, parseExtraValue, rowsFrom, type KvRow } from "../components/profiles/AdvancedEditor";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
+import { CacheControls, ExpertsField, SamplingFields } from "../components/profiles/ProfileControls";
 import { EffectPanel } from "../components/profiles/EffectPanel";
 import { LmStudioLoaded } from "../components/profiles/LmStudioLoaded";
 import { AutoNumberField, GpuLayersField, PerformanceFields, typedValues } from "../components/profiles/TypedFields";
@@ -59,7 +60,6 @@ const AUTO_SLOTS_HINT: Partial<Record<EngineKind, string>> = {
   lmstudio: "Auto: LM Studio's default",
   ollama: "Auto: Ollama's default",
 };
-const KV_CACHE_OPTIONS: (string | null)[] = [null, "f16", "q8_0", "q4_0"];
 const FLASH_ATTENTION_OPTIONS: (boolean | null)[] = [null, true, false];
 const THINKING_OPTIONS: ("off" | "on" | "default")[] = ["off", "on", "default"];
 
@@ -641,15 +641,8 @@ export default function Profiles() {
                 autoHint={AUTO_SLOTS_HINT[e.engine] ?? "Auto: the engine's default"}
               />
               <GpuLayersField value={e.gpu_layers} onChange={(v) => handleChange("gpu_layers", v)} help={<HelpTip term="offload" />} />
-              <Field label="KV cache" help={<HelpTip term="kv-cache-quant" />}>
-                <select value={e.kv_cache ?? ""} onChange={(ev) => handleChange("kv_cache", ev.target.value === "" ? null : ev.target.value)}>
-                  {KV_CACHE_OPTIONS.map((opt) => (
-                    <option key={opt == null ? "none" : opt} value={opt == null ? "" : opt}>
-                      {opt == null ? "none" : opt}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+              <CacheControls profile={e} onChange={handleChange} />
+              <ExpertsField profile={e} onChange={handleChange} />
               <Field label="Flash attention" help={<HelpTip term="flash-attention" />}>
                 <select value={e.flash_attention == null ? "" : String(e.flash_attention)} onChange={(ev) => handleChange("flash_attention", ev.target.value === "" ? null : ev.target.value === "true")}>
                   {FLASH_ATTENTION_OPTIONS.map((opt) => (
@@ -696,6 +689,7 @@ export default function Profiles() {
                 <input type="number" step="0.1" value={e.temperature ?? ""} placeholder="engine default" onChange={(ev) => handleChange("temperature", ev.target.value === "" ? null : Number(ev.target.value))} {...invalid("temperature")} />
               </Field>
             </div>
+            <SamplingFields key={opening} profile={e} onChange={handleChange} />
           </fieldset>
         </form>
 
