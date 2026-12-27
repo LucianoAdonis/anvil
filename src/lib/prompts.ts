@@ -146,6 +146,7 @@ export interface FieldOption {
   group: string;
   /** A short form for the opening sentence. */
   short?: string;
+  limitedText?: string;
 }
 
 /** Built-in options for the fields the user can extend. */
@@ -279,7 +280,7 @@ function n1(v: number): string {
 
 /** A prompt-ready summary. Never pass labels, raw warnings, tasks, answers,
  * arguments or identifying setup strings through from result payloads. */
-export function resultText(r: BenchResult & BenchResultExtras): string {
+export function resultText(r: BenchResult & BenchResultExtras, limitSetup = false): string {
   const requested = r.thinking_requested || r.thinking;
   const thinking = ["off", "on", "default"].includes(requested) ? requested : "unknown";
   const observed = r.thinking_observed?.state;
@@ -293,7 +294,7 @@ export function resultText(r: BenchResult & BenchResultExtras): string {
       ["quick", "standard", "deep"].includes(r.suite) ? r.suite + " suite" : "speed suite";
   const valid = ["valid", "noisy", "invalid"].includes(r.validity) ? r.validity : "unknown";
   const out = [
-    `Run: ${kind}, ${ENGINE_NAMES[r.engine] ?? "unknown engine"}, thinking ${thinking} requested, ${seen === "not recorded" ? "observation not recorded" : seen + " observed"}, parallel slots ${slots ? slots + (direct ? " (engine)" : " (assumed)") : "unknown"}, validity ${valid}.`,
+    `Run: ${kind}${limitSetup ? "" : ", " + (ENGINE_NAMES[r.engine] ?? "unknown engine")}, thinking ${thinking} requested, ${seen === "not recorded" ? "observation not recorded" : seen + " observed"}, parallel slots ${slots ? slots + (direct ? " (engine)" : " (assumed)") : "unknown"}, validity ${valid}.`,
   ];
   if (valid !== "valid") out.push("Use this for diagnosis only. The run is unreliable for ranking.");
   if (r.settings_not_verified || r.settings_mismatch?.length) out.push("The engine contradicted the requested profile. Settings are unverified.");
@@ -347,7 +348,7 @@ export function resultText(r: BenchResult & BenchResultExtras): string {
     const c = r.code_check;
     out.push("", `Code check · ${c.solved} of ${c.tasks} solved across ${c.passes} passes · ${c.sometimes} inconsistent · ${c.failed_calls} failed calls · ${c.errors} request errors.`);
   }
-  if (r.gpu && r.gpu.vram_total_mb > 0) {
+  if (!limitSetup && r.gpu && r.gpu.vram_total_mb > 0) {
     out.push("", `GPU: peak VRAM ${Math.round(r.gpu.vram_peak_mb / 1024)} of ${Math.round(r.gpu.vram_total_mb / 1024)} GB${r.gpu.spill_risk ? " (near full)" : ""}.`);
   }
   return out.join("\n");
@@ -418,7 +419,7 @@ export function fieldOptions(data: LiveData): Record<FieldId, FieldOption[]> {
   if (data.storage) opts.storage = storageOptions(data.storage);
   for (const r of data.results ?? []) {
     const label = `${r.created_at.slice(0, 10)} ${r.label ?? r.run_type ?? r.suite}, ${baseName(r.model)} on ${ENGINE_NAMES[r.engine]}`;
-    opts.results.push({ id: `result:${r.id}`, label, text: resultText(r), group: "detected" });
+    opts.results.push({ id: `result:${r.id}`, label, text: resultText(r), limitedText: resultText(r, true), group: "detected" });
   }
   for (const f of ["goal", "tools", "constraints", "symptom", "budget"] as FieldId[]) {
     for (const v of data.custom?.[f] ?? []) opts[f].push({ id: `custom:${v}`, label: v, text: v, group: "custom" });
@@ -462,6 +463,7 @@ export function renderPrompt(t: PromptTemplate, values: FieldValues, options: Re
   const opt = (f: FieldId): FieldOption | null => (include(f) && FIELDS[f].kind === "select" ? pick(options[f], values[f]) : null);
   const get = (f: FieldId): string | null => {
     if (!include(f)) return null;
+    if (ro.limitSetup && f === "results") return opt(f)?.limitedText ?? null;
     const v = FIELDS[f].kind === "select" ? opt(f)?.text : values[f];
     return v && v.trim() ? v.trim() : null;
   };
@@ -540,9 +542,12 @@ export function sanitizePrompt(text: string, secrets: string[] = []): string {
   out = out.replace(/(?:\[[0-9a-f:]+\]|\b(?:localhost|(?:[0-9]{1,3}\.){3}[0-9]{1,3}|[\w.-]+\.local)):\d{1,5}(?:\/[^\s"'`<>]*)?/gi, "[redacted address]");
   out = out.replace(/\b(?:sk-|hf_|ghp_|gho_|github_pat_|xoxb-|xoxp-|AKIA)[A-Za-z0-9_\-.]{16,}/g, "[redacted key]");
   out = out.replace(/(\bBearer[ \t]+)(?!\[redacted token\])[A-Za-z0-9_+./=-]+/gi, "$1[redacted token]");
-  out = out.replace(/(\bAuthorization["']?[ \t]*[=:][ \t]*)Basic[ \t]+[^\s,"']+/gi, "$1[redacted key]");
-  out = out.replace(/(\b(?:x[-_]?api[-_]?key|api[-_]?key|access[-_]?token|auth[-_]?token|client[-_]?secret|secret[-_]?key|password|passwd|token|authorization)["']?[ \t]*[=:][ \t]*|--(?:api[-_]?key|password|token)[ \t]+)("[^"\r\n]*"|'[^'\r\n]*'|Bearer[ \t]+\[redacted token\]|\[redacted(?: \w+)?\]|[^\s,;]+)/gi,
-    (_, key: string, value: string) => key + (/^Bearer[ \t]/i.test(value) ? value : "[redacted key]"));
+  // Provider-prefixed environment variables and quoted values can contain
+  // arbitrary text, including escaped delimiters. Redact the whole value.
+  out = out.replace(/((?<![\w-])[\w-]*Authorization["']?[ \t]*[=:][ \t]*)([^\r\n]+)/gi,
+    (_, key: string, value: string) => key + (/^Bearer[ \t]+\[redacted token\]/i.test(value) ? value : "[redacted key]"));
+  out = out.replace(/((?<![\w-])[\w-]*(?:api[-_]?key|access[-_]?token|auth[-_]?token|client[-_]?secret|secret[-_]?key|password|passwd|token)["']?[ \t]*[=:][ \t]*|--[\w-]*(?:api[-_]?key|password|token)[ \t]+)("(?:\\.|[^"\\\r\n])*"?|'(?:\\.|[^'\\\r\n])*'?|\[redacted(?: \w+)?\]|[^\s,;]+)/gi,
+    (_, key: string) => key + "[redacted key]");
   return out;
 }
 

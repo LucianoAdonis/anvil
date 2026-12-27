@@ -26,8 +26,8 @@ export function ResponseImport({ mode, onClose, applyRecipe, applyCases }: Props
     update("");
     try {
       if (file.size > max) setError("This file is too large for the selected import.");
-      else setText(await file.text());
-    } catch { setError("Could not read the selected file."); }
+      else setText(new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()));
+    } catch { setError("Could not read the selected file. Use UTF-8 text."); }
     finally { setBusy(false); }
   }
 

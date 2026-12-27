@@ -115,7 +115,7 @@ describe("Prompt evidence and privacy", () => {
     const t = tpl("multi-agent");
     const v = { ...defaultValues(t, o), notes: "Keep this instruction" };
     const md = renderPrompt(t, v, o, { findings: false, limitSetup: true });
-    expect(md).not.toMatch(/9950X3D|RTX 5090|qwen3\.6-35b|32K context|GPU layers|driver 621/);
+    expect(md).not.toMatch(/LM Studio|peak VRAM|9950X3D|RTX 5090|qwen3\.6-35b|32K context|GPU layers|driver 621/);
     expect(md).toContain("Keep this instruction");
     expect(md).toContain("total tok/s");
     const config = renderPrompt(tpl("review-config"), { config: "private configuration" }, o, { limitSetup: true });
@@ -168,7 +168,8 @@ describe("Prompt evidence and privacy", () => {
     const text = [
       'url = "http://secret:pw@host.local:1234/v1?x=hidden"', "ws://private:99/path", "127.0.0.1:9000/private", "[::1]:7790/x",
       'api_key = "sensitive secret"', '{"access_token":"sensitive"}', "Bearer  abc+/def=", "--api-key private --threads 4",
-      "Authorization: Basic hidden", "max_tokens = 512", "https:\\/\\/private.host/query",
+      "ANTHROPIC_AUTH_TOKEN=secret OPENAI_API_KEY=private", 'mode="test" {"password":"before\\"privateSuffix"}',
+      "Proxy-Authorization: Basic private", "vendorApiKey=private", "Authorization: Digest hidden", "Authorization: Basic hidden", "max_tokens = 512", "https:\\/\\/private.host/query",
     ].join("\n");
     const filtered = sanitizePrompt(text);
     expect(filtered).not.toMatch(/secret|private|sensitive|hidden|abc\+|7790|9000|host\.local/);

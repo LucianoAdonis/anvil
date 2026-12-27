@@ -191,3 +191,11 @@ describe("Response checks", () => {
     expect(cases().getByText(/Required text missing/)).toBeInTheDocument();
   });
 });
+it("rejects invalid UTF-8 rather than replacing literal characters during import", async () => {
+  render(<ResponseChecks active />);
+  click("Import cases");
+  const file = { size: 2, arrayBuffer: async () => new Uint8Array([0xff, 0xff]).buffer };
+  fireEvent.change(screen.getByLabelText("Choose a local file"), { target: { files: [file] } });
+  expect(await screen.findByRole("alert")).toHaveTextContent("UTF-8");
+  expect(screen.getByRole("button", { name: "Validate import" })).toBeDisabled();
+});

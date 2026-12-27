@@ -81,3 +81,10 @@ describe("browser preview", () => {
     expect(runs.find((r) => r.key === s.profile)?.state).toBe("running");
   });
 });
+it("rejects positional rule definitions, invalid numbers and malformed Unicode in reply checks", () => {
+  expect(() => previewAnswer("prompt_recipe_parse", { text: '{"version":1,"rules":[["object","",""]]}' })).toThrow();
+  for (const candidate of ['{"x":1e999}', '{"x":"\\ud800"}']) {
+    const req = { recipe: { version: 1, rules: [{ kind: "object" }] }, cases: [{ candidate }] };
+    expect(previewAnswer("prompt_evaluate", { req })).toMatchObject({ rows: [{ candidate: ["invalid_json"] }] });
+  }
+});

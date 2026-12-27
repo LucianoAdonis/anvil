@@ -121,9 +121,10 @@ function SelectField({
   );
 }
 
-function PromptRevision({ prompt, secrets, onClose, onSaved }: {
+function PromptRevision({ prompt, secrets, full, onClose, onSaved }: {
   prompt: SavedPrompt;
   secrets: string[];
+  full: boolean;
   onClose: () => void;
   onSaved: (saved: SavedPrompt) => void;
 }) {
@@ -133,7 +134,7 @@ function PromptRevision({ prompt, secrets, onClose, onSaved }: {
   const [error, setError] = useState("");
   const safe = sanitizePrompt(draft, secrets);
   const save = async () => {
-    if (busy) return;
+    if (busy || full) return;
     setBusy(true);
     try {
       const saved = await optimizeApi.promptSave(sanitizePrompt(name.trim(), secrets), prompt.template, safe);
@@ -147,10 +148,11 @@ function PromptRevision({ prompt, secrets, onClose, onSaved }: {
   return <Modal title="Review saved prompt" width={740} onClose={() => { if (!busy) onClose(); }} footer={<>
     <Button disabled={busy} onClick={onClose}>Cancel</Button>
     <CopyButton text={safe} label="Copy reviewed prompt" disabled={!safe.trim()} />
-    <Button variant="primary" loading={busy} disabled={!name.trim() || !safe.trim()} onClick={() => void save()}>Save as new prompt</Button>
+    <Button variant="primary" loading={busy} disabled={full || !name.trim() || !safe.trim()} onClick={() => void save()}>Save as new prompt</Button>
   </>}>
     <div className="stack">
       <p>Edit a copy. The filtered preview below is what will be copied or saved. Review any personal details before sharing.</p>
+      {full && <Notice tone="warn">All 100 saved slots are in use. Make room first to keep the original when saving a revision.</Notice>}
       <TextInput label="Revision name" maxLength={120} value={name} disabled={busy} onChange={(e) => setName(e.target.value)} />
       <TextArea label="Edit saved prompt" rows={7} value={draft} disabled={busy} spellCheck={false}
         onChange={(e) => setDraft(e.target.value)} />
@@ -387,7 +389,7 @@ export default function PromptBuilder() {
           </div>
         )}
       </Section>
-      {review && <PromptRevision prompt={review} secrets={secrets} onClose={() => setReview(null)} onSaved={remember} />}
+      {review && <PromptRevision full={lib.saved.length >= 100} prompt={review} secrets={secrets} onClose={() => setReview(null)} onSaved={remember} />}
     </div>
   );
 }

@@ -196,8 +196,8 @@ fn redact_assignments(text: &str) -> String {
             continue;
         }
         let field = key.trim_start_matches("--").replace(['-', '_'], "").to_ascii_lowercase();
-        if !matches!(field.as_str(), "apikey" | "xapikey" | "password" | "passwd" | "secretkey" | "token" |
-            "authtoken" | "accesstoken" | "clientsecret" | "authorization") {
+        let credential = ["apikey", "password", "passwd", "secretkey", "token", "clientsecret", "authorization"];
+        if !credential.iter().any(|suffix| field.ends_with(suffix)) {
             continue;
         }
         let right = text[i + 1..].trim_start_matches([' ', '\t']);
@@ -216,7 +216,7 @@ fn redact_assignments(text: &str) -> String {
                 escaped = c == '\\' && !escaped;
                 None
             }).unwrap_or(right.len())
-        } else if field == "authorization" {
+        } else if field.ends_with("authorization") {
             right.find(['\n', '\r', '"', '\'']).unwrap_or(right.len())
         } else {
             right.find(|c: char| c.is_whitespace() || matches!(c, ',' | ';')).unwrap_or(right.len())
@@ -391,6 +391,11 @@ mod tests {
 api_key = "private secret"
 {"access_token":"private"}
 Authorization: Basic private
+Authorization: Digest private
+Proxy-Authorization: Basic private
+vendorApiKey=private
+ANTHROPIC_AUTH_TOKEN=secret OPENAI_API_KEY=private
+{"password":"before\"privateSuffix"}
 --api-key secret --threads 6
 Bearer   token+/123=
 [::1]:3131/path 127.0.0.1:2222/private

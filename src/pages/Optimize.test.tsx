@@ -202,3 +202,14 @@ it("omits setup details without discarding the original selections", async () =>
   await userEvent.click(omit);
   expect(preview).toHaveTextContent("qwen3.6-35b-a3b");
 });
+it("protects the original when a saved revision would evict an older prompt", async () => {
+  const saved = Array.from({ length: 100 }, (_, i) => ({ ...f.promptLibrary.saved[0], id: String(i), name: `Prompt ${i}` }));
+  vi.mocked(optimizeApi.promptsGet).mockResolvedValueOnce({ ...f.promptLibrary, saved });
+  render(<Optimize />);
+  await userEvent.click(screen.getByRole("button", { name: "Prompt builder" }));
+  const actions = await screen.findAllByText("Review and revise");
+  fireEvent.click(actions[99]);
+  expect(screen.getByText(/All 100 saved slots/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Save as new prompt" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Copy reviewed prompt" })).toBeEnabled();
+});

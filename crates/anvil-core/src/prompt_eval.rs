@@ -174,8 +174,17 @@ fn validate_case(c: &Case, n: usize) -> Result<()> {
 
 /// Never reflect rejected JSON, prompt text or arbitrary field names in errors.
 pub fn parse_recipe(text: &str) -> Result<Recipe> {
-    let recipe = (text.len() <= 128 * 1024 && text.trim_start().starts_with('{')).then(|| serde_json::from_str(text).ok()).flatten()
-        .ok_or_else(|| Error::Invalid("Use a versioned recipe JSON object up to 128 KiB with only check definitions.".into()))?;
+    let invalid = || Error::Invalid("Use a versioned recipe JSON object up to 128 KiB with only check definitions.".into());
+    if text.len() > 128 * 1024 {
+        return Err(invalid());
+    }
+    // Serde also accepts positional arrays for structs. Require named fields
+    // so an older or hand-edited recipe cannot silently swap rule arguments.
+    let raw: Value = serde_json::from_str(text).map_err(|_| invalid())?;
+    if !raw.get("rules").and_then(Value::as_array).is_some_and(|rules| rules.iter().all(Value::is_object)) {
+        return Err(invalid());
+    }
+    let recipe = serde_json::from_str(text).map_err(|_| invalid())?;
     validate(&recipe)?;
     Ok(recipe)
 }
@@ -393,6 +402,7 @@ mod tests {
         let text = serde_json::to_string(&req.recipe).unwrap();
         assert_eq!(parse_recipe(&text).unwrap().rules, req.recipe.rules);
         assert!(parse_recipe(&serde_json::to_string(&req).unwrap()).is_err());
+        assert!(parse_recipe(r#"{"version":1,"rules":[["object","",""]]}"#).is_err());
         for bad in [
             rule(Kind::Field, "bad", ""), rule(Kind::StringAt, "/a~2", "x"),
             rule(Kind::Contains, "", ""), rule(Kind::MaxChars, "", "2.4"),

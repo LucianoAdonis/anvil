@@ -9,7 +9,11 @@ const labels: Record<ResponseRuleKind, string> = {
 
 function parse(text: string, message: string): unknown {
   try {
-    const value = JSON.parse(text) as unknown;
+    const value = JSON.parse(text, (key, item: unknown) => {
+      if ((typeof item === "number" && !Number.isFinite(item)) || /[\uD800-\uDFFF]/u.test(key) ||
+        (typeof item === "string" && /[\uD800-\uDFFF]/u.test(item))) throw new Error();
+      return item;
+    }) as unknown;
     // JSON.parse keeps the last duplicate. Scan the already validated syntax
     // again to reject repeated keys, including equivalent escaped spellings.
     const levels: Set<string>[] = [];
