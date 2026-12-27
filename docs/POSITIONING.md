@@ -38,7 +38,7 @@ Four agents produced the most tokens per second. Two met the limit on the first 
 
 The maintainer’s [morning](RESULTS-exia.md#a-qwen38-27b-fully-on-the-gpu) and [evening](RESULTS-exia.md#qwen38-27b-ud-q4_k_xl-thinking-off-and-on) tests on 2026-11-30 used Anvil CLI 0.3.0, Windows 11, an RTX 5090, Qwen3.8 27B UD-Q4_K_XL and llama.cpp b11541 with 65,536 context tokens and four slots. Thinking was requested and observed off. No errors or timeouts occurred. Only counts tested three times appear here.
 
-**Try it locally.** Pick a limit first. In **Benchmarks → Multi-agent**, set Agents to `1,2,4`, Turns per agent to `8` and thinking to off. Keep the same model, build, context and slots for three runs. Check observed thinking, errors and timeouts. Read **Turn p95** for each count. If none meet the limit, report that. Eight turns give a rough estimate and the [script](MULTI-AGENT.md) shares a system prompt across agents. Confirm with real work.
+**Try it locally.** Pick a limit first. In **Benchmarks → Multi-agent**, set Agents to `1,2,4`, Turns per agent to `8` and thinking to off. Start a fresh series of three runs with the same Anvil version, engine build, model, context and slots. Check observed thinking, errors and timeouts. Read **Turn p95** for each count. If none meet the limit, report that. Eight turns give a rough estimate and the [script](MULTI-AGENT.md) shares a system prompt across agents. Confirm with real work.
 
 ## Why choose the original project?
 
@@ -46,8 +46,9 @@ A fork can copy every feature. Earn repeat visits with a public record of what h
 
 - Publish the example above through the [bilingual feed](FEED.md). For one maintainer, aim for one dated case per major method change. Link corrections from the original article.
 - Link each [release](https://github.com/LucianoAdonis/anvil/releases) to its tag, [build workflow](../.github/workflows/release.yml) and platform signing status. The [Tauri updater](https://v2.tauri.app/plugin/updater/#signing-updates) verifies update signatures. Installer signing is separate. The [0.9.0 policy](https://github.com/LucianoAdonis/anvil/blob/v0.9.0/CODE_SIGNING_POLICY.md) lists Windows signing as pending.
-- Invite [reports and fixtures](../CONTRIBUTING.md) with public model ID, quant, hardware, builds, workload, context, slots and both thinking states. Omit prompts, paths and server addresses. Credit contributors and link regression tests. Measurements belong in [local-llm-benchmarks](https://github.com/LucianoAdonis/local-llm-benchmarks).
-- [Local tests](PRIVACY-AND-SAFETY.md) need no account or upload. People can inspect [exports](BENCHMARKS.md#llmbench-files). [Community](COMMUNITY.md) results are self-reported and [card links](BENCHMARKS.md#share-a-result-as-a-card) are editable.
+- Send [replication reports to local-llm-benchmarks](https://github.com/LucianoAdonis/local-llm-benchmarks/issues/new?template=benchmark-submission.yml). Include public model ID, quant, hardware, builds, context, slots and both thinking states. Label each timing as client-measured or engine-reported. Use [separate tables for different protocol or workload versions](https://github.com/LucianoAdonis/local-llm-benchmarks/blob/main/CONTRIBUTING.md). [Anvil exports](BENCHMARKS.md#llmbench-files) retain Anvil’s workload even in llmbench format.
+- Keep [app bugs](https://github.com/LucianoAdonis/anvil/issues/new?template=bug_report.yml), [fixtures and fixes](../CONTRIBUTING.md) here. Omit prompts, secrets, paths and server addresses from public reports. Credit contributors and link regression tests.
+- [Local tests](PRIVACY-AND-SAFETY.md) need no account or upload. Distinguish [estimates](SIMULATOR.md), maintainer measurements and [community reports](COMMUNITY.md). Anyone can edit figures in a [card link](BENCHMARKS.md#share-a-result-as-a-card).
 
 ## What would change the plan?
 
