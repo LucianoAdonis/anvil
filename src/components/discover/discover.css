@@ -1,0 +1,8 @@
+.hub-screen fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.hub-screen legend { padding: 0; font-weight: 600; }
+.hub-criteria { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); margin: 10px 0; }
+.hub-criteria > *, .hub-criteria select { min-width: 0; max-width: 100%; }
+.hub-screen .check { font-size: 13px; }
+.hub-applied { display: grid; gap: 6px; padding-block: 6px 12px; }
+.hub-applied p, .hub-screen p { margin: 4px 0 0; }
+.hub-applied strong { overflow-wrap: anywhere; }

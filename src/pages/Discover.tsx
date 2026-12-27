@@ -1,10 +1,11 @@
 // Discover: the Model Hub. Popular local models with GGUF downloads, a fit badge per quant, and
 // each model's Artificial Analysis Intelligence Index score, with frontier models on the same scale.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
-import type { Disk, FrontierModel, HubEntry, HubFilter, HubSort, HubView, DownloadItem } from "../lib/api";
+import type { Disk, FrontierModel, HubEntry, HubFilter, HubSort, HubRequirements, HubView, DownloadItem } from "../lib/api";
 import { bytes, errorText } from "../lib/format";
 import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, SegmentedControl, SkeletonCards } from "../components/ui";
+import { Requirements } from "../components/discover/Requirements";
 import SpecializedModels from "../components/discover/SpecializedModels";
 import MlxModels from "../components/discover/MlxModels";
 import { HelpTip } from "../components/help/HelpTip";
@@ -66,12 +67,13 @@ export default function Discover() {
     api.hardware().then((hw) => {
       if (!live) return;
       setMac(hw.gpus.some((g) => g.vendor === "apple"));
-      api.appInfo().then((info) => { if (live) setDisk(diskFor(hw.disks, `${info.home}/models`)); }).catch(() => {});
-    }).catch(() => {});
-    api.engineCatalog().then((c) => { if (live) setMlxInstalled(c.some((e) => e.info.kind === "mlxlm" && e.installation.installed)); }).catch(() => {});
+      api.appInfo().then((info) => { if (live) setDisk(diskFor(hw.disks, `${info.home}/models`)); }).catch(() => { /* Optional discovery may be unavailable. */ });
+    }).catch(() => { /* Optional discovery may be unavailable. */ });
+    api.engineCatalog().then((c) => { if (live) setMlxInstalled(c.some((e) => e.info.kind === "mlxlm" && e.installation.installed)); }).catch(() => { /* Optional discovery may be unavailable. */ });
     return () => { live = false; };
   }, []);
-  const [view, setView] = useState<HubView | null>(null);
+  const [requirements, setRequirements] = useState<HubRequirements>({});
+  const [answer, setAnswer] = useState<{ request: { filterKey: string; revision: number }; data?: HubView; failure?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // Models whose vision projector the user chose to leave out (included by default).
@@ -94,6 +96,7 @@ export default function Discover() {
   const [confirm, setConfirm] = useState<{ warning: DownloadWarning; entry: HubEntry; label: string } | null>(null);
 
   const filter: HubFilter = {
+    requirements,
     fits_only: fitsOnly,
     strength: strength || null,
     license: license || null,
@@ -102,14 +105,19 @@ export default function Discover() {
     reference: reference || null,
   };
   const filterKey = JSON.stringify(filter);
+  // A late response, even a failure, must never make a stale card actionable.
+  const request = useMemo(() => ({ filterKey, revision }), [filterKey, revision]);
+  const current = answer?.request === request ? answer : null;
+  const view = current?.data ?? null;
 
   useEffect(() => {
     let live = true;
-    api.hubModels(JSON.parse(filterKey) as HubFilter)
-      .then((v) => { if (live) { setView(v); setError(null); } })
-      .catch((e) => { if (live) setError(errorText(e)); });
+    setConfirm(null);
+    api.hubModels(JSON.parse(request.filterKey) as HubFilter)
+      .then((data) => { if (live) setAnswer({ request, data }); })
+      .catch((e) => { if (live) setAnswer({ request, failure: errorText(e) || "The model list could not be read." }); });
     return () => { live = false; };
-  }, [filterKey, revision]);
+  }, [request]);
 
   // Mirror for the job-done listener, which is registered once.
   const jobsRef = useRef(jobs);
@@ -137,7 +145,7 @@ export default function Discover() {
         }
       }
       if (changed) { jobsRef.current = next; setJobs(next); }
-    }).then((fn) => { if (disposed) fn(); else unsub = fn; }).catch(() => {});
+    }).then((fn) => { if (disposed) fn(); else unsub = fn; }).catch(() => { /* Optional discovery may be unavailable. */ });
     return () => { disposed = true; unsub?.(); };
   }, []);
 
@@ -265,6 +273,7 @@ export default function Discover() {
           <select aria-label="License" value={license} onChange={(e) => setLicense(e.target.value)}>
             <option value="">Any</option>
             <option value="permissive">Permissive (Apache 2.0, MIT)</option>
+            {answer?.data?.screen?.licenses.map(id => <option key={id} value={id}>{id.replace(/^LicenseRef-/, "")}</option>)}
           </select>
         </label>
         <label className="inline">
@@ -275,6 +284,9 @@ export default function Discover() {
         </label>
       </section>
 
+      <Requirements rules={requirements} update={setRequirements} view={answer?.data ?? null}
+        pending={!view} allSizes={() => setFitsOnly(false)} />
+      {current?.failure && <Notice tone="error">{current.failure} <Button size="sm" onClick={() => setRevision(v => v + 1)}>Retry catalog</Button></Notice>}
       {error && <Notice tone="error">{error}</Notice>}
       {notice && <Notice tone="success">{notice}</Notice>}
 
@@ -447,10 +459,10 @@ export default function Discover() {
         </div>
       )}
 
-      {!view && !error && <SkeletonCards count={4} lines={4} label="Loading the model list" />}
+      {!current && <SkeletonCards count={4} lines={4} label="Loading the model list" />}
       </>)}
 
-      {confirm && (
+      {confirm && view && section === "general" && (
         <DownloadConfirm
           warning={confirm.warning}
           onCancel={() => setConfirm(null)}
