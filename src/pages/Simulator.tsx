@@ -94,6 +94,7 @@ function Cell({ c }: { c: SimCell }) {
         {c.prefill ? <>read {fmtRange(c.prefill)}{c.prefill.kind !== c.decode.kind && <span className="subtle"> ({c.prefill.kind === "estimate" ? "est." : KIND_LABEL[c.prefill.kind].toLowerCase()})</span>}</> : "read n/a"}
       </div>
       <Tag v={c.decode} />
+      {c.runSetup && <div className="sim-run-settings small muted">{c.runSetup}</div>}
     </td>
   );
 }
@@ -129,7 +130,7 @@ export default function Simulator() {
   useEffect(() => {
     let live = true;
     api.hardware().then((h) => { if (live) setHw(h); }).catch(() => { if (live) setHwError(true); });
-    api.resultsList().then((r) => { if (live) setResults(r); }).catch(() => {});
+    api.resultsList().then((r) => { if (live) setResults(r); }).catch(() => { /* The catalog is usable without local results. */ });
     return () => { live = false; };
   }, []);
 
@@ -154,7 +155,7 @@ export default function Simulator() {
   };
 
   const thisPc: ThisPc | null = useMemo(() => (hw ? matchThisPc(hw) : null), [hw]);
-  const runs: YourRun[] = useMemo(() => yourRuns(results, hw), [results, hw]);
+  const runs: YourRun[] = useMemo(() => yourRuns(results, hw, quant), [results, hw, quant]);
 
   const rows = useMemo(() => SIM.machines.filter((m) => {
     if (platform !== "all" && m.platform !== platform) return false;
@@ -258,7 +259,7 @@ export default function Simulator() {
         <span><span className="sim-tag measured">Measured</span> someone ran it; links the source</span>
         <span><span className="sim-tag reported">Reported</span> one user's report, method partly known</span>
         <span><span className="sim-tag estimate">Est.</span> computed, shown as a range</span>
-        <span><span className="sim-tag yours">Your run</span> your own benchmark on this PC</span>
+        <span><span className="sim-tag yours">Your run</span> local short chat, thinking requested off</span>
         <span><sup>{"†"}</sup> needs the raised macOS GPU limit</span>
         <span><sup>*</sup> part of the model in system RAM</span>
         <span>Top: writing (decode) tok/s; "read": prefill tok/s</span>

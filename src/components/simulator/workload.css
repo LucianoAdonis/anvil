@@ -27,3 +27,4 @@
   .workload-pair, .workload-totals { grid-template-columns: minmax(0, 1fr); }
   .workload-first .muted { margin-left: 0; flex-basis: 100%; }
 }
+.sim-run-settings { max-width: 195px; white-space: normal; line-height: 1.4; margin-top: 4px; }

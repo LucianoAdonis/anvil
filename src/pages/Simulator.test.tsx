@@ -32,6 +32,9 @@ describe("Speed simulator", () => {
     expect(within(lms).getByText("Your run")).toBeInTheDocument();
     expect(api.hardware).toHaveBeenCalled();
     expect(api.resultsList).toHaveBeenCalled();
+    expect(lms).toHaveTextContent("Quant unknown · Thinking requested off · observed not recorded · Slots unknown");
+    fireEvent.change(screen.getByLabelText("Quant"), { target: { value: "Q8_0" } });
+    expect(within(row).queryByText("Your run")).toBeNull();
   });
 
   it("opens a reference-only planner on This PC without substituting the local benchmark", async () => {

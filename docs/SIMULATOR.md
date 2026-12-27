@@ -124,7 +124,7 @@ Known misses, stated on the page too: M1 Max reads 30 to 45% below its estimate 
 
 `matchThisPc` maps detected hardware to the closest row: the Apple chip from the CPU name plus the memory size (the GPU core count is a guess when two variants share that memory), the largest discrete GPU by name (two RTX 3090s become the 2x row), Strix Halo from the CPU name, and CPU only otherwise. The copy keeps this PC's own VRAM and RAM, so fit uses the real numbers. Unknown GPUs get a row that says so instead of a guess.
 
-Your own benchmark results fill the This PC row when the model name maps to a preset (for example `qwen3.6-35b-a3b` to Qwen3.6-35B-A3B) and the engine to a column; the newest valid single-request run wins, and runs recorded on other hardware are skipped.
+The This PC overlay uses the newest valid local short-chat measurement per preset and engine with matching hardware and thinking requested off. The cell identifies the observation and parallel slots separately. Unknown legacy quants appear only on the preset's default row, marked unknown. An engine report, explicit model tag or profile assumption can narrow the overlay to a specific quant. Imported, remote, contradictory, noisy, failed or early-ended results stay out. A missing local prefill value stays blank.
 
 ### Planning response time in the app
 
