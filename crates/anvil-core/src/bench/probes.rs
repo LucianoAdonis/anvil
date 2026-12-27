@@ -17,7 +17,10 @@ use super::ScenarioResult;
 use crate::engines::EngineKind;
 use crate::{Error, Result};
 
-pub const CAPABILITY_SCHEMA: &str = "anvil-capability/1";
+mod evidence;
+pub use evidence::{Evidence, Phase};
+
+pub const CAPABILITY_SCHEMA: &str = "anvil-capability/2";
 pub const SCHEMA_ATTEMPTS: u32 = 3;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -25,10 +28,10 @@ pub struct SchemaProbe {
     pub attempts: u32,
     /// Answers that fit the schema.
     pub fits: u32,
-    /// Per attempt: "fits", "violates", "not-json" or "refused" (the server returned an error).
+    /// Per attempt: fits, violates, wrapped, truncated, empty, not-json or refused.
     pub statuses: Vec<String>,
     pub problems: Vec<String>,
-    /// Every attempt fit: the server holds the model to the schema.
+    /// Every attempt fit. The probe cannot establish how the server produced it.
     pub enforced: bool,
 }
 
@@ -38,7 +41,7 @@ pub struct ParallelProbe {
     pub single_tps: f64,
     /// Total output tokens per second with four at once.
     pub four_tps: f64,
-    /// four_tps / single_tps (0 when single is 0).
+    /// Four divided by one. Version 2 uses zero when the ratio is unavailable.
     pub gain: f64,
     pub errors: u32,
 }
@@ -63,6 +66,9 @@ pub struct CapabilityReport {
     pub parallel: ParallelProbe,
     pub thinking: ThinkingProbe,
     pub notes: Vec<String>,
+    /// Absent for older probes which did not capture phase evidence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<Evidence>,
 }
 
 /// The JSON form the schema probe asks for. `summary` is capped at 40 characters while the
@@ -213,15 +219,21 @@ pub fn extract_json(text: &str) -> Option<Value> {
 
 /// Judge one schema attempt.
 pub fn classify(reply: &std::result::Result<Reply, String>, schema: &Value) -> (String, Vec<String>) {
-    match reply {
-        Err(e) => ("refused".into(), vec![e.chars().take(200).collect()]),
-        Ok(r) => match extract_json(&r.answer) {
-            None => ("not-json".into(), vec![format!("answer was not JSON: {}", r.answer.chars().take(80).collect::<String>())]),
-            Some(v) => {
-                let p = validate(&v, schema);
-                if p.is_empty() { ("fits".into(), p) } else { ("violates".into(), p) }
-            }
-        },
+    // Persist only fixed explanations. Both API errors and schema violations
+    // can carry server addresses, unexpected user keys or arbitrary model text.
+    let failed = |status: &str, reason: &str| (status.to_string(), vec![reason.to_string()]);
+    let Ok(r) = reply else { return failed("refused", "Request failed or was refused."); };
+    if r.finish_reason.as_deref() == Some("length") {
+        return failed("truncated", "Output limit reached.");
+    }
+    if r.answer.trim().is_empty() {
+        return failed("empty", "No answer text.");
+    }
+    match serde_json::from_str::<Value>(&r.answer) {
+        Ok(v) if validate(&v, schema).is_empty() => ("fits".into(), vec![]),
+        Ok(_) => failed("violates", "JSON did not fit the catalogue schema."),
+        Err(_) if extract_json(&r.answer).is_some() => failed("wrapped", "Additional text surrounded the JSON."),
+        Err(_) => failed("not-json", "Answer was not JSON."),
     }
 }
 
@@ -266,10 +278,16 @@ pub fn notes(r: &CapabilityReport) -> Vec<String> {
             r.schema.fits, r.schema.attempts
         ));
     }
-    if r.parallel.gain > 0.0 && r.parallel.gain < 1.15 {
-        n.push(format!("four requests at once gave {:.2} times one: requests are queued, not batched", r.parallel.gain));
+    if r.parallel.gain <= 0.0 || r.parallel.errors > 0 {
+        n.push("Insufficient comparable output to report a parallel gain.".into());
+    } else if r.parallel.gain < 1.15 {
+        n.push(format!("Four requests at once gave {:.2} times one. This does not establish how the server scheduled them.", r.parallel.gain));
     }
-    if !r.thinking.honoured {
+    if r.thinking.observed.requests == 0 {
+        n.push("No replies were available to check thinking.".into());
+    } else if !r.thinking.honoured && r.thinking.observed.thinking_requests == 0 {
+        n.push("Thinking off could not be confirmed across all requests.".into());
+    } else if !r.thinking.honoured {
         n.push(format!(
             "thinking off was not honoured: the model thought in {} of {} requests",
             r.thinking.observed.thinking_requests, r.thinking.observed.requests
@@ -285,6 +303,10 @@ pub struct ProbeConfig {
     pub api_key: Option<String>,
     pub engine: EngineKind,
     pub engine_version: Option<String>,
+    #[serde(default)]
+    pub context_length: Option<u64>,
+    #[serde(default)]
+    pub quantization: Option<String>,
 }
 
 fn probe_suite() -> Suite {
@@ -314,15 +336,20 @@ pub async fn probe(cfg: ProbeConfig, cancel: Arc<AtomicBool>, on_progress: Arc<d
     let messages = json!([{"role": "user", "content": SCHEMA_PROMPT}]);
     let mut statuses = Vec::new();
     let mut reply_signals = Vec::new();
+    let mut correct_items = Vec::new();
     for i in 0..SCHEMA_ATTEMPTS {
         if cancel.load(Ordering::Relaxed) {
             return Err(Error::Invalid("cancelled".into()));
         }
         let r = runner::chat_once(&client, &target, &messages, 1024, &extra).await.map_err(|e| e.to_string());
         if let Ok(rep) = &r {
-            reply_signals.push(rep.thinking_signals());
+            let signals = rep.thinking_signals();
+            if !rep.answer.trim().is_empty() || !signals.is_empty() {
+                reply_signals.push(signals);
+            }
         }
         let (status, problems) = classify(&r, &form);
+        correct_items.push(if status == "fits" { r.as_ref().ok().and_then(evidence::catalogue) } else { None });
         on_progress(Progress::Probe { step: format!("schema {}/{}", i + 1, SCHEMA_ATTEMPTS), detail: status.clone() });
         statuses.push((status, problems));
     }
@@ -335,17 +362,40 @@ pub async fn probe(cfg: ProbeConfig, cancel: Arc<AtomicBool>, on_progress: Arc<d
         on_progress(Progress::Probe { step: sc.id.clone(), detail: format!("{} at once", sc.concurrency) });
         scen.push(runner::run_scenario(&client, &run, sc, 5000 + 100 * i as u32, &cancel, on_progress.as_ref()).await);
     }
+    if cancel.load(Ordering::Relaxed) {
+        return Err(Error::Invalid("cancelled".into()));
+    }
+    let phase = |i: usize| {
+        let sc = &suite.scenarios[i];
+        Phase::read(&scen[i], sc.concurrency * sc.repeats)
+    };
+    let evidence = Evidence {
+        context_length: cfg.context_length.filter(|n| *n > 0),
+        quantization: evidence::tag(cfg.quantization),
+        correct_items,
+        schema_thinking: thinking_probe(&[], &reply_signals).observed,
+        single: phase(0),
+        four: phase(1),
+    };
+    let mut parallel = parallel_probe(&scen[0], &scen[1]);
+    if !evidence.supports_ratio() || !parallel.gain.is_finite() || parallel.gain <= 0.0 {
+        parallel.gain = 0.0;
+    }
     let all_requests: Vec<RequestMetrics> = scen.iter().flat_map(|s| s.requests.iter().cloned()).collect();
+    let mut thinking = thinking_probe(&all_requests, &reply_signals);
+    thinking.honoured &= thinking.observed.requests == SCHEMA_ATTEMPTS + evidence.single.expected + evidence.four.expected
+        && evidence.single.empty == 0 && evidence.four.empty == 0;
     let mut report = CapabilityReport {
         schema_version: CAPABILITY_SCHEMA.into(),
         created_at: chrono::Utc::now().to_rfc3339(),
         engine: Some(cfg.engine),
-        engine_version: cfg.engine_version,
+        engine_version: evidence::tag(cfg.engine_version),
         model: runner::public_model_id(&cfg.model),
         endpoint: runner::endpoint_class(&cfg.base_url),
         schema: schema_probe(statuses),
-        parallel: parallel_probe(&scen[0], &scen[1]),
-        thinking: thinking_probe(&all_requests, &reply_signals),
+        parallel,
+        evidence: Some(evidence),
+        thinking,
         notes: Vec::new(),
     };
     report.notes = notes(&report);
@@ -422,7 +472,7 @@ mod tests {
         };
         let n = notes(&r);
         assert_eq!(n.len(), 3, "{n:?}");
-        assert!(n[1].contains("queued"));
+        assert!(n[1].contains("does not establish"));
         assert!(n[2].contains("not honoured"));
     }
 
@@ -438,7 +488,7 @@ mod tests {
                 (200, "application/json", testserver::reply(&fits().to_string(), None, 80))
             }
         });
-        let cfg = ProbeConfig { base_url: url, model: "m".into(), api_key: None, engine: EngineKind::LlamaCpp, engine_version: None };
+        let cfg = ProbeConfig { base_url: url, model: "m".into(), api_key: None, engine: EngineKind::LlamaCpp, engine_version: None, context_length: Some(8192), quantization: Some("Q4_K_M".into()) };
         let r = probe(cfg, Arc::new(AtomicBool::new(false)), Arc::new(|_| {})).await.unwrap();
         assert!(r.schema.enforced);
         assert_eq!(r.schema.statuses, vec!["fits"; 3]);
@@ -447,6 +497,49 @@ mod tests {
         assert!(r.parallel.four_tps > 0.0);
         assert_eq!(r.endpoint, "loopback:".to_string() + r.endpoint.split(':').nth(1).unwrap());
         assert_eq!(r.engine, Some(EngineKind::LlamaCpp));
+        let evidence = r.evidence.unwrap();
+        assert_eq!(evidence.correct_items, vec![Some(3); 3]);
+        assert_eq!(evidence.context_length, Some(8192));
+        assert_eq!(evidence.single.thinking.requests, 2);
+        assert_eq!(evidence.four.thinking.requests, 8);
+    }
+
+    #[tokio::test]
+    async fn incomplete_probe_withholds_gain_and_never_saves_raw_server_errors() {
+        let url = testserver::serve(|_| (502, "application/json", r#"{"error":{"message":"private.invalid/key=secret"}}"#.into()));
+        let cfg = ProbeConfig {
+            base_url: url, model: "/private/model.gguf".into(), api_key: Some("secret".into()),
+            engine: EngineKind::LlamaCpp, engine_version: None, context_length: None, quantization: None,
+        };
+        let r = probe(cfg, Arc::new(AtomicBool::new(false)), Arc::new(|_| {})).await.unwrap();
+        assert_eq!(r.parallel.gain, 0.0);
+        assert_eq!(r.parallel.errors, 10);
+        assert_eq!(r.thinking.observed.state, "unknown");
+        assert!(!r.thinking.honoured);
+        let text = serde_json::to_string(&r).unwrap();
+        assert!(!text.contains("private") && !text.contains("secret") && !text.contains("127.0.0.1"));
+    }
+
+    #[tokio::test]
+    async fn cancelling_during_last_phase_prevents_a_partial_report() {
+        let url = testserver::serve(|body| {
+            if body["stream"] == Value::Bool(true) {
+                (200, "text/event-stream", testserver::sse("", &["one"], 1, 30))
+            } else {
+                (200, "application/json", testserver::reply(&fits().to_string(), None, 80))
+            }
+        });
+        let cfg = ProbeConfig {
+            base_url: url, model: "m".into(), api_key: None, engine: EngineKind::LlamaCpp,
+            engine_version: None, context_length: None, quantization: None,
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        let outcome = probe(cfg, cancel.clone(), Arc::new(move |p| {
+            if matches!(p, Progress::Probe { step, .. } if step == "parallel-4") {
+                cancel.store(true, Ordering::Relaxed);
+            }
+        })).await;
+        assert!(outcome.unwrap_err().to_string().contains("cancelled"));
     }
 
     #[tokio::test]
@@ -458,7 +551,7 @@ mod tests {
                 (502, "application/json", "{\"error\":{\"message\":\"structured_output_failed\"}}".into())
             }
         });
-        let cfg = ProbeConfig { base_url: url, model: "m".into(), api_key: None, engine: EngineKind::Strata, engine_version: None };
+        let cfg = ProbeConfig { base_url: url, model: "m".into(), api_key: None, engine: EngineKind::Strata, engine_version: None, context_length: Some(8192), quantization: Some("Q4_K_M".into()) };
         let r = probe(cfg, Arc::new(AtomicBool::new(false)), Arc::new(|_| {})).await.unwrap();
         assert_eq!(r.schema.statuses, vec!["refused"; 3]);
         assert!(!r.thinking.honoured);

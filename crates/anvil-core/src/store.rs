@@ -5,7 +5,7 @@
 //! settings.json
 //! profiles/<name>.toml
 //! results/<id>.json
-//! capabilities/<engine>-<model>.json         (latest capability probe per engine and model)
+//! capabilities/probe-<id>.json             (v2 probe history plus legacy latest-only files)
 //! models/<publisher>/<repo>/<file>.gguf      (the shared library)
 //! engines/llamacpp/<tag>/...                 (engines Anvil installed itself, side by side)
 //! logs/<engine key>.log                       (console of engines Anvil started; .prev.log before)
@@ -605,10 +605,16 @@ impl Store {
         self.root.join("capabilities")
     }
 
-    /// Save a capability probe, replacing the previous one for the same engine and model.
+    /// Keep each new probe. Sanitized model names are neither unique nor
+    /// stable enough to identify a measurement. Leave old files untouched.
     pub fn save_capability(&self, r: &CapabilityReport) -> Result<PathBuf> {
         let dir = self.capabilities_dir();
         std::fs::create_dir_all(&dir).map_err(|e| Error::io_at(&dir, e))?;
+        if r.schema_version == crate::bench::probes::CAPABILITY_SCHEMA {
+            let path = dir.join(format!("probe-{}.json", uuid::Uuid::new_v4()));
+            write_atomic(&path, serde_json::to_string_pretty(r)?.as_bytes())?;
+            return Ok(path);
+        }
         let engine = r.engine.map(|e| serde_json::to_value(e).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default()).unwrap_or_else(|| "unknown".into());
         let name: String = format!("{engine}-{}", r.model)
             .chars()
@@ -948,7 +954,7 @@ mod tests {
     }
 
     #[test]
-    fn capabilities_keep_the_latest_per_engine_and_model() {
+    fn legacy_capabilities_keep_the_latest_per_engine_and_model() {
         let d = tempfile::tempdir().unwrap();
         let s = Store::open(d.path()).unwrap();
         assert!(s.capabilities().unwrap().is_empty());
@@ -964,6 +970,33 @@ mod tests {
         assert_eq!(all.len(), 2);
         assert_eq!(all[0].created_at, "2026-11-29T10:00:00Z");
         assert!(s.capabilities_dir().join("lmstudio-unsloth-Qwen3.6.json").exists());
+    }
+
+    #[test]
+    fn keeps_capability_reruns_and_legacy_files_even_for_colliding_model_slugs() {
+        let d = tempfile::tempdir().unwrap();
+        let s = Store::open(d.path()).unwrap();
+        let mut r = CapabilityReport {
+            schema_version: "anvil-capability/1".into(),
+            engine: Some(EngineKind::LmStudio),
+            model: "private/model".into(),
+            created_at: "2026-12-27T09:59:00Z".into(),
+            ..Default::default()
+        };
+        let legacy = s.save_capability(&r).unwrap();
+        let before = std::fs::read(&legacy).unwrap();
+        r.schema_version = crate::bench::probes::CAPABILITY_SCHEMA.into();
+        r.created_at = "2026-12-27T10:00:00Z".into();
+        let first = s.save_capability(&r).unwrap();
+        let second = s.save_capability(&r).unwrap();
+        assert_ne!(first, second);
+        assert!(!first.file_name().unwrap().to_string_lossy().contains("private"));
+        r.model = "private-model".into();
+        s.save_capability(&r).unwrap();
+        let all = s.capabilities().unwrap();
+        assert_eq!(all.len(), 4);
+        assert_eq!(std::fs::read(&legacy).unwrap(), before);
+        assert!(all.last().unwrap().evidence.is_none());
     }
 
     #[test]
