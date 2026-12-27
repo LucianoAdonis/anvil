@@ -15,6 +15,7 @@ import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { CacheControls, ExpertsField, SamplingFields } from "../components/profiles/ProfileControls";
 import { changedFields, DraftReview, HeldDrafts, fromProfile, spellingClash, type Draft, type HeldDraft, type RestorePoint } from "../components/profiles/DraftReview";
 import { EffectPanel } from "../components/profiles/EffectPanel";
+import { ModelPaths, type ScanState } from "../components/profiles/ModelPaths";
 import { LmStudioLoaded } from "../components/profiles/LmStudioLoaded";
 import { AutoNumberField, GpuLayersField, PerformanceFields, typedValues } from "../components/profiles/TypedFields";
 import { DefaultDetail, DefaultsList, shortContext, type ApplyResult } from "../components/profiles/Defaults";
@@ -43,7 +44,7 @@ const DEFAULT_PROFILE: Omit<Profile, "name"> = {
 const ENGINE_OPTIONS: EngineKind[] = ["lmstudio", "llamacpp", "ollama", "strata", "koboldcpp", "llamafile", "mlxlm", "llamaswap"];
 
 /** Engines that load a GGUF file by path, so the Model box suggests the library's files. */
-const GGUF_ENGINES: EngineKind[] = ["llamacpp", "koboldcpp", "llamafile", "llamaswap"];
+const GGUF_ENGINES: EngineKind[] = ["llamacpp", "koboldcpp", "llamafile"];
 
 /** The first validation problem about one field ("model is required"), from profileValidate. */
 function errorFor(errors: string[], field: string): number {
@@ -191,6 +192,24 @@ export default function Profiles() {
   const startWhenOpen = useRef<string | null>(null);
   const [engines, setEngines] = useState<EngineStatus[]>([]);
   const [library, setLibrary] = useState<LibraryFile[]>([]);
+  const [scan, setScan] = useState<ScanState>("loading");
+  const scanRequest = useRef(0);
+  async function refreshLibrary() {
+    const request = ++scanRequest.current;
+    setScan("loading");
+    try {
+      const files = await api.libraryScan();
+      if (request === scanRequest.current) {
+        setLibrary(files ?? []);
+        setScan("ready");
+      }
+    } catch {
+      if (request === scanRequest.current) {
+        setLibrary([]);
+        setScan("error");
+      }
+    }
+  }
   const [applyBusy, setApplyBusy] = useState(false);
   const [applyResult, setApplyResult] = useState<ApplyResult | null>(null);
   const [restoreOpen, setRestoreOpen] = useState(false);
@@ -203,7 +222,7 @@ export default function Profiles() {
       .catch((e) => { console.error(e); return [] as Profile[]; })
       .finally(() => setLoaded(true));
     api.settingsGet().then((s) => setAdvancedDefault(!!s?.show_advanced)).catch(() => setAdvancedDefault(false));
-    api.libraryScan().then((l) => setLibrary(l ?? [])).catch(() => setLibrary([]));
+    void refreshLibrary();
     // The page never opens empty: the first built-in default for a running engine (or the first
     // one at all) shows what it changes until a profile is picked.
     const enginesP = api.enginesDetect().then((e) => { setEngines(e ?? []); return e ?? []; }).catch(() => { setEngines([]); return [] as EngineStatus[]; });
@@ -228,7 +247,8 @@ export default function Profiles() {
   }
 
   function modelPathFor(engine: EngineKind, model: string): string | null {
-    if (engine === "llamacpp" && /\.gguf$/i.test(model) && /[\\/]/.test(model)) return model;
+    if (engine === "llamaswap") return null;
+    if (GGUF_ENGINES.includes(engine) && /\.gguf$/i.test(model) && /[\\/]/.test(model)) return model;
     return matchFile(model, library)?.path ?? null;
   }
 
@@ -596,7 +616,7 @@ export default function Profiles() {
     const localIds = [...new Set(engines.filter((x) => x.running && x.kind === e.engine)
       .flatMap((x) => x.models.filter((m) => !m.embedding && !m.remote).map((m) => m.id)))];
     const files = library.filter((f) => runnableFile(f) && /\.gguf$/i.test(f.file_name));
-    const installed = takesPath ? files.map((f) => ({ id: f.path, label: f.file_name })) : localIds.map((id) => ({ id, label: id }));
+    const installed = e.engine === "llamaswap" ? [] : takesPath ? files.map((f) => ({ id: f.path, label: f.file_name })) : localIds.map((id) => ({ id, label: id }));
     const presets = defaults?.defaults.filter((d) => d.engine === e.engine && !defaults.status.some((x) => x.id === d.id && x.hidden)) ?? [];
     const preset = presets.find((d) => d.id === presetId);
     const invalid = (field: string) => {
@@ -668,8 +688,8 @@ export default function Profiles() {
                   </select>
                 </Field>
               )}
-              <Field label="Model" help={<HelpTip term="model" />} hint={errorFor(errors, "model") >= 0 ? undefined : takesPath ? "GGUF file path" : "You can also enter an engine model ID."}>
-                <input type="text" value={e.model} placeholder="Model id or file" list={takesPath ? "profile-model-files" : undefined} onChange={(ev) => handleChange("model", ev.target.value)} {...invalid("model")} />
+              <Field label="Model" help={<HelpTip term="model" />} hint={errorFor(errors, "model") >= 0 ? undefined : takesPath ? "GGUF file path" : e.engine === "llamaswap" ? "Path to the llama-swap YAML configuration file" : "You can also enter an engine model ID."}>
+                <input type="text" value={e.model} placeholder={e.engine === "llamaswap" ? "config.yaml" : "Model id or file"} list={takesPath ? "profile-model-files" : undefined} onChange={(ev) => handleChange("model", ev.target.value)} {...invalid("model")} />
               </Field>
               {takesPath && (
                 <datalist id="profile-model-files">
@@ -677,6 +697,10 @@ export default function Profiles() {
                 </datalist>
               )}
             </div>
+            {takesPath && draft && (
+              <ModelPaths profile={e} files={library} scan={scan} onRefresh={() => void refreshLibrary()}
+                onSelect={(field, path) => applyDraft({ ...draft, profile: { ...e, [field]: path } }, "Undo path change")} />
+            )}
           </fieldset>
 
           {!editingOriginal && presets.length > 0 && (
