@@ -3,6 +3,7 @@ import { api, engineMoreApi, engineOpsApi, type CatalogEntry, type EngineKind, t
 import { errorText, num } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
 import AnvilFeed from "../components/AnvilFeed";
+import { ServerDiagnosis, type Capture } from "../components/engines/ServerDiagnosis";
 import { EngineChooser } from "../components/engines/EngineChooser";
 import EngineStatusPanel from "../components/engines/EngineStatusPanel";
 import EngineUpdates from "../components/engines/EngineUpdates";
@@ -109,6 +110,8 @@ export default function Engines() {
   const [installing, setInstalling] = useState<Partial<Record<EngineKind, string>>>({});
   const installJobs = useRef(new Map<number, EngineKind>());
   const finishedJobs = useRef(new Set<number>());
+  const [diagnose, setDiagnose] = useState(false);
+  const [baseline, setBaseline] = useState<Capture | null>(null);
   const [chooser, setChooser] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   // The host OS: the catalog shows engines for it, the rest behind "other systems".
@@ -390,6 +393,7 @@ export default function Engines() {
         actions={
           <>
             <Menu label="Engine tools" buttonLabel="Engine tools" items={[
+              { label: "Diagnose servers", icon: "activity", onSelect: () => setDiagnose(true) },
               { label: "Choose engines", icon: "search", disabled: !catalog.length, onSelect: () => setChooser(true) },
             ]} />
             {hasConsole && <Button icon="terminal" onClick={() => setConsoleOpen(true)}>Console</Button>}
@@ -517,6 +521,8 @@ export default function Engines() {
       <div id="engine-versions"><EngineUpdates onUpdate={(kind) => void handleInstall(kind)} onVersions={setVersionsFor} busy={(kind) => installing[kind] !== undefined} /></div>
       <div id="engine-builds"><LlamaCppBuilds refreshKey={panelsKey} /></div>
 
+      {diagnose && <ServerDiagnosis snapshot={engines} baseline={baseline} onCapture={setBaseline} onClose={() => setDiagnose(false)}
+        onKey={(kind, baseUrl) => { setDiagnose(false); setKeyFor({ kind, baseUrl }); }} />}
       {chooser && <EngineChooser catalog={sortedCatalog} servers={running} os={hostOs} onClose={() => setChooser(false)} />}
       {keyFor && <EngineKeyDialog kind={keyFor.kind} baseUrl={keyFor.baseUrl} onClose={() => setKeyFor(null)} onChanged={() => void refresh()} />}
       {modelsFor && <EngineModels kind={modelsFor} onClose={() => setModelsFor(null)} onChanged={() => { setPanelsKey((k) => k + 1); void refreshEngines({ force: true }); }} />}

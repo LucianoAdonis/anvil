@@ -135,3 +135,112 @@ describe("Installer command previews", () => {
     expect(shellPreview([], "linux")).toBeNull();
   });
 });
+
+describe("Server diagnosis from existing engine status", () => {
+  it("distinguishes a locked endpoint from a ready one and opens settings for just the locked server", async () => {
+    vi.mocked(engineOpsApi.presence).mockResolvedValueOnce({ ...f.presence, engines: [{ ...f.presence.engines[0], server: "locked" }] });
+    await load();
+    const tools = await open("Diagnose servers");
+    const locked = within(tools.getByRole("region", { name: "LM Studio on :1234" }));
+    expect(locked.getByText("Key required")).toBeVisible();
+    const ok = within(tools.getByRole("region", { name: "LM Studio on :1235" }));
+    expect(ok.getByText("Local chat loaded")).toBeVisible();
+    expect(ok.getByText("qwen3.6-35b-a3b")).toBeVisible();
+    fireEvent.click(locked.getByRole("button", { name: "Review API key" }));
+    expect(await screen.findByDisplayValue("http://127.0.0.1:1234")).toBeVisible();
+    expect(engineOpsApi.keySet).not.toHaveBeenCalled();
+    noChanges();
+  });
+
+  it("separates network servers, remote and embedding models, load errors and insufficient contexts", async () => {
+    const [lm, llama] = f.engines;
+    const model = lm.models[0];
+    vi.mocked(api.enginesDetect).mockResolvedValueOnce([
+      lm, { ...llama, models: [
+        { ...model, id: "remote-name", remote: true },
+        { ...model, id: "remote-tag:cloud" },
+        { ...model, id: "failed-model", status: "failed", exit_code: 8 },
+        { ...model, id: "vectors", embedding: true },
+      ] },
+      { ...lm, base_url: "https://server.example:11434", models: [model] },
+    ]);
+    await load();
+    const tools = await open("Diagnose servers");
+    expect(tools.getAllByText("Local chat loaded", { selector: "span" })).toHaveLength(1);
+    expect(tools.getByText("Model load failed")).toBeVisible();
+    expect(tools.getByText("Network server")).toBeVisible();
+    expect(tools.getAllByText("Remote model")).toHaveLength(2);
+    expect(tools.getAllByText("Embedding")).toHaveLength(2);
+    expect(tools.getByText("Failed (exit 8)")).toBeVisible();
+    fireEvent.change(tools.getByLabelText("Minimum loaded context"), { target: { value: "200000" } });
+    expect(tools.getByText("No local model meets this context")).toBeVisible();
+    fireEvent.change(tools.getByLabelText("Show servers"), { target: { value: "ready" } });
+    expect(tools.getByText("No servers match.")).toBeVisible();
+    noChanges();
+  });
+
+  it("compares baseline versions, contexts, model states and arrivals without retaining anything in storage", async () => {
+    await load();
+    const tools = await open("Diagnose servers");
+    fireEvent.click(tools.getByRole("button", { name: "Capture baseline" }));
+    expect(tools.getByText("No changes since capture.")).toBeVisible();
+    fireEvent.click(tools.getByRole("button", { name: "Close dialog" }));
+    const [lm, llama] = f.engines;
+    vi.mocked(api.enginesDetect).mockResolvedValue([
+      { ...lm, base_url: "http://localhost:1235/v1", version: "1.2.3", models: [
+        { ...lm.models[0], context_length: 32768 }, { ...lm.models[1], loaded: true },
+      ] },
+      { ...llama, base_url: "http://127.0.0.1:9000" },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await screen.findByRole("row", { name: "llama.cpp on :9000" });
+    const reopened = await open("Diagnose servers");
+    fireEvent.click(reopened.getByRole("button", { name: "Changes" }));
+    expect(reopened.getByText("Version changed from unknown to 1.2.3.")).toBeVisible();
+    expect(reopened.getByText(/qwen3.6-35b-a3b.*131072.*32768/)).toBeVisible();
+    expect(reopened.getByText(/inkling-2-mini.*Available.*Loaded/)).toBeVisible();
+    expect(reopened.getByText(/No longer listed.*text-embedding-nomic/)).toBeVisible();
+    expect(reopened.getByText("No longer detected.")).toBeVisible();
+    expect(reopened.getByText("Newly detected.")).toBeVisible();
+    expect(JSON.stringify(localStorage)).not.toContain("inkling-2-mini");
+    fireEvent.click(reopened.getByRole("button", { name: "Clear baseline" }));
+    expect(reopened.queryByRole("button", { name: "Changes" })).toBeNull();
+    noChanges();
+  });
+
+  it("copies only the reviewed allowlisted report, excluding raw engine data", async () => {
+    userEvent.setup();
+    const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    try {
+      const lm = f.engines[0];
+      vi.mocked(api.enginesDetect).mockResolvedValueOnce([{ ...lm, version: "/private/version", note: "SECRET",
+        models: [{ ...lm.models[0], id: "/Users/private/model", status: "SECRET" }] }]);
+      await load();
+      const tools = await open("Diagnose servers");
+      fireEvent.click(tools.getByRole("button", { name: "Support report" }));
+      const report = (tools.getByLabelText("Report preview") as HTMLTextAreaElement).value;
+      expect(report).toMatch(/LM Studio.*Local chat loaded/);
+      expect(report).not.toMatch(/private|127\.0\.0\.1|1235|SECRET|cudaMalloc|C:\//);
+      expect(write).not.toHaveBeenCalled();
+      fireEvent.click(tools.getByRole("button", { name: "Copy report" }));
+      expect(await tools.findByText("Copied.")).toBeVisible();
+      expect(write).toHaveBeenCalledExactlyOnceWith(report);
+      noChanges();
+    } finally { write.mockRestore(); }
+  });
+
+  it("refuses captures and reports after failed detection, preserving the last baseline", async () => {
+    await load();
+    const tools = await open("Diagnose servers");
+    fireEvent.click(tools.getByRole("button", { name: "Capture baseline" }));
+    fireEvent.click(tools.getByRole("button", { name: "Close dialog" }));
+    vi.mocked(api.enginesDetect).mockRejectedValueOnce(new Error("Disconnected"));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await screen.findByText("Disconnected");
+    const failed = await open("Diagnose servers");
+    expect(failed.getByText(/Detection failed/)).toBeVisible();
+    expect(failed.getByRole("button", { name: "Replace baseline" })).toBeDisabled();
+    expect(failed.getByRole("button", { name: "Support report" })).toBeDisabled();
+    expect(failed.getByRole("button", { name: "Changes" })).toBeDisabled();
+  });
+});

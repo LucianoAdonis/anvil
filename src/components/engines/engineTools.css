@@ -21,3 +21,11 @@
 .engine-tools .engine-plan { overflow-wrap: anywhere; }
 .engine-tools .engine-plan textarea { display: block; font-family: var(--mono); width: 100%; resize: vertical; }
 .engine-tools .engine-plan pre { white-space: pre-wrap; }
+.engine-tools .engine-check {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.engine-tools .engine-check p { margin: 6px 0 10px; }
+.engine-tools .engine-check li + li { margin-top: 5px; }
