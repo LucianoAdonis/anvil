@@ -1,0 +1,26 @@
+.dash-entry,
+.dash-context {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dash-entry {
+  justify-content: space-between;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.dash-entry > div:first-child {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+.dash-entry .dash-context { margin-top: 4px; }
+.dash-context .dash-filter { width: auto; max-width: 100%; }
+.dash-context > span { min-width: 0; }
+.dash-loaded { display: grid; gap: 8px; min-width: 0; }
+.dash-loaded + .dash-loaded {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
