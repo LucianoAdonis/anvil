@@ -76,7 +76,7 @@ fn read(dir: OwnedFd, parent: &Path, walk: &mut Walk, depth: usize) -> io::Resul
             FileType::Directory => Node::Directory,
             FileType::RegularFile if stat.st_size >= 0 => Node::File(
                 stat.st_size as u64,
-                Some((stat.st_dev as u64, stat.st_ino as u64)),
+                (stat.st_ino != 0).then_some((stat.st_dev as u64, stat.st_ino as u64)),
             ),
             FileType::Symlink => {
                 let target = if recognized(&path) {

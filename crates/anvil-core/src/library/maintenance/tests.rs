@@ -132,7 +132,16 @@ fn flags_isolated_projectors_and_problematic_windows_names() {
         .flags
         .contains(&Flag::IsolatedProjector));
     assert!(entry(&r, "normal/mmproj-F16.gguf").flags.is_empty());
-    for p in ["group/CON.gguf", "foo./x.gguf", "nul/file.gguf", "a:b.gguf"] {
+    for p in [
+        "group/CON.gguf",
+        "foo./x.gguf",
+        "nul/file.gguf",
+        "a:b.gguf",
+        "COM¹.gguf",
+        "LPT².gguf",
+        "PRN .gguf",
+        "CONIN$.gguf",
+    ] {
         assert!(windows_problem(p), "{p}");
     }
     assert!(!windows_problem("group/normal.gguf"));
@@ -266,4 +275,18 @@ fn changes_between_aliases_and_case_uncertainty_never_yield_firm_conclusions() {
     assert_eq!(entry(&r, "ref.gguf").flags, [Flag::UnknownLink]);
     assert_eq!(r.copy_bytes, None);
     assert_eq!(r.linked_bytes, None);
+}
+
+#[cfg(unix)]
+#[test]
+fn terminal_separators_cannot_identify_a_regular_file_as_a_link_target() {
+    use std::os::unix::fs::symlink;
+    let (_tmp, root) = root();
+    file(&root, "x.gguf", 32);
+    symlink("x.gguf/", root.join("slash.gguf")).unwrap();
+    symlink("x.gguf/.", root.join("dot.gguf")).unwrap();
+    let r = inspect(&root, &[]).unwrap();
+    for path in ["slash.gguf", "dot.gguf"] {
+        assert_eq!(entry(&r, path).flags, [Flag::UnknownLink]);
+    }
 }

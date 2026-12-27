@@ -156,8 +156,17 @@ fn safe_add(total: Option<u64>, add: u64) -> Option<u64> {
 
 fn windows_problem(path: &str) -> bool {
     path.split('/').any(|piece| {
+        // Win32 recognizes superscript device numbers and spaces before an extension.
+        let stem = piece
+            .split('.')
+            .next()
+            .unwrap_or(piece)
+            .trim_end_matches(' ')
+            .replace(['¹', '²', '³'], "1");
         piece.ends_with(['.', ' '])
-            || crate::profiles::is_windows_reserved(piece)
+            || crate::profiles::is_windows_reserved(&stem)
+            || stem.eq_ignore_ascii_case("CONIN$")
+            || stem.eq_ignore_ascii_case("CONOUT$")
             || piece.contains(['<', '>', ':', '"', '\\', '|', '?', '*'])
             || piece.chars().any(|c| c.is_control())
     })
@@ -295,6 +304,15 @@ fn inspect(dir: &Path, queue: &[(PathBuf, DownloadState)]) -> Result<Report> {
 // Resolve only against previously observed names. Never access the target.
 // Reject parent traversal after a new path segment: it could be a link itself.
 fn link_destination(root: &Path, path: &Path, target: &Path) -> std::result::Result<PathBuf, Flag> {
+    // Path::components collapses a trailing slash and "/.", both of which
+    // require a directory. Do not mistake a regular file for a resolved link.
+    let raw = target.to_str().ok_or(Flag::UnknownLink)?;
+    if raw.ends_with('/')
+        || raw.ends_with("/.")
+        || (cfg!(windows) && (raw.ends_with('\\') || raw.ends_with("\\.")))
+    {
+        return Err(Flag::UnknownLink);
+    }
     let mut relative = PathBuf::new();
     let segments = if target.is_absolute() {
         target.strip_prefix(root).map_err(|_| Flag::OutsideLink)?
