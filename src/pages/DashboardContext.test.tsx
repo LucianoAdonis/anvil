@@ -18,7 +18,7 @@ const server = engines[1];
 const other = { ...server, base_url: "http://127.0.0.1:8273" };
 const saved = { ...profiles[0], name: "Private-profile", engine: server.kind, model: library[0].path };
 const starts: StartedEngine[] = [server, other].map((s, i) => ({
-  profile: i ? "second" : saved.name, base_url: s.base_url, engine: s.kind, pid: 123 + i, command: [],
+  launch_id: "test-launch-" + i, profile: i ? "second" : saved.name, base_url: s.base_url, engine: s.kind, pid: 123 + i, command: [],
 }));
 const runs = starts.map((s) => ({ ...engineRuns[0], base_url: s.base_url, key: s.profile, pid: s.pid }));
 const snapshot = { detected: [server, other], started: starts, runs, presence: null };
@@ -51,9 +51,21 @@ describe("Dashboard context", () => {
     expect(takeIntent("profiles")).toBe("select:" + saved.name);
     await userEvent.click(within(one).getByRole("button", { name: "Stop llama.cpp" }));
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining("127.0.0.1:8080"));
-    expect(api.engineStop).toHaveBeenCalledWith(saved.name);
-    expect(api.engineStop).toHaveBeenCalledOnce();
+    expect(api.engineStopConfirmed).toHaveBeenCalledWith(saved.name, starts[0].launch_id);
+    expect(api.engineStopConfirmed).toHaveBeenCalledOnce();
+    expect(api.engineStop).not.toHaveBeenCalled();
     expect(api.engineStart).not.toHaveBeenCalled();
+  });
+
+  it("never falls back to stopping by key when a launch ID changes with a reused PID", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    vi.mocked(api.enginesSnapshot).mockResolvedValueOnce({ ...snapshot, started: [starts[0], { ...starts[1], launch_id: null }] });
+    vi.mocked(api.enginesStarted).mockResolvedValueOnce([{ ...starts[0], launch_id: "replacement" }]);
+    render(<Dashboard />);
+    await userEvent.click(await screen.findByRole("button", { name: "Stop llama.cpp" }));
+    expect(await screen.findByText(/running profile changed/i)).toBeVisible();
+    expect(api.engineStop).not.toHaveBeenCalled();
+    expect(api.engineStopConfirmed).not.toHaveBeenCalled();
   });
 
   it("omits Stop for missing PIDs and withholds ambiguous history across loopback interfaces", async () => {
@@ -82,6 +94,7 @@ describe("Dashboard context", () => {
     await userEvent.click(one);
     expect(await screen.findByText(/running profile changed/i)).toBeVisible();
     expect(api.engineStop).not.toHaveBeenCalled();
+    expect(api.engineStopConfirmed).not.toHaveBeenCalled();
   });
 
   it("shows matched history only at the saved local port and links to the correct report or prefilled form", async () => {

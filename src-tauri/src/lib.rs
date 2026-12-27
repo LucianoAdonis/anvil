@@ -124,6 +124,7 @@ pub fn run() {
             commands::engine_install,
             commands::engine_start,
             commands::engine_stop,
+            commands::engine_stop_confirmed,
             commands::engine_launch,
             router_run::router_status,
             router_run::router_start,

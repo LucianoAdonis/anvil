@@ -462,7 +462,7 @@ pub(crate) async fn resolve_and_start(app: &AppHandle, state: &State<'_, AppStat
     if profile.engine == EngineKind::LlamaCpp {
         if profile.name == anvil_core::engines::router::ROUTER_KEY {
             let base = crate::router_run::ensure_router(app, state).await?;
-            return Ok(StartedEngine { profile: profile.name.clone(), engine: EngineKind::LlamaCpp, base_url: base, pid: None, command: vec![], not_applied: vec![], reused: true, note: None, differs: vec![] });
+            return Ok(StartedEngine { launch_id: None, profile: profile.name.clone(), engine: EngineKind::LlamaCpp, base_url: base, pid: None, command: vec![], not_applied: vec![], reused: true, note: None, differs: vec![] });
         }
         match crate::router_run::try_start(app, state, profile, opts.own_server).await? {
             crate::router_run::Routed::Started(started) => return Ok(started),
@@ -602,9 +602,13 @@ pub struct StopOutcome {
 /// Studio, unload the models Anvil loaded and stop the server only when Anvil started it. Then
 /// look again and say what still answers there.
 pub(crate) async fn stop_run(app: &AppHandle, state: &AppState, key: &str) -> Result<StopOutcome> {
+    stop_run_matching(app, state, key, None).await
+}
+
+async fn stop_run_matching(app: &AppHandle, state: &AppState, key: &str, launch_id: Option<String>) -> Result<StopOutcome> {
     let running = state.running.clone();
     let k = key.to_string();
-    let rec = tokio::task::spawn_blocking(move || running.stop(&k)).await.map_err(|e| Error::Other(e.to_string()))??;
+    let rec = tokio::task::spawn_blocking(move || running.stop_matching(&k, launch_id.as_deref())).await.map_err(|e| Error::Other(e.to_string()))??;
     let Some(rec) = rec else {
         return Ok(StopOutcome { stopped: false, message: format!("Anvil holds no run named {key}, so nothing was stopped.") });
     };
@@ -912,6 +916,13 @@ pub async fn suggested_models(state: State<'_, AppState>) -> Result<Vec<Suggeste
 #[tauri::command]
 pub async fn engine_stop(app: AppHandle, state: State<'_, AppState>, profile: String) -> Result<StopOutcome> {
     stop_run(&app, &state, &profile).await
+}
+
+/// The Dashboard never falls back to stopping by name. A launch ID is mandatory.
+#[tauri::command]
+pub async fn engine_stop_confirmed(app: AppHandle, state: State<'_, AppState>, profile: String, launch_id: String) -> Result<StopOutcome> {
+    let _claim = state.running.claim(std::slice::from_ref(&profile))?;
+    stop_run_matching(&app, &state, &profile, Some(launch_id)).await
 }
 
 #[tauri::command]

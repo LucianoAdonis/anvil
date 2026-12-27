@@ -24,6 +24,7 @@ export function mockApi() {
     enginesInstalled: vi.fn().mockResolvedValue(f.installed),
     engineInstall: vi.fn().mockResolvedValue(7),
     engineStart: vi.fn().mockResolvedValue({ profile: "qwen36-lmstudio", engine: "lmstudio", base_url: "http://127.0.0.1:1235", pid: null, command: ["lms", "load"] }),
+    engineStopConfirmed: vi.fn().mockResolvedValue({ stopped: true, message: "Stopped a confirmed run." }),
     engineStop: vi.fn().mockResolvedValue({ stopped: true, message: "Stopped llama.cpp on :9931." }),
     engineLaunch: vi.fn().mockResolvedValue({ profile: "strata-quick", engine: "strata", base_url: "http://127.0.0.1:8080", pid: 4242, command: ["strata", "serve"] }),
     engineLogs: vi.fn().mockResolvedValue(["$ strata serve --profile C:/S/install/strata-qwen36.json", "server ready on 127.0.0.1:8080"]),

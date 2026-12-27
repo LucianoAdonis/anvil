@@ -92,6 +92,8 @@ export interface EngineInstall {
 }
 
 export interface StartedEngine {
+  /** Unique to one ordinary child process spawned in the current app session. */
+  launch_id?: string | null;
   /** Anvil's run key (profile name, or `<engine>-quick`); empty when the server that was
    *  reused is not one Anvil started. */
   profile: string;
@@ -1021,6 +1023,7 @@ export const api = {
   enginesInstalled: () => invoke<EngineInstall[]>("engines_installed"),
   engineInstall: (kind: EngineKind) => invoke<number>("engine_install", { kind }),
   engineStart: (profile: Profile, opts: { replace?: boolean } = {}) => invoke<StartedEngine>("engine_start", { profile, replace: opts.replace ?? false }),
+  engineStopConfirmed: (profile: string, launchId: string) => invoke<StopOutcome>("engine_stop_confirmed", { profile, launchId }),
   engineStop: (profile: string) => invoke<StopOutcome>("engine_stop", { profile }),
   engineLaunch: (req: LaunchRequest) => invoke<StartedEngine>("engine_launch", { req }),
   engineLogs: (profile: string) => invoke<string[]>("engine_logs", { profile }),

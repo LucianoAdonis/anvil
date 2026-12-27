@@ -136,7 +136,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
   useEffect(() => { void checkEngineUpdates(); }, []);
 
   async function stopProfile(server: EngineStatus, owner: StartedEngine) {
-    if (unavailable || stopping || privateView || (owner.pid ?? 0) <= 0) return;
+    if (unavailable || stopping || privateView || !owner.launch_id || (owner.pid ?? 0) <= 0) return;
     if (!window.confirm("Stop " + owner.profile + " at " + cleanServer(server.base_url) + "? Active requests may be interrupted.")) return;
     setStopping(true);
     setActionError(null);
@@ -144,11 +144,11 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
       // Recheck the local process registry after confirmation. A cached run key
       // can disappear, move to another port or be assigned to another process.
       const found = activeRun(server, await api.enginesStarted(), engines.runs);
-      if (!found || found.profile !== owner.profile || found.pid !== owner.pid) {
+      if (!found || found.profile !== owner.profile || found.pid !== owner.pid || found.launch_id !== owner.launch_id) {
         setActionError("The running profile changed. Review the current server before stopping it.");
         return;
       }
-      const outcome = await api.engineStop(owner.profile);
+      const outcome = await api.engineStopConfirmed(owner.profile, owner.launch_id);
       if (!outcome.stopped) setActionError(outcome.message);
     } catch (e) {
       setActionError(errorText(e));
@@ -340,7 +340,7 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
 
                     <div className="package-foot">
                       {profile && open && <Button size="sm" onClick={() => open("profiles", selectProfileIntent(profile.name))}>Saved profile</Button>}
-                      {!privateView && startedFor && (startedFor.pid ?? 0) > 0 && server && !starting && (
+                      {!privateView && startedFor?.launch_id && (startedFor.pid ?? 0) > 0 && server && !starting && (
                         <Button variant="danger" size="sm" icon="stop" disabled={unavailable || stopping} onClick={() => void stopProfile(server, startedFor)}>
                           Stop {c.name}
                         </Button>

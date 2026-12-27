@@ -67,6 +67,7 @@ let profiles: Profile[] = [...f.profiles];
 let settings: Settings = { ...f.settings };
 let cardLinks: CardLink[] = [];
 const started: StartedEngine[] = [];
+let launchSerial = 1;
 /** The port each engine starts on when nothing names one (anvil-core `start_guard::default_start_port`). */
 const PREVIEW_PORT: Partial<Record<StartedEngine["engine"], number>> = { llamacpp: 9931, lmstudio: 1234, ollama: 11434, koboldcpp: 5001, mlxlm: 8090, strata: 8080, llamafile: 8080, llamaswap: 8080 };
 function previewPort(url: string): string {
@@ -147,12 +148,17 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       const again = started.find((x) => x.profile === p.name);
       if (again) return { ...again, reused: true, note: `Profile "${p.name}" is already running on :${previewPort(again.base_url)} (started by Anvil); nothing new was started.` };
       const s: StartedEngine = { profile: p.name, engine: p.engine, base_url: `http://127.0.0.1:${p.port ?? PREVIEW_PORT[p.engine] ?? 8080}`, pid: 4242, command: ["preview"], reused: false, note: null };
+      if (s.engine !== "lmstudio") s.launch_id = "preview-" + launchSerial++;
       started.push(s);
       return s;
     }
+    case "engine_stop_confirmed":
     case "engine_stop": {
       const i = started.findIndex((x) => x.profile === args?.profile);
       if (i < 0) return { stopped: false, message: `Anvil holds no run named ${String(args?.profile)}, so nothing was stopped.` };
+      if (cmd === "engine_stop_confirmed" && (!args?.launchId || started[i].launch_id !== args.launchId)) {
+        return { stopped: false, message: "The confirmed server changed." };
+      }
       const [s] = started.splice(i, 1);
       return { stopped: true, message: `Stopped ${s.engine} on :${previewPort(s.base_url)}.` };
     }
@@ -162,6 +168,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       const again = started.find((x) => x.profile === key);
       if (again) return { ...again, reused: true, note: `A quick launch of ${req.engine} is already running on :${previewPort(again.base_url)} (started by Anvil); nothing new was started.` };
       const s: StartedEngine = { profile: key, engine: req.engine, base_url: `http://127.0.0.1:${req.port ?? PREVIEW_PORT[req.engine] ?? 8080}`, pid: 4242, command: [req.engine, "serve"], reused: false, note: null };
+      if (s.engine !== "lmstudio") s.launch_id = "preview-" + launchSerial++;
       started.push(s);
       return s;
     }

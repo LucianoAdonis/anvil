@@ -75,6 +75,17 @@ describe("browser preview", () => {
     expect(after.models.find((m) => m.id === "gemma-fast")?.state).toBe("unloaded");
   });
 
+  it("does not transfer a Dashboard confirmation to a restarted preview server", () => {
+    const fake = { profile: { name: "fixture-launch", engine: "llamacpp" } };
+    const launch = () => previewAnswer("engine_start", fake) as { launch_id: string };
+    const stop = (launchId: string) => previewAnswer("engine_stop_confirmed", { profile: fake.profile.name, launchId });
+    const first = launch();
+    expect(stop(first.launch_id)).toMatchObject({ stopped: true });
+    const next = launch();
+    expect(stop(first.launch_id)).toMatchObject({ stopped: false });
+    expect(stop(next.launch_id)).toMatchObject({ stopped: true });
+  });
+
   it("reports a run for every start, so a preview start is ready on the next poll", () => {
     const s = previewAnswer("engine_launch", { req: { engine: "llamacpp", port: 9931, model: "gemma" } }) as { profile: string };
     const runs = previewAnswer("engine_runs", undefined) as { key: string; state: string }[];
