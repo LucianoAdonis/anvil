@@ -228,6 +228,7 @@ pub fn run() {
             commands::preset_apply,
             commands::strata_presets,
             // Your build (Builds page)
+            commands::build_budget,
             commands::build_view,
             // Storage insights (Hardware page, Models hint)
             commands::storage_overview,

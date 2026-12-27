@@ -173,6 +173,7 @@ export function mockBenchApi() {
 //   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), buildsApi: mockBuildsApi() }));
 export function mockBuildsApi() {
   return {
+    buildBudget: vi.fn().mockRejectedValue("No catalog in this preview."),
     buildView: vi.fn().mockResolvedValue(f.buildView),
   };
 }

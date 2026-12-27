@@ -3,6 +3,7 @@
 
 pub mod adopt;
 pub mod builds;
+pub mod budget;
 pub mod catalog;
 pub mod fit;
 pub mod gguf;

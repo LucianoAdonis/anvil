@@ -388,6 +388,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       return p;
     }
     case "strata_presets": return f.strataPresetsList;
+    case "build_budget": throw new Error("Use the desktop app to compare the local model catalog with a custom memory budget.");
     case "build_view": return f.buildView;
     case "storage_overview": return f.storageView;
     case "storage_speed_test": return new Promise((resolve) => later(900, () => resolve(f.storageView)));

@@ -2115,6 +2115,19 @@ pub async fn build_view(state: State<'_, AppState>, tier: Option<String>) -> Res
     Ok(view)
 }
 
+/// Compare weight footprints using only bundled or cached GGUF data.
+#[tauri::command(async)]
+pub fn build_budget(
+    state: State<'_, AppState>,
+    baseline: anvil_core::library::builds::PlanBudget,
+    machine: anvil_core::library::budget::Machine,
+    vision: bool,
+    choices: Vec<anvil_core::library::budget::Choice>,
+) -> Result<anvil_core::library::budget::Comparison> {
+    use anvil_core::library::{budget, hub};
+    budget::compare(&hub::load(&state.store.root), baseline, machine, vision, &choices)
+}
+
 /// Every file of a quant (all parts of a split model) is in the library. One part alone used
 /// to mark a 3-part quant as downloaded.
 fn all_parts_present(paths: &[&str], files: &[scan::LibraryFile]) -> bool {

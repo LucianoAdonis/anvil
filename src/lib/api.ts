@@ -2227,8 +2227,33 @@ export interface BuildView {
   tiers: { id: string; name: string; kind: BuildTierKind; memory_gb: number }[];
 }
 
+export interface BudgetMachine {
+  gpu_gib: number;
+  ram_gib: number;
+  shared: boolean;
+  gpu_reserve_gib: number;
+  ram_reserve_gib: number;
+}
+export interface BudgetChoice { model_id: string; quant: string }
+export interface BudgetPlacement { fit: FitLabel; extra_gpu_bytes: number; extra_ram_bytes: number }
+export interface BudgetLoad {
+  resident_bytes: number;
+  disk_bytes: number;
+  projector_bytes: number;
+  before: BudgetPlacement;
+  after: BudgetPlacement;
+}
+export interface BudgetComparison {
+  baseline: BuildView["budget"];
+  proposed: BuildView["budget"];
+  stack: BudgetLoad | null;
+  options: { choice: BudgetChoice; name: string; context: number; load: BudgetLoad }[];
+}
+
 export const buildsApi = {
   /** This PC's tier and plan, or another tier's (`tier`) with that tier's typical memory. */
+  buildBudget: (baseline: BuildView["budget"], machine: BudgetMachine, vision: boolean, choices: BudgetChoice[]) =>
+    invoke<BudgetComparison>("build_budget", { baseline, machine, vision, choices }),
   buildView: (tier: string | null) => invoke<BuildView>("build_view", { tier }),
 };
 
