@@ -1,3 +1,5 @@
+import { StrictMode } from "react";
+import { deferred } from "../test/deferred";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -388,5 +390,75 @@ describe("Installation activity", () => {
       expect(await activity.findByText(/Cannot follow installation progress/)).toBeVisible();
       expect(api.engineInstall).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("Local engine console", () => {
+  const show = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Logs of llama.cpp on :8081" }));
+    return within(await screen.findByRole("dialog", { name: "llama.cpp console" }));
+  };
+  const incoming = (line: string, profile = "qwen36-llama") => {
+    const send = vi.mocked(api.onEngineLog).mock.calls.at(-1)![0];
+    act(() => send({ profile, line }));
+  };
+
+  it("filters by severity and search text, optionally showing surrounding lines", async () => {
+    vi.mocked(api.engineLogs).mockResolvedValueOnce(["startup", "warning: lower context", "before", "error: CUDA allocation", "after", "shutdown"]);
+    await load();
+    const logs = await show();
+    const output = await logs.findByLabelText("Console output");
+    expect(output).toHaveTextContent("shutdown");
+    fireEvent.change(logs.getByLabelText("Log level"), { target: { value: "issues" } });
+    expect(output).toHaveTextContent("lower context");
+    expect(output).not.toHaveTextContent("startup");
+    fireEvent.change(logs.getByLabelText("Find in output"), { target: { value: "cuda" } });
+    expect(output).toHaveTextContent("CUDA allocation");
+    expect(output).not.toHaveTextContent("lower context");
+    fireEvent.click(logs.getByLabelText("Show surrounding lines"));
+    expect(output).toHaveTextContent("before");
+    expect(output).toHaveTextContent("after");
+    expect(output).not.toHaveTextContent("shutdown");
+    fireEvent.change(logs.getByLabelText("Find in output"), { target: { value: "not here" } });
+    expect(logs.getByText("No matching lines.")).toBeVisible();
+    noChanges();
+  });
+
+  it("buffers early lines without duplication, keeps a paused view still and catches up safely in StrictMode", async () => {
+    const pending = deferred<string[]>();
+    vi.mocked(api.engineLogs).mockReturnValueOnce(pending.promise);
+    render(<StrictMode><Engines /></StrictMode>);
+    const logs = await show();
+    incoming("early one");
+    incoming("early two");
+    incoming("other profile", "another");
+    await act(async () => pending.resolve(["start", "early one"]));
+    const output = await logs.findByLabelText("Console output");
+    expect(output.textContent).toBe("start\nearly one\nearly two");
+    fireEvent.click(logs.getByRole("button", { name: "Pause display" }));
+    incoming("next line");
+    expect(await logs.findByText("More output is available.")).toBeVisible();
+    expect(output).not.toHaveTextContent("next line");
+    fireEvent.click(logs.getByRole("button", { name: "Resume display" }));
+    expect(output).toHaveTextContent("next line");
+    expect(output).not.toHaveTextContent("other profile");
+    expect(JSON.stringify(localStorage)).not.toContain("early one");
+    noChanges();
+  });
+
+  it("reports failed reads, continues live output, and ignores a stale reload of the same console", async () => {
+    const pending = deferred<string[]>();
+    vi.mocked(api.engineLogs).mockReturnValueOnce(pending.promise).mockRejectedValueOnce(new Error("History unavailable"));
+    await load();
+    const first = await show();
+    fireEvent.click(first.getByRole("button", { name: "Close panel" }));
+    const next = await show();
+    expect(await next.findByRole("alert")).toHaveTextContent("History unavailable");
+    incoming("new session");
+    await act(async () => pending.resolve(["old session"]));
+    const output = await next.findByLabelText("Console output");
+    expect(output).toHaveTextContent("new session");
+    expect(output).not.toHaveTextContent("old session");
+    noChanges();
   });
 });

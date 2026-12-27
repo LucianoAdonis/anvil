@@ -16,7 +16,7 @@ import RunningNow, { CheckedAgo } from "../components/engines/RunningNow";
 import { cardRow, runningLine, runningRows, type RunningRow } from "../components/engines/running";
 import { libraryChoices, lmsChoice, type ModelOption } from "../components/engines/launchModels";
 import { DecisionNote, RefusalNote, StartedNote } from "../components/engines/StartDecisionNote";
-import { Badge, Button, Card, Chip, Drawer, EmptyState, Icon, Menu, Modal, Notice, PageHeader, ProgressBar, Section, SkeletonCards, type MenuEntry } from "../components/ui";
+import { Badge, Button, Card, Chip, Drawer, Icon, Menu, Modal, Notice, PageHeader, ProgressBar, Section, SkeletonCards, type MenuEntry } from "../components/ui";
 import { engineProfilesIntent, optimizeIntent, useGoTo } from "../lib/nav";
 import { HelpTip } from "../components/help/HelpTip";
 import { ForNewcomers, useExperience } from "../lib/experience";
@@ -28,8 +28,7 @@ import { dismissTimeout, isStarting, refreshEngines, startingLabel, trackStarted
 import { checkEngineUpdates, isOutdated, outdated, UPDATABLE, useEngineUpdates, VERSIONED } from "../lib/engineUpdates";
 import { decisionPort, refusalAfter, type Refusal } from "../lib/startOutcome";
 import { scrollToAnchor, takeJump } from "../lib/jump";
-import { useLineBuffer } from "../lib/lineBuffer";
-import { useTauriEvent } from "../lib/useTauriEvent";
+import { EngineConsole, useEngineConsole } from "../components/engines/EngineConsole";
 
 /** `port: null` lets the start guard use the engine's default port, or the next free one. */
 type LaunchFormState = { kind: EngineKind; model: string; port: number | null };
@@ -101,10 +100,9 @@ export default function Engines() {
   /** The last start's answer: reused (nothing was started) or its note. */
   const [startNote, setStartNote] = useState<StartedEngine | null>(null);
   // The followed run's console: the last 2,000 lines, appended once per frame.
-  const [consoleLog, pushConsoleLine, setConsoleLines] = useLineBuffer();
+  const consoleView = useEngineConsole();
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [consoleTitle, setConsoleTitle] = useState("Console");
-  const consoleProfile = useRef<string | null>(null);
   /** The run a Stop or Restart is working on. */
   const [busyRun, setBusyRun] = useState<string | null>(null);
   const [review, setReview] = useState<EngineKind[] | null>(null);
@@ -114,7 +112,7 @@ export default function Engines() {
   const [catalogOpen, setCatalogOpen] = useState(false);
   // The host OS: the catalog shows engines for it, the rest behind "other systems".
   const [hostOs, setHostOs] = useState<"windows" | "macos" | "linux" | null>(null);
-  useEffect(() => { api.appInfo().then((i) => setHostOs(i?.os ?? null)).catch(() => {}); }, []);
+  useEffect(() => { api.appInfo().then((i) => setHostOs(i?.os ?? null)).catch(() => setHostOs(null)); }, []);
   const [otherOs, setOtherOs] = useState(false);
   const [connectOpen, setConnectOpen] = useState<boolean | null>(null);
   const { level } = useExperience();
@@ -166,14 +164,10 @@ export default function Engines() {
 
   /** The console drawer, following one run's output. */
   function openLogs(key: string, kind: EngineKind) {
-    consoleProfile.current = key;
     setShowInstalls(false);
     setConsoleTitle(`${ENGINE_NAMES[kind]} console`);
-    setConsoleLines(null);
     setConsoleOpen(true);
-    api.engineLogs(key).then((lines) => {
-      if (consoleProfile.current === key) setConsoleLines(lines);
-    }).catch(() => { /* ignore: the console shows "Waiting for output" */ });
+    void consoleView.read(key);
   }
 
   /** Start from the Launch dialog. The start guard decides in Rust; `opts` are "Use port N" and
@@ -267,11 +261,6 @@ export default function Engines() {
     setLoaded(true);
   }
 
-  // Live engine output for the console of the run it follows.
-  useTauriEvent(api.onEngineLog, (e) => {
-    if (e.profile === consoleProfile.current) pushConsoleLine(e.line);
-  }, []);
-
   function showActivity() {
     setShowInstalls(true);
     setConsoleOpen(true);
@@ -346,7 +335,7 @@ export default function Engines() {
       />
     );
   }
-  const hasConsole = !!consoleLog || !!activity.length;
+  const hasConsole = !!consoleView.text || !!consoleView.error || !!activity.length;
 
   return (
     <div className="page">
@@ -529,11 +518,7 @@ export default function Engines() {
         <Drawer title={showInstalls ? "Install activity" : consoleTitle}
           subtitle={showInstalls ? "Latest installer outcome for each engine since opening this page" : "Engine output, newest at the bottom"}
           onClose={() => setConsoleOpen(false)} width={680}>
-          {showInstalls ? <InstallActivity entries={activity} /> : consoleLog ? (
-            <pre className="console" style={{ maxHeight: "none" }}>{consoleLog}</pre>
-          ) : (
-            <EmptyState icon="terminal" title="Waiting for output" compact>Lines appear here as the engine prints them.</EmptyState>
-          )}
+          {showInstalls ? <InstallActivity entries={activity} /> : <EngineConsole text={consoleView.text} issue={consoleView.error} />}
         </Drawer>
       )}
     </div>
