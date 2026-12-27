@@ -2226,6 +2226,7 @@ pub async fn build_view(state: State<'_, AppState>, tier: Option<String>) -> Res
         .ok_or_else(|| Error::Invalid("no build tier matches this machine".into()))?;
     let settings = state.store.settings()?;
     let files = library_files(&state, &settings);
+    view.evidence = Some(builds::evidence::prepare(&data, &view.tier, &view.plan));
     for pick in [view.plan.full_gpu.as_mut(), view.plan.offload.as_mut()].into_iter().flatten() {
         let names: Vec<&str> = pick.files.iter().map(String::as_str).collect();
         pick.downloaded = all_parts_present(&names, &files);
