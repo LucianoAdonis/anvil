@@ -14,6 +14,7 @@ use anvil_core::store::Store;
 mod args;
 mod capacity;
 mod replay;
+mod study;
 mod targets;
 use args::Cmd;
 
@@ -42,6 +43,9 @@ USAGE:
   anvil audit [--json] [--gate]   Check local settings, profiles, results and chats without writing.
                                    Fail with --gate for any issue or incomplete scan.
   anvil results [--json]           List saved results
+  anvil study ID ID ... vs ID ID ... [--pairs] [--json] [--gate]
+                                   Compare two sets of 2 to 8 local speed trials. --gate fails
+                                   for a consistent regression, mixed outcomes or a review.
   anvil targets ID [--first-ms N] [--reply-ms N] [--min-tps N] [--meet PERCENT]
                    [--scenario SCENARIO] [--json] [--gate]
                                    Check one or more targets per recorded request, requiring
@@ -204,6 +208,9 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
         return Ok(());
     }
     let store = Store::open(Store::default_root())?;
+    if c.name == "study" {
+        return study::check(&store, &c);
+    }
     if c.name == "targets" {
         return targets::check(&store, &c);
     }

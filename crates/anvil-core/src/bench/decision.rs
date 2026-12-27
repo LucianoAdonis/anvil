@@ -18,7 +18,7 @@ pub enum Decision {
 
 /// The report lists only measurements shared by the two runs. A nonempty
 /// intersection is not enough to certify the recorded workload.
-fn complete(r: &BenchResult, c: &Comparison) -> bool {
+pub(super) fn complete(r: &BenchResult, c: &Comparison) -> bool {
     if super::repeat::recipe(r).is_err() {
         return false;
     }

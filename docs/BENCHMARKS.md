@@ -197,3 +197,18 @@ anvil targets RUN_ID --scenario chat --first-ms 500 --min-tps 20 --meet 80 --jso
 By default all scenarios are checked separately and every request must qualify. Fractions round up to a whole request. Check the details for the positions of misses among the saved successful replies. Failed requests are counted separately. Observed p95 timings use the nearest rank with at least 20 complete timed requests in that scenario. A small sample cannot establish future reliability.
 
 **Review** means the measurement could not establish the outcome. Noisy or incomplete trials, unconfirmed thinking, unreported parallel slots, errors and early endings can block a pass. A writing-speed target needs measured token counts and a streamed reply. The CLI flag `--gate` makes a missed target or a review return a failing exit status. The check applies to one saved suite, parallel sweep or single side of a thinking pair. It never starts a server.
+
+## Compare groups of trials
+
+Select four to sixteen distinct saved local speed results. In **Compare groups of trials**, assign two to eight results to each side. Review the initial chronological split before comparing. For example, put three runs on the original build in A and three runs after the upgrade in B.
+
+Keep the same model, engine family, recorded machine, Anvil version, workload and confirmed thinking state across both groups. Use a single recorded configuration in each group. A change in more than one setting measures the combined change. The study relies on saved model identifiers and machine summaries. It cannot prove that two files with identical names have identical weights or that machines are physically the same.
+
+Each row checks every A run against every B run with the repeat comparison rules. Three trials on each side produce nine pairs from six trials. These pairs share measurements and are not independent samples. **All improved** or **All regressed** requires unanimity. **No clear direction** means the readings stayed unchanged or within noise. **Mixed** covers inconsistent outcomes, including a combination of improvements and readings within noise. **Review** means a comparison was unreliable. Expand a row to open an individual pair.
+
+```sh
+anvil study A1 A2 A3 vs B1 B2 B3 --pairs
+anvil study A1 A2 A3 vs B1 B2 B3 --json --gate
+```
+
+Replace A1 through B3 with the saved result IDs. The optional gate accepts only unanimous improvements and measurements with no clear direction. It gives no guarantee of equal performance. A refusal, regression, mixed evidence or review returns a nonzero exit code. The JSON includes measurement values, thinking, slots, context and categories of changes. It excludes identifiers and free text. Comparing groups leaves the original repeat links unchanged.

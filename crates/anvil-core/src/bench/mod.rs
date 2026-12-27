@@ -20,6 +20,7 @@ pub mod snapshot;
 pub mod sse;
 pub mod gpu;
 pub mod llmbench;
+pub mod study;
 pub mod suite;
 pub mod targets;
 pub mod toolcheck;

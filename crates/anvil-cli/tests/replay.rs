@@ -111,5 +111,34 @@ fn saved_workload_history_and_regression_exit_code() {
     for invalid in ["targets service", "targets service --reply-ms -4", "targets service --min-tps NaN", "targets a b --meet 30"] {
         run(invalid, false);
     }
+    for (i, speed) in [20., 22., 29., 31.].into_iter().enumerate() {
+        let mut trial = measured.clone();
+        trial.id = format!("private-{i}");
+        trial.created_at = format!("2026-12-26T10:00:0{i}Z");
+        trial.engine_version = Some(if i < 2 { "one".into() } else { "two".into() });
+        trial.hardware = Some(anvil_core::hardware::HardwareSummary {
+            os: "test".into(), cpu: "example".into(), ram_gb: 16, gpus: vec![], vram_gb: 0,
+        });
+        for s in &mut trial.scenarios {
+            for q in &mut s.requests {
+                q.e2e_s = q.ttft_s + 20. / speed;
+                q.decode_tps = speed;
+                q.prompt_tokens = s.prompt_tokens_target as u64;
+                q.prefill_tps = q.prompt_tokens as f64 / q.ttft_s;
+            }
+            s.ttft_s = summarize(&[s.requests[0].ttft_s; 5]);
+            s.prefill_tps = summarize(&[s.requests[0].prefill_tps; 5]);
+            s.decode_tps = summarize(&[speed; 5]);
+            s.prompt_tokens = summarize(&[s.prompt_tokens_target as f64; 5]);
+            s.output_tokens = summarize(&[21.; 5]);
+        }
+        store.save_result(&trial).unwrap();
+    }
+    let study = run("study private-0 private-1 vs private-2 private-3 --gate --json", true);
+    assert!(!study.contains("private-"));
+    assert_eq!(as_json(&study)["rows"][1]["finding"], "improved");
+    assert!(run("study private-2 private-3 vs private-0 private-1 --gate --pairs", false).contains("Regressed"));
+    run("study private-0 private-1 vs private-0 private-1", false);
+    run("study private-0 private-1", false);
     std::fs::remove_dir_all(home).unwrap();
 }

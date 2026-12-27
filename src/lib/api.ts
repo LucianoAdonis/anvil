@@ -1054,6 +1054,7 @@ export const api = {
   benchRun: (req: BenchRequest) => invoke<number>("bench_run", { req }),
   /** The benchmark job running now (to follow it again after leaving the page), or null. */
   benchActive: () => invoke<number | null>("bench_active"),
+  trialStudy: (before: string[], after: string[]) => invoke<TrialStudyReport>("trial_study", { before, after }),
   performanceTargets: (id: string, targets: PerformanceLimits) => invoke<PerformanceReport>("performance_targets", { id, targets }),
   agentCapacity: (ids: string[], limits: CapacityLimits) => invoke<AgentCapacity>("agent_capacity", { ids, limits }),
   resultsList: () => invoke<BenchResult[]>("results_list"),
@@ -1386,6 +1387,26 @@ export interface BenchResultExtras {
   /** Code check tasks and score (run type "code-check"). */
   code_check?: CodeCheckReport | null;
   agents?: MultiAgentReport | null;
+}
+
+interface TrialGroup {
+  count: number;
+  slots: number;
+  context: number;
+}
+export interface TrialStudyReport {
+  before: TrialGroup;
+  after: TrialGroup;
+  thinking: string;
+  changes: string[];
+  clears: boolean;
+  rows: {
+    metric: string;
+    before: string[];
+    after: string[];
+    finding: "improved" | "regressed" | "no_direction" | "mixed" | "review";
+    pairs: { a: number; b: number; trend: "improved" | "regressed" | "unchanged" | "within_noise" | "review"; delta: string }[];
+  }[];
 }
 
 export interface PerformanceLimits {

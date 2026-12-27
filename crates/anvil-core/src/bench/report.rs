@@ -264,6 +264,12 @@ fn change(a: f64, b: f64) -> Option<f64> {
 /// against a real thinking-off run is the classic mistake), or different run types. Warned:
 /// different models, suites, or both sides forced into thinking.
 pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
+    compare_pair(a, b, false)
+}
+
+/// Apply the same measurement guards inside an explicit trial study. This does
+/// not create a repeat link or imply that an unlinked pair was run as a repeat.
+pub(super) fn compare_pair(a: &BenchResult, b: &BenchResult, study: bool) -> Comparison {
     let mut c = Comparison { a: a.id.clone(), b: b.id.clone(), ..Default::default() };
     if a.thinking != b.thinking {
         c.refused.push(format!(
@@ -411,10 +417,12 @@ pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
             }
         }
     }
-    if b.repeat_of.as_deref() == Some(a.id.as_str()) {
+    if study || b.repeat_of.as_deref() == Some(a.id.as_str()) {
         c.repeat = Some(super::repeat::review(a, b, &c, reliable_runs, &flagged_scenarios));
     }
-    c.private_markdown = super::evidence::private_markdown(a, b, &c);
+    if !study {
+        c.private_markdown = super::evidence::private_markdown(a, b, &c);
+    }
     c
 }
 

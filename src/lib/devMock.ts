@@ -232,6 +232,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       simulateBench(job);
       return job;
     }
+    case "trial_study": throw new Error("Use complete saved results in the desktop app to compare trials.");
     case "performance_targets": throw new Error("Use a complete saved benchmark in the desktop app to check targets.");
     case "agent_capacity": throw new Error("Use the desktop app with complete saved agent turns to check capacity.");
     case "workload_plan": return previewWorkload(args?.req as SimWorkload);

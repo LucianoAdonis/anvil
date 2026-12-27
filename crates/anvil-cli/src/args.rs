@@ -40,6 +40,7 @@ fn spec(cmd: &str) -> Option<(&'static [&'static str], &'static [&'static str])>
         "info" => (&["context", "kv"], &[]),
         "bench" => (&["url", "model", "suite", "thinking", "profile"], &["json"]),
         "results" => (&[], &["json"]),
+        "study" => (&[], &["pairs", "json", "gate"]),
         "targets" => (&["first-ms", "reply-ms", "min-tps", "meet", "scenario"], &["json", "gate"]),
         "capacity" => (&["p95", "wall", "fairness", "min-tps", "require-agents"], &["json"]),
         "report" => (&["vs"], &["baseline", "series", "json", "gate"]),

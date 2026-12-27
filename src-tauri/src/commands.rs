@@ -1143,6 +1143,16 @@ pub fn bench_run(app: AppHandle, state: State<'_, AppState>, req: BenchRequest) 
     Ok(job)
 }
 
+/// Compare explicit trial groups without creating artificial repeat links.
+#[tauri::command(async)]
+pub fn trial_study(
+    state: State<'_, AppState>,
+    before: Vec<String>,
+    after: Vec<String>,
+) -> Result<anvil_core::bench::study::Study> {
+    anvil_core::bench::study::from_store(&state.store, &before, &after)
+}
+
 /// Check a saved local speed run without contacting an engine.
 #[tauri::command(async)]
 pub fn performance_targets(
