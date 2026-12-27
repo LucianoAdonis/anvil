@@ -562,7 +562,14 @@ label, .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px
 /* ─── Tables: ruled rows, caps column labels, figures right ─── */
 /* A table sits on the ground like a printed timing sheet: a rule above the labels, a heavier rule
    under them, a hairline under each row, no box. The first and last columns align with the page. */
-.table-wrap { background: transparent; border: 0; border-top: 1px solid var(--rule); border-radius: 0; overflow: auto; }
+.table-wrap { position: relative; background: transparent; border: 0; border-top: 1px solid var(--rule); border-radius: 0; overflow: auto; }
+.table-wrap.more-left { --left-edge: 1; }
+.table-wrap.more-right { --right-edge: 1; }
+.table-wrap.more-left, .table-wrap.more-right {
+  box-shadow: inset 12px 0 12px -10px color-mix(in srgb, var(--focus) calc(var(--left-edge, 0) * 34%), transparent),
+              inset -12px 0 12px -10px color-mix(in srgb, var(--focus) calc(var(--right-edge, 0) * 34%), transparent);
+}
+.table-wrap:focus-visible { outline-offset: -2px; }
 .table-wrap > table { border: 0; border-radius: 0; }
 .table-wrap th:first-child, .table-wrap td:first-child { padding-left: 0; }
 .table-wrap th:last-child, .table-wrap td:last-child { padding-right: 0; }
