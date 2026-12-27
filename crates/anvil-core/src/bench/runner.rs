@@ -800,6 +800,14 @@ pub fn result_shell(cfg: &RunConfig, opts: &RunOptions) -> BenchResult {
         thinking_requested: cfg.thinking.clone(),
         profile: cfg.profile.clone().map(|mut p| {
             p.model = public_model_id(&p.model);
+            p.draft_model = p.draft_model.as_deref().map(public_model_id);
+            p.mmproj = p.mmproj.as_deref().map(public_model_id);
+            // These launch-only fields can contain paths, addresses and credentials.
+            // Keep the sampler and thinking settings used to reproduce a request.
+            p.args.clear();
+            p.env.clear();
+            p.extra.clear();
+            p.allow_loader_env = false;
             p
         }),
         hardware: cfg.hardware.clone(),

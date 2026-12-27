@@ -2,6 +2,13 @@
 import type { BenchProgress, BenchProgressExtra, BenchResult, ResultSetting, ScenarioResult, SettingProvenance, Stats } from "../../lib/api";
 import { RESULT_SETTINGS } from "../../lib/api";
 
+/** A quick UI hint. Rust validates every recorded control before offering live targets. */
+export function repeatUnavailable(r: BenchResult) {
+  if (r.source === "llmbench" || r.run_type === "imported") return "Imported tests use a different workload. Start a local benchmark for a repeatable baseline.";
+  if (!/^loopback(?::\d+)?$/.test(r.endpoint)) return "Repeat is available for local results. Set up hosted and network runs manually.";
+  return null;
+}
+
 /** The thinking state to compare by: observed when known, otherwise requested. */
 export function effectiveThinking(r: BenchResult): string {
   const o = r.thinking_observed;

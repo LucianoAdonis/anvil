@@ -216,6 +216,8 @@ pub struct Comparison {
     /// Differences to keep in mind when it is compared.
     pub warnings: Vec<String>,
     pub rows: Vec<CompareRow>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<super::repeat::Review>,
     /// Quality accuracy and time, when both are quality runs.
     #[serde(default)]
     pub quality: Option<QualityCompare>,
@@ -321,7 +323,11 @@ pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
     if !c.comparable {
         return c;
     }
+    // A length warning in one scenario should not mask the other measurements.
+    let reliable_runs = c.warnings.is_empty();
+    let mut flagged_scenarios = Vec::new();
     for sa in &a.scenarios {
+        let warnings_before = c.warnings.len();
         if let Some(sb) = b.scenarios.iter().find(|x| x.id == sa.id) {
             let early = sa.ended_early > 0 || sb.ended_early > 0;
             if early {
@@ -339,6 +345,9 @@ pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
             let (oa, ob) = (sa.output_tokens.median, sb.output_tokens.median);
             if !early && oa > 0.0 && ob > 0.0 && (oa - ob).abs() / oa.max(ob) > 0.20 {
                 c.warnings.push(format!("{}: the answers differ in length ({oa:.0} vs {ob:.0} tokens), so decode speeds are over different runs", sa.id));
+            }
+            if c.warnings.len() != warnings_before {
+                flagged_scenarios.push(sa.id.as_str());
             }
             let (metric, pa) = super::runner::primary(sa);
             let (_, pb) = super::runner::primary(sb);
@@ -382,6 +391,9 @@ pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
             }
         }
     }
+    if b.repeat_of.as_deref() == Some(a.id.as_str()) {
+        c.repeat = Some(super::repeat::review(a, b, &c, reliable_runs, &flagged_scenarios));
+    }
     c
 }
 
@@ -401,26 +413,45 @@ pub fn compare_markdown(a: &BenchResult, b: &BenchResult) -> String {
     for w in &c.warnings {
         s.push_str(&format!("> **Warning:** {w}\n\n"));
     }
-    s.push_str("| Scenario | Read for | A | B | Change | Decode A | Decode B | TTFT A | TTFT B |\n|---|---|---:|---:|---:|---:|---:|---:|---:|\n");
-    for r in &c.rows {
-        s.push_str(&format!(
-            "| {} | {} | {} | {} | {} | {} | {} | {:.2} | {:.2} |\n",
-            r.scenario,
-            r.metric,
-            f1(r.a_primary),
-            f1(r.b_primary),
-            if r.ended_early {
-                "ended early".to_string()
-            } else if r.within_noise {
-                "within noise".to_string()
-            } else {
-                r.change_pct.map(|x| format!("{x:+.0}%")).unwrap_or_else(|| "n/a".into())
-            },
-            f1(r.a_decode),
-            f1(r.b_decode),
-            r.a_ttft,
-            r.b_ttft
-        ));
+    if let Some(review) = &c.repeat {
+        s.push_str("## Repeat this test\n\n");
+        for (name, r) in [("Baseline", a), ("Repeat", b)] {
+            let slots = r.engine_state.as_ref().and_then(|e| e.reported_parallel()).map(|n| n.to_string()).unwrap_or_else(|| "unknown".into());
+            s.push_str(&format!("- {name} · {} · {} {} · thinking requested {} · observed {} · slots {}\n",
+                r.model, r.engine.display_name(), r.engine_version.as_deref().unwrap_or("(build unknown)"), r.thinking, observed_label(r), slots));
+        }
+        s.push_str("\n| Measure | Baseline | Repeat | Change | Result |\n|---|---:|---:|---:|---|\n");
+        for m in &review.measures {
+            s.push_str(&format!("| {} | {} | {} | {} | {} |\n", m.metric, m.before, m.after, m.delta, m.trend.label()));
+        }
+        s.push('\n');
+        for note in &review.notes {
+            s.push_str(&format!("> {note}\n\n"));
+        }
+        return s;
+    }
+    if !c.rows.is_empty() {
+        s.push_str("| Scenario | Read for | A | B | Change | Decode A | Decode B | TTFT A | TTFT B |\n|---|---|---:|---:|---:|---:|---:|---:|---:|\n");
+        for r in &c.rows {
+            s.push_str(&format!(
+                "| {} | {} | {} | {} | {} | {} | {} | {:.2} | {:.2} |\n",
+                r.scenario,
+                r.metric,
+                f1(r.a_primary),
+                f1(r.b_primary),
+                if r.ended_early {
+                    "ended early".to_string()
+                } else if r.within_noise {
+                    "within noise".to_string()
+                } else {
+                    r.change_pct.map(|x| format!("{x:+.0}%")).unwrap_or_else(|| "n/a".into())
+                },
+                f1(r.a_decode),
+                f1(r.b_decode),
+                r.a_ttft,
+                r.b_ttft
+            ));
+        }
     }
     if let Some(q) = &c.quality {
         s.push_str(&format!(

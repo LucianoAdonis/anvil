@@ -78,8 +78,20 @@ fn sweep_urls(state: &AppState, settings: &anvil_core::store::Settings) -> Vec<S
 /// One detection sweep (each address once, all at the same time, each with its stored key).
 /// Every view's engine list comes from this.
 pub async fn sweep(state: &AppState) -> Result<Vec<EngineStatus>> {
+    sweep_scope(state, false).await
+}
+
+/// Repeat only needs local targets. Do not contact configured remote endpoints for a review.
+pub async fn local_sweep(state: &AppState) -> Result<Vec<EngineStatus>> {
+    sweep_scope(state, true).await
+}
+
+async fn sweep_scope(state: &AppState, local_only: bool) -> Result<Vec<EngineStatus>> {
     let settings = state.store.settings()?;
-    let urls = sweep_urls(state, &settings);
+    let mut urls = sweep_urls(state, &settings);
+    if local_only {
+        urls.retain(|url| detect::is_loopback(url));
+    }
     let table = key_table(state);
     let mut found = detect::detect_urls(&urls, move |url| {
         let n = anvil_core::secrets::normalize_endpoint(url);

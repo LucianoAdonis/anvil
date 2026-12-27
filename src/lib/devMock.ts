@@ -13,6 +13,7 @@ import type { CardLink, FitEstimate, HardwareInfo, CatalogEntry, DownloadItem, E
 import type { OptimizeRequest, PromptLibrary, Recommendation, SavedPrompt } from "./api";
 import type { ChatFolder, ChatLibrary, ChatMemory, SavedChat } from "./api";
 import type { ChatDefaults, ChatPreset, ChatPresetView } from "./api";
+import type { BenchResult, Comparison, RepeatTarget } from "./api";
 
 declare global {
   interface Window {
@@ -36,6 +37,8 @@ function raceRun(id: string, created: string, engine: "llamacpp" | "lmstudio" | 
   const chat = base.scenarios[0];
   return {
     ...base, id, created_at: created, engine, engine_version: version, validity,
+    thinking_observed: { state: "off", requests: 3, thinking_requests: 0, reasoning_chars: 0, reasoning_tokens: 0, signals: {} },
+    engine_state: { source: "preview", context: 32768, parallel: 4, quant: "Q4_K_M" },
     validity_notes: validity === "invalid" ? ["chat: 3 of 3 requests failed (server returned 500)"] : [],
     scenarios: [{ ...chat, decode_tps: { ...chat.decode_tps, median: decode }, prefill_tps: { ...chat.prefill_tps, median: prefill } }],
   };
@@ -45,7 +48,8 @@ const PREVIEW_RACE = [
   raceRun("20261126-210000-qwen3.6-35b-a3b", "2026-11-26T21:00:00Z", "lmstudio", null, 198.2, 860),
   raceRun("20261126-213000-qwen3.6-35b-a3b", "2026-11-26T21:30:00Z", "ollama", "0.12.3", 174.9, 610, "invalid"),
 ];
-const PREVIEW_RESULTS = () => [PREVIEW_RACE[0], ...f.results, PREVIEW_RACE[1], PREVIEW_RACE[2], f.unverifiedResult, f.qualityResult, f.codeCheckResult, f.agentResult, f.sweepResult];
+const repeated: BenchResult[] = [];
+const PREVIEW_RESULTS = (): BenchResult[] => [...repeated, PREVIEW_RACE[0], ...f.results, PREVIEW_RACE[1], PREVIEW_RACE[2], f.unverifiedResult, f.qualityResult, f.codeCheckResult, f.agentResult, f.sweepResult];
 
 const health: EngineHealthInfo[] = [
   { kind: "lmstudio", name: "LM Studio", base_url: "http://127.0.0.1:1235", running: true, version: "0.3.31", response_time_ms: 12, model_loaded: "qwen3.6-35b-a3b", context_length: 131072 },
@@ -68,7 +72,7 @@ function later(ms: number, fn: () => void) {
   window.setTimeout(fn, ms);
 }
 
-function simulateBench(job: number) {
+function simulateBench(job: number, repeat?: BenchResult) {
   const steps: unknown[] = [
     { type: "warmup" },
     { type: "scenario", index: 0, total: 2, id: "chat" },
@@ -77,7 +81,10 @@ function simulateBench(job: number) {
     { type: "finished" },
   ];
   steps.forEach((data, i) => later(500 * (i + 1), () => void emit("job://progress", { job, kind: "bench", data })));
-  later(500 * (steps.length + 1), () => void emit("job://done", { job, kind: "bench", ok: true, message: "Benchmark saved", value: null }));
+  later(500 * (steps.length + 1), () => {
+    if (repeat) repeated.unshift(repeat);
+    void emit("job://done", { job, kind: "bench", ok: true, message: "Benchmark saved", value: repeat?.id ?? null });
+  });
 }
 
 let queue: DownloadItem[] = [...f.downloadItems];
@@ -210,6 +217,27 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       return job;
     }
     case "results_list": return PREVIEW_RESULTS();
+    case "bench_repeat_preview":
+    case "bench_repeat_start": {
+      const r = PREVIEW_RESULTS().find((item) => item.id === args?.id);
+      if (!r) throw new Error("Select a saved result to preview.");
+      if (r.suite !== "quick" || r.validity !== "valid" || !r.scenarios.length) {
+        throw new Error("In the browser preview, choose a valid Quick test to simulate a repeat.");
+      }
+      const target: RepeatTarget = {
+        ...f.repeatPreview.targets[0], base_url: "http://127.0.0.1:" + r.endpoint.split(":")[1],
+        engine: r.engine, endpoint: r.endpoint, model: r.model, version: r.engine === "llamacpp" ? "b11600" : "0.3.31",
+      };
+      if (cmd === "bench_repeat_preview") return { ...f.repeatPreview, targets: [target] };
+      const job = nextJob++;
+      const chat = r.scenarios[0];
+      simulateBench(job, {
+        ...r, id: `preview-repeat-${job}`, repeat_of: r.id, created_at: new Date().toISOString(), shared: null,
+        engine_version: target.version, engine_state: { source: "preview", parallel: target.slots, context: target.context, quant: target.quant },
+        scenarios: [{ ...chat, ttft_s: { ...chat.ttft_s, median: chat.ttft_s.median * 1.5 }, decode_tps: { ...chat.decode_tps, median: chat.decode_tps.median * 1.121 } }],
+      });
+      return job;
+    }
     case "bench_preflight": return f.preflight;
     case "bench_run_types": return f.runTypes;
     case "bench_run_typed": {
@@ -229,12 +257,30 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       const all = PREVIEW_RESULTS();
       const ra = all.find((r) => r.id === a);
       const rb = all.find((r) => r.id === b);
+      if (ra && rb && rb.repeat_of === a) {
+        const wait = (r: BenchResult) => Math.round(r.scenarios[0].ttft_s.median * 1000) + " ms";
+        const speed = (r: BenchResult) => r.scenarios[0].decode_tps.median.toFixed(1) + " tok/s";
+        const measures = [wait, speed].map((format, i) => ({ ...f.repeatReview.measures[i], before: format(ra), after: format(rb) }));
+        return { ...f.comparisonOk, a, b, warnings: [], rows: [], repeat: { measures, notes: [] } };
+      }
       return ra && rb && ra.thinking === rb.thinking ? f.comparisonOk : f.comparisonRefused;
     }
     case "result_import_llmbench": return f.importedResult;
     case "result_export_llmbench": return '{"schema":"llmbench-result/2"}';
     case "result_delete": return null;
-    case "result_markdown": return "# Anvil benchmark: qwen3.6-35b-a3b\n\nEngine: LM Studio, thinking off, suite quick\n\n| scenario | ttft | decode tok/s |\n|---|---|---|\n| chat | 0.08 s | 212.4 |\n";
+    case "result_markdown": {
+      const r = PREVIEW_RESULTS().find((item) => item.id === args?.id) ?? PREVIEW_RACE[0];
+      if (args?.compareTo) {
+        const comparison = handle("result_compare", { a: r.id, b: args.compareTo }) as Comparison;
+        if (comparison.repeat) {
+          const lines = comparison.repeat.measures.map((m) => [m.metric, m.before, m.after, m.delta, m.trend].join(" | "));
+          return ["# Repeat this test", "", "Measure | Baseline | Repeat | Change | Result", "---|---|---|---|---", ...lines].join("\n");
+        }
+      }
+      return ["# Anvil benchmark · " + r.model, "", [r.engine, r.engine_version, "thinking " + r.thinking, r.suite].filter(Boolean).join(" · "),
+        "", "Scenario | TTFT (s) | Decode (tok/s)", "---|---|---",
+        ...r.scenarios.map((sc) => [sc.id, sc.ttft_s.median.toFixed(2), sc.decode_tps.median.toFixed(1)].join(" | "))].join("\n");
+    }
     case "settings_get": return settings;
     case "settings_save": settings = { ...(args?.settings as Settings) }; return null;
     case "share_info": return { available: true, enabled: true, community_url: settings.community_url };

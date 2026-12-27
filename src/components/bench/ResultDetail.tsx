@@ -5,7 +5,7 @@ import type { BenchResult } from "../../lib/api";
 import { errorText, seconds, tps } from "../../lib/format";
 import { BarChart, LineChart } from "./charts";
 import GpuTimeline from "./GpuTimeline";
-import { endedEarly, findPair, requestCount, gains, legacySettings, outputText, pairRows, pct, promptText, settingName, settingRows, spread, spreadTitle, sweepPoints, TOOL_VERDICT } from "./logic";
+import { endedEarly, findPair, repeatUnavailable, requestCount, gains, legacySettings, outputText, pairRows, pct, promptText, settingName, settingRows, spread, spreadTitle, sweepPoints, TOOL_VERDICT } from "./logic";
 import { ForcedWarning, ThinkingCell } from "./Thinking";
 import { Badge, Button, Chip, Menu, Notice } from "../ui";
 import { canMakeCard } from "./cardFromResult";
@@ -274,7 +274,9 @@ function QuickReadout({ r }: { r: BenchResult }) {
       </table>
       <p className="small muted">
         These are medians. A model can write faster (decode) and still take longer to start (TTFT).
-        Change one setting, repeat Quick, then select both saved results and choose <strong>Compare</strong>.
+        {repeatUnavailable(r)
+          ? " Run Quick again and select both saved results to compare them."
+          : <> Change one setting, then choose <strong>Repeat this test</strong> to compare it with this run.</>}
       </p>
     </section>
   );

@@ -172,6 +172,8 @@ pub fn run() {
             commands::engine_health,
             commands::bench_run_types,
             commands::bench_run_typed,
+            commands::bench_repeat_preview,
+            commands::bench_repeat_start,
             commands::capability_probe,
             commands::capabilities_list,
             commands::result_compare,

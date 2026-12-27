@@ -4,8 +4,9 @@ import { benchApi, ENGINE_NAMES } from "../../lib/api";
 import type { BenchResult, Comparison } from "../../lib/api";
 import { dateTime, errorText, seconds, tps } from "../../lib/format";
 import { LineChart } from "./charts";
-import { observedLabel, pct, settingRows, sweepPoints } from "./logic";
-import { Badge } from "../ui";
+import { observedLabel, pct, sweepPoints } from "./logic";
+import { Badge, TableWrap } from "../ui";
+import { RepeatSummary, savedSetup, SetupDiff } from "./RepeatTest";
 
 export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }) {
   const [c, setC] = useState<Comparison | null>(null);
@@ -33,21 +34,22 @@ export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }
 
   return (
     <section className="card compare-view" aria-label="Comparison">
+      {c.repeat && c.comparable && <RepeatSummary review={c.repeat} />}
       <h3>Compared runs</h3>
       <table aria-label="Compared runs">
         <thead><tr><th>Run</th><th>Engine and model</th><th>Thinking</th><th>Slots</th></tr></thead>
         <tbody>
           {[a, b].map((r, i) => {
-            const slots = settingRows(r).find((s) => s.setting === "slots");
+            const slots = savedSetup(r).slots;
             return (
               <tr key={r.id}>
-                <td title={r.id}>{i === 0 ? "A" : "B"}<div className="cell-sub">{dateTime(r.created_at)}</div></td>
+                <td title={r.id}>{i === 0 ? "A" : "B"}{c.repeat && (i === 0 ? " · Baseline" : " · Repeat")}<div className="cell-sub">{dateTime(r.created_at)}</div></td>
                 <td>
                   {ENGINE_NAMES[r.engine] ?? r.engine} {r.engine_version}
                   <div className="cell-sub">{r.model}{r.label && ` · ${r.label}`}</div>
                 </td>
                 <td>requested {r.thinking_requested || r.thinking || "default"}<div className="cell-sub">observed {observedLabel(r)}</div></td>
-                <td>{slots?.value || "unknown"}{slots?.provenance === "profile" && <div className="cell-sub">assumed</div>}</td>
+                <td>{slots?.value || "unknown"}{slots?.assumed && <div className="cell-sub">assumed</div>}</td>
               </tr>
             );
           })}
@@ -64,7 +66,8 @@ export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }
           {c.warnings.map((w) => (
             <div key={w} className="notice">Warning: {w}</div>
           ))}
-          {c.quality && (
+          {c.repeat && <SetupDiff baseline={a} current={b} />}
+          {!c.repeat && c.quality && (
             <table>
               <thead><tr><th></th><th className="num">Accuracy</th><th className="num">Time for all questions</th></tr></thead>
               <tbody>
@@ -113,7 +116,8 @@ export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }
               series={[{ name: `A ${name(a)}`, points: sweepA }, { name: `B ${name(b)}`, points: sweepB }]}
             />
           )}
-          {c.rows.length > 0 && c.agents.length === 0 && (
+          {!c.repeat && c.rows.length > 0 && c.agents.length === 0 && (
+            <TableWrap>
             <table>
               <caption className="small muted">Change is measured from A to B for the indicated metric. Check the wait for the first token (TTFT) separately from writing speed (decode).</caption>
               <thead><tr><th>Scenario</th><th>Read for</th><th className="num">A</th><th className="num">B</th><th className="num">Change</th><th className="num">Decode A</th><th className="num">Decode B</th><th className="num">TTFT A</th><th className="num">TTFT B</th></tr></thead>
@@ -141,6 +145,7 @@ export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }
                 ))}
               </tbody>
             </table>
+            </TableWrap>
           )}
         </>
       )}

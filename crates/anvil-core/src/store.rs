@@ -545,6 +545,18 @@ impl Store {
         Ok(out)
     }
 
+    /// Read one saved result by its own ID. A renamed file cannot stand in for the baseline.
+    pub fn result(&self, id: &str) -> Result<BenchResult> {
+        check_name(id)?;
+        let path = self.results_dir().join(format!("{id}.json"));
+        let data = std::fs::read_to_string(&path).map_err(|e| Error::io_at(&path, e))?;
+        let result: BenchResult = serde_json::from_str(strip_bom(&data))?;
+        if result.id != id {
+            return Err(Error::Invalid("The saved result ID changed. Reopen the result.".into()));
+        }
+        Ok(result)
+    }
+
     pub fn delete_result(&self, id: &str) -> Result<()> {
         check_name(id)?;
         let p = self.results_dir().join(format!("{id}.json"));

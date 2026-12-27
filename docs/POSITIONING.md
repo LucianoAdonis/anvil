@@ -1,6 +1,6 @@
 # Did that change help my local model?
 
-**Proposal after 0.9.0.** Help people who already run a model on Windows or macOS decide which settings to keep. One test shows where they wait. Repeating it after a change can show whether it helped.
+**Focus for 0.10.0.** Help people who already run a model on Windows or macOS decide which settings to keep. One test shows where they wait. Repeating it after a change can show whether it helped.
 
 ## Three audiences to test
 
@@ -21,7 +21,7 @@ The [bundled dataset](../data/builds.json) dated 2026-11-30 contains 46 reports.
 An [Ollama user](https://github.com/ollama/ollama/issues/17631) reported faster generation after an update but a longer wait before speech could start.
 
 1. In [Benchmarks](BENCHMARKS.md), check the running model and select **Speed suite → Quick**. Compare time to first token (**TTFT**) and writing speed (**Decode**) for short chat and a prompt of about 4K tokens. In Standard, the [reference PC](RESULTS-exia.md#a-qwen38-27b-fully-on-the-gpu) wrote near 72 tokens/s in both scenarios while the wait rose from 0.25 to 1.16 seconds.
-2. Change one thing, such as the [llama.cpp build](ENGINE-VERSIONS.md). Repeat with the same suite, model file, hardware, context, slots and thinking. Select both results and choose **Compare**.
+2. Change one thing, such as the [llama.cpp build](ENGINE-VERSIONS.md). Open the baseline and choose [**Repeat this test**](BENCHMARKS.md#repeat-this-test). Confirm the same model file, hardware, context, slots and thinking before running.
 3. [Compare](../crates/anvil-core/src/bench/report.rs) refuses different run types and mismatched requested or effective thinking. Missing observations fall back to the request. Other differences may only warn. Check the settings and repeat noisy runs before saving a [profile](OPTIMIZE.md). Automatic [tuning](TUNER.md) covers llama.cpp.
 
 ## Why two agents looked right until the next test
@@ -57,6 +57,6 @@ A fork can copy every feature. Earn repeat visits with a public record of what h
 Use voluntary sessions and follow-ups. These thresholds are proposals.
 
 1. If fewer than seven of ten local model users can distinguish first-token delay from writing speed unaided after Quick, simplify the result.
-2. If four or more of those ten reuse Anvil to keep or reject a change within 14 days, prototype **Repeat this test** from a saved result. Show changed or unknown inputs before Run. Otherwise investigate how often this decision arises.
+2. Watch whether people use **Repeat this test** to keep or reject a change within 14 days. If fewer than four of ten do, ask when they last had to make that decision and where the repeat flow got in the way.
 3. Give six local coding-agent users the worked example. If at least four validate a concurrency choice against real work within 14 days, test a dedicated entry point. Otherwise keep the guide.
 4. Ask five readers to check a claim against the official example. If fewer than four can find the engine build and the run that changed the answer, improve the source links before expanding rankings.

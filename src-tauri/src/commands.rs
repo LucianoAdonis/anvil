@@ -1397,7 +1397,7 @@ pub async fn hf_model_info(repo: String) -> Result<hf::HfModelInfo> {
 
 // ---- Benchmarks: run types, capability probes, comparisons, llmbench files ----
 
-use anvil_core::bench::{llmbench, modes, probes};
+use anvil_core::bench::{llmbench, modes, probes, repeat, snapshot};
 
 #[tauri::command]
 pub fn bench_run_types() -> Vec<modes::RunType> {
@@ -1408,11 +1408,43 @@ pub fn bench_run_types() -> Vec<modes::RunType> {
 /// The job's done value lists the saved result ids, comma-separated.
 #[tauri::command]
 pub fn bench_run_typed(app: AppHandle, state: State<'_, AppState>, req: modes::TypedRequest) -> Result<u64> {
+    start_typed_job(app, &state, req, None)
+}
+
+async fn repeat_setup(state: &AppState, id: &str) -> Result<(BenchResult, repeat::Preview)> {
+    let baseline = state.store.result(id)?;
+    let recipe = repeat::recipe(&baseline)?;
+    let engines = crate::engine_extras::local_sweep(state).await?;
+    let mut targets = repeat::targets(&baseline, &engines);
+    let client = detect::loopback_client(std::time::Duration::from_secs(3));
+    for target in &mut targets {
+        let key = crate::engine_extras::key_for(state, &target.base_url);
+        if let Some(s) = snapshot::read(&client, &target.base_url, target.engine, &target.model, key.as_deref()).await {
+            target.observe(s);
+        }
+    }
+    Ok((baseline, repeat::Preview { recipe, targets }))
+}
+
+/// Read-only discovery. No warmup, inference, engine launch or model load.
+#[tauri::command]
+pub async fn bench_repeat_preview(state: State<'_, AppState>, id: String) -> Result<repeat::Preview> {
+    Ok(repeat_setup(&state, &id).await?.1)
+}
+
+#[tauri::command]
+pub async fn bench_repeat_start(app: AppHandle, state: State<'_, AppState>, id: String, target: repeat::Target) -> Result<u64> {
+    let (baseline, preview) = repeat_setup(&state, &id).await?;
+    let req = repeat::request(&baseline, &target, &preview.targets)?;
+    start_typed_job(app, &state, req, Some(baseline))
+}
+
+fn start_typed_job(app: AppHandle, state: &AppState, req: modes::TypedRequest, baseline: Option<BenchResult>) -> Result<u64> {
     // Fail fast on a bad request instead of inside the job.
     modes::base_config(&req, None)?;
     let mut req = req;
     if req.api_key.as_deref().map(str::is_empty).unwrap_or(true) {
-        req.api_key = crate::engine_extras::key_for(&state, &req.base_url);
+        req.api_key = crate::engine_extras::key_for(state, &req.base_url);
     }
     let (job, cancel) = state.jobs.start_bench()?;
     let jobs = state.jobs.clone();
@@ -1423,7 +1455,10 @@ pub fn bench_run_typed(app: AppHandle, state: State<'_, AppState>, req: modes::T
         let on_progress: Arc<dyn Fn(Progress) + Send + Sync> = Arc::new(move |p| {
             let _ = app2.emit("job://progress", JobProgress { job, kind: "bench", data: p });
         });
-        let r = modes::run_typed(req, hw, cancel, on_progress).await.and_then(|results| {
+        let r = modes::run_typed(req, hw, cancel, on_progress).await.and_then(|mut results| {
+            if let Some(original) = &baseline {
+                repeat::link(original, &mut results);
+            }
             let mut ids = Vec::new();
             for res in &results {
                 store.save_result(res)?;

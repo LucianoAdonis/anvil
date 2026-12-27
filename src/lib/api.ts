@@ -1265,6 +1265,8 @@ export interface MultiAgentReport {
 
 /** Fields newer results carry next to BenchResult's; older files may lack them. */
 export interface BenchResultExtras {
+  /** Local result ID only. Replay targets and credentials are never saved. */
+  repeat_of?: string | null;
   thinking_requested?: string;
   thinking_observed?: ThinkingObserved | null;
   thinking_forced?: boolean;
@@ -1341,7 +1343,44 @@ export interface CompareRow {
   b_aggregate: number;
 }
 
+/** Ephemeral identity and observed setup returned by local detection. */
+export interface RepeatTarget {
+  base_url: string;
+  model: string;
+  engine: EngineKind;
+  endpoint: string;
+  version: string | null;
+  context: number | null;
+  slots: number | null;
+  quant: string | null;
+  kv_type: string | null;
+  flash_attention: boolean | null;
+}
+
+export interface RepeatPreview {
+  recipe: {
+    workload: string;
+    context_needed: number | null;
+    levels: number[] | null;
+    agent_turns: number | null;
+    passes: number | null;
+  };
+  targets: RepeatTarget[];
+}
+
+export interface RepeatReview {
+  notes: string[];
+  measures: {
+    metric: string;
+    before: string;
+    after: string;
+    delta: string;
+    trend: "improved" | "regressed" | "within_noise" | "unchanged" | "review";
+  }[];
+}
+
 export interface Comparison {
+  repeat?: RepeatReview | null;
   a: string;
   b: string;
   comparable: boolean;
@@ -1363,6 +1402,8 @@ export type BenchProgressExtra =
   | { type: "probe"; step: string; detail: string };
 
 export const benchApi = {
+  repeatPreview: (id: string) => invoke<RepeatPreview>("bench_repeat_preview", { id }),
+  repeatStart: (id: string, target: RepeatTarget) => invoke<number>("bench_repeat_start", { id, target }),
   runTypes: () => invoke<RunTypeInfo[]>("bench_run_types"),
   runTyped: (req: TypedBenchRequest) => invoke<number>("bench_run_typed", { req }),
   capabilityProbe: (req: ProbeRequest) => invoke<number>("capability_probe", { req }),

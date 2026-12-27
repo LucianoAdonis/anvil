@@ -10,6 +10,7 @@ pub mod metrics;
 pub mod modes;
 pub mod probes;
 pub mod quality;
+pub mod repeat;
 pub mod report;
 pub mod runner;
 pub mod snapshot;
@@ -110,6 +111,9 @@ pub struct BenchResult {
     /// "suite", "thinking-pair", "parallel-sweep", "quality", "multi-agent", "tool-check", "code-check" or "imported".
     #[serde(default = "default_run_type")]
     pub run_type: String,
+    /// ID of the local baseline for a repeat. The live target never goes in the link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat_of: Option<String>,
     /// Shared by the results of one multi-part run (the two halves of a thinking pair).
     #[serde(default)]
     pub group: Option<String>,
@@ -189,6 +193,7 @@ impl Default for BenchResult {
             thinking_observed: None,
             thinking_forced: false,
             run_type: default_run_type(),
+            repeat_of: None,
             group: None,
             label: None,
             source: None,

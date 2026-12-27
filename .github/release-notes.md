@@ -14,12 +14,12 @@ Anvil manages local AI engines, helps you choose models that fit your computer a
 
 ## New in this release
 
-Anvil 0.9.0 brings news and new engine listings to the app between releases.
+Anvil 0.10.0 introduces **Repeat this test**. After an engine update or a settings change, see what got faster, what got slower and where you need more evidence.
 
-- **From Anvil.** On Home, choose **Refresh feed** to see news and blog articles in English or Spanish. Hide or restore entries at any time. The last successful refresh stays available offline.
-- **Engine listings.** On Engines, browse projects for your system or choose **All platforms**. Listings open on GitHub. They cannot install software, launch engines or change your server settings.
-- **Code check.** In Benchmarks, see how many of ten JavaScript projects a model can fix. Hidden tests grade the work. Results include time per task and, when available, GPU energy per solved task.
-- **Performance cards.** On supported builds, choose **Get a short link** for a public preview or embed. You can delete the online card from the same dialog. **Copy link** still works without uploading the card.
+- Open a saved local result in **Benchmarks**, choose **Repeat this test** and review the loaded model alongside the original setup. Anvil highlights changes to the build, context, parallel slots and other reported settings.
+- Choose **Run repeat** to reuse the saved workload and request settings. Anvil checks the loaded model again and saves a new result. You can reopen **Compare with baseline** from that result later.
+- Read **What changed** to compare first-token wait, writing speed, throughput or task scores. The report flags noisy measurements and refuses comparisons across different thinking states.
+- Try a speed suite, thinking pair, parallel sweep, multi-agent run, quality check, tool check or code check. The [benchmark guide](https://github.com/LucianoAdonis/anvil/blob/v0.10.0/docs/BENCHMARKS.md#repeat-this-test) explains which local results can be repeated.
 
 ## Before you install
 

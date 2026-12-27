@@ -154,6 +154,8 @@ export function mockApi() {
 //   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), benchApi: mockBenchApi() }));
 export function mockBenchApi() {
   return {
+    repeatPreview: vi.fn().mockResolvedValue(f.repeatPreview),
+    repeatStart: vi.fn().mockResolvedValue(17),
     runTypes: vi.fn().mockResolvedValue(f.runTypes),
     runTyped: vi.fn().mockResolvedValue(12),
     capabilityProbe: vi.fn().mockResolvedValue(13),

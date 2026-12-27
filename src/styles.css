@@ -1979,3 +1979,17 @@ td.fig-lead { font-size: 15px; }
   .feed-copy { grid-row: 2; }
   .anvil-feed .btn { grid-area: 1 / 2; }
 }
+
+/* The repeat review and the saved comparison share a compact setup table. */
+.repeat-form, .repeat-summary { gap: 14px; }
+.repeat-workload { padding: 14px 16px; display: grid; gap: 6px; background: var(--accent-soft); border-left: 3px solid var(--accent); overflow-wrap: anywhere; }
+.repeat-workload strong { font-size: 18px; }
+.repeat-actions { padding: 12px 0 4px; border-top: 1px solid var(--line); }
+.repeat-setup th[scope="row"], .repeat-summary th[scope="row"] { font: inherit; color: var(--text); text-transform: none; letter-spacing: normal; }
+.repeat-setup td { overflow-wrap: anywhere; }
+.repeat-setup tbody tr:last-child th, .repeat-summary tbody tr:last-child th { border-bottom: 0; }
+.repeat-summary h3 { margin: 0; }
+.repeat-changed td:last-child { background: var(--accent-soft); }
+.repeat-summary .num { white-space: nowrap; }
+.compare-view > * { min-width: 0; }
+.repeat-tools { margin-bottom: 16px; }

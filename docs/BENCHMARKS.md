@@ -14,6 +14,28 @@ Pick a run type on the Benchmarks page, then an engine, a model and the thinking
 | Tool check | Seven tool tasks against 40 fake local tools, through Chat's tool loop, with every tool in full and with the loadout. | Whether the model really calls tools here, and whether sending only the needed tools helps. See below. |
 | Code check | Ten small JavaScript projects the model edits with tools, graded by hidden tests. | Whether this model can fix real code here, with time and energy per solved task. See below. |
 
+## Repeat this test
+
+Use a saved local run as a baseline when you change an engine build, context size, slot count or cache setting. Change one thing at a time and keep the same model file and machine.
+
+1. Open the result in **Benchmarks** and choose **Repeat this test**. You can also choose **Repeat a test** at the top of the page and select a saved baseline.
+2. Review the workload and compare the baseline with the loaded setup. Anvil looks for a loaded local chat model with the same public model ID and engine type. Choose the instance if several match. If none match, load the model yourself and choose **Refresh setup**. A file name alone cannot confirm that the weights are identical.
+3. Check the reported build, context, parallel slots, quantization, KV cache and flash attention. **Assumed** values come from the saved profile. An unknown value means the server did not confirm it. Anvil leaves the running server alone and uses the saved thinking and sampler settings even if you have edited the profile since then.
+4. Choose **Run repeat**. Anvil rechecks the target and stops if the reviewed setup has changed or the reported context is too small for the suite. A successful run saves a separate result and opens a comparison with the baseline on the left. To return later, open the new result and choose **Compare with baseline**. Deleting the original leaves the repeat intact and removes that comparison.
+
+Speed suites reuse the recorded scenarios. A thinking pair runs both halves and links the matching half. A parallel sweep retains its concurrency levels. Multi-agent runs retain their levels and turn count. Code checks keep the number of passes. Quality, tool and code checks require the same workload version. Imported, hosted and remote tests and unsupported or incomplete workloads need a new local baseline.
+
+### Read the change
+
+**Improved** means a shorter time, a higher rate or a better score. For example, a drop from 200 to 150 ms for the first token is a 25% improvement. If writing also drops from 100 to 90 tokens per second, that is a 10% regression. Check the measure that matters for your workload.
+
+- **Within noise** means the change in a sampled median is smaller than twice the larger coefficient of variation of the two samples, or the two quality accuracy intervals overlap. A repeat can help confirm the direction.
+- **Review** means a warning, missing observation or insufficient evidence makes the direction unreliable. Sampled rates and wait times require at least three measurements on each side. Check the original notes. A change in parallel slots can affect several measures at once.
+- **Unchanged** means the measurements agree at the displayed precision. Accuracy changes are shown in percentage points (pp), and solved tasks use the difference in counts.
+- Anvil refuses a comparison if the requested or effective thinking state differs. Check for a model that ignored the request before rerunning.
+
+The comparison is local. Opening a review does not start an engine, load a model, run inference or publish a result.
+
 ## Before you run
 
 The card at the top lists running programs that would skew a test: games, other model servers, browsers with many tabs, capture tools. Anvil only reports them and never closes anything. The scan runs when the page opens and on **Check again**, not when the engine changes: the servers of the engines about to be tested (the selected one and every engine with a queued run) are set aside on the page instead, so switching engines or queueing runs on several engines needs no new scan. The list folds to one line unless something would likely change the results.

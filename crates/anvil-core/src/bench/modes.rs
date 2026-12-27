@@ -68,7 +68,7 @@ pub struct TypedRequest {
     pub gpu_sampling: Option<bool>,
 }
 
-fn thinking_name(t: &Thinking) -> &'static str {
+pub(super) fn thinking_name(t: &Thinking) -> &'static str {
     match t {
         Thinking::Off => "off",
         Thinking::On => "on",

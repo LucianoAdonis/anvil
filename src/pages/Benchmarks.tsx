@@ -7,13 +7,14 @@ import { usePosted } from "../lib/usePosted";
 import CapabilityTable from "../components/bench/CapabilityTable";
 import Preflight from "../components/bench/Preflight";
 import CompareView from "../components/bench/CompareView";
+import { RepeatTest } from "../components/bench/RepeatTest";
 import LiveProgress, { EMPTY_LIVE, type LiveState } from "../components/bench/LiveProgress";
 import CardDialog from "../components/bench/CardDialog";
 import { canMakeCard, joinProblem } from "../components/bench/cardFromResult";
 import ResultDetail from "../components/bench/ResultDetail";
 import { DEFAULT_RUN_OPTIONS, hostedTarget, parseLevels, RunTypeOptions, RunTypeSelect, type RunOptionsValue } from "../components/bench/RunOptions";
 import { ThinkingCell } from "../components/bench/Thinking";
-import { outputText, pct, progressFraction, progressLine, resultMarks, spreadTitle, TOOL_VERDICT } from "../components/bench/logic";
+import { outputText, pct, progressFraction, progressLine, repeatUnavailable, resultMarks, spreadTitle, TOOL_VERDICT } from "../components/bench/logic";
 import EngineIcon from "../components/EngineIcon";
 import { engineMeta } from "../components/engineMeta";
 import { Badge, Button, Card, CardHeader, Chip, Drawer, EmptyState, Icon, Menu, Notice, PageHeader, Section, TableWrap, type Tone } from "../components/ui";
@@ -68,6 +69,8 @@ export default function Benchmarks() {
   const [capRefresh, setCapRefresh] = useState(0);
 
   // View state
+  const [repeat, setRepeat] = useState<BenchResult | null>(null);
+  const [activeRepeat, setActiveRepeat] = useState<BenchResult | null>(null);
   const [selectedResultId, setSelectedResultId] = useState<string | null>(null);
   const [markdownContent, setMarkdownContent] = useState<string | null>(null);
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
@@ -195,16 +198,28 @@ export default function Benchmarks() {
   const currentRunType = runTypes.find((t) => t.id === runOpts.runType);
   const usesSuite = runOpts.runType === "suite" || runOpts.runType === "thinking-pair";
 
-  const openResult = async (id: string) => {
+  const openResult = (id: string) => {
     setSelectedResultId(id);
     setComparing(null);
-    try {
-      const md = await api.resultMarkdown(id, null);
-      setMarkdownContent(md);
-    } catch {
-      setMarkdownContent(null);
-    }
   };
+
+  const openComparison = (a: string, b: string) => {
+    setSelectedResultId(null);
+    setComparing([a, b]);
+  };
+
+  // Switching from a result to its comparison must never show a late report for the previous view.
+  useEffect(() => {
+    let active = true;
+    setMarkdownContent(null);
+    const id = comparing?.[0] ?? selectedResultId;
+    if (id) {
+      api.resultMarkdown(id, comparing?.[1] ?? null)
+        .then((text) => { if (active) setMarkdownContent(text); })
+        .catch(() => { /* The interactive report remains usable. */ });
+    }
+    return () => { active = false; };
+  }, [selectedResultId, comparing]);
 
   // Follow the running job's progress and end. useTauriEvent unsubscribes even when the page is
   // left before `listen` resolved (listeners used to pile up, one per run).
@@ -230,14 +245,16 @@ export default function Benchmarks() {
       setLogLines((prev) => [...prev, e.message]);
       setDoneMessage(e.message);
       setCapRefresh((n) => n + 1);
-      // Reload results and open the first new one.
+      setActiveRepeat(null);
+      // Resolve only IDs returned by this specific job. A pair may link its second result.
       api.resultsList().then((res) => {
         setResults(res);
-        const first = e.value?.split(",")[0];
-        // Queued runs do not pop a report open between runs; the queue has an Open button.
-        const fromQueue = getQueue().items.some((i) => i.job === e.job);
-        if (e.ok && first && !fromQueue && res.some((r) => r.id === first)) openResult(first);
-      }).catch(() => {});
+        if (!e.ok || !e.value || getQueue().items.some((i) => i.job === e.job)) return;
+        const saved = e.value.split(",").map((id) => res.find((r) => r.id === id));
+        const linked = saved.find((r) => r?.repeat_of && res.some((x) => x.id === r.repeat_of));
+        if (linked?.repeat_of) openComparison(linked.repeat_of, linked.id);
+        else if (saved[0]) openResult(saved[0].id);
+      }).catch((e) => setError(errorText(e)));
     }
   }, [following, jobId]);
 
@@ -360,6 +377,7 @@ export default function Benchmarks() {
         // ignore
       } finally {
         setRunning(false);
+        setActiveRepeat(null);
       }
     }
   };
@@ -370,19 +388,13 @@ export default function Benchmarks() {
   const cardProblem = checkedCards.reduce<string | null>((problem, r, i) =>
     problem ?? (canMakeCard(r) ? joinProblem(checkedCards.slice(0, i), r) : "Choose valid local runs with hardware and a single-request speed."), null);
 
-  const handleCompare = async () => {
-    if (checkedIds.size !== 2) return;
-    // Find first two checked IDs in table order (results array order)
-    const sortedChecked = results.filter((r) => checkedIds.has(r.id));
-    if (sortedChecked.length < 2) return;
-    setSelectedResultId(null);
-    setComparing([sortedChecked[0].id, sortedChecked[1].id]);
-    try {
-      const md = await api.resultMarkdown(sortedChecked[0].id, sortedChecked[1].id);
-      setMarkdownContent(md);
-    } catch {
-      setMarkdownContent(null);
-    }
+  const handleCompare = () => {
+    const selected = results.filter((r) => checkedIds.has(r.id));
+    if (selected.length !== 2) return;
+    const [a, b] = selected;
+    // History is newest first. Keep the saved baseline on the left for a linked pair.
+    if (a.repeat_of === b.id) openComparison(b.id, a.id);
+    else openComparison(a.id, b.id);
   };
 
   const handleImport = async (file: File | undefined) => {
@@ -479,6 +491,8 @@ export default function Benchmarks() {
   };
 
   const selectedResult = results.find((r) => r.id === selectedResultId) ?? null;
+  const latestBaseline = results.find((r) => !repeatUnavailable(r));
+  const repeatBusy = running || queueActive;
   const compareA = comparing ? results.find((r) => r.id === comparing[0]) : undefined;
   const compareB = comparing ? results.find((r) => r.id === comparing[1]) : undefined;
 
@@ -503,12 +517,13 @@ export default function Benchmarks() {
     <div className="page">
       <PageHeader
         title="Benchmarks"
-        description={showGuidance ? "Measure how fast a model replies on this computer. Make a card to share its speed and setup. You choose what to include." : undefined}
-        actions={latestCard && (
-          <Button icon="image" onClick={() => setCarding([latestCard])} title="Start with the latest eligible run, then choose results to include">
+        description={showGuidance ? "Measure how fast a model replies on this computer. Repeat a saved test after a change to see what improved or regressed." : undefined}
+        actions={<>
+          {latestBaseline && <Button icon="refresh" disabled={repeatBusy} onClick={() => setRepeat(latestBaseline)}>Repeat a test</Button>}
+          {latestCard && <Button icon="image" onClick={() => setCarding([latestCard])} title="Start with the latest eligible run, then choose results to include">
             Make a card
-          </Button>
-        )}
+          </Button>}
+        </>}
       />
 
       {error && <Notice tone="error">{error}</Notice>}
@@ -679,6 +694,7 @@ export default function Benchmarks() {
           {running || doneMessage ? (
             <>
               <CardHeader title="Progress" actions={running ? <Badge tone="accent" dot>Running</Badge> : <Badge tone="ok" dot>Finished</Badge>} />
+              {activeRepeat && <p className="small" role="status">Repeating {activeRepeat.suite} on {activeRepeat.model} · baseline {dateTime(activeRepeat.created_at)}</p>}
               {doneMessage && <p className="small" style={{ marginBottom: 10 }}>{doneMessage}</p>}
               <LiveProgress live={live} lines={logLines} />
             </>
@@ -902,6 +918,7 @@ export default function Benchmarks() {
                         </td>
                         <td style={{ maxWidth: 0, width: "26%" }}>
                           <div className="cell-main truncate" title={r.model}>{r.model}</div>
+                          {r.repeat_of && <Badge tone="accent">Repeat</Badge>}
                           <div className="cell-sub truncate" title={r.id}>{dateTime(r.created_at)} · <span className="mono">{r.id}</span></div>
                         </td>
                         <td>
@@ -1009,17 +1026,47 @@ export default function Benchmarks() {
         />
       )}
 
-      {selectedResult && (
+      {repeat && (
+        <RepeatTest
+          baseline={repeat}
+          results={results}
+          busy={repeatBusy}
+          onClose={() => setRepeat(null)}
+          onStarted={(job, original) => {
+            setSelectedResultId(null);
+            setComparing(null);
+            setRepeat(null);
+            setActiveRepeat(original);
+            startJob(job);
+          }}
+        />
+      )}
+
+      {selectedResult && !repeat && (
         <Drawer title="Result" subtitle={selectedResult.model} width={820} onClose={() => { setSelectedResultId(null); setMarkdownContent(null); }}>
+          <div className="row repeat-tools">
+            {repeatUnavailable(selectedResult) ? <p className="small muted">{repeatUnavailable(selectedResult)}</p> : (
+              <Button icon="refresh" disabled={repeatBusy} onClick={() => setRepeat(selectedResult)}>Repeat this test</Button>
+            )}
+            {selectedResult.repeat_of && (results.some((r) => r.id === selectedResult.repeat_of)
+              ? <Button icon="compare" onClick={() => openComparison(selectedResult.repeat_of!, selectedResult.id)}>Compare with baseline</Button>
+              : <span className="small muted">The original baseline is no longer available.</span>)}
+          </div>
           <ResultDetail result={selectedResult} results={results} markdown={markdownContent} onMakeCard={(r) => setCarding([r])} />
         </Drawer>
       )}
 
       {carding && <CardDialog initial={carding} results={results} onClose={() => setCarding(null)} />}
 
-      {comparing && (
-        <Drawer title="Comparison" subtitle={`${comparing[0]} and ${comparing[1]}`} width={820} onClose={() => { setComparing(null); setMarkdownContent(null); }}>
+      {comparing && !repeat && (
+        <Drawer title={compareA && compareB?.repeat_of === compareA.id ? "Repeat comparison" : "Comparison"} subtitle={`${comparing[0]} and ${comparing[1]}`} width={820} onClose={() => { setComparing(null); setMarkdownContent(null); }}>
           <div className="stack">
+            {compareA && compareB?.repeat_of === compareA.id && (
+              <div className="row">
+                <Button icon="refresh" disabled={repeatBusy} onClick={() => setRepeat(compareA)}>Repeat this test</Button>
+                <Button onClick={() => openResult(compareB.id)}>Open new result</Button>
+              </div>
+            )}
             {compareA && compareB && <CompareView a={compareA} b={compareB} />}
             {markdownContent && (
               <details>

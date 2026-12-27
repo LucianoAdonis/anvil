@@ -2137,3 +2137,20 @@ export const sharePreview: import("../lib/api").ShareSubmission = {
   quant: "Q4_K_M",
   kv_type: null,
 };
+
+export const repeatPreview: import("../lib/api").RepeatPreview = {
+  recipe: { workload: "Quick · 2 scenarios", context_needed: 4646, levels: null, agent_turns: null, passes: null },
+  targets: [{
+    base_url: "http://127.0.0.1:1235", model: results[0].model, engine: "lmstudio", endpoint: "loopback:1235",
+    version: "0.3.31", context: 32768, slots: 4, quant: "Q4_K_M", kv_type: null, flash_attention: null,
+  }],
+};
+
+export const repeatReview: import("../lib/api").RepeatReview = {
+  measures: [
+    { metric: "Short chat · first token", before: "80 ms", after: "120 ms", delta: "+50.0%", trend: "regressed" },
+    { metric: "Short chat · writing", before: "212.4 tok/s", after: "238.0 tok/s", delta: "+12.1%", trend: "improved" },
+    { metric: "4K prompt · first token", before: "1.16 s", after: "1.15 s", delta: "", trend: "within_noise" },
+  ],
+  notes: [],
+};
