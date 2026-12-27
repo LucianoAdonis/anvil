@@ -28,12 +28,13 @@ export function chatDecode(r: BenchResult): number | null {
   return v != null && Number.isFinite(v) && v > 0 ? v : null;
 }
 
-/** Parallel slots the server ran with: the engine's own report when the result has one, else the
- *  number the profile set (assumed). Null when neither recorded it or the profile left it on Auto. */
+/** Prefer reported slots, including the legacy snapshot before provenance existed.
+ *  Otherwise use the snapshot's assumption, then the saved profile. Auto is unknown. */
 export function slotsOf(r: BenchResult): number | null {
   const s = r.engine_state;
-  if (s?.provenance?.slots === "engine" && s.parallel != null) return s.parallel;
-  return autoValue(r.profile?.parallel);
+  const provenance = s?.provenance?.slots;
+  if (s?.parallel != null && (provenance === "engine" || !provenance)) return s.parallel;
+  return s?.assumed?.parallel ?? autoValue(r.profile?.parallel);
 }
 
 /** Results with equal keys are like for like and may race. */
@@ -42,7 +43,9 @@ export function raceKey(r: BenchResult): string {
   // Legacy runs without observations can only match other unobserved runs.
   const requested = r.thinking_requested || r.thinking || "default";
   const observed = r.thinking_observed?.state || "unknown";
-  return [r.model, r.suite, r.run_type ?? "suite", requested, observed, slotsOf(r) ?? "?", machine].join("\u001f");
+  const chat = r.scenarios.find(s => s.id === "chat");
+  return [r.model, r.suite, r.run_type ?? "suite", requested, observed, slotsOf(r) ?? "?", machine,
+    chat?.concurrency, chat?.prompt_tokens_target, chat?.max_tokens].join("\u001f");
 }
 
 /** Marks for every result, by result id. */
@@ -54,6 +57,9 @@ export function timings(results: BenchResult[]): Map<string, Timing> {
     const v = chatDecode(r);
     // Mixed runs may have used thinking on different requests, even within one suite.
     if (r.validity !== "valid" || r.thinking_observed?.state === "mixed" || v == null) continue;
+    if (r.thinking_requested && r.thinking_requested !== r.thinking) continue;
+    const chat = r.scenarios.find(s => s.id === "chat");
+    if (chat?.errors?.length || (chat?.ended_early ?? 0) > 0) continue;
     const key = raceKey(r);
     const race = races.get(key) ?? [];
     race.push({ r, v });

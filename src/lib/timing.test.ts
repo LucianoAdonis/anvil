@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { BenchResult, Profile } from "./api";
 import { forcedResult, results as fixtureResults, sweepResult } from "../test/fixtures";
-import { chatDecode, markClass, markLabel, raceKey, timings } from "./timing";
+import { chatDecode, markClass, markLabel, raceKey, slotsOf, timings } from "./timing";
 
 const base = fixtureResults[0];
 
@@ -79,6 +79,36 @@ describe("timing marks", () => {
     for (const o of others) expect(raceKey(o)).not.toBe(raceKey(one));
     const t = timings([one, ...others]);
     for (const r of [one, ...others]) expect(t.get(r.id)?.mark).toBeNull();
+  });
+
+  it("respects legacy reported slots and snapshot-only assumptions without overwriting engine evidence", () => {
+    const one = run("one", "lmstudio", 100, { engine_state: { source: "lmstudio-api", parallel: 1 } });
+    const four = run("four", "lmstudio", 300, { engine_state: { source: "lmstudio-api", parallel: 4 } });
+    const assumed = run("assumed", "llamacpp", 200, {
+      engine_state: { source: "none", provenance: { slots: "profile" }, assumed: { parallel: 2 } },
+    });
+    expect([one, four, assumed].map(slotsOf)).toEqual([1, 4, 2]);
+    expect(slotsOf({ ...one, profile: slots(8) })).toBe(1);
+    expect(slotsOf({ ...one, engine_state: { source: "profile", parallel: 3 } })).toBe(3);
+    expect(slotsOf({ ...one, engine_state: { source: "none", assumed: { parallel: 2 } } })).toBe(2);
+    expect(slotsOf({ ...one, engine_state: { source: "none", parallel: 5, provenance: { slots: "unknown" } } })).toBeNull();
+    for (const t of timings([one, four, assumed]).values()) expect(t.field).toBe(1);
+  });
+
+  it("separates chat measurements with different workloads even under one scenario name", () => {
+    const rows = [{}, { max_tokens: 2048 }, { prompt_tokens_target: 4096 }, { concurrency: 4 }].map((shape, i) =>
+      run(String(i), "lmstudio", 200, { scenarios: [{ ...base.scenarios[0], ...shape }] }));
+    for (const t of timings(rows).values()) expect(t.field).toBe(1);
+  });
+
+  it("keeps contradictory thinking and incomplete chat measurements out of the ranking", () => {
+    const valid = run("valid", "lmstudio", 100);
+    const failed = run("failed", "lmstudio", 200, { scenarios: [{ ...base.scenarios[0], errors: ["timeout"] }] });
+    const short = run("short", "lmstudio", 300, { scenarios: [{ ...base.scenarios[0], ended_early: 1 }] });
+    const conflict = run("conflict", "lmstudio", 400, { thinking: "on", thinking_requested: "off" });
+    const marks = timings([valid, failed, short, conflict]);
+    for (const r of [failed, short, conflict]) expect(marks.get(r.id)?.field).toBe(0);
+    expect(marks.get("valid")?.field).toBe(1);
   });
 
   it("leaves a lone run unmarked", () => {
