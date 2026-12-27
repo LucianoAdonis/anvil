@@ -6,16 +6,16 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Anvil: run local AI models without the guesswork</title>
-  <meta name="description" content="Choose and run AI models on your Mac or PC. Anvil estimates memory needs, saves chats locally and measures performance. Free and open source." />
+  <title>Anvil | Test local AI on your Mac or PC</title>
+  <meta name="description" content="Measure how long a local model takes to start a reply and how fast it writes. Compare settings on the same Mac or PC. Free and open source." />
   <link rel="canonical" href="https://anvil.neorgon.com/" />
   <link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/" />
   <link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/" />
   <link rel="alternate" hreflang="x-default" href="https://anvil.neorgon.com/" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://anvil.neorgon.com/" />
-  <meta property="og:title" content="Anvil: run local AI models without the guesswork" />
-  <meta property="og:description" content="Estimate model fit, run a local engine and chat on your Mac or PC. Free and open source." />
+  <meta property="og:title" content="Anvil | Test local AI on your Mac or PC" />
+  <meta property="og:description" content="Run the same test before and after a change to your local AI setup. See which settings to keep." />
   <meta property="og:site_name" content="Anvil" />
   <meta property="og:locale" content="en_US" />
   <meta property="og:image" content="https://anvil.neorgon.com/screenshots/site-home-og.png" />
@@ -23,8 +23,8 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Anvil home screen with this machine, running engines and the latest benchmark results" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Anvil: run local AI models without the guesswork" />
-  <meta name="twitter:description" content="Estimate model fit, run a local engine and chat on your Mac or PC. Free and open source." />
+  <meta name="twitter:title" content="Anvil | Test local AI on your Mac or PC" />
+  <meta name="twitter:description" content="Run the same test before and after a change to your local AI setup. See which settings to keep." />
   <meta name="twitter:image" content="https://anvil.neorgon.com/screenshots/site-home-og.png" />
   <meta name="author" content="Luciano Adonis" />
   <script type="application/ld+json">
@@ -35,7 +35,7 @@
         "@type": "SoftwareApplication",
         "@id": "https://anvil.neorgon.com/#app",
         "name": "Anvil",
-        "description": "Choose and run AI models on your Mac or PC. Anvil estimates memory needs, saves chats locally and measures performance. Free and open source.",
+        "description": "Measure how long a local model takes to start a reply and how fast it writes. Compare settings on the same Mac or PC. Free and open source.",
         "url": "https://anvil.neorgon.com/",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Windows, macOS",
@@ -125,14 +125,14 @@
   <main id="main">
     <section class="hero" id="top">
       <div class="wrap hero-inner">
-        <h1>Your machine. <span class="hot">Your local AI.</span></h1>
-        <p class="lead reveal" style="--d:2">Find a model that fits your Mac or PC, run it and start chatting. Anvil saves your chats on your device. No account required.</p>
+        <h1>Is your local AI <span class="hot">faster now?</span></h1>
+        <p class="lead reveal" style="--d:2">Test a model you already use or find one that fits your Mac or PC. Measure the wait for the first token and how fast the model writes. Change one setting and run the same test again.</p>
         <div class="cta reveal" style="--d:3">
           <a id="primary-download" class="btn primary" href="download/">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
             <span>Download for your PC</span>
           </a>
-          <a class="btn ghost" href="#tour">Take the tour</a>
+          <a class="btn ghost" href="#retest">See a real test</a>
         </div>
         <p class="dl-next" id="dl-next" role="status" hidden></p>
         <p class="fine reveal" style="--d:3" id="primary-note">Free and open source (MIT). Windows 10 and 11, and macOS 11 or later. Linux is source-only and untested.</p>
@@ -160,6 +160,32 @@
           <li class="reveal" style="--d:2"><strong>22</strong><span>MCP tool servers, sourced</span></li>
           <li class="reveal" style="--d:3"><strong>0</strong><span>accounts or telemetry</span></li>
         </ul>
+      </div>
+    </section>
+
+    <section class="section" id="retest" aria-labelledby="retest-title">
+      <div class="wrap retest-grid">
+        <div>
+          <h2 id="retest-title">How many coding agents would you run?</h2>
+          <p class="section-lead">Four simulated agents wrote the most tokens per second on our RTX 5090. Suppose you also want the 95th percentile of turn times (p95) under 10 seconds. Two agents passed on the first try.</p>
+          <p class="fine">Qwen3.8 27B UD-Q4_K_XL · llama.cpp b11541 · 4 slots · 8 turns per agent · thinking requested off and observed off.</p>
+          <a class="link" href="https://github.com/LucianoAdonis/anvil/blob/v0.9.0/docs/RESULTS-exia.md" hreflang="en">Read the setup and all results</a>
+        </div>
+        <div class="retest-results">
+          <table>
+            <caption>Turn time at p95 in seconds</caption>
+            <thead><tr><th scope="col">Agents</th><th scope="col">Run 1</th><th scope="col">Run 2</th><th scope="col">Run 3</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">1</th><td>4.7</td><td>5.2</td><td>5.1</td></tr>
+              <tr><th scope="row">2</th><td>7.5</td><td><strong>17.8</strong></td><td>7.2</td></tr>
+              <tr><th scope="row">4</th><td>12.4</td><td>14.3</td><td>13.9</td></tr>
+            </tbody>
+          </table>
+          <details>
+            <summary>Did two agents pass again?</summary>
+            <p>Only one agent stayed under the limit in all three runs. Two missed it on the second run. Try <strong>Benchmarks → Multi-agent</strong> in Anvil to find the limit on your machine.</p>
+          </details>
+        </div>
       </div>
     </section>
 
@@ -200,6 +226,7 @@
       <div class="wrap">
         <header class="section-head reveal">
           <h2 id="how-title">Try your first local chat</h2>
+          <p class="section-lead">Already running a model? Go straight to <strong>Benchmarks → Speed suite → Quick</strong> in Anvil. Test a short chat and a long prompt with the same model.</p>
         </header>
         <ol class="steps">
           <li class="card reveal">

@@ -289,6 +289,20 @@ svg.fill { fill: currentColor; stroke: none; }
 .card p { color: var(--text-2); }
 .ico { display: inline-grid; place-items: center; color: var(--text); }
 
+/* Show the first run, then reveal both repeats with the interpretation. Without :has(), all figures stay visible. */
+.retest-grid { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(28px, 6vw, 80px); }
+.retest-grid .fine { margin: 16px 0 8px; }
+.retest-results table { border-collapse: collapse; width: 100%; text-align: right; }
+.retest-results caption { text-align: left; padding-bottom: 12px; font-weight: 600; }
+.retest-results thead { border-top: 2px solid var(--text); color: var(--text-2); }
+.retest-results :is(td, th) { border-bottom: 1px solid var(--rule); padding: 8px 0; }
+.retest-results th:first-child { text-align: left; }
+.retest-results tbody { font: 700 26px/1.25 var(--din); font-variant-numeric: tabular-nums; }
+.retest-results strong { color: var(--steel); }
+.retest-results:has(details:not([open])) tr > :nth-child(n+3) { visibility: hidden; }
+.retest-results summary { color: var(--steel); font-weight: 650; cursor: pointer; padding: 14px 0; }
+@media (max-width: 800px) { .retest-grid { grid-template-columns: 1fr; } }
+
 /* Machines: our two computers on the page itself, no boxes. Picture, name, a rule, then the figures. */
 .machines { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(32px, 6vw, 80px); }
 .machine { display: flex; flex-direction: column; min-width: 0; }

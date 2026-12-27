@@ -1,12 +1,20 @@
 # Anvil
 
-**Choose a model and chat on your own Mac or PC.** Anvil is a free, open-source desktop app and CLI for Windows and macOS. It estimates which models may fit your hardware, runs them through local engines and measures their performance. No account or telemetry.
+**Is your local AI faster now?** Anvil is a free, open-source desktop app and CLI for Windows and macOS. Test the model you already run, change one setting and see what improved. Starting from scratch? Find a model that fits and chat on your own machine. No account or telemetry.
 
 **Website and downloads: https://anvil.neorgon.com/** · [Code signing policy](CODE_SIGNING_POLICY.md)
 
 Direct downloads of the newest release: [Windows installer](https://anvil.neorgon.com/download/windows/) · [macOS disk image](https://anvil.neorgon.com/download/macos/) · [all files](https://github.com/LucianoAdonis/anvil/releases/latest)
 
 [![Latest release](https://img.shields.io/github/v/release/LucianoAdonis/anvil?label=latest&sort=semver)](https://github.com/LucianoAdonis/anvil/releases/latest) [![ci](https://github.com/LucianoAdonis/anvil/actions/workflows/ci.yml/badge.svg)](https://github.com/LucianoAdonis/anvil/actions/workflows/ci.yml) ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
+
+## Check one change
+
+1. With a model already running, open **Benchmarks → Speed suite → Quick**. Confirm the model, engine, parallel slots and thinking setting. Run the suite and save the result as your baseline.
+2. Change one thing, such as the engine build. Repeat the suite on the same machine with the same model file, context, slots and thinking setting.
+3. Select the two results and choose **Compare**. Check that observed thinking matches. Look at the wait for the first token and the writing speed separately. If the change is within noise or a setting is unknown, check the setup and repeat before deciding.
+
+On [one reference PC](docs/RESULTS-exia.md#a-qwen38-27b-fully-on-the-gpu), a short chat and a 4K prompt both generated about 72 tokens per second. The wait for the first token went from 0.25 to 1.16 seconds. [How Anvil measures a run](docs/BENCHMARKS.md).
 
 ## Your first local chat
 
