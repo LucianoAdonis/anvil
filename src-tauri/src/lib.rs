@@ -234,6 +234,9 @@ pub fn run() {
             // Specialized models (Discover page)
             commands::specialized_models,
             commands::specialized_refresh,
+            // Companion models (Discover page)
+            commands::companion_matches,
+            commands::companion_refresh,
             // Newcomer and power-user layer
             commands::profile_command_preview,
             commands::bundle_export,

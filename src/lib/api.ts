@@ -1052,6 +1052,9 @@ export const api = {
   // Specialized models (Discover page), see docs/SPECIALIZED.md
   specializedModels: (filter: SpecializedFilter) => invoke<SpecializedView>("specialized_models", { filter }),
   specializedRefresh: () => invoke<SpecializedRefreshInfo>("specialized_refresh"),
+  // Companion models (Discover page), see docs/COMPANIONS.md
+  companionMatches: (request: CompanionRequest) => invoke<CompanionView>("companion_matches", { request }),
+  companionRefresh: () => invoke<HubRefreshInfo>("companion_refresh"),
 };
 
 export type Api = typeof api;
@@ -2353,6 +2356,64 @@ export interface SpecializedRefreshInfo {
   version: string;
   updated: string;
   models: number;
+}
+
+// Companion models (Discover page). Shapes mirror anvil-core library::companion; schema in docs/COMPANIONS.md.
+
+export type CompanionStyle = "texting" | "balanced" | "prose";
+
+export interface CompanionRequest {
+  style: CompanionStyle;
+  context_tokens: number;
+  commercial_only: boolean;
+}
+
+export interface CompanionModel {
+  id: string;
+  name: string;
+  publisher: string;
+  kind: "mainstream" | "roleplay";
+  base_repo: string;
+  params_b: number | null;
+  moe: boolean;
+  phone: boolean;
+  license: SpecializedLicense;
+  context: number | null;
+  released: string | null;
+  styles: CompanionStyle[];
+  good_at: string[];
+  limits: string[];
+  rp_tier: string | null;
+  eqbench_elo: number | null;
+  evidence: { kind: "measured" | "author_claim" | "opinion"; text: string; url: string; as_of: string | null }[];
+  sampler: { temperature: number | null; top_p: number | null; top_k: number | null; min_p: number | null } | null;
+  gguf: { repo: string; quants: CompanionQuant[] };
+  checked: string;
+}
+
+export interface CompanionQuant {
+  label: string;
+  path: string;
+  bytes: number;
+}
+
+export interface CompanionMatch {
+  model: CompanionModel;
+  quant: CompanionQuant;
+  fit: Exclude<FitLabel, "too_big">;
+  need_bytes: number;
+  score: number;
+  reasons: { text: string; points: number }[];
+  downloaded: boolean;
+}
+
+export interface CompanionView {
+  matches: CompanionMatch[];
+  version: string;
+  updated: string;
+  vram_bytes: number;
+  ram_bytes: number;
+  unified: boolean;
 }
 
 // Engines installed from one GitHub release file (KoboldCpp, llamafile, llama-swap).

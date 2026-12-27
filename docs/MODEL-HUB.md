@@ -172,3 +172,8 @@ disk, listed last in `files`: DeepSeek V4.1 Flash's Engram file, which llama.cpp
 Single-job models (images, OCR, speech, embeddings, vision, code completion, translation and
 classification) live in a separate list, `data/specialized.json`, shown under **Specialized** on
 the Discover page. See [SPECIALIZED.md](SPECIALIZED.md).
+
+## Companion models
+
+Models for character chat between adults live in `data/companions.json`, ranked for this computer
+under **Companions** on the Discover page. See [COMPANIONS.md](COMPANIONS.md).

@@ -2247,6 +2247,51 @@ pub async fn specialized_refresh(state: State<'_, AppState>) -> Result<Specializ
     Ok(SpecializedRefreshInfo { version: active.version, updated: active.updated, models: active.models.len() })
 }
 
+// Companion models: character-chat models matched to this machine (see docs/COMPANIONS.md).
+
+#[derive(Serialize)]
+pub struct CompanionView {
+    matches: Vec<anvil_core::library::companion::CompanionMatch>,
+    version: String,
+    updated: String,
+    vram_bytes: u64,
+    ram_bytes: u64,
+    unified: bool,
+}
+
+#[tauri::command]
+pub async fn companion_matches(
+    state: State<'_, AppState>,
+    request: Option<anvil_core::library::companion::MatchRequest>,
+) -> Result<CompanionView> {
+    use anvil_core::library::{companion, fit};
+    let hw = tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))?;
+    let settings = state.store.settings()?;
+    let files = library_files(&state, &settings);
+    let budget = fit::memory_budget(&hw, settings.unified_gpu_share);
+    let data = companion::load(&state.store.root);
+    let mut matches = companion::matches(&data, budget.vram_bytes, budget.ram_bytes, &request.unwrap_or_default());
+    for m in &mut matches {
+        m.downloaded = all_parts_present(&[m.quant.path.as_str()], &files);
+    }
+    Ok(CompanionView {
+        matches,
+        version: data.version,
+        updated: data.updated,
+        vram_bytes: budget.vram_bytes,
+        ram_bytes: budget.ram_bytes,
+        unified: budget.unified,
+    })
+}
+
+#[tauri::command]
+pub async fn companion_refresh(state: State<'_, AppState>) -> Result<HubRefreshInfo> {
+    use anvil_core::library::{companion, hub};
+    companion::refresh(&state.store.root, &hub::release_data_url("companions.json").await?).await?;
+    let active = companion::load(&state.store.root);
+    Ok(HubRefreshInfo { version: active.version, updated: active.updated, models: active.models.len() })
+}
+
 // Engines installed from one GitHub release file (KoboldCpp, llamafile, llama-swap).
 
 /// Install an engine whose plan names a `release` repo: download its latest release file for this

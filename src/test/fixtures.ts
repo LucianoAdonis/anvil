@@ -1616,6 +1616,20 @@ export const specializedView: SpecializedView = buildSpecializedView(
   ["glm-ocr/Q8_0"],
 );
 
+// Companion models: what anvil-core library::companion returns for the same machine. Rust writes
+// and checks this file (test `ui_fixture_is_current`).
+import type { CompanionMatch, CompanionView } from "../lib/api";
+import companionMatches from "./companion-fixture.json";
+
+export const companionView: CompanionView = {
+  matches: companionMatches as unknown as CompanionMatch[],
+  version: "2026.12.27",
+  updated: "2026-12-27",
+  vram_bytes: 32607 * 1_048_576,
+  ram_bytes: 137_000_000_000,
+  unified: false,
+};
+
 // Engines added after the first four, as the Rust catalog describes them (engines/catalog.rs).
 const moreInfo = (
   kind: CatalogEntry["info"]["kind"], name: string, monogram: string, color: string, tagline: string, license: string,

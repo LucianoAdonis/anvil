@@ -4,6 +4,7 @@
 pub mod adopt;
 pub mod builds;
 pub mod catalog;
+pub mod companion;
 pub mod fit;
 pub mod gguf;
 pub mod hub;

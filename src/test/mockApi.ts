@@ -147,6 +147,8 @@ export function mockApi() {
     libraryHash: vi.fn().mockResolvedValue("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
     specializedModels: vi.fn().mockResolvedValue(f.specializedView),
     specializedRefresh: vi.fn().mockResolvedValue({ version: "2026.12.01", updated: "2026-12-01", models: 41 }),
+    companionMatches: vi.fn().mockResolvedValue(f.companionView),
+    companionRefresh: vi.fn().mockResolvedValue({ version: "2027.01.01", updated: "2027-01-01", models: 12 }),
   };
 }
 

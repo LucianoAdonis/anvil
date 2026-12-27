@@ -6,6 +6,7 @@ import type { Disk, FrontierModel, HubEntry, HubFilter, HubSort, HubView, Downlo
 import { bytes, errorText } from "../lib/format";
 import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, SegmentedControl, SkeletonCards } from "../components/ui";
 import SpecializedModels from "../components/discover/SpecializedModels";
+import CompanionModels from "../components/discover/CompanionModels";
 import MlxModels from "../components/discover/MlxModels";
 import { HelpTip } from "../components/help/HelpTip";
 import { useGoTo } from "../lib/nav";
@@ -51,7 +52,7 @@ function ScoreBar({ label, value, scale, reference }: { label: string; value: nu
   );
 }
 
-type DiscoverSection = "general" | "specialized" | "mlx";
+type DiscoverSection = "general" | "companions" | "specialized" | "mlx";
 
 export default function Discover() {
   // General chat and coding models (the Model Hub) or single-job models (docs/SPECIALIZED.md).
@@ -215,6 +216,8 @@ export default function Discover() {
           ? "Choose a download by size and estimated memory fit."
           : section === "mlx"
             ? "MLX builds of the same models for Apple Silicon, served by MLX-LM from your models folder."
+            : section === "companions"
+              ? "Models for character chat, ranked for this computer."
             : "Open models that do one job well: images, documents and OCR, speech, embeddings, vision and code completion."}
         actions={section === "general" ? <Button icon="refresh" loading={refreshing} onClick={refresh}>{refreshing ? "Refreshing..." : "Refresh list"}</Button> : undefined}
       />
@@ -226,6 +229,7 @@ export default function Discover() {
           onChange={setSection}
           options={[
             { id: "general", label: "General", icon: "models" },
+            { id: "companions", label: "Companions", icon: "chat" },
             { id: "specialized", label: "Specialized", icon: "sparkles" },
             ...(mac ? [{ id: "mlx" as const, label: "MLX (Mac)", icon: "engine" as const }] : []),
           ]}
@@ -233,7 +237,7 @@ export default function Discover() {
         {section === "general" && <Button variant="ghost" icon="gauge" onClick={() => goTo("builds")}>What runs on my PC</Button>}
       </div>
 
-      {section === "specialized" ? <SpecializedModels /> : section === "mlx" ? <MlxModels mlxInstalled={mlxInstalled} /> : (<>
+      {section === "companions" ? <CompanionModels disk={disk} /> : section === "specialized" ? <SpecializedModels /> : section === "mlx" ? <MlxModels mlxInstalled={mlxInstalled} /> : (<>
 
       <section className="filter-bar hub-filters" aria-label="Filters">
         <div className="search">

@@ -387,6 +387,9 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "storage_hint": return null;
     case "specialized_models": return specializedPreview(args?.filter as SpecializedFilter | undefined);
     case "specialized_refresh": return { version: specializedData.version, updated: specializedData.updated, models: specializedData.models.length };
+    // The preview shows one saved ranking: the rule itself lives in Rust.
+    case "companion_matches": return f.companionView;
+    case "companion_refresh": return { version: f.companionView.version, updated: f.companionView.updated, models: f.companionView.matches.length };
     // Newcomer and power-user layer
     case "profile_command_preview": return previewCommand(args?.profile as Profile, (args?.argsText as string | null) ?? null);
     case "bundle_export": {

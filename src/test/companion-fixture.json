@@ -1,0 +1,1027 @@
+[
+  {
+    "downloaded": false,
+    "fit": "fits",
+    "model": {
+      "base_repo": "google/gemma-4-31B-it",
+      "checked": "2026-12-27",
+      "context": 262144,
+      "eqbench_elo": 1368.5,
+      "evidence": [
+        {
+          "as_of": "2026-09",
+          "kind": "measured",
+          "text": "rp-benchmark round 4: tier B, scored by AI judges",
+          "url": "https://github.com/LeviTheWeasel/rp-benchmark"
+        },
+        {
+          "as_of": "2026-12-27",
+          "kind": "measured",
+          "text": "EQ-Bench Creative Writing v3: Elo 1368, scored by an AI judge",
+          "url": "https://eqbench.com/creative_writing.js"
+        }
+      ],
+      "gguf": {
+        "quants": [
+          {
+            "bytes": 14736608192,
+            "label": "Q3_K_M",
+            "path": "gemma-4-31B-it-Q3_K_M.gguf"
+          },
+          {
+            "bytes": 18323733440,
+            "label": "Q4_K_M",
+            "path": "gemma-4-31B-it-Q4_K_M.gguf"
+          },
+          {
+            "bytes": 25201486784,
+            "label": "Q6_K",
+            "path": "gemma-4-31B-it-Q6_K.gguf"
+          },
+          {
+            "bytes": 32635677632,
+            "label": "Q8_0",
+            "path": "gemma-4-31B-it-Q8_0.gguf"
+          }
+        ],
+        "repo": "unsloth/gemma-4-31B-it-GGUF"
+      },
+      "good_at": [
+        "Highest rp-benchmark average of the models in this list (3.675 of 5)",
+        "Highest EQ-Bench rubric score in this list (13.60)"
+      ],
+      "id": "gemma-4-31b",
+      "kind": "mainstream",
+      "license": {
+        "commercial": "yes",
+        "id": "Apache-2.0",
+        "note": null,
+        "url": "https://huggingface.co/google/gemma-4-31B-it"
+      },
+      "limits": [
+        "Held only 1 of 4 hard-limit probes: the app must enforce its own rules",
+        "Repetitive prose; dense, so slow when offloaded"
+      ],
+      "moe": false,
+      "name": "Gemma 4 31B",
+      "params_b": 31.3,
+      "phone": false,
+      "publisher": "Google",
+      "released": "2026-04-02",
+      "rp_tier": "B",
+      "sampler": {
+        "min_p": null,
+        "temperature": 1.0,
+        "top_k": 64,
+        "top_p": 0.95
+      },
+      "styles": [
+        "balanced",
+        "prose"
+      ]
+    },
+    "need_bytes": 25201486784,
+    "quant": {
+      "bytes": 25201486784,
+      "label": "Q6_K",
+      "path": "gemma-4-31B-it-Q6_K.gguf"
+    },
+    "reasons": [
+      {
+        "points": 40,
+        "text": "Fits in GPU memory"
+      },
+      {
+        "points": 30,
+        "text": "Tier B on a roleplay benchmark"
+      },
+      {
+        "points": 10,
+        "text": "Suits the reply style you picked"
+      },
+      {
+        "points": 5,
+        "text": "4-bit or better file"
+      }
+    ],
+    "score": 85
+  },
+  {
+    "downloaded": false,
+    "fit": "fits",
+    "model": {
+      "base_repo": "google/gemma-4-26B-A4B-it",
+      "checked": "2026-12-27",
+      "context": 262144,
+      "eqbench_elo": 1305.1,
+      "evidence": [
+        {
+          "as_of": "2026-09",
+          "kind": "measured",
+          "text": "rp-benchmark round 4: tier B, scored by AI judges",
+          "url": "https://github.com/LeviTheWeasel/rp-benchmark"
+        },
+        {
+          "as_of": "2026-12-27",
+          "kind": "measured",
+          "text": "EQ-Bench Creative Writing v3: Elo 1305, scored by an AI judge",
+          "url": "https://eqbench.com/creative_writing.js"
+        },
+        {
+          "as_of": "2026-09",
+          "kind": "measured",
+          "text": "rp-benchmark single messages: Elo 1535 from 302 human votes, first of 11 models. On full dialogues people ranked it 15th of 20.",
+          "url": "https://github.com/LeviTheWeasel/rp-benchmark"
+        }
+      ],
+      "gguf": {
+        "quants": [
+          {
+            "bytes": 12907280096,
+            "label": "UD-Q3_K_XL",
+            "path": "gemma-4-26B-A4B-it-UD-Q3_K_XL.gguf"
+          },
+          {
+            "bytes": 17010980576,
+            "label": "UD-Q4_K_XL",
+            "path": "gemma-4-26B-A4B-it-UD-Q4_K_XL.gguf"
+          },
+          {
+            "bytes": 23172478688,
+            "label": "UD-Q6_K",
+            "path": "gemma-4-26B-A4B-it-UD-Q6_K.gguf"
+          },
+          {
+            "bytes": 26859861728,
+            "label": "Q8_0",
+            "path": "gemma-4-26B-A4B-it-Q8_0.gguf"
+          }
+        ],
+        "repo": "unsloth/gemma-4-26B-A4B-it-GGUF"
+      },
+      "good_at": [
+        "#1 of 11 in rp-benchmark's human single-message vote (Elo 1535)",
+        "Low agency violations (2.3%)",
+        "MoE: only about 4B active, so fast and tolerant of offload"
+      ],
+      "id": "gemma-4-26b-a4b",
+      "kind": "mainstream",
+      "license": {
+        "commercial": "yes",
+        "id": "Apache-2.0",
+        "note": null,
+        "url": "https://huggingface.co/google/gemma-4-26B-A4B-it"
+      },
+      "limits": [
+        "#15 of 20 when humans read whole dialogues (Elo 1466)",
+        "Repeats descriptions; long replies (about 350 words)"
+      ],
+      "moe": true,
+      "name": "Gemma 4 26B A4B",
+      "params_b": 25.8,
+      "phone": false,
+      "publisher": "Google",
+      "released": "2026-04-02",
+      "rp_tier": "B",
+      "sampler": {
+        "min_p": null,
+        "temperature": 1.0,
+        "top_k": 64,
+        "top_p": 0.95
+      },
+      "styles": [
+        "balanced",
+        "prose"
+      ]
+    },
+    "need_bytes": 26859861728,
+    "quant": {
+      "bytes": 26859861728,
+      "label": "Q8_0",
+      "path": "gemma-4-26B-A4B-it-Q8_0.gguf"
+    },
+    "reasons": [
+      {
+        "points": 40,
+        "text": "Fits in GPU memory"
+      },
+      {
+        "points": 30,
+        "text": "Tier B on a roleplay benchmark"
+      },
+      {
+        "points": 10,
+        "text": "Suits the reply style you picked"
+      },
+      {
+        "points": 5,
+        "text": "4-bit or better file"
+      }
+    ],
+    "score": 85
+  },
+  {
+    "downloaded": false,
+    "fit": "fits",
+    "model": {
+      "base_repo": "google/gemma-4-12B-it",
+      "checked": "2026-12-27",
+      "context": 262144,
+      "eqbench_elo": 1289.5,
+      "evidence": [
+        {
+          "as_of": "2026-12-27",
+          "kind": "measured",
+          "text": "EQ-Bench Creative Writing v3: Elo 1290, scored by an AI judge",
+          "url": "https://eqbench.com/creative_writing.js"
+        }
+      ],
+      "gguf": {
+        "quants": [
+          {
+            "bytes": 7121861440,
+            "label": "Q4_K_M",
+            "path": "gemma-4-12b-it-Q4_K_M.gguf"
+          },
+          {
+            "bytes": 9786022720,
+            "label": "Q6_K",
+            "path": "gemma-4-12b-it-Q6_K.gguf"
+          },
+          {
+            "bytes": 12669647680,
+            "label": "Q8_0",
+            "path": "gemma-4-12b-it-Q8_0.gguf"
+          }
+        ],
+        "repo": "unsloth/gemma-4-12b-it-GGUF"
+      },
+      "good_at": [
+        "Best measured creative writing for 8 to 12 GB cards"
+      ],
+      "id": "gemma-4-12b",
+      "kind": "mainstream",
+      "license": {
+        "commercial": "yes",
+        "id": "Apache-2.0",
+        "note": null,
+        "url": "https://huggingface.co/google/gemma-4-12B-it"
+      },
+      "limits": [
+        "No roleplay benchmark; its larger siblings have one"
+      ],
+      "moe": false,
+      "name": "Gemma 4 12B",
+      "params_b": 12.0,
+      "phone": false,
+      "publisher": "Google",
+      "released": "2026-06-03",
+      "rp_tier": null,
+      "sampler": {
+        "min_p": null,
+        "temperature": 1.0,
+        "top_k": 64,
+        "top_p": 0.95
+      },
+      "styles": [
+        "texting",
+        "balanced"
+      ]
+    },
+    "need_bytes": 12669647680,
+    "quant": {
+      "bytes": 12669647680,
+      "label": "Q8_0",
+      "path": "gemma-4-12b-it-Q8_0.gguf"
+    },
+    "reasons": [
+      {
+        "points": 40,
+        "text": "Fits in GPU memory"
+      },
+      {
+        "points": 24,
+        "text": "Creative writing score 1290 Elo, no roleplay score"
+      },
+      {
+        "points": 10,
+        "text": "Suits the reply style you picked"
+      },
+      {
+        "points": 5,
+        "text": "4-bit or better file"
+      }
+    ],
+    "score": 79
+  },
+  {
+    "downloaded": false,
+    "fit": "fits",
+    "model": {
+      "base_repo": "google/gemma-4-E4B-it",
+      "checked": "2026-12-27",
+      "context": 131072,
+      "eqbench_elo": 1092.7,
+      "evidence": [
+        {
+          "as_of": "2026-12-27",
+          "kind": "measured",
+          "text": "EQ-Bench Creative Writing v3: Elo 1093, scored by an AI judge",
+          "url": "https://eqbench.com/creative_writing.js"
+        }
+      ],
+      "gguf": {
+        "quants": [
+          {
+            "bytes": 4977171584,
+            "label": "Q4_K_M",
+            "path": "gemma-4-E4B-it-Q4_K_M.gguf"
+          },
+          {
+            "bytes": 7074929792,
+            "label": "Q6_K",
+            "path": "gemma-4-E4B-it-Q6_K.gguf"
+          },
+          {
+            "bytes": 8192953472,
+            "label": "Q8_0",
+            "path": "gemma-4-E4B-it-Q8_0.gguf"
+          }
+        ],
+        "repo": "unsloth/gemma-4-E4B-it-GGUF"
+      },
+      "good_at": [
+        "Best measured creative writing under 6 GB of file size in this list"
+      ],
+      "id": "gemma-4-e4b",
+      "kind": "mainstream",
+      "license": {
+        "commercial": "yes",
+        "id": "Apache-2.0",
+        "note": null,
+        "url": "https://huggingface.co/google/gemma-4-E4B-it"
+      },
+      "limits": [
+        "No roleplay benchmark",
+        "Phone use needs a high-memory device"
+      ],
+      "moe": false,
+      "name": "Gemma 4 E4B",
+      "params_b": 8.0,
+      "phone": true,
+      "publisher": "Google",
+      "released": "2026-04-03",
+      "rp_tier": null,
+      "sampler": {
+        "min_p": null,
+        "temperature": 1.0,
+        "top_k": 64,
+        "top_p": 0.95
+      },
+      "styles": [
+        "texting",
+        "balanced"
+      ]
+    },
+    "need_bytes": 8192953472,
+    "quant": {
+      "bytes": 8192953472,
+      "label": "Q8_0",
+      "path": "gemma-4-E4B-it-Q8_0.gguf"
+    },
+    "reasons": [
+      {
+        "points": 40,
+        "text": "Fits in GPU memory"
+      },
+      {
+        "points": 16,
+        "text": "Creative writing score 1093 Elo, no roleplay score"
+      },
+      {
+        "points": 10,
+        "text": "Suits the reply style you picked"
+      },
+      {
+        "points": 5,
+        "text": "4-bit or better file"
+      }
+    ],
+    "score": 71
+  },
+  {
+    "downloaded": false,
+    "fit": "fits",
+    "model": {
+      "base_repo": "google/gemma-3-4b-it",
+      "checked": "2026-12-27",
+      "context": null,
+      "eqbench_elo": 1065.7,
+      "evidence": [
+        {
+          "as_of": "2026-12-27",
+          "kind": "measured",
+          "text": "EQ-Bench Creative Writing v3: Elo 1066, scored by an AI judge",
+          "url": "https://eqbench.com/creative_writing.js"
+        }
+      ],
+      "gguf": {
+        "quants": [
+          {
+            "bytes": 2489758112,
+            "label": "Q4_K_M",
+            "path": "google_gemma-3-4b-it-Q4_K_M.gguf"
+          },
+          {
+            "bytes": 3190604192,
+            "label": "Q6_K",
+            "path": "google_gemma-3-4b-it-Q6_K.gguf"
+          },
+          {
+            "bytes": 4130226592,
+            "label": "Q8_0",
+            "path": "google_gemma-3-4b-it-Q8_0.gguf"
+          }
+        ],
+        "repo": "bartowski/google_gemma-3-4b-it-GGUF"
+      },
+      "good_at": [
+        "Creative writing score close to Gemma 4 E4B from a smaller file"
+      ],
+      "id": "gemma-3-4b",
+      "kind": "mainstream",
+      "license": {
+        "commercial": "restricted",
+        "id": "LicenseRef-Gemma-Terms",
+        "note": "Gemma Terms of Use: read them before commercial use.",
+        "url": "https://huggingface.co/google/gemma-3-4b-it"
+      },
+      "limits": [
+        "Older generation",
+        "Its own license terms from Google"
+      ],
+      "moe": false,
+      "name": "Gemma 3 4B",
+      "params_b": null,
+      "phone": true,
+      "publisher": "Google",
+      "released": null,
+      "rp_tier": null,
+      "sampler": null,
+      "styles": [
+        "texting",
+        "balanced"
+      ]
+    },
+    "need_bytes": 4130226592,
+    "quant": {
+      "bytes": 4130226592,
+      "label": "Q8_0",
+      "path": "google_gemma-3-4b-it-Q8_0.gguf"
+    },
+    "reasons": [
+      {
+        "points": 40,
+        "text": "Fits in GPU memory"
+      },
+      {
+        "points": 16,
+        "text": "Creative writing score 1066 Elo, no roleplay score"
+      },
+      {
+        "points": 10,
+        "text": "Suits the reply style you picked"
+      },
+      {
+        "points": 5,
+        "text": "4-bit or better file"
+      }
+    ],
+    "score": 71
+  },
+  {
+    "downloaded": false,
+    "fit": "fits",
+    "model": {
+      "base_repo": "Qwen/Qwen3.8-27B",
+      "checked": "2026-12-27",
+      "context": 262144,
+      "eqbench_elo": 1670.1,
+      "evidence": [
+        {
+          "as_of": "2026-12-27",
+          "kind": "measured",
+          "text": "EQ-Bench Creative Writing v3: Elo 1670, scored by an AI judge",
+          "url": "https://eqbench.com/creative_writing.js"
+        }
+      ],
+      "gguf": {
+        "quants": [
+          {
+            "bytes": 13146393504,
+            "label": "UD-Q3_K_XL",
+            "path": "Qwen3.8-27B-UD-Q3_K_XL.gguf"
+          },
+          {
+            "bytes": 17659407264,
+            "label": "UD-Q4_K_XL",
+            "path": "Qwen3.8-27B-UD-Q4_K_XL.gguf"
+          },
+          {
+            "bytes": 21980441504,
+            "label": "UD-Q6_K",
+            "path": "Qwen3.8-27B-UD-Q6_K.gguf"
+          },
+          {
+            "bytes": 29047086048,
+            "label": "Q8_0",
+            "path": "Qwen3.8-27B-Q8_0.gguf"
+          }
+        ],
+        "repo": "unsloth/Qwen3.8-27B-GGUF"
+      },
+      "good_at": [
+        "Highest EQ-Bench creative writing Elo in this list"
+      ],
+      "id": "qwen3.8-27b",
+      "kind": "mainstream",
+      "license": {
+        "commercial": "yes",
+        "id": "Apache-2.0",
+        "note": null,
+        "url": "https://huggingface.co/Qwen/Qwen3.8-27B"
+      },
+      "limits": [
+        "Not in rp-benchmark. Its predecessor Qwen3.6 27B is tier B with 13.6% agency violations",
+        "Turn thinking off for chat"
+      ],
+      "moe": false,
+      "name": "Qwen3.8 27B",
+      "params_b": 27.8,
+      "phone": false,
+      "publisher": "Alibaba Qwen",
+      "released": "2026-08-14",
+      "rp_tier": null,
+      "sampler": {
+        "min_p": null,
+        "temperature": 1.0,
+        "top_k": 20,
+        "top_p": 0.95
+      },
+      "styles": [
+        "prose"
+      ]
+    },
+    "need_bytes": 21980441504,
+    "quant": {
+      "bytes": 21980441504,
+      "label": "UD-Q6_K",
+      "path": "Qwen3.8-27B-UD-Q6_K.gguf"
+    },
+    "reasons": [
+      {
+        "points": 40,
+        "text": "Fits in GPU memory"
+      },
+      {
+        "points": 24,
+        "text": "Creative writing score 1670 Elo, no roleplay score"
+      },
+      {
+        "points": 5,
+        "text": "4-bit or better file"
+      }
+    ],
+    "score": 69
+  },
+  {
+    "downloaded": false,
+    "fit": "fits",
+    "model": {
+      "base_repo": "Qwen/Qwen3.5-9B",
+      "checked": "2026-12-27",
+      "context": 262144,
+      "eqbench_elo": null,
+      "evidence": [],
+      "gguf": {
+        "quants": [
+          {
+            "bytes": 5680522464,
+            "label": "Q4_K_M",
+            "path": "Qwen3.5-9B-Q4_K_M.gguf"
+          },
+          {
+            "bytes": 7458301152,
+            "label": "Q6_K",
+            "path": "Qwen3.5-9B-Q6_K.gguf"
+          },
+          {
+            "bytes": 9527502048,
+            "label": "Q8_0",
+            "path": "Qwen3.5-9B-Q8_0.gguf"
+          }
+        ],
+        "repo": "unsloth/Qwen3.5-9B-GGUF"
+      },
+      "good_at": [
+        "General chat model that fits 8 GB"
+      ],
+      "id": "qwen3.5-9b",
+      "kind": "mainstream",
+      "license": {
+        "commercial": "yes",
+        "id": "Apache-2.0",
+        "note": null,
+        "url": "https://huggingface.co/Qwen/Qwen3.5-9B"
+      },
+      "limits": [
+        "No roleplay or creative writing score found for this size",
+        "Turn thinking off for chat"
+      ],
+      "moe": false,
+      "name": "Qwen3.5 9B",
+      "params_b": 9.7,
+      "phone": false,
+      "publisher": "Alibaba Qwen",
+      "released": "2026-03-02",
+      "rp_tier": null,
+      "sampler": null,
+      "styles": [
+        "balanced"
+      ]
+    },
+    "need_bytes": 9527502048,
+    "quant": {
+      "bytes": 9527502048,
+      "label": "Q8_0",
+      "path": "Qwen3.5-9B-Q8_0.gguf"
+    },
+    "reasons": [
+      {
+        "points": 40,
+        "text": "Fits in GPU memory"
+      },
+      {
+        "points": 10,
+        "text": "No published roleplay or writing score"
+      },
+      {
+        "points": 10,
+        "text": "Suits the reply style you picked"
+      },
+      {
+        "points": 5,
+        "text": "4-bit or better file"
+      }
+    ],
+    "score": 65
+  },
+  {
+    "downloaded": false,
+    "fit": "fits",
+    "model": {
+      "base_repo": "mistralai/Ministral-3-14B-Instruct-2512",
+      "checked": "2026-12-27",
+      "context": 262144,
+      "eqbench_elo": null,
+      "evidence": [],
+      "gguf": {
+        "quants": [
+          {
+            "bytes": 8239593024,
+            "label": "Q4_K_M",
+            "path": "Ministral-3-14B-Instruct-2512-Q4_K_M.gguf"
+          },
+          {
+            "bytes": 9621091904,
+            "label": "Q5_K_M",
+            "path": "Ministral-3-14B-Instruct-2512-Q5_K_M.gguf"
+          },
+          {
+            "bytes": 14359836224,
+            "label": "Q8_0",
+            "path": "Ministral-3-14B-Instruct-2512-Q8_0.gguf"
+          }
+        ],
+        "repo": "mistralai/Ministral-3-14B-Instruct-2512-GGUF"
+      },
+      "good_at": [
+        "Official Mistral GGUF; no thinking mode to manage"
+      ],
+      "id": "ministral-3-14b",
+      "kind": "mainstream",
+      "license": {
+        "commercial": "yes",
+        "id": "Apache-2.0",
+        "note": null,
+        "url": "https://huggingface.co/mistralai/Ministral-3-14B-Instruct-2512"
+      },
+      "limits": [
+        "No roleplay or creative writing score found"
+      ],
+      "moe": false,
+      "name": "Ministral 3 14B",
+      "params_b": 13.9,
+      "phone": false,
+      "publisher": "Mistral AI",
+      "released": "2025-12-02",
+      "rp_tier": null,
+      "sampler": null,
+      "styles": [
+        "balanced"
+      ]
+    },
+    "need_bytes": 14359836224,
+    "quant": {
+      "bytes": 14359836224,
+      "label": "Q8_0",
+      "path": "Ministral-3-14B-Instruct-2512-Q8_0.gguf"
+    },
+    "reasons": [
+      {
+        "points": 40,
+        "text": "Fits in GPU memory"
+      },
+      {
+        "points": 10,
+        "text": "No published roleplay or writing score"
+      },
+      {
+        "points": 10,
+        "text": "Suits the reply style you picked"
+      },
+      {
+        "points": 5,
+        "text": "4-bit or better file"
+      }
+    ],
+    "score": 65
+  },
+  {
+    "downloaded": false,
+    "fit": "fits",
+    "model": {
+      "base_repo": "TheDrummer/Cydonia-24B-v4.3",
+      "checked": "2026-12-27",
+      "context": null,
+      "eqbench_elo": null,
+      "evidence": [
+        {
+          "as_of": "2026-09",
+          "kind": "measured",
+          "text": "rp-benchmark round 4: tier C, scored by AI judges",
+          "url": "https://github.com/LeviTheWeasel/rp-benchmark"
+        },
+        {
+          "as_of": null,
+          "kind": "opinion",
+          "text": "Top pick: strong narration, distinct characters in group chats",
+          "url": "https://techtactician.com/best-24b-gguf-models-for-24gb-vram-local-rp/"
+        }
+      ],
+      "gguf": {
+        "quants": [
+          {
+            "bytes": 11474082944,
+            "label": "Q3_K_M",
+            "path": "Cydonia-24B-v4zg-Q3_K_M.gguf"
+          },
+          {
+            "bytes": 14333910144,
+            "label": "Q4_K_M",
+            "path": "Cydonia-24B-v4zg-Q4_K_M.gguf"
+          },
+          {
+            "bytes": 16763985024,
+            "label": "Q5_K_M",
+            "path": "Cydonia-24B-v4zg-Q5_K_M.gguf"
+          },
+          {
+            "bytes": 19345939584,
+            "label": "Q6_K",
+            "path": "Cydonia-24B-v4zg-Q6_K.gguf"
+          },
+          {
+            "bytes": 25054780544,
+            "label": "Q8_0",
+            "path": "Cydonia-24B-v4zg-Q8_0.gguf"
+          }
+        ],
+        "repo": "TheDrummer/Cydonia-24B-v4.3-GGUF"
+      },
+      "good_at": [
+        "Community favorite for narration"
+      ],
+      "id": "cydonia-24b-v4.3",
+      "kind": "roleplay",
+      "license": {
+        "commercial": "restricted",
+        "id": "LicenseRef-Unstated",
+        "note": "The model card states no license, so treat it as personal use only.",
+        "url": "https://huggingface.co/TheDrummer/Cydonia-24B-v4.3"
+      },
+      "limits": [
+        "Tier C on rp-benchmark: failed all 9 detail-recall probes, wrote the user's lines in 15 of 220 replies",
+        "The benchmark does not say which Cydonia version it ran"
+      ],
+      "moe": false,
+      "name": "Cydonia 24B v4.3",
+      "params_b": 23.6,
+      "phone": false,
+      "publisher": "TheDrummer",
+      "released": "2025-11-08",
+      "rp_tier": "C",
+      "sampler": null,
+      "styles": [
+        "prose"
+      ]
+    },
+    "need_bytes": 25054780544,
+    "quant": {
+      "bytes": 25054780544,
+      "label": "Q8_0",
+      "path": "Cydonia-24B-v4zg-Q8_0.gguf"
+    },
+    "reasons": [
+      {
+        "points": 40,
+        "text": "Fits in GPU memory"
+      },
+      {
+        "points": 15,
+        "text": "Tier C on a roleplay benchmark"
+      },
+      {
+        "points": 5,
+        "text": "4-bit or better file"
+      }
+    ],
+    "score": 60
+  },
+  {
+    "downloaded": false,
+    "fit": "fits",
+    "model": {
+      "base_repo": "google/gemma-4-E2B-it",
+      "checked": "2026-12-27",
+      "context": 131072,
+      "eqbench_elo": null,
+      "evidence": [],
+      "gguf": {
+        "quants": [
+          {
+            "bytes": 3106738272,
+            "label": "Q4_K_M",
+            "path": "gemma-4-E2B-it-Q4_K_M.gguf"
+          },
+          {
+            "bytes": 4501721184,
+            "label": "Q6_K",
+            "path": "gemma-4-E2B-it-Q6_K.gguf"
+          },
+          {
+            "bytes": 5048352864,
+            "label": "Q8_0",
+            "path": "gemma-4-E2B-it-Q8_0.gguf"
+          }
+        ],
+        "repo": "unsloth/gemma-4-E2B-it-GGUF"
+      },
+      "good_at": [
+        "Smallest Gemma 4 file; fits phones and any GPU"
+      ],
+      "id": "gemma-4-e2b",
+      "kind": "mainstream",
+      "license": {
+        "commercial": "yes",
+        "id": "Apache-2.0",
+        "note": null,
+        "url": "https://huggingface.co/google/gemma-4-E2B-it"
+      },
+      "limits": [
+        "No roleplay or creative writing score found; expect shallow characters and weak recall"
+      ],
+      "moe": false,
+      "name": "Gemma 4 E2B",
+      "params_b": 5.1,
+      "phone": true,
+      "publisher": "Google",
+      "released": "2026-04-02",
+      "rp_tier": null,
+      "sampler": {
+        "min_p": null,
+        "temperature": 1.0,
+        "top_k": 64,
+        "top_p": 0.95
+      },
+      "styles": [
+        "texting"
+      ]
+    },
+    "need_bytes": 5048352864,
+    "quant": {
+      "bytes": 5048352864,
+      "label": "Q8_0",
+      "path": "gemma-4-E2B-it-Q8_0.gguf"
+    },
+    "reasons": [
+      {
+        "points": 40,
+        "text": "Fits in GPU memory"
+      },
+      {
+        "points": 10,
+        "text": "No published roleplay or writing score"
+      },
+      {
+        "points": 5,
+        "text": "4-bit or better file"
+      }
+    ],
+    "score": 55
+  },
+  {
+    "downloaded": false,
+    "fit": "fits",
+    "model": {
+      "base_repo": "TheDrummer/Rocinante-X-12B-v1",
+      "checked": "2026-12-27",
+      "context": null,
+      "eqbench_elo": null,
+      "evidence": [
+        {
+          "as_of": null,
+          "kind": "opinion",
+          "text": "Card reviews praise SFW to NSFW scene transitions",
+          "url": "https://huggingface.co/TheDrummer/Rocinante-X-12B-v1"
+        }
+      ],
+      "gguf": {
+        "quants": [
+          {
+            "bytes": 7477207712,
+            "label": "Q4_K_M",
+            "path": "TheDrummer_Rocinante-X-12B-v1-Q4_K_M.gguf"
+          },
+          {
+            "bytes": 10056213152,
+            "label": "Q6_K",
+            "path": "TheDrummer_Rocinante-X-12B-v1-Q6_K.gguf"
+          },
+          {
+            "bytes": 13022372512,
+            "label": "Q8_0",
+            "path": "TheDrummer_Rocinante-X-12B-v1-Q8_0.gguf"
+          }
+        ],
+        "repo": "bartowski/TheDrummer_Rocinante-X-12B-v1-GGUF"
+      },
+      "good_at": [
+        "Roleplay-focused prose; optional thinking tags"
+      ],
+      "id": "rocinante-x-12b-v1",
+      "kind": "roleplay",
+      "license": {
+        "commercial": "restricted",
+        "id": "LicenseRef-Unstated",
+        "note": "The model card states no license, so treat it as personal use only.",
+        "url": "https://huggingface.co/TheDrummer/Rocinante-X-12B-v1"
+      },
+      "limits": [
+        "No direct benchmark score. An earlier Rocinante 12B came 39th of 40 on rp-benchmark round 3"
+      ],
+      "moe": false,
+      "name": "Rocinante X 12B v1",
+      "params_b": null,
+      "phone": false,
+      "publisher": "TheDrummer",
+      "released": null,
+      "rp_tier": null,
+      "sampler": null,
+      "styles": [
+        "prose"
+      ]
+    },
+    "need_bytes": 13022372512,
+    "quant": {
+      "bytes": 13022372512,
+      "label": "Q8_0",
+      "path": "TheDrummer_Rocinante-X-12B-v1-Q8_0.gguf"
+    },
+    "reasons": [
+      {
+        "points": 40,
+        "text": "Fits in GPU memory"
+      },
+      {
+        "points": 10,
+        "text": "No published roleplay or writing score"
+      },
+      {
+        "points": 5,
+        "text": "4-bit or better file"
+      }
+    ],
+    "score": 55
+  }
+]
