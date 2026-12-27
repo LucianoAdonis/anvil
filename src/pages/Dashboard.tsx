@@ -277,8 +277,12 @@ export default function Dashboard({ onNavigate }: { onNavigate?: (p: PageId) => 
                 const profile = startedFor && local.profiles.ready && local.profiles.rows?.find((p) => p.name === startedFor.profile && p.engine === c.kind);
                 const label = c.locked ? "Needs an API key" : privateView ? (!c.up ? "Stopped" : c.models.length ? "Model loaded" : "Server on, no model") : c.label;
                 const meta = engineMeta(c.kind);
+                // Before the first server answer the app-only card has no address.
+                // Use a unique placeholder only for display, never to identify a process.
                 const starting = engines.starting.find((st) => st.kind === c.kind &&
-                  (st.baseUrl ? sameLocal(st.baseUrl, c.baseUrl) : cards.filter((o) => o.kind === c.kind).length === 1));
+                  (st.baseUrl && (c.baseUrl || c.up)
+                    ? sameLocal(st.baseUrl, c.baseUrl)
+                    : cards.filter((o) => o.kind === c.kind).length === 1));
                 return (
                   <Card
                     as="article"
