@@ -128,6 +128,8 @@ describe("Onboarding", () => {
     render(<Onboarding onClose={onClose} onNavigate={onNavigate} />);
     await userEvent.click(screen.getByRole("button", { name: /new to local models/i }));
     await waitFor(() => expect(api.settingsSave).toHaveBeenCalledWith(expect.objectContaining({ experience: "new" })));
+    expect(screen.getByRole("button", { name: "Chat with it" })).toHaveClass("btn-primary");
+    await userEvent.click(screen.getByRole("button", { name: "Show setup steps" }));
     expect(await screen.findByText(/RTX 5090/)).toBeInTheDocument();
     expect(screen.getByText(/models run fastest when they fit entirely in gpu memory/i)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /^next/i }));
@@ -138,7 +140,7 @@ describe("Onboarding", () => {
     await userEvent.click(screen.getByRole("button", { name: /download 5.3 GiB from hugging face/i }));
     await waitFor(() => expect(api.downloadEnqueue).toHaveBeenCalledWith(expect.objectContaining({ repo: "unsloth/Qwen3.5-9B-GGUF", path: "Qwen3.5-9B-Q4_K_M.gguf" })));
     await userEvent.click(screen.getByRole("button", { name: /^next/i }));
-    expect(screen.getByRole("button", { name: /run the quick benchmark/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /set up benchmark/i })).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: /chat with it/i }));
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith("chat", undefined, 'model:{"engine_url":"http://127.0.0.1:1235","model":"qwen3.6-35b-a3b"}'));
     expect(api.settingsSave).toHaveBeenLastCalledWith(expect.objectContaining({ onboarded: true, experience: "new" }));
@@ -166,6 +168,7 @@ describe("Onboarding", () => {
   it("gives LM Studio and Ollama users two steps with suggestions and no definitions", async () => {
     render(<Onboarding onClose={vi.fn()} onNavigate={vi.fn()} />);
     await userEvent.click(screen.getByRole("button", { name: /i use lm studio or ollama/i }));
+    await userEvent.click(await screen.findByRole("button", { name: "Show setup steps" }));
     const steps = screen.getByRole("list", { name: /guide steps/i });
     expect(steps.querySelectorAll("li")).toHaveLength(3);
     expect(await screen.findByText(/LM Studio on :1235/)).toBeInTheDocument();
@@ -187,6 +190,7 @@ describe("Onboarding", () => {
       </HelpContext.Provider>,
     );
     await userEvent.click(screen.getByRole("button", { name: /new to local models/i }));
+    await userEvent.click(await screen.findByRole("button", { name: "Show setup steps" }));
     await userEvent.click(await screen.findByRole("button", { name: /^next/i }));
     await userEvent.click(await screen.findByRole("button", { name: /what is engine\?/i }));
     await userEvent.click(screen.getByRole("button", { name: /read more/i }));
@@ -201,6 +205,7 @@ describe("Onboarding", () => {
     const onNavigate = vi.fn();
     render(<Onboarding onClose={onClose} onNavigate={onNavigate} />);
     await userEvent.click(screen.getByRole("button", { name: /new to local models/i }));
+    await userEvent.click(await screen.findByRole("button", { name: "Show setup steps" }));
     await userEvent.click(await screen.findByRole("button", { name: /^next/i }));
     await userEvent.click(await screen.findByRole("button", { name: /open engines/i }));
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith("engines", { step: 2 }));

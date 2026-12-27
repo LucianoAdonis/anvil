@@ -6,11 +6,12 @@ import { EXPERIENCE_CHOICES, useExperience, type Experience } from "../../lib/ex
 import { bytes as formatBytes, errorText, modelName } from "../../lib/format";
 import { glossaryEntry } from "../../lib/glossary";
 import { modelIntent } from "../../lib/nav";
-import { firstLocalChat, pickFirstModel, recommendEngine, summarizeMachine } from "../../lib/recommend";
+import { pickFirstModel, recommendEngine, summarizeMachine } from "../../lib/recommend";
 import { Badge, Button, Icon, Modal, Notice, Skeleton } from "../ui";
 import { GlossaryEntryView } from "./GlossaryEntryView";
 import { HelpContext, useHelp } from "./HelpContext";
 import { HelpTip } from "./HelpTip";
+import { LoadedModel, loadedModels } from "./LoadedModel";
 
 /** The guide's paths. Experts get none: answering closes the guide. */
 type GuideLevel = Exclude<Experience, "expert">;
@@ -53,7 +54,9 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
   const [step, setStep] = useState(resumeLevel ? startAt!.step : 0);
   const [hw, setHw] = useState<HardwareInfo | null>(null);
   const [installs, setInstalls] = useState<EngineInstall[]>([]);
-  const [running, setRunning] = useState<EngineStatus[]>([]);
+  const [detected, setDetected] = useState<EngineStatus[] | null>(null);
+  const [selected, setSelected] = useState(0);
+  const [showSetup, setShowSetup] = useState(!!startAt);
   const [suggested, setSuggested] = useState<SuggestedEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [queued, setQueued] = useState<string | null>(null);
@@ -61,13 +64,16 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
   const [term, setTerm] = useState<string | null>(null);
   const [library, setLibrary] = useState<LibraryFile[]>([]);
   const downloads = useDownloads();
-  const readInstalls = () => api.enginesInstalled().then(setInstalls).catch(() => {});
+  const readInstalls = () => api.enginesInstalled().then(setInstalls).catch(() => { /* Keep the last scan. */ });
 
   useEffect(() => {
     api.hardware().then(setHw).catch((e) => setError(errorText(e)));
-    api.libraryScan().then((l) => setLibrary(l ?? [])).catch(() => {});
+    api.libraryScan().then((l) => setLibrary(l ?? [])).catch(() => setLibrary([]));
     void readInstalls();
-    api.enginesDetect().then(setRunning).catch(() => {});
+    api.enginesDetect().then(setDetected).catch(() => {
+      setDetected([]);
+      setError("Could not check for loaded models. You can still follow the setup steps.");
+    });
     api.suggestedModels().then(setSuggested).catch(() => setSuggested([]));
   }, []);
 
@@ -93,6 +99,7 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
       onClose();
       return;
     }
+    setShowSetup(false);
     setPath(next);
     setStep(1);
     void experience.setLevel(next);
@@ -107,16 +114,24 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
     }
   }
 
-  const steps = path ? STEPS[path] : null;
+  // Wait for the existing detection pass before suggesting another install or download.
+  const running = detected ?? [];
+  const choices = useMemo(() => loadedModels(detected ?? []), [detected]);
+  const live = choices[selected];
+  const steps = !path ? null : live && !showSetup ? ["Your level", "Running here"] : STEPS[path];
   const last = steps ? steps.length - 1 : 0;
   const newcomer = path === "new";
   const machine = hw ? summarizeMachine(hw) : null;
   const engine = hw ? recommendEngine(hw, installs, running) : null;
   const first = suggested ? pickFirstModel(suggested) : null;
-  const live = firstLocalChat(running);
   const glossary = term ? glossaryEntry(term) : undefined;
   // Which body to show: the level question, then the path's steps by name.
-  const view = glossary ? "term" : !steps || step === 0 ? "level" : steps[step];
+  const view = glossary ? "term" : !steps || step === 0 ? "level" : !detected ? "checking" : steps[step];
+
+  function back() {
+    if (step === 1 && live && showSetup) setShowSetup(false);
+    else setStep(step - 1);
+  }
 
   const footer = glossary ? (
     <>
@@ -127,8 +142,10 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
     <>
       <Button variant="ghost" onClick={() => void finish()}>Skip the guide</Button>
       <span className="spacer" />
-      {steps && step > 0 && <Button variant="ghost" onClick={() => setStep(step - 1)}>Back</Button>}
-      {steps && step > 0 && (step < last ? (
+      {steps && step > 0 && <Button variant="ghost" onClick={back}>Back</Button>}
+      {view === "Running here" ? (
+        <Button iconEnd="chevronRight" onClick={() => setShowSetup(true)}>Show setup steps</Button>
+      ) : view !== "checking" && steps && step > 0 && (step < last ? (
         <Button variant="primary" onClick={() => setStep(step + 1)} data-autofocus>Next</Button>
       ) : (
         <Button variant="primary" icon="check" onClick={() => void finish()} data-autofocus>Done</Button>
@@ -144,7 +161,7 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
       <dd>{machine.ramGb.toFixed(0)} GiB</dd>
       <dt>CPU</dt>
       <dd>{hw.cpu_brand} ({hw.cpu_cores} cores)</dd>
-      {!newcomer && (
+      {view === "This PC" && (
         <>
           <dt>Engines</dt>
           <dd>{engineLine(installs, running)}</dd>
@@ -182,7 +199,7 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
       </div>
       <div className="row">
         <Button variant="primary" icon="chat" onClick={() => void finish("chat")}>Chat with it</Button>
-        <Button icon="benchmarks" onClick={() => void finish("benchmarks")}>Run the quick benchmark</Button>
+        <Button icon="benchmarks" onClick={() => void finish("benchmarks")}>Set up benchmark</Button>
       </div>
     </div>
   ) : firstFile && engineHere ? (
@@ -211,7 +228,7 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
   return (
     <HelpContext.Provider value={helpInGuide}>
       <Modal title="Welcome to Anvil" onClose={() => void finish()} width={660} footer={footer}>
-        {steps && step > 0 && !glossary && (
+        {steps && step > 0 && !glossary && view !== "checking" && (
           <ol className="steps" aria-label="Guide steps">
             {steps.map((s, i) => (
               <li key={s} aria-current={i === step ? "step" : undefined} className={i < step ? "done" : undefined}>
@@ -232,7 +249,7 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
 
         {view === "level" && (
           <div className="stack onboarding-body">
-            <p className="lead">Choose a model, run it on your computer and chat with it. How much should Anvil explain?</p>
+            <p className="lead">Use a model you already run or set up your first one. How much should Anvil explain?</p>
             <div className="stack" role="group" aria-label="Your experience with local models">
               {EXPERIENCE_CHOICES.map((c, i) => (
                 <button
@@ -249,6 +266,21 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
               ))}
             </div>
             <p className="small muted">With a local model and tools off, your conversation stays on this computer. Downloads and online tools use the network. You can change your level in Settings.</p>
+          </div>
+        )}
+
+        {view === "checking" && (
+          <div className="stack onboarding-body" role="status">
+            <p>Checking for loaded models…</p>
+            {machineList ?? <Skeleton height={110} />}
+          </div>
+        )}
+
+        {view === "Running here" && (
+          <div className="stack onboarding-body">
+            {newcomer && <p>Your local model <HelpTip term="model" /> is ready for a chat or a speed test <HelpTip term="benchmark" />.</p>}
+            <LoadedModel choices={choices} selected={selected} onChange={setSelected} newcomer={newcomer} onOpen={(page) => void finish(page)} />
+            {machineList}
           </div>
         )}
 
