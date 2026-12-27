@@ -124,8 +124,14 @@ export default function Chat({ onNavigate, active = true }: {
   const [query, setQuery] = useState("");
   const [library, setLibrary] = useState<ChatLibrary>({ folders: [], memories: [] });
   const [chat, setChat] = useState<SavedChat>(() => blankChat(null));
-  const { input, attachments, editingId, drafts, setInput, setAttachments, editDraft, clearDraft, rememberBlank,
+  const { input, attachments, editingId, drafts, setInput, setAttachments, editDraft, clearDraft: finishDraft, rememberBlank,
     put: putDraft, peek: peekDraft } = useChatDrafts(chat.id);
+  // A slow read must not land in a new composition, even if the chat and edit IDs match.
+  const composition = useRef(0);
+  const clearDraft = useCallback(() => {
+    ++composition.current;
+    finishDraft();
+  }, [finishDraft]);
   const index = useChatIndex();
   const { toggleBookmark, trimBookmarks } = index;
   const bookmarks = index.bookmarks.get(chat.id);
@@ -190,6 +196,7 @@ export default function Chat({ onNavigate, active = true }: {
 
   const setCurrent = useCallback((next: SavedChat) => {
     if (next.id !== chatRef.current.id) {
+      ++composition.current;
       rememberBlank(chatRef.current);
       next = identifyMessages(next);
       trimBookmarks(next.id, next.messages);
@@ -700,6 +707,7 @@ export default function Chat({ onNavigate, active = true }: {
 
   const edit = useCallback((m: StoredMessage) => {
     if (jobRef.current) return;
+    ++composition.current;
     editDraft(m);
     inputRef.current?.focus();
   }, [editDraft]);
@@ -854,7 +862,8 @@ export default function Chat({ onNavigate, active = true }: {
   const addFiles = async (files: File[]) => {
     setAttachError(null);
     const origin = chatRef.current.id;
-    const stillHere = () => origin === chatRef.current.id && (peekDraft(origin)?.editingId ?? null) === editingId;
+    const generation = composition.current;
+    const stillHere = () => generation === composition.current && origin === chatRef.current.id;
     for (const f of files) {
       try {
         const a = await readAttachment(f);
@@ -1060,9 +1069,9 @@ export default function Chat({ onNavigate, active = true }: {
   const applyPresetToChat = (p: ChatPreset) => changeSettings(applyPreset(chatRef.current.settings, p));
   const lastMsg = chat.messages[chat.messages.length - 1];
   const suggestionsFor = lastMsg?.role === "assistant" && extras.suggestions && !busy && paced?.msgId !== lastMsg.id ? lastMsg : null;
-  const pickSuggestion = (text: string) => {
-    if (extras.suggest_send && !editingId) { sendText(text); return; }
-    setInput(text);
+  const sendSuggestion = extras.suggest_send && !editingId && !input && !attachments.length;
+  const addSuggestion = (text: string) => {
+    setInput(input ? input + "\n\n" + text : text);
     inputRef.current?.focus();
   };
 
@@ -1217,7 +1226,7 @@ export default function Chat({ onNavigate, active = true }: {
                 {!showBasics && presetPicker}
                 <div className="suggestions">
                   {(showBasics ? FIRST_PROMPTS : STARTERS).map((s) => (
-                    <button key={s} type="button" className="suggestion" onClick={() => { setInput(s); inputRef.current?.focus(); }}>{s}</button>
+                    <button key={s} type="button" className="suggestion" onClick={() => addSuggestion(s)}>{s}</button>
                   ))}
                 </div>
                 {showBasics && presetPicker}
@@ -1266,12 +1275,12 @@ export default function Chat({ onNavigate, active = true }: {
             <ReplySuggestions
               suggestions={suggestionsFor.suggestions ?? []}
               loading={suggesting?.msgId === suggestionsFor.id}
-              sends={extras.suggest_send && !editingId}
-              onPick={pickSuggestion}
+              sends={sendSuggestion}
+              onPick={sendSuggestion ? sendText : addSuggestion}
               onCancel={cancelSuggestions}
               onRefresh={() => requestSuggestionsRef.current(chatRef.current, suggestionsFor.id, true)}
               onMore={() => requestSuggestionsRef.current(chatRef.current, suggestionsFor.id, true, true)}
-              onEdit={(text) => { setInput(text); inputRef.current?.focus(); }}
+              onEdit={addSuggestion}
               more={suggesting?.msgId === suggestionsFor.id && !!suggesting?.more}
               onHide={() => storeSuggestions(chat.id, suggestionsFor.id, [])}
             />

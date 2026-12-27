@@ -606,3 +606,54 @@ describe("Reviewing related chats", () => {
     noSend();
   });
 });
+
+describe("Draft privacy while sending", () => {
+  it("drops a pending file read after sending and starting another draft in the same chat", async () => {
+    await load(gguf);
+    type("send now");
+    const pending = deferred<Awaited<ReturnType<typeof attachments.readAttachment>>>();
+    const read = vi.spyOn(attachments, "readAttachment").mockReturnValueOnce(pending.promise);
+    try {
+      await userEvent.upload(screen.getByTestId("attach-input"), new File(["private"], "late.md", { type: "text/plain" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+      type("next draft");
+      await act(async () => pending.resolve({ kind: "text", name: "late.md", data: "private", mime: "text/plain" }));
+      expect(box()).toHaveValue("next draft");
+      expect(screen.queryByRole("button", { name: "Remove late.md" })).toBeNull();
+      expect(screen.getByText("Attachment skipped")).toBeVisible();
+      expect(JSON.stringify(vi.mocked(chatApi.stream).mock.calls)).not.toContain("private");
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it("adds a suggestion to a branch revision instead of sending its files or replacing the draft", async () => {
+    await load({
+      ...convo, settings: { ...convo.settings, suggestions: true, suggest_send: true },
+      messages: [convo.messages[0], { ...convo.messages[1], suggestions: ["Go deeper"] },
+        { ...convo.messages[2], attachments: convo.messages[0].attachments }],
+    });
+    fireEvent.click(thread().getAllByRole("button", { name: "Branch here" })[2]);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Revise this prompt in the new draft" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create branch" }));
+    const suggestion = await screen.findByRole("button", { name: "Go deeper" });
+    expect(suggestion).not.toHaveAttribute("title", "Send this reply");
+    fireEvent.click(suggestion);
+    expect(box()).toHaveValue("A third prompt\n\nGo deeper");
+    expect(screen.getByRole("button", { name: "Remove project.txt" })).toBeVisible();
+    noSend();
+  });
+
+  it("shows in-memory unsent chats when filtering for drafts and respects folder filters", async () => {
+    await load();
+    type("Draft for later");
+    await open(kv);
+    fireEvent.click(list().getByRole("button", { name: "Filter chats" }));
+    fireEvent.change(list().getByLabelText("Chat status"), { target: { value: "draft" } });
+    expect(list().getByText("Draft for later")).toBeVisible();
+    expect(list().queryByText("No chats match this view.")).toBeNull();
+    fireEvent.change(list().getByLabelText("Filter by folder"), { target: { value: "f-work" } });
+    expect(list().queryByText("Draft for later")).toBeNull();
+    noSend();
+  });
+});

@@ -14,9 +14,11 @@ export function useChatFilters(summaries: ChatSummary[], folders: ChatFolder[], 
   const [archive, setArchive] = useState(false);
   const active = Object.values(filters).filter(Boolean).length;
   const archivedCount = summaries.filter(c => index.archived.has(c.id)).length;
+  const inFolder = (id: string | null) => filters.folder === "_none" ? !folders.some(f => f.id === id) : !filters.folder || filters.folder === id;
+  const showUnsent = (folder: string | null) => !archive && (!filters.status || filters.status === "draft")
+    && !filters.model && Number(filters.minimum) <= 0 && inFolder(folder);
   const chats = summaries.filter(c => {
-    if (index.archived.has(c.id) !== archive) return false;
-    if (filters.folder === "_none" ? folders.some(f => f.id === c.folder_id) : filters.folder && filters.folder !== c.folder_id) return false;
+    if (index.archived.has(c.id) !== archive || !inFolder(c.folder_id)) return false;
     if (filters.model && modelLabel(c.model) !== filters.model) return false;
     if (filters.status === "pinned" && !c.pinned) return false;
     if (filters.status === "draft" && !drafts.has(c.id)) return false;
@@ -69,5 +71,5 @@ export function useChatFilters(summaries: ChatSummary[], folders: ChatFolder[], 
       {!!active && <Button size="sm" variant="ghost" icon="x" onClick={() => set(initial)}>Clear chat filters</Button>}
     </>
   );
-  return { chats, archive, active: !!active, controls };
+  return { chats, archive, active: !!active, controls, showUnsent };
 }

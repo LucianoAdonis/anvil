@@ -98,9 +98,11 @@ export function ChatList({ chats: summaries, index, folders, query, onQuery, cur
   searchRef?: RefObject<HTMLInputElement | null>;
 }) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const { chats, controls, archive, active } = useChatFilters(summaries, folders, drafts, index);
+  const { chats, controls, archive, active, showUnsent } = useChatFilters(summaries, folders, drafts, index);
   const searching = query.trim() !== "" || archive || active;
-  const pending = [...drafts].filter(([id, d]) => d.blank && id !== activeId);
+  const needle = query.trim().toLowerCase();
+  const pending = [...drafts].filter(([id, d]) => d.blank && id !== activeId && showUnsent(d.blank.folder_id)
+    && (!needle || d.input.toLowerCase().includes(needle) || d.attachments.some(a => a.name.toLowerCase().includes(needle))));
   const pinned = chats.filter((c) => c.pinned);
   const loose = chats.filter((c) => !c.pinned && (!c.folder_id || !folders.some((f) => f.id === c.folder_id)));
   const item = (s: ChatSummary) => <Item key={s.id} s={s} active={s.id === currentId} busy={s.id === streamingId} draft={drafts.has(s.id)} index={index} actions={actions} />;
@@ -124,28 +126,28 @@ export function ChatList({ chats: summaries, index, folders, query, onQuery, cur
       </label>
       {controls}
       <div className="chat-list-scroll">
+        {pending.length > 0 && <>
+          <div className="chat-group-label">Drafts in this window</div>
+          <ul>
+            {pending.map(([id, d]) => (
+              <li key={id} className="chat-item">
+                <button type="button" className="chat-item-main" onClick={() => actions.open(id)}>
+                  <span className="truncate">{displayTitle(titleFrom(d.input || d.attachments[0]?.name || "Draft"))}</span>
+                  <span className="chat-item-meta">Unsent · {d.attachments.length} files</span>
+                </button>
+                <Button size="sm" variant="ghost" icon="x" aria-label="Discard unsent draft" onClick={() => actions.discardDraft(id)} />
+              </li>
+            ))}
+          </ul>
+        </>}
         {searching ? (
           <>
-            <div className="chat-group-label">{archive ? "Archive" : "Results"} ({chats.length})</div>
+            <div className="chat-group-label">{archive ? "Archive" : pending.length ? "Saved chats" : "Results"} ({chats.length})</div>
             {archive && <p className="small subtle chat-list-empty">Hidden on this device. Export all still includes archived chats.</p>}
-            {chats.length === 0 ? <p className="small subtle chat-list-empty">No chats match this view.</p> : <ul>{chats.map(item)}</ul>}
+            {chats.length === 0 ? !pending.length && <p className="small subtle chat-list-empty">No chats match this view.</p> : <ul>{chats.map(item)}</ul>}
           </>
         ) : (
           <>
-            {pending.length > 0 && <>
-              <div className="chat-group-label">Drafts in this window</div>
-              <ul>
-                {pending.map(([id, d]) => (
-                  <li key={id} className="chat-item">
-                    <button type="button" className="chat-item-main" onClick={() => actions.open(id)}>
-                      <span className="truncate">{displayTitle(titleFrom(d.input || d.attachments[0]?.name || "Draft"))}</span>
-                      <span className="chat-item-meta">Unsent · {d.attachments.length} files</span>
-                    </button>
-                    <Button size="sm" variant="ghost" icon="x" aria-label="Discard unsent draft" onClick={() => actions.discardDraft(id)} />
-                  </li>
-                ))}
-              </ul>
-            </>}
             {pinned.length > 0 && (
               <>
                 <div className="chat-group-label">Pinned</div>
