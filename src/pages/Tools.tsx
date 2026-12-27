@@ -2,7 +2,7 @@
 // Catalog (data/tools.json), the user's setup (<Anvil home>/tools.json), prerequisites, install
 // and test, configs for other apps, skills, and a tryout of Anvil's own tool loop.
 // Nothing runs without a click, and every command is shown first.
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   toolsApi,
   type McpClientId,
@@ -21,8 +21,11 @@ import { errorText } from "../lib/format";
 import { useExperience } from "../lib/experience";
 import { Badge, Button, EmptyState, Icon, Modal, Notice, PageHeader, Section, SegmentedControl, Skeleton, Toggle, useToast } from "../components/ui";
 import { McpClientConfig } from "../components/tools/McpClientConfig";
-import { blankSetting, ServerCard, ServerDrawer } from "../components/tools/ServerSetup";
+import { blankSetting, RISK_TEXT, ServerCard, ServerDrawer } from "../components/tools/ServerSetup";
 import { SkillsSection } from "../components/tools/Skills";
+import { ReceiptContext, SaveHistory, type Receipt } from "../components/integrations/ConfigFile";
+import { ToolAccess } from "../components/tools/ToolAccess";
+import { FILTERS, accessRows, matchesSetup, missingRuntime } from "../components/tools/access";
 import { TryTools } from "../components/tools/TryTools";
 
 function Prereqs({ list }: { list: ToolPrereq[] | null }) {
@@ -185,7 +188,7 @@ function TestDialog({ entry, onClose }: { entry: ToolServerEntry; onClose: () =>
   );
 }
 
-type Dialog = { kind: "configure" | "install" | "test"; entry: ToolServerEntry } | null;
+type Dialog = { kind: "configure" | "install" | "test"; entry: ToolServerEntry; enabling?: boolean } | null;
 
 export default function Tools() {
   const notify = useToast();
@@ -201,6 +204,12 @@ export default function Tools() {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [error, setError] = useState<string | null>(null);
   const [rev, setRev] = useState(0);
+  const [risk, setRisk] = useState("");
+  const [runtime, setRuntime] = useState("");
+  const [setup, setSetup] = useState<keyof typeof FILTERS>("all");
+  const [receipts, setReceipts] = useState<Receipt[]>([]);
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
 
   const loadSkills = useCallback(() => {
     toolsApi.skills().then(setSkills).catch((e) => setError(errorText(e)));
@@ -213,38 +222,73 @@ export default function Tools() {
     loadSkills();
   }, [loadSkills]);
 
-  const settingOf = useCallback((id: string) => view?.config.servers.find((s) => s.id === id) ?? null, [view]);
-  const enabled = useMemo(() => (view?.config.servers ?? []).filter((s) => s.enabled).map((s) => s.id), [view]);
+  const rows = useMemo(() => view ? accessRows(view, prereqs) : [], [view, prereqs]);
+  const row = (id: string) => rows.find(r => r.id === id);
+  const enabled = useMemo(() => rows.filter(r => r.ready).map(r => r.id), [rows]);
+
+  async function change(op: () => Promise<ToolsView>) {
+    if (pending.current) throw new Error("A settings change is already in progress.");
+    pending.current = true;
+    setBusy(true);
+    try {
+      const next = await op();
+      setView(next);
+      setError(null);
+      setRev(r => r + 1);
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
 
   async function save(setting: ToolServerSetting) {
     if (!view) throw new Error("Reload settings before saving.");
-    const next = await toolsApi.settingSave(setting, view.revision);
-    setView(next);
-    setRev((r) => r + 1);
+    await change(() => toolsApi.settingSave(setting, view.revision));
+    notify({ tone: "ok", title: "Server settings saved", text: "External apps keep their existing settings until you change them." });
   }
 
   async function toggle(entry: ToolServerEntry, on: boolean) {
+    if (on) {
+      setDialog({ kind: "configure", entry, enabling: true });
+      return;
+    }
+    const existing = row(entry.id)?.setting;
+    if (!existing) return;
     try {
-      await save({ ...(settingOf(entry.id) ?? blankSetting(entry.id)), enabled: on });
-      if (on) notify({ tone: "ok", title: `${entry.name} enabled`, text: "It is in the client configs below and can be picked in Chat." });
+      await save({ ...existing, enabled: false });
     } catch (e) {
       notify({ tone: "bad", title: "Could not save", text: errorText(e) });
     }
   }
 
-  const servers = (view?.catalog.servers ?? []).filter((s) =>
+  const servers = (view?.catalog.servers ?? []).filter(s =>
     (group === "all" || s.group === group)
-    && (!localOnly || s.network === "local")
-    && (!query.trim() || [s.name, s.summary, s.id, s.publisher].some((h) => h.toLowerCase().includes(query.trim().toLowerCase()))));
+    && (!localOnly || (row(s.id)?.network ?? s.network) === "local")
+    && (!runtime || s.runtime === runtime)
+    && (!risk || s.risk === risk)
+    && matchesSetup(setup, s, row(s.id), prereqs)
+    && (!query.trim() || [s.name, s.summary, s.id, s.publisher, ...s.env.map(v => v.name)].some(h => h.toLowerCase().includes(query.trim().toLowerCase()))));
 
   const groups = view?.catalog.groups ?? [];
   return (
     <div className="page">
       <PageHeader
         title="Tools"
-        description={showGuidance ? "MCP servers give a local model tools: web search, reading pages, a browser, files, git, memory, databases and code sandboxes. Enable them once here; Anvil writes them into LM Studio, Claude Code, OpenCode, Continue, Cline and Zed, and its own Chat can call them with your approval." : undefined}
+        description={showGuidance ? "MCP servers give a local model tools: web search, reading pages, a browser, files, git, memory, databases and code sandboxes. Review access here, use them in Chat or generate settings for other apps." : undefined}
       />
       {error && <Notice tone="error">{error}</Notice>}
+      <Section title="Access and permissions">
+        <div className="stack">
+          {view && <ToolAccess key={view.revision} rows={rows} revision={view.revision} skills={skills?.skills}
+            busy={busy} change={change} configure={entry => setDialog({ kind: "configure", entry })} />}
+          <div className="row">
+            <Button size="sm" icon="refresh" disabled={!!dialog} loading={busy} onClick={() =>
+              void change(toolsApi.view).then(loadSkills, e => setError(errorText(e)))
+            }>Reload settings</Button>
+            <span className="small muted">Reload changes made outside Anvil without starting a server.</span>
+          </div>
+        </div>
+      </Section>
 
       <Section title="Prerequisites" hint="Servers run with Node.js (npx), uv (uvx) or Docker. Anvil checks; it never installs these for you.">
         <Prereqs list={prereqs} />
@@ -252,15 +296,30 @@ export default function Tools() {
 
       <Section
         title="Catalog"
-        hint={view ? `${view.catalog.servers.length} servers, each checked against its source on ${view.catalog.checked}. ${enabled.length} enabled. Your setup is saved in ${view.home}${view.home.includes("\\") ? "\\" : "/"}tools.json.` : undefined}
+        hint={view ? `${view.catalog.servers.length} servers, each checked against its source on ${view.catalog.checked}. ${rows.filter(r => r.setting.enabled).length} enabled. Your setup is saved in ${view.home}${view.home.includes("\\") ? "\\" : "/"}tools.json.` : undefined}
       >
-        <div className="row" style={{ gap: 8, marginBottom: 12 }}>
+        <div className="row tool-filters" style={{ marginBottom: 12 }}>
           <input aria-label="Search tools" placeholder="Search tools" value={query} onChange={(e) => setQuery(e.target.value)} style={{ flex: "1 1 200px" }} />
           <select aria-label="Group" value={group} onChange={(e) => setGroup(e.target.value)}>
             <option value="all">All groups</option>
             {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
           </select>
+          <select aria-label="Setup status" value={setup} onChange={e => setSetup(e.target.value as keyof typeof FILTERS)}>
+            {Object.entries(FILTERS).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+          <select aria-label="Tool risk" value={risk} onChange={e => setRisk(e.target.value)}>
+            <option value="">All capabilities</option>
+            {Object.entries(RISK_TEXT).map(([id,name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+          <select aria-label="Tool runtime" value={runtime} onChange={e => setRuntime(e.target.value)}>
+            <option value="">All runtimes</option>
+            {[...new Set(view?.catalog.servers.map(s => s.runtime))].map(id => <option key={id} value={id}>{id}</option>)}
+          </select>
           <Toggle label="Local only" checked={localOnly} onChange={(e) => setLocalOnly(e.target.checked)} />
+          {(query || group !== "all" || localOnly || setup !== "all" || risk || runtime) && <>
+            <span className="small muted" role="status">{servers.length} matching</span>
+            <Button size="sm" variant="ghost" onClick={() => { setGroup("all"); setLocalOnly(false); setQuery(""); setSetup("all"); setRisk(""); setRuntime(""); }}>Clear filters</Button>
+          </>}
         </div>
         {!view ? (
           <Skeleton height={240} />
@@ -275,8 +334,10 @@ export default function Tools() {
                 {servers.filter((s) => s.group === g.id).map((s) => (
                   <Fragment key={s.id}>
                     <ServerCard
-                      entry={s}
-                      setting={settingOf(s.id)}
+                      entry={row(s.id) ? { ...s, network: row(s.id)!.network } : s}
+                      busy={busy}
+                      missing={missingRuntime(s, prereqs)}
+                      setting={row(s.id)?.setting ?? null}
                       problems={view.problems[s.id] ?? []}
                       onToggle={(on) => void toggle(s, on)}
                       onConfigure={() => setDialog({ kind: "configure", entry: s })}
@@ -294,11 +355,14 @@ export default function Tools() {
         )}
       </Section>
 
-      <Section title="Use them in your apps" hint="Generated from the enabled servers. Saving merges into the app's file and keeps the old one as .anvil-backup.">
+      <Section title="Use them in your apps" hint="Generated from enabled, valid settings. Merging can preserve old server entries. Review the destination and backup before saving.">
+        <SaveHistory receipts={receipts} />
         {clients.length > 0 && (
           <SegmentedControl label="App" value={client} onChange={setClient} options={clients.map((c) => ({ id: c.id, label: c.name }))} />
         )}
-        <McpClientConfig key={`${client}-${rev}`} client={client} heading={false} />
+        <ReceiptContext.Provider value={receipt => setReceipts(list => [receipt, ...list])}>
+          <McpClientConfig key={`${client}-${rev}`} client={client} heading={false} />
+        </ReceiptContext.Provider>
       </Section>
 
       <Section title="Skills" hint="Ready-made prompts and the tools they need. Pick one in Chat's settings, or copy the prompt anywhere.">
@@ -310,7 +374,7 @@ export default function Tools() {
       </Section>
 
       {dialog?.kind === "configure" && (
-        <ServerDrawer entry={dialog.entry} setting={settingOf(dialog.entry.id) ?? blankSetting(dialog.entry.id)} onSave={save} onClose={() => setDialog(null)} />
+        <ServerDrawer entry={dialog.entry} setting={row(dialog.entry.id)?.setting ?? blankSetting(dialog.entry.id)} enabling={dialog.enabling} onSave={save} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "install" && <InstallDialog entry={dialog.entry} onClose={() => setDialog(null)} />}
       {dialog?.kind === "test" && <TestDialog entry={dialog.entry} onClose={() => setDialog(null)} />}

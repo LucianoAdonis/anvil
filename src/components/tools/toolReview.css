@@ -1,0 +1,11 @@
+.tool-review { overflow-wrap: anywhere; min-width: 0; }
+.tool-review summary { cursor: pointer; font-weight: 600; }
+.tool-review summary + .stack { margin-top: 12px; }
+.tool-review p, .tool-review ul { margin: 0; }
+.tool-review .row, .tool-filters { flex-wrap: wrap; gap: 8px; }
+.tool-review .row > *, .tool-filters > * { min-width: 0; max-width: 100%; }
+.tool-review .console { white-space: pre-wrap; }
+.tool-access-row { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--line); }
+.tool-review fieldset { padding: 0; border: 0; margin: 0; min-width: 0; }
+.tool-review .tool-access-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.tool-review .tool-access-controls > * { min-width: 0; max-width: 100%; }

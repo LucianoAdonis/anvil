@@ -52,7 +52,12 @@ describe("Tools page", () => {
   it("enables a server into tools.json", async () => {
     page();
     await userEvent.click(await screen.findByRole("switch", { name: "Enable Git" }));
-    expect(toolsApi.settingSave).toHaveBeenCalledWith(expect.objectContaining({ id: "git", enabled: true }), f.toolsView.revision);
+    expect(toolsApi.settingSave).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByLabelText("Allowed folders"), "/fixture/project");
+    await userEvent.click(screen.getByRole("button", { name: "Review settings" }));
+    expect(await screen.findByText("fixture-command git")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Confirm and save" }));
+    expect(toolsApi.settingSave).toHaveBeenCalledWith(expect.objectContaining({ id: "git", enabled: true, dirs: ["/fixture/project"] }), f.toolsView.revision);
   });
 
   it("shows the install command before running it", async () => {

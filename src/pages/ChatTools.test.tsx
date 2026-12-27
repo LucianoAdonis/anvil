@@ -51,6 +51,19 @@ describe("Chat with tools", () => {
     expect(toolsApi.agentRun).not.toHaveBeenCalled();
   });
 
+  it("rechecks saved access on return, including blocked settings and named exceptions", async () => {
+    const page = render(<Chat />);
+    await ready();
+    await turnOnTools("Filesystem");
+    expect(await screen.findByText(/can skip prompts for local models .*read_text_file/i)).toBeVisible();
+    page.rerender(<Chat active={false} />);
+    vi.mocked(toolsApi.view).mockResolvedValueOnce({ ...f.toolsView, revision: "next",
+      problems: { ...f.toolsView.problems, filesystem: ["Missing folder."] } });
+    page.rerender(<Chat active />);
+    await waitFor(() => expect(screen.queryByText(/can skip prompts for local models .*read_text_file/i)).toBeNull());
+    expect(screen.queryByRole("checkbox", { name: /filesystem/i })).toBeNull();
+  });
+
   it("marks an engine-advertised remote model even on a loopback engine", async () => {
     const local = f.engines[0];
     vi.mocked(api.enginesDetect).mockResolvedValueOnce([{ ...local, models: [{ ...local.models[0], remote: true }] }]);
@@ -75,6 +88,7 @@ describe("Chat with tools", () => {
     const req = vi.mocked(toolsApi.agentRun).mock.calls[0][0];
     expect(req.servers).toEqual(["time"]);
     expect(req.remote_model).toBe(false);
+    expect(req.tools_revision).toBe(f.toolsView.revision);
     expect(req.model).toBe("qwen3.6-35b-a3b");
     expect(req.thinking).toBe("off");
     expect(req.messages.at(-1)).toEqual({ role: "user", content: "What time is it in Tokyo?" });

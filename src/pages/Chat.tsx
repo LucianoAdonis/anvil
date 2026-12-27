@@ -152,6 +152,7 @@ export default function Chat({ onNavigate, active = true }: {
   const [moveTarget, setMoveTarget] = useState<ChatSummary | null>(null);
   const [startOpen, setStartOpen] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [toolsRevision, setToolsRevision] = useState<string>();
   const [toolServers, setToolServers] = useState<EnabledServer[]>([]);
   const [skills, setSkills] = useState<Skill[]>([]);
   const [toolSupport, setToolSupport] = useState<ToolSupport | null>(null);
@@ -287,15 +288,25 @@ export default function Chat({ onNavigate, active = true }: {
         if (p && !cur.created_at && cur.messages.length === 0 && untouched) setCurrent({ ...cur, settings: applyPreset(cur.settings, p) });
       })
       .catch(() => {});
-    // Tools enabled on the Tools page, and the skills (both optional: chat works without them).
-    toolsApi.view()
-      .then((v) => setToolServers(v.config.servers.filter((s) => s.enabled).map((s) => {
-        const e = v.catalog.servers.find((x) => x.id === s.id);
-        return { id: s.id, name: e?.name ?? s.custom?.name ?? s.id, network: e?.network ?? s.custom?.network ?? "internet" };
-      })))
-      .catch(() => {});
-    toolsApi.skills().then((v) => setSkills(v.skills)).catch(() => {});
   }, [detect, refreshList, setCurrent, peekDraft]);
+
+  // Chat stays mounted between pages. Refresh server permissions and skill choices
+  // on return, and bind new tool requests to the settings the user could inspect.
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    toolsApi.view().then(v => {
+      if (!live) return;
+      setToolsRevision(v.revision);
+      setToolServers(v.config.servers.filter(s => s.enabled && !v.problems[s.id]?.length).map(s => {
+        const e = v.catalog.servers.find(x => x.id === s.id);
+        return { id: s.id, name: e?.name ?? s.custom?.name ?? s.id, network: v.network[s.id] ?? e?.network ?? s.custom?.network ?? "internet",
+          exceptions: s.auto_approve };
+      }));
+    }).catch(() => { if (live) setToolServers([]); });
+    toolsApi.skills().then(v => { if (live) setSkills(v.skills); }).catch(() => { if (live) setSkills([]); });
+    return () => { live = false; };
+  }, [active]);
 
   // Back on the page: engines may have started or stopped, chats changed elsewhere.
   const wasActive = useRef(active);
@@ -589,6 +600,7 @@ export default function Chat({ onNavigate, active = true }: {
       toolsApi.agentRun({
         base_url: engineUrl,
         model,
+        tools_revision: toolsRevision,
         remote_model: currentEngine?.models.some((m) => m.id === model && m.remote) ?? false,
         messages: withSkill(p.messages, skills.find((x) => x.id === t.skill) ?? null),
         servers,

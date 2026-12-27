@@ -1,15 +1,17 @@
 // One catalog server: its card on the Tools page, and the drawer that configures it (environment
 // variables, allowed folders, the file it opens, extra arguments, tools that run without asking).
 import { useState } from "react";
+import { toolsApi, type ToolDraft } from "../../lib/api";
+import { errorText } from "../../lib/format";
 import type { ToolNetwork, ToolRisk, ToolServerEntry, ToolServerSetting } from "../../lib/api";
 import { Badge, Button, Card, Chip, Drawer, Notice, TextArea, TextInput, Toggle, type Tone } from "../ui";
 import ToolServerIcon from "./ToolServerIcon";
 import { useExperience } from "../../lib/experience";
 
 export const NETWORK_TEXT: Record<ToolNetwork, string> = {
-  local: "Local: nothing leaves this PC",
-  internet: "Internet: reaches the sites the agent asks for",
-  cloud: "Cloud: sends data to a vendor's service",
+  local: "Local by default",
+  internet: "Can reach other computers",
+  cloud: "Sends data to a vendor's service",
 };
 const NETWORK_TONE: Record<ToolNetwork, Tone> = { local: "ok", internet: "warn", cloud: "bad" };
 export const RISK_TEXT: Record<ToolRisk, string> = { read: "reads", write: "writes files", execute: "runs code", browse: "browses" };
@@ -18,10 +20,12 @@ export function blankSetting(id: string): ToolServerSetting {
   return { id, enabled: false, env: {}, dirs: [], file: null, extra_args: [], auto_approve: [], custom: null };
 }
 
-export function ServerCard({ entry, setting, problems, onToggle, onConfigure, onInstall, onTest }: {
+export function ServerCard({ entry, setting, problems, busy, missing, onToggle, onConfigure, onInstall, onTest }: {
   entry: ToolServerEntry;
   setting: ToolServerSetting | null;
   problems: string[];
+  busy: boolean;
+  missing: string | null;
   onToggle: (on: boolean) => void;
   onConfigure: () => void;
   onInstall: () => void;
@@ -47,14 +51,15 @@ export function ServerCard({ entry, setting, problems, onToggle, onConfigure, on
         {entry.status === "archived" && <Badge tone="bad">archived</Badge>}
       </div>
       <div className="tool-card-actions">
-        <Button size="sm" icon="settings" onClick={onConfigure}>Configure</Button>
+        <Button size="sm" icon="settings" disabled={busy} onClick={onConfigure}>Configure</Button>
         <Button size="sm" icon="download" onClick={onInstall}>Install</Button>
-        <Button size="sm" icon="play" onClick={onTest} disabled={problems.length > 0} title={problems.length > 0 ? problems.join(" ") : "Start it and list its tools"}>Test</Button>
+        <Button size="sm" icon="play" onClick={onTest} disabled={busy || !!missing || problems.length > 0} title={problems.length > 0 ? problems.join(" ") : "Start it and list its tools"}>Test</Button>
         <a className="small" href={entry.homepage} target="_blank" rel="noreferrer">Source</a>
       </div>
       <div className="tool-card-switch">
-        <Toggle label={<span className="sr-only">Enable {entry.name}</span>} checked={enabled} onChange={(e) => onToggle(e.target.checked)} aria-label={`Enable ${entry.name}`} />
+        <Toggle label={<span className="sr-only">Enable {entry.name}</span>} checked={enabled} disabled={busy} onChange={(e) => onToggle(e.target.checked)} aria-label={`Enable ${entry.name}`} />
       </div>
+      {missing && <div className="tool-card-note"><Notice tone="warn">Missing runtime · {missing}</Notice></div>}
       {blocked && <div className="tool-card-note"><Notice tone="warn">{problems.join(" ")}</Notice></div>}
     </Card>
   );
@@ -64,13 +69,15 @@ function lines(v: string): string[] {
   return v.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 }
 
-export function ServerDrawer({ entry, setting, onSave, onClose }: {
+export function ServerDrawer({ entry, setting, onSave, onClose, enabling = false }: {
   entry: ToolServerEntry;
   setting: ToolServerSetting;
+  enabling?: boolean;
   onSave: (s: ToolServerSetting) => Promise<void>;
   onClose: () => void;
 }) {
-  const [s, setS] = useState<ToolServerSetting>(setting);
+  const [s, setS] = useState<ToolServerSetting>({ ...setting, enabled: enabling || setting.enabled });
+  const [review, setReview] = useState<{ draft: ToolServerSetting; result: ToolDraft } | null>(null);
   const [dirs, setDirs] = useState(setting.dirs.join("\n"));
   const [extra, setExtra] = useState(setting.extra_args.join("\n"));
   const [auto, setAuto] = useState(setting.auto_approve.join(", "));
@@ -81,14 +88,33 @@ export function ServerDrawer({ entry, setting, onSave, onClose }: {
   const takesDirs = entry.args.some((a) => a === "{dirs}" || a === "{dir}");
   const takesFile = entry.args.includes("{file}");
 
+  function draft() {
+    return { ...s, dirs: lines(dirs), extra_args: lines(extra), auto_approve: Array.from(new Set(auto.split(",").map(t => t.trim()).filter(Boolean))) };
+  }
+  async function inspect() {
+    setSaving(true);
+    setError(null);
+    try {
+      const current = draft();
+      const result = await toolsApi.settingReview(current);
+      if (result.id !== current.id) throw new Error("This preview belongs to a different server. Review the setup again.");
+      setReview({ draft: current, result });
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function save() {
     setSaving(true);
     setError(null);
     try {
-      await onSave({ ...s, dirs: lines(dirs), extra_args: lines(extra), auto_approve: auto.split(",").map((x) => x.trim()).filter(Boolean) });
+      if (s.enabled && (!review || !review.result.line || review.result.problems.length)) return;
+      await onSave(review?.draft ?? draft());
       onClose();
     } catch (e) {
-      setError(String(e));
+      setError(errorText(e));
     } finally {
       setSaving(false);
     }
@@ -97,11 +123,20 @@ export function ServerDrawer({ entry, setting, onSave, onClose }: {
   return (
     <Drawer
       title={entry.name}
+      width={580}
       subtitle={`${entry.publisher}, ${entry.license}`}
-      onClose={onClose}
-      actions={<Button variant="primary" icon="check" loading={saving} onClick={save}>Save</Button>}
+      onClose={() => { if (!saving) onClose(); }}
+      actions={review ? <>
+        <Button disabled={saving} onClick={() => { setReview(null); setError(null); }}>Edit settings</Button>
+        <Button variant="primary" icon="check" loading={saving} disabled={s.enabled && (!review.result.line || !!review.result.problems.length)} onClick={save}>{s.enabled ? "Confirm and save" : "Save disabled"}</Button>
+      </> : <>
+        {!s.enabled && <Button disabled={saving} onClick={save}>Save</Button>}
+        <Button variant="primary" loading={saving} onClick={inspect}>Review settings</Button>
+      </>}
     >
-      <div className="stack">
+      <div className="stack tool-review">
+        {error && <Notice tone="error">{error}</Notice>}
+        {review ? <ReviewDraft initial={setting} {...review} /> : <fieldset disabled={saving} className="stack">
         <p className="small" style={{ margin: 0 }}>{entry.summary}</p>
         <Notice tone={entry.network === "local" ? "info" : "warn"}>
           <strong>{NETWORK_TEXT[entry.network]}.</strong> {entry.privacy}
@@ -120,13 +155,13 @@ export function ServerDrawer({ entry, setting, onSave, onClose }: {
           />
         ))}
         {takesDirs && (
-          <TextArea label="Allowed folders" hint="One full path per line. The server can only use these folders (and what is inside them)." rows={3} value={dirs} onChange={(e) => setDirs(e.target.value)} placeholder="C:\Users\you\Documents\notes" />
+          <TextArea label="Allowed folders" hint={entry.args.includes("{dir}") ? "One full folder path." : "One full local path per line. Include only folders this server needs."} rows={3} value={dirs} onChange={(e) => setDirs(e.target.value)} placeholder="C:\Users\you\Documents\notes" />
         )}
         {takesFile && (
           <TextInput label="File" hint="The database file the server opens." value={s.file ?? ""} onChange={(e) => setS({ ...s, file: e.target.value || null })} />
         )}
-        <TextArea label="Extra arguments" hint="One per line, added after the catalog arguments (for Docker, before the image)." rows={2} value={extra} onChange={(e) => setExtra(e.target.value)} />
-        <TextInput label="Run without asking" hint="Tool names, comma separated. In Anvil's chat these run without the Allow prompt; Cline gets them as autoApprove. Read-only local tools never ask anyway." value={auto} onChange={(e) => setAuto(e.target.value)} />
+        <TextArea label="Extra arguments" hint={entry.args.includes("{dirs}") ? "Leave empty. List every folder above." : "One per line. Never put secrets in arguments. They appear in commands and client settings."} rows={2} value={extra} onChange={(e) => setExtra(e.target.value)} />
+        <TextInput label="Run without asking" hint="Comma-separated tool names. These can bypass prompts with local models, including writes and network calls. Exported to Cline as autoApprove." value={auto} onChange={(e) => setAuto(e.target.value)} />
         <details open={isExpert}>
           <summary className="small">Command and notes</summary>
           <pre className="console">{[entry.command, ...entry.args].join(" ")}</pre>
@@ -140,8 +175,34 @@ export function ServerDrawer({ entry, setting, onSave, onClose }: {
             ))}
           </p>
         </details>
-        {error && <Notice tone="error">{error}</Notice>}
+        </fieldset>}
       </div>
     </Drawer>
   );
+}
+
+function ReviewDraft({ initial, draft, result }: { initial: ToolServerSetting; draft: ToolServerSetting; result: ToolDraft }) {
+  const changed = Object.keys(draft.env).filter(key => draft.env[key] !== initial.env[key]);
+  const added = draft.auto_approve.filter(name => !initial.auto_approve.includes(name));
+  const removed = initial.auto_approve.filter(name => !draft.auto_approve.includes(name));
+  const addedDirs = draft.dirs.filter(dir => !initial.dirs.includes(dir));
+  const removedDirs = initial.dirs.filter(dir => !draft.dirs.includes(dir));
+  return <div className="stack" aria-label="Server settings review">
+    <strong>{draft.enabled ? "Enabled after save" : "Disabled after save"} · {NETWORK_TEXT[result.network]}</strong>
+    {result.problems.map((problem,i) => <Notice tone="error" key={i}>{problem}</Notice>)}
+    {!draft.enabled && <p>Incomplete settings can be saved while disabled.</p>}
+    {result.line && <>
+      <span className="small">Launch command after save</span>
+      <pre className="console">{result.line}</pre>
+    </>}
+    {!!result.env.length && <p>Environment names · {result.env.join(", ")}</p>}
+    {!!changed.length && <p>Changed values · {changed.join(", ")}</p>}
+    {!!addedDirs.length && <p>New folders · {addedDirs.join(", ")}</p>}
+    {!!removedDirs.length && <p>Removed folders · {removedDirs.join(", ")}</p>}
+    {!!added.length && <p>New named exceptions · {added.join(", ")}</p>}
+    {!!removed.length && <p>Revoked exceptions · {removed.join(", ")}</p>}
+    {!!draft.auto_approve.length && !added.length && <p>Named exceptions · {draft.auto_approve.join(", ")}</p>}
+    {result.warnings.map((warning,i) => <Notice tone="warn" key={i}>{warning}</Notice>)}
+    <p className="small muted">Saving updates tools.json for future runs. It never starts a server or changes other apps. Environment values are saved in plain text.</p>
+  </div>;
 }
