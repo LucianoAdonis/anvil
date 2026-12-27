@@ -177,15 +177,27 @@ const labels: Record<RepeatReview["measures"][number]["trend"], [string, Tone]> 
 };
 
 export function RepeatSummary({ review }: { review: RepeatReview }) {
-  const counts = (Object.keys(labels) as (keyof typeof labels)[]).flatMap((trend) => {
+  const [filter, setFilter] = useState("all");
+  const trends = (Object.keys(labels) as (keyof typeof labels)[]).filter((trend) => review.measures.some((m) => m.trend === trend));
+  const visible = review.measures.filter((m) => filter === "all" || m.trend === filter);
+  const counts = trends.map((trend) => {
     const n = review.measures.filter((m) => m.trend === trend).length;
-    return n ? [n + " " + (trend === "review" ? "to review" : labels[trend][0].toLowerCase())] : [];
+    return n + " " + (trend === "review" ? "to review" : labels[trend][0].toLowerCase());
   });
   return (
     <div className="stack repeat-summary">
       <div className="row">
         <h3>What changed</h3>
         <span className="small muted">{counts.join(" · ")}</span>
+        {trends.length > 1 && (
+          <>
+            <span className="spacer" />
+            <select aria-label="Show measures" value={filter} onChange={(e) => setFilter(e.target.value)}>
+              <option value="all">All measures</option>
+              {trends.map((trend) => <option key={trend} value={trend}>{labels[trend][0]}</option>)}
+            </select>
+          </>
+        )}
       </div>
       {review.notes.map((note) => <Notice key={note} tone="warn">{note}</Notice>)}
       {review.measures.length ? (
@@ -193,9 +205,15 @@ export function RepeatSummary({ review }: { review: RepeatReview }) {
           <table aria-label="Changes since baseline">
             <thead><tr><th>Measure</th><th className="num">Baseline</th><th className="num">Repeat</th><th className="num">Change</th><th>Result</th></tr></thead>
             <tbody>
-              {review.measures.map((m) => (
+              {visible.map((m) => (
                 <tr key={m.metric}>
-                  <th scope="row">{m.metric}</th>
+                  <th scope="row">
+                    {m.metric}
+                    {m.detail && (m.trend === "review"
+                      ? <div className="cell-sub">{m.detail}</div>
+                      : <details><summary aria-label={`How this was judged for ${m.metric}`}>How this was judged</summary><span className="small muted">{m.detail}</span></details>
+                    )}
+                  </th>
                   <td className="num mono">{m.before}</td><td className="num mono">{m.after}</td>
                   <td className="num mono">{m.delta}</td>
                   <td><Badge tone={labels[m.trend][1]}>{labels[m.trend][0]}</Badge></td>

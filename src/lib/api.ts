@@ -1376,6 +1376,8 @@ export interface RepeatReview {
     after: string;
     delta: string;
     trend: "improved" | "regressed" | "within_noise" | "unchanged" | "review";
+    /** Sampling evidence or the specific reason a direction was withheld. */
+    detail?: string;
   }[];
 }
 
