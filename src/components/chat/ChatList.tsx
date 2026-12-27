@@ -3,12 +3,14 @@
 // model path (older builds) show as the model's short name.
 import { useState, type RefObject } from "react";
 import type { ChatFolder, ChatSummary } from "../../lib/api";
-import { shortWhen } from "../../lib/chatPrompt";
+import { shortWhen, titleFrom } from "../../lib/chatPrompt";
+import type { ChatDrafts } from "./useChatDrafts";
 import { displayTitle, modelLabel } from "../../lib/chatView";
 import { Button, Icon, Menu, type MenuEntry } from "../ui";
 
 export interface ChatListActions {
   open: (id: string) => void;
+  discardDraft: (id: string) => void;
   newChat: (folderId: string | null) => void;
   rename: (id: string, title: string) => void;
   togglePin: (s: ChatSummary) => void;
@@ -24,7 +26,7 @@ export interface ChatListActions {
   openLibrary: () => void;
 }
 
-function Item({ s, active, busy, actions }: { s: ChatSummary; active: boolean; busy: boolean; actions: ChatListActions }) {
+function Item({ s, active, busy, draft, actions }: { s: ChatSummary; active: boolean; busy: boolean; draft: boolean; actions: ChatListActions }) {
   const shown = displayTitle(s.title);
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(shown);
@@ -34,7 +36,7 @@ function Item({ s, active, busy, actions }: { s: ChatSummary; active: boolean; b
     { label: "Move to folder", icon: "folder", onSelect: () => actions.move(s) },
     { label: "Export as Markdown", icon: "download", onSelect: () => actions.exportOne(s.id, "markdown") },
     { label: "Export as JSON", icon: "download", onSelect: () => actions.exportOne(s.id, "json") },
-    { label: "Delete", icon: "trash", danger: true, onSelect: () => actions.remove(s) },
+    { label: "Delete", icon: "trash", danger: true, disabled: busy, onSelect: () => actions.remove(s) },
   ];
   if (editing) {
     const commit = () => {
@@ -62,6 +64,7 @@ function Item({ s, active, busy, actions }: { s: ChatSummary; active: boolean; b
       <button type="button" className="chat-item-main" aria-current={active ? "true" : undefined} onClick={() => actions.open(s.id)} onDoubleClick={() => { setTitle(shown); setEditing(true); }} title={shown}>
         <span className="chat-item-title">
           {s.pinned && <Icon name="pin" size={12} className="pin-mark" />}
+          {draft && <span className="small muted" title="Unsent draft in this window">Draft</span>}
           <span className="truncate">{shown}</span>
           {busy && <span className="typing small" aria-label="Replying"><i /><i /><i /></span>}
         </span>
@@ -75,21 +78,24 @@ function Item({ s, active, busy, actions }: { s: ChatSummary; active: boolean; b
   );
 }
 
-export function ChatList({ chats, folders, query, onQuery, currentId, streamingId, actions, searchRef }: {
+export function ChatList({ chats, folders, query, onQuery, currentId, streamingId, actions, drafts, activeId, searchRef }: {
   chats: ChatSummary[];
   folders: ChatFolder[];
   query: string;
   onQuery: (q: string) => void;
   currentId: string | null;
+  drafts: ChatDrafts;
+  activeId: string;
   streamingId: string | null;
   actions: ChatListActions;
   searchRef?: RefObject<HTMLInputElement | null>;
 }) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const searching = query.trim() !== "";
+  const pending = [...drafts].filter(([id, d]) => d.blank && id !== activeId);
   const pinned = chats.filter((c) => c.pinned);
   const loose = chats.filter((c) => !c.pinned && (!c.folder_id || !folders.some((f) => f.id === c.folder_id)));
-  const item = (s: ChatSummary) => <Item key={s.id} s={s} active={s.id === currentId} busy={s.id === streamingId} actions={actions} />;
+  const item = (s: ChatSummary) => <Item key={s.id} s={s} active={s.id === currentId} busy={s.id === streamingId} draft={drafts.has(s.id)} actions={actions} />;
   const listMenu: MenuEntry[] = [
     { label: "New folder", icon: "folder", onSelect: actions.newFolder },
     { label: "Folders and memories", icon: "layers", onSelect: actions.openLibrary },
@@ -116,6 +122,20 @@ export function ChatList({ chats, folders, query, onQuery, currentId, streamingI
           </>
         ) : (
           <>
+            {pending.length > 0 && <>
+              <div className="chat-group-label">Drafts in this window</div>
+              <ul>
+                {pending.map(([id, d]) => (
+                  <li key={id} className="chat-item">
+                    <button type="button" className="chat-item-main" onClick={() => actions.open(id)}>
+                      <span className="truncate">{displayTitle(titleFrom(d.input || d.attachments[0]?.name || "Draft"))}</span>
+                      <span className="chat-item-meta">Unsent · {d.attachments.length} files</span>
+                    </button>
+                    <Button size="sm" variant="ghost" icon="x" aria-label="Discard unsent draft" onClick={() => actions.discardDraft(id)} />
+                  </li>
+                ))}
+              </ul>
+            </>}
             {pinned.length > 0 && (
               <>
                 <div className="chat-group-label">Pinned</div>
