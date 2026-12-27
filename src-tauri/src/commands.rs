@@ -1132,6 +1132,16 @@ pub fn bench_run(app: AppHandle, state: State<'_, AppState>, req: BenchRequest) 
     Ok(job)
 }
 
+/// Check a saved local speed run without contacting an engine.
+#[tauri::command(async)]
+pub fn performance_targets(
+    state: State<'_, AppState>,
+    id: String,
+    targets: anvil_core::bench::targets::Targets,
+) -> Result<anvil_core::bench::targets::TargetReport> {
+    anvil_core::bench::targets::from_store(&state.store, &id, targets)
+}
+
 /// Check the turn budget offline for the selected local multi-agent trials.
 #[tauri::command(async)]
 pub fn agent_capacity(

@@ -14,6 +14,7 @@ use anvil_core::store::Store;
 mod args;
 mod capacity;
 mod replay;
+mod targets;
 use args::Cmd;
 
 const HELP: &str = "anvil: manage local LLM engines and models, and benchmark them
@@ -41,6 +42,10 @@ USAGE:
   anvil audit [--json] [--gate]   Check local settings, profiles, results and chats without writing.
                                    Fail with --gate for any issue or incomplete scan.
   anvil results [--json]           List saved results
+  anvil targets ID [--first-ms N] [--reply-ms N] [--min-tps N] [--meet PERCENT]
+                   [--scenario SCENARIO] [--json] [--gate]
+                                   Check one or more targets per recorded request, requiring
+                                   100% by default. --gate fails on misses or inconclusive data.
   anvil capacity ID ID ID ... [--p95 SEC] [--wall SEC] [--fairness RATIO] [--min-tps RATE]
                                    [--require-agents N] [--json]  Check measured agent counts
                                    offline. Require p95 under 10 s by default, no failed turns.
@@ -199,6 +204,9 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
         return Ok(());
     }
     let store = Store::open(Store::default_root())?;
+    if c.name == "targets" {
+        return targets::check(&store, &c);
+    }
     anvil_core::engines::builds::set_build_folders(&store.settings().unwrap_or_default().llamacpp_build_folders);
     match (!c.name.is_empty()).then_some(c.name.as_str()) {
         Some("hw") => {

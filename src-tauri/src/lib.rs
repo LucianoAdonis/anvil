@@ -156,6 +156,7 @@ pub fn run() {
             commands::suites,
             commands::bench_run,
             commands::bench_active,
+            commands::performance_targets,
             commands::agent_capacity,
             commands::results_list,
             commands::results_summaries,

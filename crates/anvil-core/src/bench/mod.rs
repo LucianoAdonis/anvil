@@ -21,6 +21,7 @@ pub mod sse;
 pub mod gpu;
 pub mod llmbench;
 pub mod suite;
+pub mod targets;
 pub mod toolcheck;
 #[cfg(test)]
 pub(crate) mod testserver;
