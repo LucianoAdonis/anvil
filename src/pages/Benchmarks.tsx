@@ -6,6 +6,7 @@ import { markClass, markLabel, slotsOf, chatDecode } from "../lib/timing";
 import { usePosted } from "../lib/usePosted";
 import { TrialStudy } from "../components/bench/TrialStudy";
 import CapacityGuide from "../components/bench/CapacityGuide";
+import { probeTarget } from "../components/bench/capabilityView";
 import CapabilityTable from "../components/bench/CapabilityTable";
 import Preflight from "../components/bench/Preflight";
 import CompareView from "../components/bench/CompareView";
@@ -769,10 +770,7 @@ export default function Benchmarks() {
 
       <div className="section">
         <CapabilityTable
-          probe={!hosted && currentEngine?.running && currentModel?.loaded && benchable(currentModel) && selectedModel ? {
-            base_url: currentEngine.base_url, model: selectedModel, api_key: null, engine: currentEngine.kind,
-            engine_version: currentEngine.version, context_length: currentModel.context_length, quantization: currentModel.quantization,
-          } : null}
+          probe={hosted ? null : probeTarget(engines, selectedEngineUrl, selectedModel)}
           running={running || queueActive}
           onStart={startJob}
           refreshKey={capRefresh}

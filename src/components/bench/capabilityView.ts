@@ -1,6 +1,6 @@
-import type { CapabilityPhase, CapabilityReport, ProbeRequest, ThinkingObserved } from "../../lib/api";
+import type { CapabilityPhase, CapabilityReport, EngineStatus, ProbeRequest, ThinkingObserved } from "../../lib/api";
 import { isQuickLaunch } from "../../lib/format";
-import { isCloudTag } from "./startLogic";
+import { benchable, isCloudTag } from "./startLogic";
 
 export const attempts = {
   fits: "Schema fit",
@@ -32,6 +32,19 @@ export function publicModel(id: string) {
   const plain = id.split(/[?#]/)[0];
   return /\\|^\/|:\/|\.gguf$/i.test(plain) ?
     (plain.split(/[\\/]/).pop() || "").replace(/-\d+-of-\d+(?=\.gguf$)/i, "") : plain;
+}
+
+/** Only a single matching endpoint and a single listed instance can identify a load. */
+export function probeTarget(engines: EngineStatus[], url: string, id: string): ProbeRequest | null {
+  const matches = engines.filter((e) => e.base_url === url);
+  if (!id || matches.length !== 1 || !matches[0].running) return null;
+  const engine = matches[0];
+  const models = engine.models.filter((m) => m.id === id);
+  if (models.length !== 1 || !models[0].loaded || !benchable(models[0])) return null;
+  return {
+    base_url: url, model: id, api_key: null, engine: engine.kind,
+    engine_version: engine.version, context_length: models[0].context_length, quantization: models[0].quantization,
+  };
 }
 
 export function target(req: ProbeRequest | null) {
@@ -68,8 +81,12 @@ function thinking(o: ThinkingObserved) {
   const n = count(o.requests);
   const seen = count(o.thinking_requests);
   const state = !n || seen == null || seen > n ? "unknown" : !seen ? "off" : seen === n ? "on" : "mixed";
+  const raw = Object.entries(o.signals);
+  const valid = n != null && seen != null && seen <= n &&
+    raw.every(([key, value]) => Object.prototype.hasOwnProperty.call(signals, key) && count(value) != null && value <= seen) &&
+    raw.reduce((sum, [, value]) => sum + value, 0) >= seen && o.state === state;
   return {
-    state: state === o.state ? state : "unknown",
+    valid, state: valid ? state : "unknown",
     requests: n, with_signals: seen,
     signals: Object.fromEntries((Object.keys(signals) as (keyof typeof signals)[]).map((k) => [k, count(o.signals[k]) ?? 0])),
   };
@@ -97,15 +114,24 @@ export function evidence(r: CapabilityReport) {
   const single = e ? phase(e.single) : null;
   const four = e ? phase(e.four) : null;
   const schemaThinking = e ? thinking(e.schema_thinking) : null;
+  const validItems = legacy || (!!e && e.correct_items.length === 3 && r.schema.statuses.every((status, i) => {
+    const n = count(e.correct_items[i]);
+    return status === "fits" ? n != null && n <= 3 : e.correct_items[i] === null;
+  }));
   const details = r.schema.statuses.slice(0, 3).map((item, i) => {
     const status = typeof item === "string" && Object.prototype.hasOwnProperty.call(attempts, item) ? item as keyof typeof attempts : "unknown";
-    const facts = e && status === "fits" ? count(e.correct_items[i]) : null;
+    const facts = e && validItems && status === "fits" ? count(e.correct_items[i]) : null;
     return { status, correct_items: facts != null && facts <= 3 ? facts : null };
   });
-  const shape = !!(legacy || e) && r.schema.attempts === 3 && r.schema.statuses.length === 3 &&
+  const shape = validItems && !!(legacy || e) && r.schema.attempts === 3 && r.schema.statuses.length === 3 &&
     details.filter((v) => v.status === "fits").length === r.schema.fits &&
     details.every((v) => v.status !== "unknown") && r.schema.enforced === (r.schema.fits === 3);
   const phaseMismatch = single && four && schemaThinking && (
+    !observed.valid || !single.thinking.valid || !four.thinking.valid || !schemaThinking.valid ||
+    single.expected !== 2 || four.expected !== 8 || schemaThinking.requests == null || schemaThinking.requests > 3 ||
+    (single.thinking.requests ?? 0) + (single.errors ?? 0) !== 2 || (four.thinking.requests ?? 0) + (four.errors ?? 0) !== 8 ||
+    (single.errors ?? 0) + (four.errors ?? 0) !== gains.errors ||
+    Object.keys(signals).some((k) => observed.signals[k] !== single.thinking.signals[k] + four.thinking.signals[k] + schemaThinking.signals[k]) ||
     observed.requests !== (single.thinking.requests ?? 0) + (four.thinking.requests ?? 0) + (schemaThinking.requests ?? 0) ||
     observed.with_signals !== (single.thinking.with_signals ?? 0) + (four.thinking.with_signals ?? 0) + (schemaThinking.with_signals ?? 0));
   const on = observed.state === "on" || observed.state === "mixed";

@@ -230,7 +230,7 @@ pub fn classify(reply: &std::result::Result<Reply, String>, schema: &Value) -> (
         return failed("empty", "No answer text.");
     }
     match serde_json::from_str::<Value>(&r.answer) {
-        Ok(v) if validate(&v, schema).is_empty() => ("fits".into(), vec![]),
+        Ok(v) if validate(&v, schema).is_empty() && evidence::catalogue(r).is_some() => ("fits".into(), vec![]),
         Ok(_) => failed("violates", "JSON did not fit the catalogue schema."),
         Err(_) if extract_json(&r.answer).is_some() => failed("wrapped", "Additional text surrounded the JSON."),
         Err(_) => failed("not-json", "Answer was not JSON."),

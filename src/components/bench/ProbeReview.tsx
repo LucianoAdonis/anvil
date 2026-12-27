@@ -37,7 +37,7 @@ export function measured(report: CapabilityReport) {
 
 function Previous({ previous, current }: { previous: CapabilityReport; current: ProbeEvidence }) {
   const before = evidence(previous);
-  const facts = (e: ProbeEvidence) => e.attempts.filter((a) => a.correct_items === 3).length;
+  const facts = (e: ProbeEvidence) => e.schema_fits == null ? "unknown" : e.attempts.filter((a) => a.correct_items === 3).length;
   return (
     <div>
       <h4>Earlier probe · {measured(previous)}</h4>
@@ -89,6 +89,7 @@ export default function ProbeReview({ report, previous, data }: {
             <li key={i}>{attempts[a.status]}{a.correct_items != null && " · " + a.correct_items + " of 3 items correct"}</li>
           ))}
         </ol>
+        {data.version === 2 && data.schema_fits == null && <Notice tone="warn">Incomplete or inconsistent catalogue evidence. Repeat the probe before comparing attempts.</Notice>}
         {data.version === 2 && <p>Only complete JSON answers are scored. Each item must match code, position, price, stock and kind. Summary wording is ungraded.</p>}
         {data.attempts.some((a) => a.correct_items != null && a.correct_items < 3) &&
           <Badge tone="warn">Schema fit with incorrect catalogue facts</Badge>}

@@ -1,10 +1,10 @@
 // Probe evidence is read locally. Only the explicit Probe button can send a workload.
-import { Fragment, useEffect, useMemo, useState } from "react";
-import { benchApi, ENGINE_NAMES, type CapabilityReport, type ProbeRequest } from "../../lib/api";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { api, benchApi, ENGINE_NAMES, type CapabilityReport, type ProbeRequest } from "../../lib/api";
 import { tps } from "../../lib/format";
 import { Badge, Button, CardHeader, Icon, Notice, TableWrap } from "../ui";
 import ProbeReview, { measured } from "./ProbeReview";
-import { changes, evidence, flagged, previousRecord, probeLocation, publicModel, safeTag, sameTarget, target, type ProbeEvidence } from "./capabilityView";
+import { changes, evidence, flagged, previousRecord, probeLocation, probeTarget, publicModel, safeTag, sameTarget, target, type ProbeEvidence } from "./capabilityView";
 import "./probe.css";
 
 interface Props {
@@ -66,16 +66,33 @@ export default function CapabilityTable({ probe, running, onStart, refreshKey }:
     return () => { current = false; };
   }, [refreshKey, retry]);
 
+  const selectionLifetime = useRef<AbortSignal | null>(null);
+  const selection = JSON.stringify(probe);
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    selectionLifetime.current = controller.signal;
+    setStartFailed(false);
+    return () => controller.abort();
+  }, [selection, running]);
+
   async function start() {
     if (!probe || !destination || running || pending) return;
     if (!destination.local && !window.confirm("Send 13 built-in probe requests for " + publicModel(probe.model) + " to " +
       destination.origin + "? A saved server key may be used and remote usage may incur charges.")) return;
     setStartFailed(false);
     setPending(true);
+    const signal = selectionLifetime.current;
     try {
+      const fresh = probeTarget(await api.enginesDetect(), probe.base_url, probe.model);
+      if (!signal || signal.aborted) return;
+      if (!fresh || fresh.engine !== probe.engine || fresh.engine_version !== probe.engine_version ||
+          fresh.context_length !== probe.context_length || fresh.quantization !== probe.quantization) {
+        setStartFailed(true);
+        return;
+      }
       onStart(await benchApi.capabilityProbe(probe));
     } catch {
-      setStartFailed(true);
+      if (!signal?.aborted) setStartFailed(true);
     } finally { setPending(false); }
   }
 
@@ -103,11 +120,11 @@ export default function CapabilityTable({ probe, running, onStart, refreshKey }:
         actions={<Button size="sm" icon="activity" onClick={() => void start()} loading={pending} disabled={!destination || running}>Probe the selected engine</Button>}
       />
       <div className="probe-context small">
-        {probe ? <Target probe={probe} last={last} current={readState === "ready"} /> : <span>Choose a loaded model on a running engine to probe it.</span>}
+        {probe ? <Target probe={probe} last={last} current={readState === "ready"} /> : <span>Choose a uniquely identified loaded model on a running engine to probe it.</span>}
         <p className="muted">Sends 13 built-in requests with thinking off. Three check a JSON catalogue, then two rounds each send one and four requests at once. Server slots are unknown. Each new report is saved locally.</p>
         {destination && !destination.local && <Notice tone="warn">This target is outside loopback. Probing requires confirmation and can use a saved key.</Notice>}
       </div>
-      {startFailed && <Notice tone="error">Probe could not start. Check the selected server and active jobs before trying again.</Notice>}
+      {startFailed && <Notice tone="error">Probe could not start. Refresh the selected model and server settings and check for active jobs.</Notice>}
       {readState === "error" && <Notice tone="warn">Could not read probe history. {rows.length > 0 && "Earlier reports are still shown. "}
         <Button size="sm" onClick={() => setRetry(retry + 1)}>Retry history</Button></Notice>}
       {readState === "loading" && <p className="small muted">Reading probe history…</p>}

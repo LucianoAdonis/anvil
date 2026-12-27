@@ -7,16 +7,20 @@ vi.mock("../../lib/api", async (orig) => {
   return { ...(await orig<typeof import("../../lib/api")>()), api: mockApi(), benchApi: mockBenchApi() };
 });
 
-import { benchApi, type CapabilityReport, type ProbeRequest } from "../../lib/api";
-import { capabilities } from "../../test/fixtures";
+import { api, benchApi, type EngineStatus, type CapabilityReport, type ProbeRequest } from "../../lib/api";
+import { capabilities, engines } from "../../test/fixtures";
 import { deferred } from "../../test/deferred";
-import { changes, evidence, previousRecord, probeLocation, sameTarget, target } from "./capabilityView";
+import { changes, evidence, previousRecord, probeLocation, probeTarget, sameTarget, target } from "./capabilityView";
 import CapabilityTable from "./CapabilityTable";
 
 const probe: ProbeRequest = {
   engine: "lmstudio", model: capabilities[0].model, base_url: "http://127.0.0.1:1235", api_key: null,
   engine_version: "v1.2", context_length: 8192, quantization: "Q4_K_M",
 };
+const live = (req = probe): EngineStatus => ({
+  ...engines[0], base_url: req.base_url, version: req.engine_version,
+  models: [{ ...engines[0].models[0], context_length: req.context_length!, quantization: req.quantization! }],
+});
 const observed = (requests: number, n = 0) => ({
   state: !requests ? "unknown" : !n ? "off" : requests === n ? "on" : "mixed",
   requests, thinking_requests: n, reasoning_tokens: n * 10, reasoning_chars: n * 20,
@@ -43,6 +47,7 @@ describe("Capability evidence", () => {
 
   it("loads locally and probes only after the selected target is explicitly requested", async () => {
     vi.mocked(benchApi.capabilitiesList).mockResolvedValueOnce([report()]);
+    vi.mocked(api.enginesDetect).mockResolvedValueOnce([live()]);
     const pending = deferred<number>();
     vi.mocked(benchApi.capabilityProbe).mockReturnValueOnce(pending.promise);
     render(<CapabilityTable {...props} />);
@@ -62,13 +67,34 @@ describe("Capability evidence", () => {
     const consent = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     const remote = { ...probe, base_url: "https://example.invalid:1235/v1" };
     vi.mocked(benchApi.capabilitiesList).mockResolvedValueOnce([{ ...report(), endpoint: "remote:1235" }]);
+    vi.mocked(api.enginesDetect).mockResolvedValueOnce([live(remote)]);
     render(<CapabilityTable {...props} probe={remote} />);
     expect(await screen.findByText(/address class cannot verify/)).toBeVisible();
     await userEvent.click(button("Probe the selected engine"));
+    expect(api.enginesDetect).not.toHaveBeenCalled();
     expect(consent).toHaveBeenCalledWith(expect.stringContaining("https://example.invalid:1235"));
     expect(benchApi.capabilityProbe).not.toHaveBeenCalled();
     await userEvent.click(button("Probe the selected engine"));
     expect(benchApi.capabilityProbe).toHaveBeenCalledExactlyOnceWith(remote);
+  });
+
+  it("refuses ambiguous instances and engine registrations even if one is loaded", () => {
+    const endpoint = live();
+    const duplicate = { ...endpoint.models[0], loaded: false };
+    expect(probeTarget([endpoint, endpoint], probe.base_url, probe.model)).toBeNull();
+    expect(probeTarget([{ ...endpoint, models: [...endpoint.models, duplicate] }], probe.base_url, probe.model)).toBeNull();
+  });
+
+  it("does not send a probe after a model has changed or the user switches during revalidation", async () => {
+    const pending = deferred<EngineStatus[]>();
+    vi.mocked(api.enginesDetect).mockResolvedValueOnce([live({ ...probe, quantization: "Q5" })]).mockReturnValueOnce(pending.promise);
+    const { rerender } = render(<CapabilityTable {...props} />);
+    await userEvent.click(button("Probe the selected engine"));
+    expect(await screen.findByText(/Probe could not start/)).toBeVisible();
+    await userEvent.click(button("Probe the selected engine"));
+    rerender(<CapabilityTable {...props} probe={null} />);
+    await act(async () => pending.resolve([live()]));
+    expect(benchApi.capabilityProbe).not.toHaveBeenCalled();
   });
 
   it("does not show a target when credentials, a query, remote model tags or unsupported protocols are present", () => {
@@ -140,6 +166,27 @@ describe("Capability evidence", () => {
     expect(evidence(row).thinking_verdict).toBe("unconfirmed");
     row.schema_version = "unknown";
     expect(evidence(row)).toMatchObject({ version: null, schema_fits: null, gain: null });
+  });
+
+  it("withholds gain and thinking conclusions for internally conflicting signal totals", () => {
+    const row = report();
+    row.evidence!.single.thinking.signals = { reasoning_field: 1 };
+    expect(evidence(row)).toMatchObject({ gain: null, thinking_verdict: "unconfirmed" });
+    row.evidence!.single.thinking = observed(2, 2);
+    row.evidence!.four.thinking = observed(8, 8);
+    row.thinking.observed = { ...observed(13, 10), signals: { hidden_tokens: 10 } };
+    expect(evidence(row)).toMatchObject({ gain: null, thinking_verdict: "unconfirmed" });
+  });
+
+  it("never turns missing or mismatched catalogue evidence into zero correct answers", async () => {
+    const earlier = { ...report(), created_at: "2025-01-01T01:02:03Z" };
+    earlier.evidence!.correct_items = [1, 2];
+    expect(evidence(earlier).schema_fits).toBeNull();
+    earlier.evidence!.correct_items = [1, null, 3];
+    vi.mocked(benchApi.capabilitiesList).mockResolvedValueOnce([earlier, report()]);
+    render(<CapabilityTable {...props} />);
+    await userEvent.click((await screen.findAllByRole("button", { name: "Review probe" }))[0]);
+    expect(screen.getByText(/Fully correct catalogues · unknown then 3/)).toBeVisible();
   });
 
   it("retains legacy readings with explicit limits and can separate them from new probes", async () => {

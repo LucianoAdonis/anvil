@@ -2,6 +2,7 @@
 //! errors, launch flags or endpoint addresses are part of this record.
 use super::{thinking_probe, Reply, ScenarioResult, ThinkingObserved};
 use serde::{Deserialize, Serialize};
+#[cfg(test)]
 use serde_json::Value;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -66,8 +67,24 @@ impl Evidence {
 /// A model can satisfy every shape constraint while inventing prices or
 /// swapping the rows. Free-form summaries are deliberately left ungraded.
 pub(super) fn catalogue(reply: &Reply) -> Option<u8> {
-    let object: Value = serde_json::from_str(&reply.answer).ok()?;
-    let rows = object["items"].as_array()?;
+    // Derived deserializers reject repeated field names, including escaped
+    // spellings which a JSON value map would silently merge.
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Row {
+        code: String,
+        price_cents: f64,
+        in_stock: bool,
+        kind: String,
+        #[serde(rename = "summary")]
+        _summary: String,
+    }
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Catalogue {
+        items: [Row; 3],
+    }
+    let Catalogue { items: rows } = serde_json::from_str(&reply.answer).ok()?;
     let expected = [
         ("HX-204", 8950.0, true, "tool"),
         ("BR-17", 425.0, false, "part"),
@@ -77,10 +94,10 @@ pub(super) fn catalogue(reply: &Reply) -> Option<u8> {
         rows.iter()
             .zip(expected)
             .filter(|(row, (code, price, stock, kind))| {
-                row["code"] == *code
-                    && row["price_cents"].as_f64() == Some(*price)
-                    && row["in_stock"] == *stock
-                    && row["kind"] == *kind
+                row.code == *code
+                    && row.price_cents == *price
+                    && row.in_stock == *stock
+                    && row.kind == *kind
             })
             .count() as u8,
     )
@@ -132,6 +149,20 @@ mod tests {
             "truncated"
         );
         assert_eq!(check(answer(format!(" {} \n", order()))), "fits");
+    }
+
+    #[test]
+    fn repeated_fields_cannot_earn_schema_or_fact_credit() {
+        let text = order().to_string();
+        for malformed in [
+            text.replacen(r#""items":"#, r#""items":[], "items":"#, 1),
+            text.replacen(r#""code":"#, r#""\u0063ode":"bad", "code":"#, 1),
+            text.replacen(r#""summary":"#, r#""summary":"a", "summary":"#, 1),
+        ] {
+            let response = answer(malformed);
+            assert_eq!(catalogue(&response), None);
+            assert_eq!(classify(&Ok(response), &schema_form()).0, "violates");
+        }
     }
 
     #[test]
