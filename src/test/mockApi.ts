@@ -3,6 +3,7 @@
 //   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi() }));
 import { vi } from "vitest";
 import * as f from "./fixtures";
+import { previewCases, previewRecipe, previewReport } from "../lib/previewResponses";
 import { previewWorkload } from "../lib/previewWorkload";
 import { previewCheck } from "../lib/previewCheck";
 import type { HardwareReview } from "../lib/api";
@@ -229,6 +230,9 @@ export function mockTuneApi() {
 export function mockOptimizeApi() {
   return {
     setup: vi.fn().mockResolvedValue(f.recommendation),
+    evaluate: vi.fn().mockImplementation(async (req) => previewReport(req)),
+    parseRecipe: vi.fn().mockImplementation(async (text) => previewRecipe(text)),
+    parseCases: vi.fn().mockImplementation(async (text) => previewCases(text)),
     promptsGet: vi.fn().mockResolvedValue(f.promptLibrary),
     promptOptionAdd: vi.fn().mockImplementation(async (category: string, value: string) => ({
       ...f.promptLibrary,

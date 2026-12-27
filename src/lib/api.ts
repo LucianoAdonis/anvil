@@ -2712,7 +2712,34 @@ export const tuneApi = {
   list: () => invoke<TuneReport[]>("tune_list"),
 };
 
+export type ResponseRuleKind = "expected" | "contains" | "excludes" | "starts_with" | "max_chars" | "object" | "field" | "string_at";
+export interface ResponseRule { kind: ResponseRuleKind; pointer?: string; value?: string }
+export interface ResponseRecipe { version: 1; rules: ResponseRule[] }
+export interface ResponseCase { baseline: string | null; candidate: string | null; expected: string | null }
+export interface ResponseRequest { recipe: ResponseRecipe; cases: ResponseCase[] }
+export type ResponseStatus = "passed" | "empty" | "different" | "missing_text" | "forbidden" | "prefix" | "too_long" | "invalid_json" | "wrong_type" | "missing_field";
+export interface ResponseCounts {
+  baseline_n: number;
+  baseline_pass: number;
+  candidate_n: number;
+  candidate_pass: number;
+  both_pass: number;
+  both_fail: number;
+  gained: number;
+  lost: number;
+}
+export interface ResponseReport {
+  overall: ResponseCounts;
+  per_rule: ResponseCounts[];
+  rows: { baseline: ResponseStatus[] | null; candidate: ResponseStatus[] | null }[];
+  /** Contains only counts and fixed labels. No replies, pointers or literals. */
+  markdown: string;
+}
+
 export const optimizeApi = {
+  evaluate: (req: ResponseRequest) => invoke<ResponseReport>("prompt_evaluate", { req }),
+  parseRecipe: (text: string) => invoke<ResponseRecipe>("prompt_recipe_parse", { text }),
+  parseCases: (text: string) => invoke<ResponseCase[]>("prompt_cases_parse", { text }),
   setup: (req: OptimizeRequest) => invoke<Recommendation>("optimize_setup", { req }),
   promptsGet: () => invoke<PromptLibrary>("prompts_get"),
   promptOptionAdd: (category: string, value: string) => invoke<PromptLibrary>("prompt_option_add", { category, value }),

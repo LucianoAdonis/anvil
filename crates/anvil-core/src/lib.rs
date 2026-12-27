@@ -30,6 +30,7 @@ pub mod optimize;
 pub mod presets;
 pub mod preflight;
 pub mod profiles;
+pub mod prompt_eval;
 pub mod prompts;
 pub mod secrets;
 pub mod share;

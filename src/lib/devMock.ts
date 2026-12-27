@@ -9,12 +9,13 @@ import specializedData from "../../data/specialized.json";
 import { budgetOf, fitLabel, hubMemoryBytes } from "../components/library/downloadCheck";
 import { version as appVersion } from "../../package.json";
 import { previewCommand } from "./previewCommand";
+import { previewCases, previewRecipe, previewReport } from "./previewResponses";
 import { previewWorkload } from "./previewWorkload";
 import { compareGuard } from "../components/bench/logic";
 import { autoValue, totalContext, type HubFilter, type SimWorkload, type SpecializedFilter } from "./api";
 import { previewCheck, type PreviewCheck } from "./previewCheck";
 import type { CardLink, FitEstimate, HardwareInfo, CatalogEntry, DownloadItem, EngineHealthInfo, Profile, Settings, StartedEngine } from "./api";
-import type { OptimizeRequest, PromptLibrary, Recommendation, SavedPrompt } from "./api";
+import type { ResponseRequest, OptimizeRequest, PromptLibrary, Recommendation, SavedPrompt } from "./api";
 import type { ChatFolder, ChatLibrary, ChatMemory, SavedChat } from "./api";
 import type { ChatDefaults, ChatPreset, ChatPresetView } from "./api";
 import type { BenchResult, Comparison, RepeatTarget } from "./api";
@@ -417,6 +418,9 @@ name = "${profiles[0]?.name ?? "x"}"
     case "tune_run": throw new Error("Tuning needs the desktop app: it starts llama.cpp on this PC.");
     case "tune_list": return [];
     case "prompts_get": return promptLib;
+    case "prompt_evaluate": return previewReport(args?.req as ResponseRequest);
+    case "prompt_recipe_parse": return previewRecipe(String(args?.text ?? ""));
+    case "prompt_cases_parse": return previewCases(String(args?.text ?? ""));
     case "prompt_option_add": {
       const c = String(args?.category ?? "");
       const v = String(args?.value ?? "").trim();

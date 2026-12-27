@@ -9,6 +9,7 @@ vi.mock("@tauri-apps/api/event", async (orig) => ({ ...(await orig<typeof import
 vi.mock("@tauri-apps/api/mocks", () => ({ mockIPC: vi.fn() }));
 
 import { previewAnswer, previewFit } from "./devMock";
+import responses from "../test/prompt-eval-fixture.json";
 import workloads from "../test/workload-fixture.json";
 import { hardwareMac, library, results } from "../test/fixtures";
 
@@ -35,6 +36,14 @@ describe("browser preview", () => {
     const b = "20261129-180000-qwen3.6-35b-a3b";
     expect(previewAnswer("result_compare", { a, b })).toMatchObject({ a, b, comparable: true });
     expect(previewAnswer("result_compare", { a: b, b: results[1].id })).toMatchObject({ a: b, b: results[1].id, comparable: false });
+  });
+
+  it("matches native checks, recipe parsing and cases in the browser preview", () => {
+    for (const { req, report } of responses) {
+      expect(previewAnswer("prompt_evaluate", { req })).toEqual(report);
+      expect(previewAnswer("prompt_recipe_parse", { text: JSON.stringify(req.recipe) })).toEqual(req.recipe);
+      expect(previewAnswer("prompt_cases_parse", { text: req.cases.map((c) => JSON.stringify(c)).join("\n") })).toEqual(req.cases);
+    }
   });
 
   it("matches the native workload fixtures in the browser preview", () => {

@@ -15,6 +15,7 @@ mod router_run;
 mod updates;
 mod versions_run;
 mod tools_run;
+mod prompt_eval;
 mod workload;
 
 use std::sync::Arc;
@@ -255,6 +256,9 @@ pub fn run() {
             commands::prompt_option_remove,
             commands::prompt_save,
             commands::prompt_delete,
+            prompt_eval::prompt_evaluate,
+            prompt_eval::prompt_recipe_parse,
+            prompt_eval::prompt_cases_parse,
             engine_extras::engines_presence,
             engine_extras::endpoint_keys,
             engine_extras::endpoint_key_set,
