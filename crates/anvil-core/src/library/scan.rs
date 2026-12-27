@@ -63,6 +63,11 @@ pub fn dedupe_links(files: Vec<LibraryFile>, preferred: &[PathBuf], same: impl F
 
 /// Folders where engines keep GGUF files on this machine, that exist.
 pub fn default_model_dirs(library_root: &Path) -> Vec<PathBuf> {
+    model_dir_candidates(library_root).into_iter().filter(|p| p.is_dir()).collect()
+}
+
+/// Known roots before checking the filesystem. Maintenance refuses linked paths.
+pub(super) fn model_dir_candidates(library_root: &Path) -> Vec<PathBuf> {
     let home = dirs::home_dir().unwrap_or_default();
     let mut v = vec![
         library_root.to_path_buf(),
@@ -73,7 +78,7 @@ pub fn default_model_dirs(library_root: &Path) -> Vec<PathBuf> {
     if cfg!(windows) {
         v.push(PathBuf::from("C:\\ai\\models"));
     }
-    v.into_iter().filter(|p| p.is_dir()).collect()
+    v
 }
 
 /// A vision projector rather than a model, by its file name: `mmproj` anywhere in it

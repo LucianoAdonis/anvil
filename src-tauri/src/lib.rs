@@ -144,6 +144,7 @@ pub fn run() {
             commands::hf_model_info,
             commands::engines_started,
             commands::library_scan,
+            commands::model_maintenance,
             commands::gguf_info,
             commands::fit_estimate,
             commands::model_expose,

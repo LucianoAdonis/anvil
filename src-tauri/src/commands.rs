@@ -970,6 +970,20 @@ pub async fn library_scan(state: State<'_, AppState>) -> Result<Vec<scan::Librar
         .map_err(|e| Error::Other(e.to_string()))?)
 }
 
+/// The review is independent of the normal scanner and never follows model links.
+#[tauri::command]
+pub async fn model_maintenance(state: State<'_, AppState>, root: Option<String>) -> Result<anvil_core::library::maintenance::Review> {
+    let home = state.store.root.clone();
+    let queue = if root.is_some() {
+        state.downloads.list().into_iter().map(|item| (PathBuf::from(item.dest), item.state)).collect()
+    } else {
+        Vec::new()
+    };
+    tokio::task::spawn_blocking(move || anvil_core::library::maintenance::review(&home, root.as_deref(), &queue))
+        .await
+        .map_err(|_| Error::Other("Could not complete the folder check.".into()))?
+}
+
 #[tauri::command]
 pub async fn gguf_info(path: String) -> Result<gguf::GgufInfo> {
     tokio::task::spawn_blocking(move || gguf::read_gguf_header(Path::new(&path)))
