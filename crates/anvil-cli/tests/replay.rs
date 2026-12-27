@@ -91,5 +91,25 @@ fn saved_workload_history_and_regression_exit_code() {
     let md = run("report a --series", true);
     assert!(md.contains("a vs b") && md.contains("a vs c") && md.contains("Not compared") && !md.contains("a vs d"));
     assert_eq!(store.results().unwrap().len(), 5);
+    let mut measured = fixture("service", None, 20.);
+    measured.thinking_requested = "off".into();
+    for s in &mut measured.scenarios {
+        for q in &mut s.requests {
+            q.ttft_s = if s.id == "chat" { 0.25 } else { 3.0 };
+            q.e2e_s = q.ttft_s + 1.;
+            q.decode_tps = 20.;
+            q.output_tokens = 21;
+            q.token_source = "usage".into();
+        }
+    }
+    store.save_result(&measured).unwrap();
+    assert_eq!(as_json(&run("targets service --first-ms 300 --gate --json", false))["outcome"], "missed");
+    assert_eq!(as_json(&run("targets service --first-ms 300 --scenario chat --gate --json", true))["outcome"], "met");
+    assert_eq!(as_json(&run("targets service --min-tps 20 --meet 80 --gate --json", true))["slots"], 1);
+    assert_eq!(as_json(&run("targets a --reply-ms 2500 --gate --json", false))["outcome"], "review");
+    assert!(run("targets service --first-ms 300", true).contains("Missed"));
+    for invalid in ["targets service", "targets service --reply-ms -4", "targets service --min-tps NaN", "targets a b --meet 30"] {
+        run(invalid, false);
+    }
     std::fs::remove_dir_all(home).unwrap();
 }

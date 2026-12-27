@@ -183,3 +183,17 @@ The app and site share the same renderer and link format. Run `pnpm site:card` b
 ## llmbench files
 
 "Import llmbench result" reads an `llmbench-result/2` file from [local-llm-benchmarks](https://github.com/LucianoAdonis/local-llm-benchmarks) into the results list. Export sits next to Import: **Export all** (or **Export N selected** when results are ticked) saves them as JSON (`anvil-results/1`), Markdown (the same report as the detail view) or llmbench files (one per result), and the Export menu in a result's detail does the same for that result. The llmbench export writes any Anvil result in that format; `llmbench report` reads it. The export names the tool `anvil` with its own protocol and workload versions, so `llmbench compare` refuses to race it against llmbench's own prompts, which differ. The full Anvil result rides along under `anvil_result`, so importing an export back loses nothing.
+
+## Check performance targets
+
+Open a saved local speed result in Benchmarks and expand **Check performance targets**. Set a first-token deadline, a full-reply deadline, a minimum writing speed, or a combination. Clear any limit you do not need. Set the percentage of requests that should meet every enabled limit together. You can isolate a scenario such as short chat. **Save limits** stores just those numbers on the device for the next result. The scenario selection resets each time.
+
+For example, require the first token within 500 milliseconds and at least 20 tokens per second on four out of five short chats. One late reply and a different slow reply leave only three of five that meet both limits.
+
+```sh
+anvil targets RUN_ID --scenario chat --first-ms 500 --min-tps 20 --meet 80 --json --gate
+```
+
+By default all scenarios are checked separately and every request must qualify. Fractions round up to a whole request. Check the details for the positions of misses among the saved successful replies. Failed requests are counted separately. Observed p95 timings use the nearest rank with at least 20 complete timed requests in that scenario. A small sample cannot establish future reliability.
+
+**Review** means the measurement could not establish the outcome. Noisy or incomplete trials, unconfirmed thinking, unreported parallel slots, errors and early endings can block a pass. A writing-speed target needs measured token counts and a streamed reply. The CLI flag `--gate` makes a missed target or a review return a failing exit status. The check applies to one saved suite, parallel sweep or single side of a thinking pair. It never starts a server.

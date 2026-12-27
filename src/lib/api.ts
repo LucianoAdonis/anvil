@@ -1051,6 +1051,7 @@ export const api = {
   benchRun: (req: BenchRequest) => invoke<number>("bench_run", { req }),
   /** The benchmark job running now (to follow it again after leaving the page), or null. */
   benchActive: () => invoke<number | null>("bench_active"),
+  performanceTargets: (id: string, targets: PerformanceLimits) => invoke<PerformanceReport>("performance_targets", { id, targets }),
   agentCapacity: (ids: string[], limits: CapacityLimits) => invoke<AgentCapacity>("agent_capacity", { ids, limits }),
   resultsList: () => invoke<BenchResult[]>("results_list"),
   /** Every result without per-request metrics or the GPU timeline, for lists (Home). */
@@ -1379,6 +1380,39 @@ export interface BenchResultExtras {
   /** Code check tasks and score (run type "code-check"). */
   code_check?: CodeCheckReport | null;
   agents?: MultiAgentReport | null;
+}
+
+export interface PerformanceLimits {
+  first_ms: number | null;
+  reply_ms: number | null;
+  min_tps: number | null;
+  meet: number;
+  scenario: string | null;
+}
+export type PerformanceOutcome = "met" | "missed" | "review";
+export interface PerformanceReport {
+  targets: PerformanceLimits;
+  thinking: string;
+  slots: number | null;
+  outcome: PerformanceOutcome;
+  reasons: string[];
+  rows: {
+    scenario: string;
+    concurrency: number;
+    attempted: number;
+    needed: number;
+    matched: number;
+    misses: number[];
+    missing: number[];
+    errors: number;
+    early: number;
+    late_first: number;
+    late_reply: number;
+    slow_decode: number;
+    first_p95_ms: number | null;
+    reply_p95_ms: number | null;
+    outcome: PerformanceOutcome;
+  }[];
 }
 
 export interface CapacityLimits {
