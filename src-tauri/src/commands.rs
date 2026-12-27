@@ -1085,6 +1085,16 @@ pub fn bench_run(app: AppHandle, state: State<'_, AppState>, req: BenchRequest) 
     Ok(job)
 }
 
+/// Check the turn budget offline for the selected local multi-agent trials.
+#[tauri::command(async)]
+pub fn agent_capacity(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    limits: anvil_core::bench::capacity::Limits,
+) -> Result<anvil_core::bench::capacity::Capacity> {
+    anvil_core::bench::capacity::from_store(&state.store, &ids, limits)
+}
+
 /// Every result without its bulk (`BenchResult::slim`), for lists such as Home's; open one with
 /// `results_list` for the per-request detail.
 #[tauri::command(async)]

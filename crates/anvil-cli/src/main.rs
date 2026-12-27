@@ -12,6 +12,7 @@ use anvil_core::library::{fit, gguf, scan};
 use anvil_core::store::Store;
 
 mod args;
+mod capacity;
 mod replay;
 use args::Cmd;
 
@@ -38,6 +39,9 @@ USAGE:
                                    (the app benchmarks on a dedicated server instead; pass --url
                                    and --model to measure one you started)
   anvil results [--json]           List saved results
+  anvil capacity ID ID ID ... [--p95 SEC] [--wall SEC] [--fairness RATIO] [--min-tps RATE]
+                                   [--require-agents N] [--json]  Check measured agent counts
+                                   offline. Require p95 under 10 s by default, no failed turns.
   anvil report <id> [--vs <id> | --baseline | --series] [--json] [--gate]
                                    Show one result, compare two, reopen the saved baseline, or
                                    compare each direct repeat to the original. --gate fails
@@ -401,6 +405,7 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 println!("{}  {:<10} {:<9} {:?}  chat decode {:.1} tok/s  {}", r.id, r.engine.display_name(), r.suite, r.validity, decode, r.model);
             }
         }
+        Some("capacity") => capacity::check(&store, &c)?,
         Some("report") => replay::report(&store, &c)?,
         Some("repeat") => replay::repeat(&store, &c).await?,
         Some("share") => {
