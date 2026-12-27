@@ -561,7 +561,7 @@
             <h3>macOS</h3>
             <p class="muted">Abre el .dmg y arrastra Anvil a Aplicaciones. Usa GGUF en Intel o Apple Silicon. En Apple Silicon también puedes usar MLX.</p>
             <a class="btn primary" data-asset="mac-dmg" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/Anvil-macos-universal.dmg">Imagen de disco (.dmg)</a>
-            <a class="link" data-asset="mac-cli" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/anvil-cli-macos-arm64.zip">Herramienta de línea de comandos (Apple Silicon)</a>
+            <a class="link" data-asset="mac-cli" href="https://github.com/LucianoAdonis/anvil/releases/latest/download/anvil-cli-macos-universal.zip">Herramienta de línea de comandos (Apple Silicon e Intel)</a>
           </div>
           <div class="card dl-card reveal" style="--d:2" data-os="source">
             <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg></span>
@@ -574,7 +574,7 @@ pnpm tauri dev</code></pre>
             <a class="link" href="https://github.com/LucianoAdonis/anvil#readme">Instrucciones de compilación</a>
           </div>
         </div>
-        <p class="fine note" id="sign-note" data-signing-when="off">La app para macOS está firmada y notarizada por Apple, así que se abre como cualquier otra app. El instalador de Windows todavía no tiene firma de código, así que SmartScreen te avisa la primera vez: elige "Más información" y luego "Ejecutar de todas formas". Las versiones firmadas para Windows vienen a través del programa SignPath Foundation: revisa la <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">política de firma de código</a>.</p>
+        <p class="fine note" id="sign-note" data-signing-when="off">La app para Mac está firmada y notarizada. La firma para Windows está pendiente, así que SmartScreen puede mostrar una advertencia. Consulta la <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">política de firma de código</a> para verificar tu descarga antes de abrirla.</p>
         <p class="fine note" data-signing-when="signpath">Las versiones para Windows tienen firma de código. Firma de código gratuita de <a href="https://about.signpath.io">SignPath.io</a>, certificado de <a href="https://signpath.org">SignPath Foundation</a>, así que el instalador muestra "SignPath Foundation" como editor. Revisa la <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md">política de firma de código</a>. La app para macOS está firmada y notarizada por Apple.</p>
       </div>
     </section>

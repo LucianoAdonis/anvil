@@ -3,11 +3,11 @@ name: release
 # CLI, renames the installers to plain names for the site's direct download links, writes
 # latest.json for the in-app updater, then publishes the release.
 #
-# Every signature turns on by itself when its secrets exist and is skipped (with a warning)
-# when they do not, so an unconfigured fork still produces unsigned builds:
+# Official macOS builds require Developer ID and notarization. Windows signing is optional
+# until configured or REQUIRE_WINDOWS_SIGNED is true.
 #   updater:  secrets TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 #   Windows:  one signer, picked by the variable WINDOWS_SIGNING (unset = "auto"):
-#             auto     SignPath when it is configured, otherwise unsigned
+#             auto     SignPath when configured, unsigned if absent, fails if incomplete
 #             signpath SignPath Foundation (docs/SIGNING.md): secret SIGNPATH_API_TOKEN and
 #                      variables SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG,
 #                      SIGNPATH_SIGNING_POLICY_SLUG; fails the run if any is missing
@@ -64,6 +64,10 @@ jobs:
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft $pre \
               --title "Anvil $GITHUB_REF_NAME" --notes-file .github/release-notes.md
           fi
+          if [ "$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" != true ]; then
+            echo "::error::Refusing to replace assets in a published release."
+            exit 1
+          fi
           echo "id=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json databaseId --jq .databaseId)" >> "$GITHUB_OUTPUT"
 
   build:
@@ -90,18 +94,15 @@ jobs:
             args: --target universal-apple-darwin
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
             cli: anvil
-            # One universal binary (Apple Silicon and Intel), also uploaded under the old
-            # arm64 name so existing links keep working.
-            asset: anvil-cli-macos-universal.zip
+            asset: anvil-cli-macos-universal.dmg
     runs-on: ${{ matrix.os }}
-    # SignPath waits up to an hour for each approval; notarization has its own 30-minute limit.
+    # SignPath waits up to an hour per approval. Each Mac image has a 30-minute notarization limit.
     timeout-minutes: 180
     env:
       # Mirrored here only so steps can test whether they are set. ANVIL_SUBMIT_KEY (compiled
       # into the app and CLI so they can share results, docs/COMMUNITY.md) is set only on the
       # steps that compile.
       HAS_UPDATER_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
-      HAS_SIGNPATH: ${{ secrets.SIGNPATH_API_TOKEN != '' && vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_PROJECT_SLUG != '' && vars.SIGNPATH_SIGNING_POLICY_SLUG != '' }}
       HAS_AZURE: ${{ secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_TENANT_ID != '' && secrets.AZURE_SUBSCRIPTION_ID != '' && vars.ARTIFACT_SIGNING_ENDPOINT != '' && vars.ARTIFACT_SIGNING_ACCOUNT != '' && vars.ARTIFACT_SIGNING_PROFILE != '' }}
       HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' && secrets.APPLE_CERTIFICATE_PASSWORD != '' }}
     steps:
@@ -148,30 +149,13 @@ jobs:
         if: runner.os == 'Windows'
         shell: bash
         env:
-          WANT: ${{ vars.WINDOWS_SIGNING }}
-        run: |
-          mode="${WANT:-auto}"
-          case "$mode" in
-            auto) if [ "$HAS_SIGNPATH" = "true" ]; then mode=signpath; else mode=none; fi ;;
-            signpath)
-              if [ "$HAS_SIGNPATH" != "true" ]; then
-                echo "::error::WINDOWS_SIGNING=signpath but SIGNPATH_API_TOKEN, SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT_SLUG or SIGNPATH_SIGNING_POLICY_SLUG is missing (docs/SIGNING.md)."
-                exit 1
-              fi ;;
-            azure)
-              if [ "$HAS_AZURE" != "true" ]; then
-                echo "::error::WINDOWS_SIGNING=azure but one of the six Azure secrets or variables is missing (docs/WINDOWS-SIGNING.md)."
-                exit 1
-              fi ;;
-            none) ;;
-            *) echo "::error::WINDOWS_SIGNING must be auto, signpath, azure or none, not '$mode'."; exit 1 ;;
-          esac
-          echo "WIN_SIGNER=$mode" >> "$GITHUB_ENV"
-          if [ "$mode" = "none" ]; then
-            echo "::warning::Windows code signing is not configured (docs/SIGNING.md): Windows builds are unsigned."
-          else
-            echo "Windows signing: $mode"
-          fi
+          WINDOWS_SIGNING: ${{ vars.WINDOWS_SIGNING }}
+          REQUIRE_WINDOWS_SIGNED: ${{ vars.REQUIRE_WINDOWS_SIGNED }}
+          HAS_SIGNPATH_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+        run: node scripts/windows-signing.mjs
       - name: Azure login (OIDC)
         if: runner.os == 'Windows' && env.WIN_SIGNER == 'azure'
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
@@ -201,6 +185,7 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         env:
+          REQUIRE_MAC: ${{ github.repository == 'LucianoAdonis/anvil' || vars.REQUIRE_MAC_NOTARIZED == 'true' }}
           CERT: ${{ secrets.APPLE_CERTIFICATE }}
           CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
@@ -212,7 +197,11 @@ jobs:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           if [ "$HAS_APPLE_CERT" != "true" ]; then
-            echo "::warning::APPLE_CERTIFICATE is not set (docs/MACOS.md): the macOS app is ad-hoc signed and not notarized."
+            if [ "$REQUIRE_MAC" = "true" ]; then
+              echo "::error::A Developer ID certificate and password are required. See docs/MACOS.md."
+              exit 1
+            fi
+            echo "::warning::Unsigned macOS development build. No Apple certificate configured."
             exit 0
           fi
           {
@@ -230,7 +219,8 @@ jobs:
             { echo "APPLE_ID=$ID"; echo "APPLE_PASSWORD<<ANVIL_EOF"; echo "$PASSWORD"; echo "ANVIL_EOF"; echo "APPLE_TEAM_ID=$TEAM_ID"; } >> "$GITHUB_ENV"
             echo "Notarizing with an Apple ID and app-specific password."
           else
-            echo "::warning::No notarization credentials: the app is signed but not notarized, so Gatekeeper will still warn."
+            echo "::error::Missing Apple notarization credentials. See docs/MACOS.md."
+            exit 1
           fi
 
       - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
@@ -247,6 +237,19 @@ jobs:
           # The publish job writes one latest.json from every platform's .sig, so parallel
           # jobs never race on it.
           uploadUpdaterJson: false
+
+      # Tauri notarizes the app. The outer disk image needs its own ticket.
+      # Replace only the draft DMG. The signed updater archive stays unchanged.
+      - name: Notarize and verify the desktop disk image
+        if: runner.os == 'macOS' && env.HAS_APPLE_CERT == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          images=(target/universal-apple-darwin/release/bundle/dmg/Anvil_*_universal.dmg)
+          [[ ${#images[@]} == 1 && -f "${images[0]}" ]] || { echo "::error::Expected one desktop DMG."; exit 1; }
+          bash scripts/check-macos-dmg.sh "${images[0]}" --notarize
+          gh release upload "$GITHUB_REF_NAME" "${images[0]}" --clobber
 
       # SignPath Foundation (docs/SIGNING.md). SignPath signs after the build, so the Windows
       # release goes through two signing requests, each approved by hand in SignPath:
@@ -393,56 +396,26 @@ jobs:
         if: runner.os == 'Windows' && env.WIN_SIGNER == 'azure'
         shell: pwsh
         run: ./scripts/sign-windows.ps1 target/release/anvil.exe
-      # A bare binary downloaded in a browser loses its execute bit and, unsigned, is refused by
-      # Gatekeeper. So the macOS CLI is signed with the Developer ID (hardened runtime),
-      # notarized, and shipped in a zip that keeps the execute bit (a bare binary cannot be
-      # stapled; Gatekeeper checks the notarization online on first run).
-      - name: Sign and notarize the CLI (macOS)
+      - name: Package and verify the universal macOS CLI
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          bin="target/release/${{ matrix.cli }}"
-          if [ "$HAS_APPLE_CERT" != "true" ]; then
-            echo "::warning::APPLE_CERTIFICATE is not set: the macOS CLI is not signed or notarized, so Gatekeeper will block it."
-            exit 0
-          fi
-          kc="$RUNNER_TEMP/anvil-cli.keychain-db"; kcpass=$(openssl rand -hex 16)
-          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-          security create-keychain -p "$kcpass" "$kc"
-          security set-keychain-settings -lut 3600 "$kc"
-          security unlock-keychain -p "$kcpass" "$kc"
-          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$kcpass" "$kc" >/dev/null
-          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
-          rm -f "$RUNNER_TEMP/cert.p12"
-          identity="${APPLE_SIGNING_IDENTITY:-$(security find-identity -v -p codesigning "$kc" | grep -m1 'Developer ID Application' | sed -E 's/.*"(.*)"/\1/')}"
-          codesign --force --options runtime --timestamp --keychain "$kc" --sign "$identity" "$bin"
-          codesign --verify --strict --verbose=2 "$bin"
-          ditto -c -k "$bin" "$RUNNER_TEMP/notarize.zip"
-          if [ -n "$APPLE_API_KEY_PATH" ]; then
-            xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait --timeout 30m
-          elif [ -n "$APPLE_ID" ]; then
-            xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait --timeout 30m
-          else
-            echo "::warning::No notarization credentials: the macOS CLI is signed but not notarized."
-          fi
-          security delete-keychain "$kc"
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          args=()
+          if [ "$HAS_APPLE_CERT" != "true" ]; then args+=(--unsigned); fi
+          bash scripts/package-macos-cli.sh target/release/anvil cli-assets "$version" "${args[@]}"
       - name: Upload the CLI
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if [ "$RUNNER_OS" = "macOS" ]; then
-            # Inside the zip the tool is just "anvil"; unzipping keeps it executable.
-            mkdir -p cli-zip && cp "target/release/${{ matrix.cli }}" cli-zip/anvil
-            (cd cli-zip && ditto -c -k anvil "../${{ matrix.asset }}")
-            # The same zip under the name releases before 0.6.2 used (site and notes links).
-            cp "${{ matrix.asset }}" anvil-cli-macos-arm64.zip
-            gh release upload "$GITHUB_REF_NAME" anvil-cli-macos-arm64.zip --clobber
+            gh release upload "$GITHUB_REF_NAME" "cli-assets/${{ matrix.asset }}" \
+              cli-assets/anvil-cli-macos-universal.zip cli-assets/anvil-cli-macos-arm64.zip --clobber
           else
             cp "target/release/${{ matrix.cli }}" "${{ matrix.asset }}"
+            gh release upload "$GITHUB_REF_NAME" "${{ matrix.asset }}" --clobber
           fi
-          gh release upload "$GITHUB_REF_NAME" "${{ matrix.asset }}" --clobber
 
   publish:
     needs: [create-release, build]

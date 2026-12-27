@@ -67,7 +67,7 @@ The benchmark method and the engine findings behind its defaults (thinking off, 
 
 ## Install and update
 
-1. **Install**: download the [Windows installer](https://anvil.neorgon.com/download/windows/) or the [macOS disk image](https://anvil.neorgon.com/download/macos/) and run it. Windows may show SmartScreen because the installer is not code-signed yet: choose More info, then Run anyway.
+1. **Install**: download the [Windows installer](https://anvil.neorgon.com/download/windows/) or the [macOS disk image](https://anvil.neorgon.com/download/macos/) from the official release. The Windows installer is currently unsigned. [Check your download](CODE_SIGNING_POLICY.md#verify-a-windows-download) before opening it.
 2. **Update (0.5.0 and newer)**: click the version number at the bottom of the sidebar. Anvil checks for a new release, shows what's new and installs it with one click, then restarts. It also checks on its own at start and every 6 hours (Settings can turn that off), and an "Update ready" button appears in the sidebar when one is waiting. An update waits for running downloads, benchmarks and installs to finish.
 3. **Update from 0.4.x**: those versions cannot update themselves (the update key changed in 0.5.0). Download the installer again and run it over the old copy. Your settings, profiles and models stay.
 
@@ -156,11 +156,13 @@ pnpm install && pnpm tauri dev
 
 [Repeat saved tests, inspect a series and use regression checks from a script](docs/REPEAT-CLI.md).
 
-Every release ships the `anvil` command-line tool next to the app: `anvil-cli-windows-x64.exe` (rename it to `anvil.exe`) and a zip for macOS. On a Mac, unzip it and run it from Terminal:
+Find the standalone command in the [release files](https://github.com/LucianoAdonis/anvil/releases/latest). On Windows, rename `anvil-cli-windows-x64.exe` to `anvil.exe`. On Apple Silicon or Intel, open `anvil-cli-macos-universal.dmg` (from 0.11.1) and try the command in Terminal.
 
 ```bash
-unzip anvil-cli-macos-*.zip && ./anvil hw
+"/Volumes/Anvil CLI/anvil" --version
 ```
+
+To keep the tool after ejecting the image, follow `README.txt` inside. Existing scripts can still unzip `anvil-cli-macos-universal.zip` and run `./anvil --version`. See the [Mac signing and verification guide](docs/MACOS.md#command-line-tool).
 
 `anvil` with no arguments lists every command: hardware and storage (`hw`, `storage`), engines (`engines`, `installed`, `preflight`), models (`models`, `info`), benchmarks (`suites`, `bench`, `run`, `results`, `report`), `profiles`, community results (`share`, `community`), `build` and `--version`. From source: `cargo run -p anvil-cli --release -- <command>`.
 
@@ -198,7 +200,7 @@ Sharing is opt-in (Settings). What is sent, how the Convex endpoint protects its
 
 ## Releases and signing
 
-Pushing a `v*` tag runs `.github/workflows/release.yml`: Windows NSIS + MSI, a universal macOS DMG, the CLI, and a signed `latest.json` that installed apps poll for updates (at startup and every 6 hours). Each signature switches on when its secrets exist and is skipped with a warning when they do not.
+Pushing a `v*` tag runs [the release workflow](.github/workflows/release.yml). It builds both Windows installers, the universal Mac app and the standalone tools. The in-app updater reads `latest.json` at startup and every six hours and verifies the signature on the downloaded update. Official Mac releases require Developer ID signing and notarization.
 
 - Windows signing: [Code signing policy](CODE_SIGNING_POLICY.md). Windows releases are meant to be signed through the SignPath Foundation program (free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)); that is not active yet, so today's Windows builds are unsigned. Setup and the owner checklist: [docs/SIGNING.md](docs/SIGNING.md). Azure Artifact Signing stays wired as an alternative for regions where it is offered: [docs/WINDOWS-SIGNING.md](docs/WINDOWS-SIGNING.md).
 - macOS signing, notarization, and building and testing on a Mac: [docs/MACOS.md](docs/MACOS.md).
