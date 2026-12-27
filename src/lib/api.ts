@@ -954,6 +954,7 @@ export const api = {
   benchRun: (req: BenchRequest) => invoke<number>("bench_run", { req }),
   /** The benchmark job running now (to follow it again after leaving the page), or null. */
   benchActive: () => invoke<number | null>("bench_active"),
+  agentCapacity: (ids: string[], limits: CapacityLimits) => invoke<AgentCapacity>("agent_capacity", { ids, limits }),
   resultsList: () => invoke<BenchResult[]>("results_list"),
   /** Every result without per-request metrics or the GPU timeline, for lists (Home). */
   resultsSummaries: () => invoke<BenchResult[]>("results_summaries"),
@@ -1281,6 +1282,37 @@ export interface BenchResultExtras {
   /** Code check tasks and score (run type "code-check"). */
   code_check?: CodeCheckReport | null;
   agents?: MultiAgentReport | null;
+}
+
+export interface CapacityLimits {
+  p95_s: number;
+  wall_s: number | null;
+  fairness: number | null;
+  min_tps: number | null;
+}
+
+export interface AgentCapacity {
+  limits: CapacityLimits;
+  highest: number | null;
+  slots: number | null;
+  thinking: string;
+  turns: number;
+  reasons: string[];
+  levels: {
+    agents: number;
+    clears: boolean;
+    trials: {
+      run: number;
+      p95_s: number | null;
+      wall_s: number;
+      fairness: number | null;
+      tps: number;
+      estimated_tps: boolean;
+      errors: number;
+      timeouts: number;
+      misses: string[];
+    }[];
+  }[];
 }
 
 export type BenchRunType = "suite" | "thinking-pair" | "parallel-sweep" | "quality" | "multi-agent" | "tool-check" | "code-check";

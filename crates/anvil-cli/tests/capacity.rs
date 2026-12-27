@@ -24,7 +24,7 @@ fn only_the_requested_measured_level_can_satisfy_a_capacity_gate() {
     std::fs::create_dir(&home).unwrap();
     let store = Store::open(&home).unwrap();
     for id in ["private-a", "private-b", "private-c"] {
-        let levels = [1, 4]
+        let levels: Vec<anvil_core::bench::agents::AgentLevel> = [1, 4]
             .into_iter()
             .map(|agents| {
                 let seconds = if agents == 4 && id == "private-c" { 12. } else { 5. };
@@ -70,7 +70,26 @@ fn only_the_requested_measured_level_can_satisfy_a_capacity_gate() {
                 requests: 40,
                 ..Default::default()
             }),
+            scenarios: levels
+                .iter()
+                .map(|l| anvil_core::bench::ScenarioResult {
+                    id: format!("agents-{}", l.agents),
+                    concurrency: l.agents,
+                    requests: l
+                        .turns
+                        .iter()
+                        .map(|t| anvil_core::bench::metrics::RequestMetrics {
+                            output_tokens: t.output_tokens,
+                            token_source: "usage".into(),
+                            e2e_s: t.latency_s,
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                })
+                .collect(),
             agents: Some(MultiAgentReport {
+                session_tags: levels.iter().map(|l| format!("{id}-{}", l.agents)).collect(),
                 levels,
                 config: Some(AgentConfig {
                     levels: vec![1, 4],

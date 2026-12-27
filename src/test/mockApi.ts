@@ -42,6 +42,7 @@ export function mockApi() {
     suites: vi.fn().mockResolvedValue(f.suites),
     benchRun: vi.fn().mockResolvedValue(11),
     benchActive: vi.fn().mockResolvedValue(null),
+    agentCapacity: vi.fn().mockRejectedValue("No complete agent trials in the preview."),
     resultsList: vi.fn().mockResolvedValue(f.results),
     resultsSummaries: vi.fn().mockResolvedValue(f.results),
     diagnosticsInfo: vi.fn().mockResolvedValue({ logs_dir: "C:\\Users\\me\\Anvil\\logs", log_file: "C:\\Users\\me\\Anvil\\logs\\anvil.log", recent_crashes: [], problems: [] }),

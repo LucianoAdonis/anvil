@@ -217,6 +217,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       simulateBench(job);
       return job;
     }
+    case "agent_capacity": throw new Error("Use the desktop app with complete saved agent turns to check capacity.");
     case "results_list": return PREVIEW_RESULTS();
     case "bench_repeat_preview":
     case "bench_repeat_start": {

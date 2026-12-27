@@ -4,6 +4,7 @@ import type { EngineStatus, Suite, Profile, BenchResult, BenchProgress, BenchPro
 import { tps, errorText, modelName, dateTime } from "../lib/format";
 import { markClass, markLabel, slotsOf, chatDecode } from "../lib/timing";
 import { usePosted } from "../lib/usePosted";
+import CapacityGuide from "../components/bench/CapacityGuide";
 import CapabilityTable from "../components/bench/CapabilityTable";
 import Preflight from "../components/bench/Preflight";
 import CompareView from "../components/bench/CompareView";
@@ -804,6 +805,7 @@ export default function Benchmarks() {
         ) : (
           <div className="stack-lg">
             <HistoryTools history={history} />
+            <CapacityGuide selected={checkedCards} onOpen={openResult} />
             {history.matching.length === 0 && (
               <EmptyState compact icon="search" title="No matching results">
                 {history.filters.focus && !history.hasFilters

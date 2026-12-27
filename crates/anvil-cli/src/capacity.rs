@@ -57,12 +57,13 @@ pub fn check(store: &Store, c: &Cmd) -> Result<()> {
             for t in &level.trials {
                 let fmt = |n: Option<f64>| n.map(|v| format!("{v:.2}")).unwrap_or_else(|| "n/a".into());
                 println!(
-                    "  Run {} | p95 {} s | finish {:.2} s | fairness {} | {:.2} tok/s | {} errors, {} timeouts | {}",
+                    "  Run {} | p95 {} s | finish {:.2} s | fairness {} | {:.2} tok/s{} | {} errors, {} timeouts | {}",
                     t.run,
                     fmt(t.p95_s),
                     t.wall_s,
                     fmt(t.fairness),
                     t.tps,
+                    if t.estimated_tps { " (estimated)" } else { "" },
                     t.errors,
                     t.timeouts,
                     t.misses.join(", ")

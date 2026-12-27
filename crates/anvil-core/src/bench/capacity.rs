@@ -26,6 +26,7 @@ pub struct Trial {
     pub wall_s: f64,
     pub fairness: Option<f64>,
     pub tps: f64,
+    pub estimated_tps: bool,
     pub errors: usize,
     pub timeouts: usize,
     pub misses: Vec<&'static str>,
@@ -113,6 +114,14 @@ pub fn evaluate(all: &[BenchResult], ids: &[String], limits: Limits) -> Result<C
     {
         reasons.push("A selected run is noisy, invalid or has a settings mismatch.");
     }
+    let mut tags = BTreeSet::new();
+    if runs
+        .iter()
+        .filter_map(|r| r.agents.as_ref())
+        .any(|a| a.session_tags.len() != a.levels.len() || a.session_tags.iter().any(|tag| tag.trim().is_empty() || !tags.insert(tag)))
+    {
+        reasons.push("Session tags are missing or repeated. Select independent runs.");
+    }
     let mut levels: Vec<Level> = config
         .levels
         .iter()
@@ -139,15 +148,38 @@ pub fn evaluate(all: &[BenchResult], ids: &[String], limits: Limits) -> Result<C
             ));
         }
         let report = r.agents.as_ref().ok_or_else(|| invalid(INCOMPLETE))?;
-        if report.levels.len() != levels.len() {
+        if report.levels.len() != levels.len() || r.scenarios.len() != levels.len() {
             return Err(invalid(INCOMPLETE));
         }
         let mut successful = 0;
-        for (level, saved) in levels.iter_mut().zip(&report.levels) {
-            if saved.agents != level.agents {
+        for ((level, saved), scenario) in levels.iter_mut().zip(&report.levels).zip(&r.scenarios) {
+            if saved.agents != level.agents || scenario.id != format!("agents-{}", level.agents) || scenario.concurrency != level.agents {
                 return Err(invalid(INCOMPLETE));
             }
-            let trial = trial(saved, config.turns, limits, index + 1)?;
+            let mut trial = trial(saved, config.turns, limits, index + 1)?;
+            let mut requests = scenario.requests.iter();
+            for turn in saved.turns.iter().filter(|t| t.ok && !t.timed_out && t.error.is_none()) {
+                let req = requests.next().ok_or_else(|| invalid(INCOMPLETE))?;
+                if req.output_tokens != turn.output_tokens
+                    || !req.e2e_s.is_finite()
+                    || (req.e2e_s - turn.latency_s).abs() > 0.001
+                    || req.thinking_signals.is_empty() != (r.thinking == "off")
+                {
+                    return Err(invalid(
+                        "The recorded requests disagree with the turn timings, token counts or thinking.",
+                    ));
+                }
+                trial.estimated_tps |= req.token_source != "usage";
+            }
+            if requests.next().is_some() {
+                return Err(invalid(INCOMPLETE));
+            }
+            if trial.estimated_tps && limits.min_tps.is_some() {
+                trial.misses.push("Throughput is estimated");
+            }
+            if !scenario.errors.is_empty() && !trial.misses.contains(&"Failed turns") {
+                trial.misses.push("Failed turns");
+            }
             successful += saved.turns.len() - trial.errors - trial.timeouts;
             level.trials.push(trial);
         }
@@ -206,14 +238,16 @@ fn trial(level: &AgentLevel, turns: u32, limits: Limits, run: usize) -> Result<T
     if level.turns.len() != (level.agents * turns) as usize || !level.wall_s.is_finite() || level.wall_s <= 0. {
         return Err(invalid(INCOMPLETE));
     }
-    let mut seen = BTreeSet::new();
+    let mut next_turn = vec![0; level.agents as usize];
+    let mut empty = false;
     let mut totals = vec![0f64; level.agents as usize];
     let mut latencies = Vec::new();
     let (mut errors, mut timeouts, mut output) = (0, 0, 0u64);
     for t in &level.turns {
         if t.agent >= level.agents
             || t.turn >= turns
-            || !seen.insert((t.agent, t.turn))
+            || next_turn[t.agent as usize] != t.turn
+            || t.start_s + 0.001 < totals[t.agent as usize]
             || !t.start_s.is_finite()
             || t.start_s < 0.
             || !t.latency_s.is_finite()
@@ -222,6 +256,7 @@ fn trial(level: &AgentLevel, turns: u32, limits: Limits, run: usize) -> Result<T
         {
             return Err(invalid(INCOMPLETE));
         }
+        next_turn[t.agent as usize] += 1;
         let total = &mut totals[t.agent as usize];
         *total = total.max(t.start_s + t.latency_s);
         if t.timed_out {
@@ -232,6 +267,7 @@ fn trial(level: &AgentLevel, turns: u32, limits: Limits, run: usize) -> Result<T
             if t.latency_s == 0. {
                 return Err(invalid(INCOMPLETE));
             }
+            empty |= t.output_tokens == 0;
             latencies.push(t.latency_s);
             output = output.checked_add(t.output_tokens).ok_or_else(|| invalid(INCOMPLETE))?;
         }
@@ -245,6 +281,9 @@ fn trial(level: &AgentLevel, turns: u32, limits: Limits, run: usize) -> Result<T
         return Err(invalid(INCOMPLETE));
     }
     let mut misses = vec![];
+    if empty {
+        misses.push("Empty output");
+    }
     if errors + timeouts > 0 || level.errors > 0 || level.timeouts > 0 {
         misses.push("Failed turns");
     }
@@ -266,6 +305,7 @@ fn trial(level: &AgentLevel, turns: u32, limits: Limits, run: usize) -> Result<T
         wall_s: level.wall_s,
         fairness,
         tps,
+        estimated_tps: false,
         errors,
         timeouts,
         misses,
@@ -288,7 +328,7 @@ mod tests {
             turns: 8,
             ..Default::default()
         };
-        let levels = config
+        let levels: Vec<AgentLevel> = config
             .levels
             .iter()
             .zip([[4.7, 4.8, 5.1], [7.5, 17.8, 7.2], [12.4, 14.3, 13.9]])
@@ -337,7 +377,26 @@ mod tests {
                 requests: 56,
                 ..Default::default()
             }),
+            scenarios: levels
+                .iter()
+                .map(|l| crate::bench::ScenarioResult {
+                    id: format!("agents-{}", l.agents),
+                    concurrency: l.agents,
+                    requests: l
+                        .turns
+                        .iter()
+                        .map(|t| crate::bench::metrics::RequestMetrics {
+                            output_tokens: t.output_tokens,
+                            token_source: "usage".into(),
+                            e2e_s: t.latency_s,
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                })
+                .collect(),
             agents: Some(MultiAgentReport {
+                session_tags: config.levels.iter().map(|n| format!("private-{i}-{n}")).collect(),
                 config: Some(config),
                 levels,
                 ..Default::default()
@@ -388,6 +447,9 @@ mod tests {
         assert_eq!(c.levels[0].trials[2].misses, vec!["Throughput"]);
         assert!(c.levels[1].trials[1].misses.contains(&"Completion time"));
         assert!(!c.levels[1].clears);
+        for req in &mut runs[1].scenarios[2].requests[..8] {
+            req.e2e_s /= 2.;
+        }
         let level = &mut runs[1].agents.as_mut().unwrap().levels[2];
         for t in &mut level.turns {
             if t.agent == 0 {
@@ -496,11 +558,59 @@ mod tests {
             t.ok = false;
             t.timed_out = t.turn == 0;
         }
+        all[0].scenarios[0].requests.clear();
         all[0].thinking_observed.as_mut().unwrap().requests -= 8;
         let c = check(&all, limits()).unwrap();
         assert_eq!(c.highest, None);
         let t = &c.levels[0].trials[0];
         assert_eq!((t.p95_s, t.errors, t.timeouts), (None, 7, 1));
         assert!(t.misses.contains(&"Failed turns"));
+    }
+
+    #[test]
+    fn duplicate_or_absent_session_tags_cannot_manufacture_independent_trials() {
+        let mut runs = series();
+        runs[1].agents.as_mut().unwrap().session_tags = runs[0].agents.as_ref().unwrap().session_tags.clone();
+        assert_eq!(check(&runs, limits()).unwrap().highest, None);
+        runs[1].agents.as_mut().unwrap().session_tags.clear();
+        assert_eq!(check(&runs, limits()).unwrap().highest, None);
+    }
+
+    #[test]
+    fn empty_replies_and_estimated_usage_do_not_clear_output_budgets() {
+        let mut runs = series();
+        runs[1].scenarios[0].requests[0].token_source = "estimate".into();
+        let trial = &check(&runs, limits()).unwrap().levels[0].trials[1];
+        assert!(trial.estimated_tps && trial.misses.is_empty());
+        assert_eq!(
+            check(
+                &runs,
+                Limits {
+                    min_tps: Some(1.),
+                    ..limits()
+                }
+            )
+            .unwrap()
+            .highest,
+            None
+        );
+        runs[1].scenarios[0].requests[0].output_tokens = 0;
+        runs[1].agents.as_mut().unwrap().levels[0].turns[0].output_tokens = 0;
+        assert_eq!(check(&runs, limits()).unwrap().highest, None);
+    }
+
+    #[test]
+    fn overlapping_turns_and_unmatched_request_evidence_are_rejected() {
+        for case in 0..4 {
+            let mut runs = series();
+            let b = &mut runs[1];
+            match case {
+                0 => b.agents.as_mut().unwrap().levels[0].turns[1].start_s = 0.,
+                1 => b.scenarios[0].requests[0].output_tokens += 1,
+                2 => b.scenarios[0].requests[0].thinking_signals.push("think_tags".into()),
+                _ => b.scenarios[0].requests.clear(),
+            }
+            assert!(check(&runs, limits()).is_err());
+        }
     }
 }
