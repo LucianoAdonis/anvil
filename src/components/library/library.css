@@ -1,0 +1,18 @@
+.local-gguf { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.local-gguf .row { flex-wrap: wrap; gap: 6px; }
+.local-gguf .search { min-width: min(100%, 148px); }
+.local-gguf-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; }
+.local-gguf-filters :is(input, select, label) { min-width: 0; width: 100%; }
+.local-gguf-choices { border-left: 2px solid var(--accent); padding-left: 10px; }
+.local-gguf-choices .row { justify-content: space-between; }
+.local-gguf-choices .truncate { flex: 1; min-width: 0; }
+.local-gguf-item { display: flex; align-items: center; }
+.local-gguf-item input { flex: none; margin-left: 3px; }
+.local-gguf-item .model-row { flex: 1; min-width: 0; }
+.local-gguf-item .model-row:has(.badge) { flex-wrap: wrap; gap: 4px 10px; }
+.local-gguf-item .model-row:has(.badge) .info { flex-basis: 100%; }
+.gguf-comparison .row { flex-wrap: wrap; }
+.gguf-comparison th[scope="row"] { position: static; text-transform: none; letter-spacing: normal; font: inherit; color: var(--text-2); }
+.gguf-comparison td, .gguf-comparison thead th { min-width: 135px; max-width: 250px; white-space: normal; overflow-wrap: anywhere; }
+.gguf-comparison thead th { text-transform: none; letter-spacing: normal; }
+.gguf-comparison .modal-foot { flex-wrap: wrap; align-items: center; }

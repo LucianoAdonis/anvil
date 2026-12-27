@@ -1,15 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, ENGINE_NAMES, modelBytes, storageApi, type EngineKind, type StorageAdviceItem } from "../lib/api";
 import SharedStorage from "../components/SharedStorage";
 import FitDetails from "../components/library/FitDetails";
 import DownloadsPanel from "../components/library/DownloadsPanel";
 import AdoptFolders from "../components/library/AdoptFolders";
 import MlxLibrary from "../components/library/MlxLibrary";
-import MoveModel, { diskLabel, moveTargets } from "../components/library/MoveModel";
+import LibraryBrowser from "../components/library/LibraryBrowser";
+import MoveModel from "../components/library/MoveModel";
 import RemoveModel from "../components/library/RemoveModel";
 import DiskUse from "../components/library/DiskUse";
 import type { DownloadItem, MoveOutcome, RemoveOutcome, HfModelInfo, FitEstimate, GgufInfo, LibraryFile, SuggestedEntry, HfModel, HfFile, FitLabel } from "../lib/api";
-import { bytes, errorText, pct, quantOf, date, num } from "../lib/format";
+import { bytes, errorText, pct, date, num } from "../lib/format";
 import { Tip } from "../components/Tip";
 import { tipSlug } from "../lib/tips";
 import { useExperience } from "../lib/experience";
@@ -305,12 +306,8 @@ export default function Models() {
     }
   };
 
-  const filteredFiles = files.filter((f) => !f.mmproj && !f.extra_shard);
+  const filteredFiles = useMemo(() => files.filter((f) => !f.mmproj && !f.extra_shard), [files]);
   const selectedFile = files.find((f) => f.path === selectedPath) ?? null;
-  // Which disk each model is on, shown when models are on more than one disk or there is more than one to move to.
-  const diskOf = (f: LibraryFile) => (disks.length ? diskFor(disks, f.path) : null);
-  const showDisks = moveTargets(disks).length > 1;
-
   const afterMove = (o: MoveOutcome) => {
     setMoving(null);
     const parts = [`Moved to ${o.new_path}.`];
@@ -419,29 +416,7 @@ export default function Models() {
                   Discover estimates which models may fit this PC. Downloads appear here.
                 </EmptyState>
               ) : (
-                <div className="model-list">
-                  {filteredFiles.map((f) => {
-                    const quant = quantOf(f.file_name);
-                    return (
-                      <button
-                        key={f.path}
-                        type="button"
-                        className="model-row" title={f.file_name}
-                        aria-pressed={selectedPath === f.path}
-                        onClick={() => handleSelectFile(f.path)}
-                      >
-                        <span className="info">
-                          <span className="name">{f.file_name}</span>
-                          <span className="repo">{f.repo ?? f.root}</span>
-                        </span>
-                        {quant && <Chip accent>{quant}</Chip>}
-                        {showDisks && diskOf(f) && <Chip title={`On ${diskOf(f)!.mount}`}>{diskLabel(diskOf(f)!)}</Chip>}
-                        {incomplete(f) && <Badge tone="bad">Incomplete: {f.shards ?? 1} of {f.shards_expected} parts</Badge>}
-                        <span className="size" title={f.shards && f.shards > 1 ? `${f.shards} parts` : undefined}>{bytes(modelBytes(f))}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <LibraryBrowser models={filteredFiles} disks={disks} budget={budget} selectedPath={selectedPath} onSelect={handleSelectFile} />
               )}
               <MlxLibrary />
             </section>
