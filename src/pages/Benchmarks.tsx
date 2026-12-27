@@ -2,11 +2,13 @@ import { useState, useEffect, useMemo } from "react";
 import { api, benchApi, ENGINE_NAMES } from "../lib/api";
 import type { EngineStatus, Suite, Profile, BenchResult, BenchProgress, BenchProgressExtra, JobDoneEvent, JobProgressEvent, RunTypeInfo } from "../lib/api";
 import { tps, errorText, modelName, dateTime } from "../lib/format";
-import { markClass, markLabel, slotsOf, timings } from "../lib/timing";
+import { markClass, markLabel, slotsOf, chatDecode } from "../lib/timing";
 import { usePosted } from "../lib/usePosted";
 import CapabilityTable from "../components/bench/CapabilityTable";
 import Preflight from "../components/bench/Preflight";
 import CompareView from "../components/bench/CompareView";
+import { HistoryLinks, HistoryTools, HistoryPager } from "../components/bench/history/HistoryTools";
+import { useRunHistory } from "../components/bench/history/useRunHistory";
 import { RepeatTest } from "../components/bench/RepeatTest";
 import LiveProgress, { EMPTY_LIVE, type LiveState } from "../components/bench/LiveProgress";
 import CardDialog from "../components/bench/CardDialog";
@@ -73,7 +75,8 @@ export default function Benchmarks() {
   const [activeRepeat, setActiveRepeat] = useState<BenchResult | null>(null);
   const [selectedResultId, setSelectedResultId] = useState<string | null>(null);
   const [markdownContent, setMarkdownContent] = useState<string | null>(null);
-  const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
+  const history = useRunHistory(results);
+  const { checkedIds, toggleCheck } = history;
   const [comparing, setComparing] = useState<[string, string] | null>(null);
   const [importMessage, setImportMessage] = useState<string | null>(null);
 
@@ -409,8 +412,11 @@ export default function Benchmarks() {
     }
   };
 
+  // Export every match across pages, unless the user explicitly selected a set.
+  const chosen = checkedIds.size > 0 ? checkedCards : history.matching;
+  const exportLabel = checkedIds.size > 0 ? `Export ${checkedIds.size} selected`
+    : history.filtered ? `Export ${chosen.length} ${chosen.length === 1 ? "match" : "matches"}` : "Export all";
   const handleExport = async (format: ResultExportFormat) => {
-    const chosen = checkedIds.size > 0 ? results.filter((r) => checkedIds.has(r.id)) : results;
     try {
       const files = await exportResults(chosen, format);
       setImportMessage(`Exported ${chosen.length} result${chosen.length === 1 ? "" : "s"} as ${EXPORT_LABEL[format]}${files > 1 ? ` (${files} files)` : ""}`);
@@ -429,13 +435,9 @@ export default function Benchmarks() {
         setSelectedResultId(null);
         setMarkdownContent(null);
       }
-      setCheckedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(id);
-        return next;
-      });
-    } catch {
-      // ignore
+      history.forget(id);
+    } catch (e: unknown) {
+      setImportMessage(`Delete failed. ${errorText(e)}`);
     }
   };
 
@@ -478,37 +480,17 @@ export default function Benchmarks() {
 
   const handleShareSelected = () => setSharing(checkedShareable);
 
-  const toggleCheck = (id: string) => {
-    setCheckedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-  };
-
   const selectedResult = results.find((r) => r.id === selectedResultId) ?? null;
   const latestBaseline = results.find((r) => !repeatUnavailable(r));
   const repeatBusy = running || queueActive;
   const compareA = comparing ? results.find((r) => r.id === comparing[0]) : undefined;
   const compareB = comparing ? results.find((r) => r.id === comparing[1]) : undefined;
 
-  // Compute max decode tps for bar chart scaling
-  let maxDecodeTps = 0;
-  for (const r of results) {
-    const chatScenario = r.scenarios.find((s) => s.id === "chat");
-    if (chatScenario?.decode_tps.median != null && chatScenario.decode_tps.median > maxDecodeTps) {
-      maxDecodeTps = chatScenario.decode_tps.median;
-    }
-  }
-
-  const chartResults = results.filter((r) => r.scenarios.some((sc) => sc.id === "chat"));
-  // Like-for-like races only (src/lib/timing.ts): purple fastest, green an engine's best, yellow slower.
-  const marks = timings(results);
-  const anyMarked = [...marks.values()].some((t) => t.mark);
+  // Chart bars follow the visible page. Timing marks always refer to all saved peers.
+  const chartResults = history.chart;
+  const maxDecodeTps = Math.max(0, ...chartResults.map(r => chatDecode(r) ?? 0));
+  const marks = history.index.marks;
+  const anyMarked = chartResults.some(r => marks.get(r.id)?.mark);
   // A run that just finished posts its figure: one flash in its timing colour, in place.
   const posted = usePosted(results.map((r) => r.id));
   const selectedEngineMeta = currentEngine ? engineMeta(currentEngine.kind) : null;
@@ -780,14 +762,14 @@ export default function Benchmarks() {
               <input type="file" accept=".json,application/json" onChange={(e) => handleImport(e.target.files?.[0])} />
             </label>
             <Menu
-              label={checkedIds.size > 0 ? `Export the ${checkedIds.size} selected result${checkedIds.size === 1 ? "" : "s"}` : "Export all results"}
-              buttonLabel={checkedIds.size > 0 ? `Export ${checkedIds.size} selected` : "Export all"}
+              label={`${exportLabel} results`}
+              buttonLabel={exportLabel}
               size="md"
               icon="share"
               items={(["json", "markdown", "llmbench"] as const).map((fmt) => ({
                 label: fmt === "llmbench" ? "As llmbench files" : `As ${EXPORT_LABEL[fmt]}`,
                 icon: "download",
-                disabled: results.length === 0,
+                disabled: chosen.length === 0,
                 onSelect: () => void handleExport(fmt),
               }))}
             />
@@ -821,7 +803,15 @@ export default function Benchmarks() {
           </EmptyState>
         ) : (
           <div className="stack-lg">
-            {chartResults.length > 0 && maxDecodeTps > 0 && (
+            <HistoryTools history={history} />
+            {history.matching.length === 0 && (
+              <EmptyState compact icon="search" title="No matching results">
+                {history.filters.focus && !history.hasFilters
+                  ? "Go back to history to browse all saved runs."
+                  : "Change the search or clear filters to see saved runs."}
+              </EmptyState>
+            )}
+            {history.showChart && maxDecodeTps > 0 && (
               <Card>
                 <CardHeader title="Chat decode speed" actions={<span className="small subtle">Median tok/s, higher is faster</span>} />
                 {/* The caution hatch noisy bars are filled with (styles.css .bar-noisy). */}
@@ -835,15 +825,20 @@ export default function Benchmarks() {
                 </svg>
                 <div className="stack" style={{ gap: 10 }}>
                   {chartResults.map((r) => {
-                    const median = r.scenarios.find((sc) => sc.id === "chat")?.decode_tps.median ?? 0;
+                    const median = chatDecode(r) ?? 0;
                     const pctWidth = (median / maxDecodeTps) * 100;
+                    const requested = r.thinking_requested || r.thinking || "default";
+                    const observed = r.thinking_observed?.state || "unknown";
+                    const context = `${ENGINE_NAMES[r.engine] ?? r.engine} · thinking ${requested} · seen ${observed} · slots ${slotsOf(r) ?? "n/a"}`;
                     const t = marks.get(r.id);
                     return (
-                      <div key={`chart-${r.id}`} style={{ display: "grid", gridTemplateColumns: "minmax(140px, 220px) minmax(0, 1fr) 96px", gap: 12, alignItems: "center" }}>
-                        <div style={{ minWidth: 0 }}>
-                          <div className="small truncate" style={{ fontWeight: 600 }} title={r.model}>{r.model}</div>
-                          <div className="small subtle truncate">{ENGINE_NAMES[r.engine] ?? r.engine}, thinking {r.thinking || "default"}</div>
-                        </div>
+                      <div key={`chart-${r.id}`} className="history-chart-row">
+                        <button type="button" className="history-chart-run" aria-label={`Open chart result ${r.id}`}
+                          title={`${r.model} · ${context} · ${dateTime(r.created_at)} · ${r.id}`} onClick={() => openResult(r.id)}>
+                          <span className="small truncate cell-main">{r.model}</span>
+                          <span className="small subtle truncate">{context}</span>
+                          <span className="small subtle truncate">{r.label || dateTime(r.created_at)}</span>
+                        </button>
                         <svg className="chart" height="14" role="img" aria-label={`${r.model}: ${tps(median)} tokens per second`}>
                           <rect className="track" x="0" y="0" width="100%" height="14" />
                           <rect data-testid="decode-bar" className={`bar-${t?.mark ?? r.validity}`} x="0" y="0" width={`${pctWidth}%`} height="14" />
@@ -862,8 +857,8 @@ export default function Benchmarks() {
               </Card>
             )}
 
-            <TableWrap>
-              <table className="results-table">
+            {history.shown.length > 0 && <TableWrap>
+              <table className="results-table" aria-label="Saved results">
                 <thead>
                   <tr>
                     <th style={{ width: 44 }}><span className="sr-only">Compare</span></th>
@@ -874,14 +869,14 @@ export default function Benchmarks() {
                     <th className="num">Slots</th>
                     <th className="num">Prefill <span className="th-unit">tok/s</span></th>
                     <th className="num">Chat decode <span className="th-unit">tok/s</span></th>
-                    <th className="num">To best <span className="th-unit">tok/s</span></th>
+                    <th className="num" title="Gap to the fastest like-for-like run across all saved results">To best <span className="th-unit">tok/s</span></th>
                     <th className="num">Accuracy</th>
                     <th>Verdict</th>
                     <th><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {results.map((r) => {
+                  {history.shown.map((r) => {
                     const chatScenario = r.scenarios.find((sc) => sc.id === "chat");
                     const decodeTpsMedian = chatScenario?.decode_tps.median ?? null;
                     const prefillTpsMedian = chatScenario?.prefill_tps.median ?? null;
@@ -905,21 +900,24 @@ export default function Benchmarks() {
                         }}
                       >
                         <td>
-                          <input
-                            type="checkbox"
-                            aria-label={`Select ${r.id} to compare`}
-                            checked={checkedIds.has(r.id)}
-                            onChange={(e) => {
-                              e.stopPropagation();
-                              toggleCheck(r.id);
-                            }}
-                            onClick={(e) => e.stopPropagation()}
-                          />
+                          <div className="history-select" onClick={e => e.stopPropagation()}>
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${r.id} to compare`}
+                              checked={checkedIds.has(r.id)}
+                              onChange={() => toggleCheck(r.id)}
+                            />
+                            <Button size="sm" icon="pin" variant="ghost" className="history-pin"
+                              aria-label={`Pin result ${r.id}`} aria-pressed={history.pins.has(r.id)}
+                              title={history.pins.has(r.id) ? "Unpin result" : "Pin result on this device"}
+                              onClick={() => history.togglePin(r.id)} />
+                          </div>
                         </td>
-                        <td style={{ maxWidth: 0, width: "26%" }}>
+                        <td className="history-model">
                           <div className="cell-main truncate" title={r.model}>{r.model}</div>
-                          {r.repeat_of && <Badge tone="accent">Repeat</Badge>}
+                          {r.label && <div className="cell-sub truncate" title={r.label}>{r.label}</div>}
                           <div className="cell-sub truncate" title={r.id}>{dateTime(r.created_at)} · <span className="mono">{r.id}</span></div>
+                          <HistoryLinks history={history} result={r} onCompare={openComparison} />
                         </td>
                         <td>
                           <div className="cell-flex" style={{ whiteSpace: "nowrap" }}>
@@ -1009,7 +1007,8 @@ export default function Benchmarks() {
                   })}
                 </tbody>
               </table>
-            </TableWrap>
+            </TableWrap>}
+            {history.pages > 1 && <HistoryPager history={history} />}
           </div>
         )}
       </Section>

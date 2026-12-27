@@ -1,0 +1,28 @@
+.history-tools { display: grid; gap: 12px; min-width: 0; scroll-margin-top: 88px; }
+.history-tools .search { flex: 1 1 250px; min-width: 0; }
+.history-tools select { max-width: 100%; }
+.history-tools .btn[aria-pressed="true"]:not(.btn-ghost), .history-pin[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.history-tools .btn[aria-pressed="true"]:not(.btn-ghost):hover, .history-pin[aria-pressed="true"]:hover { background: var(--text-2); }
+.history-counts > [role="status"] { font-variant-numeric: tabular-nums; margin-right: auto; }
+.history-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr)); gap: 12px; }
+.history-focus { display: flex; gap: 12px; align-items: baseline; padding-block: 12px; border-block: 1px solid var(--rule); overflow-wrap: anywhere; }
+.history-focus > .btn { flex-shrink: 0; }
+.history-pager { justify-content: flex-end; }
+.history-pager select { font-size: 12px; }
+.history-links:empty { display: none; }
+.history-links { margin-top: 4px; gap: 4px 10px; }
+.history-links button { background: none; border: none; padding: 0; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.history-links button:hover { color: var(--text); }
+.results-table .history-model { width: 26%; min-width: 178px; max-width: 0; }
+.results-table .history-select { display: grid; gap: 4px; justify-items: center; }
+@media (max-width: 650px) {
+  .history-focus { flex-direction: column; gap: 6px; }
+  .history-pager { justify-content: flex-start; }
+}
+.history-chart-row { display: grid; grid-template-columns: minmax(140px, 310px) minmax(60px, 1fr) 96px; gap: 12px; align-items: center; }
+.history-chart-run { display: grid; gap: 2px; min-width: 0; border: none; padding: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.history-chart-run:hover .cell-main { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 650px) {
+  .history-chart-row { grid-template-columns: minmax(0, 1fr) 96px; gap: 4px 12px; }
+  .history-chart-run { grid-column: 1 / -1; }
+}
