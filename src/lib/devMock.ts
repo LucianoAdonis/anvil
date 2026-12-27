@@ -8,6 +8,7 @@ import * as f from "../test/fixtures";
 import specializedData from "../../data/specialized.json";
 import { budgetOf, fitLabel, hubMemoryBytes } from "../components/library/downloadCheck";
 import { previewCommand } from "./previewCommand";
+import { compareGuard } from "../components/bench/logic";
 import { autoValue, totalContext, type HubFilter, type SpecializedFilter } from "./api";
 import type { CardLink, FitEstimate, HardwareInfo, CatalogEntry, DownloadItem, EngineHealthInfo, Profile, Settings, StartedEngine } from "./api";
 import type { OptimizeRequest, PromptLibrary, Recommendation, SavedPrompt } from "./api";
@@ -257,13 +258,16 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       const all = PREVIEW_RESULTS();
       const ra = all.find((r) => r.id === a);
       const rb = all.find((r) => r.id === b);
-      if (ra && rb && rb.repeat_of === a) {
+      if (!ra || !rb) throw new Error("Select two saved results to compare.");
+      const refused = compareGuard(ra, rb);
+      if (refused.length) return { ...f.comparisonRefused, a, b, refused };
+      if (rb.repeat_of === a) {
         const wait = (r: BenchResult) => Math.round(r.scenarios[0].ttft_s.median * 1000) + " ms";
         const speed = (r: BenchResult) => r.scenarios[0].decode_tps.median.toFixed(1) + " tok/s";
         const measures = [wait, speed].map((format, i) => ({ ...f.repeatReview.measures[i], before: format(ra), after: format(rb) }));
         return { ...f.comparisonOk, a, b, warnings: [], rows: [], repeat: { measures, notes: [] } };
       }
-      return ra && rb && ra.thinking === rb.thinking ? f.comparisonOk : f.comparisonRefused;
+      return { ...f.comparisonOk, a, b };
     }
     case "result_import_llmbench": return f.importedResult;
     case "result_export_llmbench": return '{"schema":"llmbench-result/2"}';

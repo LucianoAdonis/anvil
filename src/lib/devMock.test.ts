@@ -9,7 +9,7 @@ vi.mock("@tauri-apps/api/event", async (orig) => ({ ...(await orig<typeof import
 vi.mock("@tauri-apps/api/mocks", () => ({ mockIPC: vi.fn() }));
 
 import { previewAnswer, previewFit } from "./devMock";
-import { hardwareMac, library } from "../test/fixtures";
+import { hardwareMac, library, results } from "../test/fixtures";
 
 /** Command names invoked from api.ts (`invoke<...>("name"` and `invoke("name"`). */
 function invokedCommands(): string[] {
@@ -27,6 +27,13 @@ describe("browser preview", () => {
     expect(previewFit(file.path, 0, mac)).toMatchObject({ vram_bytes: 18 * gib, verdict: "partial_offload" });
     expect(previewFit(file.file_name, 3 * gib, mac).verdict).toBe("does_not_fit");
     expect(previewFit(file.path, 0, hardwareMac).verdict).toBe("fits_vram");
+  });
+
+  it("keeps the selected pair in preview comparisons and refuses incompatible runs", () => {
+    const a = results[0].id;
+    const b = "20261129-180000-qwen3.6-35b-a3b";
+    expect(previewAnswer("result_compare", { a, b })).toMatchObject({ a, b, comparable: true });
+    expect(previewAnswer("result_compare", { a: b, b: results[1].id })).toMatchObject({ a: b, b: results[1].id, comparable: false });
   });
 
   it("answers every command api.ts invokes", () => {
