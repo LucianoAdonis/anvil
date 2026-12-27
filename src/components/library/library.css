@@ -16,3 +16,8 @@
 .gguf-comparison td, .gguf-comparison thead th { min-width: 135px; max-width: 250px; white-space: normal; overflow-wrap: anywhere; }
 .gguf-comparison thead th { text-transform: none; letter-spacing: normal; }
 .gguf-comparison .modal-foot { flex-wrap: wrap; align-items: center; }
+.gguf-memory-grid th[scope="row"] { position: static; }
+.gguf-memory-grid :is(td, th) { text-align: center; padding: 4px; }
+.gguf-memory-grid .btn { width: 100%; min-width: 112px; height: auto; padding: 6px; }
+.gguf-memory-grid .btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.gguf-memory-grid .btn-label > span { display: grid; justify-items: center; gap: 4px; }

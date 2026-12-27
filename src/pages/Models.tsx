@@ -5,6 +5,7 @@ import FitDetails from "../components/library/FitDetails";
 import DownloadsPanel from "../components/library/DownloadsPanel";
 import AdoptFolders from "../components/library/AdoptFolders";
 import MlxLibrary from "../components/library/MlxLibrary";
+import MemoryPlanner from "../components/library/MemoryPlanner";
 import LibraryBrowser from "../components/library/LibraryBrowser";
 import MoveModel from "../components/library/MoveModel";
 import RemoveModel from "../components/library/RemoveModel";
@@ -48,6 +49,8 @@ export default function Models() {
   const [fitEstimate, setFitEstimate] = useState<FitEstimate | null>(null);
   const [context, setContext] = useState(32768);
   const [kvCache, setKvCache] = useState("f16");
+  const [planning, setPlanning] = useState(false);
+  const validContext = Number.isSafeInteger(context) && context > 0;
   const [exposeResult, setExposeResult] = useState<string | null>(null);
   const [partsNote, setPartsNote] = useState<string | null>(null);
 
@@ -189,9 +192,9 @@ export default function Models() {
   };
 
   const handleFitEstimateChange = async () => {
-    if (!selectedPath) return;
     const seq = ++fitSeq.current;
     setFitEstimate(null);
+    if (!selectedPath || !validContext) return;
     try {
       const est = await api.fitEstimate(selectedPath, context, kvCache);
       if (fitSeq.current === seq) setFitEstimate(est ?? null);
@@ -491,7 +494,7 @@ export default function Models() {
                           <div className="form-2">
                             <label>
                               <span>Context <HelpTip term="context" /></span>
-                              <input type="number" value={context} onChange={(e) => setContext(Number(e.target.value))} />
+                              <input type="number" min={1} step={1} aria-invalid={!validContext} value={context || ""} onChange={(e) => setContext(Number(e.target.value))} />
                             </label>
                             <label>
                               <span>KV cache <HelpTip term="kv-cache-quant" /></span>
@@ -509,6 +512,16 @@ export default function Models() {
                               </Button>
                             ))}
                           </div>
+
+                          {!validContext && <p className="small bad-text" role="alert">Enter a positive whole number of tokens.</p>}
+                          {!!ggufInfo.context_length && context > ggufInfo.context_length && (
+                            <p className="small bad-text">Above the trained context of {num(ggufInfo.context_length)} tokens. Check the model’s long-context support before running it.</p>
+                          )}
+                          {!selectedIncomplete && (
+                            <Button size="sm" style={{ marginTop: 8 }} disabled={!validContext} onClick={() => setPlanning(true)}>
+                              Compare contexts and caches
+                            </Button>
+                          )}
 
                           {fitEstimate && !selectedIncomplete && (
                             <div className="verdict" style={{ marginTop: 12 }}>
@@ -800,6 +813,11 @@ export default function Models() {
         </div>
       )}
 
+      {planning && selectedPath && ggufInfo && !selectedIncomplete && (
+        <MemoryPlanner path={selectedPath} context={context} cache={kvCache} trained={ggufInfo.context_length}
+          onClose={() => setPlanning(false)}
+          onChoose={(size, cache) => { setContext(size); setKvCache(cache); setPlanning(false); }} />
+      )}
       {removing && <RemoveModel file={removing} onClose={() => setRemoving(null)} onRemoved={afterRemove} />}
       {moving && <MoveModel file={moving} disks={disks} libraryDir={libraryDir} onClose={() => setMoving(null)} onMoved={afterMove} />}
       {confirm && <DownloadConfirm warning={confirm.warning} onCancel={() => setConfirm(null)} onConfirm={confirm.go} onSmaller={confirm.smaller} />}
