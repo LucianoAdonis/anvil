@@ -41,6 +41,23 @@ describe("Community", () => {
     expect(rows[1]).toHaveTextContent("llama3.1:8b");
   });
 
+  it("never substitutes decode speed for missing prefill, quality or multi-agent results", async () => {
+    render(<Community />);
+    await screen.findAllByText("qwen3.6-35b-a3b");
+    await bySource();
+    const shared = within(section("Community"));
+    const sort = screen.getByLabelText(/^sort by/i);
+    for (const key of ["prefill", "accuracy", "agents"]) {
+      await userEvent.selectOptions(sort, key);
+      const row = shared.getByRole("row", { name: /qwen3\.6-35b-a3b/ });
+      expect(row).toHaveTextContent("n/a");
+      expect(row).not.toHaveTextContent("216.8");
+    }
+    await userEvent.selectOptions(sort, "date");
+    expect(shared.getByRole("columnheader", { name: "Decode tok/s" })).toBeInTheDocument();
+    expect(shared.getByText("216.8")).toBeInTheDocument();
+  });
+
   it("shows v2 quality accuracy, multi-agent throughput and observed thinking", async () => {
     render(<Community />);
     await screen.findAllByText("qwen3.6-35b-a3b");

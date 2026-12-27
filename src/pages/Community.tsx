@@ -104,7 +104,7 @@ function ResultCell({ r, sort }: { r: CommunityRow; sort: SortKey }) {
   return (
     <div style={{ textAlign: "right" }}>
       <div style={{ fontWeight: 600 }}>
-        {main == null ? (r.decodeTps != null ? tps(r.decodeTps) : <span className="subtle">n/a</span>) : key === "accuracy" ? `${main.toFixed(0)}%` : tps(main)}
+        {main == null ? <span className="subtle">n/a</span> : key === "accuracy" ? `${main.toFixed(0)}%` : tps(main)}
       </div>
       {parts.length > 0 && <div className="cell-sub">{parts.join(" · ")}</div>}
     </div>
