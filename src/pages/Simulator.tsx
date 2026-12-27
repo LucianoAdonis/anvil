@@ -13,6 +13,7 @@ import { ForNewcomers, useExperience } from "../lib/experience";
 import { Badge, Card, Icon, Notice, PageHeader, Section } from "../components/ui";
 import { HelpTip } from "../components/help/HelpTip";
 import { SpeedFeel } from "../components/simulator/SpeedFeel";
+import { WorkloadPlanner } from "../components/simulator/WorkloadPlanner";
 import { QuantLadder } from "../components/simulator/QuantLadder";
 
 type PlatformFilter = "all" | Platform;
@@ -247,6 +248,7 @@ export default function Simulator() {
           <Badge>about {Math.round(size.gb + model.kv_gb)} GB with an 8K context</Badge>
           {model.moe && <Badge>{model.active_b}B active of {model.total_b}B <HelpTip term="moe" /></Badge>}
           {q && <Badge tone={q.tone} dot>{q.label}</Badge>}
+          <WorkloadPlanner model={model} quant={quant} rows={rows} engines={engines} thisPc={thisPc} onQuant={setQuant} />
           <button type="button" className="link-button small" onClick={() => jump("quant-quality")}>Quality by quant</button>
           {showGuidance && <button type="button" className="link-button small" onClick={() => jump("speed-feel")}>What does tok/s feel like?</button>}
         </div>

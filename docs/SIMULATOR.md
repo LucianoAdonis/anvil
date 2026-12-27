@@ -126,6 +126,18 @@ Known misses, stated on the page too: M1 Max reads 30 to 45% below its estimate 
 
 Your own benchmark results fill the This PC row when the model name maps to a preset (for example `qwen3.6-35b-a3b` to Qwen3.6-35B-A3B) and the engine to a column; the newest valid single-request run wins, and runs recorded on other hardware are skipped.
 
+### Planning response time in the app
+
+Use **Plan response time** above the table to enter token counts for one or more sequential requests. Choose a visible machine and engine with both reading and writing rates. This PC uses its matching catalog row with local memory sizes. Personal results stay out of the calculation. **Find setups by target** filters the same machines by their first-reply time and the origin of their rates. **Explore other quants** holds the machine and engine fixed and shows the file size, 8K fit and projected first reply for each supported quant.
+
+The desktop calls `anvil-core::workload::plan` with counts and rate pairs only. It adds input divided by prefill speed to hidden and visible output divided by decode speed. Each end of the range uses matching fast or slow rates. The first reply target includes reading, hidden thinking and writing. It is a completion time. Time to first token, loading, queues, network delays, tokenization, chat templates and slowdown at longer contexts are outside the calculation. Rates from other workloads can differ substantially. Single points reflect a single reference value, with no probability guarantee.
+
+The visible token budget solves for the largest whole first reply that meets both the target and context limit. The speed targets change one stage at a time and hold the other at its lower reference rate. A stage cannot meet the target on its own if the other stage uses the entire time budget.
+
+Independent requests repeat the shared prefix. Conversation turns also reread earlier inputs and visible answers, leaving previous hidden reasoning out. Full rereads pay that cost each time. Ideal reuse reads the shared prefix once and processes only the new input after the first request, assuming all unchanged tokens stay cached. Generation costs stay the same. Anvil withholds timing estimates when even one request would exceed 8,192 tokens including output. For an oversized conversation, the planner can shorten the session to just the turns that fit.
+
+The browser development preview uses `previewWorkload.ts` with golden cases from the Rust tests. Refresh those cases with `ANVIL_WRITE_FIXTURES=1 cargo test -p anvil-core workload::` when the arithmetic changes.
+
 ## How the estimate was verified
 
 - `src/lib/simulator.test.ts` reproduces 22 cells of the research script's published table exactly (rounded tok/s and fit status, including `†`, offload shares and won't fit), across Apple M1 to M5, RTX 3060 to 5090, 2x 3090, CPU only and Strix Halo.
