@@ -23,7 +23,7 @@ import type { CardLink, FitEstimate, HardwareInfo, CatalogEntry, DownloadItem, E
 import type { ResponseRequest, OptimizeRequest, PromptLibrary, Recommendation, SavedPrompt } from "./api";
 import type { ChatFolder, ChatLibrary, ChatMemory, SavedChat } from "./api";
 import type { ChatDefaults, ChatPreset, ChatPresetView } from "./api";
-import type { BenchResult, Comparison, RepeatTarget } from "./api";
+import type { AgentRequest, BenchResult, Comparison, RepeatTarget } from "./api";
 
 declare global {
   interface Window {
@@ -957,23 +957,35 @@ function effectPreview(profile: Profile, modelPath: string | null) {
 // calls a local tool on its own and waits for Allow on a web fetch.
 let previewTools = structuredClone(f.toolsView);
 let previewSkills = structuredClone(f.skillsView);
-const pendingTool = new Map<string, number>();
+const pendingTool = new Map<number, { id: string; decide: (allow: boolean) => void } | null>();
 
-function simulateToolRun(job: number) {
-  const send = (event: unknown, status: string | null = null) => void emit("tools://event", { job, event, status });
-  later(150, () => send(null, "Starting Time: uvx mcp-server-time"));
-  later(450, () => send(null, "Starting Fetch: uvx mcp-server-fetch"));
-  f.toolLoopEvents.forEach((e, i) => later(800 + i * 250, () => send(e)));
-  later(800 + f.toolLoopEvents.length * 250, () => pendingTool.set(`${job}:c2`, job));
-}
-
-function finishToolRun(job: number, allow: boolean) {
+// The preview only knows two readouts. Never simulate an unselected server or
+// bypass an approval the user asked to see.
+function simulateToolRun(job: number, request: AgentRequest) {
+  pendingTool.set(job, null);
+  const selected = f.toolLoopEvents.filter(e => e.type === "call" && request.servers.includes(e.call.server));
+  const finish = (answer: string) => {
+    if (!pendingTool.delete(job)) return;
+    void emit("tools://done", { job, ok: true, message: "done", outcome: { messages: [], answer, steps: 1, reason: "answered" } });
+  };
   const send = (event: unknown) => void emit("tools://event", { job, event, status: null });
-  send({ type: "decision", id: "c2", approved: allow, automatic: false });
-  const answer = allow ? "It is 04:12 on Tuesday 1 December in Tokyo (JST, UTC+9), from the time server; timeanddate.com agrees." : "It is 04:12 on Tuesday 1 December in Tokyo (JST, UTC+9), from the local time server.";
-  later(300, () => send({ type: "result", id: "c2", ok: allow, text: allow ? "Current local time in Tokyo, Japan: 04:12:10 JST" : "The user denied this tool call.", seconds: allow ? 0.6 : 0 }));
-  later(700, () => send({ type: "assistant", step: 2, content: answer, reasoning: "" }));
-  later(900, () => void emit("tools://done", { job, ok: true, message: "done", outcome: { messages: [], answer, steps: 2, reason: "answered" } }));
+  const next = (index: number) => {
+    if (!pendingTool.has(job)) return;
+    const e = selected[index];
+    if (!e || e.type !== "call") return finish(index ? "Browser example complete." : "The browser example can demonstrate Time and Fetch only.");
+    const ask = !!request.confirm_all || !!request.remote_model || e.call.needs_approval;
+    const id = e.call.id;
+    const decide = (allow: boolean) => {
+      pendingTool.set(job, null);
+      send({ type: "decision", id, approved: allow, automatic: !ask });
+      send({ type: "result", id, ok: allow, text: allow ? "Example time in Tokyo · 04:12 JST" : "Denied", seconds: 0.1 });
+      later(300, () => next(index + 1));
+    };
+    if (ask) pendingTool.set(job, { id, decide });
+    send({ ...e, call: { ...e.call, needs_approval: ask } });
+    if (!ask) decide(true);
+  };
+  later(400, () => next(0));
 }
 
 function handleTools(cmd: string, args: Record<string, unknown> | undefined): unknown {
@@ -1017,6 +1029,7 @@ function handleTools(cmd: string, args: Record<string, unknown> | undefined): un
       if (args?.revision !== previewTools.revision) throw new Error("The settings changed. Preview the command again.");
       // SearXNG's two tools, as its README lists them; anything else shows the measured time server.
       const searx = args?.id === "searxng";
+      if (!searx && args?.id !== "time") throw new Error("This browser example can list tools for Time and SearXNG only.");
       const report = searx
         ? { ...f.toolTestReport, id: "searxng", approval: ["ask", "ask"], command: "npx -y mcp-searxng", server: { protocol: "2025-11-25", name: "mcp-searxng", version: null, instructions: null }, seconds: 3.2, tools: [
             { name: "searxng_web_search", title: null, description: "Performs a web search using the SearXNG API", input_schema: { type: "object" }, hints: { read_only: true, destructive: null, idempotent: null, open_world: true } },
@@ -1047,18 +1060,23 @@ function handleTools(cmd: string, args: Record<string, unknown> | undefined): un
     case "tools_model_support": return { supported: true, note: "The engine reports that this model calls tools." };
     case "agent_run": {
       const job = 1_000_000 + nextJob++;
-      simulateToolRun(job);
+      const request = args?.req as AgentRequest;
+      if (request?.tools_revision && request.tools_revision !== previewTools.revision) throw new Error("Reload settings.");
+      if (request?.servers) simulateToolRun(job, request);
       return job;
     }
     case "agent_approve": {
-      const key = `${String(args?.job)}:${String(args?.callId)}`;
-      const job = pendingTool.get(key);
-      if (job === undefined) return false;
-      pendingTool.delete(key);
-      finishToolRun(job, !!args?.allow);
+      const waiting = pendingTool.get(Number(args?.job));
+      if (!waiting || waiting.id !== args?.callId) return false;
+      waiting.decide(!!args.allow);
       return true;
     }
-    case "agent_cancel": return true;
+    case "agent_cancel": {
+      const job = Number(args?.job);
+      if (!pendingTool.delete(job)) return false;
+      void emit("tools://done", { job, ok: false, message: "Stopped", outcome: null });
+      return true;
+    }
     default: return NOT_HANDLED;
   }
 }

@@ -19,11 +19,12 @@ import {
 } from "../lib/api";
 import { errorText } from "../lib/format";
 import { useExperience } from "../lib/experience";
-import { Badge, Button, EmptyState, Icon, Modal, Notice, PageHeader, Section, SegmentedControl, Skeleton, Toggle, useToast } from "../components/ui";
+import { Button, EmptyState, Icon, Modal, Notice, PageHeader, Section, SegmentedControl, Skeleton, Toggle, useToast } from "../components/ui";
 import { McpClientConfig } from "../components/tools/McpClientConfig";
 import { blankSetting, RISK_TEXT, ServerCard, ServerDrawer } from "../components/tools/ServerSetup";
 import { SkillsSection } from "../components/tools/Skills";
 import { ReceiptContext, SaveHistory, type Receipt } from "../components/integrations/ConfigFile";
+import { ToolInventory } from "../components/tools/ToolInventory";
 import { ToolAccess } from "../components/tools/ToolAccess";
 import { FILTERS, accessRows, matchesSetup, missingRuntime } from "../components/tools/access";
 import { TryTools } from "../components/tools/TryTools";
@@ -49,7 +50,10 @@ function InstallDialog({ entry, onClose }: { entry: ToolServerEntry; onClose: ()
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    toolsApi.installPlan(entry.id).then(setPlan).catch((e) => setError(errorText(e)));
+    toolsApi.installPlan(entry.id).then(next => {
+      if (next.id !== entry.id || (next.command && !next.line)) throw new Error("Cannot verify this install preview.");
+      setPlan(next);
+    }).catch((e) => setError(errorText(e)));
   }, [entry.id]);
   return (
     <Modal
@@ -116,7 +120,7 @@ function TestDialog({ entry, onClose }: { entry: ToolServerEntry; onClose: () =>
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     toolsApi.launchPreview(entry.id).then((p) => {
-      if (!p.revision || p.id !== entry.id) throw new Error("The preview changed. Close and try again.");
+      if (!p.revision || !p.line || p.id !== entry.id) throw new Error("The preview changed. Close and try again.");
       setPreview(p);
     }).catch((e) => setError(errorText(e)));
   }, [entry.id]);
@@ -133,10 +137,13 @@ function TestDialog({ entry, onClose }: { entry: ToolServerEntry; onClose: () =>
             setError(null);
             try {
               if (!preview) return;
+              setReport(null);
               const response = await toolsApi.test(entry.id, preview.revision);
               if (response.id !== entry.id) throw new Error("The server response did not match the preview.");
+              if (response.ok && response.approval.length !== response.tools.length) throw new Error("Incomplete permission report.");
               setReport(response);
             } catch (e) {
+              setPreview(null);
               setError(errorText(e));
             } finally {
               setBusy(false);
@@ -152,6 +159,7 @@ function TestDialog({ entry, onClose }: { entry: ToolServerEntry; onClose: () =>
           <>
             <p className="small" style={{ margin: 0 }}>Anvil starts this, asks it for its tools over MCP, then stops it:</p>
             <pre className="console">{preview.line}</pre>
+            {preview.network !== "local" && <Notice tone="warn">This server can reach other computers. Starting a server can run its own code even before a tool is called.</Notice>}
             {preview.env.length > 0 && <p className="small muted" style={{ margin: 0 }}>With {preview.env.join(", ")} set.</p>}
             <p className="small muted" style={{ margin: 0 }}>The first start can take a minute while {entry.runtime} downloads the package.</p>
           </>
@@ -162,15 +170,7 @@ function TestDialog({ entry, onClose }: { entry: ToolServerEntry; onClose: () =>
               <Notice tone="success">
                 {report.server?.name ?? entry.name} {report.server?.version ?? ""} answered over MCP {report.server?.protocol} in {report.seconds.toFixed(1)} s with {report.tools.length} tool{report.tools.length === 1 ? "" : "s"}.
               </Notice>
-              <ul className="tool-list" aria-label="Tools">
-                {report.tools.map((t) => (
-                  <li key={t.name}>
-                    <code className="mono">{t.name}</code>
-                    {t.hints.read_only === true && <> <Badge tone="ok">read-only</Badge></>}
-                    {t.description && <span className="muted"> {t.description.split("\n")[0].slice(0, 160)}</span>}
-                  </li>
-                ))}
-              </ul>
+              <ToolInventory report={report} exceptions={preview?.exceptions ?? []} />
             </>
           ) : (
             <Notice tone="error">{report.error}</Notice>
@@ -179,6 +179,7 @@ function TestDialog({ entry, onClose }: { entry: ToolServerEntry; onClose: () =>
         {report && report.stderr.length > 0 && (
           <details>
             <summary className="small">Server output ({report.stderr.length} lines)</summary>
+            <p className="small">Output can contain personal information. Review it before sharing.</p>
             <pre className="console">{report.stderr.join("\n")}</pre>
           </details>
         )}
@@ -369,8 +370,8 @@ export default function Tools() {
         {skills ? <SkillsSection skills={skills.skills} broken={skills.broken} dir={skills.dir} enabled={enabled} onChange={loadSkills} /> : <Skeleton height={120} />}
       </Section>
 
-      <Section title="Try it" hint="Anvil's own tool loop: the model asks for tools, Anvil runs them through MCP. Calls that write, run code or leave this PC wait for your Allow, and so does every call when the model's endpoint is not on this PC.">
-        <TryTools enabled={enabled} />
+      <Section title="Try it" hint="Pick the servers and review their commands before a one-off prompt. Closing this page requests a stop.">
+        {view && <TryTools rows={rows} revision={view.revision} busy={busy} />}
       </Section>
 
       {dialog?.kind === "configure" && (

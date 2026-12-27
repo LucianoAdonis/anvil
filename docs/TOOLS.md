@@ -12,18 +12,21 @@ The Model Context Protocol is "an open protocol that enables seamless integratio
 
 ![The Tools page](screenshots/tools-light.png)
 
-- **Tools page** (System, Tools): prerequisites (Node.js, uv, Docker, Python, Deno: found or not, with versions; Anvil never installs them), the catalog by group with network, risk, runtime, license and API-key badges, a search and a Local only filter. Each server has Configure (environment variables with secrets masked, allowed folders, a file, extra arguments, tools that run without asking), Install and Test.
+- **Access and permissions** lists saved setups, including disabled, custom and unknown servers. Review named exceptions, folder grants, environment names, runtime gaps and blocked settings. Copy counts only omits names, paths and keys.
+- **Pause network servers** turns off enabled servers marked internet or cloud while keeping their saved setup. **Clear named exceptions** also reaches disabled servers. Review affected servers and skill requirements before confirming. Running calls and other apps keep their own settings. Check external clients separately because a JSON merge can preserve old entries.
+- **Catalog** filters by group, runtime, capability and setup status. Search includes environment variable names. Effective destinations reflect known database and daemon settings. Custom declarations, installed code and extra arguments can change actual behavior. Local only filters the catalog. It cannot enforce isolation.
+- **Configure** lets you save a disabled draft or review the resolved command, changed environment names, folder grants and approval exceptions before saving an enabled server. Settings are stored in plain text in `tools.json`. Never put credentials in arguments. Changes to the underlying setup invalidate confirmation. Use Reload settings before trying again.
 - **Install** shows the exact command first and runs it only when you press Run this command. It is always user scope: `npm cache add <package>` for npx servers, `uv tool install <package>` for uvx servers, `docker pull <image>` for Docker, and the catalog's own command for the two programs installed with uv or pip. Never `-g`, never elevated.
-- **Test** shows the command line, then starts the server, asks it for its tools over MCP (`server/discover`, falling back to `initialize`), lists them with their read-only hints and stops it. Two minutes at most, because a first start downloads the package.
+- **Test** shows the command, starts the server on confirmation, requests the tool list over MCP and stops the server. The first start may download dependencies. Search reported names or descriptions, inspect inputs, filter by local approval policy and check exceptions whose tools were absent. Treat descriptions and hints as server claims. Starting a server can execute its code before any tools are called.
 - **Use them in your apps** generates the MCP config for LM Studio, Claude Code, OpenCode, Continue, Cline and Zed from the enabled servers. Save merges JSON into the existing file and keeps the old one as `.anvil-backup`, exactly like the Integrations page (the same block also appears under a tool's setup there). API keys are left out unless you include them: Claude Code gets `${NAME}`, OpenCode `{env:NAME}`, Continue `${{ secrets.NAME }}`, the others a `<your NAME>` placeholder. On Windows, npx servers are written as `cmd /c npx ...`.
 - **Skills**: Markdown files in `<Anvil home>/skills/` (front matter `name`, `description`, `tools`; `a|b` means either server), seeded once with six built-ins: research a topic with sources, summarize a folder, compare models from the hub, explain recent repo changes, answer from current library docs, keep notes in memory. Edit them in any editor; a file that does not parse is listed and skipped.
-- **Try it**: runs Anvil's own tool loop against a running engine with the servers you tick.
+- **Try it** checks configured engines on request and lists loaded chat models. Select servers explicitly or use Select local readers for read-only local catalog entries without exceptions, configured environment variables or extra arguments. Review commands and the step limit. Every MCP call asks by default. Off-device models require a separate acknowledgement. Closing the page requests cancellation of a running tryout.
 
 ![Testing a server](screenshots/tools-test-light.png)
 
 ### Chat
 
-Chat settings has a **Tools** card: turn tools on for that chat, tick which enabled servers it may call and optionally pick a skill (its prompt is added to the system prompt and its servers are started too). Replies then go through the tool loop instead of a plain stream; each tool call shows inline in the reply with its arguments, its result and, when it needs approval, Allow and Deny. The calls are saved with the message (`tool_calls`). Anvil asks the engine whether the model calls tools (LM Studio's `capabilities`, Ollama's `/api/show`, llama-server's `chat_template_caps`) and says so plainly when it does not, or when it cannot tell.
+Chat settings has a **Tools** card: turn tools on for that chat, tick which enabled servers it may call and optionally pick a skill (its prompt is added to the system prompt and its servers are started too). Replies then go through the tool loop instead of a plain stream; each tool call shows inline in the reply with its arguments, its result and, when it needs approval, Allow and Deny. Returning to Chat refreshes server permissions and skills. The calls are saved with the message (`tool_calls`). Anvil asks the engine whether the model calls tools (LM Studio's `capabilities`, Ollama's `/api/show`, llama-server's `chat_template_caps`) and says so plainly when it does not, or when it cannot tell.
 
 ![A chat with tools: one call ran on its own, the web fetch waits for Allow](screenshots/chat-tools-light.png)
 
@@ -40,11 +43,11 @@ Anvil's own two tools never ask for approval (they only change what the model se
 
 `crates/anvil-core/src/tools/agent.rs`: send the conversation with the tools (OpenAI `tools`, named `<server>__<tool>`, their input schemas compacted by `compact_schema`: no `$schema`, `$id`, `$comment`, `examples` or display `title`, which cost tokens and tell the model nothing), run the calls the model asks for through MCP, feed each result back as a `tool` message (cut at 16,000 characters), repeat until the model answers without a tool call or 8 steps (Chat's limit is per chat). Arguments that are not valid JSON, unknown tool names and tool errors go back to the model as text; nothing is retried silently.
 
-- For a local model, a call can run automatically if you listed it under Run without asking. Local catalog servers that do not run code can also skip approval for read-only tools (their `readOnlyHint`, or a `read` server whose tool does not say it writes).
+- For a local model, a call can run automatically if you listed it under Run without asking. Local catalog servers that do not run code can also skip approval for read-only tools (their `readOnlyHint`, or a `read` server whose tool does not say it writes). Explicit destructive or external-access hints require approval unless covered by a named exception.
 - For a model on another machine, a cloud-tagged model or a model the engine marks as remote, every MCP call waits for Allow, including named exceptions. This applies even through a local gateway. Ten minutes without an answer is a Deny.
 - Every call is shown, also the automatic ones, with its result.
 - Filesystem servers get only the folders you allowed (a whole drive is refused), passed as their arguments.
-- Stop ends the loop: waiting calls are denied and no further step starts. The servers a run started are stopped when it ends.
+- Stop denies waiting calls and prevents the next step. A tryout closes its servers. Chat can reuse its own servers while the chat is active.
 - The engine's stored API key (Engines page) is sent by Rust; the UI never sees it.
 
 ### Using ToolCalls elsewhere
@@ -53,7 +56,7 @@ Anvil's own two tools never ask for approval (they only change what the model se
 
 ### Code
 
-- `crates/anvil-core/src/tools/`: `catalog` (this catalog, install commands), `config` (`tools.json`), `clients` (config files per app), `mcp` (stdio client on the official Rust SDK [`rmcp`](https://crates.io/crates/rmcp) 3.12, which builds on the GNU toolchain), `agent` (the loop, approval policy, tool support probe), `skills`.
+- `crates/anvil-core/src/tools/`: `catalog` (this catalog, install commands), `config` (`tools.json`), `access` (permissions and draft review), `clients` (config files per app), `mcp` (stdio client on the official Rust SDK [`rmcp`](https://crates.io/crates/rmcp) 3.12, which builds on the GNU toolchain), `agent` (the loop, approval policy, tool support probe), `skills`.
 - `src-tauri/src/tools_run.rs`: the commands and the `tools://event` / `tools://done` events.
 - UI: `src/pages/Tools.tsx`, `src/components/tools/`, the Tools card in `src/components/chat/ChatSettingsPanel.tsx`.
 - Tests: unit tests in each module (a scripted MCP server checks both the 2026-07-28 and the legacy handshake, pagination, calls and the loop). `cargo test -p anvil-core --test mcp_real -- --ignored` starts real servers (time, everything, filesystem, fetch) and runs the loop against the filesystem server; on the reference PC all four answered over MCP 2026-07-28 and listed their tools in 1 to 4 seconds.
