@@ -1,0 +1,13 @@
+.queue-plan { border-bottom: 1px solid var(--line); margin-bottom: 12px; padding-bottom: 12px; }
+.queue-plan summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.queue-plan-row { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-top: 12px; }
+.queue-plan-row label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.queue-plan-row input { margin: 0; }
+.queue-plan-row select { width: auto; min-width: 64px; }
+.queue-plan p { margin: 6px 0; }
+.queue-plan [role] { overflow-wrap: anywhere; }
+.queue-list .queue-actions { gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+@media (max-width: 840px) {
+  .bench-queue .queue-list li { grid-template-columns: 24px minmax(0, 1fr); }
+  .queue-list .queue-actions { grid-column: 1 / -1; }
+}

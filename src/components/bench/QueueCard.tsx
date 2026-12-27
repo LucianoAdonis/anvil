@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import type { RunTypeInfo } from "../../lib/api";
 import {
   clearFinished,
+  copyRun,
+  pauseAfterRun,
   describeItem,
   isQueueActive,
   moveInQueue,
@@ -17,6 +19,7 @@ import {
   type QueueItemState,
 } from "../../lib/benchQueue";
 import { Badge, Button, Card, CardHeader, type Tone } from "../ui";
+import QueuePlanner from "./QueuePlanner";
 import { HelpTip } from "../help/HelpTip";
 
 const STATE_TONE: Record<QueueItemState, Tone> = { pending: "neutral", running: "accent", done: "ok", failed: "bad", skipped: "warn", cancelled: "neutral" };
@@ -59,7 +62,7 @@ export default function QueueCard({ runTypes, manualRunning, onOpenResult }: { r
   return (
     <Card className="bench-queue" aria-label="Queue">
       <CardHeader
-        title={<>Queue <HelpTip title="Queue">Runs go one at a time, in this order, on whichever engine each one names. Before each run Anvil checks that its engine still answers and still lists the model; if not, that run is skipped and the queue goes on. Keep Anvil open while it runs.</HelpTip></>}
+        title={<>Queue <HelpTip title="Queue">Runs go one at a time, in this order, on whichever engine each one names. Before each run Anvil checks that its engine still answers and still lists the model. Unavailable targets are skipped. To pause after a skip or failure, enable that option in Plan runs. Keep Anvil open while it runs.</HelpTip></>}
         actions={
           <>
             {status}
@@ -67,6 +70,9 @@ export default function QueueCard({ runTypes, manualRunning, onOpenResult }: { r
           </>
         }
       />
+      {q.error && <p role="alert">{q.error}</p>}
+      {!active && pending > 0 && <QueuePlanner plan={q} pending={pending} />}
+      {(q.loadedOnly || q.stopOnIssue) && <p className="small subtle">{[q.loadedOnly && "Loaded models only", q.stopOnIssue && "Pause on failure or skip"].filter(Boolean).join(" · ")}</p>}
       <ol className="queue-list">
         {q.items.map((item, idx) => (
           <li key={item.id} className={item.state === "running" ? "running" : undefined}>
@@ -77,11 +83,14 @@ export default function QueueCard({ runTypes, manualRunning, onOpenResult }: { r
                 {item.baseUrl}{item.label ? `, ${item.label}` : ""}{item.note ? `. ${item.note}` : ""}
               </div>
             </div>
-            <div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+            <div className="row queue-actions">
               <Badge tone={STATE_TONE[item.state]}>{STATE_LABEL[item.state]}</Badge>
-              {item.resultIds[0] && (
-                <Button size="sm" variant="ghost" onClick={() => onOpenResult(item.resultIds[0])}>Open</Button>
-              )}
+              {item.resultIds.map((result, index) => (
+                <Button key={index} size="sm" variant="ghost" onClick={() => onOpenResult(result)}>
+                  {item.resultIds.length > 1 ? `Open ${index + 1}` : "Open"}
+                </Button>
+              ))}
+              {!active && <Button size="sm" variant="ghost" aria-label={`Copy run ${idx + 1}`} onClick={() => copyRun(item.id)}>Copy</Button>}
               {item.state === "pending" && (
                 <>
                   <Button size="sm" variant="ghost" aria-label={`Move run ${idx + 1} up`} title="Move up" disabled={idx === 0} onClick={() => moveInQueue(item.id, -1)}>↑</Button>
@@ -107,14 +116,19 @@ export default function QueueCard({ runTypes, manualRunning, onOpenResult }: { r
         <div className="row" style={{ marginLeft: "auto" }}>
           {finished > 0 && !active && (
             <>
-              <Button size="sm" variant="ghost" onClick={resetQueue}>Run again</Button>
+              {q.items.some(i => i.state === "failed" || i.state === "skipped" || i.state === "cancelled") && (
+                <Button size="sm" variant="ghost" onClick={resetQueue}>Requeue unfinished</Button>
+              )}
               <Button size="sm" variant="ghost" onClick={clearFinished}>Clear finished</Button>
             </>
+          )}
+          {q.phase === "running" && pending > 0 && q.items.some(i => i.state === "running") && (
+            <Button onClick={() => pauseAfterRun(!q.pauseRequested)}>{q.pauseRequested ? "Undo pause" : "Pause after this run"}</Button>
           )}
           {active ? (
             <Button variant="danger" icon="stop" onClick={() => void stopQueue()}>Stop queue</Button>
           ) : (
-            <Button variant="primary" icon={startAt ? "clock" : "play"} disabled={pending === 0 || manualRunning} onClick={() => void startQueue(startAt)}>
+            <Button variant="primary" icon={startAt ? "clock" : "play"} disabled={pending === 0 || manualRunning} onClick={() => { setStartTime(""); void startQueue(startAt); }}>
               {startAt ? `Run ${pending} at ${clock(startAt)}` : `Run ${pending} queued`}
             </Button>
           )}
