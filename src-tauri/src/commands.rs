@@ -2115,6 +2115,7 @@ pub async fn feed_refresh(state: State<'_, AppState>) -> Result<anvil_core::feed
 
 #[derive(Serialize)]
 pub struct HubView {
+    screen: anvil_core::library::hub::screen::Summary,
     entries: Vec<anvil_core::library::hub::HubEntry>,
     frontier: Vec<anvil_core::library::hub::FrontierModel>,
     /// The frontier model `pct_of_reference` is measured against.
@@ -2136,21 +2137,11 @@ pub async fn hub_models(state: State<'_, AppState>, filter: Option<anvil_core::l
     let hw = tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))?;
     let data = hub::load(&state.store.root);
     let settings = state.store.settings()?;
-    let files = library_files(&state, &settings);
+    let files = library_files_async(&state, &settings).await;
     let (mut entries, budget) = hub::for_hardware(&data, &hw, settings.unified_gpu_share, &filter);
-    for e in &mut entries {
-        for q in &mut e.quants {
-            let names: Vec<&str> = data
-                .models
-                .iter()
-                .find(|m| m.id == e.model.id)
-                .and_then(|m| m.gguf.quants.iter().find(|x| x.label == q.label))
-                .map(|x| x.files.iter().map(|f| f.path.as_str()).collect())
-                .unwrap_or_default();
-            q.downloaded = all_parts_present(&names, &files);
-        }
-    }
+    let screen = hub::screen::apply(&data, &filter, &files, &mut entries);
     Ok(HubView {
+        screen,
         reference: hub::reference(&data, filter.reference.as_deref()).map(|r| r.id.clone()),
         entries,
         frontier: data.frontier.clone(),

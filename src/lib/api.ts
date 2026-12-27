@@ -1871,7 +1871,34 @@ export interface StrataPreset {
 
 export type HubSort = "fit" | "intelligence" | "size" | "popularity" | "newest";
 
+export type HubPresence = "complete" | "partial" | "missing" | "conflict";
+export interface HubRequirements {
+  min_context?: number;
+  recommended?: boolean;
+  input?: "image" | "audio";
+  runtime?: "ollama" | "lmstudio" | "mlx";
+  thinking?: "off" | "always" | "none" | "hybrid" | "effort";
+  scored?: boolean;
+  max_bytes?: number;
+  quant?: string;
+  single?: boolean;
+  gpu?: "headroom" | "gpu";
+  library?: HubPresence;
+}
+
+export type HubCriterion = Exclude<keyof HubRequirements, "recommended"> | "fits_only";
+
+export interface HubScreen {
+  licenses: string[];
+  labels: string[];
+  models_before: number;
+  variants_before: number;
+  /** Number of extra models after dropping just one requirement. */
+  relax: Partial<Record<HubCriterion, number>>;
+}
+
 export interface HubFilter {
+  requirements?: HubRequirements;
   /** Keep models with at least one variant estimated to fit, including CPU offload. */
   fits_only?: boolean;
   strength?: string | null;
@@ -1942,6 +1969,8 @@ export interface HubModel {
 }
 
 export interface HubQuantFit {
+  /** Name and byte counts from the local scan, in required file order. No paths. */
+  inventory?: { state: HubPresence; present: boolean[] };
   label: string;
   bytes: number;
   fit: FitLabel;
@@ -1972,6 +2001,7 @@ export interface HubIndexInfo {
 }
 
 export interface HubView {
+  screen?: HubScreen;
   entries: HubEntry[];
   frontier: FrontierModel[];
   reference: string | null;

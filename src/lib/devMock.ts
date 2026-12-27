@@ -12,6 +12,7 @@ import { previewConfig, previewIntegrationTarget } from "./previewIntegrations";
 import type { IntegrationEndpoint } from "./api";
 import { previewCommand } from "./previewCommand";
 import { previewCases, previewRecipe, previewReport } from "./previewResponses";
+import { previewHub } from "./previewHub";
 import { previewWorkload } from "./previewWorkload";
 import { compareGuard } from "../components/bench/logic";
 import { autoValue, totalContext, type HubFilter, type SimWorkload, type SpecializedFilter } from "./api";
@@ -388,7 +389,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "notify_user": return false;
     case "llamacpp_move_build": return 902;
     case "library_hash": return "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-    case "hub_models": return f.hubView;
+    case "hub_models": return previewHub(f.hubView, args?.filter as HubFilter | undefined);
     case "hub_refresh": return { version: "2026.12.01", updated: "2026-12-01", models: 36 };
     case "integrations_list": return f.tools;
     case "integration_target": return previewIntegrationTarget(args?.endpoint as IntegrationEndpoint);
@@ -733,8 +734,8 @@ function handleMac(cmd: string, args: Record<string, unknown> | undefined): unkn
         const quants = entry.quants.map((q, i) => ({ ...q, fit: fitLabel(memory[i], vramBytes, ramBytes) }));
         const best_fit = fitLabel(Math.min(...memory), vramBytes, ramBytes);
         return { ...entry, quants, best_fit };
-      }).filter((e) => !filter?.fits_only || e.best_fit !== "too_big");
-      return { ...f.hubView, entries, vram_bytes: vramBytes, ram_bytes: ramBytes, unified: true, ram_available_bytes: f.hardwareMac.ram_available_bytes };
+      });
+      return previewHub({ ...f.hubView, entries, vram_bytes: vramBytes, ram_bytes: ramBytes, unified: true, ram_available_bytes: f.hardwareMac.ram_available_bytes }, filter);
     }
     case "hardware_advice": return f.hardwareAdviceMac;
     case "engine_catalog": {
