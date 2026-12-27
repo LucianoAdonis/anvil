@@ -2451,6 +2451,37 @@ export interface BuildSpeed {
   reports: BuildReportRef[];
 }
 
+export type BuildReason = "same_tier" | "other_tier" | "proxy" | "snippet" | "atypical"
+  | "placement" | "different_model" | "architecture" | "active_size" | "invalid_speed";
+export interface BuildAssessment {
+  reason: BuildReason;
+  used: boolean;
+  quant_match: boolean | null;
+}
+export interface BuildSupport {
+  model_id: string;
+  quant: string;
+  basis: BuildBasis | null;
+  assessments: BuildAssessment[];
+  withheld: {
+    source_row: number;
+    removed: number;
+    remaining: number;
+    decode: [number, number] | null;
+    prefill: [number, number] | null;
+  }[];
+}
+export interface BuildObservation {
+  tier: string;
+  report: BuildReport;
+  matching: number[];
+}
+export interface BuildEvidenceBook {
+  rows: BuildObservation[];
+  full_gpu: BuildSupport | null;
+  offload: BuildSupport | null;
+}
+
 export interface BuildPick {
   model_id: string;
   name: string;
@@ -2458,6 +2489,7 @@ export interface BuildPick {
   quant: string;
   bytes: number;
   files: string[];
+  file_bytes?: number[];
   fit: FitLabel;
   gpu_share: number;
   score: number | null;
@@ -2475,6 +2507,7 @@ export interface BuildPlan {
 }
 
 export interface BuildView {
+  evidence?: BuildEvidenceBook;
   version: string;
   updated: string;
   label: string;

@@ -8,6 +8,7 @@ import type { BuildPick, BuildPlacement, BuildSpeed, BuildView, FitLabel } from 
 import type { PageId } from "../App";
 import { bytes, errorText } from "../lib/format";
 import { Badge, Button, Card, Chip, Icon, Notice, PageHeader, Section, SkeletonCards, Stat, TableWrap, useToast, type Tone } from "../components/ui";
+import BuildEvidence, { Source } from "../components/builds/BuildEvidence";
 import { HelpTip } from "../components/help/HelpTip";
 import { Tip } from "../components/Tip";
 import { useExperience } from "../lib/experience";
@@ -30,7 +31,7 @@ const PLACEMENT: Record<BuildPlacement, string> = {
 const BASIS: Record<BuildSpeed["basis"], string> = {
   same_model_this_tier: "reported for this model on this tier",
   same_model_other_tier: "reported for this model on other builds",
-  tier_similar_placement: "reported for other models set up the same way on this tier, so only a rough guide",
+  tier_similar_placement: "reported for other models in the same placement group on this tier, so only a rough guide",
 };
 
 function tps(n: number): string {
@@ -66,7 +67,7 @@ function Speed({ s }: { s: BuildSpeed | null }) {
         {sources.map((r, i) => (
           <span key={`${r.source_url}-${i}`}>
             {i > 0 && "; "}
-            <a href={r.source_url} target="_blank" rel="noreferrer">{r.setup.split(",")[0]}, {r.date}</a>
+            <Source url={r.source_url}>{r.setup.split(",")[0]}, {r.date}</Source>
           </span>
         ))}
         {s.reports.length > sources.length && `; ${s.reports.length - sources.length} more`}.
@@ -75,12 +76,14 @@ function Speed({ s }: { s: BuildSpeed | null }) {
   );
 }
 
-function PickCard({ title, hint, pick, busy, done, onDownload, onBenchmark }: {
+const requestKey = (pick: BuildPick) => JSON.stringify([pick.repo, pick.files, pick.file_bytes]);
+
+function PickCard({ title, hint, pick, busy, requested, onDownload, onBenchmark }: {
   title: string;
   hint: string;
   pick: BuildPick | null;
   busy: boolean;
-  done: boolean;
+  requested?: string;
   onDownload: (p: BuildPick) => void;
   onBenchmark: (p: BuildPick) => void;
 }) {
@@ -109,8 +112,10 @@ function PickCard({ title, hint, pick, busy, done, onDownload, onBenchmark }: {
           <Speed s={pick.expected} />
           {pick.notes.map((n) => <p className="small" key={n}>{n}</p>)}
           <div className="row">
-            {pick.downloaded || done ? (
-              <Badge tone="ok">Downloaded</Badge>
+            {pick.downloaded ? (
+              <Badge title="Verify location, size and completeness in Models.">File names found in library</Badge>
+            ) : requested ? (
+              <Badge tone="accent">{requested} · Check Models for progress</Badge>
             ) : (
               <Button size="sm" icon="download" loading={busy} aria-label={`Download ${pick.name} ${pick.quant}`} onClick={() => onDownload(pick)}>
                 Download
@@ -133,7 +138,7 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
   const view = loaded?.tier === tier ? loaded.view : null;
   const { showGuidance } = useExperience();
   const [busy, setBusy] = useState<Set<string>>(new Set());
-  const [done, setDone] = useState<Set<string>>(new Set());
+  const [requests, setRequests] = useState<Map<string, string>>(new Map());
   const toast = useToast();
 
   useEffect(() => {
@@ -145,24 +150,31 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
   }, [tier]);
 
   const download = async (p: BuildPick) => {
-    const key = `${p.model_id}/${p.quant}`;
-    if (busy.has(key) || done.has(key)) return;
-    if (p.fit === "too_big" && !window.confirm(`${p.name} ${p.quant} is ${bytes(p.bytes)}, more than this PC's memory can hold. Download it anyway?`)) return;
+    const key = requestKey(p);
+    if (busy.has(key) || requests.has(key) || !p.files.length) return;
+    if (p.fit === "too_big" && !window.confirm(p.name + " " + p.quant + " exceeds the selected memory estimate. Download anyway?")) return;
     setBusy((b) => new Set(b).add(key));
+    setError(null);
+    let accepted = 0;
+    let present = 0;
     try {
-      // Through the download queue: free-space check, pause and resume, survives a restart.
-      const each = p.files.length > 0 ? Math.round(p.bytes / p.files.length) : null;
-      for (const f of p.files) {
+      // The downloader checks free space against each file. Split weights can be very uneven.
+      const sizes = p.file_bytes?.length === p.files.length ? p.file_bytes : p.files.length === 1 ? [p.bytes] : [];
+      for (const [i, path] of p.files.entries()) {
+        const size = Number.isSafeInteger(sizes[i]) && sizes[i] > 0 ? sizes[i] : null;
         try {
-          await api.downloadEnqueue({ repo: p.repo, path: f, sha256: null, size: each });
+          await api.downloadEnqueue({ repo: p.repo, path, sha256: null, size });
+          accepted++;
         } catch (e) {
-          if (!/already in the (library|download queue)/.test(errorText(e))) throw e;
+          if (/already in the library$/.test(errorText(e))) present++;
+          else if (!/already in the download queue$/.test(errorText(e))) throw e;
         }
       }
-      setDone((d) => new Set(d).add(key));
-      toast({ tone: "ok", title: `Downloading ${p.name} ${p.quant}`, text: "Progress, pause and cancel are on the Models page." });
+      const note = accepted + " requested · " + present + " already present · " + (p.files.length - accepted - present) + " already queued";
+      setRequests((previous) => new Map(previous).set(key, note));
+      toast({ tone: "info", title: p.name + " " + p.quant, text: note + ". Review transfers on the Models page." });
     } catch (e) {
-      setError(`Download failed: ${errorText(e)}`);
+      setError("Could not submit the full set for " + p.name + ". Requests accepted so far · " + accepted + ". Review Downloads before retrying. " + errorText(e));
     } finally {
       setBusy((b) => { const n = new Set(b); n.delete(key); return n; });
     }
@@ -177,8 +189,8 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
   const plan = view?.plan;
   const pickProps = (p: BuildPick | null) => ({
     pick: p,
-    busy: p ? busy.has(`${p.model_id}/${p.quant}`) : false,
-    done: p ? done.has(`${p.model_id}/${p.quant}`) : false,
+    busy: p ? busy.has(requestKey(p)) : false,
+    requested: p ? requests.get(requestKey(p)) : undefined,
     onDownload: download,
     onBenchmark: benchmark,
   });
@@ -229,14 +241,16 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
 
           <Section title="Push your limits" hint="Ranked by the Artificial Analysis index; unscored models by size">
             <div className="grid-cards">
-              <PickCard title="Runs fully on the GPU" hint="The most capable model whose file fits in GPU memory: full speed." {...pickProps(plan.full_gpu)} />
+              <PickCard title="Runs fully on the GPU" hint="Highest-ranked pick within the GPU weight budget. Context and runtime overhead can change the fit." {...pickProps(plan.full_gpu)} />
               <PickCard
                 title="With RAM offload"
-                hint={plan.offload_is_step_up ? "A step up: part of the model lives in system RAM, so it is slower but smarter." : "Bigger, but not higher on the index than the GPU pick."}
+                hint={plan.offload_is_step_up ? "Ranks above the GPU pick. Moving weights to system RAM can reduce speed." : "Bigger, but not higher on the index than the GPU pick."}
                 {...pickProps(plan.offload)}
               />
             </div>
           </Section>
+
+          <BuildEvidence view={view} />
 
           <Section title="What people report on this tier" hint="Each row as its reporter measured it, with the source">
             <TableWrap>
@@ -265,7 +279,7 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
                       <td className="num">{r.prefill_tps != null ? tps(r.prefill_tps) : "n/a"}</td>
                       <td className="small">{r.test}{r.note && <div className="small muted">{r.note}</div>}</td>
                       <td className="small">
-                        <a href={r.source_url} target="_blank" rel="noreferrer">{new URL(r.source_url).hostname.replace(/^www\./, "")}</a>
+                        <Source url={r.source_url} />
                         <div className="muted">{r.date}</div>
                         {!r.verified && <Badge tone="warn">Snippet only</Badge>}
                         {r.origin === "reference_pc" && <Badge tone="accent">Anvil reference PC</Badge>}
@@ -277,7 +291,7 @@ export default function Builds({ onNavigate }: { onNavigate?: (p: PageId) => voi
             </TableWrap>
             <ul className="small" aria-label="Caveats" style={{ marginTop: 12 }}>
               {t.caveats.map((c) => (
-                <li key={c.text}>{c.text} <a href={c.source_url} target="_blank" rel="noreferrer">Source</a></li>
+                <li key={c.text}>{c.text} <Source url={c.source_url}>Source</Source></li>
               ))}
             </ul>
           </Section>

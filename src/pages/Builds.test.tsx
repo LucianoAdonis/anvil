@@ -9,6 +9,7 @@ vi.mock("../lib/api", async (orig) => {
 
 import { api, buildsApi } from "../lib/api";
 import { buildView } from "../test/fixtures";
+import { deferred } from "../test/deferred";
 import Builds from "./Builds";
 
 const card = async (name: string) => (await screen.findByRole("heading", { name })).closest("article") as HTMLElement;
@@ -37,7 +38,7 @@ describe("Your build", () => {
     expect(within(off).getByText(/Decode .* tok\/s/)).toBeInTheDocument();
   });
 
-  it("downloads every shard of a pick and sends Benchmark this to the Benchmarks page", async () => {
+  it("requests every shard at its listed size without marking downloads complete", async () => {
     const navigate = vi.fn();
     render(<Builds onNavigate={navigate} />);
     const off = await card("With RAM offload");
@@ -45,9 +46,49 @@ describe("Your build", () => {
     await userEvent.click(within(off).getByRole("button", { name: `Download ${pick.name} ${pick.quant}` }));
     await waitFor(() => expect(api.downloadEnqueue).toHaveBeenCalledTimes(pick.files.length));
     expect(api.downloadEnqueue).toHaveBeenCalledWith(expect.objectContaining({ repo: pick.repo, path: pick.files[0] }));
-    expect(await within(off).findByText("Downloaded")).toBeInTheDocument();
+    expect(vi.mocked(api.downloadEnqueue).mock.calls.map(([req]) => req.size)).toEqual(pick.file_bytes);
+    expect(await within(off).findByText(/4 requested · 0 already present/)).toBeVisible();
+    expect(within(off).queryByText("Downloaded")).toBeNull();
     await userEvent.click(within(off).getByRole("button", { name: `Benchmark ${pick.name}` }));
     expect(navigate).toHaveBeenCalledWith("benchmarks");
+  });
+
+  it("reports duplicate transfers and existing files as separate states", async () => {
+    vi.mocked(api.downloadEnqueue).mockRejectedValueOnce(new Error("file is already in the download queue"))
+      .mockRejectedValueOnce(new Error("file is already in the library"));
+    render(<Builds />);
+    const off = await card("With RAM offload");
+    await userEvent.click(within(off).getByRole("button", { name: /^Download / }));
+    expect(await within(off).findByText(/2 requested · 1 already present · 1 already queued/)).toBeVisible();
+    expect(within(off).queryByText("Downloaded")).toBeNull();
+  });
+
+  it("shows partial acceptance and never sends an invented average shard size", async () => {
+    const view = structuredClone(buildView);
+    view.plan.offload!.file_bytes = [];
+    vi.mocked(buildsApi.buildView).mockResolvedValueOnce(view);
+    const submit = vi.mocked(api.downloadEnqueue);
+    const real = submit.getMockImplementation()!;
+    submit.mockImplementationOnce(real).mockRejectedValueOnce(new Error("Insufficient space"));
+    render(<Builds />);
+    const off = await card("With RAM offload");
+    await userEvent.click(within(off).getByRole("button", { name: /^Download / }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Requests accepted so far · 1");
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect(submit.mock.calls.map(([req]) => req.size)).toEqual([null, null]);
+    expect(within(off).getByRole("button", { name: /^Download / })).toBeEnabled();
+  });
+
+  it("does not keep a previous tier's reports visible while its replacement is pending", async () => {
+    const pending = deferred<typeof buildView>();
+    vi.mocked(buildsApi.buildView).mockResolvedValueOnce(buildView).mockReturnValueOnce(pending.promise);
+    render(<Builds />);
+    await userEvent.click(await screen.findByRole("button", { name: "Review evidence" }));
+    await userEvent.selectOptions(screen.getByLabelText("Build tier"), "gpu-8gb");
+    expect(screen.queryByRole("region", { name: "Build evidence" })).toBeNull();
+    pending.reject(new Error("Tier unavailable"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Tier unavailable");
+    expect(screen.queryByRole("region", { name: "Build evidence" })).toBeNull();
   });
 
   it("lists the tier's reports with sources and the upgrade", async () => {

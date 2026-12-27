@@ -951,6 +951,7 @@ export const buildView: import("../lib/api").BuildView = {
       "repo": "bartowski/Nanbeige_Nanbeige4.3-33B-GGUF",
       "quant": "Q4_K_M",
       "bytes": 20788825216,
+      "file_bytes": [20788825216],
       "files": [
         "Nanbeige_Nanbeige4.3-33B-Q4_K_M.gguf"
       ],
@@ -989,6 +990,7 @@ export const buildView: import("../lib/api").BuildView = {
       "repo": "unsloth/Qwen3.8-Flash-Next-GGUF",
       "quant": "UD-Q4_K_XL",
       "bytes": 111334654778,
+      "file_bytes": [10946618, 49720539552, 32803030176, 28800138432],
       "files": [
         "UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf",
         "UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00002-of-00004.gguf",
@@ -2180,3 +2182,28 @@ export function maintenance(root: string | null): ModelMaintenance {
     } : null,
   };
 }
+
+// Small sample of the bundled evidence, including one cross-tier match.
+const buildRows = buildView.tier.reports.map((r, i) => ({
+  tier: buildView.tier.id, matching: i === 2 ? [7] : [],
+  report: { ...r, flags: "", context: r.context || null },
+}));
+buildRows.push({
+  tier: "gpu-16gb", matching: [2],
+  report: { ...buildRows[2].report, setup: "RTX 5080 16 GB", decode_tps: 204.85, prefill_tps: 7476.55,
+    note: "pp32768: 5531.03.", date: "2025-08", source_url: "https://github.com/ggml-org/llama.cpp/discussions/15396" },
+});
+const buildSupport = (index: number, pick: import("../lib/api").BuildPick, reasons: import("../lib/api").BuildReason[]) => ({
+  model_id: pick.model_id, quant: pick.quant, basis: pick.expected!.basis,
+  assessments: reasons.map((reason, i) => ({
+    reason, used: i === index, quant_match: buildRows[i].report.quant === pick.quant,
+  })),
+  withheld: [{ source_row: index, removed: 1, remaining: 0, decode: null, prefill: null }],
+});
+buildView.evidence = {
+  rows: buildRows,
+  full_gpu: buildSupport(0, buildView.plan.full_gpu!,
+    ["proxy", "placement", "architecture", "architecture", "placement", "placement", "placement", "different_model"]),
+  offload: buildSupport(1, buildView.plan.offload!,
+    ["placement", "same_tier", "placement", "placement", "proxy", "proxy", "proxy", "placement"]),
+};
