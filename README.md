@@ -16,7 +16,7 @@ Direct downloads of the newest release: [Windows installer](https://anvil.neorgo
 
 On [one reference PC](docs/RESULTS-exia.md#a-qwen38-27b-fully-on-the-gpu), a short chat and a 4K prompt both generated about 72 tokens per second. The wait for the first token went from 0.25 to 1.16 seconds. [How Anvil measures a run](docs/BENCHMARKS.md).
 
-In the development build, [choose a check](docs/CHOOSING-A-CHECK.md) for a deadline, repeated failures or a planned setup change.
+In [Anvil 0.11.0](docs/releases/0.11.0.md), open **Home → Latest results → [Change plans](docs/CHANGE-PLANS.md)** before step 2 to set a deadline and record what you plan to change. [Choose a check](docs/CHOOSING-A-CHECK.md) for noisy results, repeated failures or hardware estimates.
 
 ## Your first local chat
 
