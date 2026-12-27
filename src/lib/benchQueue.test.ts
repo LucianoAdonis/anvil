@@ -380,4 +380,50 @@ describe("queue planning and execution safeguards", () => {
     expect(benchApi.runTyped).not.toHaveBeenCalled();
     vi.useRealTimers();
   });
+
+  it("forgets terminal job numbers across process restarts", async () => {
+    q.addToQueue(lmstudio);
+    await q.startQueue();
+    await flush();
+    done({ job: 11, kind: "bench", ok: true, message: "Saved", value: "one" });
+    expect(q.getQueue().items[0].job).toBe(11);
+    q._reloadForTests();
+    expect(q.getQueue().items[0]).toMatchObject({ job: null, state: "done", resultIds: ["one"] });
+  });
+
+  it("validates saved items and strips unrecognized fields, invalid levels and duplicate IDs", () => {
+    const key = "anvil.benchQueue.v1";
+    const old = { ...lmstudio, state: "done", id: "old", api_key: "private", job: 1 };
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        items: [
+          null,
+          old,
+          old,
+          { ...old, id: "bad", levels: "oops" },
+          { ...old, id: "credentials", baseUrl: "http://a:private@localhost" },
+        ],
+      }),
+    );
+    q._reloadForTests();
+    expect(q.getQueue().items).toHaveLength(1);
+    expect(q.getQueue().items[0]).toMatchObject({ id: "old", job: null, resultIds: [] });
+    expect(q.getQueue().items[0]).not.toHaveProperty("api_key");
+    q.setCooldown(15);
+    expect(localStorage.getItem(key)).not.toContain("private");
+  });
+
+  it("buffers by job when a stale completion arrives during launch", async () => {
+    vi.mocked(api.benchRun).mockImplementationOnce(async () => {
+      done({ job: 15, kind: "bench", ok: true, message: "Saved", value: "first" });
+      done({ job: 14, kind: "bench", ok: false, message: "Late event", value: null });
+      return 15;
+    });
+    q.addToQueue(lmstudio);
+    await q.startQueue();
+    await flush();
+    expect(q.getQueue().items[0]).toMatchObject({ job: 15, state: "done", resultIds: ["first"] });
+    expect(q.getQueue().phase).toBe("idle");
+  });
 });

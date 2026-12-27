@@ -88,33 +88,80 @@ const EMPTY: QueueState = {
   currentJob: null,
 };
 
+let seq = 0;
 let state: QueueState = load();
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 let unlisten: (() => void) | null = null;
-let seq = 0;
 let epoch = 0;
-let earlyResult: JobDoneEvent | null = null;
+const earlyResults = new Map<number, JobDoneEvent>();
 // A run left "running" by a reload: find out whether it still runs.
 if (state.items.some((i) => i.state === "running")) void Promise.resolve().then(reattach);
+
+/** Old queues may lack result IDs. Reject malformed input instead of silently changing a workload. */
+function restoredItems(raw: unknown): QueueItem[] {
+  if (!Array.isArray(raw)) return [];
+  const ids = new Set<string>();
+  const items: QueueItem[] = [];
+  const positive = (n: number) => Number.isSafeInteger(n) && n > 0;
+  let following = false;
+  for (const r of raw as QueueItem[]) {
+    if (!r || typeof r.id !== "string" || !r.id || ids.has(r.id)) continue;
+    if (!["suite", "multi-agent", "parallel-sweep", "thinking-pair", "quality", "tool-check", "code-check"].includes(r.runType)) continue;
+    if (!["pending", "running", "done", "failed", "skipped", "cancelled"].includes(r.state)) continue;
+    if (
+      !["on", "off", "default"].includes(r.thinking) ||
+      typeof r.engine !== "string" ||
+      !Object.prototype.hasOwnProperty.call(ENGINE_NAMES, r.engine)
+    )
+      continue;
+    if (typeof r.model !== "string" || !r.model || typeof r.baseUrl !== "string" || !safeServer(r.baseUrl)) continue;
+    if ([r.suite, r.profile, r.label].some((v) => v != null && typeof v !== "string")) continue;
+    if ([r.agentTurns, r.passes].some((v) => v != null && !positive(v))) continue;
+    if (r.levels != null && (!Array.isArray(r.levels) || !r.levels.every(positive))) continue;
+    ids.add(r.id);
+    const item = pendingItem(r);
+    item.id = r.id;
+    item.state = r.state;
+    item.note = typeof r.note === "string" ? r.note : null;
+    item.resultIds = Array.isArray(r.resultIds) ? r.resultIds.filter((id) => typeof id === "string" && id) : [];
+    // Job numbers are process-local. Only a still-running job can be reattached.
+    if (r.state === "running") {
+      if (!following && r.job != null && Number.isSafeInteger(r.job) && r.job >= 0) {
+        item.job = r.job;
+        following = true;
+      } else {
+        item.state = "pending";
+        item.note = "Interrupted when Anvil closed";
+      }
+    }
+    items.push(item);
+  }
+  return items;
+}
+
+function safeServer(value: string) {
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash;
+  } catch {
+    return false;
+  }
+}
 
 function load(): QueueState {
   try {
     const raw = typeof localStorage !== "undefined" ? localStorage.getItem(STORAGE_KEY) : null;
     if (!raw) return EMPTY;
     const saved = JSON.parse(raw) as Partial<QueueState>;
-    const items = Array.isArray(saved.items) ? saved.items : [];
-    // A run that was going may still be going (the window reloaded, the backend kept running):
-    // `reattach` asks the backend. Without a job id it cannot be followed: back to pending.
+    const items = restoredItems(saved.items);
     return {
       ...EMPTY,
       loadedOnly: saved.loadedOnly === true,
       stopOnIssue: saved.stopOnIssue === true,
       pauseRequested: saved.pauseRequested === true && items.some((i) => i.state === "running" && i.job != null),
-      cooldownSec: typeof saved.cooldownSec === "number" ? saved.cooldownSec : DEFAULT_COOLDOWN_SEC,
-      items: items.map((i) =>
-        i.state === "running" && i.job == null ? { ...i, state: "pending" as const, note: "Interrupted when Anvil closed" } : i,
-      ),
+      cooldownSec: typeof saved.cooldownSec === "number" ? Math.max(0, Math.min(600, Math.round(saved.cooldownSec))) : DEFAULT_COOLDOWN_SEC,
+      items,
     };
   } catch {
     return EMPTY;
@@ -126,7 +173,7 @@ function save() {
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
-        items: state.items,
+        items: state.items.filter((i) => safeServer(i.baseUrl)).map((i) => (i.state === "running" ? i : { ...i, job: null })),
         cooldownSec: state.cooldownSec,
         loadedOnly: state.loadedOnly,
         stopOnIssue: state.stopOnIssue,
@@ -261,7 +308,7 @@ export function removeFromQueue(id: string) {
   const item = state.items.find((i) => i.id === id);
   if (!item || item.state === "running") return;
   set({ items: state.items.filter((i) => i.id !== id) });
-  if (isQueueActive() && !state.items.some(i => i.state === "running" || i.state === "pending")) void stopQueue();
+  if (isQueueActive() && !state.items.some((i) => i.state === "running" || i.state === "pending")) void stopQueue();
 }
 
 /** Move a pending run up (-1) or down (+1) among the runs. */
@@ -320,7 +367,7 @@ export async function startQueue(startAt: number | null = null): Promise<void> {
 /** Stop the queue: cancels the run in progress and keeps the rest pending. */
 export async function stopQueue(): Promise<void> {
   ++epoch;
-  earlyResult = null;
+  earlyResults.clear();
   clearTimer();
   const running = state.items.find((i) => i.state === "running");
   set({ phase: "idle", pauseRequested: false, startAt: null, cooldownUntil: null, currentJob: null });
@@ -348,6 +395,7 @@ async function listen(session: number): Promise<boolean> {
       set({
         phase: "idle",
         currentJob: null,
+        pauseRequested: false,
         error: `Cannot follow benchmark progress: ${errorText(e)}`,
         items: state.items.map((i) =>
           i.state === "running" ? { ...i, state: "failed", note: "Lost contact with a running job. Check its status before retrying." } : i,
@@ -370,7 +418,7 @@ function onDone(e: JobDoneEvent) {
   if (!item) return;
   // A fast failure may be delivered before the launch IPC returns the job id.
   if (item.job == null) {
-    earlyResult = e;
+    earlyResults.set(e.job, e);
     return;
   }
   if (item.job !== e.job) return;
@@ -452,7 +500,7 @@ async function runNext(): Promise<void> {
       continue;
     }
     const profile = target.profile;
-    earlyResult = null;
+    earlyResults.clear();
     const eng = target.engine;
     const thinking = item.profile ? null : item.thinking;
     patchItem(item.id, { state: "running", note: null });
@@ -493,7 +541,9 @@ async function runNext(): Promise<void> {
       }
       patchItem(item.id, { job });
       set({ currentJob: job });
-      if (earlyResult) onDone(earlyResult);
+      const early = earlyResults.get(job);
+      earlyResults.clear();
+      if (early) onDone(early);
       return; // onDone picks up from here
     } catch (e) {
       if (session !== epoch) return;
@@ -501,7 +551,7 @@ async function runNext(): Promise<void> {
       if (/already running/i.test(why)) {
         // Another benchmark holds the runner: stop here instead of failing every item in turn.
         patchItem(item.id, { state: "pending", note: "Waiting: another benchmark was running. Start the queue again when it ends." });
-        set({ phase: "idle", currentJob: null });
+        set({ phase: "idle", currentJob: null, pauseRequested: false });
         return;
       }
       patchItem(item.id, { state: "failed", note: why });
