@@ -74,6 +74,7 @@ export default function Benchmarks() {
   // View state
   const [repeat, setRepeat] = useState<BenchResult | null>(null);
   const [activeRepeat, setActiveRepeat] = useState<BenchResult | null>(null);
+  const [requestedResult, setRequestedResult] = useState<string | null>(null);
   const [selectedResultId, setSelectedResultId] = useState<string | null>(null);
   const [markdownContent, setMarkdownContent] = useState<string | null>(null);
   const history = useRunHistory(results);
@@ -90,8 +91,16 @@ export default function Benchmarks() {
   // profile or hosted target from the previous form must not override a new shortcut.
   useEffect(() => {
     function takePick() {
-      const pick = parseModelIntent(takeIntent("benchmarks"));
+      const intent = takeIntent("benchmarks");
+      if (intent?.startsWith("result:")) {
+        setComparing(null);
+        setSelectedResultId(null);
+        setRequestedResult(intent.slice("result:".length));
+        return;
+      }
+      const pick = parseModelIntent(intent);
       if (!pick) return;
+      setRequestedResult(null);
       setFromShortcut(true);
       setEngineUrl(pick.engine_url);
       setModelId(pick.model);
@@ -211,6 +220,18 @@ export default function Benchmarks() {
     setSelectedResultId(null);
     setComparing([a, b]);
   };
+
+  // Dashboard only has summaries. Check the fresh list before opening a saved report.
+  useEffect(() => {
+    if (requestedResult == null || !enginesLoaded) return;
+    setRequestedResult(null);
+    if (!requestedResult || results.filter((r) => r.id === requestedResult).length !== 1) {
+      setError("That saved result is unavailable. It may have been deleted since the last refresh.");
+      return;
+    }
+    setError(null);
+    setSelectedResultId(requestedResult);
+  }, [requestedResult, enginesLoaded, results]);
 
   // Switching from a result to its comparison must never show a late report for the previous view.
   useEffect(() => {
