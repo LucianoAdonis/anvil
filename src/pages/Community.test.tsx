@@ -51,6 +51,22 @@ describe("Community", () => {
     expect(within(shared).getByText("seen on")).toBeInTheDocument();
   });
 
+  it("shows what an engine default did and filters out a request without an observation", async () => {
+    const observed = { ...community[0], _id: "observed", thinking: "default", thinkingObserved: "off", chatDecodeTps: 175 };
+    vi.mocked(api.communityResults).mockResolvedValueOnce([...community, observed]);
+    render(<Community />);
+    await screen.findAllByText("qwen3.6-35b-a3b");
+    await bySource();
+    const shared = within(section("Community"));
+    expect(shared.getByText("216.8").closest("tr")).toHaveTextContent("requested off");
+    const row = shared.getByText("175.0").closest("tr");
+    expect(row).toHaveTextContent("requested default");
+    expect(row).toHaveTextContent("seen off");
+    await userEvent.selectOptions(screen.getByLabelText(/^thinking observed/i), "off");
+    expect(shared.queryByText("216.8")).toBeNull();
+    expect(shared.getByText("175.0")).toBeInTheDocument();
+  });
+
   it("filters by model as you type, across sources", async () => {
     render(<Community />);
     await screen.findAllByText("qwen3.6-35b-a3b");
@@ -113,7 +129,7 @@ describe("Community", () => {
     render(<Community />);
     const table = await screen.findByRole("table", { name: "qwen3.6 35b a3b (quant unknown) results" });
     expect(screen.getByRole("region", { name: "Like for like" })).toBeInTheDocument();
-    expect(screen.getByText("LM Studio, Quick suite, thinking off")).toBeInTheDocument();
+    expect(screen.getByText("LM Studio, Quick suite, thinking requested off, observation unavailable")).toBeInTheDocument();
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows.map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual(["1", "2"]);
     expect(rows[0]).toHaveTextContent("RTX 5090");

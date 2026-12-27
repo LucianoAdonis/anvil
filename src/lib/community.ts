@@ -234,6 +234,8 @@ export function fromBuilds(tiers: BuildTier[]): CommunityRow[] {
     t.reports.forEach((r, i) => {
       const reference = r.origin === "reference_pc";
       const thinking = /thinking (off|on)/i.exec(r.test)?.[1]?.toLowerCase() ?? "n/a";
+      // A named setting alone says nothing about how the model responded.
+      const observed = /observed (off|on|mixed)\b/i.exec(r.test)?.[1]?.toLowerCase();
       const kind = engineKindOf(r.engine);
       const quant = normalQuant(r.quant);
       rows.push({
@@ -253,7 +255,7 @@ export function fromBuilds(tiers: BuildTier[]): CommunityRow[] {
         run: reference && /standard suite/i.test(r.test) ? "standard" : reference && /quality/i.test(r.test) ? "quality" : "report",
         runLabel: r.test,
         thinking,
-        thinkingObserved: reference && thinking !== "n/a" ? thinking : null,
+        thinkingObserved: reference ? observed ?? null : null,
         decodeTps: r.decode_tps,
         prefillTps: r.prefill_tps,
         accuracy: null,
@@ -298,11 +300,11 @@ export interface Filters {
 
 export const NO_FILTERS: Filters = { sources: [...SOURCES], model: "", engine: "", hardware: "", run: "", thinking: "", days: 0, verdict: "" };
 
-/** The thinking state to filter on: observed when recorded, else the requested one. */
-export function effectiveThinking(r: CommunityRow): string {
-  if (r.thinkingObserved) return r.thinkingObserved;
-  if (r.thinking === "off" || r.thinking === "on") return r.thinking;
-  return "unknown";
+/** Keep requests and observations distinct in group headers and row details. */
+export function thinkingSummary(r: CommunityRow): string {
+  if (r.thinking === "n/a") return r.thinkingObserved ? `request unknown, seen ${r.thinkingObserved}` : "not reported";
+  const observation = r.thinkingObserved ? `seen ${r.thinkingObserved}` : "observation unavailable";
+  return `requested ${r.thinking}, ${observation}`;
 }
 
 /** Reports may give only a year or a month: count them from the end of that period. */
@@ -321,7 +323,8 @@ export function applyFilters(rows: CommunityRow[], f: Filters, now: number): Com
     if (f.hardware.startsWith("gpu:") && r.gpu !== f.hardware.slice(4)) return false;
     if (f.hardware.startsWith("class:") && r.hardwareClass !== f.hardware.slice(6)) return false;
     if (f.run && r.run !== f.run) return false;
-    if (f.thinking && effectiveThinking(r) !== f.thinking) return false;
+    // The server also returns requests when observation is missing. This filter is observation only.
+    if (f.thinking && (r.thinkingObserved ?? "unknown") !== f.thinking) return false;
     if (f.days > 0) {
       const t = dateValue(r.date);
       if (!Number.isFinite(t) || t < now - f.days * 86400000) return false;
@@ -408,14 +411,14 @@ export interface Group {
   rows: CommunityRow[];
 }
 
-/** What makes two rows comparable: model and quant, engine, run, thinking, KV cache type and
- *  slots (a q8_0 cache or 4 slots change the speed as much as an engine does). Published reports
- *  used their own tests, rows with an unknown thinking state could be either, and a run whose
- *  engine contradicted its profile measured something else, so each of those stands alone. */
+/** Compare both the request and the response. Legacy requests can only match other requests
+ *  without observations. Mixed runs omit how often the model thought, so never rank them. */
 export function likeKey(r: CommunityRow): string {
-  const thinking = effectiveThinking(r);
-  if (r.run === "report" || thinking === "unknown" || r.unverified) return `alone:${r.key}`;
-  return [r.modelKey, r.engine, r.run, thinking, (r.kvType ?? "").toLowerCase(), r.parallel ?? ""].join("|");
+  const explicit = r.thinking === "off" || r.thinking === "on";
+  const observed = r.thinkingObserved === "off" || r.thinkingObserved === "on";
+  const comparable = observed ? explicit || r.thinking === "default" : explicit && r.thinkingObserved == null;
+  if (r.run === "report" || r.unverified || !comparable) return `alone:${r.key}`;
+  return [r.modelKey, r.engine, r.run, r.thinking, r.thinkingObserved, (r.kvType ?? "").toLowerCase(), r.parallel ?? ""].join("|");
 }
 
 /** Rows whose value is more than 3 times the group's median: marked "outlier" and left out of
@@ -431,7 +434,7 @@ const runText = (r: CommunityRow) => (r.source === "community" ? runLabel(r.run)
 
 export const UNMATCHED_LABEL = "Nothing to compare with";
 export const UNMATCHED_HINT =
-  "No other row has the same model, quant, engine, run and thinking state, so these are not ranked. Published reports used their own tests, and runs whose settings were not verified measured something else, so they always stand alone.";
+  "These rows have no eligible match. Published tests, settings mismatches and mixed thinking stay unranked.";
 
 function orderGroups(groups: Group[], sort: SortKey): Group[] {
   if (sort === "model") return groups.sort((a, b) => a.label.localeCompare(b.label));
@@ -458,7 +461,7 @@ export function groupRows(rows: CommunityRow[], by: GroupKey, sort: SortKey): Gr
       const g = map.get(k) ?? {
         key: k,
         label: `${r.baseModel} ${r.quant ?? "(quant unknown)"}`,
-        detail: `${engineName(r.engine)}, ${runText(r)}, thinking ${effectiveThinking(r)}`,
+        detail: `${engineName(r.engine)}, ${runText(r)}, thinking ${thinkingSummary(r)}`,
         ranked: true,
         rows: [],
       };

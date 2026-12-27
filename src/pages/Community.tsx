@@ -4,7 +4,6 @@ import { tps, errorText, date } from "../lib/format";
 import buildsData from "../../data/builds.json";
 import {
   applyFilters,
-  effectiveThinking,
   engineName,
   fromBuilds,
   fromCommunity,
@@ -21,6 +20,7 @@ import {
   SOURCE_NAMES,
   SOURCES,
   sourceSite,
+  thinkingSummary,
   VERDICT_NAMES,
   type CommunityRow,
   type Filters,
@@ -81,16 +81,15 @@ function GroupChart({ group, sort }: { group: Group; sort: SortKey }) {
 
 function ThinkingCell({ r }: { r: CommunityRow }) {
   if (r.thinking === "n/a" && !r.thinkingObserved) return <span className="subtle">n/a</span>;
-  const observed = effectiveThinking(r);
-  const differs = r.thinkingObserved != null && r.thinkingObserved !== r.thinking && r.thinking !== "default";
+  const differs = (r.thinking === "on" || r.thinking === "off") && r.thinkingObserved !== r.thinking;
   return (
-    <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
-      <Badge tone={r.thinking === "off" ? "accent" : "neutral"} title="Requested">{r.thinking}</Badge>
+    <div style={{ whiteSpace: "nowrap" }}>
       {r.thinkingObserved && (
-        <Badge tone={differs ? "warn" : "neutral"} title="What the responses showed">
-          {differs ? `seen ${observed}` : "seen"}
+        <Badge tone={differs || r.thinkingObserved === "mixed" ? "warn" : "neutral"} title="What the responses showed">
+          seen {r.thinkingObserved}
         </Badge>
       )}
+      {r.thinking !== "n/a" && <div className="cell-sub">requested {r.thinking}</div>}
     </div>
   );
 }
@@ -121,7 +120,7 @@ function RowDetails({ r }: { r: CommunityRow }) {
     ["Quant", r.quant ?? "not reported"],
     ["Engine", r.engineLabel],
     ["Run", runText(r)],
-    ["Thinking", r.thinkingObserved ? `requested ${r.thinking}, seen ${r.thinkingObserved}` : `requested ${r.thinking}, not observed`],
+    ["Thinking", thinkingSummary(r)],
     ["Hardware", r.hardwareDetail || r.hardwareClass],
   ];
   if (r.source === "community") {
@@ -292,14 +291,14 @@ export default function Community() {
           .map((s) => ({ title: SOURCE_NAMES[s], hint: SOURCE_HINTS[s], source: s, groups: groupRows(visible.filter((r) => r.source === s), "none", sort) }))
           .filter((x) => x.groups[0].rows.length > 0)
       : group === "like"
-        ? [{ title: "Like for like", hint: "Each group is one model and quant on one engine, with the same run and thinking state. Ranks count only inside a group.", groups: groupRows(visible, "like", sort) }]
+        ? [{ title: "Like for like", hint: "Groups match both the thinking request and what the responses showed. Runs that record only the request rank separately.", groups: groupRows(visible, "like", sort) }]
         : [{ title: `By ${GROUP_NAMES[group].toLowerCase()}`, groups: groupRows(visible, group, sort) }];
 
   return (
     <div className="page">
       <PageHeader
         title="Community"
-        description="Shared results, published reports and the reference PC, each marked with its source. Compare like with like: same model and quant, engine, run and thinking state."
+        description="Compare results by model, quant, engine, run and thinking state. Each row identifies its source."
       />
 
       {error && <Notice tone="error">{error}</Notice>}

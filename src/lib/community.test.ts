@@ -85,6 +85,25 @@ describe("normalizing", () => {
     expect(builds.find((r) => r.baseModel === "gpt oss 120b" && r.quant === "MXFP4" && r.hardwareClass === "24 GB GPU")).toBeTruthy();
   });
 
+  it("keeps the reference PC's forced thinking separate from its request", () => {
+    const distill = builds.find((r) => r.source === "reference" && r.model.startsWith("DeepSeek R1 Distill"))!;
+    expect(distill.thinking).toBe("off");
+    expect(distill.thinkingObserved).toBe("on");
+  });
+
+  it("does not infer an observation from a reference request or vice versa", () => {
+    const tier = (buildsData as unknown as { tiers: BuildTier[] }).tiers[0];
+    const report = { ...tier.reports[0], origin: "reference_pc" };
+    const [request, observation] = fromBuilds([{ ...tier, reports: [
+      { ...report, test: "Anvil standard suite, thinking off" },
+      { ...report, test: "Anvil standard suite, thinking observed on" },
+    ] }]);
+    expect(request.thinkingObserved).toBeNull();
+    expect(observation.thinking).toBe("n/a");
+    expect(observation.thinkingObserved).toBe("on");
+    expect(likeKey(observation)).toBe(`alone:${observation.key}`);
+  });
+
   it("dates a year or month report at the end of that period", () => {
     expect(dateValue("2026")).toBe(Date.parse("2026-12-31"));
     expect(dateValue("2025-08")).toBe(Date.parse("2025-08-28"));
@@ -109,6 +128,13 @@ describe("filtering", () => {
     expect(f({ thinking: "off" }).map((r) => r.key)).not.toContain("c:k4");
     expect(f({ days: 30 }).every((r) => dateValue(r.date) >= NOW - 30 * 86400000)).toBe(true);
     expect(f({ verdict: "snippet" }).every((r) => r.source === "reported")).toBe(true);
+  });
+
+  it("filters by observations even if the server also returned requests without observations", () => {
+    const keys = (thinking: string) => applyFilters(shared, { ...NO_FILTERS, thinking }, NOW).map((r) => r.key);
+    expect(keys("off")).toEqual(["c:k3"]);
+    expect(keys("on")).toEqual(["c:k4"]);
+    expect(keys("unknown")).toEqual(["c:k1", "c:k2"]);
   });
 
   it("turns filters into server parameters only where the server can apply them", () => {
@@ -157,7 +183,7 @@ describe("like for like", () => {
     const same = groups.find((g) => g.rows.some((r) => r.key === "c:k1"))!;
     expect(same.rows.map((r) => r.key)).toEqual(["c:k1", "c:k5", "c:k6"]);
     expect(same.label).toBe("qwen3.6 35b a3b (quant unknown)");
-    expect(same.detail).toBe("LM Studio, Quick suite, thinking off");
+    expect(same.detail).toBe("LM Studio, Quick suite, thinking requested off, observation unavailable");
     expect(ranks(same, "decode")).toEqual([1, 2, 3]);
     expect(ranks(same, "date")).toEqual([null, null, null]); // no rank when sorting by date
     // The faster Q8_0 and thinking-on runs are not ranked above it: they stand alone.
@@ -171,6 +197,32 @@ describe("like for like", () => {
       expect(new Set(g.rows.map(likeKey)).size).toBe(1);
       expect(g.rows.length).toBeGreaterThan(1);
     }
+  });
+
+  it("separates requested-only, observed, forced and engine-default thinking", () => {
+    const row = (thinking: string, thinkingObserved: string | null) =>
+      fromCommunity({ ...k1, _id: `${thinking}-${thinkingObserved}`, thinking, thinkingObserved });
+    const states = [
+      row("off", null), row("on", null),
+      row("off", "off"), row("off", "on"),
+      row("on", "off"), row("on", "on"),
+      row("default", "on"), row("default", "off"),
+    ];
+    expect(new Set(states.map(likeKey)).size).toBe(states.length);
+    const forced = row("off", "on");
+    const grouped = groupRows([...states, { ...forced, key: "c:forced-again" }], "like", "decode");
+    expect(grouped.filter((g) => g.ranked)).toHaveLength(1);
+    expect(grouped[0].detail).toBe("LM Studio, Quick suite, thinking requested off, seen on");
+    expect(grouped[0].rows.map((r) => r.key)).toEqual(["c:off-on", "c:forced-again"]);
+  });
+
+  it("keeps mixed responses visible and unranked even if two runs both report mixed", () => {
+    const mixed = fromCommunity({ ...k1, thinkingObserved: "mixed" });
+    const rows = [mixed, { ...mixed, key: "c:another" }];
+    const filtered = applyFilters(rows, { ...NO_FILTERS, thinking: "mixed" }, NOW);
+    const group = groupRows(filtered, "like", "decode")[0];
+    expect(group.rows).toHaveLength(2);
+    expect(ranks(group, "decode")).toEqual([null, null]);
   });
 
   it("never ranks a run whose settings were not verified", () => {
