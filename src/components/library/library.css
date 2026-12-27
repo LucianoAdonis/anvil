@@ -21,3 +21,10 @@
 .gguf-memory-grid .btn { width: 100%; min-width: 112px; height: auto; padding: 6px; }
 .gguf-memory-grid .btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .gguf-memory-grid .btn-label > span { display: grid; justify-items: center; gap: 4px; }
+.gguf-inventory { overflow-wrap: anywhere; }
+.gguf-inventory .row { flex-wrap: wrap; }
+.gguf-inventory details { margin-top: 10px; border-top: 1px solid var(--line); }
+.gguf-inventory summary { padding: 10px 0 4px; }
+.gguf-inventory ul { margin: 4px 0; padding: 0; max-height: 300px; overflow-y: auto; }
+.gguf-inventory li { padding: 4px 0; }
+.gguf-inventory li > span:first-child { flex: 1 1 200px; }

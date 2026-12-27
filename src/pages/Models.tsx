@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, ENGINE_NAMES, modelBytes, storageApi, type EngineKind, type StorageAdviceItem } from "../lib/api";
 import SharedStorage from "../components/SharedStorage";
 import FitDetails from "../components/library/FitDetails";
@@ -9,6 +9,7 @@ import MemoryPlanner from "../components/library/MemoryPlanner";
 import LibraryBrowser from "../components/library/LibraryBrowser";
 import MoveModel from "../components/library/MoveModel";
 import RemoveModel from "../components/library/RemoveModel";
+import StorageInventory from "../components/library/StorageInventory";
 import DiskUse from "../components/library/DiskUse";
 import type { DownloadItem, MoveOutcome, RemoveOutcome, HfModelInfo, FitEstimate, GgufInfo, LibraryFile, SuggestedEntry, HfModel, HfFile, FitLabel } from "../lib/api";
 import { bytes, errorText, pct, date, num } from "../lib/format";
@@ -33,6 +34,9 @@ const SEARCH_IDEAS = ["Qwen3.6", "Gemma 3", "Llama 3.1", "Mistral Small"];
 export default function Models() {
   const [files, setFiles] = useState<LibraryFile[]>([]);
   const [filesLoaded, setFilesLoaded] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const scanSeq = useRef(0);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [ggufInfo, setGgufInfo] = useState<GgufInfo | null | undefined>(undefined);
   const detailsRef = useRef<HTMLElement>(null);
@@ -92,7 +96,7 @@ export default function Models() {
         setDisks(hw.disks);
         setLibraryDir(`${info.home}${info.home.includes("\\") ? "\\" : "/"}models`);
       })
-      .catch(() => {});
+      .catch(() => { /* Browsing is available without hardware or disk information. */ });
     return () => {
       live = false;
     };
@@ -109,9 +113,30 @@ export default function Models() {
     storageApi.hint().then(setStorageHint).catch(() => setStorageHint(null));
   }, []);
 
-  useEffect(() => {
-    api.libraryScan().then(setFiles).catch((e) => console.error(e)).finally(() => setFilesLoaded(true));
+  // A download, import or manual refresh can overtake the initial scan.
+  const refreshLibrary = useCallback(async () => {
+    const seq = ++scanSeq.current;
+    setScanning(true);
+    setScanError(null);
+    try {
+      const next = await api.libraryScan();
+      if (seq !== scanSeq.current) return false;
+      setFiles(next);
+      setFilesLoaded(true);
+      setSelectedPath((current) => current && next.some((f) => f.path === current) ? current : null);
+      return true;
+    } catch (e) {
+      if (seq === scanSeq.current) setScanError(errorText(e));
+      return false;
+    } finally {
+      if (seq === scanSeq.current) setScanning(false);
+    }
   }, []);
+  useEffect(() => {
+    const pending = scanSeq;
+    void refreshLibrary();
+    return () => { ++pending.current; };
+  }, [refreshLibrary]);
 
   // Follow the download queue: in-flight files, and a library rescan when one finishes.
   useEffect(() => {
@@ -126,18 +151,18 @@ export default function Models() {
         states.set(i.id, i.state);
       }
       setInFlight(new Set(items.filter((i) => i.state === "queued" || i.state === "running" || i.state === "paused").map((i) => `${i.repo}/${i.path}`)));
-      if (finished) api.libraryScan().then(setFiles).catch(() => {});
+      if (finished) void refreshLibrary();
     };
-    api.downloadsList().then((l) => { if (!disposed) apply(l); }).catch(() => {});
+    api.downloadsList().then((l) => { if (!disposed) apply(l); }).catch(() => { /* The Downloads panel reports queue errors. */ });
     api
       .onDownloads(apply)
       .then((fn) => { if (disposed) fn(); else unlisten = fn; })
-      .catch(() => {});
+      .catch(() => { /* Manual refresh still works without queue events. */ });
     return () => {
       disposed = true;
       unlisten?.();
     };
-  }, []);
+  }, [refreshLibrary]);
 
   useEffect(() => {
     api.suggestedModels()
@@ -153,19 +178,19 @@ export default function Models() {
 
   // `select:<path>` (a finished download's "Run it" toast): open that file, where Run loads it.
   const goTo = useGoTo();
-  const selectRef = useRef<(path: string) => void>(() => {});
+  const selectRef = useRef<(path: string) => void>(() => { /* Assigned before the intent listener runs. */ });
   useEffect(() => {
     const go = () => {
       const intent = takeIntent("models");
       if (!intent?.startsWith("select:")) return;
       setActiveTab("library");
-      api.libraryScan().then(setFiles).catch(() => {});
+      void refreshLibrary();
       selectRef.current(intent.slice("select:".length));
     };
     go();
     window.addEventListener(INTENT_EVENT, go);
     return () => window.removeEventListener(INTENT_EVENT, go);
-  }, []);
+  }, [refreshLibrary]);
 
   const handleSelectFile = async (path: string) => {
     const seq = ++selectSeq.current;
@@ -305,25 +330,27 @@ export default function Models() {
           const better = check(quants);
           if (better && askSeq.current === seq) show(better, quants);
         })
-        .catch(() => {});
+        .catch(() => { /* Keep the initial warning when alternatives are unavailable. */ });
     }
   };
 
   const filteredFiles = useMemo(() => files.filter((f) => !f.mmproj && !f.extra_shard), [files]);
   const selectedFile = files.find((f) => f.path === selectedPath) ?? null;
+  const openInLibrary = (path: string) => {
+    setRemoveNote(null);
+    setActiveTab("library");
+    void handleSelectFile(path);
+  };
+  const refreshButton = <Button size="sm" icon="refresh" loading={scanning} onClick={() => void refreshLibrary()}>Refresh library</Button>;
   const afterMove = (o: MoveOutcome) => {
     setMoving(null);
     const parts = [`Moved to ${o.new_path}.`];
     if (o.profiles_updated.length) parts.push(`${o.profiles_updated.length === 1 ? "Profile" : "Profiles"} ${o.profiles_updated.join(", ")} now ${o.profiles_updated.length === 1 ? "uses" : "use"} the new path.`);
     if (o.folder_added) parts.push("Its folder was added to your model folders.");
     if (o.left_behind.length) parts.push(`Could not remove the original ${o.left_behind.join(", ")}; delete it yourself to free the space.`);
-    api
-      .libraryScan()
-      .then((l) => {
-        setFiles(l);
-        if (o.new_path) void handleSelectFile(o.new_path).then(() => setMoveNote(parts.join(" ")));
-      })
-      .catch(() => {});
+    void refreshLibrary().then((updated) => {
+      if (updated && o.new_path) void handleSelectFile(o.new_path).then(() => setMoveNote(parts.join(" ")));
+    });
     setMoveNote(parts.join(" "));
   };
   const afterRemove = (o: RemoveOutcome) => {
@@ -333,7 +360,7 @@ export default function Models() {
     const parts = [`Deleted ${name}: ${bytes(o.freed_bytes)} freed.`];
     if (o.failed.length) parts.push(`Could not delete ${o.failed.map(([p, why]) => `${p} (${why})`).join(", ")}.`);
     setRemoveNote(parts.join(" "));
-    api.libraryScan().then(setFiles).catch(() => {});
+    void refreshLibrary();
   };
   const quantFilter = downloadFilterQuant.trim().toLowerCase();
   selectRef.current = (path) => void handleSelectFile(path);
@@ -382,12 +409,15 @@ export default function Models() {
         }
       />
 
+      {scanError && <Notice tone="error">Could not scan the library. {scanError}{filesLoaded && " Showing the last successful scan."}</Notice>}
       {activeTab === "storage" && (
         <div className="stack-lg">
+          <div className="row">{refreshButton}</div>
           {files.length > 0 && disks.length > 0 && (
-            <DiskUse files={files} disks={disks} onSelect={(p) => { setRemoveNote(null); setActiveTab("library"); void handleSelectFile(p); }} />
+            <DiskUse files={files} disks={disks} onSelect={openInLibrary} />
           )}
-          <AdoptFolders onAdopted={() => api.libraryScan().then(setFiles).catch(() => {})} />
+          <StorageInventory files={files} onSelect={openInLibrary} />
+          <AdoptFolders onAdopted={refreshLibrary} />
           <SharedStorage />
         </div>
       )}
@@ -399,9 +429,10 @@ export default function Models() {
             <section>
               <div className="section-head">
                 <h2>Library</h2>
-                {filteredFiles.length > 0 && <span className="hint">{filteredFiles.length} {filteredFiles.length === 1 ? "file" : "files"}, {bytes(totalSize)} total</span>}
+                {filteredFiles.length > 0 && <span className="hint">{filteredFiles.length} {filteredFiles.length === 1 ? "model" : "models"}, {bytes(totalSize)} in weights</span>}
+                <div className="actions">{refreshButton}</div>
               </div>
-              {!filesLoaded ? (
+              {!filesLoaded && scanError ? null : !filesLoaded ? (
                 <div className="model-list" role="status" aria-label="Scanning the library">
                   {[0, 1, 2].map((i) => <Skeleton key={i} height={62} />)}
                 </div>
@@ -416,7 +447,9 @@ export default function Models() {
                     </>
                   }
                 >
-                  Discover estimates which models may fit this PC. Downloads appear here.
+                  {files.some((f) => f.extra_shard) ? (
+                    <>Found split files without a first part. <Button variant="ghost" size="sm" onClick={() => setActiveTab("storage")}>Review missing parts</Button></>
+                  ) : "Discover estimates which models may fit this PC. Downloads appear here."}
                 </EmptyState>
               ) : (
                 <LibraryBrowser models={filteredFiles} disks={disks} budget={budget} selectedPath={selectedPath} onSelect={handleSelectFile} />
@@ -682,7 +715,7 @@ export default function Models() {
             <Button type="submit" variant="primary" loading={searching}>Search</Button>
           </form>
 
-          <DownloadsPanel onDone={() => api.libraryScan().then(setFiles).catch(() => {})} />
+          <DownloadsPanel onDone={() => void refreshLibrary()} />
 
           {hfModels.length > 0 && (
             <section>
