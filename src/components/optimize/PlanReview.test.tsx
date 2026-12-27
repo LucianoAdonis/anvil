@@ -103,8 +103,15 @@ describe("Recommendation review", () => {
     await ready();
     const pending = deferred<EngineStatus[]>();
     vi.mocked(api.enginesDetect).mockReturnValueOnce(pending.promise);
+    expect(api.enginesDetect).toHaveBeenCalledTimes(1);
     fireEvent.click(verify());
-    expect(verify()).toBeDisabled();
+    // Keep detection pending until React has rendered the busy state.
+    await waitFor(() => {
+      expect(verify()).toBeDisabled();
+      expect(verify()).toHaveAttribute("aria-busy", "true");
+    });
+    fireEvent.click(verify());
+    expect(api.enginesDetect).toHaveBeenCalledTimes(2);
     goal("extraction");
     await act(async () => pending.resolve(f.engines));
     expect(benchApi.runTyped).not.toHaveBeenCalled();
