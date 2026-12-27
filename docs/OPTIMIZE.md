@@ -39,7 +39,11 @@ For llama.cpp with a model file picked, **Check it with real runs** runs the tun
 
 Seven templates: troubleshoot slow speed, choose a model for a task, tune settings for multiple agents, explain a benchmark result, plan an upgrade, write a system prompt for this model, review a config. Their dropdowns are filled from this machine (engines, their models, library files, profiles, saved results, hardware with its build tier, drives with measured speeds). Goals, tools, constraints, symptoms and budgets also accept your own options ("Add your own..."), kept in `~/Anvil/prompts.json`.
 
-The output is Markdown: an opening sentence ("I'm running X in Y with Z on W"), the setup, the numbers, the request, and optionally Anvil's measured findings. It is sanitized before it is shown, copied or saved: folders under a user directory become `~`, the install id and anything that looks like an API key or bearer token are removed, results carry no endpoint, and model paths are shortened to file names. Saved prompts go to `prompts.json` (the newest 100), sanitized again on the Rust side with the real home folder.
+The Markdown preview filters common credential patterns, URLs, local address forms, the install ID when available, and user home directories. Automatically included profile flags are restricted to numeric and Boolean tuning options. **Omit setup details** removes the generated machine and profile details, model selection, engine selection, drives and configuration from the prompt. It keeps the selected benchmark summary and user-written text. Review the preview before copying. Free text can still contain private information.
+
+Benchmark summaries distinguish requested and observed thinking, reported and assumed slots, local and imported measurements, failed or incomplete requests and available variation estimates. Code, tool and quality checks include aggregate outcomes only. The prompt leaves out raw validity notes, answers, source code, tool arguments and request errors.
+
+**Review and revise** opens a freshly filtered copy of a saved prompt. Inspect and edit it before copying, or save a revision as another prompt. The newest 100 saved prompts live in `prompts.json`. The desktop applies additional filtering when storing them.
 
 Code: `crates/anvil-core/src/optimize.rs`, `crates/anvil-core/src/prompts.rs`, `src/lib/prompts.ts`, `src/pages/Optimize.tsx`, `src/pages/OptimizePrompts.tsx`.
 ## Response checks

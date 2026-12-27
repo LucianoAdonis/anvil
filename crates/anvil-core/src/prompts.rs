@@ -74,6 +74,9 @@ pub fn add_option(lib: &mut PromptLibrary, category: &str, value: &str) -> Resul
     if v.is_empty() {
         return Err(Error::Invalid("an option needs some text".into()));
     }
+    if sanitize(&v, None, &[]) != v {
+        return Err(Error::Invalid("Remove private paths, addresses and credentials before saving this option.".into()));
+    }
     if v.chars().count() > MAX_OPTION_LEN {
         return Err(Error::Invalid(format!("keep an option under {MAX_OPTION_LEN} characters")));
     }
@@ -147,6 +150,86 @@ fn replace_ci(text: &str, needle: &str, with: &str) -> String {
 /// Token prefixes that mark a secret (OpenAI, Anthropic, Hugging Face, GitHub, Slack, AWS).
 const KEY_PREFIXES: &[&str] = &["sk-", "hf_", "ghp_", "gho_", "github_pat_", "xoxb-", "xoxp-", "AKIA"];
 
+/// Apply a second filter to pasted configuration and notes before writing the
+/// saved prompt. Keep diagnostics useful without preserving connection strings.
+fn redact_connections(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    // Punctuation dividing an address from its surrounding config or prose.
+    let separator = |c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '`' | '<' | '>' | ',' | ';');
+    for part in text.split_inclusive(separator) {
+        let token = part.trim_end_matches(separator);
+        let lower = token.to_ascii_lowercase();
+        let network = ["http://", "https://", "ws://", "wss://", r"http:\/\/", r"https:\/\/"]
+            .iter().any(|prefix| lower.contains(prefix));
+        let host = lower.split('/').next().unwrap_or("").rsplit('=').next().unwrap_or("");
+        let has_port = host.rsplit_once(':').is_some_and(|(h, p)| {
+            let h = h.trim_start_matches(['(', '{']);
+            p.starts_with(|c: char| c.is_ascii_digit()) && (h == "localhost" || h.ends_with(".local") ||
+                h.trim_matches(['[', ']']).parse::<std::net::IpAddr>().is_ok())
+        });
+        if network || has_port {
+            out.push_str("[redacted address]");
+            out.push_str(&part[token.len()..]);
+        } else {
+            out.push_str(part);
+        }
+    }
+    out
+}
+
+/// Remove inline JSON, shell or TOML secrets, including unfamiliar key formats.
+/// Skip already filtered values so saving a reviewed prompt stays idempotent.
+fn redact_assignments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut pos = 0;
+    for (i, sep) in text.match_indices(['=', ':', ' ', '\t']) {
+        if i < pos {
+            continue;
+        }
+        let flag = sep == " " || sep == "\t";
+        if flag && (i == pos || text.as_bytes()[i - 1].is_ascii_whitespace()) {
+            continue;
+        }
+        let left = text[pos..i].trim_end_matches([' ', '\t', '"', '\'']);
+        let key = left.rsplit(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_').next().unwrap_or("");
+        if flag && !key.starts_with("--") {
+            continue;
+        }
+        let field = key.trim_start_matches("--").replace(['-', '_'], "").to_ascii_lowercase();
+        if !matches!(field.as_str(), "apikey" | "xapikey" | "password" | "passwd" | "secretkey" | "token" |
+            "authtoken" | "accesstoken" | "clientsecret" | "authorization") {
+            continue;
+        }
+        let right = text[i + 1..].trim_start_matches([' ', '\t']);
+        if right.is_empty() || right.starts_with(['\n', '\r']) || (flag && right.starts_with('=')) {
+            continue;
+        }
+        let low = right.get(..6).unwrap_or("");
+        if right.starts_with("[redacted key]") || (low.eq_ignore_ascii_case("bearer") && right[6..].trim_start().starts_with("[redacted token]")) {
+            continue;
+        }
+        let end = if let Some(q @ ('"' | '\'')) = right.chars().next() {
+            let mut escaped = false;
+            right.char_indices().skip(1).find_map(|(i, c)| {
+                if c == '\n' || c == '\r' { return Some(i); }
+                if c == q && !escaped { return Some(i + 1); }
+                escaped = c == '\\' && !escaped;
+                None
+            }).unwrap_or(right.len())
+        } else if field == "authorization" {
+            right.find(['\n', '\r', '"', '\'']).unwrap_or(right.len())
+        } else {
+            right.find(|c: char| c.is_whitespace() || matches!(c, ',' | ';')).unwrap_or(right.len())
+        };
+        let start = text.len() - right.len();
+        out.push_str(&text[pos..start]);
+        out.push_str("[redacted key]");
+        pos = start + end;
+    }
+    out.push_str(&text[pos..]);
+    out
+}
+
 fn redact_keys(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut word = String::new();
@@ -157,21 +240,25 @@ fn redact_keys(text: &str) -> String {
     };
     let mut after_bearer = false;
     for ch in text.chars() {
-        if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.') {
+        if after_bearer && word.is_empty() && matches!(ch, ' ' | '\t') {
+            out.push(ch);
+            continue;
+        }
+        if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.') || (after_bearer && matches!(ch, '+' | '/' | '=')) {
             word.push(ch);
         } else {
-            if after_bearer && word.len() >= 12 {
+            if after_bearer && !word.is_empty() {
                 out.push_str("[redacted token]");
                 word.clear();
                 after_bearer = false;
             } else {
-                after_bearer = word.eq_ignore_ascii_case("bearer") && ch == ' ';
+                after_bearer = word.eq_ignore_ascii_case("bearer") && matches!(ch, ' ' | '\t');
                 flush(&mut word, &mut out);
             }
             out.push(ch);
         }
     }
-    if after_bearer && word.len() >= 12 {
+    if after_bearer && !word.is_empty() {
         out.push_str("[redacted token]");
     } else {
         flush(&mut word, &mut out);
@@ -233,7 +320,7 @@ pub fn sanitize(text: &str, home: Option<&Path>, secrets: &[&str]) -> String {
         }
     }
     out = generic_homes(&out);
-    redact_keys(&out)
+    redact_assignments(&redact_keys(&redact_connections(&out)))
 }
 
 #[cfg(test)]
@@ -296,6 +383,26 @@ mod tests {
         let id = lib.saved[0].id.clone();
         assert!(delete_saved(&mut lib, &id));
         assert!(!delete_saved(&mut lib, &id));
+    }
+
+    #[test]
+    fn saved_config_and_custom_options_filter_private_values() {
+        let text = r#"url = "http://alice:secret@host:9123/private?query=private"
+api_key = "private secret"
+{"access_token":"private"}
+Authorization: Basic private
+--api-key secret --threads 6
+Bearer   token+/123=
+[::1]:3131/path 127.0.0.1:2222/private
+max_tokens = 512"#;
+        let s = sanitize(text, None, &[]);
+        for hidden in ["secret", "private", "alice", "token+", "3131", "2222"] {
+            assert!(!s.contains(hidden));
+        }
+        assert!(s.contains("--threads 6"));
+        assert!(s.contains("max_tokens = 512"));
+        assert_eq!(s, sanitize(&s, None, &[]));
+        assert!(add_option(&mut PromptLibrary::default(), "goal", "api-key=secret").is_err());
     }
 
     #[test]

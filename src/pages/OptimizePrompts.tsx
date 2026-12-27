@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, buildsApi, optimizeApi, storageApi, type PromptLibrary } from "../lib/api";
+import { api, buildsApi, optimizeApi, storageApi, type PromptLibrary, type SavedPrompt } from "../lib/api";
 import { errorText, date } from "../lib/format";
 import {
   FIELDS,
@@ -8,32 +8,41 @@ import {
   fieldOptions,
   profileToml,
   renderPrompt,
+  sanitizePrompt,
   type FieldId,
   type FieldOption,
   type FieldValues,
   type LiveData,
 } from "../lib/prompts";
-import { Badge, Button, Card, CardHeader, Icon, Notice, Section, TextArea, TextInput, Toggle, useToast } from "../components/ui";
+import { Badge, Button, Card, CardHeader, Icon, Modal, Notice, Section, TextArea, TextInput, Toggle, useToast } from "../components/ui";
 
-export function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
-  const [done, setDone] = useState(false);
+export function CopyButton({ text, label = "Copy", disabled }: { text: string; label?: string; disabled?: boolean }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const done = copied === text;
   return (
+    <>
     <Button
+      disabled={disabled}
       size="sm"
       variant="ghost"
       icon={done ? "check" : "copy"}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(text);
-          setDone(true);
+          setCopied(text);
+          setFailed(false);
         } catch {
-          setDone(false);
+          setCopied(null);
+          setFailed(true);
         }
-        setTimeout(() => setDone(false), 1500);
+        setTimeout(() => setCopied(null), 1500);
       }}
     >
       {done ? "Copied" : label}
     </Button>
+    {failed && <span role="alert">Clipboard unavailable. Copy the visible text manually.</span>}
+    </>
   );
 }
 
@@ -112,6 +121,45 @@ function SelectField({
   );
 }
 
+function PromptRevision({ prompt, secrets, onClose, onSaved }: {
+  prompt: SavedPrompt;
+  secrets: string[];
+  onClose: () => void;
+  onSaved: (saved: SavedPrompt) => void;
+}) {
+  const [name, setName] = useState(() => sanitizePrompt(prompt.name + " (revision)", secrets));
+  const [draft, setDraft] = useState(() => sanitizePrompt(prompt.markdown, secrets));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const safe = sanitizePrompt(draft, secrets);
+  const save = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const saved = await optimizeApi.promptSave(sanitizePrompt(name.trim(), secrets), prompt.template, safe);
+      onSaved(saved);
+      onClose();
+    } catch {
+      setError("Could not save this revision. The original is unchanged.");
+      setBusy(false);
+    }
+  };
+  return <Modal title="Review saved prompt" width={740} onClose={() => { if (!busy) onClose(); }} footer={<>
+    <Button disabled={busy} onClick={onClose}>Cancel</Button>
+    <CopyButton text={safe} label="Copy reviewed prompt" disabled={!safe.trim()} />
+    <Button variant="primary" loading={busy} disabled={!name.trim() || !safe.trim()} onClick={() => void save()}>Save as new prompt</Button>
+  </>}>
+    <div className="stack">
+      <p>Edit a copy. The filtered preview below is what will be copied or saved. Review any personal details before sharing.</p>
+      <TextInput label="Revision name" maxLength={120} value={name} disabled={busy} onChange={(e) => setName(e.target.value)} />
+      <TextArea label="Edit saved prompt" rows={7} value={draft} disabled={busy} spellCheck={false}
+        onChange={(e) => setDraft(e.target.value)} />
+      <pre className="console prompt-preview" aria-label="Reviewed prompt">{safe}</pre>
+      {error && <Notice tone="error">{error}</Notice>}
+    </div>
+  </Modal>;
+}
+
 export default function PromptBuilder() {
   const notify = useToast();
   const [data, setData] = useState<LiveData>({});
@@ -122,6 +170,10 @@ export default function PromptBuilder() {
   const [touched, setTouched] = useState(false);
   const [findings, setFindings] = useState(TEMPLATES[0].findings);
   const [name, setName] = useState("");
+  const [limitSetup, setLimitSetup] = useState(false);
+  const [review, setReview] = useState<SavedPrompt | null>(null);
+  const [settingsMissing, setSettingsMissing] = useState(false);
+  const [libraryMissing, setLibraryMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
 
@@ -134,12 +186,14 @@ export default function PromptBuilder() {
       safe(api.resultsList(), []),
       safe(api.hardware(), null),
       safe(storageApi.overview(), null),
-      safe(optimizeApi.promptsGet(), { options: {}, saved: [] }),
+      safe(optimizeApi.promptsGet(), null),
       safe(api.settingsGet(), null),
       safe(buildsApi.buildView(null), null),
     ]).then(([engines, library, profiles, results, hardware, storage, prompts, settings, build]) => {
       setData({ engines, library, profiles, results: [...results].sort((a, b) => b.created_at.localeCompare(a.created_at)), hardware, storage, build });
-      setLib(prompts);
+      if (prompts) setLib(prompts);
+      setSettingsMissing(!settings);
+      setLibraryMissing(!prompts);
       setInstallId(settings?.install_id ?? null);
       setLoaded(true);
     });
@@ -161,9 +215,10 @@ export default function PromptBuilder() {
     setValues((v) => (v.config && v.config !== "" && !v.config.startsWith("name = ") ? v : { ...v, config: profileToml(chosenProfile) }));
   }, [chosenProfile, template]);
 
+  const secrets = useMemo(() => installId ? [installId] : [], [installId]);
   const markdown = useMemo(
-    () => renderPrompt(template, values, options, { findings, secrets: installId ? [installId] : [] }),
-    [template, values, options, findings, installId],
+    () => renderPrompt(template, values, options, { findings, secrets, limitSetup }),
+    [template, values, options, findings, secrets, limitSetup],
   );
 
   function chooseTemplate(id: string) {
@@ -186,6 +241,10 @@ export default function PromptBuilder() {
 
   async function addOption(f: FieldId, text: string) {
     try {
+      if (text !== sanitizePrompt(text, secrets)) {
+        setError("Remove private paths, addresses or credentials before saving a new option.");
+        return;
+      }
       const next = await optimizeApi.promptOptionAdd(f, text);
       setLib(next);
       set(f, `custom:${text.split(/\s+/).join(" ")}`);
@@ -203,12 +262,16 @@ export default function PromptBuilder() {
     }
   }
 
+  function remember(saved: SavedPrompt) {
+    setLib((l) => ({ ...l, saved: [saved, ...l.saved.filter((s) => s.id !== saved.id)].slice(0, 100) }));
+    notify({ title: "Prompt saved", text: "Kept in prompts.json in the Anvil folder.", tone: "ok" });
+  }
+
   async function save() {
     try {
-      const saved = await optimizeApi.promptSave(name.trim() || template.title, template.id, markdown);
-      setLib((l) => ({ ...l, saved: [saved, ...l.saved.filter((s) => s.id !== saved.id)] }));
+      const saved = await optimizeApi.promptSave(sanitizePrompt(name.trim() || template.title, secrets), template.id, markdown);
+      remember(saved);
       setName("");
-      notify({ title: "Prompt saved", text: "Kept in prompts.json in the Anvil folder.", tone: "ok" });
     } catch (e) {
       setError(errorText(e));
     }
@@ -250,16 +313,19 @@ export default function PromptBuilder() {
             title="Prompt"
             actions={
               <>
-                <Badge tone="ok" title="User folders become ~; the install id, keys and endpoints are left out">sanitized</Badge>
-                <CopyButton text={markdown} label="Copy prompt" />
+                <CopyButton text={markdown} label="Copy prompt" disabled={!loaded} />
               </>
             }
           />
+          <Toggle label="Omit setup details" checked={limitSetup} onChange={(e) => setLimitSetup(e.target.checked)}
+            hint="Hides engine, model, profile, hardware, drives and configuration. Keeps your task, notes and selected benchmark summary." />
+          <p className="small muted">Review before sharing. Known credentials, URLs and home directory names are filtered. Free text may still identify you.</p>
+          {settingsMissing && <Notice tone="warn">Settings unavailable. Check the preview for your install ID.</Notice>}
           <pre className="console prompt-preview" aria-label="Prompt text">{markdown}</pre>
           <div className="card-foot">
             <TextInput label="Name" placeholder={template.title} value={name} onChange={(e) => setName(e.target.value)} />
             <span className="spacer" />
-            <Button variant="primary" icon="download" onClick={() => void save()}>Save prompt</Button>
+            <Button variant="primary" icon="download" disabled={!loaded} onClick={() => void save()}>Save prompt</Button>
           </div>
         </Card>
 
@@ -301,7 +367,7 @@ export default function PromptBuilder() {
       </div>
 
       <Section title="Saved prompts" hint={lib.saved.length ? `${lib.saved.length} kept` : undefined}>
-        {lib.saved.length === 0 ? (
+        {libraryMissing ? <Notice tone="warn">Could not load the saved prompt library.</Notice> : lib.saved.length === 0 ? (
           <div className="small muted">Saved prompts appear here, sanitized, in prompts.json in the Anvil folder.</div>
         ) : (
           <div className="stack">
@@ -309,11 +375,11 @@ export default function PromptBuilder() {
               <Card key={s.id}>
                 <div className="row">
                   <Icon name="file" size={15} />
-                  <strong>{s.name}</strong>
+                  <strong>{sanitizePrompt(s.name, secrets)}</strong>
                   <Badge>{TEMPLATES.find((t) => t.id === s.template)?.title ?? s.template}</Badge>
                   <span className="small subtle">{date(s.created_at)}</span>
                   <span className="spacer" />
-                  <CopyButton text={s.markdown} />
+                  <Button size="sm" onClick={() => setReview(s)}>Review and revise</Button>
                   <Button size="sm" variant="ghost" icon="trash" aria-label={`Delete ${s.name}`} onClick={() => void remove(s.id)} />
                 </div>
               </Card>
@@ -321,6 +387,7 @@ export default function PromptBuilder() {
           </div>
         )}
       </Section>
+      {review && <PromptRevision prompt={review} secrets={secrets} onClose={() => setReview(null)} onSaved={remember} />}
     </div>
   );
 }

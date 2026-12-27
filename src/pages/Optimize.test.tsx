@@ -173,3 +173,32 @@ it("opens offline response checks without starting a benchmark or saving replies
   expect(optimizeApi.promptSave).not.toHaveBeenCalled();
   expect(benchApi.runTyped).not.toHaveBeenCalled();
 });
+it("filters saved text again and saves reviewed edits as a new prompt", async () => {
+  vi.clearAllMocks();
+  const old = { ...f.promptLibrary.saved[0], markdown: "url https://private.example/v1\napi_key=private" };
+  vi.mocked(optimizeApi.promptsGet).mockResolvedValueOnce({ ...f.promptLibrary, saved: [old] });
+  render(<Optimize />);
+  await userEvent.click(screen.getByRole("button", { name: "Prompt builder" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Review and revise" }));
+  const preview = screen.getByLabelText("Reviewed prompt");
+  expect(preview).not.toHaveTextContent("private");
+  fireEvent.change(screen.getByLabelText("Edit saved prompt"), { target: { value: "New text\nBearer private" } });
+  expect(preview).toHaveTextContent("New text Bearer [redacted token]");
+  await userEvent.click(screen.getByRole("button", { name: "Save as new prompt" }));
+  await waitFor(() => expect(optimizeApi.promptSave).toHaveBeenCalledWith(old.name + " (revision)", old.template, "New text\nBearer [redacted token]"));
+  expect(optimizeApi.promptDelete).not.toHaveBeenCalled();
+  expect(screen.getByText(old.name)).toBeInTheDocument();
+});
+
+it("omits setup details without discarding the original selections", async () => {
+  render(<Optimize />);
+  await userEvent.click(screen.getByRole("button", { name: "Prompt builder" }));
+  const preview = await screen.findByLabelText("Prompt text");
+  await waitFor(() => expect(preview).toHaveTextContent("qwen3.6-35b-a3b"));
+  const omit = screen.getByRole("switch", { name: /Omit setup details/ });
+  await userEvent.click(omit);
+  expect(preview).not.toHaveTextContent("qwen3.6-35b-a3b");
+  expect(preview).not.toHaveTextContent("9950X3D");
+  await userEvent.click(omit);
+  expect(preview).toHaveTextContent("qwen3.6-35b-a3b");
+});
