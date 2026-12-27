@@ -99,6 +99,12 @@ export function mockApi() {
     integrationsList: vi.fn().mockResolvedValue(f.tools),
     integrationTarget: vi.fn(async (endpoint) => previewIntegrationTarget(endpoint)),
     integrationRender: vi.fn().mockResolvedValue(f.claudeCodeIntegration),
+    integrationEnvironment: vi.fn().mockResolvedValue({
+      entries: [
+        { name: "ANTHROPIC_BASE_URL", state: "match" }, { name: "ANTHROPIC_MODEL", state: "different" },
+        { name: "ANTHROPIC_AUTH_TOKEN", state: "present" }, { name: "CLAUDE_CODE_SUBAGENT_MODEL", state: "repeated" },
+      ], ignored: 1,
+    }),
     integrationReview: vi.fn(async (_tool, _endpoint, path: string, file: number) => [
       { path, action: "merge", previous_bytes: 210, proposed_bytes: 280, backup: path + ".anvil-backup", revision: "fixture-v1",
         changes: [{ field: "/env/ANTHROPIC_BASE_URL", state: "different" }], kept: 1, blocked: null },

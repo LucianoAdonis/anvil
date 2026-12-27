@@ -2012,6 +2012,14 @@ pub fn integration_render(state: State<'_, AppState>, tool: Tool, endpoint: Endp
     Ok(integrations::render_with_stored_key(tool, &endpoint, has_key))
 }
 
+/// Inspect only generated variable names. Do not read the current process environment or stored keys.
+#[tauri::command]
+pub fn integration_environment(tool: Tool, mut endpoint: Endpoint, text: String) -> Result<integrations::environment::Report> {
+    endpoint.api_key = None;
+    integrations::target::check_tool(tool, &endpoint)?;
+    integrations::environment::examine(&integrations::render(tool, &endpoint).env, &text)
+}
+
 fn integration_file(state: State<'_, AppState>, tool: Tool, endpoint: Endpoint, file: Option<usize>) -> Result<integrations::GeneratedFile> {
     let rendered = integration_render(state, tool, endpoint)?;
     rendered.files.into_iter().nth(file.unwrap_or(0)).ok_or_else(|| Error::Invalid("this setup has no file to save".into()))

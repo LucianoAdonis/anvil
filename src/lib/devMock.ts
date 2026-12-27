@@ -8,8 +8,8 @@ import * as f from "../test/fixtures";
 import specializedData from "../../data/specialized.json";
 import { budgetOf, fitLabel, hubMemoryBytes } from "../components/library/downloadCheck";
 import { version as appVersion } from "../../package.json";
-import { previewConfig, previewIntegrationTarget } from "./previewIntegrations";
-import type { IntegrationEndpoint } from "./api";
+import { previewClient, previewConfig, previewEnvironment, previewIntegrationTarget } from "./previewIntegrations";
+import { ENGINE_NAMES, type IntegrationEndpoint, type ToolId } from "./api";
 import { previewCommand } from "./previewCommand";
 import { previewCases, previewRecipe, previewReport } from "./previewResponses";
 import { previewHub } from "./previewHub";
@@ -394,8 +394,18 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "hub_refresh": return { version: "2026.12.01", updated: "2026-12-01", models: 36 };
     case "integrations_list": return f.tools;
     case "integration_target": return previewIntegrationTarget(args?.endpoint as IntegrationEndpoint);
-    case "integration_render": return f.claudeCodeIntegration;
-    case "integration_review": return previewConfig(String(args?.path ?? ""), f.claudeCodeIntegration.files[Number(args?.file ?? 0)]);
+    case "integration_render":
+    case "integration_environment":
+    case "integration_review": {
+      const tool = args?.tool as ToolId;
+      const endpoint = args?.endpoint as IntegrationEndpoint;
+      if (!endpoint) throw new Error("Choose an endpoint.");
+      const title = (f.tools.find(t => t.id === tool)?.name ?? tool) + " on " + ENGINE_NAMES[endpoint.engine];
+      const client = previewClient(tool, endpoint, title);
+      if (cmd === "integration_environment") return previewEnvironment(client, String(args?.text ?? ""));
+      if (cmd === "integration_review") return previewConfig(String(args?.path ?? ""), client.files[Number(args?.file ?? 0)]);
+      return client;
+    }
     case "integration_write": return { path: String(args?.path ?? ""), backup: null, unchanged: false, merged: false };
     case "integration_strata": return null;
     case "integration_tolerant_template": return "{%- set sysns = namespace(text='') %}";

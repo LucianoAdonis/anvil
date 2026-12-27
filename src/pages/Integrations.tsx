@@ -1,5 +1,6 @@
 import { tokensText } from "../components/bench/context";
 import { useEffect, useRef, useState } from "react";
+import { CheckEnvironment } from "../components/integrations/CheckEnvironment";
 import { CopyButton, FileBlock, ReceiptContext, SaveHistory, type Receipt } from "../components/integrations/ConfigFile";
 import { EndpointPanel, useIntegrationEndpoint } from "../components/integrations/EndpointPanel";
 import {
@@ -56,6 +57,7 @@ function IntegrationView({
           </table>
         </Card>
       )}
+      {!!integration.env.length && endpoint && <CheckEnvironment tool={integration.tool} endpoint={endpoint} />}
       {integration.files.map((f, i) => (
         <FileBlock key={`${integration.title}-${i}`} file={f} index={i} sensitive={!!endpoint?.api_key}
           onReview={endpoint ? (n, path) => api.integrationReview(integration.tool, endpoint, path, n) : undefined}
@@ -81,6 +83,8 @@ function IntegrationView({
 }
 
 function TolerantTemplate() {
+  const request = useRef(0);
+  const [reading, setReading] = useState(false);
   const [path, setPath] = useState("");
   const [template, setTemplate] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -93,17 +97,27 @@ function TolerantTemplate() {
         setting in LM Studio, or pass it to llama-server with --chat-template-file.
       </p>
       <div className="row" style={{ marginTop: 12, flexWrap: "nowrap" }}>
-        <input aria-label="GGUF path" placeholder="C:/models/Qwen3.6.gguf" value={path} onChange={(e) => setPath(e.target.value)} style={{ flex: 1 }} />
+        <input aria-label="GGUF path" placeholder="C:/models/Qwen3.6.gguf" value={path} onChange={(e) => {
+          request.current++;
+          setReading(false);
+          setTemplate(null);
+          setError(null);
+          setPath(e.target.value);
+        }} style={{ flex: 1 }} />
         <Button
-          disabled={!path.trim()}
+          disabled={!path.trim() || reading}
+          loading={reading}
           onClick={async () => {
+            const id = ++request.current;
+            setReading(true);
             setError(null);
             setTemplate(null);
             try {
-              setTemplate(await api.integrationTolerantTemplate(path.trim()));
+              const result = await api.integrationTolerantTemplate(path.trim());
+              if (request.current === id) setTemplate(result);
             } catch (e) {
-              setError(errorText(e));
-            }
+              if (request.current === id) setError(errorText(e));
+            } finally { if (request.current === id) setReading(false); }
           }}
         >
           Make tolerant template

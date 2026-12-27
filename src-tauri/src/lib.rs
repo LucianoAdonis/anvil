@@ -227,6 +227,7 @@ pub fn run() {
             commands::integrations_list,
             commands::integration_target,
             commands::integration_render,
+            commands::integration_environment,
             commands::integration_review,
             commands::integration_write,
             commands::integration_strata,

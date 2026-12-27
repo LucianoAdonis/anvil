@@ -12,6 +12,7 @@
 //! `strata connect <app> --output json` (tested by its maker with Claude Code 2.1.302,
 //! opencode 2.2.3 and Cline 3.17).
 
+pub mod environment;
 pub mod review;
 pub mod target;
 
@@ -368,8 +369,8 @@ pub fn shell_files(vars: &[EnvVar], then: Option<&str>) -> Vec<GeneratedFile> {
 
 fn thinking_note(ep: &Endpoint) -> String {
     match ep.thinking {
-        Thinking::Off => s("Thinking is off: on the reference PC an extraction job ran about 4 times faster with it off at similar accuracy. Turn it on only for problems that need reasoning."),
-        Thinking::On => s("Thinking is on: answers start later and spend tokens on hidden reasoning. For extraction-type jobs it was about 4 times slower on the reference PC."),
+        Thinking::Off => s("Thinking off was requested. Check the model settings if the client cannot send this preference. An extraction job ran about 4 times faster with thinking off at similar accuracy on the reference PC."),
+        Thinking::On => s("Thinking on was requested. Check that the server honors it. Reasoning can delay answers and use extra tokens. An extraction job ran about 4 times slower on the reference PC."),
         Thinking::Default => s("Thinking is left to the model. Qwen3-family models think by default, which made extraction jobs about 4 times slower on the reference PC."),
     }
 }
@@ -450,7 +451,7 @@ fn claude_code(ep: &Endpoint) -> Integration {
         thinking_note(ep),
     ];
     match ep.engine {
-        EngineKind::LmStudio => notes.push(s("LM Studio serves /v1/messages on the same port as its OpenAI API. Turn thinking off in the model's settings in LM Studio; Claude Code cannot do it per request.")),
+        EngineKind::LmStudio => notes.push(s("LM Studio serves /v1/messages on the same port as its OpenAI API. Set thinking in the model's settings in LM Studio. Claude Code cannot change it per request.")),
         EngineKind::Strata => notes.push(s("Strata: set \"anthropic_thinking\": \"on_request\" in the model's run config so Claude Code's short helper requests do not spend their room thinking. `strata connect claude-code --check` tests the running server.")),
         EngineKind::Ollama => notes.push(s("Ollama: `ollama launch claude` does the same setup. Raise the context (OLLAMA_CONTEXT_LENGTH or the model's num_ctx); Ollama's default is small.")),
         EngineKind::LlamaCpp => notes.push(s("llama-server: needs a build that lists the Anthropic Messages API and --jinja. Pass the tolerant template with --chat-template-file.")),

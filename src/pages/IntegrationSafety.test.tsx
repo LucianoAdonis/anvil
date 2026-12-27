@@ -276,3 +276,55 @@ describe("File review", () => {
     expect(toolsApi.clientWrite).not.toHaveBeenCalled();
   });
 });
+
+describe("Environment diagnosis", () => {
+  it("clears pasted assignments on check, filters issues and never displays a credential value", async () => {
+    await load();
+    change("API key", "manually-typed-secret");
+    fireEvent.click(screen.getByLabelText(/Include my key/));
+    const modal = await open();
+    fireEvent.click(modal.getByText("Check existing environment variables"));
+    const input = modal.getByLabelText("Existing assignments");
+    fireEvent.change(input, { target: { value: "ANTHROPIC_AUTH_TOKEN=pasted-token\nANTHROPIC_MODEL=old" } });
+    fireEvent.click(modal.getByRole("button", { name: "Check assignments" }));
+    await modal.findByText("Repeated assignment");
+    expect(api.integrationEnvironment).toHaveBeenCalledWith("claude-code", expect.objectContaining({ api_key: null }), expect.any(String));
+    expect(input).toHaveValue("");
+    expect(modal.queryByText(/pasted-token/)).toBeNull();
+    expect(modal.queryByText(/Key present/)).toBeNull();
+    fireEvent.click(modal.getByLabelText("Only issues"));
+    expect(modal.getByText(/Key present/)).toBeVisible();
+    fireEvent.click(modal.getByRole("button", { name: "Clear check" }));
+    expect(modal.queryByRole("table", { name: "Environment check" })).toBeNull();
+    expect(api.integrationWrite).not.toHaveBeenCalled();
+  });
+
+  it("keeps rejected input and raw errors out of the report", async () => {
+    vi.mocked(api.integrationEnvironment).mockRejectedValueOnce("private-token");
+    await load();
+    const modal = await open();
+    fireEvent.click(modal.getByText("Check existing environment variables"));
+    const input = modal.getByLabelText("Existing assignments");
+    fireEvent.change(input, { target: { value: "ANTHROPIC_AUTH_TOKEN=private-token" } });
+    fireEvent.click(modal.getByRole("button", { name: "Check assignments" }));
+    await modal.findByText(/Could not check this text/);
+    expect(input).toHaveValue("");
+    expect(modal.queryByText(/private-token/)).toBeNull();
+  });
+});
+
+it("clears obsolete template reads when the selected GGUF changes", async () => {
+  const request = deferred<string>();
+  vi.mocked(api.integrationTolerantTemplate).mockReturnValueOnce(request.promise);
+  await load();
+  const modal = await open();
+  change("GGUF path", "/models/first.gguf");
+  click("Make tolerant template");
+  change("GGUF path", "/models/second.gguf");
+  await act(async () => request.resolve("first-template"));
+  expect(modal.queryByText("first-template")).toBeNull();
+  click("Make tolerant template");
+  await modal.findByText(/set sysns/);
+  change("GGUF path", "/models/third.gguf");
+  expect(modal.queryByText(/set sysns/)).toBeNull();
+});

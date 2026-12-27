@@ -1099,6 +1099,8 @@ export const api = {
   integrationTarget: (endpoint: IntegrationEndpoint) => invoke<IntegrationTarget>("integration_target", { endpoint }),
   integrationRender: (tool: ToolId, endpoint: IntegrationEndpoint) =>
     invoke<Integration>("integration_render", { tool, endpoint }),
+  integrationEnvironment: (tool: ToolId, endpoint: IntegrationEndpoint, text: string) =>
+    invoke<EnvironmentReport>("integration_environment", { tool, endpoint, text }),
   integrationReview: (tool: ToolId, endpoint: IntegrationEndpoint, path: string, file: number) =>
     invoke<[ConfigReview, GeneratedFile]>("integration_review", { tool, endpoint, path, file }),
   integrationWrite: (tool: ToolId, endpoint: IntegrationEndpoint, path: string, file: number, revision: string) =>
@@ -1825,6 +1827,11 @@ export interface Integration {
   env: EnvVar[];
   notes: string[];
   run: string | null;
+}
+
+export interface EnvironmentReport {
+  entries: { name: string; state: "match" | "different" | "missing" | "repeated" | "unverified" | "present" | "empty" }[];
+  ignored: number;
 }
 
 /** Field names come only from the generated settings. The existing values stay in Rust. */

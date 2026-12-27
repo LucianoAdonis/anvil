@@ -1,5 +1,5 @@
 // Browser preview and fixture tests only. The production desktop uses integrations::target.
-import type { ConfigReview, GeneratedFile, IntegrationEndpoint, IntegrationTarget } from "./api";
+import type { ConfigReview, EnvironmentReport, GeneratedFile, Integration, IntegrationEndpoint, IntegrationTarget, ToolId } from "./api";
 
 export function previewIntegrationTarget(ep: IntegrationEndpoint): IntegrationTarget {
   const address = ep.base_url.trim();
@@ -40,4 +40,61 @@ export function previewConfig(path: string, file: GeneratedFile): [ConfigReview,
     path, action: "create", previous_bytes: null, proposed_bytes: new TextEncoder().encode(file.content).length, backup: null,
     changes: [], kept: 0, blocked: "Use the desktop app to inspect a real file and save changes.", revision: "preview",
   }, file];
+}
+
+const literal = (text: string) => "'" + text.split("'").join("'\\''") + "'";
+
+/** Small, clearly labelled examples for the four tools in the browser fixture. */
+export function previewClient(tool: ToolId, endpoint: IntegrationEndpoint, title: string): Integration {
+  const t = previewIntegrationTarget(endpoint);
+  const key = endpoint.api_key || "example-key";
+  const env = tool === "claude-code" ? [
+    { name: "ANTHROPIC_BASE_URL", value: t.anthropic },
+    { name: "ANTHROPIC_MODEL", value: endpoint.model },
+    { name: "ANTHROPIC_AUTH_TOKEN", value: key },
+    { name: "CLAUDE_CODE_MAX_CONTEXT_TOKENS", value: String(endpoint.context ?? 32768) },
+    { name: "CLAUDE_CODE_MAX_OUTPUT_TOKENS", value: String(t.max_output) },
+  ] : [];
+  const files: GeneratedFile[] = [];
+  if (tool === "claude-code") {
+    files.push({
+      path_hint: ".claude/settings.local.json", language: "json", merge: true,
+      content: JSON.stringify({ env: Object.fromEntries(env.map(x => [x.name, x.value])) }, null, 2),
+    }, {
+      path_hint: "bash / zsh", language: "bash", merge: false,
+      content: env.map(x => "export " + x.name + "=" + literal(x.value)).join("\n"),
+    });
+  } else if (tool === "opencode") {
+    const local = { modelID: endpoint.model, limit: { context: endpoint.context, input: t.max_input, output: t.max_output } };
+    const provider = { settings: { baseURL: t.openai, apiKey: key }, models: { local } };
+    files.push({ path_hint: "~/.config/opencode/opencode.json", language: "json", merge: true,
+      content: JSON.stringify({ model: "anvil/local", providers: { anvil: provider } }, null, 2) });
+  } else if (tool === "continue") {
+    const model = { model: endpoint.model, apiBase: t.openai, apiKey: key };
+    files.push({ path_hint: "~/.continue/config.yaml", language: "yaml", merge: false,
+      content: "models:\n  - " + JSON.stringify(model) });
+  } else if (tool === "curl") {
+    files.push({ path_hint: "list models", language: "bash", merge: false, content: "curl --globoff " + literal(t.openai + "/models") });
+  }
+  return { tool, title, env, files, notes: ["Browser preview of selected fields. Use the desktop app for the complete setup and local file review."], run: null };
+}
+
+export function previewEnvironment(client: Integration, input: string): EnvironmentReport {
+  if (new TextEncoder().encode(input).length > 131072) throw new Error("Paste up to 128 KiB.");
+  const values = new Map<string, string[]>();
+  let ignored = 0;
+  for (const raw of input.split("\n")) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const m = line.match(/^(?:export\s+|\$env:)?([A-Z0-9_]+)\s*=\s*(.*)$/);
+    if (!m || !client.env.some(e => e.name === m[1])) { ignored++; continue; }
+    const list = values.get(m[1]) ?? [];
+    list.push(m[2].replace(/^'(.*)'$/, "$1").split("'\\''").join("'"));
+    values.set(m[1], list);
+  }
+  return { ignored, entries: client.env.map(({ name, value }) => {
+    const list = values.get(name);
+    return { name, state: !list ? "missing" : list.length > 1 ? "repeated" : !list[0] ? "empty" :
+      /_(?:TOKEN|KEYS?)$/.test(name) ? "present" : list[0] === value ? "match" : "different" };
+  }) };
 }
