@@ -161,3 +161,85 @@ describe("Chat navigation and drafts", () => {
     expect(list().queryByText(lab.title)).toBeNull();
   });
 });
+
+describe("Local chat organization", () => {
+  const menu = (chat: SavedChat) => fireEvent.click(list().getByRole("button", { name: `Actions for ${chat.title}` }));
+  const choose = (name: string) => fireEvent.click(screen.getByRole("menuitem", { name }));
+  const filter = (name: string, value: string) => fireEvent.change(list().getByLabelText(name), { target: { value } });
+
+  it("filters by folder, recent model, message count and drafts, and sorts across folders", async () => {
+    await load(gguf);
+    type("pending");
+    fireEvent.click(list().getByRole("button", { name: "Filter chats" }));
+    filter("Sort chats", "oldest");
+    expect(list().getAllByRole("listitem")[0]).toHaveTextContent(lab.title);
+    filter("Minimum messages", "2");
+    expect(list().queryByText(lab.title)).toBeNull();
+    filter("Filter by folder", "f-work");
+    expect(list().getByText(kv.title)).toBeVisible();
+    expect(list().queryByText(gguf.title)).toBeNull();
+    filter("Filter by folder", "");
+    filter("Last model", "local-coder");
+    filter("Chat status", "draft");
+    expect(list().getByText(gguf.title)).toBeVisible();
+    expect(list().queryByText(kv.title)).toBeNull();
+    filter("Chat status", "pinned");
+    expect(list().getByText("No chats match this view.")).toBeVisible();
+    fireEvent.click(list().getByRole("button", { name: "Clear chat filters" }));
+    expect(list().getAllByRole("listitem")).toHaveLength(3);
+    expect(chatApi.save).not.toHaveBeenCalled();
+  });
+
+  it("archives and restores locally without deleting or rewriting any chat", async () => {
+    const app = await load(kv);
+    menu(kv);
+    choose("Archive chat");
+    expect(list().queryByText(kv.title)).toBeNull();
+    expect(header().getByText("Archived")).toBeVisible();
+    expect(localStorage.getItem("anvil.chat.index.v1")).toContain(kv.id);
+    expect(localStorage.getItem("anvil.chat.index.v1")).not.toContain(kv.title);
+    app.unmount();
+    await load();
+    fireEvent.click(list().getByRole("button", { name: "Archive (1)" }));
+    expect(list().getByText(kv.title)).toBeVisible();
+    menu(kv);
+    choose("Restore from archive");
+    fireEvent.click(list().getByRole("button", { name: "Back to chats" }));
+    expect(list().getByText(kv.title)).toBeVisible();
+    expect(chatApi.save).not.toHaveBeenCalled();
+    expect(chatApi.remove).not.toHaveBeenCalled();
+    noSend();
+  });
+
+  it("keeps archived chats out of a visible folder deletion and offers undo for the right chat", async () => {
+    vi.mocked(chatApi.list).mockResolvedValue([f.chatSummary(kv), { ...f.chatSummary(gguf), folder_id: kv.folder_id }]);
+    await load(gguf);
+    type("restore my draft");
+    menu(kv);
+    choose("Archive chat");
+    fireEvent.click(list().getByRole("button", { name: "Folder actions for Work" }));
+    choose("Delete all 1 unarchived chat in folder");
+    const dialog = within(screen.getByRole("dialog", { name: "Delete every unarchived chat in Work?" }));
+    expect(dialog.getByText(/Archived chats stay/)).toBeVisible();
+    expect(dialog.getByText(/removes unsent drafts/)).toBeVisible();
+    fireEvent.click(dialog.getByRole("button", { name: "Delete 1 chat" }));
+    expect(await screen.findByText("Start the conversation")).toBeVisible();
+    expect(chatApi.remove).toHaveBeenCalledExactlyOnceWith(gguf.id);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(box()).toHaveValue("restore my draft"));
+    expect(chatApi.save).toHaveBeenCalledExactlyOnceWith(gguf);
+  });
+
+  it("keeps a failed deletion open with its draft and offers no misleading Undo", async () => {
+    vi.mocked(chatApi.remove).mockRejectedValueOnce(new Error("Read-only drive"));
+    await load(gguf);
+    type("important");
+    fireEvent.click(header().getByRole("button", { name: "Delete this chat" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete chat" }));
+    expect(await screen.findByText("Read-only drive")).toBeVisible();
+    expect(box()).toHaveValue("important");
+    expect(header().getByRole("button", { name: gguf.title })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(chatApi.save).not.toHaveBeenCalled();
+  });
+});

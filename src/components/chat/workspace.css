@@ -1,0 +1,7 @@
+.chat-page .chat-filters-toggle { justify-content: space-between; gap: 2px; }
+.chat-page .chat-filters-toggle .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); }
+.chat-page .chat-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(106px, 100%), 1fr)); gap: 8px; max-height: 30vh; overflow-y: auto; padding: 2px; }
+.chat-page .chat-filters select { max-width: 100%; }
+.chat-page .chat-item-main .truncate { max-width: 100%; }
+.chat-page .chat-item-title { max-width: 100%; }
+.chat-page .chat-item-meta { max-width: 100%; }

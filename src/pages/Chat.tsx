@@ -22,6 +22,8 @@ import { ChatList, type ChatListActions } from "../components/chat/ChatList";
 import { ChatSettingsPanel, ModelOptions } from "../components/chat/ChatSettingsPanel";
 import { Composer } from "../components/chat/Composer";
 import { useChatDrafts } from "../components/chat/useChatDrafts";
+import { useChatIndex } from "../components/chat/useChatIndex";
+import "../components/chat/workspace.css";
 import { LibraryPanel, type LibraryTab } from "../components/chat/LibraryPanel";
 import { MessageView } from "../components/chat/MessageView";
 import { LoadModel, StartEngine, loadsOnDemand } from "../components/chat/StartEngine";
@@ -121,6 +123,7 @@ export default function Chat({ onNavigate, active = true }: {
   const [chat, setChat] = useState<SavedChat>(() => blankChat(null));
   const { input, attachments, editingId, drafts, setInput, setAttachments, editDraft, clearDraft, rememberBlank,
     put: putDraft, peek: peekDraft } = useChatDrafts(chat.id);
+  const index = useChatIndex();
   const [attachError, setAttachError] = useState<string | null>(null);
   const [job, setJob] = useState<RunningJob | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -840,39 +843,49 @@ export default function Chat({ onNavigate, active = true }: {
     });
   };
 
-  /** Delete stored chats, with an Undo that stores the same chats again (same ids and dates). */
+  /** Only successful deletions close a chat or contribute an Undo action. */
   const deleteChats = async (ids: string[], label: string) => {
-    const copies: SavedChat[] = [];
+    const copies: { chat: SavedChat; restore: () => void }[] = [];
     let failed: unknown = null;
     for (const id of ids) {
       try {
-        copies.push(chatRef.current.id === id ? chatRef.current : await chatApi.get(id));
-        await chatApi.remove(id);
+        const c = chatRef.current.id === id ? chatRef.current : await chatApi.get(id);
+        if (!c || c.id !== id || jobRef.current?.chatId === id) throw new Error("The chat is unavailable or still replying.");
+        if (!await chatApi.remove(id)) throw new Error("The chat was already removed.");
+        const draft = peekDraft(id);
+        const restoreIndex = index.forget(id);
+        if (draft) putDraft(id);
+        copies.push({ chat: c, restore: () => { restoreIndex?.(); if (draft && !peekDraft(id)) putDraft(id, draft); } });
       } catch (e) {
         failed = e;
       }
     }
-    const wasOpen = ids.includes(chatRef.current.id);
+    const wasOpen = copies.some(copy => copy.chat.id === chatRef.current.id);
     if (wasOpen) newChat(null);
     refreshList();
     if (failed) notify({ tone: "bad", title: "Could not delete every chat", text: errorText(failed) });
     if (copies.length === 0) return;
+    const blankId = chatRef.current.id;
     notify({
       tone: "info",
-      title: label,
+      title: copies.length === ids.length ? label : `Deleted ${copies.length} of ${ids.length} chats`,
       duration: 10000,
       action: {
         label: "Undo",
         onClick: () => {
-          Promise.all(copies.map((c) => chatApi.save(c)))
-            .then(() => {
-              refreshList();
-              if (wasOpen && copies.length === 1 && !chatRef.current.created_at && chatRef.current.messages.length === 0) {
-                setCurrent(copies[0]);
-                lastChat.set(copies[0].id);
-              }
-            })
-            .catch((e) => notify({ tone: "bad", title: "Could not restore", text: errorText(e) }));
+          void Promise.allSettled(copies.map(async ({ chat, restore }) => {
+            const saved = await chatApi.save(chat);
+            restore();
+            if (wasOpen && copies.length === 1 && chatRef.current.id === blankId &&
+              !chatRef.current.created_at && !chatRef.current.messages.length && !peekDraft(blankId)) {
+              setCurrent(saved);
+              lastChat.set(saved.id);
+            }
+          })).then(outcomes => {
+            refreshList();
+            const failure = outcomes.find(result => result.status === "rejected");
+            if (failure) notify({ tone: "bad", title: "Could not restore every chat", text: errorText(failure.reason) });
+          });
         },
       },
     });
@@ -977,12 +990,14 @@ export default function Chat({ onNavigate, active = true }: {
   const shownTitle = displayTitle(chat.title);
   const hasUserMessage = chat.messages.some((m) => m.role === "user");
   const sideOpen = showSide && !focus;
+  const askDeleteCurrent = () => setDeleteTarget({ id: chat.id, title: chat.title, folder_id: chat.folder_id, pinned: chat.pinned, created_at: chat.created_at, updated_at: chat.updated_at, messages: chat.messages.length, model: null, snippet: null });
   const chatMenu: MenuEntry[] = [
     { label: "Rename", icon: "pencil", onSelect: () => setRenaming(shownTitle) },
     { label: naming ? "Naming..." : "Name with the model", icon: "sparkles", disabled: naming || !model || !hasUserMessage, onSelect: nameWithModel },
     { label: chat.pinned ? "Unpin" : "Pin to top", icon: "pin", disabled: !chat.created_at, onSelect: () => changeChat(chat.id, (c) => ({ ...c, pinned: !c.pinned })) },
     { label: "Export as Markdown", icon: "download", disabled: !chat.created_at, onSelect: () => exportChats([chat.id], "markdown") },
-    { label: "Delete chat", icon: "trash", danger: true, disabled: !chat.created_at || streamingHere, onSelect: () => setDeleteTarget({ id: chat.id, title: chat.title, folder_id: chat.folder_id, pinned: chat.pinned, created_at: chat.created_at, updated_at: chat.updated_at, messages: chat.messages.length, model: null, snippet: null }) },
+    { label: index.archived.has(chat.id) ? "Restore from archive" : "Archive chat", icon: "folder", disabled: !chat.created_at, onSelect: () => index.toggleArchive(chat.id) },
+    { label: "Delete chat", icon: "trash", danger: true, disabled: !chat.created_at || streamingHere, onSelect: askDeleteCurrent },
   ];
   const headerMenu: MenuEntry[] = [
     { label: `${header.engine ? "Hide" : "Show"} the engine picker`, icon: "engine", onSelect: () => toggleHeader("engine") },
@@ -1013,7 +1028,7 @@ export default function Chat({ onNavigate, active = true }: {
       {detectError && <Notice tone="error">{detectError}</Notice>}
 
       <div className={`chat-layout${sideOpen ? " with-side" : ""}${showList ? " list-open" : ""}${focus ? " focus" : ""}`}>
-        {!focus && <ChatList chats={summaries} folders={library.folders} query={query} onQuery={setQuery} currentId={chat.created_at ? chat.id : null} streamingId={job?.chatId ?? null} actions={listActions} drafts={drafts} activeId={chat.id} searchRef={searchRef} />}
+        {!focus && <ChatList chats={summaries} index={index} folders={library.folders} query={query} onQuery={setQuery} currentId={chat.created_at ? chat.id : null} streamingId={job?.chatId ?? null} actions={listActions} drafts={drafts} activeId={chat.id} searchRef={searchRef} />}
 
         <section
           className={`chat-main${dragOver ? " drag-over" : ""}`}
@@ -1048,11 +1063,12 @@ export default function Chat({ onNavigate, active = true }: {
                   <Icon name="pencil" size={12} className="chat-title-pencil" />
                 </button>
               )}
+              {index.archived.has(chat.id) && <span className="chip">Archived</span>}
               {folder && <span className="chip"><Icon name="folder" size={12} /> {folder.name}</span>}
               <span className="chat-title-actions">
                 {focus && model && <span className="chip subtle" title={model}>{modelLabel(model)}</span>}
                 <Button variant="ghost" size="sm" icon="plus" aria-label="New chat" title="New chat (Ctrl+Shift+O)" onClick={() => newChat(chatRef.current.folder_id)} />
-                {chat.created_at && <Button variant="ghost" size="sm" icon="trash" aria-label="Delete this chat" title="Delete this chat" disabled={streamingHere} onClick={() => chatMenu[4].onSelect?.()} />}
+                {chat.created_at && <Button variant="ghost" size="sm" icon="trash" aria-label="Delete this chat" title="Delete this chat" disabled={streamingHere} onClick={askDeleteCurrent} />}
                 <Button variant="ghost" size="sm" icon="monitor" aria-label={focus ? "Leave focus mode" : "Focus mode"} aria-pressed={focus} title={`${focus ? "Leave focus mode" : "Focus mode: only the conversation"} (Ctrl+Shift+M)`} onClick={toggleFocus} />
                 <Menu label="Chat actions" items={chatMenu} />
               </span>
@@ -1134,6 +1150,7 @@ export default function Chat({ onNavigate, active = true }: {
           )}
           {toolStatus && streamingHere && <p className="tools-status" role="status"><Icon name="wrench" size={12} /> {toolStatus}</p>}
           {toolsOn && toolSupport?.supported === false && <Notice tone="warn">Tools are on for this chat. {toolSupport.note}</Notice>}
+          {index.temporary && <Notice tone="warn">Local storage is unavailable. Archive, bookmark and branch links will last only in this window.</Notice>}
           {sendError && <Notice tone="error">{sendError}</Notice>}
           {suggestionsFor && (
             <ReplySuggestions
@@ -1243,14 +1260,17 @@ export default function Chat({ onNavigate, active = true }: {
           }
         >
           <p><strong>{displayTitle(deleteTarget.title)}</strong> and its {deleteTarget.messages} message{deleteTarget.messages === 1 ? "" : "s"} are removed from this PC. You can undo it for a few seconds afterwards; export it first to keep a copy for good.</p>
+          {drafts.has(deleteTarget.id) && <p>This also removes the unsent draft in this window.</p>}
         </Modal>
       )}
 
       {folderDelete && (() => {
-        const ids = summaries.filter((c) => c.folder_id === folderDelete.id).map((c) => c.id);
+        const folderChats = summaries.filter(c => c.folder_id === folderDelete.id);
+        const ids = folderChats.filter(c => !index.archived.has(c.id)).map(c => c.id);
+        const held = ids.length < folderChats.length;
         return (
           <Modal
-            title={`Delete every chat in ${folderDelete.name}?`}
+            title={`Delete every ${held ? "unarchived " : ""}chat in ${folderDelete.name}?`}
             onClose={() => setFolderDelete(null)}
             footer={
               <>
@@ -1258,7 +1278,7 @@ export default function Chat({ onNavigate, active = true }: {
                 <Button
                   variant="danger"
                   icon="trash"
-                  disabled={ids.length === 0}
+                  disabled={ids.length === 0 || (!!job && ids.includes(job.chatId))}
                   onClick={() => {
                     const f = folderDelete;
                     setFolderDelete(null);
@@ -1270,7 +1290,8 @@ export default function Chat({ onNavigate, active = true }: {
               </>
             }
           >
-            <p>The {ids.length} chat{ids.length === 1 ? "" : "s"} in <strong>{folderDelete.name}</strong> are removed from this PC. The folder, its settings and its memories stay. You can undo it for a few seconds afterwards.</p>
+            <p>The {ids.length} chat{ids.length === 1 ? "" : "s"} in <strong>{folderDelete.name}</strong> are removed from this PC. {held && "Archived chats stay. "}The folder, its settings and its memories stay. You can undo it for a few seconds afterwards.</p>
+            {ids.some(id => drafts.has(id)) && <p>This also removes unsent drafts for these chats.</p>}
           </Modal>
         );
       })()}
