@@ -4,7 +4,6 @@ import {
   runnableFile,
   type OptimizeRequest,
   api,
-  benchApi,
   ENGINE_NAMES,
   GOAL_LABELS,
   optimizeApi,
@@ -17,6 +16,8 @@ import {
 } from "../lib/api";
 import { bytes, errorText } from "../lib/format";
 import { Button, Card, CardHeader, EmptyState, EvidenceTag, Icon, Notice, PageHeader, SegmentedControl, Section, Select, Skeleton, Stat, TableWrap, TextInput, useToast } from "../components/ui";
+import { ComparePlans, type PlanSnapshot } from "../components/optimize/ComparePlans";
+import { VerifyPlan } from "../components/optimize/VerifyPlan";
 import { ResponseChecks } from "../components/optimize/ResponseChecks";
 import PromptBuilder, { CopyButton } from "./OptimizePrompts";
 import { TunePanel } from "../components/optimize/TunePanel";
@@ -38,11 +39,15 @@ const CONTEXTS = [8192, 16384, 32768, 65536, 131072, 262144];
 
 /** A library file whose name matches an engine's model id, for the memory estimate. */
 export function matchFile(modelId: string, files: LibraryFile[]): LibraryFile | null {
-  const norm = (s: string) => s.toLowerCase().replace(/\.gguf$/, "").replace(/[^a-z0-9]/g, "");
+  const norm = (s: string) => s.toLowerCase().replace(/\.gguf$/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   const id = norm(modelId.split("/").pop() ?? modelId);
   if (!id) return null;
   const usable = files.filter(runnableFile);
-  return usable.find((f) => norm(f.file_name) === id) ?? usable.find((f) => norm(f.file_name).includes(id) || id.includes(norm(f.file_name))) ?? null;
+  const exact = usable.filter((f) => norm(f.file_name) === id);
+  if (exact.length > 0) return exact.length === 1 ? exact[0] : null;
+  // Avoid partial numeric matches such as 8B against 18B. Only allow a suffix on the file, e.g. a quantization.
+  const similar = usable.filter((f) => norm(f.file_name).startsWith(id + "-"));
+  return similar.length === 1 ? similar[0] : null;
 }
 
 function ctxLabel(n: number): string {
@@ -57,6 +62,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
   // running engine's, and the page links back to where it came from.
   const prefilled = useRef(prefill);
   const [fromProfile, setFromProfile] = useState<string | null>(prefill?.profile ?? null);
+  const [pin, setPin] = useState<PlanSnapshot | null>(null);
   const [created, setCreated] = useState<string | null>(null);
   const [engines, setEngines] = useState<EngineStatus[] | null>(null);
   const [library, setLibrary] = useState<LibraryFile[]>([]);
@@ -81,7 +87,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
       if (picked.current || prefilled.current?.engine || prefilled.current?.model) return;
       if (first) {
         setEngine(first.kind);
-        const m = first.models.find((x) => x.loaded && !x.embedding) ?? first.models.find((x) => !x.embedding);
+        const m = first.models.find((x) => x.loaded && !x.embedding && !x.remote) ?? first.models.find((x) => !x.embedding && !x.remote);
         if (m) setModel(m.id);
       }
     }).catch(() => setEngines([]));
@@ -91,7 +97,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
 
   const running = useMemo(() => (engines ?? []).find((e) => e.running && e.kind === engine) ?? null, [engines, engine]);
   const models = useMemo(() => {
-    const ids = (running?.models ?? []).filter((m) => !m.embedding).map((m) => m.id);
+    const ids = (running?.models ?? []).filter((m) => !m.embedding && !m.remote).map((m) => m.id);
     return [...new Set(ids)];
   }, [running]);
   const files = useMemo(() => library.filter(runnableFile), [library]);
@@ -115,6 +121,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
   const busy = engines === null || (!!request && !current);
   useEffect(() => {
     setError(null);
+    setCreated(null);
     if (!request) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
@@ -144,7 +151,8 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
       }
       const clash = (await api.profilesList()).find((p) => p.name.toLowerCase() === profile.name.toLowerCase());
       if (clash && !window.confirm(`A profile named "${clash.name}" already exists. Replace it?`)) return;
-      if (clash && clash.name !== profile.name) await api.profileDelete(clash.name);
+      // Preserve the existing spelling on a case-only clash. Deleting first would lose it on a failed write.
+      if (clash) profile.name = clash.name;
       await api.profileSave(profile);
       setCreated(profile.name);
       notify({ title: "Profile created", text: `${profile.name} is on the Profiles page.`, tone: "ok" });
@@ -153,31 +161,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
     }
   }
 
-  async function verify() {
-    if (!rec || !running) return;
-    try {
-      await benchApi.runTyped({
-        run_type: "multi-agent",
-        base_url: running.base_url,
-        model: model || rec.profile.model,
-        api_key: null,
-        engine: running.kind,
-        engine_version: running.version,
-        profile: { ...rec.profile, name: profileName.trim() || rec.profile.name },
-        thinking: null,
-        suite: null,
-        levels: rec.verify_levels,
-        agent_turns: null,
-        label: `Optimize: ${GOAL_LABELS[rec.goal]}, ${rec.slots} slot${rec.slots === 1 ? "" : "s"}`,
-        gpu_sampling: true,
-      });
-      notify({ title: "Multi-agent run started", text: `Levels ${rec.verify_levels.join(", ")}. Follow it on the Benchmarks page.`, tone: "info" });
-    } catch (e) {
-      setError(errorText(e));
-    }
-  }
-
-  const vram = hardware ? Math.max(0, ...hardware.gpus.map((g) => g.vram_total_mb)) * 1_048_576 : 0;
+  const vram = rec?.fit?.vram_bytes ?? (hardware ? Math.max(0, ...hardware.gpus.map((g) => g.vram_total_mb)) * 1_048_576 : 0);
   const client = rec?.clients[clientTab] ?? null;
 
   return (
@@ -263,13 +247,14 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
               <Stat label="Context per slot" value={ctxLabel(rec.context_per_slot)} hint={`${ctxLabel(rec.total_context)} in total`} />
               <Stat label="KV cache" value={rec.kv_cache} hint={rec.kv_per_slot_bytes != null ? `${bytes(rec.kv_per_slot_bytes)} per slot` : "no header to size it"} />
               <Stat
-                label="Expected VRAM"
+                label="Estimated total memory"
                 value={rec.fit ? bytes(rec.fit.total_bytes) : "n/a"}
                 tone={!rec.fit ? undefined : rec.fit.verdict === "fits_vram" ? "ok" : rec.fit.verdict === "partial_offload" ? "warn" : "bad"}
                 hint={rec.fit ? `${rec.fit.verdict === "fits_vram" ? "fits" : rec.fit.verdict === "partial_offload" ? "spills to RAM" : "does not fit"}${vram ? ` in ${bytes(vram)}` : ""} (estimate)` : "pick the model file"}
               />
             </div>
 
+            {request && <ComparePlans current={{ rec, request }} pinned={pin} pin={setPin} />}
             {rec.warnings.map((w) => <Notice key={w} tone="warn">{w}</Notice>)}
 
             <Section title="Settings" hint={`${GOAL_LABELS[rec.goal]} on ${ENGINE_NAMES[rec.engine]}`}>
@@ -328,14 +313,6 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
                   <TextInput label="Profile name" value={profileName} onChange={(e) => setProfileName(e.target.value)} />
                   <span className="spacer" />
                   <Button variant="primary" icon="plus" onClick={() => void createProfile()}>Create profile</Button>
-                  <Button
-                    icon="benchmarks"
-                    disabled={!running}
-                    title={running ? undefined : `Start ${ENGINE_NAMES[engine]} first`}
-                    onClick={() => void verify()}
-                  >
-                    Verify with the multi-agent benchmark
-                  </Button>
                 </div>
                 {created && (
                   <div style={{ marginTop: 12 }}>
@@ -347,9 +324,7 @@ function Optimizer({ prefill }: { prefill: OptimizePrefill | null }) {
                     </Notice>
                   </div>
                 )}
-                <div className="small muted" style={{ marginTop: 8 }}>
-                  The benchmark runs {rec.verify_levels.join(", ")} agent{rec.verify_levels.length === 1 && rec.verify_levels[0] === 1 ? "" : "s"} against the running engine; load the model with this profile first so the slots match.
-                </div>
+                {request && <VerifyPlan rec={rec} request={request} running={running} profileName={profileName} refresh={setEngines} />}
               </Card>
             </Section>
 

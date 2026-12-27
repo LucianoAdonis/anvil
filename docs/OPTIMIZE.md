@@ -12,7 +12,7 @@ Optimize opens with Plain chat unless another page supplies a goal. You can also
 - **KV cache type**: f16 when it fits, q8_0 before giving up context. q4_0 is never suggested.
 - **Flash attention**, **GPU layers** or, for a mixture-of-experts model on llama.cpp, **expert offload** (`--n-cpu-moe N`, with the equivalent `-ot` pattern). When a model is split between GPU and RAM, the plan leaves 1.5 GiB more VRAM free than usual, because the fit estimate ran about 1.6 GB short on a split 95B model.
 - **Batch sizes** on llama.cpp, **speculative decoding** (a draft model, MTP layers found in the header, or Strata's MTP drafting; off on llama.cpp when part of the model sits in RAM, where MTP made a 95B MoE 2.5 times slower and a DSpark draft model made DeepSeek V4.1 Flash about 9 times slower; the profile preview gives the same warning when you set it up by hand), **thinking**, **structured output** and **temperature**.
-- The **expected VRAM** from the fit estimator.
+- The **estimated total memory** for the model and context. The GPU budget and any spill to host RAM are separate.
 
 Every setting carries its evidence:
 
@@ -25,7 +25,9 @@ Every setting carries its evidence:
 
 The measured facts used: thinking off made an extraction job 4.2 times faster; LM Studio wrote 1.7 times more in total with 4 slots and enforced JSON schemas; Strata 0.2.21 gained nothing from parallel slots and did not enforce schemas; llama-server with 4 slots served four agents at 74.8 tok/s against 50.4 for one; with a MoE model's experts in RAM, `-b 4096 -ub 4096` read prompts 5.5 times faster and four agents shared about the throughput of one; the drive changed load time only.
 
-**Create profile** saves the recommendation as an ordinary profile. **Verify with the multi-agent benchmark** starts the multi-agent run against the running engine with levels 1, N/2 and N ([MULTI-AGENT.md](MULTI-AGENT.md)); load the model with the profile first so the slots match.
+**Pin recommendation** holds a plan in memory. Change the inputs to compare goals, files, requested thinking, parallel slots, context, draft settings and memory estimates. Turn off **Show differences only** to inspect matching settings. Check the GGUF selection before using the estimate. Ambiguous file names need a manual choice.
+
+**Create profile** saves the recommendation as an ordinary profile. Load the model with this profile before testing. Choose **Refresh loaded models** to detect the current setup. **Verify with the multi-agent benchmark** checks the running endpoint, engine version, model identity, quantization and advertised context once more before starting the run at the listed [agent levels](MULTI-AGENT.md). A missing, ambiguous, hosted or unloaded target blocks the run. A name match cannot prove that the engine applied the profile. Check the resulting benchmark for observed thinking and reported slots.
 
 For the subagent and coding goals the page also generates client configs for the same endpoint, built on the Integrations generator: Claude Code (the env block plus one `.claude/agents/<role>.md` file per agent, `model: inherit`) and OpenCode (the provider plus one `"mode": "subagent"` entry per agent).
 
@@ -39,13 +41,14 @@ For llama.cpp with a model file picked, **Check it with real runs** runs the tun
 
 Seven templates: troubleshoot slow speed, choose a model for a task, tune settings for multiple agents, explain a benchmark result, plan an upgrade, write a system prompt for this model, review a config. Their dropdowns are filled from this machine (engines, their models, library files, profiles, saved results, hardware with its build tier, drives with measured speeds). Goals, tools, constraints, symptoms and budgets also accept your own options ("Add your own..."), kept in `~/Anvil/prompts.json`.
 
-The Markdown preview filters common credential patterns, URLs, local address forms, the install ID when available, and user home directories. Automatically included profile flags are restricted to numeric and Boolean tuning options. **Omit setup details** removes the generated machine and profile details, model selection, engine selection, drives and configuration from the prompt. It keeps the selected benchmark summary and user-written text. Review the preview before copying. Free text can still contain private information.
+The Markdown preview filters common credential patterns, URLs, local address forms, the install ID when available, and user home directories. Automatically included profile flags are restricted to numeric and Boolean tuning options. **Omit setup details** removes the generated machine and profile details, model selection, engine selection, drives and configuration from the prompt. It keeps user-written text and the selected benchmark summary, excluding its engine and GPU details. Review the preview before copying. Free text can still contain private information.
 
 Benchmark summaries distinguish requested and observed thinking, reported and assumed slots, local and imported measurements, failed or incomplete requests and available variation estimates. Code, tool and quality checks include aggregate outcomes only. The prompt leaves out raw validity notes, answers, source code, tool arguments and request errors.
 
-**Review and revise** opens a freshly filtered copy of a saved prompt. Inspect and edit it before copying, or save a revision as another prompt. The newest 100 saved prompts live in `prompts.json`. The desktop applies additional filtering when storing them.
+**Review and revise** opens a freshly filtered copy of a saved prompt. Inspect and edit it before copying, or save a revision as another prompt. The newest 100 saved prompts live in `prompts.json`. Saving a revision requires a free spot so it cannot displace an older entry. The desktop applies additional filtering when storing them.
 
 Code: `crates/anvil-core/src/optimize.rs`, `crates/anvil-core/src/prompts.rs`, `src/lib/prompts.ts`, `src/pages/Optimize.tsx`, `src/pages/OptimizePrompts.tsx`.
+
 ## Response checks
 
 Open **Optimize → Response checks** to evaluate replies locally. Supply a baseline and a candidate for the same task, or just one reply. Use the same generation settings apart from the change you want to test. The app cannot verify how the replies were produced.
