@@ -67,6 +67,16 @@ fn invalid(message: &str) -> Error {
     Error::Invalid(message.into())
 }
 
+/// Windows accepts mixed leading separators for network paths. Check both
+/// the supplied path and its canonical parent, which can traverse a junction.
+fn local_path(path: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    if let Some(Component::Prefix(prefix)) = path.components().next() {
+        return matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_));
+    }
+    !matches!(path.as_os_str().as_encoded_bytes(), [b'/' | b'\\', b'/' | b'\\', ..])
+}
+
 /// File writes are for the configuration types and source examples rendered by
 /// the app. In particular a shell snippet cannot be saved as a configuration.
 fn target(path: &Path, file: &GeneratedFile) -> Result<PathBuf> {
@@ -75,8 +85,7 @@ fn target(path: &Path, file: &GeneratedFile) -> Result<PathBuf> {
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or_else(|| invalid("Choose a file to save to."))?;
-    if raw.starts_with("//")
-        || raw.starts_with(r"\\")
+    if !local_path(path)
         || raw.ends_with(['/', '\\'])
         || name.contains(':')
         || raw
@@ -102,7 +111,7 @@ fn target(path: &Path, file: &GeneratedFile) -> Result<PathBuf> {
     let parent = parent
         .canonicalize()
         .map_err(|_| invalid("Choose an existing folder that Anvil can open."))?;
-    if !parent.is_dir() {
+    if !local_path(&parent) || !parent.is_dir() {
         return Err(invalid("Choose an existing folder."));
     }
     // A parent alias must resolve to the location shown to the user. A file
@@ -200,6 +209,11 @@ fn compare(old: Option<&Value>, new: &Value, pointer: &str, changes: &mut Vec<Ch
     }
     let state = match old {
         None => Difference::Missing,
+        Some(Value::Object(fields)) if new.as_object().is_some_and(|obj| obj.is_empty()) => {
+            // Merging an empty object preserves every existing child.
+            *kept += fields.len();
+            Difference::Match
+        }
         Some(v) if v == new => Difference::Match,
         Some(v) if v.is_array() || v.is_object() || new.is_array() || new.is_object() => Difference::Structure,
         _ => Difference::Different,
@@ -422,6 +436,45 @@ mod tests {
         let merged: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
         assert_eq!(merged["env"]["private-name"], "private-value");
         assert_eq!(merged["list"], json!([2]));
+    }
+
+    #[test]
+    fn network_and_device_prefixes_are_never_local() {
+        for name in [
+            r"//share/server/file.json",
+            r"\\share\server\file.json",
+            r"/\share\server\file.json",
+            r"\/share/server/file.json",
+            r"\\?\UNC\share\server\file.json",
+            r"\\.\device\file.json",
+        ] {
+            assert!(!local_path(Path::new(name)), "{name}");
+        }
+        assert!(local_path(Path::new("settings.json")));
+        assert!(local_path(Path::new(r"C:\settings.json")));
+        #[cfg(windows)]
+        assert!(local_path(Path::new(r"\\?\C:\settings.json")));
+    }
+
+    #[test]
+    fn an_empty_generated_mcp_group_preserves_every_existing_server() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("mcp.json");
+        let old = r#"{"mcpServers":{"first":{},"second":{}},"other":true}"#;
+        fs::write(&path, old).unwrap();
+        let review = inspect(&path, &file(r#"{"mcpServers":{}}"#)).unwrap();
+        assert_eq!(review.action, Action::Unchanged);
+        assert_eq!(review.kept, 3);
+        assert_eq!(review.changes[0].field, "/mcpServers");
+        assert_eq!(review.changes[0].state, Difference::Match);
+        let changed = inspect(&path, &file(r#"{"mcpServers":{},"other":false}"#)).unwrap();
+        assert_eq!(changed.action, Action::Merge);
+        assert_eq!(changed.kept, 2);
+        assert!(!changed.changes.iter().any(|c| c.state == Difference::Structure));
+        let missing = inspect(&path, &file(r#"{"new":{}}"#)).unwrap();
+        assert_eq!(missing.changes[0].state, Difference::Missing);
+        let scalar = inspect(&path, &file(r#"{"other":{}}"#)).unwrap();
+        assert_eq!(scalar.changes[0].state, Difference::Structure);
     }
 
     #[test]
