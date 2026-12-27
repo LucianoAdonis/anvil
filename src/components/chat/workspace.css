@@ -5,3 +5,42 @@
 .chat-page .chat-item-main .truncate { max-width: 100%; }
 .chat-page .chat-item-title { max-width: 100%; }
 .chat-page .chat-item-meta { max-width: 100%; }
+
+.chat-page .msg-actions { flex-wrap: wrap; }
+.chat-page .msg.bookmarked .msg-actions, .chat-page .msg.thread-match .msg-actions { opacity: 1; }
+.chat-page .msg.thread-match .bubble { outline: 2px solid var(--accent); outline-offset: 3px; }
+.chat-page .msg-action[aria-pressed="true"], .chat-page .thread-controls [aria-pressed="true"] {
+  color: var(--text);
+  background: var(--accent-soft);
+}
+.chat-page .msg-action[aria-pressed="true"] svg { fill: currentColor; }
+.chat-page .thread-tools {
+  display: grid;
+  gap: 6px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  max-height: 30vh;
+  overflow: auto;
+}
+.chat-page .thread-controls, .chat-page .thread-snippet { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.chat-page .thread-snippet { flex-wrap: nowrap; min-width: 0; }
+.chat-page .thread-controls [type="search"] { flex: 1 1 130px; min-width: 0; }
+.chat-page .thread-controls select { max-width: min(180px, 100%); }
+.chat-page .thread-tools :is(input, select) { padding: 5px 8px; font-size: 12px; }
+.chat-page .thread-snippet mark { background: var(--accent-soft); color: var(--text); font-weight: bold; }
+.chat-page .attachment-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: zoom-in;
+  overflow-wrap: anywhere;
+}
+.chat-page .attachment-preview:hover { text-decoration: underline; }
+.chat-page .chat-preview textarea { width: 100%; min-height: min(45vh, 440px); font-family: var(--mono); resize: vertical; }
+.chat-page .msg-attachments li.image .chat-preview img.attachment-large { max-height: 65vh; max-width: 100%; margin: auto; }
+.chat-page .chat-preview h2 { overflow-wrap: anywhere; }

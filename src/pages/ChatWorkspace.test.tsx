@@ -243,3 +243,200 @@ describe("Local chat organization", () => {
     expect(chatApi.save).not.toHaveBeenCalled();
   });
 });
+
+const convo: SavedChat = {
+  ...gguf, messages: [
+    { ...gguf.messages[0], content: "The first location", attachments: [{ kind: "text", name: "project.txt", mime: "text/plain", data: "<b>private contents</b>" }] },
+    { ...gguf.messages[1], content: "Another LOCATION", reasoning: "private thoughts", tool_calls: [{ type: "assistant", step: 1, content: "private tool trace", reasoning: "" }] },
+    { ...kv.messages[0], content: "A third prompt" },
+    { ...kv.messages[1], content: "~~~ts\nconst total = 3\n~~~", stats: { ...kv.messages[1].stats!, finish_reason: "length" } },
+  ],
+};
+
+describe("Finding and reusing conversation messages", () => {
+  const tools = () => within(screen.getByRole("region", { name: "Conversation navigator" }));
+  const find = () => tools().getByRole("searchbox", { name: "Find in this chat" });
+  const choose = (value: string) => fireEvent.change(tools().getByLabelText("Show messages"), { target: { value } });
+  const start = () => fireEvent.click(header().getByRole("button", { name: "Find in this chat" }));
+
+  it("jumps between matching messages, handles keyboard navigation, and leaves excluded data out of search", async () => {
+    await load(convo);
+    fireEvent.keyDown(window, { ctrlKey: true, key: "f" });
+    expect(find()).toHaveFocus();
+    fireEvent.change(find(), { target: { value: "LOCATION" } });
+    expect(tools().getByText("1 of 2")).toBeVisible();
+    expect(tools().getByText("location", { selector: "mark" })).toBeVisible();
+    fireEvent.keyDown(find(), { key: "Enter" });
+    expect(tools().getByText("2 of 2")).toBeVisible();
+    expect(document.querySelector(".msg.thread-match")).toHaveAttribute("data-message-id", "a2");
+    fireEvent.keyDown(find(), { key: "Enter", shiftKey: true });
+    expect(document.querySelector(".msg.thread-match")).toHaveAttribute("data-message-id", "u2");
+    for (const value of ["private contents", "private thoughts", "private tool trace"]) {
+      fireEvent.change(find(), { target: { value } });
+      expect(tools().getByText("No matching messages")).toBeVisible();
+    }
+    fireEvent.change(find(), { target: { value: "project.txt" } });
+    expect(tools().getByText("1 of 1")).toBeVisible();
+    fireEvent.keyDown(find(), { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Conversation navigator" })).toBeNull();
+    expect(api.jobCancel).not.toHaveBeenCalled();
+    noSend();
+  });
+
+  it("navigates prompts, code blocks, cut-off replies, tools and attachments", async () => {
+    await load(convo);
+    start();
+    choose("user");
+    expect(tools().getByText("1 of 2")).toBeVisible();
+    for (const [value, expected] of [["code", "a1"], ["problems", "a1"], ["tools", "a2"], ["files", "u2"]]) {
+      choose(value);
+      expect(tools().getByText("1 of 1")).toBeVisible();
+      expect(document.querySelector(".msg.thread-match")).toHaveAttribute("data-message-id", expected);
+    }
+    expect(chatApi.save).not.toHaveBeenCalled();
+    noSend();
+  });
+
+  it("remembers bookmarked messages by chat and message IDs, never by text", async () => {
+    const app = await load(convo);
+    const mark = thread().getAllByRole("button", { name: "Bookmark message" })[1];
+    fireEvent.click(mark);
+    expect(mark).toHaveAttribute("aria-pressed", "true");
+    expect(localStorage.getItem("anvil.chat.index.v1")).toContain("a2");
+    expect(localStorage.getItem("anvil.chat.index.v1")).not.toContain("LOCATION");
+    app.unmount();
+    await load(convo);
+    start();
+    choose("bookmarks");
+    expect(tools().getByText("1 of 1")).toBeVisible();
+    expect(document.querySelector(".msg.thread-match")).toHaveAttribute("data-message-id", "a2");
+    fireEvent.click(list().getByRole("button", { name: "Filter chats" }));
+    fireEvent.change(list().getByLabelText("Chat status"), { target: { value: "bookmarks" } });
+    expect(list().getAllByRole("listitem")).toHaveLength(1);
+    fireEvent.click(thread().getAllByRole("button", { name: "Bookmark message" })[1]);
+    expect(tools().getByText("No matching messages")).toBeVisible();
+    expect(chatApi.save).not.toHaveBeenCalled();
+    noSend();
+  });
+
+  it("previews a conversation excerpt in chronological order, copies it, and appends it to a draft", async () => {
+    const user = userEvent.setup();
+    const write = vi.spyOn(navigator.clipboard, "writeText");
+    try {
+      await load(convo);
+      type("existing draft");
+      start();
+      fireEvent.click(tools().getByRole("button", { name: "Next match" }));
+      fireEvent.click(tools().getByRole("button", { name: "Include in excerpt" }));
+      fireEvent.click(tools().getByRole("button", { name: "Previous match" }));
+      fireEvent.click(tools().getByRole("button", { name: "Include in excerpt" }));
+      fireEvent.click(tools().getByRole("button", { name: "Review excerpt (2)" }));
+      const dialog = within(screen.getByRole("dialog", { name: "Review excerpt" }));
+      const excerpt = "**You**\n\nThe first location\n\n**Assistant**\n\nAnother LOCATION";
+      expect(dialog.getByLabelText("Excerpt text")).toHaveValue(excerpt);
+      write.mockRejectedValueOnce(new Error("Denied"));
+      await user.click(dialog.getByRole("button", { name: "Copy excerpt" }));
+      expect(await dialog.findByRole("alert")).toHaveTextContent("Clipboard unavailable");
+      await user.click(dialog.getByRole("button", { name: "Copy excerpt" }));
+      expect(write).toHaveBeenLastCalledWith(excerpt);
+      await user.click(dialog.getByRole("button", { name: "Add quote to draft" }));
+      expect(box()).toHaveValue("existing draft\n\n> " + excerpt.split("\n").join("\n> ") + "\n\n");
+      noSend();
+      expect(chatApi.save).not.toHaveBeenCalled();
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it("previews attached text literally and never embeds an imported remote image", async () => {
+    const msg = convo.messages[0];
+    await load({ ...convo, messages: [{ ...msg, attachments: [
+      ...msg.attachments, { kind: "image", mime: "image/png", data: "https://invalid.example/image.png", name: "remote.png" },
+    ] }] });
+    expect(document.querySelector('img[src^="https://"]')).toBeNull();
+    fireEvent.click(thread().getByRole("button", { name: "Preview project.txt" }));
+    const dialog = within(screen.getByRole("dialog", { name: "project.txt" }));
+    expect(dialog.getByLabelText("Attached text")).toHaveValue("<b>private contents</b>");
+    expect(dialog.queryByText("private contents")).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    expect(thread().getByText(/Image unavailable/)).toBeVisible();
+    noSend();
+  });
+});
+
+describe("Conversation navigation edge cases", () => {
+  it("jumps from a sidebar content search and clears the navigator on chat switch", async () => {
+    await load(kv);
+    vi.mocked(chatApi.list).mockImplementationOnce(async () => [{ ...f.chatSummary(gguf), snippet: "Another LOCATION" }, f.chatSummary(kv)]);
+    vi.mocked(chatApi.get).mockResolvedValueOnce(convo);
+    fireEvent.change(list().getByRole("searchbox", { name: "Search chats" }), { target: { value: "Another" } });
+    await list().findByText("Another LOCATION");
+    await open(gguf);
+    expect(screen.getByRole("searchbox", { name: "Find in this chat" })).toHaveValue("Another");
+    await waitFor(() => expect(document.querySelector(".msg.thread-match")).toHaveAttribute("data-message-id", "a2"));
+    await open(kv);
+    expect(screen.queryByRole("searchbox", { name: "Find in this chat" })).toBeNull();
+    expect(document.querySelector(".msg.thread-match")).toBeNull();
+    noSend();
+  });
+
+  it("keeps a delayed reply out of search until its reveal is finished", async () => {
+    await load({ ...gguf, settings: { ...gguf.settings, delivery: {
+      mode: "whole", delay: "fixed", seconds: 60, split: false, chars_per_second: 30, min_seconds: 0, max_seconds: 60,
+    } } });
+    type("What is next?");
+    fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
+    await act(async () => {});
+    const delta = vi.mocked(api.onChatDelta).mock.calls.at(-1)![0];
+    const done = vi.mocked(api.onJobDone).mock.calls.at(-1)![0];
+    act(() => delta({ job: 31, content: "Delayed reply", reasoning: "" }));
+    fireEvent.keyDown(window, { metaKey: true, key: "f" });
+    const search = screen.getByRole("searchbox", { name: "Find in this chat" });
+    fireEvent.change(search, { target: { value: "Delayed reply" } });
+    expect(screen.getByText("No matching messages")).toBeVisible();
+    act(() => done({ job: 31, kind: "chat", ok: true, message: "done", value: null }));
+    expect(screen.getByText("No matching messages")).toBeVisible();
+    fireEvent.click(thread().getByRole("button", { name: "Show all" }));
+    expect(screen.getByText("1 of 1")).toBeVisible();
+    expect(screen.getByText("Delayed reply", { selector: "mark" })).toBeVisible();
+  });
+
+  it("isolates duplicate or invalid imported message IDs without rewriting the chat", async () => {
+    const duplicate = { ...gguf.messages[1], id: "private file:/example/path" };
+    await load({ ...gguf, messages: [...gguf.messages, { ...gguf.messages[0], content: "Also a prompt" }, duplicate] });
+    const marks = thread().getAllByRole("button", { name: "Bookmark message" });
+    fireEvent.click(marks[2]);
+    expect(marks[0]).toHaveAttribute("aria-pressed", "false");
+    expect(marks[2]).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(marks[3]);
+    expect(localStorage.getItem("anvil.chat.index.v1")).not.toContain("private file");
+    expect(chatApi.save).not.toHaveBeenCalled();
+    noSend();
+  });
+
+  it("can undo a bookmarked deletion without restoring a different deleted message", async () => {
+    await load(convo);
+    fireEvent.click(thread().getAllByRole("button", { name: "Bookmark message" })[1]);
+    fireEvent.click(thread().getAllByRole("button", { name: "Delete this reply" })[0]);
+    expect(localStorage.getItem("anvil.chat.index.v1")).not.toContain("a2");
+    const undo = screen.getByRole("button", { name: "Undo" });
+    fireEvent.click(thread().getAllByRole("button", { name: "Delete this reply" })[0]);
+    fireEvent.click(undo);
+    expect(thread().getAllByRole("button", { name: "Bookmark message" })[1]).toHaveAttribute("aria-pressed", "true");
+    expect(vi.mocked(chatApi.save).mock.calls.at(-1)![0].messages.map(m => m.id)).toEqual(["u2", "a2", "u1"]);
+  });
+
+  it("keeps the draft, bookmarks and original messages when an edit cannot fit", async () => {
+    vi.mocked(chatApi.modelCaps).mockResolvedValueOnce({ vision: false, context_length: 1, source: "engine" });
+    await load(gguf);
+    fireEvent.click(thread().getAllByRole("button", { name: "Bookmark message" })[1]);
+    fireEvent.click(thread().getByRole("button", { name: "Edit" }));
+    type("an oversized edit");
+    fireEvent.click(screen.getByRole("button", { name: /^(Re)?[Ss]end/ }));
+    expect(await screen.findByText(/longer than the model's context allows/)).toBeVisible();
+    expect(box()).toHaveValue("an oversized edit");
+    expect(thread().getAllByRole("button", { name: "Bookmark message" })[1]).toHaveAttribute("aria-pressed", "true");
+    expect(chatApi.save).not.toHaveBeenCalled();
+    noSend();
+  });
+});

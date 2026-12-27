@@ -1,4 +1,26 @@
 import { useCallback, useRef, useState } from "react";
+import type { SavedChat } from "../../lib/api";
+
+const validId = (v: unknown): v is string => typeof v === "string" && /^[a-zA-Z0-9-]{1,64}$/.test(v);
+
+/** Imported message IDs can be duplicated or contain arbitrary text. Isolate them on opening,
+ * without storing a chat or putting those values into the navigation index. */
+export function identifyMessages(chat: SavedChat): SavedChat {
+  const taken = new Set(chat.messages.map(m => m.id));
+  const seen = new Set<string>();
+  let replacement = 0;
+  const messages = chat.messages.map(m => {
+    if (validId(m.id) && !seen.has(m.id)) {
+      seen.add(m.id);
+      return m;
+    }
+    let id: string;
+    do { id = `import-${++replacement}`; } while (taken.has(id));
+    taken.add(id);
+    return { ...m, id };
+  });
+  return { ...chat, messages };
+}
 
 // Local navigation preferences live outside chat files, their exports, and model requests.
 const KEY = "anvil.chat.index.v1";
@@ -12,13 +34,13 @@ function loadIndex(): Index {
   const empty: Index = { archived: new Set(), bookmarks: new Map(), parents: new Map() };
   try {
     const data = JSON.parse(localStorage.getItem(KEY) ?? "null");
-    const ids = (v: unknown): string[] => Array.isArray(v) ? v.filter(id => typeof id === "string") : [];
+    const ids = (v: unknown): string[] => Array.isArray(v) ? v.filter(validId) : [];
     const pairs = (v: unknown): [string, unknown][] => Array.isArray(v)
-      ? v.filter(pair => Array.isArray(pair) && pair.length === 2 && typeof pair[0] === "string") : [];
+      ? v.filter(pair => Array.isArray(pair) && pair.length === 2 && validId(pair[0])) : [];
     return {
       archived: new Set(ids(data?.archived)),
       bookmarks: new Map(pairs(data?.bookmarks).map(([id, messages]) => [id, new Set(ids(messages))])),
-      parents: new Map(pairs(data?.parents).filter((pair): pair is [string, string] => typeof pair[1] === "string")),
+      parents: new Map(pairs(data?.parents).filter((pair): pair is [string, string] => validId(pair[1]) && pair[0] !== pair[1])),
     };
   } catch { return empty; }
 }
@@ -51,6 +73,18 @@ export function useChatIndex() {
     else next.bookmarks.delete(chatId);
   }), [change]);
 
+  /** Edits and regenerations can replace several messages in one step. */
+  const trimBookmarks = useCallback((chatId: string, messages: { id: string }[]) => {
+    const marks = current.current.bookmarks.get(chatId);
+    if (!marks?.size) return;
+    const keep = new Set(messages.filter(m => marks.has(m.id)).map(m => m.id));
+    if (keep.size === marks.size) return;
+    change(next => {
+      if (keep.size) next.bookmarks.set(chatId, keep);
+      else next.bookmarks.delete(chatId);
+    });
+  }, [change]);
+
   const toggleArchive = useCallback((id: string) => change(next => {
     if (next.archived.has(id)) next.archived.delete(id);
     else next.archived.add(id);
@@ -78,7 +112,7 @@ export function useChatIndex() {
     });
   }, [change]);
 
-  return { ...index, toggleBookmark, toggleArchive, recordBranch, forget, temporary };
+  return { ...index, toggleBookmark, trimBookmarks, toggleArchive, recordBranch, forget, temporary };
 }
 
 export type ChatIndex = ReturnType<typeof useChatIndex>;

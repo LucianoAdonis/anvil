@@ -22,9 +22,10 @@ import { ChatList, type ChatListActions } from "../components/chat/ChatList";
 import { ChatSettingsPanel, ModelOptions } from "../components/chat/ChatSettingsPanel";
 import { Composer } from "../components/chat/Composer";
 import { useChatDrafts } from "../components/chat/useChatDrafts";
-import { useChatIndex } from "../components/chat/useChatIndex";
+import { identifyMessages, useChatIndex } from "../components/chat/useChatIndex";
 import "../components/chat/workspace.css";
 import { LibraryPanel, type LibraryTab } from "../components/chat/LibraryPanel";
+import { ThreadNavigator } from "../components/chat/ThreadNavigator";
 import { MessageView } from "../components/chat/MessageView";
 import { LoadModel, StartEngine, loadsOnDemand } from "../components/chat/StartEngine";
 import { ChatToolsCard, chatToolServers, skillOffers, type EnabledServer } from "../components/tools/ChatToolsCard";
@@ -124,6 +125,12 @@ export default function Chat({ onNavigate, active = true }: {
   const { input, attachments, editingId, drafts, setInput, setAttachments, editDraft, clearDraft, rememberBlank,
     put: putDraft, peek: peekDraft } = useChatDrafts(chat.id);
   const index = useChatIndex();
+  const { toggleBookmark, trimBookmarks } = index;
+  const bookmarks = index.bookmarks.get(chat.id);
+  const bookmark = useCallback((m: StoredMessage) => toggleBookmark(chat.id, m.id), [chat.id, toggleBookmark]);
+  const [threadFind, setThreadFind] = useState<string | null>(null);
+  const [threadTarget, setThreadTarget] = useState<string | null>(null);
+  const findRef = useRef<HTMLInputElement | null>(null);
   const [attachError, setAttachError] = useState<string | null>(null);
   const [job, setJob] = useState<RunningJob | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -180,11 +187,15 @@ export default function Chat({ onNavigate, active = true }: {
   const setCurrent = useCallback((next: SavedChat) => {
     if (next.id !== chatRef.current.id) {
       rememberBlank(chatRef.current);
+      next = identifyMessages(next);
+      trimBookmarks(next.id, next.messages);
+      setThreadFind(null);
+      setThreadTarget(null);
       ++openSeq.current;
     }
     chatRef.current = next;
     setChat(next);
-  }, [rememberBlank]);
+  }, [rememberBlank, trimBookmarks]);
 
   const refreshList = useCallback((q?: string) => {
     // A failed list must not read as "all chats gone": say it.
@@ -330,6 +341,23 @@ export default function Chat({ onNavigate, active = true }: {
     const el = threadRef.current;
     if (el && stickRef.current) el.scrollTop = el.scrollHeight;
   }, [chat.messages]);
+
+  const jumpToMessage = useCallback((id: string | null) => {
+    setThreadTarget(id);
+    if (!id) return;
+    const node = Array.from(threadRef.current?.querySelectorAll<HTMLElement>("[data-message-id]") ?? [])
+      .find(item => item.dataset.messageId === id);
+    if (node) {
+      stickRef.current = false;
+      node.scrollIntoView?.({ block: "center" });
+    }
+  }, []);
+
+  const closeNavigator = () => {
+    setThreadFind(null);
+    setThreadTarget(null);
+    inputRef.current?.focus();
+  };
 
   const updateMessage = useCallback((chatId: string, msgId: string, fn: (m: StoredMessage) => StoredMessage) => {
     if (chatRef.current.id !== chatId) return;
@@ -509,7 +537,7 @@ export default function Chat({ onNavigate, active = true }: {
   }, [updateMessage]);
 
   /** Ask for a reply to a chat whose last message is the user's. */
-  const startReply = (base: SavedChat) => {
+  const startReply = (base: SavedChat, sending = false) => {
     if (!engineUrl || !model || jobRef.current) return;
     ++openSeq.current;
     const baseFolder = library.folders.find((f) => f.id === base.folder_id) ?? null;
@@ -518,9 +546,13 @@ export default function Chat({ onNavigate, active = true }: {
     const p = planRequest(base.messages, s, activeMemories(library.memories, base.folder_id), context, { toolTurns: servers.length > 0 });
     if (p.overflow) {
       setSendError("This message is longer than the model's context allows with the current max tokens. Lower the max tokens in the chat settings or shorten the message.");
-      setCurrent(base);
       return;
     }
+    if (sending) {
+      clearDraft();
+      setAttachError(null);
+    }
+    trimBookmarks(base.id, base.messages);
     setSendError(null);
     cancelSuggestions();
     const x = effectiveExtras(base.settings, baseFolder?.settings, presetViewRef.current?.defaults);
@@ -645,9 +677,7 @@ export default function Chat({ onNavigate, active = true }: {
     }
     const unnamed = base.title === "New chat" || looksLikePath(base.title);
     const title = base.messages.length === 0 && unnamed ? titleFrom(text || attachments[0]?.name || "") : base.title;
-    clearDraft();
-    setAttachError(null);
-    startReply({ ...base, title, messages: [...base.messages, userMsg] });
+    startReply({ ...base, title, messages: [...base.messages, userMsg] }, true);
   };
 
   // Through a ref, so the memoized messages keep one stable callback.
@@ -743,11 +773,18 @@ export default function Chat({ onNavigate, active = true }: {
   const openChat = async (id: string) => {
     const seq = ++openSeq.current;
     try {
-      if (id === chatRef.current.id) { setShowList(false); return; }
+      const term = queryRef.current.trim();
+      const match = term && summaries.some(s => s.id === id && s.snippet);
+      if (id === chatRef.current.id) {
+        setShowList(false);
+        if (match) setThreadFind(term);
+        return;
+      }
       const c = peekDraft(id)?.blank ?? await chatApi.get(id);
       if (seq !== openSeq.current) return;
       if (!c || c.id !== id) throw new Error("The saved chat could not be found.");
       showChat(c);
+      if (match && term === queryRef.current.trim()) setThreadFind(term);
     } catch (e) {
       if (seq === openSeq.current) notify({ tone: "bad", title: "Could not open the chat", text: errorText(e) });
     }
@@ -895,7 +932,10 @@ export default function Chat({ onNavigate, active = true }: {
   const deleteMessage = useCallback((m: StoredMessage) => {
     if (jobRef.current) return;
     const before = chatRef.current;
+    const pos = before.messages.findIndex(x => x.id === m.id);
+    if (pos < 0) return;
     const next = { ...before, messages: before.messages.filter((x) => x.id !== m.id) };
+    trimBookmarks(before.id, next.messages);
     setCurrent(next);
     if (next.created_at) persist(next);
     if (editingId === m.id) clearDraft();
@@ -906,13 +946,18 @@ export default function Chat({ onNavigate, active = true }: {
       action: {
         label: "Undo",
         onClick: () => {
-          if (chatRef.current.id !== before.id) return;
-          setCurrent({ ...chatRef.current, messages: before.messages });
-          if (before.created_at) persist({ ...chatRef.current, messages: before.messages });
+          const current = chatRef.current;
+          if (current.id !== before.id || current.messages.some(x => x.id === m.id)) return;
+          const messages = current.messages.slice();
+          messages.splice(pos, 0, m);
+          const restored = { ...current, messages };
+          setCurrent(restored);
+          if (bookmarks?.has(m.id)) toggleBookmark(current.id, m.id);
+          if (current.created_at) persist(restored);
         },
       },
     });
-  }, [editingId, clearDraft, notify, persist, setCurrent]);
+  }, [editingId, clearDraft, notify, persist, setCurrent, bookmarks, toggleBookmark, trimBookmarks]);
 
   const renameCurrent = (title: string) => {
     const t = title.trim();
@@ -949,6 +994,11 @@ export default function Chat({ onNavigate, active = true }: {
     if (document.querySelector(".overlay, .drawer-layer")) return;
     if (mod && e.shiftKey && key === "o") { e.preventDefault(); newChat(chatRef.current.folder_id); }
     else if (mod && e.shiftKey && key === "f") { e.preventDefault(); setShowList(true); window.setTimeout(() => searchRef.current?.focus(), 0); }
+    else if (mod && key === "f" && chatRef.current.messages.length) {
+      e.preventDefault();
+      if (threadFind === null) setThreadFind("");
+      else findRef.current?.select();
+    }
     else if (mod && e.shiftKey && key === "g") { e.preventDefault(); regenerate(); }
     else if (mod && e.shiftKey && key === "s") { e.preventDefault(); toggleSide(); }
     else if (mod && e.shiftKey && key === "m") { e.preventDefault(); toggleFocus(); }
@@ -990,6 +1040,11 @@ export default function Chat({ onNavigate, active = true }: {
   const shownTitle = displayTitle(chat.title);
   const hasUserMessage = chat.messages.some((m) => m.role === "user");
   const sideOpen = showSide && !focus;
+  // Search runs over saved chat files, which can contain text awaiting a paced reveal.
+  const hideSnippet = paced || streamingHere ? chat.id : null;
+  const listed = useMemo(() => hideSnippet
+    ? summaries.map(s => s.id === hideSnippet && s.snippet ? { ...s, snippet: null } : s)
+    : summaries, [hideSnippet, summaries]);
   const askDeleteCurrent = () => setDeleteTarget({ id: chat.id, title: chat.title, folder_id: chat.folder_id, pinned: chat.pinned, created_at: chat.created_at, updated_at: chat.updated_at, messages: chat.messages.length, model: null, snippet: null });
   const chatMenu: MenuEntry[] = [
     { label: "Rename", icon: "pencil", onSelect: () => setRenaming(shownTitle) },
@@ -1028,7 +1083,11 @@ export default function Chat({ onNavigate, active = true }: {
       {detectError && <Notice tone="error">{detectError}</Notice>}
 
       <div className={`chat-layout${sideOpen ? " with-side" : ""}${showList ? " list-open" : ""}${focus ? " focus" : ""}`}>
-        {!focus && <ChatList chats={summaries} index={index} folders={library.folders} query={query} onQuery={setQuery} currentId={chat.created_at ? chat.id : null} streamingId={job?.chatId ?? null} actions={listActions} drafts={drafts} activeId={chat.id} searchRef={searchRef} />}
+        {!focus && (
+          <ChatList chats={listed} index={index} folders={library.folders} query={query} onQuery={setQuery}
+            currentId={chat.created_at ? chat.id : null} streamingId={job?.chatId ?? null} actions={listActions}
+            drafts={drafts} activeId={chat.id} searchRef={searchRef} />
+        )}
 
         <section
           className={`chat-main${dragOver ? " drag-over" : ""}`}
@@ -1067,6 +1126,8 @@ export default function Chat({ onNavigate, active = true }: {
               {folder && <span className="chip"><Icon name="folder" size={12} /> {folder.name}</span>}
               <span className="chat-title-actions">
                 {focus && model && <span className="chip subtle" title={model}>{modelLabel(model)}</span>}
+                {!!chat.messages.length && <Button variant="ghost" size="sm" icon="search" aria-label="Find in this chat" title="Find in this chat (Ctrl+F)"
+                  aria-expanded={threadFind !== null} onClick={() => threadFind === null ? setThreadFind("") : closeNavigator()} />}
                 <Button variant="ghost" size="sm" icon="plus" aria-label="New chat" title="New chat (Ctrl+Shift+O)" onClick={() => newChat(chatRef.current.folder_id)} />
                 {chat.created_at && <Button variant="ghost" size="sm" icon="trash" aria-label="Delete this chat" title="Delete this chat" disabled={streamingHere} onClick={askDeleteCurrent} />}
                 <Button variant="ghost" size="sm" icon="monitor" aria-label={focus ? "Leave focus mode" : "Focus mode"} aria-pressed={focus} title={`${focus ? "Leave focus mode" : "Focus mode: only the conversation"} (Ctrl+Shift+M)`} onClick={toggleFocus} />
@@ -1090,6 +1151,17 @@ export default function Chat({ onNavigate, active = true }: {
               </label>
             )}
           </div>
+
+          {threadFind !== null && (
+            <ThreadNavigator key={chat.id + ":" + threadFind} messages={chat.messages} bookmarks={bookmarks}
+              hiddenId={streamingHere ? job?.msgId : paced?.msgId}
+              initial={threadFind} findRef={findRef} onJump={jumpToMessage} onClose={closeNavigator}
+              onQuote={text => {
+                setInput((input ? input + "\n\n" : "") + "> " + text.split("\n").join("\n> ") + "\n\n");
+                closeNavigator();
+              }}
+            />
+          )}
 
           <div
             className="chat-thread"
@@ -1126,6 +1198,9 @@ export default function Chat({ onNavigate, active = true }: {
                 isLastReply={i === lastReplyIdx}
                 disabled={busy}
                 avatar={avatars[m.role]}
+                matched={m.id === threadTarget}
+                bookmarked={bookmarks?.has(m.id)}
+                onBookmark={bookmark}
                 onEdit={edit}
                 onRegenerate={regenerate}
                 onDelete={deleteMessage}
