@@ -24,6 +24,8 @@ test("classifies the fixed names the release workflow renames the bundles to", (
   assert.deepEqual(classify("updater-macos-universal.app.tar.gz").keys, ["darwin-aarch64", "darwin-x86_64"]);
   assert.equal(classify("Anvil-macos-universal.dmg"), null);
   assert.equal(classify("anvil-cli-macos-arm64.zip"), null);
+  assert.equal(classify("anvil-cli-macos-universal.zip"), null);
+  assert.equal(classify("anvil-cli-macos-universal.dmg"), null);
   assert.equal(classify("anvil-cli-windows-x64.exe"), null);
 });
 

@@ -3,6 +3,9 @@
 /.github/ @LucianoAdonis
 /scripts/updater-manifest.mjs @LucianoAdonis
 /scripts/check-version.mjs @LucianoAdonis
+/scripts/windows-signing.mjs @LucianoAdonis
+/scripts/check-macos-dmg.sh @LucianoAdonis
+/scripts/*-macos-cli.sh @LucianoAdonis
 /scripts/sign-windows.ps1 @LucianoAdonis
 /scripts/setup-artifact-signing.ps1 @LucianoAdonis
 /scripts/assert-authenticode.ps1 @LucianoAdonis

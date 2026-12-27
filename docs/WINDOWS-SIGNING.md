@@ -1,10 +1,8 @@
 # Signing Anvil's Windows releases with Azure Artifact Signing
 
-> **Alternative, off by default.** Anvil's primary Windows signer is SignPath Foundation ([SIGNING.md](SIGNING.md)), because Artifact Signing's public identity validation is only offered in some countries (not in Chile, where the owner is). This guide stays for forks and maintainers in a region where Artifact Signing is available.
+> **Alternative for eligible maintainers.** [Microsoft’s Public Trust availability](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) excludes Chile for both individuals and organizations. Anvil’s [recommended route](SIGNING.md) is SignPath Foundation, pending acceptance.
 
-Status: wired in `.github/workflows/release.yml`, but only used when the repository variable `WINDOWS_SIGNING` is `azure` and the secrets and variables below exist (`gh variable set WINDOWS_SIGNING --repo LucianoAdonis/anvil --body azure`). With `WINDOWS_SIGNING=azure` and a setting missing, the run fails rather than shipping unsigned. Checked 2026-11-30 against Microsoft's and Tauri's docs of that date. Azure renamed **Trusted Signing** to **Artifact Signing**; older posts, the `trusted-signing-cli` crate (now `artifact-signing-cli`) and the old action name still use the old one.
-
-Why: an unsigned installer triggers SmartScreen ("Windows protected your PC") and some antivirus tools. Artifact Signing gives an Authenticode signature from a Microsoft-managed certificate, with no certificate to buy and no hardware token. Expect roughly US$10 a month for the Basic tier (check the pricing page).
+The [release workflow](../.github/workflows/release.yml) uses this provider only when `WINDOWS_SIGNING=azure`. All six settings below are required. Older materials use the name Trusted Signing. The service supplies an Authenticode signature from a Microsoft-managed certificate. Check Azure pricing before provisioning.
 
 A Tauri release carries two separate signatures:
 

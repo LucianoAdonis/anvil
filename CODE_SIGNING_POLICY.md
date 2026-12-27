@@ -1,8 +1,26 @@
 # Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+> **Windows signing is pending.** Anvil has applied to SignPath Foundation. Current Windows releases are unsigned and may trigger SmartScreen. Once enabled, the Digital Signatures tab on signed Windows downloads will identify **SignPath Foundation** as publisher.
+>
+> Planned attribution upon acceptance and activation
+>
+> Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
-> **Status: not active yet.** Anvil has applied to the SignPath Foundation program. Until this note is removed, Windows releases are **not** code-signed, and Windows SmartScreen warns the first time you run them. A release that is signed says so in its notes, and its installers show "SignPath Foundation" as the publisher.
+## Verify a Windows download
+
+Before opening a file, compare its SHA-256 with the digest from the [official release](https://github.com/LucianoAdonis/anvil/releases/latest). Open PowerShell in the download folder. This example checks the current Windows installer and only reads the local file and GitHub release metadata.
+
+```powershell
+$file = 'Anvil-windows-x64-setup.exe'
+$release = Invoke-RestMethod 'https://api.github.com/repos/LucianoAdonis/anvil/releases/latest'
+$asset = @($release.assets | Where-Object { $_.name -eq $file })
+if ($asset.Count -ne 1 -or !$asset[0].digest) { throw 'No matching release digest' }
+$hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash
+if ("sha256:$hash" -ine $asset[0].digest) { throw 'The file differs from the release' }
+"Matches $($release.tag_name) on GitHub"
+```
+
+Use `Anvil-windows-x64.msi` or `anvil-cli-windows-x64.exe` for those downloads. For an older release, replace `releases/latest` with its specific tag, for example `releases/tags/v0.11.0`. Stop if verification fails. A match establishes that the file matches the published bytes. It provides no independent proof of the publisher’s identity or the software’s safety.
 
 ## What is signed
 
@@ -17,7 +35,7 @@ Only Windows programs built from this repository, by the release workflow [`.git
 
 What may be signed, and with which product name and version, is fixed by the artifact configurations in [`.signpath/artifact-configurations/`](.signpath/artifact-configurations/). Engines and models that Anvil downloads for you (LM Studio, llama.cpp, Ollama, Strata, GGUF files) are other projects' software: Anvil never signs, bundles or mirrors them.
 
-The macOS app is signed separately, with an Apple Developer ID ([docs/MACOS.md](docs/MACOS.md)). The in-app updater checks its own signature on every update, independent of code signing ([docs/SIGNING.md](docs/SIGNING.md)).
+The macOS app and CLI are signed separately, with an Apple Developer ID ([docs/MACOS.md](docs/MACOS.md)). The in-app updater checks its own signature on every update, independent of code signing ([docs/SIGNING.md](docs/SIGNING.md)).
 
 ## Team roles
 
@@ -29,7 +47,7 @@ Anvil is maintained by one person, who holds every role:
 | Reviewers | [Luciano Adonis V. (@LucianoAdonis)](https://github.com/LucianoAdonis) | Reviews every change proposed by someone who is not a committer, such as a pull request, before it is merged. |
 | Approvers | [Luciano Adonis V. (@LucianoAdonis)](https://github.com/LucianoAdonis) | Approves each signing request in SignPath by hand. Nothing is signed without that approval. |
 
-Everyone in these roles uses multi-factor authentication for GitHub and for SignPath. The owner is the only person with write access to the repository; anyone else contributes through pull requests, which the reviewer reads before merging. If more people join a role, this page will name them.
+Everyone in these roles must use multi-factor authentication for GitHub and for SignPath. The owner is the only person with write access to the repository; anyone else contributes through pull requests, which the reviewer reads before merging. If more people join a role, this page will name them.
 
 ## Privacy policy
 

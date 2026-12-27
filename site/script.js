@@ -12,7 +12,7 @@
     closeMenu: "Cerrar menú", openMenu: "Abrir menú", play: "Reproducir el recorrido", pause: "Pausar el recorrido",
     started: "<strong>La descarga empezó.</strong> ",
     runWin: function (f) { return "Cuando termine, ejecuta <code>" + f + "</code>."; },
-    smartscreen: " El instalador todavía no tiene firma de código, así que Windows puede decir que protegió tu PC: elige <strong>Más información</strong> y luego <strong>Ejecutar de todas formas</strong>.",
+    smartscreen: 'El instalador de Windows aún no está firmado. <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">Verifica la descarga</a> antes de abrirlo.',
     mac: "Abre la imagen de disco y arrastra Anvil a Aplicaciones. Está firmada y notarizada por Apple, así que se abre como cualquier otra app.",
     dlWin: "Descargar para Windows", dlMac: "Descargar para macOS", sendLink: "Envía el enlace a tu computador",
     handheldNote: "Anvil es una app de escritorio para Windows 10 y 11 y macOS 11 o posterior. Gratis y de código abierto (MIT).",
@@ -25,7 +25,7 @@
     closeMenu: "Close menu", openMenu: "Open menu", play: "Play the tour", pause: "Pause the tour",
     started: "<strong>Your download has started.</strong> ",
     runWin: function (f) { return "Run <code>" + f + "</code> when it finishes."; },
-    smartscreen: " The installer isn't code-signed yet, so Windows may say it protected your PC: choose <strong>More info</strong>, then <strong>Run anyway</strong>.",
+    smartscreen: 'The Windows installer is unsigned. <a href="https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md#verify-a-windows-download">Check your download</a> before opening it.',
     mac: "Open the disk image and drag Anvil into Applications. It is signed and notarized by Apple, so it opens like any other app.",
     dlWin: "Download for Windows", dlMac: "Download for macOS", sendLink: "Send the link to your computer",
     handheldNote: "Anvil is a desktop app for Windows 10 and 11 and macOS 11 or later. Free and open source (MIT).",
@@ -274,9 +274,21 @@
     "windows-setup": function (n) { return /[_-]x64-setup\.exe$/i.test(n); },
     "windows-msi": function (n) { return /\.msi$/i.test(n); },
     "windows-cli": function (n) { return /^anvil-cli-windows.*\.exe$/i.test(n); },
-    "mac-dmg": function (n) { return /\.dmg$/i.test(n); },
-    "mac-cli": function (n) { return /^anvil-cli-macos/i.test(n); },
+    "mac-dmg": function (n) { return /^(?:Anvil-macos-universal|Anvil_[^/]+_universal)\.dmg$/i.test(n); },
   };
+
+  function downloadAsset(assets, key) {
+    if (key === "mac-cli") {
+      // GitHub may return the legacy ZIP before the stapled disk image.
+      var formats = ["universal.dmg", "universal.zip", "arm64.zip"];
+      for (var format of formats) {
+        var file = assets.find(function (x) { return x.name === "anvil-cli-macos-" + format; });
+        if (file) return file;
+      }
+      return;
+    }
+    return assets.find(function (x) { return MATCH[key](x.name); });
+  }
 
   var os = detectOS();
   // Phones and tablets (iPadOS reports a Mac, but has touch): Anvil is a desktop app, so the hero
@@ -292,7 +304,7 @@
   // What happens after the click: the download has started, and what the first launch will ask.
   function afterDownload(kind) {
     if (kind === "windows") {
-      say(T.started + T.runWin(winFile) + (signed ? "" : T.smartscreen));
+      say(T.started + (signed ? T.runWin(winFile) : T.smartscreen));
     } else if (kind === "macos") {
       say(T.started + T.mac);
     }
@@ -345,15 +357,16 @@
       if (!rel || rel.draft || rel.prerelease) return;
       var assets = rel.assets || [];
       document.querySelectorAll("[data-asset]").forEach(function (a) {
-        var found = assets.find(function (x) { return MATCH[a.dataset.asset](x.name); });
+        var found = downloadAsset(assets, a.dataset.asset);
         if (found) {
           a.href = found.browser_download_url;
+          if (a.dataset.asset === "mac-cli") a.textContent += /\.dmg$/i.test(found.name) ? " · DMG" : " · ZIP";
           a.title = found.name + " (" + size(found.size) + ")";
           a.textContent = a.textContent.replace(/\s*\(\d+ MB\)$/, "") + " (" + size(found.size) + ")";
         }
       });
       var key = os === "windows" ? "windows-setup" : os === "macos" ? "mac-dmg" : null;
-      var best = key && assets.find(function (x) { return MATCH[key](x.name); });
+      var best = key && downloadAsset(assets, key);
       if (best) {
         primary.href = best.browser_download_url;
         if (os === "windows") winFile = best.name;

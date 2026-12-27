@@ -30,6 +30,11 @@ jobs:
     runs-on: macos-15-intel
     timeout-minutes: 12
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.tag == inputs.latest
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
       - name: Stage the official DMG and verify its release digest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -40,6 +45,24 @@ jobs:
           want=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[] | select(.name == "Anvil-macos-universal.dmg") | .digest')
           test "$want" = "sha256:$(shasum -a 256 "$file" | cut -d' ' -f1)"
           echo "Verified $file $want"
+      - name: Verify both published disk images and the CLI compatibility ZIPs on Intel
+        if: inputs.tag == inputs.latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          IFS=. read -r major minor patch <<< "${TAG#v}"
+          if (( major == 0 && (minor < 11 || (minor == 11 && patch == 0)) )); then
+            echo "This release predates disk image stapling."
+            exit 0
+          fi
+          bash scripts/check-macos-dmg.sh Anvil-macos-universal.dmg
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > release.json
+          for file in anvil-cli-macos-universal.dmg anvil-cli-macos-universal.zip anvil-cli-macos-arm64.zip; do
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$file" --dir cli-assets
+            want=$(jq -er --arg file "$file" '.assets[] | select(.name == $file) | .digest' release.json)
+            test "$want" = "sha256:$(shasum -a 256 "cli-assets/$file" | cut -d' ' -f1)"
+          done
+          bash scripts/verify-macos-cli.sh cli-assets "${TAG#v}"
       - name: Install, check both architectures, signature and Gatekeeper
         run: |
           mount="$RUNNER_TEMP/anvil-volume"

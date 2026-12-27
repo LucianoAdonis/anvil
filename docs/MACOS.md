@@ -1,6 +1,6 @@
 # Anvil on macOS: build, sign, notarize, verify
 
-Status: written 2026-11-30 against Tauri 2 and Apple's docs of that date. The release workflow (`.github/workflows/release.yml`) signs and notarizes the macOS app on its own once the `APPLE_*` secrets below exist; without them it ships an ad-hoc signed, unnotarized build and says so in the run log. Since then the app ran on a MacBook Air M4 (engine paths checked 2026-12-05, issue #7), and the 0.6.1 DMG and macOS CLI carry a Developer ID Application signature. Section 5 is the checklist for checking a release on a Mac.
+Official releases require a Developer ID Application certificate and notarization credentials. The [release workflow](../.github/workflows/release.yml) stops if either is missing. Unconfigured forks can still build unsigned packages. Set `REQUIRE_MAC_NOTARIZED=true` in a fork to require signing there too.
 
 ## 1. Build and run it on your Mac
 
@@ -84,13 +84,35 @@ codesign -dv --verbose=4 "$app" 2>&1 | grep -E 'Authority|TeamIdentifier|flags' 
 spctl --assess --type execute --verbose=4 "$app"                     # "accepted  source=Notarized Developer ID"
 xcrun stapler validate "$app"                                        # "The validate action worked!"
 dmg=$(ls target/universal-apple-darwin/release/bundle/dmg/*.dmg)
-spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg"
+bash scripts/check-macos-dmg.sh "$dmg"                                 # from 0.11.1
 lipo -archs "$app"/Contents/MacOS/*                                   # x86_64 arm64
 ```
 
-Then the real test: download the DMG from the GitHub release in Safari, open it, drag Anvil to Applications and launch it. There must be no "cannot be opened" or "unidentified developer" dialog. An unnotarized build instead has to be allowed once: on macOS 15 or later open it, then System Settings > Privacy & Security > Open Anyway (on macOS 14 and earlier, right-click > Open), or run `xattr -dr com.apple.quarantine /Applications/Anvil.app`.
+The 0.11.0 desktop app passed Gatekeeper and ticket validation. Its outer disk image was signed but lacked a stapled ticket and failed the separate Gatekeeper open assessment. From 0.11.1 the workflow [checks both disk images](../scripts/check-macos-dmg.sh) and submits each to Apple if it lacks a valid ticket. Only an accepted result can proceed to stapling. A failed image check keeps the release in draft.
 
-Updates: installed copies fetch `latest.json` from the newest non-prerelease GitHub release and replace the app from `Anvil_<version>_universal.app.tar.gz`. To test, install version N, publish N+1, start N, and wait for "Update ready" in the sidebar (or Settings > About > Check for updates).
+Download the desktop DMG from GitHub in Safari, drag Anvil to Applications and launch it. If Gatekeeper blocks the app, record the exact dialog, macOS version and release tag. Leave quarantine intact.
+
+Installed copies fetch `latest.json` from the newest stable GitHub release and replace the app from `updater-macos-universal.app.tar.gz`. To test, install version N, publish N+1, start N and wait for the update prompt.
+
+### Command-line tool
+
+From 0.11.1, open `anvil-cli-macos-universal.dmg`. Leave the image mounted while you run this command in Terminal.
+
+```bash
+"/Volumes/Anvil CLI/anvil" --version
+```
+
+For a permanent user install, follow the instructions in the image. Existing automation can keep using `anvil-cli-macos-universal.zip` or its byte-identical `anvil-cli-macos-arm64.zip` alias. A first launch from a ZIP may require an internet connection.
+
+The [0.11.0 CLI](releases/0.11.0-verification.md#signing-and-downloads) passed signature and notarization checks. Running `spctl --assess --type execute` on the standalone command reported that the code was valid but did not appear to be an app. That result alone does not establish what a browser download does on first launch.
+
+Following [Apple’s packaging guidance](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution), [the packaging script](../scripts/package-macos-cli.sh) signs the hardened universal executable, signs a read-only disk image, submits the image for notarization and staples the ticket to the image. A raw command and a ZIP cannot hold a stapled ticket.
+
+**Release checks**
+
+1. Run `bash scripts/test-macos-cli.sh` on macOS for the offline fixture. It also checks rejection of unsigned images, changed ZIPs and wrong versions, and simulates accepted and rejected Apple submissions.
+2. The signing job runs `bash scripts/verify-macos-cli.sh cli-assets 0.11.1` before upload. It checks the image signature, stapled ticket and Gatekeeper open assessment, mounts the image read-only, verifies both slices and the tool’s Developer ID and notarization, compares both ZIPs and runs `--version`. The stable installer workflow repeats this on an Intel Mac after checking the public downloads against their GitHub digests.
+3. On a clean Mac, download the CLI image in Safari. Open it, run the command above, copy the tool as described in `README.txt`, eject the image and run `"$HOME/.local/bin/anvil" --version`. Record the results separately from CI. Do not clear quarantine or override a block.
 
 ## 5. First-run checklist on a real Mac (issue #7)
 
@@ -122,7 +144,7 @@ Run the app built in section 1 (or the release DMG) and tick each line. Paths ar
 
 - [ ] Install picks `llama-b<N>-bin-macos-arm64.tar.gz` on Apple Silicon (`macos-x64` on Intel). Since 2026 llama.cpp ships macOS builds as `.tar.gz` inside a `llama-b<N>/` folder, and its GitHub "latest" release is not a build, so Anvil picks the newest `b<N>` release and installs the folder holding `llama-server` as `~/Anvil/engines/llamacpp/current/`.
 - [ ] `ls -l ~/Anvil/engines/llamacpp/current/` shows `llama-server` executable and the `libllama*.dylib` / `libggml*.dylib` files, symlinks intact.
-- [ ] `~/Anvil/engines/llamacpp/current/llama-server --version` runs without a Gatekeeper prompt. If macOS blocks it, run `xattr -dr com.apple.quarantine ~/Anvil/engines/llamacpp/current` and note it in the issue.
+- [ ] `~/Anvil/engines/llamacpp/current/llama-server --version` runs without a Gatekeeper prompt. If macOS blocks it, stop and record the exact warning and engine version in the issue.
 - [ ] Launching a llama.cpp profile from Engines starts the server; its console shows Metal in use (`ggml_metal_init` lines) and Chat answers.
 
 **Strata**
