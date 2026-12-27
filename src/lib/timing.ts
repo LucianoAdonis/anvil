@@ -2,8 +2,8 @@ import { autoValue, type BenchResult } from "./api";
 
 // Timing marks for benchmark results, the way a timing screen marks lap times.
 //
-// Only like-for-like runs race: the same model, suite and run type, thinking state and parallel
-// slots, measured on the same machine. Within a race, among the valid results:
+// Only like-for-like runs race: the same model, suite and run type, requested and observed
+// thinking, parallel slots and machine. Within a race, among the valid results:
 // - "best" (purple) is the fastest chat decode;
 // - "pb" (green) is an engine's own best, when it is not the fastest;
 // - "slow" (yellow) is slower than that engine's own best.
@@ -39,7 +39,10 @@ export function slotsOf(r: BenchResult): number | null {
 /** Results with equal keys are like for like and may race. */
 export function raceKey(r: BenchResult): string {
   const machine = r.hardware ? `${r.hardware.gpus.join("+")}|${r.hardware.cpu}|${r.hardware.ram_gb}` : "?";
-  return [r.model, r.suite, r.run_type ?? "suite", r.thinking || "default", slotsOf(r) ?? "?", machine].join("\u001f");
+  // Legacy runs without observations can only match other unobserved runs.
+  const requested = r.thinking_requested || r.thinking || "default";
+  const observed = r.thinking_observed?.state || "unknown";
+  return [r.model, r.suite, r.run_type ?? "suite", requested, observed, slotsOf(r) ?? "?", machine].join("\u001f");
 }
 
 /** Marks for every result, by result id. */
@@ -49,7 +52,8 @@ export function timings(results: BenchResult[]): Map<string, Timing> {
   for (const r of results) {
     out.set(r.id, { mark: null, struck: r.validity === "invalid", field: 0, gap: null });
     const v = chatDecode(r);
-    if (r.validity !== "valid" || v == null) continue;
+    // Mixed runs may have used thinking on different requests, even within one suite.
+    if (r.validity !== "valid" || r.thinking_observed?.state === "mixed" || v == null) continue;
     const key = raceKey(r);
     const race = races.get(key) ?? [];
     race.push({ r, v });

@@ -63,6 +63,8 @@ While it loads, a progress bar shows the elapsed time and the engine list refres
 
 ## Observed thinking
 
+On Home and Benchmarks, the fastest-run colors group results by both the requested thinking setting and what Anvil observed. Older runs with no observation can only earn a color alongside other runs with no observation. Mixed runs stay visible without a color because the model may have used thinking on different requests.
+
 Anvil never trusts the requested thinking state alone. It reads four signals from every response: reasoning text (`reasoning_content` or `reasoning`), a `<think>` block in the visible content (or a lone `</think>` when the template opened the block in the prompt), `completion_tokens_details.reasoning_tokens`, and completion tokens far above the visible text (more than twice the estimate plus 64). The result stores `thinking_requested` and `thinking_observed` (off, on or mixed, with counts per signal). A run that asked for off and saw thinking is marked **thinking forced by engine**, flagged noisy, and shown with a warning.
 
 Comparisons are refused when the requested or the observed thinking of the two results differ. Imported llmbench files follow the same rule (their `reasoning_seen`, `inline_think` and `hidden_tokens` fields; a few hidden tokens from Strata's drafting bookkeeping are not counted as thinking).

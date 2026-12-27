@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { BenchResult, Profile } from "./api";
-import { results as fixtureResults } from "../test/fixtures";
+import { forcedResult, results as fixtureResults, sweepResult } from "../test/fixtures";
 import { chatDecode, markClass, markLabel, raceKey, timings } from "./timing";
 
 const base = fixtureResults[0];
@@ -45,6 +45,26 @@ describe("timing marks", () => {
     expect(t.get("off")?.mark).toBeNull();
     expect(t.get("on")?.mark).toBeNull();
     expect(t.get("off")?.field).toBe(1);
+  });
+
+  it("separates what an engine did from what was requested, including legacy results", () => {
+    const observedOn = forcedResult.thinking_observed!;
+    const group = [
+      run("off", "llamacpp", 200, { thinking: "default", thinking_observed: sweepResult.thinking_observed }),
+      run("on", "lmstudio", 210, { thinking: "default", thinking_observed: observedOn }),
+      run("asked-on", "llamacpp", 230, { thinking: "on", thinking_observed: observedOn }),
+      run("old", "ollama", 220, { thinking: "default", thinking_observed: null }),
+    ];
+    const t = timings(group);
+    for (const r of group) expect(t.get(r.id)?.field).toBe(1);
+  });
+
+  it("keeps mixed runs out of the standings even when both are marked valid", () => {
+    const mixed = { ...forcedResult.thinking_observed!, state: "mixed", thinking_requests: 2 };
+    const a = run("a", "llamacpp", 200, { thinking: "default", thinking_observed: mixed });
+    const b = run("b", "lmstudio", 210, { thinking: "default", thinking_observed: { ...mixed, thinking_requests: 8 } });
+    const t = timings([a, b]);
+    for (const r of [a, b]) expect(t.get(r.id)).toEqual({ mark: null, struck: false, field: 0, gap: null });
   });
 
   it("never races different parallel slots, models, suites, run types or machines", () => {
