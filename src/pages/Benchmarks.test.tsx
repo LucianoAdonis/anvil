@@ -152,6 +152,27 @@ describe("Benchmarks", () => {
     expect(await screen.findByText(/# Anvil benchmark/)).toBeInTheDocument();
   });
 
+  it("shows the wait and writing speed separately in a Quick result", async () => {
+    const base = f.results[0];
+    const chat = base.scenarios[0];
+    const long = { ...chat, id: "prefill-4k", prompt_tokens_target: 4096, ttft_s: { ...chat.ttft_s, median: 1.16 } };
+    vi.mocked(api.resultsList).mockResolvedValueOnce([{ ...base, scenarios: [long, chat] }]);
+    render(<Benchmarks />);
+    await userEvent.click(await screen.findByText(base.id));
+    const readout = await screen.findByRole("table", { name: "Quick results" });
+    expect(within(readout).getByRole("row", { name: /Short chat 0.08 s 212.4 tok\/s/ })).toBeVisible();
+    expect(within(readout).getByRole("row", { name: /4K prompt 1.16 s 212.4 tok\/s/ })).toBeVisible();
+    expect(within(readout).getByText(/first token/i)).toBeVisible();
+    expect(screen.getByText(/Change one setting/)).toBeVisible();
+  });
+
+  it("does not present an incomplete Quick test as a baseline", async () => {
+    render(<Benchmarks />);
+    await userEvent.click(await screen.findByText(f.results[0].id));
+    expect(await screen.findByRole("table", { name: "Scenarios" })).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Quick results" })).not.toBeInTheDocument();
+  });
+
   it("compares two results", async () => {
     render(<Benchmarks />);
     await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
@@ -293,6 +314,10 @@ describe("Benchmarks", () => {
     await userEvent.click(screen.getByRole("button", { name: /compare/i }));
     expect(await screen.findByText(/different suites/)).toBeInTheDocument();
     expect(screen.getByText("+6%")).toBeInTheDocument();
+    const setup = await screen.findByRole("table", { name: "Compared runs" });
+    expect(within(setup).getByRole("row", { name: /A .*off.*not recorded/i })).toBeVisible();
+    expect(within(setup).getByRole("row", { name: /B .*off.*observed off/i })).toBeVisible();
+    expect(screen.getByText(/Change is measured from A to B/)).toBeVisible();
   });
 
   it("shows the measured capability table and probes the selected engine", async () => {

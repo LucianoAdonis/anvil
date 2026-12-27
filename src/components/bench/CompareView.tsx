@@ -1,10 +1,10 @@
 // Two results side by side, or a refusal when their thinking differs (requested or observed).
 import { useEffect, useState } from "react";
-import { benchApi } from "../../lib/api";
+import { benchApi, ENGINE_NAMES } from "../../lib/api";
 import type { BenchResult, Comparison } from "../../lib/api";
-import { errorText, seconds, tps } from "../../lib/format";
+import { dateTime, errorText, seconds, tps } from "../../lib/format";
 import { LineChart } from "./charts";
-import { pct, sweepPoints } from "./logic";
+import { observedLabel, pct, settingRows, sweepPoints } from "./logic";
 import { Badge } from "../ui";
 
 export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }) {
@@ -33,7 +33,26 @@ export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }
 
   return (
     <section className="card compare-view" aria-label="Comparison">
-      <h3>Compare A {a.id} with B {b.id}</h3>
+      <h3>Compared runs</h3>
+      <table aria-label="Compared runs">
+        <thead><tr><th>Run</th><th>Engine and model</th><th>Thinking</th><th>Slots</th></tr></thead>
+        <tbody>
+          {[a, b].map((r, i) => {
+            const slots = settingRows(r).find((s) => s.setting === "slots");
+            return (
+              <tr key={r.id}>
+                <td title={r.id}>{i === 0 ? "A" : "B"}<div className="cell-sub">{dateTime(r.created_at)}</div></td>
+                <td>
+                  {ENGINE_NAMES[r.engine] ?? r.engine} {r.engine_version}
+                  <div className="cell-sub">{r.model}{r.label && ` · ${r.label}`}</div>
+                </td>
+                <td>requested {r.thinking_requested || r.thinking || "default"}<div className="cell-sub">observed {observedLabel(r)}</div></td>
+                <td>{slots?.value || "unknown"}{slots?.provenance === "profile" && <div className="cell-sub">assumed</div>}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
       {!c.comparable ? (
         <div className="notice error" role="alert">
           <strong>Not compared.</strong>
@@ -96,6 +115,7 @@ export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }
           )}
           {c.rows.length > 0 && c.agents.length === 0 && (
             <table>
+              <caption className="small muted">Change is measured from A to B for the indicated metric. Check the wait for the first token (TTFT) separately from writing speed (decode).</caption>
               <thead><tr><th>Scenario</th><th>Read for</th><th className="num">A</th><th className="num">B</th><th className="num">Change</th><th className="num">Decode A</th><th className="num">Decode B</th><th className="num">TTFT A</th><th className="num">TTFT B</th></tr></thead>
               <tbody>
                 {c.rows.map((r) => (

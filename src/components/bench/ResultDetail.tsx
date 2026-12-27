@@ -245,6 +245,41 @@ function Agents({ r }: { r: BenchResult }) {
   );
 }
 
+/** Put the two questions a Quick run answers ahead of the full settings and raw data. */
+function QuickReadout({ r }: { r: BenchResult }) {
+  if (r.suite !== "quick" || r.validity !== "valid" || r.settings_not_verified || r.source === "llmbench") return null;
+  const chat = r.scenarios.find((s) => s.id === "chat");
+  const long = r.scenarios.find((s) => s.id === "prefill-4k");
+  if (!chat || !long) return null;
+  const rows = [chat, long];
+  if (rows.some((s) => s.errors.length || s.ended_early || s.concurrency !== 1 ||
+    [s.ttft_s, s.decode_tps].some((stat) => !stat.n || !Number.isFinite(stat.median) || stat.median <= 0))) return null;
+
+  return (
+    <section className="card">
+      <h3>Quick results</h3>
+      <table aria-label="Quick results">
+        <thead>
+          <tr><th>Prompt</th><th className="num">Wait for first token</th><th className="num">Writing speed</th></tr>
+        </thead>
+        <tbody>
+          {rows.map((s) => (
+            <tr key={s.id}>
+              <td>{s.id === "chat" ? "Short chat" : "4K prompt"}</td>
+              <td className="num mono">{seconds(s.ttft_s.median)}</td>
+              <td className="num mono">{tps(s.decode_tps.median)} tok/s</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="small muted">
+        These are medians. A model can write faster (decode) and still take longer to start (TTFT).
+        Change one setting, repeat Quick, then select both saved results and choose <strong>Compare</strong>.
+      </p>
+    </section>
+  );
+}
+
 function Scenarios({ r }: { r: BenchResult }) {
   if (r.scenarios.length === 0) return null;
   const sized = r.scenarios.find((s) => s.prompt_sizing)?.prompt_sizing;
@@ -378,6 +413,7 @@ export default function ResultDetail({ result: r, results, markdown, onMakeCard 
       <ResultFeelLink result={r} />
       {exportError && <div className="notice error">{exportError}</div>}
       <ForcedWarning r={r} />
+      {runType === "suite" && <QuickReadout r={r} />}
       <Settings r={r} />
       {runType === "parallel-sweep" && <Sweep r={r} />}
       {pair && <Pair off={pair[0]} on={pair[1]} />}
