@@ -183,6 +183,10 @@ describe("Engines: more engines", () => {
     expect(await within(card).findByText("Outdated: b11600 is out")).toBeInTheDocument();
     expect(screen.getByText(/one engine is behind the latest release: llama\.cpp \(b11541, latest b11600\)/i)).toBeInTheDocument();
     await userEvent.click(within(card).getByRole("button", { name: "Update" }));
+    expect(api.engineInstall).not.toHaveBeenCalled();
+    const review = within(await screen.findByRole("dialog", { name: "Review updates" }));
+    expect(review.getByText(/Download the official llama.cpp release build/)).toBeVisible();
+    await userEvent.click(review.getByRole("button", { name: "Install 1 update" }));
     expect(api.engineInstall).toHaveBeenCalledWith("llamacpp");
   });
 });

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   api, chatApi, ENGINE_NAMES, toolsApi,
-  type ChatAttachment, type ChatDelta, type ChatFolder, type ChatLibrary, type ChatSettings, type ChatStats, type ChatSummary,
+  type ChatDelta, type ChatFolder, type ChatLibrary, type ChatSettings, type ChatStats, type ChatSummary,
   type EngineStatus, type JobDoneEvent, type ModelCaps, type SavedChat, type StoredMessage,
   type ChatTools, type LoopEvent, type RichMessage, type Skill, type ToolSupport, type ToolsDone, type ToolsEvent,
   type ChatPreset, type ChatPresetView, type Delivery, type ContextBreakdown,
@@ -21,7 +21,13 @@ import { Button, Icon, Menu, Modal, Notice, PageHeader, useToast, type MenuEntry
 import { ChatList, type ChatListActions } from "../components/chat/ChatList";
 import { ChatSettingsPanel, ModelOptions } from "../components/chat/ChatSettingsPanel";
 import { Composer } from "../components/chat/Composer";
+import { useChatDrafts } from "../components/chat/useChatDrafts";
+import { identifyMessages, useChatIndex } from "../components/chat/useChatIndex";
+import "../components/chat/workspace.css";
 import { LibraryPanel, type LibraryTab } from "../components/chat/LibraryPanel";
+import { BranchReview, relatives } from "../components/chat/BranchReview";
+import { BranchDialog } from "../components/chat/BranchDialog";
+import { ThreadNavigator } from "../components/chat/ThreadNavigator";
 import { MessageView } from "../components/chat/MessageView";
 import { LoadModel, StartEngine, loadsOnDemand } from "../components/chat/StartEngine";
 import { ChatToolsCard, chatToolServers, skillOffers, type EnabledServer } from "../components/tools/ChatToolsCard";
@@ -118,10 +124,24 @@ export default function Chat({ onNavigate, active = true }: {
   const [query, setQuery] = useState("");
   const [library, setLibrary] = useState<ChatLibrary>({ folders: [], memories: [] });
   const [chat, setChat] = useState<SavedChat>(() => blankChat(null));
-  const [input, setInput] = useState("");
-  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+  const { input, attachments, editingId, drafts, setInput, setAttachments, editDraft, clearDraft: finishDraft, rememberBlank,
+    put: putDraft, peek: peekDraft } = useChatDrafts(chat.id);
+  // A slow read must not land in a new composition, even if the chat and edit IDs match.
+  const composition = useRef(0);
+  const clearDraft = useCallback(() => {
+    ++composition.current;
+    finishDraft();
+  }, [finishDraft]);
+  const index = useChatIndex();
+  const { toggleBookmark, trimBookmarks } = index;
+  const bookmarks = index.bookmarks.get(chat.id);
+  const bookmark = useCallback((m: StoredMessage) => toggleBookmark(chat.id, m.id), [chat.id, toggleBookmark]);
+  const [threadFind, setThreadFind] = useState<string | null>(null);
+  const [threadTarget, setThreadTarget] = useState<string | null>(null);
+  const findRef = useRef<HTMLInputElement | null>(null);
+  const [branchId, setBranchId] = useState<string | null>(null);
+  const [reviewBranches, setReviewBranches] = useState(false);
   const [attachError, setAttachError] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
   const [job, setJob] = useState<RunningJob | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [caps, setCaps] = useState<ModelCaps | null>(null);
@@ -132,6 +152,7 @@ export default function Chat({ onNavigate, active = true }: {
   const [moveTarget, setMoveTarget] = useState<ChatSummary | null>(null);
   const [startOpen, setStartOpen] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [toolsRevision, setToolsRevision] = useState<string>();
   const [toolServers, setToolServers] = useState<EnabledServer[]>([]);
   const [skills, setSkills] = useState<Skill[]>([]);
   const [toolSupport, setToolSupport] = useState<ToolSupport | null>(null);
@@ -159,6 +180,8 @@ export default function Chat({ onNavigate, active = true }: {
   const earlyChatRef = useRef<({ delta: ChatDelta } | { done: JobDoneEvent })[]>([]);
 
   const chatRef = useRef(chat);
+  const openSeq = useRef(0);
+  const listSeq = useRef(0);
   const jobRef = useRef<RunningJob | null>(null);
   const bufRef = useRef({ content: "", reasoning: "" });
   const queryRef = useRef(query);
@@ -173,13 +196,29 @@ export default function Chat({ onNavigate, active = true }: {
   activeRef.current = active;
 
   const setCurrent = useCallback((next: SavedChat) => {
+    if (next.id !== chatRef.current.id) {
+      ++composition.current;
+      rememberBlank(chatRef.current);
+      next = identifyMessages(next);
+      trimBookmarks(next.id, next.messages);
+      setThreadFind(null);
+      setThreadTarget(null);
+      setBranchId(null);
+      setReviewBranches(false);
+      ++openSeq.current;
+    }
     chatRef.current = next;
     setChat(next);
-  }, []);
+  }, [rememberBlank, trimBookmarks]);
 
   const refreshList = useCallback((q?: string) => {
     // A failed list must not read as "all chats gone": say it.
-    chatApi.list((q ?? queryRef.current).trim() || null).then(setSummaries).catch((e) => setSendError(`Could not load the chat list: ${errorText(e)}`));
+    const term = (q ?? queryRef.current).trim();
+    const seq = ++listSeq.current;
+    const current = () => seq === listSeq.current && term === queryRef.current.trim();
+    chatApi.list(term || null)
+      .then(list => { if (current()) setSummaries(list); })
+      .catch((e) => { if (current()) setSendError(`Could not load the chat list: ${errorText(e)}`); });
   }, []);
 
   /** Store a chat; the stored dates and title flow back into the open chat without touching its messages. */
@@ -228,13 +267,14 @@ export default function Chat({ onNavigate, active = true }: {
     refreshList("");
     const last = lastChat.get();
     if (last) {
+      const seq = ++openSeq.current;
       chatApi.get(last)
         .then((c) => {
           // Only if nothing else was opened, typed or picked meanwhile.
-          if (!c || chatRef.current.created_at || chatRef.current.messages.length || chatRef.current.settings.engine_url) return;
+          if (seq !== openSeq.current || !c || c.id !== last || peekDraft(chatRef.current.id) || chatRef.current.created_at || chatRef.current.messages.length || chatRef.current.settings.engine_url) return;
           setCurrent(c);
         })
-        .catch(() => lastChat.set(null));
+        .catch(() => { if (seq === openSeq.current) lastChat.set(null); });
     }
     chatApi.library().then(setLibrary).catch(() => {});
     // Presets and the app defaults; a blank chat starts from the default preset, if one is set.
@@ -248,15 +288,25 @@ export default function Chat({ onNavigate, active = true }: {
         if (p && !cur.created_at && cur.messages.length === 0 && untouched) setCurrent({ ...cur, settings: applyPreset(cur.settings, p) });
       })
       .catch(() => {});
-    // Tools enabled on the Tools page, and the skills (both optional: chat works without them).
-    toolsApi.view()
-      .then((v) => setToolServers(v.config.servers.filter((s) => s.enabled).map((s) => {
-        const e = v.catalog.servers.find((x) => x.id === s.id);
-        return { id: s.id, name: e?.name ?? s.custom?.name ?? s.id, network: e?.network ?? s.custom?.network ?? "internet" };
-      })))
-      .catch(() => {});
-    toolsApi.skills().then((v) => setSkills(v.skills)).catch(() => {});
-  }, [detect, refreshList, setCurrent]);
+  }, [detect, refreshList, setCurrent, peekDraft]);
+
+  // Chat stays mounted between pages. Refresh server permissions and skill choices
+  // on return, and bind new tool requests to the settings the user could inspect.
+  useEffect(() => {
+    if (!active) return;
+    let live = true;
+    toolsApi.view().then(v => {
+      if (!live) return;
+      setToolsRevision(v.revision);
+      setToolServers(v.config.servers.filter(s => s.enabled && !v.problems[s.id]?.length).map(s => {
+        const e = v.catalog.servers.find(x => x.id === s.id);
+        return { id: s.id, name: e?.name ?? s.custom?.name ?? s.id, network: v.network[s.id] ?? e?.network ?? s.custom?.network ?? "internet",
+          exceptions: s.auto_approve };
+      }));
+    }).catch(() => { if (live) setToolServers([]); });
+    toolsApi.skills().then(v => { if (live) setSkills(v.skills); }).catch(() => { if (live) setSkills([]); });
+    return () => { live = false; };
+  }, [active]);
 
   // Back on the page: engines may have started or stopped, chats changed elsewhere.
   const wasActive = useRef(active);
@@ -315,6 +365,23 @@ export default function Chat({ onNavigate, active = true }: {
     const el = threadRef.current;
     if (el && stickRef.current) el.scrollTop = el.scrollHeight;
   }, [chat.messages]);
+
+  const jumpToMessage = useCallback((id: string | null) => {
+    setThreadTarget(id);
+    if (!id) return;
+    const node = Array.from(threadRef.current?.querySelectorAll<HTMLElement>("[data-message-id]") ?? [])
+      .find(item => item.dataset.messageId === id);
+    if (node) {
+      stickRef.current = false;
+      node.scrollIntoView?.({ block: "center" });
+    }
+  }, []);
+
+  const closeNavigator = () => {
+    setThreadFind(null);
+    setThreadTarget(null);
+    inputRef.current?.focus();
+  };
 
   const updateMessage = useCallback((chatId: string, msgId: string, fn: (m: StoredMessage) => StoredMessage) => {
     if (chatRef.current.id !== chatId) return;
@@ -499,17 +566,22 @@ export default function Chat({ onNavigate, active = true }: {
   }, [notify]);
 
   /** Ask for a reply to a chat whose last message is the user's. */
-  const startReply = (base: SavedChat) => {
+  const startReply = (base: SavedChat, sending = false) => {
     if (!engineUrl || !model || jobRef.current) return;
+    ++openSeq.current;
     const baseFolder = library.folders.find((f) => f.id === base.folder_id) ?? null;
     const s = effectiveSettings(base.settings, baseFolder?.settings);
     const servers = chatToolServers(base.settings.tools, toolServers, skills);
     const p = planRequest(base.messages, s, activeMemories(library.memories, base.folder_id), context, { toolTurns: servers.length > 0 });
     if (p.overflow) {
       setSendError("This message is longer than the model's context allows with the current max tokens. Lower the max tokens in the chat settings or shorten the message.");
-      setCurrent(base);
       return;
     }
+    if (sending) {
+      clearDraft();
+      setAttachError(null);
+    }
+    trimBookmarks(base.id, base.messages);
     setSendError(null);
     cancelSuggestions();
     const x = effectiveExtras(base.settings, baseFolder?.settings, presetViewRef.current?.defaults);
@@ -533,6 +605,7 @@ export default function Chat({ onNavigate, active = true }: {
       toolsApi.agentRun({
         base_url: engineUrl,
         model,
+        tools_revision: toolsRevision,
         remote_model: currentEngine?.models.some((m) => m.id === model && m.remote) ?? false,
         messages: withSkill(p.messages, skills.find((x) => x.id === t.skill) ?? null),
         servers,
@@ -635,11 +708,7 @@ export default function Chat({ onNavigate, active = true }: {
     }
     const unnamed = base.title === "New chat" || looksLikePath(base.title);
     const title = base.messages.length === 0 && unnamed ? titleFrom(text || attachments[0]?.name || "") : base.title;
-    setInput("");
-    setAttachments([]);
-    setAttachError(null);
-    setEditingId(null);
-    startReply({ ...base, title, messages: [...base.messages, userMsg] });
+    startReply({ ...base, title, messages: [...base.messages, userMsg] }, true);
   };
 
   // Through a ref, so the memoized messages keep one stable callback.
@@ -656,11 +725,10 @@ export default function Chat({ onNavigate, active = true }: {
 
   const edit = useCallback((m: StoredMessage) => {
     if (jobRef.current) return;
-    setEditingId(m.id);
-    setInput(m.content);
-    setAttachments(m.attachments);
+    ++composition.current;
+    editDraft(m);
     inputRef.current?.focus();
-  }, []);
+  }, [editDraft]);
 
   const stop = useCallback(() => {
     setPaced(null);
@@ -698,9 +766,6 @@ export default function Chat({ onNavigate, active = true }: {
     setCurrent(start ? { ...blank, settings: applyPreset(blank.settings, start) } : blank);
     lastChat.set(null);
     setRenaming(null);
-    setInput("");
-    setAttachments([]);
-    setEditingId(null);
     setSendError(null);
     setAttachError(null);
     setShowList(false);
@@ -723,24 +788,62 @@ export default function Chat({ onNavigate, active = true }: {
     return () => window.removeEventListener(INTENT_EVENT, on);
   }, [newChat, setCurrent]);
 
-  const openChat = (id: string) => {
-    chatApi.get(id)
-      .then((c) => {
-        if (chatRef.current.id !== c.id) {
-          cancelSuggestions();
-          setPaced(null);
-        }
-        setCurrent(c);
-        lastChat.set(c.id);
-        setRenaming(null);
-        setEditingId(null);
-        setInput("");
-        setAttachments([]);
-        setSendError(null);
+  const showChat = (c: SavedChat) => {
+    if (chatRef.current.id !== c.id) {
+      cancelSuggestions();
+      setPaced(null);
+    }
+    setCurrent(c);
+    lastChat.set(c.created_at ? c.id : null);
+    setRenaming(null);
+    setSendError(null);
+    setAttachError(null);
+    setShowList(false);
+    stickRef.current = true;
+  };
+
+  const openChat = async (id: string) => {
+    const seq = ++openSeq.current;
+    try {
+      const term = queryRef.current.trim();
+      const match = term && summaries.some(s => s.id === id && s.snippet);
+      if (id === chatRef.current.id) {
         setShowList(false);
-        stickRef.current = true;
-      })
-      .catch((e) => notify({ tone: "bad", title: "Could not open the chat", text: errorText(e) }));
+        if (match) setThreadFind(term);
+        return;
+      }
+      const c = peekDraft(id)?.blank ?? await chatApi.get(id);
+      if (seq !== openSeq.current) return;
+      if (!c || c.id !== id) throw new Error("The saved chat could not be found.");
+      showChat(c);
+      if (match && term === queryRef.current.trim()) setThreadFind(term);
+    } catch (e) {
+      if (seq === openSeq.current) notify({ tone: "bad", title: "Could not open the chat", text: errorText(e) });
+    }
+  };
+
+  const branchAt = branchId ? chat.messages.findIndex(m => m.id === branchId) : -1;
+  const canBranch = !!chat.created_at && !busy && !paced;
+  const originalId = index.parents.get(chat.id);
+  const links = useMemo(() => relatives(chat.id, index.parents), [chat.id, index.parents]);
+  const createBranch = async (title: string, revise: boolean) => {
+    if (!canBranch || branchAt < 0 || chatRef.current.id !== chat.id || jobRef.current || pacedRef.current) {
+      throw new Error("Wait for the current reply to finish and choose a message again.");
+    }
+    const id = newId();
+    if (id === chat.id || summaries.some(s => s.id === id) || peekDraft(id)) throw new Error("Please try again with a fresh chat ID.");
+    const seq = ++openSeq.current;
+    const prompt = revise ? chat.messages[branchAt] : null;
+    const saved = await chatApi.save({
+      ...chat, id, title, pinned: false, created_at: "", updated_at: "",
+      messages: chat.messages.slice(0, branchAt + (revise ? 0 : 1)),
+    });
+    if (saved?.id !== id) throw new Error("Could not confirm the new chat ID.");
+    index.recordBranch(id, chat.id);
+    if (prompt) putDraft(id, { input: prompt.content, attachments: prompt.attachments, editingId: null });
+    refreshList();
+    if (seq === openSeq.current && chatRef.current.id === chat.id) showChat(saved);
+    else notify({ tone: "ok", title: "Branch saved", text: displayTitle(saved.title) });
   };
 
   /** Change a stored chat (the open one, or another by id). */
@@ -776,18 +879,28 @@ export default function Chat({ onNavigate, active = true }: {
 
   const addFiles = async (files: File[]) => {
     setAttachError(null);
+    const origin = chatRef.current.id;
+    const generation = composition.current;
+    const stillHere = () => generation === composition.current && origin === chatRef.current.id;
     for (const f of files) {
       try {
         const a = await readAttachment(f);
+        if (!stillHere()) {
+          notify({ tone: "warn", title: "Attachment skipped", text: "The open draft changed while the file was being read." });
+          return;
+        }
         setAttachments((prev) => [...prev, a]);
       } catch (e) {
-        setAttachError(errorText(e));
+        if (stillHere()) setAttachError(errorText(e));
       }
     }
   };
 
   const listActions: ChatListActions = {
     open: openChat,
+    discardDraft: id => {
+      if (window.confirm("Discard this unsent draft and any attached files?")) putDraft(id);
+    },
     newChat,
     rename: (id, title) => changeChat(id, (c) => ({ ...c, title })),
     togglePin: (s) => changeChat(s.id, (c) => ({ ...c, pinned: !c.pinned })),
@@ -824,39 +937,49 @@ export default function Chat({ onNavigate, active = true }: {
     });
   };
 
-  /** Delete stored chats, with an Undo that stores the same chats again (same ids and dates). */
+  /** Only successful deletions close a chat or contribute an Undo action. */
   const deleteChats = async (ids: string[], label: string) => {
-    const copies: SavedChat[] = [];
+    const copies: { chat: SavedChat; restore: () => void }[] = [];
     let failed: unknown = null;
     for (const id of ids) {
       try {
-        copies.push(chatRef.current.id === id ? chatRef.current : await chatApi.get(id));
-        await chatApi.remove(id);
+        const c = chatRef.current.id === id ? chatRef.current : await chatApi.get(id);
+        if (!c || c.id !== id || jobRef.current?.chatId === id) throw new Error("The chat is unavailable or still replying.");
+        if (!await chatApi.remove(id)) throw new Error("The chat was already removed.");
+        const draft = peekDraft(id);
+        const restoreIndex = index.forget(id);
+        if (draft) putDraft(id);
+        copies.push({ chat: c, restore: () => { restoreIndex?.(); if (draft && !peekDraft(id)) putDraft(id, draft); } });
       } catch (e) {
         failed = e;
       }
     }
-    const wasOpen = ids.includes(chatRef.current.id);
+    const wasOpen = copies.some(copy => copy.chat.id === chatRef.current.id);
     if (wasOpen) newChat(null);
     refreshList();
     if (failed) notify({ tone: "bad", title: "Could not delete every chat", text: errorText(failed) });
     if (copies.length === 0) return;
+    const blankId = chatRef.current.id;
     notify({
       tone: "info",
-      title: label,
+      title: copies.length === ids.length ? label : `Deleted ${copies.length} of ${ids.length} chats`,
       duration: 10000,
       action: {
         label: "Undo",
         onClick: () => {
-          Promise.all(copies.map((c) => chatApi.save(c)))
-            .then(() => {
-              refreshList();
-              if (wasOpen && copies.length === 1 && !chatRef.current.created_at && chatRef.current.messages.length === 0) {
-                setCurrent(copies[0]);
-                lastChat.set(copies[0].id);
-              }
-            })
-            .catch((e) => notify({ tone: "bad", title: "Could not restore", text: errorText(e) }));
+          void Promise.allSettled(copies.map(async ({ chat, restore }) => {
+            const saved = await chatApi.save(chat);
+            restore();
+            if (wasOpen && copies.length === 1 && chatRef.current.id === blankId &&
+              !chatRef.current.created_at && !chatRef.current.messages.length && !peekDraft(blankId)) {
+              setCurrent(saved);
+              lastChat.set(saved.id);
+            }
+          })).then(outcomes => {
+            refreshList();
+            const failure = outcomes.find(result => result.status === "rejected");
+            if (failure) notify({ tone: "bad", title: "Could not restore every chat", text: errorText(failure.reason) });
+          });
         },
       },
     });
@@ -866,10 +989,13 @@ export default function Chat({ onNavigate, active = true }: {
   const deleteMessage = useCallback((m: StoredMessage) => {
     if (jobRef.current) return;
     const before = chatRef.current;
+    const pos = before.messages.findIndex(x => x.id === m.id);
+    if (pos < 0) return;
     const next = { ...before, messages: before.messages.filter((x) => x.id !== m.id) };
+    trimBookmarks(before.id, next.messages);
     setCurrent(next);
     if (next.created_at) persist(next);
-    if (editingId === m.id) { setEditingId(null); setInput(""); setAttachments([]); }
+    if (editingId === m.id) clearDraft();
     notify({
       tone: "info",
       title: m.role === "user" ? "Message deleted" : "Reply deleted",
@@ -877,13 +1003,18 @@ export default function Chat({ onNavigate, active = true }: {
       action: {
         label: "Undo",
         onClick: () => {
-          if (chatRef.current.id !== before.id) return;
-          setCurrent({ ...chatRef.current, messages: before.messages });
-          if (before.created_at) persist({ ...chatRef.current, messages: before.messages });
+          const current = chatRef.current;
+          if (current.id !== before.id || current.messages.some(x => x.id === m.id)) return;
+          const messages = current.messages.slice();
+          messages.splice(pos, 0, m);
+          const restored = { ...current, messages };
+          setCurrent(restored);
+          if (bookmarks?.has(m.id)) toggleBookmark(current.id, m.id);
+          if (current.created_at) persist(restored);
         },
       },
     });
-  }, [editingId, notify, persist, setCurrent]);
+  }, [editingId, clearDraft, notify, persist, setCurrent, bookmarks, toggleBookmark, trimBookmarks]);
 
   const renameCurrent = (title: string) => {
     const t = title.trim();
@@ -920,6 +1051,11 @@ export default function Chat({ onNavigate, active = true }: {
     if (document.querySelector(".overlay, .drawer-layer")) return;
     if (mod && e.shiftKey && key === "o") { e.preventDefault(); newChat(chatRef.current.folder_id); }
     else if (mod && e.shiftKey && key === "f") { e.preventDefault(); setShowList(true); window.setTimeout(() => searchRef.current?.focus(), 0); }
+    else if (mod && key === "f" && chatRef.current.messages.length) {
+      e.preventDefault();
+      if (threadFind === null) setThreadFind("");
+      else findRef.current?.select();
+    }
     else if (mod && e.shiftKey && key === "g") { e.preventDefault(); regenerate(); }
     else if (mod && e.shiftKey && key === "s") { e.preventDefault(); toggleSide(); }
     else if (mod && e.shiftKey && key === "m") { e.preventDefault(); toggleFocus(); }
@@ -951,9 +1087,9 @@ export default function Chat({ onNavigate, active = true }: {
   const applyPresetToChat = (p: ChatPreset) => changeSettings(applyPreset(chatRef.current.settings, p));
   const lastMsg = chat.messages[chat.messages.length - 1];
   const suggestionsFor = lastMsg?.role === "assistant" && extras.suggestions && !busy && paced?.msgId !== lastMsg.id ? lastMsg : null;
-  const pickSuggestion = (text: string) => {
-    if (extras.suggest_send && !editingId) { sendText(text); return; }
-    setInput(text);
+  const sendSuggestion = extras.suggest_send && !editingId && !input && !attachments.length;
+  const addSuggestion = (text: string) => {
+    setInput(input ? input + "\n\n" + text : text);
     inputRef.current?.focus();
   };
 
@@ -961,12 +1097,22 @@ export default function Chat({ onNavigate, active = true }: {
   const shownTitle = displayTitle(chat.title);
   const hasUserMessage = chat.messages.some((m) => m.role === "user");
   const sideOpen = showSide && !focus;
+  // Search runs over saved chat files, which can contain text awaiting a paced reveal.
+  const hideSnippet = paced || streamingHere ? chat.id : null;
+  const listed = useMemo(() => hideSnippet
+    ? summaries.map(s => s.id === hideSnippet && s.snippet ? { ...s, snippet: null } : s)
+    : summaries, [hideSnippet, summaries]);
+  const askDeleteCurrent = () => setDeleteTarget({ id: chat.id, title: chat.title, folder_id: chat.folder_id, pinned: chat.pinned, created_at: chat.created_at, updated_at: chat.updated_at, messages: chat.messages.length, model: null, snippet: null });
   const chatMenu: MenuEntry[] = [
     { label: "Rename", icon: "pencil", onSelect: () => setRenaming(shownTitle) },
     { label: naming ? "Naming..." : "Name with the model", icon: "sparkles", disabled: naming || !model || !hasUserMessage, onSelect: nameWithModel },
     { label: chat.pinned ? "Unpin" : "Pin to top", icon: "pin", disabled: !chat.created_at, onSelect: () => changeChat(chat.id, (c) => ({ ...c, pinned: !c.pinned })) },
+    { label: "Branch this chat", icon: "layers", disabled: !lastMsg || !canBranch, onSelect: () => setBranchId(lastMsg.id) },
+    ...(links.length ? [{ label: "Compare branches", icon: "layers" as const, disabled: !canBranch, onSelect: () => setReviewBranches(true) }] : []),
+    ...(originalId ? [{ label: "Open original chat", icon: "link" as const, onSelect: () => void openChat(originalId) }] : []),
     { label: "Export as Markdown", icon: "download", disabled: !chat.created_at, onSelect: () => exportChats([chat.id], "markdown") },
-    { label: "Delete chat", icon: "trash", danger: true, disabled: !chat.created_at || streamingHere, onSelect: () => setDeleteTarget({ id: chat.id, title: chat.title, folder_id: chat.folder_id, pinned: chat.pinned, created_at: chat.created_at, updated_at: chat.updated_at, messages: chat.messages.length, model: null, snippet: null }) },
+    { label: index.archived.has(chat.id) ? "Restore from archive" : "Archive chat", icon: "folder", disabled: !chat.created_at, onSelect: () => index.toggleArchive(chat.id) },
+    { label: "Delete chat", icon: "trash", danger: true, disabled: !chat.created_at || streamingHere, onSelect: askDeleteCurrent },
   ];
   const headerMenu: MenuEntry[] = [
     { label: `${header.engine ? "Hide" : "Show"} the engine picker`, icon: "engine", onSelect: () => toggleHeader("engine") },
@@ -997,7 +1143,11 @@ export default function Chat({ onNavigate, active = true }: {
       {detectError && <Notice tone="error">{detectError}</Notice>}
 
       <div className={`chat-layout${sideOpen ? " with-side" : ""}${showList ? " list-open" : ""}${focus ? " focus" : ""}`}>
-        {!focus && <ChatList chats={summaries} folders={library.folders} query={query} onQuery={setQuery} currentId={chat.created_at ? chat.id : null} streamingId={job?.chatId ?? null} actions={listActions} searchRef={searchRef} />}
+        {!focus && (
+          <ChatList chats={listed} index={index} folders={library.folders} query={query} onQuery={setQuery}
+            currentId={chat.created_at ? chat.id : null} streamingId={job?.chatId ?? null} actions={listActions}
+            drafts={drafts} activeId={chat.id} searchRef={searchRef} />
+        )}
 
         <section
           className={`chat-main${dragOver ? " drag-over" : ""}`}
@@ -1032,11 +1182,14 @@ export default function Chat({ onNavigate, active = true }: {
                   <Icon name="pencil" size={12} className="chat-title-pencil" />
                 </button>
               )}
+              {index.archived.has(chat.id) && <span className="chip">Archived</span>}
               {folder && <span className="chip"><Icon name="folder" size={12} /> {folder.name}</span>}
               <span className="chat-title-actions">
                 {focus && model && <span className="chip subtle" title={model}>{modelLabel(model)}</span>}
+                {!!chat.messages.length && <Button variant="ghost" size="sm" icon="search" aria-label="Find in this chat" title="Find in this chat (Ctrl+F)"
+                  aria-expanded={threadFind !== null} onClick={() => threadFind === null ? setThreadFind("") : closeNavigator()} />}
                 <Button variant="ghost" size="sm" icon="plus" aria-label="New chat" title="New chat (Ctrl+Shift+O)" onClick={() => newChat(chatRef.current.folder_id)} />
-                {chat.created_at && <Button variant="ghost" size="sm" icon="trash" aria-label="Delete this chat" title="Delete this chat" disabled={streamingHere} onClick={() => chatMenu[4].onSelect?.()} />}
+                {chat.created_at && <Button variant="ghost" size="sm" icon="trash" aria-label="Delete this chat" title="Delete this chat" disabled={streamingHere} onClick={askDeleteCurrent} />}
                 <Button variant="ghost" size="sm" icon="monitor" aria-label={focus ? "Leave focus mode" : "Focus mode"} aria-pressed={focus} title={`${focus ? "Leave focus mode" : "Focus mode: only the conversation"} (Ctrl+Shift+M)`} onClick={toggleFocus} />
                 <Menu label="Chat actions" items={chatMenu} />
               </span>
@@ -1059,6 +1212,17 @@ export default function Chat({ onNavigate, active = true }: {
             )}
           </div>
 
+          {threadFind !== null && (
+            <ThreadNavigator key={chat.id + ":" + threadFind} messages={chat.messages} bookmarks={bookmarks}
+              hiddenId={streamingHere ? job?.msgId : paced?.msgId}
+              initial={threadFind} findRef={findRef} onJump={jumpToMessage} onClose={closeNavigator}
+              onQuote={text => {
+                setInput((input ? input + "\n\n" : "") + "> " + text.split("\n").join("\n> ") + "\n\n");
+                closeNavigator();
+              }}
+            />
+          )}
+
           <div
             className="chat-thread"
             ref={threadRef}
@@ -1080,7 +1244,7 @@ export default function Chat({ onNavigate, active = true }: {
                 {!showBasics && presetPicker}
                 <div className="suggestions">
                   {(showBasics ? FIRST_PROMPTS : STARTERS).map((s) => (
-                    <button key={s} type="button" className="suggestion" onClick={() => { setInput(s); inputRef.current?.focus(); }}>{s}</button>
+                    <button key={s} type="button" className="suggestion" onClick={() => addSuggestion(s)}>{s}</button>
                   ))}
                 </div>
                 {showBasics && presetPicker}
@@ -1088,12 +1252,17 @@ export default function Chat({ onNavigate, active = true }: {
             )}
             {chat.messages.map((m, i) => (
               <MessageView
-                key={m.id}
+                key={chat.id + ":" + m.id}
                 m={m}
                 streaming={streamingHere && job?.msgId === m.id}
                 isLastReply={i === lastReplyIdx}
                 disabled={busy}
                 avatar={avatars[m.role]}
+                matched={m.id === threadTarget}
+                bookmarked={bookmarks?.has(m.id)}
+                onBookmark={bookmark}
+                onBranch={setBranchId}
+                canBranch={canBranch}
                 onEdit={edit}
                 onRegenerate={regenerate}
                 onDelete={deleteMessage}
@@ -1118,17 +1287,18 @@ export default function Chat({ onNavigate, active = true }: {
           )}
           {toolStatus && streamingHere && <p className="tools-status" role="status"><Icon name="wrench" size={12} /> {toolStatus}</p>}
           {toolsOn && toolSupport?.supported === false && <Notice tone="warn">Tools are on for this chat. {toolSupport.note}</Notice>}
+          {index.temporary && <Notice tone="warn">Local storage is unavailable. Archive, bookmark and branch links will last only in this window.</Notice>}
           {sendError && <Notice tone="error">{sendError}</Notice>}
           {suggestionsFor && (
             <ReplySuggestions
               suggestions={suggestionsFor.suggestions ?? []}
               loading={suggesting?.msgId === suggestionsFor.id}
-              sends={extras.suggest_send && !editingId}
-              onPick={pickSuggestion}
+              sends={sendSuggestion}
+              onPick={sendSuggestion ? sendText : addSuggestion}
               onCancel={cancelSuggestions}
               onRefresh={() => requestSuggestionsRef.current(chatRef.current, suggestionsFor.id, true)}
               onMore={() => requestSuggestionsRef.current(chatRef.current, suggestionsFor.id, true, true)}
-              onEdit={(text) => { setInput(text); inputRef.current?.focus(); }}
+              onEdit={addSuggestion}
               more={suggesting?.msgId === suggestionsFor.id && !!suggesting?.more}
               onHide={() => storeSuggestions(chat.id, suggestionsFor.id, [])}
             />
@@ -1148,7 +1318,7 @@ export default function Chat({ onNavigate, active = true }: {
             placeholder={model ? `Message ${modelLabel(model)}` : engines.length === 0 ? "Start an engine to chat" : "Load a model to chat"}
             notice={imageNotice}
             editing={editingId !== null}
-            onCancelEdit={() => { setEditingId(null); setInput(""); setAttachments([]); }}
+            onCancelEdit={clearDraft}
             onArrowUp={() => {
               const lastUser = [...chatRef.current.messages].reverse().find((m) => m.role === "user");
               if (lastUser) edit(lastUser);
@@ -1205,6 +1375,14 @@ export default function Chat({ onNavigate, active = true }: {
         <PresetsModal view={presetView} onView={setPresetView} onApply={applyPresetToChat} initialDraft={presetsOpen.draft} onClose={() => setPresetsOpen(null)} />
       )}
 
+      {reviewBranches && links.length > 0 && canBranch && (
+        <BranchReview chat={chat} links={links} summaries={summaries} onOpen={showChat} onClose={() => setReviewBranches(false)} />
+      )}
+
+      {branchAt >= 0 && (
+        <BranchDialog chat={chat} at={branchAt} onCreate={createBranch} onClose={() => setBranchId(null)} />
+      )}
+
       {deleteTarget && (
         <Modal
           title="Delete this chat?"
@@ -1227,14 +1405,17 @@ export default function Chat({ onNavigate, active = true }: {
           }
         >
           <p><strong>{displayTitle(deleteTarget.title)}</strong> and its {deleteTarget.messages} message{deleteTarget.messages === 1 ? "" : "s"} are removed from this PC. You can undo it for a few seconds afterwards; export it first to keep a copy for good.</p>
+          {drafts.has(deleteTarget.id) && <p>This also removes the unsent draft in this window.</p>}
         </Modal>
       )}
 
       {folderDelete && (() => {
-        const ids = summaries.filter((c) => c.folder_id === folderDelete.id).map((c) => c.id);
+        const folderChats = summaries.filter(c => c.folder_id === folderDelete.id);
+        const ids = folderChats.filter(c => !index.archived.has(c.id)).map(c => c.id);
+        const held = ids.length < folderChats.length;
         return (
           <Modal
-            title={`Delete every chat in ${folderDelete.name}?`}
+            title={`Delete every ${held ? "unarchived " : ""}chat in ${folderDelete.name}?`}
             onClose={() => setFolderDelete(null)}
             footer={
               <>
@@ -1242,7 +1423,7 @@ export default function Chat({ onNavigate, active = true }: {
                 <Button
                   variant="danger"
                   icon="trash"
-                  disabled={ids.length === 0}
+                  disabled={ids.length === 0 || (!!job && ids.includes(job.chatId))}
                   onClick={() => {
                     const f = folderDelete;
                     setFolderDelete(null);
@@ -1254,7 +1435,8 @@ export default function Chat({ onNavigate, active = true }: {
               </>
             }
           >
-            <p>The {ids.length} chat{ids.length === 1 ? "" : "s"} in <strong>{folderDelete.name}</strong> are removed from this PC. The folder, its settings and its memories stay. You can undo it for a few seconds afterwards.</p>
+            <p>The {ids.length} chat{ids.length === 1 ? "" : "s"} in <strong>{folderDelete.name}</strong> are removed from this PC. {held && "Archived chats stay. "}The folder, its settings and its memories stay. You can undo it for a few seconds afterwards.</p>
+            {ids.some(id => drafts.has(id)) && <p>This also removes unsent drafts for these chats.</p>}
           </Modal>
         );
       })()}

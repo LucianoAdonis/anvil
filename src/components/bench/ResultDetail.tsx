@@ -5,8 +5,12 @@ import type { BenchResult } from "../../lib/api";
 import { errorText, seconds, tps } from "../../lib/format";
 import { BarChart, LineChart } from "./charts";
 import GpuTimeline from "./GpuTimeline";
-import { endedEarly, findPair, repeatUnavailable, requestCount, gains, legacySettings, outputText, pairRows, pct, promptText, settingName, settingRows, spread, spreadTitle, sweepPoints, TOOL_VERDICT } from "./logic";
-import { ForcedWarning, ThinkingCell } from "./Thinking";
+import { PerformanceTargets } from "./PerformanceTargets";
+import { CheckStudy } from "./CheckStudy";
+import { ResultEvidence } from "./ResultEvidence";
+import { endedEarly, findPair, observedLabel, repeatUnavailable, requestCount, gains, legacySettings, outputText, pairRows, pct, promptText, settingName, settingRows, spread, spreadTitle, sweepPoints, TOOL_VERDICT } from "./logic";
+import { ForcedWarning } from "./Thinking";
+import { savedSetup } from "./RepeatTest";
 import { Badge, Button, Chip, Menu, Notice } from "../ui";
 import { canMakeCard } from "./cardFromResult";
 import { EXPORT_LABEL, exportResults, type ResultExportFormat } from "./exportResults";
@@ -379,6 +383,7 @@ function Settings({ r }: { r: BenchResult }) {
 export default function ResultDetail({ result: r, results, markdown, onMakeCard }: { result: BenchResult; results: BenchResult[]; markdown: string | null; onMakeCard?: (r: BenchResult) => void }) {
   const [exportError, setExportError] = useState<string | null>(null);
   const pair = findPair(results, r);
+  const slots = savedSetup(r).slots;
   const runType = r.run_type ?? "suite";
 
   const handleExport = async (format: ResultExportFormat) => {
@@ -409,8 +414,11 @@ export default function ResultDetail({ result: r, results, markdown, onMakeCard 
         />
       </header>
       <p className="muted">
-        {ENGINE_NAMES[r.engine] ?? r.engine}{r.engine_version ? ` ${r.engine_version}` : ""} | {r.model} | thinking <ThinkingCell r={r} />
+        {ENGINE_NAMES[r.engine] ?? r.engine}{r.engine_version ? ` ${r.engine_version}` : ""} | {r.model}
         {r.label ? ` | ${r.label}` : ""}
+      </p>
+      <p className="small muted" aria-label="Recorded setup">
+        Thinking requested {r.thinking_requested || r.thinking || "default"} · observed {observedLabel(r)} · parallel slots {slots?.value || "unknown"}{slots?.assumed && " (assumed)"}
       </p>
       <ResultFeelLink result={r} />
       {exportError && <div className="notice error">{exportError}</div>}
@@ -422,8 +430,12 @@ export default function ResultDetail({ result: r, results, markdown, onMakeCard 
       {r.quality && <Quality r={r} />}
       {r.tool_check && <ToolCheck r={r} />}
       {r.code_check && <CodeCheck r={r} />}
+      {(r.quality || r.tool_check || r.code_check) && <CheckStudy id={r.id} key={"study-" + r.id} />}
       {r.agents && <Agents r={r} />}
       {runType !== "parallel-sweep" && !r.agents && <Scenarios r={r} />}
+      {["suite", "thinking-pair", "parallel-sweep"].includes(runType) && r.scenarios.length > 0 && r.endpoint.startsWith("loopback") &&
+        <PerformanceTargets result={r} key={"targets-" + r.id} />}
+      <ResultEvidence result={r} key={r.id} />
       {r.gpu ? <GpuTimeline gpu={r.gpu} /> : r.source !== "llmbench" && (
         <p className="small muted">GPU power unavailable for this run. Anvil samples supported NVIDIA GPUs with nvidia-smi.</p>
       )}

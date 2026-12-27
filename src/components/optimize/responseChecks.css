@@ -1,0 +1,11 @@
+.response-checks { container-type: inline-size; }
+.response-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; align-items: start; }
+.response-grid .row > label:not(.check) { flex: 1 1 140px; }
+.response-grid .row { align-items: flex-end; }
+.response-grid textarea { resize: vertical; }
+.response-rule { padding-block: 12px; border-top: 1px solid var(--line); }
+.response-checks .card-head { flex-wrap: wrap; margin-bottom: 0; }
+.response-checks .card-head .actions { flex-wrap: wrap; }
+@container (max-width: 700px) {
+  .response-grid { grid-template-columns: minmax(0, 1fr); }
+}

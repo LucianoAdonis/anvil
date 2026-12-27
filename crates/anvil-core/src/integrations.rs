@@ -1,9 +1,9 @@
 //! Ready-to-use settings that point other tools at a local engine: Claude Code, OpenCode,
 //! Continue, Aider, Cline, Roo Code, Zed, Open WebUI, and plain curl / OpenAI SDK snippets.
 //!
-//! Everything here is pure: `render(tool, &endpoint)` turns an endpoint (base URL, model id, key,
-//! context, thinking) into files, environment variables and notes. `write_config` is the one
-//! function that touches the disk, and it only writes the exact path the user picked: a JSON file
+//! Rendering is pure: `render(tool, &endpoint)` turns an endpoint (base URL, model id, key,
+//! context, thinking) into files, environment variables and notes. The review module reads the chosen
+//! file and writes only after an explicit request: a JSON file
 //! is merged into what is already there, anything it replaces is backed up first, and a file that
 //! already holds the same content is left alone.
 //!
@@ -11,6 +11,10 @@
 //! and, for Claude Code, OpenCode and Cline, against the setups Strata 0.2.21 prints with
 //! `strata connect <app> --output json` (tested by its maker with Claude Code 2.1.302,
 //! opencode 2.2.3 and Cline 3.17).
+
+pub mod environment;
+pub mod review;
+pub mod target;
 
 use std::path::{Path, PathBuf};
 
@@ -79,7 +83,7 @@ impl Endpoint {
     }
 
     pub fn max_output(&self) -> u64 {
-        self.max_output.filter(|m| *m > 0).unwrap_or_else(|| (self.context() / 4).clamp(512, 8192))
+        self.max_output.filter(|m| *m > 0).unwrap_or_else(|| (self.context() / 4).clamp(512, 8192).min(self.context() / 2))
     }
 
     /// Context left for the prompt once the answer has room.
@@ -331,10 +335,28 @@ fn pretty(v: &Value) -> String {
     serde_json::to_string_pretty(v).unwrap_or_default()
 }
 
-/// `export A="b"` lines for bash and `$env:A = "b"` lines for PowerShell.
+/// Quote one literal argument. Model identifiers and keys can come from another process.
+fn posix_arg(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+fn powershell_arg(value: &str) -> String {
+    // PowerShell recognizes typographic single quotes as delimiters too.
+    let mut quoted = String::from("'");
+    for ch in value.chars() {
+        if matches!(ch, '\'' | '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}') {
+            quoted.push(ch);
+        }
+        quoted.push(ch);
+    }
+    quoted.push('\'');
+    quoted
+}
+
+/// Literal environment assignments. Use only fixed commands after the assignments.
 pub fn shell_files(vars: &[EnvVar], then: Option<&str>) -> Vec<GeneratedFile> {
-    let mut bash: Vec<String> = vars.iter().map(|v| format!("export {}=\"{}\"", v.name, v.value.replace('"', "\\\""))).collect();
-    let mut ps: Vec<String> = vars.iter().map(|v| format!("$env:{} = \"{}\"", v.name, v.value.replace('"', "`\""))).collect();
+    let mut bash: Vec<String> = vars.iter().map(|v| format!("export {}={}", v.name, posix_arg(&v.value))).collect();
+    let mut ps: Vec<String> = vars.iter().map(|v| format!("$env:{} = {}", v.name, powershell_arg(&v.value))).collect();
     if let Some(cmd) = then {
         bash.push(s(cmd));
         ps.push(s(cmd));
@@ -347,8 +369,8 @@ pub fn shell_files(vars: &[EnvVar], then: Option<&str>) -> Vec<GeneratedFile> {
 
 fn thinking_note(ep: &Endpoint) -> String {
     match ep.thinking {
-        Thinking::Off => s("Thinking is off: on the reference PC an extraction job ran about 4 times faster with it off at similar accuracy. Turn it on only for problems that need reasoning."),
-        Thinking::On => s("Thinking is on: answers start later and spend tokens on hidden reasoning. For extraction-type jobs it was about 4 times slower on the reference PC."),
+        Thinking::Off => s("Thinking off was requested. Check the model settings if the client cannot send this preference. An extraction job ran about 4 times faster with thinking off at similar accuracy on the reference PC."),
+        Thinking::On => s("Thinking on was requested. Check that the server honors it. Reasoning can delay answers and use extra tokens. An extraction job ran about 4 times slower on the reference PC."),
         Thinking::Default => s("Thinking is left to the model. Qwen3-family models think by default, which made extraction jobs about 4 times slower on the reference PC."),
     }
 }
@@ -429,7 +451,7 @@ fn claude_code(ep: &Endpoint) -> Integration {
         thinking_note(ep),
     ];
     match ep.engine {
-        EngineKind::LmStudio => notes.push(s("LM Studio serves /v1/messages on the same port as its OpenAI API. Turn thinking off in the model's settings in LM Studio; Claude Code cannot do it per request.")),
+        EngineKind::LmStudio => notes.push(s("LM Studio serves /v1/messages on the same port as its OpenAI API. Set thinking in the model's settings in LM Studio. Claude Code cannot change it per request.")),
         EngineKind::Strata => notes.push(s("Strata: set \"anthropic_thinking\": \"on_request\" in the model's run config so Claude Code's short helper requests do not spend their room thinking. `strata connect claude-code --check` tests the running server.")),
         EngineKind::Ollama => notes.push(s("Ollama: `ollama launch claude` does the same setup. Raise the context (OLLAMA_CONTEXT_LENGTH or the model's num_ctx); Ollama's default is small.")),
         EngineKind::LlamaCpp => notes.push(s("llama-server: needs a build that lists the Anthropic Messages API and --jinja. Pass the tolerant template with --chat-template-file.")),
@@ -611,7 +633,10 @@ fn aider(ep: &Endpoint) -> Integration {
         GeneratedFile { path_hint: s(".aider.model.metadata.json"), language: s("json"), content: pretty(&meta), merge: true },
         GeneratedFile { path_hint: s(".aider.model.settings.yml"), language: s("yaml"), content: settings, merge: false },
     ];
-    files.extend(shell_files(&vars, Some(&format!("aider --model {name}"))));
+    let mut shells = shell_files(&vars, None);
+    shells[0].content.push_str(&format!("aider --model {}\n", posix_arg(&name)));
+    shells[1].content.push_str(&format!("aider --model {}\n", powershell_arg(&name)));
+    files.extend(shells);
     Integration {
         tool: Tool::Aider,
         title: format!("Aider on {}", ep.engine_name()),
@@ -623,7 +648,7 @@ fn aider(ep: &Endpoint) -> Integration {
             s("The metadata file tells Aider the context size; without it Aider warns about an unknown model and cannot size the repo map."),
             thinking_note(ep),
         ],
-        run: Some(format!("aider --model {name}")),
+        run: Some(s("aider")),
     }
 }
 
@@ -736,15 +761,20 @@ fn zed(ep: &Endpoint) -> Integration {
 
 /// `http://127.0.0.1:1234/v1` as seen from inside a Docker container.
 pub fn docker_host_url(url: &str) -> String {
-    url.replace("://127.0.0.1", "://host.docker.internal").replace("://localhost", "://host.docker.internal")
+    let Ok(mut parsed) = reqwest::Url::parse(url) else { return url.to_string() };
+    if matches!(parsed.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")) && parsed.set_host(Some("host.docker.internal")).is_ok() {
+        parsed.to_string()
+    } else {
+        url.to_string()
+    }
 }
 
 fn open_webui(ep: &Endpoint) -> Integration {
     let docker = docker_host_url(&ep.openai_url());
     let vars = vec![env("OPENAI_API_BASE_URLS", docker.clone()), env("OPENAI_API_KEYS", ep.key())];
     let compose = format!(
-        "docker run -d -p 3000:8080 --add-host=host.docker.internal:host-gateway -e OPENAI_API_BASE_URLS=\"{docker}\" -e OPENAI_API_KEYS=\"{}\" -v open-webui:/app/backend/data --name open-webui ghcr.io/open-webui/open-webui:main\n",
-        ep.key()
+        "docker run -d -p 127.0.0.1:3000:8080 --add-host=host.docker.internal:host-gateway -e OPENAI_API_BASE_URLS={} -e OPENAI_API_KEYS={} -v open-webui:/app/backend/data --name open-webui ghcr.io/open-webui/open-webui:main\n",
+        posix_arg(&docker), posix_arg(&ep.key())
     );
     Integration {
         tool: Tool::OpenWebui,
@@ -765,7 +795,7 @@ fn chat_body(ep: &Endpoint) -> Value {
     let mut body = json!({
         "model": ep.model,
         "messages": [{ "role": "user", "content": "Say hello in five words." }],
-        "max_tokens": 64
+        "max_tokens": ep.max_output().min(64)
     });
     if let (Some(b), Some(extra)) = (body.as_object_mut(), ep.thinking_body().as_object()) {
         for (k, v) in extra {
@@ -777,17 +807,18 @@ fn chat_body(ep: &Endpoint) -> Value {
 
 fn curl(ep: &Endpoint) -> Integration {
     let body = serde_json::to_string(&chat_body(ep)).unwrap_or_default();
+    let url = format!("{}/chat/completions", ep.openai_url());
     let bash = format!(
-        "curl {}/chat/completions \\\n  -H \"Content-Type: application/json\" \\\n  -H \"Authorization: Bearer {}\" \\\n  -d '{}'\n",
-        ep.openai_url(),
-        ep.key(),
-        body
+        "curl --globoff {} \\\n  -H \"Content-Type: application/json\" \\\n  -H {} \\\n  -d {}\n",
+        posix_arg(&url),
+        posix_arg(&format!("Authorization: Bearer {}", ep.key())),
+        posix_arg(&body)
     );
     let ps = format!(
-        "$body = @'\n{}\n'@\nInvoke-RestMethod -Uri \"{}/chat/completions\" -Method Post -ContentType \"application/json\" -Headers @{{ Authorization = \"Bearer {}\" }} -Body $body\n",
-        body,
-        ep.openai_url(),
-        ep.key()
+        "$body = {}\nInvoke-RestMethod -Uri {} -Method Post -ContentType \"application/json\" -Headers @{{ Authorization = {} }} -Body $body\n",
+        powershell_arg(&body),
+        powershell_arg(&url),
+        powershell_arg(&format!("Bearer {}", ep.key()))
     );
     Integration {
         tool: Tool::Curl,
@@ -795,7 +826,7 @@ fn curl(ep: &Endpoint) -> Integration {
         files: vec![
             GeneratedFile { path_hint: s("bash / zsh"), language: s("bash"), content: bash, merge: false },
             GeneratedFile { path_hint: s("PowerShell"), language: s("powershell"), content: ps, merge: false },
-            GeneratedFile { path_hint: s("list models"), language: s("bash"), content: format!("curl {}/models\n", ep.openai_url()), merge: false },
+            GeneratedFile { path_hint: s("list models"), language: s("bash"), content: format!("curl --globoff {}\n", posix_arg(&format!("{}/models", ep.openai_url()))), merge: false },
         ],
         env: vec![],
         notes: vec![s("On Windows, curl.exe in PowerShell mangles single-quoted JSON; use the PowerShell version."), thinking_note(ep)],
@@ -811,11 +842,11 @@ fn python(ep: &Endpoint) -> Integration {
         String::new()
     };
     let code = format!(
-        "from openai import OpenAI\n\nclient = OpenAI(base_url=\"{}\", api_key=\"{}\")\n\nreply = client.chat.completions.create(\n    model=\"{}\",\n    messages=[{{\"role\": \"user\", \"content\": \"Say hello in five words.\"}}],\n    max_tokens={},\n{}\
+        "from openai import OpenAI\n\nclient = OpenAI(base_url={}, api_key={})\n\nreply = client.chat.completions.create(\n    model={},\n    messages=[{{\"role\": \"user\", \"content\": \"Say hello in five words.\"}}],\n    max_tokens={},\n{}\
 )\nprint(reply.choices[0].message.content)\n",
-        ep.openai_url(),
-        ep.key(),
-        ep.model,
+        yq(&ep.openai_url()),
+        yq(&ep.key()),
+        yq(&ep.model),
         ep.max_output().min(1024),
         extra_line
     );
@@ -860,10 +891,10 @@ fn typescript(ep: &Endpoint) -> Integration {
         String::new()
     };
     let code = format!(
-        "import OpenAI from \"openai\";\n\nconst client = new OpenAI({{ baseURL: \"{}\", apiKey: \"{}\" }});\n\nconst reply = await client.chat.completions.create({{\n  model: \"{}\",\n  messages: [{{ role: \"user\", content: \"Say hello in five words.\" }}],\n  max_tokens: {},\n{}}});\nconsole.log(reply.choices[0].message.content);\n",
-        ep.openai_url(),
-        ep.key(),
-        ep.model,
+        "import OpenAI from \"openai\";\n\nconst client = new OpenAI({{ baseURL: {}, apiKey: {} }});\n\nconst reply = await client.chat.completions.create({{\n  model: {},\n  messages: [{{ role: \"user\", content: \"Say hello in five words.\" }}],\n  max_tokens: {},\n{}}});\nconsole.log(reply.choices[0].message.content);\n",
+        yq(&ep.openai_url()),
+        yq(&ep.key()),
+        yq(&ep.model),
         ep.max_output().min(1024),
         spread
     );
@@ -1048,12 +1079,12 @@ pub fn merge_json(base: &mut Value, add: &Value) {
 pub fn backup_path(path: &Path) -> PathBuf {
     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
     let first = path.with_file_name(format!("{name}.anvil-backup"));
-    if !first.exists() {
+    if first.symlink_metadata().is_err() {
         return first;
     }
     (2..)
         .map(|i| path.with_file_name(format!("{name}.anvil-backup-{i}")))
-        .find(|p| !p.exists())
+        .find(|p| p.symlink_metadata().is_err())
         .expect("a free backup name")
 }
 
@@ -1117,58 +1148,7 @@ pub fn strip_jsonc(text: &str) -> (String, bool) {
 /// - When the result equals what is on disk, nothing is written (`unchanged`).
 /// - Otherwise an existing file is copied to a backup first, then replaced.
 pub fn write_config(path: &Path, file: &GeneratedFile) -> Result<WriteOutcome> {
-    if path.as_os_str().is_empty() {
-        return Err(Error::Invalid("choose a file to save to".into()));
-    }
-    if path.is_dir() {
-        return Err(Error::Invalid(format!("{} is a folder; choose a file", path.display())));
-    }
-    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    if !parent.is_dir() {
-        return Err(Error::Invalid(format!("folder {} does not exist", parent.display())));
-    }
-    let existing = match std::fs::read_to_string(path) {
-        Ok(t) => Some(t),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => return Err(e.into()),
-    };
-    let mut merged = false;
-    let mut content = file.content.clone();
-    if let (true, Some(old)) = (file.merge && file.language == "json", existing.as_deref()) {
-        if !old.trim().is_empty() {
-            let (plain, comments) = strip_jsonc(old);
-            let mut base: Value = serde_json::from_str(&plain)
-                .map_err(|e| Error::Invalid(format!("{} is not valid JSON ({e}); it was not changed", path.display())))?;
-            if comments {
-                return Err(Error::Invalid(format!(
-                    "{} has comments, which saving would remove, so it was not changed. Copy the block above into it by hand.",
-                    path.display()
-                )));
-            }
-            if !base.is_object() {
-                return Err(Error::Invalid(format!("{} does not hold a JSON object; it was not changed", path.display())));
-            }
-            let add: Value = serde_json::from_str(&file.content)?;
-            merge_json(&mut base, &add);
-            content = serde_json::to_string_pretty(&base)? + "\n";
-            merged = true;
-        }
-    }
-    if existing.as_deref() == Some(content.as_str()) {
-        return Ok(WriteOutcome { path: path.display().to_string(), backup: None, unchanged: true, merged });
-    }
-    let backup = match existing {
-        Some(_) => {
-            let b = backup_path(path);
-            std::fs::copy(path, &b)?;
-            Some(b.display().to_string())
-        }
-        None => None,
-    };
-    let tmp = path.with_file_name(format!(".{}.anvil-tmp", path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
-    std::fs::write(&tmp, content.as_bytes())?;
-    std::fs::rename(&tmp, path)?;
-    Ok(WriteOutcome { path: path.display().to_string(), backup, unchanged: false, merged })
+    review::write(path, file)
 }
 
 /// The text written where a stored endpoint key belongs. Anvil never writes the key itself into
@@ -1339,8 +1319,8 @@ mod tests {
         assert_eq!(settings["env"]["ANTHROPIC_BASE_URL"], "http://127.0.0.1:1234");
         assert!(settings["env"].as_object().unwrap().values().all(Value::is_string), "env values are strings");
         assert!(r.files[0].merge);
-        assert!(file(&r, "powershell").contains("$env:ANTHROPIC_MODEL = \"qwen3.6-35b-a3b\""));
-        assert!(file(&r, "bash").contains("export ANTHROPIC_BASE_URL=\"http://127.0.0.1:1234\""));
+        assert!(file(&r, "powershell").contains("$env:ANTHROPIC_MODEL = 'qwen3.6-35b-a3b'"));
+        assert!(file(&r, "bash").contains("export ANTHROPIC_BASE_URL='http://127.0.0.1:1234'"));
         assert!(r.notes.iter().any(|n| n.contains("System message must be at the beginning")));
 
         let mut small = lms();
@@ -1434,9 +1414,46 @@ mod tests {
     }
 
     #[test]
+    fn escaped_models_and_keys_stay_literal_across_renderers() {
+        let mut ep = lms();
+        ep.model = "a'b `price` + $model".into();
+        ep.api_key = Some("key'with$chars".into());
+        assert_eq!(posix_arg("a'b"), "'a'\\''b'");
+        assert_eq!(powershell_arg("a'b"), "'a''b'");
+        assert_eq!(powershell_arg("a’b"), "'a’’b'");
+        for tool in [Tool::ClaudeCode, Tool::Aider, Tool::Curl] {
+            let setup = render(tool, &ep);
+            let sh = file(&setup, "bash");
+            let ps = file(&setup, "powershell");
+            assert!(sh.contains("a'\\''b `price` + $model"), "{sh}");
+            assert!(ps.contains("a''b `price` + $model"), "{ps}");
+            assert!(sh.contains("key'\\''with$chars"));
+            assert!(ps.contains("key''with$chars"));
+        }
+        ep.model = "writer \"two\"\\small".into();
+        for tool in [Tool::Python, Tool::Typescript] {
+            let text = &render(tool, &ep).files[0].content;
+            assert!(text.contains(r#""writer \"two\"\\small""#), "{text}");
+        }
+    }
+
+    #[test]
+    fn docker_mapping_only_changes_the_loopback_host_and_keeps_web_ui_local() {
+        for url in ["http://localhost.example.org:4400/v1", "http://127.0.0.10/v1"] {
+            assert_eq!(docker_host_url(url), url);
+        }
+        assert_eq!(docker_host_url("http://[::1]:4400/v1"), "http://host.docker.internal:4400/v1");
+        let mut ep = lms();
+        ep.api_key = Some("key$one".into());
+        let cmd = file(&render(Tool::OpenWebui, &ep), "bash");
+        assert!(cmd.contains("-p 127.0.0.1:3000:8080"));
+        assert!(cmd.contains("OPENAI_API_KEYS='key$one'"));
+    }
+
+    #[test]
     fn snippets() {
         let c = render(Tool::Curl, &lms());
-        assert!(c.files[0].content.contains("curl http://127.0.0.1:1234/v1/chat/completions"));
+        assert!(c.files[0].content.contains("curl --globoff 'http://127.0.0.1:1234/v1/chat/completions'"));
         assert!(c.files[0].content.contains("\"reasoning_effort\":\"none\""));
         let p = file(&render(Tool::Python, &lms()), "python");
         assert!(p.contains("OpenAI(base_url=\"http://127.0.0.1:1234/v1\", api_key=\"lm-studio\")"));

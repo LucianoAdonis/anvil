@@ -2,6 +2,7 @@
 // stays at the bottom of the thread.
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import type { ChatAttachment } from "../../lib/api";
+import { embeddedImage } from "./LocalAttachment";
 import { IMAGE_TYPES } from "../../lib/attachments";
 import { Button, Icon } from "../ui";
 
@@ -45,7 +46,7 @@ export function Composer({ value, onChange, attachments, onRemoveAttachment, onF
         <ul className="attachments" aria-label="Attachments">
           {attachments.map((a, i) => (
             <li key={`${a.name}-${i}`} className={`attachment ${a.kind}`}>
-              {a.kind === "image" ? <img src={a.data} alt="" /> : <Icon name="file" size={14} />}
+              {embeddedImage(a) ? <img src={a.data} alt="" /> : <Icon name="file" size={14} />}
               <span className="truncate">{a.name}</span>
               <button type="button" aria-label={`Remove ${a.name}`} onClick={() => onRemoveAttachment(i)}><Icon name="x" size={12} /></button>
             </li>

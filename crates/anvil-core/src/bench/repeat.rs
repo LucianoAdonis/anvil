@@ -232,6 +232,9 @@ pub struct Measure {
     pub after: String,
     pub delta: String,
     pub trend: Trend,
+    /// Why a direction was withheld, or the sampling rule applied to this measurement.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub detail: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -241,7 +244,7 @@ pub struct Review {
 }
 
 impl Review {
-    fn add(&mut self, metric: &str, unit: &str, a: f64, b: f64, eligible: bool, noise: bool) {
+    fn add(&mut self, metric: &str, unit: &str, (a, b): (f64, f64), blocked: Option<&str>, noise: bool, evidence: &str) {
         if !a.is_finite() || !b.is_finite() || a < 0.0 || b < 0.0 {
             return;
         }
@@ -252,7 +255,10 @@ impl Review {
             "tasks" => format!("{v:.0}"),
             _ => format!("{v:.1} {unit}"),
         };
-        let trend = if !eligible || (matches!(unit, "s" | "tok/s") && (a == 0.0 || b == 0.0)) {
+        let blocked = blocked.or_else(|| {
+            (matches!(unit, "s" | "tok/s") && (a == 0.0 || b == 0.0)).then_some("One reading has no measurable time or rate.")
+        });
+        let trend = if blocked.is_some() {
             Trend::Review
         } else if present(a) == present(b) {
             Trend::Unchanged
@@ -270,17 +276,31 @@ impl Review {
             _ if a > 0.0 => format!("{:+.1}%", (b / a - 1.0) * 100.0),
             _ => String::new(),
         };
-        self.measures.push(Measure { metric: metric.into(), before: present(a), after: present(b), delta, trend });
+        let detail = blocked.unwrap_or(evidence).to_string();
+        self.measures.push(Measure { metric: metric.into(), before: present(a), after: present(b), delta, trend, detail });
     }
 
-    fn sampled(&mut self, name: &str, unit: &str, a: &super::metrics::Stats, b: &super::metrics::Stats, valid: bool) {
+    fn sampled(&mut self, name: &str, unit: &str, a: &super::metrics::Stats, b: &super::metrics::Stats, blocked: Option<&str>) {
         if a.n == 0 || b.n == 0 || a.median <= 0.0 || b.median <= 0.0 {
             return;
         }
-        let enough = a.n.min(b.n) >= runner::NOISE_MIN_RUNS;
-        let noise = (b.median / a.median - 1.0).abs() < 2.0 * a.cv.max(b.cv);
-        self.add(name, unit, a.median, b.median, valid && enough, noise);
+        let min = runner::NOISE_MIN_RUNS;
+        let few = format!("{} and {} samples. Each run needs at least {min} to check for noise.", a.n, b.n);
+        let blocked = blocked.or((a.n.min(b.n) < min).then_some(few.as_str()));
+        let cutoff = 2.0 * a.cv.max(b.cv);
+        let noise = (b.median / a.median - 1.0).abs() < cutoff;
+        let evidence = format!(
+            "{} and {} samples. The noise threshold is {:.1}% of the baseline median, twice the larger coefficient of variation.",
+            a.n, b.n, 100.0 * cutoff
+        );
+        self.add(name, unit, (a.median, b.median), blocked, noise, &evidence);
     }
+}
+
+/// Plans may account for this one note when slots are the intended change.
+/// Keep every other caution, including unconfirmed slots and signal warnings.
+pub(super) fn slot_advisory(x: u32, y: u32) -> String {
+    format!("Parallel slots changed from {x} to {y}. This measures the combined configuration change.")
 }
 
 /// Only called after the existing comparison guard accepts both thinking states.
@@ -301,33 +321,41 @@ pub(super) fn review(
     let slots = |r: &BenchResult| r.engine_state.as_ref().and_then(EngineSnapshot::reported_parallel);
     match (slots(a), slots(b)) {
         (Some(x), Some(y)) if x != y => {
-            out.notes.push(format!("Parallel slots changed from {x} to {y}. This measures the combined configuration change."))
+            out.notes.push(slot_advisory(x, y))
         }
         (None, _) | (_, None) => out.notes.push(
             "The server did not confirm parallel slots in both tests. Verify the setup before attributing changes to a build.".into(),
         ),
         _ => {}
     }
-    let valid = comparison.comparable
-        && reliable_runs
-        && observed(a)
-        && observed(b)
-        && a.engine == b.engine
-        && a.model == b.model
-        && a.suite == b.suite;
+    let common = if !observed(a) || !observed(b) {
+        Some("Both runs need consistent observed thinking.")
+    } else if a.engine != b.engine || a.model != b.model || a.suite != b.suite {
+        Some("The engine, model or suite changed.")
+    } else if a.settings_not_verified || b.settings_not_verified {
+        Some("The engine contradicted a saved profile. Verify the settings.")
+    } else if !comparison.comparable || !reliable_runs {
+        Some("A run has a comparison warning. Check the warnings below.")
+    } else {
+        None
+    };
+    let failed = "At least one request failed.";
+    let changed = "The check version or number of tasks changed, or the set is empty.";
     match a.run_type.as_str() {
         "suite" | "thinking-pair" | "parallel-sweep" => {
             for x in &a.scenarios {
                 let Some(y) = b.scenarios.iter().find(|y| y.id == x.id) else { continue };
-                let ok = valid
-                    && !flagged_scenarios.contains(&x.id.as_str())
-                    && x.errors.is_empty()
-                    && y.errors.is_empty()
-                    && x.ended_early == 0
-                    && y.ended_early == 0
-                    && x.concurrency == y.concurrency
-                    && x.max_tokens == y.max_tokens
-                    && x.prompt_tokens_target == y.prompt_tokens_target;
+                let blocked = if x.ended_early > 0 || y.ended_early > 0 {
+                    Some("At least one request ended early.")
+                } else if !x.errors.is_empty() || !y.errors.is_empty() {
+                    Some(failed)
+                } else if x.concurrency != y.concurrency || x.max_tokens != y.max_tokens || x.prompt_tokens_target != y.prompt_tokens_target {
+                    Some("The request count at once, prompt size or output limits changed.")
+                } else if flagged_scenarios.contains(&x.id.as_str()) {
+                    Some("Prompt sizing or answer lengths differed. Check the warnings below.")
+                } else {
+                    common
+                };
                 let name = match x.id.as_str() {
                     "chat" => "Short chat",
                     "prefill-4k" => "4K prompt",
@@ -336,12 +364,12 @@ pub(super) fn review(
                     id => id,
                 };
                 if x.concurrency > 1 || a.run_type == "parallel-sweep" {
-                    out.sampled(&format!("{name} · total throughput"), "tok/s", &x.round_tps, &y.round_tps, ok);
+                    out.sampled(&format!("{name} · total throughput"), "tok/s", &x.round_tps, &y.round_tps, blocked);
                 } else {
-                    out.sampled(&format!("{name} · first token"), "s", &x.ttft_s, &y.ttft_s, ok);
-                    out.sampled(&format!("{name} · writing"), "tok/s", &x.decode_tps, &y.decode_tps, ok);
+                    out.sampled(&format!("{name} · first token"), "s", &x.ttft_s, &y.ttft_s, blocked);
+                    out.sampled(&format!("{name} · writing"), "tok/s", &x.decode_tps, &y.decode_tps, blocked);
                     if x.prompt_tokens_target >= 1024 {
-                        out.sampled(&format!("{name} · prompt processing"), "tok/s", &x.prefill_tps, &y.prefill_tps, ok);
+                        out.sampled(&format!("{name} · prompt processing"), "tok/s", &x.prefill_tps, &y.prefill_tps, blocked);
                     }
                 }
             }
@@ -350,55 +378,72 @@ pub(super) fn review(
             if let (Some(x), Some(y)) = (&a.agents, &b.agents) {
                 for l in &x.levels {
                     let Some(r) = y.levels.iter().find(|v| v.agents == l.agents) else { continue };
-                    let ok = valid && x.config.is_some() && x.config == y.config && [l, r].iter().all(|v| v.errors == 0 && v.timeouts == 0);
+                    let blocked = if x.config.is_none() || x.config != y.config {
+                        Some("Agent settings differ or were not recorded.")
+                    } else if [l, r].iter().any(|v| v.errors > 0 || v.timeouts > 0) {
+                        Some("At least one turn failed or timed out at this level.")
+                    } else {
+                        common
+                    };
                     let name = format!("{} agent{}", l.agents, if l.agents == 1 { "" } else { "s" });
-                    out.add(&format!("{name} · total throughput"), "tok/s", l.aggregate_tps, r.aggregate_tps, ok, false);
-                    out.add(&format!("{name} · turn p95"), "s", l.latency_p95_s, r.latency_p95_s, ok, false);
+                    out.add(&format!("{name} · total throughput"), "tok/s", (l.aggregate_tps, r.aggregate_tps), blocked, false, "One throughput reading per run.");
+                    out.add(&format!("{name} · turn p95"), "s", (l.latency_p95_s, r.latency_p95_s), blocked, false, "95th percentile of turn times in each run.");
                 }
             }
         }
         "quality" => {
             if let (Some(x), Some(y), Some(q)) = (&a.quality, &b.quality, &comparison.quality) {
-                let ok = valid && x.version == y.version && x.questions > 0 && x.questions == y.questions && x.errors == 0 && y.errors == 0;
+                let blocked = if x.version != y.version || x.questions == 0 || x.questions != y.questions {
+                    Some(changed)
+                } else if x.errors > 0 || y.errors > 0 {
+                    Some(failed)
+                } else {
+                    common
+                };
+                let missing = (x.accuracy_high <= 0.0 || y.accuracy_high <= 0.0).then_some("A 95% accuracy interval is missing.");
                 out.add(
                     "Accuracy",
                     "%",
-                    100.0 * x.accuracy,
-                    100.0 * y.accuracy,
-                    ok && x.accuracy_high > 0.0 && y.accuracy_high > 0.0,
+                    (100.0 * x.accuracy, 100.0 * y.accuracy),
+                    blocked.or(missing),
                     q.within_noise,
+                    "Overlapping 95% intervals put a difference within noise. Changes are in percentage points.",
                 );
-                out.add("Total time", "s", x.total_s, y.total_s, ok, false);
+                out.add("Total time", "s", (x.total_s, y.total_s), blocked, false, "Wall time for the whole check.");
             }
         }
         "code-check" => {
             if let (Some(x), Some(y)) = (&a.code_check, &b.code_check) {
-                let ok = valid
-                    && x.version == y.version
-                    && x.passes == y.passes
-                    && x.tasks > 0
-                    && x.tasks == y.tasks
-                    && x.errors == 0
-                    && y.errors == 0;
-                out.add("Tasks solved", "tasks", x.solved.into(), y.solved.into(), ok, false);
-                out.add("Total time", "s", x.total_s, y.total_s, ok, false);
+                let blocked = if x.passes != y.passes || x.passes == 0 {
+                    Some("The number of attempts per task differs or is missing.")
+                } else if x.version != y.version || x.tasks == 0 || x.tasks != y.tasks {
+                    Some(changed)
+                } else if x.errors > 0 || y.errors > 0 {
+                    Some(failed)
+                } else {
+                    common
+                };
+                out.add("Tasks solved", "tasks", (x.solved.into(), y.solved.into()), blocked, false, "A task counts only if every attempt solved it.");
+                out.add("Total time", "s", (x.total_s, y.total_s), blocked, false, "Wall time for the whole check.");
             }
         }
         "tool-check" => {
             if let (Some(x), Some(y)) = (&a.tool_check, &b.tool_check) {
-                let ok = valid
-                    && x.version == y.version
-                    && x.errors == 0
-                    && y.errors == 0
-                    && !x.modes.is_empty()
-                    && x.modes.len() == y.modes.len()
-                    && x.modes.iter().all(|l| l.total > 0 && y.modes.iter().any(|r| r.mode == l.mode && r.total == l.total));
+                let blocked = if x.version != y.version || x.modes.is_empty() || x.modes.len() != y.modes.len()
+                    || x.modes.iter().any(|l| l.total == 0 || !y.modes.iter().any(|r| r.mode == l.mode && r.total == l.total))
+                {
+                    Some("The tool modes, check version or number of tasks differ or are missing.")
+                } else if x.errors > 0 || y.errors > 0 {
+                    Some(failed)
+                } else {
+                    common
+                };
                 for l in &x.modes {
                     if let Some(r) = y.modes.iter().find(|m| m.mode == l.mode) {
-                        out.add(&format!("{} · tasks passed", l.mode), "tasks", l.passed.into(), r.passed.into(), ok, false);
+                        out.add(&format!("{} · tasks passed", l.mode), "tasks", (l.passed.into(), r.passed.into()), blocked, false, "Tasks passed in this mode only.");
                     }
                 }
-                out.add("Total time", "s", x.total_s, y.total_s, ok, false);
+                out.add("Total time", "s", (x.total_s, y.total_s), blocked, false, "Wall time for the whole check.");
             }
         }
         _ => {}
@@ -653,6 +698,27 @@ mod tests {
     }
 
     #[test]
+    fn explains_each_noise_cutoff_and_reasons_for_review_without_exposing_a_change() {
+        let a = quick();
+        let mut b = a.clone();
+        b.repeat_of = Some(a.id.clone());
+        b.scenarios[0].ttft_s = summarize(&[0.18, 0.21, 0.23]);
+        b.scenarios[0].decode_tps = summarize(&[180., 195.]);
+        b.scenarios[1].errors.push("private detail".into());
+        let review = comparison(&a, &b);
+        assert_eq!(review.measures[0].trend, Trend::WithinNoise);
+        let cutoff = 200.0 * b.scenarios[0].ttft_s.cv;
+        assert!(review.measures[0].detail.contains(&format!("{cutoff:.1}%")));
+        assert!(review.measures[0].detail.contains("5 and 3"));
+        assert!(review.measures[1].detail.contains("5 and 2"));
+        assert!(review.measures[1].detail.contains("at least 3"));
+        assert!(review.measures[2].detail.contains("failed"));
+        assert!(review.measures.iter().all(|m| m.delta.is_empty() && !m.detail.contains("private")));
+        b.scenarios[0].max_tokens *= 2;
+        assert!(comparison(&a, &b).measures[0].detail.contains("limits"));
+    }
+
+    #[test]
     fn a_length_warning_only_masks_the_affected_scenario() {
         let a = quick();
         let mut b = a.clone();
@@ -661,6 +727,7 @@ mod tests {
         b.scenarios[1].decode_tps = summarize(&[150.; 5]);
         let review = comparison(&a, &b);
         assert_eq!(review.measures[1].trend, Trend::Review);
+        assert!(review.measures[1].detail.contains("ended early"));
         assert_eq!(review.measures[3].trend, Trend::Improved);
         let markdown = report::compare_markdown(&a, &b);
         assert!(markdown.contains("Review") && !markdown.contains("Decode A"));
@@ -688,6 +755,7 @@ mod tests {
         q.accuracy = 0.65;
         let review = comparison(&a, &b);
         assert_eq!(review.measures[0].trend, Trend::WithinNoise);
+        assert!(review.measures[0].detail.contains("95%"));
         assert_eq!(review.measures[1].trend, Trend::Improved);
         let q = b.quality.as_mut().unwrap();
         q.accuracy = 0.95;
@@ -718,7 +786,7 @@ mod tests {
         assert_eq!(review.measures[0].trend, Trend::Improved);
         assert_eq!(review.measures[0].delta, "+3");
         b.code_check.as_mut().unwrap().errors = 1;
-        assert!(comparison(&a, &b).measures.iter().all(|m| m.trend == Trend::Review));
+        assert!(comparison(&a, &b).measures.iter().all(|m| m.trend == Trend::Review && m.detail.contains("failed")));
         a.code_check = None;
         a.run_type = "tool-check".into();
         a.tool_check = Some(toolcheck::ToolCheckReport {
@@ -755,7 +823,7 @@ mod tests {
         assert_eq!(review.measures[0].trend, Trend::Improved);
         assert_eq!(review.measures[1].trend, Trend::Regressed);
         b.agents.as_mut().unwrap().levels[0].timeouts = 1;
-        assert!(comparison(&a, &b).measures.iter().all(|m| m.trend == Trend::Review));
+        assert!(comparison(&a, &b).measures.iter().all(|m| m.trend == Trend::Review && m.detail.contains("timed out")));
     }
 
     #[test]

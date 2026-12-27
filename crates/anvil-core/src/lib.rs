@@ -30,6 +30,7 @@ pub mod optimize;
 pub mod presets;
 pub mod preflight;
 pub mod profiles;
+pub mod prompt_eval;
 pub mod prompts;
 pub mod secrets;
 pub mod share;
@@ -37,6 +38,7 @@ pub mod storage;
 pub mod store;
 pub mod transfer;
 pub mod tune;
+pub mod workload;
 
 pub use error::{Error, Result};
 pub mod tools;

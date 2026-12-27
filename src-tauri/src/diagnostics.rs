@@ -130,6 +130,15 @@ pub struct DiagnosticsInfo {
     problems: Vec<StoreProblem>,
 }
 
+/// Inspect saved local records without repair or exposure of filenames and contents.
+#[tauri::command]
+pub async fn audit_data(state: State<'_, AppState>) -> Result<anvil_core::store::audit::Audit> {
+    let root = state.store.root.clone();
+    tokio::task::spawn_blocking(move || anvil_core::store::audit::audit(&root))
+        .await
+        .map_err(|_| Error::Other("Could not complete the local data check".into()))
+}
+
 #[tauri::command]
 pub fn diagnostics_info(state: State<'_, AppState>) -> DiagnosticsInfo {
     let dir = state.store.logs_dir();

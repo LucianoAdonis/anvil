@@ -1,5 +1,5 @@
 // Sample data for page tests, shaped like the real command results on the reference PC.
-import type { RouterStatus, StorageView } from "../lib/api";
+import type { ModelMaintenance, RouterStatus, StorageView } from "../lib/api";
 import type {
   CatalogEntry,
   StrataModel,
@@ -951,6 +951,7 @@ export const buildView: import("../lib/api").BuildView = {
       "repo": "bartowski/Nanbeige_Nanbeige4.3-33B-GGUF",
       "quant": "Q4_K_M",
       "bytes": 20788825216,
+      "file_bytes": [20788825216],
       "files": [
         "Nanbeige_Nanbeige4.3-33B-Q4_K_M.gguf"
       ],
@@ -989,6 +990,7 @@ export const buildView: import("../lib/api").BuildView = {
       "repo": "unsloth/Qwen3.8-Flash-Next-GGUF",
       "quant": "UD-Q4_K_XL",
       "bytes": 111334654778,
+      "file_bytes": [10946618, 49720539552, 32803030176, 28800138432],
       "files": [
         "UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf",
         "UD-Q4_K_XL/Qwen3.8-Flash-Next-UD-Q4_K_XL-00002-of-00004.gguf",
@@ -1558,9 +1560,9 @@ const FIT_ORDER: FitLabel[] = ["fits", "tight", "offload", "too_big"];
 
 /** `catalog::fit_label`: file plus 20% in VRAM, file in VRAM, file in VRAM plus 70% of RAM. */
 export function fileFit(bytes: number, vram: number, ram: number): FitLabel {
-  if (vram > 0 && bytes * 1.2 <= vram) return "fits";
+  if (vram > 0 && bytes * 6 <= 5 * vram) return "fits";
   if (bytes <= vram) return "tight";
-  if (bytes <= vram + 0.7 * ram) return "offload";
+  if (bytes * 10 <= vram * 10 + 7 * ram) return "offload";
   return "too_big";
 }
 
@@ -2016,6 +2018,8 @@ import toolsCatalog from "../../data/tools.json";
 import type { LoopEvent, McpClientConfig, McpTestReport, SkillsView, ToolPrereq, ToolsView } from "../lib/api";
 
 export const toolsView: ToolsView = {
+  revision: "fixture-tools",
+  network: { fetch: "internet", filesystem: "local", time: "local", "brave-search": "cloud" },
   catalog: toolsCatalog as unknown as ToolsView["catalog"],
   config: {
     schema: "anvil-tools-config/1",
@@ -2040,6 +2044,7 @@ export const toolPrereqs: ToolPrereq[] = [
 
 // Measured on the reference PC (cargo test -p anvil-core --test mcp_real -- --ignored).
 export const toolTestReport: McpTestReport = {
+  approval: ["local_read", "local_read", "local_read"],
   id: "time",
   command: "uvx mcp-server-time",
   ok: true,
@@ -2153,4 +2158,52 @@ export const repeatReview: import("../lib/api").RepeatReview = {
     { metric: "4K prompt · first token", before: "1.16 s", after: "1.15 s", delta: "", trend: "within_noise" },
   ],
   notes: [],
+};
+
+export function maintenance(root: string | null): ModelMaintenance {
+  const roots = ["C:/Users/me/Anvil/models", "C:/ai/models"];
+  const base = { target: null, candidate: null, same_as: null, include: false, bytes: null };
+  const weight = "demo/Small-Q4.gguf";
+  const size = 4 * 1024 ** 3;
+  return {
+    roots, settings_known: true,
+    report: root === roots[0] ? {
+      visited: 9, skipped: 0, other_links: 0, limited: false,
+      files: 2, projectors: 0, copy_bytes: 2 * size, linked_bytes: size,
+      assets: [
+        { ...base, path: weight, bytes: size, include: true, flags: [] },
+        { ...base, path: "local/alias.gguf", bytes: size, include: true, flags: ["alias"], same_as: weight },
+        { ...base, path: "old.gguf", flags: ["missing_link"], target: "gone/Small-Q4.gguf", candidate: weight },
+        { ...base, path: "in-progress.gguf.part", flags: ["paused"], bytes: size / 8 },
+      ],
+    } : root === roots[1] ? {
+      visited: 0, skipped: 0, other_links: 0, limited: false,
+      files: 0, projectors: 0, copy_bytes: 0, linked_bytes: 0, assets: [],
+    } : null,
+  };
+}
+
+// Small sample of the bundled evidence, including one cross-tier match.
+const buildRows = buildView.tier.reports.map((r, i) => ({
+  tier: buildView.tier.id, matching: i === 2 ? [7] : [],
+  report: { ...r, flags: "", context: r.context || null },
+}));
+buildRows.push({
+  tier: "gpu-16gb", matching: [2],
+  report: { ...buildRows[2].report, setup: "RTX 5080 16 GB", decode_tps: 204.85, prefill_tps: 7476.55,
+    note: "pp32768: 5531.03.", date: "2025-08", source_url: "https://github.com/ggml-org/llama.cpp/discussions/15396" },
+});
+const buildSupport = (index: number, pick: import("../lib/api").BuildPick, reasons: import("../lib/api").BuildReason[]) => ({
+  model_id: pick.model_id, quant: pick.quant, basis: pick.expected!.basis,
+  assessments: reasons.map((reason, i) => ({
+    reason, used: i === index, quant_match: buildRows[i].report.quant === pick.quant,
+  })),
+  withheld: [{ source_row: index, removed: 1, remaining: 0, decode: null, prefill: null }],
+});
+buildView.evidence = {
+  rows: buildRows,
+  full_gpu: buildSupport(0, buildView.plan.full_gpu!,
+    ["proxy", "placement", "architecture", "architecture", "placement", "placement", "placement", "different_model"]),
+  offload: buildSupport(1, buildView.plan.offload!,
+    ["placement", "same_tier", "placement", "placement", "proxy", "proxy", "proxy", "placement"]),
 };

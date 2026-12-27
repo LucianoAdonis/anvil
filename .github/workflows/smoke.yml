@@ -2,6 +2,7 @@ name: smoke
 run-name: smoke ${{ inputs.tag }}
 # Installs a release's macOS and Windows builds on clean runners and checks that they launch and stay
 # up. Started by hand (Actions > smoke > Run workflow) for a release candidate tag.
+# For stable installs and automatic upgrades, use verify-stable.yml.
 # Repository variables (optional): REQUIRE_MAC_NOTARIZED and REQUIRE_WINDOWS_SIGNED set to "true"
 # make a missing signature fail the run instead of warning.
 on:
@@ -22,7 +23,7 @@ jobs:
     steps:
       - name: Download and install
         run: |
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*_universal.dmg' --dir dl
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'Anvil-macos-universal.dmg' --dir dl
           hdiutil attach dl/*.dmg -nobrowse -mountpoint /Volumes/smoke
           app_src=$(ls -d /Volumes/smoke/*.app | head -1)
           cp -R "$app_src" "$RUNNER_TEMP/"
@@ -56,27 +57,18 @@ jobs:
       - name: Download and install (silent, per user)
         shell: pwsh
         run: |
-          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern '*_x64-setup.exe' --dir dl
-          $setup = Get-ChildItem dl -Filter *_x64-setup.exe | Select-Object -First 1
+          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern 'Anvil-windows-x64-setup.exe' --dir dl
+          $setup = Get-Item -LiteralPath dl/Anvil-windows-x64-setup.exe -ErrorAction Stop
           $sig = Get-AuthenticodeSignature $setup.FullName
           if ($sig.Status -eq 'Valid') { "Installer signed by $($sig.SignerCertificate.Subject)" }
           elseif ('${{ vars.REQUIRE_WINDOWS_SIGNED }}' -eq 'true') { Write-Error "The installer is not signed ($($sig.Status))."; exit 1 }
           else { "::warning::The Windows installer is not signed; SmartScreen will warn." }
-          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $install = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Installer exited $($install.ExitCode)" }
       - name: Launch and stay up for 30 seconds
         shell: pwsh
         run: |
-          # The NSIS per-user install goes to %LOCALAPPDATA%\<productName>\<binary>.exe. The search
-          # below is only a fallback, since it can pick up another program's fresh exe.
-          $exe = Get-Item (Join-Path $env:LOCALAPPDATA 'Anvil\anvil-app.exe') -ErrorAction SilentlyContinue
-          if (-not $exe) {
-            $before = Get-Date
-            $exe = Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter *.exe -ErrorAction SilentlyContinue |
-              Where-Object { $_.LastWriteTime -gt $before.AddMinutes(-10) -and $_.Name -notmatch 'uninstall' } |
-              Sort-Object Length -Descending | Select-Object -First 1
-            if ($exe) { "::warning::Anvil was not at %LOCALAPPDATA%\Anvil\anvil-app.exe; using $($exe.FullName)" }
-          }
-          if (-not $exe) { Write-Error "Could not find the installed app."; exit 1 }
+          $exe = Get-Item -LiteralPath (Join-Path $env:LOCALAPPDATA 'Anvil\anvil-app.exe') -ErrorAction Stop
           "Starting $($exe.FullName)"
           $p = Start-Process $exe.FullName -PassThru
           Start-Sleep 30

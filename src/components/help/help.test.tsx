@@ -86,7 +86,7 @@ describe("CommandPalette", () => {
   it("runs the highlighted item with the keyboard", async () => {
     const onClose = vi.fn();
     render(<CommandPalette items={items} onClose={onClose} />);
-    const input = screen.getByRole("combobox");
+    const input = screen.getByRole("combobox", { name: /type a page/i });
     expect(input).toHaveFocus();
     await userEvent.type(input, "mod");
     await userEvent.keyboard("{Enter}");
@@ -98,7 +98,7 @@ describe("CommandPalette", () => {
     const onClose = vi.fn();
     render(<CommandPalette items={items} onClose={onClose} />);
     await userEvent.keyboard("{ArrowDown}");
-    expect(screen.getAllByRole("option")[1]).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("option", { name: "Models" })).toHaveAttribute("aria-selected", "true");
     await userEvent.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();

@@ -12,11 +12,32 @@ import { api, uxApi, type Settings } from "../lib/api";
 import * as f from "../test/fixtures";
 import Profiles from "./Profiles";
 import { ExperienceProvider } from "../lib/experience";
+import { profileStartIntent } from "../lib/paletteActions";
 import { setIntent } from "../lib/intents";
 import { act } from "@testing-library/react";
 
 describe("Profiles", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("rechecks the current profile and holds a changed palette launch for review", async () => {
+    render(<Profiles />);
+    await screen.findByText("qwen36-lmstudio");
+    const profile = f.profiles[0];
+    vi.mocked(api.profilesList).mockResolvedValueOnce([{ ...profile, model: "changed" }]);
+    act(() => setIntent("profiles", profileStartIntent(profile)));
+    expect(await screen.findByText(/changed after confirmation/)).toBeInTheDocument();
+    expect(api.engineStart).not.toHaveBeenCalled();
+  });
+
+  it("forwards a matching confirmed profile only once to the mocked launcher", async () => {
+    render(<Profiles />);
+    await screen.findByText("qwen36-lmstudio");
+    const ticket = profileStartIntent(f.profiles[0]);
+    act(() => setIntent("profiles", ticket));
+    await waitFor(() => expect(api.engineStart).toHaveBeenCalledOnce());
+    act(() => setIntent("profiles", ticket));
+    expect(api.engineStart).toHaveBeenCalledOnce();
+  });
 
   it("lists profiles", async () => {
     render(<Profiles />);
@@ -115,7 +136,8 @@ describe("Profiles", () => {
   it("asks before saving a llama.cpp profile with a flag the installed build would refuse", async () => {
     const refused = "--draft-max is not a flag this llama-server build knows; it would refuse to start. It was renamed: use --spec-draft-n-max";
     vi.mocked(uxApi.commandPreview).mockResolvedValue({ ...f.argsPreview, parsed: ["--draft-max", "8"], command: { ...f.argsPreview.command, warnings: [refused] } });
-    vi.mocked(api.profilesList).mockResolvedValueOnce([{ ...f.profiles[0], name: "coder", engine: "llamacpp", model: "C:/models/q.gguf", args: ["--draft-max", "8"] }]);
+    const saved = [{ ...f.profiles[0], name: "coder", engine: "llamacpp" as const, model: "C:/models/q.gguf", args: ["--draft-max", "8"] }];
+    vi.mocked(api.profilesList).mockResolvedValueOnce(saved).mockResolvedValueOnce(saved);
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     try {
       render(<Profiles />);

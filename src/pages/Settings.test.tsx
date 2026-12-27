@@ -43,7 +43,7 @@ describe("Settings", () => {
     expect(s.ports).toEqual([1234, 8080]);
     expect(s.model_dirs).toEqual(["D:/models"]);
     expect(s.extra_endpoints).toEqual(["http://192.168.1.20:11434"]);
-    expect(await screen.findByText(/saved/i)).toBeInTheDocument();
+    expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
   });
 
   it("saves the stable download preset and a custom speed limit", async () => {

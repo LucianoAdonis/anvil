@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { api, storageApi } from "../lib/api";
 import type { HardwareAdvice, HardwareInfo, StorageDrive } from "../lib/api";
 import { errorText } from "../lib/format";
@@ -6,6 +6,7 @@ import { gib } from "../lib/rig";
 import { useExperience } from "../lib/experience";
 import { Badge, Button, Card, EmptyState, Notice, PageHeader, ProgressBar, Section, Skeleton, Stat } from "../components/ui";
 import StorageSection from "../components/storage/StorageSection";
+import HardwareChecks from "../components/hardware/HardwareChecks";
 import GpuLimitCard from "../components/hardware/GpuLimitCard";
 import UpgradeAdvisor from "../components/hardware/UpgradeAdvisor";
 import PcView from "../components/hardware/PcView";
@@ -22,40 +23,36 @@ export default function Hardware() {
   const [drives, setDrives] = useState<StorageDrive[]>([]);
   const { showGuidance } = useExperience();
 
-  const loadAdvice = async () => {
-    setAdviceLoading(true);
-    setAdviceError(null);
-    try {
-      setAdvice(await api.hardwareAdvice());
-    } catch (e) {
-      setAdviceError(errorText(e));
-    } finally {
-      setAdviceLoading(false);
-    }
-  };
-
-  const load = async () => {
+  const request = useRef(0);
+  const load = useCallback(async () => {
+    const id = ++request.current;
+    const current = () => request.current === id;
     setLoading(true);
     setError(null);
-    void loadAdvice();
-    // Drives for the PC view; the Storage section below reads the same (cached) view.
+    setAdviceLoading(true);
+    setAdviceError(null);
+    api.hardwareAdvice()
+      .then((data) => { if (current()) setAdvice(data); })
+      .catch((e) => { if (current()) { setAdvice(null); setAdviceError(errorText(e)); } })
+      .finally(() => { if (current()) setAdviceLoading(false); });
+    // Drives for the PC view. The Storage section reads the same cached view.
     Promise.resolve()
       .then(() => storageApi.overview(false))
-      .then((v) => setDrives(v?.drives ?? []))
-      .catch(() => {});
+      .then((v) => { if (current()) setDrives(v?.drives ?? []); })
+      .catch(() => { if (current()) setDrives([]); });
     try {
       const data = await api.hardware();
-      setInfo(data);
+      if (current()) setInfo(data);
     } catch (e) {
-      setError(errorText(e));
+      if (current()) setError(errorText(e));
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    load();
-  }, []);
+    void load();
+  }, [load]);
 
   return (
     <div className="page">
@@ -76,9 +73,9 @@ export default function Hardware() {
         </div>
       )}
 
-      {error && <Notice tone="error">{error}</Notice>}
+      {error && <Notice tone="error">{error}{info && " Previous hardware details are still shown."}</Notice>}
 
-      {info && !error && (
+      {info && (
         <>
           <div className="grid-tiles">
             <Stat label="CPU" text value={info.cpu_brand} hint={`${info.cpu_cores} cores, ${info.cpu_threads} threads`} />
@@ -96,27 +93,32 @@ export default function Hardware() {
             ) : (
               <div className="grid-cards">
                 {info.gpus.map((gpu, idx) => {
-                  const usedPct = gpu.vram_used_mb != null ? gpu.vram_used_mb / gpu.vram_total_mb : null;
+                  const duplicate = info.gpus.some((other, i) => i !== idx && other.name === gpu.name);
+                  const label = duplicate ? `${gpu.name} (adapter ${idx + 1})` : gpu.name;
+                  const shared = gpu.unified || gpu.vendor === "apple";
+                  const capacity = gpu.vram_total_mb > 0 ? (gpu.vram_total_mb / 1024).toFixed(1) : null;
+                  const used = !shared && capacity && gpu.vram_used_mb != null && gpu.vram_used_mb <= gpu.vram_total_mb ? gpu.vram_used_mb : null;
                   return (
                     <Card key={idx} className="gpu-card">
                       <div className="card-head">
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <h3>{gpu.name}</h3>
+                          <h3>{label}</h3>
                           <div className="small muted">{gpu.driver ? `Driver ${gpu.driver}` : "Driver unknown"}</div>
                         </div>
                         <Badge>{VENDOR[gpu.vendor] ?? gpu.vendor}</Badge>
                       </div>
                       <div className="stack" style={{ gap: 6 }}>
                         <div className="row" style={{ justifyContent: "space-between" }}>
-                          <span className="list-label">VRAM</span>
+                          <span className="list-label">{shared ? "Shared RAM budget" : "VRAM"}</span>
                           <span className="small muted">
-                            {gpu.vram_used_mb != null ? <><span className="fig">{(gpu.vram_used_mb / 1024).toFixed(1)}</span> GiB used of <span className="fig">{(gpu.vram_total_mb / 1024).toFixed(1)}</span> GiB</> : <><span className="fig">{(gpu.vram_total_mb / 1024).toFixed(1)}</span> GiB</>}
+                            {used != null ? <><span className="fig">{(used / 1024).toFixed(1)}</span> GiB used of <span className="fig">{capacity}</span> GiB</>
+                              : capacity ? <><span className="fig">{capacity}</span> GiB</> : "Capacity unavailable"}
                           </span>
                         </div>
-                        <ProgressBar label={`${gpu.name} memory in use`} value={usedPct} size="lg" tone={usedPct != null && usedPct > 0.9 ? "warn" : undefined} />
+                        {used != null && <ProgressBar label={`${label} memory in use`} value={used} max={gpu.vram_total_mb} size="lg" tone={used / gpu.vram_total_mb > 0.9 ? "warn" : undefined} />}
                       </div>
                       <div className="kv-grid">
-                        <div className="kv"><div className="k">Total</div><div className="v">{(gpu.vram_total_mb / 1024).toFixed(1)} GiB</div></div>
+                        <div className="kv"><div className="k">{shared ? "Memory" : "Free"}</div><div className="v">{shared ? "Shared" : used == null ? "n/a" : `${((gpu.vram_total_mb - used) / 1024).toFixed(1)} GiB`}</div></div>
                         <div className="kv"><div className="k">Load</div><div className="v">{gpu.utilization_pct != null ? `${Math.round(gpu.utilization_pct)}%` : "n/a"}</div></div>
                         <div className="kv"><div className="k">Temperature</div><div className="v">{gpu.temperature_c != null ? `${gpu.temperature_c} °C` : "n/a"}</div></div>
                       </div>
@@ -126,6 +128,8 @@ export default function Hardware() {
               </div>
             )}
           </Section>
+
+          <HardwareChecks />
 
           <GpuLimitCard />
 

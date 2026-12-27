@@ -1,0 +1,9 @@
+.budget-planner { padding-top: 14px; margin-top: 16px; border-top: 1px solid var(--line); }
+.budget-planner summary { cursor: pointer; font-weight: 600; }
+.budget-planner p { margin: 10px 0; max-width: 84ch; }
+.budget-planner fieldset { margin: 0; padding: 0; border: none; min-width: 0; display: grid; gap: 12px; }
+.budget-inputs { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,155px),1fr)); gap: 12px; }
+.budget-planner .row label { display: inline-flex; align-items: center; flex-direction: row; gap: 6px; }
+.budget-planner .row { flex-wrap: wrap; }
+.budget-planner table { font-variant-numeric: tabular-nums; }
+.budget-total { background: var(--surface-2); padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); }

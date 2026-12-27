@@ -105,6 +105,10 @@ impl Drop for Claim {
 pub struct StartedEngine {
     /// Key used for stop and logs: the profile name, or the engine id for a quick launch.
     pub profile: String,
+    /// Ephemeral identity of an ordinary child spawned in this app session.
+    /// Absent for reused, adopted, shared router and model-only runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch_id: Option<String>,
     pub engine: EngineKind,
     pub base_url: String,
     pub pid: Option<u32>,
@@ -176,6 +180,15 @@ fn no_window(cmd: &mut Command) {
 
 fn safe_name(key: &str) -> String {
     key.chars().map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' }).collect()
+}
+
+fn matches_launch(start: &StartedEngine, record: &ManagedRecord, expected: &str, child_id: u32) -> bool {
+    !expected.is_empty() && start.launch_id.as_deref() == Some(expected)
+        && !start.reused && record.alive && !record.stopped_by_user && child_id > 0
+        && start.pid == Some(child_id) && record.pid == Some(child_id)
+        && start.engine == record.engine && start.engine != EngineKind::LmStudio
+        && start.profile == record.key && record.key != anvil_core::engines::router::ROUTER_KEY
+        && start.base_url == record.base_url
 }
 
 impl RunningEngines {
@@ -268,7 +281,7 @@ impl RunningEngines {
                 let _ = writeln!(f, "{line}");
                 self.files.lock().unwrap().insert(key.clone(), f);
             }
-            let started = StartedEngine { profile: key.clone(), engine: s.record.engine, base_url: s.record.base_url.clone(), pid: s.record.pid, command: s.record.command.clone(), not_applied: vec![], reused: false, note: None, differs: vec![] };
+            let started = StartedEngine { launch_id: None, profile: key.clone(), engine: s.record.engine, base_url: s.record.base_url.clone(), pid: s.record.pid, command: s.record.command.clone(), not_applied: vec![], reused: false, note: None, differs: vec![] };
             log::info!("taking back {key} from the last session");
             map.insert(key.clone(), Tracked { child: None, started, record: s.record, process_started: s.process_started });
             keys.push(key);
@@ -439,7 +452,9 @@ impl RunningEngines {
             });
         }
         let command: Vec<String> = std::iter::once(exe.to_string()).chain(mask_secrets(&args)).collect();
-        let started = StartedEngine { profile: key.to_string(), engine: profile.engine, base_url: base_url.clone(), pid: Some(child.id()), command: command.clone(), not_applied: vec![], reused: false, note: None, differs: vec![] };
+        let launch_id = (key != anvil_core::engines::router::ROUTER_KEY && profile.engine != EngineKind::LmStudio)
+            .then(|| uuid::Uuid::new_v4().to_string());
+        let started = StartedEngine { launch_id, profile: key.to_string(), engine: profile.engine, base_url: base_url.clone(), pid: Some(child.id()), command: command.clone(), not_applied: vec![], reused: false, note: None, differs: vec![] };
         let record = Self::record(key, profile.engine, &base_url, Some(child.id()), command, profile);
         let process_started = anvil_core::engines::leftovers::process_started(child.id());
         let mut map = self.tracked.lock().unwrap();
@@ -602,7 +617,7 @@ impl RunningEngines {
                 loaded.push(id);
             }
         }
-        let started = StartedEngine { profile: key.clone(), engine: profile.engine, base_url: base_url.clone(), pid: None, command: command.clone(), not_applied, reused: false, note, differs: vec![] };
+        let started = StartedEngine { launch_id: None, profile: key.clone(), engine: profile.engine, base_url: base_url.clone(), pid: None, command: command.clone(), not_applied, reused: false, note, differs: vec![] };
         for n in &started.not_applied {
             Self::push_log(&self.logs, &self.files, app, &key, format!("[anvil] not applied: {n}"));
         }
@@ -643,7 +658,7 @@ impl RunningEngines {
             Self::push_log(&self.logs, &self.files, app, key, format!("[anvil] {n}"));
         }
         Self::push_log(&self.logs, &self.files, app, key, "[anvil] the model's own output is in the llama.cpp router's console".into());
-        let started = StartedEngine { profile: key.to_string(), engine: EngineKind::LlamaCpp, base_url: base_url.to_string(), pid: None, command: command.clone(), not_applied: vec![], reused: false, note, differs: vec![] };
+        let started = StartedEngine { launch_id: None, profile: key.to_string(), engine: EngineKind::LlamaCpp, base_url: base_url.to_string(), pid: None, command: command.clone(), not_applied: vec![], reused: false, note, differs: vec![] };
         let mut record = Self::record(key, EngineKind::LlamaCpp, base_url, None, command, profile);
         record.loaded = vec![id.to_string()];
         let mut tracked = self.tracked.lock().unwrap();
@@ -662,8 +677,26 @@ impl RunningEngines {
     /// KILL after `STOP_GRACE` (Windows: its tree is ended at once). LM Studio's server is not
     /// Anvil's process: the caller unloads the model and stops the server as the record says.
     pub fn stop(&self, key: &str) -> Result<Option<ManagedRecord>> {
+        self.stop_matching(key, None)
+    }
+
+    /// A Dashboard confirmation is bound to exactly one live Child. Compare and
+    /// remove under one lock so a restarted profile cannot inherit the confirmation.
+    pub(crate) fn stop_matching(&self, key: &str, launch_id: Option<&str>) -> Result<Option<ManagedRecord>> {
         let entry = {
             let mut map = self.tracked.lock().unwrap();
+            if let Some(expected) = launch_id {
+                let changed = || Error::Invalid("The confirmed server changed or is no longer running. Nothing was stopped.".into());
+                let target = map.get(key).ok_or_else(changed)?;
+                if map.values().any(|other| other.record.key != key && runstate::same_endpoint(&target.record.base_url, &other.record.base_url)) {
+                    return Err(changed());
+                }
+                let target = map.get_mut(key).ok_or_else(changed)?;
+                let child = target.child.as_mut().ok_or_else(changed)?;
+                if !matches_launch(&target.started, &target.record, expected, child.id()) || !matches!(child.try_wait(), Ok(None)) {
+                    return Err(changed());
+                }
+            }
             let t = map.remove(key);
             if t.is_some() {
                 self.persist(&map);
@@ -746,6 +779,7 @@ impl RunningEngines {
     pub fn reused(&self, engine: EngineKind, base_url: &str, owner: Option<&str>, note: String) -> StartedEngine {
         let rec = owner.and_then(|k| self.live_record(k));
         StartedEngine {
+            launch_id: None,
             profile: owner.unwrap_or_default().to_string(),
             engine,
             base_url: base_url.to_string(),
@@ -976,5 +1010,69 @@ mod win_job {
                 AssignProcessToJobObject(self.0, child.as_raw_handle() as Handle);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod confirmation_tests {
+    use super::*;
+
+    fn sample() -> (StartedEngine, ManagedRecord) {
+        let started = StartedEngine {
+            profile: "ordinary".into(),
+            engine: EngineKind::LlamaCpp,
+            base_url: "http://127.0.0.1:8080".into(),
+            launch_id: Some("session-a".into()),
+            pid: Some(7),
+            command: vec![],
+            not_applied: vec![],
+            reused: false,
+            note: None,
+            differs: vec![],
+        };
+        let record = ManagedRecord {
+            key: started.profile.clone(),
+            engine: started.engine,
+            base_url: started.base_url.clone(),
+            pid: started.pid,
+            alive: true,
+            started_at: "2026-12-12".into(),
+            exit_code: None,
+            stopped_by_user: false,
+            command: vec![],
+            profile: None,
+            loaded: vec![],
+            server_started: false,
+        };
+        (started, record)
+    }
+
+    #[test]
+    fn dashboard_confirmation_cannot_transfer_to_a_new_launch_or_shared_router() {
+        let (mut started, mut record) = sample();
+        assert!(matches_launch(&started, &record, "session-a", 7));
+        assert!(!matches_launch(&started, &record, "session-b", 7));
+        assert!(!matches_launch(&started, &record, "session-a", 8));
+        started.launch_id = None;
+        assert!(!matches_launch(&started, &record, "session-a", 7));
+        started.launch_id = Some("session-a".into());
+        started.profile = anvil_core::engines::router::ROUTER_KEY.into();
+        record.key = started.profile.clone();
+        assert!(!matches_launch(&started, &record, "session-a", 7));
+    }
+
+    #[test]
+    fn confirmation_requires_a_live_child_and_preserves_unmatched_records() {
+        // Registry fixture only. Never create a child or signal a process.
+        let (mut started, mut record) = sample();
+        started.pid = None;
+        record.pid = None;
+        let running = RunningEngines::default();
+        let key = record.key.clone();
+        running.tracked.lock().unwrap().insert(key.clone(), Tracked { started, record, child: None, process_started: None });
+        assert!(running.stop_matching(&key, Some("session-a")).is_err());
+        assert!(running.stop_matching("missing", Some("session-a")).is_err());
+        assert!(running.tracked.lock().unwrap().contains_key(&key));
+        assert!(running.finished.lock().unwrap().is_empty());
     }
 }

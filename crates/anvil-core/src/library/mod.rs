@@ -3,11 +3,13 @@
 
 pub mod adopt;
 pub mod builds;
+pub mod budget;
 pub mod catalog;
 pub mod fit;
 pub mod gguf;
 pub mod hub;
 pub mod link;
+pub mod maintenance;
 pub mod mlx;
 pub mod relocate;
 pub mod remove;

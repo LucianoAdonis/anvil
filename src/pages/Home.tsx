@@ -7,6 +7,7 @@ import { gib, gibFromMb, rigParts } from "../lib/rig";
 import { chatDecode, markClass, markLabel, slotsOf, timings } from "../lib/timing";
 import { modelIntent, useGoTo } from "../lib/nav";
 import { tokensText } from "../components/bench/context";
+import { ChangePlans } from "../components/bench/ChangePlans";
 import { ThinkingCell } from "../components/bench/Thinking";
 import { MarkNote, TimingKey } from "../components/bench/TimingKey";
 import { ToBest } from "../components/bench/ToBest";
@@ -41,6 +42,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
   const [installs, setInstalls] = useState<EngineInstall[] | null>(null);
   const { level, ready: levelReady } = useExperience();
   // While "Get started" shows, its current step holds the page's one primary button.
+  const [planning, setPlanning] = useState(false);
   const [guiding, setGuiding] = useState(false);
   const loadInstalls = () => api.enginesInstalled().then((l) => setInstalls(l ?? [])).catch(() => setInstalls([]));
   useEffect(() => { void loadInstalls(); }, []);
@@ -87,6 +89,7 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
 
   return (
     <div className="page">
+      {planning && <ChangePlans onClose={() => setPlanning(false)} />}
       <PageHeader
         title={
           rig ? (
@@ -251,7 +254,10 @@ export default function Home({ onNavigate }: { onNavigate: (p: PageId) => void }
             <span className="t-keys"><TimingKey /></span>
           ) : results && results.length > 0 ? `${results.length} saved` : undefined
         }
-        actions={<Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => onNavigate("benchmarks")}>All results</Button>}
+        actions={<>
+          <Button size="sm" onClick={() => setPlanning(true)}>Change plans</Button>
+          <Button size="sm" variant="ghost" iconEnd="chevronRight" onClick={() => onNavigate("benchmarks")}>All results</Button>
+        </>}
       >
         {results === null ? (
           <div className="stack" role="status" aria-label="Loading results">

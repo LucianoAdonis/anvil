@@ -29,7 +29,7 @@ PAGES = [
     ("engines", "Engines"),
     ("models", "Models"),
     ("discover", "Discover"),
-    ("builds", "Your build"),
+    ("builds", "What runs on my PC"),
     ("profiles", "Profiles"),
     ("benchmarks", "Benchmarks"),
     ("community", "Community"),
@@ -120,6 +120,9 @@ def main() -> int:
                 page = ctx.new_page()
                 page.goto(url + args.query)
                 page.wait_for_timeout(1500)
+                more = page.get_by_role("navigation").get_by_role("button", name="More", exact=True)
+                if more.is_visible() and more.get_attribute("aria-expanded") == "false":
+                    more.click()
                 for pid, label in PAGES:
                     if args.only and pid not in args.only:
                         continue

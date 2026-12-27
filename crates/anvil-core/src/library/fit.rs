@@ -323,7 +323,10 @@ pub fn estimate(input: &FitInput) -> FitEstimate {
     let kv_cache_bytes_f64 = (input.context as f64 * head_layers as f64 * (input.key_length + input.value_length) as f64
         + swa_tokens as f64 * input.swa_kv_elements_per_token as f64)
         * input.kv_bytes_per_element;
-    let kv_cache_bytes = kv_cache_bytes_f64.ceil() as u64;
+    estimate_with_cache(input, kv_cache_bytes_f64.ceil() as u64)
+}
+
+fn estimate_with_cache(input: &FitInput, kv_cache_bytes: u64) -> FitEstimate {
     let recurrent_state_bytes = input.recurrent_state_bytes.saturating_mul(input.slots.max(1));
 
     let total_bytes = input
@@ -425,7 +428,7 @@ pub fn input_for_budget(
         _ => {
             let embedding_length = info.embedding_length?;
             let head_count = info.head_count?;
-            let dim = embedding_length / head_count;
+            let dim = embedding_length.checked_div(head_count)?;
             (dim, dim)
         }
     };
@@ -476,6 +479,75 @@ pub fn input_for_budget(
         swa_layers,
         swa_window,
     })
+}
+
+/// Estimate a profile with complete GGUF weights and any projector the engine will load.
+/// Auto context counts only fixed needs. Auto llama.cpp slots share one cache but each
+/// holds its own recurrent state. Separate K and V formats apply to llama.cpp and llamafile.
+pub fn profile_estimate(
+    info: &GgufInfo,
+    weights: (u64, u32),
+    projector_bytes: u64,
+    profile: &crate::profiles::Profile,
+    budget: &MemoryBudget,
+) -> Option<FitEstimate> {
+    use crate::engines::EngineKind;
+    let slots = profile.parallel.map(u64::from).unwrap_or(if profile.engine == EngineKind::LlamaCpp { LLAMA_AUTO_SLOTS } else { 1 });
+    let k = profile.kv_cache.as_deref().unwrap_or("f16");
+    let v = match profile.engine {
+        EngineKind::LlamaCpp | EngineKind::Llamafile => profile.kv_v().unwrap_or(k),
+        _ => k,
+    };
+    let total = weights.0.checked_add(projector_bytes)?;
+    let input = input_for_budget(info, total, profile.total_context().unwrap_or(0), k, budget, slots)?;
+    let mut out = if k.eq_ignore_ascii_case(v) {
+        estimate(&input)
+    } else {
+        // A sliding-window layer can have different head dimensions from a global layer.
+        let v_bytes = kv_bytes_per_element(v)?;
+        let per_head = |key: u64, value: u64| key as f64 * input.kv_bytes_per_element + value as f64 * v_bytes;
+        let heads = input.kv_head_layers.unwrap_or_else(|| input.block_count.saturating_mul(input.head_count_kv));
+        let global = input.context as f64 * heads as f64 * per_head(input.key_length, input.value_length);
+        let key = info.key_length_swa.unwrap_or(input.key_length);
+        let value = info.value_length_swa.unwrap_or(input.value_length);
+        let window_heads = input.swa_kv_elements_per_token.checked_div(key.checked_add(value)?).unwrap_or(0);
+        let window = input.context.min(input.swa_tokens) as f64 * window_heads as f64 * per_head(key, value);
+        estimate_with_cache(&input, (global + window).ceil() as u64)
+    };
+    if weights.1 > 1 {
+        out.notes.push(format!("Model weights include all {} parts ({}).", weights.1, size_text(weights.0)));
+    }
+    if projector_bytes > 0 {
+        out.notes.push(format!("Vision projector included ({}).", size_text(projector_bytes)));
+    }
+    if input.context > 0 {
+        let unit = if slots == 1 { "slot" } else { "slots" };
+        out.notes.push(format!("Cache for {} tokens across {slots} {unit}, K {k} and V {v}.", input.context));
+    }
+    if profile.draft().is_some() {
+        out.notes.push("A separate draft model can require additional memory.".into());
+    }
+    Some(out)
+}
+
+/// Read the same resolved files the command preview uses. The caller resolves Auto
+/// projectors once using Profile::with_auto_mmproj before building the command and fit.
+pub fn profile_estimate_for(
+    path: &Path,
+    profile: &crate::profiles::Profile,
+    budget: &MemoryBudget,
+) -> Result<FitEstimate, &'static str> {
+    use crate::profiles::{Mmproj, takes_mmproj};
+    use super::scan::complete_model_bytes;
+    let weights = complete_model_bytes(path).ok_or("Select a readable GGUF file. For a split model, select part one and keep all parts together.")?;
+    let projector = match profile.mmproj_choice() {
+        Mmproj::File(file) if takes_mmproj(profile.engine) => {
+            complete_model_bytes(Path::new(file)).ok_or("Check the vision projector path. Its size is unavailable.")?.0
+        }
+        _ => 0,
+    };
+    let info = super::gguf::read_gguf_header(path).map_err(|_| "Could not read this GGUF header.")?;
+    profile_estimate(&info, weights, projector, profile, budget).ok_or("The GGUF header or selected cache format does not provide enough information to estimate memory.")
 }
 
 /// The library's "will it fit" estimate for a GGUF at a context: llama-server's automatic slots
@@ -811,6 +883,56 @@ mod tests {
             context_length: Some(131_072),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn profile_fit_counts_all_weights_explicit_slots_and_the_selected_projector() {
+        let mut p = crate::profiles::Profile {
+            engine: crate::engines::EngineKind::LlamaCpp,
+            context: Some(16_384),
+            parallel: Some(2),
+            ..Default::default()
+        };
+        let model = long_context_model();
+        let e = profile_estimate(&model, (20 * GIB, 3), GIB, &p, &gpu(24)).unwrap();
+        assert_eq!(e.total_bytes, 25 * GIB);
+        assert_eq!(e.verdict, Verdict::PartialOffload);
+        assert!(e.notes.iter().any(|n| n.contains("3 parts")));
+        assert!(e.notes.iter().any(|n| n.contains("projector")));
+        p.context = None;
+        let auto = profile_estimate(&model, (20 * GIB, 3), 0, &p, &gpu(24)).unwrap();
+        assert_eq!(auto.kv_cache_bytes, 0);
+        assert_eq!(auto.total_bytes, 21 * GIB);
+    }
+
+    #[test]
+    fn a_profile_with_separate_k_and_v_precision_counts_asymmetric_heads_and_window_layers() {
+        let mut p = crate::profiles::Profile {
+            engine: crate::engines::EngineKind::LlamaCpp,
+            context: Some(2048),
+            parallel: Some(1),
+            kv_cache: Some("q8_0".into()),
+            kv_cache_v: Some("f16".into()),
+            ..Default::default()
+        };
+        let model = GgufInfo {
+            block_count: Some(2),
+            head_count_kv: Some(1),
+            key_length: Some(128),
+            value_length: Some(64),
+            key_length_swa: Some(32),
+            value_length_swa: Some(96),
+            sliding_window: Some(512),
+            sliding_window_layers: Some(vec![false, true]),
+            ..Default::default()
+        };
+        let check = |p: &crate::profiles::Profile| profile_estimate(&model, (GIB, 1), 0, p, &gpu(8));
+        // Global K/V use 136 + 128 bytes per token, the window 34 + 192 for 512 + 512 tokens.
+        assert_eq!(check(&p).unwrap().kv_cache_bytes, 2048 * 264 + 1024 * 226);
+        p.kv_cache_v = Some("unsupported".into());
+        assert!(check(&p).is_none());
+        p.engine = crate::engines::EngineKind::Ollama;
+        assert_eq!(check(&p).unwrap().kv_cache_bytes, 2048 * 204 + 1024 * 136);
     }
 
     #[test]

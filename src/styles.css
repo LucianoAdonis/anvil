@@ -562,7 +562,14 @@ label, .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px
 /* ─── Tables: ruled rows, caps column labels, figures right ─── */
 /* A table sits on the ground like a printed timing sheet: a rule above the labels, a heavier rule
    under them, a hairline under each row, no box. The first and last columns align with the page. */
-.table-wrap { background: transparent; border: 0; border-top: 1px solid var(--rule); border-radius: 0; overflow: auto; }
+.table-wrap { position: relative; background: transparent; border: 0; border-top: 1px solid var(--rule); border-radius: 0; overflow: auto; }
+.table-wrap.more-left { --left-edge: 1; }
+.table-wrap.more-right { --right-edge: 1; }
+.table-wrap.more-left, .table-wrap.more-right {
+  box-shadow: inset 12px 0 12px -10px color-mix(in srgb, var(--focus) calc(var(--left-edge, 0) * 34%), transparent),
+              inset -12px 0 12px -10px color-mix(in srgb, var(--focus) calc(var(--right-edge, 0) * 34%), transparent);
+}
+.table-wrap:focus-visible { outline-offset: -2px; }
 .table-wrap > table { border: 0; border-radius: 0; }
 .table-wrap th:first-child, .table-wrap td:first-child { padding-left: 0; }
 .table-wrap th:last-child, .table-wrap td:last-child { padding-right: 0; }
@@ -1993,3 +2000,14 @@ td.fig-lead { font-size: 15px; }
 .repeat-summary .num { white-space: nowrap; }
 .compare-view > * { min-width: 0; }
 .repeat-tools { margin-bottom: 16px; }
+
+.palette-input select { width: auto; max-width: 36%; font-size: 13px; }
+.palette-input input { min-width: 0; }
+.palette-confirm { padding: 18px; overflow-wrap: anywhere; }
+.palette-notice { padding: 0 14px 10px; }
+.palette-foot { align-items: center; flex-wrap: wrap; gap: 8px; }
+.palette-foot > span:last-child { margin-left: auto; }
+
+.palette-detail { display: block; margin-top: 2px; font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; }
+
+.plan-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; }

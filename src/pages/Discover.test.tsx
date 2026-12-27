@@ -219,7 +219,7 @@ describe("Discover", () => {
     await act(async () => {});
     await userEvent.click(within(again).getByRole("button", { name: "Download Qwen3.8 27B UD-Q4_K_XL" }));
     const dialog = await screen.findByRole("dialog", { name: "Not enough disk space" });
-    expect(dialog).toHaveTextContent("It needs 16.4 GiB on C:/Users/me/Anvil, which has 10.0 GiB free, and Anvil keeps 2.0 GiB spare: the download will not start until there is room.");
+    expect(dialog).toHaveTextContent("It needs 17.3 GiB on C:/Users/me/Anvil, which has 10.0 GiB free, and Anvil keeps 2.0 GiB spare: the download will not start until there is room.");
     expect(api.downloadEnqueue).not.toHaveBeenCalled();
   });
 

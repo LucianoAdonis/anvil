@@ -9,7 +9,7 @@ vi.mock("../lib/api", async (orig) => {
 
 import { ExperienceProvider } from "../lib/experience";
 import { deferred } from "../test/deferred";
-import { api, storageApi, type FitEstimate, type HfModelInfo } from "../lib/api";
+import { api, storageApi, type FitEstimate, type GgufInfo, type HfModelInfo } from "../lib/api";
 import * as f from "../test/fixtures";
 import Models from "./Models";
 
@@ -25,10 +25,10 @@ describe("Models", () => {
   });
 
   it("focuses Run before metadata and keeps it in place when late details arrive", async () => {
-    const hf = deferred<HfModelInfo>();
+    const gguf = deferred<GgufInfo>();
     const fit = deferred<FitEstimate>();
-    const info = await api.hfModelInfo("sample");
-    vi.mocked(api.hfModelInfo).mockReturnValueOnce(hf.promise);
+    const info = await api.ggufInfo("sample");
+    vi.mocked(api.ggufInfo).mockReturnValueOnce(gguf.promise);
     vi.mocked(api.fitEstimate).mockReturnValueOnce(fit.promise);
     render(<main><Models /></main>);
     const main = screen.getByRole("main");
@@ -43,7 +43,7 @@ describe("Models", () => {
     const details = panel.querySelector("details")!;
     expect(details).not.toHaveAttribute("open");
     expect(run.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    await act(async () => hf.resolve(info!));
+    await act(async () => gguf.resolve(info));
     await act(async () => fit.resolve({ total_bytes: 1e9, kv_cache_bytes: 1e6, verdict: "does_not_fit", gpu_fraction: 0 }));
     expect(within(panel).getByRole("status")).toHaveTextContent("Likely too large");
     expect(run).toHaveFocus();
@@ -130,6 +130,7 @@ describe("Models", () => {
   });
 
   it("asks before a file that spills to RAM, and offers the smaller quant that fits", async () => {
+    vi.mocked(api.downloadsList).mockResolvedValueOnce([]);
     render(<Models />);
     await userEvent.click(screen.getByRole("button", { name: "Downloads" }));
     await userEvent.type(await screen.findByPlaceholderText(/search hugging face/i), "qwen3.6{Enter}");
@@ -231,16 +232,25 @@ describe("Models", () => {
     vi.mocked(api.hfModelInfo).mockReturnValueOnce(late.promise);
     render(<Models />);
     await userEvent.click(await screen.findByText(first.file_name));
+    await userEvent.click(screen.getByText("Model details and memory estimate"));
+    await userEvent.click(screen.getByRole("button", { name: "Look up on Hugging Face" }));
     await userEvent.click(screen.getByText(next.file_name));
+    expect(screen.getByRole("button", { name: "Run second.gguf" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Look up on Hugging Face" }));
     await screen.findByText(/License apache-2/);
+    screen.getByRole("button", { name: "Run second.gguf" }).focus();
     await act(async () => late.reject(new Error("Offline")));
     expect(screen.getByText(/License apache-2/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Run second.gguf" })).toHaveFocus();
   });
 
-  it("shows Hugging Face metadata for a library file from a known repo", async () => {
+  it("looks up a library file on Hugging Face only when explicitly requested", async () => {
     render(<Models />);
     await userEvent.click(await screen.findByText("Qwen3.6-UD-Q4_K_XL.gguf"));
+    expect(api.hfModelInfo).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByText("Model details and memory estimate"));
+    expect(screen.getByText(/Send unsloth\/Qwen3\.6-GGUF/)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Look up on Hugging Face" }));
     expect(api.hfModelInfo).toHaveBeenCalledWith("unsloth/Qwen3.6-GGUF");
     expect(await screen.findByText(/License apache-2\.0/)).toBeInTheDocument();
     expect(screen.getByText(/Base model: Qwen\/Qwen3\.6-35B-A3B/)).toBeInTheDocument();
@@ -252,6 +262,21 @@ describe("Models", () => {
     expect(await screen.findByRole("heading", { name: /shared storage/i })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: /engine folders/i })).toBeInTheDocument();
     expect(api.libraryAdoptPlan).toHaveBeenCalled();
+  });
+
+  it("opens transfer review from a manual folder check without changing the queue", async () => {
+    render(<Models />);
+    await userEvent.click(screen.getByRole("button", { name: "Storage" }));
+    expect(api.modelMaintenance).not.toHaveBeenCalled();
+    const card = within(await screen.findByRole("region", { name: "Model folder check" }));
+    await userEvent.click(card.getByRole("button", { name: "Choose a folder" }));
+    await userEvent.selectOptions(card.getByLabelText("Model folder"), f.maintenance(null).roots[0]);
+    await userEvent.click(card.getByRole("button", { name: "Check folder" }));
+    await userEvent.click(card.getByRole("button", { name: "Review downloads" }));
+    expect(await screen.findByRole("group", { name: "Qwen3.5-9B-Q4_K_M.gguf" })).toBeVisible();
+    expect(api.downloadEnqueue).not.toHaveBeenCalled();
+    expect(api.hfModelInfo).not.toHaveBeenCalled();
+    expect(api.libraryDedupe).not.toHaveBeenCalled();
   });
 
   it("shows the download queue on the Downloads tab", async () => {

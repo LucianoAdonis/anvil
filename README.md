@@ -16,6 +16,8 @@ Direct downloads of the newest release: [Windows installer](https://anvil.neorgo
 
 On [one reference PC](docs/RESULTS-exia.md#a-qwen38-27b-fully-on-the-gpu), a short chat and a 4K prompt both generated about 72 tokens per second. The wait for the first token went from 0.25 to 1.16 seconds. [How Anvil measures a run](docs/BENCHMARKS.md).
 
+In [Anvil 0.11.0](docs/releases/0.11.0.md), open **Home → Latest results → [Change plans](docs/CHANGE-PLANS.md)** before step 2 to set a deadline and record what you plan to change. [Choose a check](docs/CHOOSING-A-CHECK.md) for noisy results, repeated failures or hardware estimates.
+
 ## Your first local chat
 
 With a model running on this computer and online tools off, Anvil sends the conversation to the local engine. Chat history is saved locally. Remote engines and online tools can send data elsewhere. Downloads, repository lookups and update checks also use the network. See [privacy and safety](docs/PRIVACY-AND-SAFETY.md).
@@ -59,7 +61,7 @@ Open **Benchmarks → Make a card** after a local speed test. Choose up to five 
 - **Help for newcomers**: a first-run guide (skippable, reopened from Settings) that reads your hardware, explains what Anvil will and will not do, and suggests an engine and a first model that fits; a glossary of the words local LLM tools use (engine, GGUF, quantization, context, KV cache, VRAM vs RAM, offload, MoE, thinking...); a ? next to settings that explains them in plain words. Tips and advice banners can be dismissed; the lightbulb in the status bar lists them and brings them back.
 - **MLX on Apple Silicon**: installs MLX-LM per user (uv, pipx, Homebrew or pip `--user`, the command shown first), downloads mlx-community models as whole folders into `~/Anvil/models/mlx/`, starts `mlx_lm.server` on port 8090 with the thinking switch and answer length set, and chats with and benchmarks it like any engine ([docs/MLX.md](docs/MLX.md)).
 - **macOS**: the Hardware page reads the GPU memory limit from Metal and shows the `sudo sysctl iogpu.wired_limit_mb` command to raise it until the next restart, with the warnings and the reset command; Anvil never runs it ([docs/MACOS.md](docs/MACOS.md)).
-- **Keyboard**: `Ctrl+K` opens a command palette for pages, actions and glossary terms; `?` lists every shortcut; `Ctrl+1` to `Ctrl+9` jump to pages.
+- **Keyboard**. Use `Ctrl+K` or `Cmd+K` to [find a saved run, preview a repeat or pin a favorite](docs/COMMAND-PALETTE.md). Press `?` to list shortcuts.
 
 The benchmark method and the engine findings behind its defaults (thinking off, explicit parallel slots) come from [local-llm-benchmarks](https://github.com/LucianoAdonis/local-llm-benchmarks), which stays the place for measurements and write-ups. The full product plan is `docs/PLAN.md` in that repository.
 
@@ -152,6 +154,8 @@ pnpm install && pnpm tauri dev
 
 ## CLI
 
+[Repeat saved tests, inspect a series and use regression checks from a script](docs/REPEAT-CLI.md).
+
 Every release ships the `anvil` command-line tool next to the app: `anvil-cli-windows-x64.exe` (rename it to `anvil.exe`) and a zip for macOS. On a Mac, unzip it and run it from Terminal:
 
 ```bash
@@ -181,6 +185,8 @@ pnpm typecheck
 Tests never start engines or download models; they use fixtures. A real end-to-end check is `anvil bench --suite quick` against a running engine.
 
 ## Files
+
+[Check local records before a backup](docs/DATA-CHECK.md) in Settings or use `anvil audit --json --gate` in a script.
 
 Everything Anvil writes lives in `~/Anvil`: `settings.json`, `profiles/*.toml`, `results/*.json` (schema `anvil-result/1`), `models/`, `engines/`, `exports/`, and `logs/` (`anvil.log`, rotated at 5 MB, plus a `crash-*.txt` note for every crash). Set `ANVIL_HOME` to move it, or put an empty `portable.flag` file next to the Anvil program to keep everything in an `AnvilData` folder beside it (portable mode).
 

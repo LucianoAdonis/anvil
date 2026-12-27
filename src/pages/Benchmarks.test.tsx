@@ -404,7 +404,15 @@ describe("Benchmarks", () => {
     expect(screen.getByText(/1\.69x/)).toBeInTheDocument();
     await waitFor(() => expect((screen.getByLabelText(/^model/i) as HTMLSelectElement).value).toBe("qwen3.6-35b-a3b"));
     await userEvent.click(screen.getByRole("button", { name: /probe the selected engine/i }));
-    expect(benchApi.capabilityProbe).toHaveBeenCalledWith({ base_url: "http://127.0.0.1:1235", model: "qwen3.6-35b-a3b", api_key: null, engine: "lmstudio", engine_version: null });
+    expect(benchApi.capabilityProbe).toHaveBeenCalledWith({ base_url: "http://127.0.0.1:1235", model: "qwen3.6-35b-a3b", api_key: null, engine: "lmstudio", engine_version: null, context_length: 131072, quantization: "Q4_K_M" });
+  });
+
+  it("keeps a selected unloaded model out of the capability probe", async () => {
+    render(<Benchmarks />);
+    await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
+    await userEvent.selectOptions(screen.getByLabelText(/^model/i), "inkling-2-mini");
+    expect(screen.getByRole("button", { name: "Probe the selected engine" })).toBeDisabled();
+    expect(benchApi.capabilityProbe).not.toHaveBeenCalled();
   });
 
   it("shows accuracy next to speed and the quality detail", async () => {
@@ -599,6 +607,7 @@ describe("Benchmarks", () => {
     await userEvent.type(screen.getByLabelText(/^hosted endpoint/i), "https://api.example.com/v1/");
     await userEvent.type(screen.getByLabelText(/^hosted model id/i), "frontier-1");
     await userEvent.type(screen.getByLabelText(/^api key/i), "sk-test");
+    expect(screen.getByRole("button", { name: "Probe the selected engine" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: /^run$/i }));
     expect(benchApi.runTyped).toHaveBeenCalledWith(expect.objectContaining({ run_type: "quality", base_url: "https://api.example.com", model: "frontier-1", engine: "openai", api_key: "sk-test" }));
   });

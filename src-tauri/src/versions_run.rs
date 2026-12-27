@@ -204,15 +204,23 @@ pub struct EngineVersions {
     can_add_folder: bool,
 }
 
+/// A PATH install has no version label on disk. The update planner requests a read-only
+/// inventory. Leave that version unknown instead of running an executable to find out.
+fn fill_versions(entries: &mut [EngineVersion], probe: Option<bool>, mut read: impl FnMut(&str) -> Option<String>) {
+    for v in entries.iter_mut().filter(|v| v.version.is_empty()) {
+        let version = if probe == Some(false) { None } else { read(&v.path) };
+        v.version = version.unwrap_or_else(|| "unknown".into());
+    }
+}
+
 #[tauri::command]
-pub async fn engine_versions(state: State<'_, AppState>, kind: EngineKind) -> Result<EngineVersions> {
+pub async fn engine_versions(state: State<'_, AppState>, kind: EngineKind, probe: Option<bool>) -> Result<EngineVersions> {
     let dir = state.store.engines_dir();
     let versions = tokio::task::spawn_blocking(move || {
         let mut l = list_versions(kind, &dir);
-        // A copy on PATH says no version in its folder: ask it.
-        for v in l.iter_mut().filter(|v| v.version.is_empty()) {
-            v.version = run_version(&v.path, versions::version_args(kind), Duration::from_secs(15)).and_then(|o| versions::parse_version_output(kind, &o)).unwrap_or_else(|| "unknown".into());
-        }
+        fill_versions(&mut l, probe, |path| {
+            run_version(path, versions::version_args(kind), Duration::from_secs(15)).and_then(|o| versions::parse_version_output(kind, &o))
+        });
         l
     })
     .await
@@ -350,4 +358,34 @@ pub fn engine_versions_remove(state: State<'_, AppState>, kind: EngineKind, ids:
 #[tauri::command(async)]
 pub fn engine_versions_add_folder(state: State<'_, AppState>, kind: EngineKind, folder: String) -> Result<usize> {
     kept::add_folder(&state.store.engines_dir(), kind, Os::current(), &folder)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rollback_inspection_never_runs_an_unlabelled_executable() {
+        let unlabelled = EngineVersion {
+            kind: EngineKind::LlamaCpp,
+            id: "system".into(),
+            version: String::new(),
+            dir: String::new(),
+            path: "fixture".into(),
+            in_use: true,
+            managed: false,
+        };
+        let mut entries = [unlabelled.clone(), EngineVersion { version: "b12".into(), ..unlabelled }];
+        fill_versions(&mut entries, Some(false), |_| panic!("must not probe"));
+        assert_eq!(entries[0].version, "unknown");
+        assert_eq!(entries[1].version, "b12");
+
+        // The existing Versions dialog still asks a copy on PATH about itself.
+        entries[0].version.clear();
+        let mut probes = 0;
+        fill_versions(&mut entries, None, |_| { probes += 1; Some("b23".into()) });
+        assert_eq!(probes, 1);
+        assert_eq!(entries[0].version, "b23");
+        assert_eq!(entries[1].version, "b12");
+    }
 }

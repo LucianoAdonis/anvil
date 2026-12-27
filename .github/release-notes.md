@@ -14,13 +14,15 @@ Anvil manages local AI engines, helps you choose models that fit your computer a
 
 ## New in this release
 
-Anvil 0.10.1 fixes an **MCP tool approval** issue in Chat and Tools. If you use MCP tools with a remote model, update before your next session.
+Anvil 0.11.0 adds **Change plans**. Decide what would make a change worth keeping before you try it.
 
-- Each MCP call now waits for your approval when Anvil detects a remote model. This includes read-only tools and tools you previously allowed to run automatically.
-- The check covers off-device endpoints, cloud-tagged models and models an engine identifies as remote, even when the engine runs on your computer.
-- Repeated tool call IDs get separate approval requests. Stopping a run cancels a pending request.
+1. Open **Home → Latest results → Change plans** and choose a saved speed test. Pick one change, such as moving from one parallel slot to two.
+2. Set a target. For example, require 90% of replies in each scenario to start within one second.
+3. Change the setting yourself and repeat the test. See which requests met the target, whether anything regressed and what else changed. Record **Keep change**, **Revert change** or **Test again**. Recording a decision leaves your server untouched.
 
-Your existing permissions still apply to local models. If a local proxy forwards requests without identifying the remote model, Anvil cannot detect that routing. Review any saved tool exceptions before using such a proxy.
+If results vary, compare groups of trials or look for recurring misses across quality, tool and code checks. You can also review model files before a download, inspect tool permissions and run performance checks from the CLI.
+
+[Choose a check](https://github.com/LucianoAdonis/anvil/blob/v0.11.0/docs/CHOOSING-A-CHECK.md) · [Explore all 200 changes](https://github.com/LucianoAdonis/anvil/blob/v0.11.0/docs/releases/0.11.0.md)
 
 ## Before you install
 
@@ -30,4 +32,4 @@ Anvil only checks the [news and engine feed](https://anvil.neorgon.com/#updates)
 
 See the [code signing policy](https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md) for information about installer signatures. On Windows you can check **Properties → Digital Signatures**. If the build is unsigned, Windows may show a SmartScreen warning.
 
-[Previous release](https://github.com/LucianoAdonis/anvil/releases/tag/v0.10.0) · [Privacy and safety](https://github.com/LucianoAdonis/anvil/blob/main/docs/PRIVACY-AND-SAFETY.md) · [Report a problem](https://github.com/LucianoAdonis/anvil/issues)
+[Previous release](https://github.com/LucianoAdonis/anvil/releases/tag/v0.10.1) · [Privacy and safety](https://github.com/LucianoAdonis/anvil/blob/main/docs/PRIVACY-AND-SAFETY.md) · [Report a problem](https://github.com/LucianoAdonis/anvil/issues)

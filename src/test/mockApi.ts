@@ -3,6 +3,11 @@
 //   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi() }));
 import { vi } from "vitest";
 import * as f from "./fixtures";
+import { previewCases, previewRecipe, previewReport } from "../lib/previewResponses";
+import { previewWorkload } from "../lib/previewWorkload";
+import { previewCheck } from "../lib/previewCheck";
+import type { HardwareReview } from "../lib/api";
+import { previewIntegrationTarget } from "../lib/previewIntegrations";
 
 export function mockApi() {
   return {
@@ -11,12 +16,16 @@ export function mockApi() {
     feedRefresh: vi.fn().mockResolvedValue(f.feed),
     openFeedLink: vi.fn().mockResolvedValue(undefined),
     exportSave: vi.fn().mockImplementation(async (name: string) => `C:/Users/me/Downloads/${name}`),
+    workloadPlan: vi.fn().mockImplementation(async (req) => previewWorkload(req)),
     hardware: vi.fn().mockResolvedValue(f.hardware),
     hardwareAdvice: vi.fn().mockResolvedValue(f.hardwareAdvice),
+    hardwareReading: vi.fn().mockImplementation(async (programs: boolean) => previewCheck({ action: "read", programs })),
+    hardwareReview: vi.fn().mockImplementation(async (query: HardwareReview) => previewCheck({ action: "review", query })),
     enginesDetect: vi.fn().mockResolvedValue(f.engines),
     enginesInstalled: vi.fn().mockResolvedValue(f.installed),
     engineInstall: vi.fn().mockResolvedValue(7),
     engineStart: vi.fn().mockResolvedValue({ profile: "qwen36-lmstudio", engine: "lmstudio", base_url: "http://127.0.0.1:1235", pid: null, command: ["lms", "load"] }),
+    engineStopConfirmed: vi.fn().mockResolvedValue({ stopped: true, message: "Stopped a confirmed run." }),
     engineStop: vi.fn().mockResolvedValue({ stopped: true, message: "Stopped llama.cpp on :9931." }),
     engineLaunch: vi.fn().mockResolvedValue({ profile: "strata-quick", engine: "strata", base_url: "http://127.0.0.1:8080", pid: 4242, command: ["strata", "serve"] }),
     engineLogs: vi.fn().mockResolvedValue(["$ strata serve --profile C:/S/install/strata-qwen36.json", "server ready on 127.0.0.1:8080"]),
@@ -25,6 +34,7 @@ export function mockApi() {
     suggestedModels: vi.fn().mockResolvedValue(f.suggested),
     enginesStarted: vi.fn().mockResolvedValue([]),
     libraryScan: vi.fn().mockResolvedValue(f.library),
+    modelMaintenance: vi.fn().mockImplementation(async (root: string | null) => f.maintenance(root)),
     ggufInfo: vi.fn().mockResolvedValue({
       version: 3, tensor_count: 579, architecture: "qwen3moe", name: "Qwen3.6 35B A3B", file_type: 15,
       block_count: 48, context_length: 262144, embedding_length: 2048, head_count: 32, head_count_kv: 4,
@@ -42,8 +52,14 @@ export function mockApi() {
     suites: vi.fn().mockResolvedValue(f.suites),
     benchRun: vi.fn().mockResolvedValue(11),
     benchActive: vi.fn().mockResolvedValue(null),
+    changeCheck: vi.fn().mockRejectedValue("No local measurements."),
+    trialStudy: vi.fn().mockRejectedValue("No complete local trials."),
+    performanceTargets: vi.fn().mockRejectedValue("No full result available."),
+    agentCapacity: vi.fn().mockRejectedValue("No complete agent trials in the preview."),
     resultsList: vi.fn().mockResolvedValue(f.results),
     resultsSummaries: vi.fn().mockResolvedValue(f.results),
+    auditData: vi.fn().mockResolvedValue(Object.fromEntries(["home", "settings", "backup", "profiles", "results", "library", "chats"]
+      .map(key => [key, { files: 0, readable: 0, bytes: 0, issues: {} }]))),
     diagnosticsInfo: vi.fn().mockResolvedValue({ logs_dir: "C:\\Users\\me\\Anvil\\logs", log_file: "C:\\Users\\me\\Anvil\\logs\\anvil.log", recent_crashes: [], problems: [] }),
     diagnosticsBundle: vi.fn().mockResolvedValue({ path: "C:\\Users\\me\\Anvil\\exports\\anvil-diagnostics-20261215-100000.md", text: "# Anvil diagnostics" }),
     logFrontend: vi.fn().mockResolvedValue(undefined),
@@ -83,7 +99,19 @@ export function mockApi() {
     hubModels: vi.fn().mockResolvedValue(f.hubView),
     hubRefresh: vi.fn().mockResolvedValue({ version: "2026.12.01", updated: "2026-12-01", models: 36 }),
     integrationsList: vi.fn().mockResolvedValue(f.tools),
+    integrationTarget: vi.fn(async (endpoint) => previewIntegrationTarget(endpoint)),
     integrationRender: vi.fn().mockResolvedValue(f.claudeCodeIntegration),
+    integrationEnvironment: vi.fn().mockResolvedValue({
+      entries: [
+        { name: "ANTHROPIC_BASE_URL", state: "match" }, { name: "ANTHROPIC_MODEL", state: "different" },
+        { name: "ANTHROPIC_AUTH_TOKEN", state: "present" }, { name: "CLAUDE_CODE_SUBAGENT_MODEL", state: "repeated" },
+      ], ignored: 1,
+    }),
+    integrationReview: vi.fn(async (_tool, _endpoint, path: string, file: number) => [
+      { path, action: "merge", previous_bytes: 210, proposed_bytes: 280, backup: path + ".anvil-backup", revision: "fixture-v1",
+        changes: [{ field: "/env/ANTHROPIC_BASE_URL", state: "different" }], kept: 1, blocked: null },
+      f.claudeCodeIntegration.files[file],
+    ]),
     integrationWrite: vi.fn().mockResolvedValue({ path: "C:/work/.claude/settings.local.json", backup: "C:/work/.claude/settings.local.json.anvil-backup", unchanged: false, merged: true }),
     integrationStrata: vi.fn().mockResolvedValue(null),
     integrationTolerantTemplate: vi.fn().mockResolvedValue("{%- set sysns = namespace(text='') %}"),
@@ -154,6 +182,7 @@ export function mockApi() {
 //   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), benchApi: mockBenchApi() }));
 export function mockBenchApi() {
   return {
+    checkStudy: vi.fn().mockRejectedValue(new Error("Saved checks unavailable.")),
     repeatPreview: vi.fn().mockResolvedValue(f.repeatPreview),
     repeatStart: vi.fn().mockResolvedValue(17),
     runTypes: vi.fn().mockResolvedValue(f.runTypes),
@@ -170,6 +199,7 @@ export function mockBenchApi() {
 //   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi(), buildsApi: mockBuildsApi() }));
 export function mockBuildsApi() {
   return {
+    buildBudget: vi.fn().mockRejectedValue("No catalog in this preview."),
     buildView: vi.fn().mockResolvedValue(f.buildView),
   };
 }
@@ -221,6 +251,9 @@ export function mockTuneApi() {
 export function mockOptimizeApi() {
   return {
     setup: vi.fn().mockResolvedValue(f.recommendation),
+    evaluate: vi.fn().mockImplementation(async (req) => previewReport(req)),
+    parseRecipe: vi.fn().mockImplementation(async (text) => previewRecipe(text)),
+    parseCases: vi.fn().mockImplementation(async (text) => previewCases(text)),
     promptsGet: vi.fn().mockResolvedValue(f.promptLibrary),
     promptOptionAdd: vi.fn().mockImplementation(async (category: string, value: string) => ({
       ...f.promptLibrary,
@@ -313,6 +346,11 @@ export function mockDefaultsApi() {
 export function mockToolsApi() {
   return {
     view: vi.fn().mockResolvedValue(f.toolsView),
+    settingReview: vi.fn().mockImplementation(async (setting: import("../lib/api").ToolServerSetting) => ({
+      id: setting.id, line: "fixture-command " + setting.id, network: f.toolsView.network[setting.id] ?? "local",
+      problems: [], warnings: [], env: Object.keys(setting.env),
+    })),
+    restrict: vi.fn().mockResolvedValue(f.toolsView),
     settingSave: vi.fn().mockImplementation(async (setting: import("../lib/api").ToolServerSetting) => ({
       ...f.toolsView,
       config: { ...f.toolsView.config, servers: [...f.toolsView.config.servers.filter((s) => s.id !== setting.id), setting] },
@@ -321,7 +359,7 @@ export function mockToolsApi() {
     prereqs: vi.fn().mockResolvedValue(f.toolPrereqs),
     installPlan: vi.fn().mockImplementation(async (id: string) => ({ id, command: ["uv", "tool", "install", "mcp-server-time"], line: "uv tool install mcp-server-time", missing: [], note: "Installs the package as a uv tool in your user folder (no administrator rights)." })),
     install: vi.fn().mockResolvedValue({ ok: true, line: "uv tool install mcp-server-time", output: ["Installed 1 executable: mcp-server-time"] }),
-    launchPreview: vi.fn().mockImplementation(async (id: string) => ({ id, line: "uvx mcp-server-time", env: [] })),
+    launchPreview: vi.fn().mockImplementation(async (id: string) => ({ id, line: "uvx mcp-server-time", env: [], revision: f.toolsView.revision, network: "local", exceptions: [] })),
     test: vi.fn().mockResolvedValue(f.toolTestReport),
     clients: vi.fn().mockResolvedValue([
       { id: "lm-studio", name: "LM Studio", docs: [] },
@@ -331,7 +369,11 @@ export function mockToolsApi() {
       { id: "cline", name: "Cline", docs: [] },
       { id: "zed", name: "Zed", docs: [] },
     ]),
-    clientRender: vi.fn().mockResolvedValue(f.lmStudioMcp),
+    clientRender: vi.fn(async client => ({ ...f.lmStudioMcp, client })),
+    clientReview: vi.fn(async (_client, _include, path: string, file: number) => [
+      { path, action: "create", previous_bytes: null, proposed_bytes: 280, backup: null, revision: "fixture-mcp",
+        changes: [], kept: 0, blocked: null }, f.lmStudioMcp.files[file],
+    ]),
     clientWrite: vi.fn().mockResolvedValue({ path: "C:/Users/me/.lmstudio/mcp.json", backup: "C:/Users/me/.lmstudio/mcp.json.anvil-backup", unchanged: false, merged: true }),
     skills: vi.fn().mockResolvedValue(f.skillsView),
     skillSave: vi.fn().mockImplementation(async (s: import("../lib/api").Skill) => ({ ...s, id: s.id || "my-skill" })),

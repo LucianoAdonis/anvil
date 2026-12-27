@@ -34,3 +34,17 @@ describe("runningRows with the llama.cpp router", () => {
     expect(r.context).toBeNull();
   });
 });
+
+it("does not claim another engine at the same address or use its loaded model details", () => {
+  const rows = runningRows({
+    runs: [run("mine", { loaded_models: ["shared"] })],
+    started: [],
+    detected: [{
+      kind: "ollama", base_url: url, running: true, version: null, note: null,
+      models: [{ id: "shared", loaded: true, context_length: 4096, embedding: false, remote: true, quantization: null }],
+    }],
+  });
+  expect(rows).toHaveLength(2);
+  expect(rows[0].models).toEqual([{ id: "shared", context: null }]);
+  expect(rows[1]).toMatchObject({ kind: "ollama", mine: false, models: [{ id: "shared", context: 4096, remote: true }] });
+});

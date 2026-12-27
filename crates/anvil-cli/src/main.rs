@@ -12,6 +12,10 @@ use anvil_core::library::{fit, gguf, scan};
 use anvil_core::store::Store;
 
 mod args;
+mod capacity;
+mod replay;
+mod study;
+mod targets;
 use args::Cmd;
 
 const HELP: &str = "anvil: manage local LLM engines and models, and benchmark them
@@ -36,8 +40,30 @@ USAGE:
                                    is measured through the running router under its router id
                                    (the app benchmarks on a dedicated server instead; pass --url
                                    and --model to measure one you started)
+  anvil audit [--json] [--gate]   Check local settings, profiles, results and chats without writing.
+                                   Fail with --gate for any issue or incomplete scan.
   anvil results [--json]           List saved results
-  anvil report <id> [--vs <id>]    Print a result (or a comparison) as Markdown
+  anvil study ID ID ... vs ID ID ... [--pairs] [--json] [--gate]
+                                   Compare two sets of 2 to 8 local speed trials. --gate fails
+                                   for a consistent regression, mixed outcomes or a review.
+  anvil change BASELINE REPEAT --intent build|slots|context|cache|control
+               [--first-ms N] [--reply-ms N] [--min-tps N] [--meet PERCENT] [--json] [--gate]
+                                   Verify one intended change and check a direct repeat against
+                                   targets. --gate also requires no regression or review flags.
+  anvil targets ID [--first-ms N] [--reply-ms N] [--min-tps N] [--meet PERCENT]
+                   [--scenario SCENARIO] [--json] [--gate]
+                                   Check one or more targets per recorded request, requiring
+                                   100% by default. --gate fails on misses or inconclusive data.
+  anvil capacity ID ID ID ... [--p95 SEC] [--wall SEC] [--fairness RATIO] [--min-tps RATE]
+                                   [--require-agents N] [--json]  Check measured agent counts
+                                   offline. Require p95 under 10 s by default, no failed turns.
+  anvil report <id> [--vs <id> | --baseline | --series] [--json] [--gate]
+                                   Show one result, compare two, reopen the saved baseline, or
+                                   compare each direct repeat to the original. --gate fails
+                                   a linked comparison on a regression or inconclusive evidence.
+  anvil repeat <id> [--port PORT [--yes] [--expect-build BUILD] [--expect-slots N]] [--json]
+                                   Inspect a saved workload offline. --port checks a local target.
+                                   Add --yes to run against that port and save a linked result.
   anvil preflight [--json]         Show running programs that would skew a benchmark
   anvil profiles [--json]          List profiles
   anvil profiles show <name> [--toml|--cmd|--json]
@@ -157,7 +183,44 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
         }
     };
     let json = c.has("json");
+    // A health check must not create directories or repair a damaged settings file.
+    if c.name == "audit" {
+        if !c.positional.is_empty() {
+            return Err(invalid("audit takes only --json and --gate"));
+        }
+        let report = anvil_core::store::audit::audit(&Store::default_root());
+        if json {
+            print_json(&report)?;
+        } else {
+            println!("Local data check (read only)");
+            for (area, section) in report.sections() {
+                if area == "Data folder" && section.issues.is_empty() { continue; }
+                println!("{area:<16} {}/{} readable, {} bytes", section.readable, section.files, section.bytes);
+                for (issue, count) in &section.issues {
+                    println!("  {issue:?}  {count}");
+                }
+            }
+            if report.needs_review() {
+                println!("Review flagged records before moving your data. Skips and size limits mean coverage is partial.");
+            } else {
+                println!("No issues found in the checked records.");
+            }
+        }
+        if c.has("gate") && report.needs_review() {
+            return Err(invalid("local data check needs review"));
+        }
+        return Ok(());
+    }
     let store = Store::open(Store::default_root())?;
+    if c.name == "study" {
+        return study::check(&store, &c);
+    }
+    if c.name == "change" {
+        return targets::change(&store, &c);
+    }
+    if c.name == "targets" {
+        return targets::check(&store, &c);
+    }
     anvil_core::engines::builds::set_build_folders(&store.settings().unwrap_or_default().llamacpp_build_folders);
     match (!c.name.is_empty()).then_some(c.name.as_str()) {
         Some("hw") => {
@@ -377,6 +440,9 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                     .map(|r| serde_json::json!({
                         "id": r.id, "created_at": r.created_at, "engine": r.engine, "engine_version": r.engine_version, "model": r.model,
                         "suite": r.suite, "run_type": r.run_type, "thinking": r.effective_thinking(), "validity": r.validity,
+                        "repeat_of": r.repeat_of, "thinking_requested": r.thinking,
+                        "thinking_observed": r.thinking_observed.as_ref().map(|o| &o.state),
+                        "slots": r.engine_state.as_ref().and_then(|s| s.reported_parallel()),
                         "chat_decode_tps": r.scenarios.iter().find(|s| s.id == "chat").map(|s| s.decode_tps.median),
                         "accuracy": r.quality.as_ref().map(|q| q.accuracy), "shared": r.shared.is_some(),
                     }))
@@ -391,15 +457,9 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 println!("{}  {:<10} {:<9} {:?}  chat decode {:.1} tok/s  {}", r.id, r.engine.display_name(), r.suite, r.validity, decode, r.model);
             }
         }
-        Some("report") => {
-            let id = c.arg(0).ok_or_else(|| invalid("report needs a result id"))?;
-            let all = store.results()?;
-            let find = |x: &str| all.iter().find(|r| r.id == x).ok_or_else(|| anvil_core::Error::Invalid(format!("no result {x}")));
-            match c.get("vs") {
-                Some(b) => println!("{}", report::compare_markdown(find(id)?, find(&b)?)),
-                None => println!("{}", report::to_markdown(find(id)?)),
-            }
-        }
+        Some("capacity") => capacity::check(&store, &c)?,
+        Some("report") => replay::report(&store, &c)?,
+        Some("repeat") => replay::repeat(&store, &c).await?,
         Some("share") => {
             let id = c.arg(0).ok_or_else(|| invalid("share needs a result id"))?.to_string();
             let key = anvil_core::share::SUBMIT_KEY.ok_or_else(|| {

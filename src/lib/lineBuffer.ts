@@ -27,7 +27,10 @@ export function useLineBuffer(max = CONSOLE_LINES): [string | null, (line: strin
   const pending = useRef<string[]>([]);
   const scheduled = useRef(false);
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
 
   const push = useCallback((line: string) => {
     pending.current.push(line);

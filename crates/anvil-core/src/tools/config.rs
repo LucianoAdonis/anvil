@@ -96,6 +96,13 @@ pub struct LaunchSpec {
 }
 
 impl LaunchSpec {
+    /// Mask configured credentials if a server echoes them in a diagnostic.
+    pub fn mask_output(&self, text: &str) -> String {
+        let mut private = self.secret_env.iter().filter_map(|k| self.env.get(k)).filter(|v| !v.is_empty()).collect::<Vec<_>>();
+        private.sort_by_key(|s| std::cmp::Reverse(s.len()));
+        private.into_iter().fold(text.to_string(), |line, value| line.replace(value, "[hidden]"))
+    }
+
     /// The command line with secret values hidden, for showing before anything runs.
     pub fn display_line(&self) -> String {
         catalog::command_line(&self.command, &self.args)
@@ -118,10 +125,26 @@ pub fn load(path: &Path) -> Result<ToolsConfig> {
 
 /// Written owner-only (0600 on macOS and Linux): server settings hold API keys.
 pub fn save(path: &Path, cfg: &ToolsConfig) -> Result<()> {
-    let tmp = path.with_extension("json.tmp");
-    crate::secrets::write_private(&tmp, (serde_json::to_string_pretty(cfg)? + "\n").as_bytes())?;
-    std::fs::rename(&tmp, path)?;
-    Ok(())
+    use std::io::Write;
+    let tmp = path.with_file_name(format!(".tools-{}.tmp", uuid::Uuid::new_v4()));
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&tmp)?;
+    let result = (|| -> Result<()> {
+        file.write_all((serde_json::to_string_pretty(cfg)? + "\n").as_bytes())?;
+        drop(file);
+        std::fs::rename(&tmp, path)?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
 }
 
 impl ToolsConfig {
@@ -142,20 +165,72 @@ impl ToolsConfig {
     }
 }
 
+fn local_folder(path: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    if let Some(Component::Prefix(prefix)) = path.components().next() {
+        return matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_));
+    }
+    !matches!(path.as_os_str().as_encoded_bytes(), [b'/' | b'\\', b'/' | b'\\', ..])
+}
+
+/// Check local-only file options before resolving a server or presenting it as
+/// local. These files may be created on startup, so existence is not required.
+/// Reject URI syntax (including SQLite file: URIs), device names, UNC and
+/// mixed leading separators without touching any candidate network location.
+pub(super) fn nonlocal_file_option(setting: &ServerSetting) -> Option<&'static str> {
+    let (key, value) = match setting.id.as_str() {
+        "sqlite" => ("Database file", setting.file.as_deref()),
+        "qdrant" => ("QDRANT_LOCAL_PATH", setting.env.get("QDRANT_LOCAL_PATH").map(String::as_str)),
+        "memory" => ("MEMORY_FILE_PATH", setting.env.get("MEMORY_FILE_PATH").map(String::as_str)),
+        "node-sandbox" => ("FILES_DIR", setting.env.get("FILES_DIR").map(String::as_str)),
+        _ => return None,
+    };
+    let text = value?.trim();
+    if text.is_empty() || text == ":memory:" { return None; }
+    let normalized = text.replace('\\', "/");
+    let windows_drive = matches!(normalized.as_bytes(), [b'a'..=b'z' | b'A'..=b'Z', b':', b'/', ..]);
+    if normalized.starts_with("//") || normalized.starts_with("/??/") || normalized.starts_with("/Device/")
+        || (!windows_drive && normalized.split('/').next().is_some_and(|s| s.contains(':')))
+        || !local_folder(Path::new(text))
+    {
+        return Some(key);
+    }
+    #[cfg(windows)]
+    for ancestor in Path::new(text).ancestors().filter(|p| !p.as_os_str().is_empty()) {
+        match ancestor.canonicalize() {
+            Ok(actual) => return (!local_folder(&actual)).then_some(key),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) => return Some(key),
+        }
+    }
+    None
+}
+
 /// Problems that keep a setting from being saved or started, as sentences.
 pub fn problems(setting: &ServerSetting, entry: Option<&ServerEntry>) -> Vec<String> {
     let mut out = vec![];
     if setting.id.trim().is_empty() || !setting.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         out.push("The id may hold only letters, digits, - and _.".into());
     }
+    if let Some(key) = nonlocal_file_option(setting) {
+        out.push(format!("{key} must be a local path. Network, device and URI paths are unsupported."));
+    }
     for d in &setting.dirs {
         let p = Path::new(d);
         if !p.is_absolute() {
             out.push(format!("{d} is not a full path."));
-        } else if p.parent().is_none() {
-            out.push(format!("{d} is a whole drive; allow a folder inside it instead."));
-        } else if !p.is_dir() {
-            out.push(format!("{d} is not a folder on this PC."));
+        } else if !local_folder(p) {
+            out.push("Allow a local folder instead of a network or device path.".into());
+        } else if p.components().any(|c| c == std::path::Component::ParentDir) {
+            // Lexical path normalization (Node) and realpath disagree on symlink/..
+            // so require a path that names the intended folder directly.
+            out.push(format!("{d} contains '..'. Choose a folder directly to avoid exposing a whole drive."));
+        } else {
+            match p.canonicalize() {
+                Ok(r) if r.parent().is_none() => out.push(format!("{d} is a whole drive. Allow a folder inside it instead.")),
+                Ok(r) if local_folder(&r) && r.is_dir() => {}
+                _ => out.push(format!("{d} is not a folder on this PC.")),
+            }
         }
     }
     match (entry, &setting.custom) {
@@ -168,6 +243,12 @@ pub fn problems(setting: &ServerSetting, entry: Option<&ServerEntry>) -> Vec<Str
             }
             if e.args.iter().any(|a| a == "{dirs}" || a == "{dir}") && setting.dirs.is_empty() {
                 out.push("Choose at least one folder the server may use.".into());
+            }
+            if e.args.iter().any(|a| a == "{dir}") && setting.dirs.len() > 1 {
+                out.push("This server takes a single folder. Choose one.".into());
+            }
+            if e.args.iter().any(|a| a == "{dirs}") && !setting.extra_args.is_empty() {
+                out.push("Use Allowed folders for every folder. Additional arguments could bypass the folder checks.".into());
             }
             if e.takes_file() && setting.file.as_deref().is_none_or(|f| f.trim().is_empty()) {
                 out.push("Choose the file the server opens.".into());
@@ -192,14 +273,20 @@ const SECRET_DIRS: [&str; 5] = [".ssh", ".aws", ".gnupg", ".config", ".kube"];
 pub fn warnings(setting: &ServerSetting, home: Option<&Path>) -> Vec<String> {
     let mut out = vec![];
     for d in &setting.dirs {
-        let p = Path::new(d);
-        if home.is_some_and(|h| h.starts_with(p)) {
+        let raw = Path::new(d);
+        if !raw.is_absolute() || !local_folder(raw) { continue; }
+        let Ok(resolved) = raw.canonicalize() else { continue; };
+        let p = resolved.as_path();
+        if !local_folder(p) { continue; }
+        if home.is_some_and(|h| h.starts_with(raw) || h.canonicalize().is_ok_and(|r| r.starts_with(p))) {
             out.push(format!("{d} holds your whole home folder, with keys and passwords in it; allow only the folders the model needs."));
             continue;
         }
-        let found: Vec<&str> = SECRET_DIRS.iter().copied().filter(|s| p.join(s).is_dir()).collect();
+        let found: Vec<&str> = SECRET_DIRS.iter().copied().filter(|s| {
+            p.join(s).is_dir() || p.iter().any(|part| part.eq_ignore_ascii_case(s))
+        }).collect();
         if !found.is_empty() {
-            out.push(format!("{d} contains {}, where keys and credentials live; allow a folder without them.", found.join(", ")));
+            out.push(format!("{d} includes or sits inside {}. Choose a folder away from keys and credentials.", found.join(", ")));
         }
     }
     out
@@ -219,8 +306,11 @@ pub fn launch_spec(setting: &ServerSetting, catalog: &Catalog) -> Result<LaunchS
             for v in &e.env {
                 let value = setting.env.get(&v.name).filter(|x| !x.trim().is_empty()).cloned().or_else(|| v.default.clone().filter(|_| v.required));
                 if let Some(value) = value {
+                    // Public catalog defaults are safe. User-provided service URLs
+                    // may contain credentials, so they follow the API key policy.
+                    let supplied_secret = v.secret && v.default.as_ref() != Some(&value);
                     env.insert(v.name.clone(), value);
-                    if v.secret {
+                    if supplied_secret {
                         secret_env.push(v.name.clone());
                     }
                 }
@@ -242,7 +332,7 @@ pub fn launch_spec(setting: &ServerSetting, catalog: &Catalog) -> Result<LaunchS
                 env: BTreeMap::new(),
                 secret_env: vec![],
                 risk: e.risk,
-                network: e.network,
+                network: super::access::network(setting, entry),
                 runtime: e.runtime,
                 auto_approve: setting.auto_approve.clone(),
             }
@@ -261,9 +351,13 @@ pub fn launch_spec(setting: &ServerSetting, catalog: &Catalog) -> Result<LaunchS
         },
         (None, None) => unreachable!("problems() reports this"),
     };
-    // Custom variables the catalog does not list are passed through as given.
+    // Unknown variables can hold credentials. Pass them to the process, but keep
+    // their values out of exported client settings unless requested explicitly.
     for (k, v) in &setting.env {
-        env.entry(k.clone()).or_insert_with(|| v.clone());
+        if !env.contains_key(k) && !v.trim().is_empty() {
+            env.insert(k.clone(), v.clone());
+            secret_env.push(k.clone());
+        }
     }
     Ok(LaunchSpec { env, secret_env, ..spec })
 }
@@ -333,6 +427,119 @@ mod tests {
         assert_eq!(spec.command, "npx");
         assert_eq!(spec.args.last().unwrap(), &dir);
         assert_eq!(spec.risk, Risk::Write);
+    }
+
+    #[test]
+    fn private_env_in_custom_and_extended_servers_stays_out_of_all_exports() {
+        use crate::tools::clients::{ALL_CLIENTS, RenderOptions, TargetOs, render};
+        let env = BTreeMap::from([("UNKNOWN".to_owned(), "private-fixture-value".to_owned())]);
+        let custom = ServerSetting {
+            id: "mine".into(), env: env.clone(),
+            custom: Some(serde_json::from_value(serde_json::json!({"name":"Mine","command":"mine"})).unwrap()),
+            ..Default::default()
+        };
+        for server in [custom, ServerSetting { id: "time".into(), env, ..Default::default() }] {
+            let spec = launch_spec(&server, &cat()).unwrap();
+            assert_eq!(spec.env["UNKNOWN"], "private-fixture-value");
+            assert_eq!(spec.secret_env, vec!["UNKNOWN"]);
+            for client in ALL_CLIENTS {
+                let rendered = render(client, std::slice::from_ref(&spec), RenderOptions { os: TargetOs::Macos, include_secrets: false });
+                assert!(!serde_json::to_string(&rendered).unwrap().contains("private-fixture-value"), "{client:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn refuses_unchecked_filesystem_arguments_and_unreported_extra_folders() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().display().to_string();
+        let mut s = ServerSetting { id: "filesystem".into(), dirs: vec![dir.clone()], extra_args: vec!["/".into()], ..Default::default() };
+        assert!(launch_spec(&s, &cat()).unwrap_err().to_string().contains("Allowed folders"));
+        s.id = "git".into();
+        s.extra_args.clear();
+        s.dirs.push(dir);
+        assert!(launch_spec(&s, &cat()).unwrap_err().to_string().contains("single folder"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn aliases_cannot_hide_a_drive_root_or_a_credentials_directory() {
+        let d = tempfile::tempdir().unwrap();
+        let private = d.path().join(".ssh").join("keys");
+        std::fs::create_dir_all(&private).unwrap();
+        let alias = d.path().join("projects");
+        std::os::unix::fs::symlink(private, &alias).unwrap();
+        let mut s = ServerSetting { id: "filesystem".into(), dirs: vec![alias.display().to_string()], ..Default::default() };
+        assert!(warnings(&s, None)[0].contains(".ssh"));
+        let alias = d.path().join("another");
+        std::os::unix::fs::symlink("/", &alias).unwrap();
+        s.dirs = vec![alias.display().to_string()];
+        assert!(launch_spec(&s, &cat()).unwrap_err().to_string().contains("whole drive"));
+        s.dirs = vec!["/tmp/..".into()];
+        assert!(launch_spec(&s, &cat()).unwrap_err().to_string().contains("whole drive"));
+    }
+
+    #[test]
+    fn saves_leave_unrelated_temporary_files_untouched() {
+        let d = tempfile::tempdir().unwrap();
+        let other = d.path().join("tools.json.tmp");
+        std::fs::write(&other, "different file").unwrap();
+        save(&path(d.path()), &ToolsConfig::default()).unwrap();
+        assert_eq!(std::fs::read_to_string(&other).unwrap(), "different file");
+    }
+
+    #[test]
+    fn masks_echoed_credentials_in_diagnostics_before_returning_them() {
+        let mut s = ServerSetting { id: "brave-search".into(), ..Default::default() };
+        s.env.insert("BRAVE_API_KEY".into(), "secret".into());
+        s.env.insert("CUSTOM".into(), "secret-longer".into());
+        let spec = launch_spec(&s, &cat()).unwrap();
+        assert_eq!(spec.mask_output("stderr secret-longer, secret"), "stderr [hidden], [hidden]");
+    }
+
+    #[test]
+    fn user_supplied_service_urls_are_private_across_all_exports() {
+        use crate::tools::clients::{ALL_CLIENTS, RenderOptions, TargetOs, render};
+        for (id, key) in [("searxng", "SEARXNG_URL"), ("qdrant", "QDRANT_URL"), ("llm-sandbox", "DOCKER_HOST")] {
+            let mut s = ServerSetting { id: id.into(), ..Default::default() };
+            let value = "https://user:example-pw@fixture.invalid/service?token=example-secret";
+            s.env.insert(key.into(), value.into());
+            let spec = launch_spec(&s, &cat()).unwrap();
+            assert!(spec.secret_env.iter().any(|name| name == key));
+            assert_eq!(spec.env[key], value);
+            assert_eq!(spec.mask_output(value), "[hidden]");
+            for client in ALL_CLIENTS {
+                let cfg = render(client, std::slice::from_ref(&spec), RenderOptions { os: TargetOs::Linux, include_secrets: false });
+                let text = serde_json::to_string(&cfg).unwrap();
+                assert!(!text.contains("example-pw") && !text.contains("example-secret"), "{id} {client:?}");
+            }
+        }
+        let defaults = launch_spec(&ServerSetting { id: "searxng".into(), ..Default::default() }, &cat()).unwrap();
+        assert!(defaults.secret_env.is_empty());
+    }
+
+    #[test]
+    fn blocks_unc_device_and_uri_values_in_local_options_and_pauses_them() {
+        use crate::tools::access::{self, Restriction};
+        let catalog = cat();
+        for (id, key) in [("sqlite", ""), ("qdrant", "QDRANT_LOCAL_PATH"), ("memory", "MEMORY_FILE_PATH"), ("node-sandbox", "FILES_DIR")] {
+            for bad in [r"\\host\share\db", "//host/share/db", r"\/host\share", r"/\host/share", r"\\?\UNC\host\db", r"\\.\pipe\db", r"\??\C:\db", "file://host/db", "smb://host/db"] {
+                let mut s = ServerSetting { id: id.into(), enabled: true, ..Default::default() };
+                if key.is_empty() { s.file = Some(bad.into()); } else { s.env.insert(key.into(), bad.into()); }
+                assert!(launch_spec(&s, &catalog).is_err(), "{id}: {bad}");
+                let draft = access::review(&s, &catalog, None);
+                assert_eq!(draft.network, Network::Internet);
+                assert!(draft.line.is_none() && !draft.problems[0].contains(bad));
+                let mut cfg = ToolsConfig::default();
+                cfg.upsert(s);
+                cfg.restrict(Restriction::PauseNetwork, &catalog);
+                assert_eq!(cfg.enabled().count(), 0);
+            }
+        }
+        let root = tempfile::tempdir().unwrap();
+        let local = root.path().join("new.sqlite").display().to_string();
+        let s = ServerSetting { id: "sqlite".into(), file: Some(local), ..Default::default() };
+        assert_eq!(launch_spec(&s, &catalog).unwrap().network, Network::Local);
     }
 
     #[test]

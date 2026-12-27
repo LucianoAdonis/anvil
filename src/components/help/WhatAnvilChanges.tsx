@@ -59,7 +59,7 @@ export function WhatAnvilChanges() {
             !error && <p className="small muted">Measuring...</p>
           )}
 
-          <h3 className="fieldset-title">Outside that folder, only when you ask</h3>
+          <h3 className="fieldset-title">Files and settings outside that folder</h3>
           <ul className="plain-list small">
             {OUTSIDE_WRITES.map((w) => (
               <li key={w.what}><strong>{w.what}.</strong> {w.when}</li>

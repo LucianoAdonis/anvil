@@ -152,6 +152,36 @@ pub async fn hardware() -> Result<HardwareInfo> {
     tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))
 }
 
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "lowercase")]
+pub enum HardwareRequest {
+    Read { programs: bool },
+    Review { query: hardware::check::Query },
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum HardwareResponse {
+    Reading(hardware::check::Reading),
+    Report(hardware::check::Report),
+}
+
+/// Only Read samples local resources. Changing a target or baseline reuses supplied
+/// numbers without re-reading the host. Process inspection requires explicit opt-in.
+#[tauri::command]
+pub async fn hardware_check(request: HardwareRequest) -> Result<HardwareResponse> {
+    match request {
+        HardwareRequest::Review { query } => hardware::check::review(&query).map(HardwareResponse::Report),
+        HardwareRequest::Read { programs } => tokio::task::spawn_blocking(move || {
+            let programs = programs.then(|| anvil_core::preflight::check(&[]));
+            let power = anvil_core::machine::detect().power;
+            HardwareResponse::Reading(hardware::check::reading(&hardware::detect(), &power, programs))
+        })
+        .await
+        .map_err(|e| Error::Other(e.to_string())),
+    }
+}
+
 #[derive(Serialize)]
 pub struct HardwareAdvice {
     pub details: anvil_core::machine::MachineDetails,
@@ -432,7 +462,7 @@ pub(crate) async fn resolve_and_start(app: &AppHandle, state: &State<'_, AppStat
     if profile.engine == EngineKind::LlamaCpp {
         if profile.name == anvil_core::engines::router::ROUTER_KEY {
             let base = crate::router_run::ensure_router(app, state).await?;
-            return Ok(StartedEngine { profile: profile.name.clone(), engine: EngineKind::LlamaCpp, base_url: base, pid: None, command: vec![], not_applied: vec![], reused: true, note: None, differs: vec![] });
+            return Ok(StartedEngine { launch_id: None, profile: profile.name.clone(), engine: EngineKind::LlamaCpp, base_url: base, pid: None, command: vec![], not_applied: vec![], reused: true, note: None, differs: vec![] });
         }
         match crate::router_run::try_start(app, state, profile, opts.own_server).await? {
             crate::router_run::Routed::Started(started) => return Ok(started),
@@ -572,9 +602,13 @@ pub struct StopOutcome {
 /// Studio, unload the models Anvil loaded and stop the server only when Anvil started it. Then
 /// look again and say what still answers there.
 pub(crate) async fn stop_run(app: &AppHandle, state: &AppState, key: &str) -> Result<StopOutcome> {
+    stop_run_matching(app, state, key, None).await
+}
+
+async fn stop_run_matching(app: &AppHandle, state: &AppState, key: &str, launch_id: Option<String>) -> Result<StopOutcome> {
     let running = state.running.clone();
     let k = key.to_string();
-    let rec = tokio::task::spawn_blocking(move || running.stop(&k)).await.map_err(|e| Error::Other(e.to_string()))??;
+    let rec = tokio::task::spawn_blocking(move || running.stop_matching(&k, launch_id.as_deref())).await.map_err(|e| Error::Other(e.to_string()))??;
     let Some(rec) = rec else {
         return Ok(StopOutcome { stopped: false, message: format!("Anvil holds no run named {key}, so nothing was stopped.") });
     };
@@ -820,7 +854,24 @@ pub async fn engine_catalog(state: State<'_, AppState>) -> Result<Vec<CatalogEnt
     let dir = state.store.engines_dir();
     // MLX-LM's plan depends on what this Mac has (uv, pipx, Homebrew, Python); the check runs
     // `python --version`, so it stays off the async runtime.
-    let mlx_plan = tokio::task::spawn_blocking(|| install::install_plan_here(EngineKind::MlxLm)).await.map_err(|e| Error::Other(e.to_string()))?;
+    let mlx_dir = dir.clone();
+    let mlx_plan = tokio::task::spawn_blocking(move || {
+        if Os::current() != Os::Macos {
+            return install::install_plan_here(EngineKind::MlxLm);
+        }
+        // Match the same installation method as Update, which may differ from a fresh install.
+        let (command, mut plan, installed) = crate::mlx_run::command_here(&mlx_dir);
+        if installed.is_some() {
+            plan.summary = if command.is_some() {
+                "Upgrade MLX-LM using the package manager that installed it.".into()
+            } else {
+                "Anvil could not identify the install method. Update MLX-LM the way you installed it.".into()
+            };
+            plan.command = command;
+            plan.manual = None;
+        }
+        plan
+    }).await.map_err(|e| Error::Other(e.to_string()))?;
     Ok(anvil_core::engines::catalog::catalog()
         .into_iter()
         .map(|info| {
@@ -867,6 +918,13 @@ pub async fn engine_stop(app: AppHandle, state: State<'_, AppState>, profile: St
     stop_run(&app, &state, &profile).await
 }
 
+/// The Dashboard never falls back to stopping by name. A launch ID is mandatory.
+#[tauri::command]
+pub async fn engine_stop_confirmed(app: AppHandle, state: State<'_, AppState>, profile: String, launch_id: String) -> Result<StopOutcome> {
+    let _claim = state.running.claim(std::slice::from_ref(&profile))?;
+    stop_run_matching(&app, &state, &profile, Some(launch_id)).await
+}
+
 #[tauri::command]
 pub fn engines_started(state: State<'_, AppState>) -> Vec<StartedEngine> {
     state.running.list()
@@ -910,6 +968,20 @@ pub async fn library_scan(state: State<'_, AppState>) -> Result<Vec<scan::Librar
     Ok(tokio::task::spawn_blocking(move || scan::dedupe_links(files, &preferred, anvil_core::library::adopt::is_same_file))
         .await
         .map_err(|e| Error::Other(e.to_string()))?)
+}
+
+/// The review is independent of the normal scanner and never follows model links.
+#[tauri::command]
+pub async fn model_maintenance(state: State<'_, AppState>, root: Option<String>) -> Result<anvil_core::library::maintenance::Review> {
+    let home = state.store.root.clone();
+    let queue = if root.is_some() {
+        state.downloads.list().into_iter().map(|item| (PathBuf::from(item.dest), item.state)).collect()
+    } else {
+        Vec::new()
+    };
+    tokio::task::spawn_blocking(move || anvil_core::library::maintenance::review(&home, root.as_deref(), &queue))
+        .await
+        .map_err(|_| Error::Other("Could not complete the folder check.".into()))?
 }
 
 #[tauri::command]
@@ -1083,6 +1155,48 @@ pub fn bench_run(app: AppHandle, state: State<'_, AppState>, req: BenchRequest) 
         emit_done(&app, job, "bench", r);
     });
     Ok(job)
+}
+
+/// Review an intended change against local saved measurements.
+#[tauri::command(async)]
+pub fn change_check(
+    state: State<'_, AppState>,
+    baseline: anvil_core::bench::change::Selection,
+    repeat: Option<anvil_core::bench::change::Selection>,
+    intent: anvil_core::bench::change::Intent,
+    limits: anvil_core::bench::targets::Targets,
+) -> Result<anvil_core::bench::change::Check> {
+    anvil_core::bench::change::from_selection(&state.store, baseline, repeat, intent, limits)
+}
+
+/// Compare explicit trial groups without creating artificial repeat links.
+#[tauri::command(async)]
+pub fn trial_study(
+    state: State<'_, AppState>,
+    before: Vec<String>,
+    after: Vec<String>,
+) -> Result<anvil_core::bench::study::Study> {
+    anvil_core::bench::study::from_store(&state.store, &before, &after)
+}
+
+/// Check a saved local speed run without contacting an engine.
+#[tauri::command(async)]
+pub fn performance_targets(
+    state: State<'_, AppState>,
+    id: String,
+    targets: anvil_core::bench::targets::Targets,
+) -> Result<anvil_core::bench::targets::TargetReport> {
+    anvil_core::bench::targets::from_store(&state.store, &id, targets)
+}
+
+/// Check the turn budget offline for the selected local multi-agent trials.
+#[tauri::command(async)]
+pub fn agent_capacity(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    limits: anvil_core::bench::capacity::Limits,
+) -> Result<anvil_core::bench::capacity::Capacity> {
+    anvil_core::bench::capacity::from_store(&state.store, &ids, limits)
 }
 
 /// Every result without its bulk (`BenchResult::slim`), for lists such as Home's; open one with
@@ -1489,7 +1603,8 @@ pub fn capability_probe(app: AppHandle, state: State<'_, AppState>, req: probes:
         });
         let r = probes::probe(req, cancel, on_progress).await.and_then(|rep| {
             store.save_capability(&rep)?;
-            Ok(Some(rep.model))
+            // Bench job values are result IDs. A model ID could open an unrelated report.
+            Ok(None)
         });
         jobs.finish(job);
         emit_done(&app, job, "bench", r);
@@ -1913,24 +2028,46 @@ pub fn integrations_list() -> Vec<ToolInfo> {
 }
 
 #[tauri::command]
-pub fn integration_render(state: State<'_, AppState>, tool: Tool, endpoint: Endpoint) -> Integration {
-    let has_key = crate::engine_extras::key_for(&state, &endpoint.base_url).is_some();
-    integrations::render_with_stored_key(tool, &endpoint, has_key)
+pub fn integration_target(endpoint: Endpoint) -> Result<integrations::target::Target> {
+    integrations::target::inspect(&endpoint)
 }
 
-/// Save one generated file to the path the user chose. The content is generated again here (the
-/// UI never sends file content), JSON is merged into an existing object, and a replaced file is
-/// backed up first.
 #[tauri::command]
-pub fn integration_write(state: State<'_, AppState>, tool: Tool, endpoint: Endpoint, path: String, file: Option<usize>) -> Result<WriteOutcome> {
+pub fn integration_render(state: State<'_, AppState>, tool: Tool, endpoint: Endpoint) -> Result<Integration> {
+    integrations::target::check_tool(tool, &endpoint)?;
     let has_key = crate::engine_extras::key_for(&state, &endpoint.base_url).is_some();
-    let rendered = integrations::render_with_stored_key(tool, &endpoint, has_key);
-    let f = rendered
-        .files
-        .get(file.unwrap_or(0))
-        .ok_or_else(|| Error::Invalid("this setup has no file to save".into()))?;
+    Ok(integrations::render_with_stored_key(tool, &endpoint, has_key))
+}
+
+/// Inspect only generated variable names. Do not read the current process environment or stored keys.
+#[tauri::command]
+pub fn integration_environment(tool: Tool, mut endpoint: Endpoint, text: String) -> Result<integrations::environment::Report> {
+    endpoint.api_key = None;
+    integrations::target::check_tool(tool, &endpoint)?;
+    integrations::environment::examine(&integrations::render(tool, &endpoint).env, &text)
+}
+
+fn integration_file(state: State<'_, AppState>, tool: Tool, endpoint: Endpoint, file: Option<usize>) -> Result<integrations::GeneratedFile> {
+    let rendered = integration_render(state, tool, endpoint)?;
+    rendered.files.into_iter().nth(file.unwrap_or(0)).ok_or_else(|| Error::Invalid("this setup has no file to save".into()))
+}
+
+/// Regenerate locally to check that the settings still match the displayed snippet.
+/// Existing file contents remain in the core. The UI only receives field statuses.
+#[tauri::command(async)]
+pub fn integration_review(state: State<'_, AppState>, tool: Tool, endpoint: Endpoint, path: String, file: Option<usize>)
+    -> Result<(integrations::review::Review, integrations::GeneratedFile)> {
+    let generated = integration_file(state, tool, endpoint, file)?;
     let target = integrations::expand_home(path.trim(), &dirs_home()?);
-    integrations::write_config(&target, f)
+    Ok((integrations::review::inspect(&target, &generated)?, generated))
+}
+
+/// A confirmation applies only to a previously reviewed path, generation and file revision.
+#[tauri::command(async)]
+pub fn integration_write(state: State<'_, AppState>, tool: Tool, endpoint: Endpoint, path: String, file: Option<usize>, revision: String) -> Result<WriteOutcome> {
+    let generated = integration_file(state, tool, endpoint, file)?;
+    let target = integrations::expand_home(path.trim(), &dirs_home()?);
+    integrations::review::apply(&target, &generated, &revision)
 }
 
 fn run_strata_json(engines_dir: &Path, args: &[String]) -> Result<String> {
@@ -1957,6 +2094,7 @@ pub async fn integration_strata(state: State<'_, AppState>, tool: Tool, endpoint
     };
     let mut args = vec!["connect".to_string(), harness, "--output".into(), "json".into()];
     if let Some(ep) = endpoint.filter(|e| e.engine == EngineKind::Strata) {
+        integrations::target::check_tool(tool, &ep)?;
         args.extend(["--url".into(), ep.root(), "--model".into(), ep.model.clone(), "--context".into(), ep.context().to_string()]);
     }
     let text = tokio::task::spawn_blocking(move || run_strata_json(&dir, &args)).await.map_err(|e| Error::Other(e.to_string()))??;
@@ -2022,6 +2160,7 @@ pub async fn feed_refresh(state: State<'_, AppState>) -> Result<anvil_core::feed
 
 #[derive(Serialize)]
 pub struct HubView {
+    screen: anvil_core::library::hub::screen::Summary,
     entries: Vec<anvil_core::library::hub::HubEntry>,
     frontier: Vec<anvil_core::library::hub::FrontierModel>,
     /// The frontier model `pct_of_reference` is measured against.
@@ -2043,21 +2182,10 @@ pub async fn hub_models(state: State<'_, AppState>, filter: Option<anvil_core::l
     let hw = tokio::task::spawn_blocking(hardware::detect_cached).await.map_err(|e| Error::Other(e.to_string()))?;
     let data = hub::load(&state.store.root);
     let settings = state.store.settings()?;
-    let files = library_files(&state, &settings);
-    let (mut entries, budget) = hub::for_hardware(&data, &hw, settings.unified_gpu_share, &filter);
-    for e in &mut entries {
-        for q in &mut e.quants {
-            let names: Vec<&str> = data
-                .models
-                .iter()
-                .find(|m| m.id == e.model.id)
-                .and_then(|m| m.gguf.quants.iter().find(|x| x.label == q.label))
-                .map(|x| x.files.iter().map(|f| f.path.as_str()).collect())
-                .unwrap_or_default();
-            q.downloaded = all_parts_present(&names, &files);
-        }
-    }
+    let files = library_files_async(&state, &settings).await;
+    let (entries, budget, screen) = hub::screen::for_hardware(&data, &hw, settings.unified_gpu_share, &filter, &files, &state.store.models_dir());
     Ok(HubView {
+        screen,
         reference: hub::reference(&data, filter.reference.as_deref()).map(|r| r.id.clone()),
         entries,
         frontier: data.frontier.clone(),
@@ -2098,11 +2226,25 @@ pub async fn build_view(state: State<'_, AppState>, tier: Option<String>) -> Res
         .ok_or_else(|| Error::Invalid("no build tier matches this machine".into()))?;
     let settings = state.store.settings()?;
     let files = library_files(&state, &settings);
+    view.evidence = Some(builds::evidence::prepare(&data, &view.tier, &view.plan));
     for pick in [view.plan.full_gpu.as_mut(), view.plan.offload.as_mut()].into_iter().flatten() {
         let names: Vec<&str> = pick.files.iter().map(String::as_str).collect();
         pick.downloaded = all_parts_present(&names, &files);
     }
     Ok(view)
+}
+
+/// Compare weight footprints using only bundled or cached GGUF data.
+#[tauri::command(async)]
+pub fn build_budget(
+    state: State<'_, AppState>,
+    baseline: anvil_core::library::builds::PlanBudget,
+    machine: anvil_core::library::budget::Machine,
+    vision: bool,
+    choices: Vec<anvil_core::library::budget::Choice>,
+) -> Result<anvil_core::library::budget::Comparison> {
+    use anvil_core::library::{budget, hub};
+    budget::compare(&hub::load(&state.store.root), baseline, machine, vision, &choices)
 }
 
 /// Every file of a quant (all parts of a split model) is in the library. One part alone used
@@ -2828,31 +2970,25 @@ pub async fn profile_effect(state: State<'_, AppState>, profile: Profile, model_
         // Start passes a projector found beside the model file (vision on); so does the preview.
         // llama.cpp: checked against the installed build's --help (read once per build).
         let help = (profile.engine == EngineKind::LlamaCpp).then(|| crate::llama_help::read(Path::new(&program))).flatten();
-        let command = profile.with_auto_mmproj(file.as_deref()).command_preview_with(&program, None, help.as_ref());
-        let mut estimate = None;
-        let mut model_alone = None;
-        let mut model_file = None;
-        if let Some(f) = file {
-            let p = Path::new(&f);
-            if let (Ok(info), Ok(meta)) = (gguf::read_gguf_header(p), std::fs::metadata(p)) {
-                let budget = fit::memory_budget(&hardware::detect_cached(), share);
-                let kv = profile.kv_cache.clone().unwrap_or_else(|| "f16".into());
-                // Auto slots: llama.cpp runs 4 sharing one cache (the recurrent state of hybrid
-                // models is kept per slot); other engines are counted as one.
-                let slots = profile.parallel.map(u64::from).unwrap_or(if profile.engine == EngineKind::LlamaCpp { 4 } else { 1 });
-                let input = |context: u64| fit::input_for_budget(&info, meta.len(), context, &kv, &budget, slots).map(|i| fit::estimate(&i));
-                match profile.total_context() {
-                    Some(total) => estimate = input(total),
-                    None => model_alone = input(0).map(|e| e.total_bytes),
-                }
-                model_file = p.file_name().map(|n| n.to_string_lossy().into_owned());
+        let resolved = profile.with_auto_mmproj(file.as_deref());
+        let command = resolved.command_preview_with(&program, None, help.as_ref());
+        let model_file = file.as_deref().and_then(|f| Path::new(f).file_name()).map(|n| n.to_string_lossy().into_owned());
+        let estimate = file.as_deref().map(|f| {
+            let budget = fit::memory_budget(&hardware::detect_cached(), share);
+            fit::profile_estimate_for(Path::new(f), &resolved, &budget)
+        });
+        let (fit, fit_note) = match estimate {
+            Some(Err(reason)) => (None, Some(reason.to_owned())),
+            estimate if profile.context.is_none() => {
+                let model_alone = estimate.and_then(|result| result.ok()).map(|e| e.total_bytes);
+                (None, Some(anvil_core::engines::launch::auto_context_note(profile.engine, model_alone)))
             }
-        }
-        let fit_note = profile.context.is_none().then(|| anvil_core::engines::launch::auto_context_note(profile.engine, model_alone));
+            estimate => (estimate.and_then(|result| result.ok()), None),
+        };
         Ok(ProfileEffect {
             command,
             request: profile.request_overrides(),
-            fit: estimate,
+            fit,
             fit_note,
             model_file,
             tradeoff: anvil_core::defaults::tradeoff_line(&profile),

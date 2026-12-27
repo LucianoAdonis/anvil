@@ -8,6 +8,7 @@ export interface EnabledServer {
   id: string;
   name: string;
   network: ToolNetwork;
+  exceptions?: string[];
 }
 
 /** The servers a chat's run uses: the ones ticked, plus those its skill needs, all enabled. */
@@ -49,7 +50,7 @@ export function ChatToolsCard({ tools, enabled, skills, support, onChange, onOpe
       <div className="stack">
         <Toggle
           label="Use tools in this chat"
-          hint="The model can call the MCP servers picked below. Calls that write, run code or leave this PC wait for your Allow."
+          hint="Local models can use read-only tools and your named exceptions automatically. Off-device models ask before every MCP call."
           checked={t.enabled}
           onChange={(e) => onChange({ ...t, enabled: e.target.checked })}
         />
@@ -75,6 +76,9 @@ export function ChatToolsCard({ tools, enabled, skills, support, onChange, onOpe
                 ))}
               </div>
             )}
+            {enabled.filter(s => using.includes(s.id) && s.exceptions?.length).map(s => (
+              <p className="small warn-text" key={s.id}>{s.name} can skip prompts for local models · {s.exceptions?.join(", ")}</p>
+            ))}
             <label>Skill
               <select value={t.skill ?? ""} onChange={(e) => onChange({ ...t, skill: e.target.value || null })}>
                 <option value="">None</option>

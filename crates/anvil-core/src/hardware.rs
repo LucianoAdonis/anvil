@@ -1,5 +1,7 @@
 //! What machine this is: CPU, memory, GPUs, disks.
 
+pub mod check;
+
 use serde::{Deserialize, Serialize};
 
 use crate::engines::install::GpuVendor;

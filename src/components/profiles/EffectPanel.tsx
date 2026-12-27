@@ -4,13 +4,14 @@ import { useExperience } from "../../lib/experience";
 import { bytes, errorText } from "../../lib/format";
 import { Badge, Button, Icon, Notice } from "../ui";
 
-function CopyLine({ text, label }: { text: string; label: string }) {
+function CopyLine({ text, label, disabled }: { text: string; label: string; disabled?: boolean }) {
   const [done, setDone] = useState(false);
   return (
     <Button
       size="sm"
       variant="ghost"
       icon={done ? "check" : "copy"}
+      disabled={disabled}
       aria-label={`Copy ${label}`}
       onClick={async () => {
         try {
@@ -78,14 +79,23 @@ export function EffectPanel({ profile, modelPath, showCommand = true }: { profil
         <div className="effect-block">
           <span className="fieldset-title">Expected VRAM</span>
           {effect.fit && verdict ? (
-            <div className="effect-vram">
-              <strong className="num">{bytes(effect.fit.total_bytes)}</strong>
-              <Badge tone={verdict.tone} dot>{verdict.text}</Badge>
-              <span className="small muted">
-                {bytes(effect.fit.kv_cache_bytes)} of cache for {slotText}
-                {effect.model_file ? `, ${effect.model_file}` : ""} (estimate)
-              </span>
-            </div>
+            <>
+              <div className="effect-vram">
+                <strong className="num">{bytes(effect.fit.total_bytes)}</strong>
+                <Badge tone={verdict.tone} dot>{verdict.text}</Badge>
+                <span className="small muted">
+                  {bytes(effect.fit.kv_cache_bytes)} of cache for {slotText}
+                  {effect.model_file ? `, ${effect.model_file}` : ""} (estimate)
+                </span>
+              </div>
+              {!!effect.fit.notes?.length && (
+                <details>
+                  <summary>Memory breakdown</summary>
+                  {effect.fit.notes.map((note) => <p key={note} className="small muted">{note}</p>)}
+                  <p className="small muted">These estimates assume the requested cache and approximate runtime overhead. The engine may apply different settings.</p>
+                </details>
+              )}
+            </>
           ) : effect.fit_note ? (
             <span className="small muted">{effect.fit_note}</span>
           ) : (
@@ -101,7 +111,7 @@ export function EffectPanel({ profile, modelPath, showCommand = true }: { profil
                   <span className="fieldset-title">Launch command</span>
                   {effect.command.vision && <Badge tone="accent" title={`Vision projector: ${effect.command.vision}`}>vision on</Badge>}
                   <span className="spacer" />
-                  <CopyLine text={commandText} label="launch command" />
+                  <CopyLine key={commandText} text={commandText} label="launch command" disabled={!!effect.command.errors.length || !effect.command.line} />
                 </div>
                 <pre className="cmd-preview" aria-label="Launch command">
                   {envLines.map((e) => <span className="env" key={e}>{e}{"\n"}</span>)}
@@ -115,7 +125,7 @@ export function EffectPanel({ profile, modelPath, showCommand = true }: { profil
               <div className="effect-head">
                 <span className="fieldset-title">Request settings</span>
                 <span className="spacer" />
-                <CopyLine text={request} label="request settings" />
+                <CopyLine key={request} text={request} label="request settings" />
               </div>
               <pre className="cmd-preview" aria-label="Request settings">{request === "{}" ? "{} (nothing added; the engine decides)" : request}</pre>
               <span className="field-hint">Merged into every chat request Anvil sends with this profile.</span>

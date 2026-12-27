@@ -4,18 +4,26 @@ import { benchApi, ENGINE_NAMES } from "../../lib/api";
 import type { BenchResult, Comparison } from "../../lib/api";
 import { dateTime, errorText, seconds, tps } from "../../lib/format";
 import { LineChart } from "./charts";
-import { observedLabel, pct, sweepPoints } from "./logic";
+import { ComparisonExport } from "./ComparisonExport";
+import { CheckOutcomes } from "./CheckOutcomes";
+import { observedLabel, pct } from "./logic";
 import { Badge, TableWrap } from "../ui";
-import { RepeatSummary, savedSetup, SetupDiff } from "./RepeatTest";
+import { GpuEvidence, SetupEvidence } from "./SetupEvidence";
+import { RepeatSummary, savedSetup } from "./RepeatTest";
 
-export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }) {
+type Pair = { a: BenchResult; b: BenchResult };
+
+export default function CompareView({ a, b }: Pair) {
+  // A new pair starts empty, including while the guard decision is in flight.
+  return <ComparisonReport key={JSON.stringify([a.id, b.id])} a={a} b={b} />;
+}
+
+function ComparisonReport({ a, b }: Pair) {
   const [c, setC] = useState<Comparison | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    setC(null);
-    setError(null);
     benchApi
       .resultCompare(a.id, b.id)
       .then((x) => !cancelled && setC(x))
@@ -27,10 +35,12 @@ export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }
 
   if (error) return <div className="notice error">{error}</div>;
   if (!c) return <p className="muted">Comparing...</p>;
+  if (c.comparable && (c.a !== a.id || c.b !== b.id)) {
+    return <div className="notice error" role="alert">The comparison was for a different pair. Reopen these results.</div>;
+  }
 
   const name = (r: BenchResult) => `${r.engine} ${r.model}`;
-  const sweepA = sweepPoints(a);
-  const sweepB = sweepPoints(b);
+  const sweep = c.rows.filter((r) => !r.ended_early && /^(parallel|agents)-\d+$/.test(r.scenario));
 
   return (
     <section className="card compare-view" aria-label="Comparison">
@@ -66,7 +76,8 @@ export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }
           {c.warnings.map((w) => (
             <div key={w} className="notice">Warning: {w}</div>
           ))}
-          {c.repeat && <SetupDiff baseline={a} current={b} />}
+          <SetupEvidence a={a} b={b} repeat={!!c.repeat} />
+          <GpuEvidence a={a} b={b} />
           {!c.repeat && c.quality && (
             <table>
               <thead><tr><th></th><th className="num">Accuracy</th><th className="num">Time for all questions</th></tr></thead>
@@ -77,6 +88,11 @@ export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }
             </table>
           )}
           {c.quality?.within_noise && <p className="muted">The accuracy difference is within noise: the two 95% intervals overlap.</p>}
+          {c.checks?.length ? (
+            <CheckOutcomes rows={c.checks} kind={a.run_type ?? "suite"} />
+          ) : (a.run_type === "quality" || a.run_type === "code-check" || a.run_type === "tool-check") && (
+            <p className="small muted">No complete set of matching outcomes. Open the individual results to inspect the checks.</p>
+          )}
           {c.agents.length > 0 && (
             <>
               <LineChart
@@ -107,13 +123,16 @@ export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }
               </table>
             </>
           )}
-          {sweepA.length > 1 && sweepB.length > 1 && c.agents.length === 0 && (
+          {sweep.length > 1 && c.agents.length === 0 && (
             <LineChart
               title="Total tokens per second by requests in flight"
               xLabel="requests at once"
               yLabel="total tok/s"
               categorical
-              series={[{ name: `A ${name(a)}`, points: sweepA }, { name: `B ${name(b)}`, points: sweepB }]}
+              series={[
+                { name: `A ${name(a)}`, points: sweep.map((r) => ({ x: r.concurrency, y: r.a_aggregate })) },
+                { name: `B ${name(b)}`, points: sweep.map((r) => ({ x: r.concurrency, y: r.b_aggregate })) },
+              ]}
             />
           )}
           {!c.repeat && c.rows.length > 0 && c.agents.length === 0 && (
@@ -147,6 +166,7 @@ export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }
             </table>
             </TableWrap>
           )}
+          {c.private_markdown && <ComparisonExport text={c.private_markdown} />}
         </>
       )}
     </section>

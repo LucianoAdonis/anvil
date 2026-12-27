@@ -33,7 +33,7 @@ const LAYOUT: &[(&str, &str, bool)] = &[
     ("settings.json", "Your settings.", true),
     ("profiles/", "Engine profiles, one TOML file each.", true),
     ("results/", "Benchmark results, one JSON file each.", true),
-    ("capabilities/", "Measured engine capabilities.", false),
+    ("capabilities/", "Saved history of measured engine capabilities.", true),
     ("models/", "The model library: GGUF files you downloaded through Anvil.", true),
     ("engines/", "Engines Anvil installed itself (llama.cpp builds, the Strata installer).", false),
     ("logs/", "Anvil's log, crash notes and the console of engines it started.", false),
@@ -88,6 +88,7 @@ mod tests {
         assert_eq!(f.source, HomeSource::Default);
         let get = |n: &str| f.entries.iter().find(|e| e.name == n).unwrap().clone();
         assert_eq!(get("models/").bytes, 1024);
+        assert!(get("capabilities/").user_data);
         assert!(get("models/").exists && get("models/").user_data);
         assert_eq!(get("settings.json").bytes, 2);
         assert!(!get("exports/").exists);
