@@ -3,6 +3,7 @@ import { api, engineMoreApi, engineOpsApi, type CatalogEntry, type EngineKind, t
 import { errorText, num } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
 import AnvilFeed from "../components/AnvilFeed";
+import { EngineChooser } from "../components/engines/EngineChooser";
 import EngineStatusPanel from "../components/engines/EngineStatusPanel";
 import EngineUpdates from "../components/engines/EngineUpdates";
 import EngineVersions from "../components/engines/EngineVersions";
@@ -108,6 +109,7 @@ export default function Engines() {
   const [installing, setInstalling] = useState<Partial<Record<EngineKind, string>>>({});
   const installJobs = useRef(new Map<number, EngineKind>());
   const finishedJobs = useRef(new Set<number>());
+  const [chooser, setChooser] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   // The host OS: the catalog shows engines for it, the rest behind "other systems".
   const [hostOs, setHostOs] = useState<"windows" | "macos" | "linux" | null>(null);
@@ -387,6 +389,9 @@ export default function Engines() {
         description="Install, launch and stop local inference engines. Anvil downloads only from each project's official source."
         actions={
           <>
+            <Menu label="Engine tools" buttonLabel="Engine tools" items={[
+              { label: "Choose engines", icon: "search", disabled: !catalog.length, onSelect: () => setChooser(true) },
+            ]} />
             {hasConsole && <Button icon="terminal" onClick={() => setConsoleOpen(true)}>Console</Button>}
             <Button icon="refresh" onClick={() => void refresh()}>Refresh</Button>
           </>
@@ -512,6 +517,7 @@ export default function Engines() {
       <div id="engine-versions"><EngineUpdates onUpdate={(kind) => void handleInstall(kind)} onVersions={setVersionsFor} busy={(kind) => installing[kind] !== undefined} /></div>
       <div id="engine-builds"><LlamaCppBuilds refreshKey={panelsKey} /></div>
 
+      {chooser && <EngineChooser catalog={sortedCatalog} servers={running} os={hostOs} onClose={() => setChooser(false)} />}
       {keyFor && <EngineKeyDialog kind={keyFor.kind} baseUrl={keyFor.baseUrl} onClose={() => setKeyFor(null)} onChanged={() => void refresh()} />}
       {modelsFor && <EngineModels kind={modelsFor} onClose={() => setModelsFor(null)} onChanged={() => { setPanelsKey((k) => k + 1); void refreshEngines({ force: true }); }} />}
 
