@@ -323,6 +323,20 @@ describe("your runs", () => {
     expect(yourRuns([assumed], hardware, "Q4_K_M")).toEqual([]);
   });
 
+  it("excludes proxy runs, MoE names that resemble dense models and conflicting evidence", () => {
+    const r = results[0];
+    const sc = r.scenarios[0];
+    expect(presetForModel("Mixtral-8x7B-Instruct")).toBeNull();
+    expect(yourRuns([{ ...r, engine: "llamaswap" }], hardware)).toEqual([]);
+    const tagged = { ...r, model: r.model + "-Q4_K_M", engine_state: { source: "profile", quant: "Q8_0" } };
+    expect(yourRuns([tagged], hardware, "Q4_K_M")).toEqual([]);
+    for (const flag of [{ thinking_signals: ["think_tags"] }, { reasoning_tokens: 5 }, { ended_early: true }]) {
+      const req = { ttft_s: 1, e2e_s: 4, prompt_tokens: 64, output_tokens: 50, prefill_tps: 64, decode_tps: 12,
+        engine_prefill_tps: null, engine_decode_tps: null, token_source: "server", ...flag };
+      expect(yourRuns([{ ...r, scenarios: [{ ...sc, requests: [req] }] }], hardware)).toEqual([]);
+    }
+  });
+
   it("never invents a local prefill rate or overrides a no-fit warning", () => {
     const r = results[0];
     const sc = r.scenarios[0];

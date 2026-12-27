@@ -440,12 +440,13 @@ const MODEL_PATTERNS: [RegExp, string][] = [
 /** The simulator preset a model name belongs to, or null. */
 export function presetForModel(name: string): string | null {
   const n = name.toLowerCase();
+  if (/\d+\s*[x×]\s*\d+(?:\.\d+)?b\b/.test(n)) return null;
   return MODEL_PATTERNS.find(([re]) => re.test(n))?.[1] ?? null;
 }
 
 const ENGINE_MAP: Partial<Record<EngineKind, string>> = {
   llamacpp: "llamacpp",
-  llamaswap: "llamacpp",
+  // llama-swap proxies multiple possible backends. Its result cannot identify one.
   lmstudio: "lmstudio",
   ollama: "ollama",
   mlxlm: "mlx",
@@ -482,7 +483,7 @@ function runSetup(r: BenchResult, preset: string, selectedQuant?: string) {
   const measured = reported("quant") ? state?.quant?.trim().toUpperCase() : null;
   const assumed = (state?.assumed?.quant ?? state?.quant)?.trim().toUpperCase();
   const quant = measured || tagged || assumed;
-  if (measured && tagged && measured !== tagged) return null;
+  if (new Set([measured, tagged, assumed].filter(Boolean)).size > 1) return null;
   // Unknown old quants may appear only on the preset's original row, explicitly marked.
   const standard = SIM.models.find((m) => m.id === preset)?.quant;
   if (selectedQuant && selectedQuant !== (quant ?? standard)) return null;
@@ -505,14 +506,15 @@ export function yourRuns(results: BenchResult[], hw: HardwareInfo | null, select
     if (r.run_type && !["suite", "thinking-pair"].includes(r.run_type)) continue;
     if (r.thinking !== "off" || (r.thinking_requested && r.thinking_requested !== "off") || r.thinking_forced) continue;
     const observed = r.thinking_observed;
-    if (observed && (observed.thinking_requests > 0 || !["off", "unknown"].includes(observed.state))) continue;
+    if (observed && (observed.thinking_requests > 0 || observed.reasoning_tokens > 0 || observed.reasoning_chars > 0 || !["off", "unknown"].includes(observed.state))) continue;
     const model = presetForModel(r.model);
     const engine = ENGINE_MAP[r.engine];
     if (!model || !engine) continue;
     const setup = runSetup(r, model, selectedQuant);
     if (!setup) continue;
     const s = r.scenarios.find((x) => x.id === "chat" && x.prompt_tokens_target === 64 && x.max_tokens === 256 &&
-      x.concurrency === 1 && !x.errors.length && !x.ended_early && x.decode_tps.n > 0 &&
+      x.concurrency === 1 && !x.errors.length && !x.ended_early &&
+      !x.requests.some((req) => req.ended_early || req.thinking_signals?.length || req.reasoning_tokens || req.reasoning_chars) && x.decode_tps.n > 0 &&
       Number.isFinite(x.decode_tps.median) && x.decode_tps.median > 0);
     if (!s) continue;
     out.set(`${model}/${engine}`, {

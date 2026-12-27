@@ -11,7 +11,7 @@ interface Props {
   choices: Setup[];
   selected: Setup;
   alternatives: (Setup | null)[];
-  plan: WorkloadPlan;
+  plan?: WorkloadPlan | null;
   onPick: (setup: Setup) => void;
   onQuant: (q: string) => void;
 }
@@ -24,6 +24,7 @@ export function PlanTables({ model, quant, choices, selected, alternatives, plan
   const [panel, setPanel] = useState<"setups" | "quants" | null>(null);
   const [target, setTarget] = useState("any");
   const [evidence, setEvidence] = useState("any");
+  if (!plan?.projections.length) return null;
   const pairs = choices.map((c, i) => ({ c, p: plan.projections[i] })).filter(({ c, p }) => {
     if (target !== "any" && p.deadline !== target) return false;
     if (evidence === "measured") return c.decode.kind === "measured" && c.prefill.kind === "measured";
@@ -37,7 +38,7 @@ export function PlanTables({ model, quant, choices, selected, alternatives, plan
       {model.quants.length > 1 && <Button aria-expanded={panel === "quants"} onClick={() => setPanel(panel === "quants" ? null : "quants")}>Explore other quants</Button>}
     </div>
     {panel === "setups" && <>
-      <p className="small muted">From the visible machines and engines, including This PC where available. Requires both reference rates and room at 8K. Times are rounded. Targets use unrounded values.</p>
+      <p className="small muted">From the visible machines and engines, including This PC where available. Requires both reference rates and room at 8K. Measured and reported sources can use another model or format. Select a setup to inspect its reference notes. Times are rounded. Targets use unrounded values.</p>
       <div className="workload-pair">
         <Select label="First reply" value={target} onChange={(e) => setTarget(e.target.value)}>
           <option value="any">Any time</option>
@@ -58,7 +59,7 @@ export function PlanTables({ model, quant, choices, selected, alternatives, plan
               <button className="link-button" type="button" onClick={() => onPick(c)}>{c.machine.name} · {c.engine.label}</button>
               <div className="small muted">{c.memory}</div>
             </td>
-            <td className="small">{sources(c)}</td>
+            <td className="small">{sources(c)}{c.decode.note && <div className="muted">{c.decode.note}</div>}</td>
             <td className="num">{duration(p.first_s)}</td>
             <td>{deadlines[p.deadline]}</td>
           </tr>)}</tbody>

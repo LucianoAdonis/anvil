@@ -131,6 +131,9 @@ export function WorkloadPlanner({ model, quant, rows, engines, thisPc, onQuant }
             <Rate label="Writing" value={selected.decode} />
             <strong>{selected.memory}</strong>
           </div>
+          {(selected.decode.kind !== "estimate" || selected.prefill.kind !== "estimate") &&
+            <p className="small muted">Reference measurements may use a different model, build or quant.
+              {" "}{[selected.decode.test, selected.decode.note].filter(Boolean).join(" · ")}</p>}
           <p className="small muted">
             {selected.machine.id === "this-pc" && thisPc?.reason + " "}
             Uses catalog rates only. One request at a time, with no loading, queue or network delays.
@@ -161,12 +164,10 @@ export function WorkloadPlanner({ model, quant, rows, engines, thisPc, onQuant }
                 ? <Button size="sm" onClick={() => update("turns", String(plan.fitting_turns))}>Use {plan.fitting_turns} fitting {plan.fitting_turns === 1 ? "turn" : "turns"}</Button>
                 : " Reduce the prompt or output. Even the first request exceeds 8K."}
             </Notice> :
-            <>
-              <PlanSummary plan={plan} req={request} projection={plan.projections[choices.indexOf(selected)]}
-                setAnswer={(n) => update("answer", String(n))} />
-              <PlanTables model={model} quant={quant} choices={choices} selected={selected} alternatives={alternatives}
-                plan={plan} onPick={choose} onQuant={(q) => { onQuant(q); showControls(); }} />
-            </>}
+            <PlanSummary plan={plan} req={request} projection={plan.projections[choices.indexOf(selected)]}
+              setAnswer={(n) => update("answer", String(n))} />}
+          <PlanTables model={model} quant={quant} choices={choices} selected={selected} alternatives={alternatives}
+            plan={plan} onPick={choose} onQuant={(q) => { onQuant(q); showControls(); }} />
         </div>}
     </Drawer>}
   </>;

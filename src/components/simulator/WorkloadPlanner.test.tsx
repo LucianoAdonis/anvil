@@ -118,6 +118,22 @@ describe("Offline workload planner", () => {
     expect(screen.getByLabelText("Reference machine")).toHaveValue("m1-8c-16gb");
   });
 
+  it("discloses reference-format differences and retains panel filters through recalculations", async () => {
+    render(<Example ids={["cpu-ddr5"]} />);
+    await open();
+    expect(screen.getByText(/Reference measurements may use/)).toHaveTextContent("Q4_0");
+    click("Find setups by target");
+    set("Rate sources", "decode");
+    set("First reply", "over");
+    set("New input", "");
+    expect(screen.queryByRole("table")).toBeNull();
+    set("New input", "160");
+    await screen.findByText("First complete reply");
+    expect(screen.getByLabelText("Rate sources")).toHaveValue("decode");
+    expect(screen.getByLabelText("First reply")).toHaveValue("over");
+    expect(screen.getByText(/Measured and reported sources can use/)).toBeInTheDocument();
+  });
+
   it("marks unsupported quants, switches the table quant and drops default-quant measurements", async () => {
     render(<Example ids={["m1-8c-8gb"]} start="Q2_K" />);
     await open();
