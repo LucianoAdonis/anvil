@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use anvil_core::integrations::{self, WriteOutcome};
+use anvil_core::tools::access::{self, Draft, Restriction};
 use anvil_core::tools::agent::{self, Approver, CallView, LoopEvent, LoopOptions, LoopOutcome, OpenAiBackend, SessionRunner, ToolSupport};
 use anvil_core::tools::catalog::{self, Catalog, Prereq};
 use anvil_core::tools::clients::{self, ClientConfig, ClientInfo, McpClient, RenderOptions, TargetOs};
@@ -36,6 +37,9 @@ fn load_config(state: &State<'_, AppState>) -> Result<ToolsConfig> {
 pub struct ToolsView {
     pub catalog: Catalog,
     pub config: ToolsConfig,
+    pub revision: String,
+    /// Effective destinations, including user-supplied database and daemon addresses.
+    pub network: HashMap<String, catalog::Network>,
     pub home: String,
     /// Problems per configured server id (empty when it can start).
     pub problems: HashMap<String, Vec<String>>,
@@ -48,7 +52,8 @@ fn view(state: &State<'_, AppState>, cfg: ToolsConfig) -> ToolsView {
     let problems = cfg.servers.iter().map(|s| (s.id.clone(), config::problems(s, catalog.servers.iter().find(|e| e.id == s.id)))).collect();
     let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(std::path::PathBuf::from);
     let warnings = cfg.servers.iter().map(|s| (s.id.clone(), config::warnings(s, home.as_deref()))).filter(|(_, w)| !w.is_empty()).collect();
-    ToolsView { catalog, config: cfg, home: state.store.root.display().to_string(), problems, warnings }
+    let network = cfg.servers.iter().map(|s| (s.id.clone(), access::network(s, catalog.servers.iter().find(|e| e.id == s.id)))).collect();
+    ToolsView { catalog, revision: cfg.revision(), network, config: cfg, home: state.store.root.display().to_string(), problems, warnings }
 }
 
 /// The catalog, the user's setup and what keeps each server from starting.
@@ -57,33 +62,54 @@ pub fn tools_view(state: State<'_, AppState>) -> Result<ToolsView> {
     Ok(view(&state, load_config(&state)?))
 }
 
-/// Insert or replace one server's setting in tools.json.
-#[tauri::command]
-pub fn tools_setting_save(state: State<'_, AppState>, setting: ServerSetting) -> Result<ToolsView> {
-    let _g = CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let path = config::path(&state.store.root);
-    let mut cfg = config::load(&path)?;
-    let catalog = catalog::bundled();
-    if catalog.servers.iter().all(|e| e.id != setting.id) && setting.custom.is_none() {
-        return Err(Error::Invalid(format!("{} is not in the catalog", setting.id)));
-    }
-    cfg.upsert(setting);
-    config::save(&path, &cfg)?;
-    // Chats start their servers again with the new settings.
-    tauri::async_runtime::spawn(close_pooled());
-    Ok(view(&state, cfg))
+/// Inspect a draft without starting it, writing tools.json or reading environment values back.
+#[tauri::command(async)]
+pub fn tools_setting_review(setting: ServerSetting) -> Draft {
+    access::review(&setting, &catalog::bundled(), anvil_core::tools::home_dir().as_deref())
 }
 
-#[tauri::command]
-pub fn tools_setting_remove(state: State<'_, AppState>, id: String) -> Result<ToolsView> {
+fn update(state: &State<'_, AppState>, revision: &str, change: impl FnOnce(&mut ToolsConfig) -> Result<()>) -> Result<ToolsView> {
     let _g = CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let path = config::path(&state.store.root);
     let mut cfg = config::load(&path)?;
-    cfg.servers.retain(|s| s.id != id);
+    cfg.require_current(revision)?;
+    change(&mut cfg)?;
+    // Recheck after validation, including any filesystem lookups.
+    config::load(&path)?.require_current(revision)?;
     config::save(&path, &cfg)?;
     // Chats start their servers again with the new settings.
     tauri::async_runtime::spawn(close_pooled());
-    Ok(view(&state, cfg))
+    Ok(view(state, cfg))
+}
+
+#[tauri::command(async)]
+pub fn tools_setting_save(state: State<'_, AppState>, setting: ServerSetting, revision: String) -> Result<ToolsView> {
+    update(&state, &revision, |cfg| {
+        let catalog = catalog::bundled();
+        if setting.enabled {
+            config::launch_spec(&setting, &catalog)?;
+        } else if cfg.get(&setting.id).is_none() && catalog.servers.iter().all(|e| e.id != setting.id) && setting.custom.is_none() {
+            return Err(Error::Invalid(format!("{} is not in the catalog", setting.id)));
+        }
+        cfg.upsert(setting);
+        Ok(())
+    })
+}
+
+#[tauri::command(async)]
+pub fn tools_setting_remove(state: State<'_, AppState>, id: String, revision: String) -> Result<ToolsView> {
+    update(&state, &revision, |cfg| {
+        cfg.servers.retain(|s| s.id != id);
+        Ok(())
+    })
+}
+
+#[tauri::command(async)]
+pub fn tools_restrict(state: State<'_, AppState>, action: Restriction, revision: String) -> Result<ToolsView> {
+    update(&state, &revision, |cfg| {
+        cfg.restrict(action, &catalog::bundled());
+        Ok(())
+    })
 }
 
 /// Node.js, uv, Docker, Python and Deno: found or not, and their versions.
@@ -171,6 +197,9 @@ pub async fn tools_install(id: String, confirmed: bool) -> Result<InstallOutcome
 #[derive(Serialize)]
 pub struct LaunchPreview {
     pub id: String,
+    pub revision: String,
+    pub network: catalog::Network,
+    pub exceptions: Vec<String>,
     pub line: String,
     /// Variable names only; values stay on the Rust side.
     pub env: Vec<String>,
@@ -179,23 +208,35 @@ pub struct LaunchPreview {
 /// The command a server starts with, for showing before Test.
 #[tauri::command]
 pub fn tools_launch_preview(state: State<'_, AppState>, id: String) -> Result<LaunchPreview> {
-    let spec = spec_for(&state, &id)?;
-    Ok(LaunchPreview { id, line: spec.display_line(), env: spec.env.keys().cloned().collect() })
+    let cfg = load_config(&state)?;
+    let spec = spec_for(&cfg, &id)?;
+    Ok(LaunchPreview { id, revision: cfg.revision(), line: spec.display_line(), env: spec.env.keys().cloned().collect(), network: spec.network, exceptions: spec.auto_approve })
 }
 
-fn spec_for(state: &State<'_, AppState>, id: &str) -> Result<LaunchSpec> {
-    let cfg = load_config(state)?;
+fn spec_for(cfg: &ToolsConfig, id: &str) -> Result<LaunchSpec> {
     let catalog = catalog::bundled();
     let setting = cfg.get(id).cloned().unwrap_or(ServerSetting { id: id.into(), ..Default::default() });
     config::launch_spec(&setting, &catalog)
 }
 
+#[derive(Serialize)]
+pub struct Discovery {
+    #[serde(flatten)]
+    report: TestReport,
+    approval: Vec<access::Approval>,
+}
+
 /// Start a server, list its tools over MCP and stop it. The user pressed Test after seeing the
 /// command. First starts can download the package, so this allows two minutes.
 #[tauri::command]
-pub async fn tools_test(state: State<'_, AppState>, id: String) -> Result<TestReport> {
-    let spec = spec_for(&state, &id)?;
-    Ok(mcp::test_server(&spec, Duration::from_secs(120)).await)
+pub async fn tools_test(state: State<'_, AppState>, id: String, revision: String) -> Result<Discovery> {
+    let cfg = load_config(&state)?;
+    cfg.require_current(&revision)?;
+    let spec = spec_for(&cfg, &id)?;
+    let report = mcp::test_server(&spec, Duration::from_secs(120)).await;
+    let trusted = catalog::bundled().servers.iter().any(|s| s.id == id);
+    let approval = access::approval(&spec, &report.tools, trusted);
+    Ok(Discovery { report, approval })
 }
 
 #[tauri::command]
@@ -292,6 +333,11 @@ pub struct AgentRequest {
     /// The engine advertised this model as remote, even through a loopback gateway.
     #[serde(default)]
     pub remote_model: bool,
+    /// An opt-in prompt for every MCP call, including local read-only tools.
+    #[serde(default)]
+    pub confirm_all: bool,
+    #[serde(default)]
+    pub tools_revision: Option<String>,
     /// OpenAI chat messages (text or content parts), ending with the user's turn.
     pub messages: Vec<Value>,
     /// Server ids from tools.json; each must be enabled.
@@ -415,6 +461,9 @@ pub fn agent_run(app: AppHandle, state: State<'_, AppState>, req: AgentRequest) 
         }
     }
     let cfg = load_config(&state)?;
+    if let Some(revision) = &req.tools_revision {
+        cfg.require_current(revision)?;
+    }
     let catalog = catalog::bundled();
     let mut specs = vec![];
     // Servers not in the catalog: their tools' read-only hints are not trusted (15-7).
@@ -498,7 +547,7 @@ pub fn agent_run(app: AppHandle, state: State<'_, AppState>, req: AgentRequest) 
             let approver = UiApprover { job, app: app.clone() };
             let opts = LoopOptions {
                 max_steps: req.max_steps.unwrap_or(8).clamp(1, 30),
-                approve_all: remote,
+                approve_all: remote || req.confirm_all,
                 context_tokens: req.context_tokens.filter(|c| *c > 0),
                 reply_tokens: u64::from(req.max_tokens.unwrap_or(4096)),
                 loadout: use_loadout,

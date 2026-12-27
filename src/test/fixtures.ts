@@ -2016,6 +2016,8 @@ import toolsCatalog from "../../data/tools.json";
 import type { LoopEvent, McpClientConfig, McpTestReport, SkillsView, ToolPrereq, ToolsView } from "../lib/api";
 
 export const toolsView: ToolsView = {
+  revision: "fixture-tools",
+  network: { fetch: "internet", filesystem: "local", time: "local", "brave-search": "cloud" },
   catalog: toolsCatalog as unknown as ToolsView["catalog"],
   config: {
     schema: "anvil-tools-config/1",
@@ -2040,6 +2042,7 @@ export const toolPrereqs: ToolPrereq[] = [
 
 // Measured on the reference PC (cargo test -p anvil-core --test mcp_real -- --ignored).
 export const toolTestReport: McpTestReport = {
+  approval: ["local_read", "local_read", "local_read"],
   id: "time",
   command: "uvx mcp-server-time",
   ok: true,

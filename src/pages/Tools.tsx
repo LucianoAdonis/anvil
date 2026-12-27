@@ -112,7 +112,10 @@ function TestDialog({ entry, onClose }: { entry: ToolServerEntry; onClose: () =>
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    toolsApi.launchPreview(entry.id).then(setPreview).catch((e) => setError(errorText(e)));
+    toolsApi.launchPreview(entry.id).then((p) => {
+      if (!p.revision || p.id !== entry.id) throw new Error("The preview changed. Close and try again.");
+      setPreview(p);
+    }).catch((e) => setError(errorText(e)));
   }, [entry.id]);
   return (
     <Modal
@@ -126,7 +129,10 @@ function TestDialog({ entry, onClose }: { entry: ToolServerEntry; onClose: () =>
             setBusy(true);
             setError(null);
             try {
-              setReport(await toolsApi.test(entry.id));
+              if (!preview) return;
+              const response = await toolsApi.test(entry.id, preview.revision);
+              if (response.id !== entry.id) throw new Error("The server response did not match the preview.");
+              setReport(response);
             } catch (e) {
               setError(errorText(e));
             } finally {
@@ -211,7 +217,8 @@ export default function Tools() {
   const enabled = useMemo(() => (view?.config.servers ?? []).filter((s) => s.enabled).map((s) => s.id), [view]);
 
   async function save(setting: ToolServerSetting) {
-    const next = await toolsApi.settingSave(setting);
+    if (!view) throw new Error("Reload settings before saving.");
+    const next = await toolsApi.settingSave(setting, view.revision);
     setView(next);
     setRev((r) => r + 1);
   }

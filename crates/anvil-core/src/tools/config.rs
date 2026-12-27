@@ -286,7 +286,7 @@ pub fn launch_spec(setting: &ServerSetting, catalog: &Catalog) -> Result<LaunchS
                 env: BTreeMap::new(),
                 secret_env: vec![],
                 risk: e.risk,
-                network: e.network,
+                network: super::access::network(setting, entry),
                 runtime: e.runtime,
                 auto_approve: setting.auto_approve.clone(),
             }

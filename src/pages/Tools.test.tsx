@@ -52,7 +52,7 @@ describe("Tools page", () => {
   it("enables a server into tools.json", async () => {
     page();
     await userEvent.click(await screen.findByRole("switch", { name: "Enable Git" }));
-    expect(toolsApi.settingSave).toHaveBeenCalledWith(expect.objectContaining({ id: "git", enabled: true }));
+    expect(toolsApi.settingSave).toHaveBeenCalledWith(expect.objectContaining({ id: "git", enabled: true }), f.toolsView.revision);
   });
 
   it("shows the install command before running it", async () => {
@@ -73,6 +73,7 @@ describe("Tools page", () => {
     expect(await screen.findByText("uvx mcp-server-time")).toBeInTheDocument();
     expect(toolsApi.test).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Start and list tools" }));
+    expect(toolsApi.test).toHaveBeenCalledWith("time", f.toolsView.revision);
     expect(await screen.findByText(/answered over MCP 2026-07-28/)).toBeInTheDocument();
     expect(within(screen.getByLabelText("Tools")).getByText("get_current_time")).toBeInTheDocument();
   });
@@ -85,7 +86,7 @@ describe("Tools page", () => {
     expect(key).toHaveAttribute("type", "password");
     await userEvent.type(key, "secret-key");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(toolsApi.settingSave).toHaveBeenCalledWith(expect.objectContaining({ id: "brave-search", env: { BRAVE_API_KEY: "secret-key" } })));
+    await waitFor(() => expect(toolsApi.settingSave).toHaveBeenCalledWith(expect.objectContaining({ id: "brave-search", env: { BRAVE_API_KEY: "secret-key" } }), f.toolsView.revision));
   });
 
   it("generates client configs and saves them", async () => {

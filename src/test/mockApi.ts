@@ -343,6 +343,11 @@ export function mockDefaultsApi() {
 export function mockToolsApi() {
   return {
     view: vi.fn().mockResolvedValue(f.toolsView),
+    settingReview: vi.fn().mockImplementation(async (setting: import("../lib/api").ToolServerSetting) => ({
+      id: setting.id, line: "fixture-command " + setting.id, network: f.toolsView.network[setting.id] ?? "local",
+      problems: [], warnings: [], env: Object.keys(setting.env),
+    })),
+    restrict: vi.fn().mockResolvedValue(f.toolsView),
     settingSave: vi.fn().mockImplementation(async (setting: import("../lib/api").ToolServerSetting) => ({
       ...f.toolsView,
       config: { ...f.toolsView.config, servers: [...f.toolsView.config.servers.filter((s) => s.id !== setting.id), setting] },
@@ -351,7 +356,7 @@ export function mockToolsApi() {
     prereqs: vi.fn().mockResolvedValue(f.toolPrereqs),
     installPlan: vi.fn().mockImplementation(async (id: string) => ({ id, command: ["uv", "tool", "install", "mcp-server-time"], line: "uv tool install mcp-server-time", missing: [], note: "Installs the package as a uv tool in your user folder (no administrator rights)." })),
     install: vi.fn().mockResolvedValue({ ok: true, line: "uv tool install mcp-server-time", output: ["Installed 1 executable: mcp-server-time"] }),
-    launchPreview: vi.fn().mockImplementation(async (id: string) => ({ id, line: "uvx mcp-server-time", env: [] })),
+    launchPreview: vi.fn().mockImplementation(async (id: string) => ({ id, line: "uvx mcp-server-time", env: [], revision: f.toolsView.revision, network: "local", exceptions: [] })),
     test: vi.fn().mockResolvedValue(f.toolTestReport),
     clients: vi.fn().mockResolvedValue([
       { id: "lm-studio", name: "LM Studio", docs: [] },

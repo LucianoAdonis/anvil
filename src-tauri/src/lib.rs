@@ -311,6 +311,8 @@ pub fn run() {
             commands::profile_effect,
             // Tools: MCP servers, client configs, skills and the tool-calling loop
             tools_run::tools_view,
+            tools_run::tools_setting_review,
+            tools_run::tools_restrict,
             tools_run::tools_setting_save,
             tools_run::tools_setting_remove,
             tools_run::tools_prereqs,

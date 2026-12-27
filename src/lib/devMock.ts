@@ -10,6 +10,7 @@ import { budgetOf, fitLabel, hubMemoryBytes } from "../components/library/downlo
 import { version as appVersion } from "../../package.json";
 import { previewClient, previewConfig, previewEnvironment, previewIntegrationTarget } from "./previewIntegrations";
 import { ENGINE_NAMES, type IntegrationEndpoint, type ToolId } from "./api";
+import { previewDraft, previewSetup } from "./previewTools";
 import { previewCommand } from "./previewCommand";
 import { previewCases, previewRecipe, previewReport } from "./previewResponses";
 import { previewHub } from "./previewHub";
@@ -968,14 +969,25 @@ function finishToolRun(job: number, allow: boolean) {
 function handleTools(cmd: string, args: Record<string, unknown> | undefined): unknown {
   switch (cmd) {
     case "tools_view": return previewTools;
-    case "tools_setting_save": {
-      const setting = args?.setting as (typeof previewTools.config.servers)[number];
-      previewTools = { ...previewTools, config: { ...previewTools.config, servers: [...previewTools.config.servers.filter((s) => s.id !== setting.id), setting] } };
+    case "tools_setting_review": return previewDraft(previewTools, args?.setting as (typeof previewTools.config.servers)[number]);
+    case "tools_setting_save":
+    case "tools_setting_remove":
+    case "tools_restrict": {
+      if (args?.revision !== previewTools.revision) throw new Error("Reload settings before changing this example.");
+      let list = previewTools.config.servers;
+      if (cmd === "tools_setting_save") {
+        const setting = args.setting as (typeof list)[number];
+        list = [...list.filter(s => s.id !== setting.id), setting];
+      } else if (cmd === "tools_setting_remove") {
+        list = list.filter(s => s.id !== args.id);
+      } else if (args.action === "clear_exceptions") {
+        list = list.map(s => ({ ...s, auto_approve: [] }));
+      } else if (args.action === "pause_network") {
+        list = list.map(s => previewTools.network[s.id] === "local" ? s : { ...s, enabled: false });
+      }
+      previewTools = previewSetup(previewTools, list);
       return previewTools;
     }
-    case "tools_setting_remove":
-      previewTools = { ...previewTools, config: { ...previewTools.config, servers: previewTools.config.servers.filter((s) => s.id !== args?.id) } };
-      return previewTools;
     case "tools_prereqs": return f.toolPrereqs;
     case "tools_install_plan": {
       const e = previewTools.catalog.servers.find((s) => s.id === args?.id);
@@ -985,14 +997,18 @@ function handleTools(cmd: string, args: Record<string, unknown> | undefined): un
     }
     case "tools_install": return { ok: true, line: "uv tool install mcp-server-time", output: ["Resolved 9 packages in 412ms", "Installed 1 executable: mcp-server-time"] };
     case "tools_launch_preview": {
-      const e = previewTools.catalog.servers.find((s) => s.id === args?.id);
-      return { id: args?.id, line: e ? [e.command, ...e.args.map((a) => (a === "{dirs}" || a === "{dir}" ? "C:/Users/you/Documents/notes" : a))].join(" ") : "", env: [] };
+      const setting = previewTools.config.servers.find(s => s.id === args?.id)
+        ?? { id: String(args?.id), enabled: false, env: {}, dirs: [], file: null, custom: null, extra_args: [], auto_approve: [] };
+      const draft = previewDraft(previewTools, setting);
+      if (!draft.line) throw new Error(draft.problems.join(" "));
+      return { ...draft, revision: previewTools.revision, exceptions: setting.auto_approve };
     }
     case "tools_test": {
+      if (args?.revision !== previewTools.revision) throw new Error("The settings changed. Preview the command again.");
       // SearXNG's two tools, as its README lists them; anything else shows the measured time server.
       const searx = args?.id === "searxng";
       const report = searx
-        ? { ...f.toolTestReport, id: "searxng", command: "npx -y mcp-searxng", server: { protocol: "2025-11-25", name: "mcp-searxng", version: null, instructions: null }, seconds: 3.2, tools: [
+        ? { ...f.toolTestReport, id: "searxng", approval: ["ask", "ask"], command: "npx -y mcp-searxng", server: { protocol: "2025-11-25", name: "mcp-searxng", version: null, instructions: null }, seconds: 3.2, tools: [
             { name: "searxng_web_search", title: null, description: "Performs a web search using the SearXNG API", input_schema: { type: "object" }, hints: { read_only: true, destructive: null, idempotent: null, open_world: true } },
             { name: "web_url_read", title: null, description: "Read the content from an URL", input_schema: { type: "object" }, hints: { read_only: true, destructive: null, idempotent: null, open_world: true } },
           ] }
@@ -1007,7 +1023,7 @@ function handleTools(cmd: string, args: Record<string, unknown> | undefined): un
       { id: "cline", name: "Cline", docs: [] },
       { id: "zed", name: "Zed", docs: [] },
     ];
-    case "tools_client_render": return { ...f.lmStudioMcp, client: args?.client };
+    case "tools_client_render": return { ...f.lmStudioMcp, client: args?.client, notes: ["Browser example only. This sample uses the initial LM Studio settings."] };
     case "tools_client_review": return previewConfig(String(args?.path ?? ""), f.lmStudioMcp.files[Number(args?.file ?? 0)]);
     case "tools_client_write": return { path: "C:/Users/you/.lmstudio/mcp.json", backup: null, unchanged: false, merged: true };
     case "skills_list": return previewSkills;

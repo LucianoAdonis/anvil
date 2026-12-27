@@ -3626,7 +3626,20 @@ export interface ToolsConfig {
   servers: ToolServerSetting[];
 }
 
+export type ToolRestriction = "clear_exceptions" | "pause_network";
+export interface ToolDraft {
+  id: string;
+  line: string | null;
+  env: string[];
+  network: ToolNetwork;
+  problems: string[];
+  warnings: string[];
+}
+
 export interface ToolsView {
+  revision: string;
+  /** Effective destinations after accounting for configured database and daemon addresses. */
+  network: Record<string, ToolNetwork>;
   catalog: ToolsCatalog;
   config: ToolsConfig;
   home: string;
@@ -3659,6 +3672,9 @@ export interface ToolInstallOutcome {
 }
 
 export interface ToolLaunchPreview {
+  revision: string;
+  network: ToolNetwork;
+  exceptions: string[];
   id: string;
   line: string;
   env: string[];
@@ -3686,7 +3702,9 @@ export interface McpServerSummary {
   instructions: string | null;
 }
 
+export type ToolApproval = "ask" | "named_exception" | "local_read";
 export interface McpTestReport {
+  approval: ToolApproval[];
   id: string;
   command: string;
   ok: boolean;
@@ -3783,6 +3801,8 @@ export interface AgentRequest {
   model: string;
   /** Also require approval for models served remotely through a local engine. */
   remote_model?: boolean;
+  confirm_all?: boolean;
+  tools_revision?: string;
   /** OpenAI chat messages, ending with the user's turn. */
   messages: unknown[];
   /** Enabled server ids from tools.json. */
@@ -3823,14 +3843,16 @@ export interface ChatTools {
 
 export const toolsApi = {
   view: () => invoke<ToolsView>("tools_view"),
-  settingSave: (setting: ToolServerSetting) => invoke<ToolsView>("tools_setting_save", { setting }),
-  settingRemove: (id: string) => invoke<ToolsView>("tools_setting_remove", { id }),
+  settingReview: (setting: ToolServerSetting) => invoke<ToolDraft>("tools_setting_review", { setting }),
+  settingSave: (setting: ToolServerSetting, revision: string) => invoke<ToolsView>("tools_setting_save", { setting, revision }),
+  settingRemove: (id: string, revision: string) => invoke<ToolsView>("tools_setting_remove", { id, revision }),
+  restrict: (action: ToolRestriction, revision: string) => invoke<ToolsView>("tools_restrict", { action, revision }),
   prereqs: () => invoke<ToolPrereq[]>("tools_prereqs"),
   installPlan: (id: string) => invoke<ToolInstallPlan>("tools_install_plan", { id }),
   /** Runs the command from installPlan; only after the user saw it and confirmed. */
   install: (id: string) => invoke<ToolInstallOutcome>("tools_install", { id, confirmed: true }),
   launchPreview: (id: string) => invoke<ToolLaunchPreview>("tools_launch_preview", { id }),
-  test: (id: string) => invoke<McpTestReport>("tools_test", { id }),
+  test: (id: string, revision: string) => invoke<McpTestReport>("tools_test", { id, revision }),
   clients: () => invoke<McpClientInfo[]>("tools_clients"),
   clientRender: (client: McpClientId, includeSecrets: boolean) => invoke<McpClientConfig>("tools_client_render", { client, includeSecrets }),
   clientReview: (client: McpClientId, includeSecrets: boolean, path: string, file: number) =>
