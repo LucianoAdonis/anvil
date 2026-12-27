@@ -1,0 +1,26 @@
+.integration-tools .integration-budget { margin-block: 12px 6px; }
+.integration-tools .integration-warning {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--warn);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-block: 10px;
+  font-size: 13px;
+  display: grid;
+  gap: 8px;
+}
+.integration-tools .integration-warning label { cursor: pointer; }
+.integration-tools details { margin-top: 10px; }
+.integration-tools summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.integration-tools .integration-targets {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 12px;
+  margin-block: 12px;
+}
+.integration-tools .integration-targets dd {
+  margin: 0;
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
