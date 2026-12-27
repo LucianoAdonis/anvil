@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -263,7 +263,7 @@ describe("Update and rollback planning", () => {
     noChanges();
     fireEvent.click(review.getByLabelText("Update llama.cpp"));
     fireEvent.click(review.getByRole("button", { name: "Install 1 update" }));
-    expect(engineMoreApi.installRelease).toHaveBeenCalledExactlyOnceWith("koboldcpp");
+    await waitFor(() => expect(engineMoreApi.installRelease).toHaveBeenCalledExactlyOnceWith("koboldcpp"));
     expect(api.engineInstall).not.toHaveBeenCalled();
     expect(api.engineStop).not.toHaveBeenCalled();
   });
@@ -324,5 +324,69 @@ describe("Update and rollback planning", () => {
     expect(review.queryByRole("button", { name: "Copy command" })).toBeNull();
     fireEvent.click(review.getByRole("button", { name: "Cancel" }));
     noChanges();
+  });
+});
+
+describe("Installation activity", () => {
+  const begin = async (title = "Install Ollama") => {
+    fireEvent.click(screen.getByRole("button", { name: /show \d+ engines to install/i }));
+    fireEvent.click(screen.getByRole("button", { name: title }));
+    return within(await screen.findByRole("dialog", { name: "Install activity" }));
+  };
+
+  it("retains failures delivered before the job ID and ignores other jobs", async () => {
+    await load();
+    const done = vi.mocked(api.onJobDone).mock.calls.at(-1)![0];
+    vi.mocked(api.engineInstall).mockImplementationOnce(async () => {
+      done({ kind: "install", job: 10, ok: false, message: "Permission denied", value: null });
+      done({ kind: "install", job: 99, ok: true, message: "Other job", value: null });
+      return 10;
+    });
+    const activity = await begin();
+    expect(await activity.findByText("Permission denied")).toBeVisible();
+    expect(activity.getByText("Failed")).toBeVisible();
+    expect(activity.queryByText(/Other job/)).toBeNull();
+    expect(screen.queryByText("Installation complete.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Install Ollama" })).toBeEnabled();
+  });
+
+  it("keeps each installer separate and can reopen its outcome after a console visit", async () => {
+    vi.mocked(api.engineUpdates).mockResolvedValueOnce([f.updates[0], {
+      ...f.updates[0], kind: "koboldcpp", name: "KoboldCpp", installed: "v1", latest: "v2",
+    }]);
+    vi.mocked(api.engineInstall).mockResolvedValueOnce(55);
+    vi.mocked(engineMoreApi.installRelease).mockResolvedValueOnce(66);
+    await load();
+    fireEvent.click(await screen.findByRole("button", { name: "Update all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Install 2 updates" }));
+    const activity = within(await screen.findByRole("dialog", { name: "Install activity" }));
+    const progress = vi.mocked(api.onJobProgress).mock.calls.at(-1)![0];
+    const done = vi.mocked(api.onJobDone).mock.calls.at(-1)![0];
+    act(() => {
+      progress({ kind: "install", job: 55, data: "Step one" });
+      progress({ kind: "install", job: 66, data: "Other target" });
+      progress({ kind: "install", job: 90, data: "Foreign installer" });
+    });
+    expect(within(activity.getByRole("region", { name: "llama.cpp" })).getByText("Step one")).toBeVisible();
+    expect(within(activity.getByRole("region", { name: "KoboldCpp" })).getByText("Other target")).toBeVisible();
+    expect(activity.queryByText("Foreign installer")).toBeNull();
+    act(() => done({ kind: "install", job: 55, ok: false, message: "Old binary held", value: null }));
+    fireEvent.click(activity.getByRole("button", { name: "Close panel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Logs of llama.cpp on :8081" }));
+    const logs = within(await screen.findByRole("dialog", { name: "llama.cpp console" }));
+    expect(logs.queryByText("Other target")).toBeNull();
+    fireEvent.click(logs.getByRole("button", { name: "Close panel" }));
+    const reopened = await open("Install activity");
+    expect(reopened.getByText("Old binary held")).toBeVisible();
+    expect(reopened.getByText("Other target")).toBeVisible();
+  });
+
+  it("does not start an installer without a completion listener", async () => {
+    await vi.mocked(api.onJobDone).withImplementation(async () => { throw new Error("Listener unavailable"); }, async () => {
+      await load();
+      const activity = await begin();
+      expect(await activity.findByText(/Cannot follow installation progress/)).toBeVisible();
+      expect(api.engineInstall).not.toHaveBeenCalled();
+    });
   });
 });
