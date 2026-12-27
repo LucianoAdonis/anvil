@@ -4,18 +4,24 @@ import { benchApi, ENGINE_NAMES } from "../../lib/api";
 import type { BenchResult, Comparison } from "../../lib/api";
 import { dateTime, errorText, seconds, tps } from "../../lib/format";
 import { LineChart } from "./charts";
+import { CheckOutcomes } from "./CheckOutcomes";
 import { observedLabel, pct, sweepPoints } from "./logic";
 import { Badge, TableWrap } from "../ui";
 import { RepeatSummary, savedSetup, SetupDiff } from "./RepeatTest";
 
-export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }) {
+type Pair = { a: BenchResult; b: BenchResult };
+
+export default function CompareView({ a, b }: Pair) {
+  // A new pair starts empty, including while the guard decision is in flight.
+  return <ComparisonReport key={JSON.stringify([a.id, b.id])} a={a} b={b} />;
+}
+
+function ComparisonReport({ a, b }: Pair) {
   const [c, setC] = useState<Comparison | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    setC(null);
-    setError(null);
     benchApi
       .resultCompare(a.id, b.id)
       .then((x) => !cancelled && setC(x))
@@ -27,6 +33,9 @@ export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }
 
   if (error) return <div className="notice error">{error}</div>;
   if (!c) return <p className="muted">Comparing...</p>;
+  if (c.comparable && (c.a !== a.id || c.b !== b.id)) {
+    return <div className="notice error" role="alert">The comparison was for a different pair. Reopen these results.</div>;
+  }
 
   const name = (r: BenchResult) => `${r.engine} ${r.model}`;
   const sweepA = sweepPoints(a);
@@ -77,6 +86,11 @@ export default function CompareView({ a, b }: { a: BenchResult; b: BenchResult }
             </table>
           )}
           {c.quality?.within_noise && <p className="muted">The accuracy difference is within noise: the two 95% intervals overlap.</p>}
+          {c.checks?.length ? (
+            <CheckOutcomes rows={c.checks} kind={a.run_type ?? "suite"} />
+          ) : (a.run_type === "quality" || a.run_type === "code-check" || a.run_type === "tool-check") && (
+            <p className="small muted">No complete set of matching outcomes. Open the individual results to inspect the checks.</p>
+          )}
           {c.agents.length > 0 && (
             <>
               <LineChart

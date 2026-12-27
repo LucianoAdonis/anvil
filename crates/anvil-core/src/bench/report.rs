@@ -216,6 +216,9 @@ pub struct Comparison {
     /// Differences to keep in mind when it is compared.
     pub warnings: Vec<String>,
     pub rows: Vec<CompareRow>,
+    /// Descriptive outcomes for complete checks of the same version and task set.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checks: Vec<super::evidence::CheckRow>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repeat: Option<super::repeat::Review>,
     /// Quality accuracy and time, when both are quality runs.
@@ -264,6 +267,8 @@ pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
             "THINKING DIFFERS (requested {} vs {}): this is not an engine comparison. Thinking changes how long a job takes more than the engine does",
             a.thinking, b.thinking
         ));
+    } else if [a, b].iter().any(|r| !r.thinking_requested.is_empty() && r.thinking_requested != r.thinking) {
+        c.refused.push("THINKING DIFFERS inside a saved result. Repeat both runs with consistent requested thinking.".into());
     }
     let (ea, eb) = (a.effective_thinking(), b.effective_thinking());
     if ea != eb {
@@ -322,6 +327,10 @@ pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
     c.comparable = c.refused.is_empty();
     if !c.comparable {
         return c;
+    }
+    match super::evidence::checks(a, b) {
+        Ok(rows) => c.checks = rows,
+        Err(reason) => c.warnings.push(reason.into()),
     }
     // A length warning in one scenario should not mask the other measurements.
     let reliable_runs = c.warnings.is_empty();

@@ -1381,7 +1381,19 @@ export interface RepeatReview {
   }[];
 }
 
+/** Matched questions or tasks. Counts describe outcomes only. */
+export interface CheckRow {
+  task: string;
+  group: string;
+  attempts: number;
+  a_passed: number;
+  b_passed: number;
+  a_seconds: number;
+  b_seconds: number;
+}
+
 export interface Comparison {
+  checks?: CheckRow[];
   repeat?: RepeatReview | null;
   a: string;
   b: string;
