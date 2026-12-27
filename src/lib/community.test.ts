@@ -282,4 +282,25 @@ describe("data quality in like-for-like groups", () => {
     const r = fromCommunity({ ...base, _id: "f", flags: ["aggregate_implausible:parallel-2"] });
     expect(r.note).toContain("aggregate_implausible:parallel-2");
   });
+
+  it("withholds ranks only for the flagged scenario supplying the displayed number", () => {
+    const prefill = {
+      id: "prefill-16k", prompt_tokens: 16384, concurrency: 1, max_tokens: 128, n: 3,
+      ttft_s: 4, prefill_tps: 4096, decode_tps: 120, decode_cv: 0.02, aggregate_tps: 60, errors: 0,
+    };
+    const row = (_id: string, speed: number, ...flags: string[]) => fromCommunity({
+      ...base, _id, flags, chatDecodeTps: speed, suite: "standard", thinkingObserved: "off",
+      scenarios: [{ ...prefill, id: "prefill-4k", prompt_tokens: 4096 }, { ...prefill, prefill_tps: speed * 10 }],
+    });
+    const chat = row("chat", 400, "few_runs:chat");
+    const long = row("long", 300, "ttft_implausible:prefill-16k");
+    const other = row("other", 200, "aggregate_implausible:parallel-4", "few_runs:prefill-4k");
+    for (const key of ["decode", "prefill"] as const) {
+      const group = groupRows([chat, long, other], "like", key)[0];
+      expect(group.rows.map((r) => r.key)).toEqual(key === "decode" ? ["c:long", "c:other", "c:chat"] : ["c:chat", "c:other", "c:long"]);
+      expect(ranks(group, key)).toEqual([1, 2, null]);
+      const pair = groupRows([chat, long], "like", key)[0];
+      expect(ranks(pair, key)).toEqual([null, null]);
+    }
+  });
 });

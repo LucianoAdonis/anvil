@@ -60,6 +60,8 @@ export interface CommunityRow {
   thinkingObserved: string | null;
   decodeTps: number | null;
   prefillTps: number | null;
+  /** The shared run's longest prompt supplies the displayed prefill rate. */
+  prefillScenario?: string;
   /** Quality check accuracy, 0..1. */
   accuracy: number | null;
   /** Best multi-agent total tok/s and the agent count it came at. */
@@ -172,6 +174,22 @@ export function runLabel(run: string): string {
   return RUN_NAMES[run] ?? run;
 }
 
+/** Keep the server's code alongside its meaning so a contributor can trace the check. */
+function flagNote(flag: string): string {
+  const [check, id] = flag.split(":");
+  if (!id) return flag;
+  switch (check) {
+    case "few_runs":
+      return `Fewer than 3 successful requests in ${id} (${flag})`;
+    case "ttft_implausible":
+      return `The first token in ${id} arrived sooner than the reported prompt speed suggests (${flag})`;
+    case "aggregate_implausible":
+      return `Total throughput in ${id} exceeds what the individual request speeds suggest (${flag})`;
+    default:
+      return flag;
+  }
+}
+
 /** One shared result as a row. v1 rows have no run type, observed thinking or summaries. */
 export function fromCommunity(r: CommunityResult): CommunityRow {
   const runType = r.runType ?? "suite";
@@ -201,6 +219,7 @@ export function fromCommunity(r: CommunityResult): CommunityRow {
     thinkingObserved: r.thinkingObserved ?? null,
     decodeTps: r.chatDecodeTps ?? chat?.decode_tps ?? null,
     prefillTps: prefill ? prefill.prefill_tps : null,
+    prefillScenario: prefill?.id,
     accuracy: r.quality ? r.quality.accuracy : null,
     agentTps: best ? best.aggregate_tps : null,
     agentAt: best ? best.agents : null,
@@ -210,7 +229,7 @@ export function fromCommunity(r: CommunityResult): CommunityRow {
     note: [
       r.quality ? `${r.quality.passed} of ${r.quality.questions} right` : "",
       r.settingsNotVerified ? `Settings not verified${r.settingsMismatch?.length ? ` (${r.settingsMismatch.join(", ")} differed)` : ""}: not ranked` : "",
-      r.flags?.length ? `Numbers flagged by the server: ${r.flags.join(", ")}` : "",
+      ...(r.flags ?? []).map(flagNote),
     ].filter(Boolean).join(". "),
     unverified: r.settingsNotVerified === true,
     kvType: r.kvType ?? null,
@@ -357,7 +376,7 @@ export const SORT_NAMES: Record<SortKey, string> = {
   model: "Model name",
 };
 
-/** The number a sort (and the group chart) uses; null when the row has none. */
+/** The reported number, including values kept for inspection after a server warning. */
 export function metric(r: CommunityRow, key: SortKey): number | null {
   switch (key) {
     case "decode":
@@ -377,13 +396,20 @@ export function metric(r: CommunityRow, key: SortKey): number | null {
   }
 }
 
-/** Highest first; rows without the metric go last; model name sorts A to Z. */
+/** A server flag names a scenario. Keep unrelated scenarios eligible for ranks and charts. */
+export function rankableMetric(r: CommunityRow, key: SortKey): number | null {
+  const scenario = key === "decode" ? "chat" : key === "prefill" ? r.prefillScenario : undefined;
+  if (scenario && r.flags?.some((flag) => flag.endsWith(`:${scenario}`))) return null;
+  return metric(r, key);
+}
+
+/** Highest first, then missing or flagged measurements. Model names sort A to Z. */
 export function sortRows(rows: CommunityRow[], key: SortKey): CommunityRow[] {
   const out = [...rows];
   if (key === "model") return out.sort((a, b) => a.modelKey.localeCompare(b.modelKey) || a.model.localeCompare(b.model));
   return out.sort((a, b) => {
-    const x = metric(a, key);
-    const y = metric(b, key);
+    const x = rankableMetric(a, key);
+    const y = rankableMetric(b, key);
     if (x == null && y == null) return 0;
     if (x == null) return 1;
     if (y == null) return -1;
@@ -439,8 +465,8 @@ export const UNMATCHED_HINT =
 function orderGroups(groups: Group[], sort: SortKey): Group[] {
   if (sort === "model") return groups.sort((a, b) => a.label.localeCompare(b.label));
   return groups.sort((a, b) => {
-    const x = metric(a.rows[0], sort);
-    const y = metric(b.rows[0], sort);
+    const x = rankableMetric(a.rows[0], sort);
+    const y = rankableMetric(b.rows[0], sort);
     if (x == null && y == null) return b.rows.length - a.rows.length;
     if (x == null) return 1;
     if (y == null) return -1;
@@ -477,20 +503,24 @@ export function groupRows(rows: CommunityRow[], by: GroupKey, sort: SortKey): Gr
   }
   const groups = [...map.values()];
   if (by !== "like") return orderGroups(groups, sort);
-  // Inside a ranked group, noisy rows rank below every valid one (the sort keeps its order).
-  for (const g of groups) g.rows = [...g.rows.filter((r) => r.verdict !== "noisy"), ...g.rows.filter((r) => r.verdict === "noisy")];
+  // Keep the metric order within each set. An unranked speed should never head the group.
+  const order = (r: CommunityRow) => {
+    if (sort !== "model" && rankableMetric(r, sort) == null) return 2;
+    return r.verdict === "noisy" ? 1 : 0;
+  };
+  for (const g of groups) g.rows.sort((a, b) => order(a) - order(b));
   const ranked = orderGroups(groups.filter((g) => g.rows.length > 1), sort);
   const alone = groups.filter((g) => g.rows.length === 1).flatMap((g) => g.rows);
   if (alone.length === 0) return ranked;
   return [...ranked, { key: "unmatched", label: UNMATCHED_LABEL, detail: UNMATCHED_HINT, ranked: false, rows: sortRows(alone, sort === "date" ? "date" : "model") }];
 }
 
-/** Rank inside a ranked group: 1 for the best row under the sort, none for rows without the
- *  number, and none at all when sorting by date or name. */
+/** A rank needs at least two eligible measurements of the selected metric. */
 export function ranks(group: Group, sort: SortKey): (number | null)[] {
   if (!group.ranked || sort === "date" || sort === "model") return group.rows.map(() => null);
   let n = 0;
-  return group.rows.map((r) => (metric(r, sort) == null ? null : ++n));
+  const places = group.rows.map((r) => (rankableMetric(r, sort) == null ? null : ++n));
+  return n >= 2 ? places : group.rows.map(() => null);
 }
 
 /** Options for a filter select: distinct values with counts, most common first. */

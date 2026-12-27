@@ -136,6 +136,26 @@ describe("Community", () => {
     expect(section("Reported")).toBeInTheDocument();
   });
 
+  it("keeps a flagged speed visible with its reason but out of ranks and chart bars", async () => {
+    const clean = { ...community[0], thinkingObserved: "off" };
+    vi.mocked(api.communityResults).mockResolvedValueOnce([
+      clean,
+      { ...clean, _id: "other", chatDecodeTps: 200, flags: ["aggregate_implausible:parallel-4"] },
+      { ...clean, _id: "flagged", chatDecodeTps: 900, flags: ["few_runs:chat"] },
+    ]);
+    render(<Community />);
+    const table = await screen.findByRole("table", { name: "qwen3.6 35b a3b (quant unknown) results" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual(["1", "2", ""]);
+    expect(rows[1]).toHaveTextContent("Server warning");
+    expect(rows[2]).toHaveTextContent("900.0");
+    expect(rows[2]).toHaveTextContent("Unranked");
+    expect(screen.getAllByTestId("chart-bar")).toHaveLength(2);
+    expect(screen.getAllByText("900.0")).toHaveLength(1);
+    await userEvent.click(within(rows[2]).getByRole("button"));
+    expect(within(table).getByText(/fewer than 3 successful requests in chat/i)).toBeInTheDocument();
+  });
+
   it("groups like for like by default and ranks only inside a group", async () => {
     const k1 = community[0];
     const more: CommunityResult[] = [

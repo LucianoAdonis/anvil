@@ -12,6 +12,7 @@ import {
   metric,
   NO_FILTERS,
   optionsOf,
+  rankableMetric,
   ranks,
   runLabel,
   serverFilters,
@@ -48,7 +49,7 @@ const BUILD_ROWS: CommunityRow[] = fromBuilds((buildsData as unknown as { tiers:
 /** Bars of one group, coloured by source, for the sort's metric (decode when sorting by name or date). */
 function GroupChart({ group, sort }: { group: Group; sort: SortKey }) {
   const key: SortKey = sort === "date" || sort === "model" ? "decode" : sort;
-  const rows = group.rows.filter((r) => metric(r, key) != null).slice(0, CHART_ROWS);
+  const rows = group.rows.filter((r) => rankableMetric(r, key) != null).slice(0, CHART_ROWS);
   const odd = outliers(rows.map((r) => metric(r, key)));
   const max = Math.max(0, ...rows.filter((_, i) => !odd[i]).map((r) => metric(r, key) ?? 0));
   if (rows.length < 2 || max <= 0) return null;
@@ -106,6 +107,7 @@ function ResultCell({ r, sort }: { r: CommunityRow; sort: SortKey }) {
       <div style={{ fontWeight: 600 }}>
         {main == null ? <span className="subtle">n/a</span> : key === "accuracy" ? `${main.toFixed(0)}%` : tps(main)}
       </div>
+      {main != null && rankableMetric(r, key) == null && <Badge tone="warn">Unranked</Badge>}
       {parts.length > 0 && <div className="cell-sub">{parts.join(" · ")}</div>}
     </div>
   );
@@ -204,6 +206,7 @@ function RowsTable({ group, sort, alike }: { group: Group; sort: SortKey; alike:
                       <Provenance kind={SOURCE_KIND[r.source]}><i className="source-swatch" style={{ background: SOURCE_COLOR[r.source] }} aria-hidden="true" />{SOURCE_NAMES[r.source]}</Provenance>
                       <Badge tone={VERDICT_TONE[r.verdict]}>{VERDICT_NAMES[r.verdict]}</Badge>
                     </div>
+                    {!!r.flags?.length && <Badge tone="warn" title="Open Details for the server checks">Server warning</Badge>}
                     {r.sourceUrl && (
                       <div className="cell-sub">
                         <a href={r.sourceUrl} target="_blank" rel="noreferrer" title={r.sourceUrl}>{sourceSite(r.sourceUrl) || "source"}</a>
