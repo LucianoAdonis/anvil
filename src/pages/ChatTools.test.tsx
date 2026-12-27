@@ -51,6 +51,17 @@ describe("Chat with tools", () => {
     expect(toolsApi.agentRun).not.toHaveBeenCalled();
   });
 
+  it("marks an engine-advertised remote model even on a loopback engine", async () => {
+    const local = f.engines[0];
+    vi.mocked(api.enginesDetect).mockResolvedValueOnce([{ ...local, models: [{ ...local.models[0], remote: true }] }]);
+    render(<Chat />);
+    await ready();
+    await turnOnTools("Time");
+    await userEvent.type(screen.getByLabelText(/^message/i), "Hi");
+    await userEvent.click(screen.getByRole("button", { name: /^send/i }));
+    expect(toolsApi.agentRun).toHaveBeenCalledWith(expect.objectContaining({ remote_model: true, base_url: local.base_url }));
+  });
+
   it("runs the tool loop, shows calls inline with Allow and Deny, and stores the answer", async () => {
     const t = captureTools();
     render(<Chat />);
@@ -63,6 +74,7 @@ describe("Chat with tools", () => {
     expect(chatApi.stream).not.toHaveBeenCalled();
     const req = vi.mocked(toolsApi.agentRun).mock.calls[0][0];
     expect(req.servers).toEqual(["time"]);
+    expect(req.remote_model).toBe(false);
     expect(req.model).toBe("qwen3.6-35b-a3b");
     expect(req.thinking).toBe("off");
     expect(req.messages.at(-1)).toEqual({ role: "user", content: "What time is it in Tokyo?" });

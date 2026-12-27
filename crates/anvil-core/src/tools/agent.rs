@@ -48,6 +48,12 @@ pub fn is_loopback_url(url: &str) -> bool {
     host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
+/// A loopback gateway can still send results off this PC. Engine metadata may tighten
+/// the policy for a model, but it cannot override an off-device host or a cloud tag.
+pub fn remote_model(url: &str, model: &str, advertised_remote: bool) -> bool {
+    advertised_remote || !is_loopback_url(url) || crate::engines::is_cloud_tag(model)
+}
+
 fn clean(s: &str) -> String {
     s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect()
 }
@@ -191,8 +197,8 @@ pub struct LoopOptions {
     pub max_steps: u32,
     /// Longest tool result fed back to the model (characters); the rest is cut with a note.
     pub max_result_chars: usize,
-    /// Every call waits for approval unless the user allowed the tool: set when the model's
-    /// endpoint is not on this PC, since tool results go to it (`is_loopback_url`).
+    /// Require approval for every MCP call, including named exceptions. Always set for
+    /// off-device models, since they receive the results.
     #[serde(default)]
     pub approve_all: bool,
     /// The model's context in tokens, when known: tool results are cut to about a quarter of it,
@@ -469,7 +475,7 @@ pub async fn run_loop<B: ChatBackend, T: ToolRunner, A: Approver>(
                     arguments: parsed.clone().unwrap_or_else(|_| raw_args.clone()),
                     risk: b.risk,
                     network: b.network,
-                    needs_approval: needs_approval(b) || (opts.approve_all && !b.allowed),
+                    needs_approval: opts.approve_all || needs_approval(b),
                 };
                 on_event(LoopEvent::Call { call: view.clone() });
                 match parsed {
@@ -713,6 +719,17 @@ mod tests {
 
     fn binding(server: &str, t: McpTool, risk: Risk, network: Network) -> ToolBinding {
         bind(&[(server.into(), risk, network, vec![], vec![t])]).remove(0)
+    }
+
+    #[test]
+    fn remote_model_checks_the_endpoint_tags_and_engine_metadata() {
+        let local = "http://127.0.0.1:1234";
+        assert!(!remote_model(local, "normal", false));
+        assert!(remote_model(local, "model:cloud", false));
+        assert!(remote_model("http://[::1]", "model-CLOUD", false));
+        assert!(remote_model(local, "normal", true));
+        assert!(remote_model("https://remote.example", "normal", false));
+        assert!(remote_model("invalid", "normal", false));
     }
 
     #[test]
@@ -1024,6 +1041,26 @@ mod tests {
         let out = run_loop(&backend, &runner, &approver, &[], vec![], &LoopOptions::default(), &AtomicBool::new(true), |_| {}).await.unwrap();
         assert_eq!(out.reason, StopReason::Cancelled);
         assert_eq!(out.steps, 0);
+    }
+
+    #[tokio::test]
+    async fn remote_approval_overrides_local_exceptions_and_read_only_hints() {
+        let mut write = binding("calc", tool("write", ToolHints::default()), Risk::Write, Network::Local);
+        write.allowed = true;
+        let read = binding("calc", tool("read", ToolHints::default()), Risk::Read, Network::Local);
+        assert!(!needs_approval(&write));
+        assert!(!needs_approval(&read));
+        let backend = Scripted::new(vec![
+            json!({"content": "", "tool_calls": [call("c1", "calc__write", "{}"), call("c2", "calc__read", "{}")]}),
+            json!({"content": "ok"}),
+        ]);
+        let approver = Always(false, Mutex::new(vec![]));
+        let opts = LoopOptions { approve_all: true, ..Default::default() };
+        let mut events = vec![];
+        let out = run_loop(&backend, &Echo, &approver, &[write, read], vec![], &opts, &AtomicBool::new(false), |e| events.push(e)).await.unwrap();
+        assert_eq!(*approver.1.lock().unwrap(), vec!["write", "read"]);
+        assert_eq!(events.iter().filter(|e| matches!(e, LoopEvent::Decision { approved: false, automatic: false, .. })).count(), 2);
+        assert_eq!(out.messages.iter().filter(|m| m["role"] == "tool" && m["content"].as_str().unwrap().contains("denied")).count(), 2);
     }
 
     #[tokio::test]

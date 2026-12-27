@@ -40,7 +40,8 @@ Anvil's own two tools never ask for approval (they only change what the model se
 
 `crates/anvil-core/src/tools/agent.rs`: send the conversation with the tools (OpenAI `tools`, named `<server>__<tool>`, their input schemas compacted by `compact_schema`: no `$schema`, `$id`, `$comment`, `examples` or display `title`, which cost tokens and tell the model nothing), run the calls the model asks for through MCP, feed each result back as a `tool` message (cut at 16,000 characters), repeat until the model answers without a tool call or 8 steps (Chat's limit is per chat). Arguments that are not valid JSON, unknown tool names and tool errors go back to the model as text; nothing is retried silently.
 
-- A call runs without asking only when the server is `local` and the tool is read-only (its `readOnlyHint`, or a `read` server whose tool does not say it writes), or when you listed the tool under Run without asking. Everything that writes, runs code, browses or leaves the PC waits for Allow. Ten minutes without an answer is a Deny.
+- For a local model, a call can run automatically if you listed it under Run without asking. Local catalog servers that do not run code can also skip approval for read-only tools (their `readOnlyHint`, or a `read` server whose tool does not say it writes).
+- For a model on another machine, a cloud-tagged model or a model the engine marks as remote, every MCP call waits for Allow, including named exceptions. This applies even through a local gateway. Ten minutes without an answer is a Deny.
 - Every call is shown, also the automatic ones, with its result.
 - Filesystem servers get only the folders you allowed (a whole drive is refused), passed as their arguments.
 - Stop ends the loop: waiting calls are denied and no further step starts. The servers a run started are stopped when it ends.

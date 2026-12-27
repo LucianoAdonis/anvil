@@ -75,7 +75,7 @@ export function TryTools({ enabled }: { enabled: string[] }) {
             variant="primary"
             icon="play"
             disabled={!engine || !model || !prompt.trim() || servers.length === 0}
-            onClick={() => void run.start({ base_url: engineUrl, model, messages: [{ role: "user", content: prompt }], servers, thinking: "off", max_tokens: 2048, temperature: null, max_steps: 8 })}
+            onClick={() => void run.start({ base_url: engineUrl, model, remote_model: engine?.models.some((m) => m.id === model && m.remote) ?? false, messages: [{ role: "user", content: prompt }], servers, thinking: "off", max_tokens: 2048, temperature: null, max_steps: 8 })}
           >
             Run with tools
           </Button>

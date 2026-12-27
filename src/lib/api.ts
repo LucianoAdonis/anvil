@@ -3758,6 +3758,8 @@ export interface ToolsDone {
 export interface AgentRequest {
   base_url: string;
   model: string;
+  /** Also require approval for models served remotely through a local engine. */
+  remote_model?: boolean;
   /** OpenAI chat messages, ending with the user's turn. */
   messages: unknown[];
   /** Enabled server ids from tools.json. */
