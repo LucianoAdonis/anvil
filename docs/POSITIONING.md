@@ -14,6 +14,8 @@
 
 Lead with tuning. People can test their current setup, catch a misleading comparison and save a profile without scripting. Keep the first-chat guide and demonstrate parallel agents as a specialist use case. The reports below illustrate individual problems. Demand remains unproven.
 
+The [bundled dataset](../data/builds.json) dated 2026-11-30 contains 46 reports. Four come from one reference PC. The other 42 cite 21 distinct URLs, and 31 leave context size unspecified. That is useful for finding configurations to try. It cannot establish a general hardware ranking. These counts exclude live submissions.
+
 ## A useful first run
 
 An [Ollama user](https://github.com/ollama/ollama/issues/17631) reported faster generation after an update but a longer wait before speech could start.
@@ -44,7 +46,7 @@ The maintainer’s [morning](RESULTS-exia.md#a-qwen38-27b-fully-on-the-gpu) and 
 
 A fork can copy every feature. Earn repeat visits with a public record of what held up, what failed and which release fixed it.
 
-- Publish the example above through the [bilingual feed](FEED.md). For one maintainer, aim for one dated case per major method change. Link corrections from the original article.
+- Use the [English](../site/blog/posts/2026-12-26-how-many-coding-agents.en.html) and [Spanish](../site/blog/posts/2026-12-26-how-many-coding-agents.es.html) case study as the first test of the [bilingual feed](FEED.md). For one maintainer, aim for one dated case per major method change. Link corrections from the original article.
 - Link each [release](https://github.com/LucianoAdonis/anvil/releases) to its tag, [build workflow](../.github/workflows/release.yml) and platform signing status. The [Tauri updater](https://v2.tauri.app/plugin/updater/#signing-updates) verifies update signatures. Installer signing is separate. The [0.9.0 policy](https://github.com/LucianoAdonis/anvil/blob/v0.9.0/CODE_SIGNING_POLICY.md) lists Windows signing as pending.
 - Send [replication reports to local-llm-benchmarks](https://github.com/LucianoAdonis/local-llm-benchmarks/issues/new?template=benchmark-submission.yml). Include public model ID, quant, hardware, builds, context, slots and both thinking states. Label each timing as client-measured or engine-reported. Use [separate tables for different protocol or workload versions](https://github.com/LucianoAdonis/local-llm-benchmarks/blob/main/CONTRIBUTING.md). [Anvil exports](BENCHMARKS.md#llmbench-files) retain Anvil’s workload even in llmbench format.
 - Keep [app bugs](https://github.com/LucianoAdonis/anvil/issues/new?template=bug_report.yml), [fixtures and fixes](../CONTRIBUTING.md) here. Omit prompts, secrets, paths and server addresses from public reports. Credit contributors and link regression tests.
