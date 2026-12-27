@@ -1095,6 +1095,7 @@ export const api = {
   notifyUser: (title: string, body: string) => invoke<boolean>("notify_user", { title, body }),
   // Integrations and presets
   integrationsList: () => invoke<ToolInfo[]>("integrations_list"),
+  integrationTarget: (endpoint: IntegrationEndpoint) => invoke<IntegrationTarget>("integration_target", { endpoint }),
   integrationRender: (tool: ToolId, endpoint: IntegrationEndpoint) =>
     invoke<Integration>("integration_render", { tool, endpoint }),
   integrationWrite: (tool: ToolId, endpoint: IntegrationEndpoint, path: string, file: number) =>
@@ -1766,6 +1767,20 @@ export interface IntegrationEndpoint {
   context: number | null;
   max_output: number | null;
   thinking: Thinking;
+}
+
+/** Derived from the selected endpoint, without contacting it or retrieving stored credentials. */
+export interface IntegrationTarget {
+  root: string;
+  openai: string;
+  anthropic: string;
+  docker: string;
+  loopback: boolean;
+  https: boolean;
+  anthropic_supported: boolean;
+  cloud_tag: boolean;
+  max_input: number;
+  max_output: number;
 }
 
 export interface GeneratedFile {

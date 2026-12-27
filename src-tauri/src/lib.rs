@@ -224,6 +224,7 @@ pub fn run() {
             commands::hub_refresh,
             // Integrations and presets
             commands::integrations_list,
+            commands::integration_target,
             commands::integration_render,
             commands::integration_write,
             commands::integration_strata,

@@ -1991,9 +1991,15 @@ pub fn integrations_list() -> Vec<ToolInfo> {
 }
 
 #[tauri::command]
-pub fn integration_render(state: State<'_, AppState>, tool: Tool, endpoint: Endpoint) -> Integration {
+pub fn integration_target(endpoint: Endpoint) -> Result<integrations::target::Target> {
+    integrations::target::inspect(&endpoint)
+}
+
+#[tauri::command]
+pub fn integration_render(state: State<'_, AppState>, tool: Tool, endpoint: Endpoint) -> Result<Integration> {
+    integrations::target::check_tool(tool, &endpoint)?;
     let has_key = crate::engine_extras::key_for(&state, &endpoint.base_url).is_some();
-    integrations::render_with_stored_key(tool, &endpoint, has_key)
+    Ok(integrations::render_with_stored_key(tool, &endpoint, has_key))
 }
 
 /// Save one generated file to the path the user chose. The content is generated again here (the
@@ -2001,8 +2007,7 @@ pub fn integration_render(state: State<'_, AppState>, tool: Tool, endpoint: Endp
 /// backed up first.
 #[tauri::command]
 pub fn integration_write(state: State<'_, AppState>, tool: Tool, endpoint: Endpoint, path: String, file: Option<usize>) -> Result<WriteOutcome> {
-    let has_key = crate::engine_extras::key_for(&state, &endpoint.base_url).is_some();
-    let rendered = integrations::render_with_stored_key(tool, &endpoint, has_key);
+    let rendered = integration_render(state, tool, endpoint)?;
     let f = rendered
         .files
         .get(file.unwrap_or(0))
@@ -2035,6 +2040,7 @@ pub async fn integration_strata(state: State<'_, AppState>, tool: Tool, endpoint
     };
     let mut args = vec!["connect".to_string(), harness, "--output".into(), "json".into()];
     if let Some(ep) = endpoint.filter(|e| e.engine == EngineKind::Strata) {
+        integrations::target::check_tool(tool, &ep)?;
         args.extend(["--url".into(), ep.root(), "--model".into(), ep.model.clone(), "--context".into(), ep.context().to_string()]);
     }
     let text = tokio::task::spawn_blocking(move || run_strata_json(&dir, &args)).await.map_err(|e| Error::Other(e.to_string()))??;

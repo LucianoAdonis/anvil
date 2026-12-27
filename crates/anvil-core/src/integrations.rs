@@ -12,6 +12,8 @@
 //! `strata connect <app> --output json` (tested by its maker with Claude Code 2.1.302,
 //! opencode 2.2.3 and Cline 3.17).
 
+pub mod target;
+
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -79,7 +81,7 @@ impl Endpoint {
     }
 
     pub fn max_output(&self) -> u64 {
-        self.max_output.filter(|m| *m > 0).unwrap_or_else(|| (self.context() / 4).clamp(512, 8192))
+        self.max_output.filter(|m| *m > 0).unwrap_or_else(|| (self.context() / 4).clamp(512, 8192).min(self.context() / 2))
     }
 
     /// Context left for the prompt once the answer has room.
@@ -791,7 +793,7 @@ fn chat_body(ep: &Endpoint) -> Value {
     let mut body = json!({
         "model": ep.model,
         "messages": [{ "role": "user", "content": "Say hello in five words." }],
-        "max_tokens": 64
+        "max_tokens": ep.max_output().min(64)
     });
     if let (Some(b), Some(extra)) = (body.as_object_mut(), ep.thinking_body().as_object()) {
         for (k, v) in extra {

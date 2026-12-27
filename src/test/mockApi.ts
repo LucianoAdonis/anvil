@@ -7,6 +7,7 @@ import { previewCases, previewRecipe, previewReport } from "../lib/previewRespon
 import { previewWorkload } from "../lib/previewWorkload";
 import { previewCheck } from "../lib/previewCheck";
 import type { HardwareReview } from "../lib/api";
+import { previewIntegrationTarget } from "../lib/previewIntegrations";
 
 export function mockApi() {
   return {
@@ -95,6 +96,7 @@ export function mockApi() {
     hubModels: vi.fn().mockResolvedValue(f.hubView),
     hubRefresh: vi.fn().mockResolvedValue({ version: "2026.12.01", updated: "2026-12-01", models: 36 }),
     integrationsList: vi.fn().mockResolvedValue(f.tools),
+    integrationTarget: vi.fn(async (endpoint) => previewIntegrationTarget(endpoint)),
     integrationRender: vi.fn().mockResolvedValue(f.claudeCodeIntegration),
     integrationWrite: vi.fn().mockResolvedValue({ path: "C:/work/.claude/settings.local.json", backup: "C:/work/.claude/settings.local.json.anvil-backup", unchanged: false, merged: true }),
     integrationStrata: vi.fn().mockResolvedValue(null),

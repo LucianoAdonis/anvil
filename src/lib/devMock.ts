@@ -8,6 +8,8 @@ import * as f from "../test/fixtures";
 import specializedData from "../../data/specialized.json";
 import { budgetOf, fitLabel, hubMemoryBytes } from "../components/library/downloadCheck";
 import { version as appVersion } from "../../package.json";
+import { previewIntegrationTarget } from "./previewIntegrations";
+import type { IntegrationEndpoint } from "./api";
 import { previewCommand } from "./previewCommand";
 import { previewCases, previewRecipe, previewReport } from "./previewResponses";
 import { previewWorkload } from "./previewWorkload";
@@ -389,6 +391,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "hub_models": return f.hubView;
     case "hub_refresh": return { version: "2026.12.01", updated: "2026-12-01", models: 36 };
     case "integrations_list": return f.tools;
+    case "integration_target": return previewIntegrationTarget(args?.endpoint as IntegrationEndpoint);
     case "integration_render": return f.claudeCodeIntegration;
     case "integration_write": return { path: String(args?.path ?? ""), backup: null, unchanged: false, merged: false };
     case "integration_strata": return null;
