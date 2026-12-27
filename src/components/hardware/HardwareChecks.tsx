@@ -171,7 +171,11 @@ export default function HardwareChecks() {
             {adapter && (
               <Field label="Adapter to check" hint="Limits apply to one GPU at a time. Identical cards use the order reported by the system.">
                 <select value={gpu} onChange={(e) => setGpu(Number(e.target.value))}>
-                  {reading.cards.map((name, i) => <option key={i} value={i}>{i + 1} · {name}</option>)}
+                  {reading.cards.map((name, i) => {
+                    const details = reading.snapshot.adapters[i];
+                    const capacity = details?.total_mib ? `${(details.total_mib / 1024).toFixed(1)} GiB` : "Unknown capacity";
+                    return <option key={i} value={i}>{i + 1} · {name} · {capacity}{details?.shared ? " shared" : ""}</option>;
+                  })}
                 </select>
               </Field>
             )}

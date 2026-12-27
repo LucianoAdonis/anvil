@@ -93,6 +93,8 @@ export default function Hardware() {
             ) : (
               <div className="grid-cards">
                 {info.gpus.map((gpu, idx) => {
+                  const duplicate = info.gpus.some((other, i) => i !== idx && other.name === gpu.name);
+                  const label = duplicate ? `${gpu.name} (adapter ${idx + 1})` : gpu.name;
                   const shared = gpu.unified || gpu.vendor === "apple";
                   const capacity = gpu.vram_total_mb > 0 ? (gpu.vram_total_mb / 1024).toFixed(1) : null;
                   const used = !shared && capacity && gpu.vram_used_mb != null && gpu.vram_used_mb <= gpu.vram_total_mb ? gpu.vram_used_mb : null;
@@ -100,7 +102,7 @@ export default function Hardware() {
                     <Card key={idx} className="gpu-card">
                       <div className="card-head">
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <h3>{gpu.name}</h3>
+                          <h3>{label}</h3>
                           <div className="small muted">{gpu.driver ? `Driver ${gpu.driver}` : "Driver unknown"}</div>
                         </div>
                         <Badge>{VENDOR[gpu.vendor] ?? gpu.vendor}</Badge>
@@ -113,7 +115,7 @@ export default function Hardware() {
                               : capacity ? <><span className="fig">{capacity}</span> GiB</> : "Capacity unavailable"}
                           </span>
                         </div>
-                        {used != null && <ProgressBar label={`${gpu.name} memory in use`} value={used} max={gpu.vram_total_mb} size="lg" tone={used / gpu.vram_total_mb > 0.9 ? "warn" : undefined} />}
+                        {used != null && <ProgressBar label={`${label} memory in use`} value={used} max={gpu.vram_total_mb} size="lg" tone={used / gpu.vram_total_mb > 0.9 ? "warn" : undefined} />}
                       </div>
                       <div className="kv-grid">
                         <div className="kv"><div className="k">{shared ? "Memory" : "Free"}</div><div className="v">{shared ? "Shared" : used == null ? "n/a" : `${((gpu.vram_total_mb - used) / 1024).toFixed(1)} GiB`}</div></div>
