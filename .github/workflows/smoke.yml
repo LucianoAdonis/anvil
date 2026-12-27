@@ -134,10 +134,12 @@ jobs:
       - name: Verify launch, startup update and restart after a requested upgrade
         shell: powershell
         run: |
-          $env:ANVIL_HOME = Join-Path $env:RUNNER_TEMP 'anvil-data'
-          New-Item -ItemType Directory -Path $env:ANVIL_HOME | Out-Null
-          [IO.File]::WriteAllText((Join-Path $env:ANVIL_HOME 'settings.json'), '{"onboarded":true,"experience":"expert","ports":[]}')
-          $log = Join-Path $env:ANVIL_HOME 'logs\anvil.log'
+          # Installer restarts can inherit the desktop's environment, not the job shell's.
+          # Use the clean runner's default data directory before and after the upgrade.
+          $data = Join-Path $env:USERPROFILE 'Anvil'
+          New-Item -ItemType Directory -Path $data | Out-Null
+          [IO.File]::WriteAllText((Join-Path $data 'settings.json'), '{"onboarded":true,"experience":"expert","ports":[]}')
+          $log = Join-Path $data 'logs\anvil.log'
           $installed = $env:TAG.Substring(1)
           $latest = $env:LATEST.Substring(1)
           function Wait-AnvilLog([string]$Message) {
@@ -149,6 +151,9 @@ jobs:
               Start-Sleep 2
             }
             if (Test-Path $log) { Get-Content $log -Tail 25 }
+            if (Test-Path $env:EXE) { "Installed version is $((Get-Item $env:EXE).VersionInfo.ProductVersion)" }
+            Get-Process -Name anvil-app,msiexec,*setup* -ErrorAction SilentlyContinue | Format-Table Id,Path,MainWindowTitle
+            Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='MsiInstaller'} -MaxEvents 5 -ErrorAction SilentlyContinue | Format-Table TimeCreated,Message -Wrap
             throw "No log event for $Message"
           }
           function Invoke-AnvilButton([string]$Name) {
@@ -185,5 +190,9 @@ jobs:
           $running = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($env:EXE)) |
             Where-Object { $_.Path -eq $env:EXE }
           if (-not $running) { throw 'Anvil did not stay up at the expected path' }
+          $actual = (Get-Item $env:EXE).VersionInfo.ProductVersion
+          if ($actual -ne $latest) { throw "Installed $actual instead of $latest" }
+          if ($installed -ne $latest -and $running.Id -contains $p.Id) { throw 'Original process still running' }
+          "Confirmed product version $actual in process $($running.Id), initial process was $($p.Id)"
           "Anvil $latest stayed up for 30 seconds at $env:EXE"
           $running | Stop-Process
