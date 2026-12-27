@@ -260,10 +260,10 @@ export default function Community() {
   const visible = useMemo(() => applyFilters(all, filters, now).filter(row=>filterEvidence(row,evidence)), [all, filters, now, evidence]);
   const counts = useMemo(() => Object.fromEntries(SOURCES.map((s) => [s, all.filter((r) => r.source === s).length])) as Record<Source, number>, [all]);
 
-  const engines = optionsOf(all, (r) => r.engine);
-  const gpus = optionsOf(all, (r) => r.gpu);
-  const classes = optionsOf(all, (r) => r.hardwareClass);
-  const runs = optionsOf(all, (r) => r.run);
+  const engines = optionsOf(all, (r) => r.engine, filters.engine);
+  const gpus = optionsOf(all, (r) => r.gpu, filters.hardware.startsWith("gpu:") ? filters.hardware.slice(4) : "");
+  const classes = optionsOf(all, (r) => r.hardwareClass, filters.hardware.startsWith("class:") ? filters.hardware.slice(6) : "");
+  const runs = optionsOf(all, (r) => r.run, filters.run);
   const filtered = JSON.stringify(evidence) !== JSON.stringify(defaults) || JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
 
   const toggleSource = (s: Source) =>
@@ -402,7 +402,7 @@ export default function Community() {
                     {g.detail && <p className="small muted" style={{ margin: 0 }}>{g.detail}</p>}
                   </>
                 )}
-                {group !== "none" && g.ranked !== false && <GroupChart group={g} sort={sort} />}
+                {group === "like" && g.ranked === true && <GroupChart group={g} sort={sort} />}
                 <div style={{ marginTop: 10 }}>
                   <RowsTable group={g} sort={sort} alike={group === "like" && g.ranked === true} />
                 </div>

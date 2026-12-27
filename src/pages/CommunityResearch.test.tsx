@@ -137,3 +137,43 @@ describe("Community evidence", () => {
     expect(api.communityResults).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("Comparison boundaries", () => {
+  beforeEach(() => {
+    localStorage.removeItem(key);
+    vi.clearAllMocks();
+  });
+  it("does not draw an engine race across thinking states or rank a warning as clean", async () => {
+    const make = (_id: string, thinkingObserved: string): CommunityResult => ({
+      ...community[0],
+      _id,
+      model: "private-test-4b",
+      thinkingObserved,
+    });
+    vi.mocked(api.communityResults).mockResolvedValueOnce([make("a", "on"), make("b", "mixed"), make("c", "off")]);
+    const user = userEvent.setup();
+    render(<Community />);
+    await screen.findAllByText("private-test-4b");
+    await user.selectOptions(screen.getByLabelText(/^group by/i), "engine");
+    expect(screen.queryAllByTestId("chart-bar")).toHaveLength(0);
+    await user.click(screen.getByText("Evidence filters"));
+    await user.click(screen.getByText("Hide warnings, failures and snippets"));
+    expect(screen.getAllByText("private-test-4b")).toHaveLength(1);
+  });
+
+  it("keeps a selected filter visible when a refresh removes its last match", async () => {
+    localStorage.setItem(key, "manual");
+    vi.mocked(api.communityResults)
+      .mockResolvedValueOnce([{ ...community[0], engine: "llamafile", suite: "one-off-test" }])
+      .mockResolvedValueOnce([]);
+    const user = userEvent.setup();
+    render(<Community />);
+    await user.click(screen.getByText("Fetch shared results"));
+    await screen.findByRole("button", { name: details });
+    await user.selectOptions(screen.getByLabelText(/^run$/i), "one-off-test");
+    await user.click(screen.getByText("Fetch shared results"));
+    expect(await screen.findByText("Nothing matches these filters")).toBeTruthy();
+    expect(screen.getByLabelText(/^run$/i)).toHaveValue("one-off-test");
+    localStorage.removeItem(key);
+  });
+});

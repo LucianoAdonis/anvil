@@ -536,8 +536,9 @@ export function ranks(group: Group, sort: SortKey): (number | null)[] {
 }
 
 /** Options for a filter select: distinct values with counts, most common first. */
-export function optionsOf(rows: CommunityRow[], pick: (r: CommunityRow) => string): { value: string; count: number }[] {
+export function optionsOf(rows: CommunityRow[], pick: (r: CommunityRow) => string, selected = ""): { value: string; count: number }[] {
   const m = new Map<string, number>();
+  if (selected) m.set(selected, 0);
   for (const r of rows) m.set(pick(r), (m.get(pick(r)) ?? 0) + 1);
   return [...m.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
 }

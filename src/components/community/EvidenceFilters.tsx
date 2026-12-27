@@ -12,12 +12,14 @@ export function filterEvidence(row: CommunityRow, f: Fields) {
   if (
     f.clean &&
     (row.unverified ||
+      row.thinkingObserved === "mixed" ||
+      (!!row.thinkingObserved && ["on", "off"].includes(row.thinking) && row.thinkingObserved !== row.thinking) ||
       row.flags?.length ||
       row.verdict === "noisy" ||
       row.verdict === "snippet" ||
       row.quality?.errors ||
       row.agents?.levels.some((l) => l.errors || l.timeouts) ||
-      row.scenarios?.some((s) => s.errors || s.ended_early))
+      row.scenarios?.some((s) => !s.n || s.errors || s.ended_early))
   )
     return false;
   return true;
