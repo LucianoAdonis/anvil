@@ -5,6 +5,9 @@ import { api } from "../lib/api";
 import type { Disk, FrontierModel, HubEntry, HubFilter, HubSort, HubRequirements, HubView, DownloadItem } from "../lib/api";
 import { bytes, errorText } from "../lib/format";
 import { Badge, Button, Card, Chip, EmptyState, Icon, Notice, PageHeader, SegmentedControl, SkeletonCards } from "../components/ui";
+import { FormatReview } from "../components/discover/FormatReview";
+import { choice, choiceKey, LIMIT, Shortlist, type Choice } from "../components/discover/Shortlist";
+import { scoreIssue, sourceHref, validScore } from "../components/discover/hubEvidence";
 import { Requirements } from "../components/discover/Requirements";
 import SpecializedModels from "../components/discover/SpecializedModels";
 import MlxModels from "../components/discover/MlxModels";
@@ -24,8 +27,8 @@ const SORTS: { id: HubSort; label: string }[] = [
   { id: "newest", label: "Newest" },
 ];
 
-function score(f: FrontierModel | HubEntry["model"] | undefined): number | null {
-  return f?.scores.aa_intelligence?.value ?? null;
+function score(f: FrontierModel | HubEntry["model"] | undefined, view: HubView | null): number | null {
+  return f && view ? validScore(f.scores.aa_intelligence, view)?.value ?? null : null;
 }
 
 function paramsText(m: HubEntry["model"]): string {
@@ -44,9 +47,9 @@ function ScoreBar({ label, value, scale, reference }: { label: string; value: nu
   return (
     <div className={`score-row${reference ? " reference" : ""}`}>
       <span className="score-label">{label}</span>
-      <div className="score-bar" role="meter" aria-label={`${label} index score`} aria-valuemin={0} aria-valuemax={scale} aria-valuenow={value ?? 0}>
+      {value == null ? <span className="score-bar" aria-hidden="true" /> : <div className="score-bar" role="meter" aria-label={`${label} index score`} aria-valuemin={0} aria-valuemax={scale} aria-valuenow={value}>
         <span style={{ width: `${width}%` }} />
-      </div>
+      </div>}
       <span className="score-value num">{value == null ? "n/a" : value.toFixed(1)}</span>
     </div>
   );
@@ -72,6 +75,10 @@ export default function Discover() {
     api.engineCatalog().then((c) => { if (live) setMlxInstalled(c.some((e) => e.info.kind === "mlxlm" && e.installation.installed)); }).catch(() => { /* Optional discovery may be unavailable. */ });
     return () => { live = false; };
   }, []);
+  const [picks, setPicks] = useState<Choice[]>([]);
+  function remove(pick: Choice) {
+    setPicks(rows => rows.filter(r => r !== pick));
+  }
   const [requirements, setRequirements] = useState<HubRequirements>({});
   const [answer, setAnswer] = useState<{ request: { filterKey: string; revision: number }; data?: HubView; failure?: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -207,13 +214,14 @@ export default function Discover() {
   };
 
   const ref = view?.frontier.find((f) => f.id === view.reference) ?? view?.frontier[0];
-  const refScore = score(ref);
-  const indexScores = [...(view?.frontier ?? []).map(score), ...(view?.entries ?? []).map((e) => score(e.model))]
+  const refScore = score(ref, view);
+  const indexScores = [...(view?.frontier ?? []).map(f => score(f, view)), ...(view?.entries ?? []).map((e) => score(e.model, view))]
     .filter((v): v is number => v != null);
   const scale = Math.max(10, Math.ceil(Math.max(0, ...indexScores) / 10) * 10);
+  const indexHref = view ? sourceHref(view.index.url, "evaluations") : null;
   const indexLabel = view ? `${view.index.name}, as of ${view.updated}` : "";
-  const topLocal = (view?.entries ?? []).filter((e) => score(e.model) != null)
-    .sort((a, b) => (score(b.model) ?? 0) - (score(a.model) ?? 0)).slice(0, 3);
+  const topLocal = (view?.entries ?? []).filter((e) => score(e.model, view) != null)
+    .sort((a, b) => (score(b.model, view) ?? 0) - (score(a.model, view) ?? 0)).slice(0, 3);
 
   return (
     <div className="page">
@@ -290,6 +298,7 @@ export default function Discover() {
       {error && <Notice tone="error">{error}</Notice>}
       {notice && <Notice tone="success">{notice}</Notice>}
 
+      {!!picks.length && <Shortlist picks={picks} remove={remove} clear={() => setPicks([])} view={view} />}
       {view && (
         <section className="hub-guide" aria-label="Memory and comparisons">
           <p>
@@ -325,14 +334,19 @@ export default function Discover() {
                 </select>
               </label>
               <p className="small muted">
-                <a href={view.index.url} target="_blank" rel="noreferrer">{indexLabel}</a> ({view.index.version}). Striped bars are frontier models.
+                {indexHref ? <a href={indexHref} target="_blank" rel="noreferrer">{indexLabel}</a> : indexLabel} ({view.index.version}). Striped bars are frontier models.
+                {" "}Only entries with a cited score on this index version and a consistent date get a bar. Scores describe the tested model variant and reasoning settings. A local quant can perform differently.
               </p>
+              {view.index.note && <p className="small muted">{view.index.note}</p>}
+              {ref && <p className="small muted">{ref.name} · {refScore != null && ref.scores.aa_intelligence
+                ? <a href={ref.scores.aa_intelligence.source_url} target="_blank" rel="noreferrer">{ref.scores.aa_intelligence.variant} · {ref.scores.aa_intelligence.as_of}</a>
+                : "No compatible score for this reference"}</p>}
               <figure className="score-chart">
                 {view.frontier.map((f) => (
-                  <ScoreBar key={f.id} label={f.name} value={score(f)} scale={scale} reference />
+                  <ScoreBar key={f.id} label={f.name} value={score(f, view)} scale={scale} reference />
                 ))}
                 {topLocal.map((e) => (
-                  <ScoreBar key={e.model.id} label={e.model.name} value={score(e.model)} scale={scale} />
+                  <ScoreBar key={e.model.id} label={e.model.name} value={score(e.model, view)} scale={scale} />
                 ))}
               </figure>
             </Card>
@@ -350,7 +364,8 @@ export default function Discover() {
         <div className="grid-cards hub-cards">
           {view.entries.map((entry) => {
             const m = entry.model;
-            const s = m.scores.aa_intelligence;
+            const raw = m.scores.aa_intelligence;
+            const s = validScore(raw, view);
             return (
               // Each variant has its own estimate, even when only one passed the filter.
               <article className="card hub-card" key={m.id} aria-labelledby={`hub-${m.id}`}>
@@ -391,6 +406,7 @@ export default function Discover() {
                   {entry.quants.map((q) => {
                     const key = `${m.id}/${q.label}`;
                     const qf = FIT_BADGE[q.fit];
+                    const pinned = picks.find(p => choiceKey(p.entry, p.q) === choiceKey(entry, q));
                     const memory = hubMemoryBytes(entry, q);
                     const shards = m.gguf.quants.find((x) => x.label === q.label)?.files.length ?? 1;
                     return (
@@ -400,6 +416,11 @@ export default function Discover() {
                         {memory < q.bytes && <span className="small muted">{bytes(memory)} excluding disk-only lookup tables</span>}
                         <Badge tone={qf.tone}>{qf.text}</Badge>
                         <span className="spacer" />
+                        <Button size="sm" variant="ghost" aria-pressed={!!pinned}
+                          aria-label={`Shortlist ${m.name} ${q.label}`} disabled={!pinned && picks.length >= LIMIT}
+                          onClick={() => pinned ? remove(pinned) : setPicks(rows => [...rows, choice(view, entry, q, !noVision.has(m.id))])}>
+                          {pinned ? "Selected" : "Shortlist"}
+                        </Button>
                         {q.downloaded || done.has(key) ? (
                           <>
                             <Badge tone="ok">Downloaded</Badge>
@@ -420,20 +441,24 @@ export default function Discover() {
                     );
                   })}
                 </ul>
+                <FormatReview entry={entry} vision={!noVision.has(m.id)} mac={mac} />
                 <details className="hub-options hub-more">
                   <summary>Scores and settings for {m.name}</summary>
                   <div className="hub-score">
                     {s ? (
                       <>
                         <ScoreBar label={m.name} value={s.value} scale={scale} />
-                        {ref && <ScoreBar label={ref.name} value={refScore} scale={scale} reference />}
+                        {ref && refScore != null && <ScoreBar label={ref.name} value={refScore} scale={scale} reference />}
                         <p className="small muted">
                           <a href={s.source_url} target="_blank" rel="noreferrer">
                             {view.index.name} {s.index_version}
                           </a>
                           : <span className="num">{s.value.toFixed(1)}</span>, as of {s.as_of}. Scored as {s.variant}.
                         </p>
+                        <p className="small muted">This score covers the cited model variant. It does not establish quality for the GGUF files or local settings shown here.</p>
                       </>
+                    ) : raw ? (
+                      <p className="small muted">Score excluded from comparisons · {scoreIssue(raw, view)}.</p>
                     ) : (
                       <p className="small muted">Not scored on {view.index.name} {view.index.version}.</p>
                     )}
