@@ -82,8 +82,8 @@ export default function RunningNow({ rows, busyKey, onStop, onRestart, onLogs, o
                     {r.models.map((m) => (
                       <div key={m.id} className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
                         <Chip accent title={m.id}>{modelName(m.id)}</Chip>
-                        <Button size="sm" variant="ghost" icon="plus" aria-label={`Create profile for ${m.id}`} title="Create a profile from this model" onClick={() => onCreateProfile(r, m)} />
-                        {onOptimize && (canOptimize?.(r.kind) ?? true) && (
+                        {m.remote ? <Badge tone="warn">Remote</Badge> : <Button size="sm" variant="ghost" icon="plus" aria-label={`Create profile for ${m.id}`} title="Create a profile from this model" onClick={() => onCreateProfile(r, m)} />}
+                        {!m.remote && onOptimize && (canOptimize?.(r.kind) ?? true) && (
                           <Button size="sm" variant="ghost" icon="zap" aria-label={`Optimize ${m.id}`} title="Open Optimize with this engine and model" onClick={() => onOptimize(r, m)} />
                         )}
                       </div>

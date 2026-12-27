@@ -514,3 +514,39 @@ describe("Local engine console", () => {
     noChanges();
   });
 });
+
+describe("Starter profile safety", () => {
+  it("keeps saved profiles intact even when the generated name collides across case variants", async () => {
+    const name = "lmstudio-qwen3.6-35b-a3b";
+    vi.mocked(api.profilesList).mockResolvedValue([name.toUpperCase(), name + "-2"].map(n => ({ ...f.profiles[0], name: n })));
+    await load();
+    const row = within(screen.getByRole("row", { name: "LM Studio on :1235" }));
+    const button = row.getByRole("button", { name: /Create profile/ });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(api.profileSave).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      name: name + "-3", engine: "lmstudio", thinking: "off", parallel: 1,
+    })));
+  });
+
+  it("refuses to save when current names cannot be checked", async () => {
+    await load();
+    vi.mocked(api.profilesList).mockRejectedValueOnce("Storage unavailable");
+    const row = within(screen.getByRole("row", { name: "LM Studio on :1235" }));
+    fireEvent.click(row.getByRole("button", { name: /Create profile/ }));
+    expect(await screen.findByText(/Could not create a starter profile. Storage unavailable/)).toBeVisible();
+    noChanges();
+  });
+
+  it("labels hosted models without offering local profile actions", async () => {
+    const [lm, llama] = f.engines;
+    vi.mocked(api.enginesDetect).mockResolvedValueOnce([{ ...lm, models: [
+      { ...lm.models[0], id: "remote-name", remote: true }, { ...lm.models[0], id: "tag:cloud" },
+    ] }, llama]);
+    await load();
+    const row = within(screen.getByRole("row", { name: "LM Studio on :1235" }));
+    expect(row.getAllByText("Remote")).toHaveLength(2);
+    expect(row.queryByRole("button", { name: /Create profile|Optimize/ })).toBeNull();
+    noChanges();
+  });
+});

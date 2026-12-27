@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, engineOpsApi, type CatalogEntry, type EngineKind, type EngineLocalModel, type EnginePresence, type GgufInfo, type StartedEngine, type StartPreflight, type Thinking, type UpdateCheck, ENGINE_NAMES } from "../lib/api";
+import { api, engineOpsApi, type CatalogEntry, type EngineKind, type EngineLocalModel, type EnginePresence, type GgufInfo, type StartedEngine, type StartPreflight, type UpdateCheck, ENGINE_NAMES } from "../lib/api";
 import { errorText, num } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
 import AnvilFeed from "../components/AnvilFeed";
@@ -28,6 +28,7 @@ import { dismissTimeout, isStarting, refreshEngines, startingLabel, trackStarted
 import { checkEngineUpdates, isOutdated, outdated, UPDATABLE, useEngineUpdates, VERSIONED } from "../lib/engineUpdates";
 import { decisionPort, refusalAfter, type Refusal } from "../lib/startOutcome";
 import { scrollToAnchor, takeJump } from "../lib/jump";
+import { benchable } from "../components/bench/startLogic";
 import { EngineConsole, useEngineConsole } from "../components/engines/EngineConsole";
 
 /** `port: null` lets the start guard use the engine's default port, or the next free one. */
@@ -278,12 +279,31 @@ export default function Engines() {
     void begin(kind, !!plan?.release);
   }
 
-  function createProfile(row: RunningRow, modelId: string, contextLength: number | null) {
-    const port = row.port ? parseInt(row.port, 10) : null;
-    const name = `${row.kind}-${modelId}`.toLowerCase().replace(/[^a-z0-9._-]/g, "-").slice(0, 60);
-    api.profileSave({
-      name, engine: row.kind, model: modelId, port, context: contextLength ? Math.min(contextLength, 32768) : 8192, parallel: 1, gpu_layers: "max", kv_cache: null, flash_attention: null, thinking: "off" as Thinking, temperature: null,
-    }).then(() => setDoneMsg(`Profile ${name} created.`)).catch((err) => setDetectError(errorText(err)));
+  const creating = useRef(false);
+  async function createProfile(row: RunningRow, modelId: string, contextLength: number | null) {
+    if (creating.current) return;
+    creating.current = true;
+    setActionError(null);
+    setDoneMsg(null);
+    try {
+      const existing = await api.profilesList();
+      const taken = new Set([...existing.map(p => p.name), ...rows.filter(r => r.mine).map(r => r.key)].map(n => n.toLowerCase()));
+      const slug = modelId.toLowerCase().replace(/[^a-z0-9._-]/g, "-");
+      const prefix = /^quick(-|$)/.test(slug) ? "starter-" : "";
+      const stem = (prefix + row.kind + "-" + slug).slice(0, 60).replace(/\.+$/, "");
+      let name = stem;
+      for (let n = 2; taken.has(name); n++) {
+        const suffix = "-" + n;
+        name = stem.slice(0, 60 - suffix.length) + suffix;
+      }
+      await api.profileSave({
+        name, engine: row.kind, model: modelId, port: row.port ? parseInt(row.port, 10) : null,
+        context: contextLength ? Math.min(contextLength, 32768) : 8192, parallel: 1, gpu_layers: "max", kv_cache: null,
+        flash_attention: null, thinking: "off", temperature: null,
+      });
+      setDoneMsg(`Profile ${name} created.`);
+    } catch (err) { setDetectError(`Could not create a starter profile. ${errorText(err)}`); }
+    finally { creating.current = false; }
   }
 
   // Sort catalog by rank ascending; null ranks go last.
@@ -332,7 +352,7 @@ export default function Engines() {
         onProfiles={PROFILE_ENGINES.includes(kind) ? () => goTo("profiles", engineProfilesIntent(kind)) : undefined}
         onOptimize={PROFILE_ENGINES.includes(kind) ? () => {
           const r = running.find((x) => x.running && x.kind === kind);
-          const m = r?.models.find((x) => x.loaded && !x.embedding) ?? r?.models.find((x) => !x.embedding);
+          const m = r?.models.find((x) => x.loaded && benchable(x)) ?? r?.models.find(benchable);
           goTo("optimize", optimizeIntent({ engine: kind, model: m?.id ?? "" }));
         } : undefined}
       />

@@ -2,6 +2,7 @@
 // Restart and Logs) first, then every other server that answers. Pure; the data is the shared
 // engine state (src/lib/engineStatus.ts).
 import type { EngineKind, EngineRun, EngineStatus, StartedEngine } from "../../lib/api";
+import { benchable, isCloudTag } from "../bench/startLogic";
 import { liveRuns, portOf } from "../../lib/engineStatus";
 
 export interface RunningRow {
@@ -17,7 +18,7 @@ export interface RunningRow {
   /** Build or version, as the server or its run reports it. */
   version: string | null;
   /** Chat models the server reports as loaded, with their context when known. */
-  models: { id: string; context: number | null }[];
+  models: { id: string; context: number | null; remote?: boolean }[];
   context: number | null;
   slots: number | null;
   /** RFC 3339, for the uptime; null when unknown (servers Anvil did not start). */
@@ -32,8 +33,8 @@ function sameEndpoint(a: string, b: string): boolean {
   return norm(a) === norm(b);
 }
 
-function chatModels(d: EngineStatus): { id: string; context: number | null }[] {
-  return d.models.filter((m) => m.loaded && !m.embedding).map((m) => ({ id: m.id, context: m.context_length }));
+function chatModels(d: EngineStatus): RunningRow["models"] {
+  return d.models.filter((m) => m.loaded && !m.embedding).map((m) => ({ id: m.id, context: m.context_length, ...(!benchable(m) && { remote: true }) }));
 }
 
 /**
@@ -58,13 +59,17 @@ export function runningRows(snap: { runs: EngineRun[] | null; detected: EngineSt
     mine.push({ key: s.profile, engine: s.engine, base_url: s.base_url, state: answering ? "running" : "starting", pid: s.pid, exit_code: null, started_at: null, command: s.command ?? [], last_lines: [], loaded_models: [], version: null, can_restart: true, note: null });
   }
   for (const r of mine) {
-    const i = r.state === "running" ? detected.findIndex((d, j) => !claimed.has(j) && sameEndpoint(d.base_url, r.base_url)) : -1;
+    const i = r.state === "running" ? detected.findIndex((d, j) => !claimed.has(j) && d.kind === r.engine && sameEndpoint(d.base_url, r.base_url)) : -1;
     if (i >= 0) claimed.add(i);
     const d = i >= 0 ? detected[i] : null;
-    const server = r.state === "running" ? detected.find((x) => sameEndpoint(x.base_url, r.base_url)) ?? null : null;
+    const server = r.state === "running" ? detected.find((x) => x.kind === r.engine && sameEndpoint(x.base_url, r.base_url)) ?? null : null;
     const served = server ? chatModels(server) : [];
     const models = reported.has(r.key)
-      ? r.loaded_models.map((id) => ({ id, context: served.find((m) => m.id === id)?.context ?? (r.loaded_models.length === 1 ? r.context ?? null : null) }))
+      ? r.loaded_models.filter(id => !server?.models.some(m => m.id === id && m.embedding)).map(id => {
+        const model = served.find(m => m.id === id);
+        const remote = isCloudTag(id) || server?.models.some(m => m.id === id && m.remote);
+        return { id, context: model?.context ?? (r.loaded_models.length === 1 ? r.context ?? null : null), ...(remote && { remote: true }) };
+      })
       : d ? chatModels(d) : [];
     rows.push({
       key: r.key,
