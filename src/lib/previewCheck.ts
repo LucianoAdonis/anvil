@@ -41,7 +41,35 @@ function value(s: ResourceSample, card: number | null, metric: CheckMetric) {
   }
 }
 
+// Rebuild the same closed fields as Rust's Snapshot. Never spread unknown UI
+// properties such as card labels or timestamps into a copyable preview.
+function snapshot(s: ResourceSample): ResourceSample {
+  const { ram_mib, available_mib, battery, plan, low_power } = s;
+  if (plan && !["power_saver", "balanced", "high_performance", "ultimate", "other"].includes(plan)) throw new Error("Invalid power plan");
+  const adapters = s.adapters.map(({ vendor, shared, total_mib, free_mib, load_pct, temperature_c }) => {
+    if (!["nvidia", "amd", "intel", "apple", "none"].includes(vendor)) throw new Error("Invalid adapter");
+    return { vendor, shared, total_mib, free_mib, load_pct, temperature_c };
+  });
+  const activity = s.activity ? { cpu_cores: s.activity.cpu_cores, flagged: s.activity.flagged, high_impact: s.activity.high_impact } : null;
+  const numeric = [ram_mib, available_mib, ...adapters.flatMap((a) => [a.total_mib, a.free_mib, a.load_pct, a.temperature_c]),
+    ...(activity ? Object.values(activity) : [])];
+  if (numeric.some((v) => v != null && !Number.isFinite(v)) ||
+    [battery, low_power, ...adapters.map((a) => a.shared)].some((v) => v != null && typeof v !== "boolean")) throw new Error("Invalid reading");
+  return { ram_mib, available_mib, adapters, plan, battery, low_power, activity };
+}
+
+function validate(q: HardwareReview) {
+  const same = (s: ResourceSample) => JSON.stringify([s.ram_mib, s.adapters.map((a) => [a.vendor, a.total_mib, a.shared])]);
+  const invalid = Object.entries(q.limits).some(([key, n]) =>
+    !Object.keys(units).includes(key) || !Number.isFinite(n) || n < 0 || (key === "load" && n > 100) ||
+    (["heavy", "battery", "saver"].includes(key) && n !== 0));
+  if (!q.samples.length || q.samples.length > 12 || invalid || !Number.isInteger(q.reference) || !q.samples[q.reference]
+    || (q.card != null && (!Number.isInteger(q.card) || !q.samples[0].adapters[q.card]))
+    || q.samples.some((s) => same(s) !== same(q.samples[0]))) throw new Error("Incompatible checks");
+}
+
 function review(q: HardwareReview): ResourceReport {
+  validate(q);
   const series = (Object.keys(units) as CheckMetric[]).map((metric): ResourceSeries => {
     const values = q.samples.map((s) => value(s, q.card, metric));
     const limit = q.limits[metric];
@@ -65,7 +93,7 @@ function review(q: HardwareReview): ResourceReport {
   });
   const redacted = JSON.stringify({
     format: "anvil-hardware-check/1", reference: q.reference + 1, adapter: q.card == null ? null : q.card + 1,
-    limits: q.limits, units, samples: q.samples, checks,
+    limits: q.limits, units, samples: q.samples.map(snapshot), checks,
   }, null, 2);
   return { series, checks, redacted };
 }

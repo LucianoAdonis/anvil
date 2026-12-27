@@ -1,0 +1,12 @@
+.hardware-checks { min-width: 0; }
+.hardware-checks .row, .hardware-checks .card-head { gap: 10px; flex-wrap: wrap; }
+.hardware-checks .card-head .actions { margin-inline-start: auto; }
+.hardware-checks .stack { min-width: 0; gap: 10px; }
+.hardware-checks .check-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; }
+.hardware-checks .check { display: inline-flex; gap: 7px; align-items: center; }
+.hardware-checks summary { width: fit-content; cursor: pointer; }
+.hardware-checks details[open] summary { margin-bottom: 10px; }
+.hardware-checks table th[scope="row"] { position: static; color: var(--text); text-transform: none; font: inherit; letter-spacing: normal; }
+.hardware-checks table[aria-label="Flagged programs"] th[scope="row"] { overflow-wrap: anywhere; white-space: normal; }
+.hardware-checks svg { vertical-align: middle; }
+.hardware-checks .cmd-preview { max-height: 260px; overflow: auto; }

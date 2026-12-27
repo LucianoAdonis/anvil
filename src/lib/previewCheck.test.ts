@@ -22,4 +22,17 @@ describe("fixture-only hardware checks", () => {
     expect(a.findings).toEqual([]);
     expect(a.snapshot.activity).toBeNull();
   });
+
+  it("applies the desktop bounds and excludes any extra fields from portable snapshots", () => {
+    const a = previewCheck({ action: "read", programs: true }) as HardwareReading;
+    const tagged = { ...a.snapshot, private: "/Users/private", activity: { ...a.snapshot.activity!, name: "private process" } };
+    const query = { samples: [tagged], reference: 0, card: 0, limits: {} };
+    expect((previewCheck({ action: "review", query }) as ResourceReport).redacted).not.toMatch(/private/);
+    for (const changes of [
+      { samples: [] }, { reference: 1 }, { card: 1 }, { samples: Array(13).fill(tagged) },
+      { samples: [tagged, { ...tagged, ram_mib: 1 }] }, { limits: { load: 101 } }, { limits: { battery: 1 } },
+    ]) {
+      expect(() => previewCheck({ action: "review", query: { ...query, ...changes } })).toThrow();
+    }
+  });
 });

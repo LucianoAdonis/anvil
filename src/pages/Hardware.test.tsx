@@ -27,6 +27,30 @@ describe("Hardware", () => {
     expect(await screen.findByRole("heading", { name: "Storage" })).toBeInTheDocument();
   });
 
+  it("keeps local readings visible if a later hardware refresh fails", async () => {
+    render(<Hardware />);
+    const checks = within(await screen.findByRole("region", { name: "Benchmark conditions" }));
+    expect(api.hardwareReading).not.toHaveBeenCalled();
+    await userEvent.click(checks.getByRole("button", { name: "Take reading" }));
+    await checks.findByRole("table", { name: "Resource comparison" });
+    vi.mocked(api.hardware).mockRejectedValueOnce(new Error("device unavailable"));
+    await userEvent.click(screen.getAllByRole("button", { name: "Refresh" })[0]);
+    expect(await screen.findByText(/Previous hardware details/i)).toBeVisible();
+    expect(screen.getByRole("table", { name: "Resource comparison" })).toBeVisible();
+    expect(api.hardwareReading).toHaveBeenCalledOnce();
+  });
+
+  it("distinguishes shared memory caps and missing GPU totals from dedicated free memory", async () => {
+    vi.mocked(api.hardware).mockResolvedValueOnce({ ...f.hardwareMac, gpus: [...f.hardwareMac.gpus, {
+      ...f.hardware.gpus[0], name: "Unknown capacity", vram_total_mb: 0,
+    }] });
+    render(<Hardware />);
+    expect(await screen.findByText("Shared RAM budget")).toBeVisible();
+    const card = screen.getByRole("heading", { name: "Unknown capacity" }).closest(".card")!;
+    expect(card).toHaveTextContent("Capacity unavailable");
+    expect(card).not.toHaveTextContent("GiB used of 0.0");
+  });
+
   it("shows the upgrade advisor with evidence, and the memory modules it read", async () => {
     render(<Hardware />);
     const advisor = await screen.findByRole("region", { name: "Upgrade advisor" });
