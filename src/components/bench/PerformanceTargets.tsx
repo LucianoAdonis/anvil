@@ -109,7 +109,7 @@ export function PerformanceTargets({ result }: { result: BenchResult }) {
   return <details className="card">
     <summary>Check performance targets</summary>
     <div className="stack">
-      <p>Use the saved requests. Each reply must meet every enabled limit. Leave a limit empty to skip it.</p>
+      <p>Use the saved requests. The first token can be reasoning text. Each reply must meet every enabled limit. Clear a limit to skip it.</p>
       <Select label="Check scenario" disabled={busy} value={scenario} onChange={e => { clear(); setScenario(e.target.value); }}>
         <option value="">All scenarios, scored separately</option>
         {result.scenarios.map(s => <option value={s.id} key={s.id}>{s.id}</option>)}

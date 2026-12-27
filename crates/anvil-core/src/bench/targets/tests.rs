@@ -82,6 +82,9 @@ fn thresholds_apply_together_on_the_same_request_and_within_each_scenario() {
     let mut run = quick();
     run.scenarios[0].requests[1].ttft_s = 0.251;
     run.scenarios[0].requests[4].e2e_s = 2.26;
+    for q in &mut run.scenarios[0].requests {
+        q.decode_tps = 30. / (q.e2e_s - q.ttft_s);
+    }
     let summary = check(&run, limits()).unwrap();
     assert_eq!(summary.outcome, Outcome::Missed);
     assert_eq!(summary.rows[0].misses, vec![2, 5]);
@@ -186,10 +189,42 @@ fn rounding_and_tail_timings_use_recorded_samples_only() {
     run.run_type = "parallel-sweep".into();
     for (i, q) in run.scenarios[0].requests.iter_mut().enumerate() {
         q.ttft_s = (i + 1) as f64 / 1000.;
+        q.e2e_s = 2. + q.ttft_s;
     }
     let r = check(&run, limits()).unwrap();
     assert_eq!(r.rows[0].first_p95_ms, Some(23.));
     assert_eq!(r.rows[0].needed, 20);
     assert_eq!(r.rows[0].concurrency, 8);
     assert_eq!(r.slots, Some(2));
+}
+
+#[test]
+fn checks_timings_fixed_outputs_settings_and_thinking_against_the_trace() {
+    for case in ["speed", "settings", "hidden", "unknown"] {
+        let mut run = quick();
+        match case {
+            "speed" => {
+                for q in &mut run.scenarios[0].requests {
+                    q.decode_tps = 50.;
+                }
+            }
+            "settings" => run.settings_not_verified = true,
+            "unknown" => run.engine_state.as_mut().unwrap().source = "none".into(),
+            _ => run.thinking_observed.as_mut().unwrap().reasoning_chars = 500,
+        }
+        assert_eq!(
+            check(&run, limits()).unwrap().outcome,
+            Outcome::Review,
+            "{case}"
+        );
+    }
+    let run = example(suite::suite("standard").unwrap());
+    let report = check(&run, limits()).unwrap();
+    let long = report
+        .rows
+        .iter()
+        .find(|s| s.scenario == "long-output")
+        .unwrap();
+    assert!(long.early > 0);
+    assert_eq!(long.outcome, Outcome::Review);
 }

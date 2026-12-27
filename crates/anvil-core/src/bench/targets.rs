@@ -65,7 +65,46 @@ fn p95(mut values: Vec<f64>) -> Option<f64> {
     Some(values[(95 * values.len()).div_ceil(100) - 1])
 }
 
-fn scenario(s: &ScenarioResult, t: &Targets, blocked: bool) -> ScenarioCheck {
+pub(super) fn close(a: f64, b: f64) -> bool {
+    a.is_finite() && b.is_finite() && (a - b).abs() <= a.abs().max(b.abs()).max(1.) * 1e-8
+}
+
+pub(super) fn measured_decode(q: &super::metrics::RequestMetrics) -> Option<f64> {
+    if q.buffered
+        || q.token_source != "usage"
+        || q.output_tokens < 2
+        || !q.ttft_s.is_finite()
+        || q.ttft_s <= 0.
+        || q.e2e_s <= q.ttft_s
+        || q.decode_tps <= 0.
+    {
+        return None;
+    }
+    let rate = (q.output_tokens - 1) as f64 / (q.e2e_s - q.ttft_s);
+    (rate > 0. && close(rate, q.decode_tps)).then_some(rate)
+}
+
+pub(super) fn snapshot(r: &BenchResult) -> Option<&super::snapshot::EngineSnapshot> {
+    r.engine_state.as_ref().filter(|s| {
+        !matches!(s.source.trim(), "" | "none" | "profile")
+            && (s.provenance.is_empty()
+                || s.provenance_of("slots") == Some(super::snapshot::Provenance::Engine))
+    })
+}
+
+pub(super) fn early(
+    q: &super::metrics::RequestMetrics,
+    spec: Option<&super::suite::Scenario>,
+) -> bool {
+    q.ended_early || spec.is_some_and(|sc| super::suite::ended_early(sc, q.output_tokens))
+}
+
+fn scenario(
+    s: &ScenarioResult,
+    t: &Targets,
+    blocked: bool,
+    spec: Option<&super::suite::Scenario>,
+) -> ScenarioCheck {
     let attempted = s.requests.len() + s.errors.len();
     let needed = (attempted * t.meet as usize).div_ceil(100);
     let mut row = ScenarioCheck {
@@ -77,7 +116,7 @@ fn scenario(s: &ScenarioResult, t: &Targets, blocked: bool) -> ScenarioCheck {
         misses: vec![],
         missing: vec![],
         errors: s.errors.len(),
-        early: (s.ended_early as usize).max(s.requests.iter().filter(|q| q.ended_early).count()),
+        early: (s.ended_early as usize).max(s.requests.iter().filter(|q| early(q, spec)).count()),
         late_first: 0,
         late_reply: 0,
         slow_decode: 0,
@@ -94,26 +133,22 @@ fn scenario(s: &ScenarioResult, t: &Targets, blocked: bool) -> ScenarioCheck {
             && reply.is_finite()
             && reply >= first
             && q.output_tokens > 0;
-        if !timed || q.ended_early {
+        if !timed || early(q, spec) {
             row.missing.push(i + 1);
             continue;
         }
         starts.push(first);
         ends.push(reply);
-        if t.min_tps.is_some()
-            && (q.buffered
-                || q.token_source != "usage"
-                || q.output_tokens < 2
-                || !q.decode_tps.is_finite()
-                || q.decode_tps <= 0.
-                || reply == first)
-        {
+        let rate = measured_decode(q);
+        if t.min_tps.is_some() && rate.is_none() {
             row.missing.push(i + 1);
             continue;
         }
         let late = t.first_ms.is_some_and(|limit| q.ttft_s > limit / 1000.);
         let long = t.reply_ms.is_some_and(|limit| q.e2e_s > limit / 1000.);
-        let slow = t.min_tps.is_some_and(|floor| q.decode_tps < floor);
+        let slow = rate
+            .zip(t.min_tps)
+            .is_some_and(|(measured, floor)| measured < floor && !close(measured, floor));
         row.late_first += usize::from(late);
         row.late_reply += usize::from(long);
         row.slow_decode += usize::from(slow);
@@ -177,46 +212,37 @@ pub fn check(r: &BenchResult, targets: Targets) -> Result<TargetReport> {
             "This run lacks the per-request timings. Use a complete local result.",
         ));
     }
-    let slots = r
-        .engine_state
-        .as_ref()
+    let slots = snapshot(r)
         .and_then(|e| e.reported_parallel())
         .filter(|n| *n > 0);
     let mut reasons = vec![];
+    if r.settings_not_verified || !r.settings_mismatch.is_empty() {
+        reasons.push("The engine did not use the expected settings.");
+    }
     if r.validity != Validity::Valid {
         reasons.push("The saved run is noisy or invalid.");
     }
     if slots.is_none() {
         reasons.push("The engine did not report a parallel slot count.");
     }
-    let requests = r.scenarios.iter().flat_map(|s| s.requests.iter());
-    let n = requests.clone().count();
-    let thinking = requests
-        .clone()
-        .filter(|q| !q.thinking_signals.is_empty())
-        .count();
-    if !matches!(r.thinking.as_str(), "on" | "off")
-        || r.thinking_requested != r.thinking
-        || r.thinking_forced
-        || n == 0
-        || !r.thinking_observed.as_ref().is_some_and(|o| {
-            o.state == r.thinking
-                && o.requests as usize == n
-                && o.thinking_requests as usize == thinking
-        })
-        || thinking != if r.thinking == "on" { n } else { 0 }
-        || requests.clone().any(|q| {
-            q.thinking_signals.is_empty()
-                && (q.reasoning_tokens.unwrap_or(0) > 0 || q.reasoning_chars > 0)
-        })
-    {
+    if !confirmed_thinking(r) {
         reasons.push("The requested thinking state was not confirmed for every recorded reply.");
     }
+    let suite = super::suite::suite(&r.suite);
     let rows: Vec<_> = r
         .scenarios
         .iter()
         .filter(|s| targets.scenario.as_ref().is_none_or(|name| *name == s.id))
-        .map(|s| scenario(s, &targets, !reasons.is_empty()))
+        .map(|s| {
+            scenario(
+                s,
+                &targets,
+                !reasons.is_empty(),
+                suite
+                    .as_ref()
+                    .and_then(|suite| suite.scenarios.iter().find(|sc| sc.id == s.id)),
+            )
+        })
         .collect();
     let outcome = rows
         .iter()
@@ -231,6 +257,37 @@ pub fn check(r: &BenchResult, targets: Targets) -> Result<TargetReport> {
         reasons,
         rows,
     })
+}
+
+/// Require consistent requested, observed and per-request evidence before
+/// interpreting a saved speed workload as a fixed thinking configuration.
+pub(super) fn confirmed_thinking(r: &BenchResult) -> bool {
+    let requests = r.scenarios.iter().flat_map(|s| s.requests.iter());
+    let n = requests.clone().count();
+    let thinking = requests
+        .clone()
+        .filter(|q| !q.thinking_signals.is_empty())
+        .count();
+    let Some(observed) = &r.thinking_observed else {
+        return false;
+    };
+    let enabled = r.thinking == "on";
+    let summary_agrees = enabled
+        || (observed.reasoning_tokens == 0
+            && observed.reasoning_chars == 0
+            && observed.signals.values().all(|&count| count == 0));
+    matches!(r.thinking.as_str(), "on" | "off")
+        && r.thinking_requested == r.thinking
+        && !r.thinking_forced
+        && n > 0
+        && observed.state == r.thinking
+        && observed.requests as usize == n
+        && observed.thinking_requests as usize == thinking
+        && thinking == if enabled { n } else { 0 }
+        && summary_agrees
+        && requests
+            .clone()
+            .all(|q| enabled || (q.reasoning_tokens.unwrap_or(0) == 0 && q.reasoning_chars == 0))
 }
 
 #[cfg(test)]
