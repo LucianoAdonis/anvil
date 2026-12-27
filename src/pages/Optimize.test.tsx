@@ -161,3 +161,15 @@ describe("Optimize: prompt builder", () => {
     await waitFor(() => expect(screen.getAllByText("Troubleshoot slow speed", { selector: "strong" })).toHaveLength(2));
   });
 });
+
+it("opens offline response checks without starting a benchmark or saving replies", async () => {
+  vi.clearAllMocks();
+  render(<Optimize />);
+  await userEvent.click(screen.getByRole("button", { name: "Response checks" }));
+  fireEvent.change(screen.getByLabelText("Candidate reply"), { target: { value: "{}" } });
+  await userEvent.click(screen.getByRole("button", { name: "Check responses" }));
+  await screen.findByRole("table", { name: "Counts by rule" });
+  expect(optimizeApi.evaluate).toHaveBeenCalledTimes(1);
+  expect(optimizeApi.promptSave).not.toHaveBeenCalled();
+  expect(benchApi.runTyped).not.toHaveBeenCalled();
+});

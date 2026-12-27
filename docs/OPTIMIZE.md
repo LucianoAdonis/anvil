@@ -1,6 +1,6 @@
 # The Optimize page
 
-Two tools on one page: the **Optimizer** recommends engine settings for a goal on this machine, and the **Prompt builder** writes a ready-made prompt for asking a stronger model (such as Claude) about your setup.
+The **Optimizer** recommends engine settings for a goal on this machine. **Prompt builder** writes a prompt about your setup. **Response checks** evaluates replies you supply without contacting a model.
 
 ![Optimizer, light theme](screenshots/optimize-light.png)
 
@@ -42,3 +42,21 @@ Seven templates: troubleshoot slow speed, choose a model for a task, tune settin
 The output is Markdown: an opening sentence ("I'm running X in Y with Z on W"), the setup, the numbers, the request, and optionally Anvil's measured findings. It is sanitized before it is shown, copied or saved: folders under a user directory become `~`, the install id and anything that looks like an API key or bearer token are removed, results carry no endpoint, and model paths are shortened to file names. Saved prompts go to `prompts.json` (the newest 100), sanitized again on the Rust side with the real home folder.
 
 Code: `crates/anvil-core/src/optimize.rs`, `crates/anvil-core/src/prompts.rs`, `src/lib/prompts.ts`, `src/pages/Optimize.tsx`, `src/pages/OptimizePrompts.tsx`.
+## Response checks
+
+Open **Optimize → Response checks** to evaluate replies locally. Supply a baseline and a candidate for the same task, or just one reply. Use the same generation settings apart from the change you want to test. The app cannot verify how the replies were produced.
+
+Use **Add rule** to combine up to twelve checks. Every check must pass. Text comparisons use literal, case-sensitive strings, including spaces and line breaks. The character limit counts Unicode code points. **Exact expected answer** uses a separate reference answer in each case. JSON checks accept a single object with no duplicate keys. JSON Pointer selects a nested field, for example `/items/0/name`. Write `~1` for a slash in a key and `~0` for a tilde. A present null value passes the existence check but fails a string check.
+
+**Import cases** accepts up to 40 lines like these, with a 4 MiB limit and up to 32,768 characters per field.
+
+```jsonl
+{"baseline":"blue","candidate":"green","expected":"green"}
+{"candidate":"red","expected":"red"}
+```
+
+Use null or omit a missing reply. A supplied empty or whitespace-only reply fails all checks. Import validates the whole list before offering to replace current cases. The app stores cases in memory while Optimize is open. Leaving Optimize or choosing **Clear replies** removes them from the view.
+
+**Check responses** shows passes per supplied reply and changes for complete pairs. A gain means the baseline failed and the candidate passed. A loss means the reverse. Inspect individual rules and filter failures or changes to review the original case. A small local sample does not predict general model performance.
+
+**Export recipe** previews reusable, versioned JSON rules. Rule text and field names can contain private information. Review before saving locally or copying. **Import recipe** loads a checked definition without changing the answers. **Export counts** produces Markdown with fixed check names and counts only. Neither export includes case inputs, expected answers or responses. The desktop uses `anvil-core::prompt_eval`. Development preview fixtures can be refreshed with `ANVIL_WRITE_FIXTURES=1 cargo test -p anvil-core prompt_eval::`.

@@ -17,6 +17,7 @@ import {
 } from "../lib/api";
 import { bytes, errorText } from "../lib/format";
 import { Button, Card, CardHeader, EmptyState, EvidenceTag, Icon, Notice, PageHeader, SegmentedControl, Section, Select, Skeleton, Stat, TableWrap, TextInput, useToast } from "../components/ui";
+import { ResponseChecks } from "../components/optimize/ResponseChecks";
 import PromptBuilder, { CopyButton } from "./OptimizePrompts";
 import { TunePanel } from "../components/optimize/TunePanel";
 import { HelpTip } from "../components/help/HelpTip";
@@ -26,7 +27,7 @@ import { useExperience } from "../lib/experience";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { parseOptimizeIntent, selectProfileIntent, useGoTo, type OptimizePrefill } from "../lib/nav";
 
-type Tab = "optimizer" | "prompts";
+type Tab = "optimizer" | "prompts" | "responses";
 
 /** Kept for callers that import it from here; the tag lives in the UI kit (Provenance). */
 export const EvidenceBadge = EvidenceTag;
@@ -420,7 +421,7 @@ export default function Optimize() {
     <div className="page">
       <PageHeader
         title="Optimize"
-        description="Settings for your goal on this machine, and ready-made prompts for asking a bigger model."
+        description="Plan engine settings, build a prompt or check replies locally."
         actions={
           <SegmentedControl<Tab>
             label="Optimize views"
@@ -429,11 +430,13 @@ export default function Optimize() {
             options={[
               { id: "optimizer", label: "Optimizer", icon: "gauge" },
               { id: "prompts", label: "Prompt builder", icon: "sparkles" },
+              { id: "responses", label: "Response checks", icon: "check" },
             ]}
           />
         }
       />
-      {tab === "optimizer" ? <Optimizer key={prefill.key} prefill={prefill.value} /> : <PromptBuilder />}
+      {tab === "optimizer" ? <Optimizer key={prefill.key} prefill={prefill.value} /> : tab === "prompts" ? <PromptBuilder /> : null}
+      <ResponseChecks active={tab === "responses"} />
     </div>
   );
 }
