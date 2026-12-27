@@ -607,6 +607,46 @@ export const effectiveApi = {
 /** A reload's answer: the run it made, with what happened in plain words. */
 export type ReloadOutcome = StartedEngine & { note?: string | null };
 
+/** Low to high speeds or shortest to longest times. */
+export type WorkloadBand = [number, number];
+
+export interface SimWorkload {
+  prefix: number;
+  prompt: number;
+  answer: number;
+  thinking: number;
+  turns: number;
+  conversation: boolean;
+  deadline_s: number;
+  rates: { prefill: WorkloadBand; decode: WorkloadBand }[];
+}
+
+export interface WorkloadProjection {
+  read_s: WorkloadBand;
+  thinking_s: WorkloadBand;
+  write_s: WorkloadBand;
+  first_s: WorkloadBand;
+  last_s: WorkloadBand;
+  total_s: WorkloadBand;
+  reused_s: WorkloadBand;
+  saved_s: WorkloadBand;
+  reply_budget: WorkloadBand;
+  required_prefill: number | null;
+  required_decode: number | null;
+  deadline: "within" | "uncertain" | "over";
+}
+
+export interface WorkloadPlan {
+  required_context: number;
+  fitting_turns: number;
+  last_prompt: number;
+  read_tokens: number;
+  reusable_tokens: number;
+  generated_tokens: number;
+  /** One projection per input rate pair, or empty when the 8K assumption fails. */
+  projections: WorkloadProjection[];
+}
+
 export interface Scenario {
   id: string;
   description: string;
@@ -918,6 +958,8 @@ export const api = {
    *  cancels browser downloads, so files are written by the Rust side. */
   exportSave: async (name: string, file: Blob) =>
     invoke<string>("export_save", { name, bytes: Array.from(new Uint8Array(await file.arrayBuffer())) }),
+  /** Read-only token projections for the speed simulator, with no engine access. */
+  workloadPlan: (req: SimWorkload) => invoke<WorkloadPlan>("workload_plan", { req }),
   hardware: () => invoke<HardwareInfo>("hardware"),
   hardwareAdvice: () => invoke<HardwareAdvice>("hardware_advice"),
   enginesDetect: () => invoke<EngineStatus[]>("engines_detect"),

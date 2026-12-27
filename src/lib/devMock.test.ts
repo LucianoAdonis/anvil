@@ -9,6 +9,7 @@ vi.mock("@tauri-apps/api/event", async (orig) => ({ ...(await orig<typeof import
 vi.mock("@tauri-apps/api/mocks", () => ({ mockIPC: vi.fn() }));
 
 import { previewAnswer, previewFit } from "./devMock";
+import workloads from "../test/workload-fixture.json";
 import { hardwareMac, library, results } from "../test/fixtures";
 
 /** Command names invoked from api.ts (`invoke<...>("name"` and `invoke("name"`). */
@@ -34,6 +35,10 @@ describe("browser preview", () => {
     const b = "20261129-180000-qwen3.6-35b-a3b";
     expect(previewAnswer("result_compare", { a, b })).toMatchObject({ a, b, comparable: true });
     expect(previewAnswer("result_compare", { a: b, b: results[1].id })).toMatchObject({ a: b, b: results[1].id, comparable: false });
+  });
+
+  it("matches the native workload fixtures in the browser preview", () => {
+    for (const { req, plan } of workloads) expect(previewAnswer("workload_plan", { req })).toEqual(plan);
   });
 
   it("answers every command api.ts invokes", () => {

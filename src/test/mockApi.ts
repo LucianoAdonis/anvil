@@ -3,6 +3,7 @@
 //   vi.mock("../lib/api", async (orig) => ({ ...(await orig<typeof import("../lib/api")>()), api: mockApi() }));
 import { vi } from "vitest";
 import * as f from "./fixtures";
+import { previewWorkload } from "../lib/previewWorkload";
 
 export function mockApi() {
   return {
@@ -11,6 +12,7 @@ export function mockApi() {
     feedRefresh: vi.fn().mockResolvedValue(f.feed),
     openFeedLink: vi.fn().mockResolvedValue(undefined),
     exportSave: vi.fn().mockImplementation(async (name: string) => `C:/Users/me/Downloads/${name}`),
+    workloadPlan: vi.fn().mockImplementation(async (req) => previewWorkload(req)),
     hardware: vi.fn().mockResolvedValue(f.hardware),
     hardwareAdvice: vi.fn().mockResolvedValue(f.hardwareAdvice),
     enginesDetect: vi.fn().mockResolvedValue(f.engines),

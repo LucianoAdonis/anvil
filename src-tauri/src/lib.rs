@@ -15,6 +15,7 @@ mod router_run;
 mod updates;
 mod versions_run;
 mod tools_run;
+mod workload;
 
 use std::sync::Arc;
 
@@ -315,6 +316,7 @@ pub fn run() {
             tools_run::agent_run,
             tools_run::agent_approve,
             tools_run::agent_cancel,
+            workload::workload_plan,
             appux::gpu_memory_limit,
             appux::export_save,
             appux::tips_dismissed,

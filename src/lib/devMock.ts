@@ -8,8 +8,9 @@ import * as f from "../test/fixtures";
 import specializedData from "../../data/specialized.json";
 import { budgetOf, fitLabel, hubMemoryBytes } from "../components/library/downloadCheck";
 import { previewCommand } from "./previewCommand";
+import { previewWorkload } from "./previewWorkload";
 import { compareGuard } from "../components/bench/logic";
-import { autoValue, totalContext, type HubFilter, type SpecializedFilter } from "./api";
+import { autoValue, totalContext, type HubFilter, type SimWorkload, type SpecializedFilter } from "./api";
 import type { CardLink, FitEstimate, HardwareInfo, CatalogEntry, DownloadItem, EngineHealthInfo, Profile, Settings, StartedEngine } from "./api";
 import type { OptimizeRequest, PromptLibrary, Recommendation, SavedPrompt } from "./api";
 import type { ChatFolder, ChatLibrary, ChatMemory, SavedChat } from "./api";
@@ -218,6 +219,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       return job;
     }
     case "agent_capacity": throw new Error("Use the desktop app with complete saved agent turns to check capacity.");
+    case "workload_plan": return previewWorkload(args?.req as SimWorkload);
     case "results_list": return PREVIEW_RESULTS();
     case "bench_repeat_preview":
     case "bench_repeat_start": {

@@ -37,6 +37,7 @@ pub mod storage;
 pub mod store;
 pub mod transfer;
 pub mod tune;
+pub mod workload;
 
 pub use error::{Error, Result};
 pub mod tools;
