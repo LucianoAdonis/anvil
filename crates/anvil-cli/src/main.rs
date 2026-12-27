@@ -38,6 +38,8 @@ USAGE:
                                    is measured through the running router under its router id
                                    (the app benchmarks on a dedicated server instead; pass --url
                                    and --model to measure one you started)
+  anvil audit [--json] [--gate]   Check local settings, profiles, results and chats without writing.
+                                   Fail with --gate for any issue or incomplete scan.
   anvil results [--json]           List saved results
   anvil capacity ID ID ID ... [--p95 SEC] [--wall SEC] [--fairness RATIO] [--min-tps RATE]
                                    [--require-agents N] [--json]  Check measured agent counts
@@ -168,6 +170,34 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
         }
     };
     let json = c.has("json");
+    // A health check must not create directories or repair a damaged settings file.
+    if c.name == "audit" {
+        if !c.positional.is_empty() {
+            return Err(invalid("audit takes only --json and --gate"));
+        }
+        let report = anvil_core::store::audit::audit(&Store::default_root());
+        if json {
+            print_json(&report)?;
+        } else {
+            println!("Local data check (read only)");
+            for (area, section) in report.sections() {
+                if area == "Data folder" && section.issues.is_empty() { continue; }
+                println!("{area:<16} {}/{} readable, {} bytes", section.readable, section.files, section.bytes);
+                for (issue, count) in &section.issues {
+                    println!("  {issue:?}  {count}");
+                }
+            }
+            if report.needs_review() {
+                println!("Review flagged records before moving your data. Skips and size limits mean coverage is partial.");
+            } else {
+                println!("No issues found in the checked records.");
+            }
+        }
+        if c.has("gate") && report.needs_review() {
+            return Err(invalid("local data check needs review"));
+        }
+        return Ok(());
+    }
     let store = Store::open(Store::default_root())?;
     anvil_core::engines::builds::set_build_folders(&store.settings().unwrap_or_default().llamacpp_build_folders);
     match (!c.name.is_empty()).then_some(c.name.as_str()) {

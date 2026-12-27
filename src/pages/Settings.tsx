@@ -14,6 +14,7 @@ import { HelpTip } from "../components/help/HelpTip";
 import { useHelp } from "../components/help/HelpContext";
 import { TransferPanel } from "../components/help/TransferPanel";
 import { WhatAnvilChanges } from "../components/help/WhatAnvilChanges";
+import { DataCheck } from "../components/help/DataCheck";
 import { DiagnosticsPanel } from "../components/help/DiagnosticsPanel";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { MOD } from "../lib/shortcuts";
@@ -390,6 +391,7 @@ export default function SettingsPage() {
             title="Backup and transfer"
             description="Save your profiles and settings to one JSON or TOML file, or bring them in from another PC. Files go to the exports folder in the data folder."
           >
+            <DataCheck key={reloadKey} />
             <TransferPanel onImported={() => setReloadKey((k) => k + 1)} />
           </SettingsSection>
 

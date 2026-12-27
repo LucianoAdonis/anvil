@@ -954,6 +954,10 @@ export interface StoreProblem {
   moved_to?: string;
 }
 
+export type DataIssue = "unavailable" | "skipped" | "limit" | "invalid" | "unsupported" | "wrong_file" | "duplicate" | "unresolved_baseline" | "cycle" | "unresolved_folder";
+export type DataArea = "home" | "settings" | "backup" | "profiles" | "results" | "library" | "chats";
+export type DataAudit = Record<DataArea, { files: number; bytes: number; readable: number; issues: Partial<Record<DataIssue, number>> }>;
+
 export interface DiagnosticsInfo {
   logs_dir: string;
   log_file: string;
@@ -992,6 +996,7 @@ export const api = {
     await openUrl(url);
   },
   /** Logs folder, crash notes since the last start and store files that could not be read. */
+  auditData: () => invoke<DataAudit>("audit_data"),
   diagnosticsInfo: () => invoke<DiagnosticsInfo>("diagnostics_info"),
   /** Write exports/anvil-diagnostics-<time>.md (redacted) and return its path and text. */
   diagnosticsBundle: () => invoke<DiagnosticsBundle>("diagnostics_bundle"),

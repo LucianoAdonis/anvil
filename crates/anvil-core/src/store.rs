@@ -24,6 +24,8 @@ use crate::bench::probes::CapabilityReport;
 use crate::profiles::Profile;
 use crate::{Error, Result};
 
+pub mod audit;
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Settings {
     /// Extra folders to scan for GGUF files (besides the library and engines' own folders).

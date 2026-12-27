@@ -184,6 +184,8 @@ Tests never start engines or download models; they use fixtures. A real end-to-e
 
 ## Files
 
+[Check local records before a backup](docs/DATA-CHECK.md) in Settings or use `anvil audit --json --gate` in a script.
+
 Everything Anvil writes lives in `~/Anvil`: `settings.json`, `profiles/*.toml`, `results/*.json` (schema `anvil-result/1`), `models/`, `engines/`, `exports/`, and `logs/` (`anvil.log`, rotated at 5 MB, plus a `crash-*.txt` note for every crash). Set `ANVIL_HOME` to move it, or put an empty `portable.flag` file next to the Anvil program to keep everything in an `AnvilData` folder beside it (portable mode).
 
 No telemetry, no account, and no network call you did not cause: every folder, every network call and how to uninstall cleanly are in [docs/PRIVACY-AND-SAFETY.md](docs/PRIVACY-AND-SAFETY.md) (also in the app: Settings, About). Automatic update checks can be turned off in Settings.

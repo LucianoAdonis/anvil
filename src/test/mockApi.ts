@@ -52,6 +52,8 @@ export function mockApi() {
     agentCapacity: vi.fn().mockRejectedValue("No complete agent trials in the preview."),
     resultsList: vi.fn().mockResolvedValue(f.results),
     resultsSummaries: vi.fn().mockResolvedValue(f.results),
+    auditData: vi.fn().mockResolvedValue(Object.fromEntries(["home", "settings", "backup", "profiles", "results", "library", "chats"]
+      .map(key => [key, { files: 0, readable: 0, bytes: 0, issues: {} }]))),
     diagnosticsInfo: vi.fn().mockResolvedValue({ logs_dir: "C:\\Users\\me\\Anvil\\logs", log_file: "C:\\Users\\me\\Anvil\\logs\\anvil.log", recent_crashes: [], problems: [] }),
     diagnosticsBundle: vi.fn().mockResolvedValue({ path: "C:\\Users\\me\\Anvil\\exports\\anvil-diagnostics-20261215-100000.md", text: "# Anvil diagnostics" }),
     logFrontend: vi.fn().mockResolvedValue(undefined),

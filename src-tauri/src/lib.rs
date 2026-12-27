@@ -328,6 +328,7 @@ pub fn run() {
             appux::tips_dismissed,
             appux::tip_dismiss,
             appux::tips_restore,
+            diagnostics::audit_data,
             diagnostics::diagnostics_info,
             diagnostics::diagnostics_bundle,
             diagnostics::log_frontend,

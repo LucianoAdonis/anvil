@@ -780,6 +780,7 @@ function handleRouter(cmd: string, args: Record<string, unknown> | undefined): u
       router = { ...router, models: router.models.map((m) => (m.id === id ? { ...m, state: "unloaded" as const } : m)) };
       return `Unloaded ${id}.`;
     // Diagnostics and logging (Settings > About, the error boundaries).
+    case "audit_data": throw new Error("Local data checks require the desktop app.");
     case "diagnostics_info": return { logs_dir: "C:\\Users\\you\\Anvil\\logs", log_file: "C:\\Users\\you\\Anvil\\logs\\anvil.log", recent_crashes: [], problems: [] };
     case "diagnostics_bundle": return { path: "C:\\Users\\you\\Anvil\\exports\\anvil-diagnostics-preview.md", text: "# Anvil diagnostics\n\n## App\n\nAnvil 0.9.0 (browser preview)\n" };
     case "log_frontend": return null;
