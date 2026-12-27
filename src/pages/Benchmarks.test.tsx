@@ -14,6 +14,7 @@ import { deferred } from "../test/deferred";
 import Benchmarks from "./Benchmarks";
 import { _resetForTests as resetQueue, getQueue } from "../lib/benchQueue";
 import { setIntent } from "../lib/intents";
+import { publishDetected } from "../lib/engineStatus";
 import { modelIntent } from "../lib/nav";
 
 describe("Benchmarks", () => {
@@ -46,6 +47,81 @@ describe("Benchmarks", () => {
     render(<Benchmarks />);
     await waitFor(() => expect((screen.getByRole("combobox", { name: /^engine/i }) as HTMLSelectElement).value).toBe("http://127.0.0.1:8080"));
     await waitFor(() => expect((screen.getByLabelText(/^model/i) as HTMLSelectElement).value).toBe("local-coder"));
+  });
+
+  it("does not substitute another host, even for a matching model ID, when an explicit target disappears", async () => {
+    const [studio, llama] = f.engines;
+    const elsewhere = { ...llama, base_url: "https://example.org/v1" };
+    vi.mocked(api.enginesDetect).mockResolvedValueOnce([elsewhere, studio]);
+    vi.mocked(api.settingsGet).mockResolvedValueOnce({ ...f.settings, default_suite: "standard", default_thinking: "on" });
+    setIntent("benchmarks", modelIntent({ engine_url: llama.base_url, model: "local-coder" }));
+    render(<Benchmarks />);
+    expect(await screen.findByText(/local-coder is no longer available/i)).toBeInTheDocument();
+    const engine = screen.getByRole("combobox", { name: /^engine/i });
+    const model = screen.getByLabelText(/^model/i);
+    const run = screen.getByRole("button", { name: "Run" });
+    expect(engine).toHaveDisplayValue("Choose an engine");
+    expect(model).toHaveDisplayValue("Choose a model");
+    expect(run).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add to queue" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Probe the selected engine" })).toBeDisabled();
+    await userEvent.selectOptions(engine, studio.base_url);
+    expect(model).toHaveDisplayValue("Choose a model");
+    expect(run).toBeDisabled();
+    fireEvent.submit(run.closest("form")!);
+    expect(api.benchRun).not.toHaveBeenCalled();
+    await userEvent.selectOptions(model, studio.models[0].id);
+    expect(run).toBeEnabled();
+    expect(screen.getByLabelText(/^suite/i)).toHaveValue("standard");
+    expect(screen.getByLabelText(/^thinking/i)).toHaveValue("on");
+    expect(api.benchRun).not.toHaveBeenCalled();
+    expect(api.settingsSave).not.toHaveBeenCalled();
+  });
+
+  it("keeps an explicit choice through refreshes without substituting models or reloading an unloaded one", async () => {
+    const [studio, llama] = f.engines;
+    const original = studio.models[0];
+    setIntent("benchmarks", modelIntent({ engine_url: studio.base_url, model: original.id }));
+    render(<Benchmarks />);
+    const run = screen.getByRole("button", { name: "Run" });
+    await waitFor(() => expect(run).toBeEnabled());
+    const model = screen.getByLabelText(/^model/i);
+    expect(model).toHaveValue(original.id);
+    for (const unavailable of [{ ...original, loaded: false }, { ...original, remote: true }, { ...original, id: "another-model" }]) {
+      act(() => publishDetected([{ ...studio, models: [unavailable, ...llama.models] }, llama]));
+      expect(model).toHaveDisplayValue("Choose a model");
+      expect(run).toBeDisabled();
+    }
+    act(() => publishDetected([llama]));
+    expect(screen.getByRole("combobox", { name: /^engine/i })).toHaveDisplayValue("Choose an engine");
+    act(() => publishDetected(f.engines));
+    expect(model).toHaveValue(original.id);
+    expect(run).toBeEnabled();
+    expect(api.engineStart).not.toHaveBeenCalled();
+    expect(api.benchRun).not.toHaveBeenCalled();
+  });
+
+  it("accepts a shortcut into an open form without carrying over another profile or a hosted target", async () => {
+    render(<Benchmarks />);
+    await screen.findByRole("option", { name: "Quality check" });
+    await userEvent.selectOptions(screen.getByLabelText(/^suite/i), "standard");
+    await userEvent.selectOptions(screen.getByLabelText(/^run type/i), "quality");
+    await userEvent.selectOptions(screen.getByLabelText(/^thinking/i), "on");
+    await userEvent.selectOptions(screen.getByLabelText(/^profile/i), f.profiles[0].name);
+    fireEvent.change(screen.getByLabelText(/^hosted endpoint/i), { target: { value: "https://example.org" } });
+    fireEvent.change(screen.getByLabelText(/^hosted model/i), { target: { value: "hosted" } });
+    act(() => setIntent("benchmarks", modelIntent({ engine_url: f.engines[1].base_url, model: "missing" })));
+    expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
+    expect(screen.getByLabelText(/^profile/i)).toHaveValue("");
+    expect(screen.getByLabelText(/^suite/i)).toHaveValue("standard");
+    expect(screen.getByLabelText(/^thinking/i)).toHaveValue("on");
+    expect(screen.getByLabelText(/^run type/i)).toHaveValue("suite");
+    act(() => setIntent("benchmarks", modelIntent({ engine_url: f.engines[1].base_url, model: "local-coder" })));
+    expect(screen.getByLabelText(/^model/i)).toHaveValue("local-coder");
+    expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
+    expect(api.benchRun).not.toHaveBeenCalled();
+    expect(benchApi.runTyped).not.toHaveBeenCalled();
+    expect(api.settingsSave).not.toHaveBeenCalled();
   });
 
   it("follows a run that is still going after leaving and coming back", async () => {

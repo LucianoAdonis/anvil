@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { api, benchApi, ENGINE_NAMES } from "../lib/api";
 import type { EngineStatus, Suite, Profile, BenchResult, BenchProgress, BenchProgressExtra, JobDoneEvent, JobProgressEvent, RunTypeInfo } from "../lib/api";
 import { tps, errorText, modelName, dateTime } from "../lib/format";
@@ -24,8 +24,8 @@ import { publishDetected, useEngineStatus } from "../lib/engineStatus";
 import { useTauriEvent } from "../lib/useTauriEvent";
 import { benchable, nothingReady } from "../components/bench/startLogic";
 import { checkContext, loadContextFor, scenarioContext, suiteContext, tokensText } from "../components/bench/context";
-import { parseModelIntent, useGoTo, type ModelPick } from "../lib/nav";
-import { takeIntent } from "../lib/intents";
+import { parseModelIntent, useGoTo } from "../lib/nav";
+import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { useExperience } from "../lib/experience";
 import QueueCard from "../components/bench/QueueCard";
 import ShareDialog, { canShare, sharePreviewSkipped } from "../components/bench/ShareDialog";
@@ -51,8 +51,9 @@ export default function Benchmarks() {
   const { showGuidance } = useExperience();
 
   // Form state
-  const [selectedEngineUrl, setSelectedEngineUrl] = useState("");
-  const [selectedModel, setSelectedModel] = useState("");
+  const [engineUrl, setEngineUrl] = useState<string | null>(null);
+  const [modelId, setModelId] = useState("");
+  const [fromShortcut, setFromShortcut] = useState(false);
   const [selectedSuiteId, setSelectedSuiteId] = useState("quick");
   const [thinking, setThinking] = useState<"off" | "on" | "default">("off");
   const [selectedProfileName, setSelectedProfileName] = useState("");
@@ -77,12 +78,27 @@ export default function Benchmarks() {
   const [carding, setCarding] = useState<BenchResult[] | null>(null);
   const [shareInfo, setShareInfo] = useState<{ available: boolean; enabled: boolean }>({ available: false, enabled: false });
   const [shareStatuses, setShareStatuses] = useState<Map<string, "Shared" | "Already shared" | string>>(new Map());
-  // An engine and model chosen on another page (Home's Benchmark action), kept until engines load.
-  const pickRef = useRef<ModelPick | null>(null);
+
+  // The guide can also open over this page. Keep the suite and thinking choices, but a
+  // profile or hosted target from the previous form must not override a new shortcut.
+  useEffect(() => {
+    function takePick() {
+      const pick = parseModelIntent(takeIntent("benchmarks"));
+      if (!pick) return;
+      setFromShortcut(true);
+      setEngineUrl(pick.engine_url);
+      setModelId(pick.model);
+      setSelectedProfileName("");
+      setRunOpts((v) => ({ ...v, runType: "suite", hostedUrl: "", hostedModel: "", apiKey: "" }));
+      setReadyMessage(null);
+    }
+    takePick();
+    window.addEventListener(INTENT_EVENT, takePick);
+    return () => window.removeEventListener(INTENT_EVENT, takePick);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
-    pickRef.current = parseModelIntent(takeIntent("benchmarks")) ?? pickRef.current;
     async function load() {
       try {
         setError(null);
@@ -100,15 +116,8 @@ export default function Benchmarks() {
         setProfiles(prfs);
         setResults(res);
 
-        // The engine and model sent from another page, else the first engine with a chat model.
-        const pick = pickRef.current;
-        pickRef.current = null;
-        const picked = pick ? engs.find((e) => e.base_url === pick.engine_url) : undefined;
-        if (picked && pick) {
-          setSelectedEngineUrl(picked.base_url);
-          if (picked.models.some((m) => m.id === pick.model && benchable(m))) setSelectedModel(pick.model);
-        } else if (engs.length > 0 && !selectedEngineUrl) {
-          setSelectedEngineUrl((engs.find((e) => e.models.some(benchable)) ?? engs[0]).base_url);
+        if (engs.length > 0) {
+          setEngineUrl((cur) => cur ?? (engs.find((e) => e.models.some(benchable)) ?? engs[0]).base_url);
         }
       } catch (e: unknown) {
         if (!cancelled) setError(errorText(e));
@@ -117,7 +126,7 @@ export default function Benchmarks() {
     load();
     benchApi.runTypes().then((t) => !cancelled && t.length && setRunTypes(t)).catch(() => {});
     return () => { cancelled = true; };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -142,22 +151,30 @@ export default function Benchmarks() {
   /** A refreshed engine list; keeps the selection when it is still there. */
   const applyEngines = (engs: EngineStatus[]) => {
     setEngines(engs);
-    setSelectedEngineUrl((cur) =>
+    if (fromShortcut) return;
+    setEngineUrl((cur) =>
       engs.some((e) => e.base_url === cur) ? cur : (engs.find((e) => e.models.some(benchable)) ?? engs[0])?.base_url ?? "",
     );
   };
 
-  const currentEngine = engines.find((e) => e.base_url === selectedEngineUrl);
-  const nonEmbeddingModels = currentEngine?.models.filter(benchable) ?? [];
-  const noModelReady = enginesLoaded && nothingReady(engines);
+  const availableEngines = fromShortcut ? engines.filter((e) => e.running) : engines;
+  const currentEngine = availableEngines.find((e) => e.base_url === engineUrl);
+  const nonEmbeddingModels = useMemo(() => currentEngine?.models.filter(benchable) ?? [], [currentEngine]);
+  // Keep the request in memory so it can recover on the next poll, but expose only a valid
+  // target to the form, the queue and the capability probe.
+  const selectedEngineUrl = currentEngine?.base_url ?? "";
+  const selectedModel = fromShortcut && !nonEmbeddingModels.some((m) => m.id === modelId && m.loaded) ? "" : modelId;
+  const missingTarget = enginesLoaded && fromShortcut && !!modelId && !selectedModel;
+  const noModelReady = enginesLoaded && nothingReady(availableEngines);
 
   useEffect(() => {
+    if (fromShortcut) return;
     if (nonEmbeddingModels.length > 0 && !nonEmbeddingModels.some((m) => m.id === selectedModel)) {
-      setSelectedModel((nonEmbeddingModels.find((m) => m.loaded) ?? nonEmbeddingModels[0]).id);
+      setModelId((nonEmbeddingModels.find((m) => m.loaded) ?? nonEmbeddingModels[0]).id);
     } else if (nonEmbeddingModels.length === 0 && selectedModel) {
-      setSelectedModel("");
+      setModelId("");
     }
-  }, [nonEmbeddingModels, selectedModel]);
+  }, [fromShortcut, nonEmbeddingModels, selectedModel]);
 
   // With nothing to benchmark, the shared poll (kept running by the status bar) brings an engine
   // that starts; the effect below applies it. No second sweep of our own.
@@ -165,10 +182,12 @@ export default function Benchmarks() {
   // An engine started or stopped elsewhere (Engines, the Dashboard, the status bar's poll) shows
   // up here too: the shared engine state is the same answer every view reads.
   const shared = useEngineStatus({ watch: false });
+  // A poll could have lost the target mid-run. Check again when the run ends.
+  const shortcutRunning = fromShortcut && running;
   useEffect(() => {
     if (!enginesLoaded || running || !shared.detected || shared.detected === engines) return;
     applyEngines(shared.detected);
-  }, [shared.detected]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shared.detected, shortcutRunning]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const currentSuite = suites.find((s) => s.id === selectedSuiteId);
   const currentModel = currentEngine?.models.find((m) => m.id === selectedModel);
@@ -277,7 +296,7 @@ export default function Benchmarks() {
   const testedKinds = [...new Set([...(currentEngine ? [currentEngine.kind] : []), ...queue.items.filter((i) => i.state === "pending" || i.state === "running").map((i) => i.engine)])];
 
   const handleRun = async () => {
-    if (!currentEngine && !hosted) return;
+    if (!hosted && (!currentEngine || !selectedModel)) return;
     if (usesSuite && ctxCheck && ctxCheck.short.length > 0 && ctxCheck.loaded != null) {
       const ok = window.confirm(
         `${selectedModel} is loaded with ${tokensText(ctxCheck.loaded)} of context, but ${ctxCheck.short.map((x) => x.id).join(", ")} need${ctxCheck.short.length === 1 ? "s" : ""} ${tokensText(ctxCheck.needed)}. Those requests will fail or be cut. Run anyway?`,
@@ -506,8 +525,9 @@ export default function Benchmarks() {
           onEngines={applyEngines}
           onReady={(ready, engs) => {
             applyEngines(engs);
-            setSelectedEngineUrl(ready.base_url);
-            setSelectedModel(ready.model);
+            setFromShortcut(false);
+            setEngineUrl(ready.base_url);
+            setModelId(ready.model);
             setStartOpen(false);
             const kind = engs.find((e) => e.base_url === ready.base_url)?.kind;
             setReadyMessage(`${ready.model} is ready${kind ? ` in ${ENGINE_NAMES[kind]}` : ""} and selected below.${ready.note ? ` ${ready.note}` : ""} Press Run when you are ready.`);
@@ -542,6 +562,9 @@ export default function Benchmarks() {
             }}
             className="stack"
           >
+            {missingTarget && !hosted && (
+              <Notice tone="warn">{modelName(modelId)} is no longer available on the chosen engine. Check the engine and choose a model, or load it again.</Notice>
+            )}
             <div className="form-2">
               <RunTypeSelect types={runTypes} value={runOpts} onChange={setRunOpts} disabled={running} />
               <label>
@@ -557,8 +580,12 @@ export default function Benchmarks() {
               </label>
               <label>
                 <span>Engine <HelpTip term="engine" /></span>
-                <select value={selectedEngineUrl} onChange={(e) => setSelectedEngineUrl(e.target.value)} disabled={running}>
-                  {engines.map((eng) => (
+                <select value={selectedEngineUrl} onChange={(e) => {
+                  setEngineUrl(e.target.value);
+                  if (fromShortcut) setModelId("");
+                }} disabled={running}>
+                  {fromShortcut && !selectedEngineUrl && <option value="" disabled>Choose an engine</option>}
+                  {availableEngines.map((eng) => (
                     <option key={eng.base_url} value={eng.base_url}>
                       {`${ENGINE_NAMES[eng.kind]} ${eng.base_url}`}
                     </option>
@@ -567,7 +594,11 @@ export default function Benchmarks() {
               </label>
               <label>
                 Model
-                <select value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)} disabled={running || nonEmbeddingModels.length === 0}>
+                <select value={selectedModel} onChange={(e) => {
+                  setFromShortcut(false);
+                  setModelId(e.target.value);
+                }} disabled={running || nonEmbeddingModels.length === 0}>
+                  {fromShortcut && !selectedModel && <option value="" disabled>Choose a model</option>}
                   {nonEmbeddingModels.map((m) => (
                     <option key={m.id} value={m.id} title={m.id}>
                       {modelName(m.id)}
@@ -636,7 +667,9 @@ export default function Benchmarks() {
                 </Button>
               )}
               {!running && !queueActive && !hosted && (!selectedEngineUrl || !selectedModel) && (
-                <span id="run-blocked" className="small muted">{!selectedEngineUrl ? "Load a model first: no engine is ready." : "Choose a model first."}</span>
+                <span id="run-blocked" className="small muted">
+                  {selectedEngineUrl ? "Choose a model first." : fromShortcut && !noModelReady ? "Choose an engine and model first." : "Load a model first: no engine is ready."}
+                </span>
               )}
             </div>
           </form>
