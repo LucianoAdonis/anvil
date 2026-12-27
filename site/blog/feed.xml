@@ -5,8 +5,16 @@
   <link href="https://anvil.neorgon.com/blog/feed.xml" rel="self" />
   <link href="https://anvil.neorgon.com/blog/" />
   <id>https://anvil.neorgon.com/blog/</id>
-  <updated>2026-12-21T00:00:00Z</updated>
+  <updated>2026-12-26T00:00:00Z</updated>
   <author><name>Anvil</name></author>
+  <entry>
+    <title>Two coding agents passed the first test. Then we ran it again.</title>
+    <link href="https://anvil.neorgon.com/blog/how-many-coding-agents/" />
+    <id>https://anvil.neorgon.com/blog/how-many-coding-agents/</id>
+    <published>2026-12-26T00:00:00Z</published>
+    <updated>2026-12-26T00:00:00Z</updated>
+    <summary>Four agents wrote the most tokens per second on our RTX 5090. Only one kept slow turns under a ten-second target across three tests. Try the same decision on your machine.</summary>
+  </entry>
   <entry>
     <title>Basalt vs Strata: what the Blackwell fork buys you on an RTX 5090</title>
     <link href="https://anvil.neorgon.com/blog/basalt-vs-strata-rtx-5090/" />

@@ -1,0 +1,41 @@
+---
+slug: how-many-coding-agents
+title: Two coding agents passed the first test. Then we ran it again.
+description: Four agents wrote the most tokens per second on our RTX 5090. Only one kept slow turns under a ten-second target across three tests. Try the same decision on your machine.
+date: 2026-12-26
+tags: benchmarks, coding agents, llama.cpp, RTX 5090
+---
+<p>Suppose you have a local coding assistant and want to start a second one while the first works. How long would you be willing to wait for a turn?</p>
+
+<p>We took three measurements from our <a href="https://github.com/LucianoAdonis/anvil/blob/v0.9.0/docs/RESULTS-exia.md">November 30 test notes</a> and applied an example rule. Run as many agents as possible while keeping the 95th percentile of turn times (p95) below ten seconds on every run, with no errors or timeouts. We chose ten seconds to illustrate a decision. You can pick a different limit.</p>
+
+<h2>What the first run missed</h2>
+<p>Four agents produced the most tokens per second together, but their slow turns went over the limit. Two came in at 7.5 seconds. If we had stopped there, we would have picked two.</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th scope="col">Agents</th><th scope="col">First run, total tok/s</th><th scope="col">First p95</th><th scope="col">Second p95</th><th scope="col">Third p95</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">1</th><td>50.4</td><td>4.7 s</td><td>5.2 s</td><td>5.1 s</td></tr>
+    <tr><th scope="row">2</th><td>68.9</td><td>7.5 s</td><td><strong>17.8 s</strong></td><td>7.2 s</td></tr>
+    <tr><th scope="row">4</th><td>74.8</td><td>12.4 s</td><td>14.3 s</td><td>13.9 s</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="table-note">Each p95 covers successful turns in one run. All three runs completed without errors or timeouts. Eight agents ran only once, so we left that count out of the repeat comparison.</p>
+
+<p>On the second run, two agents took 17.8 seconds at p95. The next run came back down to 7.2. The measurements do not explain the swing. <strong>Only one agent met the ten-second target all three times.</strong> Give each turn fifteen seconds and four agents qualify, even though two still miss once.</p>
+
+<h2>Try your own limit</h2>
+<ol>
+  <li>Pick a time limit before you start. With your model running, open <strong>Benchmarks → Multi-agent</strong> in Anvil. Set Agents to <code>1,2,4</code>, Turns per agent to <code>8</code> and thinking to off.</li>
+  <li>Run the same test three times. Keep your Anvil version, engine build, model file, context and parallel slots fixed. Check that observed thinking matches. Keep any errors, timeouts or warnings in the record.</li>
+  <li>Read <strong>Turn p95</strong> for each count. Find the largest count that stayed below your limit on all three runs without errors. If none did, write that down too.</li>
+</ol>
+
+<p>The <a href="https://github.com/LucianoAdonis/anvil/blob/v0.9.0/docs/MULTI-AGENT.md">simulated agents</a> share a system prompt and use scripted histories. Eight turns per agent give a rough estimate. Confirm your choice with real work.</p>
+
+<h2>What we ran</h2>
+<p>One Windows 11 desktop with an RTX 5090 (32 GB), Ryzen 9 9950X3D and 128 GB RAM. Anvil CLI 0.3.0 tested Qwen3.8 27B UD-Q4_K_XL on llama.cpp b11541 with a 65,536-token context and four server slots. Thinking was requested off and observed off. These are historical measurements. Start a new series on your own version.</p>
+
+<p>If your repeats disagree, <a href="https://github.com/LucianoAdonis/local-llm-benchmarks/issues/new?template=benchmark-submission.yml">share the setup and all three results</a>. Include versions and the workload. Leave out private prompts, local paths, addresses and credentials.</p>

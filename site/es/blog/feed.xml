@@ -5,8 +5,16 @@
   <link href="https://anvil.neorgon.com/es/blog/feed.xml" rel="self" />
   <link href="https://anvil.neorgon.com/es/blog/" />
   <id>https://anvil.neorgon.com/es/blog/</id>
-  <updated>2026-12-21T00:00:00Z</updated>
+  <updated>2026-12-26T00:00:00Z</updated>
   <author><name>Anvil</name></author>
+  <entry>
+    <title>Dos agentes de programación pasaron la primera prueba. ¿Y al repetirla?</title>
+    <link href="https://anvil.neorgon.com/es/blog/how-many-coding-agents/" />
+    <id>https://anvil.neorgon.com/es/blog/how-many-coding-agents/</id>
+    <published>2026-12-26T00:00:00Z</published>
+    <updated>2026-12-26T00:00:00Z</updated>
+    <summary>Cuatro agentes generaron más tokens por segundo en nuestra RTX 5090. Solo con uno se cumplió la meta de diez segundos en las tres pruebas. Aprende a elegir en tu equipo.</summary>
+  </entry>
   <entry>
     <title>Basalt vs Strata: lo que gana el fork para Blackwell en una RTX 5090</title>
     <link href="https://anvil.neorgon.com/es/blog/basalt-vs-strata-rtx-5090/" />

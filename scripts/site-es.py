@@ -89,7 +89,7 @@ TEXT: list[tuple[str, str]] = [
      "Con cuatro agentes simulados logramos la mayor cantidad de tokens por segundo en nuestra RTX 5090. Supongamos que además quieres que el percentil 95 del tiempo por turno (p95) sea inferior a 10 segundos. Con dos agentes se cumplió la meta en la primera prueba."),
     ("4 slots · 8 turns per agent · thinking requested off and observed off.",
      "4 slots · 8 turnos por agente · razonamiento desactivado tanto en la solicitud como en las respuestas."),
-    ("Read the setup and all results", "Ver la configuración y todos los resultados (en inglés)"),
+    ("See the setup and try this test", "Ver la configuración y repetir la prueba"),
     ("Did two agents pass again?", "¿Se repitió el resultado con dos agentes?"),
     ("Turn time at p95 in seconds", "Tiempo por turno en segundos (p95)"),
     (">Agents<", ">Agentes<"),
@@ -354,6 +354,9 @@ def build(html: str) -> str:
         sys.exit("site/index.html no longer contains these strings; update scripts/site-es.py:\n- " + "\n- ".join(missing))
     for en, es in TEXT:
         html = html.replace(en, es)
+
+    # Decimal commas for measured values in the results table. Leave model and version names alone.
+    html = re.sub(r"(<td>(?:<strong>)?\d+)\.(\d+(?:</strong>)?</td>)", r"\1,\2", html)
 
     # One folder down: prefix relative asset and page paths with ../ (absolute URLs and #anchors untouched).
     alt = "|".join(re.escape(p) for p in RELATIVE)

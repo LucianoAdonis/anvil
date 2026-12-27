@@ -1,0 +1,41 @@
+---
+slug: how-many-coding-agents
+title: Dos agentes de programación pasaron la primera prueba. ¿Y al repetirla?
+description: Cuatro agentes generaron más tokens por segundo en nuestra RTX 5090. Solo con uno se cumplió la meta de diez segundos en las tres pruebas. Aprende a elegir en tu equipo.
+date: 2026-12-26
+tags: benchmarks, agentes de programación, llama.cpp, RTX 5090
+---
+<p>Ya tienes un asistente de programación local y quieres iniciar otro mientras el primero trabaja. ¿Cuánto estás dispuesto a esperar por cada turno?</p>
+
+<p>Tomamos tres mediciones de las <a href="https://github.com/LucianoAdonis/anvil/blob/v0.9.0/docs/RESULTS-exia.md" hreflang="en">pruebas del 30 de noviembre</a> y les aplicamos una regla a modo de ejemplo. Queremos usar la mayor cantidad de agentes posible sin que el percentil 95 del tiempo por turno (p95) llegue a diez segundos en ninguna prueba. Tampoco aceptamos errores ni tiempos de espera agotados. Tú puedes elegir otro límite.</p>
+
+<h2>Lo que no vimos en la primera prueba</h2>
+<p>Con cuatro agentes conseguimos la mayor cantidad de tokens por segundo en total, pero los turnos lentos superaron el límite. Con dos agentes el p95 fue de 7,5 segundos. Si hubiéramos parado ahí, habríamos elegido dos.</p>
+
+<div class="table-scroll">
+<table>
+  <thead><tr><th scope="col">Agentes</th><th scope="col">Primera prueba, tok/s totales</th><th scope="col">Primer p95</th><th scope="col">Segundo p95</th><th scope="col">Tercer p95</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">1</th><td>50,4</td><td>4,7 s</td><td>5,2 s</td><td>5,1 s</td></tr>
+    <tr><th scope="row">2</th><td>68,9</td><td>7,5 s</td><td><strong>17,8 s</strong></td><td>7,2 s</td></tr>
+    <tr><th scope="row">4</th><td>74,8</td><td>12,4 s</td><td>14,3 s</td><td>13,9 s</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="table-note">Cada p95 se calcula a partir de los turnos completados en una prueba. No hubo errores ni se agotó el tiempo de espera. Solo probamos ocho agentes una vez, así que dejamos ese caso fuera de la comparación.</p>
+
+<p>En la segunda prueba con dos agentes, el p95 subió a 17,8 segundos. En la tercera bajó a 7,2. Las mediciones no explican la variación. <strong>Solo con un agente se cumplió la meta de diez segundos en las tres pruebas.</strong> Si aceptamos quince segundos, cuatro agentes cumplen la meta, aunque con dos todavía hay una prueba que supera el límite.</p>
+
+<h2>Prueba tu propio límite</h2>
+<ol>
+  <li>Elige un límite de tiempo antes de empezar. Con tu modelo en marcha, abre <strong>Benchmarks → Multi-agent</strong> en Anvil. En Agents escribe <code>1,2,4</code>, en Turns per agent elige <code>8</code> y desactiva el razonamiento en Thinking.</li>
+  <li>Repite la prueba tres veces con la misma versión de Anvil, compilación del motor, archivo del modelo, contexto y cantidad de slots en paralelo. Comprueba que el razonamiento observado coincida con lo que pediste. Anota los errores, los tiempos de espera agotados y las advertencias.</li>
+  <li>Revisa <strong>Turn p95</strong> para cada cantidad de agentes. Elige la mayor que se haya mantenido por debajo de tu límite en las tres pruebas sin errores. Si ninguna lo logró, anótalo también.</li>
+</ol>
+
+<p>Los <a href="https://github.com/LucianoAdonis/anvil/blob/v0.9.0/docs/MULTI-AGENT.md" hreflang="en">agentes simulados</a> comparten un prompt de sistema y usan conversaciones predefinidas. Ocho turnos por agente dan una estimación aproximada. Confirma la elección con tu trabajo habitual.</p>
+
+<h2>El equipo y la configuración</h2>
+<p>Usamos un PC con Windows 11, una RTX 5090 de 32 GB, un Ryzen 9 9950X3D y 128 GB de RAM. Medimos Qwen3.8 27B UD-Q4_K_XL con Anvil CLI 0.3.0 y llama.cpp b11541, con un contexto de 65.536 tokens y cuatro slots. Pedimos al modelo que no razonara y comprobamos que así fue en las respuestas. Estas cifras son históricas. Empieza una serie nueva con tu propia versión.</p>
+
+<p>Si tus resultados varían, <a href="https://github.com/LucianoAdonis/local-llm-benchmarks/issues/new?template=benchmark-submission.yml" hreflang="en">comparte la configuración y las tres mediciones</a>. Incluye las versiones y el tipo de prueba. Omite los prompts privados, las rutas locales, las direcciones y las credenciales.</p>
