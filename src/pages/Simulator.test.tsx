@@ -32,6 +32,30 @@ describe("Speed simulator", () => {
     expect(within(lms).getByText("Your run")).toBeInTheDocument();
     expect(api.hardware).toHaveBeenCalled();
     expect(api.resultsList).toHaveBeenCalled();
+    expect(lms).toHaveTextContent("Quant unknown · Thinking requested off · observed not recorded · Slots unknown");
+    fireEvent.change(screen.getByLabelText("Quant"), { target: { value: "Q8_0" } });
+    expect(within(row).queryByText("Your run")).toBeNull();
+  });
+
+  it("opens a reference-only planner on This PC without substituting the local benchmark", async () => {
+    render(<Simulator />);
+    await screen.findByText("Your run", { selector: ".sim-cell .sim-tag" });
+    fireEvent.click(screen.getByRole("button", { name: "Plan response time" }));
+    const planner = within(screen.getByRole("dialog", { name: "Plan response time" }));
+    expect(planner.getByLabelText("Reference machine")).toHaveValue("this-pc");
+    fireEvent.change(planner.getByLabelText("Reference engine"), { target: { value: "lmstudio" } });
+    await planner.findByText("First complete reply");
+    expect(planner.getByText(/Uses catalog rates only/)).toBeInTheDocument();
+    expect(planner.queryByText("Your run")).toBeNull();
+    const request = vi.mocked(api.workloadPlan).mock.lastCall![0];
+    expect(request.rates.length).toBeLessThanOrEqual(512);
+    expect(request.rates.some((r) => r.decode[0] === 212.4 && r.prefill[0] === 900)).toBe(false);
+    fireEvent.click(planner.getByText("Explore other quants"));
+    fireEvent.click(planner.getByRole("button", { name: "Q8_0" }));
+    await planner.findByText("First complete reply");
+    expect(screen.getByLabelText("Quant")).toHaveValue("Q8_0");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("shows measured cells with a source link, estimates as ranges, and won't fit", async () => {

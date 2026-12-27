@@ -146,6 +146,7 @@ export interface FieldOption {
   group: string;
   /** A short form for the opening sentence. */
   short?: string;
+  limitedText?: string;
 }
 
 /** Built-in options for the fields the user can extend. */
@@ -228,6 +229,14 @@ export function profileShort(p: Profile): string {
   return `${c == null ? "Auto" : ctxText(c)} context x ${slotsText(p)}, thinking ${p.thinking}`;
 }
 
+// Free-form flags can contain prompts, paths, server settings or credentials.
+// The prompt only needs numeric or boolean tuning options from this allowlist.
+function publicFlags(p: Profile) {
+  return Object.entries(p.extra ?? {}).filter(([k, v]) =>
+    /^(?:--?)?(?:threads(?:-batch)?|batch-size|ubatch-size|n-cpu-moe|draft-max|draft-min|mlock|no-mmap|seed|n-gpu-layers)$/.test(k) &&
+    (typeof v === "boolean" || typeof v === "number" || (typeof v === "string" && /^(?:true|false|[0-9]+)$/.test(v))));
+}
+
 export function profileText(p: Profile): string {
   const parts = [
     `${ENGINE_NAMES[p.engine]}, model ${baseName(p.model)}`,
@@ -242,7 +251,7 @@ export function profileText(p: Profile): string {
     `thinking ${p.thinking}`,
   ];
   if (p.temperature != null) parts.push(`temperature ${p.temperature}`);
-  const extra = Object.entries(p.extra ?? {});
+  const extra = publicFlags(p);
   if (extra.length) parts.push(`extra flags ${extra.map(([k, v]) => `${k.startsWith("-") ? k : `--${k}`} ${typeof v === "string" ? baseName(v) : String(v)}`).join(" ")}`);
   return parts.join("; ");
 }
@@ -257,7 +266,7 @@ export function profileToml(p: Profile): string {
   lines.push(`thinking = ${q(p.thinking)}`);
   if (p.port != null) lines.push(`port = ${p.port}`);
   if (p.temperature != null) lines.push(`temperature = ${p.temperature}`);
-  const extra = Object.entries(p.extra ?? {});
+  const extra = publicFlags(p);
   if (extra.length) {
     lines.push("", "[extra]");
     for (const [k, v] of extra) lines.push(`${q(k)} = ${typeof v === "string" ? q(baseName(v)) : String(v)}`);
@@ -269,19 +278,30 @@ function n1(v: number): string {
   return Number.isFinite(v) ? (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(1)) : "n/a";
 }
 
-/** A result as Markdown: what ran, then its numbers. No endpoint, no hardware (its own field). */
-export function resultText(r: BenchResult & BenchResultExtras): string {
-  const thinking = r.thinking_observed?.state && r.thinking_observed.state !== "unknown" ? `${r.thinking} requested, ${r.thinking_observed.state} observed` : r.thinking;
-  const head = [
-    `Run: ${r.run_type ?? "suite"} (${r.suite}), ${ENGINE_NAMES[r.engine]}${r.engine_version ? ` ${r.engine_version}` : ""}, model ${baseName(r.model)}, thinking ${thinking}, ${r.created_at.slice(0, 10)}, validity ${r.validity}.`,
+/** A prompt-ready summary. Never pass labels, raw warnings, tasks, answers,
+ * arguments or identifying setup strings through from result payloads. */
+export function resultText(r: BenchResult & BenchResultExtras, limitSetup = false): string {
+  const requested = r.thinking_requested || r.thinking;
+  const thinking = ["off", "on", "default"].includes(requested) ? requested : "unknown";
+  const observed = r.thinking_observed?.state;
+  const seen = observed && ["off", "on", "mixed"].includes(observed) ? observed : "not recorded";
+  const state = r.engine_state;
+  const direct = state?.parallel && (state.provenance ? state.provenance.slots === "engine" : !["profile", "none"].includes(state.source));
+  const assumed = state?.assumed?.parallel || (r.profile && autoValue(r.profile.parallel));
+  const slots = state?.parallel || assumed;
+  const kind = r.source === "llmbench" || r.run_type === "imported" ? "imported benchmark" :
+    ["quality", "multi-agent", "code-check", "tool-check", "thinking-pair", "parallel-sweep"].includes(r.run_type ?? "") ? r.run_type :
+      ["quick", "standard", "deep"].includes(r.suite) ? r.suite + " suite" : "speed suite";
+  const valid = ["valid", "noisy", "invalid"].includes(r.validity) ? r.validity : "unknown";
+  const out = [
+    `Run: ${kind}${limitSetup ? "" : ", " + (ENGINE_NAMES[r.engine] ?? "unknown engine")}, thinking ${thinking} requested, ${seen === "not recorded" ? "observation not recorded" : seen + " observed"}, parallel slots ${slots ? slots + (direct ? " (engine)" : " (assumed)") : "unknown"}, validity ${valid}.`,
   ];
-  if (r.profile) head.push(`Profile: ${profileText(r.profile)}.`);
-  if (r.thinking_forced) head.push("The engine thought even though thinking off was requested.");
-  if (r.validity_notes.length) head.push(`Notes: ${r.validity_notes.join("; ")}.`);
-  const out = [head.join(" ")];
+  if (valid !== "valid") out.push("Use this for diagnosis only. The run is unreliable for ranking.");
+  if (r.settings_not_verified || r.settings_mismatch?.length) out.push("The engine contradicted the requested profile. Settings are unverified.");
+  if (r.thinking_forced || (thinking === "off" && (seen === "on" || seen === "mixed"))) out.push("The engine showed thinking despite an off request.");
+  if (r.validity_notes.length) out.push(`${r.validity_notes.length} local validity notes omitted for privacy.`);
   if (r.agents?.levels.length) {
-    out.push(
-      "",
+    out.push("", `${r.agents.config?.turns ?? "Unknown"} turns per agent. Errors include timeouts. Check failed levels before interpreting throughput.`,
       "| agents | total tok/s | turn p50 | turn p95 | fairness | errors | cache reuse |",
       "|---:|---:|---:|---:|---:|---:|---:|",
       ...r.agents.levels.map(
@@ -289,19 +309,46 @@ export function resultText(r: BenchResult & BenchResultExtras): string {
       ),
     );
   } else if (r.scenarios.length) {
+    const name = (id: string, i: number) => /^(?:chat|long-output|prefill-\d+k|parallel-\d+)$/.test(id) ? id : `scenario ${i + 1}`;
     out.push(
       "",
-      "| scenario | requests at once | prompt tokens | first token (median) | reading tok/s | writing tok/s | total tok/s | errors |",
+      "| scenario | requests at once | target prompt tokens | first token (median) | reading tok/s | writing tok/s | total tok/s | errors |",
       "|---|---:|---:|---:|---:|---:|---:|---:|",
-      ...r.scenarios.map(
-        (s) => `| ${s.id} | ${s.concurrency} | ${s.prompt_tokens_target} | ${s.ttft_s.median.toFixed(2)} s | ${n1(s.prefill_tps.median)} | ${n1(s.decode_tps.median)} | ${n1(s.aggregate_tps)} | ${s.errors.length} |`,
-      ),
+      ...r.scenarios.map((s, i) => {
+        const time = s.ttft_s.n ? s.ttft_s.median.toFixed(2) + " s" : "n/a";
+        const prefill = s.prefill_tps.n ? n1(s.prefill_tps.median) : "n/a";
+        const decode = s.decode_tps.n ? n1(s.decode_tps.median) : "n/a";
+        const aggregate = s.aggregate_tps > 0 && (s.round_tps?.n || s.decode_tps.n) ? n1(s.aggregate_tps) : "n/a";
+        return `| ${name(s.id, i)} | ${s.concurrency} | ${s.prompt_tokens_target} | ${time} | ${prefill} | ${decode} | ${aggregate} | ${s.errors.length} |`;
+      }),
+      "",
+      "Decode evidence by scenario. CV is the coefficient of variation.",
+      ...r.scenarios.map((s, i) => {
+        const cv = s.decode_tps.n >= 2 ? n1(s.decode_tps.cv * 100) + "%" : "n/a";
+        const early = s.ended_early ?? (s.requests.some(q => q.ended_early != null) ? s.requests.filter(q => q.ended_early).length : "unknown");
+        return `- ${name(s.id, i)} · ${s.decode_tps.n} samples · CV ${cv} · output cap ${s.max_tokens} · early endings ${early}`;
+      }),
     );
   }
   if (r.quality) {
-    out.push("", `Quality check: ${r.quality.passed} of ${r.quality.questions} passed (${Math.round(r.quality.accuracy * 100)}%), ${n1(r.quality.output_tps)} tok/s.`);
+    const q = r.quality;
+    out.push("", `Quality check: ${q.passed} of ${q.questions} passed (${Math.round(q.accuracy * 100)}%), ${q.errors} request errors, ${n1(q.output_tps)} tok/s.`);
+    if (q.accuracy_low != null && q.accuracy_high != null) {
+      out.push(`95% accuracy interval: ${n1(100 * q.accuracy_low)}% to ${n1(100 * q.accuracy_high)}%.`);
+    }
   }
-  if (r.gpu) {
+  if (r.tool_check) {
+    out.push("", `Tool check · ${r.tool_check.errors} request errors.`);
+    for (const mode of r.tool_check.modes) {
+      const name = mode.mode === "all" ? "All tools" : mode.mode === "loadout" ? "Loadout" : "Other mode";
+      out.push(`- ${name} · ${mode.passed} of ${mode.total} passed · ${mode.invalid_calls} invalid calls · ${mode.text_tool_calls} calls written as text`);
+    }
+  }
+  if (r.code_check) {
+    const c = r.code_check;
+    out.push("", `Code check · ${c.solved} of ${c.tasks} solved across ${c.passes} passes · ${c.sometimes} inconsistent · ${c.failed_calls} failed calls · ${c.errors} request errors.`);
+  }
+  if (!limitSetup && r.gpu && r.gpu.vram_total_mb > 0) {
     out.push("", `GPU: peak VRAM ${Math.round(r.gpu.vram_peak_mb / 1024)} of ${Math.round(r.gpu.vram_total_mb / 1024)} GB${r.gpu.spill_risk ? " (near full)" : ""}.`);
   }
   return out.join("\n");
@@ -319,7 +366,7 @@ export function storageOptions(view: StorageView): FieldOption[] {
     const speed = reads.length ? `, measured read ${num(Math.round(Math.max(...reads)))} MB/s` : "";
     const holds = libMount && d.volumes.some((v) => v.mount.toUpperCase() === libMount) ? " (the model library is here)" : "";
     const media = d.media === "unknown" ? "drive" : d.media.toUpperCase();
-    const text = `${d.model}: ${BUS[d.bus] ?? d.bus} ${media}${link}${lanes}, ${mounts}${speed}${holds}`;
+    const text = `${d.model}: ${BUS[d.bus] ?? d.bus} ${media}${link}${lanes}${speed}${holds}`;
     return { id: `drive:${d.id}`, label: `${d.model} (${mounts})${holds ? ", library" : ""}`, text, group: "detected" };
   });
 }
@@ -344,7 +391,7 @@ export function fieldOptions(data: LiveData): Record<FieldId, FieldOption[]> {
       if (seenModel.has(m.id)) continue;
       seenModel.add(m.id);
       const details = [ENGINE_NAMES[e.kind], m.quantization, m.loaded && m.context_length ? `loaded with ${ctxText(m.context_length)} context` : null].filter(Boolean).join(", ");
-      opts.model.push({ id: `model:${m.id}`, label: `${m.id} (${ENGINE_NAMES[e.kind]})`, text: `${m.id} (${details})`, group: "detected", short: m.id });
+      opts.model.push({ id: `model:${m.id}`, label: `${m.id} (${ENGINE_NAMES[e.kind]})`, text: `${baseName(m.id)} (${details})`, group: "detected", short: baseName(m.id) });
     }
   }
   for (const f of data.library ?? []) {
@@ -372,7 +419,7 @@ export function fieldOptions(data: LiveData): Record<FieldId, FieldOption[]> {
   if (data.storage) opts.storage = storageOptions(data.storage);
   for (const r of data.results ?? []) {
     const label = `${r.created_at.slice(0, 10)} ${r.label ?? r.run_type ?? r.suite}, ${baseName(r.model)} on ${ENGINE_NAMES[r.engine]}`;
-    opts.results.push({ id: `result:${r.id}`, label, text: resultText(r), group: "detected" });
+    opts.results.push({ id: `result:${r.id}`, label, text: resultText(r), limitedText: resultText(r, true), group: "detected" });
   }
   for (const f of ["goal", "tools", "constraints", "symptom", "budget"] as FieldId[]) {
     for (const v of data.custom?.[f] ?? []) opts[f].push({ id: `custom:${v}`, label: v, text: v, group: "custom" });
@@ -405,15 +452,18 @@ function pick(opts: FieldOption[], value: string | undefined): FieldOption | nul
 
 export interface RenderOptions {
   findings?: boolean;
+  limitSetup?: boolean;
   /** Removed from the output (the install id). */
   secrets?: string[];
 }
 
 /** The finished prompt, sanitized. */
 export function renderPrompt(t: PromptTemplate, values: FieldValues, options: Record<FieldId, FieldOption[]>, ro: RenderOptions = {}): string {
-  const opt = (f: FieldId): FieldOption | null => (t.fields.includes(f) && FIELDS[f].kind === "select" ? pick(options[f], values[f]) : null);
+  const include = (f: FieldId) => t.fields.includes(f) && !(ro.limitSetup && ["engine", "model", "settings", "hardware", "storage", "config"].includes(f));
+  const opt = (f: FieldId): FieldOption | null => (include(f) && FIELDS[f].kind === "select" ? pick(options[f], values[f]) : null);
   const get = (f: FieldId): string | null => {
-    if (!t.fields.includes(f)) return null;
+    if (!include(f)) return null;
+    if (ro.limitSetup && f === "results") return opt(f)?.limitedText ?? null;
     const v = FIELDS[f].kind === "select" ? opt(f)?.text : values[f];
     return v && v.trim() ? v.trim() : null;
   };
@@ -460,7 +510,7 @@ export function renderPrompt(t: PromptTemplate, values: FieldValues, options: Re
   section("Task", get("task"));
   section("Budget", get("budget"));
   const result = get("results");
-  section("Benchmark numbers (measured with Anvil)", result);
+  section("Benchmark evidence", result);
   const config = get("config");
   if (config) out.push("", "## Configuration", "", "```toml", config, "```");
   section("Constraints", get("constraints") ? `- ${get("constraints")}` : null);
@@ -486,8 +536,18 @@ export function sanitizePrompt(text: string, secrets: string[] = []): string {
   }
   out = out.replace(/\b[A-Za-z]:[\\/]+Users[\\/]+([^\\/\s"'`]+)/gi, (m, name: string) => (KEEP_DIRS.has(name.toLowerCase()) ? m : "~"));
   out = out.replace(/(^|[^\w~:])\/(?:Users|home)\/([^/\s"'`]+)/gi, (m, pre: string, name: string) => (KEEP_DIRS.has(name.toLowerCase()) ? m : `${pre}~`));
+  // Free-form configuration, logs and old saved prompts may carry credentials
+  // despite the generated fields being limited to public setup information.
+  out = out.replace(/\b(?:https?|wss?):(?:\\?\/){2}[^\s"'`<>]+/gi, "[redacted address]");
+  out = out.replace(/(?:\[[0-9a-f:]+\]|\b(?:localhost|(?:[0-9]{1,3}\.){3}[0-9]{1,3}|[\w.-]+\.local)):\d{1,5}(?:\/[^\s"'`<>]*)?/gi, "[redacted address]");
   out = out.replace(/\b(?:sk-|hf_|ghp_|gho_|github_pat_|xoxb-|xoxp-|AKIA)[A-Za-z0-9_\-.]{16,}/g, "[redacted key]");
-  out = out.replace(/(Bearer\s+)[A-Za-z0-9_\-.]{12,}/gi, "$1[redacted token]");
+  out = out.replace(/(\bBearer[ \t]+)(?!\[redacted token\])[A-Za-z0-9_+./=-]+/gi, "$1[redacted token]");
+  // Provider-prefixed environment variables and quoted values can contain
+  // arbitrary text, including escaped delimiters. Redact the whole value.
+  out = out.replace(/((?<![\w-])[\w-]*Authorization["']?[ \t]*[=:][ \t]*)([^\r\n]+)/gi,
+    (_, key: string, value: string) => key + (/^Bearer[ \t]+\[redacted token\]/i.test(value) ? value : "[redacted key]"));
+  out = out.replace(/((?<![\w-])[\w-]*(?:api[-_]?key|access[-_]?token|auth[-_]?token|client[-_]?secret|secret[-_]?key|password|passwd|token)["']?[ \t]*[=:][ \t]*|--[\w-]*(?:api[-_]?key|password|token)[ \t]+)("(?:\\.|[^"\\\r\n])*"?|'(?:\\.|[^'\\\r\n])*'?|\[redacted(?: \w+)?\]|[^\s,;]+)/gi,
+    (_, key: string) => key + "[redacted key]");
   return out;
 }
 

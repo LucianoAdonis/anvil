@@ -5,6 +5,9 @@
 //!
 //! Everything here is pure except `refresh`, which only fetches and then calls `store_refreshed`.
 
+pub mod manifest;
+pub mod screen;
+
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -207,9 +210,7 @@ pub fn parse(body: &str) -> Result<HubData> {
     if ids.windows(2).any(|w| w[0] == w[1]) {
         return Err(Error::Parse("duplicate model id in model hub".into()));
     }
-    if data.models.iter().any(|m| m.gguf.quants.iter().any(|q| q.files.is_empty())) {
-        return Err(Error::Parse("a quant has no files".into()));
-    }
+    manifest::validate(&data)?;
     if let Some(b) = data.models.iter().flat_map(|m| m.mlx.iter()).find(|b| !super::mlx::valid_repo_id(&b.repo) || b.bits == 0 || b.bytes == 0) {
         return Err(Error::Parse(format!("MLX build {} is not a repo id with bits and bytes", b.repo)));
     }
@@ -287,6 +288,8 @@ pub struct HubFilter {
     pub sort: HubSort,
     /// Frontier model id for the comparison; `DEFAULT_REFERENCE` when empty.
     pub reference: Option<String>,
+    /// Extra Discover criteria applied alongside the library inventory by screen::apply.
+    pub requirements: screen::Requirements,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -296,6 +299,9 @@ pub struct QuantFit {
     pub fit: FitLabel,
     /// Filled in by the caller from the library scan.
     pub downloaded: bool,
+    /// Filled only by Discover. Contains no user paths.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inventory: Option<manifest::Inventory>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -376,7 +382,7 @@ fn matches(m: &HubModel, best: FitLabel, f: &HubFilter) -> bool {
     }
     if let Some(q) = f.query.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         let q = q.to_lowercase();
-        let hay = [&m.name, &m.family, &m.publisher, &m.id];
+        let hay = [&m.name, &m.family, &m.publisher, &m.id, &m.gguf.repo, &m.base_repo];
         if !hay.iter().any(|h| h.to_lowercase().contains(&q)) {
             return false;
         }
@@ -384,8 +390,8 @@ fn matches(m: &HubModel, best: FitLabel, f: &HubFilter) -> bool {
     true
 }
 
-fn smallest(m: &HubModel) -> u64 {
-    m.gguf.quants.iter().map(|q| q.bytes).min().unwrap_or(u64::MAX)
+fn smallest(m: &HubEntry) -> u64 {
+    m.quants.iter().map(|q| q.bytes).min().unwrap_or(u64::MAX)
 }
 
 fn downloads(m: &HubModel) -> u64 {
@@ -408,7 +414,7 @@ pub fn rank(entries: &mut [HubEntry], sort: HubSort) {
             }
             .then_with(|| downloads(mb).cmp(&downloads(ma))),
             HubSort::Fit => fit_rank(a.best_fit).cmp(&fit_rank(b.best_fit)).then_with(|| downloads(mb).cmp(&downloads(ma))),
-            HubSort::Size => smallest(ma).cmp(&smallest(mb)),
+            HubSort::Size => smallest(a).cmp(&smallest(b)),
             HubSort::Popularity => downloads(mb).cmp(&downloads(ma)),
             HubSort::Newest => mb.released.cmp(&ma.released),
         };
@@ -435,7 +441,7 @@ pub fn entries(data: &HubData, vram_bytes: u64, ram_bytes: u64, filter: &HubFilt
                 .gguf
                 .quants
                 .iter()
-                .map(|q| QuantFit { label: q.label.clone(), bytes: q.bytes, fit: fit_label(q.memory_bytes(), vram_bytes, ram_bytes), downloaded: false })
+                .map(|q| QuantFit { label: q.label.clone(), bytes: q.bytes, fit: fit_label(q.memory_bytes(), vram_bytes, ram_bytes), downloaded: false, inventory: None })
                 .collect();
             let best = best_fit(&quants);
             matches(m, best, filter).then(|| HubEntry {
@@ -617,7 +623,7 @@ mod tests {
 
     #[test]
     fn best_fit_and_licenses() {
-        let q = |fit| QuantFit { label: "x".into(), bytes: 1, fit, downloaded: false };
+        let q = |fit| QuantFit { label: "x".into(), bytes: 1, fit, downloaded: false, inventory: None };
         assert_eq!(best_fit(&[]), FitLabel::TooBig);
         assert_eq!(best_fit(&[q(FitLabel::Offload), q(FitLabel::Tight)]), FitLabel::Tight);
         assert!(is_permissive("Apache-2.0"));

@@ -6,6 +6,7 @@
 // inputs); src/lib/simulator.test.ts reproduces a sample of its published table.
 import { defaultGpuLimitGb, raisedGpuLimitGb } from "./macGpu";
 import raw from "../../data/simulator.json";
+import { quantOf } from "./format";
 import type { BenchResult, EngineKind, HardwareInfo } from "./api";
 
 export type MachineKind = "apple" | "gpu" | "multi_gpu" | "cpu" | "apu";
@@ -242,6 +243,8 @@ export interface SimCell {
   decode: SpeedValue | null;
   prefill: SpeedValue | null;
   cpuShare: number;
+  /** Evidence attached only to a personal overlay. */
+  runSetup?: string;
   /** Why the cell is empty or how the estimate was built. */
   note: string;
 }
@@ -437,12 +440,13 @@ const MODEL_PATTERNS: [RegExp, string][] = [
 /** The simulator preset a model name belongs to, or null. */
 export function presetForModel(name: string): string | null {
   const n = name.toLowerCase();
+  if (/\d+\s*[x×]\s*\d+(?:\.\d+)?b\b/.test(n)) return null;
   return MODEL_PATTERNS.find(([re]) => re.test(n))?.[1] ?? null;
 }
 
 const ENGINE_MAP: Partial<Record<EngineKind, string>> = {
   llamacpp: "llamacpp",
-  llamaswap: "llamacpp",
+  // llama-swap proxies multiple possible backends. Its result cannot identify one.
   lmstudio: "lmstudio",
   ollama: "ollama",
   mlxlm: "mlx",
@@ -457,32 +461,71 @@ export interface YourRun {
   resultId: string;
   modelName: string;
   date: string;
+  setup: string;
 }
 
-/**
- * The newest single-request speed per (preset, engine) from this PC's benchmark results. Invalid
- * runs and runs recorded on other hardware are skipped.
- */
-export function yourRuns(results: BenchResult[], hw: HardwareInfo | null): YourRun[] {
-  const gpus = new Set((hw?.gpus ?? []).map((g) => g.name));
+function sameHardware(record: BenchResult["hardware"], hw: HardwareInfo) {
+  if (!record || !record.cpu || !hw.cpu_brand || record.os !== hw.os) return false;
+  // Older summaries can omit the core-count suffix on a Ryzen CPU.
+  const cpu = (s: string) => s.trim().replace(/\s+\d+-Core Processor$/i, "");
+  if (cpu(record.cpu) !== cpu(hw.cpu_brand) || record.ram_gb !== Math.round(hw.ram_total_bytes / GIB)) return false;
+  const names = hw.gpus.map((g) => g.name).sort();
+  const vram = Math.round(hw.gpus.reduce((sum, g) => sum + g.vram_total_mb, 0) / 1024);
+  return record.vram_gb === vram && record.gpus.length === names.length && [...record.gpus].sort().every((name, i) => name === names[i]);
+}
+
+/** A profile can narrow a match but can never stand in for engine evidence. */
+function runSetup(r: BenchResult, preset: string, selectedQuant?: string) {
+  const state = r.engine_state;
+  const reported = (setting: "quant" | "slots") => !!state &&
+    (state.provenance ? state.provenance[setting] === "engine" : !["profile", "none"].includes(state.source));
+  const tagged = quantOf(r.model) ?? r.model.match(/(?:^|[.-])(MXFP4|\d+bit)(?:$|[.-])/i)?.[1]?.toUpperCase();
+  const measured = reported("quant") ? state?.quant?.trim().toUpperCase() : null;
+  const assumed = (state?.assumed?.quant ?? state?.quant)?.trim().toUpperCase();
+  const quant = measured || tagged || assumed;
+  if (new Set([measured, tagged, assumed].filter(Boolean)).size > 1) return null;
+  // Unknown old quants may appear only on the preset's original row, explicitly marked.
+  const standard = SIM.models.find((m) => m.id === preset)?.quant;
+  if (selectedQuant && selectedQuant !== (quant ?? standard)) return null;
+  const origin = measured ? "engine" : tagged ? "model name" : "assumed";
+  const slotCount = state?.parallel || state?.assumed?.parallel || r.profile?.parallel;
+  const slots = typeof slotCount === "number" && slotCount > 0 ? String(slotCount) + (reported("slots") && state?.parallel ? "" : " (assumed)") : "unknown";
+  const observed = r.thinking_observed?.state === "off" ? "off" : "not recorded";
+  return [quant ? quant + " (" + origin + ")" : "Quant unknown", "Thinking requested off · observed " + observed, "Slots " + slots].join(" · ");
+}
+
+/** The newest eligible local short chat per preset and engine. Missing evidence
+ * never confirms a setting, and no user benchmark contributes to planner rates. */
+export function yourRuns(results: BenchResult[], hw: HardwareInfo | null, selectedQuant?: string): YourRun[] {
+  if (!hw) return [];
   const out = new Map<string, YourRun>();
   const sorted = [...results].sort((a, b) => a.created_at.localeCompare(b.created_at));
   for (const r of sorted) {
-    if (r.validity === "invalid") continue;
-    if (r.hardware && hw && !r.hardware.gpus.some((g) => gpus.has(g)) && r.hardware.cpu.split(" ").slice(0, 4).join(" ") !== hw.cpu_brand.split(" ").slice(0, 4).join(" ")) continue;
+    if (r.validity !== "valid" || r.settings_not_verified || r.settings_mismatch?.length || !sameHardware(r.hardware, hw)) continue;
+    if ((r.source && r.source !== "anvil") || !/^loopback(?::\d+)?$/.test(r.endpoint)) continue;
+    if (r.run_type && !["suite", "thinking-pair"].includes(r.run_type)) continue;
+    if (r.thinking !== "off" || (r.thinking_requested && r.thinking_requested !== "off") || r.thinking_forced) continue;
+    const observed = r.thinking_observed;
+    if (observed && (observed.thinking_requests > 0 || observed.reasoning_tokens > 0 || observed.reasoning_chars > 0 || !["off", "unknown"].includes(observed.state))) continue;
     const model = presetForModel(r.model);
     const engine = ENGINE_MAP[r.engine];
     if (!model || !engine) continue;
-    const s = r.scenarios.find((x) => x.concurrency === 1 && x.decode_tps.n > 0 && x.decode_tps.median > 0);
+    const setup = runSetup(r, model, selectedQuant);
+    if (!setup) continue;
+    const s = r.scenarios.find((x) => x.id === "chat" && x.prompt_tokens_target === 64 && x.max_tokens === 256 &&
+      x.concurrency === 1 && !x.errors.length && !x.ended_early &&
+      !x.requests.some((req) => req.ended_early || req.thinking_signals?.length || req.reasoning_tokens || req.reasoning_chars) && x.decode_tps.n > 0 &&
+      Number.isFinite(x.decode_tps.median) && x.decode_tps.median > 0);
     if (!s) continue;
     out.set(`${model}/${engine}`, {
       model,
       engine,
       decode: s.decode_tps.median,
-      prefill: s.prefill_tps.n > 0 && s.prefill_tps.median > 0 ? s.prefill_tps.median : null,
+      prefill: s.prefill_tps.n > 0 && Number.isFinite(s.prefill_tps.median) && s.prefill_tps.median > 0 ? s.prefill_tps.median : null,
       resultId: r.id,
       modelName: r.model,
       date: r.created_at.slice(0, 10),
+      setup,
     });
   }
   return [...out.values()];
@@ -490,14 +533,14 @@ export function yourRuns(results: BenchResult[], hw: HardwareInfo | null): YourR
 
 /** Replace a cell's numbers with your own run, keeping the fit status. */
 export function withYourRun(cell: SimCell, run: YourRun | undefined): SimCell {
-  if (!run || cell.state === "not_applicable") return cell;
-  const note = `Your benchmark of ${run.modelName}, ${run.date}`;
+  if (!run || cell.state === "not_applicable" || cell.state === "no_fit") return cell;
+  const note = `Your short chat benchmark, ${run.date}. ${run.setup}`;
   return {
     ...cell,
     state: "ok",
-    status: cell.status === "no_fit" ? "fits" : cell.status,
+    runSetup: run.setup + (cell.status === "no_fit" ? " · 8K fit unknown" : ""),
     decode: { low: run.decode, high: run.decode, kind: "yours", note },
-    prefill: run.prefill != null ? { low: run.prefill, high: run.prefill, kind: "yours", note } : cell.prefill,
+    prefill: run.prefill != null ? { low: run.prefill, high: run.prefill, kind: "yours", note } : null,
     note,
   };
 }

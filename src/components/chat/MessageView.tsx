@@ -7,6 +7,7 @@ import { seconds, tps } from "../../lib/format";
 import { hardBreaks, modelLabel } from "../../lib/chatView";
 import { Icon } from "../ui";
 import { AvatarView } from "./Avatar";
+import { LocalAttachment } from "./LocalAttachment";
 import { CopyButton } from "./CopyButton";
 import { ToolCalls } from "../tools/ToolCalls";
 import { charsPerToken } from "../../lib/chatPace";
@@ -17,11 +18,16 @@ import { splitParagraphs } from "../../lib/chatDelivery";
 // The Markdown renderer (and its highlighter grammars) loads with the first message, not at start-up.
 const Markdown = lazy(() => import("./Markdown"));
 
-export const MessageView = memo(function MessageView({ m, streaming, isLastReply, disabled, avatar, onEdit, onRegenerate, onDelete, onDecide, pace = 0, delivery = null, split = false, onPaceDone, onShowAll, onReveal }: {
+export const MessageView = memo(function MessageView({ m, streaming, isLastReply, disabled, matched, bookmarked, onBookmark, onBranch, canBranch, avatar, onEdit, onRegenerate, onDelete, onDecide, pace = 0, delivery = null, split = false, onPaceDone, onShowAll, onReveal }: {
   m: StoredMessage;
   streaming: boolean;
   isLastReply: boolean;
   disabled: boolean;
+  matched?: boolean;
+  bookmarked?: boolean;
+  onBookmark?: (m: StoredMessage) => void;
+  onBranch?: (id: string) => void;
+  canBranch?: boolean;
   /** How this side is drawn (the app's or the chat's avatar). */
   avatar?: ChatAvatar | null;
   onEdit: (m: StoredMessage) => void;
@@ -95,7 +101,7 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
   );
   return (
     // aria-busy while the reply is written or revealed: the log announces the finished reply once.
-    <div className={`msg ${m.role}`} aria-busy={!user && (streaming || paced.revealing || holding) ? true : undefined}>
+    <div data-message-id={m.id} className={`msg ${m.role}${matched ? " thread-match" : ""}${bookmarked ? " bookmarked" : ""}`} aria-busy={!user && (streaming || paced.revealing || holding) ? true : undefined}>
       <AvatarView avatar={avatar} role={m.role} />
       <div className="msg-body">
         <div className="bubble">
@@ -104,7 +110,7 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
             <ul className="msg-attachments">
               {m.attachments.map((a, i) => (
                 <li key={i} className={a.kind}>
-                  {a.kind === "image" ? <img src={a.data} alt={a.name} /> : <><Icon name="file" size={13} /> {a.name}</>}
+                  <LocalAttachment file={a} />
                 </li>
               ))}
             </ul>
@@ -137,9 +143,22 @@ export const MessageView = memo(function MessageView({ m, streaming, isLastReply
             {footer}
           </div>
         )}
-        {!streaming && !paced.revealing && !holding && (m.content || m.error || interrupted) && (
+        {!streaming && !paced.revealing && !holding && (m.content || m.error || interrupted || m.attachments.length > 0 || !!m.tool_calls?.length) && (
           <div className="msg-actions">
             {m.content && <CopyButton text={m.content} label="Copy" className="msg-action" />}
+            {onBookmark && (
+              <button type="button" className="msg-action" aria-label="Bookmark message" aria-pressed={!!bookmarked}
+                title={bookmarked ? "Remove bookmark" : "Bookmark message"} onClick={() => onBookmark(m)}>
+                <Icon name="heart" size={13} /><span>{bookmarked ? "Bookmarked" : "Bookmark"}</span>
+              </button>
+            )}
+            {onBranch && (
+              <button type="button" className="msg-action" aria-label="Branch here"
+                title={canBranch ? "Start a separate chat from here" : "Wait for the reply to finish"}
+                disabled={!canBranch} onClick={() => onBranch(m.id)}>
+                <Icon name="layers" size={13} /><span>Branch</span>
+              </button>
+            )}
             {user && <button type="button" className="msg-action" disabled={disabled} onClick={() => onEdit(m)}><Icon name="pencil" size={13} /><span>Edit</span></button>}
             {!user && isLastReply && <button type="button" className="msg-action" disabled={disabled} onClick={onRegenerate} title="Regenerate (Ctrl+Shift+G)"><Icon name="refresh" size={13} /><span>Regenerate</span></button>}
             {onDelete && (

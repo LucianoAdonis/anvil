@@ -109,3 +109,72 @@ describe("prompt builder", () => {
     expect(baseName("qwen3:8b")).toBe("qwen3:8b");
   });
 });
+describe("Prompt evidence and privacy", () => {
+  it("leaves out identifying setup details in both the opening sentence and body", () => {
+    const o = fieldOptions(live);
+    const t = tpl("multi-agent");
+    const v = { ...defaultValues(t, o), notes: "Keep this instruction" };
+    const md = renderPrompt(t, v, o, { findings: false, limitSetup: true });
+    expect(md).not.toMatch(/LM Studio|peak VRAM|9950X3D|RTX 5090|qwen3\.6-35b|32K context|GPU layers|driver 621/);
+    expect(md).toContain("Keep this instruction");
+    expect(md).toContain("total tok/s");
+    const config = renderPrompt(tpl("review-config"), { config: "private configuration" }, o, { limitSetup: true });
+    expect(config).not.toContain("private configuration");
+  });
+
+  it("retains uncertainty and source warnings, excludes raw text, and does not invent missing readings", () => {
+    const base = f.results[0], sc = base.scenarios[0];
+    const text = resultText({
+      ...base, run_type: "imported", source: "llmbench", label: "private", validity: "noisy",
+      settings_not_verified: true, validity_notes: ["private"], thinking_forced: true,
+      engine_state: { source: "profile", parallel: 8 },
+      scenarios: [{ ...sc, id: "private", decode_tps: { ...sc.decode_tps, n: 0 }, ended_early: 2, errors: ["private"] }],
+    });
+    expect(text).toContain("imported benchmark");
+    expect(text).toContain("thinking off requested, observation not recorded");
+    expect(text).toContain("parallel slots 8 (assumed)");
+    expect(text).toContain("diagnosis only");
+    expect(text).toContain("Settings are unverified");
+    expect(text).toContain("0 samples · CV n/a");
+    expect(text).toContain("early endings 2");
+    expect(text).not.toMatch(/private|212|qwen3\.6|loopback/);
+    expect(resultText({ ...f.pairOff, engine_state: { source: "lmstudio-api", parallel: 4 } })).toContain("parallel slots 4 (engine)");
+  });
+
+  it("summarizes intervals, tool modes and code outcomes without answers, calls or hidden tests", () => {
+    const quality = resultText({ ...f.qualityResult, quality: { ...f.qualityResult.quality!, accuracy_low: 0.4, accuracy_high: 0.9 } });
+    expect(quality).toContain("95% accuracy interval: 40.0% to 90.0%");
+    expect(quality).not.toContain("rain falls");
+    const tool = resultText(f.toolCheckResult);
+    expect(tool).toContain("All tools · 4 of 7 passed");
+    expect(tool).toContain("Loadout · 6 of 7 passed");
+    expect(tool).not.toMatch(/convert_currency|95000|USD/);
+    const code = resultText(f.codeCheckResult);
+    expect(code).toContain("2 of 3 solved");
+    expect(code).not.toMatch(/Fixed|src\/|hidden test/);
+  });
+
+  it("omits arbitrary profile strings and drive mounts while preserving numeric tuning flags", () => {
+    const profile = { ...f.profiles[0], extra: { "api-key": "private", "system-prompt": "private", "n-cpu-moe": 10, threads: "secret" } };
+    const toml = profileToml(profile);
+    expect(toml).not.toMatch(/private|secret|system-prompt|api-key/);
+    expect(toml).toContain('"n-cpu-moe" = 10');
+    const opts = fieldOptions({ profiles: [profile], storage: f.storageView });
+    expect(opts.settings[0].text).not.toMatch(/private|secret/);
+    expect(opts.storage[0].text).not.toContain(f.storageView.drives[0].volumes[0].mount);
+  });
+
+  it("filters connection details, unfamiliar credential assignments and escaped URLs reproducibly", () => {
+    const text = [
+      'url = "http://secret:pw@host.local:1234/v1?x=hidden"', "ws://private:99/path", "127.0.0.1:9000/private", "[::1]:7790/x",
+      'api_key = "sensitive secret"', '{"access_token":"sensitive"}', "Bearer  abc+/def=", "--api-key private --threads 4",
+      "ANTHROPIC_AUTH_TOKEN=secret OPENAI_API_KEY=private", 'mode="test" {"password":"before\\"privateSuffix"}',
+      "Proxy-Authorization: Basic private", "vendorApiKey=private", "Authorization: Digest hidden", "Authorization: Basic hidden", "max_tokens = 512", "https:\\/\\/private.host/query",
+    ].join("\n");
+    const filtered = sanitizePrompt(text);
+    expect(filtered).not.toMatch(/secret|private|sensitive|hidden|abc\+|7790|9000|host\.local/);
+    expect(filtered).toContain("--threads 4");
+    expect(filtered).toContain("max_tokens = 512");
+    expect(sanitizePrompt(filtered)).toBe(filtered);
+  });
+});

@@ -1,0 +1,33 @@
+.capabilities .probe-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+.capabilities .probe-actions select { width: auto; max-width: 100%; }
+.capabilities .probe-context,
+.capabilities .probe-review {
+  padding: 12px;
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.capabilities .probe-review { margin: 0; }
+.capabilities .probe-review pre {
+  max-height: 220px;
+  white-space: pre-wrap;
+  overflow: auto;
+}
+.capabilities .probe-review :where(ul, ol) {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+.capabilities .probe-review :where(p,h4) { margin: 4px 0; }
+.capabilities .probe-review table :where(td,th) { white-space: normal; }
+.capabilities .probe-model {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  max-width: 360px;
+}

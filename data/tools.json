@@ -75,7 +75,7 @@
           "name": "SEARXNG_URL",
           "description": "Base URL of your SearXNG instance (not the MCP endpoint). Semicolon-separated values define replicas.",
           "default": "http://localhost:8888",
-          "secret": false,
+          "secret": true,
           "required": true
         },
         {
@@ -574,7 +574,7 @@
           "name": "QDRANT_URL",
           "description": "URL of a Qdrant server, including the port (for example http://localhost:6333).",
           "default": null,
-          "secret": false,
+          "secret": true,
           "required": false
         },
         {
@@ -907,7 +907,7 @@
           "name": "DOCKER_HOST",
           "description": "Docker or Podman socket the server talks to.",
           "default": null,
-          "secret": false,
+          "secret": true,
           "required": false
         }
       ],

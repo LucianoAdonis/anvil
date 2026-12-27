@@ -1,0 +1,22 @@
+.check-study h4 { font-size: 1em; margin: 0; }
+.check-study p { margin: 4px 0; max-width: 92ch; }
+.check-study .row { flex-wrap: wrap; align-items: center; }
+.check-study details { padding-block: 8px; border-top: 1px solid var(--line); }
+.check-study details[open] > summary { margin-bottom: 12px; }
+.check-study table { font-variant-numeric: tabular-nums; }
+.check-study tbody th { font-weight: 500; text-align: left; }
+.check-study .study-matrix td { white-space: nowrap; }
+.check-study .study-matrix th:first-child {
+  position: sticky;
+  left: 0;
+  max-width: min(32vw, 180px);
+  min-width: 96px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: var(--surface);
+  box-shadow: 1px 0 0 var(--line);
+}
+.check-study .study-matrix thead th:first-child { z-index: 2; }
+.check-study .study-wrong { font-weight: 650; }
+.check-study .study-failed { color: var(--bad); }
+.check-study .study-missing, .check-study .study-ungraded, .check-study .study-empty { font-style: italic; color: var(--text-2); }

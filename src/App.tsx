@@ -39,7 +39,7 @@ const Simulator = lazy(() => import("./pages/Simulator"));
 // Chat stays mounted on every page once opened: it re-renders only when its own props change.
 const Chat = memo(ChatPage);
 import { HelpContext, type HelpActions } from "./components/help/HelpContext";
-import { CommandPalette, type PaletteItem } from "./components/help/CommandPalette";
+import { CommandPalette, privatePalette, type PaletteItem } from "./components/help/CommandPalette";
 import { ShortcutsSheet } from "./components/help/ShortcutsSheet";
 import { GlossaryDrawer } from "./components/help/GlossaryDrawer";
 import { Onboarding, type GuidePoint } from "./components/help/Onboarding";
@@ -47,6 +47,7 @@ import { ExperiencePrompt, GuideResume } from "./components/help/ExperiencePromp
 import { GLOSSARY } from "./lib/glossary";
 import { setIntent } from "./lib/intents";
 import { NavContext } from "./lib/nav";
+import { paletteModel, profileStartIntent, routerAction } from "./lib/paletteActions";
 import { matchShortcut, MOD, NUMBERED_PAGES } from "./lib/shortcuts";
 
 export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "discover" | "integrations" | "builds" | "optimize" | "glossary" | "tools" | "simulator";
@@ -403,40 +404,63 @@ function Shell() {
 
   // Profiles, runs and router models as palette entries: Start, Edit, Stop, Load and Unload.
   // Read each time the palette opens, so the list matches what is saved and running now.
+  const [hideLocal, setHideLocal] = useState(privatePalette);
   const [paletteLive, setPaletteLive] = useState<PaletteItem[]>([]);
   useEffect(() => {
-    if (!palette) return;
+    setPaletteLive([]);
+    if (!palette || hideLocal) return;
     let live = true;
     const done = (title: string, text?: string) => {
       notify({ title, text, tone: "ok" });
       void refreshEngines({ force: true });
     };
     const failed = (title: string) => (e: unknown) => notify({ title, text: errorText(e), tone: "bad" });
-    Promise.allSettled([api.profilesList(), api.engineRuns(), api.routerStatus()]).then(([profiles, runs, router]) => {
+    Promise.allSettled([api.profilesList(), api.engineRuns(), api.routerStatus(), api.enginesStarted()]).then(([profiles, runs, router, started]) => {
       if (!live) return;
       const items: PaletteItem[] = [];
       for (const p of profiles.status === "fulfilled" ? profiles.value ?? [] : []) {
         items.push(
-          { id: `profile-start-${p.name}`, label: `Start ${p.name}`, group: "Profiles", icon: "play", keywords: `profile run launch ${p.model} ${p.engine}`, run: () => goTo("profiles", `start:${p.name}`) },
-          { id: `profile-edit-${p.name}`, label: `Edit ${p.name}`, group: "Profiles", icon: "pencil", keywords: `profile open change ${p.model} ${p.engine}`, run: () => goTo("profiles", `select:${p.name}`) },
+          { confirm: "Start the saved profile and load its model?", id: `profile-start-${p.name}`, label: `Start ${p.name}`, group: "Profiles", icon: "play", keywords: `profile run launch ${paletteModel(p.model)} ${p.engine}`, run: () => goTo("profiles", profileStartIntent(p)) },
+          { id: `profile-edit-${p.name}`, label: `Edit ${p.name}`, group: "Profiles", icon: "pencil", keywords: `profile open change ${paletteModel(p.model)} ${p.engine}`, run: () => goTo("profiles", `select:${p.name}`) },
         );
       }
       for (const r of runs.status === "fulfilled" ? runs.value ?? [] : []) {
         if (r.state !== "running" && r.state !== "starting") continue;
-        items.push({ id: `run-stop-${r.key}`, label: `Stop ${r.key}`, group: "Profiles", icon: "stop", keywords: `stop end kill running ${r.engine} ${r.loaded_models.join(" ")}`, run: () => void api.engineStop(r.key).then((o) => done(o?.message ?? `Stopped ${r.key}`)).catch(failed(`Could not stop ${r.key}`)) });
+        const peers = started.status === "fulfilled" ? started.value?.filter(s => s.profile === r.key && s.engine === r.engine && s.base_url === r.base_url && s.pid === r.pid) : [];
+        const launch = peers?.length === 1 && r.pid && r.pid > 0 ? peers[0].launch_id : null;
+        if (!launch) {
+          items.push({ id: `run-review-${r.key}`, label: `Review ${r.key} in Engines`, group: "Profiles", icon: "engine", keywords: "stop running", run: () => openPage("engines") });
+          continue;
+        }
+        items.push({ confirm: "Stop this running server? Active requests may be interrupted.", id: `run-stop-${r.key}`, label: `Stop ${r.key}`, group: "Profiles", icon: "stop", keywords: `stop end kill running ${r.engine} ${r.loaded_models.map(paletteModel).join(" ")}`, run: () => void api.engineStopConfirmed(r.key, launch).then((o) => done(o?.message ?? `Stopped ${r.key}`)).catch(failed(`Could not stop ${r.key}`)) });
       }
       const rs = router.status === "fulfilled" ? router.value : null;
       if (rs?.running) {
         for (const m of rs.models) {
-          if (m.state === "loaded") items.push({ id: `router-unload-${m.id}`, label: `Router: unload ${m.id}`, group: "Profiles", icon: "stop", keywords: "llama.cpp router model free memory", run: () => void api.routerUnload(m.id).then((t) => done(`Unloaded ${m.id}`, t)).catch(failed(`Could not unload ${m.id}`)) });
-          else if (m.state === "unloaded" || m.state === "sleeping") items.push({ id: `router-load-${m.id}`, label: `Router: load ${m.id}`, group: "Profiles", icon: "play", keywords: "llama.cpp router model", run: () => void api.routerLoad(m.id).then((t) => done(`Loaded ${m.id}`, t)).catch(failed(`Could not load ${m.id}`)) });
+          if (!["loaded", "unloaded", "sleeping"].includes(m.state)) continue;
+          const action = runs.status === "fulfilled" && profiles.status === "fulfilled"
+            ? routerAction(rs, m, runs.value, profiles.value) : null;
+          const name = paletteModel(m.id);
+          const unload = m.state === "loaded";
+          const verb = unload ? "unload" : "load";
+          if (!action) {
+            items.push({ id: `router-review-${m.id}`, label: `Review ${name} in Engines`, group: "Profiles",
+              icon: "engine", keywords: "llama.cpp router model load unload", run: () => openPage("engines") });
+            continue;
+          }
+          items.push({
+            confirm: unload ? "Unload this model? Active requests may be interrupted." : "Load this model into memory?",
+            id: `router-${verb}-${m.id}`, label: `Router · ${verb} ${name}`, group: "Profiles",
+            icon: unload ? "stop" : "play", keywords: "llama.cpp router model free memory",
+            run: () => void action().then(t => done(t)).catch(failed(`Could not ${verb} ${name}`)),
+          });
         }
       }
       setPaletteLive(items);
     });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [palette]);
+  }, [palette, hideLocal]);
 
   const paletteItems: PaletteItem[] = [
     ...NAV.flatMap((g) => g.items).map((item) => {
@@ -582,7 +606,7 @@ function Shell() {
         </main>
         <ShellStatusBar version={info ? `v${info.version}` : null} onOpenEngines={openEngines} onJobNext={jobNext} />
       </div>
-      {palette && <CommandPalette items={paletteItems} onClose={() => setPalette(false)} />}
+      {palette && <CommandPalette items={paletteItems} hideLocal={hideLocal} setHideLocal={setHideLocal} onClose={() => setPalette(false)} />}
       {shortcuts && <ShortcutsSheet onClose={() => setShortcuts(false)} />}
       {onboarding && (
         <Onboarding

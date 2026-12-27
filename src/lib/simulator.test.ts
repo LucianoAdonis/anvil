@@ -5,7 +5,7 @@ import {
   type SimMachine, type SimModel,
 } from "./simulator";
 import type { BenchResult, HardwareInfo } from "./api";
-import { hardware, results } from "../test/fixtures";
+import { hardware, results, pairOff, pairOn, forcedResult, unverifiedResult, importedResult } from "../test/fixtures";
 
 const machine = (id: string): SimMachine => {
   const m = SIM.machines.find((x) => x.id === id);
@@ -279,6 +279,73 @@ describe("your runs", () => {
   it("skips runs from other hardware", () => {
     const other: BenchResult = { ...results[0], hardware: { os: "macOS", cpu: "Apple M2", ram_gb: 16, gpus: ["Apple M2"], vram_gb: 0 } };
     expect(yourRuns([other], hardware)).toHaveLength(0);
+  });
+
+  it("requires local hardware evidence even when one component's name still matches", () => {
+    const r = results[0];
+    const saved = r.hardware!;
+    const gpu = saved.gpus[0];
+    expect(yourRuns([r], null)).toEqual([]);
+    expect(yourRuns([{ ...r, hardware: null }], hardware)).toEqual([]);
+    for (const change of [{ gpus: ["another GPU"] }, { gpus: [gpu, gpu] }, { cpu: "AMD Ryzen 9 7950X" }, { ram_gb: 64 }, { vram_gb: 16 }]) {
+      expect(yourRuns([{ ...r, hardware: { ...saved, ...change } }], hardware)).toEqual([]);
+    }
+  });
+
+  it("keeps incompatible thinking, settings, sources and scenarios off the local row", () => {
+    const r = results[0];
+    const sc = r.scenarios[0];
+    const bad: BenchResult[] = [
+      pairOn, forcedResult, unverifiedResult, importedResult,
+      { ...r, thinking_requested: "on" }, { ...r, thinking: "default" },
+      { ...r, thinking_observed: { ...pairOff.thinking_observed!, state: "mixed" } },
+      { ...r, validity: "noisy" }, { ...r, endpoint: "remote:8080" },
+      { ...r, endpoint: "loopback-private" }, { ...r, source: "llmbench" },
+      ...[{ id: "long-output" }, { prompt_tokens_target: 4096 }, { ended_early: 1 },
+        { errors: ["failure"] }, { concurrency: 2 }].map((change) => ({ ...r, scenarios: [{ ...sc, ...change }] })),
+    ];
+    bad.forEach((result) => expect(yourRuns([result], hardware)).toEqual([]));
+    expect(yourRuns([pairOff], hardware)[0].setup).toContain("observed off");
+  });
+
+  it("binds known and assumed quants, and labels unknown legacy settings only on the default row", () => {
+    const r = results[0];
+    expect(yourRuns([r], hardware, "Q8_0")).toEqual([]);
+    expect(yourRuns([r], hardware, "Q4_K_M")[0].setup).toContain("Quant unknown · Thinking requested off · observed not recorded · Slots unknown");
+    const tagged = { ...r, model: r.model + "-Q8_0.gguf" };
+    expect(yourRuns([tagged], hardware, "Q8_0")[0].setup).toContain("Q8_0 (model name)");
+    expect(yourRuns([tagged], hardware, "Q4_K_M")).toEqual([]);
+    const measured = { source: "llamacpp-props", quant: "Q6_K", parallel: 3 };
+    expect(yourRuns([{ ...tagged, engine_state: measured }], hardware, "Q6_K")).toEqual([]);
+    expect(yourRuns([{ ...r, engine_state: measured }], hardware, "Q6_K")[0].setup).toMatch(/Q6_K \(engine\).*Slots 3$/);
+    const assumed = { ...r, engine_state: { ...measured, source: "profile" } };
+    expect(yourRuns([assumed], hardware, "Q6_K")[0].setup).toMatch(/Q6_K \(assumed\).*Slots 3 \(assumed\)$/);
+    expect(yourRuns([assumed], hardware, "Q4_K_M")).toEqual([]);
+  });
+
+  it("excludes proxy runs, MoE names that resemble dense models and conflicting evidence", () => {
+    const r = results[0];
+    const sc = r.scenarios[0];
+    expect(presetForModel("Mixtral-8x7B-Instruct")).toBeNull();
+    expect(yourRuns([{ ...r, engine: "llamaswap" }], hardware)).toEqual([]);
+    const tagged = { ...r, model: r.model + "-Q4_K_M", engine_state: { source: "profile", quant: "Q8_0" } };
+    expect(yourRuns([tagged], hardware, "Q4_K_M")).toEqual([]);
+    for (const flag of [{ thinking_signals: ["think_tags"] }, { reasoning_tokens: 5 }, { ended_early: true }]) {
+      const req = { ttft_s: 1, e2e_s: 4, prompt_tokens: 64, output_tokens: 50, prefill_tps: 64, decode_tps: 12,
+        engine_prefill_tps: null, engine_decode_tps: null, token_source: "server", ...flag };
+      expect(yourRuns([{ ...r, scenarios: [{ ...sc, requests: [req] }] }], hardware)).toEqual([]);
+    }
+  });
+
+  it("never invents a local prefill rate or overrides a no-fit warning", () => {
+    const r = results[0];
+    const sc = r.scenarios[0];
+    const run = yourRuns([{ ...r, scenarios: [{ ...sc, prefill_tps: { ...sc.prefill_tps, n: 0 } }] }], hardware)[0];
+    const pc = matchThisPc(hardware).machine!;
+    const cell = simCell(pc, model("a3b"), "Q4_K_M", engine("lmstudio"));
+    expect(withYourRun(cell, run).prefill).toBeNull();
+    const noFit = simCell(machine("m1-8c-8gb"), model("a3b"), "Q4_K_M", engine("lmstudio"));
+    expect(withYourRun(noFit, run).state).toBe("no_fit");
   });
 
   it("overlays your run on a cell", () => {

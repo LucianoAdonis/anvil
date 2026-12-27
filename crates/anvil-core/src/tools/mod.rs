@@ -8,6 +8,7 @@
 //! - `loadout`: only the tools and skills a step needs, for small models and small contexts.
 //! - `skills`: reusable prompts with the tools they need, in `<Anvil home>/skills/`.
 
+pub mod access;
 pub mod agent;
 pub mod catalog;
 pub mod clients;

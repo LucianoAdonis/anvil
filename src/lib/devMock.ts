@@ -7,13 +7,23 @@ import { emit } from "@tauri-apps/api/event";
 import * as f from "../test/fixtures";
 import specializedData from "../../data/specialized.json";
 import { budgetOf, fitLabel, hubMemoryBytes } from "../components/library/downloadCheck";
+import { version as appVersion } from "../../package.json";
+import { previewClient, previewConfig, previewEnvironment, previewIntegrationTarget } from "./previewIntegrations";
+import { ENGINE_NAMES, type IntegrationEndpoint, type ToolId } from "./api";
+import { previewDraft, previewSetup } from "./previewTools";
 import { previewCommand } from "./previewCommand";
-import { autoValue, totalContext, type HubFilter, type SpecializedFilter } from "./api";
+import { previewCases, previewRecipe, previewReport } from "./previewResponses";
+import { previewHub } from "./previewHub";
+import studySamples from "../test/check-study-fixture.json";
+import { previewWorkload } from "./previewWorkload";
+import { compareGuard } from "../components/bench/logic";
+import { autoValue, totalContext, type HubFilter, type SimWorkload, type SpecializedFilter } from "./api";
+import { previewCheck, type PreviewCheck } from "./previewCheck";
 import type { CardLink, FitEstimate, HardwareInfo, CatalogEntry, DownloadItem, EngineHealthInfo, Profile, Settings, StartedEngine } from "./api";
-import type { OptimizeRequest, PromptLibrary, Recommendation, SavedPrompt } from "./api";
+import type { ResponseRequest, OptimizeRequest, PromptLibrary, Recommendation, SavedPrompt } from "./api";
 import type { ChatFolder, ChatLibrary, ChatMemory, SavedChat } from "./api";
 import type { ChatDefaults, ChatPreset, ChatPresetView } from "./api";
-import type { BenchResult, Comparison, RepeatTarget } from "./api";
+import type { AgentRequest, BenchResult, Comparison, RepeatTarget } from "./api";
 
 declare global {
   interface Window {
@@ -49,7 +59,7 @@ const PREVIEW_RACE = [
   raceRun("20261126-213000-qwen3.6-35b-a3b", "2026-11-26T21:30:00Z", "ollama", "0.12.3", 174.9, 610, "invalid"),
 ];
 const repeated: BenchResult[] = [];
-const PREVIEW_RESULTS = (): BenchResult[] => [...repeated, PREVIEW_RACE[0], ...f.results, PREVIEW_RACE[1], PREVIEW_RACE[2], f.unverifiedResult, f.qualityResult, f.codeCheckResult, f.agentResult, f.sweepResult];
+const PREVIEW_RESULTS = (): BenchResult[] => [...repeated, PREVIEW_RACE[0], ...f.results, PREVIEW_RACE[1], PREVIEW_RACE[2], f.unverifiedResult, f.qualityResult, f.toolCheckResult, f.codeCheckResult, f.agentResult, f.sweepResult];
 
 const health: EngineHealthInfo[] = [
   { kind: "lmstudio", name: "LM Studio", base_url: "http://127.0.0.1:1235", running: true, version: "0.3.31", response_time_ms: 12, model_loaded: "qwen3.6-35b-a3b", context_length: 131072 },
@@ -62,6 +72,7 @@ let profiles: Profile[] = [...f.profiles];
 let settings: Settings = { ...f.settings };
 let cardLinks: CardLink[] = [];
 const started: StartedEngine[] = [];
+let launchSerial = 1;
 /** The port each engine starts on when nothing names one (anvil-core `start_guard::default_start_port`). */
 const PREVIEW_PORT: Partial<Record<StartedEngine["engine"], number>> = { llamacpp: 9931, lmstudio: 1234, ollama: 11434, koboldcpp: 5001, mlxlm: 8090, strata: 8080, llamafile: 8080, llamaswap: 8080 };
 function previewPort(url: string): string {
@@ -124,12 +135,13 @@ const PREVIEW_SUITES = [
 
 function handle(cmd: string, args: Record<string, unknown> | undefined): unknown {
   switch (cmd) {
-    case "app_info": return { version: "0.9.0", home: "C:/Users/you/Anvil", os: "windows" };
+    case "app_info": return { version: appVersion, home: "C:/Users/you/Anvil", os: "windows" };
     case "feed_read":
     case "feed_refresh": return previewMac ? { ...f.feed, platform: "macos-arm64" } : f.feed;
     // A second disk, so the preview can show which disk a model is on and move it there.
     case "hardware": return { ...f.hardware, disks: [...f.hardware.disks, { name: "Samsung 990 Pro", mount: "E:\\", kind: "SSD", total_bytes: 4_000_000_000_000, available_bytes: 3_100_000_000_000 }] };
     case "hardware_advice": return f.hardwareAdvice;
+    case "hardware_check": return previewCheck(args?.request as PreviewCheck, previewMac);
     case "engines_detect": return [...f.engines, ...f.moreEngines];
     case "engines_installed": return f.installed;
     case "engine_catalog": return [...f.catalog.map((c) => ({ ...c, info: { ...c.info, ...CATALOG_COPY[c.info.kind] } })), ...f.moreCatalog];
@@ -141,12 +153,17 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       const again = started.find((x) => x.profile === p.name);
       if (again) return { ...again, reused: true, note: `Profile "${p.name}" is already running on :${previewPort(again.base_url)} (started by Anvil); nothing new was started.` };
       const s: StartedEngine = { profile: p.name, engine: p.engine, base_url: `http://127.0.0.1:${p.port ?? PREVIEW_PORT[p.engine] ?? 8080}`, pid: 4242, command: ["preview"], reused: false, note: null };
+      if (s.engine !== "lmstudio") s.launch_id = "preview-" + launchSerial++;
       started.push(s);
       return s;
     }
+    case "engine_stop_confirmed":
     case "engine_stop": {
       const i = started.findIndex((x) => x.profile === args?.profile);
       if (i < 0) return { stopped: false, message: `Anvil holds no run named ${String(args?.profile)}, so nothing was stopped.` };
+      if (cmd === "engine_stop_confirmed" && (!args?.launchId || started[i].launch_id !== args.launchId)) {
+        return { stopped: false, message: "The confirmed server changed." };
+      }
       const [s] = started.splice(i, 1);
       return { stopped: true, message: `Stopped ${s.engine} on :${previewPort(s.base_url)}.` };
     }
@@ -156,6 +173,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       const again = started.find((x) => x.profile === key);
       if (again) return { ...again, reused: true, note: `A quick launch of ${req.engine} is already running on :${previewPort(again.base_url)} (started by Anvil); nothing new was started.` };
       const s: StartedEngine = { profile: key, engine: req.engine, base_url: `http://127.0.0.1:${req.port ?? PREVIEW_PORT[req.engine] ?? 8080}`, pid: 4242, command: [req.engine, "serve"], reused: false, note: null };
+      if (s.engine !== "lmstudio") s.launch_id = "preview-" + launchSerial++;
       started.push(s);
       return s;
     }
@@ -181,6 +199,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "strata_models": return f.strataModels;
     case "suggested_models": return f.suggested;
     case "library_scan": return f.library;
+    case "model_maintenance": return f.maintenance(typeof args?.root === "string" ? args.root : null);
     case "library_duplicates": return [
       { file_name: "Qwen3.6-UD-Q4_K_XL.gguf", size: 22_100_000_000, paths: ["C:/Users/you/.lmstudio/models/u/Q/Qwen3.6-UD-Q4_K_XL.gguf", "C:/ai/models/u/Q/Qwen3.6-UD-Q4_K_XL.gguf"], wasted_bytes: 22_100_000_000 },
     ];
@@ -216,6 +235,18 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       simulateBench(job);
       return job;
     }
+    case "change_check": throw new Error("Check a change with complete local measurements in the desktop app.");
+    case "trial_study": throw new Error("Use complete saved results in the desktop app to compare trials.");
+    case "performance_targets": throw new Error("Use a complete saved benchmark in the desktop app to check targets.");
+    case "agent_capacity": throw new Error("Use the desktop app with complete saved agent turns to check capacity.");
+    case "check_study": {
+      const result = PREVIEW_RESULTS().find(r => r.id === args?.id);
+      const kind = result?.run_type?.replace("-check", "");
+      const example = studySamples.find(s => s.kind === kind);
+      if (!example) throw new Error("Choose a quality, code or tool check.");
+      return { ...example, preview: true };
+    }
+    case "workload_plan": return previewWorkload(args?.req as SimWorkload);
     case "results_list": return PREVIEW_RESULTS();
     case "bench_repeat_preview":
     case "bench_repeat_start": {
@@ -257,13 +288,16 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       const all = PREVIEW_RESULTS();
       const ra = all.find((r) => r.id === a);
       const rb = all.find((r) => r.id === b);
-      if (ra && rb && rb.repeat_of === a) {
+      if (!ra || !rb) throw new Error("Select two saved results to compare.");
+      const refused = compareGuard(ra, rb);
+      if (refused.length) return { ...f.comparisonRefused, a, b, refused };
+      if (rb.repeat_of === a) {
         const wait = (r: BenchResult) => Math.round(r.scenarios[0].ttft_s.median * 1000) + " ms";
         const speed = (r: BenchResult) => r.scenarios[0].decode_tps.median.toFixed(1) + " tok/s";
         const measures = [wait, speed].map((format, i) => ({ ...f.repeatReview.measures[i], before: format(ra), after: format(rb) }));
         return { ...f.comparisonOk, a, b, warnings: [], rows: [], repeat: { measures, notes: [] } };
       }
-      return ra && rb && ra.thinking === rb.thinking ? f.comparisonOk : f.comparisonRefused;
+      return { ...f.comparisonOk, a, b };
     }
     case "result_import_llmbench": return f.importedResult;
     case "result_export_llmbench": return '{"schema":"llmbench-result/2"}';
@@ -367,10 +401,22 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "notify_user": return false;
     case "llamacpp_move_build": return 902;
     case "library_hash": return "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-    case "hub_models": return f.hubView;
+    case "hub_models": return previewHub(f.hubView, args?.filter as HubFilter | undefined);
     case "hub_refresh": return { version: "2026.12.01", updated: "2026-12-01", models: 36 };
     case "integrations_list": return f.tools;
-    case "integration_render": return f.claudeCodeIntegration;
+    case "integration_target": return previewIntegrationTarget(args?.endpoint as IntegrationEndpoint);
+    case "integration_render":
+    case "integration_environment":
+    case "integration_review": {
+      const tool = args?.tool as ToolId;
+      const endpoint = args?.endpoint as IntegrationEndpoint;
+      if (!endpoint) throw new Error("Choose an endpoint.");
+      const title = (f.tools.find(t => t.id === tool)?.name ?? tool) + " on " + ENGINE_NAMES[endpoint.engine];
+      const client = previewClient(tool, endpoint, title);
+      if (cmd === "integration_environment") return previewEnvironment(client, String(args?.text ?? ""));
+      if (cmd === "integration_review") return previewConfig(String(args?.path ?? ""), client.files[Number(args?.file ?? 0)]);
+      return client;
+    }
     case "integration_write": return { path: String(args?.path ?? ""), backup: null, unchanged: false, merged: false };
     case "integration_strata": return null;
     case "integration_tolerant_template": return "{%- set sysns = namespace(text='') %}";
@@ -381,6 +427,7 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       return p;
     }
     case "strata_presets": return f.strataPresetsList;
+    case "build_budget": throw new Error("Use the desktop app to compare the local model catalog with a custom memory budget.");
     case "build_view": return f.buildView;
     case "storage_overview": return f.storageView;
     case "storage_speed_test": return new Promise((resolve) => later(900, () => resolve(f.storageView)));
@@ -406,6 +453,9 @@ name = "${profiles[0]?.name ?? "x"}"
     case "tune_run": throw new Error("Tuning needs the desktop app: it starts llama.cpp on this PC.");
     case "tune_list": return [];
     case "prompts_get": return promptLib;
+    case "prompt_evaluate": return previewReport(args?.req as ResponseRequest);
+    case "prompt_recipe_parse": return previewRecipe(String(args?.text ?? ""));
+    case "prompt_cases_parse": return previewCases(String(args?.text ?? ""));
     case "prompt_option_add": {
       const c = String(args?.category ?? "");
       const v = String(args?.value ?? "").trim();
@@ -696,7 +746,7 @@ function handleAppux(cmd: string, args: Record<string, unknown> | undefined): un
 // (`?mac`, docs/MLX.md). Everything else answers as on the PC.
 function handleMac(cmd: string, args: Record<string, unknown> | undefined): unknown {
   switch (cmd) {
-    case "app_info": return { version: "0.9.0", home: "/Users/you/Anvil", os: "macos" };
+    case "app_info": return { version: appVersion, home: "/Users/you/Anvil", os: "macos" };
     case "hardware": return f.hardwareMac;
     case "hub_models": {
       const { vramBytes, ramBytes } = budgetOf(f.hardwareMac);
@@ -706,8 +756,8 @@ function handleMac(cmd: string, args: Record<string, unknown> | undefined): unkn
         const quants = entry.quants.map((q, i) => ({ ...q, fit: fitLabel(memory[i], vramBytes, ramBytes) }));
         const best_fit = fitLabel(Math.min(...memory), vramBytes, ramBytes);
         return { ...entry, quants, best_fit };
-      }).filter((e) => !filter?.fits_only || e.best_fit !== "too_big");
-      return { ...f.hubView, entries, vram_bytes: vramBytes, ram_bytes: ramBytes, unified: true, ram_available_bytes: f.hardwareMac.ram_available_bytes };
+      });
+      return previewHub({ ...f.hubView, entries, vram_bytes: vramBytes, ram_bytes: ramBytes, unified: true, ram_available_bytes: f.hardwareMac.ram_available_bytes }, filter);
     }
     case "hardware_advice": return f.hardwareAdviceMac;
     case "engine_catalog": {
@@ -765,6 +815,7 @@ function handleRouter(cmd: string, args: Record<string, unknown> | undefined): u
       router = { ...router, models: router.models.map((m) => (m.id === id ? { ...m, state: "unloaded" as const } : m)) };
       return `Unloaded ${id}.`;
     // Diagnostics and logging (Settings > About, the error boundaries).
+    case "audit_data": throw new Error("Local data checks require the desktop app.");
     case "diagnostics_info": return { logs_dir: "C:\\Users\\you\\Anvil\\logs", log_file: "C:\\Users\\you\\Anvil\\logs\\anvil.log", recent_crashes: [], problems: [] };
     case "diagnostics_bundle": return { path: "C:\\Users\\you\\Anvil\\exports\\anvil-diagnostics-preview.md", text: "# Anvil diagnostics\n\n## App\n\nAnvil 0.9.0 (browser preview)\n" };
     case "log_frontend": return null;
@@ -906,36 +957,59 @@ function effectPreview(profile: Profile, modelPath: string | null) {
 // calls a local tool on its own and waits for Allow on a web fetch.
 let previewTools = structuredClone(f.toolsView);
 let previewSkills = structuredClone(f.skillsView);
-const pendingTool = new Map<string, number>();
+const pendingTool = new Map<number, { id: string; decide: (allow: boolean) => void } | null>();
 
-function simulateToolRun(job: number) {
-  const send = (event: unknown, status: string | null = null) => void emit("tools://event", { job, event, status });
-  later(150, () => send(null, "Starting Time: uvx mcp-server-time"));
-  later(450, () => send(null, "Starting Fetch: uvx mcp-server-fetch"));
-  f.toolLoopEvents.forEach((e, i) => later(800 + i * 250, () => send(e)));
-  later(800 + f.toolLoopEvents.length * 250, () => pendingTool.set(`${job}:c2`, job));
-}
-
-function finishToolRun(job: number, allow: boolean) {
+// The preview only knows two readouts. Never simulate an unselected server or
+// bypass an approval the user asked to see.
+function simulateToolRun(job: number, request: AgentRequest) {
+  pendingTool.set(job, null);
+  const selected = f.toolLoopEvents.filter(e => e.type === "call" && request.servers.includes(e.call.server));
+  const finish = (answer: string) => {
+    if (!pendingTool.delete(job)) return;
+    void emit("tools://done", { job, ok: true, message: "done", outcome: { messages: [], answer, steps: 1, reason: "answered" } });
+  };
   const send = (event: unknown) => void emit("tools://event", { job, event, status: null });
-  send({ type: "decision", id: "c2", approved: allow, automatic: false });
-  const answer = allow ? "It is 04:12 on Tuesday 1 December in Tokyo (JST, UTC+9), from the time server; timeanddate.com agrees." : "It is 04:12 on Tuesday 1 December in Tokyo (JST, UTC+9), from the local time server.";
-  later(300, () => send({ type: "result", id: "c2", ok: allow, text: allow ? "Current local time in Tokyo, Japan: 04:12:10 JST" : "The user denied this tool call.", seconds: allow ? 0.6 : 0 }));
-  later(700, () => send({ type: "assistant", step: 2, content: answer, reasoning: "" }));
-  later(900, () => void emit("tools://done", { job, ok: true, message: "done", outcome: { messages: [], answer, steps: 2, reason: "answered" } }));
+  const next = (index: number) => {
+    if (!pendingTool.has(job)) return;
+    const e = selected[index];
+    if (!e || e.type !== "call") return finish(index ? "Browser example complete." : "The browser example can demonstrate Time and Fetch only.");
+    const ask = !!request.confirm_all || !!request.remote_model || e.call.needs_approval;
+    const id = e.call.id;
+    const decide = (allow: boolean) => {
+      pendingTool.set(job, null);
+      send({ type: "decision", id, approved: allow, automatic: !ask });
+      send({ type: "result", id, ok: allow, text: allow ? "Example time in Tokyo · 04:12 JST" : "Denied", seconds: 0.1 });
+      later(300, () => next(index + 1));
+    };
+    if (ask) pendingTool.set(job, { id, decide });
+    send({ ...e, call: { ...e.call, needs_approval: ask } });
+    if (!ask) decide(true);
+  };
+  later(400, () => next(0));
 }
 
 function handleTools(cmd: string, args: Record<string, unknown> | undefined): unknown {
   switch (cmd) {
     case "tools_view": return previewTools;
-    case "tools_setting_save": {
-      const setting = args?.setting as (typeof previewTools.config.servers)[number];
-      previewTools = { ...previewTools, config: { ...previewTools.config, servers: [...previewTools.config.servers.filter((s) => s.id !== setting.id), setting] } };
+    case "tools_setting_review": return previewDraft(previewTools, args?.setting as (typeof previewTools.config.servers)[number]);
+    case "tools_setting_save":
+    case "tools_setting_remove":
+    case "tools_restrict": {
+      if (args?.revision !== previewTools.revision) throw new Error("Reload settings before changing this example.");
+      let list = previewTools.config.servers;
+      if (cmd === "tools_setting_save") {
+        const setting = args.setting as (typeof list)[number];
+        list = [...list.filter(s => s.id !== setting.id), setting];
+      } else if (cmd === "tools_setting_remove") {
+        list = list.filter(s => s.id !== args.id);
+      } else if (args.action === "clear_exceptions") {
+        list = list.map(s => ({ ...s, auto_approve: [] }));
+      } else if (args.action === "pause_network") {
+        list = list.map(s => previewTools.network[s.id] === "local" ? s : { ...s, enabled: false });
+      }
+      previewTools = previewSetup(previewTools, list);
       return previewTools;
     }
-    case "tools_setting_remove":
-      previewTools = { ...previewTools, config: { ...previewTools.config, servers: previewTools.config.servers.filter((s) => s.id !== args?.id) } };
-      return previewTools;
     case "tools_prereqs": return f.toolPrereqs;
     case "tools_install_plan": {
       const e = previewTools.catalog.servers.find((s) => s.id === args?.id);
@@ -945,14 +1019,19 @@ function handleTools(cmd: string, args: Record<string, unknown> | undefined): un
     }
     case "tools_install": return { ok: true, line: "uv tool install mcp-server-time", output: ["Resolved 9 packages in 412ms", "Installed 1 executable: mcp-server-time"] };
     case "tools_launch_preview": {
-      const e = previewTools.catalog.servers.find((s) => s.id === args?.id);
-      return { id: args?.id, line: e ? [e.command, ...e.args.map((a) => (a === "{dirs}" || a === "{dir}" ? "C:/Users/you/Documents/notes" : a))].join(" ") : "", env: [] };
+      const setting = previewTools.config.servers.find(s => s.id === args?.id)
+        ?? { id: String(args?.id), enabled: false, env: {}, dirs: [], file: null, custom: null, extra_args: [], auto_approve: [] };
+      const draft = previewDraft(previewTools, setting);
+      if (!draft.line) throw new Error(draft.problems.join(" "));
+      return { ...draft, revision: previewTools.revision, exceptions: setting.auto_approve };
     }
     case "tools_test": {
+      if (args?.revision !== previewTools.revision) throw new Error("The settings changed. Preview the command again.");
       // SearXNG's two tools, as its README lists them; anything else shows the measured time server.
       const searx = args?.id === "searxng";
+      if (!searx && args?.id !== "time") throw new Error("This browser example can list tools for Time and SearXNG only.");
       const report = searx
-        ? { ...f.toolTestReport, id: "searxng", command: "npx -y mcp-searxng", server: { protocol: "2025-11-25", name: "mcp-searxng", version: null, instructions: null }, seconds: 3.2, tools: [
+        ? { ...f.toolTestReport, id: "searxng", approval: ["ask", "ask"], command: "npx -y mcp-searxng", server: { protocol: "2025-11-25", name: "mcp-searxng", version: null, instructions: null }, seconds: 3.2, tools: [
             { name: "searxng_web_search", title: null, description: "Performs a web search using the SearXNG API", input_schema: { type: "object" }, hints: { read_only: true, destructive: null, idempotent: null, open_world: true } },
             { name: "web_url_read", title: null, description: "Read the content from an URL", input_schema: { type: "object" }, hints: { read_only: true, destructive: null, idempotent: null, open_world: true } },
           ] }
@@ -967,7 +1046,8 @@ function handleTools(cmd: string, args: Record<string, unknown> | undefined): un
       { id: "cline", name: "Cline", docs: [] },
       { id: "zed", name: "Zed", docs: [] },
     ];
-    case "tools_client_render": return { ...f.lmStudioMcp, client: args?.client };
+    case "tools_client_render": return { ...f.lmStudioMcp, client: args?.client, notes: ["Browser example only. This sample uses the initial LM Studio settings."] };
+    case "tools_client_review": return previewConfig(String(args?.path ?? ""), f.lmStudioMcp.files[Number(args?.file ?? 0)]);
     case "tools_client_write": return { path: "C:/Users/you/.lmstudio/mcp.json", backup: null, unchanged: false, merged: true };
     case "skills_list": return previewSkills;
     case "skill_save": {
@@ -980,18 +1060,23 @@ function handleTools(cmd: string, args: Record<string, unknown> | undefined): un
     case "tools_model_support": return { supported: true, note: "The engine reports that this model calls tools." };
     case "agent_run": {
       const job = 1_000_000 + nextJob++;
-      simulateToolRun(job);
+      const request = args?.req as AgentRequest;
+      if (request?.tools_revision && request.tools_revision !== previewTools.revision) throw new Error("Reload settings.");
+      if (request?.servers) simulateToolRun(job, request);
       return job;
     }
     case "agent_approve": {
-      const key = `${String(args?.job)}:${String(args?.callId)}`;
-      const job = pendingTool.get(key);
-      if (job === undefined) return false;
-      pendingTool.delete(key);
-      finishToolRun(job, !!args?.allow);
+      const waiting = pendingTool.get(Number(args?.job));
+      if (!waiting || waiting.id !== args?.callId) return false;
+      waiting.decide(!!args.allow);
       return true;
     }
-    case "agent_cancel": return true;
+    case "agent_cancel": {
+      const job = Number(args?.job);
+      if (!pendingTool.delete(job)) return false;
+      void emit("tools://done", { job, ok: false, message: "Stopped", outcome: null });
+      return true;
+    }
     default: return NOT_HANDLED;
   }
 }

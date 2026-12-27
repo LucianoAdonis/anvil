@@ -5,9 +5,13 @@
 //! client clock; engine-reported timings (llama.cpp `timings`) are kept next to them when present.
 
 pub mod agents;
+pub mod capacity;
 pub mod codecheck;
+pub mod decision;
+pub mod evidence;
 pub mod metrics;
 pub mod modes;
+pub mod change;
 pub mod probes;
 pub mod quality;
 pub mod repeat;
@@ -17,7 +21,10 @@ pub mod snapshot;
 pub mod sse;
 pub mod gpu;
 pub mod llmbench;
+pub mod study;
+pub mod check_study;
 pub mod suite;
+pub mod targets;
 pub mod toolcheck;
 #[cfg(test)]
 pub(crate) mod testserver;

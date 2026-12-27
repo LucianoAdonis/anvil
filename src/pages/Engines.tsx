@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { api, engineMoreApi, engineOpsApi, type CatalogEntry, type EngineKind, type EngineLocalModel, type EnginePresence, type GgufInfo, type StartedEngine, type StartPreflight, type Thinking, type UpdateCheck, ENGINE_NAMES } from "../lib/api";
+import { api, engineOpsApi, type CatalogEntry, type EngineKind, type EngineLocalModel, type EnginePresence, type GgufInfo, type StartedEngine, type StartPreflight, type UpdateCheck, ENGINE_NAMES } from "../lib/api";
 import { errorText, num } from "../lib/format";
 import EngineIcon from "../components/EngineIcon";
 import AnvilFeed from "../components/AnvilFeed";
+import { InstallActivity, useInstallActivity } from "../components/engines/InstallActivity";
+import { UpdateReview } from "../components/engines/UpdateReview";
+import { ServerDiagnosis, type Capture } from "../components/engines/ServerDiagnosis";
+import { EngineChooser } from "../components/engines/EngineChooser";
 import EngineStatusPanel from "../components/engines/EngineStatusPanel";
 import EngineUpdates from "../components/engines/EngineUpdates";
 import EngineVersions from "../components/engines/EngineVersions";
@@ -12,7 +16,7 @@ import RunningNow, { CheckedAgo } from "../components/engines/RunningNow";
 import { cardRow, runningLine, runningRows, type RunningRow } from "../components/engines/running";
 import { libraryChoices, lmsChoice, type ModelOption } from "../components/engines/launchModels";
 import { DecisionNote, RefusalNote, StartedNote } from "../components/engines/StartDecisionNote";
-import { Badge, Button, Card, Chip, Drawer, EmptyState, Icon, Menu, Modal, Notice, PageHeader, ProgressBar, Section, SkeletonCards, type MenuEntry } from "../components/ui";
+import { Badge, Button, Card, Chip, Drawer, Icon, Menu, Modal, Notice, PageHeader, ProgressBar, Section, SkeletonCards, type MenuEntry } from "../components/ui";
 import { engineProfilesIntent, optimizeIntent, useGoTo } from "../lib/nav";
 import { HelpTip } from "../components/help/HelpTip";
 import { ForNewcomers, useExperience } from "../lib/experience";
@@ -24,8 +28,8 @@ import { dismissTimeout, isStarting, refreshEngines, startingLabel, trackStarted
 import { checkEngineUpdates, isOutdated, outdated, UPDATABLE, useEngineUpdates, VERSIONED } from "../lib/engineUpdates";
 import { decisionPort, refusalAfter, type Refusal } from "../lib/startOutcome";
 import { scrollToAnchor, takeJump } from "../lib/jump";
-import { useLineBuffer } from "../lib/lineBuffer";
-import { useTauriEvent } from "../lib/useTauriEvent";
+import { benchable } from "../components/bench/startLogic";
+import { EngineConsole, useEngineConsole } from "../components/engines/EngineConsole";
 
 /** `port: null` lets the start guard use the engine's default port, or the next free one. */
 type LaunchFormState = { kind: EngineKind; model: string; port: number | null };
@@ -88,30 +92,29 @@ export default function Engines() {
   const [actionError, setActionError] = useState<string | null>(null);
   const detectError = actionError ?? engines.error;
   const setDetectError = setActionError;
+  const catalogRequest = useRef(0);
+  const [catalogRefreshing, setCatalogRefreshing] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
-  // Install progress: the last line of each install job (not every progress event appended).
-  const [installLines, setInstallLines] = useState<Record<number, string>>({});
-  const log = Object.values(installLines).join("\n");
+  const [showInstalls, setShowInstalls] = useState(false);
   const [doneMsg, setDoneMsg] = useState<string | null>(null);
   /** What the last Stop did, in plain words. */
   const [stopMsg, setStopMsg] = useState<{ ok: boolean; text: string } | null>(null);
   /** The last start's answer: reused (nothing was started) or its note. */
   const [startNote, setStartNote] = useState<StartedEngine | null>(null);
   // The followed run's console: the last 2,000 lines, appended once per frame.
-  const [consoleLog, pushConsoleLine, setConsoleLines] = useLineBuffer();
+  const consoleView = useEngineConsole();
   const [consoleOpen, setConsoleOpen] = useState(false);
   const [consoleTitle, setConsoleTitle] = useState("Console");
-  const consoleProfile = useRef<string | null>(null);
   /** The run a Stop or Restart is working on. */
   const [busyRun, setBusyRun] = useState<string | null>(null);
-  /** Installs in progress: the button stays disabled with the installer's last line. */
-  const [installing, setInstalling] = useState<Partial<Record<EngineKind, string>>>({});
-  const installJobs = useRef(new Map<number, EngineKind>());
-  const finishedJobs = useRef(new Set<number>());
+  const [review, setReview] = useState<EngineKind[] | null>(null);
+  const [diagnose, setDiagnose] = useState(false);
+  const [baseline, setBaseline] = useState<Capture | null>(null);
+  const [chooser, setChooser] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);
   // The host OS: the catalog shows engines for it, the rest behind "other systems".
   const [hostOs, setHostOs] = useState<"windows" | "macos" | "linux" | null>(null);
-  useEffect(() => { api.appInfo().then((i) => setHostOs(i?.os ?? null)).catch(() => {}); }, []);
+  useEffect(() => { api.appInfo().then((i) => setHostOs(i?.os ?? null)).catch(() => setHostOs(null)); }, []);
   const [otherOs, setOtherOs] = useState(false);
   const [connectOpen, setConnectOpen] = useState<boolean | null>(null);
   const { level } = useExperience();
@@ -122,6 +125,14 @@ export default function Engines() {
   const [keyFor, setKeyFor] = useState<{ kind: EngineKind; baseUrl: string | null } | null>(null);
   const [modelsFor, setModelsFor] = useState<EngineKind | null>(null);
   const [versionsFor, setVersionsFor] = useState<EngineKind | null>(null);
+  const { begin, activity, installing } = useInstallActivity((kind, ok, message) => {
+    if (ok) {
+      setDoneMsg(`${ENGINE_NAMES[kind]} installation complete.`);
+      setPanelsKey(k => k + 1);
+      void checkEngineUpdates();
+      void refresh();
+    } else setActionError(`Installing ${ENGINE_NAMES[kind]} failed: ${message}`);
+  });
   const updates = useEngineUpdates();
   const behind = outdated(updates.checks);
   const behindHere = behind.filter((c) => UPDATABLE.includes(c.kind) && installing[c.kind] === undefined);
@@ -155,13 +166,10 @@ export default function Engines() {
 
   /** The console drawer, following one run's output. */
   function openLogs(key: string, kind: EngineKind) {
-    consoleProfile.current = key;
+    setShowInstalls(false);
     setConsoleTitle(`${ENGINE_NAMES[kind]} console`);
-    setConsoleLines(null);
     setConsoleOpen(true);
-    api.engineLogs(key).then((lines) => {
-      if (consoleProfile.current === key) setConsoleLines(lines);
-    }).catch(() => { /* ignore: the console shows "Waiting for output" */ });
+    void consoleView.read(key);
   }
 
   /** Start from the Launch dialog. The start guard decides in Rust; `opts` are "Use port N" and
@@ -241,90 +249,61 @@ export default function Engines() {
 
   /** The catalog, and the shared engine state (`force`: a new answer, not one already on its way). */
   async function refresh(force = true) {
+    const request = ++catalogRequest.current;
+    setCatalogRefreshing(true);
     setActionError(null);
     const [catalogRes] = await Promise.allSettled([
       api.engineCatalog(),
       refreshEngines({ force }),
     ]);
-    if (catalogRes.status === "fulfilled") setCatalog(catalogRes.value);
-    else setCatalogError(errorText(catalogRes.reason));
+    if (request !== catalogRequest.current) return;
+    if (catalogRes.status === "fulfilled") {
+      setCatalog(catalogRes.value);
+      setCatalogError(null);
+    } else setCatalogError(errorText(catalogRes.reason));
+    setCatalogRefreshing(false);
     setLoaded(true);
   }
 
-  // Live engine output for the console of the run it follows.
-  useTauriEvent(api.onEngineLog, (e) => {
-    if (e.profile === consoleProfile.current) pushConsoleLine(e.line);
-  }, []);
-
-  // Install progress and completion.
-  useEffect(() => {
-    let unlistenProgress: (() => void) | undefined;
-    let unlistenDone: (() => void) | undefined;
-    let disposed = false;
-
-    async function subscribe() {
-      try {
-        const p = await api.onJobProgress((e) => {
-          if (e.kind !== "install") return;
-          const dataStr = typeof e.data === "string" ? e.data : JSON.stringify(e.data);
-          setInstallLines((m) => (m[e.job] === dataStr ? m : { ...m, [e.job]: dataStr }));
-          const kind = installJobs.current.get(e.job);
-          if (kind) setInstalling((m) => (kind in m ? { ...m, [kind]: dataStr } : m));
-        });
-        if (disposed) p(); else unlistenProgress = p;
-
-        const d = await api.onJobDone(async (e) => {
-          if (e.kind !== "install") return;
-          finishedJobs.current.add(e.job);
-          const kind = installJobs.current.get(e.job);
-          if (kind) {
-            installJobs.current.delete(e.job);
-            setInstalling((m) => { const next = { ...m }; delete next[kind]; return next; });
-          }
-          if (e.ok) {
-            setDoneMsg("Installation complete.");
-            setPanelsKey((k) => k + 1);
-            void checkEngineUpdates();
-            const [cat] = await Promise.all([api.engineCatalog(), refreshEngines({ force: true })]);
-            setCatalog(cat);
-          } else if (kind) {
-            // The Versions dialog reports its own downloads.
-            setActionError(`Installing ${ENGINE_NAMES[kind]} failed: ${e.message}`);
-          }
-        });
-        if (disposed) d(); else unlistenDone = d;
-      } catch { /* events are unavailable outside Tauri */ }
-    }
-
-    void subscribe();
-    return () => { disposed = true; unlistenProgress?.(); unlistenDone?.(); };
-  }, []);
-
-  async function handleInstall(kind: EngineKind) {
-    // One install per engine at a time: a second press while it runs does nothing.
-    if (installing[kind] !== undefined) return;
-    setInstalling((m) => ({ ...m, [kind]: "Starting the installer" }));
-    setInstallLines({});
-    setDoneMsg(null);
-    setConsoleTitle(`Installing ${ENGINE_NAMES[kind]}`);
+  function showActivity() {
+    setShowInstalls(true);
     setConsoleOpen(true);
-    const plan = catalog.find((c) => c.info.kind === kind)?.plan;
-    try {
-      const job = plan?.release ? await engineMoreApi.installRelease(kind) : await api.engineInstall(kind);
-      if (typeof job === "number" && !finishedJobs.current.has(job)) installJobs.current.set(job, kind);
-      else setInstalling((m) => { const next = { ...m }; delete next[kind]; return next; });
-    } catch (e) {
-      setInstalling((m) => { const next = { ...m }; delete next[kind]; return next; });
-      setDetectError(errorText(e));
-    }
   }
 
-  function createProfile(row: RunningRow, modelId: string, contextLength: number | null) {
-    const port = row.port ? parseInt(row.port, 10) : null;
-    const name = `${row.kind}-${modelId}`.toLowerCase().replace(/[^a-z0-9._-]/g, "-").slice(0, 60);
-    api.profileSave({
-      name, engine: row.kind, model: modelId, port, context: contextLength ? Math.min(contextLength, 32768) : 8192, parallel: 1, gpu_layers: "max", kv_cache: null, flash_attention: null, thinking: "off" as Thinking, temperature: null,
-    }).then(() => setDoneMsg(`Profile ${name} created.`)).catch((err) => setDetectError(errorText(err)));
+  function handleInstall(kind: EngineKind) {
+    if (installing[kind] !== undefined || catalogRefreshing || catalogError !== null) return;
+    setActionError(null);
+    setDoneMsg(null);
+    showActivity();
+    const plan = catalog.find(c => c.info.kind === kind)?.plan;
+    void begin(kind, !!plan?.release);
+  }
+
+  const creating = useRef(false);
+  async function createProfile(row: RunningRow, modelId: string, contextLength: number | null) {
+    if (creating.current) return;
+    creating.current = true;
+    setActionError(null);
+    setDoneMsg(null);
+    try {
+      const existing = await api.profilesList();
+      const taken = new Set([...existing.map(p => p.name), ...rows.filter(r => r.mine).map(r => r.key)].map(n => n.toLowerCase()));
+      const slug = modelId.toLowerCase().replace(/[^a-z0-9._-]/g, "-");
+      const prefix = /^quick(-|$)/.test(slug) ? "starter-" : "";
+      const stem = (prefix + row.kind + "-" + slug).slice(0, 60).replace(/\.+$/, "");
+      let name = stem;
+      for (let n = 2; taken.has(name); n++) {
+        const suffix = "-" + n;
+        name = stem.slice(0, 60 - suffix.length) + suffix;
+      }
+      await api.profileSave({
+        name, engine: row.kind, model: modelId, port: row.port ? parseInt(row.port, 10) : null,
+        context: contextLength ? Math.min(contextLength, 32768) : 8192, parallel: 1, gpu_layers: "max", kv_cache: null,
+        flash_attention: null, thinking: "off", temperature: null,
+      });
+      setDoneMsg(`Profile ${name} created.`);
+    } catch (err) { setDetectError(`Could not create a starter profile. ${errorText(err)}`); }
+    finally { creating.current = false; }
   }
 
   // Sort catalog by rank ascending; null ranks go last.
@@ -364,7 +343,8 @@ export default function Engines() {
         onVersions={VERSIONED.includes(kind) && entry.installation.installed ? () => setVersionsFor(kind) : undefined}
         onKey={() => setKeyFor({ kind, baseUrl: p?.base_url ?? running.find((r) => r.kind === kind)?.base_url ?? null })}
         onModels={MODEL_OPS_KINDS.includes(kind) && entry.installation.installed ? () => setModelsFor(kind) : undefined}
-        onInstall={() => void handleInstall(kind)}
+        onInstall={!catalogRefreshing && catalogError === null ? () => handleInstall(kind) : undefined}
+        onUpdate={() => setReview([kind])}
         onLaunch={() => openLaunch(kind)}
         onStop={(row) => void stopRun(row)}
         onRestart={(row) => void restartRun(row)}
@@ -372,13 +352,13 @@ export default function Engines() {
         onProfiles={PROFILE_ENGINES.includes(kind) ? () => goTo("profiles", engineProfilesIntent(kind)) : undefined}
         onOptimize={PROFILE_ENGINES.includes(kind) ? () => {
           const r = running.find((x) => x.running && x.kind === kind);
-          const m = r?.models.find((x) => x.loaded && !x.embedding) ?? r?.models.find((x) => !x.embedding);
+          const m = r?.models.find((x) => x.loaded && benchable(x)) ?? r?.models.find(benchable);
           goTo("optimize", optimizeIntent({ engine: kind, model: m?.id ?? "" }));
         } : undefined}
       />
     );
   }
-  const hasConsole = !!(log || consoleLog);
+  const hasConsole = !!consoleView.text || !!consoleView.error || !!activity.length;
 
   return (
     <div className="page">
@@ -387,6 +367,12 @@ export default function Engines() {
         description="Install, launch and stop local inference engines. Anvil downloads only from each project's official source."
         actions={
           <>
+            <Menu label="Engine tools" buttonLabel="Engine tools" items={[
+              { label: "Diagnose servers", icon: "activity", onSelect: () => setDiagnose(true) },
+              ...(activity.length ? [{ label: "Install activity", icon: "download" as const, onSelect: showActivity }] : []),
+              { label: "Review updates", icon: "layers", onSelect: () => setReview([]) },
+              { label: "Choose engines", icon: "search", disabled: !catalog.length, onSelect: () => setChooser(true) },
+            ]} />
             {hasConsole && <Button icon="terminal" onClick={() => setConsoleOpen(true)}>Console</Button>}
             <Button icon="refresh" onClick={() => void refresh()}>Refresh</Button>
           </>
@@ -410,7 +396,7 @@ export default function Engines() {
           {behind.length === 1 ? "One engine is" : `${behind.length} engines are`} behind the latest release:{" "}
           {behind.map((c) => `${c.name} (${c.installed}, latest ${c.latest})`).join(", ")}.{" "}
           {behindHere.length > 1 && (
-            <button type="button" className="link-button" onClick={() => { for (const c of behindHere) void handleInstall(c.kind); }}>Update {behindHere.length === behind.length ? "all" : `the ${behindHere.length} Anvil can update`}</button>
+            <button type="button" className="link-button" onClick={() => setReview(behindHere.map(c => c.kind))}>Update {behindHere.length === behind.length ? "all" : `the ${behindHere.length} Anvil can update`}</button>
           )}{" "}
           <button type="button" className="link-button" onClick={() => scrollToAnchor("engine-versions")}>See versions</button>
         </Notice>
@@ -509,9 +495,18 @@ export default function Engines() {
       <AnvilFeed enginesOnly />
       <div id="llamacpp-router"><RouterPanel refreshKey={panelsKey} /></div>
       <div id="engine-status"><EngineStatusPanel refreshKey={panelsKey} /></div>
-      <div id="engine-versions"><EngineUpdates onUpdate={(kind) => void handleInstall(kind)} onVersions={setVersionsFor} busy={(kind) => installing[kind] !== undefined} /></div>
+      <div id="engine-versions"><EngineUpdates onUpdate={(kind) => setReview([kind])} onVersions={setVersionsFor} busy={(kind) => installing[kind] !== undefined} /></div>
       <div id="engine-builds"><LlamaCppBuilds refreshKey={panelsKey} /></div>
 
+      {review && (
+        <UpdateReview updates={updates} catalog={catalog}
+          catalogState={catalogRefreshing ? "refreshing" : catalogError !== null ? "failed" : "ready"} os={hostOs} rows={rows} selected={review} installing={installing}
+          onClose={() => setReview(null)}
+          onInstall={kinds => { setReview(null); for (const kind of kinds) void handleInstall(kind); }} />
+      )}
+      {diagnose && <ServerDiagnosis snapshot={engines} baseline={baseline} onCapture={setBaseline} onClose={() => setDiagnose(false)}
+        onKey={(kind, baseUrl) => { setDiagnose(false); setKeyFor({ kind, baseUrl }); }} />}
+      {chooser && <EngineChooser catalog={sortedCatalog} servers={running} os={hostOs} onClose={() => setChooser(false)} />}
       {keyFor && <EngineKeyDialog kind={keyFor.kind} baseUrl={keyFor.baseUrl} onClose={() => setKeyFor(null)} onChanged={() => void refresh()} />}
       {modelsFor && <EngineModels kind={modelsFor} onClose={() => setModelsFor(null)} onChanged={() => { setPanelsKey((k) => k + 1); void refreshEngines({ force: true }); }} />}
 
@@ -522,7 +517,7 @@ export default function Engines() {
           onChanged={() => {
             setPanelsKey((k) => k + 1);
             void checkEngineUpdates();
-            api.engineCatalog().then(setCatalog).catch(() => { /* ignore: the cards keep what they show */ });
+            void refresh(false);
           }}
         />
       )}
@@ -544,15 +539,10 @@ export default function Engines() {
       )}
 
       {consoleOpen && (
-        <Drawer title={consoleTitle} subtitle="Engine output, newest at the bottom" onClose={() => setConsoleOpen(false)} width={680}>
-          {log || consoleLog ? (
-            <div className="stack">
-              {log && <pre className="console">{log}</pre>}
-              {consoleLog && <pre className="console" style={{ maxHeight: "none" }}>{consoleLog}</pre>}
-            </div>
-          ) : (
-            <EmptyState icon="terminal" title="Waiting for output" compact>Lines appear here as the engine prints them.</EmptyState>
-          )}
+        <Drawer title={showInstalls ? "Install activity" : consoleTitle}
+          subtitle={showInstalls ? "Latest installer outcome for each engine since opening this page" : "Engine output, newest at the bottom"}
+          onClose={() => setConsoleOpen(false)} width={680}>
+          {showInstalls ? <InstallActivity entries={activity} /> : <EngineConsole text={consoleView.text} issue={consoleView.error} />}
         </Drawer>
       )}
     </div>
@@ -800,7 +790,7 @@ function withCode(text: string) {
   return text.split("`").map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part));
 }
 
-function PackageCard({ entry, presence, starting, now, run, runCount, busy, installing, update, onVersions, onKey, onModels, onInstall, onLaunch, onStop, onRestart, onLogs, onProfiles, onOptimize }: {
+function PackageCard({ entry, presence, starting, now, run, runCount, busy, installing, update, onVersions, onKey, onModels, onInstall, onUpdate, onLaunch, onStop, onRestart, onLogs, onProfiles, onOptimize }: {
   entry: CatalogEntry;
   presence?: EnginePresence;
   /** Started from Anvil and not ready yet. */
@@ -820,7 +810,8 @@ function PackageCard({ entry, presence, starting, now, run, runCount, busy, inst
   onVersions?: () => void;
   onKey: () => void;
   onModels?: () => void;
-  onInstall: () => void;
+  onInstall?: () => void;
+  onUpdate: () => void;
   onLaunch: () => void;
   onStop: (row: RunningRow) => void;
   onRestart: (row: RunningRow) => void;
@@ -926,12 +917,12 @@ function PackageCard({ entry, presence, starting, now, run, runCount, busy, inst
 
       <div className="package-foot">
         {!installation.installed && info.can_install && (plan.command || plan.release || plan.managed) && (
-          <Button variant={entry.rank === 1 ? "primary" : "secondary"} className={entry.rank === 1 ? "btn-keep" : undefined} size="sm" icon="download" onClick={onInstall} loading={installing !== null} title={installing !== null ? `Installing ${ENGINE_NAMES[kind]}` : `Install ${ENGINE_NAMES[kind]}`}>
+          <Button variant={entry.rank === 1 ? "primary" : "secondary"} className={entry.rank === 1 ? "btn-keep" : undefined} size="sm" icon="download" onClick={onInstall} disabled={!onInstall} loading={installing !== null} title={installing !== null ? `Installing ${ENGINE_NAMES[kind]}` : `Install ${ENGINE_NAMES[kind]}`}>
             {installing !== null ? `Installing ${ENGINE_NAMES[kind]}` : `Install ${ENGINE_NAMES[kind]}`}
           </Button>
         )}
         {update && (UPDATABLE.includes(kind) ? (
-          <Button size="sm" icon="download" onClick={onInstall} loading={installing !== null} title={`Update ${name} to ${update.latest}`}>
+          <Button size="sm" icon="download" onClick={onUpdate} loading={installing !== null} title={`Update ${name} to ${update.latest}`}>
             {installing !== null ? "Updating" : "Update"}
           </Button>
         ) : (

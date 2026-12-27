@@ -87,19 +87,16 @@ pub enum FitLabel {
 
 /// Quick fit label for a model file of `bytes` on a machine (no header needed):
 /// bytes * 1.2 <= vram -> Fits; bytes <= vram -> Tight; bytes <= vram + 0.7 * ram -> Offload;
-/// otherwise TooBig. Use f64 arithmetic. With vram == 0 (no GPU) the first two never apply.
+/// otherwise TooBig. Use wide integer ratios so exact thresholds agree with the planner.
 pub fn fit_label(bytes: u64, vram_bytes: u64, ram_bytes: u64) -> FitLabel {
-    let b = bytes as f64;
-    let v = vram_bytes as f64;
-    let r = ram_bytes as f64;
-
-    if v > 0.0 && b * 1.2 <= v {
+    let (b, v, r) = (u128::from(bytes), u128::from(vram_bytes), u128::from(ram_bytes));
+    if v > 0 && b * 6 <= v * 5 {
         return FitLabel::Fits;
     }
     if b <= v {
         return FitLabel::Tight;
     }
-    if b <= v + 0.7 * r {
+    if b * 10 <= v * 10 + 7 * r {
         return FitLabel::Offload;
     }
     FitLabel::TooBig
@@ -129,6 +126,10 @@ mod tests {
 
     #[test]
     fn labels() {
+        const GIB:u64=1<<30;
+        assert_eq!(fit_label(63*GIB,0,90*GIB),FitLabel::Offload);
+        assert_eq!(fit_label(63*GIB+1,0,90*GIB),FitLabel::TooBig);
+        assert_eq!(fit_label(u64::MAX,u64::MAX,0),FitLabel::Tight);
         assert_eq!(fit_label(5 * GB, 32 * GB, 128 * GB), FitLabel::Fits);
         assert_eq!(fit_label(10 * GB, 12 * GB, 32 * GB), FitLabel::Fits);
         assert_eq!(fit_label(11 * GB, 12 * GB, 32 * GB), FitLabel::Tight);

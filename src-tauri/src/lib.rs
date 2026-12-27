@@ -15,6 +15,9 @@ mod router_run;
 mod updates;
 mod versions_run;
 mod tools_run;
+mod check_study;
+mod prompt_eval;
+mod workload;
 
 use std::sync::Arc;
 
@@ -116,11 +119,13 @@ pub fn run() {
             commands::app_info,
             commands::hardware,
             commands::hardware_advice,
+            commands::hardware_check,
             commands::engines_detect,
             commands::engines_installed,
             commands::engine_install,
             commands::engine_start,
             commands::engine_stop,
+            commands::engine_stop_confirmed,
             commands::engine_launch,
             router_run::router_status,
             router_run::router_start,
@@ -140,6 +145,7 @@ pub fn run() {
             commands::hf_model_info,
             commands::engines_started,
             commands::library_scan,
+            commands::model_maintenance,
             commands::gguf_info,
             commands::fit_estimate,
             commands::model_expose,
@@ -153,6 +159,10 @@ pub fn run() {
             commands::suites,
             commands::bench_run,
             commands::bench_active,
+            commands::change_check,
+            commands::trial_study,
+            commands::performance_targets,
+            commands::agent_capacity,
             commands::results_list,
             commands::results_summaries,
             commands::result_delete,
@@ -218,7 +228,10 @@ pub fn run() {
             commands::hub_refresh,
             // Integrations and presets
             commands::integrations_list,
+            commands::integration_target,
             commands::integration_render,
+            commands::integration_environment,
+            commands::integration_review,
             commands::integration_write,
             commands::integration_strata,
             commands::integration_tolerant_template,
@@ -226,6 +239,7 @@ pub fn run() {
             commands::preset_apply,
             commands::strata_presets,
             // Your build (Builds page)
+            commands::build_budget,
             commands::build_view,
             // Storage insights (Hardware page, Models hint)
             commands::storage_overview,
@@ -251,6 +265,10 @@ pub fn run() {
             commands::prompt_option_remove,
             commands::prompt_save,
             commands::prompt_delete,
+            check_study::check_study,
+            prompt_eval::prompt_evaluate,
+            prompt_eval::prompt_recipe_parse,
+            prompt_eval::prompt_cases_parse,
             engine_extras::engines_presence,
             engine_extras::endpoint_keys,
             engine_extras::endpoint_key_set,
@@ -297,6 +315,8 @@ pub fn run() {
             commands::profile_effect,
             // Tools: MCP servers, client configs, skills and the tool-calling loop
             tools_run::tools_view,
+            tools_run::tools_setting_review,
+            tools_run::tools_restrict,
             tools_run::tools_setting_save,
             tools_run::tools_setting_remove,
             tools_run::tools_prereqs,
@@ -306,6 +326,7 @@ pub fn run() {
             tools_run::tools_test,
             tools_run::tools_clients,
             tools_run::tools_client_render,
+            tools_run::tools_client_review,
             tools_run::tools_client_write,
             tools_run::skills_list,
             tools_run::skill_save,
@@ -314,11 +335,13 @@ pub fn run() {
             tools_run::agent_run,
             tools_run::agent_approve,
             tools_run::agent_cancel,
+            workload::workload_plan,
             appux::gpu_memory_limit,
             appux::export_save,
             appux::tips_dismissed,
             appux::tip_dismiss,
             appux::tips_restore,
+            diagnostics::audit_data,
             diagnostics::diagnostics_info,
             diagnostics::diagnostics_bundle,
             diagnostics::log_frontend,

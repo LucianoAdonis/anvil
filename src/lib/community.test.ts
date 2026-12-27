@@ -322,3 +322,31 @@ describe("data quality in like-for-like groups", () => {
     }
   });
 });
+
+describe("matching measured workloads", () => {
+  it("uses reported context in both bundled rows and grouping",()=>{
+    const example = (buildsData as unknown as {tiers:BuildTier[]}).tiers.find(t=>t.reports.some(r=>r.context))!;
+    const row = example.reports.find(r=>r.context)!;
+    expect(fromBuilds([{...example,reports:[row]}])[0].context).toBe(row.context);
+    const shared=fromCommunity(community[0]);
+    expect(likeKey({...shared,context:9999})).not.toEqual(likeKey(shared));
+  });
+  it("keeps quality versions, question counts and multi-agent workloads apart",()=>{
+    const q = community[2];
+    const a = community[3];
+    const changedQuality = [q,{...q,quality:{...q.quality!,version:"v3"}},{...q,quality:{...q.quality!,questions:98}}];
+    expect(new Set(changedQuality.map(fromCommunity).map(likeKeyOf)).size).toEqual(3);
+    const changedAgents = [a,{...a,agents:{...a.agents!,turns:12}},{...a,agents:{...a.agents!,levels:a.agents!.levels.slice(0,1)}}];
+    expect(new Set(changedAgents.map(fromCommunity).map(likeKeyOf)).size).toEqual(3);
+  });
+  it("never gives a rank to a failed best level or a failed quality check",()=>{
+    const a = community[3];
+    const q = community[2];
+    const failedAgents = fromCommunity({...a,agents:{...a.agents!,levels:a.agents!.levels.map(l=>({...l,timeouts:1}))}});
+    const failedQuality = fromCommunity({...q,quality:{...q.quality!,errors:2}});
+    for(const [r,key] of [[failedAgents,"agents"],[failedQuality,"accuracy"]] as const) {
+      const g=groupRows([r,{...r,key:"copy"}],"like",key)[0];
+      expect(ranks(g,key)).toEqual([null,null]);
+    }
+  });
+});

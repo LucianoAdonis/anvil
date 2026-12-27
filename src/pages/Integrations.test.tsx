@@ -71,9 +71,12 @@ describe("Integrations", () => {
     expect((path as HTMLInputElement).value).toBe(".claude/settings.local.json");
     await userEvent.clear(path);
     await userEvent.type(path, "C:/work/.claude/settings.local.json");
-    await userEvent.click(within(file).getByRole("button", { name: "Save" }));
+    await userEvent.click(within(file).getByRole("button", { name: "Review file" }));
+    expect(api.integrationReview).toHaveBeenCalledWith("claude-code", expectedEndpoint, "C:/work/.claude/settings.local.json", 0);
+    expect(api.integrationWrite).not.toHaveBeenCalled();
+    await userEvent.click(await within(file).findByRole("button", { name: "Save merge" }));
     await waitFor(() =>
-      expect(api.integrationWrite).toHaveBeenCalledWith("claude-code", expectedEndpoint, "C:/work/.claude/settings.local.json", 0),
+      expect(api.integrationWrite).toHaveBeenCalledWith("claude-code", expectedEndpoint, "C:/work/.claude/settings.local.json", 0, "fixture-v1"),
     );
     expect(await within(file).findByText(/Previous file kept at .*anvil-backup/)).toBeInTheDocument();
     // Shell snippets are for copying, not saving.

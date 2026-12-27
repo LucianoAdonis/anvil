@@ -112,6 +112,7 @@ dependencies = [
  "reqwest 0.12.28",
  "rmcp",
  "rquickjs",
+ "rustix",
  "same-file",
  "serde",
  "serde_json",

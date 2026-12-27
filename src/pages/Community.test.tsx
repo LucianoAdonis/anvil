@@ -111,7 +111,7 @@ describe("Community", () => {
     expect(section("Community")).toBeInTheDocument();
   });
 
-  it("groups by model and quant with a chart per group, mixing sources", async () => {
+  it("browses model and quant across sources without charting unlike tests", async () => {
     render(<Community />);
     await screen.findAllByText("qwen3.6-35b-a3b");
     await userEvent.selectOptions(screen.getByLabelText(/^group by/i), "model");
@@ -120,12 +120,9 @@ describe("Community", () => {
     expect(within(qwen).getAllByText("Community")).toHaveLength(1);
     expect(within(qwen).getAllByText("Reference")).toHaveLength(2);
     expect(within(qwen).queryByRole("columnheader", { name: "#" })).toBeNull();
-    // gpt-oss-120b in MXFP4 has enough rows for a chart; its Q4_0 run is a group of its own.
-    expect(screen.getAllByRole("table", { name: /in gpt oss 120b/i }).length).toBe(1);
+    // The smaller quant remains separate. Broad browsing groups may mix thinking and protocols.
     expect(screen.getByRole("heading", { level: 3, name: /gpt oss 120b Q4_0/ })).toBeInTheDocument();
-    const bars = screen.getAllByTestId("chart-bar");
-    const sources = new Set(bars.map((b) => b.getAttribute("data-source")));
-    expect(sources.has("reported") && sources.has("reference")).toBe(true);
+    expect(screen.queryAllByTestId("chart-bar")).toHaveLength(0);
   });
 
   it("says when the server cannot be reached, and still shows the bundled reports", async () => {

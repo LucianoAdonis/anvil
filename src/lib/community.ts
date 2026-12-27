@@ -78,6 +78,9 @@ export interface CommunityRow {
   kvType?: string | null;
   /** The server found numbers that do not add up (see convex/validate.ts plausibilityFlags). */
   flags?: string[];
+  quality?: CommunityResult["quality"];
+  agents?: CommunityResult["agents"];
+  scenarios?: CommunityResult["scenarios"];
 }
 
 const strip = (s: string) => s.replace(/^NVIDIA\s+/i, "").replace(/^GeForce\s+/i, "").replace(/^AMD\s+/i, "").trim();
@@ -234,6 +237,9 @@ export function fromCommunity(r: CommunityResult): CommunityRow {
     unverified: r.settingsNotVerified === true,
     kvType: r.kvType ?? null,
     flags: r.flags ?? [],
+    quality: r.quality,
+    agents: r.agents,
+    scenarios: r.scenarios,
   };
 }
 
@@ -264,7 +270,7 @@ export function fromBuilds(tiers: BuildTier[]): CommunityRow[] {
         modelKey: modelKey(r.hub_id ?? r.model, quant),
         baseModel: baseModelKey(r.hub_id ?? r.model),
         quant,
-        context: null,
+        context: r.context ?? null,
         parallel: null,
         engine: kind,
         engineLabel: r.engine,
@@ -400,6 +406,9 @@ export function metric(r: CommunityRow, key: SortKey): number | null {
 export function rankableMetric(r: CommunityRow, key: SortKey): number | null {
   const scenario = key === "decode" ? "chat" : key === "prefill" ? r.prefillScenario : undefined;
   if (scenario && r.flags?.some((flag) => flag.endsWith(`:${scenario}`))) return null;
+  if (key === "accuracy" && r.quality?.errors) return null;
+  if (key === "agents" && r.agents?.levels.some(l => l.agents === r.agentAt && (l.errors || l.timeouts))) return null;
+  if (scenario && r.scenarios?.some(s => s.id === scenario && (!s.n || s.errors || s.ended_early))) return null;
   return metric(r, key);
 }
 
@@ -444,7 +453,10 @@ export function likeKey(r: CommunityRow): string {
   const observed = r.thinkingObserved === "off" || r.thinkingObserved === "on";
   const comparable = observed ? explicit || r.thinking === "default" : explicit && r.thinkingObserved == null;
   if (r.run === "report" || r.unverified || !comparable) return `alone:${r.key}`;
-  return [r.modelKey, r.engine, r.run, r.thinking, r.thinkingObserved, (r.kvType ?? "").toLowerCase(), r.parallel ?? ""].join("|");
+  const script = r.quality ? [r.quality.version, r.quality.questions]
+    : r.agents ? [r.agents.turns, r.agents.system_tokens, r.agents.levels.map(l => l.agents), r.agentAt]
+    : r.scenarios?.map(s => [s.id, s.concurrency, s.prompt_tokens, s.max_tokens]);
+  return JSON.stringify([r.modelKey, r.engine, r.run, r.thinking, r.thinkingObserved, (r.kvType ?? "").toLowerCase(), r.parallel, r.context, script]);
 }
 
 /** Rows whose value is more than 3 times the group's median: marked "outlier" and left out of
@@ -524,8 +536,9 @@ export function ranks(group: Group, sort: SortKey): (number | null)[] {
 }
 
 /** Options for a filter select: distinct values with counts, most common first. */
-export function optionsOf(rows: CommunityRow[], pick: (r: CommunityRow) => string): { value: string; count: number }[] {
+export function optionsOf(rows: CommunityRow[], pick: (r: CommunityRow) => string, selected = ""): { value: string; count: number }[] {
   const m = new Map<string, number>();
+  if (selected) m.set(selected, 0);
   for (const r of rows) m.set(pick(r), (m.get(pick(r)) ?? 0) + 1);
   return [...m.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
 }

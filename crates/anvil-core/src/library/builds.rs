@@ -6,6 +6,8 @@
 //! Every speed here is a community report read from a cited source, never an Anvil measurement or
 //! a promise. Pure: no I/O apart from parsing the bundled file. Schema and sources: `docs/BUILDS.md`.
 
+pub mod evidence;
+
 use serde::{Deserialize, Serialize};
 
 use super::catalog::{fit_label, FitLabel};
@@ -343,6 +345,9 @@ pub struct Pick {
     pub bytes: u64,
     /// Shards of the quant, in order (for the download action).
     pub files: Vec<String>,
+    /// Actual file sizes in shard order, when available.
+    #[serde(default)]
+    pub file_bytes: Vec<u64>,
     pub fit: FitLabel,
     /// Share of the file that fits in GPU memory, 0.0..=1.0.
     pub gpu_share: f64,
@@ -351,7 +356,7 @@ pub struct Pick {
     pub active_params_b: Option<f64>,
     pub expected: Option<SpeedExpectation>,
     pub notes: Vec<String>,
-    /// The first file is already in the library (filled in by the caller).
+    /// All listed file names were seen in the library (filled in by the caller).
     #[serde(default)]
     pub downloaded: bool,
 }
@@ -390,6 +395,7 @@ fn make_pick(m: &HubModel, q: &Quant, fit: FitLabel, budget: PlanBudget) -> Pick
         quant: q.label.clone(),
         bytes: q.bytes,
         files: q.files.iter().map(|f| f.path.clone()).collect(),
+        file_bytes: q.files.iter().map(|f| f.bytes).collect(),
         fit,
         gpu_share,
         score: m.scores.aa_intelligence.as_ref().map(|s| s.value),
@@ -490,35 +496,13 @@ fn reference(tier: &Tier, r: &Report) -> ReportRef {
 /// read on the page (`verified`) count. `None` when nothing matches.
 /// `per_token_b` is the pick's active parameters (or all of them for a dense model).
 pub fn expectation(data: &BuildsData, tier: &Tier, model_id: &str, offload: bool, moe: bool, per_token_b: Option<f64>) -> Option<SpeedExpectation> {
-    let want = placements(tier.kind, offload, moe);
-    let usable = |r: &&Report| r.verified && r.in_ranges && want.contains(&r.placement);
-    let alike = |r: &&Report| match (r.active_b, per_token_b) {
-        (Some(a), Some(b)) if b > 0.0 => (0.5..=2.0).contains(&(a / b)),
-        _ => true,
-    };
-    let same = |r: &&Report| r.hub_id.as_deref() == Some(model_id);
-    let here: Vec<ReportRef> = tier.reports.iter().filter(usable).filter(same).map(|r| reference(tier, r)).collect();
-    let (refs, basis) = if !here.is_empty() {
-        (here, Basis::SameModelThisTier)
-    } else {
-        let other: Vec<ReportRef> = data
-            .tiers
-            .iter()
-            .flat_map(|t| t.reports.iter().filter(usable).filter(same).map(move |r| reference(t, r)))
-            .collect();
-        if !other.is_empty() {
-            (other, Basis::SameModelOtherTier)
-        } else {
-            let similar: Vec<ReportRef> =
-                tier.reports.iter().filter(usable).filter(|r| r.moe.is_none_or(|x| x == moe)).filter(alike).map(|r| reference(tier, r)).collect();
-            if similar.is_empty() {
-                return None;
-            }
-            (similar, Basis::TierSimilarPlacement)
-        }
-    };
+    let target = evidence::Target { model: model_id, offload, moe, size: per_token_b };
+    let (basis, reasons) = evidence::classify(data, tier, target);
+    let basis = basis?;
+    let refs: Vec<_> = evidence::rows(data, tier).zip(reasons)
+        .filter_map(|((t, r), reason)| (reason.basis() == Some(basis)).then(|| reference(t, r))).collect();
     let decode = refs.iter().map(|r| r.decode_tps);
-    let prefill: Vec<f64> = refs.iter().filter_map(|r| r.prefill_tps).collect();
+    let prefill: Vec<f64> = refs.iter().filter_map(|r| r.prefill_tps).filter(|v| v.is_finite() && *v > 0.).collect();
     let ours = refs.iter().filter(|r| r.origin == "reference_pc").count();
     let label = if ours == 0 { LABEL } else if ours == refs.len() { LABEL_REFERENCE } else { LABEL_MIXED };
     Some(SpeedExpectation {
@@ -576,6 +560,9 @@ pub struct BuildView {
     pub plan: Plan,
     pub upgrade: Option<Upgrade>,
     pub tiers: Vec<TierBrief>,
+    /// Bundled evidence for the desktop review. Omitted in compact CLI views.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<evidence::Book>,
 }
 
 fn unlocks(now: &Plan, next: &Plan) -> Vec<String> {
@@ -630,6 +617,7 @@ pub fn view(hub: &HubData, data: &BuildsData, hw: &HardwareInfo, tier_id: Option
         Upgrade { unlocks: unlocks(&p, &np), tier: next.clone(), plan: np }
     });
     Some(BuildView {
+        evidence: None,
         version: data.version.clone(),
         updated: data.updated.clone(),
         label: data.label.clone(),

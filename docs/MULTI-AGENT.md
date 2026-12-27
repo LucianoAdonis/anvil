@@ -51,3 +51,22 @@ Anvil reads the actual thinking state from every response, whatever was requeste
 - The script is a stand-in for a real agent: it measures the engine under an agent-shaped load, not how good an agent's answers are (the quality check is a separate run type).
 - Output lengths are capped, and models stop early at different points, so compare total tok/s and latency, not total tokens.
 - All agents share one system prompt. Real fleets with different system prompts per agent would see less cache reuse across agents.
+
+## Check a turn budget across runs
+
+In **Benchmarks**, select saved multi-agent results and open **How many coding agents?** Choose a turn p95 limit before checking. You can also set a maximum finish time, a maximum fairness ratio and a minimum total output rate. For example, set 10 seconds for p95 and 1.5 for fairness to flag both slow turns and uneven scheduling. **Check limits** reads local files without sending requests. Open a count to inspect the individual runs.
+
+A count qualifies only when every selected run stays strictly below the p95 limit, meets the optional limits and has no failed, empty or timed-out turns at that count. Each run contributes its own p95. A large fast run cannot hide a slow one. The highest passing count is a summary. Check the exact count you plan to use because a lower count can fail even when a higher count passes. Anvil never fills in untested counts.
+
+Use 3 to 20 independent local runs on the same machine, build, Anvil version, model, profile, endpoint class and port, with the same script, settings and explicit thinking state. Each run needs complete turn records and consistent thinking observations. The guide withholds an overall conclusion for a short series, repeated or missing session tags, noisy results, settings mismatches or missing machine, engine version, slot or context evidence. Estimated token rates cannot pass a minimum throughput requirement. An older file may lack the details needed to evaluate it. The check applies to this scripted workload only.
+
+**Save evidence** writes JSON containing the budgets and measured values, with run numbers in selection order. Names, timestamps, IDs, session tags, prompts, outputs and server addresses stay out of this file. Keep the original results if you need to reopen them later.
+
+From the terminal, replace the three example IDs with IDs from `anvil results`.
+
+```sh
+anvil capacity RUN1 RUN2 RUN3 --p95 10 --fairness 1.5
+anvil capacity RUN1 RUN2 RUN3 --p95 15 --wall 90 --min-tps 40 --require-agents 4 --json
+```
+
+Without `--require-agents`, the command reports what happened. With that option, it exits unsuccessfully unless the exact count is confirmed. Review-only results and untested counts also fail the check. JSON uses one-based run numbers in command-line order.

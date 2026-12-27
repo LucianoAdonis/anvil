@@ -88,6 +88,9 @@ pub fn needs_approval(b: &ToolBinding) -> bool {
         return true;
     }
     let h = &b.tool.hints;
+    if h.destructive == Some(true) || h.open_world == Some(true) {
+        return true;
+    }
     if h.read_only == Some(true) {
         return false;
     }

@@ -1,19 +1,17 @@
 import { tokensText } from "../components/bench/context";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { CheckEnvironment } from "../components/integrations/CheckEnvironment";
+import { CopyButton, FileBlock, ReceiptContext, SaveHistory, type Receipt } from "../components/integrations/ConfigFile";
+import { EndpointPanel, useIntegrationEndpoint } from "../components/integrations/EndpointPanel";
 import {
   api,
   ENGINE_NAMES,
-  type EngineKind,
-  type EngineStatus,
-  type GeneratedFile,
   type Integration,
   type IntegrationEndpoint,
   type PresetsView,
   type StrataPreset,
-  type Thinking,
   type ToolId,
   type ToolInfo,
-  type WriteOutcome,
 } from "../lib/api";
 import { errorText } from "../lib/format";
 import { isMcpClient, McpClientConfig } from "../components/tools/McpClientConfig";
@@ -22,109 +20,11 @@ import { engineProfilesIntent, useGoTo } from "../lib/nav";
 import { ForNewcomers, useExperience } from "../lib/experience";
 import IntegrationIcon from "../components/IntegrationIcon";
 
-const DEFAULT_CONTEXT = 32768;
-
-/** Snippets meant for a terminal, not a file on disk. */
-function isSaveable(f: GeneratedFile): boolean {
-  return !["bash", "powershell"].includes(f.language) && /[./\\]/.test(f.path_hint) && !f.path_hint.includes(" ");
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <Button
-      size="sm"
-      variant="ghost"
-      icon={done ? "check" : "copy"}
-      onClick={async () => {
-        setDone(await copyText(text));
-        setTimeout(() => setDone(false), 1500);
-      }}
-    >
-      {done ? "Copied" : label}
-    </Button>
-  );
-}
-
-export function FileBlock({
-  file,
-  index,
-  onSave,
-}: {
-  file: GeneratedFile;
-  index: number;
-  onSave: ((index: number, path: string) => Promise<WriteOutcome>) | null;
-}) {
-  const [saving, setSaving] = useState(false);
-  const [path, setPath] = useState(file.path_hint);
-  const [result, setResult] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  async function save() {
-    if (!onSave) return;
-    setError(null);
-    setResult(null);
-    try {
-      const r = await onSave(index, path);
-      if (r.unchanged) setResult(`${r.path} already holds this; nothing written.`);
-      else
-        setResult(
-          `Saved ${r.path}${r.merged ? " (merged into the existing file)" : ""}${r.backup ? `. Previous file kept at ${r.backup}` : ""}.`,
-        );
-    } catch (e) {
-      setError(errorText(e));
-    }
-  }
-
-  return (
-    <div className="card code-file" aria-label={`File ${file.path_hint}`}>
-      <div className="code-head">
-        <Icon name="file" size={15} />
-        <code className="mono">{file.path_hint}</code>
-        <Chip>{file.language}</Chip>
-        {file.merge && <Badge>merges</Badge>}
-        <span className="spacer" />
-        <CopyButton text={file.content} />
-        {onSave && isSaveable(file) && (
-          <Button size="sm" icon="download" aria-expanded={saving} onClick={() => setSaving((s) => !s)}>Save to file</Button>
-        )}
-      </div>
-      <pre className="console">{file.content}</pre>
-      {saving && (
-        <div className="code-save">
-          <input aria-label="Save path" value={path} onChange={(e) => setPath(e.target.value)} />
-          <Button variant="primary" size="sm" onClick={save} disabled={!path.trim()}>
-            Save
-          </Button>
-          <span className="small muted" style={{ flexBasis: "100%" }}>
-            {file.merge
-              ? "JSON is merged into an existing file; the old file is backed up first."
-              : "An existing file is backed up first, then replaced."}
-          </span>
-        </div>
-      )}
-      {result && <Notice tone="success">{result}</Notice>}
-      {error && <Notice tone="error">{error}</Notice>}
-    </div>
-  );
-}
-
 function IntegrationView({
-  integration,
-  onSave,
-  showTitle = true,
+  integration, endpoint, showTitle = true,
 }: {
   integration: Integration;
-  onSave: ((index: number, path: string) => Promise<WriteOutcome>) | null;
+  endpoint?: IntegrationEndpoint;
   showTitle?: boolean;
 }) {
   const envText = integration.env.map((e) => `${e.name}=${e.value}`).join("\n");
@@ -157,8 +57,11 @@ function IntegrationView({
           </table>
         </Card>
       )}
+      {!!integration.env.length && endpoint && <CheckEnvironment tool={integration.tool} endpoint={endpoint} />}
       {integration.files.map((f, i) => (
-        <FileBlock key={`${integration.title}-${i}`} file={f} index={i} onSave={onSave} />
+        <FileBlock key={`${integration.title}-${i}`} file={f} index={i} sensitive={!!endpoint?.api_key}
+          onReview={endpoint ? (n, path) => api.integrationReview(integration.tool, endpoint, path, n) : undefined}
+          onSave={endpoint ? (n, path, revision) => api.integrationWrite(integration.tool, endpoint, path, n, revision) : null} />
       ))}
       {integration.run && (
         <p className="row">
@@ -180,6 +83,8 @@ function IntegrationView({
 }
 
 function TolerantTemplate() {
+  const request = useRef(0);
+  const [reading, setReading] = useState(false);
   const [path, setPath] = useState("");
   const [template, setTemplate] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -192,17 +97,27 @@ function TolerantTemplate() {
         setting in LM Studio, or pass it to llama-server with --chat-template-file.
       </p>
       <div className="row" style={{ marginTop: 12, flexWrap: "nowrap" }}>
-        <input aria-label="GGUF path" placeholder="C:/models/Qwen3.6.gguf" value={path} onChange={(e) => setPath(e.target.value)} style={{ flex: 1 }} />
+        <input aria-label="GGUF path" placeholder="C:/models/Qwen3.6.gguf" value={path} onChange={(e) => {
+          request.current++;
+          setReading(false);
+          setTemplate(null);
+          setError(null);
+          setPath(e.target.value);
+        }} style={{ flex: 1 }} />
         <Button
-          disabled={!path.trim()}
+          disabled={!path.trim() || reading}
+          loading={reading}
           onClick={async () => {
+            const id = ++request.current;
+            setReading(true);
             setError(null);
             setTemplate(null);
             try {
-              setTemplate(await api.integrationTolerantTemplate(path.trim()));
+              const result = await api.integrationTolerantTemplate(path.trim());
+              if (request.current === id) setTemplate(result);
             } catch (e) {
-              setError(errorText(e));
-            }
+              if (request.current === id) setError(errorText(e));
+            } finally { if (request.current === id) setReading(false); }
           }}
         >
           Make tolerant template
@@ -296,90 +211,75 @@ function Guides() {
 }
 
 export default function Integrations() {
-  const [engines, setEngines] = useState<EngineStatus[]>([]);
+  const selection = useIntegrationEndpoint();
+  const { engines, endpoint, ready, target, kind: engineKind, model, thinking } = selection;
+  const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [tools, setTools] = useState<ToolInfo[]>([]);
-  const [engineIndex, setEngineIndex] = useState(0);
-  const [baseUrl, setBaseUrl] = useState("");
-  const [engineKind, setEngineKind] = useState<EngineKind>("lmstudio");
-  const [model, setModel] = useState("");
-  const [context, setContext] = useState(DEFAULT_CONTEXT);
-  const [thinking, setThinking] = useState<Thinking>("off");
-  const [apiKey, setApiKey] = useState("");
   const [tool, setTool] = useState<ToolId | null>(null);
-  const [integration, setIntegration] = useState<Integration | null>(null);
+  const [response, setResponse] = useState<{ endpoint: IntegrationEndpoint; tool: ToolId; setup?: Integration; error?: string } | null>(null);
   const [strata, setStrata] = useState<Integration | null>(null);
+  const [strataError, setStrataError] = useState("");
+  const [strataBusy, setStrataBusy] = useState(false);
+  const extraRequest = useRef(0);
   const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
   const [open, setOpen] = useState(false);
   const goTo = useGoTo();
   const { showGuidance } = useExperience();
 
   useEffect(() => {
-    api.integrationsList().then(setTools).catch((e) => setError(errorText(e)));
-    api
-      .enginesDetect()
-      .then((list) => {
-        const running = list.filter((e) => e.running);
-        setEngines(running);
-        if (running.length > 0) pickEngine(running, 0);
-      })
-      .catch((e) => setError(errorText(e)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let live = true;
+    api.integrationsList().then(list => { if (live) setTools(list); }, e => { if (live) setError(errorText(e)); });
+    return () => { live = false; };
   }, []);
 
-  function pickEngine(list: EngineStatus[], i: number) {
-    const e = list[i];
-    if (!e) return;
-    setEngineIndex(i);
-    setEngineKind(e.kind);
-    setBaseUrl(e.base_url);
-    const chat = e.models.filter((m) => !m.embedding);
-    const m = chat.find((x) => x.loaded) ?? chat[0];
-    pickModel(m?.id ?? "", e);
-  }
-
-  function pickModel(id: string, e: EngineStatus | undefined = engines[engineIndex]) {
-    setModel(id);
-    const found = e?.models.find((m) => m.id === id);
-    if (found?.loaded && found.context_length) setContext(found.context_length);
-    else setContext(DEFAULT_CONTEXT);
-  }
-
-  const endpoint: IntegrationEndpoint = useMemo(
-    () => ({
-      engine: engineKind,
-      base_url: baseUrl,
-      model,
-      api_key: apiKey.trim() ? apiKey.trim() : null,
-      context: context > 0 ? context : null,
-      max_output: null,
-      thinking,
-    }),
-    [engineKind, baseUrl, model, apiKey, context, thinking],
-  );
-
-  const ready = baseUrl.trim() !== "" && model.trim() !== "";
-
   useEffect(() => {
+    extraRequest.current++;
     setStrata(null);
-    if (!tool || !ready) {
-      setIntegration(null);
-      return;
-    }
+    setStrataError("");
+    setStrataBusy(false);
+    setResponse(null);
+    if (!tool || !ready) return;
     let live = true;
-    api
-      .integrationRender(tool, endpoint)
-      .then((r) => live && setIntegration(r))
-      .catch((e) => live && setError(errorText(e)));
-    return () => {
-      live = false;
-    };
-  }, [tool, endpoint, ready]);
+    api.integrationRender(tool, endpoint).then(setup => {
+      if (!live) return;
+      if (setup.tool !== tool) setResponse({ endpoint, tool, error: "The settings belong to another tool. Try again." });
+      else setResponse({ endpoint, tool, setup });
+    }, e => {
+      if (live) setResponse({ endpoint, tool, error: endpoint.api_key ? "Could not generate settings with this key. Check the key and try again." : errorText(e) });
+    });
+    return () => { live = false; };
+  }, [tool, endpoint, ready, retry]);
 
-  const current = engines[engineIndex];
-  const chatModels = current ? current.models.filter((m) => !m.embedding) : [];
+  function close() {
+    setOpen(false);
+    setStrata(null);
+    setStrataError("");
+    setStrataBusy(false);
+    extraRequest.current++;
+    selection.clearKey();
+  }
+
+  async function showStrata(id: ToolId) {
+    const request = ++extraRequest.current;
+    setStrataError("");
+    setStrataBusy(true);
+    try {
+      const result = await api.integrationStrata(id, { ...endpoint, api_key: null });
+      if (request !== extraRequest.current) return;
+      if (result?.tool === id) setStrata(result);
+      else setStrataError("Strata has no setup for this tool.");
+    } catch (e) {
+      if (request === extraRequest.current) setStrataError(errorText(e));
+    } finally { if (request === extraRequest.current) setStrataBusy(false); }
+  }
+
+  const current = response?.tool === tool && response?.endpoint === endpoint ? response : null;
+  const integration = current?.setup;
   const info = tools.find((t) => t.id === tool);
 
   return (
+    <ReceiptContext.Provider value={entry => setReceipts(list => [entry, ...list])}>
     <div className="page">
       <PageHeader
         title="Integrations"
@@ -387,79 +287,8 @@ export default function Integrations() {
       />
       {error && <Notice tone="error">{error}</Notice>}
 
-      <section className="card" aria-label="Endpoint">
-        <CardHeader title="Engine and model" level={2} icon={<span className="stat-icon"><Icon name="engine" size={15} /></span>} />
-        {engines.length === 0 && (
-          <div style={{ marginBottom: 12 }}>
-            <Notice tone="warn">No engine is running. Start one from Engines or Profiles, or type its address below.</Notice>
-          </div>
-        )}
-        <div className="form">
-          {engines.length > 0 && (
-            <label>
-              Engine
-              <select aria-label="Engine" value={engineIndex} onChange={(e) => pickEngine(engines, Number(e.target.value))}>
-                {engines.map((e, i) => (
-                  <option key={`${e.kind}-${e.base_url}`} value={i}>
-                    {ENGINE_NAMES[e.kind]} at {e.base_url}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {engines.length === 0 && (
-            <label>
-              Engine
-              <select aria-label="Engine kind" value={engineKind} onChange={(e) => setEngineKind(e.target.value as EngineKind)}>
-                {(Object.keys(ENGINE_NAMES) as EngineKind[]).map((k) => (
-                  <option key={k} value={k}>
-                    {ENGINE_NAMES[k]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <label>
-            Address
-            <input aria-label="Base URL" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="http://127.0.0.1:1234" />
-          </label>
-          {chatModels.length > 0 ? (
-            <label>
-              Model
-              <select aria-label="Model" value={model} onChange={(e) => pickModel(e.target.value)}>
-                {chatModels.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.id}
-                    {m.loaded ? " (loaded)" : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <label>
-              Model
-              <input aria-label="Model" value={model} onChange={(e) => setModel(e.target.value)} placeholder="model id" />
-            </label>
-          )}
-          <label>
-            Context
-            <input aria-label="Context" type="number" min={512} value={context} onChange={(e) => setContext(Number(e.target.value))} />
-          </label>
-          <label>
-            Thinking
-            <select aria-label="Thinking" value={thinking} onChange={(e) => setThinking(e.target.value as Thinking)}>
-              <option value="off">off</option>
-              <option value="on">on</option>
-              <option value="default">default</option>
-            </select>
-          </label>
-          <label>
-            API key
-            <input aria-label="API key" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="not needed locally" />
-          </label>
-        </div>
-        <p className="small subtle" style={{ marginTop: 10 }}>Context should match what the model is loaded with; tools use it to decide when to compact.</p>
-      </section>
+      <EndpointPanel selection={selection} />
+      <SaveHistory receipts={receipts} />
 
       <Section title="Tools" hint="Pick one; its settings open in a window to copy or save">
         <div className="tool-tiles" role="group" aria-label="Tools">
@@ -486,12 +315,12 @@ export default function Integrations() {
         </div>
       </Section>
 
-      {tool && !ready && <div className="section"><Notice>Pick an engine address and a model to see the settings.</Notice></div>}
+      {tool && !selection.complete && <div className="section"><Notice>Pick an engine address and a model to see the settings.</Notice></div>}
       {tool && ready && !open && info && (
         <div className="section">
           <Notice>
             <span className="row" style={{ gap: 8 }}>
-              {info.name} is ready for {model}.
+              {info.name} settings for {model}.
               <Button size="sm" icon="file" onClick={() => setOpen(true)}>Show {info.name} settings</Button>
             </span>
           </Notice>
@@ -527,29 +356,30 @@ export default function Integrations() {
               </span>
             ) : (integration?.title ?? "Settings")
           }
-          onClose={() => {
-            setOpen(false);
-            setStrata(null);
-          }}
+          onClose={close}
         >
           <div className="stack">
             {error && <Notice tone="error">{error}</Notice>}
             <div className="endpoint-summary small" aria-label="Endpoint in use">
               <Chip>{ENGINE_NAMES[engineKind]}</Chip>
-              <Chip>{baseUrl}</Chip>
+              <Chip>{endpoint.base_url}</Chip>
               <Chip>{model}</Chip>
-              <Chip>{context > 0 ? `${tokensText(context)} ctx` : "no context"}</Chip>
+              <Chip>{tokensText(endpoint.context ?? 0)} ctx</Chip>
               <Chip>thinking {thinking}</Chip>
               <span className="spacer" />
-              <button type="button" className="link-button small" onClick={() => setOpen(false)}>Change</button>
+              <button type="button" className="link-button small" onClick={close}>Change</button>
             </div>
-            {!integration ? (
+            {endpoint.api_key && <Notice tone="warn">These settings may contain your API key in plain text. Check the destination before copying or saving.</Notice>}
+            {info?.protocol === "anthropic" && !target?.anthropic_supported && <Notice tone="warn">
+              This engine has no confirmed Anthropic endpoint. Check support for /v1/messages, or use an OpenAI client.
+            </Notice>}
+            {current?.error ? <Notice tone="error">{current.error} <Button size="sm" onClick={() => setRetry(n => n + 1)}>Retry</Button></Notice> : !integration ? (
               <Skeleton height={180} />
             ) : (
               <IntegrationView
                 integration={integration}
                 showTitle={false}
-                onSave={(i, path) => api.integrationWrite(integration.tool, endpoint, path, i)}
+                endpoint={endpoint}
               />
             )}
 
@@ -571,19 +401,16 @@ export default function Integrations() {
               <div className="row">
                 <Button
                   icon="layers"
-                  onClick={() =>
-                    api
-                      .integrationStrata(info.id, endpoint)
-                      .then(setStrata)
-                      .catch((e) => setError(errorText(e)))
-                  }
+                  loading={strataBusy}
+                  onClick={() => void showStrata(info.id)}
                 >
                   Show Strata's tested setup
                 </Button>
                 <span className="small muted">Runs strata connect {info.strata_harness} (read-only).</span>
               </div>
             )}
-            {strata && <IntegrationView integration={strata} onSave={null} />}
+            {strataError && <Notice tone="error">{strataError}</Notice>}
+            {strata && <IntegrationView integration={strata} />}
             {integration && tool && isMcpClient(tool) && <McpClientConfig client={tool} />}
 
             {tool === "claude-code" && <TolerantTemplate />}
@@ -591,5 +418,6 @@ export default function Integrations() {
         </Modal>
       )}
     </div>
+    </ReceiptContext.Provider>
   );
 }

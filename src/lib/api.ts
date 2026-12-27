@@ -92,6 +92,8 @@ export interface EngineInstall {
 }
 
 export interface StartedEngine {
+  /** Unique to one ordinary child process spawned in the current app session. */
+  launch_id?: string | null;
   /** Anvil's run key (profile name, or `<engine>-quick`); empty when the server that was
    *  reused is not one Anvil started. */
   profile: string;
@@ -331,6 +333,54 @@ export interface HardwareInfo {
   disks: Disk[];
 }
 
+/** Offline benchmark checks. Hardware names and program details never enter evaluation. */
+export type CheckMetric = "ram" | "vram" | "load" | "temperature" | "cpu" | "heavy" | "battery" | "saver";
+export type CheckStatus = "unset" | "met" | "missed" | "unknown";
+export interface ResourceSample {
+  ram_mib: number;
+  available_mib: number | null;
+  adapters: {
+    vendor: Gpu["vendor"];
+    shared: boolean;
+    total_mib: number | null;
+    free_mib: number | null;
+    load_pct: number | null;
+    temperature_c: number | null;
+  }[];
+  plan: PowerPlan | null;
+  battery: boolean | null;
+  low_power: boolean | null;
+  activity: { cpu_cores: number | null; flagged: number; high_impact: number } | null;
+}
+
+export interface HardwareReading {
+  snapshot: ResourceSample;
+  cards: string[];
+  findings: PreflightFinding[];
+}
+
+export interface HardwareReview {
+  samples: ResourceSample[];
+  reference: number;
+  card: number | null;
+  limits: Partial<Record<CheckMetric, number>>;
+}
+
+export interface ResourceSeries {
+  metric: CheckMetric;
+  values: (number | null)[];
+  checks: CheckStatus[];
+  low: number | null;
+  high: number | null;
+  delta: number | null;
+}
+
+export interface ResourceReport {
+  series: ResourceSeries[];
+  checks: CheckStatus[];
+  redacted: string;
+}
+
 export interface MemoryModule {
   slot: string;
   size_bytes: number;
@@ -376,6 +426,38 @@ export interface HardwareAdvice {
   suggestions: UpgradeSuggestion[];
   /** [name, bytes] of the model the advice was computed for. */
   largest_model: [string, number] | null;
+}
+
+// Local, point-in-time model folder check. No model content is read.
+export type MaintenanceFlag =
+  | "internal_link" | "missing_link" | "outside_link" | "unknown_link" | "unsupported"
+  | "active" | "paused" | "finished" | "untracked" | "missing_part"
+  | "move_copy" | "link_backup" | "empty" | "isolated_projector"
+  | "alias" | "collision" | "windows_name" | "identity_unknown" | "changing";
+export interface MaintenanceAsset {
+  path: string;
+  bytes: number | null;
+  include: boolean;
+  same_as: string | null;
+  target: string | null;
+  candidate: string | null;
+  flags: MaintenanceFlag[];
+}
+export interface MaintenanceReport {
+  visited: number;
+  skipped: number;
+  other_links: number;
+  limited: boolean;
+  files: number;
+  projectors: number;
+  copy_bytes: number | null;
+  linked_bytes: number | null;
+  assets: MaintenanceAsset[];
+}
+export interface ModelMaintenance {
+  roots: string[];
+  settings_known: boolean;
+  report: MaintenanceReport | null;
 }
 
 export interface LibraryFile {
@@ -606,6 +688,46 @@ export const effectiveApi = {
 
 /** A reload's answer: the run it made, with what happened in plain words. */
 export type ReloadOutcome = StartedEngine & { note?: string | null };
+
+/** Low to high speeds or shortest to longest times. */
+export type WorkloadBand = [number, number];
+
+export interface SimWorkload {
+  prefix: number;
+  prompt: number;
+  answer: number;
+  thinking: number;
+  turns: number;
+  conversation: boolean;
+  deadline_s: number;
+  rates: { prefill: WorkloadBand; decode: WorkloadBand }[];
+}
+
+export interface WorkloadProjection {
+  read_s: WorkloadBand;
+  thinking_s: WorkloadBand;
+  write_s: WorkloadBand;
+  first_s: WorkloadBand;
+  last_s: WorkloadBand;
+  total_s: WorkloadBand;
+  reused_s: WorkloadBand;
+  saved_s: WorkloadBand;
+  reply_budget: WorkloadBand;
+  required_prefill: number | null;
+  required_decode: number | null;
+  deadline: "within" | "uncertain" | "over";
+}
+
+export interface WorkloadPlan {
+  required_context: number;
+  fitting_turns: number;
+  last_prompt: number;
+  read_tokens: number;
+  reusable_tokens: number;
+  generated_tokens: number;
+  /** One projection per input rate pair, or empty when the 8K assumption fails. */
+  projections: WorkloadProjection[];
+}
 
 export interface Scenario {
   id: string;
@@ -866,6 +988,10 @@ export interface StoreProblem {
   moved_to?: string;
 }
 
+export type DataIssue = "unavailable" | "skipped" | "limit" | "invalid" | "unsupported" | "wrong_file" | "duplicate" | "unresolved_baseline" | "cycle" | "unresolved_folder";
+export type DataArea = "home" | "settings" | "backup" | "profiles" | "results" | "library" | "chats";
+export type DataAudit = Record<DataArea, { files: number; bytes: number; readable: number; issues: Partial<Record<DataIssue, number>> }>;
+
 export interface DiagnosticsInfo {
   logs_dir: string;
   log_file: string;
@@ -904,6 +1030,7 @@ export const api = {
     await openUrl(url);
   },
   /** Logs folder, crash notes since the last start and store files that could not be read. */
+  auditData: () => invoke<DataAudit>("audit_data"),
   diagnosticsInfo: () => invoke<DiagnosticsInfo>("diagnostics_info"),
   /** Write exports/anvil-diagnostics-<time>.md (redacted) and return its path and text. */
   diagnosticsBundle: () => invoke<DiagnosticsBundle>("diagnostics_bundle"),
@@ -918,12 +1045,17 @@ export const api = {
    *  cancels browser downloads, so files are written by the Rust side. */
   exportSave: async (name: string, file: Blob) =>
     invoke<string>("export_save", { name, bytes: Array.from(new Uint8Array(await file.arrayBuffer())) }),
+  /** Read-only token projections for the speed simulator, with no engine access. */
+  workloadPlan: (req: SimWorkload) => invoke<WorkloadPlan>("workload_plan", { req }),
   hardware: () => invoke<HardwareInfo>("hardware"),
   hardwareAdvice: () => invoke<HardwareAdvice>("hardware_advice"),
+  hardwareReading: (programs: boolean) => invoke<HardwareReading>("hardware_check", { request: { action: "read", programs } }),
+  hardwareReview: (query: HardwareReview) => invoke<ResourceReport>("hardware_check", { request: { action: "review", query } }),
   enginesDetect: () => invoke<EngineStatus[]>("engines_detect"),
   enginesInstalled: () => invoke<EngineInstall[]>("engines_installed"),
   engineInstall: (kind: EngineKind) => invoke<number>("engine_install", { kind }),
   engineStart: (profile: Profile, opts: { replace?: boolean } = {}) => invoke<StartedEngine>("engine_start", { profile, replace: opts.replace ?? false }),
+  engineStopConfirmed: (profile: string, launchId: string) => invoke<StopOutcome>("engine_stop_confirmed", { profile, launchId }),
   engineStop: (profile: string) => invoke<StopOutcome>("engine_stop", { profile }),
   engineLaunch: (req: LaunchRequest) => invoke<StartedEngine>("engine_launch", { req }),
   engineLogs: (profile: string) => invoke<string[]>("engine_logs", { profile }),
@@ -938,6 +1070,7 @@ export const api = {
     listen<ChatDelta>("chat://delta", (e) => cb(e.payload)),
   enginesStarted: () => invoke<StartedEngine[]>("engines_started"),
   libraryScan: () => invoke<LibraryFile[]>("library_scan"),
+  modelMaintenance: (root: string | null) => invoke<ModelMaintenance>("model_maintenance", { root }),
   ggufInfo: (path: string) => invoke<GgufInfo>("gguf_info", { path }),
   fitEstimate: (path: string, context: number, cacheType: string) =>
     invoke<FitEstimate | null>("fit_estimate", { path, context, cacheType }),
@@ -954,6 +1087,13 @@ export const api = {
   benchRun: (req: BenchRequest) => invoke<number>("bench_run", { req }),
   /** The benchmark job running now (to follow it again after leaving the page), or null. */
   benchActive: () => invoke<number | null>("bench_active"),
+  changeCheck: (baseline: BenchResult, repeat: BenchResult | null, intent: ChangeIntent, limits: PerformanceLimits) => {
+    const select = ({ id, created_at, engine, model, suite, thinking }: BenchResult) => ({ id, created_at, engine, model, suite, thinking });
+    return invoke<ChangeCheck>("change_check", { baseline: select(baseline), repeat: repeat && select(repeat), intent, limits });
+  },
+  trialStudy: (before: string[], after: string[]) => invoke<TrialStudyReport>("trial_study", { before, after }),
+  performanceTargets: (id: string, targets: PerformanceLimits) => invoke<PerformanceReport>("performance_targets", { id, targets }),
+  agentCapacity: (ids: string[], limits: CapacityLimits) => invoke<AgentCapacity>("agent_capacity", { ids, limits }),
   resultsList: () => invoke<BenchResult[]>("results_list"),
   /** Every result without per-request metrics or the GPU timeline, for lists (Home). */
   resultsSummaries: () => invoke<BenchResult[]>("results_summaries"),
@@ -993,10 +1133,15 @@ export const api = {
   notifyUser: (title: string, body: string) => invoke<boolean>("notify_user", { title, body }),
   // Integrations and presets
   integrationsList: () => invoke<ToolInfo[]>("integrations_list"),
+  integrationTarget: (endpoint: IntegrationEndpoint) => invoke<IntegrationTarget>("integration_target", { endpoint }),
   integrationRender: (tool: ToolId, endpoint: IntegrationEndpoint) =>
     invoke<Integration>("integration_render", { tool, endpoint }),
-  integrationWrite: (tool: ToolId, endpoint: IntegrationEndpoint, path: string, file: number) =>
-    invoke<WriteOutcome>("integration_write", { tool, endpoint, path, file }),
+  integrationEnvironment: (tool: ToolId, endpoint: IntegrationEndpoint, text: string) =>
+    invoke<EnvironmentReport>("integration_environment", { tool, endpoint, text }),
+  integrationReview: (tool: ToolId, endpoint: IntegrationEndpoint, path: string, file: number) =>
+    invoke<[ConfigReview, GeneratedFile]>("integration_review", { tool, endpoint, path, file }),
+  integrationWrite: (tool: ToolId, endpoint: IntegrationEndpoint, path: string, file: number, revision: string) =>
+    invoke<WriteOutcome>("integration_write", { tool, endpoint, path, file, revision }),
   integrationStrata: (tool: ToolId, endpoint: IntegrationEndpoint | null) =>
     invoke<Integration | null>("integration_strata", { tool, endpoint }),
   integrationTolerantTemplate: (path: string) => invoke<string>("integration_tolerant_template", { path }),
@@ -1283,6 +1428,108 @@ export interface BenchResultExtras {
   agents?: MultiAgentReport | null;
 }
 
+interface TrialGroup {
+  count: number;
+  slots: number;
+  context: number;
+}
+export interface TrialStudyReport {
+  before: TrialGroup;
+  after: TrialGroup;
+  thinking: string;
+  changes: string[];
+  clears: boolean;
+  rows: {
+    metric: string;
+    before: string[];
+    after: string[];
+    finding: "improved" | "regressed" | "no_direction" | "mixed" | "review";
+    pairs: { a: number; b: number; trend: "improved" | "regressed" | "unchanged" | "within_noise" | "review"; delta: string }[];
+  }[];
+}
+
+export type ChangeIntent = "build" | "slots" | "context" | "cache" | "control";
+export interface ChangeReading {
+  stamp: string;
+  outcome: PerformanceOutcome;
+  slots: number;
+  context: number;
+  thinking: string;
+  scenarios: { scenario: string; matched: number; attempted: number; needed: number; outcome: PerformanceOutcome }[];
+}
+export interface ChangeCheck {
+  before: ChangeReading;
+  after: ChangeReading | null;
+  intent_met: boolean | null;
+  changes: string[];
+  relative: "regression" | "inconclusive" | "no_regression_detected" | null;
+  reasons: string[];
+}
+
+export interface PerformanceLimits {
+  first_ms: number | null;
+  reply_ms: number | null;
+  min_tps: number | null;
+  meet: number;
+  scenario: string | null;
+}
+export type PerformanceOutcome = "met" | "missed" | "review";
+export interface PerformanceReport {
+  targets: PerformanceLimits;
+  thinking: string;
+  slots: number | null;
+  outcome: PerformanceOutcome;
+  reasons: string[];
+  rows: {
+    scenario: string;
+    concurrency: number;
+    attempted: number;
+    needed: number;
+    matched: number;
+    misses: number[];
+    missing: number[];
+    errors: number;
+    early: number;
+    late_first: number;
+    late_reply: number;
+    slow_decode: number;
+    first_p95_ms: number | null;
+    reply_p95_ms: number | null;
+    outcome: PerformanceOutcome;
+  }[];
+}
+
+export interface CapacityLimits {
+  p95_s: number;
+  wall_s: number | null;
+  fairness: number | null;
+  min_tps: number | null;
+}
+
+export interface AgentCapacity {
+  limits: CapacityLimits;
+  highest: number | null;
+  slots: number | null;
+  thinking: string;
+  turns: number;
+  reasons: string[];
+  levels: {
+    agents: number;
+    clears: boolean;
+    trials: {
+      run: number;
+      p95_s: number | null;
+      wall_s: number;
+      fairness: number | null;
+      tps: number;
+      estimated_tps: boolean;
+      errors: number;
+      timeouts: number;
+      misses: string[];
+    }[];
+  }[];
+}
+
 export type BenchRunType = "suite" | "thinking-pair" | "parallel-sweep" | "quality" | "multi-agent" | "tool-check" | "code-check";
 
 export interface RunTypeInfo {
@@ -1311,6 +1558,8 @@ export interface TypedBenchRequest {
 }
 
 export interface ProbeRequest {
+  context_length?: number | null;
+  quantization?: string | null;
   base_url: string;
   model: string;
   api_key: string | null;
@@ -1318,7 +1567,28 @@ export interface ProbeRequest {
   engine_version: string | null;
 }
 
+export interface CapabilityPhase {
+  expected: number;
+  errors: number;
+  empty: number;
+  estimated: number;
+  min_output: number | null;
+  max_output: number | null;
+  thinking: ThinkingObserved;
+}
+
+export interface CapabilityEvidence {
+  context_length: number | null;
+  quantization: string | null;
+  correct_items: (number | null)[];
+  schema_thinking: ThinkingObserved;
+  single: CapabilityPhase;
+  four: CapabilityPhase;
+}
+
 export interface CapabilityReport {
+  /** Older reports cannot establish strict JSON or per-phase observations. */
+  evidence?: CapabilityEvidence | null;
   schema_version: string;
   created_at: string;
   engine: EngineKind | null;
@@ -1376,10 +1646,26 @@ export interface RepeatReview {
     after: string;
     delta: string;
     trend: "improved" | "regressed" | "within_noise" | "unchanged" | "review";
+    /** Sampling evidence or the specific reason a direction was withheld. */
+    detail?: string;
   }[];
 }
 
+/** Matched questions or tasks. Counts describe outcomes only. */
+export interface CheckRow {
+  task: string;
+  group: string;
+  attempts: number;
+  a_passed: number;
+  b_passed: number;
+  a_seconds: number;
+  b_seconds: number;
+}
+
 export interface Comparison {
+  checks?: CheckRow[];
+  /** Allowlisted measurements only, ready to preview and save locally. */
+  private_markdown?: string | null;
   repeat?: RepeatReview | null;
   a: string;
   b: string;
@@ -1401,7 +1687,11 @@ export type BenchProgressExtra =
   | { type: "agent_turn"; agents: number; agent: number; turn: number; turns: number; latency_s: number; error: string | null }
   | { type: "probe"; step: string; detail: string };
 
+import type { CheckStudyReport } from "./checkStudy";
+
 export const benchApi = {
+  checkStudy: (id: string, limit: number, cleanOnly: boolean) =>
+    invoke<CheckStudyReport>("check_study", { id, limit, cleanOnly }),
   repeatPreview: (id: string) => invoke<RepeatPreview>("bench_repeat_preview", { id }),
   repeatStart: (id: string, target: RepeatTarget) => invoke<number>("bench_repeat_start", { id, target }),
   runTypes: () => invoke<RunTypeInfo[]>("bench_run_types"),
@@ -1421,6 +1711,10 @@ export interface RequestMetrics {
   reasoning_tokens?: number | null;
   reasoning_chars?: number;
   cached_tokens?: number | null;
+  /** A whole reply delivered in one chunk has no client decode timing. */
+  buffered?: boolean;
+  draft_tokens?: number | null;
+  draft_accepted?: number | null;
   /** A fixed-length request that stopped under 80% of its target. */
   ended_early?: boolean;
 }
@@ -1582,6 +1876,20 @@ export interface IntegrationEndpoint {
   thinking: Thinking;
 }
 
+/** Derived from the selected endpoint, without contacting it or retrieving stored credentials. */
+export interface IntegrationTarget {
+  root: string;
+  openai: string;
+  anthropic: string;
+  docker: string;
+  loopback: boolean;
+  https: boolean;
+  anthropic_supported: boolean;
+  cloud_tag: boolean;
+  max_input: number;
+  max_output: number;
+}
+
 export interface GeneratedFile {
   path_hint: string;
   language: string;
@@ -1601,6 +1909,24 @@ export interface Integration {
   env: EnvVar[];
   notes: string[];
   run: string | null;
+}
+
+export interface EnvironmentReport {
+  entries: { name: string; state: "match" | "different" | "missing" | "repeated" | "unverified" | "present" | "empty" }[];
+  ignored: number;
+}
+
+/** Field names come only from the generated settings. The existing values stay in Rust. */
+export interface ConfigReview {
+  path: string;
+  action: "create" | "merge" | "replace" | "unchanged";
+  previous_bytes: number | null;
+  proposed_bytes: number;
+  backup: string | null;
+  changes: { field: string; state: "missing" | "different" | "match" | "structure" }[];
+  kept: number;
+  blocked: string | null;
+  revision: string;
 }
 
 export interface WriteOutcome {
@@ -1655,7 +1981,34 @@ export interface StrataPreset {
 
 export type HubSort = "fit" | "intelligence" | "size" | "popularity" | "newest";
 
+export type HubPresence = "complete" | "partial" | "missing" | "conflict";
+export interface HubRequirements {
+  min_context?: number;
+  recommended?: boolean;
+  input?: "image" | "audio";
+  runtime?: "ollama" | "lmstudio" | "mlx";
+  thinking?: "off" | "always" | "none" | "hybrid" | "effort";
+  scored?: boolean;
+  max_bytes?: number;
+  quant?: string;
+  single?: boolean;
+  gpu?: "headroom" | "gpu";
+  library?: HubPresence;
+}
+
+export type HubCriterion = Exclude<keyof HubRequirements, "recommended"> | "fits_only";
+
+export interface HubScreen {
+  licenses: string[];
+  labels: string[];
+  models_before: number;
+  variants_before: number;
+  /** Number of extra models after dropping just one requirement. */
+  relax: Partial<Record<HubCriterion, number>>;
+}
+
 export interface HubFilter {
+  requirements?: HubRequirements;
   /** Keep models with at least one variant estimated to fit, including CPU offload. */
   fits_only?: boolean;
   strength?: string | null;
@@ -1726,6 +2079,8 @@ export interface HubModel {
 }
 
 export interface HubQuantFit {
+  /** Name and byte counts from the local scan, in required file order. No paths. */
+  inventory?: { state: HubPresence; present: boolean[]; outside_destination?: boolean; projector?: HubPresence | null };
   label: string;
   bytes: number;
   fit: FitLabel;
@@ -1756,6 +2111,7 @@ export interface HubIndexInfo {
 }
 
 export interface HubView {
+  screen?: HubScreen;
   entries: HubEntry[];
   frontier: FrontierModel[];
   reference: string | null;
@@ -2095,6 +2451,37 @@ export interface BuildSpeed {
   reports: BuildReportRef[];
 }
 
+export type BuildReason = "same_tier" | "other_tier" | "proxy" | "snippet" | "atypical"
+  | "placement" | "different_model" | "architecture" | "active_size" | "invalid_speed";
+export interface BuildAssessment {
+  reason: BuildReason;
+  used: boolean;
+  quant_match: boolean | null;
+}
+export interface BuildSupport {
+  model_id: string;
+  quant: string;
+  basis: BuildBasis | null;
+  assessments: BuildAssessment[];
+  withheld: {
+    source_row: number;
+    removed: number;
+    remaining: number;
+    decode: [number, number] | null;
+    prefill: [number, number] | null;
+  }[];
+}
+export interface BuildObservation {
+  tier: string;
+  report: BuildReport;
+  matching: number[];
+}
+export interface BuildEvidenceBook {
+  rows: BuildObservation[];
+  full_gpu: BuildSupport | null;
+  offload: BuildSupport | null;
+}
+
 export interface BuildPick {
   model_id: string;
   name: string;
@@ -2102,6 +2489,7 @@ export interface BuildPick {
   quant: string;
   bytes: number;
   files: string[];
+  file_bytes?: number[];
   fit: FitLabel;
   gpu_share: number;
   score: number | null;
@@ -2119,6 +2507,7 @@ export interface BuildPlan {
 }
 
 export interface BuildView {
+  evidence?: BuildEvidenceBook;
   version: string;
   updated: string;
   label: string;
@@ -2133,8 +2522,33 @@ export interface BuildView {
   tiers: { id: string; name: string; kind: BuildTierKind; memory_gb: number }[];
 }
 
+export interface BudgetMachine {
+  gpu_gib: number;
+  ram_gib: number;
+  shared: boolean;
+  gpu_reserve_gib: number;
+  ram_reserve_gib: number;
+}
+export interface BudgetChoice { model_id: string; quant: string }
+export interface BudgetPlacement { fit: FitLabel; extra_gpu_bytes: number; extra_ram_bytes: number }
+export interface BudgetLoad {
+  resident_bytes: number;
+  disk_bytes: number;
+  projector_bytes: number;
+  before: BudgetPlacement;
+  after: BudgetPlacement;
+}
+export interface BudgetComparison {
+  baseline: BuildView["budget"];
+  proposed: BuildView["budget"];
+  stack: BudgetLoad | null;
+  options: { choice: BudgetChoice; name: string; context: number; load: BudgetLoad }[];
+}
+
 export const buildsApi = {
   /** This PC's tier and plan, or another tier's (`tier`) with that tier's typical memory. */
+  buildBudget: (baseline: BuildView["budget"], machine: BudgetMachine, vision: boolean, choices: BudgetChoice[]) =>
+    invoke<BudgetComparison>("build_budget", { baseline, machine, vision, choices }),
   buildView: (tier: string | null) => invoke<BuildView>("build_view", { tier }),
 };
 
@@ -2360,7 +2774,8 @@ export const engineMoreApi = {
   /** Download the engine's release file into the Anvil engines folder; progress arrives as `install` job events. */
   installRelease: (kind: EngineKind) => invoke<number>("engine_install_release", { kind }),
   /** Every version of an engine on this PC. */
-  versions: (kind: EngineKind) => invoke<EngineVersions>("engine_versions", { kind }),
+  /** Set probe to false for an on-disk inventory that never runs an executable. */
+  versions: (kind: EngineKind, probe?: boolean) => invoke<EngineVersions>("engine_versions", { kind, probe }),
   /** Recent releases, for engines Anvil downloads. */
   releases: (kind: EngineKind, force = false) => invoke<ReleaseRow[]>("engine_releases", { kind, force }),
   /** Download versions next to the others, as one `install` job; the one in use stays in use. */
@@ -2542,7 +2957,34 @@ export const tuneApi = {
   list: () => invoke<TuneReport[]>("tune_list"),
 };
 
+export type ResponseRuleKind = "expected" | "contains" | "excludes" | "starts_with" | "max_chars" | "object" | "field" | "string_at";
+export interface ResponseRule { kind: ResponseRuleKind; pointer?: string; value?: string }
+export interface ResponseRecipe { version: 1; rules: ResponseRule[] }
+export interface ResponseCase { baseline: string | null; candidate: string | null; expected: string | null }
+export interface ResponseRequest { recipe: ResponseRecipe; cases: ResponseCase[] }
+export type ResponseStatus = "passed" | "empty" | "different" | "missing_text" | "forbidden" | "prefix" | "too_long" | "invalid_json" | "wrong_type" | "missing_field";
+export interface ResponseCounts {
+  baseline_n: number;
+  baseline_pass: number;
+  candidate_n: number;
+  candidate_pass: number;
+  both_pass: number;
+  both_fail: number;
+  gained: number;
+  lost: number;
+}
+export interface ResponseReport {
+  overall: ResponseCounts;
+  per_rule: ResponseCounts[];
+  rows: { baseline: ResponseStatus[] | null; candidate: ResponseStatus[] | null }[];
+  /** Contains only counts and fixed labels. No replies, pointers or literals. */
+  markdown: string;
+}
+
 export const optimizeApi = {
+  evaluate: (req: ResponseRequest) => invoke<ResponseReport>("prompt_evaluate", { req }),
+  parseRecipe: (text: string) => invoke<ResponseRecipe>("prompt_recipe_parse", { text }),
+  parseCases: (text: string) => invoke<ResponseCase[]>("prompt_cases_parse", { text }),
   setup: (req: OptimizeRequest) => invoke<Recommendation>("optimize_setup", { req }),
   promptsGet: () => invoke<PromptLibrary>("prompts_get"),
   promptOptionAdd: (category: string, value: string) => invoke<PromptLibrary>("prompt_option_add", { category, value }),
@@ -3276,7 +3718,20 @@ export interface ToolsConfig {
   servers: ToolServerSetting[];
 }
 
+export type ToolRestriction = "clear_exceptions" | "pause_network";
+export interface ToolDraft {
+  id: string;
+  line: string | null;
+  env: string[];
+  network: ToolNetwork;
+  problems: string[];
+  warnings: string[];
+}
+
 export interface ToolsView {
+  revision: string;
+  /** Effective destinations after accounting for configured database and daemon addresses. */
+  network: Record<string, ToolNetwork>;
   catalog: ToolsCatalog;
   config: ToolsConfig;
   home: string;
@@ -3309,6 +3764,9 @@ export interface ToolInstallOutcome {
 }
 
 export interface ToolLaunchPreview {
+  revision: string;
+  network: ToolNetwork;
+  exceptions: string[];
   id: string;
   line: string;
   env: string[];
@@ -3336,7 +3794,9 @@ export interface McpServerSummary {
   instructions: string | null;
 }
 
+export type ToolApproval = "ask" | "named_exception" | "local_read";
 export interface McpTestReport {
+  approval: ToolApproval[];
   id: string;
   command: string;
   ok: boolean;
@@ -3433,6 +3893,8 @@ export interface AgentRequest {
   model: string;
   /** Also require approval for models served remotely through a local engine. */
   remote_model?: boolean;
+  confirm_all?: boolean;
+  tools_revision?: string;
   /** OpenAI chat messages, ending with the user's turn. */
   messages: unknown[];
   /** Enabled server ids from tools.json. */
@@ -3473,18 +3935,22 @@ export interface ChatTools {
 
 export const toolsApi = {
   view: () => invoke<ToolsView>("tools_view"),
-  settingSave: (setting: ToolServerSetting) => invoke<ToolsView>("tools_setting_save", { setting }),
-  settingRemove: (id: string) => invoke<ToolsView>("tools_setting_remove", { id }),
+  settingReview: (setting: ToolServerSetting) => invoke<ToolDraft>("tools_setting_review", { setting }),
+  settingSave: (setting: ToolServerSetting, revision: string) => invoke<ToolsView>("tools_setting_save", { setting, revision }),
+  settingRemove: (id: string, revision: string) => invoke<ToolsView>("tools_setting_remove", { id, revision }),
+  restrict: (action: ToolRestriction, revision: string) => invoke<ToolsView>("tools_restrict", { action, revision }),
   prereqs: () => invoke<ToolPrereq[]>("tools_prereqs"),
   installPlan: (id: string) => invoke<ToolInstallPlan>("tools_install_plan", { id }),
   /** Runs the command from installPlan; only after the user saw it and confirmed. */
   install: (id: string) => invoke<ToolInstallOutcome>("tools_install", { id, confirmed: true }),
   launchPreview: (id: string) => invoke<ToolLaunchPreview>("tools_launch_preview", { id }),
-  test: (id: string) => invoke<McpTestReport>("tools_test", { id }),
+  test: (id: string, revision: string) => invoke<McpTestReport>("tools_test", { id, revision }),
   clients: () => invoke<McpClientInfo[]>("tools_clients"),
   clientRender: (client: McpClientId, includeSecrets: boolean) => invoke<McpClientConfig>("tools_client_render", { client, includeSecrets }),
-  clientWrite: (client: McpClientId, includeSecrets: boolean, path: string, file: number) =>
-    invoke<WriteOutcome>("tools_client_write", { client, includeSecrets, path, file }),
+  clientReview: (client: McpClientId, includeSecrets: boolean, path: string, file: number) =>
+    invoke<[ConfigReview, GeneratedFile]>("tools_client_review", { client, includeSecrets, path, file }),
+  clientWrite: (client: McpClientId, includeSecrets: boolean, path: string, file: number, revision: string) =>
+    invoke<WriteOutcome>("tools_client_write", { client, includeSecrets, path, file, revision }),
   skills: () => invoke<SkillsView>("skills_list"),
   skillSave: (skill: Skill) => invoke<Skill>("skill_save", { skill }),
   skillDelete: (id: string) => invoke<void>("skill_delete", { id }),

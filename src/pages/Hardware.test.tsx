@@ -9,6 +9,8 @@ vi.mock("../lib/api", async (orig) => {
 
 import { api, storageApi } from "../lib/api";
 import Hardware from "./Hardware";
+import { previewCheck } from "../lib/previewCheck";
+import type { HardwareReading } from "../lib/api";
 import { gbps, linkLabel, loadTime } from "../components/storage/StorageSection";
 import * as f from "../test/fixtures";
 
@@ -25,6 +27,50 @@ describe("Hardware", () => {
     expect(screen.getByRole("heading", { name: "NVIDIA GeForce RTX 5090" }).closest(".card")).toHaveTextContent(/2\.0 GiB used of 31\.8 GiB/);
     expect(screen.getByText(/621\.01/)).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Storage" })).toBeInTheDocument();
+  });
+
+  it("distinguishes same-name adapters by system position and capacity", async () => {
+    const gpu = { ...f.hardware.gpus[0], name: "Twin GPU", vram_total_mb: 8192 };
+    vi.mocked(api.hardware).mockResolvedValueOnce({ ...f.hardware, gpus: [gpu, { ...gpu, vram_total_mb: 16384 }] });
+    const reading = previewCheck({ action: "read", programs: false }) as HardwareReading;
+    reading.cards = [gpu.name, gpu.name];
+    reading.snapshot.adapters = [8192, 16384].map((size) => ({
+      ...reading.snapshot.adapters[0], total_mib: size, free_mib: size / 2,
+    }));
+    vi.mocked(api.hardwareReading).mockResolvedValueOnce(reading);
+    render(<Hardware />);
+    expect(await screen.findByRole("heading", { name: "Twin GPU (adapter 1)" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Twin GPU (adapter 2)" })).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Take reading" }));
+    const adapter = await screen.findByLabelText("Adapter to check");
+    expect(adapter).toHaveTextContent("1 · Twin GPU · 8.0 GiB");
+    expect(adapter).toHaveTextContent("2 · Twin GPU · 16.0 GiB");
+    await userEvent.selectOptions(adapter, "1");
+    await waitFor(() => expect(within(screen.getByRole("table", { name: "Resource comparison" })).getByRole("row", { name: /Free VRAM/ })).toHaveTextContent("8 GiB"));
+  });
+
+  it("keeps local readings visible if a later hardware refresh fails", async () => {
+    render(<Hardware />);
+    const checks = within(await screen.findByRole("region", { name: "Benchmark conditions" }));
+    expect(api.hardwareReading).not.toHaveBeenCalled();
+    await userEvent.click(checks.getByRole("button", { name: "Take reading" }));
+    await checks.findByRole("table", { name: "Resource comparison" });
+    vi.mocked(api.hardware).mockRejectedValueOnce(new Error("device unavailable"));
+    await userEvent.click(screen.getAllByRole("button", { name: "Refresh" })[0]);
+    expect(await screen.findByText(/Previous hardware details/i)).toBeVisible();
+    expect(screen.getByRole("table", { name: "Resource comparison" })).toBeVisible();
+    expect(api.hardwareReading).toHaveBeenCalledOnce();
+  });
+
+  it("distinguishes shared memory caps and missing GPU totals from dedicated free memory", async () => {
+    vi.mocked(api.hardware).mockResolvedValueOnce({ ...f.hardwareMac, gpus: [...f.hardwareMac.gpus, {
+      ...f.hardware.gpus[0], name: "Unknown capacity", vram_total_mb: 0,
+    }] });
+    render(<Hardware />);
+    expect(await screen.findByText("Shared RAM budget")).toBeVisible();
+    const card = screen.getByRole("heading", { name: "Unknown capacity" }).closest(".card")!;
+    expect(card).toHaveTextContent("Capacity unavailable");
+    expect(card).not.toHaveTextContent("GiB used of 0.0");
   });
 
   it("shows the upgrade advisor with evidence, and the memory modules it read", async () => {

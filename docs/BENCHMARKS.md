@@ -25,6 +25,8 @@ Use a saved local run as a baseline when you change an engine build, context siz
 
 Speed suites reuse the recorded scenarios. A thinking pair runs both halves and links the matching half. A parallel sweep retains its concurrency levels. Multi-agent runs retain their levels and turn count. Code checks keep the number of passes. Quality, tool and code checks require the same workload version. Imported, hosted and remote tests and unsupported or incomplete workloads need a new local baseline.
 
+To check one intended setup change against fixed deadlines, start in **Home → Latest results → Change plans**. The [walkthrough](CHANGE-PLANS.md) covers direct repeats, local decisions and the command-line check.
+
 ### Read the change
 
 **Improved** means a shorter time, a higher rate or a better score. For example, a drop from 200 to 150 ms for the first token is a 25% improvement. If writing also drops from 100 to 90 tokens per second, that is a 10% regression. Check the measure that matters for your workload.
@@ -110,6 +112,35 @@ Comparisons are refused when the requested or the observed thinking of the two r
 - Missing or invalid readings and gaps longer than two sampling periods are skipped. A single reading gives a peak only. Older results with samples are summarized when opened, leaving the saved file untouched.
 - Read the duration beside Wh. The power window can cover several tests, while the speed on a card describes one scenario. Dividing those two numbers would give a misleading efficiency figure.
 
+## Study repeated checks
+
+Open a saved Quality, Tool or Code check in **Benchmarks** and choose **Study repeated checks**.
+Anvil reads up to 3, 5, 10 or 20 local trials ending at the selected result. Reload after changing saved history.
+The study never contacts an engine or reruns a task.
+
+**Which trials qualified?** lists the trial dates and exclusions. Matching requires the same versions,
+local engine, model identifier, endpoint class and port, recorded hardware, profile, engine snapshot,
+code pass count and requested and observed thinking. Anvil checks the item observations and totals
+against the built-in task bank. It skips ambiguous IDs, unfamiliar tasks and conflicting settings.
+Records alone cannot establish the actual weights or unreported settings.
+
+The study keeps failed requests, missing attempts, blank quality replies and ungraded code attempts
+separate from wrong answers. Original scores remain unchanged. Diagnostic trials include noisy, invalid
+or incomplete runs and runs with request or grading failures. **Hide diagnostic trials** excludes them
+and looks farther back for eligible trials. Other attempts can still appear in the breakdown.
+
+**Task history** identifies recurring misses and changes by item. A pattern needs at least three valid,
+complete trials in which that item received a grade. A blank reply provides no grade for that item.
+A recurring miss means the item had a wrong attempt in at least two such trials. A code task can split
+between passing and failing within one trial. Passes do not increase the number of trials.
+The tool view pairs each task across both menus within each eligible trial. The code view counts
+attempts by pass position. Use failure flags to decide where to inspect further.
+
+These are repeated observations of specific public checks. They cannot establish general model quality,
+causality or statistically independent evidence. **Review and export counts** previews the exact Markdown
+before local save or copy. The summary includes all groups and shown trials even when the task table
+is filtered. It omits dates, item IDs, model and machine details, prompts, answers, edits and tool calls.
+
 ## Quality check
 
 41 short questions written for Anvil: 13 arithmetic word problems, 10 "what does this Python program print", 8 JSON extractions checked against a schema and expected values, and 10 format instructions (line counts, prefixes, word counts, case, forbidden letters). Thinking is stripped before scoring. `scripts/verify-quality.py` recomputes every arithmetic answer and runs every program to confirm the expected outputs.
@@ -183,3 +214,32 @@ The app and site share the same renderer and link format. Run `pnpm site:card` b
 ## llmbench files
 
 "Import llmbench result" reads an `llmbench-result/2` file from [local-llm-benchmarks](https://github.com/LucianoAdonis/local-llm-benchmarks) into the results list. Export sits next to Import: **Export all** (or **Export N selected** when results are ticked) saves them as JSON (`anvil-results/1`), Markdown (the same report as the detail view) or llmbench files (one per result), and the Export menu in a result's detail does the same for that result. The llmbench export writes any Anvil result in that format; `llmbench report` reads it. The export names the tool `anvil` with its own protocol and workload versions, so `llmbench compare` refuses to race it against llmbench's own prompts, which differ. The full Anvil result rides along under `anvil_result`, so importing an export back loses nothing.
+
+## Check performance targets
+
+Open a saved local speed result in Benchmarks and expand **Check performance targets**. Set a first-token deadline, a full-reply deadline, a minimum writing speed, or a combination. Clear any limit you do not need. Set the percentage of requests that should meet every enabled limit together. You can isolate a scenario such as short chat. **Save limits** stores just those numbers on the device for the next result. The scenario selection resets each time.
+
+For example, require the first token within 500 milliseconds and at least 20 tokens per second on four out of five short chats. One late reply and a different slow reply leave only three of five that meet both limits.
+
+```sh
+anvil targets RUN_ID --scenario chat --first-ms 500 --min-tps 20 --meet 80 --json --gate
+```
+
+By default all scenarios are checked separately and every request must qualify. Fractions round up to a whole request. Check the details for the positions of misses among the saved successful replies. Failed requests are counted separately. Observed p95 timings use the nearest rank with at least 20 complete timed requests in that scenario. A small sample cannot establish future reliability.
+
+**Review** means the measurement could not establish the outcome. Noisy or incomplete trials, unconfirmed thinking, unreported parallel slots, errors and early endings can block a pass. A writing-speed target needs measured token counts and a streamed reply. The CLI flag `--gate` makes a missed target or a review return a failing exit status. The check applies to one saved suite, parallel sweep or single side of a thinking pair. It never starts a server.
+
+## Compare groups of trials
+
+Select four to sixteen distinct saved local speed results. In **Compare groups of trials**, assign two to eight results to each side. Review the initial chronological split before comparing. For example, put three runs on the original build in A and three runs after the upgrade in B.
+
+Keep the same model, engine family, recorded machine, Anvil version, workload and confirmed thinking state across both groups. Use a single recorded configuration in each group. A change in more than one setting measures the combined change. The study relies on saved model identifiers and machine summaries. It cannot prove that two files with identical names have identical weights or that machines are physically the same.
+
+Each row checks every A run against every B run with the repeat comparison rules. Three trials on each side produce nine pairs from six trials. These pairs share measurements and are not independent samples. **All improved** or **All regressed** requires unanimity. **No clear direction** means the readings stayed unchanged or within noise. **Mixed** covers inconsistent outcomes, including a combination of improvements and readings within noise. **Review** means a comparison was unreliable. Expand a row to open an individual pair.
+
+```sh
+anvil study A1 A2 A3 vs B1 B2 B3 --pairs
+anvil study A1 A2 A3 vs B1 B2 B3 --json --gate
+```
+
+Replace A1 through B3 with the saved result IDs. The optional gate accepts only unanimous improvements and measurements with no clear direction. It gives no guarantee of equal performance. A refusal, regression, mixed evidence or review returns a nonzero exit code. The JSON includes measurement values, thinking, slots, context and categories of changes. It excludes identifiers and free text. Comparing groups leaves the original repeat links unchanged.

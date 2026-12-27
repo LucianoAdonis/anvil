@@ -1,3 +1,4 @@
+import AccessMode, { useReadMode } from "../components/community/AccessMode";
 import { useEffect, useState, type ReactNode } from "react";
 import type { DownloadSettings, Experience, Settings as SettingsType } from "../lib/api";
 import { api, DEFAULT_DOWNLOAD_SETTINGS, stableDownloadSettings } from "../lib/api";
@@ -13,6 +14,7 @@ import { HelpTip } from "../components/help/HelpTip";
 import { useHelp } from "../components/help/HelpContext";
 import { TransferPanel } from "../components/help/TransferPanel";
 import { WhatAnvilChanges } from "../components/help/WhatAnvilChanges";
+import { DataCheck } from "../components/help/DataCheck";
 import { DiagnosticsPanel } from "../components/help/DiagnosticsPanel";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { MOD } from "../lib/shortcuts";
@@ -51,6 +53,7 @@ export default function SettingsPage() {
   const [defaultSuite, setDefaultSuite] = useState("quick");
   const [defaultThinking, setDefaultThinking] = useState<"off" | "on" | "default">("off");
   const [shareResults, setShareResults] = useState(false);
+  const readMode = useReadMode();
   const [communityUrl, setCommunityUrl] = useState("");
   const [updateChecks, setUpdateChecks] = useState(true);
   const [notifications, setNotifications] = useState(true);
@@ -370,6 +373,7 @@ export default function SettingsPage() {
             title="Community results"
             description="Each share sends the model name (you can rename it first), the engine and its version, the run type and suite, the thinking state, context, slots, quant and KV cache type, the speed, quality or multi-agent numbers, any settings that did not match the profile, a hardware summary (OS, CPU, RAM, GPUs, VRAM), the result's id and time, the Anvil version, and a random install id that the server keeps only as a hash. Anvil never sends file paths, server addresses, prompts or answers. Share shows the exact payload before anything is sent, and a shared result can be withdrawn."
           >
+            <AccessMode {...readMode} />
             <Toggle
               label="Share results (opt-in)"
               hint="Adds a Share button to valid results on the Benchmarks page."
@@ -387,6 +391,7 @@ export default function SettingsPage() {
             title="Backup and transfer"
             description="Save your profiles and settings to one JSON or TOML file, or bring them in from another PC. Files go to the exports folder in the data folder."
           >
+            <DataCheck key={reloadKey} />
             <TransferPanel onImported={() => setReloadKey((k) => k + 1)} />
           </SettingsSection>
 

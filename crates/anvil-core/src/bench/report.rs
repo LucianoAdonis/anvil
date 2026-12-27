@@ -216,6 +216,12 @@ pub struct Comparison {
     /// Differences to keep in mind when it is compared.
     pub warnings: Vec<String>,
     pub rows: Vec<CompareRow>,
+    /// Descriptive outcomes for complete checks of the same version and task set.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checks: Vec<super::evidence::CheckRow>,
+    /// A local, previewable report without identifiers, free text or raw responses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub private_markdown: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repeat: Option<super::repeat::Review>,
     /// Quality accuracy and time, when both are quality runs.
@@ -258,12 +264,20 @@ fn change(a: f64, b: f64) -> Option<f64> {
 /// against a real thinking-off run is the classic mistake), or different run types. Warned:
 /// different models, suites, or both sides forced into thinking.
 pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
+    compare_pair(a, b, false)
+}
+
+/// Apply the same measurement guards inside an explicit trial study. This does
+/// not create a repeat link or imply that an unlinked pair was run as a repeat.
+pub(super) fn compare_pair(a: &BenchResult, b: &BenchResult, study: bool) -> Comparison {
     let mut c = Comparison { a: a.id.clone(), b: b.id.clone(), ..Default::default() };
     if a.thinking != b.thinking {
         c.refused.push(format!(
             "THINKING DIFFERS (requested {} vs {}): this is not an engine comparison. Thinking changes how long a job takes more than the engine does",
             a.thinking, b.thinking
         ));
+    } else if [a, b].iter().any(|r| !r.thinking_requested.is_empty() && r.thinking_requested != r.thinking) {
+        c.refused.push("THINKING DIFFERS inside a saved result. Repeat both runs with consistent requested thinking.".into());
     }
     let (ea, eb) = (a.effective_thinking(), b.effective_thinking());
     if ea != eb {
@@ -315,13 +329,19 @@ pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
             c.warnings.push("different hardware: this compares machines as well as engines".into());
         }
     }
-    let samplers = |r: &BenchResult| r.profile.as_ref().map(|p| (p.temperature, p.top_k, p.top_p, p.min_p)).unwrap_or_default();
+    let samplers = |r: &BenchResult| r.profile.as_ref().map(|p| (p.temperature, p.top_k, p.top_p, p.min_p, p.repeat_penalty)).unwrap_or_default();
     if samplers(a) != samplers(b) {
-        c.warnings.push("different sampler settings (temperature, top_k, top_p or min_p): sampling changes decode speed and answers".into());
+        c.warnings.push("different sampler settings (temperature, top_k, top_p, min_p or repeat penalty): sampling changes decode speed and answers".into());
     }
     c.comparable = c.refused.is_empty();
     if !c.comparable {
         return c;
+    }
+    let checks = super::evidence::checks(a, b);
+    let matching_checks = checks.is_ok();
+    match checks {
+        Ok(rows) => c.checks = rows,
+        Err(reason) => c.warnings.push(reason.into()),
     }
     // A length warning in one scenario should not mask the other measurements.
     let reliable_runs = c.warnings.is_empty();
@@ -329,6 +349,12 @@ pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
     for sa in &a.scenarios {
         let warnings_before = c.warnings.len();
         if let Some(sb) = b.scenarios.iter().find(|x| x.id == sa.id) {
+            // The same ID can name different work, including decode vs aggregate throughput.
+            if sa.concurrency != sb.concurrency || sa.prompt_tokens_target != sb.prompt_tokens_target || sa.max_tokens != sb.max_tokens {
+                c.warnings.push(format!("{} workload differs in concurrency, prompt size or output limit. Skipping this scenario.", sa.id));
+                flagged_scenarios.push(sa.id.as_str());
+                continue;
+            }
             let early = sa.ended_early > 0 || sb.ended_early > 0;
             if early {
                 c.warnings.push(format!("{} ended early in {}: its lengths differ, so it is not compared as a full-length run", sa.id, if sa.ended_early > 0 { &a.id } else { &b.id }));
@@ -373,7 +399,7 @@ pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
         }
     }
     if let (Some(qa), Some(qb)) = (&a.quality, &b.quality) {
-        let overlap = qa.accuracy_high > 0.0 && qb.accuracy_high > 0.0 && qa.accuracy_low <= qb.accuracy_high && qb.accuracy_low <= qa.accuracy_high;
+        let overlap = matching_checks && qa.accuracy_high > 0.0 && qb.accuracy_high > 0.0 && qa.accuracy_low <= qb.accuracy_high && qb.accuracy_low <= qa.accuracy_high;
         c.quality = Some(QualityCompare { a_accuracy: qa.accuracy, b_accuracy: qb.accuracy, within_noise: overlap, a_total_s: qa.total_s, b_total_s: qb.total_s });
     }
     if let (Some(aa), Some(ab)) = (&a.agents, &b.agents) {
@@ -391,8 +417,11 @@ pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
             }
         }
     }
-    if b.repeat_of.as_deref() == Some(a.id.as_str()) {
+    if study || b.repeat_of.as_deref() == Some(a.id.as_str()) {
         c.repeat = Some(super::repeat::review(a, b, &c, reliable_runs, &flagged_scenarios));
+    }
+    if !study {
+        c.private_markdown = super::evidence::private_markdown(a, b, &c);
     }
     c
 }
@@ -535,6 +564,14 @@ mod tests {
     }
 
     #[test]
+    fn compare_checks_the_repeat_penalty_even_when_the_other_samplers_match() {
+        let a = result("a", "off", 200.);
+        let mut b = result("b", "off", 210.);
+        b.profile = Some(crate::profiles::Profile::from_toml("name='p'\nengine='lmstudio'\nmodel='qwen'\nrepeat_penalty=1.2").unwrap());
+        assert!(compare(&a, &b).warnings.iter().any(|w| w.contains("different sampler settings")));
+    }
+
+    #[test]
     fn compare_flags_ended_early_and_unverified_settings() {
         let a = result("a", "off", 200.0);
         let mut b = result("b", "off", 100.0);
@@ -629,6 +666,23 @@ mod tests {
         let c = compare(&a, &b);
         assert_eq!(c.agents.iter().map(|r| r.agents).collect::<Vec<_>>(), [1, 4]);
         assert_eq!(c.agents[1].b_tps, 300.0);
+    }
+
+    #[test]
+    fn matching_names_do_not_pair_unlike_request_shapes() {
+        let a = result("a", "off", 100.);
+        for case in 0..3 {
+            let mut b = result("b", "off", 200.);
+            match case {
+                0 => b.scenarios[0].concurrency = 4,
+                1 => b.scenarios[0].prompt_tokens_target = 4096,
+                _ => b.scenarios[0].max_tokens = 2048,
+            }
+            let c = compare(&a, &b);
+            assert!(c.rows.is_empty() && c.private_markdown.is_none());
+            assert!(c.warnings.iter().any(|w| w.contains("workload differs")));
+            assert!(!compare_markdown(&a, &b).contains("decode speed"));
+        }
     }
 
     #[test]

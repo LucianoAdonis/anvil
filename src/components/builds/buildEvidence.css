@@ -1,0 +1,22 @@
+.build-evidence {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.build-evidence :where(h3, p) { margin: 4px 0; }
+.build-evidence h3 { font-size: 1rem; }
+.build-evidence label { display: grid; gap: 5px; min-width: 0; }
+.build-evidence :where(select, input) { width: 100%; min-width: 0; max-width: 100%; }
+.build-evidence summary { cursor: pointer; font-weight: 600; }
+.build-evidence .build-evidence-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 12px;
+}
+.build-evidence .build-observation {
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.build-evidence :where(.pill, td, th, pre) { white-space: normal; overflow-wrap: anywhere; }
+.build-evidence pre { max-height: 220px; overflow: auto; white-space: pre-wrap; }
