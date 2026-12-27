@@ -45,7 +45,8 @@ export function buildHistory(results: BenchResult[]) {
     if (isForced(r)) issues.push("forced");
     if (r.settings_not_verified) issues.push("settings");
     if (endedEarly(r).length) issues.push("early");
-    if (r.scenarios.some(s => s.errors.length) || r.quality?.errors || r.agents?.levels.some(l => l.errors || l.timeouts)) issues.push("errors");
+    if (r.scenarios.some(s => s.errors.length) || r.quality?.errors || r.tool_check?.errors || r.code_check?.errors
+      || r.agents?.levels.some(l => l.errors || l.timeouts)) issues.push("errors");
     if (r.repeat_of && (r.repeat_of === r.id || !byId.has(r.repeat_of))) issues.push("orphan");
     if (issues.length || r.validity !== "valid") issues.push("any");
     for (const issue of issues) issueCounts.set(issue, (issueCounts.get(issue) ?? 0) + 1);

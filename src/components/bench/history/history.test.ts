@@ -52,6 +52,35 @@ describe("History list", () => {
     expect(matches({ issue: "any", verdict: "valid" })).toEqual([f.unverifiedResult.id]);
   });
 
+  it("distinguishes failed requests from wrong answers in tool and code checks", () => {
+    const list = [
+      f.toolCheckResult, f.codeCheckResult,
+      { ...f.toolCheckResult, id: "tools", tool_check: { ...f.toolCheckResult.tool_check!, errors: 1 } },
+      { ...f.codeCheckResult, id: "code", code_check: { ...f.codeCheckResult.code_check!, errors: 2 } },
+    ];
+    expect(matches({ issue: "errors" }, list)).toEqual(["tools", "code"]);
+    expect(matches({ issue: "any" }, list)).toEqual(["tools", "code"]);
+    expect(buildHistory(list).issueCounts.get("errors")).toBe(2);
+  });
+
+  it("never ranks pinned invalid runs or runs with different thinking states together", () => {
+    const reference = f.pairOff;
+    const list: BenchResult[] = [reference, { ...reference, id: "peer" },
+      { ...reference, id: "invalid", validity: "invalid" },
+      { ...reference, id: "requested", thinking_requested: "on" },
+      { ...reference, id: "observed", thinking_observed: f.pairOn.thinking_observed },
+      { ...reference, id: "other observed", thinking_observed: f.pairOn.thinking_observed },
+    ];
+    const index = buildHistory(list);
+    const pins = new Set(list.slice(1).map(r => r.id));
+    for (const sort of ["newest", "oldest", "model", "engine", "suite", "decode"]) {
+      const rows = filterHistory(index, { ...INITIAL_FILTERS, pinned: true, focus: { kind: "race", id: reference.id }, sort }, pins);
+      expect(rows.map(r => r.id)).toEqual(["peer"]);
+    }
+    expect(index.marks.get("invalid")).toMatchObject({ mark: null, struck: true });
+    expect(index.marks.get("observed")?.field).toBe(2);
+  });
+
   it("keeps mixed, noisy, unmatched and unmeasured runs out of a focused timing group", () => {
     const reference = f.pairOff;
     const twin: BenchResult = { ...reference, id: "twin", engine: "llamacpp", scenarios: base.scenarios };
