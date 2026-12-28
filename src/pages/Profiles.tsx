@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { api, defaultsApi, uxApi, type DefaultProfile, type DefaultsView, type EngineStatus, type LibraryFile, type OptimizeGoal, type Profile, type EngineKind, type StartedEngine } from "../lib/api";
+import { api, defaultsApi, uxApi, type CommandImport, type DefaultProfile, type DefaultsView, type EngineStatus, type LibraryFile, type OptimizeGoal, type Profile, type EngineKind, type StartedEngine } from "../lib/api";
 import { ENGINE_NAMES, runnableFile, autoValue, type AutoNumber, type GpuLayers } from "../lib/api";
 import { errorText } from "../lib/format";
 import { baseName } from "../lib/prompts";
@@ -13,6 +13,7 @@ import { HelpTip } from "../components/help/HelpTip";
 import { AdvancedEditor, joinArgs, loaderEnvVar, rowProblems, useCommandPreview, withRows, type KvRow } from "../components/profiles/AdvancedEditor";
 import { consumeProfileStart, sameProfile } from "../lib/paletteActions";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
+import { CommandImportDialog } from "../components/profiles/CommandImportDialog";
 import { CacheControls, ExpertsField, SamplingFields } from "../components/profiles/ProfileControls";
 import { changedFields, DraftReview, HeldDrafts, fromProfile, spellingClash, undoDraft, type Draft, type HeldDraft, type RestorePoint } from "../components/profiles/DraftReview";
 import { EffectPanel } from "../components/profiles/EffectPanel";
@@ -158,6 +159,9 @@ export default function Profiles() {
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const [baseline, setBaseline] = useState<Draft | null>(null);
+  const [commandOpen, setCommandOpen] = useState(false);
+  /** What to know about the draft that was read from a pasted command. */
+  const [commandNotes, setCommandNotes] = useState<string[]>([]);
   const [previous, setPrevious] = useState<RestorePoint | null>(null);
   const [held, setHeld] = useState<HeldDraft[]>([]);
   const heldSeq = useRef(0);
@@ -418,11 +422,13 @@ export default function Profiles() {
     setErrors([]);
     setStartResult(null);
     setPresetId("");
+    setCommandNotes([]);
   }
 
   function applyDraft(next: Draft, label: string) {
     if (draft) setPrevious({ draft, after: next, label });
     loadDraft(next);
+    setCommandNotes(commandNotes);
   }
 
   function dismissDraft(record: HeldDraft) {
@@ -454,6 +460,26 @@ export default function Profiles() {
     setEditingOriginal(null);
   }
 
+  /** `base`, or the first free `base-2`, `base-3`... */
+  function freeName(base: string, from = 1) {
+    const taken = new Set(profiles.map((p) => p.name.toLowerCase()));
+    let n = from;
+    const name = () => (n === 1 ? base : `${base}-${n}`);
+    while (taken.has(name().toLowerCase())) n++;
+    return name();
+  }
+
+  function openCommand({ profile, notes }: CommandImport) {
+    setCommandOpen(false);
+    holdDraft();
+    revealEditor();
+    setSelectedDefault(null);
+    setBaseline(fromProfile({ name: "new-profile", ...DEFAULT_PROFILE }));
+    loadDraft(fromProfile({ ...profile, name: freeName(profile.name) }));
+    setEditingOriginal(null);
+    setCommandNotes(notes);
+  }
+
   function handleEdit(profile: Profile) {
     holdDraft();
     setSelectedDefault(null);
@@ -470,11 +496,9 @@ export default function Profiles() {
     holdDraft();
     setBaseline(fromProfile({ name: "new-profile", ...DEFAULT_PROFILE }));
     revealEditor();
-    const taken = new Set(profiles.map((p) => p.name.toLowerCase()));
-    let n = 2;
-    while (taken.has(`${editing.name}-${n}`.toLowerCase())) n++;
-    setEditing({ ...editing, name: `${editing.name}-${n}` });
+    setEditing({ ...editing, name: freeName(editing.name, 2) });
     setEditingOriginal(null);
+    setCommandNotes([]);
     setErrors([]);
     setStartResult(null);
   }
@@ -712,6 +736,16 @@ export default function Profiles() {
         {draft && baseline && (
           <DraftReview key={opening} profiles={profiles} draft={draft} baseline={baseline} original={editingOriginal}
             previous={previous} apply={applyDraft} />
+        )}
+
+        {commandNotes.length > 0 && (
+          <div style={{ marginBottom: 16 }}>
+            <Notice>
+              <ul aria-label="About this command" style={{ margin: 0, paddingLeft: 18, overflowWrap: "anywhere" }}>
+                {commandNotes.map((n) => <li key={n}>{n}</li>)}
+              </ul>
+            </Notice>
+          </div>
         )}
 
         <form
@@ -985,6 +1019,7 @@ export default function Profiles() {
         actions={
           <>
             <Button icon="refresh" onClick={() => setRestoreOpen(true)}>Restore defaults</Button>
+            <Button onClick={() => setCommandOpen(true)}>From a command</Button>
             <Button icon="plus" onClick={handleNew}>New profile</Button>
           </>
         }
@@ -1013,7 +1048,7 @@ export default function Profiles() {
             [0, 1].map((i) => <Skeleton key={i} height={64} />)
           ) : shownProfiles.length === 0 ? (
             <EmptyState icon="profiles" title={profiles.length === 0 ? "No profiles of your own yet" : q ? "No profile matches" : "None for this engine"} compact>
-              Apply or duplicate a built-in default below, create one with New profile, or save one from Optimize.
+              Apply or duplicate a built-in default below, create one with New profile or From a command, or save one from Optimize.
             </EmptyState>
           ) : (
             shownProfiles.map((p) => {
@@ -1068,6 +1103,8 @@ export default function Profiles() {
 
         <section aria-label="Profile editor" tabIndex={-1} className="profiles-editor-slot" ref={editorRef}>{renderEditor()}</section>
       </div>
+
+      {commandOpen && <CommandImportDialog onClose={() => setCommandOpen(false)} onRead={openCommand} />}
 
       {restoreOpen && (
         <Modal

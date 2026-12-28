@@ -11,6 +11,7 @@ pub mod chat;
 pub mod chats;
 pub mod chat_presets;
 pub mod chat_suggest;
+pub mod command_import;
 pub mod defaults;
 pub mod delta_batch;
 pub mod diagnostics;
