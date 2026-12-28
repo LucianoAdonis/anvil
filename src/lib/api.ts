@@ -3118,15 +3118,25 @@ export interface Footprint {
   total_bytes: number;
 }
 
-/** A pasted llama-server command read into a profile, unsaved (anvil-core command_import). */
+/** A llama-server command read into a profile, unsaved (anvil-core command_import). */
 export interface CommandImport {
   profile: Profile;
+  notes: string[];
+  /** Why it cannot be saved as it is. */
+  problems: string[];
+}
+
+/** What a pasted text held: one command, or the models of a llama-swap configuration. */
+export interface TextImport {
+  config: boolean;
+  found: CommandImport[];
   notes: string[];
 }
 
 export const uxApi = {
-  /** Read a pasted llama-server command into a profile. Saves nothing; rejects with what to paste instead. */
-  profileFromCommand: (text: string) => invoke<CommandImport>("profile_from_command", { text }),
+  /** Read a pasted llama-server command or llama-swap configuration into profiles. Saves nothing;
+   *  rejects with what to paste instead. */
+  profilesFromText: (text: string) => invoke<TextImport>("profiles_from_text", { text }),
   /** The exact command a profile would run; `argsText` is the raw-arguments box, split by Rust. */
   commandPreview: (profile: Profile, argsText: string | null) =>
     invoke<ArgsPreview>("profile_command_preview", { profile, argsText }),

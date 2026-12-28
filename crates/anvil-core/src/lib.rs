@@ -37,6 +37,7 @@ pub mod secrets;
 pub mod share;
 pub mod storage;
 pub mod store;
+pub mod swap_import;
 pub mod transfer;
 pub mod tune;
 pub mod workload;

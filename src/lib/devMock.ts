@@ -440,10 +440,11 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
     case "specialized_refresh": return { version: specializedData.version, updated: specializedData.updated, models: specializedData.models.length };
     // Newcomer and power-user layer
     case "profile_command_preview": return previewCommand(args?.profile as Profile, (args?.argsText as string | null) ?? null);
-    case "profile_from_command":
-      // The preview has no Rust to read the command: any llama-server command gives the same example.
+    case "profiles_from_text":
+      // The preview has no Rust to read the text: any command or configuration gives the same example.
+      if (/^models:/m.test(String(args?.text ?? ""))) return f.swapImport;
       if (!String(args?.text ?? "").includes("llama-server")) throw new Error("paste a llama-server command, for example: llama-server -m model.gguf -c 32768");
-      return f.commandImport;
+      return { config: false, found: [f.commandImport], notes: [] };
     case "bundle_export": {
       const fmt = String(args?.format ?? "json");
       const text = fmt === "toml" ? `schema = "anvil-bundle/1"

@@ -2626,10 +2626,11 @@ pub fn profile_command_preview(state: State<'_, AppState>, mut profile: Profile,
     ArgsPreview { parsed: profile.args.clone(), parse_error, command }
 }
 
-/// Read a pasted llama-server command into a profile for the editor. Saves and starts nothing.
+/// Read a pasted llama-server command or llama-swap configuration into profiles. Saves and
+/// starts nothing.
 #[tauri::command]
-pub fn profile_from_command(text: String) -> Result<anvil_core::command_import::CommandImport> {
-    anvil_core::command_import::from_command(&text, anvil_core::tools::home_dir().as_deref())
+pub fn profiles_from_text(text: String) -> Result<anvil_core::command_import::TextImport> {
+    anvil_core::command_import::from_text(&text, anvil_core::tools::home_dir().as_deref())
 }
 
 #[derive(Serialize)]

@@ -19,11 +19,32 @@ pub struct CommandImport {
     /// What the user should know before saving, as sentences: a part that was left out, or one
     /// that works differently in Anvil.
     pub notes: Vec<String>,
+    /// Why it cannot be saved as it is (`Profile::validate`).
+    #[serde(default)]
+    pub problems: Vec<String>,
+}
+
+/// What a pasted text held: one command, or the models of a llama-swap configuration.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct TextImport {
+    /// The text is a llama-swap configuration.
+    pub config: bool,
+    pub found: Vec<CommandImport>,
+    /// What stayed behind, for the whole text.
+    pub notes: Vec<String>,
+}
+
+/// Read a pasted text: a llama-swap configuration when it has a `models:` map, else a command.
+pub fn from_text(input: &str, home: Option<&Path>) -> Result<TextImport> {
+    if input.trim_start_matches('\u{feff}').lines().any(|l| l.starts_with("models:")) {
+        return crate::swap_import::from_config(input, home);
+    }
+    Ok(TextImport { config: false, found: vec![from_command(input, home)?], notes: vec![] })
 }
 
 /// Lines joined where a shell joins them: a `\` (bash), `^` (cmd) or backtick (PowerShell) at the
 /// end of a line. A pasted prompt sign (`$ `, `> `) is dropped, and so are comment lines.
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     let mut out = String::new();
     for line in text.trim_start_matches('\u{feff}').lines() {
         let line = line.trim();
@@ -38,7 +59,7 @@ fn one_line(text: &str) -> String {
     out
 }
 
-fn is_llama_server(word: &str) -> bool {
+pub(crate) fn is_llama_server(word: &str) -> bool {
     let name = word.rsplit(['/', '\\']).next().unwrap_or(word).to_ascii_lowercase();
     matches!(name.strip_suffix(".exe").unwrap_or(&name), "llama-server")
 }
@@ -49,14 +70,14 @@ fn ends_command(word: &str) -> bool {
 }
 
 /// `NAME=value`, or PowerShell's `$env:NAME=value;`.
-fn env_word(word: &str) -> Option<(String, String)> {
+pub(crate) fn env_word(word: &str) -> Option<(String, String)> {
     let word = word.strip_prefix("$env:").map(|w| w.trim_end_matches(';')).unwrap_or(word);
     let (k, v) = word.split_once('=')?;
     valid_env_name(k).then(|| (k.to_string(), v.to_string()))
 }
 
 /// A profile name from an alias or a file name: only what `Profile::validate` allows.
-fn name_from(text: &str) -> String {
+pub(crate) fn name_from(text: &str) -> String {
     let base = text.rsplit(['/', '\\']).next().unwrap_or(text);
     let base = if base.to_ascii_lowercase().ends_with(".gguf") { &base[..base.len() - 5] } else { base };
     // The first file of a split model: "big-00001-of-00003".
@@ -112,7 +133,10 @@ fn text(field: &mut Option<String>, value: &str) -> Option<()> {
 /// Read a pasted `llama-server` command. `home` replaces a leading `~/`, which a shell would have
 /// expanded. An error says what to paste instead.
 pub fn from_command(input: &str, home: Option<&Path>) -> Result<CommandImport> {
-    let words = split_args(&one_line(input)).map_err(|e| Error::Invalid(format!("the command has an {e}")))?;
+    from_words(split_args(&one_line(input)).map_err(|e| Error::Invalid(format!("the command has an {e}")))?, home)
+}
+
+pub(crate) fn from_words(words: Vec<String>, home: Option<&Path>) -> Result<CommandImport> {
     let program = words.iter().position(|w| is_llama_server(w));
     let start = match program {
         Some(i) => i + 1,
@@ -213,7 +237,7 @@ pub fn from_command(input: &str, home: Option<&Path>) -> Result<CommandImport> {
                 Some(())
             }
             "-hf" | "-hfr" | "--hf-repo" => {
-                notes.push(format!("{flag} {v} downloads the model from Hugging Face. Download it on the Models page, then pick the file here."));
+                notes.push(format!("{flag} {v} downloads the model from Hugging Face. Download it on the Models page, then use that file as the model."));
                 Some(())
             }
             "-a" | "--alias" => {
@@ -339,7 +363,8 @@ pub fn from_command(input: &str, home: Option<&Path>) -> Result<CommandImport> {
         (None, true) => "imported".into(),
     };
     p.args = raw;
-    Ok(CommandImport { profile: p, notes })
+    let problems = p.validate();
+    Ok(CommandImport { profile: p, notes, problems })
 }
 
 fn is_kv(v: &str) -> bool {
