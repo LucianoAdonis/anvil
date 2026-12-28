@@ -1814,25 +1814,39 @@ label.btn.file-button { display: inline-flex; flex-direction: row; align-items: 
 .delivery-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
 
 /* Speed simulator (src/pages/Simulator.tsx): engines across, machines down, measured vs estimate */
-.sim-filters .sim-engine-toggles { gap: 4px 12px; flex-basis: 100%; }
-.sim-filters .sim-engine-toggles label.check { font-weight: 500; color: var(--text-2); }
-.sim-summary { margin-bottom: 12px; }
-.sim-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--text-2); margin: 0 0 12px; align-items: center; }
-.sim-legend > span { display: inline-flex; align-items: center; gap: 6px; }
-.sim-table-wrap { max-height: 70vh; margin-bottom: 16px; }
+.sim-options { flex-direction: column; align-items: stretch; gap: 12px; padding: 16px; margin-bottom: 16px; }
+.sim-options-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; min-width: 0; }
+.sim-options select { max-width: 100%; }
+.sim-options label.inline { min-width: 0; }
+.sim-plan { margin-left: auto; }
+.sim-facts, .sim-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; color: var(--text-2); }
+.sim-facts li, .sim-legend li { display: inline-flex; align-items: center; gap: 4px; }
+.sim-facts strong { font-family: var(--din); color: var(--text); font-size: 13px; }
+.sim-facts li > strong.num { white-space: nowrap; }
+.sim-machines { border-top: 1px solid var(--line); padding-top: 12px; }
+.sim-more > summary { width: fit-content; }
+.sim-more[open] { flex-basis: 100%; }
+.sim-engine-toggles { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.sim-engine-toggles label.check { color: var(--text-2); }
+.sim-legend { margin-bottom: 12px; }
+.sim-legend li { gap: 6px; }
+.sim-caveat { max-width: 62ch; }
+.sim-method p, .sim-method dl { max-width: 62ch; margin: 0 0 12px; color: var(--text-2); }
+.sim-method dl { display: grid; gap: 8px; }
+.sim-method dl > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; }
+.sim-method dt { color: var(--text); font-weight: 600; }
+.sim-method dd { margin: 0; }
+.sim-table-wrap { max-height: 70vh; margin-bottom: 12px; }
 .sim-table { font-size: 12px; }
-.sim-table thead th { position: sticky; top: 0; z-index: 2; background: var(--surface-2); }
-.sim-table th.sim-engine { white-space: nowrap; min-width: 118px; }
-.sim-table th.sim-machine { position: sticky; top: auto; left: 0; z-index: 1; white-space: normal; background: var(--surface); min-width: 210px; max-width: 280px; font: 500 12px/1.35 var(--sans); text-transform: none; letter-spacing: 0; color: var(--text); }
+.sim-table thead th { position: sticky; top: 0; z-index: 2; background: var(--bg); }
+.sim-table th.sim-engine { white-space: nowrap; min-width: 104px; }
+.sim-table tbody th { border-bottom-color: var(--line); }
+.sim-table th.sim-machine { position: sticky; top: auto; left: 0; z-index: 1; vertical-align: top; white-space: normal; background: var(--bg); min-width: 210px; max-width: 280px; font: 500 12px/1.35 var(--sans); text-transform: none; letter-spacing: 0; color: var(--text); }
 .sim-machine-name { display: flex; align-items: center; gap: 4px; }
-.sim-table tr.sim-group th { background: var(--surface-2); color: var(--text-2); font: var(--label-font); text-transform: uppercase; letter-spacing: 0.08em; padding: 6px 12px; position: static; }
-.sim-table tr.sim-this-pc > *, .sim-table tr.sim-match > * { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.sim-table tr.sim-group th { background: var(--bg); color: var(--text-2); font: var(--label-font); text-transform: uppercase; letter-spacing: 0.08em; padding: 16px 0 6px; position: static; }
 .sim-table tr.sim-this-pc th.sim-machine, .sim-table tr.sim-match th.sim-machine { font-weight: 600; }
 .sim-cell { padding: 8px 12px; vertical-align: top; }
-.sim-cell.na { background: color-mix(in srgb, var(--text) 3%, transparent); }
-.sim-cell.nofit { color: var(--bad); }
 .sim-decode { display: flex; align-items: center; gap: 6px; font-family: var(--din); font-weight: 700; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.sim-decode .dot { width: 8px; height: 8px; border-radius: 1px; flex: none; }
 .sim-decode sup { color: var(--warn); font-weight: 700; cursor: help; }
 .sim-prefill { white-space: nowrap; margin: 2px 0 4px; }
 /* Provenance by line, never by colour: green and yellow belong to the timing marks. */

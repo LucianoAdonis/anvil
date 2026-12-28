@@ -1,6 +1,6 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { api, benchApi, ENGINE_NAMES } from "../lib/api";
-import type { EngineStatus, Suite, Profile, BenchResult, BenchProgress, BenchProgressExtra, JobDoneEvent, JobProgressEvent, RunTypeInfo } from "../lib/api";
+import type { EngineRun, EngineStatus, Suite, Profile, BenchResult, BenchProgress, BenchProgressExtra, JobDoneEvent, JobProgressEvent, RunTypeInfo } from "../lib/api";
 import { tps, errorText, modelName, dateTime } from "../lib/format";
 import { markClass, markLabel, slotsOf, chatDecode } from "../lib/timing";
 import { usePosted } from "../lib/usePosted";
@@ -31,6 +31,7 @@ import { useTauriEvent } from "../lib/useTauriEvent";
 import { benchable, engineToOffer, nothingReady } from "../components/bench/startLogic";
 import { checkContext, loadContextFor, scenarioContext, suiteContext, tokensText } from "../components/bench/context";
 import { parseModelIntent, useGoTo } from "../lib/nav";
+import { modelToOffer } from "../components/bench/modelToOffer";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { useExperience } from "../lib/experience";
 import QueueCard from "../components/bench/QueueCard";
@@ -59,6 +60,8 @@ export default function Benchmarks() {
   // Form state
   const [engineUrl, setEngineUrl] = useState<string | null>(null);
   const [modelId, setModelId] = useState("");
+  // What Anvil had started when the page opened; the shared poll may not have answered yet.
+  const firstRuns = useRef<EngineRun[]>([]);
   const [fromShortcut, setFromShortcut] = useState(false);
   const [selectedSuiteId, setSelectedSuiteId] = useState("quick");
   const [thinking, setThinking] = useState<"off" | "on" | "default">("off");
@@ -121,13 +124,15 @@ export default function Benchmarks() {
     async function load() {
       try {
         setError(null);
-        const [engs, svs, prfs, res] = await Promise.all([
+        const [engs, svs, prfs, res, runs] = await Promise.all([
           api.enginesDetect(),
           api.suites(),
           api.profilesList(),
           api.resultsList(),
+          api.engineRuns().catch(() => []),
         ]);
         if (cancelled) return;
+        firstRuns.current = runs;
         publishDetected(engs);
         setEngines(engs);
         setEnginesLoaded(true);
@@ -186,21 +191,22 @@ export default function Benchmarks() {
   const missingTarget = enginesLoaded && fromShortcut && !!modelId && !selectedModel;
   const noModelReady = enginesLoaded && nothingReady(availableEngines);
 
+  // An engine started or stopped elsewhere (Engines, the Dashboard, the status bar's poll) shows
+  // up here too: the shared engine state is the same answer every view reads.
+  const shared = useEngineStatus({ watch: false });
+
   useEffect(() => {
     if (fromShortcut) return;
     if (nonEmbeddingModels.length > 0 && !nonEmbeddingModels.some((m) => m.id === selectedModel)) {
-      setModelId((nonEmbeddingModels.find((m) => m.loaded) ?? nonEmbeddingModels[0]).id);
+      setModelId(modelToOffer(nonEmbeddingModels, selectedEngineUrl, shared.runs ?? firstRuns.current)?.id ?? "");
     } else if (nonEmbeddingModels.length === 0 && selectedModel) {
       setModelId("");
     }
-  }, [fromShortcut, nonEmbeddingModels, selectedModel]);
+  }, [fromShortcut, nonEmbeddingModels, selectedModel]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // With nothing to benchmark, the shared poll (kept running by the status bar) brings an engine
   // that starts; the effect below applies it. No second sweep of our own.
 
-  // An engine started or stopped elsewhere (Engines, the Dashboard, the status bar's poll) shows
-  // up here too: the shared engine state is the same answer every view reads.
-  const shared = useEngineStatus({ watch: false });
   // A poll could have lost the target mid-run. Check again when the run ends.
   const shortcutRunning = fromShortcut && running;
   useEffect(() => {

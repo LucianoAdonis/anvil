@@ -52,9 +52,11 @@ The named models were picked on 2026-12-05 from Hugging Face's trending list and
 
 ## What each cell shows
 
-- Top line: decode (writing) tok/s, a range for estimates. The dot is the feel band: red under 10, amber 10 to 20, green above.
+- Top line: decode (writing) tok/s, a range for estimates.
 - Second line: prefill (reading the prompt) tok/s.
-- A tag: **Measured** (a first-hand measurement or official scoreboard, linked to its source), **Reported** (one user's report with partial method), **Est.** (computed, always a range), **Your run** (your own Anvil benchmark on this PC).
+- A tag: **Measured** (a first-hand measurement or official scoreboard, linked to its source), **Reported** (one user's report with partial method), **Your run** (your own Anvil benchmark on this PC). A cell without a tag is an estimate: computed, and shown as a range.
+- One row per machine. The memory sizes of one Mac share a row while every engine gives the same cell for each (`simRows`); a size that does not fit or has a measurement keeps its own row.
+- Machines with no room for the model are hidden until **Only where it runs** is unticked, which also says how many there are. An engine with no speed for any visible machine drops its column.
 - `†`: fits only after raising the macOS GPU memory limit. `*`: part of the model runs from system RAM (the share is in the tooltip). **Won't fit**: the model plus an 8K context cache does not fit; the tooltip gives the GB needed. **n/a**: the engine does not run there (MLX off Apple, vLLM off NVIDIA). **No data**: vLLM on mixture-of-experts models, unless a measured vLLM cell exists (Inkling 2 Mini on the RTX 5090).
 
 Measured cells apply only at the model's default quant (where they were run). At other quants the cell is an estimate.

@@ -429,7 +429,7 @@ Flat, ruled and square; the filled control is rare.
 - **State tag:** a square mark and a word, with no box: filled on, half caution, hollow off, red failure ("Model loaded", "valid", "noisy", "invalid").
 - **Outlined tag:** 20px tall, 2px radius, a Control Edge border, a 12px Secondary Ink label at 500. The accent tag strengthens its border and lifts its label to ink; it never takes a hue.
 - **Chip:** monospace 12px at 500 on Raised Paper with a hairline, for quants, ids, versions and licence identifiers.
-- **Provenance tag (Speed simulator):** measured, reported and estimate are told apart by solid, dotted and dashed borders; the user's own run is an inverted ink tag. Never by colour.
+- **Provenance tag (Speed simulator):** measured and reported are told apart by solid and dotted borders; the user's own run is an inverted ink tag. Never by colour. An estimate, the common case, carries no tag: it is a range, and the legend says so.
 
 ### Cards / Containers
 - **Corner Style:** 4px.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   SIM, engineApplies, estimateDecode, estimatePrefill, feelBand, feelIntent, fmtDuration, fmtRange, fmtTps,
-  matchThisPc, parseFeelIntent, presetForModel, secondsFor, simCell, sizeAt, withYourRun, yourRuns,
+  matchThisPc, parseFeelIntent, presetForModel, secondsFor, simCell, simRows, sizeAt, withYourRun, yourRuns,
   type SimMachine, type SimModel,
 } from "./simulator";
 import type { BenchResult, HardwareInfo } from "./api";
@@ -426,5 +426,28 @@ describe("named models", () => {
     const noTables = estimateDecode(machine("rtx-3090-24"), { ...q4, lookup_gb: 0 });
     expect(on3090.tps!).toBeGreaterThan(noTables.tps! * 1.5);
     expect(estimateDecode(machine("m4-max-40c-64gb"), model("qwen4a3b")).status).toBe("fits");
+  });
+});
+
+describe("simRows", () => {
+  const row = (id: string, model: string) => {
+    const m = SIM.models.find((x) => x.id === model)!;
+    const rows = simRows(SIM.machines, m, m.quant, SIM.engines);
+    return { rows, hit: rows.find((r) => r.machines.some((x) => x.id === id))! };
+  };
+
+  it("joins the memory sizes of one Mac that run a model alike, and loses no machine", () => {
+    const { rows, hit } = row("m3-max-40c-64gb", "a3b");
+    expect(hit.name).toBe("M3 Max (40-core GPU), 48, 64 or 128 GB");
+    expect(rows.flatMap((r) => r.machines).map((m) => m.id).sort()).toEqual(SIM.machines.map((m) => m.id).sort());
+  });
+
+  it("keeps a measured size and a size without room on rows of their own", () => {
+    expect(row("m4-max-40c-128gb", "a3b").hit.name).toBe("M4 Max (40-core GPU), 128 GB");
+    expect(row("m1-pro-16c-16gb", "a3b").hit.machines.map((m) => m.id)).toEqual(["m1-pro-16c-16gb"]);
+  });
+
+  it("never joins different PC builds", () => {
+    for (const r of row("rtx-4090-24", "a3b").rows.filter((x) => !x.machines[0].chip)) expect(r.machines.length).toBe(1);
   });
 });
