@@ -18,7 +18,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15, ubuntu-latest]
+        # Use the Intel pool from verify-stable.yml. GitHub has repeatedly
+        # cancelled unassigned Apple Silicon jobs before any tests ran.
+        os: [windows-latest, macos-15-intel, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -66,7 +68,7 @@ jobs:
           # Windows builds only: a Tauri test binary has no app manifest there and cannot start.
           - os: windows-latest
             cargo: build
-          - os: macos-15
+          - os: macos-15-intel
             cargo: test
           # Linux is not released yet; this keeps src-tauri compiling there (WebKitGTK).
           - os: ubuntu-22.04

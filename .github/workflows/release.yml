@@ -95,7 +95,9 @@ jobs:
             rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
             cli: anvil
             asset: anvil-cli-macos-universal.dmg
-    runs-on: ${{ matrix.os }}
+    # Prefer Apple Silicon for packaging. If the pool is full, re-running
+    # the Mac job uses Intel. Both hosts build and sign the same two targets.
+    runs-on: ${{ matrix.os == 'macos-15' && github.run_attempt > 1 && 'macos-15-intel' || matrix.os }}
     # SignPath waits up to an hour per approval. Each Mac image has a 30-minute notarization limit.
     timeout-minutes: 180
     env:
