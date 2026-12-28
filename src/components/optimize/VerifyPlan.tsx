@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { api, benchApi, GOAL_LABELS, type EngineStatus, type OptimizeRequest, type Recommendation } from "../../lib/api";
 import { benchable } from "../bench/startLogic";
 import { Button, Notice, useToast } from "../ui";
@@ -31,7 +31,9 @@ export function VerifyPlan({ rec, request, running, profileName, refresh }: Prop
   const [changed, setChanged] = useState(false);
   const sequence = useRef({ id: 0 }).current;
   const check = target(running, request.model);
-  useEffect(() => {
+  // Reset before the new button can be clicked. A passive effect can otherwise
+  // clear the pending state of a verification that has already started.
+  useLayoutEffect(() => {
     setBusy(null);
     setError("");
     setChanged(false);

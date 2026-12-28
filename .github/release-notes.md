@@ -15,10 +15,13 @@ Anvil manages local AI engines, helps you choose models that fit your computer a
 
 ## New in this release
 
-- In Anvil 0.11.2, the **Mac Dock icon** has a larger Anvil mark on a white tile so it’s easier to spot alongside other apps.
-- **Linux source builds** now use zbus 6.9.0 to resolve [RUSTSEC-2026-0724](https://github.com/RustSec/advisory-db/blob/main/crates/zbus/RUSTSEC-2026-0724.md). See the [dependency changes](https://github.com/LucianoAdonis/anvil/blob/v0.11.2/vendor/README.md) if you build from source. This release ships installers for Mac and Windows.
-- The **Benchmarks** page now gives priority to an engine with a local chat model already in memory. This helps avoid loading a second model when you start a test.
-- Connect a compatible client to **Anvil’s MCP server** to inspect local models, compare saved results and run benchmarks. Use `anvil mcp --read-only` to keep the client from starting or stopping benchmarks. [Setup and privacy details](https://github.com/LucianoAdonis/anvil/blob/v0.11.2/docs/MCP-SERVER.md).
+- Anvil 0.11.3 fixes a **blank Mac window after an update**. If macOS opens Anvil in the background and the first screen stalls, Anvil asks macOS to bring the window forward once. Once Anvil has appeared, switching to another app leaves it in the background.
+- If the interface fails to load, the startup screen now offers **Reload** so you can try again without quitting Anvil.
+- **Speed simulator** brings model choice, quantization and filters together. It hides machines that lack memory and groups Mac configurations with similar estimates.
+- **Benchmarks** suggests the model Anvil started most recently when an engine has several models in memory.
+- **Optimize** keeps the verification button disabled while checking the selected model, even if you click as soon as a recommendation appears.
+- In **Profiles**, choose **From a command** to turn a `llama-server` command into a draft. Review the imported options and any differences before saving.
+- In **Settings → Downloads**, sign in with a **Hugging Face** read token to download gated models you already have access to. [How Anvil handles the token](https://github.com/LucianoAdonis/anvil/blob/v0.11.3/docs/PRIVACY-AND-SAFETY.md).
 
 ## Before you install
 
@@ -26,6 +29,6 @@ If you already use Anvil, click the version in the sidebar to check for updates.
 
 Anvil only checks the [news and engine feed](https://anvil.neorgon.com/#updates) when you choose **Refresh feed**. The app filters entries on your device. The feed is independent of software updates.
 
-Both Mac disk images are signed and notarized. [Windows signing is pending](https://github.com/LucianoAdonis/anvil/blob/v0.11.2/CODE_SIGNING_POLICY.md), so Windows may show an unknown publisher warning. The in-app updater verifies update signatures on both platforms.
+Both Mac disk images are signed and notarized. [Windows signing is pending](https://github.com/LucianoAdonis/anvil/blob/v0.11.3/CODE_SIGNING_POLICY.md), so Windows may show an unknown publisher warning. The in-app updater verifies update signatures on both platforms.
 
-[Previous release](https://github.com/LucianoAdonis/anvil/releases/tag/v0.11.1) · [Privacy and safety](https://github.com/LucianoAdonis/anvil/blob/main/docs/PRIVACY-AND-SAFETY.md) · [Report a problem](https://github.com/LucianoAdonis/anvil/issues)
+[Previous release](https://github.com/LucianoAdonis/anvil/releases/tag/v0.11.2) · [Privacy and safety](https://github.com/LucianoAdonis/anvil/blob/main/docs/PRIVACY-AND-SAFETY.md) · [Report a problem](https://github.com/LucianoAdonis/anvil/issues)
