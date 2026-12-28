@@ -262,6 +262,7 @@ pub fn run() {
             commands::specialized_refresh,
             // Newcomer and power-user layer
             commands::profile_command_preview,
+            commands::profile_from_command,
             commands::bundle_export,
             commands::bundle_preview,
             commands::bundle_import,

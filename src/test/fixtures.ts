@@ -1745,6 +1745,16 @@ export const preflight: Preflight = {
 };
 
 // Newcomer and power-user layer (uxApi in src/lib/api.ts).
+export const commandImport: import("../lib/api").CommandImport = {
+  profile: {
+    name: "Qwen3.5-9B-Q4_K_M", engine: "llamacpp", model: "/home/me/models/Qwen3.5-9B-Q4_K_M.gguf", context: 16384, parallel: 2, gpu_layers: 99,
+    flash_attention: true, thinking: "default", port: 8080, own_server: true, args: ["--no-warmup", "-ctxcp", "8"],
+  },
+  notes: [
+    "2 slots share 32768 tokens of context, so each one gets 16384.",
+    "It keeps a server of its own, at the address the command uses. Turn off Own server to load it into Anvil's llama.cpp router instead.",
+  ],
+};
 export const argsPreview: import("../lib/api").ArgsPreview = {
   parsed: ["--mlock"],
   parse_error: null,
