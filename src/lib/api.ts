@@ -1078,6 +1078,11 @@ export const api = {
     invoke<LinkMode>("model_expose", { path, engine, allowCopy }),
   hfSearch: (query: string) => invoke<HfModel[]>("hf_search", { query }),
   hfFiles: (repo: string) => invoke<HfFile[]>("hf_files", { repo }),
+  /** The stored Hugging Face token (its last characters only), or null when signed out. */
+  hfToken: () => invoke<EndpointKeyEntry | null>("hf_token"),
+  /** Check a token with Hugging Face and store it. Downloads send it, for gated repositories. */
+  hfTokenSet: (token: string) => invoke<EndpointKeyEntry>("hf_token_set", { token }),
+  hfTokenClear: () => invoke<void>("hf_token_clear"),
   jobCancel: (job: number) => invoke<boolean>("job_cancel", { job }),
   profilesList: () => invoke<Profile[]>("profiles_list"),
   profileSave: (profile: Profile) => invoke<void>("profile_save", { profile }),

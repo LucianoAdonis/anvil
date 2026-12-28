@@ -15,7 +15,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { id: "experience", label: "Experience level", keywords: "beginner newcomer expert explain tips level" },
   { id: "help", label: "Help", keywords: "guide glossary shortcuts first run" },
   { id: "models", label: "Model folders", keywords: "models folders scan gguf library paths disk" },
-  { id: "downloads", label: "Downloads", keywords: "speed limit bandwidth mbps stable fast connections files at once retry router wifi pause benchmark" },
+  { id: "downloads", label: "Downloads", keywords: "speed limit bandwidth mbps stable fast connections files at once retry router wifi pause benchmark hugging face hf token sign in login account gated" },
   { id: "benchmarks", label: "Benchmark defaults", keywords: "suite quick standard deep thinking default" },
   { id: "sharing", label: "Community results", keywords: "share sharing community leaderboard upload results server" },
   { id: "transfer", label: "Backup and transfer", keywords: "export import backup profiles settings move another pc" },

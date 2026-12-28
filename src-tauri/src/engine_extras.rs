@@ -12,7 +12,7 @@ use anvil_core::engines::start_guard::StartDecision;
 use anvil_core::engines::presence::{self, EnginePresence};
 use anvil_core::engines::{detect, EngineKind, EngineStatus};
 use anvil_core::secrets::{KeyEntry, KeyStore};
-use anvil_core::{Error, Result};
+use anvil_core::{hf, Error, Result};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -33,7 +33,7 @@ fn key_table(state: &AppState) -> Vec<(String, String)> {
         return t;
     }
     let store = keys(state);
-    let table: Vec<(String, String)> = store.list().into_iter().filter_map(|e| store.get(&e.endpoint).map(|k| (e.endpoint, k))).collect();
+    let table: Vec<(String, String)> = store.list().into_iter().filter(|e| e.endpoint != hf::HF).filter_map(|e| store.get(&e.endpoint).map(|k| (e.endpoint, k))).collect();
     if let Ok(mut t) = KEY_TABLE.lock() {
         *t = Some(table.clone());
     }
@@ -142,7 +142,7 @@ pub async fn engines_presence(state: State<'_, AppState>) -> Result<PresenceView
 
 #[tauri::command(async)]
 pub fn endpoint_keys(state: State<'_, AppState>) -> Vec<KeyEntry> {
-    keys(&state).list()
+    keys(&state).list().into_iter().filter(|e| e.endpoint != hf::HF).collect()
 }
 
 /// Store a key for an endpoint. The key is never returned, logged or written to settings.
@@ -162,6 +162,29 @@ pub fn endpoint_key_clear(state: State<'_, AppState>, endpoint: String) -> Resul
     r?;
     log::info!("cleared the API key for {}", anvil_core::secrets::normalize_endpoint(&endpoint));
     Ok(())
+}
+
+// ─── Hugging Face sign-in ───
+
+/// Which Hugging Face token is stored, if any (its last characters, never the token).
+#[tauri::command(async)]
+pub fn hf_token(state: State<'_, AppState>) -> Option<KeyEntry> {
+    keys(&state).list().into_iter().find(|e| e.endpoint == hf::HF)
+}
+
+/// Store a Hugging Face token once Hugging Face accepts it. Downloads send it from then on.
+#[tauri::command]
+pub async fn hf_token_set(state: State<'_, AppState>, token: String) -> Result<KeyEntry> {
+    let token = hf::clean_token(&token)?;
+    hf::check_token(token).await?;
+    let e = keys(&state).set(hf::HF, token)?;
+    log::info!("stored a Hugging Face token in the {:?} store", e.backend);
+    Ok(e)
+}
+
+#[tauri::command(async)]
+pub fn hf_token_clear(state: State<'_, AppState>) -> Result<()> {
+    keys(&state).clear(hf::HF)
 }
 
 // ─── Model operations ───

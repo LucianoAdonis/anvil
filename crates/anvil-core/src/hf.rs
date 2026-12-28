@@ -300,30 +300,41 @@ pub async fn model_info(repo: &str, token: Option<&str>) -> Result<HfModelInfo> 
     parse_model_info(&resp.text().await?)
 }
 
-fn client(token: Option<&str>) -> Result<reqwest::Client> {
+/// The headers that sign a request in. reqwest drops them when Hugging Face redirects to its file
+/// servers, so the token only ever reaches huggingface.co.
+pub(crate) fn auth_headers(token: Option<&str>) -> Result<reqwest::header::HeaderMap> {
     let mut headers = reqwest::header::HeaderMap::new();
     if let Some(t) = token {
-        let v = reqwest::header::HeaderValue::from_str(&format!("Bearer {t}"))
-            .map_err(|e| Error::Invalid(e.to_string()))?;
+        // The error must not quote the token.
+        let mut v = reqwest::header::HeaderValue::from_str(&format!("Bearer {t}")).map_err(|_| Error::Invalid("the Hugging Face token has characters a token cannot have".into()))?;
+        v.set_sensitive(true);
         headers.insert(reqwest::header::AUTHORIZATION, v);
     }
-    Ok(reqwest::Client::builder().user_agent("anvil-app").default_headers(headers).build()?)
+    Ok(headers)
 }
 
-/// `client` with the download timeouts (`downloads::download_client`): a stalled connection
-/// errors out instead of hanging.
-fn download_client(token: Option<&str>) -> Result<reqwest::Client> {
-    let mut headers = reqwest::header::HeaderMap::new();
-    if let Some(t) = token {
-        let v = reqwest::header::HeaderValue::from_str(&format!("Bearer {t}")).map_err(|e| Error::Invalid(e.to_string()))?;
-        headers.insert(reqwest::header::AUTHORIZATION, v);
+fn client(token: Option<&str>) -> Result<reqwest::Client> {
+    Ok(reqwest::Client::builder().user_agent("anvil-app").default_headers(auth_headers(token)?).build()?)
+}
+
+/// A pasted access token, trimmed, or why it cannot be one.
+pub fn clean_token(text: &str) -> Result<&str> {
+    let t = text.trim();
+    if t.starts_with("hf_") && t.len() > 10 && t.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        Ok(t)
+    } else {
+        Err(Error::Invalid("that is not a Hugging Face access token: they start with hf_".into()))
     }
-    Ok(reqwest::Client::builder()
-        .user_agent("anvil-app")
-        .default_headers(headers)
-        .connect_timeout(std::time::Duration::from_secs(crate::downloads::CONNECT_TIMEOUT_S))
-        .read_timeout(std::time::Duration::from_secs(crate::downloads::STALL_TIMEOUT_S))
-        .build()?)
+}
+
+/// Ask Hugging Face whether it accepts a token, before it is stored.
+pub async fn check_token(token: &str) -> Result<()> {
+    let status = client(Some(token))?.get(format!("{HF}/api/whoami-v2")).send().await?.status();
+    match status.as_u16() {
+        200..=299 => Ok(()),
+        401 | 403 => Err(Error::Invalid("Hugging Face does not accept this token. Check that it was copied whole and has not expired or been revoked.".into())),
+        _ => Err(Error::Http(format!("could not check the token: Hugging Face returned {status}"))),
+    }
 }
 
 pub async fn search(query: &str, limit: u32, token: Option<&str>) -> Result<Vec<HfModel>> {
@@ -399,15 +410,19 @@ pub fn content_range_total(header: &str) -> Option<u64> {
     rest.rsplit_once('/')?.1.trim().parse().ok()
 }
 
+/// How every message about a refused request starts (`downloads::is_retryable` looks for it).
+pub(crate) const REFUSED: &str = "Hugging Face refused";
+
 /// The error for a refused Hugging Face request. 401 and 403 usually mean a gated repo, so the
-/// message says what to do instead of only the status.
-pub fn http_error(url: &str, status: reqwest::StatusCode) -> Error {
-    if matches!(status.as_u16(), 401 | 403) {
-        return Error::Http(format!(
-            "Hugging Face refused {url} ({status}): the repo is probably gated. Accept its license on huggingface.co; Anvil does not sign in to Hugging Face yet, so download it there or pick another repo."
-        ));
-    }
-    Error::Http(format!("{url} returned {status}"))
+/// message says what to do instead of only the status. `signed_in`: the request carried a token.
+pub fn http_error(url: &str, status: reqwest::StatusCode, signed_in: bool) -> Error {
+    let todo = match (status.as_u16(), signed_in) {
+        (401 | 403, false) => "the repo is probably gated. Accept its license on huggingface.co, sign in to Hugging Face in Settings, Downloads, then retry.",
+        (401, true) => "it no longer accepts your token. Sign in again in Settings, Downloads, then retry.",
+        (403, true) => "your account has no access to this repo. Accept its license on huggingface.co (some owners approve each request), check that your token may read gated repos, then retry.",
+        _ => return Error::Http(format!("{url} returned {status}")),
+    };
+    Error::Http(format!("{REFUSED} {url} ({status}): {todo}"))
 }
 
 /// The commit `main` points at now, and the listing entry of `path` at that commit (its LFS
@@ -418,14 +433,14 @@ pub async fn file_at_main(repo: &str, path: &str, token: Option<&str>) -> Result
     let url = format!("{HF}/api/models/{repo}/revision/main");
     let resp = c.get(&url).send().await?;
     if !resp.status().is_success() {
-        return Err(http_error(&url, resp.status()));
+        return Err(http_error(&url, resp.status(), token.is_some()));
     }
     let sha = parse_revision_sha(&resp.text().await?).ok_or_else(|| Error::Parse(format!("{repo}: no commit id in the revision")))?;
     let dir = path.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
     let url = if dir.is_empty() { format!("{HF}/api/models/{repo}/tree/{sha}") } else { format!("{HF}/api/models/{repo}/tree/{sha}/{dir}") };
     let resp = c.get(&url).send().await?;
     if !resp.status().is_success() {
-        return Err(http_error(&url, resp.status()));
+        return Err(http_error(&url, resp.status(), token.is_some()));
     }
     let file = parse_tree_all(&resp.text().await?)?.into_iter().find(|f| f.path == path);
     Ok((sha, file))
@@ -508,7 +523,7 @@ async fn download_once(
             have += n as u64;
         }
     }
-    let mut req = download_client(token)?.get(&url);
+    let mut req = crate::downloads::client_with(auth_headers(token)?)?.get(&url);
     if have > 0 {
         req = req.header(reqwest::header::RANGE, format!("bytes={have}-"));
     }
@@ -529,7 +544,7 @@ async fn download_once(
         }
         return Ok(Some(()));
     } else if !status.is_success() {
-        return Err(http_error(&url, status));
+        return Err(http_error(&url, status, token.is_some()));
     }
     if have > 0 && status.as_u16() == 200 {
         // Server ignored the range: start over.
@@ -596,8 +611,24 @@ mod tests {
         assert_eq!(parse_revision_sha(r#"{"sha":"../x"}"#), None);
         assert_eq!(resolve_url_at("u/r", Some("abc"), "a.gguf"), "https://huggingface.co/u/r/resolve/abc/a.gguf");
         assert_eq!(resolve_url("u/r", "a.gguf"), "https://huggingface.co/u/r/resolve/main/a.gguf");
-        assert!(http_error("x", reqwest::StatusCode::UNAUTHORIZED).to_string().contains("gated"));
-        assert!(!http_error("x", reqwest::StatusCode::NOT_FOUND).to_string().contains("gated"));
+        let refusal = |s, signed_in| http_error("x", s, signed_in).to_string();
+        assert!(refusal(reqwest::StatusCode::UNAUTHORIZED, false).contains("gated"));
+        assert!(refusal(reqwest::StatusCode::UNAUTHORIZED, true).contains("Sign in again"));
+        assert!(refusal(reqwest::StatusCode::FORBIDDEN, true).contains("no access"));
+        assert_eq!(refusal(reqwest::StatusCode::NOT_FOUND, true), http_error("x", reqwest::StatusCode::NOT_FOUND, false).to_string());
+    }
+
+    #[test]
+    fn tokens_are_checked_and_never_quoted() {
+        assert_eq!(clean_token("  hf_abcDEF12345\n").unwrap(), "hf_abcDEF12345");
+        for bad in ["", "hf_", "sk-abcdefghijkl", "hf_abc def12345", "Bearer hf_abcDEF12345", "hf_abc\ndef12345"] {
+            assert!(clean_token(bad).is_err(), "{bad:?}");
+        }
+        let e = auth_headers(Some("hf_secret\n12345")).unwrap_err().to_string();
+        assert!(!e.contains("secret"), "{e}");
+        let h = auth_headers(Some("hf_secret12345")).unwrap();
+        assert!(!format!("{h:?}").contains("secret"));
+        assert!(auth_headers(None).unwrap().is_empty());
     }
 
     #[test]

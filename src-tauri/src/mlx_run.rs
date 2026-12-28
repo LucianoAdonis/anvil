@@ -162,7 +162,9 @@ async fn plan_download(state: &AppState, repo: &str) -> Result<(MlxDownloadPlan,
     let all = hf::list_all_files(&repo, None).await?;
     let files = lib::snapshot_files(&all);
     lib::check_listing(&repo, &files)?;
-    let config = hf::fetch_text(&repo, "config.json", None).await.ok();
+    // A gated repo lists its files to anyone, but its config needs the token.
+    let token = anvil_core::secrets::KeyStore::open(&state.store.root).get(hf::HF);
+    let config = hf::fetch_text(&repo, "config.json", token.as_deref()).await.ok();
     let quant = config.as_deref().and_then(lib::parse_quant);
     let models_dir = state.store.models_dir();
     let todo: Vec<hf::HfFile> = files

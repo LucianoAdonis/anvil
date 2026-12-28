@@ -37,7 +37,7 @@ export function CommandImportDialog({ onClose, onRead }: { onClose: () => void; 
           label="llama-server command"
           hint="Opens as an unsaved profile. Nothing is run."
           rows={7}
-          autoFocus
+          data-autofocus
           spellCheck={false}
           style={{ fontFamily: "var(--mono)" }}
           placeholder={"llama-server -m ~/models/model.gguf \\\n  -c 32768 -np 2 -ngl 99"}
