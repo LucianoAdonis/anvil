@@ -90,7 +90,9 @@ lipo -archs "$app"/Contents/MacOS/*                                   # x86_64 a
 
 The 0.11.0 desktop app passed Gatekeeper and ticket validation. Its outer disk image was signed but lacked a stapled ticket and failed the separate Gatekeeper open assessment. From 0.11.1 the workflow [checks both disk images](../scripts/check-macos-dmg.sh) and submits each to Apple if it lacks a valid ticket. Only an accepted result can proceed to stapling. A failed image check keeps the release in draft.
 
-Download the desktop DMG from GitHub in Safari, drag Anvil to Applications and launch it. If Gatekeeper blocks the app, record the exact dialog, macOS version and release tag. Leave quarantine intact.
+The [v0.11.1 Safari test](releases/0.11.1-verification.md#safari-quarantine) passed for both the desktop and CLI disk images on Apple Silicon.
+
+To repeat the desktop test, download the desktop DMG from GitHub in Safari, drag Anvil to Applications and launch it. If Gatekeeper blocks the app, record the exact dialog, macOS version and release tag. Leave quarantine intact.
 
 Installed copies fetch `latest.json` from the newest stable GitHub release and replace the app from `updater-macos-universal.app.tar.gz`. To test, install version N, publish N+1, start N and wait for the update prompt.
 
@@ -112,7 +114,7 @@ Following [Apple’s packaging guidance](https://developer.apple.com/documentati
 
 1. Run `bash scripts/test-macos-cli.sh` on macOS for the offline fixture. It also checks rejection of unsigned images, changed ZIPs and wrong versions, and simulates accepted and rejected Apple submissions.
 2. The signing job runs `bash scripts/verify-macos-cli.sh cli-assets 0.11.1` before upload. It checks the image signature, stapled ticket and Gatekeeper open assessment, mounts the image read-only, verifies both slices and the tool’s Developer ID and notarization, compares both ZIPs and runs `--version`. The stable installer workflow repeats this on an Intel Mac after checking the public downloads against their GitHub digests.
-3. On a clean Mac, download the CLI image in Safari. Open it, run the command above, copy the tool as described in `README.txt`, eject the image and run `"$HOME/.local/bin/anvil" --version`. Record the results separately from CI. Do not clear quarantine or override a block.
+3. On a clean Mac, download the CLI image in Safari. Open it, run the command above, copy the tool as described in `README.txt`, eject the image and run `"$HOME/.local/bin/anvil" --version` and `"$HOME/.local/bin/anvil" --help`. Record the results separately from CI. Do not clear quarantine or override a block.
 
 ## 5. First-run checklist on a real Mac (issue #7)
 
