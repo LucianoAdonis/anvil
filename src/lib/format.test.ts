@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { bytes, date, dateTime, gib, gibFromMib, num } from "./format";
+import { bytes, date, dateTime, errorText, gib, gibFromMib, num } from "./format";
 
 describe("memory units", () => {
   it("shows file sizes, VRAM and RAM in one binary unit, labelled GiB", () => {
@@ -39,5 +39,12 @@ describe("local dates and numbers", () => {
     expect(num(32768, "en-US")).toBe("32,768");
     expect(num(32768, "de-DE")).toBe("32.768");
     expect(num(null)).toBe("n/a");
+  });
+});
+
+describe("error text", () => {
+  it("drops the name Rust gives the kind of error", () => {
+    expect(errorText("invalid input: the name is taken")).toBe("the name is taken");
+    expect(errorText(new Error("http error: 404"))).toBe("http error: 404");
   });
 });

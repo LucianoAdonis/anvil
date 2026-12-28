@@ -133,7 +133,16 @@ fn text(field: &mut Option<String>, value: &str) -> Option<()> {
 /// Read a pasted `llama-server` command. `home` replaces a leading `~/`, which a shell would have
 /// expanded. An error says what to paste instead.
 pub fn from_command(input: &str, home: Option<&Path>) -> Result<CommandImport> {
-    from_words(split_args(&one_line(input)).map_err(|e| Error::Invalid(format!("the command has an {e}")))?, home)
+    let words = split_args(&one_line(input)).map_err(|e| Error::Invalid(format!("the command has an {e}")))?;
+    let build = words.iter().find(|w| is_llama_server(w)).and_then(|w| build_note(w));
+    let mut read = from_words(words, home)?;
+    read.notes.extend(build);
+    Ok(read)
+}
+
+/// The command names one llama-server file; a profile runs the build Anvil has chosen.
+pub(crate) fn build_note(program: &str) -> Option<String> {
+    program.contains(['/', '\\']).then(|| format!("Anvil starts the llama.cpp build chosen on the Engines page, not {program}."))
 }
 
 pub(crate) fn from_words(words: Vec<String>, home: Option<&Path>) -> Result<CommandImport> {
@@ -317,7 +326,13 @@ pub(crate) fn from_words(words: Vec<String>, home: Option<&Path>) -> Result<Comm
     p.context = total.map(|t| match p.parallel {
         Some(n) if n > 1 => {
             let each = t / u64::from(n);
-            notes.push(format!("{n} slots share {t} tokens of context, so each one gets {each}."));
+            // One pool for every slot: a single request may use all of it.
+            let pooled = raw.iter().any(|a| a == "-kvu" || a == "--kv-unified");
+            notes.push(if pooled {
+                format!("{n} slots share one pool of {t} tokens, and one request can use all of it. Anvil's Context field counts per slot, so it says {each}.")
+            } else {
+                format!("{n} slots share {t} tokens of context, so each one gets {each}.")
+            });
             each
         }
         _ => t,
@@ -412,6 +427,9 @@ mod tests {
         let r = read("llama-server -m a.gguf --ctx-size 32768 --parallel 4");
         assert_eq!((r.profile.context, r.profile.parallel, r.profile.total_context()), (Some(8192), Some(4), Some(32768)));
         assert_eq!(r.notes, ["4 slots share 32768 tokens of context, so each one gets 8192."]);
+        let pooled = read("llama-server -m a.gguf -c 32768 -np 4 -kvu");
+        assert_eq!((pooled.profile.total_context(), pooled.profile.args.len()), (Some(32768), 1));
+        assert!(pooled.notes[0].contains("one pool of 32768"), "{:?}", pooled.notes);
         // 0 and -1 are llama.cpp's own way to say "you decide".
         let auto = read("llama-server -m a.gguf -c 0 -np -1").profile;
         assert_eq!((auto.context, auto.parallel), (None, None));
@@ -432,6 +450,8 @@ mod tests {
         }
         let r = read("cd /opt && llama-server -m a.gguf > log.txt");
         assert_eq!(r.notes, ["Left out what comes before llama-server: cd /opt", "Left out what comes after the command: \">\" log.txt"]);
+        let r = read("/opt/llama.cpp/llama-server -m a.gguf");
+        assert_eq!(r.notes, ["Anvil starts the llama.cpp build chosen on the Engines page, not /opt/llama.cpp/llama-server."]);
         // No space before the mark either.
         assert_eq!(read("llama-server -m a.gguf\\\n  -c 8192\\\n  --no-warmup").profile.args, ["--no-warmup"]);
     }

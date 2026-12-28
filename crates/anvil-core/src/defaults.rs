@@ -452,7 +452,7 @@ pub fn tradeoff_line(p: &Profile) -> String {
     }
     match p.gpu_layers {
         GpuLayers::Off => parts.push("no GPU layers: runs on the CPU, much slower".into()),
-        GpuLayers::Count(n) => parts.push(format!("{n} GPU layers: the rest runs on the CPU, slower writing")),
+        GpuLayers::Count(n) => parts.push(format!("{n} GPU layers: a model with more runs the rest on the CPU, slower writing")),
         GpuLayers::Max | GpuLayers::Auto => {}
     }
     if p.cpu_moe.is_some() {

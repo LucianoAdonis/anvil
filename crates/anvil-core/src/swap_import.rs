@@ -10,7 +10,7 @@ use std::path::Path;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::command_import::{env_word, from_words, is_llama_server, name_from, one_line, CommandImport, TextImport};
+use crate::command_import::{build_note, env_word, from_words, is_llama_server, name_from, one_line, CommandImport, TextImport};
 use crate::profiles::split_args;
 use crate::{Error, Result};
 
@@ -56,11 +56,21 @@ pub fn from_config(input: &str, home: Option<&Path>) -> Result<TextImport> {
     }
     let mut found = Vec::new();
     let mut notes = Vec::new();
+    let mut programs = Vec::new();
     for (id, model) in &config.models {
         match read_model(id, model, &config.macros, home) {
-            Ok(read) => found.push(read),
+            Ok((read, program)) => {
+                found.push(read);
+                programs.push(program);
+            }
             Err(e) => notes.push(format!("Skipped {id}: {}", reason(e))),
         }
+    }
+    let programs: BTreeSet<&String> = programs.iter().collect();
+    notes.extend(programs.into_iter().filter_map(|p| build_note(p)));
+    let locked = config.other.get("apiKeys").is_some_and(|k| k.as_array().is_some_and(|a| !a.is_empty()));
+    if locked {
+        notes.push("llama-swap asked for an API key. Anvil's router does not until you turn on its key in Settings.".into());
     }
     let used: BTreeSet<&str> = config.other.keys().chain(config.models.values().flat_map(|m| m.other.keys())).map(String::as_str).collect();
     let left: Vec<&str> = LEFT_OUT.iter().copied().filter(|k| used.contains(k)).collect();
@@ -78,7 +88,8 @@ fn reason(e: Error) -> String {
     }
 }
 
-fn read_model(id: &str, model: &Model, shared: &BTreeMap<String, Value>, home: Option<&Path>) -> Result<CommandImport> {
+/// The profile of one model, and the program its command runs.
+fn read_model(id: &str, model: &Model, shared: &BTreeMap<String, Value>, home: Option<&Path>) -> Result<(CommandImport, String)> {
     // A model's own macros win over the shared ones.
     let mut macros: BTreeMap<&str, String> = BTreeMap::new();
     for (k, v) in shared.iter().chain(&model.macros) {
@@ -88,12 +99,11 @@ fn read_model(id: &str, model: &Model, shared: &BTreeMap<String, Value>, home: O
 
     let command = one_line(&fill(&model.cmd, &macros)?);
     let mut words = split_args(&command).map_err(|e| Error::Invalid(format!("its command has an {e}")))?;
-    let program = words.iter().find(|w| env_word(w).is_none() && *w != "env");
-    match program {
-        Some(w) if is_llama_server(w) => {}
+    let program = match words.iter().find(|w| env_word(w).is_none() && *w != "env") {
+        Some(w) if is_llama_server(w) => w.clone(),
         Some(w) => return Err(Error::Invalid(format!("it runs {w}, not llama-server"))),
         None => return Err(Error::Invalid("it has no command".into())),
-    }
+    };
     let mut notes = Vec::new();
     if take(&mut words, "--port", |v| v == "${PORT}").is_some() {
         // Only llama-swap talks to this server, so the address says nothing about how it is used.
@@ -126,7 +136,7 @@ fn read_model(id: &str, model: &Model, shared: &BTreeMap<String, Value>, home: O
     }
     read.notes.splice(0..0, notes);
     read.problems = read.profile.validate();
-    Ok(read)
+    Ok((read, program))
 }
 
 fn scalar(v: &Value) -> String {
@@ -233,13 +243,21 @@ groups:
         assert_eq!(qwen.env.get("CUDA_VISIBLE_DEVICES").map(String::as_str), Some("0"));
         assert!(r.found.iter().all(|f| f.problems.is_empty()), "{r:?}");
         assert!(r.found[0].notes[0].contains("--host 0.0.0.0"));
-        assert_eq!(r.notes, ["Skipped whisper: it runs docker, not llama-server", "Not carried over from llama-swap: groups, ttl."]);
+        assert_eq!(r.notes, ["Skipped whisper: it runs docker, not llama-server", "Anvil starts the llama.cpp build chosen on the Engines page, not /opt/llama.cpp/llama-server.", "Not carried over from llama-swap: groups, ttl."]);
     }
 
     #[test]
     fn a_fixed_port_keeps_a_server_of_its_own() {
         let r = read("models:\n  a:\n    env:\n    proxy: http://127.0.0.1:9001\n    cmd: llama-server --port 9001 -m a.gguf");
         assert_eq!((r.found[0].profile.port, r.found[0].profile.own_server), (Some(9001), true));
+    }
+
+    #[test]
+    fn a_key_is_pointed_out_and_never_shown() {
+        let r = read("apiKeys: [sk-secret]\nmodels:\n  a:\n    cmd: llama-server --port ${PORT} -m a.gguf");
+        assert!(r.notes.len() == 1 && r.notes[0].contains("API key"), "{:?}", r.notes);
+        assert!(!format!("{r:?}").contains("sk-secret"));
+        assert!(read("apiKeys: []\nmodels:\n  a:\n    cmd: llama-server -m a.gguf").notes.is_empty());
     }
 
     #[test]

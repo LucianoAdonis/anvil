@@ -870,12 +870,22 @@ pub fn split_args(text: &str) -> std::result::Result<Vec<String>, String> {
 }
 
 /// One argument quoted for display, so the preview line can be pasted back into `split_args` or
-/// a shell. Plain words stay as they are; anything else is wrapped in double quotes.
+/// a shell. Plain words stay as they are; anything else is wrapped in double quotes, where a
+/// backslash is doubled only if it would otherwise escape what follows (`C:\a b` stays readable).
 pub fn quote_arg(arg: &str) -> String {
     if !arg.is_empty() && arg.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:=,+@%".contains(c)) {
         return arg.to_string();
     }
-    format!("\"{}\"", arg.replace('\\', "\\\\").replace('"', "\\\""))
+    let mut out = String::from("\"");
+    let mut chars = arg.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '"' || (c == '\\' && matches!(chars.peek(), None | Some('"' | '\\'))) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('"');
+    out
 }
 
 /// Every spelling of the flags Anvil builds from a profile's fields, per engine, with the field
@@ -1920,10 +1930,11 @@ repeat_penalty = 1.1
 
     #[test]
     fn quoted_args_split_back_to_themselves() {
-        for a in ["plain", "--x=1", "two words", "quote\"in", r"C:\a b\c.gguf", r"C:\m\a.gguf", ""] {
+        for a in ["plain", "--x=1", "two words", "quote\"in", r"C:\a b\c.gguf", r"C:\m\a.gguf", r"\\nas\my models\", "a\\\"b", r"x\\\y z", ""] {
             assert_eq!(split_args(&quote_arg(a)).unwrap(), vec![a.to_string()], "{a}");
         }
         assert_eq!(quote_arg("C:/m/a.gguf"), "C:/m/a.gguf");
+        assert_eq!(quote_arg(r"C:\a b\c.gguf"), r#""C:\a b\c.gguf""#);
     }
 
     #[test]

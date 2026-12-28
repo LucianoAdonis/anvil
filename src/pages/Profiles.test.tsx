@@ -178,6 +178,10 @@ describe("Profiles", () => {
     await waitFor(() => expect(api.engineStart).toHaveBeenCalledWith(expect.objectContaining({ name: "qwen36-lmstudio", context: 32768 })));
     const sent = vi.mocked(api.engineStart).mock.calls[0][0];
     if (gpu && gpu.tagName === "INPUT") expect(sent.gpu_layers).toBe(30);
+    // "Running" goes away with the server.
+    expect(await screen.findByText(/^Running:/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^stop$/i }));
+    await waitFor(() => expect(screen.queryByText(/^Running:/)).toBeNull());
     vi.spyOn(window, "confirm").mockReturnValue(true);
     await userEvent.click(screen.getByRole("button", { name: /delete/i }));
     await waitFor(() => expect(api.profileDelete).toHaveBeenCalledWith("qwen36-lmstudio"));

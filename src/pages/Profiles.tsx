@@ -621,6 +621,7 @@ export default function Profiles() {
     if (!editing) return;
     try {
       await api.engineStop(editing.name);
+      if (draftRef.current === draft) setStartResult(null);
     } catch (e: unknown) {
       if (draftRef.current === draft) setErrors([errorText(e)]);
     }
