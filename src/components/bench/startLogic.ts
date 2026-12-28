@@ -25,6 +25,13 @@ export function nothingReady(engines: EngineStatus[]): boolean {
   return !engines.some((e) => e.models.some(benchable));
 }
 
+/** The engine to offer first: one with a chat model in memory, else one that lists a chat model,
+ * else whatever answers. A server that only has models on disk must not win over the model the
+ * user just started: Run would load a second one next to it. */
+export function engineToOffer(engines: EngineStatus[]): EngineStatus | undefined {
+  return engines.find((e) => e.models.some((m) => m.loaded && benchable(m))) ?? engines.find((e) => e.models.some(benchable)) ?? engines[0];
+}
+
 /** `http://localhost:8080/` and `http://127.0.0.1:8080` are the same server. */
 export function sameServer(a: string, b: string): boolean {
   const norm = (u: string) => u.trim().toLowerCase().replace("://localhost", "://127.0.0.1").replace(/\/+$/, "").replace(/\/v1$/, "");
