@@ -52,7 +52,7 @@ The named models were picked on 2026-12-05 from Hugging Face's trending list and
 
 ## What each cell shows
 
-- Top line: decode (writing) tok/s, a range for estimates. The dot is the feel band: red under 10, amber 10 to 20, green above.
+- Top line: decode (writing) tok/s, a range for estimates.
 - Second line: prefill (reading the prompt) tok/s.
 - A tag: **Measured** (a first-hand measurement or official scoreboard, linked to its source), **Reported** (one user's report with partial method), **Your run** (your own Anvil benchmark on this PC). A cell without a tag is an estimate: computed, and shown as a range.
 - One row per machine. The memory sizes of one Mac share a row while every engine gives the same cell for each (`simRows`); a size that does not fit or has a measurement keeps its own row.
