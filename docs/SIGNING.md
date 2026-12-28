@@ -1,10 +1,15 @@
 # Signing Anvil's Windows releases with SignPath Foundation
 
-Status: wired in `.github/workflows/release.yml`, not active. It turns on by itself once the four SignPath settings below exist; until then Windows builds are unsigned and the run log says so. Checked 2026-11-30 against SignPath's docs and terms of that date.
+**Recommendation for Chile, reviewed 2026-12-27.** Follow up on the existing [SignPath Foundation](https://signpath.org/) application. The [public policy](../CODE_SIGNING_POLICY.md) records that Anvil applied. The repository has no active Windows signer. Windows builds remain unsigned. The separate updater signature is already in use.
 
-Why SignPath: Azure Artifact Signing ([WINDOWS-SIGNING.md](WINDOWS-SIGNING.md)) is only offered to individuals in some countries, and not in Chile. [SignPath Foundation](https://signpath.org) signs open-source projects for free with its own certificate, after checking that each file was built by this repository's GitHub workflow. The publisher users see is **SignPath Foundation**, not Anvil's author; projects cannot get a certificate in their own name ([terms](https://signpath.org/terms)).
+| Option | Fit for Anvil |
+|---|---|
+| [SignPath Foundation](https://signpath.org/terms) | Free for accepted open-source projects. The published criteria focus on project trust and build provenance and list no exclusion for Chile. Acceptance is discretionary. Windows shows **SignPath Foundation** as publisher. The GitHub workflow and both signing configurations are already in the repository. |
+| [Certum Open Source Code Signing](https://shop.certum.eu/open-source-code-signing-on-simplysign.html) | Paid fallback for a personal identity. The shop lists €49 and an “Open Source Developer” prefix. Its SimplySign desktop and mobile apps would require a different release procedure. Confirm [ID verification](https://support.certum.eu/en/code-signing-required-documents/) for a Chilean resident, the term, total price and supported automation before buying. |
+| [SSL.com individual validation](https://www.ssl.com/products/software-integrity/code-signing/iv/) | Consider this if displaying a personal name and using [cloud signing](https://www.ssl.com/products/software-integrity/signing-service/) justify a paid certificate and service. Confirm Chilean ID support and CI pricing first. |
+| [Microsoft Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) | Public Trust for individuals is limited to the US and Canada. Chile is also absent from the organization list. Private Trust does not give public Windows users a trusted publisher. Keep the [Azure integration](WINDOWS-SIGNING.md) available to eligible forks. |
 
-The public side is [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md), linked as "Code signing policy" from the README, the landing page and every release's notes, as the terms require.
+**Before enabling the token** check MFA on GitHub and SignPath, protect `main` and `v*` tags, restrict the `release` environment to those tags and require approval for outside contributors’ workflows. Include the [release history](https://github.com/LucianoAdonis/anvil/releases), [verification results](releases/0.11.1-verification.md), public signing policy and two XML configurations in the follow-up. Ask SignPath to confirm the one-maintainer approval arrangement. Only advertise signing after a verified stable release. SmartScreen can still warn.
 
 ## How a signed release is built
 
@@ -30,32 +35,32 @@ Each signing request waits for a person to approve it in SignPath: **two approva
 Known limits:
 
 - The NSIS uninstaller (`uninstall.exe`, generated inside the installer) and NSIS's own plugin DLLs stay unsigned. SignPath's terms allow unsigned components inside a signed package.
-- SignPath can refuse to sign builds from a re-run ([build policies](https://docs.signpath.io/trusted-build-systems/github)). If a release run fails after round 1, delete the draft and push a new tag instead of pressing "Re-run".
+- SignPath can refuse to sign builds from a re-run ([build policies](https://docs.signpath.io/trusted-build-systems/github)). Check the project’s build policy before retrying a failed run. Preserve published tags and signing records.
 - The app and CLI versions must match: `tauri.conf.json`'s `version` and `Cargo.toml`'s workspace version. The artifact configurations only accept binaries whose ProductVersion equals that version, and the workflow stops early with a clear error when they differ.
 
 ## Which Windows signer runs
 
-The variable `WINDOWS_SIGNING` picks one; unset means `auto`.
+[The release selector](../scripts/windows-signing.mjs) reads `WINDOWS_SIGNING`. Set `REQUIRE_WINDOWS_SIGNED=true` after approval to stop unsigned builds before packaging. The stable installer check also enforces that variable.
 
 | Value | Result |
 |---|---|
-| `auto` (default) | SignPath when its four settings exist, otherwise unsigned with a warning |
-| `signpath` | SignPath; the run **fails** if a setting is missing, so a misconfiguration cannot ship unsigned |
-| `azure` | Azure Artifact Signing ([WINDOWS-SIGNING.md](WINDOWS-SIGNING.md)); fails if one of its six settings is missing |
-| `none` | Unsigned |
+| `auto` (default) | SignPath with all four settings. No settings gives a warning and an unsigned build. Partial configuration stops the release. |
+| `signpath` | Requires all four SignPath settings |
+| `azure` | Requires all six [Azure settings](WINDOWS-SIGNING.md) |
+| `none` | Unsigned unless signing is required |
 
-Azure is no longer chosen automatically: a fork that has Azure configured must set `WINDOWS_SIGNING=azure`. macOS signing is unchanged ([MACOS.md](MACOS.md)).
+[Mac signing](MACOS.md) runs independently.
 
 ## Owner checklist
 
-### 1. Get the repository ready (before applying)
+### 1. Check repository settings
 
 SignPath Foundation reviews the project against its [terms](https://signpath.org/terms). What it asks for, and where Anvil stands:
 
 - [x] OSI-approved license, no proprietary code, no commercial dual license: MIT, everything in the repo.
 - [x] Already released in the form to be signed, and the download page describes what it does: [releases](https://github.com/LucianoAdonis/anvil/releases), [landing page](https://anvil.neorgon.com/).
-- [x] A code signing policy page with the attribution line, the team roles and a privacy statement: [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md), linked as "Code signing policy" from the README, the landing page and the release notes. Merge it to `main` before applying, so the link SignPath opens works.
-- [x] Binaries built from source by an automated build on GitHub-hosted runners: `release.yml` uses only `ubuntu-latest`, `windows-latest` and `macos-latest`.
+- [x] A code signing policy page with the attribution line, the team roles and a privacy statement: [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md), linked as "Code signing policy" from the README, the landing page and the release notes.
+- [x] Binaries built from source by an automated build on GitHub-hosted runners: `release.yml` uses only `ubuntu-latest`, `windows-latest` and `macos-15`.
 - [x] Product name and version on every signed file (the "metadata restrictions"): the app exe gets them from Tauri, the CLI from `crates/anvil-cli/build.rs`, the installers from Tauri's templates; both artifact configurations enforce `Anvil` and the release version.
 - [ ] **MFA on your GitHub account.** <https://github.com/settings/security>: two-factor authentication must be on. Also turn it on for your SignPath account when you first sign in there. The terms require it for every team member, on both.
 - [ ] **No self-hosted runners.** <https://github.com/LucianoAdonis/anvil/settings/actions/runners> should list none.
@@ -73,9 +78,9 @@ SignPath Foundation reviews the project against its [terms](https://signpath.org
 - [ ] **Actions settings.** <https://github.com/LucianoAdonis/anvil/settings/actions>: pick the strictest approval option for workflows from fork pull requests, so nobody else's pull request runs workflows unseen. Then <https://github.com/LucianoAdonis/anvil/settings/environments>, `release`: limit deployments to selected tags, pattern `v*`, so only release tags can read the signing token.
 - [ ] **Optional, worth considering: say during first run that update checks are automatic.** The terms ask software that sends data to other systems to describe it in a privacy policy, show it during installation and let users turn it off. Anvil's network calls go to named, public services, are listed in [PRIVACY-AND-SAFETY.md](PRIVACY-AND-SAFETY.md), and the automatic update check can be turned off; the first-run guide links to that list but does not name the update check itself. One more line there would close the gap if SignPath asks.
 
-### 2. Apply
+### 2. Follow up on the existing application
 
-- [ ] Open <https://signpath.org/apply> and fill in the form. The form loads in the browser, so this guide cannot list its fields; have these ready:
+- [ ] Check the original application thread for a decision or requested changes. Use the existing conversation and include these project details if requested.
   - Project: **Anvil**, <https://github.com/LucianoAdonis/anvil>, license **MIT**.
   - One line on what it does: "A desktop app and CLI that installs local LLM engines, manages GGUF models and benchmarks them."
   - Download page: <https://github.com/LucianoAdonis/anvil/releases> (and <https://anvil.neorgon.com/>).
@@ -105,7 +110,8 @@ gh secret set SIGNPATH_API_TOKEN --repo $repo --env release        # paste the t
 gh variable set SIGNPATH_ORGANIZATION_ID --repo $repo --body "<organization id>"
 gh variable set SIGNPATH_PROJECT_SLUG --repo $repo --body "anvil"
 gh variable set SIGNPATH_SIGNING_POLICY_SLUG --repo $repo --body "release-signing"
-gh variable set WINDOWS_SIGNING --repo $repo --body "signpath"     # optional: fail instead of shipping unsigned
+gh variable set WINDOWS_SIGNING --repo $repo --body "signpath"
+gh variable set REQUIRE_WINDOWS_SIGNED --repo $repo --body "true"
 gh variable set SIGNPATH_WAIT_SECONDS --repo $repo --body "3600"   # optional: approval wait per request
 
 gh secret list --repo $repo --env release
@@ -116,31 +122,28 @@ gh variable list --repo $repo
 
 ### 5. Cut a test prerelease
 
-A tag with a hyphen becomes a prerelease, which the in-app updater never offers, so this is safe to do on `main`:
+Use a prerelease tag on a reviewed commit with a matching version. The workflow publishes prereleases publicly. The stable updater ignores them. For the 0.11.1 candidate, use the following only after the signing account is ready and a public test has been authorized.
 
 ```powershell
-git switch main; git pull
-git tag v0.3.0-sign.1        # the installers are named after tauri.conf.json's version, not the tag
-git push origin v0.3.0-sign.1
-gh run watch --repo LucianoAdonis/anvil (gh run list --repo LucianoAdonis/anvil --workflow release --limit 1 --json databaseId --jq '.[0].databaseId')
+node scripts/check-version.mjs --tag v0.11.1-sign.1
+git tag v0.11.1-sign.1
+git push origin v0.11.1-sign.1
 ```
 
 1. When the Windows job reaches "SignPath: sign the binaries (round 1)", approve the request in SignPath (you get an email; the run summary links the request too). Then approve round 2 ("installers") the same way.
 2. When the run is green, download the installers and the CLI from the prerelease and check them:
 
    ```powershell
-   gh release download v0.3.0-sign.1 --repo LucianoAdonis/anvil --pattern '*.exe' --pattern '*.msi' --pattern '*.sig' --pattern latest.json --dir sign-test
+   gh release download v0.11.1-sign.1 --repo LucianoAdonis/anvil --pattern '*.exe' --pattern '*.msi' --pattern '*.sig' --pattern latest.json --dir sign-test
    Get-ChildItem sign-test\*.exe, sign-test\*.msi | ForEach-Object { Get-AuthenticodeSignature $_ } | Format-Table Path, Status, @{n='Signer';e={$_.SignerCertificate.Subject}}
    ```
 
-   Every `Status` must be `Valid` and the signer `SignPath Foundation`. Install the NSIS one and check the installed `anvil-app.exe` the same way (per-user install, by default under `%LOCALAPPDATA%\Anvil`). `latest.json` must list `windows-x86_64` with the setup exe.
-3. Delete the test prerelease when you are done, if you like: `gh release delete v0.3.0-sign.1 --repo LucianoAdonis/anvil --cleanup-tag`.
+   Every status must be `Valid` with a SignPath Foundation signer. Check the installed `anvil-app.exe` after separate NSIS and MSI installs. Check that the updater selects the correct installer family for each installation and that the installed CLI reports the expected version. Keep the release, tag, digests and both signing request IDs for the audit trail.
 
 ### 6. After the first signed release
 
-- [ ] Remove the "Status: not active yet" note from [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md).
-- [ ] In `site/index.html`, change `data-windows-signing="off"` to `data-windows-signing="signpath"` on the `<html>` tag: the download note and the SmartScreen answer switch to the signed wording.
-- [ ] In the README's "Releases and signing", drop "that is not active yet, so today's Windows builds are unsigned".
+- [ ] Update the status and attribution in [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md), this guide, the README and release notes to name the verified publisher.
+- [ ] Set `data-windows-signing="signpath"` in `site/index.html`. Regenerate the Spanish page with `python3 -B scripts/site-es.py`.
 
 ## Repository settings the workflows rely on
 
@@ -156,9 +159,10 @@ No file can enforce these; set them once in GitHub (Settings) and keep them:
 
 | Symptom | Likely cause |
 |---|---|
-| Run log: "Windows code signing is not configured" | One of `SIGNPATH_API_TOKEN` (in the `release` environment or the repo), `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG` is missing or misspelled. |
-| The signing step times out | Nobody approved within `SIGNPATH_WAIT_SECONDS` (default 3600). Delete the draft release and push a new tag. |
-| `create-release` fails: "tag ... does not match version" | The version files were not bumped to the tag (see "Cutting a release" in CONTRIBUTING.md). Delete the tag, bump, tag again. |
+| `Windows builds are unsigned` | All four SignPath settings are absent, or `WINDOWS_SIGNING=none` was selected. |
+| `Missing SIGNPATH_…` | Restore the listed settings. Partial setup stops `auto` and `signpath` builds. Keep the API token in the `release` environment. |
+| The signing step times out | Nobody approved within `SIGNPATH_WAIT_SECONDS` (default 3600). Inspect the request and build policy before retrying. |
+| `create-release` fails: "tag ... does not match version" | The version files were not bumped to the tag (see "Cutting a release" in CONTRIBUTING.md). Fix the version files and use a new tag. |
 | SignPath rejects the request: origin verification failed | The run is a re-run, a job ran on a self-hosted runner, the token's user is not allowed to submit to that policy, or the project is not linked to GitHub.com. |
 | SignPath rejects the request: the artifact does not match the configuration | The configuration in SignPath differs from the repo copy, or the build produced other file names. `node --test scripts/signpath-config.test.mjs` checks the repo copies against the build. |
 | ProductVersion / product name restriction fails | `tauri.conf.json` and `Cargo.toml` versions differ, or the CLI lost its `build.rs`. |
@@ -169,7 +173,7 @@ No file can enforce these; set them once in GitHub (Settings) and keep them:
 
 - [SignPath Foundation terms](https://signpath.org/terms) (eligibility, code signing policy, roles, MFA, what may be signed, metadata restrictions) · [Apply](https://signpath.org/apply)
 - [SignPath: GitHub trusted build system](https://docs.signpath.io/trusted-build-systems/github) (artifact upload, origin verification, build and SCM policies)
-- [signpath/github-action-submit-signing-request, action.yml](https://github.com/SignPath/github-action-submit-signing-request/blob/main/action.yml) (inputs; pinned to v3.2, commit `a2c5b60`)
+- [signpath/github-action-submit-signing-request, action.yml](https://github.com/SignPath/github-action-submit-signing-request/blob/main/action.yml) (inputs; pinned to v3.3, commit `f6fab66`)
 - [SignPath: artifact configuration syntax](https://docs.signpath.io/artifact-configuration/syntax) and [reference](https://docs.signpath.io/artifact-configuration/reference) · [SignPath demo repository](https://github.com/SignPath/github-actions-demo) (the `.signpath/artifact-configurations/` layout)
 - [Tauri CLI reference](https://v2.tauri.app/reference/cli/) (`build --no-bundle`, `bundle --no-binary-patching`, `signer sign --app-version`) · [Tauri updater](https://v2.tauri.app/plugin/updater/)
 - [GitHub: rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets) · [GitHub CLI: gh secret set](https://cli.github.com/manual/gh_secret_set)
