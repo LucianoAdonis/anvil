@@ -5,12 +5,12 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { api, type BenchResult, type HardwareInfo } from "../lib/api";
 import {
-  SIM, estimateDecode, fmtRange, feelTone, matchThisPc, parseFeelIntent, simCell, sizeAt, withYourRun, yourRuns,
-  type Budget, type Platform, type SimCell, type SimEngine, type SimMachine, type SpeedValue, type ThisPc, type YourRun,
+  SIM, fmtRange, matchThisPc, parseFeelIntent, simCell, simRows, sizeAt, withYourRun, yourRuns,
+  type Budget, type Platform, type SimCell, type SimEngine, type SpeedValue, type ThisPc, type YourRun,
 } from "../lib/simulator";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { ForNewcomers, useExperience } from "../lib/experience";
-import { Badge, Card, Icon, Notice, PageHeader, Section } from "../components/ui";
+import { Badge, Card, PageHeader, Section } from "../components/ui";
 import { HelpTip } from "../components/help/HelpTip";
 import { SpeedFeel } from "../components/simulator/SpeedFeel";
 import { WorkloadPlanner } from "../components/simulator/WorkloadPlanner";
@@ -71,43 +71,46 @@ function Tag({ v }: { v: SpeedValue }) {
       <span className={`sim-tag ${v.kind}`} title={`${v.source}${title ? `. ${title}` : ""}`}>{KIND_LABEL[v.kind]}</span>
     );
   }
-  return <span className={`sim-tag ${v.kind}`} title={title || undefined}>{v.kind === "estimate" ? "Est." : KIND_LABEL[v.kind]}</span>;
+  return <span className={`sim-tag ${v.kind}`} title={title || undefined}>{KIND_LABEL[v.kind]}</span>;
+}
+
+/** An estimate reads as a range; when both ends round to one figure it says "about". */
+function speedText(v: SpeedValue): string {
+  const text = fmtRange(v);
+  return v.kind === "estimate" && !text.includes(" to ") ? `about ${text}` : text;
 }
 
 function Cell({ c }: { c: SimCell }) {
   if (c.state === "not_applicable") return <td className="sim-cell na" title={c.note}><span className="subtle small">n/a</span></td>;
   if (c.state === "no_data") return <td className="sim-cell na" title={c.note}><span className="subtle small">No data</span></td>;
-  if (c.state === "no_fit" || !c.decode) return <td className="sim-cell nofit" title={c.note}><span className="small">Won't fit</span></td>;
-  const mid = (c.decode.low + c.decode.high) / 2;
+  if (c.state === "no_fit" || !c.decode) return <td className="sim-cell na" title={c.note}><span className="subtle small">Won't fit</span></td>;
   const marker = c.status === "raised" ? "†" : c.status === "offload" ? "*" : "";
   const markerTitle = c.status === "raised"
     ? "Needs the raised macOS GPU memory limit"
     : c.status === "offload" ? `About ${Math.round(c.cpuShare * 100)}% of the model runs from system RAM` : undefined;
   return (
-    <td className={`sim-cell ${c.decode.kind}`} title={c.note || undefined}>
+    <td className="sim-cell" title={c.note || undefined}>
       <div className="sim-decode num">
-        <span className={`dot ${feelTone(mid)}`} aria-hidden="true" />
-        {fmtRange(c.decode)}
+        {speedText(c.decode)}
         {marker && <sup title={markerTitle} aria-label={markerTitle}>{marker}</sup>}
       </div>
       <div className="sim-prefill small muted num">
-        {c.prefill ? <>read {fmtRange(c.prefill)}{c.prefill.kind !== c.decode.kind && <span className="subtle"> ({c.prefill.kind === "estimate" ? "est." : KIND_LABEL[c.prefill.kind].toLowerCase()})</span>}</> : "read n/a"}
+        {c.prefill ? <>read {speedText(c.prefill)}{c.prefill.kind !== c.decode.kind && <span className="subtle"> ({c.prefill.kind === "estimate" ? "est." : KIND_LABEL[c.prefill.kind].toLowerCase()})</span>}</> : "read n/a"}
       </div>
-      <Tag v={c.decode} />
+      {c.decode.kind !== "estimate" && <Tag v={c.decode} />}
       {c.runSetup && <div className="sim-run-settings small muted">{c.runSetup}</div>}
     </td>
   );
 }
 
-function MachineHead({ m, extra }: { m: SimMachine; extra?: string }) {
-  const meta = [m.bw_gbs ? `${m.bw_gbs} GB/s` : null, BUDGETS.find((b) => b.id === m.budget)?.label].filter(Boolean).join(" · ");
+function MachineHead({ name, detail, note }: { name: string; detail: string; note?: string }) {
   return (
     <th scope="row" className="sim-machine">
       <div className="sim-machine-name">
-        {m.name}
-        {m.note && <HelpTip title={m.name} always>{m.note}</HelpTip>}
+        {name}
+        {note && <HelpTip title={name} always>{note}</HelpTip>}
       </div>
-      <div className="small subtle">{extra ?? meta}</div>
+      <div className="small subtle">{detail}</div>
     </th>
   );
 }
@@ -119,7 +122,7 @@ export default function Simulator() {
   const [platform, setPlatform] = useState<PlatformFilter>("all");
   const [budget, setBudget] = useState<BudgetFilter>("all");
   const [minMem, setMinMem] = useState(0);
-  const [onlyRuns, setOnlyRuns] = useState(false);
+  const [onlyRuns, setOnlyRuns] = useState(true);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [hw, setHw] = useState<HardwareInfo | null>(null);
   const [results, setResults] = useState<BenchResult[]>([]);
@@ -157,17 +160,26 @@ export default function Simulator() {
   const thisPc: ThisPc | null = useMemo(() => (hw ? matchThisPc(hw) : null), [hw]);
   const runs: YourRun[] = useMemo(() => yourRuns(results, hw, quant), [results, hw, quant]);
 
-  const rows = useMemo(() => SIM.machines.filter((m) => {
+  const matching = useMemo(() => SIM.machines.filter((m) => {
     if (platform !== "all" && m.platform !== platform) return false;
     if (budget !== "all" && m.budget !== budget) return false;
     if (minMem && (m.kind === "cpu" ? m.ram_gb : m.mem_gb) < minMem) return false;
-    if (onlyRuns && estimateDecode(m, model, quant).status === "no_fit") return false;
     return true;
-  }), [platform, budget, minMem, onlyRuns, model, quant]);
+  }), [platform, budget, minMem]);
+  // A machine runs the model when any engine has a speed for it, measured or estimated.
+  const fitting = useMemo(() => matching.filter((m) => SIM.engines.some((e) => simCell(m, model, quant, e).state === "ok")), [matching, model, quant]);
+  const rows = onlyRuns ? fitting : matching;
+  const tooSmall = matching.length - fitting.length;
 
-  // Engines that apply to no visible row (MLX on a PC-only view) drop out on their own.
+  // Engines with nothing to say about any visible row (MLX on a PC-only view, vLLM without a
+  // measurement of this model) drop out on their own.
   const visibleMachines = [...rows, ...(thisPc?.machine ? [thisPc.machine] : [])];
-  const engines: SimEngine[] = SIM.engines.filter((e) => !hidden.has(e.id) && visibleMachines.some((m) => simCell(m, model, quant, e).state !== "not_applicable"));
+  const silent = new Set(SIM.engines.filter((e) => !runs.some((r) => r.model === model.id && r.engine === e.id)
+    && visibleMachines.every((m) => ["not_applicable", "no_data"].includes(simCell(m, model, quant, e, SIM, m.id === "this-pc" ? thisPc?.baseId ?? m.id : m.id).state))).map((e) => e.id));
+  const engines: SimEngine[] = SIM.engines.filter((e) => !hidden.has(e.id) && !silent.has(e.id));
+
+  const tableRows = simRows(rows, model, quant, engines);
+  const narrowed = [minMem > 0, budget !== "all", hidden.size > 0].filter(Boolean).length;
 
   const jump = (id: string) => document.getElementById(id)?.scrollIntoView?.({ block: "start", behavior: "smooth" });
   const size = sizeAt(model, quant);
@@ -188,82 +200,89 @@ export default function Simulator() {
     return withYourRun(empty, run);
   };
 
+  const pcCells = thisPc ? engines.map(thisPcCells) : [];
+  const kinds = new Set([...tableRows.flatMap((r) => r.cells), ...pcCells].map((c) => c.decode?.kind));
+  const statuses = new Set([...tableRows.flatMap((r) => r.cells), ...pcCells].filter((c) => c.state === "ok").map((c) => c.status));
+
   return (
     <div className="page">
       <PageHeader
         title="Speed simulator"
-        description={showGuidance ? "What a model should run at on different Macs and PC builds, engine by engine. Measured cells link their source; everything else is an estimate with a range." : undefined}
+        description={showGuidance ? "What a model should run at on different Macs and PC builds, engine by engine." : undefined}
       />
 
-      <section className="filter-bar sim-filters" aria-label="Simulator options">
-        <label className="inline">
-          Model
-          <select aria-label="Model" value={model.id} onChange={(e) => pickModel(e.target.value)}>
-            {SIM.models.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.examples})</option>)}
-          </select>
-        </label>
-        <label className="inline">
-          Quant <HelpTip term="quantization" />
-          <select aria-label="Quant" value={quant} onChange={(e) => setQuant(e.target.value)} disabled={model.quants.length === 1}>
-            {model.quants.map((x) => <option key={x} value={x}>{x}</option>)}
-          </select>
-        </label>
-        <label className="inline">
-          Platform
-          <select aria-label="Platform" value={platform} onChange={(e) => setPlatform(e.target.value as PlatformFilter)}>
-            {PLATFORMS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-          </select>
-        </label>
-        <label className="inline">
-          Memory
-          <select aria-label="Memory at least" value={minMem} onChange={(e) => setMinMem(Number(e.target.value))}>
-            {MEMORY.map((m) => <option key={m} value={m}>{m ? `${m} GB or more` : "Any memory"}</option>)}
-          </select>
-        </label>
-        <label className="inline">
-          Budget
-          <select aria-label="Budget" value={budget} onChange={(e) => setBudget(e.target.value as BudgetFilter)}>
-            {BUDGETS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
-          </select>
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={onlyRuns} onChange={(e) => setOnlyRuns(e.target.checked)} />
-          Only where it runs
-        </label>
-        <div className="row sim-engine-toggles" role="group" aria-label="Engine columns">
-          {SIM.engines.map((e) => (
-            <label key={e.id} className="check small">
-              <input type="checkbox" checked={!hidden.has(e.id)} onChange={() => toggleEngine(e.id)} />
-              {e.label}
-            </label>
-          ))}
+      <section className="filter-bar sim-options" aria-label="Simulator options">
+        <div className="sim-options-row">
+          <label className="inline">
+            Model
+            <select aria-label="Model" value={model.id} onChange={(e) => pickModel(e.target.value)}>
+              {SIM.models.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.examples})</option>)}
+            </select>
+          </label>
+          <label className="inline">
+            Quant
+            <select aria-label="Quant" value={quant} onChange={(e) => setQuant(e.target.value)} disabled={model.quants.length === 1}>
+              {model.quants.map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+            <HelpTip term="quantization" />
+          </label>
+          <div className="sim-plan"><WorkloadPlanner model={model} quant={quant} rows={rows} engines={engines} thisPc={thisPc} onQuant={setQuant} /></div>
+        </div>
+        <ul className="sim-facts small" aria-label="About this model">
+          <li><strong className="num">{size.gb.toFixed(1)} GB</strong> file</li>
+          <li>about <strong className="num">{Math.round(size.gb + model.kv_gb)} GB</strong> with an 8K context</li>
+          {model.moe && <li><strong className="num">{model.active_b}B</strong> active of {model.total_b}B <HelpTip term="moe" /></li>}
+          {q && <li><Badge tone={q.tone} dot>{q.label}</Badge></li>}
+          <li><button type="button" className="link-button small" onClick={() => jump("quant-quality")}>Compare quants</button></li>
+        </ul>
+        <div className="sim-options-row sim-machines">
+          <label className="inline">
+            Machines
+            <select aria-label="Platform" value={platform} onChange={(e) => setPlatform(e.target.value as PlatformFilter)}>
+              {PLATFORMS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+            </select>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={onlyRuns} onChange={(e) => setOnlyRuns(e.target.checked)} />
+            <span>Only where it runs{onlyRuns && tooSmall > 0 && <span className="subtle"> ({tooSmall} hidden)</span>}</span>
+          </label>
+          <details className="sim-more">
+            <summary>More filters{narrowed > 0 && ` (${narrowed} on)`}</summary>
+            <div className="sim-options-row">
+              <label className="inline">
+                Memory
+                <select aria-label="Memory at least" value={minMem} onChange={(e) => setMinMem(Number(e.target.value))}>
+                  {MEMORY.map((m) => <option key={m} value={m}>{m ? `${m} GB or more` : "Any memory"}</option>)}
+                </select>
+              </label>
+              <label className="inline">
+                Budget
+                <select aria-label="Budget" value={budget} onChange={(e) => setBudget(e.target.value as BudgetFilter)}>
+                  {BUDGETS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+                </select>
+              </label>
+              <div className="sim-engine-toggles" role="group" aria-label="Engine columns">
+                {SIM.engines.map((e) => (
+                  <label key={e.id} className="check small">
+                    <input type="checkbox" checked={!hidden.has(e.id)} onChange={() => toggleEngine(e.id)} />
+                    <span>{e.label}{silent.has(e.id) && <span className="subtle"> (no speeds here)</span>}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          </details>
         </div>
       </section>
 
-      <Card className="sim-summary">
-        <div className="row">
-          <strong>{model.name}</strong>
-          <span className="muted small">{model.examples}</span>
-          <Badge>{quant}</Badge>
-          <Badge>{size.gb.toFixed(1)} GB file</Badge>
-          <Badge>about {Math.round(size.gb + model.kv_gb)} GB with an 8K context</Badge>
-          {model.moe && <Badge>{model.active_b}B active of {model.total_b}B <HelpTip term="moe" /></Badge>}
-          {q && <Badge tone={q.tone} dot>{q.label}</Badge>}
-          <WorkloadPlanner model={model} quant={quant} rows={rows} engines={engines} thisPc={thisPc} onQuant={setQuant} />
-          <button type="button" className="link-button small" onClick={() => jump("quant-quality")}>Quality by quant</button>
-          {showGuidance && <button type="button" className="link-button small" onClick={() => jump("speed-feel")}>What does tok/s feel like?</button>}
-        </div>
-      </Card>
-
-      <div className="sim-legend small" aria-label="Legend">
-        <span><span className="sim-tag measured">Measured</span> someone ran it; links the source</span>
-        <span><span className="sim-tag reported">Reported</span> one user's report, method partly known</span>
-        <span><span className="sim-tag estimate">Est.</span> computed, shown as a range</span>
-        <span><span className="sim-tag yours">Your run</span> local short chat, thinking requested off</span>
-        <span><sup>{"†"}</sup> needs the raised macOS GPU limit</span>
-        <span><sup>*</sup> part of the model in system RAM</span>
-        <span>Top: writing (decode) tok/s; "read": prefill tok/s</span>
-      </div>
+      <ul className="sim-legend small" aria-label="Legend">
+        <li>Tokens per second: writing on top, reading the prompt below. A range is an estimate.</li>
+        {kinds.has("measured") && <li><span className="sim-tag measured">Measured</span> links its source</li>}
+        {kinds.has("reported") && <li><span className="sim-tag reported">Reported</span> by one user</li>}
+        {kinds.has("yours") && <li><span className="sim-tag yours">Your run</span> a short chat on this PC</li>}
+        {statuses.has("raised") && <li><sup>{"†"}</sup> needs the raised macOS GPU limit</li>}
+        {statuses.has("offload") && <li><sup>*</sup> partly in system RAM</li>}
+        {showGuidance && <li><button type="button" className="link-button small" onClick={() => jump("speed-feel")}>What does tok/s feel like?</button></li>}
+      </ul>
 
       <div className="table-wrap sim-table-wrap">
         <table className="sim-table">
@@ -271,9 +290,7 @@ export default function Simulator() {
             <tr>
               <th scope="col">Machine</th>
               {engines.map((e) => (
-                <th key={e.id} scope="col" className="sim-engine">
-                  {e.label} <HelpTip title={e.label} always>{e.basis}</HelpTip>
-                </th>
+                <th key={e.id} scope="col" className="sim-engine" title={e.basis}>{e.label}</th>
               ))}
             </tr>
           </thead>
@@ -288,39 +305,43 @@ export default function Simulator() {
             {thisPc && (
               <tr className="sim-this-pc">
                 {thisPc.machine ? (
-                  <MachineHead m={thisPc.machine} extra={thisPc.reason} />
+                  <MachineHead name={thisPc.machine.name} detail={thisPc.reason} note={thisPc.machine.note} />
                 ) : (
                   <th scope="row" className="sim-machine"><div className="sim-machine-name">This PC: {thisPc.label}</div><div className="small subtle">{thisPc.reason}</div></th>
                 )}
-                {engines.map((e) => <Cell key={e.id} c={thisPcCells(e)} />)}
+                {pcCells.map((c) => <Cell key={c.engine} c={c} />)}
               </tr>
             )}
             {GROUPS.map((g) => {
-              const inGroup = rows.filter((m) => m.platform === g.id);
+              const inGroup = tableRows.filter((r) => r.machines[0].platform === g.id);
               if (inGroup.length === 0) return null;
               return (
                 <Fragment key={g.id}>
                   <tr className="sim-group"><th colSpan={engines.length + 1} scope="colgroup">{g.label}</th></tr>
-                  {inGroup.map((m) => (
-                    <tr key={m.id} className={thisPc?.baseId === m.id ? "sim-match" : undefined}>
-                      <MachineHead m={m} />
-                      {engines.map((e) => <Cell key={e.id} c={simCell(m, model, quant, e)} />)}
-                    </tr>
-                  ))}
+                  {inGroup.map((r) => {
+                    const m = r.machines[0];
+                    const match = r.machines.some((x) => x.id === thisPc?.baseId);
+                    const meta = [match ? "Like this PC" : null, m.bw_gbs ? `${m.bw_gbs} GB/s` : null, BUDGETS.find((x) => x.id === m.budget)?.label].filter(Boolean).join(" · ");
+                    return (
+                      <tr key={r.id} className={match ? "sim-match" : undefined}>
+                        <MachineHead name={r.name} detail={meta} note={m.note} />
+                        {r.cells.map((c) => <Cell key={c.engine} c={c} />)}
+                      </tr>
+                    );
+                  })}
                 </Fragment>
               );
             })}
             {rows.length === 0 && (
-              <tr><td colSpan={engines.length + 1} className="small muted">No machine matches these filters.</td></tr>
+              <tr><td colSpan={engines.length + 1} className="small muted">{matching.length > 0 ? `None of these machines has room for ${model.name} at ${quant}. Try a smaller quant.` : "No machine matches these filters."}</td></tr>
             )}
           </tbody>
         </table>
       </div>
 
-      <Notice tone="info">
-        {SIM.label} Estimates are for one request with a short prompt; long context slows decode (one RTX 5090 went from 186 tok/s at 4K to 49 at 131K).
-        The table assumes about an 8K context when it decides what fits. Data from {SIM.updated}; method and sources in docs/SIMULATOR.md.
-      </Notice>
+      <p className="small muted sim-caveat">
+        {SIM.label} Speeds assume one request and about an 8K context; longer contexts are slower.
+      </p>
 
       <div className="stack-lg" style={{ marginTop: 24 }}>
         <div id="quant-quality" className="sim-anchor">
@@ -339,16 +360,20 @@ export default function Simulator() {
           </div>
         </ForNewcomers>
 
-        <Section title="How the estimate works" hint="Short version; the full method has error bars">
-          <Card>
-            <div className="stack small">
-              <p><Icon name="info" size={14} /> {SIM.method.summary}</p>
-              <p className="muted">
-                Anchors are the llama.cpp scoreboards (Llama 2 7B Q4_0, the same command on every machine). Checked against independent runs, the decode estimate lands within about 10% at the median and within 30% for most machines; the prefill estimate is rougher (about 35%).
-                M1 Max reads 30 to 45% below it, and shared-memory PCs run mixture-of-experts models faster than it. Engine columns multiply llama.cpp by a factor from two or three same-machine comparisons each, so they carry the widest ranges.
-              </p>
-            </div>
-          </Card>
+        <Section title="How the estimate works">
+          <details className="sim-method small">
+            <summary>Method, error and engine factors</summary>
+            <p>{SIM.method.summary}</p>
+            <p>
+              Anchors are the llama.cpp scoreboards (Llama 2 7B Q4_0, the same command on every machine). Checked against independent runs, the decode estimate lands within about 10% at the median and within 30% for most machines; the prefill estimate is rougher (about 35%).
+              M1 Max reads 30 to 45% below it, and shared-memory PCs run mixture-of-experts models faster than it. Long context slows decode: one RTX 5090 went from 186 tok/s at 4K to 49 at 131K.
+            </p>
+            <p>Engine columns multiply llama.cpp by a factor from two or three same-machine comparisons each, so they carry the widest ranges.</p>
+            <dl>
+              {SIM.engines.map((e) => <div key={e.id}><dt>{e.label}</dt><dd>{e.basis}</dd></div>)}
+            </dl>
+            <p className="subtle">Data from {SIM.updated}; method and sources in docs/SIMULATOR.md.</p>
+          </details>
         </Section>
       </div>
     </div>

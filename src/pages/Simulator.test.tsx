@@ -67,12 +67,16 @@ describe("Speed simulator", () => {
     const llama = within(r4090).getAllByRole("cell")[columnIndex("llama.cpp") - 1];
     expect(within(llama).getByText("128")).toBeInTheDocument();
     expect(within(llama).getByRole("link", { name: /Measured: github.com/ })).toHaveAttribute("href", "https://github.com/XiongjieDai/GPU-Benchmarks-on-LLM-Inference");
+    // Machines without room for the model are left out until asked for.
+    expect(screen.queryByRole("rowheader", { name: /^M1 \(8-core GPU\), 8 GB/ })).toBeNull();
+    await user.click(screen.getByLabelText(/^Only where it runs \(\d+ hidden\)$/));
     const m1 = rowOf(/^M1 \(8-core GPU\), 8 GB/);
     expect(within(m1).getAllByText("Won't fit").length).toBeGreaterThan(0);
-    const m4 = rowOf(/^M4 Max \(40-core GPU\), 128 GB/);
+    const m4 = rowOf(/^M4 Max \(40-core GPU\), 48, 64 or 128 GB/);
     const est = within(m4).getAllByRole("cell")[columnIndex("llama.cpp") - 1];
     expect(within(est).getAllByText(/\d+ to \d+/).length).toBe(2);
-    expect(within(est).getByText("Est.")).toBeInTheDocument();
+    expect(within(est).queryByText("Measured")).toBeNull();
+    expect(screen.getByText(/A range is an estimate/)).toBeInTheDocument();
   });
 
   it("drops measured cells at another quant", async () => {
@@ -83,7 +87,7 @@ describe("Speed simulator", () => {
     await user.selectOptions(screen.getByLabelText("Quant"), "Q8_0");
     const llama = within(rowOf(/^RTX 4090 24 GB/)).getAllByRole("cell")[columnIndex("llama.cpp") - 1];
     expect(within(llama).queryByRole("link", { name: /Measured/ })).toBeNull();
-    expect(within(llama).getByText("Est.")).toBeInTheDocument();
+    expect(llama).toHaveTextContent(/^\d+ to \d+/);
   });
 
   it("filters by platform, and hides engines that no visible row can run", async () => {
@@ -93,7 +97,7 @@ describe("Speed simulator", () => {
     expect(screen.getByRole("columnheader", { name: /^MLX/ })).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Platform"), "mac");
     expect(screen.queryByRole("rowheader", { name: /^RTX 4090/ })).toBeNull();
-    expect(screen.getAllByRole("rowheader", { name: /^M2 Ultra/ }).length).toBe(3);
+    expect(screen.getAllByRole("rowheader", { name: /^M2 Ultra \(76-core GPU\), 64, 128 or 192 GB/ }).length).toBe(1);
     await user.selectOptions(screen.getByLabelText("Platform"), "pc");
     expect(screen.queryByRole("rowheader", { name: /^M2 Ultra/ })).toBeNull();
     // This PC is an NVIDIA PC, so MLX applies to no row.
@@ -111,8 +115,9 @@ describe("Speed simulator", () => {
     await user.selectOptions(screen.getByLabelText("Memory at least"), "64");
     expect(screen.queryByRole("rowheader", { name: /^RTX 4090/ })).toBeNull();
     await user.selectOptions(screen.getByLabelText("Memory at least"), "0");
-    await user.click(screen.getByLabelText("Only where it runs"));
-    expect(screen.queryByRole("rowheader", { name: /^M1 \(8-core GPU\), 8 GB/ })).toBeNull();
+    expect(screen.queryByRole("rowheader", { name: /^M1 \(8-core GPU\)/ })).toBeNull();
+    await user.click(screen.getByLabelText(/^Only where it runs/));
+    expect(screen.getByRole("rowheader", { name: /^M1 \(8-core GPU\), 8 or 16 GB/ })).toBeInTheDocument();
     await user.click(within(screen.getByRole("group", { name: "Engine columns" })).getByLabelText("Ollama"));
     expect(screen.queryByRole("columnheader", { name: /^Ollama/ })).toBeNull();
   });

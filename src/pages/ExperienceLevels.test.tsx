@@ -49,8 +49,8 @@ describe("experience levels on pages", () => {
     expect(screen.queryByText(/what a model should run at on different macs/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /what does tok\/s feel like/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /what does tok\/s feel like/i })).not.toBeInTheDocument();
-    // Where an estimate comes from is data: its note stays, and the method section too.
-    expect(screen.getAllByRole("button", { name: /^what is llama\.cpp\?/i }).length).toBeGreaterThan(0);
+    // Where an estimate comes from is data: every engine's note stays, in the method section.
+    expect(screen.getByText(/^Baseline: every estimate is computed for llama\.cpp/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /how the estimate works/i })).toBeInTheDocument();
   });
 });

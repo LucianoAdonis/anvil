@@ -45,6 +45,9 @@ export function mockApi() {
     modelExpose: vi.fn().mockResolvedValue("hardlink"),
     hfSearch: vi.fn().mockResolvedValue(f.hfModels),
     hfFiles: vi.fn().mockResolvedValue(f.hfFiles),
+    hfToken: vi.fn().mockResolvedValue(null),
+    hfTokenSet: vi.fn().mockResolvedValue({ endpoint: "https://huggingface.co", backend: "keychain", hint: "...a1b2" }),
+    hfTokenClear: vi.fn().mockResolvedValue(undefined),
     jobCancel: vi.fn().mockResolvedValue(true),
     profilesList: vi.fn().mockResolvedValue(f.profiles),
     profileSave: vi.fn().mockResolvedValue(undefined),
@@ -221,6 +224,7 @@ export function mockStorageApi() {
 export function mockUxApi() {
   return {
     commandPreview: vi.fn().mockResolvedValue(f.argsPreview),
+    profileFromCommand: vi.fn().mockResolvedValue(f.commandImport),
     exportBundle: vi.fn().mockResolvedValue({ path: "C:/Users/me/Anvil/exports/anvil-export-20261130-100000.json", text: '{"schema":"anvil-bundle/1"}', profiles: 1 }),
     previewImport: vi.fn().mockResolvedValue(f.importPlan),
     importBundle: vi.fn().mockResolvedValue({ added: ["coder-llamacpp"], replaced: [], skipped: ["qwen36-lmstudio", "broken"], settings_applied: false }),

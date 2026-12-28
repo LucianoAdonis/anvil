@@ -60,6 +60,11 @@ a bearer token, for detection, chat, benchmarks and capability probes. It never 
 `settings.json`, logs, results, exported bundles or integration files: those get
 `PASTE-YOUR-<ENGINE>-API-KEY` and a note instead.
 
+**Hugging Face token.** Only when you sign in (Settings, Downloads), for models whose license you
+accepted on huggingface.co. It is checked with Hugging Face, stored like the API keys above, and
+sent only to `huggingface.co`, with downloads. Search and file lists stay signed out, and the
+servers Hugging Face redirects downloads to do not get it.
+
 **Engine status.** To tell an open window from an app left in the tray or a headless service
 (LM Studio's `llmster`), Anvil lists running processes and, on Windows, which of them own a visible
 window. It reads names only and keeps nothing. It never runs `lms` to check status, because
@@ -84,7 +89,7 @@ window. It reads names only and keeps nothing. It never runs `lms` to check stat
 |---|---|---|
 | `127.0.0.1` | Always: finding engines on the ports in Settings, and talking to them | Requests to your own engines; nothing leaves the PC |
 | Servers you list in Settings | Only if you add extra servers | The same probes and requests |
-| `huggingface.co` | When you search, open or download a model | Your search text and the files you pick |
+| `huggingface.co` | When you search, open or download a model | Your search text and the files you pick. Signed in, downloads also send your token |
 | `github.com`, `api.github.com` | When you install or update an engine, when the Engines or Dashboard page or an engine's Versions window opens, and for the automatic engine check at start-up and every 6 hours. Turn that check off in Settings, Privacy and updates | Requests for public release lists and files. When `GITHUB_TOKEN` or `GH_TOKEN` is set in the environment, it goes to `api.github.com` with those requests (raising the 60-an-hour limit); Anvil never stores it. When the API limit is used up, the release is read from the github.com release pages instead |
 | `github.com/LucianoAdonis/anvil` | Anvil's own update check, at start-up and every 6 hours. Turn it off in Settings, Privacy and updates; the manual check still works | A request for the public, signed `latest.json` |
 | `raw.githubusercontent.com` | Only when you press Refresh in Discover | A request for the public model lists |

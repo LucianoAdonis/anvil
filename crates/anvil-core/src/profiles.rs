@@ -888,7 +888,7 @@ pub fn llama_server_builtin_flags() -> usize {
     managed_flags(EngineKind::LlamaCpp).len()
 }
 
-fn managed_flags(engine: EngineKind) -> &'static [(&'static [&'static str], &'static str)] {
+pub(crate) fn managed_flags(engine: EngineKind) -> &'static [(&'static [&'static str], &'static str)] {
     match engine {
         EngineKind::LlamaCpp | EngineKind::Llamafile => &[
             (&["-m", "--model"], "model"),

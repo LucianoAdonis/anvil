@@ -12,6 +12,7 @@ import { ReleaseNotes } from "../components/WhatsNew";
 import { Badge, Button, Card, Notice, PageHeader, SegmentedControl, Toggle } from "../components/ui";
 import { HelpTip } from "../components/help/HelpTip";
 import { useHelp } from "../components/help/HelpContext";
+import { HfAccount } from "../components/help/HfAccount";
 import { TransferPanel } from "../components/help/TransferPanel";
 import { WhatAnvilChanges } from "../components/help/WhatAnvilChanges";
 import { DataCheck } from "../components/help/DataCheck";
@@ -345,6 +346,7 @@ export default function SettingsPage() {
               checked={dl.pause_during_bench ?? true}
               onChange={(e) => setDl({ ...dl, pause_during_bench: e.target.checked })}
             />
+            <HfAccount />
           </SettingsSection>
 
           <SettingsSection id="settings-benchmarks" title="Benchmarks" description="Preselected on the Benchmarks page. Thinking off keeps results comparable across engines.">

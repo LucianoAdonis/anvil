@@ -498,8 +498,14 @@ pub const CONNECT_TIMEOUT_S: u64 = 30;
 /// The HTTP client for model downloads: stalls and slow connects end in an error that the
 /// queue retries.
 pub fn download_client() -> Result<reqwest::Client> {
+    client_with(Default::default())
+}
+
+/// `download_client` that sends `headers` with every request.
+pub(crate) fn client_with(headers: reqwest::header::HeaderMap) -> Result<reqwest::Client> {
     Ok(reqwest::Client::builder()
         .user_agent("anvil-app")
+        .default_headers(headers)
         .connect_timeout(std::time::Duration::from_secs(CONNECT_TIMEOUT_S))
         .read_timeout(std::time::Duration::from_secs(STALL_TIMEOUT_S))
         .build()?)
@@ -511,7 +517,7 @@ pub fn download_client() -> Result<reqwest::Client> {
 pub fn is_retryable(e: &Error) -> bool {
     match e {
         Error::Http(m) => {
-            if m == "no-range" || m.starts_with(SIZE_CHANGED) || m.contains("refused the resume") || m.contains("gated") {
+            if m == "no-range" || m.starts_with(SIZE_CHANGED) || m.contains("refused the resume") || m.starts_with(crate::hf::REFUSED) {
                 return false;
             }
             match http_status_in(m) {
@@ -609,6 +615,7 @@ pub fn use_parallel(total: u64) -> bool {
 /// progress in the chunk map so a pause or a restart resumes every range where it stopped.
 /// At most `connections` ranges run at once (a map planned with more, from before the setting
 /// changed, still finishes every range). `throttle` is the shared speed limit, if any.
+/// `token` signs in to Hugging Face, for gated repos.
 /// Verifies SHA-256 at the end when given. `cancel` stops all ranges (the partial file stays).
 /// Returns `Err(Error::Http("no-range"))` when the server ignores ranges, so the caller can
 /// fall back to one stream, and `Err(Error::Http("size-changed:N"))` (see `size_changed`) when
@@ -621,6 +628,7 @@ pub async fn download_chunked(
     total: u64,
     sha256: Option<&str>,
     connections: u32,
+    token: Option<&str>,
     throttle: Option<Arc<Throttle>>,
     cancel: Arc<AtomicBool>,
     progress: Arc<dyn Fn(u64) + Send + Sync>,
@@ -643,7 +651,8 @@ pub async fn download_chunked(
             m
         }
     };
-    let client = download_client()?;
+    let client = client_with(crate::hf::auth_headers(token)?)?;
+    let signed_in = token.is_some();
     let done_counter = Arc::new(AtomicU64::new(map.done()));
     let shared = Arc::new(Mutex::new(map));
     progress(done_counter.load(Ordering::Relaxed));
@@ -669,7 +678,7 @@ pub async fn download_chunked(
                 return Err(Error::Http("no-range".into()));
             }
             if resp.status().as_u16() != 206 {
-                return Err(crate::hf::http_error(&url, resp.status()));
+                return Err(crate::hf::http_error(&url, resp.status(), signed_in));
             }
             let full = resp.headers().get(reqwest::header::CONTENT_RANGE).and_then(|v| v.to_str().ok()).and_then(crate::hf::content_range_total);
             if let Some(n) = full.filter(|n| *n != total) {
@@ -1084,7 +1093,7 @@ mod tests {
         let seen = Arc::new(AtomicU64::new(0));
         let s2 = seen.clone();
         let progress: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(move |n| s2.store(n, Ordering::Relaxed));
-        download_chunked(&url, &dest, body.len() as u64, Some(&sha(&body)), 4, None, Arc::new(AtomicBool::new(false)), progress).await.unwrap();
+        download_chunked(&url, &dest, body.len() as u64, Some(&sha(&body)), 4, None, None, Arc::new(AtomicBool::new(false)), progress).await.unwrap();
         assert_eq!(std::fs::read(&dest).unwrap(), body);
         assert_eq!(seen.load(Ordering::Relaxed), body.len() as u64);
         assert!(!part_path(&dest).exists() && !chunks_path(&dest).exists());
@@ -1108,7 +1117,7 @@ mod tests {
         std::fs::write(chunks_path(&dest), serde_json::to_string(&m).unwrap()).unwrap();
         assert_eq!(partial_bytes(&dest), body.len() as u64 / 2);
         let progress: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(|_| {});
-        download_chunked(&url, &dest, body.len() as u64, Some(&sha(&body)), 2, None, Arc::new(AtomicBool::new(false)), progress).await.unwrap();
+        download_chunked(&url, &dest, body.len() as u64, Some(&sha(&body)), 2, None, None, Arc::new(AtomicBool::new(false)), progress).await.unwrap();
         assert_eq!(std::fs::read(&dest).unwrap(), body);
     }
 
@@ -1125,7 +1134,7 @@ mod tests {
         let progress: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(|_| {});
         let throttle = Arc::new(Throttle::new(2_000_000));
         let t0 = std::time::Instant::now();
-        download_chunked(&url, &dest, body.len() as u64, Some(&sha(&body)), 1, Some(throttle), Arc::new(AtomicBool::new(false)), progress).await.unwrap();
+        download_chunked(&url, &dest, body.len() as u64, Some(&sha(&body)), 1, None, Some(throttle), Arc::new(AtomicBool::new(false)), progress).await.unwrap();
         // 1 MB at 2 MB/s is half a second, less the quarter-second burst.
         assert!(t0.elapsed().as_secs_f64() >= 0.2, "{:?}", t0.elapsed());
         assert_eq!(std::fs::read(&dest).unwrap(), body);
@@ -1138,12 +1147,12 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let dest = d.path().join("m.gguf");
         let progress: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(|_| {});
-        let e = download_chunked(&url, &dest, 5000, None, 2, None, Arc::new(AtomicBool::new(false)), progress.clone()).await.unwrap_err();
+        let e = download_chunked(&url, &dest, 5000, None, 2, None, None, Arc::new(AtomicBool::new(false)), progress.clone()).await.unwrap_err();
         assert!(matches!(e, Error::Http(ref m) if m == "no-range"), "{e}");
         remove_partial(&dest);
 
         let url = serve(body.clone(), true).await;
-        let e = download_chunked(&url, &dest, 5000, Some("00"), 2, None, Arc::new(AtomicBool::new(false)), progress).await.unwrap_err();
+        let e = download_chunked(&url, &dest, 5000, Some("00"), 2, None, None, Arc::new(AtomicBool::new(false)), progress).await.unwrap_err();
         assert!(e.to_string().contains("checksum mismatch"));
         assert!(!dest.exists() && !part_path(&dest).exists(), "a bad download is not kept");
     }
@@ -1155,8 +1164,56 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let dest = d.path().join("m.gguf");
         let progress: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(|_| {});
-        let e = download_chunked(&url, &dest, 100_000, None, 2, None, Arc::new(AtomicBool::new(true)), progress).await.unwrap_err();
+        let e = download_chunked(&url, &dest, 100_000, None, 2, None, None, Arc::new(AtomicBool::new(true)), progress).await.unwrap_err();
         assert!(e.to_string().contains("paused"));
         assert!(part_path(&dest).exists() && chunks_path(&dest).exists() && !dest.exists());
+    }
+
+    /// A gated file: the first server wants the token, then sends the client to another one.
+    #[tokio::test]
+    async fn a_token_reaches_hugging_face_but_not_its_file_servers() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let body: Vec<u8> = (0..5000u32).map(|i| i as u8).collect();
+        let files = serve(body.clone(), true).await;
+        let leaked = Arc::new(AtomicBool::new(false));
+        let bind = || tokio::net::TcpListener::bind("127.0.0.1:0");
+        // Passes requests on to `files`, noting any that still carry the token.
+        let cdn = bind().await.unwrap();
+        let cdn_url = format!("http://{}/file.gguf", cdn.local_addr().unwrap());
+        let (saw, target) = (leaked.clone(), files.trim_start_matches("http://").split('/').next().unwrap().to_string());
+        tokio::spawn(async move {
+            while let Ok((mut sock, _)) = cdn.accept().await {
+                let mut buf = vec![0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                if String::from_utf8_lossy(&buf[..n]).contains("hf_secret") {
+                    saw.store(true, Ordering::Relaxed);
+                }
+                let mut up = tokio::net::TcpStream::connect(&target).await.unwrap();
+                up.write_all(&buf[..n]).await.unwrap();
+                let _ = tokio::io::copy(&mut up, &mut sock).await;
+            }
+        });
+        let hub = bind().await.unwrap();
+        let hub_url = format!("http://{}/file.gguf", hub.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut sock, _)) = hub.accept().await {
+                let mut buf = vec![0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let head = if String::from_utf8_lossy(&buf[..n]).contains("Bearer hf_secret12345") {
+                    format!("302 Found\r\nLocation: {cdn_url}")
+                } else {
+                    "401 Unauthorized".to_string()
+                };
+                let _ = sock.write_all(format!("HTTP/1.1 {head}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await;
+            }
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("m.gguf");
+        let get = |token| download_chunked(&hub_url, &dest, 5000, None, 2, token, None, Arc::new(AtomicBool::new(false)), Arc::new(|_| {}));
+        let e = get(None).await.unwrap_err();
+        assert!(e.to_string().contains("sign in to Hugging Face") && !is_retryable(&e), "{e}");
+        get(Some("hf_secret12345")).await.unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), body);
+        assert!(!leaked.load(Ordering::Relaxed), "the token went to another server");
     }
 }

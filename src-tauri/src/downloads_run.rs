@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use anvil_core::downloads::{self, DownloadItem, DownloadQueue, DownloadSettings, DownloadState, SpeedMeter, Throttle};
+use anvil_core::secrets::KeyStore;
 use anvil_core::{hardware, hf, Error, Result};
 use serde::Deserialize;
 use tauri::{AppHandle, Emitter};
@@ -34,6 +35,8 @@ pub struct Downloads {
     queue: Mutex<DownloadQueue>,
     path: PathBuf,
     models_dir: PathBuf,
+    /// Holds the Hugging Face token, when the user signed in.
+    keys: KeyStore,
     active: Mutex<HashMap<String, Active>>,
     last_emit: Mutex<Option<Instant>>,
     last_save: Mutex<Option<Instant>>,
@@ -61,7 +64,7 @@ pub struct EnqueueRequest {
 }
 
 impl Downloads {
-    pub fn open(queue_path: PathBuf, models_dir: PathBuf, net: DownloadSettings) -> Downloads {
+    pub fn open(queue_path: PathBuf, models_dir: PathBuf, keys: KeyStore, net: DownloadSettings) -> Downloads {
         let mut queue = DownloadQueue::load(&queue_path).unwrap_or_default();
         queue.max_active = net.max_active();
         Downloads {
@@ -70,6 +73,7 @@ impl Downloads {
             queue: Mutex::new(queue),
             path: queue_path,
             models_dir,
+            keys,
             active: Mutex::new(HashMap::new()),
             last_emit: Mutex::new(None),
             last_save: Mutex::new(None),
@@ -299,11 +303,11 @@ impl Downloads {
     /// Pin a download to the commit `main` points at when it first starts, and take its SHA-256
     /// and size from the Hugging Face listing when the caller had none (the bundled catalog has
     /// no hashes, and publishers replace files). Offline or refused: the item is left as it was.
-    async fn pin(&self, item: &DownloadItem) -> DownloadItem {
+    async fn pin(&self, item: &DownloadItem, token: Option<&str>) -> DownloadItem {
         if item.revision.is_some() {
             return item.clone();
         }
-        let Ok((commit, listed)) = hf::file_at_main(&item.repo, &item.path, None).await else { return item.clone() };
+        let Ok((commit, listed)) = hf::file_at_main(&item.repo, &item.path, token).await else { return item.clone() };
         let mut q = self.queue.lock().unwrap();
         let Some(i) = q.get_mut(&item.id) else { return item.clone() };
         i.revision = Some(commit);
@@ -363,7 +367,9 @@ impl Downloads {
     }
 
     async fn run(self: &Arc<Self>, app: &AppHandle, item: &DownloadItem, flag: Arc<AtomicBool>) -> Result<()> {
-        let item = &self.pin(item).await;
+        let token = self.keys.get(hf::HF);
+        let token = token.as_deref();
+        let item = &self.pin(item, token).await;
         self.save();
         let dest = PathBuf::from(&item.dest);
         if downloads::suspicious_partial(&dest, item.total, item.sha256.is_some()) {
@@ -415,7 +421,7 @@ impl Downloads {
             }
             let cb = on_bytes.clone();
             let progress: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(move |done| cb(done, total, connections));
-            match downloads::download_chunked(&url, &dest, total, item.sha256.as_deref(), connections, Some(self.throttle.clone()), flag.clone(), progress).await {
+            match downloads::download_chunked(&url, &dest, total, item.sha256.as_deref(), connections, token, Some(self.throttle.clone()), flag.clone(), progress).await {
                 Err(Error::Http(m)) if m == "no-range" => {
                     downloads::remove_partial(&dest);
                     break;
@@ -433,7 +439,7 @@ impl Downloads {
                 other => return other,
             }
         }
-        hf::download(&item.repo, &item.path, item.revision.as_deref(), &dest, item.sha256.as_deref(), None, Some(&self.throttle), &flag, move |p| on_bytes(p.downloaded, p.total, 1)).await
+        hf::download(&item.repo, &item.path, item.revision.as_deref(), &dest, item.sha256.as_deref(), token, Some(&self.throttle), &flag, move |p| on_bytes(p.downloaded, p.total, 1)).await
     }
 
     fn finish(self: &Arc<Self>, app: &AppHandle, item: &DownloadItem, r: Result<()>) {

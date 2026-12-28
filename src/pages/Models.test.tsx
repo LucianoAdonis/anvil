@@ -294,4 +294,27 @@ describe("Models storage hint", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Downloads" }));
     expect(await screen.findByText(/Downloads go to D: on a hard drive/)).toBeInTheDocument();
   });
+
+  it("downloads from a gated repository after signing in to Hugging Face", async () => {
+    vi.mocked(api.downloadsList).mockResolvedValueOnce([]);
+    vi.mocked(api.hfModelInfo).mockResolvedValueOnce({ ...(await api.hfModelInfo("x")), gated: true });
+    vi.mocked(api.hfTokenSet).mockRejectedValueOnce("Hugging Face does not accept this token.");
+    render(<Models />);
+    await userEvent.click(screen.getByRole("button", { name: "Downloads" }));
+    await userEvent.type(await screen.findByPlaceholderText(/search hugging face/i), "qwen{Enter}");
+    await userEvent.click(await screen.findByText(f.hfModels[0].id));
+    expect(await screen.findByText(/This repository is gated/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Download Qwen3\.6-35B-A3B-UD-Q4_K_XL/ })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    const dialog = screen.getByRole("dialog", { name: "Sign in to Hugging Face" });
+    await userEvent.type(within(dialog).getByLabelText("Access token"), "hf_wrong");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Sign in" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("does not accept this token");
+
+    vi.mocked(api.hfToken).mockResolvedValueOnce({ endpoint: "https://huggingface.co", backend: "keychain", hint: "...a1b2" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Sign in" }));
+    expect((await screen.findAllByRole("button", { name: /^Download Qwen3\.6-35B-A3B-UD-Q4_K_XL/ })).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });

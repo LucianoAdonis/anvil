@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("../lib/api", async (orig) => {
@@ -56,6 +56,20 @@ describe("Settings", () => {
     await userEvent.click(screen.getByRole("button", { name: /^save/i }));
     await waitFor(() => expect(api.settingsSave).toHaveBeenCalled());
     expect(vi.mocked(api.settingsSave).mock.calls[0][0].downloads).toEqual({ speed_limit_mbps: 6, connections: 1, max_active: 1, auto_retry: true, pause_during_bench: true });
+  });
+
+  it("signs in to Hugging Face and out again without saving the settings", async () => {
+    render(<SettingsPage />);
+    const account = await screen.findByRole("group", { name: "Hugging Face" });
+    await userEvent.click(within(account).getByRole("button", { name: "Sign in" }));
+    vi.mocked(api.hfToken).mockResolvedValueOnce({ endpoint: "https://huggingface.co", backend: "keychain", hint: "...a1b2" });
+    await userEvent.type(screen.getByLabelText("Access token"), "hf_abcdefgha1b2{Enter}");
+    expect(await within(account).findByText(/ending in a1b2/)).toBeInTheDocument();
+    expect(api.hfTokenSet).toHaveBeenCalledWith("hf_abcdefgha1b2");
+    await userEvent.click(within(account).getByRole("button", { name: "Sign out" }));
+    expect(api.hfTokenClear).toHaveBeenCalledTimes(1);
+    expect(await within(account).findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+    expect(api.settingsSave).not.toHaveBeenCalled();
   });
 
   it("reads ports typed with spaces, commas or both, once each", () => {
