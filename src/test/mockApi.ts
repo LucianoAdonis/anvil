@@ -11,6 +11,7 @@ import { previewIntegrationTarget } from "../lib/previewIntegrations";
 
 export function mockApi() {
   return {
+    recoverStartupWindow: vi.fn().mockResolvedValue(undefined),
     appInfo: vi.fn().mockResolvedValue({ version: "0.1.0", home: "C:/Users/me/Anvil", os: "windows" }),
     feedRead: vi.fn().mockResolvedValue(f.feed),
     feedRefresh: vi.fn().mockResolvedValue(f.feed),
