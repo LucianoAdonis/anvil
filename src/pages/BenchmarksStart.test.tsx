@@ -57,6 +57,23 @@ describe("Benchmarks: suite context", () => {
   });
 });
 
+describe("Benchmarks: the model selected first", () => {
+  it("is the one started last when a server holds several", async () => {
+    vi.clearAllMocks();
+    vi.mocked(api.suites).mockResolvedValue([quick]);
+    const base_url = "http://127.0.0.1:9931";
+    const model = (id: string) => ({ id, loaded: true, context_length: 32768, quantization: null, embedding: false });
+    const run = (id: string, started_at: string) => ({ ...f.engineRuns[0], key: id, base_url, pid: null, started_at, loaded_models: [id] });
+    vi.mocked(api.enginesDetect).mockResolvedValue([{ kind: "llamacpp", base_url, running: true, version: null, note: null, models: [model("older-9b"), model("newer-27b")] }]);
+    vi.mocked(api.engineRuns).mockResolvedValueOnce([run("newer-27b", "2026-12-28T11:00:00Z"), run("older-9b", "2026-12-28T10:00:00Z")]);
+    render(<Benchmarks />);
+    const select = await screen.findByLabelText("Model");
+    await waitFor(() => expect(select).toHaveValue("newer-27b"));
+    await userEvent.selectOptions(select, "older-9b");
+    expect(select).toHaveValue("older-9b");
+  });
+});
+
 describe("Benchmarks: start a model", () => {
   beforeEach(() => {
     vi.clearAllMocks();

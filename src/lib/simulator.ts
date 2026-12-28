@@ -545,6 +545,34 @@ export function withYourRun(cell: SimCell, run: YourRun | undefined): SimCell {
   };
 }
 
+/** One table row: a machine, or the memory sizes of one Mac that run a model at the same speed. */
+export interface SimRow {
+  id: string;
+  machines: SimMachine[];
+  name: string;
+  cells: SimCell[];
+}
+
+/** Rows for the table. A Mac sold with several memory sizes is one row while every engine gives the
+ * same cell for each size ("M3 Max (40-core GPU), 48, 64 or 128 GB"); a size that differs (it does
+ * not fit, or someone measured it) keeps a row of its own. */
+export function simRows(machines: SimMachine[], model: SimModel, quant: string, engines: SimEngine[], data: SimData = SIM): SimRow[] {
+  const rows: (SimRow & { same: string })[] = [];
+  for (const m of machines) {
+    const cells = engines.map((e) => simCell(m, model, quant, e, data));
+    const same = JSON.stringify([m.chip, m.gpu_cores, m.budget, m.bw_gbs, m.note, cells]);
+    const last = m.chip ? rows.find((r) => r.same === same) : undefined;
+    if (last) last.machines.push(m);
+    else rows.push({ id: m.id, machines: [m], name: m.name, cells, same });
+  }
+  return rows.map(({ same: _same, ...r }) => {
+    if (r.machines.length === 1) return r;
+    const sizes = r.machines.map((m) => m.mem_gb).sort((a, b) => a - b);
+    const list = `${sizes.slice(0, -1).join(", ")} or ${sizes[sizes.length - 1]} GB`;
+    return { ...r, name: `${r.machines[0].chip} (${r.machines[0].gpu_cores}-core GPU), ${list}` };
+  });
+}
+
 // ─── Feel and formatting ───
 
 export function feelBand(tps: number, data: SimData = SIM): FeelBand {
