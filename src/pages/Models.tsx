@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { api, ENGINE_NAMES, modelBytes, runnableFile, storageApi, type EngineKind, type StorageAdviceItem } from "../lib/api";
 import SharedStorage from "../components/SharedStorage";
 import FitDetails from "../components/library/FitDetails";
+import { HfSignIn, useHfToken } from "../components/help/HfAccount";
 import DownloadsPanel from "../components/library/DownloadsPanel";
 import AdoptFolders from "../components/library/AdoptFolders";
 import MlxLibrary from "../components/library/MlxLibrary";
@@ -81,6 +82,8 @@ export default function Models() {
   // Download the repository's vision projector with a model (on by default).
   const [includeVision, setIncludeVision] = useState(true);
   const [repoGated, setRepoGated] = useState(false);
+  const hf = useHfToken();
+  const [hfOpen, setHfOpen] = useState(false);
 
   const [suggestedModels, setSuggestedModels] = useState<SuggestedEntry[]>([]);
   const [suggestedError, setSuggestedError] = useState<string | null>(null);
@@ -861,8 +864,9 @@ export default function Models() {
                 </div>
               </div>
               {repoGated && (
-                <Notice tone="warn">
-                  This repository is gated: Hugging Face asks you to accept its license first, and Anvil does not sign in to Hugging Face yet, so downloads from it fail. Accept the license and download it on <a href={`https://huggingface.co/${selectedRepo}`} target="_blank" rel="noreferrer">huggingface.co</a>, then add its folder on the Storage tab.
+                <Notice tone={hf.token ? "info" : "warn"}>
+                  This repository is gated. Accept its license on <a href={`https://huggingface.co/${selectedRepo}`} target="_blank" rel="noreferrer">huggingface.co</a>
+                  {hf.token ? " with the account you signed in with, if you have not yet." : <>, then sign in with that account to download here. <Button size="sm" onClick={() => setHfOpen(true)}>Sign in</Button></>}
                 </Notice>
               )}
               <TableWrap>
@@ -915,7 +919,7 @@ export default function Models() {
                           ) : !q.missing.length && q.local ? (
                             <Button size="sm" aria-label={`Open ${first.path} in Library`} title="Destination already present. Contents have not been verified."
                               onClick={() => openInLibrary(q.local!.path)}>Open in Library</Button>
-                          ) : repoGated ? (
+                          ) : repoGated && !hf.token ? (
                             <span className="small muted">Gated</span>
                           ) : (
                             <Button
@@ -965,6 +969,7 @@ export default function Models() {
       )}
       {removing && <RemoveModel file={removing} onClose={() => setRemoving(null)} onRemoved={afterRemove} />}
       {moving && <MoveModel file={moving} disks={disks} libraryDir={libraryDir} onClose={() => setMoving(null)} onMoved={afterMove} />}
+      {hfOpen && <HfSignIn onClose={() => setHfOpen(false)} onSignedIn={() => { setHfOpen(false); void hf.reload(); }} />}
       {confirm && <DownloadConfirm warning={confirm.warning} onCancel={() => { ++askSeq.current; setConfirm(null); }} onConfirm={confirm.go} onSmaller={confirm.smaller} />}
     </div>
   );

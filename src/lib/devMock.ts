@@ -212,8 +212,12 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       return previewFit(String(args?.path), Math.round(ctx * 24_576 * quant));
     }
     case "model_expose": return "hardlink";
-    case "hf_model_info": return { id: String(args?.repo ?? ""), license: "apache-2.0", downloads: 120345, likes: 321, pipeline_tag: "text-generation", base_model: "Qwen/Qwen3.6-35B-A3B", gated: false, last_modified: "2026-11-01T00:00:00Z", tags: ["gguf"] };
+    case "hf_model_info": return { id: String(args?.repo ?? ""), license: "apache-2.0", downloads: 120345, likes: 321, pipeline_tag: "text-generation", base_model: "Qwen/Qwen3.6-35B-A3B", gated: String(args?.repo).startsWith("google/"), last_modified: "2026-11-01T00:00:00Z", tags: ["gguf"] };
+    case "hf_token": return previewHfToken;
+    case "hf_token_set": return (previewHfToken = { endpoint: "https://huggingface.co", backend: "keychain", hint: `...${String(args?.token).trim().slice(-4)}` });
+    case "hf_token_clear": return (previewHfToken = null);
     case "hf_search": return [
+      { id: "google/gemma-4-12b-it-qat-q4_0-gguf", downloads: 91244, likes: 402, last_modified: "2026-11-12T10:00:00Z" },
       ...f.hfModels,
       { id: "bartowski/Qwen3.6-35B-A3B-GGUF", downloads: 48210, likes: 97, last_modified: "2026-10-28T10:00:00Z" },
       { id: "lmstudio-community/Qwen3.6-35B-A3B-GGUF", downloads: 31877, likes: 64, last_modified: "2026-10-30T10:00:00Z" },
@@ -656,6 +660,7 @@ function optimizePreview(req: OptimizeRequest): Recommendation {
 // Engine presence, API keys and model operations (engine_extras.rs) in the browser preview.
 const NOT_HANDLED = Symbol("not handled");
 const loadRequest = `POST /api/v1/models/load {"model":"${f.runPlan.model}"}`;
+let previewHfToken: { endpoint: string; backend: "keychain" | "file"; hint: string } | null = null;
 const previewKeys: { endpoint: string; backend: "keychain" | "file"; hint: string }[] = [];
 const previewLms = f.lmsLocalModels.map((m) => ({ ...m }));
 

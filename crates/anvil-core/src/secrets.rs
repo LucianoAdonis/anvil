@@ -211,6 +211,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_hugging_face_token_is_kept_under_its_own_address() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = KeyStore::file_only(dir.path());
+        assert_eq!(store.set(crate::hf::HF, "hf_abcdefgha1b2").unwrap().endpoint, crate::hf::HF);
+        assert_eq!(store.get(crate::hf::HF).as_deref(), Some("hf_abcdefgha1b2"));
+    }
+
+    #[test]
     fn normalizes_endpoints() {
         assert_eq!(normalize_endpoint("http://localhost:1234/v1/"), "http://127.0.0.1:1234");
         assert_eq!(normalize_endpoint(" HTTP://127.0.0.1:8000 "), "http://127.0.0.1:8000");

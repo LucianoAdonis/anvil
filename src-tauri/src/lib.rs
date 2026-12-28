@@ -76,7 +76,12 @@ pub fn run() {
             moved_to: moved.then(|| aside.display().to_string()),
         });
     }
-    let downloads = Arc::new(downloads_run::Downloads::open(store.downloads_path(), store.models_dir(), store.settings().unwrap_or_default().downloads));
+    let downloads = Arc::new(downloads_run::Downloads::open(
+        store.downloads_path(),
+        store.models_dir(),
+        anvil_core::secrets::KeyStore::open(&store.root),
+        store.settings().unwrap_or_default().downloads,
+    ));
     let downloads_state = downloads.clone();
     let early_store = store.clone();
     tauri::Builder::default()
@@ -286,6 +291,9 @@ pub fn run() {
             engine_extras::endpoint_keys,
             engine_extras::endpoint_key_set,
             engine_extras::endpoint_key_clear,
+            engine_extras::hf_token,
+            engine_extras::hf_token_set,
+            engine_extras::hf_token_clear,
             engine_extras::model_ops_support,
             mlx_run::mlx_suggestions,
             mlx_run::mlx_download_plan,
