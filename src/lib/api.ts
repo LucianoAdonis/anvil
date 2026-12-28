@@ -2,7 +2,7 @@
 // Pages import from here only, so tests can mock this one module.
 
 import { invoke as rawInvoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { emit, listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { relaunch } from "@tauri-apps/plugin-process";
 
 /** Every command goes through here: a failed one is written to anvil.log with its name. */
@@ -1019,6 +1019,7 @@ export interface FeedView {
 }
 
 export const api = {
+  recoverStartupWindow: () => emit("anvil:startup-hidden"),
   appInfo: () => invoke<AppInfo>("app_info"),
   feedRead: () => invoke<FeedView>("feed_read"),
   feedRefresh: () => invoke<FeedView>("feed_refresh"),

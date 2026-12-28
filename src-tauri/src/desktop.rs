@@ -12,6 +12,46 @@ use crate::AppState;
 /// The window's label (tauri.conf.json leaves it at the default).
 const MAIN: &str = "main";
 
+/// The updater relaunches with `open -n -g`. In that case even set_focus can leave
+/// WKWebView occluded. Ask LaunchServices to activate this running bundle once,
+/// without the new-instance flag. Never open a bare executable or a different app.
+#[cfg(target_os = "macos")]
+pub fn watch_startup<R: Runtime>(app: &AppHandle<R>) {
+    use tauri::Listener;
+
+    let (hidden, wait) = tokio::sync::oneshot::channel();
+    let listener = app.once("anvil:startup-hidden", move |_| {
+        let _ = hidden.send(());
+    });
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        // Disarm even if the UI fails to load. A later reload must not raise the app.
+        let signal = tokio::time::timeout(std::time::Duration::from_secs(5), wait).await;
+        app.unlisten(listener);
+        if !matches!(signal, Ok(Ok(()))) {
+            return;
+        }
+        let Some(window) = app.get_webview_window(MAIN) else { return };
+        if !matches!(window.is_visible(), Ok(true))
+            || !matches!(window.is_minimized(), Ok(false))
+            || !matches!(window.is_focused(), Ok(false))
+        {
+            return;
+        }
+        let Ok(exe) = std::env::current_exe() else { return };
+        let Some(bundle) = exe.ancestors().nth(3) else { return };
+        if bundle.extension().is_none_or(|ext| ext != "app") || !exe.starts_with(bundle.join("Contents/MacOS")) {
+            return;
+        }
+        log::info!("main window: requesting activation before the first visible frame");
+        let result = tokio::process::Command::new("/usr/bin/open").arg(bundle).output().await;
+        if !result.is_ok_and(|out| out.status.success()) {
+            log::warn!("could not activate Anvil through LaunchServices");
+            let _ = window.set_focus();
+        }
+    });
+}
+
 /// Bring the main window to the front: shown, not minimized, focused.
 pub fn focus_main<R: Runtime>(app: &AppHandle<R>) {
     if let Some(w) = app.get_webview_window(MAIN) {

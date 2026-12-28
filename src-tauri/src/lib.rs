@@ -94,6 +94,8 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .setup(move |app| {
+            #[cfg(target_os = "macos")]
+            desktop::watch_startup(app.handle());
             // Resume the download queue left by the last session (#12).
             downloads.pump(app.handle());
             // Downloads wait while a benchmark runs (Settings, Downloads).
