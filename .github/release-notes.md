@@ -19,6 +19,7 @@ Anvil manages local AI engines, helps you choose models that fit your computer a
 - If the interface fails to load, the startup screen now offers **Reload** so you can try again without quitting Anvil.
 - **Speed simulator** brings model choice, quantization and filters together. It hides machines that lack memory and groups Mac configurations with similar estimates.
 - **Benchmarks** suggests the model Anvil started most recently when an engine has several models in memory.
+- **Optimize** keeps the verification button disabled while checking the selected model, even if you click as soon as a recommendation appears.
 - In **Profiles**, choose **From a command** to turn a `llama-server` command into a draft. Review the imported options and any differences before saving.
 - In **Settings → Downloads**, sign in with a **Hugging Face** read token to download gated models you already have access to. [How Anvil handles the token](https://github.com/LucianoAdonis/anvil/blob/v0.11.3/docs/PRIVACY-AND-SAFETY.md).
 

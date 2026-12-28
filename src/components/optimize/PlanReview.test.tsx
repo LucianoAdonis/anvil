@@ -1,3 +1,4 @@
+import { useLayoutEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { api, benchApi, optimizeApi, type EngineStatus } from "../../lib/api";
@@ -6,6 +7,7 @@ import { setIntent } from "../../lib/intents";
 import { optimizeIntent } from "../../lib/nav";
 import { deferred } from "../../test/deferred";
 import Optimize, { matchFile } from "../../pages/Optimize";
+import { VerifyPlan } from "./VerifyPlan";
 
 vi.mock("../../lib/api", async (orig) => {
   const { mockApi, mockBenchApi, mockOptimizeApi } = await import("../../test/mockApi");
@@ -95,6 +97,29 @@ describe("Recommendation review", () => {
     fireEvent.click(verify());
     await screen.findByText(/verification target changed/);
     expect(verify()).toBeDisabled();
+    expect(benchApi.runTyped).not.toHaveBeenCalled();
+  });
+
+  it("keeps the first click busy even before mount effects finish", async () => {
+    const pending = deferred<EngineStatus[]>();
+    vi.mocked(api.enginesDetect).mockReturnValueOnce(pending.promise);
+    const engine = f.engines[0];
+    const request = {
+      goal: f.recommendation.goal, engine: engine.kind, model: engine.models[0].id,
+      model_path: null, agents: null, context: null, draft_model: null, base_url: engine.base_url,
+    };
+    function ImmediateClick() {
+      // Reproduce a click as soon as the button exists, before passive effects.
+      useLayoutEffect(() => { verify().click(); }, []);
+      return <VerifyPlan rec={f.recommendation} request={request} running={engine} profileName="test" refresh={vi.fn()} />;
+    }
+    const { unmount } = render(<ImmediateClick />);
+    expect(api.enginesDetect).toHaveBeenCalledTimes(1);
+    expect(verify()).toBeDisabled();
+    verify().click();
+    expect(api.enginesDetect).toHaveBeenCalledTimes(1);
+    unmount();
+    await act(async () => pending.resolve(f.engines));
     expect(benchApi.runTyped).not.toHaveBeenCalled();
   });
 
