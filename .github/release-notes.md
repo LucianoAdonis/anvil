@@ -13,17 +13,12 @@ Anvil manages local AI engines, helps you choose models that fit your computer a
 | `anvil-cli-macos-universal.zip` | Same tool for scripts. The older `anvil-cli-macos-arm64.zip` link still works. |
 | `updater-*`, `*.sig`, `latest.json` | Files used by the in-app updater |
 
-## New in this release
+## New in Anvil 0.11.2
 
-Anvil 0.11.1 gives the **Mac command-line tool** its own signed disk image with an Apple notarization ticket attached. Open `anvil-cli-macos-universal.dmg` and run the following in Terminal.
-
-```sh
-"/Volumes/Anvil CLI/anvil" --version
-```
-
-Both ZIP downloads still contain the same universal command. The desktop disk image now carries its own notarization ticket too. If you only use the desktop app, keep using `Anvil-macos-universal.dmg` or the in-app updater.
-
-The Windows release workflow now stops when SignPath is only partly configured. [Windows signing is pending](https://github.com/LucianoAdonis/anvil/blob/v0.11.1/CODE_SIGNING_POLICY.md). The in-app updater continues to verify its own signatures.
+- The **Mac Dock icon** has a larger Anvil mark on a white tile so it’s easier to spot alongside other apps.
+- **Linux source builds** now use zbus 6.9.0 to resolve [RUSTSEC-2026-0724](https://github.com/RustSec/advisory-db/blob/main/crates/zbus/RUSTSEC-2026-0724.md). See the [dependency changes](https://github.com/LucianoAdonis/anvil/blob/v0.11.2/vendor/README.md) if you build from source. This release ships installers for Mac and Windows.
+- The **Benchmarks** page now gives priority to an engine with a local chat model already in memory. This helps avoid loading a second model when you start a test.
+- Connect a compatible client to **Anvil’s MCP server** to inspect local models, compare saved results and run benchmarks. Use `anvil mcp --read-only` to keep the client from starting or stopping benchmarks. [Setup and privacy details](https://github.com/LucianoAdonis/anvil/blob/v0.11.2/docs/MCP-SERVER.md).
 
 ## Before you install
 
@@ -31,6 +26,6 @@ If you already use Anvil, click the version in the sidebar to check for updates.
 
 Anvil only checks the [news and engine feed](https://anvil.neorgon.com/#updates) when you choose **Refresh feed**. The app filters entries on your device. The feed is independent of software updates.
 
-See the [code signing policy](https://github.com/LucianoAdonis/anvil/blob/main/CODE_SIGNING_POLICY.md) for information about installer signatures. On Windows you can check **Properties → Digital Signatures**. If the build is unsigned, Windows may show a SmartScreen warning.
+Both Mac disk images are signed and notarized. [Windows signing is pending](https://github.com/LucianoAdonis/anvil/blob/v0.11.2/CODE_SIGNING_POLICY.md), so Windows may show an unknown publisher warning. The in-app updater verifies update signatures on both platforms.
 
-[Previous release](https://github.com/LucianoAdonis/anvil/releases/tag/v0.11.0) · [Privacy and safety](https://github.com/LucianoAdonis/anvil/blob/main/docs/PRIVACY-AND-SAFETY.md) · [Report a problem](https://github.com/LucianoAdonis/anvil/issues)
+[Previous release](https://github.com/LucianoAdonis/anvil/releases/tag/v0.11.1) · [Privacy and safety](https://github.com/LucianoAdonis/anvil/blob/main/docs/PRIVACY-AND-SAFETY.md) · [Report a problem](https://github.com/LucianoAdonis/anvil/issues)
