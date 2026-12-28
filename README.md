@@ -166,6 +166,10 @@ To keep the tool after ejecting the image, follow `README.txt` inside. Existing 
 
 `anvil` with no arguments lists every command: hardware and storage (`hw`, `storage`), engines (`engines`, `installed`, `preflight`), models (`models`, `info`), benchmarks (`suites`, `bench`, `run`, `results`, `report`), `profiles`, community results (`share`, `community`), `build` and `--version`. From source: `cargo run -p anvil-cli --release -- <command>`.
 
+### Let an LLM app use Anvil
+
+`anvil mcp` serves Anvil over MCP, so Claude Code, LM Studio or another MCP client can see your engines, models and results and run a benchmark for you. The desktop program does the same with `mcp` as its first argument, without the separate download. Setup, tools and limits: [docs/MCP-SERVER.md](docs/MCP-SERVER.md).
+
 ### Preview the UI in a browser
 
 `pnpm dev` and open http://localhost:1420. Outside Tauri there is no Rust side, so the UI switches to browser preview mode (`src/lib/devMock.ts`): every command answers with the sample data in `src/test/fixtures.ts`, and chat, downloads and benchmarks are simulated. The status bar shows a Browser preview badge. The desktop app never loads this module.

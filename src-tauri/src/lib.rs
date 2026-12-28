@@ -30,6 +30,18 @@ pub struct AppState {
     pub downloads: Arc<downloads_run::Downloads>,
 }
 
+/// The app's own program as an MCP server (`anvil-app mcp`), so an LLM app can use Anvil without
+/// the separate command-line download. Ends the process when the client disconnects.
+pub fn serve_mcp(read_only: bool) -> ! {
+    let served = tokio::runtime::Runtime::new()
+        .map_err(anvil_core::Error::from)
+        .and_then(|rt| rt.block_on(anvil_core::tools::serve::serve_stdio(Store::default_root(), read_only)));
+    if let Err(e) = &served {
+        eprintln!("error: {e}");
+    }
+    std::process::exit(i32::from(served.is_err()));
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // A GUI app on macOS starts with a bare PATH; add Homebrew's and the engines' folders so

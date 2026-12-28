@@ -51,6 +51,7 @@ fn spec(cmd: &str) -> Option<(&'static [&'static str], &'static [&'static str])>
         "community" => (&["model", "url"], &["json"]),
         "run" => (&["url", "model", "profile", "thinking", "suite", "levels", "turns", "passes", "label"], &["json"]),
         "build" => (&["tier"], &[]),
+        "mcp" => (&[], &["read-only"]),
         "tune" => (&["goal", "server", "profile", "draft", "context", "agents", "trials", "minutes", "save"], &["json"]),
         _ => return None,
     })
