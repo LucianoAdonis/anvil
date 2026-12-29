@@ -1,13 +1,15 @@
 // Home's "Get started" list for a machine that is not set up yet: five steps from an engine to a
 // first benchmark, each done or not from state Anvil already has, with one action on the current
 // step. It hides itself once every step is done, and never shows for experts.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, chatApi, runnableFile, ENGINE_NAMES, type EngineInstall, type EngineStatus, type HardwareInfo, type LibraryFile, type SuggestedEntry } from "../../lib/api";
 import { bytes, errorText, modelName } from "../../lib/format";
 import { modelIntent, useGoTo } from "../../lib/nav";
 import { firstLocalChat, pickFirstModel, recommendEngine } from "../../lib/recommend";
 import RunModelButton from "../engines/RunModelButton";
 import { Button, Icon, Notice } from "../ui";
+import { setupRunning, useSetup } from "../../lib/setupAll";
+import SetupAll, { setupPlan } from "./SetupAll";
 import { activeDownload, downloadLine, InstallEngineButton, queueFirstModel, useDownloads } from "./firstSteps";
 
 export type StepId = "engine" | "model" | "load" | "chat" | "bench";
@@ -56,6 +58,14 @@ export function GettingStarted({ hardware, engines, installs, onInstalled, resul
   const [error, setError] = useState<string | null>(null);
   const [runOpen, setRunOpen] = useState(false);
   const [queued, setQueued] = useState(false);
+  const setup = useSetup();
+  const settingUp = setupRunning(setup);
+  // The setup installed the engine and moved on: read the installs again.
+  const onInstalledRef = useRef(onInstalled);
+  onInstalledRef.current = onInstalled;
+  useEffect(() => {
+    if (setup.phase === "model" || setup.phase === "load") onInstalledRef.current();
+  }, [setup.phase]);
 
   useEffect(() => {
     api.libraryScan().then((l) => setLibrary(l ?? [])).catch(() => setLibrary([]));
@@ -87,6 +97,9 @@ export function GettingStarted({ hardware, engines, installs, onInstalled, resul
   const first = pickFirstModel(suggested);
   const pending = activeDownload(downloads);
   const file = files.length === 1 ? files[0] : null;
+  const plan = loaded ? null : setupPlan({ advice, first, files, downloads });
+  // One primary button: the whole setup when it is offered, else the step's own.
+  const variant = plan ? "secondary" : "primary";
   const pick = loaded ? modelIntent({ engine_url: loaded.engine.base_url, model: loaded.model.id }) : null;
 
   async function queue(entry: SuggestedEntry) {
@@ -102,26 +115,26 @@ export function GettingStarted({ hardware, engines, installs, onInstalled, resul
   function action(id: StepId) {
     switch (id) {
       case "engine":
-        return advice ? <InstallEngineButton kind={advice.kind} size="sm" onDone={onInstalled} /> : <Button size="sm" variant="primary" onClick={() => goTo("engines")}>Open Engines</Button>;
+        return advice ? <InstallEngineButton kind={advice.kind} size="sm" variant={variant} onDone={onInstalled} /> : <Button size="sm" variant={variant} onClick={() => goTo("engines")}>Open Engines</Button>;
       case "model":
         if (pending) return <span className="small">{downloadLine(pending)}</span>;
         if (first && !queued) {
           return (
             <>
-              <Button size="sm" variant="primary" icon="download" onClick={() => void queue(first)}>Download {first.model.name} ({bytes(first.model.bytes)})</Button>
+              <Button size="sm" variant={variant} icon="download" onClick={() => void queue(first)}>Download {first.model.name} ({bytes(first.model.bytes)})</Button>
               <Button size="sm" variant="ghost" onClick={() => goTo("discover")}>Browse models</Button>
             </>
           );
         }
-        return <Button size="sm" variant="primary" icon="sparkles" onClick={() => goTo("discover")}>Find a model</Button>;
+        return <Button size="sm" variant={variant} icon="sparkles" onClick={() => goTo("discover")}>Find a model</Button>;
       case "load":
         return file
-          ? <RunModelButton size="sm" variant="primary" target={{ path: file.path, file_name: file.file_name, name: null }} label={file.file_name} onOpenChange={setRunOpen} />
-          : <Button size="sm" variant="primary" icon="models" onClick={() => goTo("models")}>Choose from library</Button>;
+          ? <RunModelButton size="sm" variant={variant} target={{ path: file.path, file_name: file.file_name, name: null }} label={file.file_name} onOpenChange={setRunOpen} />
+          : <Button size="sm" variant={variant} icon="models" onClick={() => goTo("models")}>Choose from library</Button>;
       case "chat":
-        return <Button size="sm" variant="primary" icon="chat" onClick={() => goTo("chat", pick ?? undefined)}>Chat</Button>;
+        return <Button size="sm" variant={variant} icon="chat" onClick={() => goTo("chat", pick ?? undefined)}>Chat</Button>;
       case "bench":
-        return <Button size="sm" variant="primary" icon="benchmarks" onClick={() => goTo("benchmarks", pick ?? undefined)}>Quick benchmark</Button>;
+        return <Button size="sm" variant={variant} icon="benchmarks" onClick={() => goTo("benchmarks", pick ?? undefined)}>Quick benchmark</Button>;
     }
   }
 
@@ -148,6 +161,7 @@ export function GettingStarted({ hardware, engines, installs, onInstalled, resul
         <span className="hint">{ids.filter((id) => state[id]).length} of 5 done</span>
       </div>
       {error && <Notice tone="error">{error}</Notice>}
+      <SetupAll plan={plan} downloads={downloads} />
       <ol className="gs-steps">
         {ids.map((id, i) => {
           const done = state[id];
@@ -159,7 +173,7 @@ export function GettingStarted({ hardware, engines, installs, onInstalled, resul
                 <span className="cell-main">{TITLES[id]}<span className="sr-only">{done ? ", done" : current ? ", next" : ""}</span></span>
                 {(current || done) && <span className="small muted">{detail(id)}</span>}
               </span>
-              {current && <span className="gs-action">{action(id)}</span>}
+              {current && !settingUp && <span className="gs-action">{action(id)}</span>}
             </li>
           );
         })}

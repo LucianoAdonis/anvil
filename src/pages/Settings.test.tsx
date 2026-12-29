@@ -88,6 +88,16 @@ describe("Settings", () => {
     expect(vi.mocked(api.settingsSave).mock.calls[0][0].llamacpp_build_folders).toEqual(["/home/me/src/llama.cpp", "D:/llama/b9000"]);
   });
 
+  it("keeps engines running after Anvil closes only when asked", async () => {
+    render(<SettingsPage />);
+    const keep = await screen.findByLabelText(/keep engines running/i);
+    expect(keep).not.toBeChecked();
+    await userEvent.click(keep);
+    await userEvent.click(screen.getByRole("button", { name: /^save/i }));
+    await waitFor(() => expect(api.settingsSave).toHaveBeenCalled());
+    expect(vi.mocked(api.settingsSave).mock.calls[0][0].keep_engines_running).toBe(true);
+  });
+
   it("edits defaults and the opt-in for sharing", async () => {
     render(<SettingsPage />);
     const suite = (await screen.findByLabelText(/default suite/i)) as HTMLSelectElement;

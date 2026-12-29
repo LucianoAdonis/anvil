@@ -5,6 +5,7 @@ import { api, DEFAULT_DOWNLOAD_SETTINGS, stableDownloadSettings } from "../lib/a
 import { errorText } from "../lib/format";
 import { EXPERIENCE_CHOICES, useExperience } from "../lib/experience";
 import { RouterOptions } from "../components/engines/RouterOptions";
+import { setTextSize, TEXT_SIZES, useTextSize, type TextSize } from "../lib/textSize";
 import { chooseTheme, getTheme, THEME_CHOICES, useTheme, type ThemeChoice } from "../lib/theme";
 import { useUpdates } from "../lib/updates";
 import { newInRelease } from "../lib/releaseNotes";
@@ -51,6 +52,7 @@ export default function SettingsPage() {
   const [buildFoldersStr, setBuildFoldersStr] = useState("");
   const [extraServersStr, setExtraServersStr] = useState("");
   const { choice: theme } = useTheme();
+  const textSize = useTextSize();
   const [defaultSuite, setDefaultSuite] = useState("quick");
   const [defaultThinking, setDefaultThinking] = useState<"off" | "on" | "default">("off");
   const [shareResults, setShareResults] = useState(false);
@@ -59,6 +61,7 @@ export default function SettingsPage() {
   const [updateChecks, setUpdateChecks] = useState(true);
   const [notifications, setNotifications] = useState(true);
   const [llamaRouter, setLlamaRouter] = useState(true);
+  const [keepEngines, setKeepEngines] = useState(false);
   const [routerOpts, setRouterOpts] = useState<NonNullable<SettingsType["llamacpp_router_options"]>>({});
   const [llamaChannel, setLlamaChannel] = useState<"stable" | "nightly">("stable");
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -97,6 +100,7 @@ export default function SettingsPage() {
         setUpdateChecks(settings.update_checks !== false);
         setNotifications(settings.notifications !== false);
         setLlamaRouter(settings.llamacpp_router !== false);
+        setKeepEngines(!!settings.keep_engines_running);
         setRouterOpts(settings.llamacpp_router_options ?? {});
         setLlamaChannel(settings.llamacpp_channel === "nightly" ? "nightly" : "stable");
         setShowAdvanced(!!settings.show_advanced);
@@ -158,6 +162,7 @@ export default function SettingsPage() {
         update_checks: updateChecks,
         notifications,
         llamacpp_router: llamaRouter,
+        keep_engines_running: keepEngines,
         llamacpp_router_options: routerOpts,
         llamacpp_channel: llamaChannel,
         show_advanced: showAdvanced,
@@ -203,6 +208,13 @@ export default function SettingsPage() {
                 options={THEME_CHOICES}
               />
             </div>
+            <label>
+              <span>Text size</span>
+              <select value={textSize} onChange={(e) => setTextSize(Number(e.target.value) as TextSize)}>
+                {TEXT_SIZES.map((s) => <option key={s} value={s}>{s}%{s === 100 ? " (standard)" : ""}</option>)}
+              </select>
+              <span className="field-hint">Makes everything in the window larger or smaller. {MOD} and +, - or 0 do the same on any page.</span>
+            </label>
           </SettingsSection>
 
           <SettingsSection id="settings-engines" title="Engine discovery" description="Anvil probes these local ports for running engines, plus any servers you list.">
@@ -228,6 +240,12 @@ export default function SettingsPage() {
               onChange={(e) => setLlamaRouter(e.target.checked)}
             />
             {llamaRouter && (experience.level === "expert" || showAdvanced) && <RouterOptions value={routerOpts} onChange={setRouterOpts} />}
+            <Toggle
+              label="Keep engines running after Anvil closes"
+              hint="Your tools stay connected, and a loaded model keeps its memory until you stop it. Applies to engines you start from now on; the next time you open Anvil, they are listed again."
+              checked={keepEngines}
+              onChange={(e) => setKeepEngines(e.target.checked)}
+            />
             <label>
               llama.cpp builds
               <select value={llamaChannel} onChange={(e) => setLlamaChannel(e.target.value === "nightly" ? "nightly" : "stable")}>

@@ -15,6 +15,7 @@ pub mod presence;
 pub mod model_ops;
 pub mod router;
 pub mod leftovers;
+pub mod output;
 pub mod runstate;
 pub mod start_guard;
 pub mod magnitude;

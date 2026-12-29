@@ -1,19 +1,12 @@
 // The newcomer's first steps, shared by Home's "Get started" list and the first-run guide: install
 // the recommended engine in place, queue the first model, and follow the download queue.
 import { useEffect, useRef, useState } from "react";
-import { api, engineMoreApi, ENGINE_NAMES, type DownloadItem, type EngineKind, type SuggestedEntry } from "../../lib/api";
+import { api, ENGINE_NAMES, type DownloadItem, type EngineKind, type SuggestedEntry } from "../../lib/api";
 import { bytes, errorText, pct } from "../../lib/format";
 import { refreshEngines } from "../../lib/engineStatus";
 import { pickFirstModel } from "../../lib/recommend";
+import { installEngine } from "../../lib/setupAll";
 import { Button, EmptyState, type ButtonVariant } from "../ui";
-
-/** Install an engine the way the Engines card does: a release file (KoboldCpp, llamafile,
- *  llama-swap) or the managed installer. Returns the job id. */
-export async function installEngine(kind: EngineKind): Promise<number> {
-  const catalog = await api.engineCatalog();
-  const plan = catalog.find((c) => c.info.kind === kind)?.plan;
-  return plan?.release ? engineMoreApi.installRelease(kind) : api.engineInstall(kind);
-}
 
 /** The button's words say what it does: where the engine comes from. */
 export function installLabel(kind: EngineKind): string {

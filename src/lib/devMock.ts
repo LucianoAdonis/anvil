@@ -98,7 +98,7 @@ function simulateBench(job: number, repeat?: BenchResult) {
   });
 }
 
-let queue: DownloadItem[] = [...f.downloadItems];
+let queue: DownloadItem[] = typeof window !== "undefined" && window.location.hash.includes("fresh") ? [] : [...f.downloadItems];
 
 function setState(id: string, state: DownloadItem["state"]) {
   queue = queue.map((i) => (i.id === id ? { ...i, state } : i));
@@ -851,16 +851,32 @@ export function previewAnswer(cmd: string, args: Record<string, unknown> | undef
 }
 
 const FRESH = typeof window !== "undefined" && window.location.hash.includes("fresh");
+// What one-button setup has done on the `fresh` machine so far, so the preview can go through it.
+const freshPc = { engine: false, loaded: false };
+const freshModel = "Qwen3.5-9B-Q4_K_M.gguf";
+const freshServer = { ...f.engines[0], kind: "llamacpp" as const, running: true, base_url: "http://127.0.0.1:9931", version: "b13525", models: [{ ...f.engines[0].models[0], id: freshModel, loaded: true }] };
 function handleAll(cmd: string, args: Record<string, unknown> | undefined): unknown {
   if (FRESH) {
     const notInstalled = (i: any) => ({ ...i, installation: { ...i.installation, installed: false, path: null } });
+    const done = queue.find((i) => i.state === "done");
     switch (cmd) {
-      case "engines_detect": return [];
-      case "engines_installed": return f.installed.map(notInstalled);
+      case "engine_install": {
+        const job = nextJob++;
+        later(3000, () => { freshPc.engine = true; void emit("job://done", { job, kind: "install", ok: true, message: "llama.cpp b13525 installed", value: null }); });
+        return job;
+      }
+      case "model_run_plan": return { ...f.runPlan, engine: "llamacpp", model: freshModel };
+      case "model_run":
+        return new Promise((ok) => later(3000, () => {
+          freshPc.loaded = true;
+          ok({ engine: "llamacpp", model: freshModel, base_url: freshServer.base_url, message: `${freshModel} is loaded in llama.cpp`, command: "llama-server" });
+        }));
+      case "engines_detect": return freshPc.loaded ? [freshServer] : [];
+      case "engines_installed": return f.installed.map((i) => (freshPc.engine && i.installation.kind === "llamacpp" ? { ...i, installation: { ...i.installation, installed: true, path: "C:/ai/llama-server.exe" } } : notInstalled(i)));
       case "engine_catalog": return (handleAll0(cmd, args) as any[]).map(notInstalled);
       case "engines_presence": return { engines: [], summary: "" };
       case "results_list": return [];
-      case "library_scan": return [];
+      case "library_scan": return done ? [{ ...f.library[0], path: done.dest, file_name: freshModel }] : [];
       case "profiles_list": return profiles.filter(() => false);
       case "engine_health": return [];
       case "engines_started": return [];

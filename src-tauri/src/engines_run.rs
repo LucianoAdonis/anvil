@@ -7,9 +7,11 @@
 //! spawns, loads, stops and keeps the records. On Unix each engine runs in its own process
 //! group, so Stop reaches whatever it started (TERM, a grace period, then KILL); on Windows the
 //! process tree is ended with `taskkill /T` and every engine sits in a job object that Windows
-//! closes, with the engines in it, when Anvil exits or crashes. On macOS and Linux the live runs
-//! are kept in `<Anvil home>/run/engines.json`, and the next session takes back what a crash
-//! left running (`adopt_leftovers`). LM Studio's server and the models Anvil loaded into it are
+//! closes, with the engines in it, when Anvil exits or crashes. The live runs are kept in
+//! `<Anvil home>/run/engines.json`, and the next session takes back what a crash left running
+//! on macOS and Linux (`adopt_leftovers`). With "Keep engines running" on (Settings), an engine
+//! is started detached: its output goes to `<Anvil home>/logs/<key>.out`, which Anvil follows,
+//! it is in no job object, and closing Anvil leaves it for the next session to take back. LM Studio's server and the models Anvil loaded into it are
 //! not processes of Anvil's: Stop unloads them, but quitting Anvil leaves them to LM Studio.
 //! (`PR_SET_PDEATHSIG` is not used on Linux: it fires when the spawning *thread* ends, and
 //! engines are spawned from pooled blocking threads that end while the engine should run.)
@@ -18,6 +20,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::{BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -49,6 +52,8 @@ struct Tracked {
     record: ManagedRecord,
     /// When the process started, as the process table says (`engines::leftovers`).
     process_started: Option<u64>,
+    /// Set for a process that writes to a file and may outlive Anvil: how far that file is read.
+    output: Option<Arc<AtomicU64>>,
 }
 
 impl Tracked {
@@ -74,6 +79,8 @@ pub struct RunningEngines {
     /// `<Anvil home>/run/engines.json`: the live runs, so the next session can take back what a
     /// crash left running (`anvil_core::engines::leftovers`).
     runs_file: Option<PathBuf>,
+    /// Settings, "Keep engines running": starts are detached, and `close` leaves them.
+    keep: AtomicBool,
     /// Keys with a start in progress: a second press while the first is still starting is
     /// refused instead of starting a second server or loading a second copy of the model.
     starting: Mutex<BTreeSet<String>>,
@@ -253,7 +260,12 @@ impl RunningEngines {
         let runs: Vec<anvil_core::engines::leftovers::SavedRun> = map
             .values()
             .filter(|t| t.record.is_live())
-            .map(|t| anvil_core::engines::leftovers::SavedRun { record: t.record.clone(), process_started: t.process_started })
+            .map(|t| anvil_core::engines::leftovers::SavedRun {
+                record: t.record.clone(),
+                process_started: t.process_started,
+                detached: t.output.is_some(),
+                output_read: t.output.as_ref().map(|o| o.load(Ordering::Relaxed)),
+            })
             .collect();
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
@@ -264,10 +276,10 @@ impl RunningEngines {
         }
     }
 
-    /// At startup: take back the engines the last session left running (it crashed or was
-    /// killed before it could stop them), so they are listed, Stop reaches them, and the router
+    /// At startup: take back the engines the last session left running (it was told to keep them,
+    /// or it crashed or was killed before it could stop them), so they are listed, Stop reaches them, and the router
     /// is used again instead of a second one being started beside it. Returns their keys.
-    pub fn adopt_leftovers(&self) -> Vec<String> {
+    pub fn adopt_leftovers(&self, app: &AppHandle) -> Vec<String> {
         let Some(path) = &self.runs_file else { return vec![] };
         let saved = anvil_core::engines::leftovers::parse(&std::fs::read_to_string(path).unwrap_or_default());
         let kept = anvil_core::engines::leftovers::still_running(saved, anvil_core::engines::leftovers::process_started);
@@ -281,9 +293,18 @@ impl RunningEngines {
                 let _ = writeln!(f, "{line}");
                 self.files.lock().unwrap().insert(key.clone(), f);
             }
+            let output = match (s.detached, s.record.pid) {
+                (true, Some(pid)) => {
+                    // The console so far, then what the engine wrote since.
+                    let earlier = self.logs(&key);
+                    self.logs.lock().unwrap().insert(key.clone(), earlier.into());
+                    self.follow(app, &key, pid, s.output_read)
+                }
+                _ => None,
+            };
             let started = StartedEngine { launch_id: None, profile: key.clone(), engine: s.record.engine, base_url: s.record.base_url.clone(), pid: s.record.pid, command: s.record.command.clone(), not_applied: vec![], reused: false, note: None, differs: vec![] };
             log::info!("taking back {key} from the last session");
-            map.insert(key.clone(), Tracked { child: None, started, record: s.record, process_started: s.process_started });
+            map.insert(key.clone(), Tracked { child: None, started, record: s.record, process_started: s.process_started, output });
             keys.push(key);
         }
         self.persist(&map);
@@ -403,6 +424,55 @@ impl RunningEngines {
         }
     }
 
+    fn output_path(&self, key: &str) -> Option<PathBuf> {
+        Some(self.log_dir.as_ref()?.join(format!("{}.out", safe_name(key))))
+    }
+
+    /// A fresh output file for a detached engine, for its stdout and stderr. The old one is
+    /// renamed, because its reader may still be at it. `None` when it cannot be made: the engine
+    /// then writes to Anvil and stops with it.
+    fn open_output(&self, key: &str) -> Option<(std::fs::File, std::fs::File)> {
+        let path = self.output_path(key)?;
+        let _ = std::fs::create_dir_all(path.parent()?);
+        let _ = std::fs::rename(&path, path.with_extension("prev.out"));
+        let made = std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|f| Ok((f.try_clone()?, f)));
+        made.map_err(|e| log::warn!("{key} will stop with Anvil: its output file could not be made: {e}")).ok()
+    }
+
+    /// Follow the output file of the detached engine `key` in its console until process `pid`
+    /// ends. Returns how far it is read, kept up to date.
+    fn follow(&self, app: &AppHandle, key: &str, pid: u32, from: Option<u64>) -> Option<Arc<AtomicU64>> {
+        let mut out = anvil_core::engines::output::Follow::open(&self.output_path(key)?, from, MAX_LOG_FILE_BYTES).ok()?;
+        let read = Arc::new(AtomicU64::new(out.position()));
+        let (logs, files, app, key, at) = (self.logs.clone(), self.files.clone(), app.clone(), key.to_string(), read.clone());
+        std::thread::spawn(move || {
+            let mut quiet = 0u32;
+            loop {
+                let lines = out.lines();
+                quiet = if lines.is_empty() { quiet + 1 } else { 0 };
+                for l in lines {
+                    Self::push_log(&logs, &files, &app, &key, l);
+                }
+                at.store(out.position(), Ordering::Relaxed);
+                // Looking for the process costs more than looking at the file.
+                if quiet % 10 == 9 && !pid_alive(pid) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            for l in out.rest() {
+                Self::push_log(&logs, &files, &app, &key, l);
+            }
+            Self::push_log(&logs, &files, &app, &key, "[process ended]".into());
+        });
+        Some(read)
+    }
+
+    /// Settings: whether engines started from now on keep running when Anvil closes.
+    pub fn set_keep(&self, keep: bool) {
+        self.keep.store(keep, Ordering::Relaxed);
+    }
+
     /// Spawn a long-running engine process and stream its output.
     fn spawn(&self, app: &AppHandle, profile: &Profile, key: &str, exe: &str, args: Vec<String>, base_url: String) -> Result<StartedEngine> {
         self.reap();
@@ -411,6 +481,11 @@ impl RunningEngines {
         }
         let mut cmd = Command::new(exe);
         cmd.args(&args).envs(&profile.env).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let file = if self.keep.load(Ordering::Relaxed) { self.open_output(key) } else { None };
+        let detached = file.is_some();
+        if let Some((out, err)) = file {
+            cmd.stdout(out).stderr(err);
+        }
         no_window(&mut cmd);
         // Its own process group, so Stop can signal everything the engine starts.
         #[cfg(unix)]
@@ -425,7 +500,7 @@ impl RunningEngines {
         log::info!("started {key} (pid {}) on {base_url}: {exe} {}", child.id(), mask_secrets(&args).join(" "));
         anvil_core::engines::detect::forget_identities();
         #[cfg(windows)]
-        if let Some(job) = &self.job {
+        if let Some(job) = self.job.as_ref().filter(|_| !detached) {
             job.add(&child);
         }
         self.open_log(key);
@@ -451,6 +526,7 @@ impl RunningEngines {
                 Self::push_log(&logs, &files, &app, &key, "[process ended]".into());
             });
         }
+        let output = if detached { self.follow(app, key, child.id(), Some(0)) } else { None };
         let command: Vec<String> = std::iter::once(exe.to_string()).chain(mask_secrets(&args)).collect();
         let launch_id = (key != anvil_core::engines::router::ROUTER_KEY && profile.engine != EngineKind::LmStudio)
             .then(|| uuid::Uuid::new_v4().to_string());
@@ -458,7 +534,7 @@ impl RunningEngines {
         let record = Self::record(key, profile.engine, &base_url, Some(child.id()), command, profile);
         let process_started = anvil_core::engines::leftovers::process_started(child.id());
         let mut map = self.tracked.lock().unwrap();
-        map.insert(key.to_string(), Tracked { child: Some(child), started: started.clone(), record, process_started });
+        map.insert(key.to_string(), Tracked { child: Some(child), started: started.clone(), record, process_started, output });
         self.persist(&map);
         Ok(started)
     }
@@ -629,7 +705,7 @@ impl RunningEngines {
         }
         self.reap();
         let mut map = self.tracked.lock().unwrap();
-        map.insert(key, Tracked { child: None, started: started.clone(), record, process_started: None });
+        map.insert(key, Tracked { child: None, started: started.clone(), record, process_started: None, output: None });
         self.persist(&map);
         Ok(started)
     }
@@ -667,7 +743,7 @@ impl RunningEngines {
             log::warn!("router load of {key} left the record of its own live server in place");
             return started;
         }
-        tracked.insert(key.to_string(), Tracked { child: None, started: started.clone(), record, process_started: None });
+        tracked.insert(key.to_string(), Tracked { child: None, started: started.clone(), record, process_started: None, output: None });
         self.persist(&tracked);
         started
     }
@@ -743,14 +819,30 @@ impl RunningEngines {
         self.run_once(app, key, exe, args, &Default::default())
     }
 
-    /// Stop every engine Anvil started (on exit): TERM to all, a short grace, then KILL.
-    pub fn stop_all(&self) {
+    /// Anvil closes: stop the engines it started, except those that are to keep running
+    /// (`set_keep`). `benchmarking`: a benchmark is cut off, so its server has no more use, and
+    /// everything stops.
+    pub fn close(&self, benchmarking: bool) {
+        self.reap();
+        let keep = self.keep.load(Ordering::Relaxed) && !benchmarking;
+        let stays = |t: &Tracked, routers: &[String]| anvil_core::engines::leftovers::stays_on_close(&t.record, t.output.is_some(), t.adopted(), routers);
         let taken = {
             let mut map = self.tracked.lock().unwrap();
-            let taken = std::mem::take(&mut *map);
+            let routers: Vec<String> = map.values().filter(|t| t.record.key == anvil_core::engines::router::ROUTER_KEY && stays(t, &[])).map(|t| t.record.base_url.clone()).collect();
+            let (kept, taken): (BTreeMap<_, _>, BTreeMap<_, _>) = std::mem::take(&mut *map).into_iter().partition(|(_, t)| keep && stays(t, &routers));
+            if !kept.is_empty() {
+                log::info!("left running: {}", kept.keys().cloned().collect::<Vec<_>>().join(", "));
+            }
+            // Still held: closing again (an update, then the exit) must not lose them.
+            *map = kept;
             self.persist(&map);
             taken
         };
+        self.stop_these(taken);
+    }
+
+    /// TERM to all, a short grace, then KILL.
+    fn stop_these(&self, taken: BTreeMap<String, Tracked>) {
         // Processes taken back from the last session: by pid.
         let adopted: Vec<u32> = taken.values().filter(|t| t.adopted()).filter_map(|t| t.record.pid).collect();
         let mut children: Vec<(u32, EngineKind, Child)> = taken.into_values().filter_map(|t| t.child.map(|c| (c.id(), t.record.engine, c))).collect();
@@ -1069,10 +1161,43 @@ mod confirmation_tests {
         record.pid = None;
         let running = RunningEngines::default();
         let key = record.key.clone();
-        running.tracked.lock().unwrap().insert(key.clone(), Tracked { started, record, child: None, process_started: None });
+        running.tracked.lock().unwrap().insert(key.clone(), Tracked { started, record, child: None, process_started: None, output: None });
         assert!(running.stop_matching(&key, Some("session-a")).is_err());
         assert!(running.stop_matching("missing", Some("session-a")).is_err());
         assert!(running.tracked.lock().unwrap().contains_key(&key));
         assert!(running.finished.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn closing_keeps_a_detached_router_and_its_models_and_nothing_else() {
+        // Registry fixture only: the kept pid is this test's own, and what stops has no process.
+        use anvil_core::engines::router::ROUTER_KEY;
+        let running = RunningEngines::default();
+        let add = |key: &str, pid: Option<u32>, url: &str| {
+            let (mut started, mut record) = sample();
+            started.profile = key.into();
+            record.key = key.into();
+            record.pid = pid;
+            record.alive = pid.is_some();
+            record.base_url = url.into();
+            record.loaded = if pid.is_none() { vec![key.into()] } else { vec![] };
+            let output = pid.map(|_| Arc::new(AtomicU64::new(0)));
+            running.tracked.lock().unwrap().insert(key.into(), Tracked { started, record, child: None, process_started: None, output });
+        };
+        let keys = || running.tracked.lock().unwrap().keys().cloned().collect::<Vec<_>>();
+        add(ROUTER_KEY, Some(std::process::id()), "http://127.0.0.1:9931");
+        add("model", None, "http://127.0.0.1:9931/");
+        add("elsewhere", None, "http://127.0.0.1:9940");
+        running.set_keep(true);
+        running.close(false);
+        assert_eq!(keys(), [ROUTER_KEY, "model"]);
+        running.close(false);
+        assert_eq!(keys(), [ROUTER_KEY, "model"], "closing twice (an update, then the exit) loses nothing");
+
+        running.tracked.lock().unwrap().remove(ROUTER_KEY);
+        add("other", None, "http://127.0.0.1:9941");
+        running.set_keep(false);
+        running.close(false);
+        assert!(keys().is_empty());
     }
 }

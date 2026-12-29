@@ -82,6 +82,10 @@ pub struct Settings {
     /// tool, `engines::router`). On by default; off starts each on a server of its own.
     #[serde(default = "default_true")]
     pub llamacpp_router: bool,
+    /// Engines Anvil starts keep running after it closes, and the next session takes them back
+    /// (`engines::leftovers`). Off by default: a loaded model holds its memory.
+    #[serde(default)]
+    pub keep_engines_running: bool,
     /// The router's own options: port, host, API key, models at once, extra flags.
     #[serde(default)]
     pub llamacpp_router_options: crate::engines::router::RouterSettings,
@@ -235,6 +239,7 @@ impl Default for Settings {
             update_checks: true,
             notifications: true,
             llamacpp_router: true,
+            keep_engines_running: false,
             llamacpp_router_options: Default::default(),
             llamacpp_channel: Default::default(),
             downloads: Default::default(),
