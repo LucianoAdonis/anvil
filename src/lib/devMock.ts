@@ -59,7 +59,7 @@ const PREVIEW_RACE = [
   raceRun("20261126-213000-qwen3.6-35b-a3b", "2026-11-26T21:30:00Z", "ollama", "0.12.3", 174.9, 610, "invalid"),
 ];
 const repeated: BenchResult[] = [];
-const PREVIEW_RESULTS = (): BenchResult[] => [...repeated, PREVIEW_RACE[0], ...f.results, PREVIEW_RACE[1], PREVIEW_RACE[2], f.unverifiedResult, f.qualityResult, f.toolCheckResult, f.codeCheckResult, f.agentResult, f.sweepResult];
+const PREVIEW_RESULTS = (): BenchResult[] => [...repeated, PREVIEW_RACE[0], ...f.results, PREVIEW_RACE[1], PREVIEW_RACE[2], f.unverifiedResult, f.qualityResult, f.toolCheckResult, f.codeCheckResult, f.hostedCodeCheckResult, f.agentResult, f.sweepResult];
 
 const health: EngineHealthInfo[] = [
   { kind: "lmstudio", name: "LM Studio", base_url: "http://127.0.0.1:1235", running: true, version: "0.3.31", response_time_ms: 12, model_loaded: "qwen3.6-35b-a3b", context_length: 131072 },
@@ -293,6 +293,17 @@ function handle(cmd: string, args: Record<string, unknown> | undefined): unknown
       const ra = all.find((r) => r.id === a);
       const rb = all.find((r) => r.id === b);
       if (!ra || !rb) throw new Error("Select two saved results to compare.");
+      if (ra.code_check && rb.code_check) {
+        const side = (r: BenchResult) => {
+          const c = r.code_check!;
+          return {
+            hosted: r.engine === "openai", solved: c.solved, tasks: c.tasks, passes: c.passes, total_s: c.total_s, median_seconds: c.median_seconds,
+            input_tokens: c.usage?.input_tokens ?? null, output_tokens: c.usage?.output_tokens ?? null, cost_usd: c.cost_usd ?? null,
+            gpu_wh: c.gpu_wh_per_solved != null ? c.gpu_wh_per_solved * c.solved : null,
+          };
+        };
+        return { ...f.comparisonOk, a, b, warnings: [], rows: [], code: { a: side(ra), b: side(rb) } };
+      }
       const refused = compareGuard(ra, rb);
       if (refused.length) return { ...f.comparisonRefused, a, b, refused };
       if (rb.repeat_of === a) {

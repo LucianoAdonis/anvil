@@ -141,3 +141,15 @@ it("never plots full sweep curves when the accepted rows omit incompatible workl
   const chart = await screen.findByRole("img", { name: /requests in flight/ });
   expect(chart.querySelectorAll("circle")).toHaveLength(4);
 });
+
+it("puts a local and a hosted code check side by side with time and cost", async () => {
+  localStorage.clear();
+  const side = { hosted: false, solved: 6, tasks: 10, passes: 1, total_s: 300, median_seconds: 20, input_tokens: null, output_tokens: null, cost_usd: null, gpu_wh: 50 };
+  pair(f.codeCheckResult, { code: { a: side, b: { ...side, hosted: true, solved: 9, total_s: 120, median_seconds: 9, cost_usd: 0.415, gpu_wh: null } } });
+  const table = within(await screen.findByRole("table", { name: "Code check totals" }));
+  expect(screen.getByText("Your local model solved 6 of 10 and the hosted one 9. The local run took 2.5 times as long.")).toBeVisible();
+  expect(table.getByRole("row", { name: /Hosted 9 of 10 2.0 min 9 s about \$0.4/ })).toBeVisible();
+  expect(table.getByRole("row", { name: /Local 6 of 10 5.0 min 20 s 50.0 Wh$/ })).toBeVisible();
+  await userEvent.type(screen.getByLabelText(/^electricity price/i), "0,20");
+  expect(table.getByText("50.0 Wh, about $0.01")).toBeVisible();
+});

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { ENGINE_NAMES } from "../../lib/api";
 import type { BenchResult } from "../../lib/api";
-import { errorText, seconds, tps } from "../../lib/format";
+import { errorText, seconds, taskTime, tps, aboutUsd } from "../../lib/format";
 import { BarChart, LineChart } from "./charts";
 import GpuTimeline from "./GpuTimeline";
 import { PerformanceTargets } from "./PerformanceTargets";
@@ -157,8 +157,6 @@ function ToolCheck({ r }: { r: BenchResult }) {
   );
 }
 
-/** Whole seconds, or minutes from two minutes up: hundredths say nothing about a coding task. */
-const taskTime = (s: number) => (s >= 120 ? `${(s / 60).toFixed(1)} min` : `${Math.round(s)} s`);
 
 function CodeCheck({ r }: { r: BenchResult }) {
   const c = r.code_check!;
@@ -169,11 +167,14 @@ function CodeCheck({ r }: { r: BenchResult }) {
       <div className="row">
         <span className="big">Solved {c.solved} of {c.tasks}</span>
         <span className="muted">
-          {taskTime(c.median_seconds)} per task{wh != null ? `, ${wh.toFixed(2)} Wh per solved ${c.passes > 1 ? "attempt" : "task"} (GPU only)` : ""}, {taskTime(c.total_s)} in all
+          {taskTime(c.median_seconds)} per task{wh != null ? `, ${wh.toFixed(2)} Wh per solved ${c.passes > 1 ? "attempt" : "task"} (GPU only)` : ""}, {taskTime(c.total_s)} in all{c.cost_usd != null ? `, ${aboutUsd(c.cost_usd)}` : ""}
         </span>
       </div>
       {c.passes > 1 && (
         <p>Each task ran {c.passes} times and counts only when every run solved it. {c.sometimes} {c.sometimes === 1 ? "was" : "were"} solved only sometimes.</p>
+      )}
+      {c.usage && (
+        <p className="small muted">{c.usage.input_tokens.toLocaleString("en-US")} tokens in ({c.usage.cached_tokens.toLocaleString("en-US")} from cache), {c.usage.output_tokens.toLocaleString("en-US")} out.</p>
       )}
       <p className="muted">{c.disclaimer}</p>
       <table>

@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use super::cost::{Meter, Price, Spend, TokenUsage};
 use super::runner::{self, Progress, RunConfig, RunOptions};
 use super::{thinking, BenchResult, Validity};
 use crate::tools::agent::{self, Approver, CallView, ChatBackend, LoopEvent, LoopOptions, OpenAiBackend, StopReason, ToolBinding, ToolRunner};
@@ -218,6 +219,15 @@ pub struct CodeCheckReport {
     /// GPU energy of the whole run divided by the attempts solved. The GPU only, not the PC.
     #[serde(default)]
     pub gpu_wh_per_solved: Option<f64>,
+    /// Tokens of the whole run, as the server counted them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<TokenUsage>,
+    /// The prices the user typed for a hosted model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub price: Option<Price>,
+    /// `usage` at `price`: an estimate, not the provider's bill.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost_usd: Option<f64>,
     pub items: Vec<CodeCheckItem>,
 }
 
@@ -249,6 +259,9 @@ pub fn summarize(items: Vec<CodeCheckItem>, passes: u32, total_s: f64) -> CodeCh
         errors: items.iter().filter(|i| i.request_failed).count() as u32,
         context: None,
         gpu_wh_per_solved: None,
+        usage: None,
+        price: None,
+        cost_usd: None,
         items,
     }
 }
@@ -326,19 +339,36 @@ pub async fn run_task<B: ChatBackend>(backend: &B, task: &Task, pass: u32, conte
 }
 
 /// Every task `passes` times, one at a time. `cfg.suite` is ignored.
-pub async fn run(cfg: RunConfig, passes: u32, opts: RunOptions, cancel: Arc<AtomicBool>, on_progress: Arc<dyn Fn(Progress) + Send + Sync>) -> Result<BenchResult> {
+///
+/// On a hosted model nothing about this PC is measured: no GPU sampling, no hardware in the
+/// result, no warm-up request to pay for. The provider decides how much the model thinks, so the
+/// result says "default".
+pub async fn run(cfg: RunConfig, passes: u32, spend: Spend, opts: RunOptions, cancel: Arc<AtomicBool>, on_progress: Arc<dyn Fn(Progress) + Send + Sync>) -> Result<BenchResult> {
+    let hosted = cfg.target().hosted;
+    run_on(cfg, hosted, passes, spend, opts, cancel, on_progress).await
+}
+
+async fn run_on(mut cfg: RunConfig, hosted: bool, passes: u32, spend: Spend, opts: RunOptions, cancel: Arc<AtomicBool>, on_progress: Arc<dyn Fn(Progress) + Send + Sync>) -> Result<BenchResult> {
     if !(1..=MAX_PASSES).contains(&passes) {
         return Err(Error::Invalid(format!("passes must be 1 to {MAX_PASSES}, not {passes}")));
     }
+    spend.check()?;
+    if hosted {
+        cfg.thinking = "default".into();
+        cfg.overrides = thinking::overrides("default");
+        cfg.profile = None;
+        cfg.hardware = None;
+    }
+    let meter = Arc::new(Meter::new(spend));
     let client = runner::http_client()?;
     let max_tokens = max_tokens_for(&cfg.thinking);
     let set = tasks::tasks();
-    let sampler = runner::start_gpu(opts.gpu_sampling, &on_progress);
-    if cfg.warmup {
+    let sampler = runner::start_gpu(opts.gpu_sampling && !hosted, &on_progress);
+    if cfg.warmup && !hosted {
         on_progress(Progress::Warmup);
         let _ = runner::warm_up(&client, &cfg).await;
     }
-    let engine_state = runner::engine_snapshot(&client, &cfg).await;
+    let engine_state = if hosted { None } else { runner::engine_snapshot(&client, &cfg).await };
     let context = engine_state.as_ref().and_then(|s| s.context);
     // A small context leaves less for the reply, or nothing would be left for the project.
     let max_tokens = context.map_or(max_tokens, |c| max_tokens.min((c / 3).max(1024) as u32));
@@ -358,7 +388,9 @@ pub async fn run(cfg: RunConfig, passes: u32, opts: RunOptions, cancel: Arc<Atom
                 o.insert("seed".into(), json!(pass));
             }
         }
-        let backend = OpenAiBackend::new(&cfg.base_url, &cfg.model, cfg.api_key.clone(), overrides, max_tokens)?;
+        let mut backend = OpenAiBackend::new(&cfg.base_url, &cfg.model, cfg.api_key.clone(), overrides, max_tokens)?;
+        backend.hosted = hosted;
+        backend.meter = Some(meter.clone());
         for task in &set {
             if cancel.load(Ordering::Relaxed) {
                 break 'all;
@@ -366,6 +398,14 @@ pub async fn run(cfg: RunConfig, passes: u32, opts: RunOptions, cancel: Arc<Atom
             let item = run_task(&backend, task, pass, context, max_tokens, TASK_LIMIT, &cancel).await;
             if cancel.load(Ordering::Relaxed) {
                 break 'all;
+            }
+            // The task the limit cut short says nothing about the model.
+            if meter.stopped() {
+                break 'all;
+            }
+            // A wrong key, model name or address fails every task the same way.
+            if hosted && items.is_empty() && item.request_failed {
+                return Err(Error::Http(item.problem.unwrap_or_default()));
             }
             on_progress(Progress::CodeCheck {
                 done: items.len() as u32 + 1,
@@ -384,6 +424,10 @@ pub async fn run(cfg: RunConfig, passes: u32, opts: RunOptions, cancel: Arc<Atom
     let gpu = runner::finish_gpu(sampler);
     let solved_attempts = report.items.iter().filter(|i| i.solved).count();
     report.gpu_wh_per_solved = gpu.as_ref().and_then(|g| g.power.as_ref()).filter(|p| solved_attempts > 0 && !p.partial).map(|p| p.energy_wh / solved_attempts as f64);
+    let usage = meter.usage();
+    report.usage = Some(usage).filter(|u| u.replies > u.unreported);
+    report.price = spend.price;
+    report.cost_usd = meter.cost_usd();
     on_progress(Progress::Finished);
     let mut r = runner::result_shell(&cfg, &RunOptions { run_type: Some("code-check".into()), ..opts });
     r.engine_state = engine_state;
@@ -396,6 +440,24 @@ pub async fn run(cfg: RunConfig, passes: u32, opts: RunOptions, cancel: Arc<Atom
     if report.errors > 0 {
         r.validity_notes.push(format!("{} of {total} attempts failed as requests", report.errors));
         r.validity = if report.errors * 10 > total { Validity::Invalid } else { Validity::Noisy };
+    }
+    if report.cost_usd.is_some() {
+        r.validity_notes.push("the cost is an estimate: the tokens the provider reported at the prices typed in, not its bill".into());
+        if usage.cached_tokens > 0 && spend.price.is_some_and(|p| p.cached_per_m.is_none()) {
+            r.validity_notes.push("no price for cached input was given, so it is counted at the full input price".into());
+        }
+        if meter.lost() > 0 {
+            r.validity_notes.push(format!("{} replies never arrived; the provider may still charge for them", meter.lost()));
+        }
+    } else if spend.price.is_some() && usage.unreported > 0 {
+        r.validity_notes.push(format!("no cost: {} of {} replies came without a token count", usage.unreported, usage.replies));
+    }
+    if meter.waited_s() >= 1.0 {
+        r.validity_notes.push(format!("waited {:.0} s because the provider was busy or limiting requests; the times include it", meter.waited_s()));
+    }
+    if meter.stopped() {
+        r.validity = Validity::Invalid;
+        r.validity_notes.push(format!("stopped by the spending limit after {} of {total} attempts", report.items.len()));
     }
     if cancel.load(Ordering::Relaxed) {
         r.validity = Validity::Invalid;
@@ -437,6 +499,83 @@ mod tests {
     }
     async fn go(task: &Task, replies: Vec<Value>) -> CodeCheckItem {
         run_task(&Script(Mutex::new(replies.into())), task, 1, None, 1024, TASK_LIMIT, &AtomicBool::new(false)).await
+    }
+
+    /// A pretend paid API that solves every task: it is busy once, refuses
+    /// `temperature` and reports 1,000 tokens in and 100 out per reply.
+    fn paid_api(seen: Arc<Mutex<Vec<Value>>>) -> String {
+        let set = tasks::tasks();
+        crate::bench::testserver::serve(move |b| {
+            let n = {
+                let mut s = seen.lock().unwrap();
+                s.push(b.clone());
+                s.len()
+            };
+            if n == 1 {
+                return (429, "application/json", r#"{"error":{"message":"slow down"}}"#.into());
+            }
+            if b.get("temperature").is_some() {
+                return (400, "application/json", r#"{"error":{"message":"Unsupported parameter: 'temperature'"}}"#.into());
+            }
+            let m = b["messages"].as_array().unwrap();
+            let message = if m.iter().any(|x| x["role"] == "tool") {
+                json!({"role": "assistant", "content": "Fixed."})
+            } else {
+                let t = set.iter().find(|t| m[1]["content"] == json!(t.prompt)).unwrap();
+                let writes: Vec<(&str, Value)> = t.solution.iter().map(|(p, s)| ("write_file", json!({"path": p, "content": s}))).collect();
+                calls(&writes)
+            };
+            (200, "application/json", json!({"choices": [{"message": message}], "usage": {"prompt_tokens": 1000, "completion_tokens": 100, "prompt_tokens_details": {"cached_tokens": 400}}}).to_string())
+        })
+    }
+
+    async fn paid_run(url: &str, limit_usd: Option<f64>) -> Result<BenchResult> {
+        let mut cfg = runner::tests::cfg(url, "off", crate::bench::suite::suite("quick").unwrap());
+        cfg.api_key = Some("sk-secret".into());
+        cfg.engine = crate::engines::EngineKind::OpenAiCompatible;
+        cfg.model = "frontier-1".into();
+        let price = Price { input_per_m: 10.0, cached_per_m: Some(1.0), output_per_m: 50.0 };
+        let opts = RunOptions { gpu_sampling: true, run_type: None, group: None, label: None };
+        run_on(cfg, true, 1, Spend { price: Some(price), limit_usd }, opts, Arc::default(), Arc::new(|_| {})).await
+    }
+
+    #[tokio::test]
+    async fn a_hosted_model_is_run_counted_and_priced() {
+        let seen = Arc::new(Mutex::new(vec![]));
+        let r = paid_run(&paid_api(seen.clone()), None).await.unwrap();
+        let c = r.code_check.as_ref().unwrap();
+        assert_eq!((c.tasks, c.solved, c.errors), (10, 10, 0), "{:?}", c.items.iter().find(|i| !i.solved).map(|i| &i.problem));
+        let u = c.usage.unwrap();
+        assert_eq!((u.replies, u.input_tokens, u.cached_tokens, u.output_tokens), (20, 20_000, 8_000, 2_000));
+        assert!((c.cost_usd.unwrap() - (0.12 + 0.008 + 0.1)).abs() < 1e-9, "{:?}", c.cost_usd);
+        assert_eq!((r.thinking.as_str(), r.hardware.is_none(), r.gpu.is_none()), ("default", true, true));
+        assert!(r.validity == Validity::Valid && r.validity_notes.iter().any(|n| n.contains("busy")), "{:?}", r.validity_notes);
+        assert!(!serde_json::to_string(&r).unwrap().contains("sk-secret"));
+        // No warm-up to pay for, and only fields a hosted API takes.
+        let seen = seen.lock().unwrap();
+        assert!(seen[0]["messages"][0]["content"] == json!(SYSTEM) && seen[0].get("chat_template_kwargs").is_none() && seen[0].get("max_completion_tokens").is_some());
+    }
+
+    #[tokio::test]
+    async fn the_spending_limit_ends_the_run_and_keeps_what_finished() {
+        let r = paid_run(&paid_api(Arc::default()), Some(0.05)).await.unwrap();
+        let c = r.code_check.as_ref().unwrap();
+        // $0.0114 a reply, two replies a task: the fifth reply crosses the limit.
+        assert_eq!((c.tasks, c.solved, c.errors, c.usage.unwrap().replies), (2, 2, 0, 5));
+        assert!(r.validity == Validity::Invalid && r.validity_notes.iter().any(|n| n.contains("spending limit after 2 of 10")), "{:?}", r.validity_notes);
+    }
+
+    #[tokio::test]
+    async fn a_refused_key_ends_the_run_at_once_without_repeating_it() {
+        let hits = Arc::new(Mutex::new(0));
+        let n = hits.clone();
+        let url = crate::bench::testserver::serve(move |_| {
+            *n.lock().unwrap() += 1;
+            (401, "application/json", r#"{"error":{"message":"Incorrect API key provided: sk-secret"}}"#.into())
+        });
+        let e = paid_run(&url, None).await.unwrap_err().to_string();
+        assert!(e.contains("401") && e.contains("[key]") && !e.contains("sk-secret"), "{e}");
+        assert_eq!(*hits.lock().unwrap(), 1);
     }
 
     #[tokio::test]

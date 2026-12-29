@@ -6,6 +6,7 @@ import { dateTime, errorText, seconds, tps } from "../../lib/format";
 import { LineChart } from "./charts";
 import { ComparisonExport } from "./ComparisonExport";
 import { CheckOutcomes } from "./CheckOutcomes";
+import { CodeVersus } from "./CodeVersus";
 import { observedLabel, pct } from "./logic";
 import { Badge, TableWrap } from "../ui";
 import { GpuEvidence, SetupEvidence } from "./SetupEvidence";
@@ -88,6 +89,7 @@ function ComparisonReport({ a, b }: Pair) {
             </table>
           )}
           {c.quality?.within_noise && <p className="muted">The accuracy difference is within noise: the two 95% intervals overlap.</p>}
+          {!c.repeat && c.code && <CodeVersus a={c.code.a} b={c.code.b} nameA={name(a)} nameB={name(b)} />}
           {c.checks?.length ? (
             <CheckOutcomes rows={c.checks} kind={a.run_type ?? "suite"} />
           ) : (a.run_type === "quality" || a.run_type === "code-check" || a.run_type === "tool-check") && (

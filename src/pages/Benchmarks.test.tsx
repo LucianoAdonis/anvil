@@ -599,6 +599,32 @@ describe("Benchmarks", () => {
     expect(card?.rows).toHaveLength(2);
   });
 
+  it("asks before a code check on a hosted model, and sends its prices and limit", async () => {
+    render(<Benchmarks />);
+    await screen.findByText("20261128-120000-qwen3.6-35b-a3b");
+    await waitFor(() => expect(screen.getByRole("option", { name: "Code check" })).toBeInTheDocument());
+    await userEvent.selectOptions(screen.getByLabelText(/^run type/i), "code-check");
+    expect(screen.queryByLabelText(/^input price/i)).toBeNull();
+    await userEvent.type(screen.getByLabelText(/^hosted endpoint/i), "https://api.example.com");
+    await userEvent.type(screen.getByLabelText(/^hosted model id/i), "frontier-1");
+    await userEvent.type(screen.getByLabelText(/^api key/i), "sk-test");
+    await userEvent.type(screen.getByLabelText(/^input price/i), "5");
+    const run = screen.getByRole("button", { name: /^run$/i });
+    expect(run).toBeDisabled();
+    await userEvent.type(screen.getByLabelText(/^output price/i), "25");
+    vi.mocked(benchApi.runTyped).mockClear();
+    const ask = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    await userEvent.click(run);
+    expect(benchApi.runTyped).not.toHaveBeenCalled();
+    await userEvent.click(run);
+    expect(ask).toHaveBeenLastCalledWith(expect.stringContaining("$2.00"));
+    ask.mockRestore();
+    expect(benchApi.runTyped).toHaveBeenCalledWith(expect.objectContaining({
+      run_type: "code-check", base_url: "https://api.example.com", model: "frontier-1", engine: "openai", api_key: "sk-test",
+      spend: { price: { input_per_m: 5, cached_per_m: null, output_per_m: 25 }, limit_usd: 2 },
+    }));
+  });
+
   it("runs the quality check against a hosted model with its key", async () => {
     render(<Benchmarks />);
     await screen.findByText("20261128-120000-qwen3.6-35b-a3b");

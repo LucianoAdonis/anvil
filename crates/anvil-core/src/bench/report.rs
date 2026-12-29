@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{BenchResult, Validity};
+use crate::engines::EngineKind;
 
 fn f1(x: f64) -> String {
     format!("{x:.1}")
@@ -146,6 +147,10 @@ pub fn to_markdown(r: &BenchResult) -> String {
         if let Some(wh) = c.gpu_wh_per_solved {
             s.push_str(&format!(", {wh:.2} Wh per solved {} (GPU only)", if c.passes > 1 { "attempt" } else { "task" }));
         }
+        s.push_str(&format!(", {:.0} s in all", c.total_s));
+        if let Some(usd) = c.cost_usd {
+            s.push_str(&format!(", about ${usd:.2}"));
+        }
         if c.passes > 1 {
             s.push_str(&format!(". A task counts when all {} passes solved it; {} were solved only sometimes", c.passes, c.sometimes));
         }
@@ -227,6 +232,9 @@ pub struct Comparison {
     /// Quality accuracy and time, when both are quality runs.
     #[serde(default)]
     pub quality: Option<QualityCompare>,
+    /// Both sides of two Code checks of the same tasks and number of runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<CodeCompare>,
     /// Multi-agent levels present in both.
     #[serde(default)]
     pub agents: Vec<AgentCompareRow>,
@@ -241,6 +249,59 @@ pub struct QualityCompare {
     pub within_noise: bool,
     pub a_total_s: f64,
     pub b_total_s: f64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct CodeCompare {
+    pub a: CodeSide,
+    pub b: CodeSide,
+}
+
+/// What a Code check took on one side.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct CodeSide {
+    /// Ran on a provider's servers, not on this PC or network.
+    pub hosted: bool,
+    pub solved: u32,
+    pub tasks: u32,
+    pub passes: u32,
+    pub total_s: f64,
+    pub median_seconds: f64,
+    pub input_tokens: Option<u64>,
+    pub output_tokens: Option<u64>,
+    /// Estimated from the reported tokens and the prices the user typed.
+    pub cost_usd: Option<f64>,
+    /// GPU energy of the whole run, where it was measured. The GPU only, not the PC.
+    pub gpu_wh: Option<f64>,
+}
+
+/// A result from a hosted API: an unnamed OpenAI-style server outside this PC and network.
+pub fn is_hosted_result(r: &BenchResult) -> bool {
+    r.engine == EngineKind::OpenAiCompatible && r.endpoint.starts_with("remote")
+}
+
+/// The same Code check on a local model and on a hosted one. This asks which gets the work done,
+/// for what time and cost, so a thinking difference is stated and not refused: a provider decides
+/// how much its model thinks. It is never an engine comparison.
+fn is_local_vs_hosted(a: &BenchResult, b: &BenchResult) -> bool {
+    a.run_type == "code-check" && b.run_type == "code-check" && is_hosted_result(a) != is_hosted_result(b)
+}
+
+fn code_side(r: &BenchResult) -> Option<CodeSide> {
+    let c = r.code_check.as_ref()?;
+    let counted = c.usage.filter(|u| u.unreported == 0);
+    Some(CodeSide {
+        hosted: is_hosted_result(r),
+        solved: c.solved,
+        tasks: c.tasks,
+        passes: c.passes,
+        total_s: c.total_s,
+        median_seconds: c.median_seconds,
+        input_tokens: counted.map(|u| u.input_tokens),
+        output_tokens: counted.map(|u| u.output_tokens),
+        cost_usd: c.cost_usd,
+        gpu_wh: r.gpu.as_ref().and_then(|g| g.power.as_ref()).filter(|p| !p.partial).map(|p| p.energy_wh),
+    })
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -271,7 +332,14 @@ pub fn compare(a: &BenchResult, b: &BenchResult) -> Comparison {
 /// not create a repeat link or imply that an unlinked pair was run as a repeat.
 pub(super) fn compare_pair(a: &BenchResult, b: &BenchResult, study: bool) -> Comparison {
     let mut c = Comparison { a: a.id.clone(), b: b.id.clone(), ..Default::default() };
-    if a.thinking != b.thinking {
+    let versus = is_local_vs_hosted(a, b);
+    if versus {
+        c.warnings.push(format!(
+            "a local model against a hosted one: read tasks solved, time and cost, not engine speed. Thinking was {} in A and {} in B",
+            observed_label(a),
+            observed_label(b)
+        ));
+    } else if a.thinking != b.thinking {
         c.refused.push(format!(
             "THINKING DIFFERS (requested {} vs {}): this is not an engine comparison. Thinking changes how long a job takes more than the engine does",
             a.thinking, b.thinking
@@ -280,7 +348,7 @@ pub(super) fn compare_pair(a: &BenchResult, b: &BenchResult, study: bool) -> Com
         c.refused.push("THINKING DIFFERS inside a saved result. Repeat both runs with consistent requested thinking.".into());
     }
     let (ea, eb) = (a.effective_thinking(), b.effective_thinking());
-    if ea != eb {
+    if ea != eb && !versus {
         c.refused.push(format!(
             "THINKING DIFFERS (observed {} vs {}){}: the responses show different thinking, so this is not an engine comparison",
             observed_label(a),
@@ -402,6 +470,11 @@ pub(super) fn compare_pair(a: &BenchResult, b: &BenchResult, study: bool) -> Com
         let overlap = matching_checks && qa.accuracy_high > 0.0 && qb.accuracy_high > 0.0 && qa.accuracy_low <= qb.accuracy_high && qb.accuracy_low <= qa.accuracy_high;
         c.quality = Some(QualityCompare { a_accuracy: qa.accuracy, b_accuracy: qb.accuracy, within_noise: overlap, a_total_s: qa.total_s, b_total_s: qb.total_s });
     }
+    if let (Some(x), Some(y)) = (code_side(a), code_side(b)) {
+        if a.suite == b.suite && x.tasks == y.tasks && x.passes == y.passes {
+            c.code = Some(CodeCompare { a: x, b: y });
+        }
+    }
     if let (Some(aa), Some(ab)) = (&a.agents, &b.agents) {
         for la in &aa.levels {
             if let Some(lb) = ab.levels.iter().find(|l| l.agents == la.agents) {
@@ -458,6 +531,23 @@ pub fn compare_markdown(a: &BenchResult, b: &BenchResult) -> String {
             s.push_str(&format!("> {note}\n\n"));
         }
         return s;
+    }
+    if let Some(code) = &c.code {
+        s.push_str("| | Solved | Total time | Per task | Tokens in / out | Cost | GPU energy |\n|---|---:|---:|---:|---:|---:|---:|\n");
+        for (name, x) in [("A", &code.a), ("B", &code.b)] {
+            let tokens = x.input_tokens.zip(x.output_tokens).map(|(i, o)| format!("{i} / {o}")).unwrap_or_else(|| "not reported".into());
+            s.push_str(&format!(
+                "| {name} ({}) | {} of {} | {:.0} s | {:.0} s | {tokens} | {} | {} |\n",
+                if x.hosted { "hosted" } else { "local" },
+                x.solved,
+                x.tasks,
+                x.total_s,
+                x.median_seconds,
+                x.cost_usd.map(|v| format!("about ${v:.2}")).unwrap_or_else(|| "not known".into()),
+                x.gpu_wh.map(|v| format!("{v:.1} Wh")).unwrap_or_else(|| "not measured".into()),
+            ));
+        }
+        s.push('\n');
     }
     if !c.rows.is_empty() {
         s.push_str("| Scenario | Read for | A | B | Change | Decode A | Decode B | TTFT A | TTFT B |\n|---|---|---:|---:|---:|---:|---:|---:|---:|\n");
@@ -666,6 +756,46 @@ mod tests {
         let c = compare(&a, &b);
         assert_eq!(c.agents.iter().map(|r| r.agents).collect::<Vec<_>>(), [1, 4]);
         assert_eq!(c.agents[1].b_tps, 300.0);
+    }
+
+    #[test]
+    fn a_code_check_on_a_hosted_model_is_read_for_the_outcome() {
+        use crate::bench::codecheck::CodeCheckReport;
+        use crate::bench::cost::TokenUsage;
+        let side = |id: &str, thinking: &str, solved: u32, total_s: f64| {
+            let mut r = result(id, thinking, 1.0);
+            r.scenarios.clear();
+            r.run_type = "code-check".into();
+            r.suite = "anvil-codecheck/1".into();
+            r.code_check = Some(CodeCheckReport { version: r.suite.clone(), passes: 1, tasks: 10, solved, total_s, ..Default::default() });
+            r
+        };
+        let local = side("a", "off", 6, 240.0);
+        let mut hosted = side("b", "default", 9, 120.0);
+        hosted.engine = EngineKind::OpenAiCompatible;
+        hosted.endpoint = "remote".into();
+        hosted.set_observed(observed("on", 10, 10));
+        let c = hosted.code_check.as_mut().unwrap();
+        c.usage = Some(TokenUsage { replies: 40, input_tokens: 200_000, output_tokens: 9_000, ..Default::default() });
+        c.cost_usd = Some(0.415);
+
+        let c = compare(&local, &hosted);
+        assert!(c.comparable, "{:?}", c.refused);
+        assert!(c.warnings.iter().any(|w| w.contains("not engine speed") && w.contains("on (10 of 10 requests) in B")), "{:?}", c.warnings);
+        let code = c.code.unwrap();
+        assert!(!code.a.hosted && code.b.hosted);
+        assert_eq!((code.a.solved, code.b.solved, code.b.input_tokens), (6, 9, Some(200_000)));
+        let md = compare_markdown(&local, &hosted);
+        assert!(md.contains("| B (hosted) | 9 of 10 | 120 s |") && md.contains("about $0.4"), "{md}");
+
+        // Two local runs that think differently are still refused, and so are two hosted ones.
+        assert!(!compare(&local, &side("c", "default", 9, 100.0)).comparable);
+        let mut other = hosted.clone();
+        other.set_observed(observed("off", 10, 0));
+        assert!(!compare(&hosted, &other).comparable);
+        // A run cut short did not do the same work.
+        hosted.code_check.as_mut().unwrap().tasks = 4;
+        assert!(compare(&local, &hosted).code.is_none());
     }
 
     #[test]

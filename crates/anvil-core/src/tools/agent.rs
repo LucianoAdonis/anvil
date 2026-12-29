@@ -543,13 +543,28 @@ pub struct OpenAiBackend {
     pub overrides: Value,
     pub max_tokens: u32,
     pub client: reqwest::Client,
+    /// A hosted API: engine-only fields are left out, a refused parameter is dropped and a busy
+    /// answer is tried again.
+    pub hosted: bool,
+    /// Counts tokens, and stops at the run's spending limit.
+    pub meter: Option<std::sync::Arc<crate::bench::cost::Meter>>,
+}
+
+/// Times a hosted API that answers "too many requests" or "overloaded" is asked again.
+const BUSY_RETRIES: u32 = 4;
+/// Longest single wait for a busy API, whatever it asks for.
+const BUSY_WAIT_MAX: f64 = 30.0;
+
+/// Seconds to wait before asking a busy API again: what it says, else 2, 4, 8, 16.
+fn busy_wait(retry_after: Option<&str>, tries: u32) -> f64 {
+    retry_after.and_then(|s| s.trim().parse::<f64>().ok()).filter(|s| s.is_finite() && *s >= 0.0).unwrap_or(f64::from(2u32 << tries.min(4))).min(BUSY_WAIT_MAX)
 }
 
 impl OpenAiBackend {
     pub fn new(base_url: &str, model: &str, api_key: Option<String>, overrides: Value, max_tokens: u32) -> Result<Self> {
         // An idle limit, not a total one: a long answer is never cut, a dead server is.
         let client = reqwest::Client::builder().read_timeout(Duration::from_secs(1800)).no_proxy().build()?;
-        Ok(OpenAiBackend { base_url: base_url.trim_end_matches('/').trim_end_matches("/v1").to_string(), model: model.into(), api_key, overrides, max_tokens, client })
+        Ok(OpenAiBackend { base_url: base_url.trim_end_matches('/').trim_end_matches("/v1").to_string(), model: model.into(), api_key, overrides, max_tokens, client, hosted: false, meter: None })
     }
 }
 
@@ -572,19 +587,61 @@ impl ChatBackend for OpenAiBackend {
     fn complete(&self, messages: &[Value], tools: &[Value]) -> impl Future<Output = Result<Value>> + Send {
         let mut body = request_body(&self.model, messages, tools, &self.overrides, self.max_tokens);
         crate::engines::magnitude::fit_body(&self.base_url, &mut body);
-        let url = format!("{}/v1/chat/completions", self.base_url);
-        let mut req = self.client.post(url).json(&body);
-        if let Some(k) = self.api_key.as_deref().filter(|k| !k.is_empty()) {
-            req = req.bearer_auth(k);
+        if self.hosted {
+            body = crate::bench::runner::hosted_body(body);
         }
+        let url = format!("{}/v1/chat/completions", self.base_url);
         async move {
-            let resp = req.send().await?;
-            let status = resp.status();
-            let text = resp.text().await?;
-            if !status.is_success() {
+            let key = self.api_key.as_deref().filter(|k| !k.is_empty());
+            let meter = self.meter.as_deref();
+            let (mut busy, mut dropped) = (0, 0);
+            let text = loop {
+                if let Some(m) = meter {
+                    m.allow()?;
+                    m.sent();
+                }
+                let mut req = self.client.post(&url).json(&body);
+                if let Some(k) = key {
+                    req = req.bearer_auth(k);
+                }
+                let resp = req.send().await?;
+                let status = resp.status();
+                let retry_after = resp.headers().get("retry-after").and_then(|v| v.to_str().ok()).map(String::from);
+                let text = resp.text().await?;
+                if let Some(m) = meter {
+                    m.answered();
+                }
+                if status.is_success() {
+                    break text;
+                }
+                if self.hosted && matches!(status.as_u16(), 429 | 503 | 529) && busy < BUSY_RETRIES {
+                    let wait = busy_wait(retry_after.as_deref(), busy);
+                    busy += 1;
+                    tokio::time::sleep(Duration::from_secs_f64(wait)).await;
+                    if let Some(m) = meter {
+                        m.waited(wait);
+                    }
+                    continue;
+                }
+                // Nothing was generated for a refused parameter, so asking again costs nothing.
+                if self.hosted && status.as_u16() == 400 && dropped < 4 {
+                    if let Some(b) = crate::bench::runner::without_rejected(&body, &text) {
+                        dropped += 1;
+                        body = b;
+                        continue;
+                    }
+                }
+                // Some servers repeat the key in the error, and this text can end up in a result.
+                let text = match key {
+                    Some(k) => text.replace(k, "[key]"),
+                    None => text,
+                };
                 return Err(Error::Http(format!("HTTP {status}: {}", text.chars().take(300).collect::<String>())));
-            }
+            };
             let v: Value = serde_json::from_str(&text)?;
+            if let Some(m) = meter {
+                m.reply(&v);
+            }
             if let Some(m) = v["error"]["message"].as_str() {
                 return Err(Error::Http(m.to_string()));
             }
