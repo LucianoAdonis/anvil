@@ -10,7 +10,7 @@ serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 # llama-swap configurations (`swap_import.rs`).
-serde-saphyr = { version = "3.2", default-features = false, features = ["deserialize"] }
+yaml_serde = "0.10"
 thiserror.workspace = true
 log = "0.4"
 tokio.workspace = true

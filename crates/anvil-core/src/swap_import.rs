@@ -49,8 +49,15 @@ const LEFT_OUT: &[&str] = &["groups", "matrix", "routing", "hooks", "peers", "gl
 /// The longest a command may get once its macros are filled in.
 const MAX_COMMAND: usize = 64 * 1024;
 
+fn parse(input: &str) -> std::result::Result<Config, yaml_serde::Error> {
+    let mut yaml: yaml_serde::Value = yaml_serde::from_str(input)?;
+    // `<<: *shared`, which configurations use to repeat settings.
+    yaml.apply_merge()?;
+    yaml_serde::from_value(yaml)
+}
+
 pub fn from_config(input: &str, home: Option<&Path>) -> Result<TextImport> {
-    let config: Config = serde_saphyr::from_str(input).map_err(|e| Error::Invalid(format!("this llama-swap configuration could not be read: {e}")))?;
+    let config = parse(input).map_err(|e| Error::Invalid(format!("this llama-swap configuration could not be read: {e}")))?;
     if config.models.is_empty() {
         return Err(Error::Invalid("this llama-swap configuration lists no models".into()));
     }
@@ -277,6 +284,18 @@ groups:
         assert!(looped.found.is_empty());
         assert_eq!(looped.notes.len(), 2, "{:?}", looped.notes);
         assert!(looped.notes[1].contains("no command"));
+    }
+
+    #[test]
+    fn shared_blocks_are_filled_in_but_not_without_end() {
+        let r = read("shared: &s\n  cmd: llama-server --port ${PORT} -m /m/${MODEL_ID}.gguf\n  aliases: [coder]\nmodels:\n  a:\n    <<: *s\n    aliases: [mine]\n");
+        assert_eq!((r.found[0].profile.model.as_str(), r.found[0].profile.args[1].as_str()), ("/m/a.gguf", "mine"));
+        let mut bomb = String::from("a0: &a0 [x, x, x, x, x, x, x, x, x, x]\n");
+        for i in 1..12 {
+            bomb.push_str(&format!("a{i}: &a{i} [{}]\n", vec![format!("*a{}", i - 1); 10].join(", ")));
+        }
+        let e = from_text(&format!("{bomb}models:\n  a: {{cmd: llama-server -m a.gguf}}\n"), None).unwrap_err().to_string();
+        assert!(e.contains("could not be read"), "{e}");
     }
 
     #[test]
