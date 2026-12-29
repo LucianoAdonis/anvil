@@ -1585,6 +1585,11 @@ kbd {
 .skill-row > .tool-card-actions { grid-column: 4; justify-content: flex-end; }
 .skill-row > .tool-card-note { grid-column: 1 / -1; grid-row: 2; }
 .tool-card-switch .toggle { gap: 0; }
+/* Other benchmarks: maker under the name, and what to know first on its own line. */
+.skill-row > .other-bench-name { flex-direction: column; align-items: flex-start; }
+.other-bench-note { margin: 0 0 16px; max-width: 80ch; }
+.other-bench-caution { display: block; margin-top: 4px; color: var(--text-3); }
+.other-bench-groups { margin-top: 24px; }
 @media (max-width: 1180px) {
   .tools-grid { grid-template-columns: 32px minmax(0, 1fr) max-content; }
   .server-row > .tool-card-name { grid-column: 2; grid-row: 1; }
