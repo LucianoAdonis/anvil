@@ -7,6 +7,7 @@
 pub mod agents;
 pub mod capacity;
 pub mod codecheck;
+pub mod cost;
 pub mod decision;
 pub mod evidence;
 pub mod metrics;

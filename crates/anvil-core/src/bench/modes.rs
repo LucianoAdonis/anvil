@@ -61,6 +61,9 @@ pub struct TypedRequest {
     /// Code check: times to run the whole set (1 to 5, default 1).
     #[serde(default)]
     pub passes: Option<u32>,
+    /// Code check on a hosted model: its prices and a spending limit.
+    #[serde(default)]
+    pub spend: super::cost::Spend,
     #[serde(default)]
     pub label: Option<String>,
     /// Sample the GPU (default on).
@@ -109,6 +112,12 @@ pub fn with_thinking(overrides: &Value, t: &str) -> Value {
 
 /// The run configuration for a request, with the thinking state made explicit.
 pub fn base_config(req: &TypedRequest, hardware: Option<HardwareSummary>) -> Result<RunConfig> {
+    if req.run_type == "code-check" {
+        req.spend.check()?;
+        if runner::is_hosted(req.engine, &req.base_url) && !req.base_url.trim().to_ascii_lowercase().starts_with("https://") {
+            return Err(Error::Invalid("a hosted model needs an https:// address, or its API key would travel unencrypted".into()));
+        }
+    }
     let suite_id = req.suite.clone().unwrap_or_else(|| "quick".into());
     let suite = match req.run_type.as_str() {
         "parallel-sweep" => suite::parallel_sweep(req.levels.as_deref().unwrap_or(&[1, 2, 4, 8])),
@@ -176,7 +185,7 @@ pub async fn run_typed(
         }
         "quality" => Ok(vec![quality::run(cfg, opts, cancel, on_progress).await?]),
         "tool-check" => Ok(vec![super::toolcheck::run(cfg, opts, cancel, on_progress).await?]),
-        "code-check" => Ok(vec![super::codecheck::run(cfg, req.passes.unwrap_or(1), opts, cancel, on_progress).await?]),
+        "code-check" => Ok(vec![super::codecheck::run(cfg, req.passes.unwrap_or(1), req.spend, opts, cancel, on_progress).await?]),
         "multi-agent" => {
             let mut ac = AgentConfig::default();
             if let Some(l) = req.levels.clone() {
@@ -211,6 +220,7 @@ mod tests {
             levels: None,
             agent_turns: None,
             passes: None,
+            spend: Default::default(),
             label: None,
             gpu_sampling: Some(false),
         }
@@ -229,6 +239,18 @@ mod tests {
         assert!(base_config(&s, None).is_err());
         let sweep = base_config(&req("parallel-sweep"), None).unwrap();
         assert_eq!(sweep.suite.scenarios.iter().map(|s| s.concurrency).collect::<Vec<_>>(), [1, 2, 4, 8]);
+    }
+
+    #[test]
+    fn a_hosted_code_check_needs_https_and_sound_prices() {
+        let mut r = req("code-check");
+        r.engine = EngineKind::OpenAiCompatible;
+        r.base_url = "http://api.example.com".into();
+        assert!(base_config(&r, None).unwrap_err().to_string().contains("https"));
+        r.base_url = "https://api.example.com".into();
+        assert!(base_config(&r, None).is_ok());
+        r.spend.limit_usd = Some(1.0);
+        assert!(base_config(&r, None).is_err(), "a limit needs prices");
     }
 
     #[test]

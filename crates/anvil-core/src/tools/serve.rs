@@ -370,6 +370,7 @@ impl AnvilServer {
             levels: None,
             agent_turns: None,
             passes: q.passes,
+            spend: Default::default(),
             label: None,
             gpu_sampling: Some(true),
         };

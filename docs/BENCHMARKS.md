@@ -44,7 +44,7 @@ The card at the top lists running programs that would skew a test: games, other 
 
 ## Queue
 
-**Add to queue** saves the run as the form describes it (run type, engine, model, suite, thinking or profile, levels, label). Add as many as you like, on any mix of engines, reorder them, then press **Run N queued**, or set **Start at** to begin at a time of day. Runs go strictly one at a time. Before each one Anvil detects the engines again; a run whose engine is not answering, or whose model the engine no longer lists, is skipped with the reason and the queue goes on. **Pause between runs** (30 seconds by default) lets GPU clocks and temperature settle. The queue keeps going when you open another page and is saved between launches (a queue that was running comes back stopped). Hosted quality runs are not queued, because their API key is never stored.
+**Add to queue** saves the run as the form describes it (run type, engine, model, suite, thinking or profile, levels, label). Add as many as you like, on any mix of engines, reorder them, then press **Run N queued**, or set **Start at** to begin at a time of day. Runs go strictly one at a time. Before each one Anvil detects the engines again; a run whose engine is not answering, or whose model the engine no longer lists, is skipped with the reason and the queue goes on. **Pause between runs** (30 seconds by default) lets GPU clocks and temperature settle. The queue keeps going when you open another page and is saved between launches (a queue that was running comes back stopped). Hosted runs are not queued, because their API key is never stored.
 
 LM Studio and Ollama load a listed model when a request names it, so a queue can move between their models on its own. llama.cpp and Strata serve the model they were started with, so start those before the queue reaches them.
 
@@ -187,6 +187,15 @@ Can this model, on this engine, fix real code? The code check gives it ten small
 **What the numbers mean.** The score is tasks solved. Time per task is the middle value. Energy per solved task is what the GPU used in the whole run divided by the solved attempts: the GPU only, not the whole PC, and only where Anvil can read GPU power (NVIDIA). With three runs per task it is per solved attempt. An unsolved task shows the first hidden test that failed and keeps what the model wrote.
 
 **Once or three times.** Once runs greedy (temperature 0). Three times runs at temperature 0.6 with a different seed each time, and a task counts only when every run solved it, so it also shows how steady the model is. Compare results only when they ran the same number of times. On the command line: `anvil run code-check --url URL --model ID --passes 3` (1 to 5).
+
+**Against a paid model.** To see how far your local model is from a hosted one, run the check on both. For the hosted run, choose the code check, fill in the hosted endpoint, its model id and your API key, and type the prices per million tokens from the provider's price page. Then tick both results and compare them: tasks solved, total time and cost, next to the GPU energy of the local run.
+
+- Any API that takes OpenAI-style chat requests with tools should work, at an `https://` address. Anvil asks before it starts, because the provider charges your account.
+- **Stop at** is a spending limit ($2 unless you change it). It needs the prices. Anvil checks it before every request, so the last reply can go a little over. A run stopped by it keeps the finished tasks and is marked invalid.
+- The cost is an estimate from the tokens the provider reports, not its bill. Without a price for cached input, that input is counted at the full price.
+- The provider receives the ten test projects and what the model does with them, never your files. The key is not stored in the result.
+- The provider decides how much its model thinks, so Anvil sends no thinking setting and records what the replies showed. That is why this pair is compared for the outcome, never as an engine race.
+- The time includes the network and any wait while the provider limits requests; the result says how long that wait was.
 
 **Limits.** The model may add tests of its own, but not change the ones it was given. Each task gets 30 steps and 10 minutes; running out counts as not solved unless the work left behind passes. Load the model with at least 16K of context per request; with less, the result is marked noisy. Replies are capped at 4,096 tokens a step with thinking off and 16,384 otherwise, and at a third of the context.
 

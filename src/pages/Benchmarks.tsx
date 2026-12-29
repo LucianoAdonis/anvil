@@ -17,7 +17,7 @@ import LiveProgress, { EMPTY_LIVE, type LiveState } from "../components/bench/Li
 import CardDialog from "../components/bench/CardDialog";
 import { canMakeCard, joinProblem } from "../components/bench/cardFromResult";
 import ResultDetail from "../components/bench/ResultDetail";
-import { DEFAULT_RUN_OPTIONS, hostedTarget, parseLevels, RunTypeOptions, RunTypeSelect, type RunOptionsValue } from "../components/bench/RunOptions";
+import { DEFAULT_RUN_OPTIONS, hostedSpend, hostedTarget, paidRunQuestion, parseLevels, RunTypeOptions, RunTypeSelect, type RunOptionsValue } from "../components/bench/RunOptions";
 import { ThinkingCell } from "../components/bench/Thinking";
 import { outputText, pct, progressFraction, progressLine, repeatUnavailable, resultMarks, spreadTitle, TOOL_VERDICT } from "../components/bench/logic";
 import EngineIcon from "../components/EngineIcon";
@@ -319,6 +319,8 @@ export default function Benchmarks() {
   };
 
   const hosted = hostedTarget(runOpts);
+  // A code check on a hosted model costs the user money: prices, a limit and a question first.
+  const paid = hosted && runOpts.runType === "code-check" ? hostedSpend(runOpts) : null;
 
   // The queue runs outside this page; while it runs, show its current job in the live view.
   const queue = useBenchQueue();
@@ -356,6 +358,7 @@ export default function Benchmarks() {
       );
       if (!ok) return;
     }
+    if (hosted && paid && (paid.problem || !window.confirm(paidRunQuestion(hosted.base_url, hosted.model, runOpts.passes, paid.spend)))) return;
     setReadyMessage(null);
     setError(null);
     setDoneMessage(null);
@@ -394,6 +397,7 @@ export default function Benchmarks() {
           levels: levels.length ? levels : null,
           agent_turns: runOpts.runType === "multi-agent" ? runOpts.agentTurns : null,
           passes: runOpts.runType === "code-check" ? runOpts.passes : null,
+          ...(paid ? { spend: paid.spend } : {}),
           label: runOpts.label || null,
           gpu_sampling: true,
         });
@@ -665,6 +669,12 @@ export default function Benchmarks() {
               <RunTypeOptions value={runOpts} onChange={setRunOpts} disabled={running} />
             </div>
             {selectedProfileName && runOpts.runType !== "thinking-pair" && <p className="small muted">Thinking comes from the profile.</p>}
+            {paid && (paid.problem ? <Notice tone="warn">{paid.problem}</Notice> : (
+              <p className="small muted">
+                The hosted model gets the same ten projects as a local one. Its provider charges your account and decides how much it thinks, so the profile and thinking above are not used.
+                {paid.spend.price ? "" : " Fill in the prices from its price page to see the cost and to set a limit."} When it finishes, tick this result and a local code check in the history and compare them.
+              </p>
+            ))}
             {currentEngine?.kind === "strata" && !hosted && (
               <p className="small muted">
                 Strata runs this with its own run config: MTP drafting and the context are whatever that config sets, so there is nothing to switch on here. To test another context, start Strata with a run config made for it. With one slot (its default) Strata serves one request at a time, so the parallel tests and the multi-agent levels show requests queueing, not a fault.
@@ -680,7 +690,7 @@ export default function Benchmarks() {
               <p className="small muted">{selectedModel} is not loaded yet; the engine loads it with its own default context, which may be smaller than the {tokensText(ctxCheck.needed)} this suite needs.</p>
             )}
             <div className="row">
-              <Button type="submit" variant="primary" icon="play" disabled={running || queueActive || (!hosted && (!selectedEngineUrl || !selectedModel))} aria-describedby={!running && !queueActive && !hosted && (!selectedEngineUrl || !selectedModel) ? "run-blocked" : undefined}>
+              <Button type="submit" variant="primary" icon="play" disabled={running || queueActive || !!paid?.problem || (!hosted && (!selectedEngineUrl || !selectedModel))} aria-describedby={!running && !queueActive && !hosted && (!selectedEngineUrl || !selectedModel) ? "run-blocked" : undefined}>
                 Run
               </Button>
               <Button

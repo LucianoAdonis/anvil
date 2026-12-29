@@ -625,6 +625,7 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
                 levels,
                 agent_turns,
                 passes,
+                spend: Default::default(),
                 label: c.get("label"),
                 gpu_sampling: Some(true),
             };

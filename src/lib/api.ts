@@ -1363,6 +1363,10 @@ export interface CodeCheckReport {
   context: number | null;
   /** The GPU only, not the whole PC. */
   gpu_wh_per_solved: number | null;
+  usage?: { replies: number; unreported: number; input_tokens: number; cached_tokens: number; output_tokens: number };
+  price?: Price;
+  /** Reported tokens at the typed prices: an estimate, not a bill. */
+  cost_usd?: number;
   items: CodeCheckItem[];
 }
 
@@ -1544,6 +1548,20 @@ export interface RunTypeInfo {
   description: string;
 }
 
+/** US dollars per million tokens. Without a cached price, cached input is priced in full. */
+export interface Price {
+  input_per_m: number;
+  cached_per_m: number | null;
+  output_per_m: number;
+}
+
+/** What a run on a hosted model may cost (crates/anvil-core/src/bench/cost.rs). */
+export interface Spend {
+  price: Price | null;
+  /** Start no further request once the run has cost this much. Needs `price`. */
+  limit_usd: number | null;
+}
+
 export interface TypedBenchRequest {
   run_type: BenchRunType;
   base_url: string;
@@ -1559,6 +1577,8 @@ export interface TypedBenchRequest {
   agent_turns: number | null;
   /** Code check: times to run the whole set (1 to 5). */
   passes?: number | null;
+  /** Code check on a hosted model. */
+  spend?: Spend;
   label: string | null;
   gpu_sampling: boolean | null;
 }
@@ -1668,7 +1688,23 @@ export interface CheckRow {
   b_seconds: number;
 }
 
+export interface CodeSide {
+  hosted: boolean;
+  solved: number;
+  tasks: number;
+  passes: number;
+  total_s: number;
+  median_seconds: number;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  cost_usd: number | null;
+  /** The GPU only, not the whole PC. */
+  gpu_wh: number | null;
+}
+
 export interface Comparison {
+  /** Two Code checks of the same tasks and number of runs. */
+  code?: { a: CodeSide; b: CodeSide } | null;
   checks?: CheckRow[];
   /** Allowlisted measurements only, ready to preview and save locally. */
   private_markdown?: string | null;

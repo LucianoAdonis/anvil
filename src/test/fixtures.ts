@@ -439,6 +439,18 @@ export const codeCheckResult: BenchResult = {
   },
 };
 
+/** The same tasks on a hosted model, with typed prices. */
+export const hostedCodeCheckResult: BenchResult = {
+  ...codeCheckResult, id: "20261229-150000-frontier-1-code-check-cd56", model: "frontier-1", engine: "openai",
+  endpoint: "remote", engine_version: null, engine_state: undefined, profile: null, hardware: null, thinking: "default", thinking_requested: "default",
+  code_check: {
+    ...codeCheckResult.code_check!, solved: 3, median_seconds: 9.4, total_s: 31.2, tool_calls: 16, failed_calls: 0, gpu_wh_per_solved: null,
+    usage: { replies: 18, unreported: 0, input_tokens: 61200, cached_tokens: 42000, output_tokens: 5100 },
+    price: { input_per_m: 5, cached_per_m: 0.5, output_per_m: 25 }, cost_usd: 0.2445,
+    items: codeCheckResult.code_check!.items.map((i) => ({ ...i, solved: true, problem: null, hidden_passed: i.hidden_total, seconds: i.seconds / 2.8 })),
+  },
+};
+
 export const agentResult: BenchResult = {
   ...base, id: "20261129-140000-qwen-multi-agent-ef56", suite: "multi-agent", run_type: "multi-agent",
   thinking_observed: observedOff,

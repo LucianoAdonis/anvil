@@ -188,6 +188,7 @@ pub fn request(r: &BenchResult, selected: &Target, refreshed: &[Target]) -> Resu
         levels: plan.levels,
         agent_turns: plan.agent_turns,
         passes: plan.passes,
+        spend: Default::default(),
         label: r.label.clone(),
         gpu_sampling: Some(true),
     })
