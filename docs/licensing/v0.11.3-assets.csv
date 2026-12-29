@@ -1,0 +1,55 @@
+file,sha256,review
+src/assets/engines/gpt4all.svg,e49a7fbae601a35a51934b3c27f4e7f207d8488e639aa34a26b975b80b79890d,mark: review docs/ENGINE-LOGOS.md
+src/assets/engines/jan.png,959cc9db27d57d34b516b9abef28c3240b1dc836c50f6ffafa9215beb699c81b,mark: review docs/ENGINE-LOGOS.md
+src/assets/engines/koboldcpp.png,335bb52330278879375f44dc5e73f3eb2d1485fd25614910131bb1305feda894,mark: review docs/ENGINE-LOGOS.md
+src/assets/engines/lemonade.svg,bfa64b2b3f31977515f1380285a461d82abb54c0ec1a251b9358bd1000514b71,mark: review docs/ENGINE-LOGOS.md
+src/assets/engines/llamacpp.svg,ce48c0f8e98aa4099b6f04a65b76bc32bc00c8fa39d58f15da9b73905f1918f1,mark: review docs/ENGINE-LOGOS.md
+src/assets/engines/llamafile.png,2f10f7b91fa45a0afbac78bc22d05cdcf7f56dbefd56d24a33b97a35690d6539,mark: review docs/ENGINE-LOGOS.md
+src/assets/engines/llamaswap.png,60e887dc0dcf19f5c2561fefa9a966544a561d93fc17533c503b8de661b99e15,mark: review docs/ENGINE-LOGOS.md
+src/assets/engines/lmstudio.svg,18950f44a1ba87eb6de782ed6c7691de21c1bfebf0000c7c896240aed104ffef,mark: review docs/ENGINE-LOGOS.md
+src/assets/engines/magnitude.svg,3fda5dba60789a8c01d6553fb57b26ff04c4c7d56fbc741ca052f6c5213bbc3c,mark: review docs/ENGINE-LOGOS.md
+src/assets/engines/mlxlm.svg,cc4dc6a9d782f1a4f548fbcc77c7ae941176ef3468167d77bf7bada66f6771e1,mark: review docs/ENGINE-LOGOS.md
+src/assets/engines/msty.svg,57ac5cd86abbd4bfd9d58133d54b1eb3acb8a053384fd37f3d731477a2963251,mark: review docs/ENGINE-LOGOS.md
+src/assets/engines/ollama.svg,cfcdccd391bdff7c16b55eb9f6e13aa8b8bfe9f6e4a75a3a39783a6a1601c45f,mark: review docs/ENGINE-LOGOS.md
+src/assets/engines/sglang.svg,81845047ea758e70001f9f5399890757f236206152a33117fdd4559e48b0896f,mark: review docs/ENGINE-LOGOS.md
+src/assets/engines/strata.svg,5e8be1beff8b552b17fcb0364481d077c8628339be5caffd1375228afb47dfe7,mark: review docs/ENGINE-LOGOS.md
+src/assets/engines/textgen.png,05f7583bfb4e3ca80b8356a9023636d2d9e51fddeeb718f24e3748fa1014527b,mark: review docs/ENGINE-LOGOS.md
+src/assets/engines/vllm.svg,12a0812e247cef4b31160e0d0267142ffe491491537f3e275d8bc645b61eb1a8,mark: review docs/ENGINE-LOGOS.md
+src/assets/integrations/aider.png,5bc9964c07b1570fc1b744cafd0d84c11b1dfe80d8c86693de3ccfaf05e7dbec,mark: review docs/INTEGRATION-LOGOS.md
+src/assets/integrations/continue.svg,1bc34eaf4ebc596014c69f43ad40b2514cce84afa09dfadeae7d692702c34f83,mark: review docs/INTEGRATION-LOGOS.md
+src/assets/integrations/curl.svg,e1686432a1d35991f4a48b8a4ccaaa9d5a009c9ad116b2accd4e0e5b0389d417,mark: review docs/INTEGRATION-LOGOS.md
+src/assets/integrations/opencode.svg,db072128d0083dc590003042f59e4a8dca9eb62ce399c92380780242cd54db97,mark: review docs/INTEGRATION-LOGOS.md
+src/assets/integrations/python.svg,28950b4d9537b4596fcb2fc2f6fbbe120b6ddcb2a82f7e7a420a9157f97d2a98,mark: review docs/INTEGRATION-LOGOS.md
+src/assets/integrations/roo-code.svg,7cc42aa7092860c21944b854aa8e0f495d37f895c973b0b1655f5d3ca41b1f47,mark: review docs/INTEGRATION-LOGOS.md
+src/assets/integrations/zed.svg,c6f6b6b78dbab2d730cb56df7949a9720aa5b80bc2c01cfacdd3674f7f0c4a00,mark: review docs/INTEGRATION-LOGOS.md
+src/assets/tools/context7.svg,929514f6ba1133c75bf42abb8e1d8dada941c397490804a3bf047b5272b87ce3,mark: review docs/TOOL-LOGOS.md
+src/assets/tools/git.svg,1080a5430edb6278dc03e4b04efc16c8bed5b943408d648ad721a28836814220,mark: review docs/TOOL-LOGOS.md
+src/assets/tools/github.svg,bce494189797623c34e39a41c2c38a132bdca23ce4e6ac06b70116ed7e91ce26,mark: review docs/TOOL-LOGOS.md
+src/assets/tools/searxng.svg,c852f912d69550e4ba16a2c87eb7cc081d63bcf9a6d9d25aa3b5223561de428d,mark: review docs/TOOL-LOGOS.md
+public/favicon-32.png,447e9b7954bdc33a857218b7bf267de93efbb95ad4971e0c289f1131e72e8fb1,Anvil artwork
+public/favicon.svg,25ef376a6b5968da515761f5099571eb958d70838c5956425b348820c67db1c9,Anvil artwork
+public/fonts/d-din/COPYING.txt,59e505e11e6da3ac3020eb6b4163f4d0382524183db660bf52a08234c764b2e5,D-DIN: OFL-1.1 and COPYING.txt
+public/fonts/d-din/D-DIN-Bold.woff2,9007288706aafe9616f96be4e856fe91722056c40ea579bbfcd95993a6e82e34,D-DIN: OFL-1.1 and COPYING.txt
+public/fonts/d-din/D-DIN.woff2,41b210fad6e9eaa120e032bb945a2e4cf30dece4de3657ec0dc42732ba472740,D-DIN: OFL-1.1 and COPYING.txt
+public/fonts/d-din/D-DINCondensed-Bold.woff2,ba78aaedb4ff282c63c1aa5e35a5fcfff69b1a349bba6dc7c040631069b4bc29,D-DIN: OFL-1.1 and COPYING.txt
+public/fonts/d-din/D-DINCondensed.woff2,662bb4d950dbe9772c180362867645a5100ee98599495354d006d84063dd1f96,D-DIN: OFL-1.1 and COPYING.txt
+public/fonts/d-din/README.md,e94ffe426366f6c977df8dab9fd8e2b95b93a3914638f1f022fb25421ada5f63,D-DIN: OFL-1.1 and COPYING.txt
+src-tauri/icons/128x128.png,2e695dc11119d4d9aa63509e539ce6b95f32431a1ff30a2d269f23e74c657343,Anvil artwork
+src-tauri/icons/128x128@2x.png,9473104562693455a5cb801cec9bf37fe143195c9c4e1a06b1affd4e17f926df,Anvil artwork
+src-tauri/icons/32x32.png,500ab0fe68f3dfdb33eac2a9768511149e073c62844d93ff82629fcf8cf0de5d,Anvil artwork
+src-tauri/icons/64x64.png,8426e59aa4d4dcd76f4b4a4c8c3628558485845ab78b5573e0ca58b850380628,Anvil artwork
+src-tauri/icons/Square107x107Logo.png,b2d9b92bfa4f670b0d66a351ff47d3a4936c5b8023477a93c447afbe6de5e7a0,Anvil artwork
+src-tauri/icons/Square142x142Logo.png,12db81f25c226617e574f88827245c54989cbdf79b2ed244272b277cf40403f2,Anvil artwork
+src-tauri/icons/Square150x150Logo.png,a85f15e21103210acedcff34f1c680f96ccac2af1c58d65449282ebd62657e9b,Anvil artwork
+src-tauri/icons/Square284x284Logo.png,7bf0fa282447f090c0f7cffd41f2721f31b7e5ac26d8ee3359770f85f88424e9,Anvil artwork
+src-tauri/icons/Square30x30Logo.png,a6ae49ae8e16b6f406f7a9b764dec75bfac9139f512a62f7aa56ebfbb4df9c12,Anvil artwork
+src-tauri/icons/Square310x310Logo.png,34627c8563afb583a4d997832fd4d8706bcb5572da874ca5d443db86bb605f70,Anvil artwork
+src-tauri/icons/Square44x44Logo.png,ef1b24501ee9e9aea4abffe7e6dd2b294018910cb211ea3a027d4f8231d4709e,Anvil artwork
+src-tauri/icons/Square71x71Logo.png,a2b9175aed01ab27ee97be50bfe79caf163185227202623cfbe503afc2a3a6ce,Anvil artwork
+src-tauri/icons/Square89x89Logo.png,c2668540a1501bad5cb4e7e41180ce5560848cd9b671680f03a0db2d779ac44e,Anvil artwork
+src-tauri/icons/StoreLogo.png,80bfe545a88f71192f9edfcfe66fac253f3eac5299780d9d84b8cad9891f400d,Anvil artwork
+src-tauri/icons/icon.icns,556f9fc830aa4cfb72d293a2bda4486a99046d16b78865b355088f62237e8d10,Anvil artwork
+src-tauri/icons/icon.ico,31a618f24cb3e7aa4de17416fbe9ebaa956fb0d684748b394c3e63c205707278,Anvil artwork
+src-tauri/icons/icon.png,cdd75efea61e8b70f6638cf5c05da9100e09404b802201a8952fbf364885ddf8,Anvil artwork
+cargo:webview2-com-sys@0.39.1/x64/WebView2LoaderStatic.lib,89c6b872783b8f6c3cedbff618adb42082d455c615453ae10cfc753f1e8f25d8,native input: see README.md
+cargo:windows_x86_64_msvc@0.53.1/lib/windows.0.53.0.lib,34b8a86432177dc82c1fe0d34a941502e27a3b3f36bd7e54d6b96a70530bb285,native input: see README.md

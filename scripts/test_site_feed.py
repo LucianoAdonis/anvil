@@ -29,6 +29,21 @@ class FeedTests(unittest.TestCase):
                 self.assertNotIn("<!-- feed:", page)
                 self.assertEqual(page.count("data-published="), len(snapshot["items"]))
 
+    def test_pilot_links_and_expiry(self):
+        snapshot = feed.build(feed.read_source(), 42)
+        news = next(row for row in snapshot["items"] if row["id"] == "repeat-engine-update")
+        slug = "llama-cpp-update"
+        article = next(row for row in snapshot["items"] if row["id"] == slug)
+        for lang, prefix in (("en", ""), ("es", "es/")):
+            self.assertIn(lang, news["body"])
+            self.assertIn('href="/' + prefix + 'blog/' + slug + '/"', feed.render_item(article, lang))
+            page = (feed.SITE / prefix / "index.html").read_text(encoding="utf-8")
+            self.assertIn('data-pilot-until="' + news["expires"] + '"', page)
+            post = (feed.SITE / prefix / "blog" / slug / "index.html").read_text(encoding="utf-8")
+            self.assertIn("issues/new?template=benchmark-pilot.yml", post)
+            self.assertIn("issues/new?template=benchmark-submission.yml", post)
+        self.assertTrue((feed.SITE.parent / ".github/ISSUE_TEMPLATE/benchmark-pilot.yml").is_file())
+
     def test_escaped_content_canonical_links_and_language_fallback(self):
         item = feed.render_item(self.listing, "es")
         self.assertIn('href="https://github.com/team/sample"', item)

@@ -9,6 +9,8 @@ on:
       - "site/**"
       - "data/feed.json"
       - "scripts/site_feed.py"
+      - "scripts/windows_distribution.py"
+      - "docs/licensing/**"
       - "docs/screenshots/**"
       - ".github/workflows/pages.yml"
       # The speed simulator (site/simulator/) is built from these on every deploy.
@@ -65,6 +67,7 @@ jobs:
           mkdir -p _site/screenshots
           cp -r site/. _site/
           python3 scripts/site_feed.py --revision "$GITHUB_RUN_NUMBER" --out _site
+          python3 scripts/windows_distribution.py stage _site/licenses/windows
           # Blog post sources; the generated pages are already in site/blog/ and site/es/blog/.
           rm -rf _site/blog/posts
           # The dataset, offered for download on the simulator page.

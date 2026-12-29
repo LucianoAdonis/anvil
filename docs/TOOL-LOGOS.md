@@ -18,7 +18,13 @@ attributes, external references, `<foreignObject>`, `<image>` and `<metadata>`, 
 `viewBox`. Every logo is a trademark of its owner. Anvil is not affiliated with, sponsored by or
 endorsed by any of these projects or companies; a logo only identifies the tool a card is for.
 
-## Logos
+## Artwork shipped after v0.11.3
+
+The 29 December 2026 review keeps only the unmodified Git and GitHub marks for the corresponding integrations. The notices include the Git credit and Octicons license. Context7 and SearXNG now use initials. Other products use Anvil’s own letters or glyphs. A project code license or an official download alone does not establish logo permission. See the [current file list](licensing/assets.csv).
+
+## Historical sources for v0.11.3
+
+These records preserve provenance for the [original distribution](licensing/v0.11.3-assets.csv), including artwork since removed.
 
 Retrieved 2026-12-05. Each file was downloaded into its own empty folder, checked as above, and
 copied byte for byte.

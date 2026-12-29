@@ -35,6 +35,8 @@ Only Windows programs built from this repository, by the release workflow [`.git
 
 What may be signed, and with which product name and version, is fixed by the artifact configurations in [`.signpath/artifact-configurations/`](.signpath/artifact-configurations/). Engines and models that Anvil downloads for you (LM Studio, llama.cpp, Ollama, Strata, GGUF files) are other projects' software: Anvil never signs, bundles or mirrors them.
 
+The [Windows dependency review](docs/licensing/README.md) lists application inputs, installer components, [notices](docs/licensing/THIRD-PARTY-NOTICES.txt) and remaining checks. Individual third-party installer plugins are outside Anvil's signing requests.
+
 The macOS app and CLI are signed separately, with an Apple Developer ID ([docs/MACOS.md](docs/MACOS.md)). The in-app updater checks its own signature on every update, independent of code signing ([docs/SIGNING.md](docs/SIGNING.md)).
 
 ## Team roles

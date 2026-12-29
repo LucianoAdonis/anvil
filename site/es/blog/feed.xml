@@ -5,8 +5,16 @@
   <link href="https://anvil.neorgon.com/es/blog/feed.xml" rel="self" />
   <link href="https://anvil.neorgon.com/es/blog/" />
   <id>https://anvil.neorgon.com/es/blog/</id>
-  <updated>2026-12-26T00:00:00Z</updated>
+  <updated>2026-12-29T00:00:00Z</updated>
   <author><name>Anvil</name></author>
+  <entry>
+    <title>¿Cambió la espera hasta el primer token al actualizar llama.cpp?</title>
+    <link href="https://anvil.neorgon.com/es/blog/llama-cpp-update/" />
+    <id>https://anvil.neorgon.com/es/blog/llama-cpp-update/</id>
+    <published>2026-12-29T00:00:00Z</published>
+    <updated>2026-12-29T00:00:00Z</updated>
+    <summary>Buscamos cinco personas para comparar dos versiones en su equipo. Mide por separado la espera y la velocidad de generación.</summary>
+  </entry>
   <entry>
     <title>Dos agentes de programación pasaron la primera prueba. ¿Y al repetirla?</title>
     <link href="https://anvil.neorgon.com/es/blog/how-many-coding-agents/" />

@@ -14,6 +14,8 @@ Direct downloads of the newest release: [Windows installer](https://anvil.neorgo
 2. Change one thing, such as the engine build. Load the same model file and open the original result. Choose [**Repeat this test**](docs/BENCHMARKS.md#repeat-this-test).
 3. Check the build, context, parallel slots and thinking setting. Choose **Run repeat**. Anvil saves a new result and opens **What changed**. Check the wait for the first token separately from writing speed. If a change falls within noise, repeat before deciding.
 
+Updating llama.cpp? [Try a before-and-after check and share what you found](docs/REPEAT-FIELD-GUIDE.md) · [Guía en español](docs/REPEAT-FIELD-GUIDE.md#en-español). Regressions and unchanged results are welcome. Sharing is optional.
+
 On [one reference PC](docs/RESULTS-exia.md#a-qwen38-27b-fully-on-the-gpu), a short chat and a 4K prompt both generated about 72 tokens per second. The wait for the first token went from 0.25 to 1.16 seconds. [How Anvil measures a run](docs/BENCHMARKS.md).
 
 In [Anvil 0.11.0](docs/releases/0.11.0.md), open **Home → Latest results → [Change plans](docs/CHANGE-PLANS.md)** before step 2 to set a deadline and record what you plan to change. [Choose a check](docs/CHOOSING-A-CHECK.md) for noisy results, repeated failures or hardware estimates.
@@ -218,6 +220,8 @@ Most of `anvil-core`'s parsers and the UI pages were written by a local model (Q
 ## License
 
 [MIT](LICENSE). The license covers only original repository content. Model weights and third-party software that Anvil downloads remain under their own licenses and terms.
+
+See the [Windows dependency and installer review](docs/licensing/README.md) and [third-party notices](docs/licensing/THIRD-PARTY-NOTICES.txt) for bundled components. [Download the Windows source archive and notices](https://anvil.neorgon.com/licenses/windows/). In builds after v0.11.3, use `anvil licenses` for an offline copy of the Windows notices.
 
 ## Screenshots and website
 

@@ -406,6 +406,15 @@ jobs:
           args=()
           if [ "$HAS_APPLE_CERT" != "true" ]; then args+=(--unsigned); fi
           bash scripts/package-macos-cli.sh target/release/anvil cli-assets "$version" "${args[@]}"
+      - name: Inspect final Windows installers and CLI before publication
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          if [ "$WIN_SIGNER" = signpath ]; then
+            python scripts/windows_distribution.py inspect signpath/signed-installers/*-setup.exe signpath/signed-installers/*.msi target/release/anvil.exe
+          else
+            python scripts/windows_distribution.py inspect target/release/bundle/nsis/*-setup.exe target/release/bundle/msi/*.msi target/release/anvil.exe
+          fi
       - name: Upload the CLI
         shell: bash
         env:
@@ -428,6 +437,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+      - name: Include Windows notices and matching source with the draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/windows_distribution.py stage windows-source
+          gh release upload "$GITHUB_REF_NAME" windows-source/Anvil-windows-source.zip windows-source/THIRD-PARTY-NOTICES.txt --clobber
       - name: Plain download names
         # Renames the installers to names without the version, so
         # github.com/<repo>/releases/latest/download/<name> always serves the newest one and the

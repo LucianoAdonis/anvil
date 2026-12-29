@@ -239,6 +239,15 @@ jobs:
           if (-not $running) { throw 'Anvil did not stay up at the expected path' }
           $actual = (Get-Item $env:EXE).VersionInfo.ProductVersion
           if ($actual -ne $latest) { throw "Installed $actual instead of $latest" }
+          if ([version]$latest -gt [version]'0.11.3') {
+            $notices = Join-Path (Split-Path $env:EXE) 'THIRD-PARTY-NOTICES.txt'
+            $hash = (Get-FileHash -LiteralPath $notices -Algorithm SHA256 -ErrorAction Stop).Hash
+            $url = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:LATEST"
+            $assets = (Invoke-RestMethod -Uri $url -ErrorAction Stop).assets
+            $expected = ($assets | Where-Object name -eq 'THIRD-PARTY-NOTICES.txt').digest
+            if ("sha256:$hash" -ne $expected) { throw 'Installed notices differ from release' }
+            "Verified installed third-party notices $hash"
+          }
           if ($installed -ne $latest -and $running.Id -contains $p.Id) { throw 'Original process still running' }
           "Confirmed product version $actual in process $($running.Id), initial process was $($p.Id)"
           "Anvil $latest stayed up for 30 seconds at $env:EXE"
