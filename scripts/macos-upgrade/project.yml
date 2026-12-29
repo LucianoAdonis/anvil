@@ -1,0 +1,22 @@
+name: Upgrade
+targets:
+  UpgradeTests:
+    type: bundle.ui-testing
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources: [UpgradeTests.swift]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: org.neorgon.AnvilUpgradeTests
+      GENERATE_INFOPLIST_FILE: YES
+      SWIFT_VERSION: "5.0"
+      CODE_SIGN_IDENTITY: "-"
+schemes:
+  Upgrade:
+    build:
+      targets:
+        UpgradeTests: [test]
+    test:
+      targets: [UpgradeTests]
+      environmentVariables:
+        ANVIL_TEST_APP: ${ANVIL_TEST_APP}
+        ANVIL_TEST_VERSION: ${LATEST}
