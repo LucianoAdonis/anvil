@@ -36,8 +36,10 @@ final class UpgradeTests: XCTestCase {
                 XCTAssertTrue(next.buttons[version].firstMatch.waitForExistence(timeout: 40), next.debugDescription)
                 // Capture only Anvil, before any interaction with the new window.
                 let screenshot = next.windows.firstMatch.screenshot()
-                try screenshot.pngRepresentation.write(to: url.deletingLastPathComponent()
-                    .appendingPathComponent("Anvil-after-upgrade.png"))
+                let capture = XCTAttachment(data: screenshot.pngRepresentation, uniformTypeIdentifier: "public.png")
+                capture.name = "Anvil-after-upgrade"
+                capture.lifetime = .keepAlways
+                add(capture)
                 print("Verified \(version) in restarted window, process \(current.processIdentifier)")
                 return
             }

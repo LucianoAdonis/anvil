@@ -21,7 +21,7 @@ done
 grep -F "Anvil ${TAG#v} starting on macos x86_64" "$log"
 grep -F "update ${LATEST#v} downloaded (" "$log"
 xcodebuild -scheme Upgrade -project upgrade-test/Upgrade.xcodeproj -destination platform=macOS \
-  -derivedDataPath "$RUNNER_TEMP/test-build" test-without-building
+  -derivedDataPath "$RUNNER_TEMP/test-build" -resultBundlePath upgrade.xcresult test-without-building
 
 grep -F "installing update ${LATEST#v}" "$log"
 grep -F "Anvil ${LATEST#v} starting on macos x86_64" "$log"
@@ -52,3 +52,10 @@ trap 'diskutil eject "$RUNNER_TEMP/reference" >/dev/null' EXIT
 diff -qr reference/Anvil.app "$app"
 echo "All updated bundle files match the fresh $LATEST disk image"
 find "$app" -type f -exec shasum -a 256 {} +
+
+# Export only our app-window attachment. Automatic XCTest screenshots can
+# include the rest of the runner desktop and must stay on the runner.
+xcrun xcresulttool export attachments --path upgrade.xcresult --output-path captures
+capture=$(jq -er '[.[].attachments[] | select(.suggestedHumanReadableName | contains("Anvil-after-upgrade")) |
+  .exportedFileName] | if length == 1 then .[0] else error("Expected one Anvil window capture") end' captures/manifest.json)
+cp "captures/$capture" Anvil-after-upgrade.png
