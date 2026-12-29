@@ -407,7 +407,8 @@ pub fn find_installation(kind: EngineKind, engines_dir: &Path) -> Installation {
     // So does the version picked for the engines that keep several.
     let found = super::kept::chosen(engines_dir, kind, Os::current())
         .or_else(|| default_path(kind, engines_dir))
-        .or_else(|| super::kept::newest(engines_dir, kind, Os::current()));
+        .or_else(|| super::kept::newest(engines_dir, kind, Os::current()))
+        .or_else(|| (kind == EngineKind::LlamaCpp).then(|| super::builds::newest_server(engines_dir, &super::builds::build_folders())).flatten());
     Installation { kind, installed: found.is_some(), path: found.map(|p| p.display().to_string()) }
 }
 

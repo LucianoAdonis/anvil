@@ -435,7 +435,10 @@ pub fn tradeoff_line(p: &Profile) -> String {
     let mut parts: Vec<String> = Vec::new();
     if let Some(n) = p.parallel.filter(|n| *n > 1) {
         let each = p.context.map(|c| format!(" ({} each)", ctx_text(c))).unwrap_or_default();
-        parts.push(format!("{n} slots: more output in total, but each turn is slower and the context is split {n} ways{each}"));
+        parts.push(match p.total_context() {
+            Some(total) if crate::command_import::pooled_context(&p.args) => format!("{n} slots: more output in total, but each turn is slower and they share one pool of {} of context", ctx_text(total)),
+            _ => format!("{n} slots: more output in total, but each turn is slower and the context is split {n} ways{each}"),
+        });
     }
     match p.thinking {
         Thinking::On => parts.push("thinking on: better on hard questions, but much slower (thinking off ran a 20-page extraction job 4.2 times faster; measured on the author's RTX 5090 PC, 2026-11-28, n=1 job each way)".into()),
@@ -626,6 +629,8 @@ mod tests {
         many.parallel = Some(4);
         many.context = Some(32_768);
         many.thinking = Thinking::On;
+        let pooled = Profile { context: Some(8192), args: vec!["-kvu".into()], ..many.clone() };
+        assert!(tradeoff_line(&pooled).contains(&format!("one pool of {}K", 8 * many.parallel.unwrap())), "{}", tradeoff_line(&pooled));
         let line = tradeoff_line(&many);
         assert!(line.starts_with("4 slots: more output in total"), "{line}");
         assert!(line.contains("thinking on") && line.ends_with('.'));

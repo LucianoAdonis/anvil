@@ -317,6 +317,10 @@ pub(crate) fn from_words(words: Vec<String>, home: Option<&Path>) -> Result<Comm
             "--cache-ram" => set(&mut p.cache_ram_mib, v),
             _ => None,
         };
+        // Anvil adds this level itself, so its own command line comes back without it.
+        if matches!(flag.as_str(), "-lv" | "--verbosity" | "--log-verbosity") && v == "4" {
+            continue;
+        }
         if known.is_none() {
             raw.extend([flag, value]);
         }
@@ -326,9 +330,7 @@ pub(crate) fn from_words(words: Vec<String>, home: Option<&Path>) -> Result<Comm
     p.context = total.map(|t| match p.parallel {
         Some(n) if n > 1 => {
             let each = t / u64::from(n);
-            // One pool for every slot: a single request may use all of it.
-            let pooled = raw.iter().any(|a| a == "-kvu" || a == "--kv-unified");
-            notes.push(if pooled {
+            notes.push(if pooled_context(&raw) {
                 format!("{n} slots share one pool of {t} tokens, and one request can use all of it. Anvil's Context field counts per slot, so it says {each}.")
             } else {
                 format!("{n} slots share {t} tokens of context, so each one gets {each}.")
@@ -382,6 +384,11 @@ pub(crate) fn from_words(words: Vec<String>, home: Option<&Path>) -> Result<Comm
     Ok(CommandImport { profile: p, notes, problems })
 }
 
+/// One pool of context for every slot: a single request may use all of it.
+pub(crate) fn pooled_context(args: &[String]) -> bool {
+    args.iter().any(|a| a == "-kvu" || a == "--kv-unified")
+}
+
 fn is_kv(v: &str) -> bool {
     KV_CACHE_TYPES.iter().any(|t| t.eq_ignore_ascii_case(v))
 }
@@ -394,7 +401,7 @@ fn takes_value(flag: &str) -> bool {
         "-t", "--threads", "-tb", "--threads-batch", "-lm", "--load-mode", "-fitt", "--fit-target", "-ts", "--tensor-split", "-mg", "--main-gpu",
         "-mm", "--mmproj", "-md", "--model-draft", "--spec-draft-model", "--draft", "--draft-n", "--draft-max", "--spec-draft-n-max", "--draft-min",
         "--draft-n-min", "--spec-draft-n-min", "-rea", "--reasoning", "--reasoning-budget", "--temp", "--temperature", "--top-k", "--top-p", "--min-p",
-        "--repeat-penalty", "--spec-type", "--moe-cache-mib", "--cache-ram",
+        "--repeat-penalty", "--spec-type", "--moe-cache-mib", "--cache-ram", "-lv", "--verbosity", "--log-verbosity",
     ];
     FLAGS.contains(&flag)
 }
@@ -548,8 +555,6 @@ mod tests {
             let line = args.iter().map(|a| quote_arg(a)).collect::<Vec<_>>().join(" ");
             let mut back = read(&format!("llama-server {line}")).profile;
             back.name = full.name.clone();
-            // The log level Anvil adds for itself is a flag like any other here.
-            back.args.retain(|a| a != "-lv" && a != "4");
             assert_eq!(back, full);
         }
     }

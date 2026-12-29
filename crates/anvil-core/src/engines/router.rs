@@ -345,7 +345,7 @@ pub fn dedupe(entries: Vec<RouterEntry>) -> (Vec<RouterEntry>, Vec<(String, Stri
         match clash {
             Some(k) => {
                 let name = entry_names(k).into_iter().find(|n| names.contains(n)).unwrap_or_default();
-                left.push((e.key.clone(), format!("its router name \"{name}\" is already {}'s", k.key)));
+                left.push((e.key.clone(), format!("its router name \"{name}\" is already {}'s, so rename it or change its --alias", k.key)));
             }
             None => kept.push(e),
         }
