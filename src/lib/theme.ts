@@ -8,6 +8,7 @@
 //
 // The choice is saved in settings (the source of truth) and cached in localStorage so the
 // first frame already has the right colours, before settings come back from Rust.
+import { msg } from "./i18n";
 import { useSyncExternalStore } from "react";
 import { api } from "./api";
 
@@ -15,9 +16,9 @@ export type ThemeChoice = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
 
 export const THEME_CHOICES: { id: ThemeChoice; label: string; icon: "monitor" | "sun" | "moon" }[] = [
-  { id: "system", label: "System", icon: "monitor" },
-  { id: "light", label: "Light", icon: "sun" },
-  { id: "dark", label: "Dark", icon: "moon" },
+  { id: "system", label: msg("System"), icon: "monitor" },
+  { id: "light", label: msg("Light"), icon: "sun" },
+  { id: "dark", label: msg("Dark"), icon: "moon" },
 ];
 
 const CACHE_KEY = "anvil.theme";

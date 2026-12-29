@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { engineOpsApi, ENGINE_NAMES, type EngineKind, type ModelActionOutcome, type RunPlan, type RunTarget } from "../../lib/api";
 import { getEngineSnapshot } from "../../lib/engineStatus";
@@ -86,7 +87,7 @@ export default function RunModelButton({ target, label, size = "sm", variant, on
       setOutcome(out);
       const settled = await followOutcome(out.engine, out);
       if (settled.result !== "ready") {
-        setError(withConsoleHint(settled.message ?? `${ENGINE_NAMES[out.engine]} stopped before it was ready.`));
+        setError(withConsoleHint(settled.message ?? t("{engine} stopped before it was ready.", { engine: ENGINE_NAMES[out.engine] })));
       }
     } catch (e) {
       const reason = errorText(e);
@@ -112,21 +113,21 @@ export default function RunModelButton({ target, label, size = "sm", variant, on
 
   return (
     <>
-      <Button size={size} variant={variant} icon="play" onClick={start} aria-label={`Run ${label}`} title="Review how to load this model">Run</Button>
+      <Button size={size} variant={variant} icon="play" onClick={start} aria-label={t("Run {label}", { label })} title={t("Review how to load this model")}>{t("Run")}</Button>
       {open && (
-        <Modal title={`Run ${label}`} onClose={close} className="run-dialog" width={560}>
+        <Modal title={t("Run {label}", { label })} onClose={close} className="run-dialog" width={560}>
           <div className="stack">
             <div role="status">
-              {plan === undefined && <p>Checking installed engines for this model… This can take a few seconds. Nothing loads until you confirm.</p>}
+              {plan === undefined && <p>{t("Checking installed engines for this model… This can take a few seconds. Nothing loads until you confirm.")}</p>}
               {plan && busy && (
-                <p>{outcome ? `Waiting for ${ENGINE_NAMES[outcome.engine]} to answer…` : `Loading the model into memory with ${ENGINE_NAMES[plan.engine]}…`} Larger models can take longer. You can hide this window while loading continues.</p>
+                <p>{outcome ? t("Waiting for {engine} to answer…", { engine: ENGINE_NAMES[outcome.engine] }) : t("Loading the model into memory with {engine}…", { engine: ENGINE_NAMES[plan.engine] })}{" "}{t("Larger models can take longer. You can hide this window while loading continues.")}</p>
               )}
-              {ready && <p>{pick ? "Ready to chat." : "Model loaded. Choose the running engine and model in Chat."}</p>}
+              {ready && <p>{pick ? t("Ready to chat.") : t("Model loaded. Choose the running engine and model in Chat.")}</p>}
             </div>
             {error && <Notice tone="error">{error}</Notice>}
             {plan === null && !error && (
               <Notice tone="warn">
-                No installed engine can run this model yet. Check Engines for llama.cpp or LM Studio for a GGUF file, Ollama for a tag or MLX-LM for an MLX folder on Apple Silicon.
+                {t("No installed engine can run this model yet. Check Engines for llama.cpp or LM Studio for a GGUF file, Ollama for a tag or MLX-LM for an MLX folder on Apple Silicon.")}
               </Notice>
             )}
             {plan && !outcome && !busy && !error && (
@@ -135,10 +136,10 @@ export default function RunModelButton({ target, label, size = "sm", variant, on
                 {plan.decision && <DecisionNote decision={plan.decision} model onUsePort={usePort} onReplace={replace} />}
                 {plan.steps.length > 0 && !refusedPlan && (
                   <>
-                    {showBasics && <p>Run loads the model so you can chat with it. You can close it later from Engines.</p>}
+                    {showBasics && <p>{t("Run loads the model so you can chat with it. You can close it later from Engines.")}</p>}
                     {plan.steps.map((step, i) => /^POST\s/.test(step) ? (
                       <details key={i} open={!showBasics}>
-                        <summary>Technical details of the request</summary>
+                        <summary>{t("Technical details of the request")}</summary>
                         <div className="cmd">{step}</div>
                       </details>
                     ) : <div key={i} className="cmd">{step}</div>)}
@@ -150,22 +151,22 @@ export default function RunModelButton({ target, label, size = "sm", variant, on
             {outcome && said && !error && (
               <Notice tone={busy ? "info" : said.tone}>
                 {sentence(said.text)}
-                {outcome.base_url && <details open={isExpert}><summary>Engine address</summary><code>{outcome.base_url}</code></details>}
+                {outcome.base_url && <details open={isExpert}><summary>{t("Engine address")}</summary><code>{outcome.base_url}</code></details>}
                 {said.detail && <> <span className="small">{said.detail}</span></>}
               </Notice>
             )}
             <div className="row" style={{ justifyContent: "flex-end" }}>
-              <Button variant={ready ? "ghost" : "secondary"} onClick={close}>{busy ? "Hide" : ready || error ? "Close" : "Cancel"}</Button>
-              {(plan === null || error || refusedPlan || refusal) && <Button icon="engine" onClick={() => leave("engines")}>Open Engines</Button>}
-              {(error || plan === null) && <Button icon="refresh" onClick={() => void planFor(planned)}>Check again</Button>}
+              <Button variant={ready ? "ghost" : "secondary"} onClick={close}>{busy ? t("Hide") : ready || error ? t("Close") : t("Cancel")}</Button>
+              {(plan === null || error || refusedPlan || refusal) && <Button icon="engine" onClick={() => leave("engines")}>{t("Open Engines")}</Button>}
+              {(error || plan === null) && <Button icon="refresh" onClick={() => void planFor(planned)}>{t("Check again")}</Button>}
               {ready && (
                 <>
-                  {pick && <Button icon="benchmarks" onClick={() => leave("benchmarks", pick)}>Quick benchmark</Button>}
-                  <Button ref={chatButton} variant="primary" icon="chat" onClick={() => leave("chat", pick)}>{pick ? "Chat with it" : "Open Chat"}</Button>
+                  {pick && <Button icon="benchmarks" onClick={() => leave("benchmarks", pick)}>{t("Quick benchmark")}</Button>}
+                  <Button ref={chatButton} variant="primary" icon="chat" onClick={() => leave("chat", pick)}>{pick ? t("Chat with it") : t("Open Chat")}</Button>
                 </>
               )}
               {plan && !outcome && !error && !refusal && plan.steps.length > 0 && !refusedPlan && (
-                <Button variant="primary" icon="play" loading={busy} onClick={() => void run()}>Run with {ENGINE_NAMES[plan.engine]}</Button>
+                <Button variant="primary" icon="play" loading={busy} onClick={() => void run()}>{t("Run with {engine}", { engine: ENGINE_NAMES[plan.engine] })}</Button>
               )}
             </div>
           </div>

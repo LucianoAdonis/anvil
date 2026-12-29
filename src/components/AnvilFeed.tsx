@@ -1,3 +1,4 @@
+import { getLang, t } from "../lib/i18n";
 import { useEffect, useState } from "react";
 import { api, type FeedItem, type FeedLanguage, type FeedView } from "../lib/api";
 import { useGoTo } from "../lib/nav";
@@ -24,7 +25,7 @@ function preferredLanguage(): FeedLanguage {
     const saved = localStorage.getItem(LANGUAGE);
     if (saved === "en" || saved === "es") return saved;
   } catch { /* Storage may be disabled. */ }
-  return navigator.language.startsWith("es") ? "es" : "en";
+  return getLang();
 }
 
 function FeedRow({ item, language, open, hide }: {
@@ -39,7 +40,7 @@ function FeedRow({ item, language, open, hide }: {
   return (
     <li>
       <div className="feed-meta">
-        <Badge>{item.kind === "engine" ? "Listed engine" : item.kind === "article" ? "Blog" : "News"}</Badge>
+        <Badge>{item.kind === "engine" ? t("Listed engine") : item.kind === "article" ? t("Blog") : t("News")}</Badge>
         <time className="small subtle" dateTime={item.published}>
           {new Date(item.published).toLocaleDateString(language === "es" ? "es-CL" : "en-GB", {
             timeZone: "UTC", day: "numeric", month: "short", year: "numeric",
@@ -55,11 +56,11 @@ function FeedRow({ item, language, open, hide }: {
         {body && <p lang={lang} className="muted">{body}</p>}
         {item.kind === "engine" && (
           <div className="small subtle">
-            {item.platforms.map((p) => PLATFORMS[p] ?? p).join(" · ")} · GitHub / {item.repo} · Untested in Anvil
+            {t("{p} · GitHub / {repo} · Untested in Anvil", { p: item.platforms.map((p) => PLATFORMS[p] ?? p).join(" · "), repo: item.repo })}
           </div>
         )}
       </div>
-      <Button size="sm" variant="ghost" icon="x" aria-label={"Hide " + title} title="Hide this entry" onClick={hide} />
+      <Button size="sm" variant="ghost" icon="x" aria-label={t("Hide {title}", { title: title ?? "" })} title={t("Hide this entry")} onClick={hide} />
     </li>
   );
 }
@@ -86,7 +87,7 @@ export default function AnvilFeed({ enginesOnly = false }: { enginesOnly?: boole
     initial.then((local) => {
       if (active) setFeed(local);
     }).catch(() => {
-      if (active) setError("Could not read the local feed.");
+      if (active) setError(t("Could not read the local feed."));
     }).finally(() => {
       if (active) setBusy(false);
     });
@@ -101,9 +102,9 @@ export default function AnvilFeed({ enginesOnly = false }: { enginesOnly?: boole
       refreshing ??= api.feedRefresh().finally(() => { refreshing = undefined; });
       const next = await refreshing;
       setFeed(next);
-      setStatus(next.revision === feed?.revision ? "Up to date" : "Feed updated");
+      setStatus(next.revision === feed?.revision ? t("Up to date") : t("Feed updated"));
     } catch {
-      setError("Could not refresh the feed." + (feed ? " Showing the saved copy." : ""));
+      setError(feed ? t("Could not refresh the feed. Showing the saved copy.") : t("Could not refresh the feed."));
     } finally {
       setBusy(false);
     }
@@ -121,7 +122,7 @@ export default function AnvilFeed({ enginesOnly = false }: { enginesOnly?: boole
   const matching = items.filter((item) => item.kind === "engine" ? allPlatforms || item.platforms.includes(platform) : !enginesOnly);
   const visible = matching.filter((item) => !hidden.includes(itemKey(item)));
   const hiddenCount = matching.length - visible.length;
-  const open = (url: string) => void api.openFeedLink(url).catch(() => setError("Could not open the link in your browser."));
+  const open = (url: string) => void api.openFeedLink(url).catch(() => setError(t("Could not open the link in your browser.")));
 
   function remember(ids: string[]) {
     const recent = ids.slice(-200);
@@ -131,14 +132,14 @@ export default function AnvilFeed({ enginesOnly = false }: { enginesOnly?: boole
 
   return (
     <Section
-      title={enginesOnly ? "Engine listings" : "From Anvil"}
-      hint={<span role="status">{status || (feed ? feed.revision ? "Saved on this device" : "Included with Anvil" : "")}</span>}
+      title={enginesOnly ? t("Engine listings") : t("From Anvil")}
+      hint={<span role="status">{status || (feed ? feed.revision ? t("Saved on this device") : t("Included with Anvil") : "")}</span>}
       actions={<>
-        <Button size="sm" variant="ghost" onClick={switchLanguage} title="Change feed language">
+        <Button size="sm" variant="ghost" onClick={switchLanguage} title={t("Change feed language")}>
           {language === "en" ? "Español" : "English"}
         </Button>
-        <Button size="sm" icon="refresh" loading={busy} onClick={() => void refresh()} title="Check anvil.neorgon.com for news and engine listings">
-          Refresh feed
+        <Button size="sm" icon="refresh" loading={busy} onClick={() => void refresh()} title={t("Check anvil.neorgon.com for news and engine listings")}>
+          {t("Refresh feed")}
         </Button>
       </>}
     >
@@ -151,27 +152,27 @@ export default function AnvilFeed({ enginesOnly = false }: { enginesOnly?: boole
           ))}
         </ul>
       ) : feed && hiddenCount === 0 && (
-        <p className="muted">{enginesOnly ? "No current listings for this system." : "No current news or listings."}</p>
+        <p className="muted">{enginesOnly ? t("No current listings for this system.") : t("No current news or listings.")}</p>
       )}
       <div className="row small muted">
         {visible.length > 3 && (
           <button type="button" className="link-button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-            {expanded ? "Show less" : "Show all (" + visible.length + ")"}
+            {expanded ? t("Show less") : t("Show all ({count})", { count: visible.length })}
           </button>
         )}
         {hiddenCount > 0 && (
           <button type="button" className="link-button" onClick={() => remember(hidden.filter((id) => !matching.some((item) => itemKey(item) === id)))}>
-            Restore hidden ({hiddenCount})
+            {t("Restore hidden ({hiddenCount})", { hiddenCount })}
           </button>
         )}
         {enginesOnly && other && (
           <button type="button" className="link-button" aria-pressed={allPlatforms} onClick={() => setAllPlatforms(!allPlatforms)}>
-            {allPlatforms ? "This system only" : "All platforms"}
+            {allPlatforms ? t("This system only") : t("All platforms")}
           </button>
         )}
         {enginesOnly && visible.length > 0 && (
-          <span>Already running an OpenAI-compatible server? Add it in{" "}
-            <button type="button" className="link-button" onClick={() => goTo("settings", "engines")}>Settings → Extra servers</button>.
+          <span>{t("Already running an OpenAI-compatible server? Add it in")}{" "}
+            <button type="button" className="link-button" onClick={() => goTo("settings", "engines")}>{t("Settings → Extra servers")}</button>.
           </span>
         )}
       </div>

@@ -8,6 +8,7 @@ import remarkGfm from "remark-gfm";
 import rehypeSanitize from "rehype-sanitize";
 import rehypeHighlight from "rehype-highlight";
 import { chatApi } from "../../lib/api";
+import { t, useLang } from "../../lib/i18n";
 import { Icon } from "../ui";
 import { CopyButton } from "./CopyButton";
 
@@ -39,7 +40,7 @@ function CodeBlock({ node, children }: { node?: HastNode; children?: ReactNode }
     <div className="md-code">
       <div className="md-code-head">
         <span className="md-lang">{lang ?? "text"}</span>
-        <CopyButton text={hastText(node).replace(/\n$/, "")} label="Copy code" />
+        <CopyButton text={hastText(node).replace(/\n$/, "")} label={t("Copy code")} />
       </div>
       <pre>{children}</pre>
     </div>
@@ -92,6 +93,7 @@ const components: Components = {
 
 /** A reply as Markdown. Memoized: a finished message does not re-render while another streams. */
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
+  useLang();
   return (
     <div className="md">
       <ReactMarkdown remarkPlugins={[remarkGfm, remarkHtmlAsText]} rehypePlugins={[rehypeSanitize, [rehypeHighlight, { detect: false }]]} components={components}>

@@ -128,7 +128,7 @@ describe("Chat polish", () => {
 
     vi.mocked(chatApi.remove).mockClear();
     await userEvent.click(within(list).getByRole("button", { name: /folder actions for work/i }));
-    await userEvent.click(screen.getByRole("menuitem", { name: /delete all 1 chat in folder/i }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /delete all chats in folder \(1\)/i }));
     const dialog = screen.getByRole("dialog", { name: /delete every chat in work/i });
     await userEvent.click(within(dialog).getByRole("button", { name: /delete 1 chat/i }));
     await waitFor(() => expect(chatApi.remove).toHaveBeenCalledWith("c-kv"));

@@ -1,6 +1,7 @@
 // Home's "Get started" list for a machine that is not set up yet: five steps from an engine to a
 // first benchmark, each done or not from state Anvil already has, with one action on the current
 // step. It hides itself once every step is done, and never shows for experts.
+import { msg, t } from "../../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { api, chatApi, runnableFile, ENGINE_NAMES, type EngineInstall, type EngineStatus, type HardwareInfo, type LibraryFile, type SuggestedEntry } from "../../lib/api";
 import { bytes, errorText, modelName } from "../../lib/format";
@@ -28,11 +29,11 @@ export function currentStep(s: StepState): StepId | null {
 }
 
 const TITLES: Record<StepId, string> = {
-  engine: "Install an engine",
-  model: "Download a model",
-  load: "Run a model",
-  chat: "Chat with it",
-  bench: "Run the quick benchmark",
+  engine: msg("Install an engine"),
+  model: msg("Download a model"),
+  load: msg("Run a model"),
+  chat: msg("Chat with it"),
+  bench: msg("Run the quick benchmark"),
 };
 
 /** Whether an engine Anvil can run models with is on this PC (installed or answering). */
@@ -115,50 +116,50 @@ export function GettingStarted({ hardware, engines, installs, onInstalled, resul
   function action(id: StepId) {
     switch (id) {
       case "engine":
-        return advice ? <InstallEngineButton kind={advice.kind} size="sm" variant={variant} onDone={onInstalled} /> : <Button size="sm" variant={variant} onClick={() => goTo("engines")}>Open Engines</Button>;
+        return advice ? <InstallEngineButton kind={advice.kind} size="sm" variant={variant} onDone={onInstalled} /> : <Button size="sm" variant={variant} onClick={() => goTo("engines")}>{t("Open Engines")}</Button>;
       case "model":
         if (pending) return <span className="small">{downloadLine(pending)}</span>;
         if (first && !queued) {
           return (
             <>
-              <Button size="sm" variant={variant} icon="download" onClick={() => void queue(first)}>Download {first.model.name} ({bytes(first.model.bytes)})</Button>
-              <Button size="sm" variant="ghost" onClick={() => goTo("discover")}>Browse models</Button>
+              <Button size="sm" variant={variant} icon="download" onClick={() => void queue(first)}>{t("Download {name} ({model})", { name: first.model.name, model: bytes(first.model.bytes) })}</Button>
+              <Button size="sm" variant="ghost" onClick={() => goTo("discover")}>{t("Browse models")}</Button>
             </>
           );
         }
-        return <Button size="sm" variant={variant} icon="sparkles" onClick={() => goTo("discover")}>Find a model</Button>;
+        return <Button size="sm" variant={variant} icon="sparkles" onClick={() => goTo("discover")}>{t("Find a model")}</Button>;
       case "load":
         return file
           ? <RunModelButton size="sm" variant={variant} target={{ path: file.path, file_name: file.file_name, name: null }} label={file.file_name} onOpenChange={setRunOpen} />
-          : <Button size="sm" variant={variant} icon="models" onClick={() => goTo("models")}>Choose from library</Button>;
+          : <Button size="sm" variant={variant} icon="models" onClick={() => goTo("models")}>{t("Choose from library")}</Button>;
       case "chat":
-        return <Button size="sm" variant={variant} icon="chat" onClick={() => goTo("chat", pick ?? undefined)}>Chat</Button>;
+        return <Button size="sm" variant={variant} icon="chat" onClick={() => goTo("chat", pick ?? undefined)}>{t("Chat")}</Button>;
       case "bench":
-        return <Button size="sm" variant={variant} icon="benchmarks" onClick={() => goTo("benchmarks", pick ?? undefined)}>Quick benchmark</Button>;
+        return <Button size="sm" variant={variant} icon="benchmarks" onClick={() => goTo("benchmarks", pick ?? undefined)}>{t("Quick benchmark")}</Button>;
     }
   }
 
   function detail(id: StepId): string {
     switch (id) {
       case "engine":
-        return state.engine ? "An engine is on this PC." : advice ? `${ENGINE_NAMES[advice.kind]} is the one to start with here. ${advice.reason}` : "The program that loads a model and answers.";
+        return state.engine ? t("An engine is on this PC.") : advice ? t("{kind} is the one to start with here. {reason}", { kind: ENGINE_NAMES[advice.kind], reason: advice.reason }) : t("The program that loads a model and answers.");
       case "model":
-        return files.length ? `${files.length} available.` : loaded ? "Already loaded." : "Choose a GGUF file suited to this PC.";
+        return files.length ? files.length === 1 ? t("1 model available.") : t("{files} models available.", { files: files.length }) : loaded ? t("Already loaded.") : t("Choose a GGUF file suited to this PC.");
       case "load":
-        return loaded ? `${modelName(loaded.model.id)} is loaded in ${ENGINE_NAMES[loaded.engine.kind]}.` : file ? `Run loads ${file.file_name} in an installed engine.` : "Choose a model in your library, then select Run.";
+        return loaded ? t("{id} is loaded in {kind}.", { id: modelName(loaded.model.id), kind: ENGINE_NAMES[loaded.engine.kind] }) : file ? t("Run loads {file_name} in an installed engine.", { file_name: file.file_name }) : t("Choose a model in your library, then select Run.");
       case "chat":
-        return "Ask a question. Your chat history is stored on this PC.";
+        return t("Ask a question. Your chat history is stored on this PC.");
       case "bench":
-        return "About a minute: how fast it writes on this PC, and how long the first word takes.";
+        return t("About a minute: how fast it writes on this PC, and how long the first word takes.");
     }
   }
 
   const ids: StepId[] = ["engine", "model", "load", "chat", "bench"];
   return (
-    <section className="getting-started" aria-label="Get started">
+    <section className="getting-started" aria-label={t("Get started")}>
       <div className="section-head">
-        <h2>Get started</h2>
-        <span className="hint">{ids.filter((id) => state[id]).length} of 5 done</span>
+        <h2>{t("Get started")}</h2>
+        <span className="hint">{t("{id} of 5 done", { id: ids.filter((id) => state[id]).length })}</span>
       </div>
       {error && <Notice tone="error">{error}</Notice>}
       <SetupAll plan={plan} downloads={downloads} />
@@ -170,7 +171,7 @@ export function GettingStarted({ hardware, engines, installs, onInstalled, resul
             <li key={id} className={`gs-step${done ? " done" : ""}${current ? " current" : ""}`} aria-current={current ? "step" : undefined}>
               <span className="gs-mark" aria-hidden="true">{done ? <Icon name="check" size={13} /> : i + 1}</span>
               <span className="gs-text">
-                <span className="cell-main">{TITLES[id]}<span className="sr-only">{done ? ", done" : current ? ", next" : ""}</span></span>
+                <span className="cell-main">{t(TITLES[id])}<span className="sr-only">{done ? t(", done") : current ? t(", next") : ""}</span></span>
                 {(current || done) && <span className="small muted">{detail(id)}</span>}
               </span>
               {current && !settingUp && <span className="gs-action">{action(id)}</span>}

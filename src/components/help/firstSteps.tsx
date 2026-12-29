@@ -1,5 +1,6 @@
 // The newcomer's first steps, shared by Home's "Get started" list and the first-run guide: install
 // the recommended engine in place, queue the first model, and follow the download queue.
+import { t } from "../../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { api, ENGINE_NAMES, type DownloadItem, type EngineKind, type SuggestedEntry } from "../../lib/api";
 import { bytes, errorText, pct } from "../../lib/format";
@@ -10,7 +11,7 @@ import { Button, EmptyState, type ButtonVariant } from "../ui";
 
 /** The button's words say what it does: where the engine comes from. */
 export function installLabel(kind: EngineKind): string {
-  return kind === "llamacpp" ? "Install llama.cpp (official GitHub release)" : `Install ${ENGINE_NAMES[kind]}`;
+  return kind === "llamacpp" ? t("Install llama.cpp (official GitHub release)") : t("Install {kind}", { kind: ENGINE_NAMES[kind] });
 }
 
 /** Installs one engine and follows its job; `onDone` runs when it finished well. */
@@ -33,7 +34,7 @@ export function InstallEngineButton({ kind, variant = "primary", size, onDone }:
         onDoneRef.current?.();
       } else {
         setState("idle");
-        setError(e.message || "The install failed.");
+        setError(e.message || t("The install failed."));
       }
     }).then((fn) => { if (disposed) fn(); else off = fn; }).catch(() => {});
     return () => { disposed = true; off?.(); };
@@ -50,11 +51,11 @@ export function InstallEngineButton({ kind, variant = "primary", size, onDone }:
     }
   }
 
-  if (state === "done") return <span className="small">{ENGINE_NAMES[kind]} is installed.</span>;
+  if (state === "done") return <span className="small">{t("{kind} is installed.", { kind: ENGINE_NAMES[kind] })}</span>;
   return (
     <>
       <Button variant={variant} size={size} icon="download" loading={state === "busy"} onClick={() => void go()}>
-        {state === "busy" ? `Installing ${ENGINE_NAMES[kind]}` : installLabel(kind)}
+        {state === "busy" ? t("Installing {kind}", { kind: ENGINE_NAMES[kind] }) : installLabel(kind)}
       </Button>
       {error && <span className="small" role="alert" style={{ color: "var(--bad)" }}>{error}</span>}
     </>
@@ -87,8 +88,8 @@ export function activeDownload(items: DownloadItem[]): DownloadItem | null {
 /** "Downloading Qwen3.5-9B-Q4_K_M.gguf, 42% of 5.3 GiB" */
 export function downloadLine(i: DownloadItem): string {
   const name = i.path.split("/").pop() ?? i.path;
-  const verb = i.state === "paused" ? "Paused" : i.state === "queued" ? "Waiting to download" : "Downloading";
-  return i.total > 0 ? `${verb} ${name}, ${pct(i.downloaded / i.total)} of ${bytes(i.total)}` : `${verb} ${name}`;
+  const doing = i.state === "paused" ? t("Paused {name}", { name }) : i.state === "queued" ? t("Waiting to download {name}", { name }) : t("Downloading {name}", { name });
+  return i.total > 0 ? `${doing}, ${t("{percent} of {size}", { percent: pct(i.downloaded / i.total), size: bytes(i.total) })}` : doing;
 }
 
 /** Where a model picker would be empty: the first model that fits (one click to queue it), a way
@@ -104,17 +105,17 @@ export function NoModelYet({ onBrowse }: { onBrowse: () => void }) {
   const pending = activeDownload(downloads);
   const first = suggested ? pickFirstModel(suggested) : null;
   return (
-    <EmptyState title="No GGUF files in your library yet" compact action={
+    <EmptyState title={t("No GGUF files in your library yet")} compact action={
       <>
         {!pending && first && !first.downloaded && !queued && (
           <Button size="sm" icon="download" onClick={() => void queueFirstModel(first).then(() => setQueued(true)).catch((e) => setError(errorText(e)))}>
-            Download {first.model.name} ({bytes(first.model.bytes)})
+            {t("Download {name} ({model})", { name: first.model.name, model: bytes(first.model.bytes) })}
           </Button>
         )}
-        <Button size="sm" variant="ghost" icon="sparkles" onClick={onBrowse}>Browse models</Button>
+        <Button size="sm" variant="ghost" icon="sparkles" onClick={onBrowse}>{t("Browse models")}</Button>
       </>
     }>
-      {pending ? `${downloadLine(pending)}. Launch can use it when it finishes.` : queued ? "Added to downloads. Launch can use it when it finishes." : "Launch needs a model file. Download one that fits this PC, or pick another on Discover."}
+      {pending ? t("{pending}. Launch can use it when it finishes.", { pending: downloadLine(pending) }) : queued ? t("Added to downloads. Launch can use it when it finishes.") : t("Launch needs a model file. Download one that fits this PC, or pick another on Discover.")}
       {error && <span className="small" role="alert" style={{ display: "block", color: "var(--bad)" }}>{error}</span>}
     </EmptyState>
   );

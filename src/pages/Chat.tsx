@@ -1,3 +1,5 @@
+import { InEnglish } from "../components/help/InEnglish";
+import { msg, rich, t, useLang } from "../lib/i18n";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   api, chatApi, ENGINE_NAMES, toolsApi,
@@ -14,7 +16,7 @@ import { activeMemories, effectiveSettings, estimateTokens, newId, planRequest, 
 import { displayTitle, focusMode, headerControls, lastChat, looksLikePath, modelLabel, resolveAvatars, type HeaderControls } from "../lib/chatView";
 import { readAttachment } from "../lib/attachments";
 import { documentKind, keepStart, pageCount, pagesLabel } from "../lib/documents";
-import { errorText } from "../lib/format";
+import { errorText, num } from "../lib/format";
 import { ForNewcomers, useExperience } from "../lib/experience";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { parseModelIntent } from "../lib/nav";
@@ -34,15 +36,15 @@ import { LoadModel, StartEngine, loadsOnDemand } from "../components/chat/StartE
 import { ChatToolsCard, chatToolServers, skillOffers, type EnabledServer } from "../components/tools/ChatToolsCard";
 
 const STARTERS = [
-  "Explain KV cache quantization in two sentences.",
-  "Write a Python function that parses a GGUF header.",
-  "Compare flash attention and plain attention in a table.",
+  msg("Explain KV cache quantization in two sentences."),
+  msg("Write a Python function that parses a GGUF header."),
+  msg("Compare flash attention and plain attention in a table."),
 ];
 
 const FIRST_PROMPTS = [
-  "What can I cook with rice, eggs and carrots?",
-  "Help me write a thank-you note to a friend.",
-  "Why does the moon change shape?",
+  msg("What can I cook with rice, eggs and carrots?"),
+  msg("Help me write a thank-you note to a friend."),
+  msg("Why does the moon change shape?"),
 ];
 
 const SIDE_KEY = "anvil.chat.side";
@@ -116,6 +118,7 @@ export default function Chat({ onNavigate, active = true }: {
   /** False while another page is shown: the shell keeps Chat mounted so a reply keeps streaming. */
   active?: boolean;
 }) {
+  useLang();
   const notify = useToast();
   const { showBasics } = useExperience();
   const [engines, setEngines] = useState<EngineStatus[]>([]);
@@ -221,7 +224,7 @@ export default function Chat({ onNavigate, active = true }: {
     const current = () => seq === listSeq.current && term === queryRef.current.trim();
     chatApi.list(term || null)
       .then(list => { if (current()) setSummaries(list); })
-      .catch((e) => { if (current()) setSendError(`Could not load the chat list: ${errorText(e)}`); });
+      .catch((e) => { if (current()) setSendError(t("Could not load the chat list: {why}", { why: errorText(e) })); });
   }, []);
 
   /** Store a chat; the stored dates and title flow back into the open chat without touching its messages. */
@@ -236,7 +239,7 @@ export default function Chat({ onNavigate, active = true }: {
         }
         if (!quiet) refreshList();
       })
-      .catch((e) => setSendError(`Could not save this chat: ${errorText(e)}`));
+      .catch((e) => setSendError(t("Could not save this chat: {why}", { why: errorText(e) })));
   }, [refreshList, setCurrent]);
 
   const detect = useCallback(async (): Promise<EngineStatus[]> => {
@@ -414,7 +417,7 @@ export default function Chat({ onNavigate, active = true }: {
       setCurrent(next);
       if (next.created_at) persist(next, true);
     } else {
-      chatApi.get(chatId).then((c) => chatApi.save(apply(c))).catch((e) => setSendError(`Could not save the suggested replies of another chat: ${errorText(e)}`));
+      chatApi.get(chatId).then((c) => chatApi.save(apply(c))).catch((e) => setSendError(t("Could not save the suggested replies of another chat: {why}", { why: errorText(e) })));
     }
   }, [persist, setCurrent]);
 
@@ -462,7 +465,7 @@ export default function Chat({ onNavigate, active = true }: {
       const saveThere = () => chatApi.get(j.chatId).then((c) => persist(apply(c)));
       saveThere()
         .catch(() => new Promise((r) => setTimeout(r, 1000)).then(saveThere))
-        .catch((e) => setSendError(`A reply in another chat could not be saved: ${errorText(e)}`));
+        .catch((e) => setSendError(t("A reply in another chat could not be saved: {why}", { why: errorText(e) })));
     }
   }, [persist, setCurrent]);
 
@@ -545,7 +548,7 @@ export default function Chat({ onNavigate, active = true }: {
     if (d.ok && d.outcome) {
       const answer = d.outcome.answer || bufRef.current.content;
       bufRef.current = { ...bufRef.current, content: answer };
-      const note = d.outcome.reason === "max_steps" ? `Stopped after ${d.outcome.steps} steps (the tool step limit) before a final answer.` : null;
+      const note = d.outcome.reason === "max_steps" ? t("Stopped after {steps} steps (the tool step limit) before a final answer.", { steps: d.outcome.steps }) : null;
       const tools = d.outcome.tool_tokens ?? 0;
       const full = d.outcome.full_tool_tokens ?? 0;
       finish({ tool_calls: calls, error: note, ...(d.outcome.turns?.length ? { tool_turns: d.outcome.turns } : {}), ...(tools > 0 && jobRef.current?.context ? { stats: { ...NO_STATS, context: { ...jobRef.current.context, tools, ...(full > tools ? { tools_full: full } : {}) } } } : {}) });
@@ -562,9 +565,9 @@ export default function Chat({ onNavigate, active = true }: {
     if (pendingDecisions.current.has(key)) return;
     pendingDecisions.current.add(key);
     void toolsApi.agentApprove(j.id, callId, allow).then(ok => {
-      if (!ok) throw new Error("Check the waiting call and retry, or stop the run.");
+      if (!ok) throw new Error(t("Check the waiting call and retry, or stop the run."));
     }).catch(e => {
-      if (jobRef.current === j) notify({ tone: "bad", title: "Tool decision unconfirmed", text: errorText(e) });
+      if (jobRef.current === j) notify({ tone: "bad", title: t("Tool decision unconfirmed"), text: errorText(e) });
     }).finally(() => pendingDecisions.current.delete(key));
   }, [notify]);
 
@@ -577,7 +580,7 @@ export default function Chat({ onNavigate, active = true }: {
     const servers = chatToolServers(base.settings.tools, toolServers, skills);
     const p = planRequest(base.messages, s, activeMemories(library.memories, base.folder_id), context, { toolTurns: servers.length > 0 });
     if (p.overflow) {
-      setSendError("This message is longer than the model's context allows with the current max tokens. Lower the max tokens in the chat settings or shorten the message.");
+      setSendError(t("This message is longer than the model's context allows with the current max tokens. Lower the max tokens in the chat settings or shorten the message."));
       return;
     }
     if (sending) {
@@ -598,28 +601,28 @@ export default function Chat({ onNavigate, active = true }: {
     persist(next);
     bufRef.current = { content: "", reasoning: "" };
     if (servers.length > 0) {
-      const t = base.settings.tools as ChatTools;
+      const tools = base.settings.tools as ChatTools;
       const running: RunningJob = { id: null, chatId: next.id, msgId: reply.id, kind: "tools", context: p.breakdown };
       toolEventsRef.current = [];
       earlyToolsRef.current = [];
       jobRef.current = running;
       setJob(running);
-      setToolStatus("Starting tools");
+      setToolStatus(t("Starting tools"));
       toolsApi.agentRun({
         base_url: engineUrl,
         model,
         tools_revision: toolsRevision,
         remote_model: currentEngine?.models.some((m) => m.id === model && m.remote) ?? false,
-        messages: withSkill(p.messages, skills.find((x) => x.id === t.skill) ?? null),
+        messages: withSkill(p.messages, skills.find((x) => x.id === tools.skill) ?? null),
         servers,
         thinking: s.thinking,
         max_tokens: s.max_tokens,
         temperature: s.temperature,
-        max_steps: t.max_steps ?? null,
+        max_steps: tools.max_steps ?? null,
         context_tokens: context,
         chat_id: next.id,
-        loadout: t.loadout ?? null,
-        skills: skillOffers(t, servers, skills),
+        loadout: tools.loadout ?? null,
+        skills: skillOffers(tools, servers, skills),
       })
         .then((id) => {
           if (jobRef.current !== running) { void toolsApi.agentCancel(id).catch(() => {}); return; }
@@ -821,11 +824,11 @@ export default function Chat({ onNavigate, active = true }: {
       }
       const c = peekDraft(id)?.blank ?? await chatApi.get(id);
       if (seq !== openSeq.current) return;
-      if (!c || c.id !== id) throw new Error("The saved chat could not be found.");
+      if (!c || c.id !== id) throw new Error(t("The saved chat could not be found."));
       showChat(c);
       if (match && term === queryRef.current.trim()) setThreadFind(term);
     } catch (e) {
-      if (seq === openSeq.current) notify({ tone: "bad", title: "Could not open the chat", text: errorText(e) });
+      if (seq === openSeq.current) notify({ tone: "bad", title: t("Could not open the chat"), text: errorText(e) });
     }
   };
 
@@ -835,22 +838,22 @@ export default function Chat({ onNavigate, active = true }: {
   const links = useMemo(() => relatives(chat.id, index.parents), [chat.id, index.parents]);
   const createBranch = async (title: string, revise: boolean) => {
     if (!canBranch || branchAt < 0 || chatRef.current.id !== chat.id || jobRef.current || pacedRef.current) {
-      throw new Error("Wait for the current reply to finish and choose a message again.");
+      throw new Error(t("Wait for the current reply to finish and choose a message again."));
     }
     const id = newId();
-    if (id === chat.id || summaries.some(s => s.id === id) || peekDraft(id)) throw new Error("Please try again with a fresh chat ID.");
+    if (id === chat.id || summaries.some(s => s.id === id) || peekDraft(id)) throw new Error(t("Please try again with a fresh chat ID."));
     const seq = ++openSeq.current;
     const prompt = revise ? chat.messages[branchAt] : null;
     const saved = await chatApi.save({
       ...chat, id, title, pinned: false, created_at: "", updated_at: "",
       messages: chat.messages.slice(0, branchAt + (revise ? 0 : 1)),
     });
-    if (saved?.id !== id) throw new Error("Could not confirm the new chat ID.");
+    if (saved?.id !== id) throw new Error(t("Could not confirm the new chat ID."));
     index.recordBranch(id, chat.id);
     if (prompt) putDraft(id, { input: prompt.content, attachments: prompt.attachments, editingId: null });
     refreshList();
     if (seq === openSeq.current && chatRef.current.id === chat.id) showChat(saved);
-    else notify({ tone: "ok", title: "Branch saved", text: displayTitle(saved.title) });
+    else notify({ tone: "ok", title: t("Branch saved"), text: displayTitle(saved.title) });
   };
 
   /** Change a stored chat (the open one, or another by id). */
@@ -861,26 +864,26 @@ export default function Chat({ onNavigate, active = true }: {
       if (next.created_at) persist(next);
       return;
     }
-    chatApi.get(id).then((c) => chatApi.save(fn(c))).then(() => refreshList()).catch((e) => notify({ tone: "bad", title: "Could not change the chat", text: errorText(e) }));
+    chatApi.get(id).then((c) => chatApi.save(fn(c))).then(() => refreshList()).catch((e) => notify({ tone: "bad", title: t("Could not change the chat"), text: errorText(e) }));
   };
 
   const exportChats = (ids: string[] | null, format: "markdown" | "json") => {
     chatApi.exportChats(ids, format)
       .then((o) => {
-        notify({ tone: "ok", title: `Exported ${o.chats} chat${o.chats === 1 ? "" : "s"}`, text: o.path });
+        notify({ tone: "ok", title: o.chats === 1 ? t("Exported 1 chat") : t("Exported {chats} chats", { chats: o.chats }), text: o.path });
         void chatApi.revealFile(o.path).catch(() => {});
       })
-      .catch((e) => notify({ tone: "bad", title: "Export failed", text: errorText(e) }));
+      .catch((e) => notify({ tone: "bad", title: t("Export failed"), text: errorText(e) }));
   };
 
   const importFile = async (file: File) => {
     try {
       const out = await chatApi.importChats(await file.text());
-      notify({ tone: "ok", title: `Imported ${out.chats} chat${out.chats === 1 ? "" : "s"}`, text: [out.folders ? `${out.folders} folders` : null, out.memories ? `${out.memories} memories` : null, out.renamed ? `${out.renamed} got a new id, nothing was overwritten` : null].filter(Boolean).join(", ") || undefined });
+      notify({ tone: "ok", title: out.chats === 1 ? t("Imported 1 chat") : t("Imported {chats} chats", { chats: out.chats }), text: [out.folders ? t("folders: {count}", { count: out.folders }) : null, out.memories ? t("memories: {count}", { count: out.memories }) : null, out.renamed ? t("given a new id so nothing was overwritten: {renamed}", { renamed: out.renamed }) : null].filter(Boolean).join(", ") || undefined });
       refreshList();
       setLibrary(await chatApi.library());
     } catch (e) {
-      notify({ tone: "bad", title: "Import failed", text: errorText(e) });
+      notify({ tone: "bad", title: t("Import failed"), text: errorText(e) });
     }
   };
 
@@ -894,7 +897,7 @@ export default function Chat({ onNavigate, active = true }: {
       try {
         const a = await readAttachment(f);
         if (!stillHere()) {
-          notify({ tone: "warn", title: "Attachment skipped", text: "The open draft changed while the file was being read." });
+          notify({ tone: "warn", title: t("Attachment skipped"), text: t("The open draft changed while the file was being read.") });
           return;
         }
         setAttachments((prev) => [...prev, a]);
@@ -909,7 +912,7 @@ export default function Chat({ onNavigate, active = true }: {
   const listActions: ChatListActions = {
     open: openChat,
     discardDraft: id => {
-      if (window.confirm("Discard this unsent draft and any attached files?")) putDraft(id);
+      if (window.confirm(t("Discard this unsent draft and any attached files?"))) putDraft(id);
     },
     newChat,
     rename: (id, title) => changeChat(id, (c) => ({ ...c, title })),
@@ -954,8 +957,8 @@ export default function Chat({ onNavigate, active = true }: {
     for (const id of ids) {
       try {
         const c = chatRef.current.id === id ? chatRef.current : await chatApi.get(id);
-        if (!c || c.id !== id || jobRef.current?.chatId === id) throw new Error("The chat is unavailable or still replying.");
-        if (!await chatApi.remove(id)) throw new Error("The chat was already removed.");
+        if (!c || c.id !== id || jobRef.current?.chatId === id) throw new Error(t("The chat is unavailable or still replying."));
+        if (!await chatApi.remove(id)) throw new Error(t("The chat was already removed."));
         const draft = peekDraft(id);
         const restoreIndex = index.forget(id);
         if (draft) putDraft(id);
@@ -967,15 +970,15 @@ export default function Chat({ onNavigate, active = true }: {
     const wasOpen = copies.some(copy => copy.chat.id === chatRef.current.id);
     if (wasOpen) newChat(null);
     refreshList();
-    if (failed) notify({ tone: "bad", title: "Could not delete every chat", text: errorText(failed) });
+    if (failed) notify({ tone: "bad", title: t("Could not delete every chat"), text: errorText(failed) });
     if (copies.length === 0) return;
     const blankId = chatRef.current.id;
     notify({
       tone: "info",
-      title: copies.length === ids.length ? label : `Deleted ${copies.length} of ${ids.length} chats`,
+      title: copies.length === ids.length ? label : t("Deleted {copies} of {ids} chats", { copies: copies.length, ids: ids.length }),
       duration: 10000,
       action: {
-        label: "Undo",
+        label: t("Undo"),
         onClick: () => {
           void Promise.allSettled(copies.map(async ({ chat, restore }) => {
             const saved = await chatApi.save(chat);
@@ -988,7 +991,7 @@ export default function Chat({ onNavigate, active = true }: {
           })).then(outcomes => {
             refreshList();
             const failure = outcomes.find(result => result.status === "rejected");
-            if (failure) notify({ tone: "bad", title: "Could not restore every chat", text: errorText(failure.reason) });
+            if (failure) notify({ tone: "bad", title: t("Could not restore every chat"), text: errorText(failure.reason) });
           });
         },
       },
@@ -1008,10 +1011,10 @@ export default function Chat({ onNavigate, active = true }: {
     if (editingId === m.id) clearDraft();
     notify({
       tone: "info",
-      title: m.role === "user" ? "Message deleted" : "Reply deleted",
+      title: m.role === "user" ? t("Message deleted") : t("Reply deleted"),
       duration: 8000,
       action: {
-        label: "Undo",
+        label: t("Undo"),
         onClick: () => {
           const current = chatRef.current;
           if (current.id !== before.id || current.messages.some(x => x.id === m.id)) return;
@@ -1041,8 +1044,8 @@ export default function Chat({ onNavigate, active = true }: {
     if (!engineUrl || !model || !firstUser.trim()) return;
     setNaming(true);
     chatApi.suggestTitle(engineUrl, model, firstUser, firstReply)
-      .then((t) => { if (chatRef.current.id === c.id) changeChat(c.id, (x) => ({ ...x, title: t })); })
-      .catch((e) => notify({ tone: "bad", title: "The model did not name the chat", text: errorText(e) }))
+      .then((name) => { if (chatRef.current.id === c.id) changeChat(c.id, (x) => ({ ...x, title: name })); })
+      .catch((e) => notify({ tone: "bad", title: t("The model did not name the chat"), text: errorText(e) }))
       .finally(() => setNaming(false));
   };
 
@@ -1088,26 +1091,28 @@ export default function Chat({ onNavigate, active = true }: {
 
   const imageNotice = attachments.some((a) => a.kind === "image") && model ? (
     caps?.vision === false ? (
-      <Notice tone="warn">{model} does not read images{currentEngine ? ` (${ENGINE_NAMES[currentEngine.kind]} reports it as text only)` : ""}. Pick a vision model, or remove the image.</Notice>
+      <Notice tone="warn">{currentEngine ? t("{model} does not read images ({kind} reports it as text only).", { model, kind: ENGINE_NAMES[currentEngine.kind] }) : t("{model} does not read images.", { model })}{" "}{t("Pick a vision model, or remove the image.")}</Notice>
     ) : caps?.vision == null ? (
-      <Notice tone="info">Anvil cannot tell whether {model} reads images. If it does not, the engine answers with an error.</Notice>
+      <Notice tone="info">{t("Anvil cannot tell whether {model} reads images. If it does not, the engine answers with an error.", { model })}</Notice>
     ) : null
   ) : null;
 
   const cut = tooLong && tooLong.room > 0 ? keepStart(tooLong.file.data, tooLong.room) : "";
   const documentNotice = reading ? (
-    <p className="small muted" role="status">Reading {reading}…</p>
+    <p className="small muted" role="status">{t("Reading {reading}…", { reading })}</p>
   ) : tooLong ? (
     <Notice tone="warn">
-      {tooLong.file.name} is too long for this model: about {estimateTokens(tooLong.file.data).toLocaleString()} tokens, and it can hold {(context ?? 0).toLocaleString()} with the reply.{" "}
+      {t("{name} is too long for this model: about {tokens} tokens, and it can hold {context} with the reply.", { name: tooLong.file.name, tokens: num(estimateTokens(tooLong.file.data)), context: num(context ?? 0) })}{" "}
       {cut ? (
         <button type="button" className="link-button" onClick={() => setAttachments((prev) => prev.map((a, i) => (i === tooLong.index ? { ...a, data: cut } : a)))}>
-          {pageCount(cut) > 0 ? `Keep the first ${pageCount(cut)} of ${pagesLabel(tooLong.file.data)}` : "Keep the start that fits"}
+          {pageCount(cut) > 0 ? t("Keep the first {cut} of {data}", { cut: pageCount(cut), data: pagesLabel(tooLong.file.data) }) : t("Keep the start that fits")}
         </button>
-      ) : "Load the model with a longer context, or lower the max tokens in the chat settings."}
+      ) : t("Load the model with a longer context, or lower the max tokens in the chat settings.")}
     </Notice>
   ) : plan.droppedFiles.length > 0 ? (
-    <Notice tone="info">The conversation is longer than the model can hold, so it no longer sees {plan.droppedFiles.slice(0, 2).join(" and ")}{plan.droppedFiles.length > 2 ? ` and ${plan.droppedFiles.length - 2} more` : ""}. To ask more about it, attach it again or start a new chat.</Notice>
+    <Notice tone="info">{plan.droppedFiles.length > 2
+      ? t("The conversation is longer than the model can hold, so it no longer sees {slice} and {droppedFiles} more.", { slice: plan.droppedFiles.slice(0, 2).join(", "), droppedFiles: plan.droppedFiles.length - 2 })
+      : t("The conversation is longer than the model can hold, so it no longer sees {droppedFiles}.", { droppedFiles: plan.droppedFiles.join(", ") })}{" "}{t("To ask more about it, attach it again or start a new chat.")}</Notice>
   ) : null;
 
   const applyPresetToChat = (p: ChatPreset) => changeSettings(applyPreset(chatRef.current.settings, p));
@@ -1130,21 +1135,21 @@ export default function Chat({ onNavigate, active = true }: {
     : summaries, [hideSnippet, summaries]);
   const askDeleteCurrent = () => setDeleteTarget({ id: chat.id, title: chat.title, folder_id: chat.folder_id, pinned: chat.pinned, created_at: chat.created_at, updated_at: chat.updated_at, messages: chat.messages.length, model: null, snippet: null });
   const chatMenu: MenuEntry[] = [
-    { label: "Rename", icon: "pencil", onSelect: () => setRenaming(shownTitle) },
-    { label: naming ? "Naming..." : "Name with the model", icon: "sparkles", disabled: naming || !model || !hasUserMessage, onSelect: nameWithModel },
-    { label: chat.pinned ? "Unpin" : "Pin to top", icon: "pin", disabled: !chat.created_at, onSelect: () => changeChat(chat.id, (c) => ({ ...c, pinned: !c.pinned })) },
-    { label: "Branch this chat", icon: "layers", disabled: !lastMsg || !canBranch, onSelect: () => setBranchId(lastMsg.id) },
-    ...(links.length ? [{ label: "Compare branches", icon: "layers" as const, disabled: !canBranch, onSelect: () => setReviewBranches(true) }] : []),
-    ...(originalId ? [{ label: "Open original chat", icon: "link" as const, onSelect: () => void openChat(originalId) }] : []),
-    { label: "Export as Markdown", icon: "download", disabled: !chat.created_at, onSelect: () => exportChats([chat.id], "markdown") },
-    { label: index.archived.has(chat.id) ? "Restore from archive" : "Archive chat", icon: "folder", disabled: !chat.created_at, onSelect: () => index.toggleArchive(chat.id) },
-    { label: "Delete chat", icon: "trash", danger: true, disabled: !chat.created_at || streamingHere, onSelect: askDeleteCurrent },
+    { label: t("Rename"), icon: "pencil", onSelect: () => setRenaming(shownTitle) },
+    { label: naming ? t("Naming...") : t("Name with the model"), icon: "sparkles", disabled: naming || !model || !hasUserMessage, onSelect: nameWithModel },
+    { label: chat.pinned ? t("Unpin") : t("Pin to top"), icon: "pin", disabled: !chat.created_at, onSelect: () => changeChat(chat.id, (c) => ({ ...c, pinned: !c.pinned })) },
+    { label: t("Branch this chat"), icon: "layers", disabled: !lastMsg || !canBranch, onSelect: () => setBranchId(lastMsg.id) },
+    ...(links.length ? [{ label: t("Compare branches"), icon: "layers" as const, disabled: !canBranch, onSelect: () => setReviewBranches(true) }] : []),
+    ...(originalId ? [{ label: t("Open original chat"), icon: "link" as const, onSelect: () => void openChat(originalId) }] : []),
+    { label: t("Export as Markdown"), icon: "download", disabled: !chat.created_at, onSelect: () => exportChats([chat.id], "markdown") },
+    { label: index.archived.has(chat.id) ? t("Restore from archive") : t("Archive chat"), icon: "folder", disabled: !chat.created_at, onSelect: () => index.toggleArchive(chat.id) },
+    { label: t("Delete chat"), icon: "trash", danger: true, disabled: !chat.created_at || streamingHere, onSelect: askDeleteCurrent },
   ];
   const headerMenu: MenuEntry[] = [
-    { label: `${header.engine ? "Hide" : "Show"} the engine picker`, icon: "engine", onSelect: () => toggleHeader("engine") },
-    { label: `${header.model ? "Hide" : "Show"} the model picker`, icon: "models", onSelect: () => toggleHeader("model") },
-    { label: `${header.library ? "Hide" : "Show"} Folders and memories`, icon: "layers", onSelect: () => toggleHeader("library") },
-    { label: `${header.settings ? "Hide" : "Show"} the Chat settings button`, icon: "settings", onSelect: () => toggleHeader("settings") },
+    { label: header.engine ? t("Hide the engine picker") : t("Show the engine picker"), icon: "engine", onSelect: () => toggleHeader("engine") },
+    { label: header.model ? t("Hide the model picker") : t("Show the model picker"), icon: "models", onSelect: () => toggleHeader("model") },
+    { label: header.library ? t("Hide Folders and memories") : t("Show Folders and memories"), icon: "layers", onSelect: () => toggleHeader("library") },
+    { label: header.settings ? t("Hide the Chat settings button") : t("Show the Chat settings button"), icon: "settings", onSelect: () => toggleHeader("settings") },
   ];
 
   const presetPicker = <PresetPicker presets={presetView?.presets ?? []} current={currentPreset(presetView, chat.settings)?.id ?? null} onPick={applyPresetToChat} />;
@@ -1152,19 +1157,19 @@ export default function Chat({ onNavigate, active = true }: {
     <div className={`page page-fill chat-page${focus ? " focus" : ""}`} hidden={!active}>
       {!focus && (
         <PageHeader
-          title="Chat"
+          title={t("Chat")}
           actions={
             <>
-              <Button icon="sidebar" className="show-narrow" aria-expanded={showList} onClick={() => setShowList((v) => !v)}>Chats</Button>
-              {header.library && <Button icon="layers" onClick={() => setLibraryOpen({ tab: "folders", folder: null })}>Folders and memories</Button>}
-              {header.settings && <Button icon="settings" aria-pressed={showSide} onClick={toggleSide} title="Show or hide chat settings (Ctrl+Shift+S)">Chat settings</Button>}
-              <Button icon="monitor" aria-pressed={false} onClick={toggleFocus} title="Focus mode: only the conversation (Ctrl+Shift+M)">Focus</Button>
-              <Menu label="Customize the chat header" icon="more" items={headerMenu} />
+              <Button icon="sidebar" className="show-narrow" aria-expanded={showList} onClick={() => setShowList((v) => !v)}>{t("Chats")}</Button>
+              {header.library && <Button icon="layers" onClick={() => setLibraryOpen({ tab: "folders", folder: null })}>{t("Folders and memories")}</Button>}
+              {header.settings && <Button icon="settings" aria-pressed={showSide} onClick={toggleSide} title={t("Show or hide chat settings (Ctrl+Shift+S)")}>{t("Chat settings")}</Button>}
+              <Button icon="monitor" aria-pressed={false} onClick={toggleFocus} title={t("Focus mode: only the conversation (Ctrl+Shift+M)")}>{t("Focus")}</Button>
+              <Menu label={t("Customize the chat header")} icon="more" items={headerMenu} />
             </>
           }
         />
       )}
-      {focus && <h1 className="sr-only">Chat</h1>}
+      {focus && <h1 className="sr-only">{t("Chat")}</h1>}
 
       {detectError && <Notice tone="error">{detectError}</Notice>}
 
@@ -1177,7 +1182,7 @@ export default function Chat({ onNavigate, active = true }: {
 
         <section
           className={`chat-main${dragOver ? " drag-over" : ""}`}
-          aria-label="Conversation"
+          aria-label={t("Conversation")}
           onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragOver(true); } }}
           onDragLeave={(e) => { if (e.currentTarget === e.target) setDragOver(false); }}
           onDrop={(e) => {
@@ -1192,7 +1197,7 @@ export default function Chat({ onNavigate, active = true }: {
               {renaming !== null ? (
                 <input
                   className="chat-title-input"
-                  aria-label="Chat title"
+                  aria-label={t("Chat title")}
                   value={renaming}
                   autoFocus
                   onChange={(e) => setRenaming(e.target.value)}
@@ -1203,35 +1208,35 @@ export default function Chat({ onNavigate, active = true }: {
                   }}
                 />
               ) : (
-                <button type="button" className="chat-title-button" onClick={() => setRenaming(shownTitle)} title="Rename this chat">
+                <button type="button" className="chat-title-button" onClick={() => setRenaming(shownTitle)} title={t("Rename this chat")}>
                   <strong className="truncate">{shownTitle}</strong>
                   <Icon name="pencil" size={12} className="chat-title-pencil" />
                 </button>
               )}
-              {index.archived.has(chat.id) && <span className="chip">Archived</span>}
+              {index.archived.has(chat.id) && <span className="chip">{t("Archived")}</span>}
               {folder && <span className="chip"><Icon name="folder" size={12} /> {folder.name}</span>}
               <span className="chat-title-actions">
                 {focus && model && <span className="chip subtle" title={model}>{modelLabel(model)}</span>}
-                {!!chat.messages.length && <Button variant="ghost" size="sm" icon="search" aria-label="Find in this chat" title="Find in this chat (Ctrl+F)"
+                {!!chat.messages.length && <Button variant="ghost" size="sm" icon="search" aria-label={t("Find in this chat")} title={t("Find in this chat (Ctrl+F)")}
                   aria-expanded={threadFind !== null} onClick={() => threadFind === null ? setThreadFind("") : closeNavigator()} />}
-                <Button variant="ghost" size="sm" icon="plus" aria-label="New chat" title="New chat (Ctrl+Shift+O)" onClick={() => newChat(chatRef.current.folder_id)} />
-                {chat.created_at && <Button variant="ghost" size="sm" icon="trash" aria-label="Delete this chat" title="Delete this chat" disabled={streamingHere} onClick={askDeleteCurrent} />}
-                <Button variant="ghost" size="sm" icon="monitor" aria-label={focus ? "Leave focus mode" : "Focus mode"} aria-pressed={focus} title={`${focus ? "Leave focus mode" : "Focus mode: only the conversation"} (Ctrl+Shift+M)`} onClick={toggleFocus} />
-                <Menu label="Chat actions" items={chatMenu} />
+                <Button variant="ghost" size="sm" icon="plus" aria-label={t("New chat")} title={t("New chat (Ctrl+Shift+O)")} onClick={() => newChat(chatRef.current.folder_id)} />
+                {chat.created_at && <Button variant="ghost" size="sm" icon="trash" aria-label={t("Delete this chat")} title={t("Delete this chat")} disabled={streamingHere} onClick={askDeleteCurrent} />}
+                <Button variant="ghost" size="sm" icon="monitor" aria-label={focus ? t("Leave focus mode") : t("Focus mode")} aria-pressed={focus} title={focus ? t("Leave focus mode (Ctrl+Shift+M)") : t("Focus mode: only the conversation (Ctrl+Shift+M)")} onClick={toggleFocus} />
+                <Menu label={t("Chat actions")} items={chatMenu} />
               </span>
             </div>
             {!focus && header.engine && (
               <label className="compact-select">
-                <span>Engine</span>
-                <select aria-label="Engine" value={engineUrl} onChange={(e) => changeSettings({ engine_url: e.target.value, model: null })} disabled={engines.length === 0}>
+                <span>{t("Engine")}</span>
+                <select aria-label={t("Engine")} value={engineUrl} onChange={(e) => changeSettings({ engine_url: e.target.value, model: null })} disabled={engines.length === 0}>
                   {engines.map((e) => <option key={e.base_url} value={e.base_url}>{ENGINE_NAMES[e.kind]} · {e.base_url.replace(/^https?:\/\//, "")}</option>)}
                 </select>
               </label>
             )}
             {!focus && header.model && (
               <label className="compact-select model-select">
-                <span>Model</span>
-                <select aria-label="Model" value={model} onChange={(e) => changeSettings({ model: e.target.value })} disabled={loaded.length + onDemand.length === 0} title={model}>
+                <span>{t("Model")}</span>
+                <select aria-label={t("Model")} value={model} onChange={(e) => changeSettings({ model: e.target.value })} disabled={loaded.length + onDemand.length === 0} title={model}>
                   <ModelOptions models={loaded} onDemand={onDemand} />
                 </select>
               </label>
@@ -1239,21 +1244,23 @@ export default function Chat({ onNavigate, active = true }: {
           </div>
 
           {threadFind !== null && (
-            <ThreadNavigator key={chat.id + ":" + threadFind} messages={chat.messages} bookmarks={bookmarks}
-              hiddenId={streamingHere ? job?.msgId : paced?.msgId}
-              initial={threadFind} findRef={findRef} onJump={jumpToMessage} onClose={closeNavigator}
-              onQuote={text => {
-                setInput((input ? input + "\n\n" : "") + "> " + text.split("\n").join("\n> ") + "\n\n");
-                closeNavigator();
-              }}
-            />
+            <InEnglish>
+              <ThreadNavigator key={chat.id + ":" + threadFind} messages={chat.messages} bookmarks={bookmarks}
+                hiddenId={streamingHere ? job?.msgId : paced?.msgId}
+                initial={threadFind} findRef={findRef} onJump={jumpToMessage} onClose={closeNavigator}
+                onQuote={text => {
+                  setInput((input ? input + "\n\n" : "") + "> " + text.split("\n").join("\n> ") + "\n\n");
+                  closeNavigator();
+                }}
+              />
+            </InEnglish>
           )}
 
           <div
             className="chat-thread"
             ref={threadRef}
             aria-live="polite"
-            aria-label="Conversation messages"
+            aria-label={t("Conversation messages")}
             role="log"
             onScroll={(e) => {
               const el = e.currentTarget;
@@ -1265,12 +1272,12 @@ export default function Chat({ onNavigate, active = true }: {
             {chat.messages.length === 0 && !showStart && (
               <div className="chat-empty">
                 <span className="empty-icon"><Icon name="chat" size={22} /></span>
-                <p className="empty-title">Start the conversation</p>
-                <ForNewcomers><p className="muted">Pick a question to edit before sending, or write your own. Chat history is saved on this PC.</p></ForNewcomers>
+                <p className="empty-title">{t("Start the conversation")}</p>
+                <ForNewcomers><p className="muted">{t("Pick a question to edit before sending, or write your own. Chat history is saved on this PC.")}</p></ForNewcomers>
                 {!showBasics && presetPicker}
                 <div className="suggestions">
                   {(showBasics ? FIRST_PROMPTS : STARTERS).map((s) => (
-                    <button key={s} type="button" className="suggestion" onClick={() => addSuggestion(s)}>{s}</button>
+                    <button key={s} type="button" className="suggestion" onClick={() => addSuggestion(t(s))}>{t(s)}</button>
                   ))}
                 </div>
                 {showBasics && presetPicker}
@@ -1303,17 +1310,17 @@ export default function Chat({ onNavigate, active = true }: {
             ))}
           </div>
 
-          {dragOver && <div className="drop-hint" aria-hidden="true"><Icon name="paperclip" size={20} /> Drop images, documents or text files to attach</div>}
+          {dragOver && <div className="drop-hint" aria-hidden="true"><Icon name="paperclip" size={20} />{" "}{t("Drop images, documents or text files to attach")}</div>}
 
           {chat.messages.length > 0 && (noEngine || noModel) && (
             <Notice tone="warn">
-              {noEngine ? "No engine is running." : `${currentEngine ? ENGINE_NAMES[currentEngine.kind] : "The engine"} has no model loaded.`}{" "}
-              <button type="button" className="link-button" onClick={() => setStartOpen(true)}>{noEngine ? "Start one" : "Load one"}</button>
+              {noEngine ? t("No engine is running.") : currentEngine ? t("{kind} has no model loaded.", { kind: ENGINE_NAMES[currentEngine.kind] }) : t("The engine has no model loaded.")}{" "}
+              <button type="button" className="link-button" onClick={() => setStartOpen(true)}>{noEngine ? t("Start one") : t("Load one")}</button>
             </Notice>
           )}
           {toolStatus && streamingHere && <p className="tools-status" role="status"><Icon name="wrench" size={12} /> {toolStatus}</p>}
-          {toolsOn && toolSupport?.supported === false && <Notice tone="warn">Tools are on for this chat. {toolSupport.note}</Notice>}
-          {index.temporary && <Notice tone="warn">Local storage is unavailable. Archive, bookmark and branch links will last only in this window.</Notice>}
+          {toolsOn && toolSupport?.supported === false && <Notice tone="warn"><>{t("Tools are on for this chat.")}</> {toolSupport.note}</Notice>}
+          {index.temporary && <Notice tone="warn">{t("Local storage is unavailable. Archive, bookmark and branch links will last only in this window.")}</Notice>}
           {sendError && <Notice tone="error">{sendError}</Notice>}
           {suggestionsFor && (
             <ReplySuggestions
@@ -1341,7 +1348,7 @@ export default function Chat({ onNavigate, active = true }: {
             onStop={stop}
             canSend={canSend}
             busy={streamingHere}
-            placeholder={model ? `Message ${modelLabel(model)}` : engines.length === 0 ? "Start an engine to chat" : "Load a model to chat"}
+            placeholder={model ? t("Message {model}", { model: modelLabel(model) }) : engines.length === 0 ? t("Start an engine to chat") : t("Load a model to chat")}
             notice={<>{imageNotice}{documentNotice}</>}
             editing={editingId !== null}
             onCancelEdit={clearDraft}
@@ -1354,84 +1361,94 @@ export default function Chat({ onNavigate, active = true }: {
         </section>
 
         {sideOpen && (
-          <ChatSettingsPanel
-            settings={chat.settings}
-            folder={folder}
-            folders={library.folders}
-            folderId={chat.folder_id}
-            effective={eff}
-            engine={currentEngine}
-            model={model}
-            loaded={loaded}
-            caps={caps}
-            plan={plan}
-            memoriesActive={memories.length}
-            onChange={changeSettings}
-            onFolder={setFolder}
-            onClose={toggleSide}
-            setup={<SetupCard view={presetView} settings={chat.settings} onApply={applyPresetToChat} onSaveAs={() => setPresetsOpen({ draft: presetFromSettings(chat.settings, "") })} onManage={() => setPresetsOpen({ draft: null })} />}
-            reading={<ReadingCard settings={chat.settings} extras={extras} defaults={presetView?.defaults ?? null} onChange={changeSettings} />}
-            tools={
-              <ChatToolsCard
-                tools={chat.settings.tools}
-                enabled={toolServers}
-                skills={skills}
-                support={toolSupport}
-                onChange={(t) => changeSettings({ tools: t })}
-              />
-            }
-          />
+          <InEnglish>
+            <ChatSettingsPanel
+              settings={chat.settings}
+              folder={folder}
+              folders={library.folders}
+              folderId={chat.folder_id}
+              effective={eff}
+              engine={currentEngine}
+              model={model}
+              loaded={loaded}
+              caps={caps}
+              plan={plan}
+              memoriesActive={memories.length}
+              onChange={changeSettings}
+              onFolder={setFolder}
+              onClose={toggleSide}
+              setup={<SetupCard view={presetView} settings={chat.settings} onApply={applyPresetToChat} onSaveAs={() => setPresetsOpen({ draft: presetFromSettings(chat.settings, "") })} onManage={() => setPresetsOpen({ draft: null })} />}
+              reading={<ReadingCard settings={chat.settings} extras={extras} defaults={presetView?.defaults ?? null} onChange={changeSettings} />}
+              tools={
+                <ChatToolsCard
+                  tools={chat.settings.tools}
+                  enabled={toolServers}
+                  skills={skills}
+                  support={toolSupport}
+                  onChange={(t) => changeSettings({ tools: t })}
+                />
+              }
+            />
+          </InEnglish>
         )}
       </div>
 
       <input ref={importRef} type="file" accept=".json,application/json" hidden data-testid="import-input" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importFile(f); }} />
 
       {libraryOpen && (
-        <LibraryPanel
-          library={library}
-          models={[...loaded, ...onDemand].map((m) => m.id)}
-          initialTab={libraryOpen.tab}
-          initialFolder={libraryOpen.folder}
-          onChange={(lib) => { setLibrary(lib); refreshList(); }}
-          onClose={() => setLibraryOpen(null)}
-        />
+        <InEnglish>
+          <LibraryPanel
+            library={library}
+            models={[...loaded, ...onDemand].map((m) => m.id)}
+            initialTab={libraryOpen.tab}
+            initialFolder={libraryOpen.folder}
+            onChange={(lib) => { setLibrary(lib); refreshList(); }}
+            onClose={() => setLibraryOpen(null)}
+          />
+        </InEnglish>
       )}
 
       {presetsOpen && presetView && (
-        <PresetsModal view={presetView} onView={setPresetView} onApply={applyPresetToChat} initialDraft={presetsOpen.draft} onClose={() => setPresetsOpen(null)} />
+        <InEnglish>
+          <PresetsModal view={presetView} onView={setPresetView} onApply={applyPresetToChat} initialDraft={presetsOpen.draft} onClose={() => setPresetsOpen(null)} />
+        </InEnglish>
       )}
 
       {reviewBranches && links.length > 0 && canBranch && (
-        <BranchReview chat={chat} links={links} summaries={summaries} onOpen={showChat} onClose={() => setReviewBranches(false)} />
+        <InEnglish>
+          <BranchReview chat={chat} links={links} summaries={summaries} onOpen={showChat} onClose={() => setReviewBranches(false)} />
+        </InEnglish>
       )}
 
       {branchAt >= 0 && (
-        <BranchDialog chat={chat} at={branchAt} onCreate={createBranch} onClose={() => setBranchId(null)} />
+        <InEnglish>
+          <BranchDialog chat={chat} at={branchAt} onCreate={createBranch} onClose={() => setBranchId(null)} />
+        </InEnglish>
       )}
 
       {deleteTarget && (
         <Modal
-          title="Delete this chat?"
+          title={t("Delete this chat?")}
           onClose={() => setDeleteTarget(null)}
           footer={
             <>
-              <Button onClick={() => setDeleteTarget(null)}>Keep it</Button>
+              <Button onClick={() => setDeleteTarget(null)}>{t("Keep it")}</Button>
               <Button
                 variant="danger"
                 icon="trash"
                 onClick={() => {
                   const target = deleteTarget;
                   setDeleteTarget(null);
-                  void deleteChats([target.id], `Deleted "${displayTitle(target.title)}"`);
+                  void deleteChats([target.id], t("Deleted \"{title}\"", { title: displayTitle(target.title) }));
                 }}
               >
-                Delete chat
+                {t("Delete chat")}
               </Button>
             </>
           }
         >
-          <p><strong>{displayTitle(deleteTarget.title)}</strong> and its {deleteTarget.messages} message{deleteTarget.messages === 1 ? "" : "s"} are removed from this PC. You can undo it for a few seconds afterwards; export it first to keep a copy for good.</p>
-          {drafts.has(deleteTarget.id) && <p>This also removes the unsent draft in this window.</p>}
+          <p><strong>{displayTitle(deleteTarget.title)}</strong> {deleteTarget.messages === 1 ? t("and its message are removed from this PC.") : t("and its {messages} messages are removed from this PC.", { messages: deleteTarget.messages })}{" "}{t("You can undo it for a few seconds afterwards; export it first to keep a copy for good.")}</p>
+          {drafts.has(deleteTarget.id) && <p>{t("This also removes the unsent draft in this window.")}</p>}
         </Modal>
       )}
 
@@ -1441,11 +1458,11 @@ export default function Chat({ onNavigate, active = true }: {
         const held = ids.length < folderChats.length;
         return (
           <Modal
-            title={`Delete every ${held ? "unarchived " : ""}chat in ${folderDelete.name}?`}
+            title={held ? t("Delete every unarchived chat in {name}?", { name: folderDelete.name }) : t("Delete every chat in {name}?", { name: folderDelete.name })}
             onClose={() => setFolderDelete(null)}
             footer={
               <>
-                <Button onClick={() => setFolderDelete(null)}>Keep them</Button>
+                <Button onClick={() => setFolderDelete(null)}>{t("Keep them")}</Button>
                 <Button
                   variant="danger"
                   icon="trash"
@@ -1453,24 +1470,24 @@ export default function Chat({ onNavigate, active = true }: {
                   onClick={() => {
                     const f = folderDelete;
                     setFolderDelete(null);
-                    void deleteChats(ids, `Deleted ${ids.length} chat${ids.length === 1 ? "" : "s"} in ${f.name}`);
+                    void deleteChats(ids, ids.length === 1 ? t("Deleted 1 chat in {name}", { name: f.name }) : t("Deleted {ids} chats in {name}", { ids: ids.length, name: f.name }));
                   }}
                 >
-                  Delete {ids.length} chat{ids.length === 1 ? "" : "s"}
+                  {ids.length === 1 ? t("Delete 1 chat") : t("Delete {ids} chats", { ids: ids.length })}
                 </Button>
               </>
             }
           >
-            <p>The {ids.length} chat{ids.length === 1 ? "" : "s"} in <strong>{folderDelete.name}</strong> are removed from this PC. {held && "Archived chats stay. "}The folder, its settings and its memories stay. You can undo it for a few seconds afterwards.</p>
-            {ids.some(id => drafts.has(id)) && <p>This also removes unsent drafts for these chats.</p>}
+            <p>{ids.length === 1 ? rich("The chat in {folder} is removed from this PC.", { folder: <strong>{folderDelete.name}</strong> }) : rich("The {count} chats in {folder} are removed from this PC.", { count: ids.length, folder: <strong>{folderDelete.name}</strong> })} {held && <>{t("Archived chats stay.")}</>}{" "}{t("The folder, its settings and its memories stay. You can undo it for a few seconds afterwards.")}</p>
+            {ids.some(id => drafts.has(id)) && <p>{t("This also removes unsent drafts for these chats.")}</p>}
           </Modal>
         );
       })()}
 
       {moveTarget && (
-        <Modal title={`Move "${displayTitle(moveTarget.title)}"`} onClose={() => setMoveTarget(null)}>
+        <Modal title={t("Move \"{title}\"", { title: displayTitle(moveTarget.title) })} onClose={() => setMoveTarget(null)}>
           <div className="stack">
-            {[{ id: null as string | null, name: "No folder" }, ...library.folders].map((f) => (
+            {[{ id: null as string | null, name: t("No folder") }, ...library.folders].map((f) => (
               <Button
                 key={f.id ?? "none"}
                 icon="folder"
@@ -1483,13 +1500,13 @@ export default function Chat({ onNavigate, active = true }: {
                 {f.name}
               </Button>
             ))}
-            {library.folders.length === 0 && <p className="small muted">No folders yet. Create one under Folders and memories.</p>}
+            {library.folders.length === 0 && <p className="small muted">{t("No folders yet. Create one under Folders and memories.")}</p>}
           </div>
         </Modal>
       )}
 
       {startOpen && (
-        <Modal title={noEngine ? "Start an engine" : "Load a model"} onClose={() => setStartOpen(false)} width={560}>
+        <Modal title={noEngine ? t("Start an engine") : t("Load a model")} onClose={() => setStartOpen(false)} width={560}>
           {noEngine ? (
             <StartEngine onStarted={async () => { const ok = await engineFound(); if (ok) setStartOpen(false); return ok; }} onOpenEngines={openEngines} />
           ) : currentEngine ? (

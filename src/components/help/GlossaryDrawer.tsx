@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { glossaryEntry } from "../../lib/glossary";
 import { Button, Drawer } from "../ui";
@@ -27,11 +28,11 @@ export function GlossaryDrawer({ id, onClose, onOpenPage }: { id: string; onClos
   return (
     <div className="glossary-layer">
       <Drawer
-        title="Glossary"
+        title={t("Glossary")}
         subtitle={entry.term}
         onClose={onClose}
         width={440}
-        actions={<Button size="sm" variant="ghost" icon="external" onClick={() => onOpenPage(current)}>All terms</Button>}
+        actions={<Button size="sm" variant="ghost" icon="external" onClick={() => onOpenPage(current)}>{t("All terms")}</Button>}
       >
         <GlossaryEntryView entry={entry} onOpen={setCurrent} headingLevel={2} />
       </Drawer>

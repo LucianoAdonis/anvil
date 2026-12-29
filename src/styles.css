@@ -275,6 +275,9 @@ h1[tabindex="-1"]:focus, main[tabindex="-1"]:focus { outline: none; }
 }
 .status-item { display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; height: 100%; border-right: 1px solid var(--line); min-width: 0; }
 .status-item:last-child { border-right: 0; }
+/* When space runs out, only the engine summary gives way (with an ellipsis), never the readings. */
+.status-item + .status-item { flex: none; }
+.status-item:first-child button { min-width: 0; }
 .status-item .num { font-family: var(--din); font-weight: 700; color: var(--text); letter-spacing: 0.01em; }
 .status-item .meter { width: 64px; height: 4px; }
 .status-item.right { margin-left: auto; border-left: 1px solid var(--line); }
@@ -1205,6 +1208,9 @@ kbd {
 .steps li[aria-current="step"] .step-dot { border-color: var(--accent); }
 .onboarding-body { min-height: 260px; }
 .onboarding-body .lead { color: var(--text); }
+.guide-language { display: flex; flex-direction: row; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
+.guide-language select { width: auto; margin-left: auto; }
+.page-language { width: 100%; max-width: 1360px; margin: 12px auto 0; padding: 0 32px; }
 .recommend-card { display: flex; flex-direction: column; gap: 8px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); background: color-mix(in srgb, var(--accent) 5%, var(--surface)); border-radius: var(--radius); padding: 14px; }
 
 .plain-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--text-2); }
@@ -1834,7 +1840,7 @@ label.btn.file-button { display: inline-flex; flex-direction: row; align-items: 
 .reply-chip-wrap.editable .reply-chip { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right: 0; }
 .reply-chip-edit { border: 1px solid var(--line-strong); background: transparent; color: var(--text-3); border-radius: 0 var(--radius) var(--radius) 0; padding: 0 9px 0 7px; cursor: pointer; display: inline-grid; place-items: center; }
 .reply-chip-edit:hover, .reply-chip-edit:focus-visible { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
-.reply-chip-more { width: auto; gap: 4px; padding: 0 8px; font-size: 12px; }
+.reply-chip-more { display: inline-flex; align-items: center; width: auto; gap: 4px; padding: 0 8px; font-size: 12px; }
 /* Whole-message delivery: one bubble per paragraph, and a labelled typing indicator */
 .bubble + .bubble-more { margin-top: 6px; }
 .typing-labelled { align-items: center; }

@@ -6,6 +6,8 @@ import { errorText } from "../lib/format";
 import { EXPERIENCE_CHOICES, useExperience } from "../lib/experience";
 import { RouterOptions } from "../components/engines/RouterOptions";
 import { setTextSize, TEXT_SIZES, useTextSize, type TextSize } from "../lib/textSize";
+import { t, useLang } from "../lib/i18n";
+import { LanguageSelect } from "../components/help/LanguageSelect";
 import { chooseTheme, getTheme, THEME_CHOICES, useTheme, type ThemeChoice } from "../lib/theme";
 import { useUpdates } from "../lib/updates";
 import { newInRelease } from "../lib/releaseNotes";
@@ -21,9 +23,9 @@ import { DiagnosticsPanel } from "../components/help/DiagnosticsPanel";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
 import { MOD } from "../lib/shortcuts";
 
-function SettingsSection({ title, description, children, id }: { title: string; description: ReactNode; children: ReactNode; id?: string }) {
+function SettingsSection({ title, description, children, id, lang }: { title: string; description: ReactNode; children: ReactNode; id?: string; lang?: string }) {
   return (
-    <section className="settings-section" id={id}>
+    <section className="settings-section" id={id} lang={lang}>
       <div className="about">
         <h2>{title}</h2>
         <p>{description}</p>
@@ -53,6 +55,7 @@ export default function SettingsPage() {
   const [extraServersStr, setExtraServersStr] = useState("");
   const { choice: theme } = useTheme();
   const textSize = useTextSize();
+  const lang = useLang();
   const [defaultSuite, setDefaultSuite] = useState("quick");
   const [defaultThinking, setDefaultThinking] = useState<"off" | "on" | "default">("off");
   const [shareResults, setShareResults] = useState(false);
@@ -198,22 +201,27 @@ export default function SettingsPage() {
 
       <form id="settings-form" onSubmit={(e) => { e.preventDefault(); handleSave(); }}>
         <Card style={{ padding: "4px 24px" }}>
-          <SettingsSection id="settings-appearance" title="Appearance" description="System follows your Windows, macOS or Linux setting. Changes apply and save right away.">
+          <SettingsSection lang={lang} id="settings-appearance" title={t("Appearance")} description={t("System follows your Windows, macOS or Linux setting. Changes apply and save right away.")}>
+            <label>
+              <span>{t("Language")}</span>
+              <LanguageSelect />
+              <span className="field-hint">{t("The first-run guide, Home, Chat and the glossary are translated. Other pages are still in English.")}</span>
+            </label>
             <div className="field">
-              <span>Theme</span>
+              <span>{t("Theme")}</span>
               <SegmentedControl<ThemeChoice>
-                label="Theme"
+                label={t("Theme")}
                 value={theme}
                 onChange={(t) => void chooseTheme(t)}
-                options={THEME_CHOICES}
+                options={THEME_CHOICES.map((c) => ({ ...c, label: t(c.label) }))}
               />
             </div>
             <label>
-              <span>Text size</span>
+              <span>{t("Text size")}</span>
               <select value={textSize} onChange={(e) => setTextSize(Number(e.target.value) as TextSize)}>
-                {TEXT_SIZES.map((s) => <option key={s} value={s}>{s}%{s === 100 ? " (standard)" : ""}</option>)}
+                {TEXT_SIZES.map((s) => <option key={s} value={s}>{s === 100 ? t("{percent}% (standard)", { percent: s }) : `${s}%`}</option>)}
               </select>
-              <span className="field-hint">Makes everything in the window larger or smaller. {MOD} and +, - or 0 do the same on any page.</span>
+              <span className="field-hint">{t("Makes everything in the window larger or smaller. {key} and +, - or 0 do the same on any page.", { key: MOD })}</span>
             </label>
           </SettingsSection>
 

@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { autoValue, type BenchResult } from "./api";
 
 // Timing marks for benchmark results, the way a timing screen marks lap times.
@@ -88,11 +89,11 @@ export function markClass(t: Timing | undefined): string {
 }
 
 /** A short spoken name for a mark, for titles and screen readers. */
-export function markLabel(t: Timing | undefined): string | undefined {
-  if (!t) return undefined;
-  if (t.struck) return "invalid run, not ranked";
-  if (t.mark === "best") return "fastest like-for-like run on this machine";
-  if (t.mark === "pb") return "this engine's best like-for-like run";
-  if (t.mark === "slow") return "slower than this engine's best like-for-like run";
+export function markLabel(timing: Timing | undefined): string | undefined {
+  if (!timing) return undefined;
+  if (timing.struck) return t("invalid run, not ranked");
+  if (timing.mark === "best") return t("fastest like-for-like run on this machine");
+  if (timing.mark === "pb") return t("this engine's best like-for-like run");
+  if (timing.mark === "slow") return t("slower than this engine's best like-for-like run");
   return undefined;
 }

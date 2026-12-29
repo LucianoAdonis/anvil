@@ -218,7 +218,7 @@ describe("Local chat organization", () => {
     menu(kv);
     choose("Archive chat");
     fireEvent.click(list().getByRole("button", { name: "Folder actions for Work" }));
-    choose("Delete all 1 unarchived chat in folder");
+    choose("Delete all unarchived chats in folder (1)");
     const dialog = within(screen.getByRole("dialog", { name: "Delete every unarchived chat in Work?" }));
     expect(dialog.getByText(/Archived chats stay/)).toBeVisible();
     expect(dialog.getByText(/removes unsent drafts/)).toBeVisible();

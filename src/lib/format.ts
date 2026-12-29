@@ -1,4 +1,5 @@
 // Small formatting helpers shared by pages.
+import { getLang, msg, t } from "./i18n";
 
 /** File sizes, VRAM and RAM in one unit: binary, labelled as such (1 GiB = 1024 MiB = 1024³
  *  bytes). VRAM and RAM are sold in binary sizes (a 32 GiB card), so a file size reads straight
@@ -59,7 +60,7 @@ export function quantOf(fileName: string): string | null {
 /** Engine ids, as used in a quick launch's internal run name (`lmstudio-quick`). */
 const QUICK_ENGINE_IDS = ["strata", "lmstudio", "llamacpp", "ollama", "openai", "koboldcpp", "llamafile", "llamaswap", "mlxlm", "vllm", "sglang", "tabbyapi", "textgen", "jan", "localai", "lemonade", "gpt4all", "msty", "basalt"];
 
-export const QUICK_LAUNCH_LABEL = "Quick launch (default settings)";
+export const QUICK_LAUNCH_LABEL = msg("Quick launch (default settings)");
 
 /** Whether a run name, or a model id, is the internal name of a launch without a profile. */
 export function isQuickLaunch(name: string | null | undefined): boolean {
@@ -72,12 +73,12 @@ export function isQuickLaunch(name: string | null | undefined): boolean {
  * its run name ("lmstudio-quick"); that is never shown as if it were a model.
  */
 export function modelName(id: string): string {
-  return isQuickLaunch(id) ? QUICK_LAUNCH_LABEL : id;
+  return isQuickLaunch(id) ? t(QUICK_LAUNCH_LABEL) : id;
 }
 
 /** A run's name as people read it: a profile name, or "Quick launch (default settings)". */
 export function runName(key: string): string {
-  return isQuickLaunch(key) ? QUICK_LAUNCH_LABEL : key;
+  return isQuickLaunch(key) ? t(QUICK_LAUNCH_LABEL) : key;
 }
 
 // Dates and numbers in the user's locale and time zone. Timestamps are stored as UTC RFC 3339;
@@ -85,7 +86,11 @@ export function runName(key: string): string {
 
 /** The locale for display: the app's language, else the system's. */
 export function locale(): string | undefined {
-  return typeof navigator !== "undefined" ? navigator.language || undefined : undefined;
+  const system = typeof navigator !== "undefined" ? navigator.language || undefined : undefined;
+  // A system in the app's language says how its country writes numbers and dates; so does a system
+  // in a language Anvil does not have, while the app is in English.
+  const base = system?.toLowerCase().split("-")[0];
+  return base === getLang() || (getLang() === "en" && base !== "es") ? system : getLang();
 }
 
 function parsed(iso: string | null | undefined): Date | null {

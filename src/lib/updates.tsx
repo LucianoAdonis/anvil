@@ -4,6 +4,7 @@
 // background and refuses to install while a job runs; this module schedules the checks and
 // keeps the "Update ready" button honest about running jobs.
 
+import { t } from "./i18n";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, chatApi, type UpdateInfo } from "./api";
 import { errorText } from "./format";
@@ -129,9 +130,9 @@ export function VersionButton({ version, className, prefix = "" }: { version: st
   if (!version) return null;
   const label = version.startsWith("v") ? version : `v${version}`;
   return (
-    <button type="button" className={`link-button ${className ?? ""}`.trim()} onClick={openDialog} title="Check for updates and see what's new">
+    <button type="button" className={`link-button ${className ?? ""}`.trim()} onClick={openDialog} title={t("Check for updates and see what's new")}>
       {prefix}{label}
-      {status === "ready" && <span className="sr-only"> (an update is ready)</span>}
+      {status === "ready" && <span className="sr-only">{" "}{t("(an update is ready)")}</span>}
     </button>
   );
 }
@@ -158,19 +159,19 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
   const notes = ready ? newInRelease(update.notes) : null;
   return (
     <Modal
-      title="Anvil updates"
+      title={t("Anvil updates")}
       onClose={status === "installing" ? () => {} : onClose}
       width={620}
       footer={
         <>
-          <Button variant="ghost" icon="share" onClick={() => void chatApi.openLink(RELEASES_URL).catch(() => {})}>All release notes</Button>
+          <Button variant="ghost" icon="share" onClick={() => void chatApi.openLink(RELEASES_URL).catch(() => {})}>{t("All release notes")}</Button>
           <span className="spacer" />
           {!ready && (
-            <Button icon="refresh" loading={status === "checking"} onClick={() => void check()}>Check again</Button>
+            <Button icon="refresh" loading={status === "checking"} onClick={() => void check()}>{t("Check again")}</Button>
           )}
           {ready && (
             <Button variant="primary" icon="download" loading={status === "installing"} disabled={jobs > 0} onClick={() => void install()}>
-              Install v{update.version} and restart
+              {t("Install v{version} and restart", { version: update.version })}
             </Button>
           )}
         </>
@@ -178,24 +179,24 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
     >
       <div className="stack small">
         <p style={{ margin: 0 }} role="status">
-          {current ? `You have Anvil v${current}. ` : ""}
-          {status === "checking" && "Checking for a new version..."}
-          {status === "current" && "This is the newest version."}
+          {current ? t("You have Anvil v{current}. ", { current }) : ""}
+          {status === "checking" && t("Checking for a new version...")}
+          {status === "current" && t("This is the newest version.")}
           {ready && (jobs > 0
-            ? `Anvil v${update.version} is downloaded. It installs once the ${jobs} running job${jobs === 1 ? " finishes" : "s finish"}.`
-            : `Anvil v${update.version} is downloaded and ready to install. Anvil restarts on its own.`)}
+            ? jobs === 1 ? t("Anvil v{version} is downloaded. It installs once the running job finishes.", { version: update.version }) : t("Anvil v{version} is downloaded. It installs once the {jobs} running jobs finish.", { version: update.version, jobs })
+            : t("Anvil v{version} is downloaded and ready to install. Anvil restarts on its own.", { version: update.version }))}
           {status === "installing" && " Installing..."}
         </p>
-        {error && <Notice tone="error">Could not check for updates: {error}</Notice>}
+        {error && <Notice tone="error">{t("Could not check for updates: {error}", { error })}</Notice>}
         {ready && notes && (
           <details className="whats-new" open>
-            <summary>What's new in v{update.version}</summary>
+            <summary>{t("What's new in v{version}", { version: update.version })}</summary>
             <ReleaseNotes text={notes} />
           </details>
         )}
         {!ready && BUNDLED_WHATS_NEW && (
           <details className="whats-new">
-            <summary>What's new in v{current ?? "this version"}</summary>
+            <summary>{t("What's new in v{current}", { current: current ?? t("this version") })}</summary>
             <ReleaseNotes text={BUNDLED_WHATS_NEW} />
           </details>
         )}
@@ -215,9 +216,9 @@ export function UpdateButton() {
       className="btn btn-primary btn-sm btn-block update-ready"
       onClick={openDialog}
       disabled={status === "installing"}
-      title={waiting ? `Installs once ${jobs} running job${jobs === 1 ? "" : "s"} finish` : `See what's new in Anvil ${update.version} and install it`}
+      title={waiting ? jobs === 1 ? t("Installs once the running job finishes") : t("Installs once {jobs} running jobs finish", { jobs }) : t("See what's new in Anvil {version} and install it", { version: update.version })}
     >
-      {status === "installing" ? "Installing update..." : `Update ready: v${update.version}`}
+      {status === "installing" ? t("Installing update...") : t("Update ready: v{version}", { version: update.version })}
     </button>
   );
 }

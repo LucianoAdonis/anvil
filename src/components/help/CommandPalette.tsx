@@ -1,3 +1,4 @@
+import { msg, t } from "../../lib/i18n";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button, Icon, type IconName } from "../ui";
 import { useDialogFocus } from "../ui/Overlay";
@@ -27,14 +28,14 @@ export interface PaletteItem {
 export function scoreMatch(query: string, text: string, loose = true): number {
   const q = query.trim().toLowerCase();
   if (!q) return 1;
-  const t = text.toLowerCase();
-  if (t.startsWith(q)) return 100;
-  const word = t.indexOf(` ${q}`);
+  const hay = text.toLowerCase();
+  if (hay.startsWith(q)) return 100;
+  const word = hay.indexOf(` ${q}`);
   if (word >= 0) return 80 - Math.min(word, 30) / 10;
-  if (t.includes(q)) return 60;
+  if (hay.includes(q)) return 60;
   if (!loose || q.length < 3) return 0;
   let i = 0;
-  for (const c of t) if (c === q[i]) i++;
+  for (const c of hay) if (c === q[i]) i++;
   return i === q.length ? 20 : 0;
 }
 
@@ -62,8 +63,11 @@ export function filterPalette(items: PaletteItem[], query: string, limit = 40): 
 const FAVORITES = "anvil.palette.favorites.v1";
 const PRIVATE = "anvil.palette.private.v1";
 const persistent = (item: PaletteItem) => ["Settings", "Glossary", "Pages", "Actions"].includes(item.group) && !item.confirm;
+const ALL = "All" as const;
 type Scope = "All" | "Favorites" | PaletteItem["group"];
-const scopes: Scope[] = ["All", "Favorites", "Pages", "Actions", "Settings", "Glossary", "Other benchmarks", "Profiles", "Saved runs", "Repeat this test"];
+const scopes = [msg("All"), msg("Favorites"), msg("Pages"), msg("Actions"), msg("Settings"), msg("Glossary"), msg("Other benchmarks"), msg("Profiles"), msg("Saved runs"), msg("Repeat this test")] as Scope[];
+
+const LOCAL_SCOPES: Scope[] = ["Profiles", "Saved runs", "Repeat this test"];
 
 export function privatePalette() {
   try { return localStorage.getItem(PRIVATE) === "1"; }
@@ -118,7 +122,7 @@ export function CommandPalette({ items, onClose, hideLocal = false, setHideLocal
     api.resultsSummaries().then(rows => {
       if (live) setHistory({ scope, options: paletteRuns(rows, scope === "Repeat this test", goTo) });
     }).catch(() => {
-      if (live) setHistory({ scope, options: [], error: "Could not read saved results. Reopen this category to retry." });
+      if (live) setHistory({ scope, options: [], error: t("Could not read saved results. Reopen this category to retry.") });
     });
     return () => { live = false; };
   }, [hideLocal, saved, scope, goTo]);
@@ -135,7 +139,7 @@ export function CommandPalette({ items, onClose, hideLocal = false, setHideLocal
   const shown = ranked.slice(0, limit);
   const current = shown[active];
   const favorite = current && favorites.includes(current.id);
-  const storeNotice = "Device preferences are unavailable. Changes may be lost when you close the palette.";
+  const storeNotice = t("Device preferences are unavailable. Changes may be lost when you close the palette.");
   const reset = () => { setActive(0); setLimit(40); setNotice(""); if (list.current) list.current.scrollTop = 0; };
   const switchScope = (next: Scope) => {
     reset();
@@ -144,18 +148,18 @@ export function CommandPalette({ items, onClose, hideLocal = false, setHideLocal
     input.current?.focus();
   };
   function toggleLocal() {
-    switchScope("All");
+    switchScope(ALL);
     setHideLocal?.(!hideLocal);
     try { localStorage.setItem(PRIVATE, hideLocal ? "0" : "1"); }
     catch { setNotice(storeNotice); }
   }
   function toggleFavorite() {
     if (!current || !persistent(current)) return;
-    if (!favorite && favorites.length >= 12) { setNotice("Remove a favorite before adding another. You can keep 12."); return; }
+    if (!favorite && favorites.length >= 12) { setNotice(t("Remove a favorite before adding another. You can keep 12.")); return; }
     const next = favorite ? favorites.filter(id => id !== current.id) : [...favorites, current.id];
     setFavorites(next);
     if (scope === "Favorites") setActive(Math.max(0, Math.min(active, next.length - 1)));
-    setNotice(favorite ? "Removed from favorites." : "Added to favorites.");
+    setNotice(favorite ? t("Removed from favorites.") : t("Added to favorites."));
     try { localStorage.setItem(FAVORITES, JSON.stringify(next)); }
     catch { setNotice(storeNotice); }
     input.current?.focus();
@@ -196,18 +200,18 @@ export function CommandPalette({ items, onClose, hideLocal = false, setHideLocal
   let lastGroup = "";
   return (
     <div className="overlay palette-layer" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={dialog} className="palette" role="dialog" aria-modal="true" aria-label="Command palette" onKeyDown={onKeyDown}>
+      <div ref={dialog} className="palette" role="dialog" aria-modal="true" aria-label={t("Command palette")} onKeyDown={onKeyDown}>
         {pending ? <div className="stack palette-confirm">
           <strong>{pending.label}</strong>
           <p>{pending.confirm}</p>
           <div className="row">
-            <Button ref={cancel} onClick={() => setPending(null)}>Cancel</Button>
-            <Button variant="primary" onClick={() => { onClose(); pending.run(); }}>Confirm action</Button>
+            <Button ref={cancel} onClick={() => setPending(null)}>{t("Cancel")}</Button>
+            <Button variant="primary" onClick={() => { onClose(); pending.run(); }}>{t("Confirm action")}</Button>
           </div>
         </div> : <>
         <div className="palette-input">
-          <select aria-label="Search category" value={scope} onChange={e => switchScope(e.target.value as Scope)}>
-            {scopes.filter(s => !hideLocal || !["Profiles", "Saved runs", "Repeat this test"].includes(s)).map(s => <option key={s}>{s}</option>)}
+          <select aria-label={t("Search category")} value={scope} onChange={e => switchScope(e.target.value as Scope)}>
+            {scopes.filter(s => !hideLocal || !LOCAL_SCOPES.includes(s)).map(s => <option key={s} value={s}>{t(s)}</option>)}
           </select>
           <Icon name="search" size={17} />
           <input
@@ -217,8 +221,8 @@ export function CommandPalette({ items, onClose, hideLocal = false, setHideLocal
             aria-expanded="true"
             aria-controls={listId}
             aria-activedescendant={shown[active] ? `${listId}-${active}` : undefined}
-            aria-label="Type a page, an action or a term"
-            placeholder={saved ? "Model, engine, date or status..." : "Page, action or term..."}
+            aria-label={t("Type a page, an action or a term")}
+            placeholder={saved ? t("Model, engine, date or status...") : t("Page, action or term...")}
             value={query}
             onChange={(e) => { reset(); setQuery(e.target.value); }}
           />
@@ -226,16 +230,16 @@ export function CommandPalette({ items, onClose, hideLocal = false, setHideLocal
         </div>
         <ul className="palette-list" role="listbox" id={listId} ref={list}>
           {shown.length === 0 && <li className="palette-empty" role="presentation"><span role="status">
-            {loading ? "Reading local history..." : saved && history?.error ? history.error
-              : query ? <>Nothing matches "{query}".</> : scope === "Favorites" ? "Select a built-in action and choose Add favorite."
-              : saved ? "No matching saved runs." : "No actions available."}
+            {loading ? t("Reading local history...") : saved && history?.error ? history.error
+              : query ? <>{t("Nothing matches \"{query}\".", { query })}</> : scope === "Favorites" ? t("Select a built-in action and choose Add favorite.")
+              : saved ? t("No matching saved runs.") : t("No actions available.")}
           </span></li>}
           {shown.map((item, i) => {
             const header = item.group !== lastGroup ? item.group : null;
             lastGroup = item.group;
             return (
               <li key={item.id} role="presentation">
-                {header && <div className="palette-group" aria-hidden="true">{header}</div>}
+                {header && <div className="palette-group" aria-hidden="true">{t(header)}</div>}
                 <div
                   id={`${listId}-${i}`}
                   data-index={i}
@@ -256,10 +260,10 @@ export function CommandPalette({ items, onClose, hideLocal = false, setHideLocal
           })}
         </ul>
         <div className="palette-foot small muted">
-          {ranked.length > limit && <Button size="sm" onClick={more}>Show more</Button>}
-          {current && persistent(current) && <Button size="sm" variant="ghost" onClick={toggleFavorite}>{favorite ? "Remove favorite" : "Add favorite"}</Button>}
-          {setHideLocal && <Button size="sm" variant="ghost" aria-pressed={hideLocal} onClick={toggleLocal}>{hideLocal ? "Show local entries" : "Hide local entries"}</Button>}
-          <span>{saved && scope === "Repeat this test" ? "Enter opens a preview" : "↑ ↓ to move · Enter to select"}</span>
+          {ranked.length > limit && <Button size="sm" onClick={more}>{t("Show more")}</Button>}
+          {current && persistent(current) && <Button size="sm" variant="ghost" onClick={toggleFavorite}>{favorite ? t("Remove favorite") : t("Add favorite")}</Button>}
+          {setHideLocal && <Button size="sm" variant="ghost" aria-pressed={hideLocal} onClick={toggleLocal}>{hideLocal ? t("Show local entries") : t("Hide local entries")}</Button>}
+          <span>{saved && scope === "Repeat this test" ? t("Enter opens a preview") : t("↑ ↓ to move · Enter to select")}</span>
         </div>
         {notice && <div role="status" className="small palette-notice">{notice}</div>}
         </>}

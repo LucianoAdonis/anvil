@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { useExperience } from "../lib/experience";
 import { useTips } from "../lib/tips";
@@ -41,33 +42,33 @@ export default function TipsButton() {
         className="tips-button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={hidden ? `Tips: ${hidden} dismissed` : "Tips"}
-        title="Tips and dismissed advice"
+        aria-label={hidden ? t("Tips: {hidden} dismissed", { hidden }) : t("Tips")}
+        title={t("Tips and dismissed advice")}
         onClick={() => setOpen((o) => !o)}
       >
         <Icon name="lightbulb" size={14} />
         {hidden > 0 && <span className="num">{hidden}</span>}
       </button>
       {open && (
-        <div className="tips-pop" role="dialog" aria-label="Tips" ref={pop} tabIndex={-1}>
+        <div className="tips-pop" role="dialog" aria-label={t("Tips")} ref={pop} tabIndex={-1}>
           <div className="tips-pop-head">
-            <strong>Tips</strong>
-            {hidden > 0 && <button type="button" className="link-button small" onClick={() => tips.restore(null)}>Restore all</button>}
+            <strong>{t("Tips")}</strong>
+            {hidden > 0 && <button type="button" className="link-button small" onClick={() => tips.restore(null)}>{t("Restore all")}</button>}
           </div>
-          {here.length === 0 && elsewhere.length === 0 && <p className="small muted">No tips on this page, and none dismissed.</p>}
+          {here.length === 0 && elsewhere.length === 0 && <p className="small muted">{t("No tips on this page, and none dismissed.")}</p>}
           {here.length > 0 && (
             <>
-              <div className="list-label">On this page</div>
+              <div className="list-label">{t("On this page")}</div>
               <ul>
-                {here.map((t) => {
-                  const off = tips.isDismissed(t.id);
+                {here.map((tip) => {
+                  const off = tips.isDismissed(tip.id);
                   return (
-                    <li key={t.id}>
-                      <span className={off ? "muted" : undefined}>{t.title}</span>
+                    <li key={tip.id}>
+                      <span className={off ? "muted" : undefined}>{tip.title}</span>
                       {off ? (
-                        <button type="button" className="link-button small" onClick={() => tips.restore(t.id)}>Show</button>
+                        <button type="button" className="link-button small" onClick={() => tips.restore(tip.id)}>{t("Show")}</button>
                       ) : (
-                        <button type="button" className="link-button small" onClick={() => tips.dismiss(t.id, t.title)}>Hide</button>
+                        <button type="button" className="link-button small" onClick={() => tips.dismiss(tip.id, tip.title)}>{t("Hide")}</button>
                       )}
                     </li>
                   );
@@ -77,12 +78,12 @@ export default function TipsButton() {
           )}
           {elsewhere.length > 0 && (
             <>
-              <div className="list-label">Dismissed on other pages</div>
+              <div className="list-label">{t("Dismissed on other pages")}</div>
               <ul>
-                {elsewhere.map((t) => (
-                  <li key={t.id}>
-                    <span className="muted">{t.title || t.id}</span>
-                    <button type="button" className="link-button small" onClick={() => tips.restore(t.id)}>Restore</button>
+                {elsewhere.map((tip) => (
+                  <li key={tip.id}>
+                    <span className="muted">{tip.title || tip.id}</span>
+                    <button type="button" className="link-button small" onClick={() => tips.restore(tip.id)}>{t("Restore")}</button>
                   </li>
                 ))}
               </ul>

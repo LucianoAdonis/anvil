@@ -1,6 +1,7 @@
 // The chat list: search, new chat, pinned chats, folders and loose chats, each with a menu
 // (rename, pin, move, export, delete) and a delete button on hover. Titles that are really a
 // model path (older builds) show as the model's short name.
+import { t } from "../../lib/i18n";
 import { useState, type RefObject } from "react";
 import type { ChatFolder, ChatSummary } from "../../lib/api";
 import { shortWhen, titleFrom } from "../../lib/chatPrompt";
@@ -35,13 +36,13 @@ function Item({ s, active, busy, draft, index, actions }: {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(shown);
   const items: MenuEntry[] = [
-    { label: "Rename", icon: "pencil", onSelect: () => { setTitle(shown); setEditing(true); } },
-    { label: s.pinned ? "Unpin" : "Pin to top", icon: "pin", onSelect: () => actions.togglePin(s) },
-    { label: index.archived.has(s.id) ? "Restore from archive" : "Archive chat", icon: "folder", onSelect: () => index.toggleArchive(s.id) },
-    { label: "Move to folder", icon: "folder", onSelect: () => actions.move(s) },
-    { label: "Export as Markdown", icon: "download", onSelect: () => actions.exportOne(s.id, "markdown") },
-    { label: "Export as JSON", icon: "download", onSelect: () => actions.exportOne(s.id, "json") },
-    { label: "Delete", icon: "trash", danger: true, disabled: busy, onSelect: () => actions.remove(s) },
+    { label: t("Rename"), icon: "pencil", onSelect: () => { setTitle(shown); setEditing(true); } },
+    { label: s.pinned ? t("Unpin") : t("Pin to top"), icon: "pin", onSelect: () => actions.togglePin(s) },
+    { label: index.archived.has(s.id) ? t("Restore from archive") : t("Archive chat"), icon: "folder", onSelect: () => index.toggleArchive(s.id) },
+    { label: t("Move to folder"), icon: "folder", onSelect: () => actions.move(s) },
+    { label: t("Export as Markdown"), icon: "download", onSelect: () => actions.exportOne(s.id, "markdown") },
+    { label: t("Export as JSON"), icon: "download", onSelect: () => actions.exportOne(s.id, "json") },
+    { label: t("Delete"), icon: "trash", danger: true, disabled: busy, onSelect: () => actions.remove(s) },
   ];
   if (editing) {
     const commit = () => {
@@ -51,7 +52,7 @@ function Item({ s, active, busy, draft, index, actions }: {
     return (
       <li className="chat-item editing">
         <input
-          aria-label="Chat title"
+          aria-label={t("Chat title")}
           value={title}
           autoFocus
           onChange={(e) => setTitle(e.target.value)}
@@ -70,16 +71,16 @@ function Item({ s, active, busy, draft, index, actions }: {
         <span className="chat-item-title">
           {s.pinned && <Icon name="pin" size={12} className="pin-mark" />}
           {index.bookmarks.get(s.id)?.size ? <Icon name="heart" size={12} /> : null}
-          {draft && <span className="small muted" title="Unsent draft in this window">Draft</span>}
+          {draft && <span className="small muted" title={t("Unsent draft in this window")}>{t("Draft")}</span>}
           <span className="truncate">{shown}</span>
-          {busy && <span className="typing small" aria-label="Replying"><i /><i /><i /></span>}
+          {busy && <span className="typing small" aria-label={t("Replying")}><i /><i /><i /></span>}
         </span>
-        {s.snippet ? <span className="chat-item-meta snippet">{s.snippet}</span> : <span className="chat-item-meta">{shortWhen(s.updated_at)} · {s.messages} {s.messages === 1 ? "message" : "messages"}{s.model ? ` · ${modelLabel(s.model)}` : ""}</span>}
+        {s.snippet ? <span className="chat-item-meta snippet">{s.snippet}</span> : <span className="chat-item-meta">{shortWhen(s.updated_at)} · {s.messages === 1 ? t("1 message") : t("{messages} messages", { messages: s.messages })}{s.model ? ` · ${modelLabel(s.model)}` : ""}</span>}
       </button>
-      <button type="button" className="chat-item-delete" aria-label={`Delete ${shown}`} title="Delete chat" onClick={() => actions.remove(s)} disabled={busy}>
+      <button type="button" className="chat-item-delete" aria-label={t("Delete {shown}", { shown })} title={t("Delete chat")} onClick={() => actions.remove(s)} disabled={busy}>
         <Icon name="trash" size={13} />
       </button>
-      <Menu label={`Actions for ${shown}`} items={items} />
+      <Menu label={t("Actions for {shown}", { shown })} items={items} />
     </li>
   );
 }
@@ -107,50 +108,50 @@ export function ChatList({ chats: summaries, index, folders, query, onQuery, cur
   const loose = chats.filter((c) => !c.pinned && (!c.folder_id || !folders.some((f) => f.id === c.folder_id)));
   const item = (s: ChatSummary) => <Item key={s.id} s={s} active={s.id === currentId} busy={s.id === streamingId} draft={drafts.has(s.id)} index={index} actions={actions} />;
   const listMenu: MenuEntry[] = [
-    { label: "New folder", icon: "folder", onSelect: actions.newFolder },
-    { label: "Folders and memories", icon: "layers", onSelect: actions.openLibrary },
-    { label: "Import chats", icon: "download", onSelect: actions.importFile },
-    { label: "Export all as Markdown", icon: "file", onSelect: () => actions.exportAll("markdown") },
-    { label: "Export all as JSON", icon: "file", onSelect: () => actions.exportAll("json") },
+    { label: t("New folder"), icon: "folder", onSelect: actions.newFolder },
+    { label: t("Folders and memories"), icon: "layers", onSelect: actions.openLibrary },
+    { label: t("Import chats"), icon: "download", onSelect: actions.importFile },
+    { label: t("Export all as Markdown"), icon: "file", onSelect: () => actions.exportAll("markdown") },
+    { label: t("Export all as JSON"), icon: "file", onSelect: () => actions.exportAll("json") },
   ];
 
   return (
-    <nav className="chat-list" aria-label="Chats">
+    <nav className="chat-list" aria-label={t("Chats")}>
       <div className="chat-list-head">
-        <Button icon="plus" onClick={() => actions.newChat(null)} block title="New chat (Ctrl+Shift+O)">New chat</Button>
-        <Menu label="Chat list options" items={listMenu} />
+        <Button icon="plus" onClick={() => actions.newChat(null)} block title={t("New chat (Ctrl+Shift+O)")}>{t("New chat")}</Button>
+        <Menu label={t("Chat list options")} items={listMenu} />
       </div>
       <label className="chat-search">
         <Icon name="search" size={14} />
-        <input ref={searchRef} type="search" aria-label="Search chats" placeholder="Search chats" value={query} onChange={(e) => onQuery(e.target.value)} />
+        <input ref={searchRef} type="search" aria-label={t("Search chats")} placeholder={t("Search chats")} value={query} onChange={(e) => onQuery(e.target.value)} />
       </label>
       {controls}
       <div className="chat-list-scroll">
         {pending.length > 0 && <>
-          <div className="chat-group-label">Drafts in this window</div>
+          <div className="chat-group-label">{t("Drafts in this window")}</div>
           <ul>
             {pending.map(([id, d]) => (
               <li key={id} className="chat-item">
                 <button type="button" className="chat-item-main" onClick={() => actions.open(id)}>
-                  <span className="truncate">{displayTitle(titleFrom(d.input || d.attachments[0]?.name || "Draft"))}</span>
-                  <span className="chat-item-meta">Unsent · {d.attachments.length} files</span>
+                  <span className="truncate">{displayTitle(titleFrom(d.input || d.attachments[0]?.name || t("Draft")))}</span>
+                  <span className="chat-item-meta">{t("Unsent · files: {attachments}", { attachments: d.attachments.length })}</span>
                 </button>
-                <Button size="sm" variant="ghost" icon="x" aria-label="Discard unsent draft" onClick={() => actions.discardDraft(id)} />
+                <Button size="sm" variant="ghost" icon="x" aria-label={t("Discard unsent draft")} onClick={() => actions.discardDraft(id)} />
               </li>
             ))}
           </ul>
         </>}
         {searching ? (
           <>
-            <div className="chat-group-label">{archive ? "Archive" : pending.length ? "Saved chats" : "Results"} ({chats.length})</div>
-            {archive && <p className="small subtle chat-list-empty">Hidden on this device. Export all still includes archived chats.</p>}
-            {chats.length === 0 ? !pending.length && <p className="small subtle chat-list-empty">No chats match this view.</p> : <ul>{chats.map(item)}</ul>}
+            <div className="chat-group-label">{archive ? t("Archive") : pending.length ? t("Saved chats") : t("Results")} ({chats.length})</div>
+            {archive && <p className="small subtle chat-list-empty">{t("Hidden on this device. Export all still includes archived chats.")}</p>}
+            {chats.length === 0 ? !pending.length && <p className="small subtle chat-list-empty">{t("No chats match this view.")}</p> : <ul>{chats.map(item)}</ul>}
           </>
         ) : (
           <>
             {pinned.length > 0 && (
               <>
-                <div className="chat-group-label">Pinned</div>
+                <div className="chat-group-label">{t("Pinned")}</div>
                 <ul>{pinned.map(item)}</ul>
               </>
             )}
@@ -169,23 +170,23 @@ export function ChatList({ chats: summaries, index, folders, query, onQuery, cur
                       <span className="truncate">{f.name}</span>
                       <span className="count">{inside.length}</span>
                     </button>
-                    <Button variant="ghost" size="sm" icon="plus" aria-label={`New chat in ${f.name}`} onClick={() => actions.newChat(f.id)} />
+                    <Button variant="ghost" size="sm" icon="plus" aria-label={t("New chat in {name}", { name: f.name })} onClick={() => actions.newChat(f.id)} />
                     <Menu
-                      label={`Folder actions for ${f.name}`}
+                      label={t("Folder actions for {name}", { name: f.name })}
                       icon="more"
                       items={[
-                        { label: "Folder settings", icon: "settings", onSelect: () => actions.editFolder(f) },
-                        { label: "New chat here", icon: "plus", onSelect: () => actions.newChat(f.id) },
-                        { label: `Delete all ${all} ${held ? "unarchived " : ""}chat${all === 1 ? "" : "s"} in folder`, icon: "trash", danger: true, disabled: all === 0 || replying, onSelect: () => actions.removeFolderChats(f) },
+                        { label: t("Folder settings"), icon: "settings", onSelect: () => actions.editFolder(f) },
+                        { label: t("New chat here"), icon: "plus", onSelect: () => actions.newChat(f.id) },
+                        { label: held ? t("Delete all unarchived chats in folder ({all})", { all }) : t("Delete all chats in folder ({all})", { all }), icon: "trash", danger: true, disabled: all === 0 || replying, onSelect: () => actions.removeFolderChats(f) },
                       ]}
                     />
                   </div>
-                  {open && (inside.length > 0 ? <ul>{inside.map(item)}</ul> : <p className="small subtle chat-list-empty">No chats yet.</p>)}
+                  {open && (inside.length > 0 ? <ul>{inside.map(item)}</ul> : <p className="small subtle chat-list-empty">{t("No chats yet.")}</p>)}
                 </div>
               );
             })}
-            <div className="chat-group-label">{folders.length > 0 ? "Other chats" : "Chats"}</div>
-            {loose.length === 0 ? <p className="small subtle chat-list-empty">Chats you send are kept here, on this PC.</p> : <ul>{loose.map(item)}</ul>}
+            <div className="chat-group-label">{folders.length > 0 ? t("Other chats") : t("Chats")}</div>
+            {loose.length === 0 ? <p className="small subtle chat-list-empty">{t("Chats you send are kept here, on this PC.")}</p> : <ul>{loose.map(item)}</ul>}
           </>
         )}
       </div>

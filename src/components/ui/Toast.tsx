@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
@@ -54,7 +55,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="toasts" role="region" aria-label="Notifications (F6)" aria-live="polite" ref={region}>
+      <div className="toasts" role="region" aria-label={t("Notifications (F6)")} aria-live="polite" ref={region}>
         {items.map((t) => (
           <ToastView key={t.id} toast={t} onClose={dismiss} />
         ))}
@@ -97,9 +98,9 @@ function ToastView({ toast, onClose: dismiss }: { toast: ToastItem; onClose: (id
         {toast.text && <div className="toast-text">{toast.text}</div>}
       </div>
       {toast.action && (
-        <Button size="sm" title="F6 jumps here" onClick={() => { toast.action!.onClick(); onClose(); }}>{toast.action.label}</Button>
+        <Button size="sm" title={t("F6 jumps here")} onClick={() => { toast.action!.onClick(); onClose(); }}>{toast.action.label}</Button>
       )}
-      <Button variant="ghost" size="sm" icon="x" aria-label="Dismiss notification" onClick={onClose} />
+      <Button variant="ghost" size="sm" icon="x" aria-label={t("Dismiss notification")} onClick={onClose} />
     </div>
   );
 }

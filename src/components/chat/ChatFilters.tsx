@@ -1,3 +1,4 @@
+import { t } from "../../lib/i18n";
 import { useState } from "react";
 import type { ChatFolder, ChatSummary } from "../../lib/api";
 import { modelLabel } from "../../lib/chatView";
@@ -35,40 +36,40 @@ export function useChatFilters(summaries: ChatSummary[], folders: ChatFolder[], 
     <>
       <div className="row chat-filters-toggle">
         <Button variant="ghost" size="sm" icon="profiles" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          {active ? `Filters (${active})` : "Filter chats"}
+          {active ? t("Filters ({active})", { active }) : t("Filter chats")}
         </Button>
         {(archivedCount > 0 || archive) && <Button size="sm" variant="ghost" icon="folder" aria-pressed={archive} onClick={() => setArchive(!archive)}>
-          {archive ? "Back to chats" : `Archive (${archivedCount})`}
+          {archive ? t("Back to chats") : t("Archive ({archivedCount})", { archivedCount })}
         </Button>}
       </div>
       {expanded && <div className="chat-filters">
-        <Select label="Sort chats" value={filters.sort} onChange={e => set({ ...filters, sort: e.target.value })}>
-          <option value="">Pinned first</option>
-          <option value="recent">Recently updated</option>
-          <option value="oldest">Oldest update</option>
-          <option value="length">Most messages</option>
-          <option value="title">Title</option>
+        <Select label={t("Sort chats")} value={filters.sort} onChange={e => set({ ...filters, sort: e.target.value })}>
+          <option value="">{t("Pinned first")}</option>
+          <option value="recent">{t("Recently updated")}</option>
+          <option value="oldest">{t("Oldest update")}</option>
+          <option value="length">{t("Most messages")}</option>
+          <option value="title">{t("Title")}</option>
         </Select>
-        <Select label="Filter by folder" value={filters.folder} onChange={e => set({ ...filters, folder: e.target.value })}>
-          <option value="">All folders</option>
-          <option value="_none">No folder</option>
+        <Select label={t("Filter by folder")} value={filters.folder} onChange={e => set({ ...filters, folder: e.target.value })}>
+          <option value="">{t("All folders")}</option>
+          <option value="_none">{t("No folder")}</option>
           {folders.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
         </Select>
-        <Select label="Last model" value={filters.model} onChange={e => set({ ...filters, model: e.target.value })}>
-          <option value="">All models</option>
+        <Select label={t("Last model")} value={filters.model} onChange={e => set({ ...filters, model: e.target.value })}>
+          <option value="">{t("All models")}</option>
           {models.map(m => <option key={m}>{m}</option>)}
         </Select>
-        <Select label="Chat status" value={filters.status} onChange={e => set({ ...filters, status: e.target.value })}>
-          <option value="">Any status</option>
-          <option value="pinned">Pinned</option>
-          <option value="draft">With a draft</option>
-          <option value="bookmarks">With bookmarks</option>
-          <option value="branch">Branches</option>
+        <Select label={t("Chat status")} value={filters.status} onChange={e => set({ ...filters, status: e.target.value })}>
+          <option value="">{t("Any status")}</option>
+          <option value="pinned">{t("Pinned")}</option>
+          <option value="draft">{t("With a draft")}</option>
+          <option value="bookmarks">{t("With bookmarks")}</option>
+          <option value="branch">{t("Branches")}</option>
         </Select>
-        <TextInput type="number" min="0" label="Minimum messages" placeholder="Any length" value={filters.minimum}
+        <TextInput type="number" min="0" label={t("Minimum messages")} placeholder={t("Any length")} value={filters.minimum}
           onChange={e => set({ ...filters, minimum: e.target.value })} />
       </div>}
-      {!!active && <Button size="sm" variant="ghost" icon="x" onClick={() => set(initial)}>Clear chat filters</Button>}
+      {!!active && <Button size="sm" variant="ghost" icon="x" onClick={() => set(initial)}>{t("Clear chat filters")}</Button>}
     </>
   );
   return { chats, archive, active: !!active, controls, showUnsent };

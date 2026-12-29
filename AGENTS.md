@@ -18,6 +18,7 @@ Rules for coding agents (Claude, or a local model through `scripts/local-dev.py`
 - Benchmarks and profiles always record the thinking state and parallel slots; thinking is off by default. Never compare results with different thinking states as an engine race.
 - Never store full model paths or server addresses in results (`public_model_id`, `endpoint_class`).
 - Download engines and models only from official sources; show a command before running it; never elevate silently.
+- The app speaks English and Spanish. In a translated part, wrap texts in `t()` and add the Spanish to `src/lib/es.ts` (`docs/LANGUAGES.md`).
 - No em dashes in prose.
 
 ## Delegating to the local model

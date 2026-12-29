@@ -2,14 +2,16 @@
 // the other names people use for it, so search finds "backend" as well as "engine". HelpTips
 // next to settings show `short` and link to the full entry on the Glossary page.
 
+import { glossaryWords, msg } from "./i18n";
+
 export type GlossaryCategory = "basics" | "memory" | "speed" | "settings" | "anvil";
 
 export const GLOSSARY_CATEGORIES: { id: GlossaryCategory; label: string }[] = [
-  { id: "basics", label: "Basics" },
-  { id: "memory", label: "Memory" },
-  { id: "speed", label: "Speed" },
-  { id: "settings", label: "Settings" },
-  { id: "anvil", label: "In Anvil" },
+  { id: "basics", label: msg("Basics") },
+  { id: "memory", label: msg("Memory") },
+  { id: "speed", label: msg("Speed") },
+  { id: "settings", label: msg("Settings") },
+  { id: "anvil", label: msg("In Anvil") },
 ];
 
 export interface GlossaryEntry {
@@ -420,12 +422,24 @@ export const GLOSSARY: GlossaryEntry[] = [
 
 const BY_ID = new Map(GLOSSARY.map((e) => [e.id, e]));
 
+/** An entry in the app's language. Its English term stays among the other names, so search and
+ *  people who read English docs find it. */
+function local(e: GlossaryEntry): GlossaryEntry {
+  const here = glossaryWords()[e.id];
+  if (!here) return e;
+  return { ...e, ...here, aka: [...(here.term === e.term ? [] : [e.term]), ...(e.aka ?? [])] };
+}
+
+/** Every entry, in the app's language. */
+export const glossary = () => GLOSSARY.map(local);
+
 export function glossaryEntry(id: string): GlossaryEntry | undefined {
-  return BY_ID.get(id);
+  const e = BY_ID.get(id);
+  return e && local(e);
 }
 
 /** Entries whose term, other names or text match every word of the query (case-insensitive). */
-export function searchGlossary(query: string, entries: GlossaryEntry[] = GLOSSARY): GlossaryEntry[] {
+export function searchGlossary(query: string, entries: GlossaryEntry[] = glossary()): GlossaryEntry[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return entries;
   const scored = entries

@@ -1,4 +1,5 @@
 // How a result's thinking is shown: requested, observed, and a warning when the engine forced it.
+import { t } from "../../lib/i18n";
 import type { BenchResult } from "../../lib/api";
 import { isForced, observedLabel } from "./logic";
 import { Badge } from "../ui";
@@ -7,14 +8,14 @@ export function ThinkingCell({ r }: { r: BenchResult }) {
   const forced = isForced(r);
   return (
     <span className="thinking-cell">
-      <span title="requested">{r.thinking || "default"}</span>
+      <span title={t("requested")}>{t(r.thinking || "default")}</span>
       {r.thinking_observed && (
-        <span className="muted" title="observed in the responses"> / seen {observedLabel(r)}</span>
+        <span className="muted" title={t("observed in the responses")}> / {t("seen {thinking}", { thinking: t(observedLabel(r)) })}</span>
       )}
       {forced && (
         <>
           {" "}
-          <Badge tone="bad" title="Requested off, but the model thought anyway">forced</Badge>
+          <Badge tone="bad" title={t("Requested off, but the model thought anyway")}>{t("forced")}</Badge>
         </>
       )}
     </span>

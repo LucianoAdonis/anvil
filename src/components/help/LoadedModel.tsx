@@ -1,3 +1,4 @@
+import { rich, t } from "../../lib/i18n";
 import { useEffect, useId, useState } from "react";
 import { api, ENGINE_NAMES, type EngineModel, type EngineStatus, type Suite } from "../../lib/api";
 import { modelName } from "../../lib/format";
@@ -20,7 +21,8 @@ type Loaded = { engine: EngineStatus; model: EngineModel };
 
 function label({ engine, model }: Loaded) {
   const port = new URL(engine.base_url).port;
-  return `${ENGINE_NAMES[engine.kind]}${port ? ` on port ${port}` : ""} · ${modelName(model.id)}`;
+  const name = ENGINE_NAMES[engine.kind];
+  return `${port ? t("{engine} on port {port}", { engine: name, port }) : name} · ${modelName(model.id)}`;
 }
 
 /** Preview the bundled Quick suite. Benchmarks still reads the user's saved defaults. */
@@ -44,13 +46,13 @@ export function LoadedModel({ choices, selected, onChange, newcomer, onOpen }: {
   const details = [
     engine.version && `${ENGINE_NAMES[engine.kind]} ${engine.version}`,
     model.quantization,
-    model.context_length ? `${tokensText(model.context_length)} context loaded` : "Context not reported",
+    model.context_length ? t("{context_length} context loaded", { context_length: tokensText(model.context_length) }) : t("Context not reported"),
   ].filter(Boolean);
 
   return (
     <div className="recommend-card">
       {choices.length > 1 && (
-        <Select autoFocus label="Loaded model" value={selected} onChange={(e) => onChange(Number(e.target.value))}>
+        <Select autoFocus label={t("Loaded model")} value={selected} onChange={(e) => onChange(Number(e.target.value))}>
           {choices.map((choice, i) => <option key={i} value={i}>{label(choice)}</option>)}
         </Select>
       )}
@@ -58,14 +60,14 @@ export function LoadedModel({ choices, selected, onChange, newcomer, onOpen }: {
       <div className="stack" aria-live="polite">
         <p className="small muted num">
           {details.join(" · ")}
-          {check && <> · Quick needs about {tokensText(check.needed)} tokens per request</>}
+          {check && <>{" · "}{t("Quick needs about {needed} tokens per request", { needed: tokensText(check.needed) })}</>}
         </p>
         {check && check.short.length > 0 && (
-          <Notice tone="warn">The loaded context is too short for Quick. Try reloading with {tokensText(loadContextFor(quick))} context before testing.</Notice>
+          <Notice tone="warn">{t("The loaded context is too short for Quick. Try reloading with {quick} context before testing.", { quick: tokensText(loadContextFor(quick)) })}</Notice>
         )}
       </div>
-      <p>Choose <strong>Quick</strong> to see how soon a reply starts (TTFT) and how fast it continues (decode tok/s). Confirm the engine, model and settings before selecting Run.</p>
-      {!newcomer && <p className="small muted">After an engine update, repeat Quick with the same model file, context, thinking and parallel slots.</p>}
+      <p>{rich("Choose {quick} to see how soon a reply starts (TTFT) and how fast it continues (decode tok/s). Confirm the engine, model and settings before selecting Run.", { quick: <strong>{t("Quick")}</strong> })}</p>
+      {!newcomer && <p className="small muted">{t("After an engine update, repeat Quick with the same model file, context, thinking and parallel slots.")}</p>}
       <div className="row">
         <Button
           aria-describedby={modelLabel}
@@ -73,14 +75,14 @@ export function LoadedModel({ choices, selected, onChange, newcomer, onOpen }: {
           variant={newcomer ? "primary" : "secondary"}
           icon="chat"
           onClick={() => onOpen("chat")}
-        >Chat with it</Button>
+        >{t("Chat with it")}</Button>
         <Button
           aria-describedby={modelLabel}
           autoFocus={choices.length === 1 && !newcomer}
           variant={newcomer ? "secondary" : "primary"}
           icon="benchmarks"
           onClick={() => onOpen("benchmarks")}
-        >Set up benchmark</Button>
+        >{t("Set up benchmark")}</Button>
       </div>
     </div>
   );
