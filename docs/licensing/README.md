@@ -1,8 +1,8 @@
 # Windows and Mac dependency and installer review
 
-**29 December 2026 · v0.11.4 · Windows x64, macOS arm64 and x86_64**
+**29 December 2026 · v0.12.0 · Windows x64, macOS arm64 and x86_64**
 
-The package checks passed. All 391 distinct Windows and Mac package versions have a recorded license choice and usable text on file. The current branch restricts third-party artwork, bundles notices and checks both installer formats. External signing eligibility and future release checks remain separate. Anvil's [MIT license](../../LICENSE) covers original work. It cannot by itself establish compliance for everything shipped in a signed file. See the [Foundation conditions](https://signpath.org/terms) and the [signing checklist](../SIGNING.md#owner-checklist).
+The package checks passed. All 393 distinct Windows and Mac package versions have a recorded license choice and usable text on file. The current branch restricts third-party artwork, bundles notices and checks both installer formats. External signing eligibility and future release checks remain separate. Anvil's [MIT license](../../LICENSE) covers original work. It cannot by itself establish compliance for everything shipped in a signed file. See the [Foundation conditions](https://signpath.org/terms) and the [signing checklist](../SIGNING.md#owner-checklist).
 
 | Evidence | Coverage at this baseline |
 | --- | --- |
