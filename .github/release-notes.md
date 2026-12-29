@@ -9,6 +9,7 @@ Anvil manages local AI engines, helps you choose models that fit your computer a
 |---|---|
 | `Anvil-windows-x64.msi` | Windows package for IT-managed installs |
 | `anvil-cli-windows-x64.exe` | Command-line tool for Windows |
+| `THIRD-PARTY-NOTICES.txt`, `Anvil-windows-source.zip` | [Windows notices and corresponding source](https://anvil.neorgon.com/licenses/windows/). The CLI also supports `anvil licenses`. |
 | `anvil-cli-macos-universal.dmg` | Mac command-line tool for Apple Silicon and Intel. Open the image and follow `README.txt`. |
 | `anvil-cli-macos-universal.zip` | Same tool for scripts. The older `anvil-cli-macos-arm64.zip` link still works. |
 | `updater-*`, `*.sig`, `latest.json` | Files used by the in-app updater |

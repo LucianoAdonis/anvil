@@ -234,14 +234,28 @@ function installerNotices() {
   ];
 }
 
+// Reviewed artwork only. Adding a source citation alone cannot authorize a mark.
+const marks = new Map([
+  ["src/assets/engines/llamacpp.svg", "ce48c0f8e98aa4099b6f04a65b76bc32bc00c8fa39d58f15da9b73905f1918f1"],
+  ["src/assets/integrations/curl.svg", "e1686432a1d35991f4a48b8a4ccaaa9d5a009c9ad116b2accd4e0e5b0389d417"],
+  ["src/assets/tools/git.svg", "1080a5430edb6278dc03e4b04efc16c8bed5b943408d648ad721a28836814220"],
+  ["src/assets/tools/github.svg", "bce494189797623c34e39a41c2c38a132bdca23ce4e6ac06b70116ed7e91ce26"],
+]);
+
+export function checkMark(name, digest) {
+  if (!marks.has(name) || marks.get(name) !== digest) throw new Error("Review artwork permission for " + name);
+}
+
 function assets(modules, rows) {
   const files = [["file", "sha256", "review"]];
   for (const folder of ["src/assets", "public", "src-tauri/icons"]) {
     for (const name of readdirSync(folder, { recursive: true, withFileTypes: true })
       .filter(f => f.isFile()).map(f => join(f.parentPath, f.name).replaceAll("\\", "/")).sort()) {
       const group = name.split("/")[2];
+      const digest = hash(readFileSync(name));
       let review;
       if (folder === "src/assets") {
+        checkMark(name, digest);
         if (!modules.some(m => m.replaceAll("\\", "/").split("?")[0].endsWith("/" + name)))
           throw new Error("Review unreferenced asset " + name);
         review = ({ engines: "ENGINE", integrations: "INTEGRATION", tools: "TOOL" })[group];
@@ -253,7 +267,7 @@ function assets(modules, rows) {
       } else if (folder === "src-tauri/icons" || /^public\/favicon(-32\.png|\.svg)$/.test(name)) {
         review = "Anvil artwork";
       } else throw new Error("Review new public asset " + name);
-      files.push([name, hash(readFileSync(name)), review]);
+      files.push([name, digest, review]);
     }
   }
   for (const [id, file] of nativeInputs) {
@@ -289,9 +303,17 @@ async function main() {
   const notice = [
     "Anvil | Windows desktop and CLI third-party notices",
     "Package source links and license choices are in docs/licensing. Alternative licenses are reproduced as supplied.",
+    "Anvil distributes corresponding source and notices at https://anvil.neorgon.com/licenses/windows/\nSee the Windows source archive on the matching GitHub release for new builds.",
     "MPL-2.0 source for option-ext 0.2.0 (unmodified)\nhttps://crates.io/api/v1/crates/option-ext/0.2.0/download",
     read("LICENSE"), "D-DIN (desktop)\n" + read("public/fonts/d-din/COPYING.txt"),
     ...runtimeNotices(),
+    "Marks identify compatible software only. No affiliation or endorsement is implied.\n" +
+      "llama.cpp mark by ggml-org, unchanged, used under the identification and software distribution grant\n" +
+      "https://github.com/ggml-org/llama-brand/blob/9e91eb167731ae69a3f2108b3b577b6baf32dede/BRAND-USAGE.md\n" +
+      "https://creativecommons.org/licenses/by-nc/4.0/\n" +
+      "curl symbol by the curl project, unchanged, used to identify curl\nhttps://curl.se/logo/",
+    "GitHub Invertocat from Primer Octicons, unchanged\nhttps://github.com/primer/octicons/tree/3373ca66d742139a82ba6cac8e25bde287b79c15\n" +
+      read(join(evidence, "upstream/octicons.txt")),
     "Git Logo by Jason Long (CC BY 3.0, unchanged)\nhttps://git-scm.com/community/logos\nhttps://creativecommons.org/licenses/by/3.0/",
     ...installerNotices(),
     ...[...groups].map(([text, ids]) => ids.join("\n") + "\n\n" + text),

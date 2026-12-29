@@ -42,26 +42,13 @@ A useful negative outcome is a person who found a regression or decided the meas
 
 Use these links after the guide lands on main. Include [current Windows signing status](../CODE_SIGNING_POLICY.md) wherever the invitation links directly to a download. Never suggest bypassing security controls.
 
-### Draft news item
+### Pilot intake
 
-Short news accepts plain text only. Set the publication date to the day of the pilot and expire the invitation after a month. Validate through the [feed process](FEED.md#short-news).
+[English launch](https://anvil.neorgon.com/blog/llama-cpp-update/) · [Convocatoria en español](https://anvil.neorgon.com/es/blog/llama-cpp-update/) · [Public signup form](https://github.com/LucianoAdonis/anvil/issues/new?template=benchmark-pilot.yml)
 
-```json
-{
-  "kind": "news",
-  "id": "repeat-engine-update",
-  "published": "2027-01-05",
-  "expires": "2027-02-05",
-  "title": {
-    "en": "Before your next llama.cpp update",
-    "es": "Antes de actualizar llama.cpp"
-  },
-  "body": {
-    "en": "Save a Quick result in Benchmarks. After updating only llama.cpp, load the same model and choose Repeat this test on the original result. Did the first token arrive sooner? See Check one change in the Anvil README for the optional report guide.",
-    "es": "Guarda una prueba Quick en Benchmarks. Actualiza solo llama.cpp, carga el mismo modelo y elige Repeat this test en el resultado inicial. ¿Llegó antes el primer token? En Check one change del README de Anvil hay una guía en español para compartir la prueba si quieres."
-  }
-}
-```
+Recruit from 29 December 2026 through 28 January 2027 UTC. Confirm the first five volunteers who run llama.cpp on Windows or macOS and can compare two builds. Reply in the public thread in the volunteer’s language. Never ask for private contact details. Count a signup separately from a saved baseline or completed test. If someone cannot finish, retain their feedback and offer the place to the next eligible person.
+
+At five confirmations or the deadline, close intake. Remove the form, replace both calls to volunteer with links to the reusable field guide, remove the temporary landing links and news item, update their feed test and regenerate both posts. The dated news item and landing links expire on 29 January UTC. The article remains useful for self-directed tests. Record results only when real reports arrive.
 
 ## Review a submission
 

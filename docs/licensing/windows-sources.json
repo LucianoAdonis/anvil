@@ -1,0 +1,14 @@
+{
+  "option-ext-0.2.0.crate": {
+    "url": "https://static.crates.io/crates/option-ext/option-ext-0.2.0.crate",
+    "sha256": "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d"
+  },
+  "nsis-3.13.zip": {
+    "url": "https://codeload.github.com/nsis-dev/nsis/zip/a4ba28e60bd9e7c271cd2bfc1558889ce3355653",
+    "sha256": "649b8c2a9c856fa8116cf0e2d6d91492acf3922d7dde10736e5742a178c8b22d"
+  },
+  "wix-3.14.1.zip": {
+    "url": "https://codeload.github.com/wixtoolset/wix3/zip/b40e9a32c24033e11b77baf2c91a704382f898ed",
+    "sha256": "3cc4bdaca8070042a182675b047882211d042f35139efcb0eeac35eeb81bf9d3"
+  }
+}

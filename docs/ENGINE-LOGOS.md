@@ -20,7 +20,7 @@ Where a project ships no logo of its own, or its brand rules ask for permission 
 Anvil keeps its lettered monogram.
 
 In the app the logos sit on a light, neutral tile (`.engine-logo` in `src/styles.css`) in
-both themes, so single-colour dark marks (llama.cpp, Ollama, GPT4All, MLX, llama-swap, Strata)
+both themes, so single-colour dark marks
 stay readable in dark mode without recolouring them. The tile is near-white (`#f5f5f3`) with a
 hairline border in the light theme; in the dark theme, and in the dark rail and status bar, it
 steps down to a warm grey (`#c4c2bc`) with no border, so a row of logos does not glare against
@@ -29,11 +29,13 @@ the graphite ground. Corners follow the kit: 2 to 4 px by tile size (`tileRadius
 with their colour (`src/lib/ink.ts`). `src/components/engineLogos.ts` picks up
 every file in `src/assets/engines/` by kind id; deleting a file brings the monogram back.
 
-Ollama's site terms say they grant no right to use their branding without permission, and LM
-Studio's permission is revocable: both are shown here only to identify the software, and either
-file can be removed without touching code.
+## Artwork shipped after v0.11.3
 
-## Table
+The 29 December 2026 review keeps only the llama.cpp identification mark under the [explicit distribution grant](https://github.com/ggml-org/llama-brand/blob/9e91eb167731ae69a3f2108b3b577b6baf32dede/BRAND-USAGE.md). LM Studio uses letters because the smallest tiles cannot guarantee its spacing and legibility requirements. Ollama and Msty also use letters. Other products use Anvil’s own letters or glyphs. A project code license or an official download alone does not establish logo permission. See the [current file list](licensing/assets.csv).
+
+## Historical sources for v0.11.3
+
+These records preserve provenance for the [original distribution](licensing/v0.11.3-assets.csv), including artwork since removed.
 
 | Kind | File | Source (pinned) | Repo or page | License and trademark note | Changes and display notes |
 |---|---|---|---|---|---|

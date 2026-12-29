@@ -18,7 +18,13 @@ Rules, the same as for engine logos:
 - Every logo is a trademark of its owner. Anvil is not affiliated with, sponsored by or endorsed
   by any of these projects or companies; the logo only identifies the tool a setup is for.
 
-## Table
+## Artwork shipped after v0.11.3
+
+The 29 December 2026 review keeps only the unaltered curl symbol under the [curl logo guidelines](https://curl.se/logo/). Even the Python symbol with an adjusted SVG view box now uses initials. Other products use Anvil’s own letters or glyphs. A project code license or an official download alone does not establish logo permission. See the [current file list](licensing/assets.csv).
+
+## Historical sources for v0.11.3
+
+These records preserve provenance for the [original distribution](licensing/v0.11.3-assets.csv), including artwork since removed.
 
 Retrieved 2026-12-01, after the owner's go-ahead. Seven tools ship an official file; four keep
 their monogram. Every file below was downloaded into its own empty folder, checked (SVG: has a

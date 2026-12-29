@@ -58,7 +58,7 @@ Known limits:
 SignPath Foundation reviews the project against its [terms](https://signpath.org/terms). What it asks for, and where Anvil stands:
 
 - [x] Original Anvil code is [MIT licensed](../LICENSE).
-- [ ] Complete the [dependency and installer review](licensing/README.md) for all components in the files to be signed. Resolve artwork permissions, upstream binaries, notices and source delivery. Check the Foundation's license and commercial dual-licensing conditions against the final packages.
+- [ ] Verify the [distribution controls](licensing/README.md) against the final release. Confirm eligibility of the upstream loader and system components with the Foundation. Check its license and commercial dual-licensing conditions against the final packages.
 - [x] Already released in the form to be signed, and the download page describes what it does: [releases](https://github.com/LucianoAdonis/anvil/releases), [landing page](https://anvil.neorgon.com/).
 - [x] A code signing policy page with the attribution line, the team roles and a privacy statement: [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md), linked as "Code signing policy" from the README, the landing page and the release notes.
 - [x] Binaries built from source by an automated build on GitHub-hosted runners: `release.yml` uses only `ubuntu-latest`, `windows-latest` and `macos-15`.

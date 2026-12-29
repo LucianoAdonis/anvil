@@ -2,23 +2,28 @@
 
 **29 December 2026 · [v0.11.3](https://github.com/LucianoAdonis/anvil/tree/a47e282eb1926abeab5941481684f82eb910a2e5) · x86_64-pc-windows-msvc**
 
-The package checks passed. All 355 Windows package versions have a recorded license choice and usable text on file. The installer and artwork review remains open. Anvil's [MIT license](../../LICENSE) covers original work. It cannot by itself establish compliance for everything shipped in a signed file. See the [Foundation conditions](https://signpath.org/terms) and the [signing checklist](../SIGNING.md#owner-checklist).
+The package checks passed. All 355 Windows package versions have a recorded license choice and usable text on file. The current branch restricts third-party artwork, bundles notices and checks both installer formats. External signing eligibility and future release checks remain separate. Anvil's [MIT license](../../LICENSE) covers original work. It cannot by itself establish compliance for everything shipped in a signed file. See the [Foundation conditions](https://signpath.org/terms) and the [signing checklist](../SIGNING.md#owner-checklist).
 
 | Evidence | Coverage at this baseline |
 | --- | --- |
 | [Windows packages](windows.csv) | 169 Rust versions shared by CLI and desktop, 96 more for desktop and 90 JavaScript versions in the desktop build. Each row includes declared and selected terms, source, text filenames and SHA-256. |
-| [Assets](assets.csv) | 27 third-party marks, 8 public files including the D-DIN font family, 17 icon inputs and 2 native libraries. Some icon sizes are for other platforms. |
+| [Assets](assets.csv) | Four third-party marks, 8 public files including the D-DIN font family, 17 icon inputs and 2 native libraries. The [v0.11.3 inventory](v0.11.3-assets.csv) preserves all 27 original marks. Some icon sizes are for other platforms. |
 | [Released files](v0.11.3-installers.csv) | Three published downloads, both copies of the desktop executable and 14 extracted installer components. This historical sample stays fixed when the dependency snapshots change. |
-| [Third-party notices](THIRD-PARTY-NOTICES.txt) | Generated text for distribution review. Includes nested notices, installer terms, font license and source links. This review did not change the published downloads. |
+| [Third-party notices](THIRD-PARTY-NOTICES.txt) | Generated text for distribution. Includes nested notices, installer terms, font license and source links. This review did not change the published downloads. |
 
 ## Before the next Windows release
 
-The release owner should record each decision in the new version's verification document. Keep unresolved items visible to the reviewer.
+### Implemented controls
 
-- [ ] **Deliver the notices and corresponding source.** Make a versioned copy available with both installers and the standalone CLI. Check access from a fresh install and an in-app upgrade. Preserve the original terms, credits and disclaimers. Verify that recipients can obtain the exact source for the covered components below. Keep a release copy of the corresponding source and include it wherever the applicable terms require delivery. A link in the development branch alone does not complete this step.
-- [ ] **Resolve the marks.** Check each use against the [engine](../ENGINE-LOGOS.md), [integration](../INTEGRATION-LOGOS.md) and [tool](../TOOL-LOGOS.md) records. For example, Msty has no clear logo grant on file. Use a letter tile if permission cannot be documented. For llama.cpp, document reliance on the separate identification grant alongside the CC BY-NC terms. Confirm the LM Studio presentation still meets its brand conditions. Keep the Git logo credit. Record any other required attribution. Provenance and permission are distinct.
-- [ ] **Check the final payload.** Repeat the installer inspection below on the release candidate. Review the generated NSIS stub and uninstaller, native inputs, generated code, runtime linkage, nested notices and any new packaged resources. Confirm how the Foundation treats upstream binaries, artwork and system libraries in this build. Do not request separate signatures on upstream binaries.
-- [ ] **Archive evidence.** Save the tag, lockfiles, workflow URL, installer and executable digests, license checks, notices, source locations and open questions. For v0.11.3, assess supplemental notices and source distribution separately without replacing the published binaries.
+- [x] **Distribute notices and source.** [Windows downloads and source](https://anvil.neorgon.com/licenses/windows/) supplements the existing v0.11.3 downloads. The [packager](../../scripts/windows_distribution.py) verifies all three [archive digests](windows-sources.json) before publishing. The ZIP includes unmodified source archives for option-ext, NSIS and WiX with their license texts. The release workflow also attaches the ZIP and notices to each new draft before publication.
+- [x] **Provide offline notices.** New Windows bundles install `THIRD-PARTY-NOTICES.txt` next to the executable through [Tauri resources](../../src-tauri/tauri.windows.conf.json). The standalone CLI embeds the same bytes for `anvil licenses`. For older installations use the website. The release workflow leaves published binaries untouched.
+- [x] **Restrict artwork.** The four reviewed compatibility marks are pinned by digest, including when refreshing snapshots. See the [llama.cpp identification grant](../ENGINE-LOGOS.md#artwork-shipped-after-v0113), [curl permission](../INTEGRATION-LOGOS.md#artwork-shipped-after-v0113) and [Git and GitHub credits](../TOOL-LOGOS.md#artwork-shipped-after-v0113). The notices include the [Octicons MIT text](https://github.com/primer/octicons/blob/3373ca66d742139a82ba6cac8e25bde287b79c15/LICENSE). The other 23 files are removed from the app and the website uses only the llama.cpp engine mark. Historical screenshots and old binaries still depict earlier versions.
+- [x] **Check the payload.** Windows CI builds both installer formats and checks the CLI output. On release the same inspection reads the final packages. It compares both copies of the app, notices, installer DLLs, WiX UI resources and icon. An unexpected component or changed support file requires review. The NSIS stub and generated uninstall instructions are part of the installer toolchain, not separate signing requests. The approved NSIS version and source are recorded below. The archive check does not independently reconstruct generated code or prove the provenance of every linked byte.
+
+### Release owner
+
+- [ ] For each new tag record the package check, source archive and artifact digests in the verification document. Run the [stable installer checks](../../.github/workflows/verify-stable.yml) from a fresh install and from an upgrade. After v0.11.3 they compare the installed text with the release asset.
+- [ ] Recheck the pinned sources and license conditions when a component changes. Preserve the v0.11.3 supplement when revising the site for a different dependency set. Review generated code, stub, uninstaller and SDK linkage when tooling changes. Ask the Foundation to confirm its treatment of the upstream loader, artwork and system libraries. Its eligibility assessment is independent of redistribution permissions.
 
 ### Source and notice decisions
 

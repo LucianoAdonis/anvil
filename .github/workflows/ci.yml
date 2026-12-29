@@ -93,8 +93,20 @@ jobs:
       - name: Check Windows dependency and notice snapshots
         if: runner.os == 'Linux'
         run: pnpm licenses:check
+      - name: Assemble the digest-verified source distribution
+        if: runner.os == 'Linux'
+        run: python3 scripts/windows_distribution.py stage "$RUNNER_TEMP/windows-source"
       - run: pnpm build
       - run: cargo ${{ matrix.cargo }} -p anvil-app --locked
+      - name: Inspect both Windows installer formats and the CLI notices
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cargo build -p anvil-cli --locked
+          target/debug/anvil.exe licenses > "$RUNNER_TEMP/cli-notices.txt"
+          cmp docs/licensing/THIRD-PARTY-NOTICES.txt "$RUNNER_TEMP/cli-notices.txt"
+          pnpm tauri bundle --debug --bundles nsis,msi --no-sign
+          python scripts/windows_distribution.py inspect target/debug/bundle/nsis/*-setup.exe target/debug/bundle/msi/*.msi target/debug/anvil.exe
   lint:
     # Clippy at its default levels (deny-by-default lints fail the job, the ~150 style warnings
     # do not yet). rustfmt is not checked until the code base gets its one-time `cargo fmt`.

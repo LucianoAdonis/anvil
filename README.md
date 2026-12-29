@@ -221,7 +221,7 @@ Most of `anvil-core`'s parsers and the UI pages were written by a local model (Q
 
 [MIT](LICENSE). The license covers only original repository content. Model weights and third-party software that Anvil downloads remain under their own licenses and terms.
 
-See the [Windows dependency and installer review](docs/licensing/README.md) and [third-party notices](docs/licensing/THIRD-PARTY-NOTICES.txt) for bundled components.
+See the [Windows dependency and installer review](docs/licensing/README.md) and [third-party notices](docs/licensing/THIRD-PARTY-NOTICES.txt) for bundled components. [Download the Windows source archive and notices](https://anvil.neorgon.com/licenses/windows/). In builds after v0.11.3, use `anvil licenses` for an offline copy of the Windows notices.
 
 ## Screenshots and website
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkNpm, checkModules, licenseChoice, licenseFiles, record, requireText } from "./license-audit.mjs";
+import { checkMark, checkNpm, checkModules, licenseChoice, licenseFiles, record, requireText } from "./license-audit.mjs";
 
 const fixture = t => {
   const dir = mkdtempSync(join(tmpdir(), "anvil-license-"));
@@ -72,6 +72,11 @@ test("unreviewed native files and bundled example binaries require review", t =>
   assert.deepEqual(licenseFiles(other, "npm:three@0.188.0"), []);
   assert.throws(() => licenseFiles(other, "npm:three@0.189.0"), /Review prebuilt file/);
   assert.throws(() => checkModules(["/node_modules/three/" + name + "?url"], new Set()), /bundled binary/);
+});
+
+test("a new or edited logo needs a permission review even in update mode", () => {
+  assert.throws(() => checkMark("src/assets/engines/msty.svg", "unknown"), /permission/);
+  assert.throws(() => checkMark("src/assets/tools/git.svg", "changed"), /permission/);
 });
 
 test("check mode reports changed evidence without approving it", t => {
