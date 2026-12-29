@@ -66,7 +66,7 @@ export default function SetupAll({ plan, downloads }: { plan: SetupPlan | null; 
           {!running && <span className="cell-main">{t("Set up everything in one go")}</span>}
           <span className="small muted">
             {phase === "model" && item ? paused ? `${downloadLine(item)}.` : t("{item}. You can use the rest of Anvil meanwhile.", { item: downloadLine(item) })
-              : phase === "engine" ? t("This can take a minute or two.")
+              : phase === "engine" ? setup.engine ? t("Downloading {file}, {percent}% of {size}.", { file: setup.engine.file, percent: setup.engine.percent, size: bytes(setup.engine.mb * 1e6) }) : t("This can take a minute or two.")
               : phase === "load" ? t("A chat opens when it is ready. Larger models take longer.")
               : plan ? setupSentence(plan) : ""}
           </span>
@@ -78,6 +78,7 @@ export default function SetupAll({ plan, downloads }: { plan: SetupPlan | null; 
         )}
         {(phase === "engine" || phase === "model") && <Button size="sm" onClick={() => void stopSetup()}>{t("Stop")}</Button>}
       </div>
+      {phase === "engine" && setup.engine && <ProgressBar label={t("Engine download")} value={setup.engine.percent} max={100} />}
       {phase === "model" && item && item.total > 0 && <ProgressBar label={t("Model download")} value={item.downloaded} max={item.total} />}
     </div>
   );

@@ -130,7 +130,7 @@ const JOB_LABEL: Record<ActiveJob["kind"], string> = { install: msg("Installing"
 
 /** The status line, worded here from the same facts as Rust's `summary` (engines::presence). Pure. */
 export function presenceSummary({ engines: all, summary }: PresenceView): string {
-  if (getLang() === "en") return summary;
+  if (getLang() === "en" && summary) return summary;
   const loaded = all.filter((p) => p.server === "model_loaded");
   const idle = all.filter((p) => p.server === "no_model" || p.server === "locked");
   const parts: string[] = [];

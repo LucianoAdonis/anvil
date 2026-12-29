@@ -144,6 +144,7 @@ pub fn run() {
             commands::engines_detect,
             commands::engines_installed,
             commands::engine_install,
+            commands::job_running,
             commands::engine_start,
             commands::engine_stop,
             commands::engine_stop_confirmed,

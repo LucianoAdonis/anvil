@@ -1085,6 +1085,8 @@ export const api = {
   hfTokenSet: (token: string) => invoke<EndpointKeyEntry>("hf_token_set", { token }),
   hfTokenClear: () => invoke<void>("hf_token_clear"),
   jobCancel: (job: number) => invoke<boolean>("job_cancel", { job }),
+  /** Whether a job is still under way, for a window that was reloaded and missed its end. */
+  jobRunning: (job: number) => invoke<boolean>("job_running", { job }),
   profilesList: () => invoke<Profile[]>("profiles_list"),
   profileSave: (profile: Profile) => invoke<void>("profile_save", { profile }),
   profileDelete: (name: string) => invoke<void>("profile_delete", { name }),

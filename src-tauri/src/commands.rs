@@ -135,6 +135,12 @@ pub fn job_cancel(state: State<'_, AppState>, job: u64) -> bool {
     }
 }
 
+/// Whether a job is still under way: a window that was reloaded missed the event that ends it.
+#[tauri::command]
+pub fn job_running(state: State<'_, AppState>, job: u64) -> bool {
+    state.jobs.cancels.lock().unwrap().contains_key(&job)
+}
+
 #[derive(Serialize)]
 pub struct AppInfo {
     version: String,
