@@ -115,6 +115,14 @@ jobs:
           command -v xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
           cp scripts/macos-upgrade/{project.yml,UpgradeTests.swift} "$RUNNER_TEMP/"
           bash scripts/macos-upgrade/verify.sh
+      - name: Save the restarted Anvil window for visual review
+        if: inputs.tag != inputs.latest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: intel-upgrade-window
+          path: ${{ runner.temp }}/Anvil-after-upgrade.png
+          if-no-files-found: error
+          retention-days: 7
       - name: Check launch stability and automatic startup update
         if: inputs.tag == inputs.latest
         run: |

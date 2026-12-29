@@ -34,6 +34,10 @@ final class UpgradeTests: XCTestCase {
             if let current = running(), current.processIdentifier != initial {
                 let next = XCUIApplication(url: url)
                 XCTAssertTrue(next.buttons[version].firstMatch.waitForExistence(timeout: 40), next.debugDescription)
+                // Capture only Anvil, before any interaction with the new window.
+                let screenshot = next.windows.firstMatch.screenshot()
+                try screenshot.pngRepresentation.write(to: url.deletingLastPathComponent()
+                    .appendingPathComponent("Anvil-after-upgrade.png"))
                 print("Verified \(version) in restarted window, process \(current.processIdentifier)")
                 return
             }
