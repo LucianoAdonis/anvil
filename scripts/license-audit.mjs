@@ -1,4 +1,4 @@
-// Inventory the source inputs of the Windows binaries. See docs/licensing/README.md.
+// Inventory the Windows and universal macOS binaries. See docs/licensing/README.md.
 // cargo-deny checks SPDX expressions for Rust. Keep the npm policy deliberately
 // small and exact: a new compound expression always needs human review.
 import { execFileSync } from "node:child_process";
@@ -9,7 +9,6 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const target = "x86_64-pc-windows-msvc";
 const evidence = join(root, "docs/licensing");
 const out = join(root, "target/license-audit");
 const read = path => readFileSync(path, "utf8").replaceAll("\r\n", "\n").replace(/[ \t]+$/gm, "").trimEnd();
@@ -37,6 +36,11 @@ const supplements = new Map([
   ["cargo:rquickjs-sys@0.15.0", "rquickjs"],
   ["cargo:webview2-com@0.39.1", "webview2-rs"],
   ["cargo:webview2-com-sys@0.39.1", "webview2-rs"],
+  ["cargo:mac-notification-sys@0.6.16", "mac-notification-sys"],
+  ...["block2@0.6.2", "dispatch2@0.3.1", "objc2@0.6.5", "objc2-encode@4.1.0",
+    "objc2-exception-helper@0.1.1", "objc2-app-kit@0.3.2", "objc2-core-foundation@0.3.2",
+    "objc2-foundation@0.3.2", "objc2-io-kit@0.3.2", "objc2-osa-kit@0.3.2",
+    "objc2-quartz-core@0.3.2", "objc2-web-kit@0.3.2"].map(pkg => ["cargo:" + pkg, "objc2"]),
   ["npm:@react-three/fiber@9.8.2", "fiber"],
   ["npm:qrcode-generator@2.0.4", "qrcode"],
 ]);
@@ -81,6 +85,12 @@ export function licenseFiles(dir, id) {
   for (const extra of extras) {
     const name = "upstream/" + extra + ".txt";
     texts.push({ name, text: read(join(evidence, name)) });
+    // Upstream links to MIT. Include the permission text offline as well.
+    if (extra === "objc2") texts.push({
+      name: "MIT terms",
+      text: "objc2 contributors (https://github.com/madsmtm/objc2)\n\n" +
+        read(join(root, "LICENSE")).split("\n").slice(4).join("\n"),
+    });
   }
   return texts;
 }
@@ -92,7 +102,7 @@ export function requireText(id, texts) {
   }
 }
 
-function windowsCrates() {
+function cratesFor(target) {
   const metadata = JSON.parse(run("cargo", ["metadata", "--locked", "--format-version", "1", "--filter-platform", target]));
   const packages = new Map();
   for (const p of metadata.packages) {
@@ -128,6 +138,7 @@ function windowsCrates() {
 // Record choices for the expressions actually reviewed here. cargo-deny
 // validates the Rust SPDX policy independently. Never simplify a new AND.
 export function licenseChoice(expression) {
+  if (expression === "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT") return "MIT";
   if (expression === "(MIT OR Apache-2.0) AND Unicode-3.0") return "MIT AND Unicode-3.0";
   if (["Apache-2.0 AND ISC", "Apache-2.0 AND MIT", "BSD-3-Clause AND MIT"].includes(expression)) return expression;
   // Historical Cargo slash syntax indicates alternatives. This crate ships BSD text.
@@ -287,22 +298,31 @@ async function main() {
   process.chdir(root);
   const update = process.argv.includes("--update");
   mkdirSync(out, { recursive: true });
-  const rows = windowsCrates();
+  const rows = cratesFor("x86_64-pc-windows-msvc");
+  const apple = cratesFor("aarch64-apple-darwin");
+  const intel = cratesFor("x86_64-apple-darwin");
+  for (const key of new Set([...apple.keys(), ...intel.keys()])) {
+    if (!apple.has(key) || !intel.has(key) || [...apple.get(key).scopes].join() !== [...intel.get(key).scopes].join())
+      throw new Error("Review architecture-specific Mac dependency " + key);
+  }
   const modules = await desktopJs(rows);
-  const inventory = [["package", "scope", "declared license", "selected license", "source", "license and notice files", "text sha256"]];
+  for (const [id, p] of rows) if (id.startsWith("npm:")) apple.set(id, p);
+  const header = ["package", "scope", "declared license", "selected license", "source", "license and notice files", "text sha256"];
+  const inventory = packages => csv([header, ...[...packages.values()].sort(sortBy(p => p.id)).map(p =>
+    [p.id, [...p.scopes].join("+"), p.license, licenseChoice(p.license), p.source,
+      p.texts.map(t => t.name).join(" | "), hash(p.texts.map(t => t.text).join("\n"))])]);
+  const union = new Map([...rows, ...apple]);
   const groups = new Map();
-  for (const p of [...rows.values()].sort(sortBy(p => p.id))) {
+  for (const p of [...union.values()].sort(sortBy(p => p.id))) {
     requireText(p.id, p.texts);
-    inventory.push([p.id, [...p.scopes].join("+"), p.license, licenseChoice(p.license), p.source,
-      p.texts.map(t => t.name).join(" | "), hash(p.texts.map(t => t.text).join("\n"))]);
     for (const t of p.texts) {
       if (!groups.has(t.text)) groups.set(t.text, []);
       groups.get(t.text).push(p.id + " / " + t.name);
     }
   }
   const notice = [
-    "Anvil | Windows desktop and CLI third-party notices",
-    "Package source links and license choices are in docs/licensing. Alternative licenses are reproduced as supplied.",
+    "Anvil | Windows and macOS desktop and CLI third-party notices",
+    "See docs/licensing/windows.csv and macos.csv in the matching source tag for package scope, sources and license choices. Alternative licenses are reproduced as supplied.",
     "Anvil distributes corresponding source and notices at https://anvil.neorgon.com/licenses/windows/\nSee the Windows source archive on the matching GitHub release for new builds.",
     "MPL-2.0 source for option-ext 0.2.0 (unmodified)\nhttps://crates.io/api/v1/crates/option-ext/0.2.0/download",
     read("LICENSE"), "D-DIN (desktop)\n" + read("public/fonts/d-din/COPYING.txt"),
@@ -320,9 +340,10 @@ async function main() {
   ].join("\n\n" + "=".repeat(70) + "\n\n") + "\n";
   const assetList = assets(modules, rows);
   record(join(evidence, "THIRD-PARTY-NOTICES.txt"), notice, update);
-  record(join(evidence, "windows.csv"), csv(inventory), update);
+  record(join(evidence, "windows.csv"), inventory(rows), update);
+  record(join(evidence, "macos.csv"), inventory(apple), update);
   record(join(evidence, "assets.csv"), assetList, update);
-  console.log(`${rows.size} third-party package versions. Inventories ${update ? "updated" : "match"}. See target/license-audit/ and docs/licensing/README.md for manual checks.`);
+  console.log(`${rows.size} Windows, ${apple.size} macOS, ${union.size} distinct third-party versions. Inventories ${update ? "updated" : "match"}. See docs/licensing/README.md.`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
