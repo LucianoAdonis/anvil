@@ -16,6 +16,12 @@ export interface OtherBenchmark {
   cost: string;
   /** The project's own page, never a download mirror. */
   url: string;
+  /** owner/name on GitHub, when the project keeps its code or releases there. */
+  repo?: string;
+  /** What the bundled screenshot shows. The file is src/assets/previews/<id>.webp. */
+  shot?: string;
+  /** Other words people search for. */
+  keywords: string;
 }
 
 export interface OtherBenchmarkGroup {
@@ -44,6 +50,8 @@ export const OTHER_BENCHMARKS: OtherBenchmarkGroup[] = [
         summary: "Prompt and generation speed of one GGUF file, without a server. Most llama.cpp speed figures posted online come from it.",
         os: ALL, cost: "Open source",
         url: "https://github.com/ggml-org/llama.cpp/blob/master/tools/llama-bench/README.md",
+        repo: "ggml-org/llama.cpp",
+        keywords: "tokens per second gguf speed prompt processing",
       },
       {
         id: "aa-agentperf-local", name: "AA-AgentPerf-Local", maker: "Artificial Analysis",
@@ -51,6 +59,8 @@ export const OTHER_BENCHMARKS: OtherBenchmarkGroup[] = [
         caution: "A full run needs a 65,536-token context.",
         os: ALL, cost: "Open source",
         url: "https://github.com/ArtificialAnalysis/aa-agentperf-local",
+        repo: "ArtificialAnalysis/aa-agentperf-local",
+        keywords: "agents coding long context",
       },
       {
         id: "mlperf-client", name: "MLPerf Client", maker: "MLCommons",
@@ -58,6 +68,8 @@ export const OTHER_BENCHMARKS: OtherBenchmarkGroup[] = [
         caution: "Needs at least 200 GB of free disk space. Linux support is experimental.",
         os: ALL, cost: "Free",
         url: "https://mlcommons.org/benchmarks/client",
+        repo: "mlcommons/mlperf_client",
+        keywords: "npu standard llm image",
       },
       {
         id: "localscore", name: "LocalScore", maker: "Mozilla Builders",
@@ -65,18 +77,23 @@ export const OTHER_BENCHMARKS: OtherBenchmarkGroup[] = [
         caution: "Uses one GPU only.",
         os: ALL, cost: "Open source",
         url: "https://www.localscore.ai/",
+        repo: "cjpais/LocalScore",
+        keywords: "llamafile leaderboard compare community",
       },
       {
         id: "llama-benchy", name: "llama-benchy", maker: "eugr",
         summary: "Tables in the style of llama-bench for any OpenAI-compatible server, at several context lengths.",
         os: ALL, cost: "Open source",
         url: "https://github.com/eugr/llama-benchy",
+        repo: "eugr/llama-benchy",
+        keywords: "vllm sglang ollama server api tokens per second",
       },
       {
         id: "geekbench-ai", name: "Geekbench AI", maker: "Primate Labs",
         summary: "Ten small AI tasks on the CPU, GPU or NPU. Useful for NPUs. It does not predict chat speed.",
         os: ALL, cost: "Free, paid Pro",
         url: "https://www.geekbench.com/ai/",
+        keywords: "npu neural ml score",
       },
     ],
   },
@@ -90,18 +107,22 @@ export const OTHER_BENCHMARKS: OtherBenchmarkGroup[] = [
         summary: "Compute speed per number format, memory bandwidth and PCIe bandwidth. The closest of these to what a model uses. Also runs on CPUs.",
         os: ALL, cost: "Free",
         url: "https://github.com/ProjectPhysX/OpenCL-Benchmark",
+        repo: "ProjectPhysX/OpenCL-Benchmark",
+        keywords: "vram graphics card flops tflops pci express",
       },
       {
         id: "3dmark", name: "3DMark", maker: "UL Solutions",
         summary: "Game graphics scores with a very large base to compare with. Tells you if a card performs like others of its kind.",
         os: ["windows", "macos", "linux"], cost: "Free, paid extras",
         url: "https://www.3dmark.com/",
+        keywords: "graphics card games fps time spy steel nomad",
       },
       {
         id: "blender-benchmark", name: "Blender Benchmark", maker: "Blender",
         summary: "3D rendering speed on the CPU or one GPU, with open results for hundreds of thousands of runs.",
         os: ALL, cost: "Free",
         url: "https://opendata.blender.org/",
+        keywords: "graphics card render cycles",
       },
     ],
   },
@@ -115,6 +136,7 @@ export const OTHER_BENCHMARKS: OtherBenchmarkGroup[] = [
         summary: "Peak memory bandwidth and latency from the command line. A low figure can mean one memory channel is empty or XMP or EXPO is off.",
         os: ["windows", "linux"], cost: "Free",
         url: "https://www.intel.com/content/www/us/en/developer/articles/tool/intelr-memory-latency-checker.html",
+        keywords: "mlc ram ddr5 ddr4 dual channel amd ryzen",
       },
       {
         id: "stream", name: "STREAM", maker: "John McCalpin",
@@ -122,6 +144,7 @@ export const OTHER_BENCHMARKS: OtherBenchmarkGroup[] = [
         caution: "Distributed as source code to compile.",
         os: ["macos", "linux"], cost: "Free",
         url: "https://www.cs.virginia.edu/stream/",
+        keywords: "ram ddr5 unified memory triad",
       },
       {
         id: "amorphousmemorymark", name: "AmorphousMemoryMark", maker: "Katsura Shareware",
@@ -129,6 +152,8 @@ export const OTHER_BENCHMARKS: OtherBenchmarkGroup[] = [
         caution: "Last updated in 2022. It measures the CPU's share, which can be below what the GPU reaches.",
         os: ["macos"], cost: "Open source",
         url: "https://katsurashareware.com/amorphousmemorymark/",
+        repo: "hkatsura/AmorphousMemoryMark",
+        keywords: "ram unified memory apple silicon",
       },
     ],
   },
@@ -142,6 +167,7 @@ export const OTHER_BENCHMARKS: OtherBenchmarkGroup[] = [
         summary: "3D rendering on the CPU or the GPU. A quick check that cooling and power settings are right.",
         os: ["windows", "macos"], cost: "Free",
         url: "https://www.maxon.net/en/cinebench",
+        keywords: "processor cores render",
       },
       {
         id: "geekbench", name: "Geekbench 7", maker: "Primate Labs",
@@ -149,12 +175,15 @@ export const OTHER_BENCHMARKS: OtherBenchmarkGroup[] = [
         caution: "The free edition saves your result to the Geekbench website. Geekbench 6 scores do not compare.",
         os: ALL, cost: "Free, paid Pro",
         url: "https://www.geekbench.com/",
+        keywords: "processor single core multi core score opencl metal vulkan cuda",
       },
       {
         id: "y-cruncher", name: "y-cruncher", maker: "Alexander Yee",
         summary: "Computes Pi with every core. Limited by memory bandwidth on most desktops, as models on a CPU are.",
         os: ["windows", "linux"], cost: "Free",
         url: "https://www.numberworld.org/y-cruncher/",
+        repo: "Mysticial/y-cruncher",
+        keywords: "processor pi ram stress",
       },
     ],
   },
@@ -169,6 +198,8 @@ export const OTHER_BENCHMARKS: OtherBenchmarkGroup[] = [
         caution: "Each run writes test data, which adds wear to an SSD.",
         os: ["windows"], cost: "Free",
         url: "https://crystalmark.info/en/software/crystaldiskmark/",
+        repo: "hiyohiyo/CrystalDiskMark",
+        keywords: "ssd nvme hard drive storage load time",
       },
       {
         id: "amorphousdiskmark", name: "AmorphousDiskMark", maker: "Katsura Shareware",
@@ -176,6 +207,8 @@ export const OTHER_BENCHMARKS: OtherBenchmarkGroup[] = [
         caution: "Each run writes test data, which adds wear to an SSD.",
         os: ["macos"], cost: "Open source",
         url: "https://katsurashareware.com/amorphousdiskmark/",
+        repo: "hkatsura/AmorphousDiskMark",
+        keywords: "ssd nvme hard drive storage load time",
       },
       {
         id: "kdiskmark", name: "KDiskMark", maker: "Jon Magon",
@@ -183,6 +216,9 @@ export const OTHER_BENCHMARKS: OtherBenchmarkGroup[] = [
         caution: "Each run writes test data, which adds wear to an SSD.",
         os: ["linux"], cost: "Open source",
         url: "https://github.com/JonMagon/KDiskMark",
+        repo: "JonMagon/KDiskMark",
+        shot: "KDiskMark 3.1.3 on Linux, before a run.",
+        keywords: "ssd nvme hard drive storage load time",
       },
     ],
   },
@@ -197,12 +233,17 @@ export const OTHER_BENCHMARKS: OtherBenchmarkGroup[] = [
         caution: "Erases the USB drive it is written to. You may have to turn off Secure Boot.",
         os: ["windows", "linux"], cost: "Open source",
         url: "https://memtest.org/",
+        repo: "memtest86plus/memtest86plus",
+        shot: "Memtest86+ 7.00 testing a virtual machine.",
+        keywords: "ram ddr5 ddr4 errors faulty crash blue screen bsod",
       },
       {
         id: "memtest-vulkan", name: "memtest_vulkan", maker: "GpuZelenograd",
         summary: "Finds errors in GPU memory and shows its bandwidth. Let it run for at least 6 minutes.",
         os: ["windows", "linux"], cost: "Open source",
         url: "https://github.com/GpuZelenograd/memtest_vulkan",
+        repo: "GpuZelenograd/memtest_vulkan",
+        keywords: "vram graphics card errors faulty crash artifacts overclock",
       },
       {
         id: "occt", name: "OCCT", maker: "OCBASE",
@@ -210,6 +251,7 @@ export const OTHER_BENCHMARKS: OtherBenchmarkGroup[] = [
         caution: "Makes the computer run hot. Business use needs a paid edition.",
         os: ["windows", "linux"], cost: "Free for personal use",
         url: "https://www.ocbase.com/download-personal",
+        keywords: "stress test burn in cpu gpu ram vram power supply psu crash overclock",
       },
       {
         id: "furmark", name: "FurMark 2", maker: "Geeks3D",
@@ -217,6 +259,7 @@ export const OTHER_BENCHMARKS: OtherBenchmarkGroup[] = [
         caution: "Makes the GPU run hot. Watch the temperature and stop if it keeps climbing.",
         os: ["windows", "linux"], cost: "Free",
         url: "https://geeks3d.com/furmark/",
+        keywords: "stress test burn in graphics card heat temperature throttling",
       },
       {
         id: "prime95", name: "Prime95", maker: "GIMPS",
@@ -224,6 +267,7 @@ export const OTHER_BENCHMARKS: OtherBenchmarkGroup[] = [
         caution: "Makes the CPU run hot.",
         os: ["windows", "linux"], cost: "Free",
         url: "https://www.mersenne.org/download/",
+        keywords: "stress test burn in processor torture heat crash overclock mprime",
       },
     ],
   },
@@ -238,27 +282,72 @@ export const OTHER_BENCHMARKS: OtherBenchmarkGroup[] = [
         caution: "Business use needs a paid licence.",
         os: ["windows"], cost: "Free for personal use",
         url: "https://www.hwinfo.com/",
+        keywords: "temperature sensors watts fan clock throttling monitor",
       },
       {
         id: "nvtop", name: "nvtop", maker: "Maxime Schmitt",
         summary: "GPU load, memory, temperature and power in a terminal, for NVIDIA, AMD and Intel cards.",
         os: ["linux"], cost: "Open source",
         url: "https://github.com/Syllo/nvtop",
+        repo: "Syllo/nvtop",
+        keywords: "vram usage monitor graphics card watts",
       },
       {
         id: "macmon", name: "macmon", maker: "vladkens",
         summary: "CPU, GPU and memory use, power and temperature of an Apple Silicon Mac in a terminal, without sudo.",
         os: ["macos"], cost: "Open source",
         url: "https://github.com/vladkens/macmon",
+        repo: "vladkens/macmon",
+        shot: "macmon 0.9.0 on an Apple M2. Screenshot by vladkens, MIT licence.",
+        keywords: "ram usage monitor watts throttling apple silicon",
       },
     ],
   },
 ];
 
-/** The groups with only the tools that run on `os`. A group left empty is dropped. */
-export function benchmarksFor(os: TestOs | "all"): OtherBenchmarkGroup[] {
-  if (os === "all") return OTHER_BENCHMARKS;
+/** 0 = no match. A name beats the maker or another search word, which beat the description. */
+function score(tool: OtherBenchmark, group: OtherBenchmarkGroup, words: string[]): number {
+  const name = tool.name.toLowerCase();
+  const known = [tool.maker, tool.repo ?? "", tool.keywords, group.title].join(" ").toLowerCase();
+  const rest = [tool.summary, tool.caution ?? "", tool.cost, ...tool.os.map((o) => TEST_OS_LABEL[o])].join(" ").toLowerCase();
+  let total = 0;
+  for (const w of words) {
+    // Short words match from the start of a word: "ram" must not find "program".
+    const has = (text: string) => (w.length > 3 ? text.includes(w) : ` ${text.replace(/[^a-z0-9+]+/g, " ")}`.includes(` ${w}`));
+    const s = name.startsWith(w) ? 8 : has(name) ? 6 : has(known) ? 3 : has(rest) ? 1 : 0;
+    if (!s) return 0;
+    total += s;
+  }
+  return total;
+}
+
+/**
+ * The groups with only the tools that run on `os` and match every word of `query`. A group left
+ * empty is dropped. With a query, the best match comes first, inside its group and between groups.
+ */
+export function benchmarksFor(os: TestOs | "all", query = ""): OtherBenchmarkGroup[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (os === "all" && words.length === 0) return OTHER_BENCHMARKS;
   return OTHER_BENCHMARKS
-    .map((g) => ({ ...g, tools: g.tools.filter((t) => t.os.includes(os)) }))
-    .filter((g) => g.tools.length > 0);
+    .map((g) => {
+      const hits = g.tools
+        .filter((t) => os === "all" || t.os.includes(os))
+        .map((t) => ({ t, s: words.length ? score(t, g, words) : 1 }))
+        .filter((h) => h.s > 0)
+        .sort((a, b) => b.s - a.s);
+      return { group: { ...g, tools: hits.map((h) => h.t) }, best: hits[0]?.s ?? 0 };
+    })
+    .filter((g) => g.best > 0)
+    .sort((a, b) => b.best - a.best)
+    .map((g) => g.group);
+}
+
+export const countTools = (groups: OtherBenchmarkGroup[]) => groups.reduce((n, g) => n + g.tools.length, 0);
+
+/** Opens the page on one tool, whatever system it is for (from the command palette). */
+export const toolIntent = (id: string) => `tool:${id}`;
+
+export function toolFromIntent(intent: string | null): OtherBenchmark | null {
+  const id = intent?.startsWith("tool:") ? intent.slice(5) : null;
+  return OTHER_BENCHMARKS.flatMap((g) => g.tools).find((t) => t.id === id) ?? null;
 }

@@ -1585,8 +1585,30 @@ kbd {
 .skill-row > .tool-card-actions { grid-column: 4; justify-content: flex-end; }
 .skill-row > .tool-card-note { grid-column: 1 / -1; grid-row: 2; }
 .tool-card-switch .toggle { gap: 0; }
-/* Other benchmarks: maker under the name, and what to know first on its own line. */
-.skill-row > .other-bench-name { flex-direction: column; align-items: flex-start; }
+/* Other benchmarks: picture | name and maker | what it tells you | systems and cost | links. */
+.tools-grid.bench-list { grid-template-columns: 144px minmax(130px, 0.8fr) minmax(0, 1.8fr) minmax(0, 1fr) max-content; }
+.bench-row > .tool-card-actions { flex-direction: column; align-items: flex-end; gap: 4px; }
+.bench-preview {
+  display: block; box-sizing: border-box; width: 144px; height: 84px; padding: 0; overflow: hidden;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); color: var(--text-2);
+}
+.bench-shot { cursor: zoom-in; }
+.bench-shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top; }
+.bench-shot-full { display: block; max-width: 100%; height: auto; margin: 0 auto 8px; }
+.bench-card { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; padding: 8px; text-decoration: none; }
+.bench-preview:hover { border-color: var(--line-strong); }
+.bench-card-name { font: 11px/1.35 var(--mono); overflow-wrap: anywhere; }
+.bench-card-name span { display: block; color: var(--text-3); }
+.bench-card-name strong { color: var(--text); font-weight: 600; }
+.bench-found { gap: 8px; align-items: center; min-height: 28px; }
+.glossary-tools.bench-tools { margin-bottom: 8px; }
+@media (max-width: 1180px) {
+  .tools-grid.bench-list { grid-template-columns: 144px minmax(0, 1fr) max-content; }
+  .bench-row > .bench-preview { grid-row: 1 / span 3; }
+  .bench-row > .tool-card-name { grid-column: 2; grid-row: 1; }
+  .bench-row > .tool-card-actions { grid-column: 3; grid-row: 1; flex-direction: row; }
+  .bench-row > .tool-card-summary, .bench-row > .tool-card-badges { grid-column: 2 / -1; }
+}
 .other-bench-note { margin: 0 0 16px; max-width: 80ch; }
 .other-bench-caution { display: block; margin-top: 4px; color: var(--text-3); }
 .other-bench-groups { margin-top: 24px; }

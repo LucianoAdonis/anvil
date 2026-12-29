@@ -8,6 +8,7 @@ vi.mock("../lib/api", async (orig) => {
 });
 
 import { api } from "../lib/api";
+import { setIntent } from "../lib/intents";
 import OtherBenchmarks from "./OtherBenchmarks";
 
 describe("Other benchmarks", () => {
@@ -41,5 +42,31 @@ describe("Other benchmarks", () => {
     render(<OtherBenchmarks />);
     expect(await screen.findByRole("group", { name: "KDiskMark" })).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "CrystalDiskMark" })).toBeInTheDocument();
+  });
+
+  it("searches, and offers matches for other systems", async () => {
+    render(<OtherBenchmarks />);
+    await userEvent.type(await screen.findByRole("searchbox"), "ssd");
+    expect(screen.getAllByRole("group", { name: /DiskMark/ })).toHaveLength(1);
+    expect(screen.getByRole("status")).toHaveTextContent("1 match, 2 more for other systems");
+    await userEvent.click(screen.getByRole("button", { name: "Show all systems" }));
+    expect(screen.getAllByRole("group", { name: /DiskMark/ })).toHaveLength(3);
+    await userEvent.clear(screen.getByRole("searchbox"));
+    await userEvent.type(screen.getByRole("searchbox"), "zzzz");
+    expect(screen.getByText("No tool matches")).toBeInTheDocument();
+  });
+
+  it("opens on the tool the command palette asked for", async () => {
+    setIntent("other-benchmarks", "tool:macmon");
+    render(<OtherBenchmarks />);
+    expect(await screen.findByRole("group", { name: "macmon" })).toBeInTheDocument();
+    expect(screen.getByRole("searchbox")).toHaveValue("macmon");
+  });
+
+  it("enlarges a screenshot and links a card to GitHub", async () => {
+    render(<OtherBenchmarks />);
+    expect(await screen.findByRole("link", { name: /LocalScore on GitHub/ })).toHaveAttribute("href", "https://github.com/cjpais/LocalScore");
+    await userEvent.click(screen.getByRole("button", { name: "Enlarge the Memtest86+ screenshot" }));
+    expect(screen.getByRole("dialog", { name: "Memtest86+" })).toBeInTheDocument();
   });
 });

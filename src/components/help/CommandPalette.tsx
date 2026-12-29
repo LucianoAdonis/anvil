@@ -8,7 +8,7 @@ import { paletteRuns } from "./paletteRuns";
 export interface PaletteItem {
   id: string;
   label: string;
-  group: "Pages" | "Actions" | "Settings" | "Profiles" | "Glossary" | "Saved runs" | "Repeat this test";
+  group: "Pages" | "Actions" | "Settings" | "Profiles" | "Glossary" | "Other benchmarks" | "Saved runs" | "Repeat this test";
   confirm?: string;
   icon?: IconName;
   /** Extra words that should match (other names, descriptions). */
@@ -39,7 +39,7 @@ export function scoreMatch(query: string, text: string, loose = true): number {
 }
 
 export function filterPalette(items: PaletteItem[], query: string, limit = 40): PaletteItem[] {
-  if (!query.trim()) return items.filter((i) => i.group !== "Glossary").slice(0, limit);
+  if (!query.trim()) return items.filter((i) => i.group !== "Glossary" && i.group !== "Other benchmarks").slice(0, limit);
   const parts = query.trim().toLowerCase().split(/\s+/);
   const scored = items
     .map((item) => {
@@ -47,7 +47,7 @@ export function filterPalette(items: PaletteItem[], query: string, limit = 40): 
       const text = [item.label, item.keywords, item.hint].join(" ").toLowerCase();
       const words = parts.length > 1 && parts.every(term => text.includes(term))
         ? 55 : scoreMatch(query, item.keywords ?? "", false) * 0.7;
-      return { item, s: Math.max(label ? label + (item.group === "Glossary" ? 0 : 5) : 0, words) };
+      return { item, s: Math.max(label ? label + (item.group === "Glossary" || item.group === "Other benchmarks" ? 0 : 5) : 0, words) };
     })
     .filter((x) => x.s > 0);
   // Keep each group together, groups ordered by their best match.
@@ -63,7 +63,7 @@ const FAVORITES = "anvil.palette.favorites.v1";
 const PRIVATE = "anvil.palette.private.v1";
 const persistent = (item: PaletteItem) => ["Settings", "Glossary", "Pages", "Actions"].includes(item.group) && !item.confirm;
 type Scope = "All" | "Favorites" | PaletteItem["group"];
-const scopes: Scope[] = ["All", "Favorites", "Pages", "Actions", "Settings", "Glossary", "Profiles", "Saved runs", "Repeat this test"];
+const scopes: Scope[] = ["All", "Favorites", "Pages", "Actions", "Settings", "Glossary", "Other benchmarks", "Profiles", "Saved runs", "Repeat this test"];
 
 export function privatePalette() {
   try { return localStorage.getItem(PRIVATE) === "1"; }
