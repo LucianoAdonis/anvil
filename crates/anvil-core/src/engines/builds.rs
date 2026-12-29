@@ -190,6 +190,12 @@ pub fn active_server(engines_dir: &Path, external_roots: &[PathBuf]) -> Option<P
     list_builds(engines_dir, external_roots).into_iter().find(|b| b.active).map(|b| PathBuf::from(b.server))
 }
 
+/// `llama-server` of the newest build, for when none was picked and none is on `PATH`: a folder
+/// added in Settings is enough to start.
+pub fn newest_server(engines_dir: &Path, external_roots: &[PathBuf]) -> Option<PathBuf> {
+    list_builds(engines_dir, external_roots).into_iter().next().map(|b| PathBuf::from(b.server))
+}
+
 /// Make a listed build the active one (one click rollback or roll forward).
 pub fn set_active(engines_dir: &Path, external_roots: &[PathBuf], id: &str) -> Result<LlamaCppBuild> {
     let build = list_builds(engines_dir, external_roots)
@@ -361,6 +367,19 @@ mod tests {
         let s = staging_dir(e.path(), "b1").unwrap();
         fake_build(&s, None);
         assert!(keep_install(e.path(), &[], false, &s, "b1").unwrap().active);
+    }
+
+    #[test]
+    fn a_folder_from_settings_is_enough_to_start() {
+        let d = tempfile::tempdir().unwrap();
+        let (engines, ext) = (d.path().join("engines"), d.path().join("builds"));
+        assert_eq!(newest_server(&engines, &[ext.clone()]), None);
+        for tag in ["b100", "b200"] {
+            std::fs::create_dir_all(ext.join(tag)).unwrap();
+            std::fs::write(ext.join(tag).join(server_name()), "x").unwrap();
+        }
+        assert_eq!(active_server(&engines, &[ext.clone()]), None, "nothing was picked");
+        assert_eq!(newest_server(&engines, &[ext.clone()]), Some(ext.join("b200").join(server_name())));
     }
 
     #[test]

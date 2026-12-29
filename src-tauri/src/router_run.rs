@@ -374,7 +374,14 @@ pub(crate) async fn try_start(app: &AppHandle, state: &State<'_, AppState>, prof
     let note = match router::load_answer(status, &body) {
         LoadAnswer::Loading => format!("Loading \"{id}\" into the llama.cpp router on :{port}. {tools}"),
         LoadAnswer::AlreadyRunning => format!("\"{id}\" was already loading in the llama.cpp router on :{port}. {tools}"),
-        LoadAnswer::NotFound => return Err(Error::Other(format!("the llama.cpp router on :{port} has no model \"{id}\"; its console says why it skipped the preset"))),
+        LoadAnswer::NotFound => {
+            // Left out of the preset file: say why here, not only on the Engines page.
+            let left = presets(state, help.as_ref()).await.map(|(_, _, skipped)| skipped).unwrap_or_default();
+            if let Some(s) = left.into_iter().find(|s| s.name == key) {
+                return Err(Error::Invalid(format!("the llama.cpp router cannot take \"{id}\": {}", s.reason)));
+            }
+            return Err(Error::Other(format!("the llama.cpp router on :{port} has no model \"{id}\"; its console says why it skipped the preset")));
+        }
         LoadAnswer::Failed(e) => return Err(Error::Other(e)),
     };
     Ok(Routed::Started(state.running.routed(app, &key, profile, &base, &id, Some(note))))
