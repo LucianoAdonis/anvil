@@ -2,6 +2,10 @@
 
 Thanks for helping. Anvil is young, so issues that describe a real setup (your engines, GPU and OS) are as valuable as code.
 
+## Start with one change
+
+Before your next engine update, try the [field guide](docs/REPEAT-FIELD-GUIDE.md) or [guía en español](docs/REPEAT-FIELD-GUIDE.md#en-español). If Anvil gets in the way, [report the first blocked step](https://github.com/LucianoAdonis/anvil/issues/new?template=bug_report.yml) with the version and what you expected. Omit private paths, addresses, prompts and credentials. A correction to the guide or a small regression test is a good first pull request. [See suggested tasks and checks](docs/GROWTH.md#make-a-first-contribution-small).
+
 ## Set up
 
 See the README for prerequisites. Then:
@@ -28,6 +32,7 @@ pnpm typecheck
 - Results never contain full model paths or server addresses.
 - Engines and models are downloaded only from their official sources, and a command is shown before it runs.
 - Keep pull requests small and focused; the PR template has the checklist.
+- For dependency, icon or packaging changes, run `pnpm licenses:check`. Follow the [license review](docs/licensing/README.md#reproduce-the-checks) before refreshing notices or changing exceptions.
 
 Agent-written code is welcome under the same rules; see [AGENTS.md](AGENTS.md) for how this repo uses a local model.
 
@@ -37,10 +42,12 @@ Edit [data/feed.json](data/feed.json) and run `python3 -B scripts/test_site_feed
 
 ## Cutting a release (owner)
 
+Complete the [Windows distribution checklist](docs/licensing/README.md#before-the-next-windows-release) and record the evidence with the release verification.
+
 1. Bump the version in `src-tauri/tauri.conf.json`, `package.json` and the `[workspace.package]` of `Cargo.toml` to the same `x.y.z`, run `cargo check` so `Cargo.lock` follows, and mention `x.y.z` in `.github/release-notes.md`. `node scripts/check-version.mjs` checks the three files (CI runs it on every pull request).
 2. Merge, wait for CI on `main`, then push the tag `vx.y.z`. A tag with a hyphen (`v0.7.0-rc.1`) is a prerelease; its files may carry `0.7.0-rc.1` or the plain `0.7.0`.
 3. `release.yml` runs CI again on the tagged commit and refuses a tag that does not match the version (`check-version.mjs --tag`), before it builds anything. If a later step fails, "Re-run all jobs" picks up the draft release it already made (not on the SignPath path: push a new tag there, see [docs/SIGNING.md](docs/SIGNING.md)).
 
 ## Benchmark results
 
-Measurements and engine write-ups go to [local-llm-benchmarks](https://github.com/LucianoAdonis/local-llm-benchmarks), not here.
+Use the [benchmark form](https://github.com/LucianoAdonis/local-llm-benchmarks/issues/new?template=benchmark-submission.yml) for measurements or link your original write-up. Include both builds, slots, requested and observed thinking, repeated measurements and warnings. The [companion repository's contribution guide](https://github.com/LucianoAdonis/local-llm-benchmarks/blob/main/CONTRIBUTING.md) describes the separate protocol for dataset pull requests.

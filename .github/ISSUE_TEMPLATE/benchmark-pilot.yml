@@ -1,0 +1,45 @@
+name: Benchmark pilot / Prueba piloto
+description: Volunteer for one llama.cpp update comparison. Participa en una comparación de versiones.
+title: "[Pilot] llama.cpp update"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [English instructions](https://anvil.neorgon.com/blog/llama-cpp-update/) · [Guía en español](https://anvil.neorgon.com/es/blog/llama-cpp-update/)
+
+        This is a public issue. Use your GitHub handle only. No email, private model names, logs, paths, addresses, prompts or screenshots. The maintainer will confirm up to five participants here through January 28, 2027. No report is required to volunteer.
+
+        Este formulario es público. Usa solo tu cuenta de GitHub. Omite correos, nombres de modelos privados, registros, rutas, direcciones, conversaciones y capturas. Confirmaremos hasta cinco participantes por esta vía hasta el 28 de enero de 2027.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform / Plataforma
+      options:
+        - Windows
+        - macOS
+        - Other / Otra
+    validations:
+      required: true
+  - type: dropdown
+    id: step
+    attributes:
+      label: Where are you in the test? / ¿En qué paso estás?
+      options:
+        - Planning the update / Voy a actualizar
+        - Saved a baseline / Guardé la prueba inicial
+        - Completed both runs / Hice ambas pruebas
+        - Blocked / No pude continuar
+    validations:
+      required: true
+  - type: input
+    id: decision
+    attributes:
+      label: What would make you keep the update? / ¿Qué te haría conservar la actualización?
+      placeholder: Faster first token on long prompts / Menos espera con entradas largas
+  - type: checkboxes
+    id: volunteer
+    attributes:
+      label: Participation / Participación
+      options:
+        - label: I volunteer and understand this issue is public. / Quiero participar y entiendo que este aviso es público.
+          required: true

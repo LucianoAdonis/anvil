@@ -1,5 +1,5 @@
 # cargo-deny (https://embarkstudios.github.io/cargo-deny/), run by .github/workflows/ci.yml and
-# audit.yml. Licenses are not checked yet.
+# audit.yml. See docs/licensing/README.md for the Windows distribution review.
 
 [graph]
 all-features = false
@@ -19,3 +19,15 @@ ignore = [
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+
+# Check the entire locked workspace. A valid OR choice is enough. AND
+# expressions require every term. Keep unusual terms scoped to the crate.
+[licenses]
+allow = [
+  "MIT", "Apache-2.0", "BSD-3-Clause", "ISC", "Zlib",
+  "Unicode-3.0", "MPL-2.0",
+]
+exceptions = [
+  { crate = "target-lexicon@0.13.5", allow = ["Apache-2.0 WITH LLVM-exception"] },
+  { crate = "webpki-root-certs@1.0.12", allow = ["CDLA-Permissive-2.0"] },
+]

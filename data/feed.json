@@ -1,6 +1,20 @@
 [
   {
     "kind": "news",
+    "id": "repeat-engine-update",
+    "published": "2026-12-29",
+    "expires": "2027-01-29",
+    "title": {
+      "en": "Five volunteers wanted for a llama.cpp update test",
+      "es": "Buscamos a cinco personas para probar una actualización de llama.cpp"
+    },
+    "body": {
+      "en": "Before you update, save a Quick result in Benchmarks. Change only llama.cpp, then use Repeat this test with the same model and settings. Join through the article about the first token by January 28. Sharing results is optional.",
+      "es": "Antes de actualizar, guarda una prueba Quick en Benchmarks. Cambia solo llama.cpp y elige Repeat this test con el mismo modelo y los mismos ajustes. Inscríbete hasta el 28 de enero en el artículo sobre el primer token. Compartir los resultados es opcional."
+    }
+  },
+  {
+    "kind": "news",
     "id": "benchmark-cards",
     "published": "2026-12-23",
     "title": {
@@ -17,7 +31,9 @@
     "id": "omlx",
     "name": "oMLX",
     "repo": "jundot/omlx",
-    "platforms": ["macos-arm64"],
+    "platforms": [
+      "macos-arm64"
+    ],
     "published": "2026-12-26",
     "expires": "2027-03-26",
     "description": {

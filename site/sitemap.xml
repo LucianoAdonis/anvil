@@ -30,6 +30,12 @@
     <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/" />
   </url>
   <url>
+    <loc>https://anvil.neorgon.com/blog/llama-cpp-update/</loc>
+    <lastmod>2026-12-29</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/llama-cpp-update/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/llama-cpp-update/" />
+  </url>
+  <url>
     <loc>https://anvil.neorgon.com/blog/how-many-coding-agents/</loc>
     <lastmod>2026-12-26</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/how-many-coding-agents/" />
@@ -58,6 +64,12 @@
     <lastmod>2026-12-21</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/basalt-vs-llama-cpp-rtx-5090/" />
     <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/basalt-vs-llama-cpp-rtx-5090/" />
+  </url>
+  <url>
+    <loc>https://anvil.neorgon.com/es/blog/llama-cpp-update/</loc>
+    <lastmod>2026-12-29</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://anvil.neorgon.com/blog/llama-cpp-update/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://anvil.neorgon.com/es/blog/llama-cpp-update/" />
   </url>
   <url>
     <loc>https://anvil.neorgon.com/es/blog/how-many-coding-agents/</loc>

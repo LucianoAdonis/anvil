@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { watchFirstFrame } from "./lib/startup";
 import { initTheme } from "./lib/theme";
 import { ErrorBoundary, installGlobalErrorLogging } from "./components/ErrorBoundary";
 
@@ -12,6 +13,8 @@ async function start() {
   if (!("__TAURI_INTERNALS__" in window)) {
     const { installBrowserPreview } = await import("./lib/devMock");
     installBrowserPreview();
+  } else {
+    watchFirstFrame();
   }
   installGlobalErrorLogging();
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

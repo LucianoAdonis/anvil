@@ -26,6 +26,15 @@ fn help_and_version() {
 }
 
 #[test]
+fn licenses_reproduces_the_published_notices_offline() {
+    let result = anvil(&["licenses"]);
+    assert!(result.status.success());
+    assert!(result.stderr.is_empty());
+    let notices = include_bytes!("../../../docs/licensing/THIRD-PARTY-NOTICES.txt");
+    assert!(result.stdout.as_slice() == notices, "CLI notices differ from the distribution");
+}
+
+#[test]
 fn suites_lists_and_prints_json() {
     let o = anvil(&["suites"]);
     assert!(o.status.success(), "{}", text(&o));

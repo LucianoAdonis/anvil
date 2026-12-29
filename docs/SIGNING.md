@@ -9,7 +9,7 @@
 | [SSL.com individual validation](https://www.ssl.com/products/software-integrity/code-signing/iv/) | Consider this if displaying a personal name and using [cloud signing](https://www.ssl.com/products/software-integrity/signing-service/) justify a paid certificate and service. Confirm Chilean ID support and CI pricing first. |
 | [Microsoft Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) | Public Trust for individuals is limited to the US and Canada. Chile is also absent from the organization list. Private Trust does not give public Windows users a trusted publisher. Keep the [Azure integration](WINDOWS-SIGNING.md) available to eligible forks. |
 
-**Before enabling the token** check MFA on GitHub and SignPath, protect `main` and `v*` tags, restrict the `release` environment to those tags and require approval for outside contributors’ workflows. Include the [release history](https://github.com/LucianoAdonis/anvil/releases), [verification results](releases/0.11.1-verification.md), public signing policy and two XML configurations in the follow-up. Ask SignPath to confirm the one-maintainer approval arrangement. Only advertise signing after a verified stable release. SmartScreen can still warn.
+**Before enabling the token** check MFA on GitHub and SignPath, protect `main` and `v*` tags, restrict the `release` environment to those tags and require approval for outside contributors’ workflows. Include the [release history](https://github.com/LucianoAdonis/anvil/releases), [v0.11.3 installer and updater results](releases/0.11.3-verification.md#installers-and-automatic-updates), public signing policy and two XML configurations in the follow-up. Ask SignPath to confirm the one-maintainer approval arrangement. Only advertise signing after a verified stable release. SmartScreen can still warn.
 
 ## How a signed release is built
 
@@ -57,7 +57,8 @@ Known limits:
 
 SignPath Foundation reviews the project against its [terms](https://signpath.org/terms). What it asks for, and where Anvil stands:
 
-- [x] OSI-approved license, no proprietary code, no commercial dual license: MIT, everything in the repo.
+- [x] Original Anvil code is [MIT licensed](../LICENSE).
+- [ ] Verify the [distribution controls](licensing/README.md) against the final release. Confirm eligibility of the upstream loader and system components with the Foundation. Check its license and commercial dual-licensing conditions against the final packages.
 - [x] Already released in the form to be signed, and the download page describes what it does: [releases](https://github.com/LucianoAdonis/anvil/releases), [landing page](https://anvil.neorgon.com/).
 - [x] A code signing policy page with the attribution line, the team roles and a privacy statement: [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md), linked as "Code signing policy" from the README, the landing page and the release notes.
 - [x] Binaries built from source by an automated build on GitHub-hosted runners: `release.yml` uses only `ubuntu-latest`, `windows-latest` and `macos-15`.
@@ -80,7 +81,9 @@ SignPath Foundation reviews the project against its [terms](https://signpath.org
 
 ### 2. Follow up on the existing application
 
-- [ ] Check the original application thread for a decision or requested changes. Use the existing conversation and include these project details if requested.
+- [ ] Gather links to [independent use and contributions](GROWTH.md#when-to-revisit-signing), versioned third-party notices and the [Windows payload review](licensing/README.md). Keep release automation and maintainer examples separate from independent evidence.
+
+- [ ] Locate the original [application](https://signpath.org/apply) receipt, date or case ID before considering another submission. Keep account details private. Confirm the single-maintainer approval arrangement and include these project details if requested.
   - Project: **Anvil**, <https://github.com/LucianoAdonis/anvil>, license **MIT**.
   - One line on what it does: "A desktop app and CLI that installs local LLM engines, manages GGUF models and benchmarks them."
   - Download page: <https://github.com/LucianoAdonis/anvil/releases> (and <https://anvil.neorgon.com/>).

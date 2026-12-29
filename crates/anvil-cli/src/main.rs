@@ -93,6 +93,7 @@ USAGE:
                                    `claude mcp add --scope user anvil -- /full/path/to/anvil mcp`;
                                    --read-only leaves out starting benchmarks (docs/MCP-SERVER.md)
   anvil --version                  Print the version
+  anvil licenses                   Print Windows and Mac third-party notices
 
 Flags take a value as `--flag value` or `--flag=value`; an unknown flag is an error.
 Files live in ~/Anvil (set ANVIL_HOME to move them, or put portable.flag next to the program).";
@@ -184,6 +185,12 @@ async fn run(args: &[String]) -> anvil_core::Result<()> {
     }
     if args.first().is_some_and(|a| a == "--version" || a == "-V" || a == "version") {
         println!("anvil {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+    if args.len() == 1 && args[0] == "licenses" {
+        use std::io::Write;
+        let notices = include_bytes!("../../../docs/licensing/THIRD-PARTY-NOTICES.txt");
+        std::io::stdout().lock().write_all(notices)?;
         return Ok(());
     }
     let c = match args::parse(args) {

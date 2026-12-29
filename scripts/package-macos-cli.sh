@@ -46,6 +46,10 @@ Open Terminal and check the version while this disk image is open.
 
   "/Volumes/Anvil CLI/anvil" --version
 
+Read the third-party notices offline.
+
+  "/Volumes/Anvil CLI/anvil" licenses
+
 To keep a copy in your home directory, run these commands. The copy
 replaces an existing anvil command at the same destination.
 

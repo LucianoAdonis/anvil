@@ -41,6 +41,9 @@
   // The Pages build supplies the same rows as /feed/v1.json. Check UTC dates at
   // reading time so scheduling and expiry work between deployments.
   var today = new Date().toISOString().slice(0, 10);
+  document.querySelectorAll("[data-pilot-until]").forEach(function (link) {
+    if (today >= link.dataset.pilotUntil) link.hidden = true;
+  });
   document.querySelectorAll(".feed-columns ul").forEach(function (list) {
     var current = Array.from(list.children).filter(function (row) {
       return row.dataset.published <= today && (!row.dataset.expires || today < row.dataset.expires);

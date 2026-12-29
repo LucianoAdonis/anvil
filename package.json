@@ -1,7 +1,7 @@
 {
   "name": "anvil",
   "private": true,
-  "version": "0.11.2",
+  "version": "0.11.4",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,6 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json && tsc -p convex/tsconfig.json",
     "lint": "eslint src",
+    "licenses:check": "node scripts/license-audit.mjs",
+    "licenses:update": "node scripts/license-audit.mjs --update",
     "tauri": "tauri",
     "site:sim": "vite build -c vite.site.config.ts",
     "site:card": "vite build -c vite.card.config.ts"
