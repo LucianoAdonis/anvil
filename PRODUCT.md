@@ -35,7 +35,7 @@ Engines ship their own interfaces; Anvil is the workbench across them. It drives
 
 ## Capabilities and Constraints
 
-- Pages: Home, Dashboard, Chat, Engines, Models, Discover, Your build, Profiles, Benchmarks, Community, Speed simulator, Integrations, Tools, Hardware, Glossary, Settings, Optimize.
+- Pages: Home, Dashboard, Chat, Engines, Models, Discover, Your build, Profiles, Benchmarks, Community, Speed simulator, Other benchmarks, Integrations, Tools, Hardware, Glossary, Settings, Optimize.
 - Engines: llama.cpp (with its router and llama-swap), LM Studio, Ollama, KoboldCpp, llamafile, Strata, MLX-LM, vLLM, SGLang, TabbyAPI, text-generation-webui, LocalAI, Lemonade, Jan, GPT4All, Msty Studio, Basalt and Magnitude (these two detect and connect only), and any OpenAI-compatible server.
 - The UI talks to Rust only through `src/lib/api.ts`; page tests mock that module.
 - Results never store full model paths or server addresses (`public_model_id`, `endpoint_class`).

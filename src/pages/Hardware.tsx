@@ -4,6 +4,7 @@ import type { HardwareAdvice, HardwareInfo, StorageDrive } from "../lib/api";
 import { errorText } from "../lib/format";
 import { gib } from "../lib/rig";
 import { useExperience } from "../lib/experience";
+import { useGoTo } from "../lib/nav";
 import { Badge, Button, Card, EmptyState, Notice, PageHeader, ProgressBar, Section, Skeleton, Stat } from "../components/ui";
 import StorageSection from "../components/storage/StorageSection";
 import HardwareChecks from "../components/hardware/HardwareChecks";
@@ -22,6 +23,7 @@ export default function Hardware() {
   const [adviceLoading, setAdviceLoading] = useState(true);
   const [drives, setDrives] = useState<StorageDrive[]>([]);
   const { showGuidance } = useExperience();
+  const goTo = useGoTo();
 
   const request = useRef(0);
   const load = useCallback(async () => {
@@ -59,7 +61,10 @@ export default function Hardware() {
       <PageHeader
         title="Hardware"
         description={showGuidance ? "What Anvil sees on this machine. Model fit estimates and engine recommendations use these numbers." : undefined}
-        actions={<Button icon="refresh" loading={loading} onClick={load}>Refresh</Button>}
+        actions={<>
+          <Button variant="ghost" onClick={() => goTo("other-benchmarks")}>Other benchmarks</Button>
+          <Button icon="refresh" loading={loading} onClick={load}>Refresh</Button>
+        </>}
       />
 
       {loading && !info && (

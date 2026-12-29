@@ -9,7 +9,7 @@
 | [SSL.com individual validation](https://www.ssl.com/products/software-integrity/code-signing/iv/) | Consider this if displaying a personal name and using [cloud signing](https://www.ssl.com/products/software-integrity/signing-service/) justify a paid certificate and service. Confirm Chilean ID support and CI pricing first. |
 | [Microsoft Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) | Public Trust for individuals is limited to the US and Canada. Chile is also absent from the organization list. Private Trust does not give public Windows users a trusted publisher. Keep the [Azure integration](WINDOWS-SIGNING.md) available to eligible forks. |
 
-**Before enabling the token** check MFA on GitHub and SignPath, protect `main` and `v*` tags, restrict the `release` environment to those tags and require approval for outside contributors’ workflows. Include the [release history](https://github.com/LucianoAdonis/anvil/releases), [v0.11.3 installer and updater results](releases/0.11.3-verification.md#installers-and-automatic-updates), public signing policy and two XML configurations in the follow-up. Ask SignPath to confirm the one-maintainer approval arrangement. Only advertise signing after a verified stable release. SmartScreen can still warn.
+**Before enabling the token** check MFA on GitHub and SignPath, protect `main` and `v*` tags, restrict the `release` environment to those tags and require approval for outside contributors’ workflows. Include the [release history](https://github.com/LucianoAdonis/anvil/releases), [v0.11.4 installer and updater results](releases/0.11.4-verification.md#installer-and-updater-results), public signing policy and two XML configurations in the follow-up. Ask SignPath to confirm the one-maintainer approval arrangement. Only advertise signing after a verified stable release. SmartScreen can still warn.
 
 ## How a signed release is built
 
@@ -36,7 +36,7 @@ Known limits:
 
 - The NSIS uninstaller (`uninstall.exe`, generated inside the installer) and NSIS's own plugin DLLs stay unsigned. SignPath's terms allow unsigned components inside a signed package.
 - SignPath can refuse to sign builds from a re-run ([build policies](https://docs.signpath.io/trusted-build-systems/github)). Check the project’s build policy before retrying a failed run. Preserve published tags and signing records.
-- The app and CLI versions must match: `tauri.conf.json`'s `version` and `Cargo.toml`'s workspace version. The artifact configurations only accept binaries whose ProductVersion equals that version, and the workflow stops early with a clear error when they differ.
+- The app and CLI versions must match: `tauri.conf.json`'s `version` and `Cargo.toml`'s workspace version. SignPath checks ProductVersion on each PE file. The MSI rule checks the summary subject, so also verify the ProductVersion property in the MSI database.
 
 ## Which Windows signer runs
 
@@ -55,17 +55,19 @@ Known limits:
 
 ### 1. Check repository settings
 
-SignPath Foundation reviews the project against its [terms](https://signpath.org/terms). What it asks for, and where Anvil stands:
+Review the [Foundation conditions](https://signpath.org/terms) and the [GitHub pipeline policy](https://docs.signpath.io/trusted-build-systems/github). This checklist includes Anvil’s own release safeguards. Only the Foundation can decide eligibility.
 
 - [x] Original Anvil code is [MIT licensed](../LICENSE).
-- [ ] Verify the [distribution controls](licensing/README.md) against the final release. Confirm eligibility of the upstream loader and system components with the Foundation. Check its license and commercial dual-licensing conditions against the final packages.
+- [x] Verified the [v0.11.4 Windows payloads, notices and source archives](releases/0.11.4-verification.md#licensing-and-package-integrity). Repeat the [distribution checks](licensing/README.md) on each release.
+- [ ] Confirm how the Foundation treats the linked WebView2 loader, system libraries, bundled font and remaining artwork. Check each component against its open-source and commercial dual-licensing conditions.
 - [x] Already released in the form to be signed, and the download page describes what it does: [releases](https://github.com/LucianoAdonis/anvil/releases), [landing page](https://anvil.neorgon.com/).
-- [x] A code signing policy page with the attribution line, the team roles and a privacy statement: [CODE_SIGNING_POLICY.md](../CODE_SIGNING_POLICY.md), linked as "Code signing policy" from the README, the landing page and the release notes.
-- [x] Binaries built from source by an automated build on GitHub-hosted runners: `release.yml` uses only `ubuntu-latest`, `windows-latest` and `macos-15`.
-- [x] Product name and version on every signed file (the "metadata restrictions"): the app exe gets them from Tauri, the CLI from `crates/anvil-cli/build.rs`, the installers from Tauri's templates; both artifact configurations enforce `Anvil` and the release version.
+- [x] The [Code signing policy](../CODE_SIGNING_POLICY.md) identifies the team, planned attribution and privacy practices. The README and home page link to it.
+- [ ] Use **Code signing policy** as the link text on download and release pages. The v0.11.4 notes link to the policy under “Windows signing is pending”. Keep the pending status visible until signing is verified.
+- [x] The [release workflow](../.github/workflows/release.yml) builds from source on GitHub-hosted runners.
+- [x] The [v0.11.4 files](releases/0.11.4-verification.md#signing) carry the expected product name and version. The [artifact configurations](../.signpath/artifact-configurations/) restrict the name and version for PE files. The MSI rule checks its summary subject. Verify the MSI product version separately.
 - [ ] **MFA on your GitHub account.** <https://github.com/settings/security>: two-factor authentication must be on. Also turn it on for your SignPath account when you first sign in there. The terms require it for every team member, on both.
 - [ ] **No self-hosted runners.** <https://github.com/LucianoAdonis/anvil/settings/actions/runners> should list none.
-- [ ] **Protect `main` and the release tags** with rulesets. The release workflow, its scripts and `.signpath/` decide what gets signed, so the terms ask for changes to them to be reviewed and history to stay intact. A minimal set that keeps pushing to `main` yourself working (no pull request required, but no force-push and no deleting):
+- [ ] **Protect `main` and the release tags** with rulesets. Review changes to the release workflow, scripts and `.signpath/`. These example rules preserve history while allowing normal pushes to `main`.
 
   ```powershell
   $repo = "LucianoAdonis/anvil"

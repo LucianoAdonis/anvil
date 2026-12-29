@@ -1,7 +1,7 @@
 name: Verify stable installers and updater
 run-name: Verify Anvil ${{ inputs.tag }} on ${{ inputs.platform }} (latest ${{ inputs.latest }})
 # Manually verify published installers on isolated runners. Use the same two tags
-# for a fresh install, or set tag to a previous release to check its startup updater.
+# for a fresh install, or set tag to a previous release to check the full in-app upgrade.
 on:
   workflow_dispatch:
     inputs:
@@ -31,7 +31,6 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: inputs.tag == inputs.latest
         with:
           persist-credentials: false
           sparse-checkout: scripts
@@ -93,7 +92,50 @@ jobs:
             echo "Verified installed third-party notices"
           fi
           echo "EXE=$exe" >> "$GITHUB_ENV"
+      - name: Verify the target release for comparison
+        if: inputs.tag != inputs.latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$LATEST" > release.json
+          files=(Anvil-macos-universal.dmg)
+          IFS=. read -r major minor patch <<< "${LATEST#v}"
+          if (( major > 0 || minor > 11 || (minor == 11 && patch >= 4) )); then
+            files+=(THIRD-PARTY-NOTICES.txt)
+          fi
+          for file in "${files[@]}"; do
+            gh release download "$LATEST" --repo "$GITHUB_REPOSITORY" --pattern "$file" --dir "$RUNNER_TEMP/target"
+            want=$(jq -er --arg file "$file" '.assets[] | select(.name == $file) | .digest' release.json)
+            test "$want" = "sha256:$(shasum -a 256 "$RUNNER_TEMP/target/$file" | cut -d' ' -f1)"
+            echo "Verified $file $want"
+          done
+      - name: Build the Intel UI test
+        if: inputs.tag != inputs.latest
+        run: |
+          # The upstream ZIP contains both architectures. Homebrew may build from source on Intel.
+          mkdir "$RUNNER_TEMP/upgrade-test"
+          cp scripts/macos-upgrade/{project.yml,UpgradeTests.swift} "$RUNNER_TEMP/upgrade-test/"
+          cd "$RUNNER_TEMP/upgrade-test"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 --max-time 90 \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip -o xcodegen.zip
+          echo '620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  xcodegen.zip' | shasum -a 256 -c -
+          ditto -x -k xcodegen.zip .
+          ANVIL_TEST_APP="$RUNNER_TEMP/Anvil.app" ./xcodegen/bin/xcodegen generate
+          xcodebuild -quiet -scheme Upgrade -project Upgrade.xcodeproj -destination platform=macOS \
+            -derivedDataPath "$RUNNER_TEMP/test-build" build-for-testing
+      - name: Install the update in Anvil and verify the restarted Intel app
+        if: inputs.tag != inputs.latest
+        run: bash scripts/macos-upgrade/verify.sh
+      - name: Save the restarted Anvil window for visual review
+        if: inputs.tag != inputs.latest
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: intel-upgrade-window
+          path: ${{ runner.temp }}/Anvil-after-upgrade.png
+          if-no-files-found: error
+          retention-days: 7
       - name: Check launch stability and automatic startup update
+        if: inputs.tag == inputs.latest
         run: |
           export ANVIL_HOME="$RUNNER_TEMP/anvil-data"
           mkdir -p "$ANVIL_HOME"
@@ -101,11 +143,7 @@ jobs:
           "$EXE" > "$RUNNER_TEMP/anvil-run.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
-          if [[ "$TAG" == "$LATEST" ]]; then
-            expect="update check: Anvil ${LATEST#v} is current"
-          else
-            expect="update ${LATEST#v} downloaded ("
-          fi
+          expect="update check: Anvil ${LATEST#v} is current"
           for i in {1..60}; do
             sleep 2
             kill -0 "$pid" || break

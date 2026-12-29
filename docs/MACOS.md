@@ -96,6 +96,10 @@ To repeat the desktop test, download the desktop DMG from GitHub in Safari, drag
 
 Installed copies fetch `latest.json` from the newest stable GitHub release and replace the app from `updater-macos-universal.app.tar.gz`. To test, install version N, publish N+1, start N and wait for the update prompt.
 
+To verify a published upgrade on an isolated Intel Mac, run [Verify stable installers and updater](../.github/workflows/verify-stable.yml) from the default branch. Set `tag` to the starting release, `latest` to the current stable release and `platform` to `macos`. Both tags include the leading `v`. The production updater always targets the latest stable version. For a fresh install, use that version for both inputs.
+
+For upgrades, the [UI test](../scripts/macos-upgrade/UpgradeTests.swift) approves installation in the running app and waits for Anvil to restart itself. The [verification script](../scripts/macos-upgrade/verify.sh) checks the new process, version, signing, installed notices and bundle against the target release. Inspect the `intel-upgrade-window` artifact within seven days and record the visual result separately. See the [v0.11.4 Intel run](releases/0.11.4-verification.md#intel-mac-upgrade).
+
 ### Checking the first window
 
 Repeat these checks for a fresh copy and after **Install and restart** on a previous release. Use separate app copies and Anvil data folders. The [v0.11.2 investigation](releases/0.11.2-verification.md#mac-startup-investigation) explains how a background restart could leave the window blank. The [v0.11.3 results](releases/0.11.3-verification.md#mac-startup-after-updating) show the recovery on a fresh launch and an upgrade.

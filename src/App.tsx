@@ -36,6 +36,7 @@ const Optimize = lazy(() => import("./pages/Optimize"));
 const Glossary = lazy(() => import("./pages/Glossary"));
 const Tools = lazy(() => import("./pages/Tools"));
 const Simulator = lazy(() => import("./pages/Simulator"));
+const OtherBenchmarks = lazy(() => import("./pages/OtherBenchmarks"));
 // Chat stays mounted on every page once opened: it re-renders only when its own props change.
 const Chat = memo(ChatPage);
 import { HelpContext, type HelpActions } from "./components/help/HelpContext";
@@ -50,7 +51,7 @@ import { NavContext } from "./lib/nav";
 import { paletteModel, profileStartIntent, routerAction } from "./lib/paletteActions";
 import { matchShortcut, MOD, NUMBERED_PAGES } from "./lib/shortcuts";
 
-export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "discover" | "integrations" | "builds" | "optimize" | "glossary" | "tools" | "simulator";
+export type PageId = "home" | "chat" | "engines" | "models" | "profiles" | "benchmarks" | "community" | "hardware" | "settings" | "dashboard" | "discover" | "integrations" | "builds" | "optimize" | "glossary" | "tools" | "simulator" | "other-benchmarks";
 
 interface NavItem {
   id: PageId;
@@ -85,6 +86,7 @@ export const NAV: { label: string | null; items: NavItem[] }[] = [
       { id: "benchmarks", label: "Benchmarks", icon: "benchmarks" },
       { id: "community", label: "Community", icon: "community" },
       { id: "simulator", label: "Speed simulator", icon: "compare" },
+      { id: "other-benchmarks", label: "Other benchmarks", icon: "external" },
     ],
   },
   {
@@ -126,6 +128,7 @@ const PAGE_WORDS: Partial<Record<PageId, string>> = {
   glossary: "help terms explain learn",
   settings: "preferences options privacy updates export import",
   simulator: "compare mac pc gpu expected speed estimate quant quality tok/s feel reading",
+  "other-benchmarks": "external links cpu gpu ram memory bandwidth disk ssd stress stability test tools cinebench geekbench 3dmark llama-bench memtest",
 };
 
 /** Sidebar theme picker: shows the choice (System stays System) and opens a menu to change it. */
@@ -185,6 +188,7 @@ function renderPage(page: PageId, navigate: (p: PageId) => void) {
     case "glossary": return <Glossary />;
     case "tools": return <Tools />;
     case "simulator": return <Simulator />;
+    case "other-benchmarks": return <OtherBenchmarks />;
   }
 }
 
