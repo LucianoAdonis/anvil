@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { VersionButton } from "../lib/updates";
 import { api, ENGINE_NAMES, type DownloadItem, type DownloadState, type EngineStatus, type HardwareInfo, type JobDoneEvent, type JobProgressEvent, type PresenceView } from "../lib/api";
 import { refreshEngines, useEngineStatus, type StartingEngine } from "../lib/engineStatus";
+import { clearSetup, getSetup, ownsDownload, ownsInstall, subscribeSetup } from "../lib/setupAll";
 import { ProgressBar, useToast } from "./ui";
 import TipsButton from "./TipsButton";
 import { gib } from "../lib/rig";
@@ -64,6 +65,8 @@ export function useShellStatus(next?: JobNext) {
       if (e.kind === "chat" || e.kind === "suggest") return;
       // The tune's own panel reports a finished tune; a toast only when it ended elsewhere.
       if (e.kind === "tune" && e.ok && document.querySelector("[data-tune-panel]")) return;
+      // One-button setup goes on by itself, and says how it ended below.
+      if (e.kind === "install" && ownsInstall(e.job)) return;
       const [okTitle, badTitle] = DONE_TITLES[e.kind];
       const go = nextRef.current;
       const action =
@@ -85,7 +88,7 @@ export function useShellStatus(next?: JobNext) {
       for (const i of items) {
         const before = seen.get(i.id);
         seen.set(i.id, i.state);
-        if (i.state !== "done" || before === undefined || before === "done") continue;
+        if (i.state !== "done" || before === undefined || before === "done" || ownsDownload(i.id)) continue;
         const go = nextRef.current;
         notify({
           title: "Download finished",
@@ -97,7 +100,25 @@ export function useShellStatus(next?: JobNext) {
     };
     api.downloadsList().then(onQueue).catch(() => {});
     api.onDownloads(onQueue).then((fn) => { if (disposed) fn(); else offQueue = fn; }).catch(() => {});
-    return () => { disposed = true; offProgress?.(); offDone?.(); offQueue?.(); };
+    // One-button setup ends at a chat: at once when its panel is on screen, else through a toast,
+    // so nobody is pulled off the page they went to meanwhile.
+    let phase = getSetup().phase;
+    const offSetup = subscribeSetup(() => {
+      const s = getSetup();
+      if (s.phase === phase) return;
+      phase = s.phase;
+      const go = nextRef.current;
+      const watching = document.querySelector("[data-setup-panel]") !== null;
+      if (s.phase === "ready") {
+        const chat = s.chat ?? undefined;
+        if (watching && go) go("chat", chat);
+        else notify({ title: "Your model is ready", text: "It is loaded and waiting for a first question.", tone: "ok", action: go ? { label: "Chat with it", onClick: () => go("chat", chat) } : undefined });
+        clearSetup();
+      } else if (s.phase === "failed" && !watching) {
+        notify({ title: "Setup stopped", text: s.error ?? undefined, tone: "bad", action: go ? { label: "See why", onClick: () => go("home") } : undefined });
+      }
+    });
+    return () => { disposed = true; offProgress?.(); offDone?.(); offQueue?.(); offSetup(); };
   }, [notify]);
 
   return { engines, hardware, jobs, presence, starting: shared.starting };

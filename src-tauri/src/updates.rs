@@ -66,7 +66,7 @@ pub fn jobs_active(state: State<'_, AppState>) -> usize {
 }
 
 /// Install the downloaded update. Refuses while a job runs. Engines Anvil started are stopped
-/// first, so no server outlives the app. On Windows the installer closes and reopens Anvil; on
+/// first, unless Settings keeps them running. On Windows the installer closes and reopens Anvil; on
 /// macOS the UI calls `relaunch()` (plugin-process) when this returns.
 #[tauri::command]
 pub async fn install_update(state: State<'_, AppState>, pending: State<'_, PendingUpdate>) -> Result<()> {
@@ -76,7 +76,7 @@ pub async fn install_update(state: State<'_, AppState>, pending: State<'_, Pendi
     }
     let (update, bytes) = pending.0.lock().unwrap().take().ok_or_else(|| Error::Invalid("no update is ready".into()))?;
     log::info!("installing update {}", update.version);
-    state.running.stop_all();
+    state.running.close(false);
     update.install(bytes).map_err(err)?;
     Ok(())
 }

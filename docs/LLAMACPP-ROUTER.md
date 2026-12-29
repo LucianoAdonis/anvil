@@ -30,6 +30,8 @@ Settings, under "Run llama.cpp models in one router" (shown for experts, or with
 
 A profile in the router is a run with no process: Running once the router lists it loaded, Starting while it loads, Crashed when its child failed (with the exit code), Stopped with a note when the router unloaded it (idle, least recently used, memory margin, a preset reload) or no longer lists it, and Crashed or Stopped when the router itself exits. Anvil keeps its live runs in `<Anvil home>/run/engines.json`; after a crash or force quit, the next start takes back the router and own servers that still run (same pid and process start time), so they are listed, Stop reaches them, and no second router is started.
 
+Closing Anvil stops the engines it started. With "Keep engines running after Anvil closes" on (Settings, off by default), engines started from then on stay, with the models in the router, and the next start takes them back the same way. They write their output to `<Anvil home>/logs/<run key>.out` instead of to Anvil, so nothing breaks when it closes; that file starts over at 20 MB while Anvil is open. Engines started before the setting was turned on, and everything when Anvil closes in the middle of a benchmark, still stop.
+
 ## The router panel
 
 Engines page, "llama.cpp router": the URL with a copy button, Start and Stop, and every model the router knows (Anvil profiles, quick launches, and models in llama.cpp's own download cache) with Load and Unload.

@@ -324,6 +324,8 @@ export default function Discover() {
       )}
 
       {view && view.entries.length > 0 && (
+        <>
+        <h2 className="sr-only">Models</h2>
         <div className="grid-cards hub-cards">
           {view.entries.map((entry) => {
             const m = entry.model;
@@ -465,6 +467,7 @@ export default function Discover() {
             );
           })}
         </div>
+        </>
       )}
 
       {!current && <SkeletonCards count={4} lines={4} label="Loading the model list" />}

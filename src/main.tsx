@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import { watchFirstFrame } from "./lib/startup";
 import { initTheme } from "./lib/theme";
+import { initTextSize, watchTextSize } from "./lib/textSize";
 import { ErrorBoundary, installGlobalErrorLogging } from "./components/ErrorBoundary";
 
 // Paint the saved theme before anything renders.
@@ -15,6 +16,9 @@ async function start() {
     installBrowserPreview();
   } else {
     watchFirstFrame();
+    // A plain browser has its own zoom; the app window needs these.
+    initTextSize();
+    watchTextSize();
   }
   installGlobalErrorLogging();
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

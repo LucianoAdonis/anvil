@@ -11,6 +11,7 @@ import { api, chatApi } from "../../lib/api";
 import * as f from "../../test/fixtures";
 import { NavContext, parseModelIntent } from "../../lib/nav";
 import { currentStep } from "./GettingStarted";
+import { setupPlan } from "./SetupAll";
 import { getEngineSnapshot, publishDetected, refreshEngines } from "../../lib/engineStatus";
 import Home from "../../pages/Home";
 
@@ -52,6 +53,35 @@ describe("Get started on Home", () => {
     expect(screen.getByText(/Install llama.cpp \(recommended for your/)).toBeInTheDocument();
     await userEvent.click(install);
     await waitFor(() => expect(api.engineInstall).toHaveBeenCalledWith("llamacpp"));
+  });
+
+  it("offers the whole setup as the one primary button, and shows how far it is", async () => {
+    fresh();
+    await withHardware();
+    render(<Home onNavigate={() => {}} />);
+    const all = await screen.findByRole("button", { name: "Set it up for me" });
+    expect(all).toHaveClass("btn-primary");
+    expect(screen.getByText(/Installs llama.cpp from its official GitHub release, downloads Qwen3.5 9B \(5\.3 GiB\) from Hugging Face, loads it and opens a chat\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Install llama.cpp/ })).not.toHaveClass("btn-primary");
+    await userEvent.click(all);
+    expect(await screen.findByText("Installing the engine")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "One-button setup" })).toHaveFocus();
+    expect(screen.queryByRole("button", { name: /^Install llama.cpp/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(await screen.findByRole("button", { name: "Set it up for me" })).toBeInTheDocument();
+  });
+
+  it("leaves the choice to the person when one button would not help", () => {
+    const advice = { kind: "llamacpp" as const, present: false, running: false, reason: "" };
+    const plan = (over: Partial<Parameters<typeof setupPlan>[0]>) => setupPlan({ advice, first: f.suggested[0], files: [], downloads: [], ...over });
+    const file = { path: "C:/a.gguf", file_name: "a.gguf" };
+    expect(plan({})).toMatchObject({ install: "llamacpp", download: f.suggested[0] });
+    expect(plan({ advice: { ...advice, present: true } })?.install).toBeNull();
+    expect(plan({ files: [file] })).toEqual({ install: "llamacpp", download: null, file });
+    expect(plan({ files: [file, file] })).toBeNull();
+    expect(plan({ files: [file], advice: { ...advice, present: true } })).toBeNull();
+    expect(plan({ first: f.suggested[2] })).toBeNull();
+    expect(plan({ downloads: f.downloadItems })).toBeNull();
   });
 
   it("keeps the Run dialog through detection and opens Chat with the result", async () => {

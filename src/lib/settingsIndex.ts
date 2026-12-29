@@ -9,8 +9,8 @@ export interface SettingsEntry {
 }
 
 export const SETTINGS_INDEX: SettingsEntry[] = [
-  { id: "appearance", label: "Appearance", keywords: "theme dark light system colours colors look" },
-  { id: "engines", label: "Engine discovery and llama.cpp", keywords: "ports servers endpoints remote url router llama.cpp builds stable nightly channel folders" },
+  { id: "appearance", label: "Appearance", keywords: "theme dark light system colours colors look text size font zoom bigger larger smaller accessibility" },
+  { id: "engines", label: "Engine discovery and llama.cpp", keywords: "ports servers endpoints remote url router llama.cpp builds stable nightly channel folders keep running after close quit exit background" },
   { id: "updates", label: "Privacy and updates", keywords: "update checks automatic notifications notify telemetry privacy" },
   { id: "experience", label: "Experience level", keywords: "beginner newcomer expert explain tips level" },
   { id: "help", label: "Help", keywords: "guide glossary shortcuts first run" },

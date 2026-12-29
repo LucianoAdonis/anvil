@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 76 76" width="1024" height="1024">
-  <path d="M32 5 55.4 18.5v27L32 59 8.6 45.5v-27Z" fill="#0b121b" stroke="#0b121b" stroke-width="6" stroke-linejoin="round"/>
+  <!-- Neorgon icon family v2, rounded (2026-12-29): a speed gauge over the anvil on the Energon hexagon, its corners rounded to a 9 unit radius, with a faint top light and a hairline edge so the tile holds on dark docks. One glyph in the product colour. -->
+  <defs><linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#172433"/><stop offset="1" stop-color="#0b121b"/></linearGradient></defs><path d="M27.50 5.10A9 9 0 0 1 36.50 5.10L53.05 14.65A9 9 0 0 1 57.55 22.45L57.55 41.55A9 9 0 0 1 53.05 49.35L36.50 58.90A9 9 0 0 1 27.50 58.90L10.95 49.35A9 9 0 0 1 6.45 41.55L6.45 22.45A9 9 0 0 1 10.95 14.65Z" fill="url(#tile)" stroke="#8cc0ee" stroke-opacity="0.28" stroke-width="1"/>
   <g transform="translate(32 32) scale(1.22) translate(-32 -32)">
   <path d="M17 33a15 15 0 0 1 30 0" fill="none" stroke="#8cc0ee" stroke-width="3.2" stroke-linecap="round"/>
   <path d="M32 33l7.5-9.5" stroke="#f3f0fa" stroke-width="3.2" stroke-linecap="round"/>

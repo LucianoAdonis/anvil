@@ -106,7 +106,7 @@ Offline use: everything except the rows above works with no network. Engines, pr
 
 ## Remove Anvil completely
 
-1. Stop any engine Anvil started (Engines page), then quit Anvil.
+1. Stop any engine Anvil started (Engines page), then quit Anvil. With "Keep engines running after Anvil closes" on, quitting alone leaves them running.
 2. Uninstall it: Windows Settings, Apps, Anvil. On macOS, drag Anvil out of Applications.
 3. Delete the Anvil home (`~/Anvil`, your `ANVIL_HOME`, or `AnvilData` next to a portable copy). Move `models/` somewhere else first if you want to keep your models.
 4. Optional: uninstall engines you installed through Anvil (winget or Homebrew, as usual for your system), delete hard links Anvil made in LM Studio's model folder, and delete `.anvil-backup` files next to tool configs.
