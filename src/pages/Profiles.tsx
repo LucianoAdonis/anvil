@@ -13,7 +13,7 @@ import { HelpTip } from "../components/help/HelpTip";
 import { AdvancedEditor, joinArgs, loaderEnvVar, rowProblems, useCommandPreview, withRows, type KvRow } from "../components/profiles/AdvancedEditor";
 import { consumeProfileStart, sameProfile } from "../lib/paletteActions";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
-import { CommandImportDialog } from "../components/profiles/CommandImportDialog";
+import { CommandImportDialog, freeName } from "../components/profiles/CommandImportDialog";
 import { CacheControls, ExpertsField, SamplingFields } from "../components/profiles/ProfileControls";
 import { changedFields, DraftReview, HeldDrafts, fromProfile, spellingClash, undoDraft, type Draft, type HeldDraft, type RestorePoint } from "../components/profiles/DraftReview";
 import { EffectPanel } from "../components/profiles/EffectPanel";
@@ -460,22 +460,13 @@ export default function Profiles() {
     setEditingOriginal(null);
   }
 
-  /** `base`, or the first free `base-2`, `base-3`... */
-  function freeName(base: string, from = 1) {
-    const taken = new Set(profiles.map((p) => p.name.toLowerCase()));
-    let n = from;
-    const name = () => (n === 1 ? base : `${base}-${n}`);
-    while (taken.has(name().toLowerCase())) n++;
-    return name();
-  }
-
   function openCommand({ profile, notes }: CommandImport) {
     setCommandOpen(false);
     holdDraft();
     revealEditor();
     setSelectedDefault(null);
     setBaseline(fromProfile({ name: "new-profile", ...DEFAULT_PROFILE }));
-    loadDraft(fromProfile({ ...profile, name: freeName(profile.name) }));
+    loadDraft(fromProfile({ ...profile, name: freeName(profile.name, profiles.map((p) => p.name)) }));
     setEditingOriginal(null);
     setCommandNotes(notes);
   }
@@ -496,7 +487,7 @@ export default function Profiles() {
     holdDraft();
     setBaseline(fromProfile({ name: "new-profile", ...DEFAULT_PROFILE }));
     revealEditor();
-    setEditing({ ...editing, name: freeName(editing.name, 2) });
+    setEditing({ ...editing, name: freeName(editing.name, profiles.map((p) => p.name), 2) });
     setEditingOriginal(null);
     setCommandNotes([]);
     setErrors([]);
@@ -630,6 +621,7 @@ export default function Profiles() {
     if (!editing) return;
     try {
       await api.engineStop(editing.name);
+      if (draftRef.current === draft) setStartResult(null);
     } catch (e: unknown) {
       if (draftRef.current === draft) setErrors([errorText(e)]);
     }
@@ -1104,7 +1096,8 @@ export default function Profiles() {
         <section aria-label="Profile editor" tabIndex={-1} className="profiles-editor-slot" ref={editorRef}>{renderEditor()}</section>
       </div>
 
-      {commandOpen && <CommandImportDialog onClose={() => setCommandOpen(false)} onRead={openCommand} />}
+      {commandOpen && <CommandImportDialog onClose={() => setCommandOpen(false)} taken={profiles.map((p) => p.name)} onRead={openCommand}
+        onSaved={(names) => { setRestoreMsg(`Saved ${names.join(", ")}.`); void readProfiles().catch(() => null); }} />}
 
       {restoreOpen && (
         <Modal

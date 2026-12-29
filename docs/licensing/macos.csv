@@ -101,6 +101,7 @@ cargo:jsonptr@0.8.2,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/jsonp
 cargo:keyboard-types@0.8.3,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/keyboard-types/0.8.3,LICENSE-APACHE | LICENSE-MIT,c856fb1b5d902ae01bc41eb5d64e52d0beaf1da1661886810e194cd8abee72b4
 cargo:keyring@3.6.3,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/keyring/3.6.3,LICENSE-APACHE | LICENSE-MIT,a8cb9973f2cdf708521e0612e04302a6e2a1e01211cbe4f7cd2c3298bdc51e75
 cargo:libc@0.2.191,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/libc/0.2.191,LICENSE-APACHE | LICENSE-MIT,48ab6a2cca1b09afb13010b60c1c1e90f9e4229dcea88009406529c8b488fe75
+cargo:libyaml-rs@0.3.0,desktop+cli,MIT,MIT,https://crates.io/crates/libyaml-rs/0.3.0,LICENSE-MIT,30fefc3a7d6a0041541858293bcbea2dde4caa4c0a5802f996a7f7e8c0085652
 cargo:litemap@0.8.3,desktop+cli,Unicode-3.0,Unicode-3.0,https://crates.io/crates/litemap/0.8.3,LICENSE,cde87abe221f413fede55ded0f17985f37b8fdc23e5f6cba9a3955437facb3ae
 cargo:log@0.4.35,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/log/0.4.35,LICENSE-APACHE | LICENSE-MIT,05d25c7b86c97be9d01a1581169ee43ce64e04e9096a96fea76824a654ba01ca
 cargo:mac-notification-sys@0.6.16,desktop,MIT/Apache-2.0,MIT,https://crates.io/crates/mac-notification-sys/0.6.16,upstream/mac-notification-sys.txt,aaa8adb05e2534a9a81b2bd6de53ac2497c5ce6e43a08a3ebb5c60b5a365d053
@@ -242,6 +243,7 @@ cargo:winnow@1.0.5,desktop+cli,MIT,MIT,https://crates.io/crates/winnow/1.0.5,LIC
 cargo:writeable@0.6.4,desktop+cli,Unicode-3.0,Unicode-3.0,https://crates.io/crates/writeable/0.6.4,LICENSE,cde87abe221f413fede55ded0f17985f37b8fdc23e5f6cba9a3955437facb3ae
 cargo:wry@0.58.2,desktop,Apache-2.0 OR MIT,MIT,https://crates.io/crates/wry/0.58.2,LICENSE-APACHE | LICENSE-MIT | LICENSE.spdx,fda31bb2b8ee67dc535927e1d588e66ebcc3363ecc2f307dda4f123d63d924a3
 cargo:xattr@1.7.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/xattr/1.7.0,LICENSE-APACHE | LICENSE-MIT,be0ce9330137f0f792cd9896c8dc82edc339065a38f7ba56a3b75833fb20fcb3
+cargo:yaml_serde@0.10.7,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/yaml_serde/0.10.7,LICENSE-APACHE | LICENSE-MIT,5d0f0eccfb5739bf1df97b9930808e8754563042f7f4bdff09c2e4e46fcc0cb8
 cargo:yoke@0.8.4,desktop+cli,Unicode-3.0,Unicode-3.0,https://crates.io/crates/yoke/0.8.4,LICENSE,cde87abe221f413fede55ded0f17985f37b8fdc23e5f6cba9a3955437facb3ae
 cargo:zerofrom@0.1.8,desktop+cli,Unicode-3.0,Unicode-3.0,https://crates.io/crates/zerofrom/0.1.8,LICENSE,cde87abe221f413fede55ded0f17985f37b8fdc23e5f6cba9a3955437facb3ae
 cargo:zeroize@1.9.2,desktop+cli,Apache-2.0 OR MIT,MIT,https://crates.io/crates/zeroize/1.9.2,LICENSE-APACHE | LICENSE-MIT,d3961e27c027a536a3e43412fb7a15f4d086ce847b615233bf28767a4ce9c230

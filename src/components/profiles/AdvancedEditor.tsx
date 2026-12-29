@@ -117,7 +117,7 @@ export function useCommandPreview(profile: Profile | null, argsText: string | nu
 
 /** Join arguments back into one editable line, quoting the ones with spaces or quotes. */
 export function joinArgs(args: string[] | undefined): string {
-  return (args ?? []).map((a) => (a !== "" && /^[A-Za-z0-9\-_./:=,+@%\\]+$/.test(a) ? a : `"${a.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`)).join(" ");
+  return (args ?? []).map((a) => (a !== "" && /^[A-Za-z0-9\-_./:=,+@%\\]+$/.test(a) ? a : `"${a.replace(/\\(?=["\\]|$)/g, "\\\\").replace(/"/g, '\\"')}"`)).join(" ");
 }
 
 function KvEditor({ label, rows, onChange, keyPlaceholder, valuePlaceholder }: {

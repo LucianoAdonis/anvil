@@ -40,9 +40,9 @@ export function pct(n: number): string {
 }
 
 export function errorText(e: unknown): string {
-  if (typeof e === "string") return e;
-  if (e instanceof Error) return e.message;
-  return JSON.stringify(e);
+  const text = typeof e === "string" ? e : e instanceof Error ? e.message : String(JSON.stringify(e));
+  // Rust's name for the kind of error; the sentence after it already says what is wrong.
+  return text.replace(/^invalid input: /, "");
 }
 
 /** "0.3.31" becomes "v0.3.31"; build tags such as "b11541" stay as they are. */

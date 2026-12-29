@@ -19,7 +19,8 @@
 //!   `models-*` keys from presets. `alias = a,b` in a section adds routing names (checked
 //!   against llama.cpp master on 2026-12-15: server-models.cpp reads it, and a name or alias
 //!   that two sections share makes the load fail). A section name with `:` has its tag
-//!   rewritten, so ids here never contain one.
+//!   rewritten, so ids here never contain one. An alias is matched as written, `:` included
+//!   (`qwen3:8b`; server-models.cpp on 2026-12-28, and a real load on b13525).
 //! - Keys are kept in a sorted map per section and every spelling maps to one option, so two
 //!   spellings of one option would not keep command-line order: Anvil writes one key per option.
 //! - `GET /models` lists every model with `status.value` (`unloaded`, `loading`, `loaded`,
@@ -257,7 +258,7 @@ pub fn entry_for(p: &Profile, key: &str, id: &str, model_path: &str, names: Llam
         }
     }
     if !aliases.is_empty() {
-        if aliases.iter().any(|a| !ini_safe(a) || a.contains(':')) {
+        if !aliases.iter().all(|a| ini_safe(a)) {
             return Err("its --alias has a character the router's preset file cannot hold".into());
         }
         aliases.dedup();
@@ -807,6 +808,12 @@ mod tests {
         assert!(!e.options.iter().any(|(k, _)| k == "port" || k == "host"));
         assert!(e.options.contains(&("alias".into(), "mine,gpt-4o,other".into())));
         assert_eq!(entry_names(&e), vec!["k", "mine", "gpt-4o", "other"]);
+        // Only a section name has its tag rewritten; an Ollama-style alias stays whole.
+        p.args = vec!["--alias".into(), "qwen3:8b,coder".into()];
+        let e = entry_for(&p, "k", "qwen3-8b", "/m/a.gguf", LlamaNames::CURRENT, None).unwrap();
+        assert!(preset_ini(&[e]).contains("alias = qwen3:8b,coder\n"));
+        p.args = vec!["--alias".into(), "a#b".into()];
+        assert!(entry_for(&p, "k", "k", "/m/a.gguf", LlamaNames::CURRENT, None).is_err());
     }
 
     #[test]

@@ -19,11 +19,32 @@ pub struct CommandImport {
     /// What the user should know before saving, as sentences: a part that was left out, or one
     /// that works differently in Anvil.
     pub notes: Vec<String>,
+    /// Why it cannot be saved as it is (`Profile::validate`).
+    #[serde(default)]
+    pub problems: Vec<String>,
+}
+
+/// What a pasted text held: one command, or the models of a llama-swap configuration.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct TextImport {
+    /// The text is a llama-swap configuration.
+    pub config: bool,
+    pub found: Vec<CommandImport>,
+    /// What stayed behind, for the whole text.
+    pub notes: Vec<String>,
+}
+
+/// Read a pasted text: a llama-swap configuration when it has a `models:` map, else a command.
+pub fn from_text(input: &str, home: Option<&Path>) -> Result<TextImport> {
+    if input.trim_start_matches('\u{feff}').lines().any(|l| l.starts_with("models:")) {
+        return crate::swap_import::from_config(input, home);
+    }
+    Ok(TextImport { config: false, found: vec![from_command(input, home)?], notes: vec![] })
 }
 
 /// Lines joined where a shell joins them: a `\` (bash), `^` (cmd) or backtick (PowerShell) at the
 /// end of a line. A pasted prompt sign (`$ `, `> `) is dropped, and so are comment lines.
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     let mut out = String::new();
     for line in text.trim_start_matches('\u{feff}').lines() {
         let line = line.trim();
@@ -38,7 +59,7 @@ fn one_line(text: &str) -> String {
     out
 }
 
-fn is_llama_server(word: &str) -> bool {
+pub(crate) fn is_llama_server(word: &str) -> bool {
     let name = word.rsplit(['/', '\\']).next().unwrap_or(word).to_ascii_lowercase();
     matches!(name.strip_suffix(".exe").unwrap_or(&name), "llama-server")
 }
@@ -49,14 +70,14 @@ fn ends_command(word: &str) -> bool {
 }
 
 /// `NAME=value`, or PowerShell's `$env:NAME=value;`.
-fn env_word(word: &str) -> Option<(String, String)> {
+pub(crate) fn env_word(word: &str) -> Option<(String, String)> {
     let word = word.strip_prefix("$env:").map(|w| w.trim_end_matches(';')).unwrap_or(word);
     let (k, v) = word.split_once('=')?;
     valid_env_name(k).then(|| (k.to_string(), v.to_string()))
 }
 
 /// A profile name from an alias or a file name: only what `Profile::validate` allows.
-fn name_from(text: &str) -> String {
+pub(crate) fn name_from(text: &str) -> String {
     let base = text.rsplit(['/', '\\']).next().unwrap_or(text);
     let base = if base.to_ascii_lowercase().ends_with(".gguf") { &base[..base.len() - 5] } else { base };
     // The first file of a split model: "big-00001-of-00003".
@@ -113,6 +134,18 @@ fn text(field: &mut Option<String>, value: &str) -> Option<()> {
 /// expanded. An error says what to paste instead.
 pub fn from_command(input: &str, home: Option<&Path>) -> Result<CommandImport> {
     let words = split_args(&one_line(input)).map_err(|e| Error::Invalid(format!("the command has an {e}")))?;
+    let build = words.iter().find(|w| is_llama_server(w)).and_then(|w| build_note(w));
+    let mut read = from_words(words, home)?;
+    read.notes.extend(build);
+    Ok(read)
+}
+
+/// The command names one llama-server file; a profile runs the build Anvil has chosen.
+pub(crate) fn build_note(program: &str) -> Option<String> {
+    program.contains(['/', '\\']).then(|| format!("Anvil starts the llama.cpp build chosen on the Engines page, not {program}."))
+}
+
+pub(crate) fn from_words(words: Vec<String>, home: Option<&Path>) -> Result<CommandImport> {
     let program = words.iter().position(|w| is_llama_server(w));
     let start = match program {
         Some(i) => i + 1,
@@ -213,7 +246,7 @@ pub fn from_command(input: &str, home: Option<&Path>) -> Result<CommandImport> {
                 Some(())
             }
             "-hf" | "-hfr" | "--hf-repo" => {
-                notes.push(format!("{flag} {v} downloads the model from Hugging Face. Download it on the Models page, then pick the file here."));
+                notes.push(format!("{flag} {v} downloads the model from Hugging Face. Download it on the Models page, then use that file as the model."));
                 Some(())
             }
             "-a" | "--alias" => {
@@ -293,7 +326,13 @@ pub fn from_command(input: &str, home: Option<&Path>) -> Result<CommandImport> {
     p.context = total.map(|t| match p.parallel {
         Some(n) if n > 1 => {
             let each = t / u64::from(n);
-            notes.push(format!("{n} slots share {t} tokens of context, so each one gets {each}."));
+            // One pool for every slot: a single request may use all of it.
+            let pooled = raw.iter().any(|a| a == "-kvu" || a == "--kv-unified");
+            notes.push(if pooled {
+                format!("{n} slots share one pool of {t} tokens, and one request can use all of it. Anvil's Context field counts per slot, so it says {each}.")
+            } else {
+                format!("{n} slots share {t} tokens of context, so each one gets {each}.")
+            });
             each
         }
         _ => t,
@@ -339,7 +378,8 @@ pub fn from_command(input: &str, home: Option<&Path>) -> Result<CommandImport> {
         (None, true) => "imported".into(),
     };
     p.args = raw;
-    Ok(CommandImport { profile: p, notes })
+    let problems = p.validate();
+    Ok(CommandImport { profile: p, notes, problems })
 }
 
 fn is_kv(v: &str) -> bool {
@@ -387,6 +427,9 @@ mod tests {
         let r = read("llama-server -m a.gguf --ctx-size 32768 --parallel 4");
         assert_eq!((r.profile.context, r.profile.parallel, r.profile.total_context()), (Some(8192), Some(4), Some(32768)));
         assert_eq!(r.notes, ["4 slots share 32768 tokens of context, so each one gets 8192."]);
+        let pooled = read("llama-server -m a.gguf -c 32768 -np 4 -kvu");
+        assert_eq!((pooled.profile.total_context(), pooled.profile.args.len()), (Some(32768), 1));
+        assert!(pooled.notes[0].contains("one pool of 32768"), "{:?}", pooled.notes);
         // 0 and -1 are llama.cpp's own way to say "you decide".
         let auto = read("llama-server -m a.gguf -c 0 -np -1").profile;
         assert_eq!((auto.context, auto.parallel), (None, None));
@@ -407,6 +450,8 @@ mod tests {
         }
         let r = read("cd /opt && llama-server -m a.gguf > log.txt");
         assert_eq!(r.notes, ["Left out what comes before llama-server: cd /opt", "Left out what comes after the command: \">\" log.txt"]);
+        let r = read("/opt/llama.cpp/llama-server -m a.gguf");
+        assert_eq!(r.notes, ["Anvil starts the llama.cpp build chosen on the Engines page, not /opt/llama.cpp/llama-server."]);
         // No space before the mark either.
         assert_eq!(read("llama-server -m a.gguf\\\n  -c 8192\\\n  --no-warmup").profile.args, ["--no-warmup"]);
     }

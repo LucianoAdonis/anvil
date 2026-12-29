@@ -1754,6 +1754,26 @@ export const commandImport: import("../lib/api").CommandImport = {
     "2 slots share 32768 tokens of context, so each one gets 16384.",
     "It keeps a server of its own, at the address the command uses. Turn off Own server to load it into Anvil's llama.cpp router instead.",
   ],
+  problems: [],
+};
+export const swapImport: import("../lib/api").TextImport = {
+  config: true,
+  found: [
+    { profile: { name: "gemma-4-12b", engine: "llamacpp", model: "/home/me/models/gemma-4-12b-it-Q4_K_M.gguf", context: 65536, parallel: "auto", gpu_layers: 99, thinking: "default", args: ["--alias", "gemma"] }, notes: [], problems: [] },
+    {
+      profile: { name: "qwen3.5-9b", engine: "llamacpp", model: "/home/me/models/Qwen3.5-9B-Q4_K_M.gguf", context: 16384, parallel: 2, gpu_layers: 99, thinking: "default", args: ["--alias", "qwen3.5:9b,coder"] },
+      notes: ["2 slots share 32768 tokens of context, so each one gets 16384."], problems: [],
+    },
+    {
+      profile: { name: "qwen36-lmstudio", engine: "llamacpp", model: "/home/me/models/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf", context: 32768, parallel: "auto", gpu_layers: "auto", thinking: "default" },
+      notes: [], problems: [],
+    },
+    {
+      profile: { name: "draft", engine: "llamacpp", model: "", context: "auto", parallel: "auto", gpu_layers: "auto", thinking: "default" },
+      notes: ["-hf org/repo downloads the model from Hugging Face. Download it on the Models page, then use that file as the model."], problems: ["model is required"],
+    },
+  ],
+  notes: ["Skipped whisper: it runs docker, not llama-server", "Not carried over from llama-swap: groups, ttl."],
 };
 export const argsPreview: import("../lib/api").ArgsPreview = {
   parsed: ["--mlock"],
