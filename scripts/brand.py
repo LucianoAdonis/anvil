@@ -11,6 +11,11 @@ Outputs:
   site/favicon.svg, favicon.ico (16/32/48), apple-touch-icon.png (180),
   site/icon-192.png, icon-512.png, site/site.webmanifest
   public/favicon.svg, public/favicon-32.png   (the desktop app's own page icon)
+  src-tauri/icons/icon.ico            Windows icon: the tile drawn edge to edge at 16 to 48 px so it
+                                      fills the taskbar, the app icon (with margin) at 64 and 256 px
+
+Order: run this, then `pnpm tauri icon assets/anvil-icon-1024.png` (delete its android/ and ios/
+output), then this again: the Tauri command writes its own icon.ico, which is tiny at taskbar sizes.
 
 Rendering uses Playwright's Chromium (no Pillow or cairo needed). The ICO is written by hand with
 PNG-encoded frames, which every browser and Windows since Vista read.
@@ -32,6 +37,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
 SITE = ROOT / "site"
 PUBLIC = ROOT / "public"
+TAURI_ICONS = ROOT / "src-tauri" / "icons"
 
 
 def render(page, svg: Path, size: int, bg: str | None = None, square: bool = False) -> bytes:
@@ -89,6 +95,10 @@ def main() -> None:
         (SITE / "icon-192.png").write_bytes(render(page, icon, 192))
         (SITE / "icon-512.png").write_bytes(render(page, icon, 512))
         (PUBLIC / "favicon-32.png").write_bytes(render(page, fav, 32))
+        write_ico(
+            TAURI_ICONS / "icon.ico",
+            [(s, render(page, fav, s)) for s in (16, 24, 32, 48)] + [(s, render(page, icon, s)) for s in (64, 256)],
+        )
         browser.close()
 
     shutil.copyfile(fav, SITE / "favicon.svg")
@@ -100,8 +110,8 @@ def main() -> None:
         "description": "Run local AI models without the guesswork.",
         "start_url": "/",
         "display": "standalone",
-        "background_color": "#0f1216",
-        "theme_color": "#2c5878",
+        "background_color": "#0b121b",
+        "theme_color": "#0b121b",
         "icons": [
             {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
             {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
@@ -109,7 +119,7 @@ def main() -> None:
         ],
     }
     (SITE / "site.webmanifest").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    print("brand: wrote assets/anvil-icon-1024.png, site/ favicons and manifest, public/ favicons")
+    print("brand: wrote assets/anvil-icon-1024.png, site/ favicons and manifest, public/ favicons, src-tauri/icons/icon.ico")
 
 
 if __name__ == "__main__":

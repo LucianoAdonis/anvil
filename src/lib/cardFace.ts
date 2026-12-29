@@ -79,9 +79,7 @@ function brand(ctx: Ctx, right: number, y: number, color: string): void {
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   ctx.lineWidth = 6;
-  const hex = new Path2D("M32 5 55.4 18.5v27L32 59 8.6 45.5v-27Z");
-  ctx.fill(hex);
-  ctx.stroke(hex);
+  ctx.fill(new Path2D("M27.50 5.10A9 9 0 0 1 36.50 5.10L53.05 14.65A9 9 0 0 1 57.55 22.45L57.55 41.55A9 9 0 0 1 53.05 49.35L36.50 58.90A9 9 0 0 1 27.50 58.90L10.95 49.35A9 9 0 0 1 6.45 41.55L6.45 22.45A9 9 0 0 1 10.95 14.65Z"));
   ctx.translate(32, 32);
   ctx.scale(1.22, 1.22);
   ctx.translate(-32, -32);
