@@ -5,6 +5,7 @@ import { api, DEFAULT_DOWNLOAD_SETTINGS, stableDownloadSettings } from "../lib/a
 import { errorText } from "../lib/format";
 import { EXPERIENCE_CHOICES, useExperience } from "../lib/experience";
 import { RouterOptions } from "../components/engines/RouterOptions";
+import { setTextSize, TEXT_SIZES, useTextSize, type TextSize } from "../lib/textSize";
 import { chooseTheme, getTheme, THEME_CHOICES, useTheme, type ThemeChoice } from "../lib/theme";
 import { useUpdates } from "../lib/updates";
 import { newInRelease } from "../lib/releaseNotes";
@@ -51,6 +52,7 @@ export default function SettingsPage() {
   const [buildFoldersStr, setBuildFoldersStr] = useState("");
   const [extraServersStr, setExtraServersStr] = useState("");
   const { choice: theme } = useTheme();
+  const textSize = useTextSize();
   const [defaultSuite, setDefaultSuite] = useState("quick");
   const [defaultThinking, setDefaultThinking] = useState<"off" | "on" | "default">("off");
   const [shareResults, setShareResults] = useState(false);
@@ -206,6 +208,13 @@ export default function SettingsPage() {
                 options={THEME_CHOICES}
               />
             </div>
+            <label>
+              <span>Text size</span>
+              <select value={textSize} onChange={(e) => setTextSize(Number(e.target.value) as TextSize)}>
+                {TEXT_SIZES.map((s) => <option key={s} value={s}>{s}%{s === 100 ? " (standard)" : ""}</option>)}
+              </select>
+              <span className="field-hint">Makes everything in the window larger or smaller. {MOD} and +, - or 0 do the same on any page.</span>
+            </label>
           </SettingsSection>
 
           <SettingsSection id="settings-engines" title="Engine discovery" description="Anvil probes these local ports for running engines, plus any servers you list.">

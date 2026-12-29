@@ -1175,6 +1175,8 @@ export const api = {
   enginePreflight: (req: StartPreflightRequest) => invoke<StartPreflight>("engine_preflight", { req }),
   /** Detected servers, presence, Anvil's starts and run states from one sweep. */
   enginesSnapshot: () => invoke<EnginesSnapshotView>("engines_snapshot"),
+  /** Draw the window larger or smaller, 1 is 100% (src/lib/textSize.ts). */
+  windowZoom: (value: number) => invoke<void>("plugin:webview|set_webview_zoom", { value }),
   // Download queue (#12)
   downloadsList: () => invoke<DownloadItem[]>("downloads_list"),
   downloadEnqueue: (req: EnqueueRequest) => invoke<DownloadItem>("download_enqueue", { req }),

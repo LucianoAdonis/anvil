@@ -7,10 +7,12 @@ import { bytes as formatBytes, errorText, modelName } from "../../lib/format";
 import { glossaryEntry } from "../../lib/glossary";
 import { modelIntent } from "../../lib/nav";
 import { pickFirstModel, recommendEngine, summarizeMachine } from "../../lib/recommend";
+import { setupRunning, startSetup, useSetup } from "../../lib/setupAll";
 import { Badge, Button, Icon, Modal, Notice, Skeleton } from "../ui";
 import { GlossaryEntryView } from "./GlossaryEntryView";
 import { HelpContext, useHelp } from "./HelpContext";
 import { HelpTip } from "./HelpTip";
+import { setupPlan, setupSentence } from "./SetupAll";
 import { LoadedModel, loadedModels } from "./LoadedModel";
 
 /** The guide's paths. Experts get none: answering closes the guide. */
@@ -189,6 +191,9 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
   const files = library.filter(runnableFile);
   const firstFile = (first && files.find((f) => f.file_name === first.model.file.split("/").pop())) ?? files[0] ?? null;
   const pending = activeDownload(downloads);
+  // The short way, for someone who does not want to go through the steps.
+  const settingUp = setupRunning(useSetup());
+  const plan = live || !detected || settingUp ? null : setupPlan({ advice: engine, first, files, downloads });
   const engineHere = installs.some((i) => i.installation.installed) || running.some((e) => e.running);
 
   const tryIt = live ? (
@@ -293,6 +298,16 @@ export function Onboarding({ onClose, onNavigate, startAt }: {
                 {machineList}
                 {machine && <Notice>{machine.verdict}</Notice>}
                 {newcomer && <p className="small muted">Models run fastest when they fit entirely in GPU memory (VRAM). Using the CPU as well can slow replies. Memory estimates depend on your settings and other open apps.</p>}
+                {plan && (
+                  <div className="recommend-card">
+                    <strong>Set up everything in one go</strong>
+                    <p className="small">{setupSentence(plan)} Home shows how far it is.</p>
+                    <div className="row">
+                      <Button icon="play" onClick={() => { void startSetup(plan); void finish("home"); }}>Set it up for me</Button>
+                      <span className="small muted">Or select Next to go step by step.</span>
+                    </div>
+                  </div>
+                )}
                 {!newcomer && (engine ? engineCard : <Skeleton height={80} />)}
               </>
             )}

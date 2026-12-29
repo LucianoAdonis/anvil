@@ -24,6 +24,7 @@ export function mockApi() {
     hardwareReview: vi.fn().mockImplementation(async (query: HardwareReview) => previewCheck({ action: "review", query })),
     enginesDetect: vi.fn().mockResolvedValue(f.engines),
     enginesInstalled: vi.fn().mockResolvedValue(f.installed),
+    windowZoom: vi.fn().mockResolvedValue(undefined),
     engineInstall: vi.fn().mockResolvedValue(7),
     engineStart: vi.fn().mockResolvedValue({ profile: "qwen36-lmstudio", engine: "lmstudio", base_url: "http://127.0.0.1:1235", pid: null, command: ["lms", "load"] }),
     engineStopConfirmed: vi.fn().mockResolvedValue({ stopped: true, message: "Stopped a confirmed run." }),

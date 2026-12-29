@@ -21,6 +21,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "shortcuts", keys: ["?"], label: "Show this list", group: "General" },
   { id: "glossary", keys: ["F1"], label: "Open the glossary", group: "General" },
   { id: "theme", keys: [MOD, "Shift", "L"], label: "Switch theme (system, light, dark)", group: "General" },
+  { id: "text-size", keys: [MOD, "+", "-", "0"], label: "Larger text, smaller text, standard size", group: "General" },
   { id: "toast", keys: ["F6"], label: "Jump to the newest notification's button (Undo, Run it)", group: "General" },
   { id: "settings", keys: [MOD, ","], label: "Settings", group: "Go to" },
   ...NUMBERED_PAGES.map((p, i) => ({ id: `page-${p}`, keys: [MOD, String(i + 1)], label: PAGE_LABEL[p] ?? p[0].toUpperCase() + p.slice(1), group: "Go to" as const })),
