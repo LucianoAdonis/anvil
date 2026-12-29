@@ -10,9 +10,10 @@ import { applyPreset, effectiveExtras, mergeSuggestions, parseSuggestionValue, p
 import { ReplySuggestions } from "../components/chat/ReplySuggestions";
 import { refreshEngines, useEngineStatus } from "../lib/engineStatus";
 import { currentPreset, PresetPicker, PresetsModal, ReadingCard, SetupCard } from "../components/chat/ChatPresets";
-import { activeMemories, effectiveSettings, newId, planRequest, titleFrom } from "../lib/chatPrompt";
+import { activeMemories, effectiveSettings, estimateTokens, newId, planRequest, roomForAttachment, titleFrom } from "../lib/chatPrompt";
 import { displayTitle, focusMode, headerControls, lastChat, looksLikePath, modelLabel, resolveAvatars, type HeaderControls } from "../lib/chatView";
 import { readAttachment } from "../lib/attachments";
+import { documentKind, keepStart, pageCount, pagesLabel } from "../lib/documents";
 import { errorText } from "../lib/format";
 import { ForNewcomers, useExperience } from "../lib/experience";
 import { INTENT_EVENT, takeIntent } from "../lib/intents";
@@ -142,6 +143,8 @@ export default function Chat({ onNavigate, active = true }: {
   const [branchId, setBranchId] = useState<string | null>(null);
   const [reviewBranches, setReviewBranches] = useState(false);
   const [attachError, setAttachError] = useState<string | null>(null);
+  /** The document whose text is being taken out: a long PDF needs a few seconds. */
+  const [reading, setReading] = useState<string | null>(null);
   const [job, setJob] = useState<RunningJob | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [caps, setCaps] = useState<ModelCaps | null>(null);
@@ -689,8 +692,12 @@ export default function Chat({ onNavigate, active = true }: {
       });
   };
 
+  // The longest attached text, when the message does not fit the model's context with it.
+  const longest = attachments.reduce((best, a, i) => (a.kind === "text" && a.data.length > (attachments[best]?.data.length ?? 0) ? i : best), -1);
+  const tooLong = plan.overflow && longest >= 0 ? { index: longest, file: attachments[longest], room: roomForAttachment(draft, longest, eff, memories, context) ?? 0 } : null;
+
   const visionBlocked = attachments.some((a) => a.kind === "image") && caps?.vision === false;
-  const canSend = (!!input.trim() || attachments.length > 0) && !!engineUrl && !!model && !busy && !visionBlocked;
+  const canSend = (!!input.trim() || attachments.length > 0) && !!engineUrl && !!model && !busy && !visionBlocked && !reading && !tooLong;
 
   const send = () => {
     if (!canSend) return;
@@ -883,6 +890,7 @@ export default function Chat({ onNavigate, active = true }: {
     const generation = composition.current;
     const stillHere = () => generation === composition.current && origin === chatRef.current.id;
     for (const f of files) {
+      if (documentKind(f)) setReading(f.name);
       try {
         const a = await readAttachment(f);
         if (!stillHere()) {
@@ -892,6 +900,8 @@ export default function Chat({ onNavigate, active = true }: {
         setAttachments((prev) => [...prev, a]);
       } catch (e) {
         if (stillHere()) setAttachError(errorText(e));
+      } finally {
+        setReading(null);
       }
     }
   };
@@ -1082,6 +1092,22 @@ export default function Chat({ onNavigate, active = true }: {
     ) : caps?.vision == null ? (
       <Notice tone="info">Anvil cannot tell whether {model} reads images. If it does not, the engine answers with an error.</Notice>
     ) : null
+  ) : null;
+
+  const cut = tooLong && tooLong.room > 0 ? keepStart(tooLong.file.data, tooLong.room) : "";
+  const documentNotice = reading ? (
+    <p className="small muted" role="status">Reading {reading}…</p>
+  ) : tooLong ? (
+    <Notice tone="warn">
+      {tooLong.file.name} is too long for this model: about {estimateTokens(tooLong.file.data).toLocaleString()} tokens, and it can hold {(context ?? 0).toLocaleString()} with the reply.{" "}
+      {cut ? (
+        <button type="button" className="link-button" onClick={() => setAttachments((prev) => prev.map((a, i) => (i === tooLong.index ? { ...a, data: cut } : a)))}>
+          {pageCount(cut) > 0 ? `Keep the first ${pageCount(cut)} of ${pagesLabel(tooLong.file.data)}` : "Keep the start that fits"}
+        </button>
+      ) : "Load the model with a longer context, or lower the max tokens in the chat settings."}
+    </Notice>
+  ) : plan.droppedFiles.length > 0 ? (
+    <Notice tone="info">The conversation is longer than the model can hold, so it no longer sees {plan.droppedFiles.slice(0, 2).join(" and ")}{plan.droppedFiles.length > 2 ? ` and ${plan.droppedFiles.length - 2} more` : ""}. To ask more about it, attach it again or start a new chat.</Notice>
   ) : null;
 
   const applyPresetToChat = (p: ChatPreset) => changeSettings(applyPreset(chatRef.current.settings, p));
@@ -1277,7 +1303,7 @@ export default function Chat({ onNavigate, active = true }: {
             ))}
           </div>
 
-          {dragOver && <div className="drop-hint" aria-hidden="true"><Icon name="paperclip" size={20} /> Drop images or text files to attach</div>}
+          {dragOver && <div className="drop-hint" aria-hidden="true"><Icon name="paperclip" size={20} /> Drop images, documents or text files to attach</div>}
 
           {chat.messages.length > 0 && (noEngine || noModel) && (
             <Notice tone="warn">
@@ -1316,7 +1342,7 @@ export default function Chat({ onNavigate, active = true }: {
             canSend={canSend}
             busy={streamingHere}
             placeholder={model ? `Message ${modelLabel(model)}` : engines.length === 0 ? "Start an engine to chat" : "Load a model to chat"}
-            notice={imageNotice}
+            notice={<>{imageNotice}{documentNotice}</>}
             editing={editingId !== null}
             onCancelEdit={clearDraft}
             onArrowUp={() => {

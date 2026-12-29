@@ -328,6 +328,7 @@ npm:micromark-util-resolve-all@2.0.1,desktop,MIT,MIT,https://www.npmjs.com/packa
 npm:micromark-util-sanitize-uri@2.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-util-sanitize-uri/v/2.0.1,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
 npm:micromark-util-subtokenize@2.1.0,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-util-subtokenize/v/2.1.0,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
 npm:micromark@4.0.3,desktop,MIT,MIT,https://www.npmjs.com/package/micromark/v/4.0.3,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:pdfjs-dist@6.5.438,desktop,Apache-2.0,Apache-2.0,https://www.npmjs.com/package/pdfjs-dist/v/6.5.438,LICENSE | wasm/LICENSE_JBIG2 | wasm/LICENSE_OPENJPEG | wasm/LICENSE_PDFJS_JBIG2 | wasm/LICENSE_PDFJS_OPENJPEG | wasm/LICENSE_PDFJS_QCMS | wasm/LICENSE_QCMS | upstream/pdfjs.txt,c92897c91c132a4e36db56265f79985b9ba803c2ae8b3971b7bc163dfcdd2a52
 npm:property-information@7.2.0,desktop,MIT,MIT,https://www.npmjs.com/package/property-information/v/7.2.0,license,c74f9c5a522f5929f11d6de847a4af6e025b18ee22f00e917d60391cc78864ad
 npm:qrcode-generator@2.0.4,desktop,MIT,MIT,https://www.npmjs.com/package/qrcode-generator/v/2.0.4,upstream/qrcode.txt,5c851cc51ed6ff53e4b3b0cbaf99c8c14aac934b8b59e5d5d212fc2efc78c9fe
 npm:react-dom@19.3.1,desktop,MIT,MIT,https://www.npmjs.com/package/react-dom/v/19.3.1,LICENSE,cf9b17822d1fcd4ff32ccbe14183386fb3adf6f2ff92dc184130823f7fc28173

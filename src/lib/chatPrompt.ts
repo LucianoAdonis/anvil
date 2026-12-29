@@ -127,6 +127,22 @@ export function stableStart(costs: number[], minStart: number, step: number): nu
   return minStart;
 }
 
+/** Share of the room for a document that is really filled: the token count is an estimate, and
+ *  the next questions need room before the document has to be left out. */
+const DOCUMENT_SHARE = 0.7;
+
+/**
+ * How many characters of the attached text at `index` fit in `context` with the reply, the system
+ * prompt and the rest of the message; null when the context is not known. Pure.
+ */
+export function roomForAttachment(draft: Pick<StoredMessage, "content" | "attachments">, index: number, s: EffectiveSettings, memories: ChatMemory[], context: number | null): number | null {
+  if (context === null) return null;
+  const system = composeSystemPrompt(s.system_prompt, s.use_memories ? memories : []);
+  const rest = { ...draft, attachments: draft.attachments.map((a, i) => (i === index ? { ...a, data: "" } : a)) };
+  const tokens = context - s.max_tokens - (system ? estimateTokens(system) + 4 : 0) - messageTokens(rest);
+  return Math.max(0, Math.floor(tokens * DOCUMENT_SHARE) * 4);
+}
+
 export interface RequestPlan {
   messages: RichMessage[];
   /** What the prompt is made of (estimates). */
@@ -137,6 +153,8 @@ export interface RequestPlan {
   conversationTokens: number;
   /** Conversation messages left out (oldest first). */
   dropped: number;
+  /** Names of the files attached to the messages left out, which the model no longer sees. */
+  droppedFiles: string[];
   /** Even the newest message plus the reply budget does not fit the context. */
   overflow: boolean;
 }
@@ -193,6 +211,7 @@ export function planRequest(conversation: StoredMessage[], s: EffectiveSettings,
     promptTokens: systemTokens + used,
     conversationTokens,
     dropped: start,
+    droppedFiles: usable.slice(0, start).flatMap((m) => m.attachments.map((a) => a.name)),
     overflow: used > budget,
   };
 }

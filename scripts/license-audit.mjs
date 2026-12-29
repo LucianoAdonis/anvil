@@ -43,6 +43,8 @@ const supplements = new Map([
     "objc2-quartz-core@0.3.2", "objc2-web-kit@0.3.2"].map(pkg => ["cargo:" + pkg, "objc2"]),
   ["npm:@react-three/fiber@9.8.2", "fiber"],
   ["npm:qrcode-generator@2.0.4", "qrcode"],
+  // Its legacy build carries core-js and a Brotli decoder without their notices.
+  ["npm:pdfjs-dist@6.5.438", "pdfjs"],
 ]);
 
 const nativeInputs = new Map([
@@ -61,6 +63,8 @@ function checkBinary(id, name) {
   if (id === "cargo:wry@0.58.2" && name === "examples/custom_protocol/wasm.wasm") return;
   if (id === "npm:three@0.188.0" &&
       /^examples\/jsm\/libs\/(draco\/(gltf\/)?draco_decoder|basis\/basis_transcoder)\.wasm$/.test(name)) return;
+  // Anvil only takes text out of PDFs: useWasm is off and nothing in wasm/ is bundled.
+  if (id === "npm:pdfjs-dist@6.5.438" && /^wasm\/(jbig2|openjpeg|qcms_bg|quickjs-eval)\.wasm$/.test(name)) return;
   throw new Error("Review prebuilt file " + id + "/" + name);
 }
 
@@ -77,6 +81,9 @@ export function licenseFiles(dir, id) {
     }
     // Do not walk another dependency's copy or the WASM-only C library.
     if (name.startsWith("vendor/wasi-libc/")) continue;
+    // Terms for pdf.js files Anvil does not ship: font, character map and color data, and QuickJS.
+    // The other texts in wasm/ also cover code inside its worker.
+    if (id.startsWith("npm:pdfjs-dist@") && /^(?:cmaps|iccs|standard_fonts|image_decoders)\/|QUICKJS/.test(name)) continue;
     const text = read(join(dir, name));
     if (text) texts.push({ name, text });
   }

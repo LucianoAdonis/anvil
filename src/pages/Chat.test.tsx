@@ -269,6 +269,21 @@ describe("Chat", () => {
     void l;
   });
 
+  it("offers to keep the part of a long file that fits the model", async () => {
+    vi.mocked(chatApi.modelCaps).mockResolvedValue({ vision: false, context_length: 8192, source: "engine" });
+    render(<Chat />);
+    await screen.findByLabelText("Message");
+    const text = Array.from({ length: 40 }, (_, i) => `[Page ${i + 1}]\n${"word ".repeat(200)}`).join("\n\n");
+    const file = Object.assign(new File([text], "manual.txt", { type: "text/plain" }), { text: async () => text });
+    fireEvent.change(screen.getByTestId("attach-input"), { target: { files: [file] } });
+    const keep = await screen.findByRole("button", { name: /^Keep the first \d+ of 40 pages$/ });
+    expect(screen.getByText(/manual.txt is too long for this model/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    await userEvent.click(keep);
+    expect(screen.queryByText(/is too long for this model/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Send" })).toBeEnabled();
+  });
+
   it("attaches images and text files, and warns when the model cannot read images", async () => {
     render(<Chat />);
     await ready();

@@ -3,8 +3,14 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import type { ChatAttachment } from "../../lib/api";
 import { embeddedImage } from "./LocalAttachment";
-import { IMAGE_TYPES } from "../../lib/attachments";
+import { ATTACH_ACCEPT } from "../../lib/attachments";
+import { pageCount, pagesLabel } from "../../lib/documents";
 import { Button, Icon } from "../ui";
+
+/** "12 pages" for a PDF or slides, else nothing. */
+function pageLabel(a: ChatAttachment): string | null {
+  return a.kind === "text" && pageCount(a.data) > 0 ? pagesLabel(a.data) : null;
+}
 
 export function Composer({ value, onChange, attachments, onRemoveAttachment, onFiles, onSend, onStop, canSend, busy, placeholder, notice, editing, onCancelEdit, onArrowUp, inputRef }: {
   value: string;
@@ -48,19 +54,20 @@ export function Composer({ value, onChange, attachments, onRemoveAttachment, onF
             <li key={`${a.name}-${i}`} className={`attachment ${a.kind}`}>
               {embeddedImage(a) ? <img src={a.data} alt="" /> : <Icon name="file" size={14} />}
               <span className="truncate">{a.name}</span>
+              {pageLabel(a) && <span className="subtle attachment-pages">{pageLabel(a)}</span>}
               <button type="button" aria-label={`Remove ${a.name}`} onClick={() => onRemoveAttachment(i)}><Icon name="x" size={12} /></button>
             </li>
           ))}
         </ul>
       )}
       <div className="composer-box">
-        <Button variant="ghost" size="sm" icon="paperclip" aria-label="Attach images or text files" title="Attach images or text files" onClick={() => fileRef.current?.click()} />
+        <Button variant="ghost" size="sm" icon="paperclip" aria-label="Attach images, PDFs, documents or text files" title="Attach images, PDFs, documents or text files" onClick={() => fileRef.current?.click()} />
         <input
           ref={fileRef}
           type="file"
           multiple
           hidden
-          accept={[...IMAGE_TYPES, "text/*", ".md,.json,.csv,.yaml,.yml,.toml,.log,.py,.rs,.ts,.tsx,.js,.go,.java,.c,.cpp,.h,.cs,.sh,.ps1,.sql"].join(",")}
+          accept={ATTACH_ACCEPT}
           data-testid="attach-input"
           onChange={(e) => {
             const files = Array.from(e.target.files ?? []);

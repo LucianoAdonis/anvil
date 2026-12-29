@@ -1396,6 +1396,7 @@ kbd {
 .attachments { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .attachment { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; padding: 4px 4px 4px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); font-size: 12px; }
 .attachment img { width: 28px; height: 28px; object-fit: cover; border-radius: var(--radius-sm); }
+.attachment-pages { white-space: nowrap; }
 .attachment button { background: none; border: 0; padding: 3px; border-radius: var(--radius-sm); color: var(--text-3); cursor: pointer; display: grid; place-items: center; }
 .attachment button:hover { color: var(--text); background: var(--surface); }
 .composer-box .btn-icon { align-self: flex-end; margin-bottom: 1px; }
