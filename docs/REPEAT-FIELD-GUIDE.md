@@ -1,0 +1,46 @@
+# Did an engine update change your wait?
+
+[Español](#en-español) · [Download Anvil](https://github.com/LucianoAdonis/anvil/releases/latest) · [Check a Windows download](../CODE_SIGNING_POLICY.md#verify-a-windows-download)
+
+Try this when you already run a local model and plan to change the **llama.cpp build**. You can keep the result private. Windows installers are currently unsigned. Follow your device's security policy.
+
+## One machine, one change
+
+1. **Before updating**, open **Benchmarks → Speed suite → Quick** with your model running. Confirm the engine build, public model ID, quantization, context, parallel slots and thinking (off by default). Allow about 4.5K context per request. Save the baseline.
+2. **Change only the engine build.** Keep the same computer, Anvil version, exact weights, backend, GPU offload, context, sampler, KV cache, flash attention, cache policy, parallel slots and thinking. Keep power and background load similar. Check the model locally, since two files can share a name.
+3. **Open the original result → Repeat this test.** Check the reported setup and choose **Run repeat**. In **What changed**, compare the median wait for the first token (TTFT) and writing speed (decode) separately for short chat and the 4K prompt. Quick targets five measurements for each scenario on each side.
+4. **Decide whether to keep the change.** Report slower, unchanged and inconclusive runs too. Keep all warnings. A cache hit, a cut prompt, an early stop or too few samples can explain an apparent win. Mark unknowns explicitly. If requested or observed thinking differs, slots differ, or a key setting is unverified, treat the pair as inconclusive. If practical, return to the original build for a third run and keep all attempts.
+
+[Measurement details](BENCHMARKS.md#reading-the-numbers-honestly) · [Repeat from the terminal](REPEAT-CLI.md) · [Report an Anvil problem](https://github.com/LucianoAdonis/anvil/issues/new?template=bug_report.yml)
+
+## Share a result if you want to
+
+Publish in your own words where you normally write, or use the [benchmark submission form](https://github.com/LucianoAdonis/local-llm-benchmarks/issues/new?template=benchmark-submission.yml). One public link is enough. You retain control of the conclusion. Mention any relationship to the project. The form is for review. A data pull request has a separate [llmbench protocol](https://github.com/LucianoAdonis/local-llm-benchmarks/blob/main/CONTRIBUTING.md).
+
+Fill in hardware and versions once. Put one pair per scenario in **Metrics**. Label timings as client or engine measurements. Give TTFT its own name and units. If the form requests TTFC or another measure you did not capture, write “not measured.” Use **Evidence** for the steps, settings and any safe public source link.
+
+```text
+Anvil version / OS / CPU / RAM / GPU / VRAM or unified memory =
+Public model ID / source revision / quant / backend / offload =
+Only change = llama.cpp build A ____ to build B ____
+Context per request / KV cache / flash attention / sampler / prompt cache policy =
+Thinking requested and observed A ____ / B ____    Parallel slots A ____ / B ____
+Scenario = chat or prefill-4k     Timing source = ____     Units = ms and tokens/s
+A | samples __ | actual input/output tokens __ | median TTFT __ | prefill __ | decode __ | spread __
+B | samples __ | actual input/output tokens __ | median TTFT __ | prefill __ | decode __ | spread __
+Warnings / unknowns / wall time if measured / additional attempts =
+How to reproduce / what I kept or reverted and why =
+```
+
+**Privacy check** Copy only the fields above. Remove local paths, usernames, device names, server addresses, ports, credentials, prompts, conversations and private model names. Avoid raw exports, unredacted logs and full-screen screenshots. Skip public posting if the details identify a private setup. [Privacy guide](PRIVACY-AND-SAFETY.md)
+
+## En español
+
+**¿Cambió la espera después de actualizar llama.cpp?** Puedes probarlo en tu propio equipo sin publicar nada. Los instaladores de Windows aún no tienen firma de código. Respeta la política de seguridad de tu equipo.
+
+1. Antes de actualizar, abre **Benchmarks → Speed suite → Quick** con el modelo en ejecución. Guarda el resultado inicial. Necesitas unos 4.500 tokens de contexto por solicitud.
+2. Cambia solo la versión de llama.cpp. Mantén el mismo equipo, versión de Anvil, archivo del modelo, cuantización, contexto, configuración de GPU, caché, muestreo, cupos en paralelo y razonamiento. El razonamiento viene desactivado por defecto.
+3. Abre el resultado inicial y elige **Repeat this test → Run repeat**. En **What changed**, compara la mediana de la espera hasta el primer token (ms) y la velocidad de generación (tokens/s) por separado para el chat corto y la entrada de 4K.
+4. Si cambian los cupos o el razonamiento solicitado u observado, o faltan datos clave, marca el resultado como inconcluso. Incluye las advertencias aunque no haya mejora.
+
+Si quieres, usa la [plantilla de arriba](#share-a-result-if-you-want-to) y el [formulario de resultados](https://github.com/LucianoAdonis/local-llm-benchmarks/issues/new?template=benchmark-submission.yml) o publica en tu propio espacio. Incluye las dos versiones, el equipo, los ajustes, los tokens reales, las repeticiones, la dispersión y tu decisión. Indica qué datos no mediste. Omite rutas, nombres privados, direcciones, puertos, claves y conversaciones. Evita adjuntar registros o archivos originales. Si Anvil falló, [cuéntanos en qué paso](https://github.com/LucianoAdonis/anvil/issues/new?template=bug_report.yml).

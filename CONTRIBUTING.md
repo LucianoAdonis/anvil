@@ -2,6 +2,10 @@
 
 Thanks for helping. Anvil is young, so issues that describe a real setup (your engines, GPU and OS) are as valuable as code.
 
+## Start with one change
+
+Before your next engine update, try the [field guide](docs/REPEAT-FIELD-GUIDE.md) or [guía en español](docs/REPEAT-FIELD-GUIDE.md#en-español). If Anvil gets in the way, [report the first blocked step](https://github.com/LucianoAdonis/anvil/issues/new?template=bug_report.yml) with the version and what you expected. Omit private paths, addresses, prompts and credentials. A correction to the guide or a small regression test is a good first pull request. [See suggested tasks and checks](docs/GROWTH.md#make-a-first-contribution-small).
+
 ## Set up
 
 See the README for prerequisites. Then:
@@ -46,4 +50,4 @@ Complete the [Windows distribution checklist](docs/licensing/README.md#before-th
 
 ## Benchmark results
 
-Measurements and engine write-ups go to [local-llm-benchmarks](https://github.com/LucianoAdonis/local-llm-benchmarks), not here.
+Use the [benchmark form](https://github.com/LucianoAdonis/local-llm-benchmarks/issues/new?template=benchmark-submission.yml) for measurements or link your original write-up. Include both builds, slots, requested and observed thinking, repeated measurements and warnings. The [companion repository's contribution guide](https://github.com/LucianoAdonis/local-llm-benchmarks/blob/main/CONTRIBUTING.md) describes the separate protocol for dataset pull requests.

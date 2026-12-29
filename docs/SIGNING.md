@@ -81,6 +81,8 @@ SignPath Foundation reviews the project against its [terms](https://signpath.org
 
 ### 2. Follow up on the existing application
 
+- [ ] Gather links to [independent use and contributions](GROWTH.md#when-to-revisit-signing), versioned third-party notices and the [Windows payload review](licensing/README.md). Keep release automation and maintainer examples separate from independent evidence.
+
 - [ ] Locate the original [application](https://signpath.org/apply) receipt, date or case ID before considering another submission. Keep account details private. Confirm the single-maintainer approval arrangement and include these project details if requested.
   - Project: **Anvil**, <https://github.com/LucianoAdonis/anvil>, license **MIT**.
   - One line on what it does: "A desktop app and CLI that installs local LLM engines, manages GGUF models and benchmarks them."
