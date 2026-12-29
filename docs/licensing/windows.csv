@@ -1,0 +1,356 @@
+package,scope,declared license,selected license,source,license and notice files,text sha256
+cargo:adler2@2.0.1,desktop+cli,0BSD OR MIT OR Apache-2.0,MIT,https://crates.io/crates/adler2/2.0.1,LICENSE-0BSD | LICENSE-APACHE | LICENSE-MIT,14ea38f148999e14aeee38fcf3013be60b6195140a1593dbba2af250c2455993
+cargo:aho-corasick@1.1.5,desktop,Unlicense OR MIT,MIT,https://crates.io/crates/aho-corasick/1.1.5,COPYING | LICENSE-MIT | UNLICENSE,9339c549cd52cbb1e80ec7bb6aaae335e6f990b6bb90b76fd17f1fb8f961bd3a
+cargo:alloc-no-stdlib@3.0.0,desktop,BSD-3-Clause,BSD-3-Clause,https://crates.io/crates/alloc-no-stdlib/3.0.0,LICENSE,6c91ec82929f91ffa341a9928e5c98b44767c6a1bb8d7789edad88d3fa5681af
+cargo:alloc-stdlib@0.3.0,desktop,BSD-3-Clause,BSD-3-Clause,https://crates.io/crates/alloc-stdlib/0.3.0,upstream/alloc-stdlib.txt,6c91ec82929f91ffa341a9928e5c98b44767c6a1bb8d7789edad88d3fa5681af
+cargo:allocator-api2@0.2.22,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/allocator-api2/0.2.22,LICENSE-APACHE | LICENSE-MIT,5d0f0eccfb5739bf1df97b9930808e8754563042f7f4bdff09c2e4e46fcc0cb8
+cargo:anyhow@1.0.105,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/anyhow/1.0.105,LICENSE-APACHE | LICENSE-MIT,5d0f0eccfb5739bf1df97b9930808e8754563042f7f4bdff09c2e4e46fcc0cb8
+cargo:atomic-waker@1.1.2,desktop+cli,Apache-2.0 OR MIT,MIT,https://crates.io/crates/atomic-waker/1.1.2,LICENSE-APACHE | LICENSE-MIT | LICENSE-THIRD-PARTY,3f3bd3c14e8ddd552c57a54f75fbe23043fe96302acd1a0ce952aac690bff81f
+cargo:base64@0.22.1,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/base64/0.22.1,LICENSE-APACHE | LICENSE-MIT,6401e207bacda09e566308abbf93bb1acd36a85a65ade90d32573f20bf859cd3
+cargo:base64@0.23.1,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/base64/0.23.1,LICENSE-APACHE | LICENSE-MIT,1be8cef43268a57193da3dc574845d32393b6d35a6324077be8751c32684beb6
+cargo:bitflags@2.13.2,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/bitflags/2.13.2,LICENSE-APACHE | LICENSE-MIT,05d25c7b86c97be9d01a1581169ee43ce64e04e9096a96fea76824a654ba01ca
+cargo:block-buffer@0.12.1,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/block-buffer/0.12.1,LICENSE-APACHE | LICENSE-MIT,98ae6fafa85790d36acdd7188fb30b34cb30eb69c409f885cbb957e9d82231d3
+cargo:brotli-decompressor@6.4.0,desktop,BSD-3-Clause/MIT,BSD-3-Clause,https://crates.io/crates/brotli-decompressor/6.4.0,LICENSE,6c91ec82929f91ffa341a9928e5c98b44767c6a1bb8d7789edad88d3fa5681af
+cargo:brotli@9.1.3,desktop,BSD-3-Clause AND MIT,BSD-3-Clause AND MIT,https://crates.io/crates/brotli/9.1.3,LICENSE.BSD-3-Clause | LICENSE.MIT,df4427cc55f8480144dde26f27e8dcf1cbaddab491f6355d00066c675d65538a
+cargo:bumpalo@3.20.4,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/bumpalo/3.20.4,LICENSE-APACHE | LICENSE-MIT,5addd94dfa82742dd62322253ff7da5e3e518e40fad137c720239bfa91cccc89
+cargo:byteorder@1.5.0,desktop+cli,Unlicense OR MIT,MIT,https://crates.io/crates/byteorder/1.5.0,COPYING | LICENSE-MIT | UNLICENSE,9339c549cd52cbb1e80ec7bb6aaae335e6f990b6bb90b76fd17f1fb8f961bd3a
+cargo:bytes@1.12.2,desktop+cli,MIT,MIT,https://crates.io/crates/bytes/1.12.2,LICENSE,51f778ffff2c0705f0392f4202c932c7c93124850ced31abb7eef1e937da42c4
+cargo:cfb@0.14.0,desktop,MIT,MIT,https://crates.io/crates/cfb/0.14.0,LICENSE,3ce3e2561c6a4cd41b435e1358d71aab5dbfe6b91a7e9b8b57df9a605c0ab87a
+cargo:cfg-if@1.0.5,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/cfg-if/1.0.5,LICENSE-APACHE | LICENSE-MIT,dc2685f210db45644449efb540a34fc3e77ea7c10e3baaf4c6125bb0f4349bbf
+cargo:chacha20@0.10.2,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/chacha20/0.10.2,LICENSE-APACHE | LICENSE-MIT,d08b72fcf3cbf385beeb0e1f560a9e86b7dd91196a1209a3be2b140789932ff0
+cargo:chrono@0.4.46,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/chrono/0.4.46,LICENSE.txt,ce4a94c006fa5d157d196768fdba0b21d26f58e5599e8fccfa9ea374433e4ece
+cargo:cmov@0.5.4,desktop+cli,Apache-2.0 OR MIT,MIT,https://crates.io/crates/cmov/0.5.4,LICENSE-APACHE | LICENSE-MIT,b17bca815361abcbeb02e8beb57684cdc6932437c70c53cfcf242a79ff54d2a4
+cargo:const-oid@0.10.3,desktop+cli,Apache-2.0 OR MIT,MIT,https://crates.io/crates/const-oid/0.10.3,LICENSE-APACHE | LICENSE-MIT,e4dd5db867526f40544f2da3b20057c15c57338b9fdcf5812f4e16dcef9f3917
+cargo:constant_time_eq@0.6.2,desktop+cli,CC0-1.0 OR MIT-0 OR Apache-2.0,Apache-2.0,https://crates.io/crates/constant_time_eq/0.6.2,LICENSE-APACHE | LICENSE-CC0 | LICENSE-MIT0,df1e22c7cc7cc185d2b2801b7b6f3442b9dd0363bef2809d1dfbfb27bd0a8501
+cargo:cookie@0.18.3,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/cookie/0.18.3,LICENSE-APACHE | LICENSE-MIT,34e86d8530da7e20f9f4624ae5fb69acedd291af546e3433eb9df44d4f418cff
+cargo:cpufeatures@0.3.1,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/cpufeatures/0.3.1,LICENSE-APACHE | LICENSE-MIT,e4dd5db867526f40544f2da3b20057c15c57338b9fdcf5812f4e16dcef9f3917
+cargo:crc32fast@1.5.6,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/crc32fast/1.5.6,LICENSE-APACHE | LICENSE-MIT,dcd101b74f679ee5ab9851d1c94f4aa805a76232307ef75d04264e3744600715
+cargo:crossbeam-channel@0.5.17,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/crossbeam-channel/0.5.17,LICENSE-APACHE | LICENSE-MIT | LICENSE-THIRD-PARTY,a4eb447921715beccb1e04640714bb2d995fe4d8077f4851f01968d641cc1532
+cargo:crossbeam-utils@0.8.23,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/crossbeam-utils/0.8.23,LICENSE-APACHE | LICENSE-MIT,8d7471266f67f64464c52f660507c7191faaaef2ebbd5f68bd4e860721c23e52
+cargo:crypto-common@0.2.2,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/crypto-common/0.2.2,LICENSE-APACHE | LICENSE-MIT,0a864db241f7124d00e5a99ca0f8d212c0ea1f17c194463cab2d34acb462d10a
+cargo:ctor@1.0.14,desktop,Apache-2.0 OR MIT,MIT,https://crates.io/crates/ctor/1.0.14,LICENSE-APACHE | LICENSE-MIT,881f38f858203650805b83590789c50f60aeb0de5f6ff8abb7c708d85de766e7
+cargo:ctutils@0.4.9,desktop+cli,Apache-2.0 OR MIT,MIT,https://crates.io/crates/ctutils/0.4.9,LICENSE-APACHE | LICENSE-MIT,3f43102b2a54c295186d7cc5b88384e954464c233fb102b2d0c9fbc176972b46
+cargo:deranged@0.5.9,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/deranged/0.5.9,LICENSE-Apache | LICENSE-MIT,d1a8aafb8ae403f39505a2de732aebfa3464ff409679be91599b67c5541b0778
+cargo:digest@0.11.3,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/digest/0.11.3,LICENSE-APACHE | LICENSE-MIT,98a6c96143a96808d2d0c6e62d5bd2ce890413a4d687153b57625d57ce1b3947
+cargo:dirs-sys@0.5.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/dirs-sys/0.5.0,LICENSE-APACHE | LICENSE-MIT,2257cf65bedc80165312ff06d472c688d5c806d30dc436d68e42ecc2c58f4f06
+cargo:dirs@7.0.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/dirs/7.0.0,LICENSE-APACHE | LICENSE-MIT,2257cf65bedc80165312ff06d472c688d5c806d30dc436d68e42ecc2c58f4f06
+cargo:dpi@0.1.2,desktop,Apache-2.0 AND MIT,Apache-2.0 AND MIT,https://crates.io/crates/dpi/0.1.2,LICENSE | LICENSE-LIBM-MIT,d3f935df64a1482c582bd83bfab949213853b1ab182e10c08f77e4613a419d74
+cargo:dunce@1.0.5,desktop,CC0-1.0 OR MIT-0 OR Apache-2.0,Apache-2.0,https://crates.io/crates/dunce/1.0.5,LICENSE,6d489af6292662d9e36d34ce49423784984a5f6e41d7b58f49b01264df59fa03
+cargo:dyn-clone@1.0.20,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/dyn-clone/1.0.20,LICENSE-APACHE | LICENSE-MIT,5d0f0eccfb5739bf1df97b9930808e8754563042f7f4bdff09c2e4e46fcc0cb8
+cargo:equivalent@1.0.3,desktop+cli,Apache-2.0 OR MIT,MIT,https://crates.io/crates/equivalent/1.0.3,LICENSE-APACHE | LICENSE-MIT,94a9f29e66a1f18ac2aac70528e5f78a6bddea05f20961af980505891e7e0b9d
+cargo:erased-serde@0.4.11,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/erased-serde/0.4.11,LICENSE-APACHE | LICENSE-MIT,5d0f0eccfb5739bf1df97b9930808e8754563042f7f4bdff09c2e4e46fcc0cb8
+cargo:fastrand@2.5.0,desktop,Apache-2.0 OR MIT,MIT,https://crates.io/crates/fastrand/2.5.0,LICENSE-APACHE | LICENSE-MIT,677b16a5b583e3f85348dcbcb73a78abb36963357412a900ea536f09bbbef309
+cargo:fern@0.7.1,desktop,MIT,MIT,https://crates.io/crates/fern/0.7.1,LICENSE,3a0c7209a42dc77b9011be3410b32f7f5ca51f9d3eb290da48540c7eb965f6ac
+cargo:filetime@0.2.30,desktop+cli,MIT/Apache-2.0,MIT,https://crates.io/crates/filetime/0.2.30,LICENSE-APACHE | LICENSE-MIT,dc2685f210db45644449efb540a34fc3e77ea7c10e3baaf4c6125bb0f4349bbf
+cargo:flate2@1.1.11,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/flate2/1.1.11,LICENSE-APACHE | LICENSE-MIT,3f90eaa37e8de89307abe02b39c27a9aaf55db2f243c072be0b582b0dc8a33b9
+cargo:fnv@1.0.7,desktop,Apache-2.0 / MIT,MIT,https://crates.io/crates/fnv/1.0.7,LICENSE-APACHE | LICENSE-MIT,7cebfebd26e9432d2b569245c026a9bd27a2d2e7a0e9310ac08b08bd2335e388
+cargo:foldhash@0.2.0,desktop+cli,Zlib,Zlib,https://crates.io/crates/foldhash/0.2.0,LICENSE,b1181a40b2a7b25cf66fd01481713bc1005df082c53ef73e851e55071b102744
+cargo:form_urlencoded@1.2.3,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/form_urlencoded/1.2.3,LICENSE-APACHE | LICENSE-MIT,f31de0b5a9c7cbb591075e234048bbc1a5fdb2deb33acd6c8ed4e4186ec6f642
+cargo:futures-channel@0.3.34,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/futures-channel/0.3.34,LICENSE-APACHE | LICENSE-MIT,2b6191a0b50f0cba768e572c728102eca8dfcefb395a43ccc479ee4238389ef2
+cargo:futures-core@0.3.34,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/futures-core/0.3.34,LICENSE-APACHE | LICENSE-MIT,2b6191a0b50f0cba768e572c728102eca8dfcefb395a43ccc479ee4238389ef2
+cargo:futures-executor@0.3.34,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/futures-executor/0.3.34,LICENSE-APACHE | LICENSE-MIT,2b6191a0b50f0cba768e572c728102eca8dfcefb395a43ccc479ee4238389ef2
+cargo:futures-io@0.3.34,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/futures-io/0.3.34,LICENSE-APACHE | LICENSE-MIT,2b6191a0b50f0cba768e572c728102eca8dfcefb395a43ccc479ee4238389ef2
+cargo:futures-sink@0.3.34,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/futures-sink/0.3.34,LICENSE-APACHE | LICENSE-MIT,2b6191a0b50f0cba768e572c728102eca8dfcefb395a43ccc479ee4238389ef2
+cargo:futures-task@0.3.34,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/futures-task/0.3.34,LICENSE-APACHE | LICENSE-MIT,2b6191a0b50f0cba768e572c728102eca8dfcefb395a43ccc479ee4238389ef2
+cargo:futures-util@0.3.34,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/futures-util/0.3.34,LICENSE-APACHE | LICENSE-MIT,2b6191a0b50f0cba768e572c728102eca8dfcefb395a43ccc479ee4238389ef2
+cargo:futures@0.3.34,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/futures/0.3.34,LICENSE-APACHE | LICENSE-MIT,2b6191a0b50f0cba768e572c728102eca8dfcefb395a43ccc479ee4238389ef2
+cargo:getrandom@0.2.17,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/getrandom/0.2.17,LICENSE-APACHE | LICENSE-MIT,aa2995935a496364d89669cc65cfd0b12d8ef436f4f29810ba2982d0239de92a
+cargo:getrandom@0.3.4,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/getrandom/0.3.4,LICENSE-APACHE | LICENSE-MIT,81873cc7c5ec01975ce17d92acdb7d3129dd81dbdd142b8d11947b24478cc5b8
+cargo:getrandom@0.4.3,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/getrandom/0.4.3,LICENSE-APACHE | LICENSE-MIT,9b73c4e005af119eae672435240d2df2e9dfe317f4b4e827d9f2fca7dd8e908b
+cargo:glob@0.3.4,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/glob/0.3.4,LICENSE-APACHE | LICENSE-MIT,05d25c7b86c97be9d01a1581169ee43ce64e04e9096a96fea76824a654ba01ca
+cargo:hashbrown@0.17.2,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/hashbrown/0.17.2,LICENSE-APACHE | LICENSE-MIT,a3b85e55250d52ade10f51d5b9eb630ba8b2b926f5a7212a9c770c41fb579a1d
+cargo:hmac@0.13.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/hmac/0.13.0,LICENSE-APACHE | LICENSE-MIT,435eece10e4ff805708c5a7053f6592e53b85e4277a49e51d1dbb0bbf94c0374
+cargo:http-body-util@0.1.5,desktop+cli,MIT,MIT,https://crates.io/crates/http-body-util/0.1.5,LICENSE,57f841bc9767b5b843e0c0c471bd50a95ddb00f13b1f4a2c6d6f57a7dbfdc1f3
+cargo:http-body@1.1.0,desktop+cli,MIT,MIT,https://crates.io/crates/http-body/1.1.0,LICENSE,57f841bc9767b5b843e0c0c471bd50a95ddb00f13b1f4a2c6d6f57a7dbfdc1f3
+cargo:http@1.5.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/http/1.5.0,LICENSE-APACHE | LICENSE-MIT,2ab9c1f3217830fc9eafecf0452c5d4c74c6b4219829c5e7fcf05dff23eff235
+cargo:httparse@1.10.1,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/httparse/1.10.1,LICENSE-APACHE | LICENSE-MIT,c74847fddd6f9254083a5aac3d407fed022812423f5ca3f4405d5fda6ac71113
+cargo:hybrid-array@0.4.15,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/hybrid-array/0.4.15,LICENSE-APACHE | LICENSE-MIT,f640f7fbf78d8c28b5b39054b7aa10c52becb469cc24366c36e23c00600ee8f6
+cargo:hyper-rustls@0.27.10,desktop,Apache-2.0 OR ISC OR MIT,MIT,https://crates.io/crates/hyper-rustls/0.27.10,LICENSE-APACHE | LICENSE-ISC | LICENSE-MIT,9a1e143a0d09b202c2e8a8ce54697848541a3b7cc6b561d0f37bd7040ddf889c
+cargo:hyper-tls@0.6.0,desktop+cli,MIT/Apache-2.0,MIT,https://crates.io/crates/hyper-tls/0.6.0,LICENSE-APACHE | LICENSE-MIT,093af0e3f40cf658f5c69f12de7f83bb2841d21704a655447dc3f44468197196
+cargo:hyper-util@0.1.21,desktop+cli,MIT,MIT,https://crates.io/crates/hyper-util/0.1.21,LICENSE,e7d622e4783e8c97aba7ddccb4469d7b495d550e95b9dc7b2e2d86fad6523bf6
+cargo:hyper@1.13.0,desktop+cli,MIT,MIT,https://crates.io/crates/hyper/1.13.0,LICENSE,05f344491a7d18e1a3188acbddf6f921284cb192e49d16391128d453000468ff
+cargo:icu_collections@2.4.0,desktop+cli,Unicode-3.0,Unicode-3.0,https://crates.io/crates/icu_collections/2.4.0,LICENSE,cde87abe221f413fede55ded0f17985f37b8fdc23e5f6cba9a3955437facb3ae
+cargo:icu_locale_core@2.4.0,desktop+cli,Unicode-3.0,Unicode-3.0,https://crates.io/crates/icu_locale_core/2.4.0,LICENSE,cde87abe221f413fede55ded0f17985f37b8fdc23e5f6cba9a3955437facb3ae
+cargo:icu_normalizer@2.4.0,desktop+cli,Unicode-3.0,Unicode-3.0,https://crates.io/crates/icu_normalizer/2.4.0,LICENSE,cde87abe221f413fede55ded0f17985f37b8fdc23e5f6cba9a3955437facb3ae
+cargo:icu_normalizer_data@2.4.0,desktop+cli,Unicode-3.0,Unicode-3.0,https://crates.io/crates/icu_normalizer_data/2.4.0,LICENSE,cde87abe221f413fede55ded0f17985f37b8fdc23e5f6cba9a3955437facb3ae
+cargo:icu_properties@2.4.0,desktop+cli,Unicode-3.0,Unicode-3.0,https://crates.io/crates/icu_properties/2.4.0,LICENSE,cde87abe221f413fede55ded0f17985f37b8fdc23e5f6cba9a3955437facb3ae
+cargo:icu_properties_data@2.4.0,desktop+cli,Unicode-3.0,Unicode-3.0,https://crates.io/crates/icu_properties_data/2.4.0,LICENSE,cde87abe221f413fede55ded0f17985f37b8fdc23e5f6cba9a3955437facb3ae
+cargo:icu_provider@2.4.0,desktop+cli,Unicode-3.0,Unicode-3.0,https://crates.io/crates/icu_provider/2.4.0,LICENSE,cde87abe221f413fede55ded0f17985f37b8fdc23e5f6cba9a3955437facb3ae
+cargo:idna@1.1.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/idna/1.1.0,LICENSE-APACHE | LICENSE-MIT,94561da7e685b7deaa34cad87ecaa01de6f931c581b87725e3e00f7ab3a271ba
+cargo:idna_adapter@1.2.2,desktop+cli,Apache-2.0 OR MIT,MIT,https://crates.io/crates/idna_adapter/1.2.2,LICENSE-APACHE | LICENSE-MIT,89a731306e92747d225458b5dd4bb30996f99f168b83f09fce08e7a6346b3a50
+cargo:indexmap@2.14.2,desktop+cli,Apache-2.0 OR MIT,MIT,https://crates.io/crates/indexmap/2.14.2,LICENSE-APACHE | LICENSE-MIT,856d2bda83b078aac6963d1469ef9cfad1d028cab9b026e8f7463f34a9a6f667
+cargo:infer@0.22.0,desktop,MIT,MIT,https://crates.io/crates/infer/0.22.0,LICENSE,7804ded9273b80f1e440aea015205b483552f7eaca89ac87f130c55045d284a7
+cargo:ipnet@2.12.2,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/ipnet/2.12.2,LICENSE-APACHE | LICENSE-MIT,f4489cbe444d81983a547b8f57d8a7c10477f769c82334703d65cb009cd2dbf2
+cargo:itoa@1.0.19,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/itoa/1.0.19,LICENSE-APACHE | LICENSE-MIT,5d0f0eccfb5739bf1df97b9930808e8754563042f7f4bdff09c2e4e46fcc0cb8
+cargo:jiff-core@1.0.2,desktop+cli,Unlicense OR MIT,MIT,https://crates.io/crates/jiff-core/1.0.2,COPYING | LICENSE-MIT | UNLICENSE,9339c549cd52cbb1e80ec7bb6aaae335e6f990b6bb90b76fd17f1fb8f961bd3a
+cargo:jiff@1.0.3,desktop+cli,Unlicense OR MIT,MIT,https://crates.io/crates/jiff/1.0.3,COPYING | LICENSE-MIT | UNLICENSE,9339c549cd52cbb1e80ec7bb6aaae335e6f990b6bb90b76fd17f1fb8f961bd3a
+cargo:json-patch@5.0.0,desktop,MIT/Apache-2.0,MIT,https://crates.io/crates/json-patch/5.0.0,LICENSE-APACHE | LICENSE-MIT,7cc97154d77e08a86e77d632f43e5ccd46abfc933dea5df58acb91499f1efb59
+cargo:jsonptr@0.8.2,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/jsonptr/0.8.2,LICENSE-APACHE | LICENSE-MIT,110a5efee26dcce0dc6f4a99abbd115c52d1fb7453a1ffed1239d235520140c2
+cargo:keyboard-types@0.8.3,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/keyboard-types/0.8.3,LICENSE-APACHE | LICENSE-MIT,c856fb1b5d902ae01bc41eb5d64e52d0beaf1da1661886810e194cd8abee72b4
+cargo:keyring@3.6.3,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/keyring/3.6.3,LICENSE-APACHE | LICENSE-MIT,a8cb9973f2cdf708521e0612e04302a6e2a1e01211cbe4f7cd2c3298bdc51e75
+cargo:libc@0.2.191,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/libc/0.2.191,LICENSE-APACHE | LICENSE-MIT,48ab6a2cca1b09afb13010b60c1c1e90f9e4229dcea88009406529c8b488fe75
+cargo:litemap@0.8.3,desktop+cli,Unicode-3.0,Unicode-3.0,https://crates.io/crates/litemap/0.8.3,LICENSE,cde87abe221f413fede55ded0f17985f37b8fdc23e5f6cba9a3955437facb3ae
+cargo:lock_api@0.4.14,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/lock_api/0.4.14,LICENSE-APACHE | LICENSE-MIT,99b2c6f50ca6bceab1c88d602119876f5eafbc2a2cf864cf81b4b5754626e82a
+cargo:log@0.4.35,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/log/0.4.35,LICENSE-APACHE | LICENSE-MIT,05d25c7b86c97be9d01a1581169ee43ce64e04e9096a96fea76824a654ba01ca
+cargo:memchr@2.8.3,desktop+cli,Unlicense OR MIT,MIT,https://crates.io/crates/memchr/2.8.3,COPYING | LICENSE-MIT | UNLICENSE,9339c549cd52cbb1e80ec7bb6aaae335e6f990b6bb90b76fd17f1fb8f961bd3a
+cargo:mime@0.3.18,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/mime/0.3.18,LICENSE-APACHE | LICENSE-MIT,6fa6c5d1a0b1a21b9e7dabf24d5b919fad36b82e146e9ad8fe4dac093f866d18
+cargo:minisign-verify@0.3.0,desktop,MIT,MIT,https://crates.io/crates/minisign-verify/0.3.0,LICENSE,58f66933c7bba2f45abff7ace6d580120b32452685dc849b4ca56b53393fdbbd
+cargo:miniz_oxide@0.9.1,desktop+cli,MIT OR Zlib OR Apache-2.0,MIT,https://crates.io/crates/miniz_oxide/0.9.1,LICENSE | LICENSE-APACHE.md | LICENSE-MIT.md | LICENSE-ZLIB.md,14aa8f07dc19b95c9d7dc83bebae9dd149b45c2b6dac4fe60a6c096da5713936
+cargo:mio@1.2.5,desktop+cli,MIT,MIT,https://crates.io/crates/mio/1.2.5,LICENSE,c804065b0956d00a65ce119456ec48ee456f5446b904b07ee85225ba5a88ce41
+cargo:muda@0.22.0,desktop,Apache-2.0 OR MIT,MIT,https://crates.io/crates/muda/0.22.0,LICENSE-APACHE | LICENSE-MIT | LICENSE.spdx,1792d592cf3253863120c9fb25d67df72bfad1fa27cf88052b86670192d73ef7
+cargo:native-tls@0.2.18,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/native-tls/0.2.18,LICENSE-APACHE | LICENSE-MIT,7c631ef18dfc04fd3462ba8374e8493bfd8fd524a7fb6ed33e5657a3279d52ac
+cargo:notify-rust@4.19.1,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/notify-rust/4.19.1,LICENSE-Apache | LICENSE-MIT,75d5e4461b1d4a88bba501be39003239c6e2db8dfc4d9bdd62b3c37f23210c06
+cargo:ntapi@0.4.3,desktop+cli,Apache-2.0 OR MIT,MIT,https://crates.io/crates/ntapi/0.4.3,LICENSE-APACHE | LICENSE-MIT,d26b6b78dbef4397e200ab43d648487202d1bcb59201cec1e1acad36bfe081bf
+cargo:num-conv@0.2.2,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/num-conv/0.2.2,LICENSE-Apache | LICENSE-MIT,91e960d453f7bd8285ea0b15f5594760ed09f3017484d54eddd0187da048a614
+cargo:num-traits@0.2.19,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/num-traits/0.2.19,LICENSE-APACHE | LICENSE-MIT,05d25c7b86c97be9d01a1581169ee43ce64e04e9096a96fea76824a654ba01ca
+cargo:once_cell@1.21.4,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/once_cell/1.21.4,LICENSE-APACHE | LICENSE-MIT,677b16a5b583e3f85348dcbcb73a78abb36963357412a900ea536f09bbbef309
+cargo:open@5.4.5,desktop,MIT,MIT,https://crates.io/crates/open/5.4.5,LICENSE.md,c3ca23514163a6fe592466d3a6c4dd28ba8998dc1f012916ebf64bdb7764c1d4
+cargo:option-ext@0.2.0,desktop+cli,MPL-2.0,MPL-2.0,https://crates.io/crates/option-ext/0.2.0,LICENSE.txt,86cf9656479f1edb82245b985f4a2cc0d503b945766ebeda4269c60b307699ae
+cargo:parking_lot@0.12.5,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/parking_lot/0.12.5,LICENSE-APACHE | LICENSE-MIT,99b2c6f50ca6bceab1c88d602119876f5eafbc2a2cf864cf81b4b5754626e82a
+cargo:parking_lot_core@0.9.12,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/parking_lot_core/0.9.12,LICENSE-APACHE | LICENSE-MIT,99b2c6f50ca6bceab1c88d602119876f5eafbc2a2cf864cf81b4b5754626e82a
+cargo:percent-encoding@2.3.2,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/percent-encoding/2.3.2,LICENSE-APACHE | LICENSE-MIT,94561da7e685b7deaa34cad87ecaa01de6f931c581b87725e3e00f7ab3a271ba
+cargo:phf@0.14.0,desktop,MIT,MIT,https://crates.io/crates/phf/0.14.0,LICENSE,ec5d7c32366268f1c8c110c2db8dc745dadc8f35a99a44c6ec3c7ed31b61413a
+cargo:phf_shared@0.14.0,desktop,MIT,MIT,https://crates.io/crates/phf_shared/0.14.0,LICENSE,ec5d7c32366268f1c8c110c2db8dc745dadc8f35a99a44c6ec3c7ed31b61413a
+cargo:pin-project-lite@0.2.19,desktop+cli,Apache-2.0 OR MIT,MIT,https://crates.io/crates/pin-project-lite/0.2.19,LICENSE-APACHE | LICENSE-MIT,8e6e29f65b2859e6a176ae5b22fbc872883b491172bb5c67e60951593739bdbe
+cargo:plist@1.10.5,desktop,MIT,MIT,https://crates.io/crates/plist/1.10.5,LICENCE,5b0ae40d1a35f7ae6591a28e44771240e6a88cb03a66c9189a45b9681639b466
+cargo:potential_utf@0.1.6,desktop+cli,Unicode-3.0,Unicode-3.0,https://crates.io/crates/potential_utf/0.1.6,LICENSE,cde87abe221f413fede55ded0f17985f37b8fdc23e5f6cba9a3955437facb3ae
+cargo:powerfmt@0.2.1,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/powerfmt/0.2.1,LICENSE-Apache | LICENSE-MIT,196c87cd52d904f9e2fb74d15623a5620a5d4d8b94150446ad545568c621b787
+cargo:process-wrap@11.1.0,desktop+cli,Apache-2.0 OR MIT,MIT,https://crates.io/crates/process-wrap/11.1.0,COPYRIGHT | LICENSE-APACHE | LICENSE-MIT,585ab3ae7b961350722001c64f218ecef3311c948c1ecfea86144d34ee58487c
+cargo:quick-xml@0.42.0,desktop,MIT,MIT,https://crates.io/crates/quick-xml/0.42.0,LICENSE-MIT.md,12bfa73c9eacbe1e22c772b2cba1f5e3195ae9fafc7773f50493a3e6e306da01
+cargo:rand@0.10.5,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/rand/0.10.5,COPYRIGHT | LICENSE-APACHE | LICENSE-MIT,009c9665679c4f100732cc7358f525644750bf712fcce58d8de135b8995234ce
+cargo:rand_core@0.10.1,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/rand_core/0.10.1,COPYRIGHT | LICENSE-APACHE | LICENSE-MIT,16af107109c2954eecf4609d9924f4ed29ead96ecbb987cc2fecd9f22666b2c1
+cargo:raw-window-handle@0.6.2,desktop,MIT OR Apache-2.0 OR Zlib,MIT,https://crates.io/crates/raw-window-handle/0.6.2,LICENSE-APACHE.md | LICENSE-MIT.md | LICENSE-ZLIB.md,0a7c50a5e8238ebdc609712ef42f056db2a8ee4cfb0c063a85ba72ffc5a42b8d
+cargo:ref-cast@1.0.27,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/ref-cast/1.0.27,LICENSE-APACHE | LICENSE-MIT,5d0f0eccfb5739bf1df97b9930808e8754563042f7f4bdff09c2e4e46fcc0cb8
+cargo:regex-automata@0.4.19,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/regex-automata/0.4.19,LICENSE-APACHE | LICENSE-MIT,05d25c7b86c97be9d01a1581169ee43ce64e04e9096a96fea76824a654ba01ca
+cargo:regex-syntax@0.8.12,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/regex-syntax/0.8.12,LICENSE-APACHE | LICENSE-MIT | src/unicode_tables/LICENSE-UNICODE,f964654969bd8ac591f1879064c0e60c4e6203105bfa4345af50884edca67315
+cargo:regex@1.13.2,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/regex/1.13.2,LICENSE-APACHE | LICENSE-MIT,05d25c7b86c97be9d01a1581169ee43ce64e04e9096a96fea76824a654ba01ca
+cargo:reqwest@0.12.28,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/reqwest/0.12.28,LICENSE-APACHE | LICENSE-MIT,743579f15cc4c4f7a356d3ed503caa2feb4dd7b7a8135cf4dab59dd27f38051b
+cargo:reqwest@0.13.5,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/reqwest/0.13.5,LICENSE-APACHE | LICENSE-MIT,19bc695a2db369532a2cd888ec9ef323e00a2c5b0e059dab94533eef1ca498ab
+cargo:ring@0.17.14,desktop,Apache-2.0 AND ISC,Apache-2.0 AND ISC,https://crates.io/crates/ring/0.17.14,LICENSE | LICENSE-BoringSSL | LICENSE-other-bits | src/polyfill/once_cell/LICENSE-APACHE | src/polyfill/once_cell/LICENSE-MIT | third_party/fiat/LICENSE,c0438529407f79d483a19b6a9f8a60469cbd627574b5d123e4eef97d7f0577e2
+cargo:rmcp@3.16.0,desktop+cli,Apache-2.0,Apache-2.0,https://crates.io/crates/rmcp/3.16.0,LICENSE,f5854c00454b526e423bde71d45f2ae4d60678833360eac1327b900a79396ea6
+cargo:rquickjs-core@0.15.0,desktop+cli,MIT,MIT,https://crates.io/crates/rquickjs-core/0.15.0,upstream/rquickjs.txt,225be4f22753c8a13d975083f76da69728aa29f19dac7b46d352fd75e4cbe7b9
+cargo:rquickjs-sys@0.15.0,desktop+cli,MIT,MIT,https://crates.io/crates/rquickjs-sys/0.15.0,quickjs/LICENSE | upstream/rquickjs.txt,ffda35bb29d493e6ad60047b47cfe057e267373ff53b7d7cd0209ac657ad4517
+cargo:rquickjs@0.15.0,desktop+cli,MIT,MIT,https://crates.io/crates/rquickjs/0.15.0,LICENSE,225be4f22753c8a13d975083f76da69728aa29f19dac7b46d352fd75e4cbe7b9
+cargo:rustls-pki-types@1.16.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/rustls-pki-types/1.16.0,LICENSE-APACHE | LICENSE-MIT,708712a8c58f27ee6e09ddef31e083236c2d15327854cfe459fd6c383680cf7d
+cargo:rustls-platform-verifier@0.7.1,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/rustls-platform-verifier/0.7.1,LICENSE-APACHE | LICENSE-MIT,b647fe0bc5fb106e768e6d09f238f0e04c252060ece34306cc91ca5c4d8dbde1
+cargo:rustls-webpki@0.103.17,desktop,ISC,ISC,https://crates.io/crates/rustls-webpki/0.103.17,LICENSE,3ac27594ed56fd079c95a71f8beabc498c5b997ec31e91f4a18e59a5974adb2a
+cargo:rustls@0.23.46,desktop,Apache-2.0 OR ISC OR MIT,MIT,https://crates.io/crates/rustls/0.23.46,LICENSE-APACHE | LICENSE-ISC | LICENSE-MIT,9a1e143a0d09b202c2e8a8ce54697848541a3b7cc6b561d0f37bd7040ddf889c
+cargo:ryu@1.0.23,desktop+cli,Apache-2.0 OR BSL-1.0,Apache-2.0,https://crates.io/crates/ryu/1.0.23,LICENSE-APACHE | LICENSE-BOOST,135771c1d6e97680c2d249341974fe838a22ab5bf74065756da7ffa42f40eae7
+cargo:same-file@1.0.6,desktop+cli,Unlicense/MIT,MIT,https://crates.io/crates/same-file/1.0.6,COPYING | LICENSE-MIT | UNLICENSE,e43a2170024ba0eb3dd71600f0727a6520a7d40150c1c64cfa85fbe85a3344fe
+cargo:schannel@0.1.30,desktop+cli,MIT,MIT,https://crates.io/crates/schannel/0.1.30,LICENSE.md,1ecbb241444ad7feca24a4a99f13ffa757eef72e5f9eae08ba8d6ffb268c14fc
+cargo:schemars@1.2.3,desktop+cli,MIT,MIT,https://crates.io/crates/schemars/1.2.3,LICENSE,1ddb39b2b497012f9d13586caf7248ee26db26835258fd40291c491ce698c7ea
+cargo:scopeguard@1.2.0,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/scopeguard/1.2.0,LICENSE-APACHE | LICENSE-MIT,95d5c8ebda71554798e4782df466643fdbae49e9560d08fbbaa87bcccf44c99f
+cargo:semver@1.0.28,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/semver/1.0.28,LICENSE-APACHE | LICENSE-MIT,5d0f0eccfb5739bf1df97b9930808e8754563042f7f4bdff09c2e4e46fcc0cb8
+cargo:serde-untagged@0.1.9,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/serde-untagged/0.1.9,LICENSE-APACHE | LICENSE-MIT,5d0f0eccfb5739bf1df97b9930808e8754563042f7f4bdff09c2e4e46fcc0cb8
+cargo:serde@1.0.230,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/serde/1.0.230,LICENSE-APACHE | LICENSE-MIT,5d0f0eccfb5739bf1df97b9930808e8754563042f7f4bdff09c2e4e46fcc0cb8
+cargo:serde_core@1.0.230,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/serde_core/1.0.230,LICENSE-APACHE | LICENSE-MIT,5d0f0eccfb5739bf1df97b9930808e8754563042f7f4bdff09c2e4e46fcc0cb8
+cargo:serde_json@1.0.157,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/serde_json/1.0.157,LICENSE-APACHE | LICENSE-MIT,5d0f0eccfb5739bf1df97b9930808e8754563042f7f4bdff09c2e4e46fcc0cb8
+cargo:serde_path_to_error@0.1.20,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/serde_path_to_error/0.1.20,LICENSE-APACHE | LICENSE-MIT,5d0f0eccfb5739bf1df97b9930808e8754563042f7f4bdff09c2e4e46fcc0cb8
+cargo:serde_spanned@1.1.3,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/serde_spanned/1.1.3,LICENSE-APACHE | LICENSE-MIT,5a57fef2806c6437e7150df6ec929adae4e483db26fcec0440ccea444b4a0a45
+cargo:serde_urlencoded@0.7.1,desktop+cli,MIT/Apache-2.0,MIT,https://crates.io/crates/serde_urlencoded/0.7.1,LICENSE-APACHE | LICENSE-MIT,ae357c25fa33ed2f7201c8bd5679b79c40effb9cfcbfbefe491f3b8148fd2fe4
+cargo:serde_with@3.25.0,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/serde_with/3.25.0,LICENSE-APACHE | LICENSE-MIT,58bf7ac08283dc6d40688db93f1b1d735ede89b1882ce6cadd3b75163b9599bd
+cargo:serialize-to-javascript@0.1.2,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/serialize-to-javascript/0.1.2,LICENSE-APACHE | LICENSE-MIT,b3d646f26f440825bb0380b47b51c71973e531c556c6feae7ca729f2a039cf0f
+cargo:sha2@0.11.3,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/sha2/0.11.3,LICENSE-APACHE | LICENSE-MIT,1939cc6a1a3445704491af60d8698688413f7f688722b3ad95a6a65e0c15ee2e
+cargo:simd-adler32@0.3.10,desktop+cli,MIT,MIT,https://crates.io/crates/simd-adler32/0.3.10,LICENSE.md,627eff66d6c4b984355e737e8a92b262d584865956e93a1ece6e285a083d8be9
+cargo:siphasher@1.0.4,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/siphasher/1.0.4,COPYING | LICENSE-APACHE | LICENSE-MIT,f612ccc3ca64b79866d9607e4eb7ebccbfa808842e91724c02fb1b314c3ca338
+cargo:slab@0.4.12,desktop+cli,MIT,MIT,https://crates.io/crates/slab/0.4.12,LICENSE,12c7116c4425c559c9d7aed5cafbc1d4039286f17619ee2e6dd25f59728e679e
+cargo:smallvec@1.16.6,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/smallvec/1.16.6,LICENSE-APACHE | LICENSE-MIT,9276f08b98faba0e304564b4ee6b93e8056dd29583eb8380c6d250173333c2c0
+cargo:socket2@0.6.5,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/socket2/0.6.5,LICENSE-APACHE | LICENSE-MIT,dc2685f210db45644449efb540a34fc3e77ea7c10e3baaf4c6125bb0f4349bbf
+cargo:stable_deref_trait@1.2.1,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/stable_deref_trait/1.2.1,LICENSE-APACHE | LICENSE-MIT,cc36e9a5c6529a84c15084aa5c6146cb1f592ae3ed5da63b8c3a21a16917357e
+cargo:subtle@2.6.1,desktop,BSD-3-Clause,BSD-3-Clause,https://crates.io/crates/subtle/2.6.1,LICENSE,24fa06d8eae3c3ba93e1f863f0640ef57c8996f4bece3e14c3d29c5efb7c0089
+cargo:sync_wrapper@1.0.2,desktop+cli,Apache-2.0,Apache-2.0,https://crates.io/crates/sync_wrapper/1.0.2,LICENSE,0cec06e0e55fbc3dc5cee4fca9b607f66cb8f4e4dbcf3b3c013594dd156732e9
+cargo:sysinfo@0.37.2,desktop+cli,MIT,MIT,https://crates.io/crates/sysinfo/0.37.2,LICENSE,0c19d7104c506a406506a325dc1d27097ff6e9e509b781e35eeae14773454d50
+cargo:tao@0.38.0,desktop,Apache-2.0,Apache-2.0,https://crates.io/crates/tao/0.38.0,LICENSE | LICENSE.spdx,861bb5957e28ffa73d643b7b977174774899c18080fc45bd08c31d6cced226c3
+cargo:tar@0.4.47,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/tar/0.4.47,LICENSE-APACHE | LICENSE-MIT,c89d9c22dbd7d568b9e301e15a33dd52ca6b904169a997946de19855d8c57e30
+cargo:tauri-plugin-log@2.10.2,desktop,Apache-2.0 OR MIT,MIT,https://crates.io/crates/tauri-plugin-log/2.10.2,LICENSE.spdx | LICENSE_APACHE-2.0 | LICENSE_MIT,01b0d1c0e0ed2c7b7cc81ccf22c96605f239fc3ca8838e3824112305eafce101
+cargo:tauri-plugin-notification@2.8.1,desktop,Apache-2.0 OR MIT,MIT,vendor/tauri-plugin-notification,LICENSE.spdx | LICENSE_APACHE-2.0 | LICENSE_MIT,01b0d1c0e0ed2c7b7cc81ccf22c96605f239fc3ca8838e3824112305eafce101
+cargo:tauri-plugin-opener@2.7.3,desktop,Apache-2.0 OR MIT,MIT,vendor/tauri-plugin-opener,LICENSE.spdx | LICENSE_APACHE-2.0 | LICENSE_MIT,01b0d1c0e0ed2c7b7cc81ccf22c96605f239fc3ca8838e3824112305eafce101
+cargo:tauri-plugin-process@2.4.0,desktop,Apache-2.0 OR MIT,MIT,https://crates.io/crates/tauri-plugin-process/2.4.0,LICENSE.spdx | LICENSE_APACHE-2.0 | LICENSE_MIT,01b0d1c0e0ed2c7b7cc81ccf22c96605f239fc3ca8838e3824112305eafce101
+cargo:tauri-plugin-single-instance@2.5.5,desktop,Apache-2.0 OR MIT,MIT,vendor/tauri-plugin-single-instance,LICENSE.spdx | LICENSE_APACHE-2.0 | LICENSE_MIT,8568347015c8bf434cc4cf8c6ea5d59ed4ba4943cdd1fb491572837b929cda8c
+cargo:tauri-plugin-updater@2.14.1,desktop,Apache-2.0 OR MIT,MIT,https://crates.io/crates/tauri-plugin-updater/2.14.1,LICENSE.spdx | LICENSE_APACHE-2.0 | LICENSE_MIT,01b0d1c0e0ed2c7b7cc81ccf22c96605f239fc3ca8838e3824112305eafce101
+cargo:tauri-plugin-window-state@2.5.1,desktop,Apache-2.0 OR MIT,MIT,https://crates.io/crates/tauri-plugin-window-state/2.5.1,LICENSE.spdx | LICENSE_APACHE-2.0 | LICENSE_MIT,01b0d1c0e0ed2c7b7cc81ccf22c96605f239fc3ca8838e3824112305eafce101
+cargo:tauri-runtime-wry@2.14.0,desktop,Apache-2.0 OR MIT,MIT,https://crates.io/crates/tauri-runtime-wry/2.14.0,LICENSE-APACHE-2.0 | LICENSE-MIT,07b2996a72921a9986c0b2fc7e28b04ce745d367094ad6ab27ab2de3aea5e9e9
+cargo:tauri-runtime@2.13.1,desktop,Apache-2.0 OR MIT,MIT,https://crates.io/crates/tauri-runtime/2.13.1,LICENSE-APACHE-2.0 | LICENSE-MIT,07b2996a72921a9986c0b2fc7e28b04ce745d367094ad6ab27ab2de3aea5e9e9
+cargo:tauri-utils@2.11.1,desktop,Apache-2.0 OR MIT,MIT,https://crates.io/crates/tauri-utils/2.11.1,LICENSE-APACHE-2.0 | LICENSE-MIT,07b2996a72921a9986c0b2fc7e28b04ce745d367094ad6ab27ab2de3aea5e9e9
+cargo:tauri-winrt-notification@0.8.1,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/tauri-winrt-notification/0.8.1,LICENSE.spdx | LICENSE_APACHE-2.0 | LICENSE_MIT,968d4ed53f29ab664911dee8dce92d6974a869b3c53661cdb47bfa165bd6c793
+cargo:tauri@2.13.1,desktop,Apache-2.0 OR MIT,MIT,https://crates.io/crates/tauri/2.13.1,LICENSE-APACHE-2.0 | LICENSE-MIT,07b2996a72921a9986c0b2fc7e28b04ce745d367094ad6ab27ab2de3aea5e9e9
+cargo:tempfile@3.27.0,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/tempfile/3.27.0,LICENSE-APACHE | LICENSE-MIT,be0ce9330137f0f792cd9896c8dc82edc339065a38f7ba56a3b75833fb20fcb3
+cargo:thiserror@2.0.21,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/thiserror/2.0.21,LICENSE-APACHE | LICENSE-MIT,5d0f0eccfb5739bf1df97b9930808e8754563042f7f4bdff09c2e4e46fcc0cb8
+cargo:time-core@0.1.9,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/time-core/0.1.9,LICENSE-Apache | LICENSE-MIT,f80e70d4642271c7e7a44855f662c7983d54344602d153a405639d87bceaed36
+cargo:time@0.3.55,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/time/0.3.55,LICENSE-Apache | LICENSE-MIT,f80e70d4642271c7e7a44855f662c7983d54344602d153a405639d87bceaed36
+cargo:tinystr@0.8.5,desktop+cli,Unicode-3.0,Unicode-3.0,https://crates.io/crates/tinystr/0.8.5,LICENSE,cde87abe221f413fede55ded0f17985f37b8fdc23e5f6cba9a3955437facb3ae
+cargo:tinyvec@1.13.3,desktop+cli,Zlib OR Apache-2.0 OR MIT,MIT,https://crates.io/crates/tinyvec/1.13.3,LICENSE-APACHE.md | LICENSE-MIT.md | LICENSE-ZLIB.md,f4a1cee1b6aee23c211dfd76042f8a77779cf50e2671af921afa7a05d5df90dc
+cargo:tokio-native-tls@0.3.1,desktop+cli,MIT,MIT,https://crates.io/crates/tokio-native-tls/0.3.1,LICENSE,c1e08ee9a7288bf649d6a78f6079006333df4212f5fcda85be1a0a451f71852d
+cargo:tokio-rustls@0.26.6,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/tokio-rustls/0.26.6,LICENSE-APACHE | LICENSE-MIT,05185b1190c46410b0a57258e837c2fd1a56f33f0ea11c2f8274992416688d61
+cargo:tokio-stream@0.1.19,desktop+cli,MIT,MIT,https://crates.io/crates/tokio-stream/0.1.19,LICENSE,3e1bef82aa0dfee4504ad211f7e4895153e3191db6ab179f94a7e20f990a0b67
+cargo:tokio-util@0.7.20,desktop+cli,MIT,MIT,https://crates.io/crates/tokio-util/0.7.20,LICENSE,3e1bef82aa0dfee4504ad211f7e4895153e3191db6ab179f94a7e20f990a0b67
+cargo:tokio@1.55.0,desktop+cli,MIT,MIT,https://crates.io/crates/tokio/1.55.0,LICENSE,3e1bef82aa0dfee4504ad211f7e4895153e3191db6ab179f94a7e20f990a0b67
+cargo:toml@1.2.3+spec-1.1.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/toml/1.2.3+spec-1.1.0,LICENSE-APACHE | LICENSE-MIT,5a57fef2806c6437e7150df6ec929adae4e483db26fcec0440ccea444b4a0a45
+cargo:toml_datetime@1.1.3+spec-1.1.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/toml_datetime/1.1.3+spec-1.1.0,LICENSE-APACHE | LICENSE-MIT,5a57fef2806c6437e7150df6ec929adae4e483db26fcec0440ccea444b4a0a45
+cargo:toml_parser@1.1.7+spec-1.1.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/toml_parser/1.1.7+spec-1.1.0,LICENSE-APACHE | LICENSE-MIT,5a57fef2806c6437e7150df6ec929adae4e483db26fcec0440ccea444b4a0a45
+cargo:toml_writer@1.2.0+spec-1.1.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/toml_writer/1.2.0+spec-1.1.0,LICENSE-APACHE | LICENSE-MIT,5a57fef2806c6437e7150df6ec929adae4e483db26fcec0440ccea444b4a0a45
+cargo:tower-http@0.6.11,desktop+cli,MIT,MIT,https://crates.io/crates/tower-http/0.6.11,LICENSE,edd4b164997f67092b618b91fa823c3143ca080c1914b3d6f9bf2071f3e47359
+cargo:tower-layer@0.3.3,desktop+cli,MIT,MIT,https://crates.io/crates/tower-layer/0.3.3,LICENSE,da6b30502badfa054473f2f0df66b8014e0636c1ccfe9725fc25efcde2b626ad
+cargo:tower-service@0.3.3,desktop+cli,MIT,MIT,https://crates.io/crates/tower-service/0.3.3,LICENSE,da6b30502badfa054473f2f0df66b8014e0636c1ccfe9725fc25efcde2b626ad
+cargo:tower@0.5.3,desktop+cli,MIT,MIT,https://crates.io/crates/tower/0.5.3,LICENSE,da6b30502badfa054473f2f0df66b8014e0636c1ccfe9725fc25efcde2b626ad
+cargo:tracing-core@0.1.36,desktop+cli,MIT,MIT,https://crates.io/crates/tracing-core/0.1.36,LICENSE | src/spin/LICENSE,f66b00de731876cf3f77c22c88dd8949da9676ad9ff17ce2c29b04bb619535d4
+cargo:tracing@0.1.44,desktop+cli,MIT,MIT,https://crates.io/crates/tracing/0.1.44,LICENSE,c1e08ee9a7288bf649d6a78f6079006333df4212f5fcda85be1a0a451f71852d
+cargo:try-lock@0.2.5,desktop+cli,MIT,MIT,https://crates.io/crates/try-lock/0.2.5,LICENSE,381f992f70f7089ddd7c450295f7a3c5e7ee776ded8771991281a6b146c5e5b9
+cargo:typed-path@0.13.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/typed-path/0.13.0,LICENSE-APACHE | LICENSE-MIT,5d0f0eccfb5739bf1df97b9930808e8754563042f7f4bdff09c2e4e46fcc0cb8
+cargo:typeid@1.0.3,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/typeid/1.0.3,LICENSE-APACHE | LICENSE-MIT,5d0f0eccfb5739bf1df97b9930808e8754563042f7f4bdff09c2e4e46fcc0cb8
+cargo:typenum@1.20.1,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/typenum/1.20.1,LICENSE | LICENSE-APACHE | LICENSE-MIT,f86bb0a42f311a1fc3a5745a8082ca54da4d9a81ddd243ac46536c8f4abb5138
+cargo:unicode-general-category@1.1.0,desktop+cli,Apache-2.0,Apache-2.0,https://crates.io/crates/unicode-general-category/1.1.0,LICENSE,c5accbbd8546e94c34aed24afe689a617627d18eed5a6c48277e48db57c23851
+cargo:unicode-normalization@0.1.26,desktop+cli,(MIT OR Apache-2.0) AND Unicode-3.0,MIT AND Unicode-3.0,https://crates.io/crates/unicode-normalization/0.1.26,COPYRIGHT | LICENSE-APACHE | LICENSE-MIT | LICENSE-UNICODE,0c40e07e404321fe6d229d9398f312ea5901ee616c16ce608629b68ffe6ce62f
+cargo:unicode-segmentation@1.13.3,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/unicode-segmentation/1.13.3,COPYRIGHT | LICENSE-APACHE | LICENSE-MIT,99ec7afcb0f69070483e5f002d6e225750604b0e31c01c78e413b94f775b3304
+cargo:untrusted@0.9.0,desktop,ISC,ISC,https://crates.io/crates/untrusted/0.9.0,LICENSE.txt,a1fff344297822d3e229f6943007694a29e6bede5b83349cb7c39117f4302e3c
+cargo:url@2.5.9,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/url/2.5.9,LICENSE-APACHE | LICENSE-MIT,94561da7e685b7deaa34cad87ecaa01de6f931c581b87725e3e00f7ab3a271ba
+cargo:urlpattern@0.6.0,desktop,MIT,MIT,https://crates.io/crates/urlpattern/0.6.0,LICENSE,f2459c4b106b4bee2204dde164c673160c9292d4177a5f92e0b116213c72a3b7
+cargo:utf8_iter@1.1.0,desktop+cli,Apache-2.0 OR MIT,MIT,https://crates.io/crates/utf8_iter/1.1.0,COPYRIGHT | LICENSE-APACHE | LICENSE-MIT,09fc37969488a19d41433f9280e3f3489736fc65b2b835b5b6a1abcaa9b032f5
+cargo:utf_types@1.0.0,desktop+cli,Apache-2.0 OR MIT,MIT,https://crates.io/crates/utf_types/1.0.0,COPYRIGHT | LICENSE-APACHE | LICENSE-MIT,e9bc76f410484250726d4e488adfa95c19ab02057c2d32ab9ce786a4aa4a2eca
+cargo:uuid@1.29.3,desktop+cli,Apache-2.0 OR MIT,MIT,https://crates.io/crates/uuid/1.29.3,LICENSE-APACHE | LICENSE-MIT,fa9b0d7ef2ba4074e2cf20245f716e1ba46b5c002001e514a73937841d100697
+cargo:walkdir@2.5.1,desktop,Unlicense/MIT,MIT,https://crates.io/crates/walkdir/2.5.1,COPYING | LICENSE-MIT | UNLICENSE,9339c549cd52cbb1e80ec7bb6aaae335e6f990b6bb90b76fd17f1fb8f961bd3a
+cargo:want@0.3.2,desktop+cli,MIT,MIT,https://crates.io/crates/want/0.3.2,LICENSE,f7dfffe03f9faba8e83911d59bbf459371a0fe8d18f6c84f71d5386030fba26c
+cargo:web-time@1.1.0,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/web-time/1.1.0,LICENSE-APACHE | LICENSE-MIT,ae58a2b0be2a4527c61b8507b73c0f5ae2871589c0b8977101179e2da6de44de
+cargo:webview2-com-sys@0.39.1,desktop,MIT,MIT,https://crates.io/crates/webview2-com-sys/0.39.1,upstream/webview2-rs.txt | upstream/webview2-license.txt | upstream/webview2-notice.txt,3478a8b12ba9f02acbee304d5f7c8dc7f21d54d4660fabdf0c338ad17e1290da
+cargo:webview2-com@0.39.1,desktop,MIT,MIT,https://crates.io/crates/webview2-com/0.39.1,upstream/webview2-rs.txt,008f1b11c6d18763126e46b92fe95de75dc318df884a0aaa795a54ea53ad7aa7
+cargo:winapi-util@0.1.11,desktop+cli,Unlicense OR MIT,MIT,https://crates.io/crates/winapi-util/0.1.11,COPYING | LICENSE-MIT | UNLICENSE,e43a2170024ba0eb3dd71600f0727a6520a7d40150c1c64cfa85fbe85a3344fe
+cargo:winapi@0.3.9,desktop+cli,MIT/Apache-2.0,MIT,https://crates.io/crates/winapi/0.3.9,LICENSE-APACHE | LICENSE-MIT,7e4f3e7731f1aa7ca7ed400fd87cacdc162cb7462aaee0526917d98b921c0a86
+cargo:window-vibrancy@0.8.1,desktop,Apache-2.0 OR MIT,MIT,https://crates.io/crates/window-vibrancy/0.8.1,LICENSE-APACHE | LICENSE-MIT | LICENSE.spdx,11fdfe5ab269413116fe496b9c95c61579d9761a22ac43ce5f96a61e7b5b5141
+cargo:windows-collections@0.101.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-collections/0.101.0,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-collections@0.2.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-collections/0.2.0,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-collections@0.3.2,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-collections/0.3.2,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-core@0.101.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-core/0.101.0,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-core@0.61.2,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-core/0.61.2,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-core@0.62.2,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-core/0.62.2,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-future@0.101.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-future/0.101.0,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-future@0.2.1,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-future/0.2.1,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-future@0.3.2,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-future/0.3.2,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-link@0.1.3,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-link/0.1.3,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-link@0.101.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-link/0.101.0,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-link@0.2.1,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-link/0.2.1,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-numerics@0.101.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-numerics/0.101.0,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-numerics@0.2.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-numerics/0.2.0,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-numerics@0.3.1,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-numerics/0.3.1,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-reference@0.101.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-reference/0.101.0,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-registry@0.6.1,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-registry/0.6.1,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-result@0.101.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-result/0.101.0,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-result@0.3.4,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-result/0.3.4,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-result@0.4.1,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-result/0.4.1,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-strings@0.101.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-strings/0.101.0,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-strings@0.4.2,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-strings/0.4.2,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-strings@0.5.1,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-strings/0.5.1,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-sys@0.101.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-sys/0.101.0,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-sys@0.60.2,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-sys/0.60.2,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-sys@0.61.2,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-sys/0.61.2,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-targets@0.53.5,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-targets/0.53.5,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-threading@0.1.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-threading/0.1.0,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-threading@0.101.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-threading/0.101.0,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-threading@0.2.1,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-threading/0.2.1,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-time@0.101.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-time/0.101.0,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows-version@0.1.7,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows-version/0.1.7,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows@0.101.0,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows/0.101.0,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows@0.61.3,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows/0.61.3,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows@0.62.2,desktop,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows/0.62.2,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:windows_x86_64_msvc@0.53.1,desktop+cli,MIT OR Apache-2.0,MIT,https://crates.io/crates/windows_x86_64_msvc/0.53.1,license-apache-2.0 | license-mit,68d15105cd819294e2937f7bd4463533027f6ae963c6bf09ca1bfe3705cf2564
+cargo:winnow@1.0.5,desktop+cli,MIT,MIT,https://crates.io/crates/winnow/1.0.5,LICENSE-MIT,8793aa4141de4b16b6fdd5f7eb3d30e78ccd6fcb13292202f11a9050c0da7f5d
+cargo:writeable@0.6.4,desktop+cli,Unicode-3.0,Unicode-3.0,https://crates.io/crates/writeable/0.6.4,LICENSE,cde87abe221f413fede55ded0f17985f37b8fdc23e5f6cba9a3955437facb3ae
+cargo:wry@0.58.2,desktop,Apache-2.0 OR MIT,MIT,https://crates.io/crates/wry/0.58.2,LICENSE-APACHE | LICENSE-MIT | LICENSE.spdx,fda31bb2b8ee67dc535927e1d588e66ebcc3363ecc2f307dda4f123d63d924a3
+cargo:yoke@0.8.4,desktop+cli,Unicode-3.0,Unicode-3.0,https://crates.io/crates/yoke/0.8.4,LICENSE,cde87abe221f413fede55ded0f17985f37b8fdc23e5f6cba9a3955437facb3ae
+cargo:zerofrom@0.1.8,desktop+cli,Unicode-3.0,Unicode-3.0,https://crates.io/crates/zerofrom/0.1.8,LICENSE,cde87abe221f413fede55ded0f17985f37b8fdc23e5f6cba9a3955437facb3ae
+cargo:zeroize@1.9.2,desktop+cli,Apache-2.0 OR MIT,MIT,https://crates.io/crates/zeroize/1.9.2,LICENSE-APACHE | LICENSE-MIT,d3961e27c027a536a3e43412fb7a15f4d086ce847b615233bf28767a4ce9c230
+cargo:zerotrie@0.2.5,desktop+cli,Unicode-3.0,Unicode-3.0,https://crates.io/crates/zerotrie/0.2.5,LICENSE,cde87abe221f413fede55ded0f17985f37b8fdc23e5f6cba9a3955437facb3ae
+cargo:zerovec@0.11.9,desktop+cli,Unicode-3.0,Unicode-3.0,https://crates.io/crates/zerovec/0.11.9,LICENSE,cde87abe221f413fede55ded0f17985f37b8fdc23e5f6cba9a3955437facb3ae
+cargo:zip@9.10.1,desktop+cli,MIT,MIT,https://crates.io/crates/zip/9.10.1,LICENSE,6ac8711fb340c62ce0a4ecd463342d3fa0e8e70de697c863a2e1c0c53006003c
+cargo:zlib-rs@0.6.9,desktop+cli,Zlib,Zlib,https://crates.io/crates/zlib-rs/0.6.9,LICENSE,6ddf0fba55d4ce67cbbef082d1169e84680c7a34be31a00edef4c89e0c3cf580
+cargo:zmij@1.0.23,desktop+cli,MIT,MIT,https://crates.io/crates/zmij/1.0.23,LICENSE-MIT,30fefc3a7d6a0041541858293bcbea2dde4caa4c0a5802f996a7f7e8c0085652
+cargo:zopfli@0.8.4,desktop+cli,Apache-2.0,Apache-2.0,https://crates.io/crates/zopfli/0.8.4,COPYING,ce5a157710eebed35cc3bc25c4afe2e5940ba221201cd92aedf42da2efaf76c6
+npm:@react-three/fiber@9.8.2,desktop,MIT,MIT,https://www.npmjs.com/package/@react-three/fiber/v/9.8.2,upstream/fiber.txt,2a3c200930fd1e0890a025233c33ab1c5f9ea715e9c7a963dde39374f759ff88
+npm:@tauri-apps/api@2.13.0,desktop,Apache-2.0 OR MIT,MIT,https://www.npmjs.com/package/@tauri-apps/api/v/2.13.0,LICENSE-APACHE-2.0 | LICENSE-MIT,07b2996a72921a9986c0b2fc7e28b04ce745d367094ad6ab27ab2de3aea5e9e9
+npm:@tauri-apps/plugin-opener@2.7.3,desktop,MIT OR Apache-2.0,MIT,https://www.npmjs.com/package/@tauri-apps/plugin-opener/v/2.7.3,LICENSE.spdx | LICENSE_APACHE-2.0 | LICENSE_MIT,01b0d1c0e0ed2c7b7cc81ccf22c96605f239fc3ca8838e3824112305eafce101
+npm:@tauri-apps/plugin-process@2.4.0,desktop,MIT OR Apache-2.0,MIT,https://www.npmjs.com/package/@tauri-apps/plugin-process/v/2.4.0,LICENSE.spdx | LICENSE_APACHE-2.0 | LICENSE_MIT,01b0d1c0e0ed2c7b7cc81ccf22c96605f239fc3ca8838e3824112305eafce101
+npm:@ungap/structured-clone@1.4.0,desktop,ISC,ISC,https://www.npmjs.com/package/@ungap/structured-clone/v/1.4.0,LICENSE,22fc2b0e60ba1aba633480a843b0cded65e5de44f4be0cc17b19e1449a00d465
+npm:bail@2.0.2,desktop,MIT,MIT,https://www.npmjs.com/package/bail/v/2.0.2,license,c37a32dd1cd44e7b68afdf88cb45eb2c4028574f7d894c720371d5688f73ef45
+npm:ccount@2.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/ccount/v/2.0.1,license,c37a32dd1cd44e7b68afdf88cb45eb2c4028574f7d894c720371d5688f73ef45
+npm:comma-separated-tokens@2.0.3,desktop,MIT,MIT,https://www.npmjs.com/package/comma-separated-tokens/v/2.0.3,license,d9c32f07344cb9c8160725e998daa6a4bf5760ff6508ee645e0f192a06e929cb
+npm:decode-named-character-reference@1.3.0,desktop,MIT,MIT,https://www.npmjs.com/package/decode-named-character-reference/v/1.3.0,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:devlop@1.1.0,desktop,MIT,MIT,https://www.npmjs.com/package/devlop/v/1.1.0,license,189cbd7c4b2289a2fae63d7038486b9a79a908d0230d28be2ac949f758e4c602
+npm:escape-string-regexp@5.0.0,desktop,MIT,MIT,https://www.npmjs.com/package/escape-string-regexp/v/5.0.0,license,1529f88b3675095087120854c6fa2cc1113ab2da2f88c4f6aa4ffe52e98ef81b
+npm:estree-util-is-identifier-name@3.0.0,desktop,MIT,MIT,https://www.npmjs.com/package/estree-util-is-identifier-name/v/3.0.0,license,0e99f2710dd25758c759e0578c135dfebc0cf8abb3f5f2b9ae7bec06912b44aa
+npm:extend@3.0.2,desktop,MIT,MIT,https://www.npmjs.com/package/extend/v/3.0.2,LICENSE,b079b743d39aa52411eafb06b1519ae4a9992a890b8dbad1dc756a3cc6a37408
+npm:hast-util-sanitize@5.0.2,desktop,MIT,MIT,https://www.npmjs.com/package/hast-util-sanitize/v/5.0.2,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:hast-util-to-jsx-runtime@2.3.7,desktop,MIT,MIT,https://www.npmjs.com/package/hast-util-to-jsx-runtime/v/2.3.7,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:hast-util-to-text@4.0.5,desktop,MIT,MIT,https://www.npmjs.com/package/hast-util-to-text/v/4.0.5,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:hast-util-whitespace@3.0.0,desktop,MIT,MIT,https://www.npmjs.com/package/hast-util-whitespace/v/3.0.0,license,d9c32f07344cb9c8160725e998daa6a4bf5760ff6508ee645e0f192a06e929cb
+npm:highlight.js@11.11.2,desktop,BSD-3-Clause,BSD-3-Clause,https://www.npmjs.com/package/highlight.js/v/11.11.2,LICENSE,eabb8d3cadaf8d4e2ff98951db8df859157d48f534cbfc4790c789b840c4ff4b
+npm:html-url-attributes@3.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/html-url-attributes/v/3.0.1,license,2cf2d507c76caa8f03a7cba7a796417707ed01850cc7c7f98a99a4bc5d7f2175
+npm:inline-style-parser@0.2.9,desktop,MIT,MIT,https://www.npmjs.com/package/inline-style-parser/v/0.2.9,LICENSE,9cac2500def4b470630236615d685a8bfaa65389c271d4cb1ea63df46880d06f
+npm:is-plain-obj@4.1.0,desktop,MIT,MIT,https://www.npmjs.com/package/is-plain-obj/v/4.1.0,license,1529f88b3675095087120854c6fa2cc1113ab2da2f88c4f6aa4ffe52e98ef81b
+npm:its-fine@2.1.1,desktop,MIT,MIT,https://www.npmjs.com/package/its-fine/v/2.1.1,LICENSE,ca628e0be808d7efab32f187f70b70167b02c055f6610006b7e74df95c2f5ad3
+npm:longest-streak@3.1.0,desktop,MIT,MIT,https://www.npmjs.com/package/longest-streak/v/3.1.0,license,4be46afa7981dcef58b82523ff2d5f203fd93fd32cc596d5983fdb107b882cd7
+npm:lowlight@3.3.0,desktop,MIT,MIT,https://www.npmjs.com/package/lowlight/v/3.3.0,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:markdown-table@3.1.0,desktop,MIT,MIT,https://www.npmjs.com/package/markdown-table/v/3.1.0,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:mdast-util-find-and-replace@3.0.5,desktop,MIT,MIT,https://www.npmjs.com/package/mdast-util-find-and-replace/v/3.0.5,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:mdast-util-from-markdown@2.1.0,desktop,MIT,MIT,https://www.npmjs.com/package/mdast-util-from-markdown/v/2.1.0,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:mdast-util-gfm-autolink-literal@2.1.2,desktop,MIT,MIT,https://www.npmjs.com/package/mdast-util-gfm-autolink-literal/v/2.1.2,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:mdast-util-gfm-footnote@2.1.0,desktop,MIT,MIT,https://www.npmjs.com/package/mdast-util-gfm-footnote/v/2.1.0,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:mdast-util-gfm-strikethrough@2.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/mdast-util-gfm-strikethrough/v/2.0.1,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:mdast-util-gfm-table@2.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/mdast-util-gfm-table/v/2.0.1,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:mdast-util-gfm-task-list-item@2.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/mdast-util-gfm-task-list-item/v/2.0.1,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:mdast-util-gfm@3.1.0,desktop,MIT,MIT,https://www.npmjs.com/package/mdast-util-gfm/v/3.1.0,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:mdast-util-phrasing@4.1.0,desktop,MIT,MIT,https://www.npmjs.com/package/mdast-util-phrasing/v/4.1.0,license,e11634cfe7bf46d5b0f86a9aba3791badad32990b1e35cfc6f29e042b01a58df
+npm:mdast-util-to-hast@13.2.2,desktop,MIT,MIT,https://www.npmjs.com/package/mdast-util-to-hast/v/13.2.2,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:mdast-util-to-markdown@2.2.5,desktop,MIT,MIT,https://www.npmjs.com/package/mdast-util-to-markdown/v/2.2.5,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:mdast-util-to-string@4.0.0,desktop,MIT,MIT,https://www.npmjs.com/package/mdast-util-to-string/v/4.0.0,license,c37a32dd1cd44e7b68afdf88cb45eb2c4028574f7d894c720371d5688f73ef45
+npm:micromark-core-commonmark@2.0.4,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-core-commonmark/v/2.0.4,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:micromark-extension-gfm-autolink-literal@2.1.0,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-extension-gfm-autolink-literal/v/2.1.0,license,0e99f2710dd25758c759e0578c135dfebc0cf8abb3f5f2b9ae7bec06912b44aa
+npm:micromark-extension-gfm-footnote@2.1.0,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-extension-gfm-footnote/v/2.1.0,license,59e8b888f1d3003cac8583b94deb25d940d4d429dbd7336b1203dc1b0af0ea27
+npm:micromark-extension-gfm-strikethrough@2.1.0,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-extension-gfm-strikethrough/v/2.1.0,license,0e99f2710dd25758c759e0578c135dfebc0cf8abb3f5f2b9ae7bec06912b44aa
+npm:micromark-extension-gfm-table@2.1.2,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-extension-gfm-table/v/2.1.2,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:micromark-extension-gfm-task-list-item@2.1.0,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-extension-gfm-task-list-item/v/2.1.0,license,0e99f2710dd25758c759e0578c135dfebc0cf8abb3f5f2b9ae7bec06912b44aa
+npm:micromark-extension-gfm@3.0.0,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-extension-gfm/v/3.0.0,license,0e99f2710dd25758c759e0578c135dfebc0cf8abb3f5f2b9ae7bec06912b44aa
+npm:micromark-factory-destination@2.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-factory-destination/v/2.0.1,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:micromark-factory-label@2.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-factory-label/v/2.0.1,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:micromark-factory-space@2.1.0,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-factory-space/v/2.1.0,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:micromark-factory-title@2.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-factory-title/v/2.0.1,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:micromark-factory-whitespace@2.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-factory-whitespace/v/2.0.1,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:micromark-util-character@2.1.1,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-util-character/v/2.1.1,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:micromark-util-chunked@2.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-util-chunked/v/2.0.1,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:micromark-util-classify-character@2.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-util-classify-character/v/2.0.1,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:micromark-util-combine-extensions@2.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-util-combine-extensions/v/2.0.1,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:micromark-util-decode-numeric-character-reference@2.0.2,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-util-decode-numeric-character-reference/v/2.0.2,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:micromark-util-decode-string@2.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-util-decode-string/v/2.0.1,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:micromark-util-edit-map@1.0.0,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-util-edit-map/v/1.0.0,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:micromark-util-html-tag-name@2.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-util-html-tag-name/v/2.0.1,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:micromark-util-normalize-identifier@2.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-util-normalize-identifier/v/2.0.1,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:micromark-util-resolve-all@2.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-util-resolve-all/v/2.0.1,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:micromark-util-sanitize-uri@2.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-util-sanitize-uri/v/2.0.1,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:micromark-util-subtokenize@2.1.0,desktop,MIT,MIT,https://www.npmjs.com/package/micromark-util-subtokenize/v/2.1.0,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:micromark@4.0.3,desktop,MIT,MIT,https://www.npmjs.com/package/micromark/v/4.0.3,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:property-information@7.2.0,desktop,MIT,MIT,https://www.npmjs.com/package/property-information/v/7.2.0,license,c74f9c5a522f5929f11d6de847a4af6e025b18ee22f00e917d60391cc78864ad
+npm:qrcode-generator@2.0.4,desktop,MIT,MIT,https://www.npmjs.com/package/qrcode-generator/v/2.0.4,upstream/qrcode.txt,5c851cc51ed6ff53e4b3b0cbaf99c8c14aac934b8b59e5d5d212fc2efc78c9fe
+npm:react-dom@19.3.1,desktop,MIT,MIT,https://www.npmjs.com/package/react-dom/v/19.3.1,LICENSE,cf9b17822d1fcd4ff32ccbe14183386fb3adf6f2ff92dc184130823f7fc28173
+npm:react-markdown@10.1.0,desktop,MIT,MIT,https://www.npmjs.com/package/react-markdown/v/10.1.0,license,b7972f57b949d275b4fdcb36de706fd560b79930ee2c2998f5da7409d6d37527
+npm:react-use-measure@2.1.7,desktop,MIT,MIT,https://www.npmjs.com/package/react-use-measure/v/2.1.7,LICENSE,2a3c200930fd1e0890a025233c33ab1c5f9ea715e9c7a963dde39374f759ff88
+npm:react@19.3.1,desktop,MIT,MIT,https://www.npmjs.com/package/react/v/19.3.1,LICENSE,cf9b17822d1fcd4ff32ccbe14183386fb3adf6f2ff92dc184130823f7fc28173
+npm:rehype-highlight@7.0.2,desktop,MIT,MIT,https://www.npmjs.com/package/rehype-highlight/v/7.0.2,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:rehype-sanitize@6.0.0,desktop,MIT,MIT,https://www.npmjs.com/package/rehype-sanitize/v/6.0.0,license,d9c32f07344cb9c8160725e998daa6a4bf5760ff6508ee645e0f192a06e929cb
+npm:remark-gfm@4.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/remark-gfm/v/4.0.1,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:remark-parse@11.0.0,desktop,MIT,MIT,https://www.npmjs.com/package/remark-parse/v/11.0.0,license,f78777570e325f82b885c1f8ec8ee15009beb786b97ef054fa4007781c9d4e1c
+npm:remark-rehype@11.1.2,desktop,MIT,MIT,https://www.npmjs.com/package/remark-rehype/v/11.1.2,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:scheduler@0.28.0,desktop,MIT,MIT,https://www.npmjs.com/package/scheduler/v/0.28.0,LICENSE,cf9b17822d1fcd4ff32ccbe14183386fb3adf6f2ff92dc184130823f7fc28173
+npm:space-separated-tokens@2.0.2,desktop,MIT,MIT,https://www.npmjs.com/package/space-separated-tokens/v/2.0.2,license,d9c32f07344cb9c8160725e998daa6a4bf5760ff6508ee645e0f192a06e929cb
+npm:style-to-object@2.0.2,desktop,MIT,MIT,https://www.npmjs.com/package/style-to-object/v/2.0.2,LICENSE,20b25fb4d9ba5aab95799ed66d6563361ea9299550d16697173442dd1f4ab588
+npm:suspend-react@0.1.3,desktop,MIT,MIT,https://www.npmjs.com/package/suspend-react/v/0.1.3,LICENSE,1e3df007f31ff2ca54e186e7966bb62644ea7eec90d7f7ea3e5932a6d51c9f52
+npm:three@0.188.0,desktop,MIT,MIT,https://www.npmjs.com/package/three/v/0.188.0,LICENSE,e981c93a41a4ee2785c1ca73b9f0b66959fcb014d9b8a85fb6155aaffd0eaae7
+npm:trim-lines@3.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/trim-lines/v/3.0.1,license,4be46afa7981dcef58b82523ff2d5f203fd93fd32cc596d5983fdb107b882cd7
+npm:trough@2.2.0,desktop,MIT,MIT,https://www.npmjs.com/package/trough/v/2.2.0,license,e1da326aaf68bf80fcd24c35117d2dcce33ff0c8bd49704a52d255774f9654f6
+npm:unified@11.0.5,desktop,MIT,MIT,https://www.npmjs.com/package/unified/v/11.0.5,license,e453dafb35c9b3cb911a8d2f1a0b37526ee15d1bc21cfc689756bed25e9483b8
+npm:unist-util-is@6.0.1,desktop,MIT,MIT,https://www.npmjs.com/package/unist-util-is/v/6.0.1,license,a1563f431b1fa6bd1430c424d3e79247887f16bb66855dbf8b99c01047ed9f28
+npm:unist-util-position@5.0.0,desktop,MIT,MIT,https://www.npmjs.com/package/unist-util-position/v/5.0.0,license,c37a32dd1cd44e7b68afdf88cb45eb2c4028574f7d894c720371d5688f73ef45
+npm:unist-util-stringify-position@4.0.0,desktop,MIT,MIT,https://www.npmjs.com/package/unist-util-stringify-position/v/4.0.0,license,d9c32f07344cb9c8160725e998daa6a4bf5760ff6508ee645e0f192a06e929cb
+npm:unist-util-visit-parents@6.1.0,desktop,MIT,MIT,https://www.npmjs.com/package/unist-util-visit-parents/v/6.1.0,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:unist-util-visit@5.2.0,desktop,MIT,MIT,https://www.npmjs.com/package/unist-util-visit/v/5.2.0,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:use-sync-external-store@1.7.0,desktop,MIT,MIT,https://www.npmjs.com/package/use-sync-external-store/v/1.7.0,LICENSE,cf9b17822d1fcd4ff32ccbe14183386fb3adf6f2ff92dc184130823f7fc28173
+npm:vfile-message@4.0.4,desktop,MIT,MIT,https://www.npmjs.com/package/vfile-message/v/4.0.4,license,ea559213e0e927a249bd60f4f6a27d1a272fb5d38d2babbd723099c66a17c5af
+npm:vfile@6.0.3,desktop,MIT,MIT,https://www.npmjs.com/package/vfile/v/6.0.3,license,e453dafb35c9b3cb911a8d2f1a0b37526ee15d1bc21cfc689756bed25e9483b8
+npm:zustand@5.1.0,desktop,MIT,MIT,https://www.npmjs.com/package/zustand/v/5.1.0,LICENSE,384a8fa756d4ca7e5df8639719e5ee7e279b2b27d2ccecbbe4222733050d4423

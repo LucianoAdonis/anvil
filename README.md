@@ -219,6 +219,8 @@ Most of `anvil-core`'s parsers and the UI pages were written by a local model (Q
 
 [MIT](LICENSE). The license covers only original repository content. Model weights and third-party software that Anvil downloads remain under their own licenses and terms.
 
+See the [Windows dependency and installer review](docs/licensing/README.md) and [third-party notices](docs/licensing/THIRD-PARTY-NOTICES.txt) for bundled components.
+
 ## Screenshots and website
 
 Screenshots in `docs/screenshots/` come from the browser preview with sample data: run `pnpm build`, then `python scripts/screenshots.py`. The share images (`site-home-og.png` for the landing page, `repo-social-preview.png` for the repo's Settings > Social preview) come from `python scripts/og-image.py`; rerun it after the home screenshot changes. The landing page lives in `site/` and is published to GitHub Pages by `.github/workflows/pages.yml`; it never touches the app.

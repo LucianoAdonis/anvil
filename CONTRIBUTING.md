@@ -28,6 +28,7 @@ pnpm typecheck
 - Results never contain full model paths or server addresses.
 - Engines and models are downloaded only from their official sources, and a command is shown before it runs.
 - Keep pull requests small and focused; the PR template has the checklist.
+- For dependency, icon or packaging changes, run `pnpm licenses:check`. Follow the [license review](docs/licensing/README.md#reproduce-the-checks) before refreshing notices or changing exceptions.
 
 Agent-written code is welcome under the same rules; see [AGENTS.md](AGENTS.md) for how this repo uses a local model.
 
@@ -36,6 +37,8 @@ Agent-written code is welcome under the same rules; see [AGENTS.md](AGENTS.md) f
 Edit [data/feed.json](data/feed.json) and run `python3 -B scripts/test_site_feed.py`. GitHub Pages publishes the feed on merge to main. See [the publishing guide](docs/FEED.md) for examples, expiry and corrections.
 
 ## Cutting a release (owner)
+
+Complete the [Windows distribution checklist](docs/licensing/README.md#before-the-next-windows-release) and record the evidence with the release verification.
 
 1. Bump the version in `src-tauri/tauri.conf.json`, `package.json` and the `[workspace.package]` of `Cargo.toml` to the same `x.y.z`, run `cargo check` so `Cargo.lock` follows, and mention `x.y.z` in `.github/release-notes.md`. `node scripts/check-version.mjs` checks the three files (CI runs it on every pull request).
 2. Merge, wait for CI on `main`, then push the tag `vx.y.z`. A tag with a hyphen (`v0.7.0-rc.1`) is a prerelease; its files may carry `0.7.0-rc.1` or the plain `0.7.0`.

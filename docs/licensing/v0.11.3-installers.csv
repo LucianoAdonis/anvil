@@ -1,0 +1,20 @@
+artifact,component,bytes,sha256,matched against
+Anvil-windows-x64-setup.exe,download,7790078,5c8f1169fb6c8bcfdc5196ba2d4b4d5fd9f5c3e03a916aed012719b4399f7b21,v0.11.3 release
+Anvil-windows-x64-setup.exe,anvil-app.exe,22099456,6582e2a9864e845a7419d69fc053eab0d6e4681de872716384047d958b3d5e96,"desktop executable, Tauri marker NSS"
+Anvil-windows-x64-setup.exe,$PLUGINSDIR/NSISdl.dll,15360,d3e61c4df837625ac0503cea5b6765a04d37fc35399899a5503b53a3108bfbf6,nsis-3.13/Plugins/x86-unicode/NSISdl.dll
+Anvil-windows-x64-setup.exe,$PLUGINSDIR/StartMenu.dll,7680,39870682e7d1c026cd2b33ca25591db28250dde17de7eb1feec404222d534ffc,nsis-3.13/Plugins/x86-unicode/StartMenu.dll
+Anvil-windows-x64-setup.exe,$PLUGINSDIR/System.dll,12288,afe032f942e2ed0bf7494ec08ba813f5739fb522c640bde81d30ecaf9f894432,nsis-3.13/Plugins/x86-unicode/System.dll
+Anvil-windows-x64-setup.exe,$PLUGINSDIR/modern-wizard.bmp,26494,3ad2dc318056d0a2024af1804ea741146cfc18cc404649a44610cbf8b2056cf2,nsis-3.13/Contrib/Graphics/Wizard/win.bmp
+Anvil-windows-x64-setup.exe,$PLUGINSDIR/nsDialogs.dll,9728,9c76f4d53ceee2a471c936e0899688405e1009ce962d140e9acb49ed68d114cb,nsis-3.13/Plugins/x86-unicode/nsDialogs.dll
+Anvil-windows-x64-setup.exe,$PLUGINSDIR/nsis_tauri_utils.dll,29184,fc918620b9b0cf5166bf2d341e961c60a10b27161f668225e6bff41e5371a8b9,"Tauri CLI 2.13.1 x86-unicode plugin digest, nsis_tauri_utils 0.6.1"
+Anvil-windows-x64.msi,download,10563584,25b9d34633855bc26bade1e55cad400037bd078c936011affc19ebdcc4079333,v0.11.3 release
+Anvil-windows-x64.msi,app.cab/Path,22099456,c7302ac438bbda14a264b3c2fac115ac7aca7758ddac02a43dca734618e49acc,"desktop executable, Tauri marker MSI"
+Anvil-windows-x64.msi,Binary.WixUIWixca,135440,7f47d98ab25cfea9b3a2e898c3376cc9ba1cd893b4948b0c27caa530fd0e34cc,WiX 3.14.1 WixUIExtension.dll embedded cabinet member 6
+Anvil-windows-x64.msi,Binary.WixUI_Bmp_Banner,2746,92b3a0a230bbc2fa58e67e9ea3c4ac4e5296e3fe957049d3d24ed536409b1008,WiX 3.14.1 WixUIExtension.dll embedded cabinet member 0
+Anvil-windows-x64.msi,Binary.WixUI_Bmp_Dialog,68468,ab097eab826add34f1f44d4fa1bf7ba93374640da04a6abd2684ce1037b23671,WiX 3.14.1 WixUIExtension.dll embedded cabinet member 1
+Anvil-windows-x64.msi,Binary.WixUI_Bmp_New,318,4f92e804a11453382ebff7fb0958879bae88fe3366306911dec9d811cd306eed,WiX 3.14.1 WixUIExtension.dll embedded cabinet member 4
+Anvil-windows-x64.msi,Binary.WixUI_Bmp_Up,318,573e3260eed63604f24f6f10ce5294e25e22fda9e5bfd9010134de6e684bab98,WiX 3.14.1 WixUIExtension.dll embedded cabinet member 5
+Anvil-windows-x64.msi,Binary.WixUI_Ico_Exclam,766,593f94ef1405422b3e453f4422b22c990d84303668d60344c6fd257318e92428,WiX 3.14.1 WixUIExtension.dll embedded cabinet member 2
+Anvil-windows-x64.msi,Binary.WixUI_Ico_Info,1078,9ae4a96bf2a349667e844acc1e2ac4f89361a6182268438f4d063df3a6fc47bc,WiX 3.14.1 WixUIExtension.dll embedded cabinet member 3
+Anvil-windows-x64.msi,Icon.ProductIcon,23743,31a618f24cb3e7aa4de17416fbe9ebaa956fb0d684748b394c3e63c205707278,src-tauri/icons/icon.ico
+anvil-cli-windows-x64.exe,download,7524352,dcf04cdbfe9f3be5ca0658873b6e895c5a8fc92b456c9365f5c042cc8b115ef2,v0.11.3 release

@@ -17,12 +17,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: cargo-deny advisories
+      - name: cargo-deny advisories, sources and licenses
         run: |
           curl -sSfL -o deny.tgz https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz
           echo "f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c  deny.tgz" | sha256sum -c -
           tar xzf deny.tgz --strip-components=1 -C "$RUNNER_TEMP"
-          "$RUNNER_TEMP/cargo-deny" --locked check advisories sources
+          "$RUNNER_TEMP/cargo-deny" --locked check advisories sources licenses
   npm:
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -13,3 +13,5 @@
 /src-tauri/tauri*.json @LucianoAdonis
 /src-tauri/capabilities/ @LucianoAdonis
 /deny.toml @LucianoAdonis
+/scripts/license-audit*.mjs @LucianoAdonis
+/docs/licensing/ @LucianoAdonis

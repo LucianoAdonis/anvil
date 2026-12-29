@@ -90,6 +90,9 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Check Windows dependency and notice snapshots
+        if: runner.os == 'Linux'
+        run: pnpm licenses:check
       - run: pnpm build
       - run: cargo ${{ matrix.cargo }} -p anvil-app --locked
   lint:
@@ -110,7 +113,7 @@ jobs:
       - run: mkdir -p dist
       - run: cargo clippy --workspace --all-targets --locked
   supply-chain:
-    # Crates only from crates.io (deny.toml). Known advisories are listed but do not fail pull
+    # Check allowed licenses and crate sources (deny.toml). Known advisories are listed but do not fail pull
     # requests yet: the weekly audit workflow fails on them so they get fixed in one place.
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -121,5 +124,5 @@ jobs:
           curl -sSfL -o deny.tgz https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz
           echo "f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c  deny.tgz" | sha256sum -c -
           tar xzf deny.tgz --strip-components=1 -C "$RUNNER_TEMP"
-          "$RUNNER_TEMP/cargo-deny" --locked check sources
+          "$RUNNER_TEMP/cargo-deny" --locked check sources licenses
           "$RUNNER_TEMP/cargo-deny" --locked check advisories || echo "::warning::cargo-deny lists security advisories for Cargo.lock (see the log; the weekly audit run fails on them)."
