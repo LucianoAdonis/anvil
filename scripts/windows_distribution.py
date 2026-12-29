@@ -56,6 +56,24 @@ def extract(tool, archive, dest, compound=False):
     return {file.relative_to(dest).as_posix(): file for file in dest.rglob("*") if file.is_file()}
 
 
+def compare_app(nsis, msi):
+    # SignPath packages one identical, already signed EXE. Normal Tauri bundling
+    # changes one bundle-type slot. Debug builds also contain the lookup strings.
+    if nsis == msi:
+        return
+    marker = b"__TAURI_BUNDLE_TYPE_VAR_NSS"
+    at = nsis.find(marker)
+    while at != -1:
+        if msi.startswith(b"__TAURI_BUNDLE_TYPE_VAR_MSI", at):
+            end = at + len(marker)
+            if nsis[:at] == msi[:at] and nsis[end:] == msi[end:]:
+                print("Verified single Tauri bundle marker at byte", at)
+                return
+        at = nsis.find(marker, at + 1)
+    raise ValueError(f"Review application payloads: NSIS {len(nsis)} bytes {digest(nsis)}, "
+                     f"MSI {len(msi)} bytes {digest(msi)}")
+
+
 def inspect(nsis, msi, cli, tool):
     # Inspect data without installing either package or launching the application.
     notices = (DOCS / NOTICE).read_bytes()
@@ -83,15 +101,10 @@ def inspect(nsis, msi, cli, tool):
             raise ValueError(f"Review NSIS layout: {sorted(exe)}")
         verify("NSIS notices", exe[NOTICE].read_bytes(), digest(notices))
         # WiX cabinet keys are generated identifiers, not installed filenames.
-        if len(cab) != 2 or sorted(digest(p.read_bytes()) for p in cab.values()) != sorted(
-                [digest(notices), digest(exe["anvil-app.exe"].read_bytes())]):
-            # Normal Tauri bundling patches two bytes to indicate MSI vs NSIS.
-            app = exe["anvil-app.exe"].read_bytes()
-            marker = b"__TAURI_BUNDLE_TYPE_VAR_NSS"
-            patched = app.replace(marker, b"__TAURI_BUNDLE_TYPE_VAR_MSI")
-            if app.count(marker) != 1 or sorted(digest(p.read_bytes()) for p in cab.values()) != sorted(
-                    [digest(notices), digest(patched)]):
-                raise ValueError(f"Review MSI cabinet contents: {sorted(cab)}")
+        apps = [p for p in cab.values() if p.read_bytes() != notices]
+        if len(cab) != 2 or len(apps) != 1:
+            raise ValueError(f"Expected one MSI notice and one executable, found {sorted(cab)}")
+        compare_app(exe["anvil-app.exe"].read_bytes(), apps[0].read_bytes())
         for file in (nsis, msi, cli, exe["anvil-app.exe"], *cab.values()):
             print(file.name, digest(file.read_bytes()))
         print(f"Verified notices, both application payloads, product icon and {len(support)} support files.")

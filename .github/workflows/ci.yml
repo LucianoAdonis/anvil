@@ -54,6 +54,8 @@ jobs:
         run: node scripts/check-version.mjs
       - name: Validate the editorial feed and both landing pages
         run: python3 -B scripts/test_site_feed.py
+      - name: Check Windows package comparison and source integrity fixtures
+        run: python3 -B scripts/test_windows_distribution.py
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
