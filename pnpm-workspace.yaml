@@ -2,3 +2,6 @@ minimumReleaseAgeExclude:
   - '@tauri-apps/api@2.13.0'
 allowBuilds:
   esbuild: true
+# pdfjs-dist needs a canvas only in Node; the app reads text in the webview.
+ignoredOptionalDependencies:
+  - '@napi-rs/canvas'

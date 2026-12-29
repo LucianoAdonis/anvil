@@ -1,0 +1,198 @@
+// Text out of a document someone attaches to a chat: PDF (Mozilla's pdf.js, in a worker) and the
+// zipped XML formats of Word, PowerPoint and OpenDocument text. All of it happens in the window:
+// the file is not uploaded, and nothing in it runs or is fetched. Pictures and layout are lost.
+
+export const MAX_DOCUMENT_BYTES = 50 * 1024 * 1024;
+/** Most text taken from one document, and most bytes one zipped part may unpack to. */
+const MAX_TEXT = 4 * 1024 * 1024;
+const MAX_PART = 64 * 1024 * 1024;
+
+export type DocumentKind = "pdf" | "docx" | "pptx" | "odt";
+
+export function documentKind(file: Pick<File, "name" | "type">): DocumentKind | null {
+  const ext = /\.(pdf|docx|pptx|odt)$/i.exec(file.name)?.[1].toLowerCase() as DocumentKind | undefined;
+  return ext ?? (file.type === "application/pdf" ? "pdf" : null);
+}
+
+/** Older Office files, which have no text Anvil can reach: say what to do instead. */
+export const isOldOffice = (name: string) => /\.(doc|ppt|rtf)$/i.test(name);
+
+const PAGE = /^\[(?:Page|Slide) \d+\]$/m;
+
+/** Pages as text, each under a line naming it, so the model can say where it found something. */
+export function joinPages(pages: string[], word: "Page" | "Slide" = "Page"): string {
+  return pages.map((p, i) => (p.trim() ? `[${word} ${i + 1}]\n${p.trim()}` : "")).filter(Boolean).join("\n\n");
+}
+
+/** How many pages or slides a document's text holds; 0 when it has none marked. */
+export function pageCount(text: string): number {
+  return text.match(new RegExp(PAGE, "gm"))?.length ?? 0;
+}
+
+/** What to call `n` parts of this text: "12 pages", "1 slide". */
+export function pagesLabel(text: string, n = pageCount(text)): string {
+  return `${n} ${/^\[Slide \d+\]$/m.test(text) ? "slide" : "page"}${n === 1 ? "" : "s"}`;
+}
+
+/** The start of `text` that is at most `chars` long, cut before a page, else a paragraph, else a line. */
+export function keepStart(text: string, chars: number): string {
+  if (text.length <= chars) return text;
+  const head = text.slice(0, Math.max(0, chars));
+  let at = -1;
+  for (const m of text.matchAll(new RegExp(PAGE, "gm"))) if (m.index > 0 && m.index <= chars) at = m.index;
+  if (at < 0) at = head.lastIndexOf("\n\n");
+  if (at < 0) at = head.lastIndexOf("\n");
+  return (at > 0 ? head.slice(0, at) : head).trimEnd();
+}
+
+interface TextItem { str: string; hasEOL: boolean; height: number; transform: number[] }
+
+/** One page's text: lines as the file has them, with an empty line where the gap is a paragraph's. */
+export function pageText(items: TextItem[]): string {
+  let out = "";
+  let y: number | null = null;
+  for (const i of items) {
+    const at = i.transform[5];
+    if (y !== null && out.endsWith("\n") && i.str.trim() && i.height > 0 && y - at > i.height * 1.9) out += "\n";
+    out += i.str + (i.hasEOL ? "\n" : "");
+    if (i.str.trim()) y = at;
+  }
+  return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n");
+}
+
+async function readPdf(data: ArrayBuffer): Promise<string> {
+  // Loaded on the first PDF only. The legacy build also runs in the older webviews of macOS and Linux.
+  const [pdf, { default: PdfWorker }] = await Promise.all([
+    import("pdfjs-dist/legacy/build/pdf.mjs"),
+    import("pdfjs-dist/legacy/build/pdf.worker.mjs?worker"),
+  ]);
+  const port = new PdfWorker();
+  const worker = pdf.PDFWorker.create({ port });
+  const task = pdf.getDocument({ data, worker, useWasm: false, useSystemFonts: false, disableFontFace: true, stopAtErrors: false, verbosity: 0 });
+  try {
+    const doc = await task.promise;
+    const pages: string[] = [];
+    let size = 0;
+    for (let n = 1; n <= doc.numPages; n++) {
+      const page = await doc.getPage(n);
+      const text = pageText((await page.getTextContent()).items.flatMap((i) => ("str" in i ? [i] : [])));
+      page.cleanup();
+      pages.push(text);
+      if ((size += text.length) > MAX_TEXT) break;
+    }
+    return joinPages(pages);
+  } catch (e) {
+    const name = (e as { name?: string } | null)?.name;
+    if (name === "PasswordException") throw new Error("it is locked with a password. Save a copy without one and attach that");
+    throw new Error("this PDF could not be read. It may be damaged");
+  } finally {
+    await task.destroy().catch(() => undefined);
+    port.terminate();
+  }
+}
+
+interface Entry { method: number; packed: number; at: number }
+
+/** The files in a zip, by name, from its directory at the end. */
+function zipEntries(b: DataView): Map<string, Entry> {
+  const out = new Map<string, Entry>();
+  let end = b.byteLength - 22;
+  const stop = Math.max(0, end - 65_535);
+  while (end >= stop && b.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < stop) throw new Error("not a zip");
+  const count = b.getUint16(end + 10, true);
+  let p = b.getUint32(end + 16, true);
+  for (let i = 0; i < count && b.getUint32(p, true) === 0x02014b50; i++) {
+    const [name, extra, note] = [b.getUint16(p + 28, true), b.getUint16(p + 30, true), b.getUint16(p + 32, true)];
+    const key = new TextDecoder().decode(new Uint8Array(b.buffer, p + 46, name));
+    out.set(key, { method: b.getUint16(p + 10, true), packed: b.getUint32(p + 20, true), at: b.getUint32(p + 42, true) });
+    p += 46 + name + extra + note;
+  }
+  return out;
+}
+
+async function unzip(b: DataView, e: Entry): Promise<string> {
+  const from = e.at + 30 + b.getUint16(e.at + 26, true) + b.getUint16(e.at + 28, true);
+  const raw = new Uint8Array(b.buffer as ArrayBuffer, from, e.packed);
+  if (e.method === 0) return new TextDecoder().decode(raw);
+  if (e.method !== 8) throw new Error("unknown compression");
+  const reader = new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+  const text = new TextDecoder();
+  let out = "";
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return out + text.decode();
+    // A small file can claim to unpack to gigabytes.
+    if ((size += value.length) > MAX_PART) {
+      await reader.cancel();
+      throw new Error("too large unpacked");
+    }
+    out += text.decode(value, { stream: true });
+  }
+}
+
+/** The text of an Office or OpenDocument part: a line per paragraph, table cells kept on one line. */
+export function xmlText(xml: string): string {
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length > 0) throw new Error("not valid XML");
+  const walk = (el: Element): string => {
+    let out = "";
+    for (const n of Array.from(el.childNodes)) {
+      if (n.nodeType === Node.TEXT_NODE) {
+        // Office keeps text in <t>; what is between other tags is only layout of the file itself.
+        if (el.localName === "t" || el.namespaceURI?.includes("opendocument")) out += n.nodeValue ?? "";
+        continue;
+      }
+      if (n.nodeType !== Node.ELEMENT_NODE) continue;
+      const c = n as Element;
+      switch (c.localName) {
+        case "tab": out += "\t"; break;
+        case "br": case "cr": case "line-break": out += "\n"; break;
+        case "s": out += " ".repeat(Math.min(100, Number(c.getAttribute("text:c")) || 1)); break;
+        // Deleted text of tracked changes, the older copy of a shape, and field codes.
+        case "del": case "delText": case "tracked-changes": case "Fallback": case "instrText": break;
+        case "p": case "h": out += `${walk(c)}\n`; break;
+        case "tc": case "table-cell": out += `${walk(c).trim().replace(/\n+/g, " ")}\t`; break;
+        case "tr": case "table-row": out += `${walk(c).trimEnd()}\n`; break;
+        default: out += walk(c);
+      }
+    }
+    return out;
+  };
+  return walk(doc.documentElement).replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+async function readZipped(kind: Exclude<DocumentKind, "pdf">, data: ArrayBuffer): Promise<string> {
+  const view = new DataView(data);
+  const files = zipEntries(view);
+  const part = async (name: string) => {
+    const e = files.get(name);
+    if (!e) throw new Error(`no ${name}`);
+    return xmlText(await unzip(view, e));
+  };
+  if (kind === "docx") return part("word/document.xml");
+  if (kind === "odt") return part("content.xml");
+  const number = (n: string) => Number(/(\d+)\.xml$/.exec(n)?.[1]);
+  const slides = [...files.keys()].filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => number(a) - number(b));
+  const out: string[] = [];
+  for (const s of slides) out.push(await part(s));
+  return joinPages(out, "Slide");
+}
+
+/** A document's text. Throws with a message the user can act on. */
+export async function readDocument(kind: DocumentKind, file: File): Promise<string> {
+  if (file.size > MAX_DOCUMENT_BYTES) throw new Error(`${file.name} is larger than ${MAX_DOCUMENT_BYTES / 1048576} MB`);
+  let text: string;
+  try {
+    const data = await file.arrayBuffer();
+    text = kind === "pdf" ? await readPdf(data) : await readZipped(kind, data);
+  } catch (e) {
+    if (kind === "pdf" && e instanceof Error) throw new Error(`${file.name}: ${e.message}`);
+    throw new Error(`${file.name} could not be read. It may be damaged or locked with a password`);
+  }
+  if (!text.trim()) {
+    throw new Error(`${file.name} has no text in it, only pictures (a scan, for example). Attach a picture of the page to a model that reads images instead`);
+  }
+  return text.slice(0, MAX_TEXT);
+}

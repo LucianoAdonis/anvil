@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMemory, StoredMessage } from "./api";
-import { activeMemories, composeSystemPrompt, effectiveSettings, messageText, planRequest, shortWhen, stableStart, titleFrom, toRich, IMAGE_TOKENS } from "./chatPrompt";
+import { activeMemories, composeSystemPrompt, effectiveSettings, messageText, planRequest, roomForAttachment, shortWhen, stableStart, titleFrom, toRich, IMAGE_TOKENS } from "./chatPrompt";
 
 const msg = (role: "user" | "assistant", content: string, extra: Partial<StoredMessage> = {}): StoredMessage => ({
   id: `${role}-${content}`, role, content, reasoning: "", attachments: [], model: null, stats: null, error: null, created_at: "", ...extra,
@@ -150,5 +150,27 @@ describe("chat prompt", () => {
     expect(shortWhen("2026-11-30T11:30:00Z", now)).toBe("30 min");
     expect(shortWhen("2026-11-30T09:00:00Z", now)).toBe("3 h");
     expect(shortWhen("nope", now)).toBe("");
+  });
+});
+
+describe("roomForAttachment", () => {
+  const file = (name: string, data: string) => ({ kind: "text" as const, name, mime: "text/plain", data });
+  it("leaves room for the reply, the question and the other files, and for the next questions", () => {
+    const s = effectiveSettings({ max_tokens: 1000 });
+    const draft = { content: "What is the rent?", attachments: [file("a.pdf", "x".repeat(100_000)), file("b.txt", "y".repeat(4000))] };
+    const room = roomForAttachment(draft, 0, s, [], 9000) ?? 0;
+    expect(room).toBeGreaterThan(18_000);
+    expect(room).toBeLessThan(7000 * 4 * 0.71);
+    const cut = { ...draft, attachments: [file("a.pdf", "x".repeat(room)), draft.attachments[1]] };
+    expect(planRequest([msg("user", cut.content, { attachments: cut.attachments })], s, [], 9000).overflow).toBe(false);
+    expect(roomForAttachment(draft, 0, s, [], 1000)).toBe(0);
+    expect(roomForAttachment(draft, 0, s, [], null)).toBeNull();
+  });
+
+  it("names the files the model no longer sees", () => {
+    const s = effectiveSettings({ max_tokens: 100 });
+    const chat = [msg("user", "Read it", { attachments: [file("a.pdf", "x".repeat(4000))] }), msg("assistant", "Done"), msg("user", "And now? ".repeat(100))];
+    expect(planRequest(chat, s, [], 1000).droppedFiles).toEqual(["a.pdf"]);
+    expect(planRequest(chat, s, [], 9000).droppedFiles).toEqual([]);
   });
 });

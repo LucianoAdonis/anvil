@@ -75,6 +75,14 @@ test("unreviewed native files and bundled example binaries require review", t =>
   assert.throws(() => checkModules(["/node_modules/three/" + name + "?url"], new Set()), /bundled binary/);
 });
 
+test("pdf.js files that are not shipped need no notice, and a new version needs a review", t => {
+  const dir = fixture(t);
+  for (const folder of ["wasm", "standard_fonts"]) mkdirSync(join(dir, folder));
+  for (const name of ["LICENSE", "wasm/LICENSE_QCMS", "wasm/LICENSE_QUICKJS", "standard_fonts/LICENSE_FOXIT", "wasm/qcms_bg.wasm"]) writeFileSync(join(dir, name), "fixture");
+  assert.deepEqual(licenseFiles(dir, "npm:pdfjs-dist@6.5.438").map(t => t.name), ["LICENSE", "wasm/LICENSE_QCMS", "upstream/pdfjs.txt"]);
+  assert.throws(() => licenseFiles(dir, "npm:pdfjs-dist@6.5.439"), /Review prebuilt file/);
+});
+
 test("a new or edited logo needs a permission review even in update mode", () => {
   assert.throws(() => checkMark("src/assets/engines/msty.svg", "unknown"), /permission/);
   assert.throws(() => checkMark("src/assets/tools/git.svg", "changed"), /permission/);
