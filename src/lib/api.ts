@@ -4075,6 +4075,8 @@ export interface Profile {
 export interface Settings {
   /** llama.cpp profiles and quick launches load into one router (default on). */
   llamacpp_router?: boolean;
+  /** Engines started from now on stay when Anvil closes (default off). */
+  keep_engines_running?: boolean;
   /** The router's own options (anvil-core router::RouterSettings). */
   llamacpp_router_options?: RouterSettings;
   /** Which llama.cpp builds Install and Update offer (default stable). */

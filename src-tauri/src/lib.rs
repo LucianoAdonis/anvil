@@ -105,10 +105,12 @@ pub fn run() {
                 let handle = app.handle().clone();
                 app.state::<AppState>().jobs.set_bench_hook(move |running| if running { dl.hold(&handle) } else { dl.release(&handle) });
             }
-            // Engines a crash or force quit of the last session left running: take them back.
+            // Engines the last session left running (Settings, or a crash): take them back.
             {
                 use tauri::Manager;
-                let taken = app.state::<AppState>().running.adopt_leftovers();
+                let state = app.state::<AppState>();
+                state.running.set_keep(state.store.settings().unwrap_or_default().keep_engines_running);
+                let taken = state.running.adopt_leftovers(app.handle());
                 if !taken.is_empty() {
                     log::info!("took back {} engine run(s) left by the last session: {}", taken.len(), taken.join(", "));
                 }
@@ -375,7 +377,8 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 use tauri::Manager;
-                app.state::<AppState>().running.stop_all();
+                let state = app.state::<AppState>();
+                state.running.close(state.jobs.bench_active().is_some());
                 tauri::async_runtime::block_on(tools_run::close_pooled());
             }
         });

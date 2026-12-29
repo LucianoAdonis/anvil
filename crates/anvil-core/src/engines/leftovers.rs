@@ -29,6 +29,12 @@ pub struct SavedRun {
     /// Seconds since the Unix epoch the process started at (`None` for runs with no process).
     #[serde(default)]
     pub process_started: Option<u64>,
+    /// It writes its output to a file (`engines::output`) and may outlive Anvil.
+    #[serde(default)]
+    pub detached: bool,
+    /// How far Anvil had read that file when it closed (`None` after a crash).
+    #[serde(default)]
+    pub output_read: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -65,6 +71,16 @@ pub fn still_running(saved: Vec<SavedRun>, started: impl Fn(u32) -> Option<u64>)
     procs.into_iter().chain(routed).collect()
 }
 
+/// Whether a run stays when Anvil closes and engines are to keep running (Settings): a process
+/// that writes to a file or was taken back from an earlier session, or a model in a router that
+/// stays (`routers`: the addresses of those). Any other process still writes to Anvil.
+pub fn stays_on_close(run: &ManagedRecord, detached: bool, adopted: bool, routers: &[String]) -> bool {
+    if run.pid.is_some() {
+        return run.alive && (detached || adopted);
+    }
+    run.is_routed() && routers.iter().any(|u| super::runstate::same_endpoint(u, &run.base_url))
+}
+
 /// The start time of process `pid` (seconds since the epoch), from the process table.
 pub fn process_started(pid: u32) -> Option<u64> {
     use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
@@ -96,6 +112,8 @@ mod tests {
                 server_started: false,
             },
             process_started: started,
+            detached: false,
+            output_read: None,
         }
     }
 
@@ -104,6 +122,28 @@ mod tests {
         let runs = vec![run("a", Some(10), Some(100), "http://127.0.0.1:9932")];
         assert_eq!(parse(&to_json(&runs)), runs);
         assert!(parse("").is_empty() && parse("{nope").is_empty());
+    }
+
+    #[test]
+    fn a_file_from_an_older_anvil_still_reads() {
+        let mut v: serde_json::Value = serde_json::from_str(&to_json(&[run("a", Some(10), Some(100), "http://127.0.0.1:9932")])).unwrap();
+        for k in ["detached", "output_read"] {
+            v["runs"][0].as_object_mut().unwrap().remove(k);
+        }
+        assert!(!parse(&v.to_string())[0].detached);
+    }
+
+    #[test]
+    fn only_engines_that_can_live_without_anvil_stay() {
+        let url = "http://127.0.0.1:9931";
+        let router = run(crate::engines::router::ROUTER_KEY, Some(10), None, url).record;
+        let model = run("qwen", None, None, "http://127.0.0.1:9931/").record;
+        assert!(stays_on_close(&router, true, false, &[]) && stays_on_close(&router, false, true, &[]));
+        assert!(!stays_on_close(&router, false, false, &[]), "its output goes to Anvil");
+        assert!(stays_on_close(&model, false, false, &[url.into()]));
+        assert!(!stays_on_close(&model, false, false, &[]), "its router stops");
+        let ended = ManagedRecord { alive: false, ..router };
+        assert!(!stays_on_close(&ended, true, false, &[]));
     }
 
     #[test]
