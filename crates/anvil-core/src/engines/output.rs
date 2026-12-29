@@ -4,7 +4,7 @@
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Most of the file read at once; also the most shown of what was written while Anvil was closed.
 const MAX_READ: u64 = 256 << 10;
@@ -19,6 +19,18 @@ pub struct Follow {
     /// Drop the text up to the next line break: reading started in the middle of a line.
     skip: bool,
     max: u64,
+    /// Where `save_position` writes.
+    mark: PathBuf,
+}
+
+/// The file beside the output `path` that says how far Anvil has read it.
+fn mark_path(path: &Path) -> PathBuf {
+    path.with_extension("read")
+}
+
+/// How far the output file at `path` was read (`None`: not known).
+pub fn saved_position(path: &Path) -> Option<u64> {
+    std::fs::read_to_string(mark_path(path)).ok()?.trim().parse().ok()
 }
 
 impl Follow {
@@ -30,12 +42,18 @@ impl Follow {
         // Past the end: the file started over since.
         let from = from.map_or(len, |f| if f > len { 0 } else { f });
         let at = from.max(len.saturating_sub(MAX_READ));
-        Ok(Follow { file, at, part: Vec::new(), skip: at > from, max })
+        Ok(Follow { file, at, part: Vec::new(), skip: at > from, max, mark: mark_path(path) })
     }
 
     /// How far the file has been read, not counting an unfinished line.
     pub fn position(&self) -> u64 {
         self.at - self.part.len() as u64
+    }
+
+    /// Keep how far the file has been read, so the next session goes on from there. Saved as lines
+    /// are shown, not when Anvil closes: a crash must not show them twice.
+    pub fn save_position(&self) {
+        let _ = std::fs::write(&self.mark, self.position().to_string());
     }
 
     /// The lines finished since the last call.
@@ -104,6 +122,9 @@ mod tests {
         w.write_all(b"o\nbad \xff\nend").unwrap();
         assert_eq!(f.lines(), ["two", "bad \u{fffd}"]);
         assert_eq!(f.rest(), ["end"]);
+        assert_eq!(saved_position(&p), None);
+        f.save_position();
+        assert_eq!(saved_position(&p), Some(std::fs::metadata(&p).unwrap().len()));
         // The next session continues, or sees only new lines when it does not know where.
         assert_eq!(Follow::open(&p, Some(stopped), 1 << 20).unwrap().rest(), ["two", "bad \u{fffd}", "end"]);
         assert!(Follow::open(&p, None, 1 << 20).unwrap().rest().is_empty());

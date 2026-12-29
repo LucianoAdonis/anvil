@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::{BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -52,8 +52,8 @@ struct Tracked {
     record: ManagedRecord,
     /// When the process started, as the process table says (`engines::leftovers`).
     process_started: Option<u64>,
-    /// Set for a process that writes to a file and may outlive Anvil: how far that file is read.
-    output: Option<Arc<AtomicU64>>,
+    /// Set for a process that writes to a file and may outlive Anvil.
+    detached: bool,
 }
 
 impl Tracked {
@@ -263,8 +263,7 @@ impl RunningEngines {
             .map(|t| anvil_core::engines::leftovers::SavedRun {
                 record: t.record.clone(),
                 process_started: t.process_started,
-                detached: t.output.is_some(),
-                output_read: t.output.as_ref().map(|o| o.load(Ordering::Relaxed)),
+                detached: t.detached,
             })
             .collect();
         if let Some(dir) = path.parent() {
@@ -293,18 +292,19 @@ impl RunningEngines {
                 let _ = writeln!(f, "{line}");
                 self.files.lock().unwrap().insert(key.clone(), f);
             }
-            let output = match (s.detached, s.record.pid) {
+            let detached = match (s.detached, s.record.pid) {
                 (true, Some(pid)) => {
                     // The console so far, then what the engine wrote since.
                     let earlier = self.logs(&key);
                     self.logs.lock().unwrap().insert(key.clone(), earlier.into());
-                    self.follow(app, &key, pid, s.output_read)
+                    let from = self.output_path(&key).and_then(|p| anvil_core::engines::output::saved_position(&p));
+                    self.follow(app, &key, pid, from)
                 }
-                _ => None,
+                _ => false,
             };
             let started = StartedEngine { launch_id: None, profile: key.clone(), engine: s.record.engine, base_url: s.record.base_url.clone(), pid: s.record.pid, command: s.record.command.clone(), not_applied: vec![], reused: false, note: None, differs: vec![] };
             log::info!("taking back {key} from the last session");
-            map.insert(key.clone(), Tracked { child: None, started, record: s.record, process_started: s.process_started, output });
+            map.insert(key.clone(), Tracked { child: None, started, record: s.record, process_started: s.process_started, detached });
             keys.push(key);
         }
         self.persist(&map);
@@ -440,11 +440,11 @@ impl RunningEngines {
     }
 
     /// Follow the output file of the detached engine `key` in its console until process `pid`
-    /// ends. Returns how far it is read, kept up to date.
-    fn follow(&self, app: &AppHandle, key: &str, pid: u32, from: Option<u64>) -> Option<Arc<AtomicU64>> {
-        let mut out = anvil_core::engines::output::Follow::open(&self.output_path(key)?, from, MAX_LOG_FILE_BYTES).ok()?;
-        let read = Arc::new(AtomicU64::new(out.position()));
-        let (logs, files, app, key, at) = (self.logs.clone(), self.files.clone(), app.clone(), key.to_string(), read.clone());
+    /// ends. Returns whether the file could be opened.
+    fn follow(&self, app: &AppHandle, key: &str, pid: u32, from: Option<u64>) -> bool {
+        let Some(mut out) = self.output_path(key).and_then(|p| anvil_core::engines::output::Follow::open(&p, from, MAX_LOG_FILE_BYTES).ok()) else { return false };
+        out.save_position();
+        let (logs, files, app, key) = (self.logs.clone(), self.files.clone(), app.clone(), key.to_string());
         std::thread::spawn(move || {
             let mut quiet = 0u32;
             loop {
@@ -453,7 +453,9 @@ impl RunningEngines {
                 for l in lines {
                     Self::push_log(&logs, &files, &app, &key, l);
                 }
-                at.store(out.position(), Ordering::Relaxed);
+                if quiet == 0 {
+                    out.save_position();
+                }
                 // Looking for the process costs more than looking at the file.
                 if quiet % 10 == 9 && !pid_alive(pid) {
                     break;
@@ -465,7 +467,7 @@ impl RunningEngines {
             }
             Self::push_log(&logs, &files, &app, &key, "[process ended]".into());
         });
-        Some(read)
+        true
     }
 
     /// Settings: whether engines started from now on keep running when Anvil closes.
@@ -526,7 +528,7 @@ impl RunningEngines {
                 Self::push_log(&logs, &files, &app, &key, "[process ended]".into());
             });
         }
-        let output = if detached { self.follow(app, key, child.id(), Some(0)) } else { None };
+        let detached = detached && self.follow(app, key, child.id(), Some(0));
         let command: Vec<String> = std::iter::once(exe.to_string()).chain(mask_secrets(&args)).collect();
         let launch_id = (key != anvil_core::engines::router::ROUTER_KEY && profile.engine != EngineKind::LmStudio)
             .then(|| uuid::Uuid::new_v4().to_string());
@@ -534,7 +536,7 @@ impl RunningEngines {
         let record = Self::record(key, profile.engine, &base_url, Some(child.id()), command, profile);
         let process_started = anvil_core::engines::leftovers::process_started(child.id());
         let mut map = self.tracked.lock().unwrap();
-        map.insert(key.to_string(), Tracked { child: Some(child), started: started.clone(), record, process_started, output });
+        map.insert(key.to_string(), Tracked { child: Some(child), started: started.clone(), record, process_started, detached });
         self.persist(&map);
         Ok(started)
     }
@@ -705,7 +707,7 @@ impl RunningEngines {
         }
         self.reap();
         let mut map = self.tracked.lock().unwrap();
-        map.insert(key, Tracked { child: None, started: started.clone(), record, process_started: None, output: None });
+        map.insert(key, Tracked { child: None, started: started.clone(), record, process_started: None, detached: false });
         self.persist(&map);
         Ok(started)
     }
@@ -743,7 +745,7 @@ impl RunningEngines {
             log::warn!("router load of {key} left the record of its own live server in place");
             return started;
         }
-        tracked.insert(key.to_string(), Tracked { child: None, started: started.clone(), record, process_started: None, output: None });
+        tracked.insert(key.to_string(), Tracked { child: None, started: started.clone(), record, process_started: None, detached: false });
         self.persist(&tracked);
         started
     }
@@ -825,7 +827,7 @@ impl RunningEngines {
     pub fn close(&self, benchmarking: bool) {
         self.reap();
         let keep = self.keep.load(Ordering::Relaxed) && !benchmarking;
-        let stays = |t: &Tracked, routers: &[String]| anvil_core::engines::leftovers::stays_on_close(&t.record, t.output.is_some(), t.adopted(), routers);
+        let stays = |t: &Tracked, routers: &[String]| anvil_core::engines::leftovers::stays_on_close(&t.record, t.detached, t.adopted(), routers);
         let taken = {
             let mut map = self.tracked.lock().unwrap();
             let routers: Vec<String> = map.values().filter(|t| t.record.key == anvil_core::engines::router::ROUTER_KEY && stays(t, &[])).map(|t| t.record.base_url.clone()).collect();
@@ -1161,7 +1163,7 @@ mod confirmation_tests {
         record.pid = None;
         let running = RunningEngines::default();
         let key = record.key.clone();
-        running.tracked.lock().unwrap().insert(key.clone(), Tracked { started, record, child: None, process_started: None, output: None });
+        running.tracked.lock().unwrap().insert(key.clone(), Tracked { started, record, child: None, process_started: None, detached: false });
         assert!(running.stop_matching(&key, Some("session-a")).is_err());
         assert!(running.stop_matching("missing", Some("session-a")).is_err());
         assert!(running.tracked.lock().unwrap().contains_key(&key));
@@ -1181,8 +1183,7 @@ mod confirmation_tests {
             record.alive = pid.is_some();
             record.base_url = url.into();
             record.loaded = if pid.is_none() { vec![key.into()] } else { vec![] };
-            let output = pid.map(|_| Arc::new(AtomicU64::new(0)));
-            running.tracked.lock().unwrap().insert(key.into(), Tracked { started, record, child: None, process_started: None, output });
+            running.tracked.lock().unwrap().insert(key.into(), Tracked { started, record, child: None, process_started: None, detached: pid.is_some() });
         };
         let keys = || running.tracked.lock().unwrap().keys().cloned().collect::<Vec<_>>();
         add(ROUTER_KEY, Some(std::process::id()), "http://127.0.0.1:9931");

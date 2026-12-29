@@ -32,9 +32,6 @@ pub struct SavedRun {
     /// It writes its output to a file (`engines::output`) and may outlive Anvil.
     #[serde(default)]
     pub detached: bool,
-    /// How far Anvil had read that file when it closed (`None` after a crash).
-    #[serde(default)]
-    pub output_read: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -113,7 +110,6 @@ mod tests {
             },
             process_started: started,
             detached: false,
-            output_read: None,
         }
     }
 
@@ -127,9 +123,7 @@ mod tests {
     #[test]
     fn a_file_from_an_older_anvil_still_reads() {
         let mut v: serde_json::Value = serde_json::from_str(&to_json(&[run("a", Some(10), Some(100), "http://127.0.0.1:9932")])).unwrap();
-        for k in ["detached", "output_read"] {
-            v["runs"][0].as_object_mut().unwrap().remove(k);
-        }
+        v["runs"][0].as_object_mut().unwrap().remove("detached");
         assert!(!parse(&v.to_string())[0].detached);
     }
 
