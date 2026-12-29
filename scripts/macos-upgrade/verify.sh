@@ -6,29 +6,26 @@ test "$(uname -m)" = x86_64
 test "$GITHUB_ACTIONS" = true
 app="$RUNNER_TEMP/Anvil.app"
 test "$EXE" = "$app/Contents/MacOS/anvil-app"
-export ANVIL_TEST_APP="$app" ANVIL_HOME="$RUNNER_TEMP/anvil-data"
+export ANVIL_HOME="$RUNNER_TEMP/anvil-data"
 mkdir "$ANVIL_HOME"
 log="$ANVIL_HOME/logs/anvil.log"
 cd "$RUNNER_TEMP"
-xcodegen generate
-xcode=(xcodebuild -scheme Upgrade -project Upgrade.xcodeproj -destination platform=macOS -derivedDataPath "$RUNNER_TEMP/test-build")
-"${xcode[@]}" -quiet build-for-testing
-
 "$EXE" > anvil-run.log 2>&1 &
 original=$!
 trap 'if [[ -f "$log" ]]; then grep -E "Anvil .* starting|update check:|update .* downloaded|installing update" "$log" || true; fi' EXIT
-for i in {1..60}; do
+for _ in {1..60}; do
   kill -0 "$original"
   if grep -Fq "update ${LATEST#v} downloaded (" "$log" 2>/dev/null; then break; fi
   sleep 2
 done
 grep -F "Anvil ${TAG#v} starting on macos x86_64" "$log"
 grep -F "update ${LATEST#v} downloaded (" "$log"
-"${xcode[@]}" test-without-building
+xcodebuild -scheme Upgrade -project upgrade-test/Upgrade.xcodeproj -destination platform=macOS \
+  -derivedDataPath "$RUNNER_TEMP/test-build" test-without-building
 
 grep -F "installing update ${LATEST#v}" "$log"
 grep -F "Anvil ${LATEST#v} starting on macos x86_64" "$log"
-for i in {1..45}; do
+for _ in {1..45}; do
   if grep -Fq "update check: Anvil ${LATEST#v} is current" "$log"; then break; fi
   sleep 2
 done
