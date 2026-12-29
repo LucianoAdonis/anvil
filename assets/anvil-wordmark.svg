@@ -2,7 +2,7 @@
   <!-- Header lockup: tile mark plus "Anvil". The text uses the site font (Inter, then system UI);
        the site itself draws the lockup in HTML, this file is for docs and slides. -->
   <g transform="scale(.5)">
-  <path d="M32 5 55.4 18.5v27L32 59 8.6 45.5v-27Z" fill="#0b121b" stroke="#0b121b" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M27.50 5.10A9 9 0 0 1 36.50 5.10L53.05 14.65A9 9 0 0 1 57.55 22.45L57.55 41.55A9 9 0 0 1 53.05 49.35L36.50 58.90A9 9 0 0 1 27.50 58.90L10.95 49.35A9 9 0 0 1 6.45 41.55L6.45 22.45A9 9 0 0 1 10.95 14.65Z" fill="#0b121b"/>
   <g transform="translate(32 32) scale(1.22) translate(-32 -32)">
   <path d="M17 33a15 15 0 0 1 30 0" fill="none" stroke="#8cc0ee" stroke-width="3.2" stroke-linecap="round"/>
   <path d="M32 33l7.5-9.5" stroke="#f3f0fa" stroke-width="3.2" stroke-linecap="round"/>
