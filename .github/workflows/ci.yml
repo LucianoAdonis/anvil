@@ -92,7 +92,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Check Windows dependency and notice snapshots
+      - name: Check Windows and universal Mac dependency and notice snapshots
         if: runner.os == 'Linux'
         run: pnpm licenses:check
       - name: Assemble the digest-verified source distribution

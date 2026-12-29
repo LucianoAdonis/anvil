@@ -93,7 +93,7 @@ USAGE:
                                    `claude mcp add --scope user anvil -- /full/path/to/anvil mcp`;
                                    --read-only leaves out starting benchmarks (docs/MCP-SERVER.md)
   anvil --version                  Print the version
-  anvil licenses                   Print the Windows distribution notices
+  anvil licenses                   Print Windows and Mac third-party notices
 
 Flags take a value as `--flag value` or `--flag=value`; an unknown flag is an error.
 Files live in ~/Anvil (set ANVIL_HOME to move them, or put portable.flag next to the program).";

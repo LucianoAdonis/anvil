@@ -63,6 +63,16 @@ jobs:
             test "$want" = "sha256:$(shasum -a 256 "cli-assets/$file" | cut -d' ' -f1)"
           done
           bash scripts/verify-macos-cli.sh cli-assets "${TAG#v}"
+          if (( major > 0 || minor > 11 || (minor == 11 && patch >= 4) )); then
+            file=THIRD-PARTY-NOTICES.txt
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$file"
+            want=$(jq -er --arg file "$file" '.assets[] | select(.name == $file) | .digest' release.json)
+            test "$want" = "sha256:$(shasum -a 256 "$file" | cut -d' ' -f1)"
+            ditto -x -k cli-assets/anvil-cli-macos-universal.zip "$RUNNER_TEMP/cli"
+            "$RUNNER_TEMP/cli/anvil" licenses > "$RUNNER_TEMP/cli-notices.txt"
+            cmp "$file" "$RUNNER_TEMP/cli-notices.txt"
+            echo "Verified CLI notices $want"
+          fi
       - name: Install, check both architectures, signature and Gatekeeper
         run: |
           mount="$RUNNER_TEMP/anvil-volume"
@@ -78,6 +88,10 @@ jobs:
           for arch in arm64 x86_64; do lipo "$exe" -verify_arch "$arch"; done
           codesign --verify --deep --strict --verbose=2 "$app"
           spctl --assess --type execute -vv "$app"
+          if [[ -f THIRD-PARTY-NOTICES.txt ]]; then
+            cmp THIRD-PARTY-NOTICES.txt "$app/Contents/Resources/THIRD-PARTY-NOTICES.txt"
+            echo "Verified installed third-party notices"
+          fi
           echo "EXE=$exe" >> "$GITHUB_ENV"
       - name: Check launch stability and automatic startup update
         run: |
@@ -123,6 +137,26 @@ jobs:
           gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern $env:INSTALLER
           if ($LASTEXITCODE -ne 0) { throw 'Release download failed' }
           $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:TAG" | ConvertFrom-Json
+          if ([version]($env:LATEST.Substring(1)) -ge [version]'0.11.4') {
+            $target = if ($env:TAG -eq $env:LATEST) { $release } else {
+              gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:LATEST" | ConvertFrom-Json
+            }
+            $expected = ($target.assets | Where-Object name -eq 'THIRD-PARTY-NOTICES.txt').digest
+            if ($expected -notmatch '^sha256:[0-9a-f]{64}$') { throw 'Missing notices digest' }
+            "NOTICE_DIGEST=$expected" >> $env:GITHUB_ENV
+            if ($env:TAG -eq $env:LATEST -and $env:INSTALLER.EndsWith('.msi')) {
+              $cli = 'anvil-cli-windows-x64.exe'
+              gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern $cli
+              $hash = (Get-FileHash $cli -Algorithm SHA256).Hash
+              if ("sha256:$hash" -ne ($release.assets | Where-Object name -eq $cli).digest) { throw 'CLI digest mismatch' }
+              # pwsh 7.4+ preserves the bytes of redirected native output.
+              & ".\$cli" licenses > cli-notices.txt
+              if ($LASTEXITCODE -ne 0 -or "sha256:$((Get-FileHash cli-notices.txt -Algorithm SHA256).Hash)" -ne $expected) {
+                throw 'CLI notices differ from release'
+              }
+              "Verified CLI notices $expected"
+            }
+          }
           $asset = $release.assets | Where-Object name -eq $env:INSTALLER
           $digest = (Get-FileHash $env:INSTALLER -Algorithm SHA256).Hash
           if ("sha256:$digest" -ne $asset.digest) { throw 'Incorrect release SHA-256' }
@@ -242,10 +276,7 @@ jobs:
           if ([version]$latest -gt [version]'0.11.3') {
             $notices = Join-Path (Split-Path $env:EXE) 'THIRD-PARTY-NOTICES.txt'
             $hash = (Get-FileHash -LiteralPath $notices -Algorithm SHA256 -ErrorAction Stop).Hash
-            $url = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/tags/$env:LATEST"
-            $assets = (Invoke-RestMethod -Uri $url -ErrorAction Stop).assets
-            $expected = ($assets | Where-Object name -eq 'THIRD-PARTY-NOTICES.txt').digest
-            if ("sha256:$hash" -ne $expected) { throw 'Installed notices differ from release' }
+            if ("sha256:$hash" -ne $env:NOTICE_DIGEST) { throw 'Installed notices differ from release' }
             "Verified installed third-party notices $hash"
           }
           if ($installed -ne $latest -and $running.Id -contains $p.Id) { throw 'Original process still running' }

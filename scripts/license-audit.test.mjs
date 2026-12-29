@@ -30,6 +30,7 @@ test("distribution choices keep cumulative terms and reject unfamiliar expressio
   assert.equal(licenseChoice("MIT/Apache-2.0"), "MIT");
   assert.equal(licenseChoice("BSD-3-Clause/MIT"), "BSD-3-Clause");
   assert.equal(licenseChoice("CC0-1.0 OR MIT-0 OR Apache-2.0"), "Apache-2.0");
+  assert.equal(licenseChoice("Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT"), "MIT");
   assert.equal(licenseChoice("(MIT OR Apache-2.0) AND Unicode-3.0"), "MIT AND Unicode-3.0");
   assert.equal(licenseChoice("Apache-2.0 AND ISC"), "Apache-2.0 AND ISC");
   for (const expr of ["", "MIT OR LicenseRef-Custom", "MIT OR ISC AND unknown", "MIT AND Zlib"])
