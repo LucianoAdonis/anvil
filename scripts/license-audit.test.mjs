@@ -61,6 +61,19 @@ test("nested notices are preserved but other package copies are excluded", t => 
   requireText("example", licenseFiles(dir, "cargo:example@1"));
 });
 
+test("unreviewed native files and bundled example binaries require review", t => {
+  const dir = fixture(t);
+  writeFileSync(join(dir, "helper.DLL"), "fixture");
+  assert.throws(() => licenseFiles(dir, "cargo:example@1"), /Review prebuilt file/);
+  const other = fixture(t);
+  const name = "examples/jsm/libs/draco/draco_decoder.wasm";
+  mkdirSync(join(other, "examples/jsm/libs/draco"), { recursive: true });
+  writeFileSync(join(other, name), "fixture");
+  assert.deepEqual(licenseFiles(other, "npm:three@0.188.0"), []);
+  assert.throws(() => licenseFiles(other, "npm:three@0.189.0"), /Review prebuilt file/);
+  assert.throws(() => checkModules(["/node_modules/three/" + name + "?url"], new Set()), /bundled binary/);
+});
+
 test("check mode reports changed evidence without approving it", t => {
   const file = join(fixture(t), "report.csv");
   record(file, "original\n", true);

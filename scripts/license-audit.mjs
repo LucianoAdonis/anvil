@@ -41,16 +41,39 @@ const supplements = new Map([
   ["npm:qrcode-generator@2.0.4", "qrcode"],
 ]);
 
+const nativeInputs = new Map([
+  ["cargo:webview2-com-sys@0.39.1", "x64/WebView2LoaderStatic.lib"],
+  ["cargo:windows_x86_64_msvc@0.53.1", "lib/windows.0.53.0.lib"],
+]);
+const binary = /\.(?:a|lib|obj|dll|exe|sys|node|wasm)$/i;
+
+// Account for prebuilt files even when their package declares a permissive
+// license. These exceptions are for files outside the Windows MSVC build.
+function checkBinary(id, name) {
+  if (nativeInputs.get(id) === name) return;
+  if (id === "cargo:webview2-com-sys@0.39.1" &&
+      /^(x86|x64|arm64)\/WebView2Loader(Static\.lib|\.dll(\.lib)?)$/.test(name)) return;
+  if (id === "cargo:rquickjs-sys@0.15.0" && name === "vendor/wasi-libc/lib/libc.a") return;
+  if (id === "cargo:wry@0.58.2" && name === "examples/custom_protocol/wasm.wasm") return;
+  if (id === "npm:three@0.188.0" &&
+      /^examples\/jsm\/libs\/(draco\/(gltf\/)?draco_decoder|basis\/basis_transcoder)\.wasm$/.test(name)) return;
+  throw new Error("Review prebuilt file " + id + "/" + name);
+}
+
 export function licenseFiles(dir, id) {
   const texts = [];
   const files = readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter(f => f.isFile() && /^(?:licen[cs]e|copying|copyright|notice|unlicense)(?:$|[._-])/i.test(f.name))
-    .map(f => join(f.parentPath, f.name)).sort();
-  for (const file of files) {
-    const name = relative(dir, file).replaceAll("\\", "/");
+    .filter(f => f.isFile() && (binary.test(f.name) || /^(?:licen[cs]e|copying|copyright|notice|unlicense)(?:$|[._-])/i.test(f.name)))
+    .map(f => relative(dir, join(f.parentPath, f.name)).replaceAll("\\", "/")).sort();
+  for (const name of files) {
+    if (name.startsWith("node_modules/")) continue;
+    if (binary.test(name)) {
+      checkBinary(id, name);
+      continue;
+    }
     // Do not walk another dependency's copy or the WASM-only C library.
-    if (/^(?:node_modules|vendor\/wasi-libc)\//.test(name)) continue;
-    const text = read(file);
+    if (name.startsWith("vendor/wasi-libc/")) continue;
+    const text = read(join(dir, name));
     if (text) texts.push({ name, text });
   }
   const extras = supplements.has(id) ? [supplements.get(id)] : [];
@@ -121,6 +144,7 @@ export function checkModules(modules, included, manifest = dir => JSON.parse(rea
   const seen = new Set();
   for (const id of modules) {
     const normalized = id.replaceAll("\\", "/").replace(/^\0/, "");
+    if (binary.test(normalized.split("?")[0])) throw new Error("Review bundled binary module " + id);
     if (!normalized.includes("/node_modules/")) continue;
     const prefix = normalized.slice(0, normalized.lastIndexOf("/node_modules/") + "/node_modules/".length);
     const path = normalized.slice(prefix.length);
@@ -137,6 +161,9 @@ async function desktopJs(rows) {
   const { build } = await import("vite");
   const result = await build({ logLevel: "error", build: { write: false, license: { fileName: "licenses.json" } } });
   const chunks = [result].flat().flatMap(build => build.output);
+  for (const file of chunks) {
+    if (binary.test(file.fileName)) throw new Error("Review emitted binary " + file.fileName);
+  }
   const packages = JSON.parse(chunks.find(file => file.fileName === "licenses.json").source);
   if (!packages.length) throw new Error("Empty desktop dependency list");
   const modules = chunks.filter(c => c.type === "chunk").flatMap(c => Object.keys(c.modules));
@@ -229,10 +256,7 @@ function assets(modules, rows) {
       files.push([name, hash(readFileSync(name)), review]);
     }
   }
-  for (const [id, file] of [
-    ["cargo:webview2-com-sys@0.39.1", "x64/WebView2LoaderStatic.lib"],
-    ["cargo:windows_x86_64_msvc@0.53.1", "lib/windows.0.53.0.lib"],
-  ]) {
+  for (const [id, file] of nativeInputs) {
     const p = rows.get(id);
     if (!p) throw new Error("Review new native library inputs for " + id);
     files.push([id + "/" + file, hash(readFileSync(join(p.dir, file))), "native input: see README.md"]);
