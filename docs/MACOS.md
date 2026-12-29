@@ -98,7 +98,7 @@ Installed copies fetch `latest.json` from the newest stable GitHub release and r
 
 ### Checking the first window
 
-Repeat these checks for a fresh copy and after **Install and restart** on a previous release. Use separate app copies and Anvil data folders. Check the [v0.11.2 investigation](releases/0.11.2-verification.md#mac-startup-investigation) for why the first visible frame matters.
+Repeat these checks for a fresh copy and after **Install and restart** on a previous release. Use separate app copies and Anvil data folders. The [v0.11.2 investigation](releases/0.11.2-verification.md#mac-startup-investigation) explains how a background restart could leave the window blank. The [v0.11.3 results](releases/0.11.3-verification.md#mac-startup-after-updating) show the recovery on a fresh launch and an upgrade.
 
 1. Before clicking, pressing Tab or bringing the window forward, check that Home or the welcome dialog is visible. Record the first window image. A running process, accessible controls and a successful update check can all coincide with a blank window.
 2. If the window is blank, record whether selecting Anvil in the Dock or pressing Tab reveals the interface. Check `logs/anvil.log` for `requesting activation before the first visible frame` in builds with the startup fix.
