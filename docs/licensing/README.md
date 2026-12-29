@@ -8,7 +8,7 @@ The package checks passed. All 391 distinct Windows and Mac package versions hav
 | --- | --- |
 | [Windows packages](windows.csv) | 169 Rust versions shared by CLI and desktop, 96 more for desktop and 90 JavaScript versions in the desktop build. Each row includes declared and selected terms, source, text filenames and SHA-256. |
 | [Mac packages](macos.csv) | 152 Rust versions shared by CLI and desktop, 100 more for desktop and 90 desktop JavaScript versions. The architecture-specific trees must agree on version and scope. |
-| [Assets](assets.csv) | Four third-party marks, 8 public files including the D-DIN font family, 17 icon inputs and 2 native libraries. The [v0.11.3 inventory](v0.11.3-assets.csv) preserves all 27 original marks. Some icon sizes are for other platforms. |
+| [Assets](assets.csv) | Four third-party marks, three [benchmark tool screenshots](../OTHER-BENCHMARKS.md#pictures) added after v0.11.4, 8 public files including the D-DIN font family, 17 icon inputs and 2 native libraries. The [v0.11.3 inventory](v0.11.3-assets.csv) preserves all 27 original marks. Some icon sizes are for other platforms. |
 | [Released files](v0.11.3-installers.csv) | Three published downloads, both copies of the desktop executable and 14 extracted installer components. This historical sample stays fixed when the dependency snapshots change. |
 | [Third-party notices](THIRD-PARTY-NOTICES.txt) | Generated text for distribution. Includes nested notices, installer terms, font license and source links. This review did not change the published downloads. |
 

@@ -251,6 +251,9 @@ const marks = new Map([
   ["src/assets/integrations/curl.svg", "e1686432a1d35991f4a48b8a4ccaaa9d5a009c9ad116b2accd4e0e5b0389d417"],
   ["src/assets/tools/git.svg", "1080a5430edb6278dc03e4b04efc16c8bed5b943408d648ad721a28836814220"],
   ["src/assets/tools/github.svg", "bce494189797623c34e39a41c2c38a132bdca23ce4e6ac06b70116ed7e91ce26"],
+  ["src/assets/previews/kdiskmark.webp", "42248b88b113b9e740917211a9c2bdf1811fedc2de0032ee7ca9bd391159a71c"],
+  ["src/assets/previews/macmon.webp", "80a03c9be05230ef67162dccf90af4cf11307240b70a224370ebb6318926e921"],
+  ["src/assets/previews/memtest86plus.webp", "5a3a5fef0a96d1088e1b24728146a490bbfa9431bced51f40a93faea72ed6e6f"],
 ]);
 
 export function checkMark(name, digest) {
@@ -269,10 +272,11 @@ function assets(modules, rows) {
         checkMark(name, digest);
         if (!modules.some(m => m.replaceAll("\\", "/").split("?")[0].endsWith("/" + name)))
           throw new Error("Review unreferenced asset " + name);
-        review = ({ engines: "ENGINE", integrations: "INTEGRATION", tools: "TOOL" })[group];
-        if (!review || !read("docs/" + review + "-LOGOS.md").includes("`" + name.split("/").pop() + "`"))
+        const preview = group === "previews";
+        review = preview ? "OTHER-BENCHMARKS" : ({ engines: "ENGINE-LOGOS", integrations: "INTEGRATION-LOGOS", tools: "TOOL-LOGOS" })[group];
+        if (!review || !read("docs/" + review + ".md").includes("`" + name.split("/").pop() + "`"))
           throw new Error("No provenance entry for " + name);
-        review = "mark: review docs/" + review + "-LOGOS.md";
+        review = (preview ? "screenshot" : "mark") + ": review docs/" + review + ".md";
       } else if (name.startsWith("public/fonts/d-din/")) {
         review = "D-DIN: OFL-1.1 and COPYING.txt";
       } else if (folder === "src-tauri/icons" || /^public\/favicon(-32\.png|\.svg)$/.test(name)) {
@@ -335,6 +339,7 @@ async function main() {
     "GitHub Invertocat from Primer Octicons, unchanged\nhttps://github.com/primer/octicons/tree/3373ca66d742139a82ba6cac8e25bde287b79c15\n" +
       read(join(evidence, "upstream/octicons.txt")),
     "Git Logo by Jason Long (CC BY 3.0, unchanged)\nhttps://git-scm.com/community/logos\nhttps://creativecommons.org/licenses/by/3.0/",
+    "macmon screenshot by vladkens, cropped and resized (MIT)\nhttps://github.com/vladkens/macmon\n" + read(join(evidence, "upstream/macmon.txt")),
     ...installerNotices(),
     ...[...groups].map(([text, ids]) => ids.join("\n") + "\n\n" + text),
   ].join("\n\n" + "=".repeat(70) + "\n\n") + "\n";

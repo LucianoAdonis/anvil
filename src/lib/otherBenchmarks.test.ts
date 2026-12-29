@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { benchmarksFor, OTHER_BENCHMARKS, OTHER_BENCHMARKS_CHECKED, type TestOs } from "./otherBenchmarks";
+import { benchmarksFor, OTHER_BENCHMARKS, OTHER_BENCHMARKS_CHECKED, toolFromIntent, toolIntent, type TestOs } from "./otherBenchmarks";
 
 const tools = OTHER_BENCHMARKS.flatMap((g) => g.tools);
 
@@ -27,5 +27,29 @@ describe("other benchmarks list", () => {
   it("drops a group with nothing for that system", () => {
     expect(benchmarksFor("macos").map((g) => g.id)).not.toContain("stability");
     expect(benchmarksFor("all")).toBe(OTHER_BENCHMARKS);
+  });
+
+  it("finds tools by the words people use, best match first", () => {
+    const names = (q: string, os: TestOs | "all" = "all") => benchmarksFor(os, q).flatMap((g) => g.tools.map((t) => t.id));
+    expect(names("ssd", "windows")).toEqual(["crystaldiskmark"]);
+    expect(names("geekbench")[0]).toMatch(/^geekbench/);
+    expect(benchmarksFor("windows", "ram")[0].id).toMatch(/memory|stability/);
+    expect(names("stress heat", "windows").sort()).toEqual(["furmark", "prime95"]);
+    expect(names("  CINE  ")).toEqual(["cinebench"]);
+    expect(names("nothinglikethis")).toEqual([]);
+    // "ram" is a word, not a piece of "program" or "Instagram".
+    expect(names("ram")).not.toContain("cinebench");
+  });
+
+  it("opens on one tool from an intent", () => {
+    expect(toolFromIntent(toolIntent("nvtop"))?.name).toBe("nvtop");
+    expect(toolFromIntent("tool:gone")).toBeNull();
+    expect(toolFromIntent(null)).toBeNull();
+  });
+
+  it("has a screenshot file for each entry that names one, and no spare files", () => {
+    const files = Object.keys(import.meta.glob("../assets/previews/*")).map((f) => f.split("/").pop()!.replace(".webp", ""));
+    expect(files.sort()).toEqual(tools.filter((t) => t.shot).map((t) => t.id).sort());
+    for (const t of tools.filter((x) => x.repo)) expect(t.repo, t.id).toMatch(/^[\w.-]+\/[\w.-]+$/);
   });
 });

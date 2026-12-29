@@ -46,6 +46,7 @@ import { GlossaryDrawer } from "./components/help/GlossaryDrawer";
 import { Onboarding, type GuidePoint } from "./components/help/Onboarding";
 import { ExperiencePrompt, GuideResume } from "./components/help/ExperiencePrompt";
 import { GLOSSARY } from "./lib/glossary";
+import { OTHER_BENCHMARKS, toolIntent } from "./lib/otherBenchmarks";
 import { setIntent } from "./lib/intents";
 import { NavContext } from "./lib/nav";
 import { paletteModel, profileStartIntent, routerAction } from "./lib/paletteActions";
@@ -506,6 +507,14 @@ function Shell() {
       run: () => goTo("settings", s.id),
     })),
     ...paletteLive,
+    ...OTHER_BENCHMARKS.flatMap((g) => g.tools.map((t) => ({
+      id: `other-bench-${t.id}`,
+      label: t.name,
+      group: "Other benchmarks" as const,
+      icon: "external" as const,
+      keywords: `${g.title} ${t.maker} ${t.keywords}`,
+      run: () => goTo("other-benchmarks", toolIntent(t.id)),
+    }))),
     ...GLOSSARY.map((e) => ({
       id: `term-${e.id}`,
       label: e.term,
